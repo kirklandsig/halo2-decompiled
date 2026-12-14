@@ -683,6 +683,42 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // `vector3f_add` + `aim_point` `vector3f_add` + min-range `vector3f_add_scaled` + `vector3d_from_points3d` for `aim`)
 // 1137 (`5084 B, ins=1279/1279, al=830, mk=140`); `aim_point` pointer with `vector3f_add` + `vector3d_from_points3d`
 // 1186 (`5036 B`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 lane GD r83 (14 untried compiled clean single-file fast trials with all 6 matched peers 0x1c8df0, 0x200110,
+// 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0 MATCH every run; control 1101 at 5112/5128 B, +0x2, fr=0xac, ins=1277/1279,
+// al=866, mk=173; body unchanged): 3-use `aim_offset` pointer in State 2 gives 1100 (`5112 B, al=854, mk=170`, -1 under
+// keep bar); `(x < 1.0f ? x : 1.0f) > 0.0f` on follow and lead gives 1102 (`5120 B, ins=1279/1279, mk=167`); existing
+// `moving_object_get` for the three unit lookups, commuted `blend.field_4 + function_1e9700(15)`, `(j + k) + i` and
+// `i + (j + k)` facing dot parenthesizations, `in_range_check = false` at declaration, `else` removing `goto
+// transition` in State 2, `!(actor->target_ticks % period)` modulo test, `else` countdown decrements, follow-only
+// `point_offset_along_vector`, and uncast `sqrt` `adjust` all tie 1101 (`5112 B, fr=0xac`); ternary `rate` doubling
+// 1117 (`5096 B`); uninitialized `allowed` with `default: allowed = true;` in `special_mode` switch 1129 (`5100 B`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220
+// (its file's /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 lane GD r86 (16 untried compiled clean single-file fast trials with all 6 matched peers 0x1c8df0, 0x200110,
+// 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0 MATCH every run, 1 reduced-image global caveat; control 1101 at 5112/5128
+// B, +0x2, fr=0xac, ins=1277/1284, al=456, mk=396; body unchanged): `switch (actor->state)` for the State 4 / State 2
+// aim block 1083 (`5128/5128 B, fr=0xb4, ins=1285/1284, al=458, mk=432`, NOT kept: grows frame away from retail's
+// `0xa4`, replaces retail's `cmp 4 / cmp 2` chain, and worsens aligned/masked counts); both `special_mode` switches as
+// `if/else if` 1098 (`5116 B, al=483, mk=421`, -3 under bar and worsens `al`/`mk`); named `span`/`denom` in ramp
+// update 1100 (`5112 B, al=446, mk=386`, -1 under bar and one-use locals); `visibility == 1 || visibility == 0`,
+// `target_type != 0` at both sites, `unit->unknown2c4 < 1.0f`, split 6-way entry gate `if`s, combined entry/unit gate,
+// split post-eval guards, reversed `<=` range bounds, `if`-initialized `difficulty`, `shot_delay <= 0` with `2 > ticks`,
+// and `flags810 |=` before `scale = 1.0f` with `second_scale = first_scale` all tie 1101 (`5112 B, fr=0xac`); combined
+// `aim_point_base` + `aim_offset` pointers in State 2 1108 (`5104 B, al=420, mk=340`); `long next_state` 1112 (`5108
+// B`); flat `if/else if` target `type` selection 1119 (`5116 B`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's
+// /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 F610 (body unchanged at 1101): every timed transition written as a state or NONE scored 1088 (5128 B), NOT kept
+// at review: next_state is already NONE there, so each NONE arm is a dead store that only shapes the code, and
+// cases 2 and 4 then use SETE/LEA and NEG/SBB where retail branches and stores constants. Other trials from 1101:
+// One target_type read 1039 (NOT kept: AX replaces two memory compares), evaluated point pointer 1068 (NOT kept:
+// replaces a byte flag, frame 0xb4), real_pin on both weights 1087 (NOT kept: third compare, frame 0xb4).
+// State 4/2 test results for may_advance 1094, once after proximity 1117, from range 1122, eligibility 1113,
+// proximity result 1221, allowed by default 1270. evaluated from positive type 1237, from 0x1ffbd0 1164,
+// direct reset on failure 1099, changed from type inequality 1176. Both clear results 1105, fire from pending
+// 1096, from rate 1099, second barrel from pending 1104, unit_flags_set 1102. real_pin on ramp 1111, positive
+// weights alone 1131. ai_distance_squared3d, shape_dot or shape_dot_reverse on separation, and carrying the
+// 0x210850 base result each 1108. Both facing dot helpers, vector3f_assign on aim, game_seconds_to_ticks_round,
+// shared grenade settings, actor_get, named parent tag, dword object flags, byte entry mask, one gate state read,
+// typed prop state, typed 0x1fe0e0 result and bool first on 0x1e4220 each 1101.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {

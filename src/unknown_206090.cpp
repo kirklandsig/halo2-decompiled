@@ -1770,6 +1770,51 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // fr=0x590`), + `local_48` top + ray direction first + direct `return` 1520 (`6354 B`), + `local_48` top + in-place
 // scaled `normal_copy` 1546 (`6396 B`; + `scale_vector_by_double` static 1538; + `vector3f_add_scaled` `local_56` +
 // direct `return` + renamed vectors 1559). Body unchanged at 1291.
+// M3 F601. Frame 0x5cc, component and velocity homes and stepped contact pointers still differ. Gravity field,
+// contact matrix, Boolean states, shared support prefix, typed material row and bit_vector_test all 1291.
+// physics_gravity_get 1359, with component_time_step 1343. real_pin on mass 1331, steering 1388, dead zones 1369,
+// both wheel limits or both plus mass 1384. Five g_45dbd8 tests 1362. Common rolling subtraction 1364, with
+// vector3f_scale 1465, separate scales 1401. Closing square via basis_dot_xzy 1328 or length_sq3f 1327, both
+// load products via basis_dot_xzy 1308, with vector3f_scale 1448.
+// Shared vector math, actual ray, in-place contact velocity, two copied projection inputs, impact_data_set and
+// typed impact list with both load products 1680, square only 1678. On both products, mode before three choices
+// 1590 (three index multiplies), plus early kinetic root 1564. From there real_pin on mass 1574 or a copied
+// vector3f_add_scaled tangent 1579 (both 0x58c and retail velocity homes, first difference +0x62 at the pointer
+// saves, 6051 B). Direct tangent 1618, vector3f_assign for velocity differences 1529.
+// Mass clamp with the original coefficient branch and late root 1677, separate choices in original order 1587.
+// Both steering clamps with mass on the early-root form 1574. Body unchanged at 1291.
+// AC736 still differs at +0x2, frame 0x5cc vs 0x58c. physics_gravity_get 1359. Named gravity field, s_tag_array blocks,
+// common marker rows, contact matrix, shared motion prefix, s_component_impact_view and object_header_get
+// with the impact object record each 1291. bool at +0x82, both mode flags or all five contact flags 1291 each.
+// particle_direction_squared_2b with input copy 1386, without 1547 (frame 0x590), just the normalizers 1449,
+// free projection / slip / alternate speed 1387/1381/1402, all three 1503. scale_particle_vector_2b in the
+// normalizers 1291, with five direct lengths 1547. Closing square via particle_vector_squared_2b 1433,
+// via basis_dot_xzy 1328, both projection and square 1308. Sign test still shares two products.
+// Copied normal scaled in place gives six integer stores before the drive test, 1489. vector3f_scale plus
+// scaled_difference3f on that projection 1511, on the forward axis 1465. Unit-scale differences for surface,
+// slip, point arm and contact arm 1396/1356/1391/1379. Copied normal with five direct lengths 1460,
+// also storing velocity in the contact 1513. Both keep the six stores but miss the velocity offsets.
+// Speed limit separate from the coefficient pair 1323, at comparison 1321, there with independent coefficient
+// tests 1327 (1327 with bool fields). Vector choice per friction arm 1503. Body unchanged.
+// M3 lane 15 r227 (reduced-image screens with 0x2056e0, 0x2078f0, 0x2079f0 and 0x207ab0, MATCH each run; control 1291 at 6238 B,
+// frame 0x5cc). Ours uses 16 more 4-byte stack cells than retail below the impact array (0x40, the frame gap); retail's
+// magnitude reads its input in place at every site (the planar pick's root loads the projection's own cells). The
+// magnitude helper without its input copy re-measured 1596 (5996 B, frame 0x590, 37 fewer instructions, the missing code
+// spread over the contact loop's blocks). Forms: the ray length named once and used for the scale and the hit fraction
+// 1358 (6238 B); the second threshold difference as the negated first 1412 (6249 B); the contact definition's bit 1 as
+// a mask test 1291 (same code); the tangent projection's dot reusing the earlier normal dot 1408 (6185 B: retail
+// recomputes it); the stored length and its local in one chained assignment 1291 (same code). Body unchanged.
+// M3 lane GA r147 (11 valid untried compiled fast trials with all 5 matched peers 0x2056e0, 0x2078f0, 0x2079f0,
+// 0x207ab0 and 0x2277b0 MATCH throughout, 0 caveats; control 1291 at 6238/6238 B, +0x2, fr=0x5cc, imul=0, al=1519,
+// mk=865; body unchanged): `bool found` in the duplicate-handle scan 1289 (`6238 B, mk=861`, -2 under keep bar);
+// replacing `function_206095` with existing `vector3f_add` everywhere and `local_56`-first rolling-friction `dot3f`
+// calls both tie 1291 (`6238 B`); computing `local_81` after the `local_79 >= local_82` break 1305 (`6254 B, mk=841`);
+// existing `normalize3d(&local_48)` 1327 (`6238 B`); `(g * depth / len - damp * dot) * mass` order for `field_88` 1338
+// (`6238 B`); `&local_0->field_b10[local_38].field_4c` pointer local 1344 (`6238 B`); closing powered friction without
+// `local_76` and with `dot3f(&local_42, ...)` 1416 (`6297 B, mk=829`); a file-local inline raycast helper inside
+// `if (local_7[0x81])` 1426 (`6249 B`); `contact` pointer declared ahead of `if (!contact->field_b3)` 1438 (`6201 B,
+// fr=0x5c8, mk=788`); in-place magnitude (no input copy) only at the three non-normalizer sites 1472 (`6108 B,
+// fr=0x5a8, mk=788`). Body unchanged at 1291.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

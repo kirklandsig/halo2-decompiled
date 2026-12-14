@@ -977,6 +977,16 @@ def check_windows(link, out):
     if rt is not None or not lacking:
         print("FAIL windows: a tree with no probe: %s, %s" % (rt, lacking))
         return 1
+    # the linker's flags: the probe's list when it has one, else link.py's copy
+    class probe_with_flags:
+        WINDOWS_LINK_FLAGS = ["/NOLOGO", "/PORT_TEST_FLAG"]
+    flags_from_probe, said_probe = link.windows_link_flags(probe_with_flags)
+    flags_no_probe, said_copy = link.windows_link_flags(None)
+    if flags_from_probe != ["/NOLOGO", "/PORT_TEST_FLAG"] or "probe" not in said_probe \
+            or flags_no_probe != link.WINDOWS_LINK_FLAGS or "copy" not in said_copy:
+        print("FAIL windows: the linker's flags: %s (%s); with no probe %s (%s)" % (
+            flags_from_probe, said_probe, flags_no_probe, said_copy))
+        return 1
     said = "port link: missing platform: port_test(long) [?port_test@@YGXJ@Z]\n" \
            "port link: called from 0x00401234 (image base 0x00400000)\n"
     m = link.WINDOWS_MISSING_RE.search(said)
@@ -995,7 +1005,8 @@ def check_windows(link, out):
         if nm else None
     if q is None or (q.returncode != 0 and re.search(r"unknown target|No available targets", q.stderr)):
         print("ok   windows: COFF names as ELF names (%d), the map read back, a tree with no probe told what it "
-              "lacks (%d names); the stand-ins and the start-up for a COFF target: skipped (no %s)" % (
+              "lacks (%d names), the linker's flags from the probe; the stand-ins and the start-up for a COFF "
+              "target: skipped (no %s)" % (
                   len(names), len(lacking), "llvm-nm" if not nm else "Windows target in clang"))
         return 0
     if q.returncode != 0:
@@ -1024,7 +1035,8 @@ def check_windows(link, out):
         print("FAIL windows: port/link/start.cpp's main by object format: %s" % mains)
         return 1
     print("ok   windows: COFF names as ELF names (%d), the map read back, a tree with no probe told what it "
-          "lacks (%d names); the stand-ins for a COFF target define %d functions and %d globals under their "
+          "lacks (%d names), the linker's flags from the probe; the stand-ins for a COFF target define %d "
+          "functions and %d globals under their "
           "names and leave only %s undefined; port/link/start.cpp defines main in an ELF object, _main in a "
           "COFF one" % (len(names), len(lacking), len(functions), len(globals_), ", ".join(sorted(undefined))))
     return 0
