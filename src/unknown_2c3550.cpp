@@ -1618,6 +1618,41 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // `0` in `EBP` / `state` in `EBX`), + `s_actor_view` and scalar ignored-group `point2f` 879 (`fr=0x1f94`); nested
 // `!found` + `break` + local `output_count` 818 (with entry `first_output` 800). Still BLOCKED-BY 0x2c0d60 and
 // 0x2c0d00. Body unchanged at 625.
+// M3 lane GC r73 (14 untried compiled single-file fast trials with all 12 matched peers 0x270930, 0x26ccb0, 0x29a190,
+// 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 MATCH and 0x2c0d60
+// unchanged every run; control 625 at 2986/2986 B, +0xa, fr=0x1f88, ins=785/775, al=329, mk=183; body unchanged):
+// `!(distance <= 0.0f)` in the trace loop 624 (`2986 B, mk=184`, -1 under bar); extra-obstacle `obs_count` local,
+// `s_obstacle &` references across all five sites, guarded `do/while` node walk, `while (i >= 0)` copy-out loop,
+// `point3f const *segment_start`, and step-scoped `s_path_source const *source` all tie 625 (identical code); `== 64`
+// / `== 4` caps tie 625 (`al=331, mk=185`); pre-assigning `previous_point = *goal; previous_node = goal_node;` before
+// `if (!search->value28)` 697 (`2986 B`); `transformed.z = 0.0f` ahead of `x`/`y` 718 (`2986 B`); separate `in_pt`/
+// `out_pt` in transform loops 731 (`2995 B, fr=0x1fa0`); `(word)actor_index` + explicit `unknown04 != 0` 746 (`2986
+// B`); `while` and guarded `do/while` transform loops 845 and 846 (`2851 B, fr=0x1f84`). Still BLOCKED-BY 0x2c0d60 and
+// 0x2c0d00. Body unchanged at 625.
+// M3 lane GD r77 (12 untried compiled single-file fast trials with all 12 matched peers 0x270930, 0x26ccb0, 0x29a190,
+// 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 MATCH, 0x2c0d60 702,
+// and 0 caveats every run; control 625 at 2986/2986 B, +0xa, fr=0x1f88, ins=785/775, al=552, mk=182; body unchanged):
+// `memcpy` in passthrough only, `dx`/`dy`/`dz` direction locals, `point3f *` in the node walk, `short &hit_type` in
+// the blocking classification chain, `s_path_source const &source`, and `word &obs_flags` in the retry loop all tie
+// 625 (identical code); reordered retry `flag0_count || (result != NONE && flag3_count)` 681 (`2986 B`), trace loop
+// `prev_index = i - 1` 711 (`2995 B`), `point2f *center` in both transform loops 722 (`2986 B`), `*(point2f *)`
+// transformed center copy in both transform loops and extra-obstacle add 725 (`2961 B`), `memcpy` in copy-out only
+// 736 (`3011 B, al=519, mk=165`), and shared `should_retry` single `avoidance_search` call 750 (`2947 B, +0x1,
+// fr=0x1f8c`). Still BLOCKED-BY 0x2c0d60 and 0x2c0d00. Body unchanged at 625.
+// M3 lane GB r139 (15 untried compiled single-file fast trials across 3 batches with all 12 matched peers 0x270930,
+// 0x26ccb0, 0x29a190, 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 MATCH
+// unless noted, 0x2c0d60 702, and 0 caveats every run; control 625 at 2986/2986 B, +0xa, fr=0x1f88, ins=776/775,
+// al=274, mk=152; body unchanged): writing out the trace-loop 2D normalize by hand via `dot_product2d_stepwise` (`j`-
+// then-`i` or `i`-then-`j` scale) or `dot_product2d` (`j`-then-`i` scale) hits 616 (`2986/2986 B, ins=775/775, al=264,
+// mk=153`; NOT kept: writes out existing `avoidance_normalize2d`'s body by hand without a match); changing
+// `avoidance_normalize2d` itself to `dot_product2d_stepwise` (`y`-then-`x` / `x`-then-`y`) gives 633 / 693 and breaks
+// matched `0x2c3680`; shared `point2f_normalize.h` `planar_normalize` (at `0x2c41b0` only or both sites), plain `static
+// inline` on `avoidance_normalize2d`, and block-scoped cache pointer locals at all three cache sites all tie 625
+// (identical code); `obstacles`/`search` ahead of `last` 625 (`al=255, mk=146`); `input[-1]` retry + `cur[-1]` trace
+// pointer 626; preloaded extra-obstacle object/radius 683 (`ins=775`); `avoid`-first retry 713 (`ins=778`); on the
+// retail-entry + `goto done` + local `output_count` + `byte value04` base (with `s_avoidance_search::value04` as `byte`,
+// all 12 peers MATCH), explicit `else flags = 0;` 788 (`3007 B, fr=0x1f88, bp=0, ebp0=1, res13=1, al=243, mk=122`) and
+// actor-data pointer local 788 (`al=237, mk=119`). Still BLOCKED-BY 0x2c0d60 and 0x2c0d00. Body unchanged at 625.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

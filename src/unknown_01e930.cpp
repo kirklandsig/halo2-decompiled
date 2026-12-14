@@ -1146,6 +1146,19 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // `bins`, tail `h`/`w` locals, `g_55ece8.format` before `width`/`height`, and positive-nested first texture check all
 // tie `296` (`0xa` stays `esi`, `height` `di`); `g_55ece8.texture` before `unknown54` `294` (`1087 B`); format pair
 // ahead of `direct_sound` `293` (`1087 B`, `copy_flags` in `ebp`, `0xa` still `esi`). Body unchanged at 274.
+// F590. The 0x3c frame and missing pair of EBX stores at status + 0x18 remain.
+// function_12d400 mode 1 with local size and block 280, stored size 287, stored block 280,
+// both stored 287, local size and block with one sound read 283. Using test_bit throughout
+// with the original loop / function_80e13 / function_80e14 / function_12d400 gave 293/288/295/305.
+// Decoder options for admission, capacity and open on the same four paths 279/279/301/249.
+// NOT kept: 249 held as a patch. The parts alone give 279 and 280. The block declaration
+// moves and only extra stores of 5 and 2 distinguish the retry from 301. Sizing by option
+// 0x2000 alone / admitting by full options / 0x2000 / 0x8000000 gave 280/279/282/282.
+// With SSE and function_80e14, reject empty copy mode or format after open, in a returned
+// pair or separate fields, all 284. Return dimensions with both options, dimensions or
+// options first, shorts 282/283, longs 293/293. __forceinline on the short return 298/302,
+// four short fields 316/316, texture call from the short / long record 298/299.
+// The 0x40 frame still lacks both zeros. NOT kept: flags, order, grouping and test-set skip.
 // M3 lane GD r75 (18 untried compiled fast trials + 1 repro: 8 in place, 10 screened in `/arch:SSE`
 // `src/unknown_1564e0.cpp` and restored; all 13/16 matched peers MATCH every run, 0 caveats on 0x156090; control 274
 // at 1101/1098 B, +0x2, fr=0x3c; body and flags unchanged): in place (8), positive outer admission `if` and storing
@@ -1164,6 +1177,11 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // `290`/`267` (`1098/1088 B, fr=0x40`, `0xa` still `esi`); `short h` before `short w` in bitmap tail `295` (`1086 B`);
 // file-local force-inline bitmap-header setter `282` (`1099 B`, folds `0x1358c0`); two-site inline started-true skip
 // helper `294` (`1087 B, mk=9`). Body and flags unchanged at 274.
+// M3 lane 8 r317 (fast screens with 0x155e50, 0x1565e0, 0x1566c0, 0x156620 and 0x1568d0, MATCH each run; control 274
+// at 1101 B): the retry loop through the existing function_80e14 (its header included) 291 (1081 B); both counter
+// reads through the header's function_80e13 282 (1109 B, as listed before); the size and page-count tests as two
+// nested `if`s 274 (same code); the movie-open flags chosen on `flags & 0x100` with `large` kept for the size 280
+// (1100 B); `large` named once at the top for the admission test, the size and the open 288. Body unchanged.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

@@ -116,6 +116,43 @@ int main()
 	CloseHandle(file);
 	TEST_CHECK("ReadFile", "fails on a closed handle", ReadFile(file, back, 1, &count, NULL) == 0);
 
+	/* one file through two handles, and a write read back through its own
+	   handle (unknown_1a08d0.cpp's copy writes a cache file's chunks and
+	   the load reads one back through the same handle): each handle keeps
+	   a position of its own (each CreateFileA opens the host file anew),
+	   and bytes a write has returned are read at once through either
+	   handle, with no flush */
+	HANDLE writer = create("z:\\test\\shared.bin", GENERIC_READ | GENERIC_WRITE, CREATE_ALWAYS, 0);
+	HANDLE reader = create("z:\\test\\shared.bin", GENERIC_READ, OPEN_EXISTING, 0);
+	TEST_CHECK("CreateFileA", "opens one file twice, as two handles",
+		writer != INVALID_HANDLE_VALUE && reader != INVALID_HANDLE_VALUE && writer != reader);
+	test_fill(back, 0, sizeof(back));
+	/* method 1: from the current position (the platform layer has no name
+	   for it: the game does not use it) */
+	bool own = WriteFile(writer, buffer, 300, &count, NULL) && count == 300 &&
+		ReadFile(reader, back, 100, &count, NULL) && count == 100 &&
+		SetFilePointer(writer, 0, NULL, 1) == 300 && SetFilePointer(reader, 0, NULL, 1) == 100;
+	TEST_CHECK("SetFilePointer", "two handles to one file keep positions of their own", own);
+	same = true;
+	for (long i = 0; i < 100; i++)
+		same = same && back[i] == buffer[i];
+	TEST_CHECK("ReadFile", "reads at once, through a second handle, what the first wrote", same);
+	test_fill(back, 0, sizeof(back));
+	bool again = SetFilePointer(writer, 200, NULL, FILE_BEGIN) == 200 &&
+		WriteFile(writer, buffer + 500, 100, &count, NULL) && count == 100 &&
+		SetFilePointer(writer, 200, NULL, FILE_BEGIN) == 200 && ReadFile(writer, back, 100, &count, NULL) && count == 100;
+	for (long i = 0; i < 100; i++)
+		again = again && back[i] == buffer[500 + i];
+	TEST_CHECK("ReadFile", "reads back at once, through the same handle, what it wrote over older bytes", again);
+	test_fill(back, 0, sizeof(back));
+	again = SetFilePointer(reader, 200, NULL, FILE_BEGIN) == 200 && ReadFile(reader, back, 100, &count, NULL) && count == 100;
+	for (long i = 0; i < 100; i++)
+		again = again && back[i] == buffer[500 + i];
+	TEST_CHECK("ReadFile", "and the second handle reads the new bytes too", again);
+	CloseHandle(reader);
+	CloseHandle(writer);
+	DeleteFileA("z:\\test\\shared.bin"); /* the search below counts the folder's files */
+
 	/* names that differ only in case */
 	file = create("Z:\\TEST\\A.BIN", GENERIC_READ, OPEN_EXISTING, 0);
 	TEST_CHECK("CreateFileA", "finds a name without regard to case", file != INVALID_HANDLE_VALUE);
