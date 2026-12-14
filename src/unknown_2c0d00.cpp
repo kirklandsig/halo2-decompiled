@@ -2027,6 +2027,35 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // pointer local 824 (`3743 B, fr=0x2cb0`), ternary vehicle-actor lookup 834 (`3731 B, 924/921`), hoisted
 // `priority`+`enabled` 841 (`3726 B`), scalar sphere deltas with `(j+k)+i` dot 859 (`3715 B`), and dropping
 // `model_index` local 865 (`3711 B`). Body unchanged at 702.
+// M3 lane GD r85 (26 untried compiled fast trials across 2 batches on the 702 base with all 10 matched peers 0x2c0d00,
+// 0x29a190, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060, 0x25d810, 0x2c1c00, 0x2c1c70 and 0x2c1fb0 MATCH, 0x29cbb0 162
+// and 0x2c41b0 625 each run; control 702 at 3727/3731 B, +0x4a, 921/921 insns, al=143, mk=57; body unchanged): clean
+// bundle (`d2`-first + `!(d2 <= r*r)` + hoisted `enabled` + 1-expr `i,j,k` sphere `squared` + `!(squared <= r*r)` +
+// explicit `(j+k)+i` sphere dot) 701 (`3727 B, 921/921 insns, al=145, mk=35`, -22 masked diffs, -1 under keep bar);
+// local `s_location` at unit lookup, `actor_index == NONE` first, post-increment loop counters, `s_object_marker const &`
+// in loops 1-2, nested `fabs` in marker tests, `pos.z + 0.5f < min_z` Z-guard, `(obstacles || spheres || moving)` OR
+// order, `blocking_obstacles &&` test, `enabled` outside `ignore_priority == 0`, `0.9f <= fabs(...)`, `actor_team` LHS,
+// `scale * radius` LHS, `marker->matrix.up` LHS dot, and reversed priority comparisons (`al=152, mk=66`) all tie 702
+// (`3727 B`); vehicle side-dot `j`-mul (`mk=59`) and explicit vehicle-approaching bool (`mk=59`) 704 each; `pos_z`
+// local in sphere Z-guard 708 (`3728 B`); combined `||` sphere skip 747 (`3720 B, mk=56`); `long` loop counters 768
+// (`3751 B`); nested `if (type == 7)` 811 (`3758 B`); `if/else` `type == 0` enemy check 848 (`3727 B`); heading
+// `if (dot <= 0.707f)` 851 (`3727 B`); direct `*(long *)(object + 0x248)` + side `j`-mul 852 (`3726 B, al=111, mk=53`,
+// -32 aligned diffs; combined with the 701 sphere bundle 848 at `3726 B, al=113, mk=31`, -26 masked diffs); object
+// `vector3d_from_points3d` + `!(d2 <= r*r)` 860 (`3715 B`). Body unchanged at 702.
+// M3 lane GC r84 (21 untried compiled fast trials across 2 batches on the 702 base with all 10 matched peers 0x2c0d00,
+// 0x29a190, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060, 0x25d810, 0x2c1c00, 0x2c1c70 and 0x2c1fb0 MATCH, 0x29cbb0 162
+// and 0x2c41b0 625 each run; control 702 at 3727/3731 B, +0x4a, 921/921 insns, al=143, mk=57; body unchanged):
+// `actor->unknown223 && enemy` in both `type == 0` arms 701 (`3727 B`, -1 under bar); block-scoped marker arrays,
+// ternary `straight`/`aligned`, nested `motion->flags & 2`, typed 16-byte model struct, shift-bool flags keeping
+// `dword object_flags`, and unsigned `object[0xaa]` all tie 702 (`3727 B, al=143, mk=57`); `x,z,y` vehicle dot (`mk=55`),
+// sphere `(j+k)+i` dot + grouped `moving | (sphere_flags | obstacle_flags)` (`mk=53`), and count-preserving clean
+// bundle (`mk=40`) 704 each (`3727 B`); manual raised point 705 (`3727 B`); swapped `sphere->node == NONE` first 768
+// (`3725 B`); `x,z,y` vehicle dot + direct `*(long *)(object + 0x248)` + direction-first velocity dots + loop-3 marker
+// pointer 852 (`3726 B, al=108, mk=47`, -35 aligned diffs); reusing `type` local 854 (`3736 B, +0x1`); nested
+// `type == 7` with `word device_flags` 856 (`3758 B, +0x1`); dropping a local (no-local shift flags, no `team` in
+// `type == 1`, `x,z,y` + direct `+0x248` alone, inline `combined_flags` with `!(squared <= r*r)`, or drop-local clean
+// bundle) hits the `3711 B` phase at 862..865; uninit `straight = !previous_direction` + outer `else straight = true`
+// 924 (`3750 B, +0x3c`). Body unchanged at 702.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

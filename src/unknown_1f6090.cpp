@@ -154,7 +154,8 @@ void function_1f9450(long actor_index, long value);
 bool function_1f50e0(long actor_index);
 bool function_1fb7e0(short type, long actor_index, s_1fb7e0_data const *data, long target_index, long unknown);
 void function_1e4260(long actor_index);
-extern point2f *g_468778;
+union vector2f;
+extern vector2f *g_468778;
 
 /* marks a jump pending along a direction */
 static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, real distance)
@@ -901,6 +902,27 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // `vector3f_add`) + target reuse + `!function_210770` 1589 (`7104 B`, masked 316), + `!function_210770` + case 5 order
 // + `vector3d_from_points3d` 1508 (`7120 B`, masked 316), + `vector3d_from_points3d` + `vector3f_add_scaled` + target
 // `dot3f` 1506 (`7116 B`, aligned 1188, masked 345). Body unchanged at 1509.
+// M3 lane 15 r227 (reduced-image screens with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590, 0x26d100, 0x1f8660, 0x1f50e0 and 0x146650,
+// MATCH each run; control 1509 at 7132 B, frame 0x1ac). Retail keeps the input length in XMM2 from the root to the
+// arrival test (its zero arm copies the zero into it); ours reloads the length's stack cell. Forms: the zero-length
+// input falling back to the facing copy (not a second field read) 1591 (7120 B); the last-entry flag and entry pointer
+// declared at the path block 1658; the scale and threshold declared after the radius 1639; the radius's no-block arm
+// first (test negated) 1508 (an arm swap, not kept); the once-only request testing a unit-index local declared ahead
+// of it 1611. Body unchanged.
+// M3 lane GB r148 (15 untried compiled fast trials across 2 batches with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590,
+// 0x26d100, 0x1f8660, 0x1f50e0, 0x146650 and 0x1fa600 all MATCH throughout; control 1509 at 7132/7132 B, +0x2,
+// fr=0x1ac, 79/77 calls, al=541, mk=329; body unchanged): throttle switch cases in 2/3/0/1 order, weave `angle *=`
+// with `distance < 1.6f`, and direction-first inline dots all tie 1509 (`7132 B`, identical code); `basis_dot_xzy`
+// at all three inline dot sites 1522 (`7120 B`) and at the turning dot only 1596 (`7116 B`); `vector3f_negate_ab`
+// in case 5 1600 (`7112 B`); `target` kind-1/kind-4 `else if` dropping `approached` 1567 (`7104 B, c=80/77`);
+// trace case-0 fallback copying `origin`/`direction` 1578 (`7132 B`); cross-range `function_1fa600(vector3f *, long)`
+// passing `(short)node->flags` (matches retail `movsx ecx, word ptr [edi]`, 0x1fa600 MATCH) 1578 (`7132 B`); case 6
+// reusing `target` for `entry_point` with separate `up` and `!function_210770` into `point` 1598 (`7132 B, mk=309`);
+// case 5 direct `pathfinding->vertices` with `request.type`/`point` before `away` and `vector3f_scale` 1591 (`7120 B,
+// mk=302`). Batch 2 combinations of those case 6 and case 5 forms: together 1598 (`7132 B, mk=298`), + `0x1fa600`
+// `long` flags 1598 (`7132 B, mk=310`), + existing 5 helpers (`normalize3d`, `function_e70b0`, `function_1f50e0`,
+// `vector3f_scale`, `vector3f_add`) 1593 (`7120 B, mk=295`), + all plus `0x1fa600` `long` flags 1584 (`7120 B,
+// mk=307`). Body unchanged at 1509.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
@@ -1642,7 +1664,7 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 			{
 				request.direction = *(point2f *)&actor->unknown290;
 				if (normalize2d(&request.direction) == 0.0f)
-					request.direction = *g_468778;
+					request.direction = *(point2f const *)g_468778;
 			}
 			if (function_e6900(actor->unknown018, (s_unit_request *)&request))
 			{

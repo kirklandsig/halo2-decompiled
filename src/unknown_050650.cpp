@@ -2260,6 +2260,12 @@ struct s_actor_looking_structure_view
 // named bool 14; the up axis bound as a `vector3f const &` ahead of the loop and passed by address 131 (927 B); the
 // direction copy through memcpy 123 (928 B); the best pointer as `directions + best_index` 4 (same code); the final
 // alignment dot3f with its arguments swapped 4. Body unchanged.
+// M3 lane 3 r386 (fast screen with 0x296e60 and 0x146320, MATCH each run; control 4). Second-sort ranks re-read,
+// unchanged (v.i 0x18008 over axis j 0x14008; v.k ties axis j, the first sort having put axis j first). Forms: a pointer
+// to the actor's facing taken ahead of the sector test, used for the forward copy and the loop's copy, 147 (927 B);
+// the trig arguments as `(double)angle` 52 (first +0x15b); forward declared ahead of the sector test 15 (first +0x76);
+// a direction pointer formed after the copy, used by the rotation, the loop's trace and the score, 67 (first +0x55);
+// the angle declared `double` 80 (first +0x55). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -2957,6 +2963,16 @@ struct s_actor_looking_turn_request
 // (`2016 B`); `byte looking_valid` 527 (`2012 B, fr=0xcc`); `movement = { 0 }` 535 (`2032 B`); `byte valid` 543
 // (`2000 B, fr=0xd0`); and both `byte valid`/`looking_valid` 547 (`1996 B, fr=0xd0`). `0x1fdd90` stayed expanded in all
 // 15 forms. Still BLOCKED-BY 0x1fdd90. Body unchanged at 442.
+// M3 lane 13 r234 (fast screens with 0x1fdd90, 0x297600, 0x2973f0, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60 and 0x297560,
+// MATCH each run; control 442 at 2016/2020 B, +0x2). Reading: retail's aiming arms all end in jumps straight into the
+// valid-true path (0x2984b2) or the valid-false path (0x298555), so the shared `test bl, bl` is reached only from the
+// marker arm, which falls into it; ours lets the case 2-4 state-7 arm fall into the shared test, and the join is laid
+// out after the last arm. A noinline declaration of 0x1fdd90 in this file only (diagnostic, reverted) leaves it
+// expanded (442, same code); in its own file (diagnostic, reverted) 591 at 1952 B, as before. Forms: case 1's two
+// stores as `valid = idle = true;` 442; case 2-4's cosine stored ahead of allow_turn 442; the unrestricted block's
+// flag cleared ahead of the reference copy 443; the looking case 0-1 result as `if (function_2980d0(...))
+// looking_valid = idle = true;` 560 (2052 B); case 0's two stores as `valid = forced = true;` 442. Still BLOCKED-BY
+// 0x1fdd90. Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

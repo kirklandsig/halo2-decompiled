@@ -5,6 +5,7 @@
 #include "unknown_11cc90.h"
 #include "path.h"
 #include "normalize3d.h"
+#include "vector2f_products.h"
 #include <math.h>
 // @flags /O2 /arch:SSE /Gr
 
@@ -141,7 +142,10 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 	return normalize3d(arg_0);
 }
 
-// score 162 (was 352; m3 lane 5 r319, its line just above the marker). Earlier 352 (was 378; m3 lane 13 r225: frame 0x5b4 as retail). Earlier 378 (was 378; m3 lane 2 r141 unchanged): earlier 393; the extra frame word (0x5b8 against 0x5b4) is the side test's `local_9.i * local_13.i`
+// score 146 (was 162): the left and avoidance vectors still swap +0x78 and +0x84, shortening the branch at +0xab by
+// six bytes. The second normalization's squares start j first, the left stores follow the forward copy, the +0x44
+// load follows the projection, both rotations and the path setup differ, and the tail keeps the actor offset in EBX.
+// Earlier 162 (was 352, m3 lane 5 r319). Earlier 352 (was 378; m3 lane 13 r225: frame 0x5b4 as retail). Earlier 378 (was 378; m3 lane 2 r141 unchanged): earlier 393; the extra frame word (0x5b8 against 0x5b4) is the side test's `local_9.i * local_13.i`
 // CSE'd with the 0.9 block's `local_9.i * left_i`: the left vector's store is forwarded to the side test (likely because LTCG
 // sees our 0x299460 leave its sixth parameter alone; round 148's no-LTCG probe gives retail's frame), where retail reads the
 // left vector's home (+0x84) and keeps only
@@ -574,6 +578,24 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 // function scope too 159. Diagnostic: unused initialised locals at the top 352/353. Left: the tail keeps the actor
 // offset in EBX where retail reloads it from its home at both setters, local_13 and local_14 swap their 12-byte
 // slots, the left vector's stores against the local_11 copy, the early 0x44 load and the second normalize's j product.
+// F609 (plain 146, 2825 bytes, frame 0x5b4): use dot_product2d_stepwise on the requested and left vectors at the
+// side test. The left vector's j is local_8.i. The product still uses +0x24 and survives 0x299460 at +0x60. The second
+// normalization now loads j at +0x4c and multiplies by the inverse in XMM0, as retail does.
+// From 162, vector_normalize_in_place, item_axis_normalize, actor_looking_normalize3d, contact_normalize,
+// z_relevance_normalize, direction_normalize_c0840 and projectile_normalize 162 each, normalize_decoded_direction
+// 174, sound_vector_normalize 651 (excluded, returns a tiny length unchanged). Typed settings, vehicle, actor with
+// s_actor_point_entry or s_actor_path_point, paired turn and speed fields 162 each, +0x5d1 as byte converted to bool
+// 462 (SETNE). The +0x5d1 projection through dot_product2d_stepwise 162. The three output limits through
+// function_29bab2 or PIN_126660 162, the speed bounds through function_29bab2 205.
+// real_pin on the components or speed 162/205 with its definition linked (unresolved previews 555/545).
+// The second rotation and normalization through 0x1f8510 698 (out of line).
+// On 146, dot_product2d_components in both rotations 142 (164 alone), for the +0x5d1 test 140 (162 alone), for the
+// side test with the original scalar inputs 146. The +0x5d1 test through unit_dot_product2d 148, dot_product2d_j_first
+// 142. Both rotations through cross_product2d with dot_product2d or dot_product2d_stepwise 479/478. Both rows through
+// dot_product2d_stepwise into vector3f_assign 346 (353 alone), naming both projections first 137 (held as a patch,
+// match only for the two one-use locals). The left vector through horizontal_left_set 578, function_244de0_perpendicular
+// 175, the latter in the rotations 146. The requested vector through vector3f_assign 598. Setting the valid bit from
+// the normalized length 465, carrying a non-null direction on success into both path calls 497.
 // @retail 0x29cbb0
 void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
 	short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
@@ -708,8 +730,7 @@ void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *ar
 				if (*(bool *)(local_0 + 0x278) && *(long *)(local_0 + 0x28c) != NONE)
 				{
 					real local_angle = function_11cd20((vector2f *)&local_8, (vector2f *)&local_9);
-					real local_25 = local_9.j * local_8.i;
-					local_24.field_0 = local_9.i * local_13.i + local_25 > 0.0f;
+					local_24.field_0 = dot_product2d_stepwise((vector2f const *)&local_9, (vector2f const *)&local_13) > 0.0f;
 					local_24.field_4 = local_angle;
 					local_24.field_1 = false;
 					local_24.field_8 = 1.0f;
