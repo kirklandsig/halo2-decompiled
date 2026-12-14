@@ -418,6 +418,11 @@ static int port_snap(float value, long *out)
 	return 1;
 }
 
+int port_raster_snap(float value, long *out)
+{
+	return port_snap(value, out);
+}
+
 /* the edge from a to b at p: positive on the side the triangle is when its
    corners turn clockwise on the screen (y downwards) */
 static long long port_edge(long ax, long ay, long bx, long by, long px, long py)
@@ -832,6 +837,8 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 					}
 					if (!port_pixel_finish(pixel, shaded, pixels[column]))
 						continue;
+					if (port_close_map && pixel->blend)
+						port_close_call(column, row, PORT_CLOSE_BLEND);
 					memcpy(value, shaded, sizeof(value));
 					if (depth_word)
 					{

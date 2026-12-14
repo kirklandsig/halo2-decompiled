@@ -65,6 +65,22 @@ the software path decided on a close call where a depth is left apart,
 and the video memory is mapped through port/runtime's two calls for one
 block at two addresses, on Linux and on Windows.
 
+Since round 342 the backend's fragment shaders read textures as the
+software path does: each texel is fetched whole and the shader filters,
+addresses and gives the border colour itself, in the software path's
+steps (one sampler for every draw, which the host device reads nothing
+through); and where the host device has 64-bit floats in its shaders,
+the shader weighs each pixel's colours, texture coordinates and fog
+factor itself from the triangle's three corners, in the software
+rasteriser's steps (the edges on its 1/256 step, the shares through 1/w);
+and where the host device reads its colour attachment in the order the
+pixels are drawn (the public rasterization order attachment access
+extension), the shader blends the pixel with the target's itself, in
+the software path's steps, instead of the host device's blend unit,
+which rounds in its own. With the first two, every pixel the two paths
+left apart in the title's first 30 s was a blended one; with the third
+too, `pixel_test.cpp`'s blended frames are the same pixel for pixel.
+
 The software rasteriser shares a large draw (a rectangle of 16,384 pixels
 or more) between threads by rows, since round 337 (`graphics_raster.c`):
 bands of four rows dealt round in turn, each thread going through every
@@ -159,7 +175,16 @@ files are byte-identical with 8 threads and with 1.
    texture laid out as the game's own), the levels of a cube map and of
    the dot-product reads at each pixel, a cube map on a flat stage,
    triangles with corners far outside the window, border colours of the
-   stage's own and fog. With the backend on,
+   stage's own and fog; its ninth (round 342) reads texels of random
+   bytes through both filters and the four address modes at places
+   where the filter's weights are sixty-fourths, magnified, minified
+   (two levels weighed), with and without the alpha test, and must be
+   the same pixel for pixel from both paths; its tenth (round 342)
+   blends random sources over random ground under every blend factor and
+   operation (the blend colour and a colour write mask among them), each
+   quad drawn twice, the second over half of the first, and must be the
+   same pixel for pixel where the backend's shaders blend themselves.
+   With the backend on,
    every draw through the pixel stage must be the backend's, none left to
    the software path.
 
@@ -211,7 +236,7 @@ run: no Windows host ran the image this round.)
 | `graphics_pixel.c` | the pixel stage (no game name of its own): texture formats and their texels (swizzled, linear, palette, compressed blocks), address modes and filters, the mip levels and the level of detail (a triangle's, or a pixel's where it goes into the depth, and always a pixel's for a cube map and the dot-product reads), cube maps, the texture modes (2D, cube, coordinates as colour, the dot-product modes), the pixel program's register combiners and final combiner, the fog register's factor, the alpha test, the depth and stencil tests' state and compares, the stencil operations, the blend; the texel decoder the backend's texture images are made with |
 | `graphics_vulkan.c` | the Vulkan drawing backend, off unless `HALO2_PORT_GRAPHICS=vulkan` (no game name of its own): the loader, the host device, an image per colour target and one for the depth and stencil buffer, the clears, the drawing pipeline and its SPIR-V shaders, the pixel stage's shaders made per shape and its draws (the textures as host images with their levels, samplers, a uniform buffer slot per draw, the blend, depth and stencil tests as pipeline state, a pass with the depth buffer), the copies to and from the memory, the check |
 | `graphics_lod.h` | a cube map's face and place, and the level of detail of the reads whose place is worked out at the pixel (a cube map at a direction, a flat texture or a cube map at dot products, a cube map at a reflection): written once and compiled twice, as C arithmetic in `graphics_pixel.c` and as SPIR-V instructions in `graphics_shader.c` |
-| `graphics_shader.c` | the backend's pixel stage shaders (no game name of its own): SPIR-V words made from a pixel program's shape, the texture modes, the textures read at an explicit level of detail (worked out at the pixel where the corners' w differ, inside a branch, and always for a cube map and the dot-product reads), a cube map as six layers with the face chosen in the shader, the combiners, the final combiner, the fog factor, the alpha test and the depth on w from the triangle's plane, step for step as `graphics_pixel.c` works them |
+| `graphics_shader.c` | the backend's pixel stage shaders (no game name of its own): SPIR-V words made from a pixel program's shape, the texture modes, the textures read at an explicit level of detail with the shader's own filter, address modes and border colour (round 342), the pixel's colours and coordinates weighed from the triangle's corners where the host has 64-bit floats (round 342) (worked out at the pixel where the corners' w differ, inside a branch, and always for a cube map and the dot-product reads), a cube map as six layers with the face chosen in the shader, the combiners, the final combiner, the fog factor, the alpha test and the depth on w from the triangle's plane, step for step as `graphics_pixel.c` works them |
 | `vulkan_api.h` | the part of the Vulkan interface the backend uses, declared from the public specification (the host needs no Vulkan development package) |
 | `graphics_push.c` | 13 names: the push buffer size and segment size, the space requests, the start and end of a push, fences, the lazy vertex state, the kick, the busy test, the vertex cache flush and callbacks |
 | `graphics_visibility.c` | 2 calls: ending a visibility test and reading its result; the pixel count the game's own push words clear and turn on, the draws' pixels added to it (the software path's, and the backend's occlusion queries'), the log of a run's tests |
@@ -421,11 +446,19 @@ device whose name contains its value (`llvmpipe` is the software one);
 without it the first device that is not a software one is taken, else
 the first. The loader (`libvulkan.so.1`) is loaded by name at that
 moment; when it, a device or any later call fails, one line says so and
-the headless paths go on. The backend asks the host for one extension,
-the public custom border colour one (and the instance extension it
-needs), where the host names it, and goes without it where it does not;
-`HALO2_PORT_VULKAN_NO_BORDER` set to anything makes it go without (the
-draws that need it are then the software path's, as before round 339).
+the headless paths go on. Since round 342 the backend no longer asks for
+the custom border colour extension (the shaders' own border colour made
+it needless; `HALO2_PORT_VULKAN_NO_BORDER` is gone with it). It asks for
+two of the host device's features where it has them: the occlusion queries' exact count and 64-bit floats in shaders.
+With the second the pixel stage's shaders weigh each pixel's colours
+and coordinates themselves (below); `HALO2_PORT_VULKAN_HOST_WEIGHING`
+set to anything leaves that to the host device, as before round 342.
+It asks for one extension where the host names it, the public
+rasterization order attachment access one (and the instance extension
+it needs): the colour passes then have the colour image as their input
+attachment too, read in the order the pixels are drawn, and the shaders
+blend themselves (below); `HALO2_PORT_VULKAN_HOST_BLEND` set to anything
+leaves the blend to the host device's blend unit, as before round 342.
 
 **The frame file.** `HALO2_PORT_FRAME_FILE` names a file that presented
 frames are written to, with either backend: from the backend's image
@@ -794,9 +827,12 @@ each shape of pixel stage the game draws with into a host shader once (`graphics
 the draw's way to the rasteriser): the shape is the texture modes and which
 stages have a texture, the program's combiner words, the alpha test's
 compare function and whether the depth is on w; the constants, the fog
-colour, the alpha reference, the depth clip planes and the textures'
-coordinate scales come from a uniform buffer per draw (binding 4),
-the textures from bindings 0 to 3, so the game's materials share shaders.
+colour, the alpha reference, the depth clip planes and each stage's
+texture size, filters, address modes and border colour come from a
+uniform buffer per draw (binding 4, 48 vectors), the textures from
+bindings 0 to 3 and, where the shader weighs the pixel itself, the
+corners from binding 5 (the corners' own buffer read as a storage
+buffer), so the game's materials share shaders.
 The fragment shader does what `graphics_pixel.c` does, step for step in
 single precision: each register is four numbers, the input mappings,
 products and dot products, the multiplexer on R0's alpha, the scales and
@@ -807,7 +843,8 @@ refused; `pixel_test.cpp` checks that the host device takes all of its
 own (11 shapes, none refused), and every shape tried in a scratch run
 passes the public SPIR-V validator (the 23 the title draws with in its
 first 30 s, and 400 made from random combiner words, texture modes and
-mappings). The words must be right: the software Vulkan driver does not
+mappings; in round 342, 421 shapes with the texel reads, half of them
+weighing the pixel themselves). The words must be right: the software Vulkan driver does not
 refuse a malformed shader but takes the program down with it.
 
 **With the Vulkan backend** (round 338). The backend draws the pixel
@@ -835,14 +872,25 @@ target's image with its shape's shader (below) and:
   to the memory first, as a read (the image stays as new, so the next
   draw into it needs no copy back), and so is every texture a draw the
   software path takes reads;
-- **a sampler** per filters, mip filter, address modes and border
-  colour. Vulkan has three fixed border colours (transparent black,
-  black, white); any other is the sampler's own through the host's
-  custom border colour extension, in the software path's four parts of
-  the colour word (the game passes a material's own border colour,
-  unknown_020560.cpp, and sets 0x46000000 itself, unknown_254200.cpp;
-  the first level's draws read a 128 x 128 texture with a transparent
-  white border). The host device works out no level of detail of its own: each
+- **the texels read by the shader** (round 342): one sampler for every
+  draw (the nearest texel, the edges clamped), through which the shader
+  fetches each texel whole at an explicit level and place
+  (OpImageFetch); the filter, the address modes and the border colour
+  are the shader's own, in the software path's steps (`port_sample` in
+  `graphics_pixel.c`): the place less a half for the linear filter, its
+  floor and the two weights, the four texels' places wrapped, mirrored,
+  clamped or given the border colour (the colour word's bytes over 255;
+  the game passes a material's own border colour, unknown_020560.cpp,
+  and sets 0x46000000 itself, unknown_254200.cpp), the two rows weighed
+  and then the two rows' results, each step kept apart (NoContraction),
+  and a render target's texels, which the host image holds as bytes,
+  taken to the byte the software path reads. Each stage's size, filters,
+  address modes and border colour are in the uniforms. Before round 342
+  a sampler per filters, address modes and border colour read through
+  the host device's own filter, which weighs in its own steps and
+  rounds its own way; a texel's byte half-way between two steps then
+  lands on the other side. The host
+  device works out no level of detail of its own: each
   corner carries its triangle's level of detail on the four stages, the
   software path's own number (`port_pixel_lods`), and the fragment
   shader reads every texture at that explicit level (0: the magnifying
@@ -854,15 +902,43 @@ target's image with its shape's shader (below) and:
   filter and the level alike. A cube map's faces are
   read with the magnifying filter and their edges clamped;
 - **the constants** (the program's and the final combiner's, the fog
-  colour, the coordinate scales, the alpha reference, the depth clip
-  planes) in a slot of a uniform buffer, one slot per draw, 1,024 between
-  two waits for the host device;
+  colour, the alpha reference, the depth clip planes, each stage's
+  texture size, filters, address modes and border colour) in a slot of
+  a uniform buffer, one slot per draw, 1,024 between two waits for the
+  host device;
+- **the pixel's weighing in the shader** (round 342, where the host
+  device has 64-bit floats in its shaders): each corner also carries its
+  triangle's first corner's place in the corners' buffer, whether the
+  triangle is weighed through 1/w, and its place in the window (on the
+  rasteriser's 1/256 step, `port_raster_snap`, when it is). The shader
+  reads the triangle's three corners from that buffer (a storage buffer
+  over the same memory) and weighs the colours, texture coordinates and
+  fog factor at the pixel's centre as `graphics_raster.c` does: through
+  1/w, the three edges in 64-bit floats from the corners' steps, each
+  share over the area and the corner's w, the shares made to add up to
+  1; else one plane a value, from the first corner, in the software
+  path's order. The host device's own weighing (the outputs it
+  interpolates) is then not read;
 - **the blend, the depth test and the stencil test as the pipeline's
   state**: the blend factors and operations from the public OpenGL
   numbers the game's tables hold, the compare functions and stencil
   operations likewise, the colour write mask; the blend colour and the
   stencil's reference and masks set for the draw. One pipeline per shape
   and state, made when first needed;
+- **the blend in the shader** (round 342, where the host device has the
+  rasterization order attachment access extension): the blend factors
+  and operation are part of the shape, the blend colour is in the
+  uniforms, and the colour passes have the target's colour image as
+  their input attachment too (binding 6, the general layout, the
+  subpass and the pipelines asking for the reads in the order the pixels
+  are drawn, within a draw too). The shader reads the pixel it draws on,
+  takes each part back to its byte and to the byte over 255 (as
+  `port_word_color` makes the destination's parts), and blends as
+  `port_pixel_finish` does: the two factors, the two products, the
+  operation, kept within 0 and 1, each step kept apart; the pipeline's
+  own blend is then off. The host device's blend unit works and rounds
+  in its own steps, which left blended pixels a step apart, and a few
+  two to four steps where blends stack up;
 - **the depth buffer's image** beside the colour image in one render pass
   when the depth or stencil test is on. With the depth on w each corner
   carries its triangle's depth plane (one over w at the first corner,
@@ -871,6 +947,12 @@ target's image with its shape's shader (below) and:
   pixel's one over w from it at the pixel's column and row in the
   software rasteriser's own steps (each multiply and add kept apart),
   then w, which the software path keeps in the depth word's top 24 bits.
+  Since round 342 the shader also takes w to those 24 bits as the
+  software path does (w plus a half in single precision, its whole part)
+  and gives the host device that number over the largest: the host's
+  rounding of the fraction back to its 24 bits gives the same number for
+  every one of them (checked for all 16,777,216, in single precision),
+  where before it rounded w its own way and left depths a step apart.
   Before round 339 the shader took one over the host device's own
   weighing of w; across a triangle that runs from near the eye far into
   the depth the two weighings lose different last bits, which at the far
@@ -890,10 +972,9 @@ the four levels of detail and the depth plane in two vectors. Every draw through
 the depths a later equal-depth test compares were all written by one
 rasteriser. A draw the backend cannot take goes to the software path as
 before, counted by its reason: a shader the host device refused, a
-texture larger than the staging ring, a border colour Vulkan has no
-fixed one for where the host device has no custom border colour (or on
-a render target's view that reads its alpha as 1), a target larger than
-the depth buffer or overlapping it, anything else.
+texture larger than the staging ring, a target larger than the depth
+buffer or overlapping it, anything else (since round 342 no border
+colour is a reason: the shader gives every one).
 
 **How close the two are.** On `llvmpipe`, `pixel_test.cpp`'s frames on
 the pixel grid (frame 4: the font through both filters, the texture
@@ -901,13 +982,19 @@ formats, blends, the alpha test, the cull mode; frame 6: the depth test,
 every pixel and depth word) are byte for byte the same from the backend
 as from the software path, and so are its stencil, 1/w, cube map and
 dot-product checks. Its fifth frame (text off the pixel grid, partial
-alphas) has 293 pixels one step apart in a byte: the two devices
-interpolate the coordinates and weigh the filtered texels each in its own
-single precision. The check counts frames whose pixels are each one step
+alphas) had 293 pixels one step apart in a byte: the two devices
+interpolated the coordinates and weighed the filtered texels each in its
+own single precision, and blended in their own steps. Since round 342
+it is the same byte for byte where the shaders blend themselves (315
+pixels one step apart with `HALO2_PORT_VULKAN_HOST_BLEND`, all of them
+blended), and so are frames 8, 9 and 10. The check counts frames whose pixels are each one step
 apart at most, but more than its few, as their own class ("one step apart
 at most in more than a few pixels"), not as different, and the notes
 count the checked pixels by how far apart they are (one step at most,
-two to four, more). Depth buffers whose depths are each one 24-bit step
+two to four, more), and since round 342 those of them where the software
+path blended the pixel with the target's (a mark in the check's map of
+close calls), and the shapes that weigh their pixels and that blend
+themselves. Depth buffers whose depths are each one 24-bit step
 apart at most, with the same stencils, are a class of their own too (the
 depth from 1/w, rounded by each device its own way); a depth buffer that
 differs more is noted with how many depths are more than a step apart,
@@ -996,6 +1083,43 @@ at the guard lines and 13,474 to 20,608 at the near plane; of the 8.4 to
 software path. So the single depth pixels are not gone: to remove the
 alpha test's the backend would have to filter its texels in the software
 path's own steps.
+
+**The two paths the same** (round 342). At the round's start the same
+30 s with the check gave 146 frames compared, 66 of them differing:
+223,021 checked pixels one step apart, 1,605 two to four, none more,
+and 12 depth buffers one depth step apart. Each piece, two runs of 30 s
+after it (the pixels apart change run to run with what the title scene
+shows):
+
+| Piece | Frames compared, differed | Pixels one step, two to four apart | Depth buffers a step apart |
+| --- | --- | --- | --- |
+| the texel reads in the shader (one sampler since) | 141, 64; 142, 64 | 211,015, 1,950; 475,612, 6,700 | 7; 7 (and one buffer with one pixel further) |
+| the pixel's weighing in the shader | 140, 63; 140, 61 | 180,418, 2,170; 142,867, 933 | 6; 6 |
+| the check's mark of blended pixels | 141, 63 | 517,774, 7,103: every one blended | 7 |
+| the blend in the shader | 144, 0; 146, 0 | 0; 0 | 10; 12 |
+| the depth word in the software path's rounding | 140, 0; 140, 0 | 0; 0 | 0; 0 |
+
+So in the title's first 30 s the backend's frames and depth buffers are
+now the software path's byte for byte, every one compared. The mark of
+blended pixels stays in the check: a pixel apart is counted again where
+the software path blended it ("where the software path blended the pixel
+with the target's"), which is how the blend unit was found to be the
+last cause.
+
+At the end of round 342: 330 s with the check (the title, the profile
+screen and the menus; the run reached its time limit before the level,
+the check drawing everything twice): 405 frames and 233 depth buffers
+compared, none differing, 474 million pixels blended, 55,668 draws
+through the backend's pixel stage and none left to the software path.
+330 s plain: the same stop at the level's first physics step as in
+round 341 (`function_31c100`+0x80), 0 missing functions, 145,028 draws
+through the pixel stage, 38 shapes (27 blending themselves) and 40
+pipelines, one sampler. Without the check, 30 s back to back on an
+idle machine: 153 frames against 156 for the round's start state (the
+same start state gave 172 in another run: within the runs' spread).
+`draw_test.cpp`'s fifth frame keeps one pixel a step apart: its
+triangles go through the first geometry's pipeline (no pixel stage),
+whose colours the host device weighs.
 
 Without the check, 30 s on an idle machine: 158 frames at the end of
 round 341 against 169 at its start (the cube and dot-product reads'
@@ -1230,7 +1354,7 @@ floats each (what the texel reader gives); the level of detail given
 with each corner and read as an explicit level; a border colour's four
 parts as floats, the colour word's bytes over 255; the sizes of the staging ring (32 MB), of the
 texture images' room (256, 768 MB) and of the uniform buffer (1,024
-slots of 512 bytes), the host's and not the game's.
+slots of 768 bytes), the host's and not the game's.
 
 ## Draws from vertex streams
 
