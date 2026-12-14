@@ -34,7 +34,12 @@
    depth), and the levels of a cube map and of the dot-product reads, whose
    place is worked out at the pixel. Frame 8: 300 large triangles, most of
    them with corners far outside the window, whose pixels must be the same
-   from both paths. */
+   from both paths. Frame 9: random texels through the linear and point
+   filters between texels, under the four address modes, magnified and
+   minified, with the alpha test: the same from both paths too. Frame 10:
+   random sources blended over random ground under every blend factor and
+   operation: the same from both paths where the backend's shaders blend
+   themselves. */
 
 #include "test.h"
 #include "game_program.h"   /* g_43f2b0's words as game_program (test.py) */
@@ -923,9 +928,13 @@ int main()
 				}
 			D3DSurface_UnlockRect(g_back);
 			printf("apart %d %lu pixels, by at most %d\n", g_frames + 1, apart, most);
+			/* since round 342 the backend's shaders blend themselves where
+			   the host device reads its colour attachment in the order the
+			   pixels are drawn: then not one pixel apart */
 			TEST_CHECK("pixel", "the back buffer's memory holds the frame the backend drew, through a lock (with the "
-				"check: the software path's frame, its filtered glyph pixels at most one step apart)",
-				checking ? most <= 1 : apart == 0);
+				"check: the software path's frame, its blended glyph pixels at most one step apart where the host "
+				"device blends, none where the shaders blend themselves)",
+				checking && !port_vulkan_blending_shapes() ? most <= 1 : apart == 0);
 		}
 		D3DDevice_Swap(0);
 		g_frames++;
@@ -2313,26 +2322,302 @@ int main()
 			(unsigned long)checksum((unsigned char const *)g_expected, g_width * g_height * 4));
 	}
 
+	/* ---- frame 9: the texel filter. Texels of random bytes read through
+	   the linear and the point filters at places between them, under the
+	   four address modes, magnified and minified (two levels weighed),
+	   with the alpha test at its reference in half the draws. The
+	   coordinates step by 37/1024 or 37/256 of the size a pixel (37/64
+	   or 2 5/16 texels), so both paths have exactly the same places and
+	   the filter's weights are sixty-fourths: a weighed texel's byte
+	   often lies half-way between two steps, where a filter that rounds
+	   its own way lands on the other side. No copy: the frame the backend
+	   drew must be the software path's, pixel for pixel ---- */
+	{
+		clear(0xff000000);
+		D3DDevice_LoadVertexShaderProgram(game_program, 0);
+		D3DDevice_SelectVertexShaderDirect(NULL, 0);
+		D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+		D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+		D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
+		D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
+		D3DDevice_SetRenderState(D3DRS_FOGENABLE, 0);
+		D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+		stencil_mode(0);
+		/* a swizzled 16 x 16 texture with its five levels and a linear 16 x
+		   16 one, every byte random */
+		DWORD seed = 20261214u;
+		D3DTexture *levels = D3DDevice_CreateTexture2(16, 16, 1, 5, 0, (D3DFORMAT)0x06, D3DRTYPE_TEXTURE);
+		D3DTexture *linear = D3DDevice_CreateTexture2(16, 16, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
+		for (UINT level = 0; level < 5; level++)
+		{
+			D3DLOCKED_RECT locked;
+			DWORD size = 16u >> level;
+			D3DTexture_LockRect(levels, level, &locked, NULL, 0);
+			for (DWORD i = 0; i < size * size; i++)
+			{
+				seed = seed * 1664525u + 1013904223u;
+				((DWORD *)locked.pBits)[i] = seed;
+			}
+			D3DTexture_UnlockRect(levels, level);
+		}
+		{
+			D3DLOCKED_RECT locked;
+			D3DTexture_LockRect(linear, 0, &locked, NULL, 0);
+			for (DWORD y = 0; y < 16; y++)
+				for (DWORD x = 0; x < 16; x++)
+				{
+					seed = seed * 1664525u + 1013904223u;
+					((DWORD *)((BYTE *)locked.pBits + y * locked.Pitch))[x] = seed;
+				}
+			D3DTexture_UnlockRect(linear, 0);
+		}
+		plain_program(1, 8);
+		static DWORD const addresses[4] = { 3, 1, 2, 4 };
+		for (int row = 0; row < 6; row++)
+		{
+			/* rows 0 and 1 magnified (37/64 texel a pixel), 2 and 3
+			   minified (2 5/16: levels 1 and 2 weighed), each with the
+			   linear filters, then with the alpha test (greater than 0x80);
+			   row 4 the point filters, magnified and minified; row 5 the
+			   linear texture, its coordinates in texels */
+			bool minified = row == 2 || row == 3;
+			float rate = minified ? 37.0f / 256.0f : 37.0f / 1024.0f;
+			D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, row == 1 || row == 3 || row == 5);
+			D3DDevice_SetRenderState(D3DRS_ALPHAREF, 0x80);
+			D3DDevice_SetRenderState(D3DRS_ALPHAFUNC, 0x204);
+			for (int i = 0; i < 4; i++)
+			{
+				float x = 20.0f + 76.0f * (float)i;
+				if (row == 5)
+				{
+					/* the linear texture: the coordinates in texels, 37/64 of a
+					   texel a pixel */
+					set_text_registers(37.0f / 64.0f, 37.0f / 64.0f);
+					D3DDevice_SetTexture(0, (D3DBaseTexture *)linear);
+					sampler_states(0, 2, addresses[i]);
+				}
+				else
+				{
+					set_text_registers(row == 4 && (i & 1) ? 37.0f / 256.0f : rate,
+						row == 4 && (i & 1) ? 37.0f / 256.0f : rate);
+					D3DDevice_SetTexture(0, (D3DBaseTexture *)levels);
+					sampler_states(0, row == 4 ? 1 : 2, addresses[i]);
+				}
+				D3DDevice_SetTextureStageState(0, D3DTSS_BORDERCOLOR, 0x80c04010u);
+				glyph(x, 16.0f + 76.0f * (float)row, 64, 64, -8, -5, 0xffffffff);
+				if (row == 4)
+				{
+					/* and the other half of the row: the filter the read does
+					   not take linear (so the read must take the right one) */
+					D3DDevice_SetTextureStageState(0, D3DTSS_MAGFILTER, i & 1 ? 2 : 1);
+					D3DDevice_SetTextureStageState(0, D3DTSS_MINFILTER, i & 1 ? 1 : 2);
+					glyph(x + 320.0f, 16.0f + 76.0f * (float)row, 64, 64, -8, -5, 0xffffffff);
+				}
+			}
+		}
+		D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+		D3DDevice_SetTexture(0, NULL);
+		sampler_states(0, 1);
+		unsigned bytes = g_width * g_height * 4;
+		port_backend_read_back_buffer(g_read, bytes);
+		printf("drawn %d %08lx\n", g_frames + 1, (unsigned long)checksum(g_read, bytes));
+		{
+			unsigned long apart = 0, kept_out = 0, drawn = 0;
+			int most = 0;
+			D3DLOCKED_RECT locked;
+			D3DSurface_LockRect(g_back, &locked, NULL, 0);
+			for (DWORD y = 0; y < g_height; y++)
+				for (DWORD x = 0; x < g_width; x++)
+				{
+					DWORD a = ((DWORD *)((BYTE *)locked.pBits + y * locked.Pitch))[x], b = ((DWORD *)g_read)[y * g_width + x];
+					/* the glyphs drawn with the alpha test (rows 1 and 3) */
+					if (x >= 20 && x < 312 && (x - 20) % 76 < 64 && ((y >= 92 && y < 156) || (y >= 244 && y < 308)))
+					{
+						if (b == 0xff000000u)
+							kept_out++;
+						else
+							drawn++;
+					}
+					if (a == b)
+						continue;
+					/* the first few where the two paths differ */
+					if (apart < 8)
+						printf("differs at %lu %lu: the memory %08lx, the backend %08lx\n", (unsigned long)x,
+							(unsigned long)y, (unsigned long)a, (unsigned long)b);
+					apart++;
+					for (int shift = 0; shift < 32; shift += 8)
+					{
+						int d = (int)((a >> shift) & 0xff) - (int)((b >> shift) & 0xff);
+						if (d < 0)
+							d = -d;
+						if (d > most)
+							most = d;
+					}
+				}
+			D3DSurface_UnlockRect(g_back);
+			printf("apart %d %lu pixels, by at most %d\n", g_frames + 1, apart, most);
+			TEST_CHECK("pixel", "random texels through the linear and point filters between texels, under the four "
+				"address modes, magnified and minified (two levels weighed), with and without the alpha test: the "
+				"alpha test keeps some pixels out and lets others through, and the frame the backend drew is the "
+				"software path's pixel for pixel", apart == 0 && kept_out > 1000 && drawn > 1000);
+		}
+		memcpy(g_expected, g_read, bytes);
+		D3DResource_Release(levels);
+		D3DResource_Release(linear);
+		D3DDevice_Swap(0);
+		g_frames++;
+		printf("frame %d %lu %lu %08lx\n", g_frames, (unsigned long)g_width, (unsigned long)g_height,
+			(unsigned long)checksum((unsigned char const *)g_expected, g_width * g_height * 4));
+	}
+
+	/* ---- frame 10: the blend. A ground of random bytes (a random linear
+	   texture through the point filter, every part written), then over it
+	   the same texture through the linear filter off its texel grid (so
+	   the source's parts lie between the byte steps), blended under each
+	   source factor (the destination's one less the source alpha), each
+	   destination factor (the source's the source alpha), each operation
+	   with both factors one and with the two alpha factors, the blend
+	   colour's factors among them, and the last with red, green and blue
+	   written alone; each quad drawn twice, the second over half of the
+	   first, so a pixel is blended with what the draw before left. No
+	   copy: the frame the backend drew must be the software path's, pixel
+	   for pixel ---- */
+	{
+		static DWORD const factors[15] = { 0, 1, 0x300, 0x301, 0x302, 0x303, 0x304, 0x305, 0x306, 0x307, 0x308,
+			0x8001, 0x8002, 0x8003, 0x8004 };
+		static DWORD const operations[5] = { 0x8006, 0x8007, 0x8008, 0x800a, 0x800b };
+		clear(0xff000000);
+		D3DDevice_LoadVertexShaderProgram(game_program, 0);
+		D3DDevice_SelectVertexShaderDirect(NULL, 0);
+		D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+		D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+		D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
+		D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
+		D3DDevice_SetRenderState(D3DRS_FOGENABLE, 0);
+		D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+		D3DDevice_SetRenderState(D3DRS_BLENDCOLOR, 0x80c04010u);
+		stencil_mode(0);
+		DWORD seed = 20261215u;
+		D3DTexture *random = D3DDevice_CreateTexture2(16, 16, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
+		{
+			D3DLOCKED_RECT locked;
+			D3DTexture_LockRect(random, 0, &locked, NULL, 0);
+			for (DWORD y = 0; y < 16; y++)
+				for (DWORD x = 0; x < 16; x++)
+				{
+					seed = seed * 1664525u + 1013904223u;
+					((DWORD *)((BYTE *)locked.pBits + y * locked.Pitch))[x] = seed;
+				}
+			D3DTexture_UnlockRect(random, 0);
+		}
+		plain_program(1, 8);
+		D3DDevice_SetTexture(0, (D3DBaseTexture *)random);
+		/* the ground: four pixels a texel each way, wrapped */
+		sampler_states(0, 1, 1);
+		set_text_registers(0.25f, 0.25f);
+		glyph(0.0f, 0.0f, 640.0f, 480.0f, 0.0f, 0.0f, 0xffffffff);
+		/* the sources: 37/64 of a texel a pixel, the linear filter */
+		sampler_states(0, 2, 1);
+		set_text_registers(37.0f / 64.0f, 37.0f / 64.0f);
+		D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
+		for (int n = 0; n < 40; n++)
+		{
+			DWORD source = 0x302, destination = 0x303, operation = 0x8006;
+			if (n < 15)
+				source = factors[n];
+			else if (n < 30)
+				destination = factors[n - 15];
+			else if (n < 35)
+			{
+				source = destination = 1;
+				operation = operations[n - 30];
+			}
+			else
+				operation = operations[n - 35];
+			D3DDevice_SetRenderState(D3DRS_SRCBLEND, source);
+			D3DDevice_SetRenderState(D3DRS_DESTBLEND, destination);
+			D3DDevice_SetRenderState(D3DRS_BLENDOP, operation);
+			D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, n == 39 ? 0x10101 : 0x1010101);
+			float x = 8.0f + 78.0f * (float)(n % 8), y = 8.0f + 78.0f * (float)(n / 8);
+			glyph(x, y, 64.0f, 64.0f, (float)(5 * n), (float)(3 * n), 0xffffffff);
+			glyph(x + 16.0f, y + 16.0f, 48.0f, 48.0f, (float)(7 * n), (float)(2 * n), 0xffffffff);
+		}
+		D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+		D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+		D3DDevice_SetTexture(0, NULL);
+		sampler_states(0, 1);
+		unsigned bytes = g_width * g_height * 4;
+		port_backend_read_back_buffer(g_read, bytes);
+		printf("drawn %d %08lx\n", g_frames + 1, (unsigned long)checksum(g_read, bytes));
+		{
+			unsigned long apart = 0;
+			int most = 0;
+			D3DLOCKED_RECT locked;
+			D3DSurface_LockRect(g_back, &locked, NULL, 0);
+			for (DWORD y = 0; y < g_height; y++)
+				for (DWORD x = 0; x < g_width; x++)
+				{
+					DWORD a = ((DWORD *)((BYTE *)locked.pBits + y * locked.Pitch))[x], b = ((DWORD *)g_read)[y * g_width + x];
+					if (a == b)
+						continue;
+					/* the first few where the two paths differ */
+					if (apart < 8)
+						printf("differs at %lu %lu: the memory %08lx, the backend %08lx\n", (unsigned long)x,
+							(unsigned long)y, (unsigned long)a, (unsigned long)b);
+					apart++;
+					for (int shift = 0; shift < 32; shift += 8)
+					{
+						int d = (int)((a >> shift) & 0xff) - (int)((b >> shift) & 0xff);
+						if (d < 0)
+							d = -d;
+						if (d > most)
+							most = d;
+					}
+				}
+			D3DSurface_UnlockRect(g_back);
+			printf("apart %d %lu pixels, by at most %d\n", g_frames + 1, apart, most);
+			/* the host device's blend unit rounds in its own steps: one step
+			   apart at most there; none where the shaders blend themselves */
+			TEST_CHECK("pixel", "random sources blended over random ground under every blend factor and operation, "
+				"the blend colour and a colour write mask among them: the frame the backend drew is the software "
+				"path's pixel for pixel where the shaders blend themselves (at most a few steps apart where the host "
+				"device blends)", checking && !port_vulkan_blending_shapes() ? most <= 4 : apart == 0);
+		}
+		memcpy(g_expected, g_read, bytes);
+		D3DResource_Release(random);
+		D3DDevice_Swap(0);
+		g_frames++;
+		printf("frame %d %lu %lu %08lx\n", g_frames, (unsigned long)g_width, (unsigned long)g_height,
+			(unsigned long)checksum((unsigned char const *)g_expected, g_width * g_height * 4));
+	}
+
 	/* ---- the totals ---- */
 	{
 		unsigned long counts[8];
 		port_backend_counts(counts);
+		/* where the host device blends, frame 10's blends are a few steps
+		   apart (its blend unit rounds in its own steps) */
 		TEST_CHECK("pixel", "with the check, every presented frame's image was compared with the memory: none differed "
-			"by more than one step in a byte",
-			counts[6] == (checking ? (unsigned long)g_frames : 0) && counts[7] == 0);
+			"by more than one step in a byte (but frame 10 where the host device blends)",
+			counts[6] == (checking ? (unsigned long)g_frames : 0) &&
+			counts[7] <= (checking && !port_vulkan_blending_shapes() ? 1u : 0u));
 		{
 			/* the backend's pixel stage: with the backend on every draw
 			   through the pixel stage is the backend's, none left to the
-			   software path; only frame 5's off-grid glyphs one step apart */
+			   software path; only frame 5's off-grid glyphs one step apart,
+			   and those only where the host device blends (none where the
+			   shaders blend themselves) */
 			unsigned long c[PORT_VULKAN_PIXEL_COUNTS];
+			unsigned long blending = port_vulkan_blending_shapes();
 			port_vulkan_pixel_counts(c);
 			TEST_CHECK("pixel", drawing ? "the backend drew every draw through the pixel stage (textures, programs, "
 				"blends, the alpha, depth and stencil tests, 1/w), leaving none to the software path" :
 				"without the backend no draw goes through its pixel stage",
 				drawing ? c[0] > 50 && c[1] + c[2] + c[3] + c[4] + c[5] == 0 : c[0] == 0);
-			TEST_CHECK("pixel", "with the check, the frames one step apart in more than a few pixels: frame 5's alone; "
-				"no depth buffer a depth step apart (the test's depths come out exact)",
-				c[14] == (checking ? 1u : 0u) && c[15] == 0);
+			TEST_CHECK("pixel", "with the check, the frames one step apart in more than a few pixels: frame 5's alone "
+				"where the host device blends, none where the shaders blend themselves; no depth buffer a depth step "
+				"apart (the test's depths come out exact)",
+				c[14] == (checking && !blending ? 1u : 0u) && c[15] == 0);
 			printf("backend pixel stage: %lu draws, %lu left to the software path, %lu texture images, %lu uploads, "
 				"%lu samplers, %lu pipelines; checked pixels one step apart %lu, two to four %lu, more %lu\n", c[0],
 				c[1] + c[2] + c[3] + c[4] + c[5], c[6], c[7], c[8], c[9], c[11], c[12], c[13]);

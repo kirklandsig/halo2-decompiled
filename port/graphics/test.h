@@ -97,10 +97,13 @@ extern "C" void __cdecl port_backend_draw_counts(unsigned long counts[10]);
 /* the pixel stage shapes the drawing backend's host device took as
    shaders, refused, and those past its room (graphics.h) */
 extern "C" void __cdecl port_vulkan_shader_counts(unsigned long counts[3]);
+/* how many of those shapes blend a pixel with the target's themselves
+   (graphics_vulkan.c; 0 where the host device's blend unit blends) */
+extern "C" unsigned long __cdecl port_vulkan_blending_shapes(void);
 /* the backend's pixel stage: its draws, those it left to the software
    path (by reason), its textures, samplers and pipelines, and the check's
    pixels and frames by how far apart (graphics.h; the same count) */
-#define PORT_VULKAN_PIXEL_COUNTS 28
+#define PORT_VULKAN_PIXEL_COUNTS 30
 extern "C" void __cdecl port_vulkan_pixel_counts(unsigned long counts[PORT_VULKAN_PIXEL_COUNTS]);
 /* the visibility tests: ended, read, read with the check's two counts
    apart, the largest difference, the backend's queries made, read and

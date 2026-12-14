@@ -875,6 +875,21 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // helper all stay 99 (`30 B`, `0x1d3f0` 77); per-arm `*out` stores with preset `created = false` 97 (`32 B`, 77) or
 // preset `created = true` 101 (`28 B`, 77). The palette creation stays out of line in every straight-line form; still
 // BLOCKED by the link-wide inlining threshold. Body unchanged at 99.
+// M3 lane GA r141 (12 compiled untried straight-line fast trials with 0x1d3f0 and all 8 matched peers 0x12280,
+// 0x122c0, 0x158f0, 0x159b0, 0x15a60, 0x15b70, 0x15c90 and 0x15cd0 MATCH throughout, 0 caveats; control 99 at
+// 30/95 B, 0x1d3f0 77; body unchanged): a file-local plain `inline` four-argument void helper taking table, index,
+// output pointer and flag reference, a two-method local struct separating creation and commit, a local struct
+// holding a six-entry table reference member, a plain `inline` two-argument `long` table getter with flag declared
+// before result, the out-parameter palette creation call with pointer-first non-null and zero-status two-arm tail,
+// the device-pointer palette creation call with pointer-first null-or-negative-status two-arm tail, a plain
+// `inline` bool helper taking size and slot reference, a local struct storing a `const` palette pointer in its
+// constructor with a commit method, a `const` palette pointer declared in the `if` condition with single-exit
+// two-arm tail, and a file-local struct static method taking index and slot reference all stay 99 (`30/95 B`,
+// `0x1d3f0` 77); a slot reference with preset failure locals and flag-first single success `if` scores 90 (`38 B`,
+// `0x1d3f0` 72: branch/push padding, call still out of line, NOT kept); the out-parameter palette creation call
+// straight into `out` with pointer-first non-null and non-negative-status early return scores 93 (`36 B`, `0x1d3f0`
+// 77: status/reload padding, call still out of line, NOT kept). The palette creation stays out of line in every
+// straight-line form; still BLOCKED by the link-wide inlining threshold. Body unchanged at 99.
 // @retail 0x15b10
 bool function_015b10(
 	long index,
