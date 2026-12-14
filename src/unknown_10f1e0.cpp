@@ -4108,6 +4108,23 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // 4 sites `636` (`2534 B`); `local_28` computed ahead of `local_29` with plain `local_30 = local_6 || !local_28` `687`
 // (`2577 B, fr=0x7c`); `local_30 = !local_28; ... local_30 |= local_6;` `704` (`2597 B, fr=0x7c`). Still BLOCKED-BY
 // contributor 0xe6a20. Body unchanged at 548.
+// M3 lane GD r86 (21 untried compiled fast trials across 2 batches with all 15 matched peers 0x10ee70, 0x10eea0,
+// 0x111590, 0x113910, 0x10eef0, 0xe6a20, 0xe6b00, 0xe70b0, 0x10dc70, 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070, 0xb6760
+// and 0xdd360 MATCH unless noted; control 548 at 2577/2577 B, +0x0, fr=0x7c, 703/703 insns, al=314, mk=104; body
+// unchanged): renaming `local_15`/`local_16`, renaming `local_8`/`local_9`/`local_15`/`local_16`, declaring `local_16`
+// before `local_15`, chained `next_mode = next_action = 0x7000101`, pre-incrementing the periodic weapon loop,
+// `!(local_2->unknown6e & 1)` first on the clear guard, and nested `else` with a `do...while` weapon loop all tie 548
+// (`2577 B`, confirming the four 4-byte stack homes do not sort by name); single-expression `local_29` 555 (`2579 B`,
+// with `local_28` first 739, `0xdd360` DIFF); `active_flags` ahead of `unknown08` in `channel_9c`/`channel_bc` alone
+// 593 (`2575 B, mk=81`), and combined with threaded `channels_clear` + `!(bool)(local_2->flags & 1)` 600 (`2580 B,
+// mk=70`); declaring each tail channel pointer ahead of its combined `!(local_2->flags & 1) && function_111651` guard
+// 593 (`2564 B, mk=101`); `long channel_flags` in `channel_9c` 594 (`2575 B`); dropping `active_flags` at all three
+// `0xe6a20` sites 601 (`2578 B, mk=92`); dropping `channel_flags` or typing it `word` in channel 0 both 615 (`2580 B`);
+// plain threaded `channels_clear` alone 625 (`2564 B, al=306, mk=98`); `!(bool)(local_2->flags & 1)` on the 3 tail
+// guards alone 638 (`2595 B, mk=99`); re-fetching `UNIT_ANIMATION_CONTROL` in `channel_bc` only 692 (`0xdd360` DIFF).
+// On the match-only `fr=0x80` decision-flag lead: renaming `local_8`/`local_9`/`local_15`/`local_16` ties 530 (`2582 B,
+// +0x28, mk=102`), and `active_flags` ahead of `unknown08` in `9c`/`bc` scores 571 (`2580 B, +0x28, mk=79`). Still
+// BLOCKED-BY contributor 0xe6a20. Body unchanged at 548.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {
