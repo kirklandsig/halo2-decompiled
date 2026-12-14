@@ -2609,6 +2609,40 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // (loses 0x3db00/0x3dfe0, 0xd4080 485). On the held retail-order + scale0 accumulation base (match-only diagnostics):
 // reflected + vector3f_scale(2.0f) base*lm / lm*base 480 / 449; a file-local late-cross_i rotation helper on plain blend /
 // reflected blend 371 (al=122, mk=67) / 476 (al=238, mk=82). Body unchanged at 450.
+// Both bits of the indexed flags through test_bit 745 (0x3db00 and 0x3dfe0 lost). Query length via
+// component_surface_length 450. contact_normalize on direction0 445 restores the three length
+// slots but loads j, i, k. On the normal, projectile_normalize / function_29419d / function_206094 /
+// function_184442 450/450/565/547. Stepped squares via function_2274f1 on the query / direction0 /
+// both 514/531/448. function_294240 into the reflection or into color2 starting from the direct
+// or reflected term 610/553/552. flock_add_direction into the reflection / color2 611/553.
+// render_range_156b60 on all four samples 525, render_clamp_156b60 on the first luminance 452.
+// particle_property_evaluate 445 stores value1c before remapping. Local result 529, paired scales 517.
+// On the grouped 79, dot_11ea30 and cross_out_11ea30 with axis first, cosine first or two
+// separate vector products 317/318/505. Axis first with flock_add_direction 318.
+// render_range_156b60 / render_clamp_156b60 302/75. NOT kept: order. The 75 held as a patch
+// needs the guarded countdown, moved inputs, square, pins and scales and changed product order
+// and grouping. 2190 B, exit distance at +0x19, then the rotation starts at i instead of k.
+// The first multiplies of direction0 and color1.red still differ.
+// AC733. copy_vector on the normal restores the i, j, k x87 sum through FSTP ST(3): 414 at
+// 2197 B in the full check, 0 lost. Held: copy_vector is an inline helper defined in another
+// file, so it first moves to a shared header both files include.
+// The second sum starts with j then k. The two lengths still use opposite slots.
+// copy_vector on adjusted / primary / direction2 515/562/570. The latter two lose
+// 0x3db00 and 0x3dfe0. magnitude3d on the copy 569 raises 0xd4080 to 413.
+// particle_direction_squared_2b alone / with the transfer 518/418. function_227811
+// on the local normal alone / with the transfer 518/418. function_1d3fc1 on direction0 /
+// normal / both 528/521/529. function_1d24a1 on direction0 / query / both 532/518/522.
+// Doubling via scale_particle_vector_2b / scale_vector_by_double / function_206096
+// 524/584/519. function_206096 on paired / all sampled scales 570/570 loses both callers.
+// Reflected vector3f 450. function_2922b3 on luminance / clipped k / both 452/523/506.
+// Accumulated first / second / both luminances 525/525/450, on grouped 79 303/303/79.
+// function_29c9ee / function_293133 on direction2 519/557, on grouped 79 285/347.
+// The 285 reloads k and matches the first product, then schedules j before FSIN.
+// On that blend a separate angle 284, copy_vector on the normal 516. Separate turn
+// inputs and output with function_227811 and vector_basis_cross / function_25a131 /
+// matrix_cross / cross3f_staged 249/300/249/249. NOT kept: order and one-caller helper.
+// The 285 held as a patch needs the guarded countdown, moved inputs, pins and scales
+// and regrouped color products. Both red scale multiplies still start with color loads.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
@@ -3491,6 +3525,28 @@ real function_30bf0(vector3f *vector);
 // turn through the header's function_x84d9e8 251; the angle through angle_radians_112e20 (a forceinline in another
 // file, so it stays a call) 421 (1881 B; 0x3db00 and 0x3dfe0 drop out), with rotate_vector_146320 as well 421. Body
 // unchanged.
+// M3 lane GD r76 (290 untried compiled fast trials + 1 repro across 13 batches with 0xd37f0 450 and all 11 matched
+// peers 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70, 0x209520, 0x13b390, 0x146320, 0x224550 and 0x1ecf50
+// all MATCH each run, 0 caveats; control 215 at 1870/1870 B, +0x1c; body unchanged): on the split-factor
+// blend-and-turn match-pursuit base (repro 16 at 1870 B, +0x3dd, al=15, mk=5; held as a patch, NOT kept: match-only
+// forms — one-caller blend-and-turn and axis-rotation helpers, early square, mobile test-set, split factor across
+// luminance, named scale0/delta, per-channel lighting_pin, direction2 pointer local, and staged i/k rows), staging
+// only the i and k rows inside the file-local axis-rotation helper while leaving the j row single-expression reaches
+// 2 at 1870/1870 B (+0x3dd, 493/493 insns, al=2, mk=0: 491/493 instructions byte-identical, differing only in one
+// commutative operand swap at +0x3dd where the j dot product loads axis->j before v->j; same 2 with dot3f, plain
+// static inline, direct linear blend without interpolate_linear, axis-first/angle-arg/reference parameters, or sharing
+// the rotation helper with 0xd37f0 at 451). Splitting the dot's j product as a separate multiply-assign (both in the
+// rotation helper and inlined directly inside the blend-and-turn helper) fixes +0x3dd and matches lines 268..493
+// verbatim, scoring 4 at 1870/1870 B (+0x3a7, al=4, only swapping the i and k dot terms at +0x3a7; reusing the row
+// accumulator or dropping the projection local ties 4; adding four pure float locals hits +0x3b3 with k*k and j*j
+// both verbatim but flips two v->i products and tail scales at 13). Passing g_4687b0 into the blend-and-turn helper
+// (with or without a separate rotation helper) and staging all three rows matches 0..+0x3f8 verbatim including all
+// three dot terms (24 at 1871/1870 B, al=5, mk=5, leaving only one cross_j minuend swap and v->j*cosine load order).
+// Dropping the direction2 pointer local also matches dot verbatim through +0x3f8 (18, with staged fixes 12); flat
+// without the blend-and-turn helper 15 (13 with split j product); sweeping function_d4080 local counts (-3 to +9)
+// shifts dot/cross operand ties (6..41) without clearing both remaining ties at once; parenthesized dot groupings
+// 30..233, cross-before-dot 37/55, basis_dot_xzy 33, lighting_pin_color final pins 23, direct lighting_negate on the
+// direction2 pointer 131. Body unchanged at 215.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {

@@ -12,6 +12,7 @@
 #include "data_array.h"
 #include <math.h>
 #include "object_list.h"
+#include "object_tag_definitions.h"
 #include "unknown_1efac0.h"
 #include "point2f_normalize.h"
 #include "vector2f_products.h"
@@ -2158,6 +2159,19 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // dropping high-normal `facing` + replacing with `desired.k`, Arm 3 `speed`, or Arm 2 output-velocity pointer all
 // score 43 (`3047 B`, high-normal 0 diffs); entry `flags` 626 (without `facing` 628), `input` 472, `settings` 304,
 // Arm 3 `normal` 756; Arm 1 written-out cross 567; Arm 3 inner-else `gravity` 316. Body unchanged at 110.
+// M3 lane GA r137 (22 untried compiled fast trials + 1 repro + 7 phase diagnostics across 2 batches with 0x1f0450,
+// 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 all MATCH, 0 caveats on
+// free-function trials; control 110 at 3047/3047 B, +0xd, aligned 63, masked 40; body unchanged): on HEAD (110, 18
+// trials): member function on `s_shape_state` (`(current, state, out)` or `(out, state, current)`), swapping both
+// speed-band products, direct bit-3 `flying` (no `function_1f1462`), `function_1f1462` for `gravity`, Arm 3 push via
+// `function_146650()`, swapped `vector3f_add` arguments in Arm 3 and history, typed `s_shape_state *history`, and
+// input-first Arm 2 rotation all tie 110 (same code); `direct` before `damping` 106 (`3047/3047 B, +0x16d`, aligned 59,
+// match-only declaration order, -4 under bar); `flying, damping, gravity, direct` 120; `damping, direct, gravity,
+// flying` 123; Arm 2 `real_point3d_set` 283 (`3047 B`); inline history all / difference / offset+relative 340/418/434;
+// Arm 3 push via `vector3f_add_scaled` 350 (`3039 B`); low-normal `vector3f_scale` + `vector3f_add` 383. On held 23
+// lead (repro 23, `3047 B, +0x65`, aligned 22, masked 11) and its no-`facing` form (55, `3048 B`): member function in
+// both orders ties 23 and 55 respectively; diagnostic tail-phase shifts on no-`facing` cycle period-4 (`55, 254, 135,
+// 78`, with `135` matching through `+0x2c0` while low-normal still hoists `normal.i` into `xmm6`). Body unchanged at 110.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
@@ -3074,6 +3088,46 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // At 12 the size still follows settings and XMM7 starts with the rise.
 // Held as patches. NOT kept: order, one-use step bit, count dispatch,
 // one-caller helpers, grouped inputs and tangent grouping.
+// On 410, lighting_normalize_ordered for desired / tangent / both 410/428/428.
+// With particle_direction_squared_2b for tangent 425 (zero in XMM6 through
+// 0x1f255d, then direction.i in XMM6 but j on the stack), function_29419d 410.
+// function_294240 for plane / step / relative / all 417/410/410/417. Plane by
+// point_offset_along_vector 474. Normal scaled by -minimum then vector3f_add
+// with vector3f_scale / scripted_vector_scale 409 each, below threshold.
+// scripted_vector_scale for both negative normals / tangent 410 each.
+// Step word with bitfield for query / branches 410/522, with function_1f1462
+// 449/510, with last eligibility saved 410/529. function_2274f1 for motion /
+// desired / both 415/414/419. function_227811 for speed / tangent square with
+// lighting_normalize_ordered / both 410 each. function_227812 for plane / step /
+// relative / all 505/450/499/527. Tangent by cross_k_split_23de50, function_25a131,
+// matrix_cross or cross_out_11ea30 410 each. With function_25a131 only products
+// three and six are reversed in the cross, but the last speed product flips.
+// On the held 4, step word and point in the request with ground and height
+// methods taking the settings slot address / pointer / reference or scalar
+// rise at the last scan 12 each, throughout 560 each. Methods on settings
+// 10/38. Step bitfield for query / branches 12/508. Lift by function_272af3 /
+// flock_move_point 28/401 (caller 103 on 401). Request header copied / passed
+// to origin / copied with height method / returned 134/12/134/130, copy through
+// the point 649 (caller 11). At 10 settings still precede size and z adds to
+// rise. Held as patches. Order, dispatch, one-use step bit, one-caller helpers,
+// record copies and tangent grouping require a match.
+// The shared s_biped_movement flags, radius and ground slope limit keep 410.
+// scaled_difference3f on step / relative / both 410 each, on the plane in
+// direction / separately 466 each, throughout 472. scale_vector_by_double
+// for the preferred / fallback / both negative normals 451/451/464. The
+// fallback restores the XMM6 zero but shortens the body to 2061 bytes.
+// scale_particle_vector_2b for desired / tangent / tangent in direction /
+// plane / negations / projections / all 410/447/483/562/506/555/637.
+// Motion square by particle_direction_squared_2b 414.
+// On the held 4, the movement fields still give 4. Sphere base and radius
+// together / by fields / constructed / returned / by coordinates 444/444/
+// 445/588/15, center height / point by setter / offset 444/520/540.
+// Coordinates with direct radius / movement last / first / slot / radius
+// address / flags / step bit / in-place rise / movement reference
+// 12/69/103/34/72/313/368/12/69. At 72 the count precedes movement and
+// z adds the radius from memory, but in XMM0 with an extra address add.
+// Held as patches. Order, dispatch, one-use step bit, one-caller helpers,
+// tangent grouping and grouped inputs require a match.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)
@@ -3114,9 +3168,9 @@ bool function_1f2250(vector3f const *velocity, byte const *request, vector3f con
         {
             byte *contact = *(byte **)(component + 0x88) + i * 0x48;
             if (*(long *)(request + 0x44) == *(long *)(contact + 0x14) &&
-                *(real *)(contact + 0x30) > *(real *)((*(byte **)request) + 0x54) &&
+                *(real *)(contact + 0x30) > (*(s_biped_movement const *const *)request)->ground_physics.cosine_maximum_slope_angle &&
                 function_1f2e60((s_shape_ground *)contact, moving, velocity, (point3f const *)(request + 0x1c),
-                    (((*(dword *)(request + 0x18) >> 1) & 1) != 0), *(real *)((*(byte **)request) + 0xc)))
+                    (((*(dword *)(request + 0x18) >> 1) & 1) != 0), (*(s_biped_movement const *const *)request)->radius))
             {
                 desired.i = *(real *)(contact + 0x28) * -1.0f;
                 desired.j = *(real *)(contact + 0x2c) * -1.0f;
@@ -3125,7 +3179,7 @@ bool function_1f2250(vector3f const *velocity, byte const *request, vector3f con
             }
         }
     }
-    if ((*(dword *)(*(byte **)request) >> 3) & 1)
+    if (((*(s_biped_movement const *const *)request)->flags >> 3) & 1)
     {
         if (((*(dword *)(request + 0x18) & 2) != 0))
             {
@@ -3164,7 +3218,7 @@ bool function_1f2250(vector3f const *velocity, byte const *request, vector3f con
             for (long i = 0; i < contacts; ++i)
             {
                 if (function_1f2e60((s_shape_ground *)candidate, moving, velocity, (point3f const *)(request + 0x1c),
-                    (((*(dword *)(request + 0x18) >> 1) & 1) != 0), *(real *)((*(byte **)request) + 0xc)) &&
+                    (((*(dword *)(request + 0x18) >> 1) & 1) != 0), (*(s_biped_movement const *const *)request)->radius) &&
                     (!((*(dword *)(request + 0x18) & 2) != 0) || *(long *)(request + 0x44) == NONE || *(long *)(request + 0x44) == *(long *)(candidate + 0x14)))
                 {
                     /* retail sums this dot (j + i) + k (0x1f2651-0x1f2671); dot3f compiles (k + j) + i */
@@ -3181,7 +3235,7 @@ bool function_1f2250(vector3f const *velocity, byte const *request, vector3f con
             }
             if (selected == NONE)
             {
-                if (count || !((*(dword *)(*(byte **)request) >> 3) & 1) || !contacts)
+                if (count || !(((*(s_biped_movement const *const *)request)->flags >> 3) & 1) || !contacts)
                     break;
                 byte *first = *(byte **)(component + 0x88);
                 desired.i = *(real *)(first + 0x28) * -1.0f;
@@ -3214,12 +3268,12 @@ bool function_1f2250(vector3f const *velocity, byte const *request, vector3f con
         }
         function_1f2a80(request, moving, &desired, indices, count, out, velocity);
     }
-    real height = *(real *)(request + 0x24) + *(real *)((*(byte **)request) + 0xc);
+    real height = *(real *)(request + 0x24) + (*(s_biped_movement const *const *)request)->radius;
     for (long i = 0; i < *(long *)(component + 0x8c); ++i)
     {
         byte *contact = *(byte **)(component + 0x88) + i * 0x48;
         if (function_1f2e60((s_shape_ground *)contact, moving, velocity, (point3f const *)(request + 0x1c),
-            (((*(dword *)(request + 0x18) >> 1) & 1) != 0), *(real *)((*(byte **)request) + 0xc)))
+            (((*(dword *)(request + 0x18) >> 1) & 1) != 0), (*(s_biped_movement const *const *)request)->radius))
         {
             real projection = 0.0f - shape_dot(*(vector3f *)(contact + 0x28), relative);
             if (((*(dword *)(request + 0x18) & 2) != 0) && height - 0.001f > *(real *)(contact + 0x24) && projection > *speed)
@@ -3229,7 +3283,7 @@ bool function_1f2250(vector3f const *velocity, byte const *request, vector3f con
         if (object != NONE && (*object_index == NONE || ((1 << g_4e0300->data[(object & 0xffff) * 12 + 3]) & 1)))
             *object_index = object;
     }
-    return count && out->k > *(real *)((*(byte **)request) + 0x54);
+    return count && out->k > (*(s_biped_movement const *const *)request)->ground_physics.cosine_maximum_slope_angle;
 }
 
 
