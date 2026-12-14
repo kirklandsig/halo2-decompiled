@@ -945,6 +945,31 @@ bool g_47f05b;
 // shared field-init method on both `novtable` base constructors, and file-only storage subclass with `++g_4798b4` or a
 // local `void *pool` all score 35 (`140/146 B`, arm reload and join `lea` exact, `0x453760` dropped); placement copy
 // construction from a temporary (default or explicit copy constructors) 34 (`141 B`, same code). Body unchanged at 34.
+// M3 lane GB r141 (40 compiled untried source trials + 1 `/Ow` diagnostic across 4 fast batches with 0x146ac0, 0x146b80,
+// 0x1470f0, 0x22c0a0 and 0x22c3e0 all MATCH unless noted, plus 0x146b30, 0x146bf0, 0x146da0, 0x146de0, 0x146fd0,
+// 0x147090, 0x147110 MATCH and 0x146e30 120 in batch 1; 0 target caveats; control 34 at 141/146 B, +0x25; header,
+// src/unknown_22c0a0.cpp and body restored). Clean forms on a file-local `0x15010`-byte storage subclass all score 35
+// (`140/146 B`, matching 38/39 instructions with retail's arm reload and join `lea`, eliding `0x453760`): 4-word
+// `m_unknown08` member struct initialized in its body or via a 4-arg initializer list, 3-element empty-ctor `unknown24`
+// array, `__declspec(align(16))` base without `unknown24` + `__declspec(align(64))` `0x15000`-byte storage subclass,
+// address-taken file-local globals aggregate, `#include <new>`, `__declspec(nothrow)` or tagged or non-const-ref
+// (`void *&`) class placement `operator new`, anonymous-namespace and cross-TU `__cdecl` creators in
+// src/unknown_22c0a0.cpp, reference-to-array `byte (&)[0x15010]` and `(long, long)` offset+size constructors on a
+// `novtable` base, `memset(&m_count, ...)` and `memcpy(&m_size, ...)`, 1-trip/2-trip stack-array loops, sibling
+// derivation from a `novtable` `c_havok_fixed_memory_base` holding `allocate`..`method7`, `const` `m_buffer`/`m_size`,
+// out-of-line `method6`/`method7`, out-of-line empty second base or `s_havok_refcount_header` or 1-arg/storage ctors in
+// src/unknown_22c0a0.cpp, by-reference field-init helper, file-scope `static const` sizes, inline static placement
+// helpers, 3-long union field view, and incrementing via `function_1473b0()`. Also eliding `0x453760`: 4-element
+// default-ctor slot array for `m_unknown08` 44 (breaks 0x146b80/0x146bf0/0x146e30/0x22c3e0), 3-field struct assignment
+// or `memcpy` in `novtable` 1-arg base 41/41 (`146 B`), explicit `if` creator on main 31 (`146 B`, immediate 1s, sinks
+// `g_479894` store) and on storage subclass 28 (`139 B`, positional, shorter than retail; NOT kept), `/Ow` diag 40
+// (`135 B`, drops arm reload). Preserving both `0x453760` and `0x4576a4` inside a `novtable` 1-arg base: empty static
+// function pointer 59 (`160 B`, emits call; member-function pointer outlines at 72), placement `new` on `&m_buffer` 43
+// (`152 B`, keeps null check), `buf = this + 1` null check 51 (`158 B`), 1-trip `this`-indexed loops on `&m_count` 29
+// (`151 B`, zero branches/loads, duplicate store) and `&m_size` 29 (`152 B`, leaves load+mask), and non-identical
+// `if (m_unknown08[0] == 0) m_count = m_unknown08[0]; else m_count = 0;` 0 (`MATCH 146/146 B`, all 12 peers MATCH,
+// 0x146e30 120; NOT kept: always-true steering branch on base field + constructor twin, proving post-DSE branch-value
+// propagation enables tail-merge without barriers). Body unchanged at 34.
 // @retail 0x146a20
 void function_146a20(void)
 {
