@@ -1266,6 +1266,11 @@
 // at 2622 B, frame 0x54): both side reciprocals as `-(1.0f / f)` 681 (2692 B); the colour test as `2.0f < m` 536; the
 // special flag with `!= 0` on each bit test 536; the saved-row copies through `vector4f const *` casts 536 (same code
 // each); case 1's up pointer declared inside its `source->type != 1` block 678 (2638 B). Body unchanged.
+// M3 lane 8 r317 (fast screens with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740, MATCH each run; control 536 at
+// 2622 B, frame 0x54): the overall maximum as `MAX(md, mc)` 536; the `d` copy ahead of `c` 536; the vertical shift
+// read after the first shifted add (retail loads it there) 536 (the three the same code); `md` computed ahead of `mc`
+// 596; case 1's up vector scaled from the selected copy `v2` 658 (2582 B: retail selects the pointer again). Body
+// unchanged.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,

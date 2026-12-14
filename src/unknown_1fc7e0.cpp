@@ -645,6 +645,30 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // 2 1182 (`5040 B`); `if/else` cluster test with existing `bit_vector_test` 1262 (`5128 B, fr=0xb0`); plain word `& 2`
 // on weapon `+0x16c` 1274 (`5108 B`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110. Body
 // unchanged at 1101.
+// M3 lane GD r77 (12 compiled untried clean single-file fast trials with all 6 matched peers 0x1c8df0, 0x200110,
+// 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0 MATCH every run; control 1101 at 5112/5128 B, +0x2, fr=0xac,
+// ins=1277/1284, al=866, mk=185; body unchanged): direct pool indexing for `weapon`, `memcpy` for `target.point`/
+// `aim_position`, `word grenade_type`, `else if` gate chain, negated `!(a < b)` range checks (`al=912, mk=187`), and
+// 3-use `aim_dir` pointer (`al=868, mk=183`) all tie 1101 (`5112 B, fr=0xac`); 2-use `dword *seed` in special mode
+// 1098 (`5112 B, al=876`, -3 under bar); 3-use `special_type` 1032 (`5120 B, fr=0xb4, al=873, mk=225`), 3-use
+// `special_mode` 1036 (`5128 B, fr=0xb0, al=891, mk=198`), and `real_truncate` for `period` 1036 (`5116 B, fr=0xb0,
+// al=826, mk=188`, NOT kept: all three grow frame away from retail's `0xa4`, worsen `mk`, and cache fields or add a
+// stack spill absent in retail); State 2 `is_second` bool 1121 (`5096 B, fr=0xb4`); nested `!actor->unknown488` alert
+// chain 1263 (`5112 B`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 lane GA r139 (15 untried compiled clean single-file fast trials + 1 pragma diagnostic with all 6 matched peers
+// 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0 MATCH every run, 1 reduced-image global caveat;
+// control 1101 at 5112/5128 B, +0x2, fr=0xac, ins=1277/1284; body unchanged): `if (linear) actor->unknown7a8 = false;
+// else { actor->unknown7a8 = true; actor->unknown7ac = speed; }` gives 1096 (`5116 B`, -5 under keep bar, worsens
+// masked diff); `vector3f_scale` twice + `vector3f_add` on lead gives 1102 (`5120 B`); swapping `0.0001f > rate` to
+// `rate >= 0.0001f` gives 1105 (`5108 B`); existing `scaled_difference3f` + `vector3f_add` on follow gives 1108
+// (`5112 B, fr=0xb8`); existing `particle_direction_squared_2b` for min-range gives 1108 (`5104 B`, improves masked
+// diff); explicit `offset + step` `aim_offset` gives 1123 (`5096 B`); caching `actor->flags810` in a local across
+// primary and secondary tail updates gives 1142 (`5072 B`); sharing one `direction` difference vector across min-range
+// `length_sq3f` and `function_30bf0` gives 1151 (`5068 B`); statement-by-statement `+=` facing dot, reordered facing
+// threshold (`dist < 1.5f` and `0.70710677f + 0.17526217f * dist`), reversed blocked-ticks compare, nested enemy-rate
+// `2.0f * rate`, ramp `ticks` local, nested `special_mode > 0` with `chance < special_chance`, `!function_cdff0` with
+// pre-decrement `unknown7c4`, and `#pragma inline_depth(1)` (diagnostic; `0x1fe0e0` still inlines) all tie 1101
+// (`5112 B, fr=0xac`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at 1101.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {

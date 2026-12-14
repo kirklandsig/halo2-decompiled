@@ -62,51 +62,61 @@
 #include "graphics.h"
 #include "vulkan_api.h"
 
-/* The loader was built for the host's own 32-bit rules, where a 64-bit
-   member sits on a 4-byte boundary. A build of this file that lays
-   structures out another way (the alignment switch the game's own code is
-   compiled with, say) would hand the loader structures it reads wrongly,
-   so such a build stops here. The sizes are counted from the
-   specification's member lists. */
-#define PORT_VULKAN_SIZE(type, bytes) typedef char port_vulkan_size_of_##type[sizeof(type) == (bytes) ? 1 : -1];
-PORT_VULKAN_SIZE(VkMemoryHeap, 12)
-PORT_VULKAN_SIZE(VkPhysicalDeviceMemoryProperties, 456)
-PORT_VULKAN_SIZE(VkMemoryRequirements, 20)
-PORT_VULKAN_SIZE(VkMemoryAllocateInfo, 20)
-PORT_VULKAN_SIZE(VkImageCreateInfo, 68)
-PORT_VULKAN_SIZE(VkImageViewCreateInfo, 64)
-PORT_VULKAN_SIZE(VkBufferCreateInfo, 36)
-PORT_VULKAN_SIZE(VkBufferImageCopy, 56)
-PORT_VULKAN_SIZE(VkImageMemoryBarrier, 60)
-PORT_VULKAN_SIZE(VkFramebufferCreateInfo, 40)
-PORT_VULKAN_SIZE(VkRenderPassBeginInfo, 48)
-PORT_VULKAN_SIZE(VkSubmitInfo, 36)
-PORT_VULKAN_SIZE(VkShaderModuleCreateInfo, 20)
-PORT_VULKAN_SIZE(VkPipelineShaderStageCreateInfo, 32)
-PORT_VULKAN_SIZE(VkPipelineVertexInputStateCreateInfo, 28)
-PORT_VULKAN_SIZE(VkPipelineRasterizationStateCreateInfo, 52)
-PORT_VULKAN_SIZE(VkPipelineMultisampleStateCreateInfo, 36)
-PORT_VULKAN_SIZE(VkPipelineColorBlendAttachmentState, 32)
-PORT_VULKAN_SIZE(VkPipelineColorBlendStateCreateInfo, 44)
-PORT_VULKAN_SIZE(VkGraphicsPipelineCreateInfo, 88)
-PORT_VULKAN_SIZE(VkPipelineInputAssemblyStateCreateInfo, 20)
-PORT_VULKAN_SIZE(VkPipelineViewportStateCreateInfo, 28)
-PORT_VULKAN_SIZE(VkPipelineDynamicStateCreateInfo, 20)
-PORT_VULKAN_SIZE(VkPipelineLayoutCreateInfo, 28)
-PORT_VULKAN_SIZE(VkDescriptorSetLayoutBinding, 20)
-PORT_VULKAN_SIZE(VkDescriptorSetLayoutCreateInfo, 20)
-PORT_VULKAN_SIZE(VkViewport, 24)
-PORT_VULKAN_SIZE(VkSamplerCreateInfo, 72)
-PORT_VULKAN_SIZE(VkDescriptorPoolCreateInfo, 24)
-PORT_VULKAN_SIZE(VkDescriptorSetAllocateInfo, 24)
-PORT_VULKAN_SIZE(VkDescriptorImageInfo, 20)
-PORT_VULKAN_SIZE(VkDescriptorBufferInfo, 24)
-PORT_VULKAN_SIZE(VkWriteDescriptorSet, 44)
-PORT_VULKAN_SIZE(VkPipelineDepthStencilStateCreateInfo, 96)
+/* The loader was built for the host's own 32-bit rules: on Linux a 64-bit
+   member sits on a 4-byte boundary, on Windows on an 8-byte one (so a
+   structure with one there may be padded within and at its end). A build
+   of this file that lays structures out another way (the alignment switch
+   the game's own code is compiled with, say) would hand the loader
+   structures it reads wrongly, so such a build stops here. The sizes are
+   counted from the specification's member lists, each for its host's
+   rule: PORT_VULKAN_SIZE(type, Linux, Windows). */
+#if defined(_WIN32)
+#define PORT_VULKAN_SIZE(type, bytes, windows_bytes) \
+	typedef char port_vulkan_size_of_##type[sizeof(type) == (windows_bytes) ? 1 : -1];
+#else
+#define PORT_VULKAN_SIZE(type, bytes, windows_bytes) \
+	typedef char port_vulkan_size_of_##type[sizeof(type) == (bytes) ? 1 : -1];
+#endif
+PORT_VULKAN_SIZE(VkMemoryHeap, 12, 16)
+PORT_VULKAN_SIZE(VkPhysicalDeviceMemoryProperties, 456, 520)
+PORT_VULKAN_SIZE(VkMemoryRequirements, 20, 24)
+PORT_VULKAN_SIZE(VkMemoryAllocateInfo, 20, 24)
+PORT_VULKAN_SIZE(VkImageCreateInfo, 68, 68)
+PORT_VULKAN_SIZE(VkImageViewCreateInfo, 64, 72)
+PORT_VULKAN_SIZE(VkBufferCreateInfo, 36, 40)
+PORT_VULKAN_SIZE(VkBufferImageCopy, 56, 56)
+PORT_VULKAN_SIZE(VkImageMemoryBarrier, 60, 64)
+PORT_VULKAN_SIZE(VkFramebufferCreateInfo, 40, 48)
+PORT_VULKAN_SIZE(VkRenderPassBeginInfo, 48, 48)
+PORT_VULKAN_SIZE(VkSubmitInfo, 36, 36)
+PORT_VULKAN_SIZE(VkShaderModuleCreateInfo, 20, 20)
+PORT_VULKAN_SIZE(VkPipelineShaderStageCreateInfo, 32, 32)
+PORT_VULKAN_SIZE(VkPipelineVertexInputStateCreateInfo, 28, 28)
+PORT_VULKAN_SIZE(VkPipelineRasterizationStateCreateInfo, 52, 52)
+PORT_VULKAN_SIZE(VkPipelineMultisampleStateCreateInfo, 36, 36)
+PORT_VULKAN_SIZE(VkPipelineColorBlendAttachmentState, 32, 32)
+PORT_VULKAN_SIZE(VkPipelineColorBlendStateCreateInfo, 44, 44)
+PORT_VULKAN_SIZE(VkGraphicsPipelineCreateInfo, 88, 96)
+PORT_VULKAN_SIZE(VkPipelineInputAssemblyStateCreateInfo, 20, 20)
+PORT_VULKAN_SIZE(VkPipelineViewportStateCreateInfo, 28, 28)
+PORT_VULKAN_SIZE(VkPipelineDynamicStateCreateInfo, 20, 20)
+PORT_VULKAN_SIZE(VkPipelineLayoutCreateInfo, 28, 28)
+PORT_VULKAN_SIZE(VkDescriptorSetLayoutBinding, 20, 20)
+PORT_VULKAN_SIZE(VkDescriptorSetLayoutCreateInfo, 20, 20)
+PORT_VULKAN_SIZE(VkViewport, 24, 24)
+PORT_VULKAN_SIZE(VkSamplerCreateInfo, 72, 72)
+PORT_VULKAN_SIZE(VkDescriptorPoolCreateInfo, 24, 24)
+PORT_VULKAN_SIZE(VkDescriptorSetAllocateInfo, 24, 24)
+PORT_VULKAN_SIZE(VkDescriptorImageInfo, 20, 24)
+PORT_VULKAN_SIZE(VkDescriptorBufferInfo, 24, 24)
+PORT_VULKAN_SIZE(VkWriteDescriptorSet, 44, 48)
+PORT_VULKAN_SIZE(VkPipelineDepthStencilStateCreateInfo, 96, 96)
+PORT_VULKAN_SIZE(VkQueryPoolCreateInfo, 24, 24)
+PORT_VULKAN_SIZE(port_vk_physical_device_features, 220, 220)
 #undef PORT_VULKAN_SIZE
 
 /* one pointer per call, filled from the loader by name */
-#define PORT_VULKAN_POINTER(name, result, arguments) static result (*name) arguments;
+#define PORT_VULKAN_POINTER(name, result, arguments) static result (PORT_VKAPI *name) arguments;
 PORT_VULKAN_CALLS(PORT_VULKAN_POINTER)
 #undef PORT_VULKAN_POINTER
 
@@ -118,6 +128,18 @@ static char port_vulkan_name[256];
 
 static VkInstance port_vk_instance;
 static VkPhysicalDevice port_vk_physical;
+/* the visibility tests' queries: the pool (made when a test first counts),
+   the queries recorded since the host device last finished its commands,
+   and the test (by serial) each counts for */
+#define PORT_VULKAN_QUERIES 256
+/* a pixel stage corner's vectors of four floats (vertex inputs 0 to 22:
+   graphics_shader.c's PORT_CORNER_VECTORS) */
+#define PORT_VULKAN_CORNER_VECTORS 23
+static int port_vk_query_precise;         /* the host device counts exactly */
+static int port_vk_query_state;           /* 0 no pool yet, 1 made, -1 refused */
+static VkQueryPool port_vk_query_pool;
+static unsigned port_vk_query_used;
+static unsigned long port_vk_query_serial[PORT_VULKAN_QUERIES];
 static VkDevice port_vk_device;
 static VkQueue port_vk_queue;
 static uint32_t port_vk_queue_family;
@@ -173,7 +195,22 @@ enum
 	PORT_VKP_DRAWN, PORT_VKP_SHADER, PORT_VKP_TEXTURE, PORT_VKP_BORDER, PORT_VKP_DEPTH, PORT_VKP_OTHER,
 	PORT_VKP_TEXTURES_MADE, PORT_VKP_UPLOADS, PORT_VKP_SAMPLERS, PORT_VKP_PIPELINES, PORT_VKP_PIPELINES_REFUSED,
 	PORT_VKP_NEAR, PORT_VKP_SMALL, PORT_VKP_FAR, PORT_VKP_FRAMES_ONE_STEP, PORT_VKP_DEPTH_ONE_STEP,
-	PORT_VKP_TARGET_READS
+	PORT_VKP_TARGET_READS,
+	/* with the check: the depths more than a step from the memory's, by
+	   what the software path's close-call map holds for the pixel
+	   (graphics.h): the alpha test within a step of its reference; else
+	   the depth within a step of the near plane's test; else of the far
+	   plane; else a depth test between depths a step apart; else the
+	   alpha test within four steps; else none of them */
+	PORT_VKP_FAR_ALPHA, PORT_VKP_FAR_CLIP, PORT_VKP_FAR_CLIP_FAR, PORT_VKP_FAR_TEST, PORT_VKP_FAR_ALPHA_FOUR,
+	PORT_VKP_FAR_OTHER,
+	/* and, over the depth buffers checked, how many pixels carried each
+	   mark (in the marks' order above) */
+	PORT_VKP_MARK_ALPHA, PORT_VKP_MARK_CLIP, PORT_VKP_MARK_CLIP_FAR, PORT_VKP_MARK_TEST, PORT_VKP_MARK_ALPHA_FOUR,
+	/* the colour image's pixels one step apart and two to four (of
+	   PORT_VKP_NEAR and PORT_VKP_SMALL) where the software path blended
+	   the pixel with the target's in the frame (PORT_CLOSE_BLEND) */
+	PORT_VKP_NEAR_BLENDED, PORT_VKP_SMALL_BLENDED
 };
 static unsigned long port_vk_pixel_count[PORT_VULKAN_PIXEL_COUNTS];
 
@@ -205,13 +242,21 @@ static int port_vulkan_fail(char const *what)
 
 /* ---- starting ---- */
 
+/* the loader's file: the name the Vulkan loader has on each host (on
+   Windows the loader's own library, found where the system looks for one) */
+#if defined(_WIN32)
+#define PORT_VULKAN_LOADER "vulkan-1.dll"
+#else
+#define PORT_VULKAN_LOADER "libvulkan.so.1"
+#endif
+
 static int port_vulkan_load(void)
 {
-	port_vulkan_library = dlopen("libvulkan.so.1", RTLD_NOW | RTLD_LOCAL);
+	port_vulkan_library = dlopen(PORT_VULKAN_LOADER, RTLD_NOW | RTLD_LOCAL);
 	if (!port_vulkan_library)
-		return port_vulkan_fail("the host has no Vulkan loader (libvulkan.so.1)");
+		return port_vulkan_fail("the host has no Vulkan loader (" PORT_VULKAN_LOADER ")");
 #define PORT_VULKAN_LOOKUP(name, result, arguments) \
-	name = (result (*) arguments)dlsym(port_vulkan_library, #name); \
+	name = (result (PORT_VKAPI *) arguments)dlsym(port_vulkan_library, #name); \
 	if (!name) \
 		return port_vulkan_fail("the Vulkan loader lacks " #name);
 	PORT_VULKAN_CALLS(PORT_VULKAN_LOOKUP)
@@ -265,6 +310,22 @@ static int port_vulkan_pick(void)
 	if (chosen < 0)
 		return port_vulkan_fail("no Vulkan device has the name HALO2_PORT_VULKAN_DEVICE asks for");
 	port_vk_physical = devices[chosen];
+	{
+		/* a pixel stage corner is 23 vertex inputs (the specification
+		   promises 16; the host devices seen give 28 or more) */
+		static port_vk_physical_device_properties properties;
+		memset(&properties, 0, sizeof(properties));
+		vkGetPhysicalDeviceProperties(port_vk_physical, &properties);
+		if (properties.rest.limits.maxVertexInputAttributes < PORT_VULKAN_CORNER_VECTORS)
+			return port_vulkan_fail("the Vulkan device takes fewer vertex inputs than a pixel stage corner has (23)");
+		/* and the vertex shader passes all but the place on to the
+		   fragment shader: 22 vectors of four parts (the specification
+		   promises 64 parts; the host devices seen give 128) */
+		if (properties.rest.limits.maxVertexOutputComponents < 4 * (PORT_VULKAN_CORNER_VECTORS - 1) ||
+			properties.rest.limits.maxFragmentInputComponents < 4 * (PORT_VULKAN_CORNER_VECTORS - 1))
+			return port_vulkan_fail("the Vulkan device passes fewer parts from the vertex shader to the fragment shader "
+				"than the pixel stage's corner has (88)");
+	}
 	family_count = 0;
 	vkGetPhysicalDeviceQueueFamilyProperties(port_vk_physical, &family_count, NULL);
 	if (family_count > 16)
@@ -281,10 +342,20 @@ static int port_vulkan_pick(void)
 
 static void port_vulkan_stop(void);
 
-/* set when the host device was opened with its custom border colour
-   extension: a sampler can then have any border colour (else the three
-   fixed ones alone) */
-static int port_vk_custom_border;
+/* set when the host device was opened with 64-bit floats in its shaders:
+   the pixel stage's shaders then weigh each pixel's colours and texture
+   coordinates themselves, as the software rasteriser does, from the
+   corners' buffer (also a storage buffer); else the host device weighs
+   them (HALO2_PORT_VULKAN_HOST_WEIGHING set asks for that) */
+static int port_vk_float64;
+/* set when the host device was opened with its rasterization order
+   attachment access extension: the colour passes have their colour
+   attachment as an input attachment too, read in the order the pixels
+   are drawn, and the pixel stage's shaders that blend do the blend
+   themselves in the software path's steps (graphics_shader.c); else the
+   host device's blend unit does it (HALO2_PORT_VULKAN_HOST_BLEND set asks
+   for that) */
+static int port_vk_blend_reads;
 
 /* whether the host names an extension: the instance's (physical NULL) or
    a device's */
@@ -307,13 +378,15 @@ static int port_vk_extension_named(VkPhysicalDevice physical, char const *name)
 	return named;
 }
 
+
 static int port_vulkan_start(void)
 {
 	static float const priority = 1.0f;
 	static char const *const instance_extension = "VK_KHR_get_physical_device_properties2";
-	static char const *const device_extension = "VK_EXT_custom_border_color";
-	VkPhysicalDeviceCustomBorderColorFeaturesEXT border_features;
+	static char const *const device_extension = "VK_EXT_rasterization_order_attachment_access";
+	VkPhysicalDeviceRasterizationOrderAttachmentAccessFeaturesEXT order_features;
 	int properties2;
+	port_vk_physical_device_features features;
 	VkApplicationInfo application;
 	VkInstanceCreateInfo instance_info;
 	VkDeviceQueueCreateInfo queue_info;
@@ -333,8 +406,8 @@ static int port_vulkan_start(void)
 	memset(&instance_info, 0, sizeof(instance_info));
 	instance_info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
 	instance_info.pApplicationInfo = &application;
-	/* the instance extension the custom border colour needs, where the
-	   host names it */
+	/* the instance extension the order of the attachment reads needs,
+	   where the host names it */
 	properties2 = port_vk_extension_named(NULL, instance_extension);
 	if (properties2)
 	{
@@ -354,26 +427,42 @@ static int port_vulkan_start(void)
 	device_info.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
 	device_info.queueCreateInfoCount = 1;
 	device_info.pQueueCreateInfos = &queue_info;
-	/* with the custom border colour where the host device names it (the
-	   level's draws read a texture with a transparent white border);
-	   without it when the host refuses, as before */
-	port_vk_custom_border = 0;
-	if (properties2 && !getenv("HALO2_PORT_VULKAN_NO_BORDER") &&
+	/* the occlusion queries' exact count where the host device has it
+	   (the visibility tests' pixel count, graphics_visibility.c) */
+	memset(&features, 0, sizeof(features));
+	vkGetPhysicalDeviceFeatures(port_vk_physical, &features);
+	port_vk_query_precise = features.words[PORT_VK_FEATURE_OCCLUSION_QUERY_PRECISE] != 0;
+	/* and 64-bit floats in shaders where it has them: the pixel stage's
+	   shaders weigh a pixel's colours and coordinates themselves then
+	   (graphics_shader.c), with the edges in 64-bit floats */
+	port_vk_float64 = features.words[PORT_VK_FEATURE_SHADER_FLOAT64] != 0 && !getenv("HALO2_PORT_VULKAN_HOST_WEIGHING");
+	memset(&features, 0, sizeof(features));
+	if (port_vk_query_precise)
+		features.words[PORT_VK_FEATURE_OCCLUSION_QUERY_PRECISE] = 1;
+	if (port_vk_float64)
+		features.words[PORT_VK_FEATURE_SHADER_FLOAT64] = 1;
+	if (port_vk_query_precise || port_vk_float64)
+		device_info.pEnabledFeatures = &features;
+	/* with the colour attachment read in the order the pixels are drawn
+	   where the host device names it (the pixel stage's blend in its
+	   shaders); without it when the host refuses */
+	port_vk_blend_reads = 0;
+	if (properties2 && !getenv("HALO2_PORT_VULKAN_HOST_BLEND") &&
 		port_vk_extension_named(port_vk_physical, device_extension))
 	{
-		memset(&border_features, 0, sizeof(border_features));
-		border_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_CUSTOM_BORDER_COLOR_FEATURES_EXT;
-		border_features.customBorderColors = 1;
-		device_info.pNext = &border_features;
+		memset(&order_features, 0, sizeof(order_features));
+		order_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_FEATURES_EXT;
+		order_features.rasterizationOrderColorAttachmentAccess = 1;
+		device_info.pNext = &order_features;
 		device_info.enabledExtensionCount = 1;
 		device_info.ppEnabledExtensionNames = &device_extension;
 		if (vkCreateDevice(port_vk_physical, &device_info, NULL, &port_vk_device) == VK_SUCCESS)
-			port_vk_custom_border = 1;
+			port_vk_blend_reads = 1;
 		device_info.pNext = NULL;
 		device_info.enabledExtensionCount = 0;
 		device_info.ppEnabledExtensionNames = NULL;
 	}
-	if (!port_vk_custom_border && vkCreateDevice(port_vk_physical, &device_info, NULL, &port_vk_device) != VK_SUCCESS)
+	if (!port_vk_blend_reads && vkCreateDevice(port_vk_physical, &device_info, NULL, &port_vk_device) != VK_SUCCESS)
 		return port_vulkan_fail("the Vulkan device could not be opened");
 	vkGetDeviceQueue(port_vk_device, port_vk_queue_family, 0, &port_vk_queue);
 	vkGetPhysicalDeviceMemoryProperties(port_vk_physical, &port_vk_memory);
@@ -407,6 +496,16 @@ static int port_vulkan_start(void)
 	subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
 	subpass.colorAttachmentCount = 1;
 	subpass.pColorAttachments = &reference;
+	/* with port_vk_blend_reads the colour attachment is the input
+	   attachment too (the general layout, which both uses need), read in
+	   the order the pixels are drawn */
+	if (port_vk_blend_reads)
+	{
+		reference.layout = VK_IMAGE_LAYOUT_GENERAL;
+		subpass.flags = VK_SUBPASS_DESCRIPTION_RASTERIZATION_ORDER_ATTACHMENT_COLOR_ACCESS_BIT_EXT;
+		subpass.inputAttachmentCount = 1;
+		subpass.pInputAttachments = &reference;
+	}
 	memset(&pass_info, 0, sizeof(pass_info));
 	pass_info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
 	pass_info.attachmentCount = 1;
@@ -444,6 +543,9 @@ static int port_vulkan_start(void)
 		attachment.initialLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
 		attachment.finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
 		reference.layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+		subpass.flags = 0;
+		subpass.inputAttachmentCount = 0;
+		subpass.pInputAttachments = NULL;
 		subpass.colorAttachmentCount = 0;
 		subpass.pColorAttachments = NULL;
 		subpass.pDepthStencilAttachment = &reference;
@@ -471,6 +573,9 @@ int port_vulkan_on(void)
 		else if (port_vulkan_start())
 		{
 			port_vulkan_check = check && *check && strcmp(check, "0") != 0;
+			/* the check keeps the software path's close calls (graphics.h) */
+			if (port_vulkan_check && !port_close_map)
+				port_close_map = calloc(PORT_CLOSE_SIDE, PORT_CLOSE_SIDE);
 			port_vulkan_state = 1;
 			fprintf(stderr, "graphics: Vulkan backend on (%s), depth buffer: %s%s\n", port_vulkan_name,
 				port_vulkan_depth_format_name(),
@@ -515,6 +620,85 @@ static int port_vk_begin(void)
    ring) is free again */
 static void port_vk_pixel_flushed(void);
 
+/* ---- the visibility tests' queries ----
+
+   While a visibility test counts (graphics_visibility.c), each pass a
+   draw records holds one occlusion query around its draw command, reset
+   just before the pass; the query's result is the pixels of that part of
+   the draw that passed the depth and stencil tests (and were not
+   discarded by the shader's alpha test). The results are read when the
+   host device has finished the commands (port_vk_flush), and go to the
+   test the query counted for. */
+
+static int port_vk_flush(void);
+
+/* the pool, made when a test first counts; 0 when the host device refuses
+   it (the draws of a test are then the software path's) */
+static int port_vk_queries_ready(void)
+{
+	VkQueryPoolCreateInfo info;
+	if (port_vk_query_state == 0)
+	{
+		memset(&info, 0, sizeof(info));
+		info.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
+		info.queryType = VK_QUERY_TYPE_OCCLUSION;
+		info.queryCount = PORT_VULKAN_QUERIES;
+		port_vk_query_state = vkCreateQueryPool(port_vk_device, &info, NULL, &port_vk_query_pool) == VK_SUCCESS ? 1 : -1;
+		if (port_vk_query_state < 0)
+			port_graphics_note("graphics: the host device made no occlusion queries: a visibility test's draws are the "
+				"software path's");
+	}
+	return port_vk_query_state > 0;
+}
+
+/* the next query, reset in the commands being recorded (outside a pass),
+   for the test with this serial; -1 when none counts or the pool is used
+   up (the caller has the host device finish first) */
+static int port_vk_query_reserve(unsigned long serial)
+{
+	int query;
+	if (!serial || port_vk_query_state <= 0 || port_vk_query_used >= PORT_VULKAN_QUERIES)
+		return -1;
+	query = (int)port_vk_query_used++;
+	port_vk_query_serial[query] = serial;
+	vkCmdResetQueryPool(port_vk_commands, port_vk_query_pool, (uint32_t)query, 1);
+	port_visibility_query_made(serial);
+	return query;
+}
+
+/* every query recorded since the last read, once the host device has
+   finished them: each one's pixels to its test */
+static void port_vk_queries_read(void)
+{
+	uint64_t results[PORT_VULKAN_QUERIES];
+	unsigned i, used = port_vk_query_used;
+	port_vk_query_used = 0;
+	if (!used || port_vk_query_state <= 0)
+		return;
+	if (vkGetQueryPoolResults(port_vk_device, port_vk_query_pool, 0, used, sizeof(results), results, sizeof(results[0]),
+		VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT) != VK_SUCCESS)
+	{
+		port_graphics_note("graphics: the host device gave no occlusion query results: those visibility tests keep the "
+			"software path's count");
+		return;
+	}
+	for (i = 0; i < used; i++)
+		port_visibility_query_read(port_vk_query_serial[i], (unsigned long)results[i]);
+}
+
+void port_vulkan_queries_settle(void)
+{
+	pthread_mutex_lock(&port_vulkan_lock);
+	if (port_vulkan_state > 0 && port_vk_query_used)
+		port_vk_flush();
+	pthread_mutex_unlock(&port_vulkan_lock);
+}
+
+int port_vulkan_queries_precise(void)
+{
+	return port_vulkan_state > 0 && port_vk_query_precise;
+}
+
 /* gives the recorded commands to the host device and waits for them */
 static int port_vk_flush(void)
 {
@@ -523,6 +707,7 @@ static int port_vk_flush(void)
 	if (!port_vk_recording)
 	{
 		port_vk_pixel_flushed();
+		port_vk_queries_read();
 		return 1;
 	}
 	port_vk_recording = 0;
@@ -539,6 +724,7 @@ static int port_vk_flush(void)
 		port_vulkan_images[i].staging_busy = 0;
 	port_vk_vertex_used = 0;
 	port_vk_pixel_flushed();
+	port_vk_queries_read();
 	return 1;
 }
 
@@ -708,9 +894,12 @@ static int port_vk_image_create(struct port_vulkan_image *image, struct port_tar
 	image_info.arrayLayers = 1;
 	image_info.samples = VK_SAMPLE_COUNT_1_BIT;
 	image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
+	/* a colour image is read by the shaders that blend themselves too, as
+	   an input attachment (port_vk_blend_reads) */
 	image_info.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
 		(target->depth ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT :
-			VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
+			VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
+			(port_vk_blend_reads ? VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT : 0));
 	image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 	image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 	if (vkCreateImage(port_vk_device, &image_info, NULL, &image->image) != VK_SUCCESS)
@@ -1008,7 +1197,7 @@ static void port_vk_check_frame(struct port_vulkan_image *image)
 		DWORD most_drawn = 0, most_kept = 0;
 		int far = 0, most = 0;
 		long depth_most = 0;
-		unsigned long stencils_apart = 0, depths_far = 0;
+		unsigned long stencils_apart = 0, depths_far = 0, far_by[6] = { 0, 0, 0, 0, 0, 0 };
 		for (row = 0; row < image->height; row++)
 		{
 			DWORD const *drawn = (DWORD const *)(base + (size_t)row * line);
@@ -1036,7 +1225,16 @@ static void port_vk_check_frame(struct port_vulkan_image *image)
 					long a = (long)(drawn[column] >> 8), b = (long)(kept[column] >> 8);
 					long apart = a > b ? a - b : b - a;
 					if (apart > 1)
+					{
+						/* what the software path's close calls say of the pixel */
+						unsigned bits = port_close_map && row < PORT_CLOSE_SIDE && column < PORT_CLOSE_SIDE ?
+							port_close_map[(size_t)row * PORT_CLOSE_SIDE + column] : 0;
+						int kind = (bits & PORT_CLOSE_ALPHA) ? 0 : (bits & PORT_CLOSE_CLIP) ? 1 : (bits & PORT_CLOSE_FAR) ? 2 :
+							(bits & PORT_CLOSE_DEPTH) ? 3 : (bits & PORT_CLOSE_ALPHA_FOUR) ? 4 : 5;
 						depths_far++;
+						far_by[kind]++;
+						port_vk_pixel_count[PORT_VKP_FAR_ALPHA + kind]++;
+					}
 					if ((drawn[column] & 0xff) != (kept[column] & 0xff))
 						stencils_apart++;
 					if (apart > 1 || (drawn[column] & 0xff) != (kept[column] & 0xff))
@@ -1074,6 +1272,9 @@ static void port_vk_check_frame(struct port_vulkan_image *image)
 					/* the colour image's pixels by how far apart (the
 					   pixel stage's draws: README.md) */
 					port_vk_pixel_count[apart <= 1 ? PORT_VKP_NEAR : apart <= 4 ? PORT_VKP_SMALL : PORT_VKP_FAR]++;
+					if (apart <= 4 && port_close_map && row < PORT_CLOSE_SIDE && column < PORT_CLOSE_SIDE &&
+						(port_close_map[(size_t)row * PORT_CLOSE_SIDE + column] & PORT_CLOSE_BLEND))
+						port_vk_pixel_count[apart <= 1 ? PORT_VKP_NEAR_BLENDED : PORT_VKP_SMALL_BLENDED]++;
 				}
 			}
 		}
@@ -1113,13 +1314,40 @@ static void port_vk_check_frame(struct port_vulkan_image *image)
 				fprintf(stderr, "; most apart (%d steps in a byte) at %lu, %lu: %08lx against %08lx", most,
 					most_column, most_row, (unsigned long)most_drawn, (unsigned long)most_kept);
 			else
-				fprintf(stderr, "; %lu depths more than a step apart, %lu stencils apart; most apart (%ld depth steps) "
-					"at %lu, %lu: %08lx against %08lx", depths_far, stencils_apart, depth_most, most_column, most_row,
+				fprintf(stderr, "; %lu depths more than a step apart (%lu where the alpha test was within a step of its "
+					"reference, %lu at the near plane's test, %lu at the far plane, %lu at a depth test a step apart, "
+					"%lu where the alpha test was within four steps, %lu none of these), %lu stencils apart; most "
+					"apart (%ld depth steps) at %lu, %lu: %08lx against %08lx", depths_far, far_by[0], far_by[1],
+					far_by[2], far_by[3], far_by[4], far_by[5], stencils_apart, depth_most, most_column, most_row,
 					(unsigned long)most_drawn, (unsigned long)most_kept);
 			fprintf(stderr, "\n");
 		}
 	}
 	free(composed);
+	/* the blend marks are read by the colour image's check (before the
+	   depth buffer's, graphics_target.c): cleared after it */
+	if (!image->depth && port_close_map)
+		for (row = 0; row < image->height && row < PORT_CLOSE_SIDE; row++)
+			for (column = 0; column < image->width && column < PORT_CLOSE_SIDE; column++)
+				port_close_map[(size_t)row * PORT_CLOSE_SIDE + column] &= (unsigned char)~PORT_CLOSE_BLEND;
+	/* the close calls are a frame's: the depth buffer's check has read
+	   them. How many of the buffer's pixels carried each mark is counted
+	   first: a mark that many pixels carry says little of one pixel */
+	if (image->depth && port_close_map)
+	{
+		static const unsigned char mark[5] = { PORT_CLOSE_ALPHA, PORT_CLOSE_CLIP, PORT_CLOSE_FAR, PORT_CLOSE_DEPTH,
+			PORT_CLOSE_ALPHA_FOUR };
+		for (row = 0; row < image->height && row < PORT_CLOSE_SIDE; row++)
+			for (column = 0; column < image->width && column < PORT_CLOSE_SIDE; column++)
+			{
+				unsigned bits = port_close_map[(size_t)row * PORT_CLOSE_SIDE + column];
+				int m;
+				for (m = 0; bits && m < 5; m++)
+					if (bits & mark[m])
+						port_vk_pixel_count[PORT_VKP_MARK_ALPHA + m]++;
+			}
+		memset(port_close_map, 0, (size_t)PORT_CLOSE_SIDE * PORT_CLOSE_SIDE);
+	}
 	/* a line now and then, for a run that is stopped from outside */
 	if (!image->depth && (port_target_counts.frames_checked == 1 || port_target_counts.frames_checked % 600 == 0))
 		fprintf(stderr, "graphics: check: %lu frames compared with the device's memory byte for byte, %lu different, "
@@ -1432,7 +1660,9 @@ static int port_vk_drawing_ready(void)
 	memset(&buffer_info, 0, sizeof(buffer_info));
 	buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
 	buffer_info.size = PORT_VULKAN_VERTEX_BYTES;
-	buffer_info.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
+	/* the pixel stage's fragment shaders read a triangle's corners back
+	   from it as a storage buffer */
+	buffer_info.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
 	buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 	if (vkCreateBuffer(port_vk_device, &buffer_info, NULL, &port_vk_vertex_buffer) != VK_SUCCESS)
 		return port_vulkan_fail("no buffer for the corners");
@@ -1461,7 +1691,7 @@ static int port_vk_make_pipeline_with(VkShaderModule vertex, VkShaderModule frag
 {
 	VkPipelineShaderStageCreateInfo stages[2];
 	VkVertexInputBindingDescription binding;
-	VkVertexInputAttributeDescription attributes[12];
+	VkVertexInputAttributeDescription attributes[PORT_VULKAN_CORNER_VECTORS];
 	VkPipelineVertexInputStateCreateInfo input;
 	VkPipelineInputAssemblyStateCreateInfo assembly;
 	VkPipelineViewportStateCreateInfo viewport;
@@ -1485,8 +1715,8 @@ static int port_vk_make_pipeline_with(VkShaderModule vertex, VkShaderModule frag
 	stages[0].module = vertex;
 	stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
 	stages[1].module = fragment;
-	if (vectors > 12)
-		vectors = 12;
+	if (vectors > PORT_VULKAN_CORNER_VECTORS)
+		vectors = PORT_VULKAN_CORNER_VECTORS;
 	binding.binding = 0;
 	binding.stride = vectors * 4 * sizeof(float);
 	binding.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
@@ -1523,6 +1753,8 @@ static int port_vk_make_pipeline_with(VkShaderModule vertex, VkShaderModule frag
 	memset(&blend, 0, sizeof(blend));
 	blend.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
 	blend.logicOp = VK_LOGIC_OP_COPY;
+	if (port_vk_blend_reads && pass != port_vk_depth_pass)
+		blend.flags = VK_PIPELINE_COLOR_BLEND_STATE_CREATE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_BIT_EXT;
 	blend.attachmentCount = 1;
 	blend.pAttachments = &blend_attachment;
 	memset(&dynamic, 0, sizeof(dynamic));
@@ -1600,6 +1832,9 @@ struct port_vulkan_shader
 static struct port_vulkan_shader *port_vk_shaders;
 static int port_vk_shader_count;
 static unsigned long port_vk_shaders_made, port_vk_shaders_refused, port_vk_shaders_over;
+/* of the shapes made, those that weigh a pixel's parts themselves, and
+   those that blend the pixel with the target's themselves */
+static unsigned long port_vk_shaders_weighing, port_vk_shaders_blending;
 static VkShaderModule port_vk_pixel_vertex;
 static VkDescriptorSetLayout port_vk_pixel_set_layout;
 static VkPipelineLayout port_vk_pixel_layout;
@@ -1607,7 +1842,7 @@ static int port_vk_pixel_ready;          /* 0 not tried yet, 1 ready, -1 failed 
 
 static int port_vk_pixel_start(void)
 {
-	VkDescriptorSetLayoutBinding bindings[PORT_TEXTURE_STAGES + 1];
+	VkDescriptorSetLayoutBinding bindings[PORT_TEXTURE_STAGES + 3];
 	VkDescriptorSetLayoutCreateInfo set_info;
 	VkPipelineLayoutCreateInfo layout_info;
 	uint32_t *words, i;
@@ -1628,17 +1863,21 @@ static int port_vk_pixel_start(void)
 	if (!taken)
 		return 0;
 	memset(bindings, 0, sizeof(bindings));
-	for (i = 0; i <= PORT_TEXTURE_STAGES; i++)
+	/* the four textures, the uniform buffer, the corners' buffer, the
+	   target's colour image as an input attachment (binding 6, read by the
+	   shaders that blend themselves) */
+	for (i = 0; i <= PORT_TEXTURE_STAGES + 2; i++)
 	{
 		bindings[i].binding = i;
 		bindings[i].descriptorType = i < PORT_TEXTURE_STAGES ? VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER :
-			VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+			i == PORT_TEXTURE_STAGES ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER :
+			i == PORT_TEXTURE_STAGES + 1 ? VK_DESCRIPTOR_TYPE_STORAGE_BUFFER : VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT;
 		bindings[i].descriptorCount = 1;
 		bindings[i].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
 	}
 	memset(&set_info, 0, sizeof(set_info));
 	set_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-	set_info.bindingCount = PORT_TEXTURE_STAGES + 1;
+	set_info.bindingCount = PORT_TEXTURE_STAGES + 3;
 	set_info.pBindings = bindings;
 	if (vkCreateDescriptorSetLayout(port_vk_device, &set_info, NULL, &port_vk_pixel_set_layout) != VK_SUCCESS)
 		return 0;
@@ -1664,6 +1903,14 @@ static int port_vk_shader_of(struct port_pixel_state const *state)
 	if (!port_vk_pixel_start())
 		return -1;
 	port_shader_key_of(state, &key);
+	key.weigh = port_vk_float64;
+	if (port_vk_blend_reads && state->blend)
+	{
+		key.blend = 1;
+		key.blend_source = state->source_factor;
+		key.blend_destination = state->destination_factor;
+		key.blend_operation = state->operation;
+	}
 	for (i = 0; i < port_vk_shader_count; i++)
 		if (!memcmp(&port_vk_shaders[i].key, &key, sizeof(key)))
 			return i;
@@ -1676,12 +1923,17 @@ static int port_vk_shader_of(struct port_pixel_state const *state)
 	shader = &port_vk_shaders[port_vk_shader_count];
 	shader->key = key;
 	shader->made = words && port_vk_shader(words, count * sizeof(uint32_t), &shader->module) &&
-		port_vk_make_pipeline(port_vk_pixel_vertex, shader->module, port_vk_pixel_layout, 7, 15, &shader->pipeline);
+		port_vk_make_pipeline(port_vk_pixel_vertex, shader->module, port_vk_pixel_layout, PORT_VULKAN_CORNER_VECTORS, 15,
+			&shader->pipeline);
 	free(words);
 	if (shader->made)
 		port_vk_shaders_made++;
 	else
 		port_vk_shaders_refused++;
+	if (shader->made && key.weigh)
+		port_vk_shaders_weighing++;
+	if (shader->made && key.blend)
+		port_vk_shaders_blending++;
 	return port_vk_shader_count++;
 }
 
@@ -1696,6 +1948,16 @@ int port_vulkan_pixel_shader(struct port_pixel_state const *state)
 	}
 	pthread_mutex_unlock(&port_vulkan_lock);
 	return made;
+}
+
+unsigned long port_vulkan_weighing_shapes(void)
+{
+	return port_vk_shaders_weighing;
+}
+
+unsigned long port_vulkan_blending_shapes(void)
+{
+	return port_vk_shaders_blending;
 }
 
 void port_vulkan_shader_counts(unsigned long counts[3])
@@ -1721,12 +1983,17 @@ int port_vulkan_draw(struct port_target const *target, struct port_triangle cons
 	int done = 0;
 	VkFlags write = ((mask & 0x00ff0000u) ? 1u : 0) | ((mask & 0x0000ff00u) ? 2u : 0) | ((mask & 0x000000ffu) ? 4u : 0) |
 		((mask & 0xff000000u) ? 8u : 0);
+	/* the visibility test the draw counts for (0: none) */
+	unsigned long serial = port_visibility_serial();
 	pthread_mutex_lock(&port_vulkan_lock);
 	/* the viewport is at most 4096 wide, which every device takes */
 	image = port_vulkan_state > 0 && port_vk_half_viewport(target) <= 2048 ? port_vk_image_of(target, 1) : NULL;
-	if (image && port_vk_drawing_ready() && port_vk_pipeline(write) && port_vk_bring_memory(image) && port_vk_begin())
+	if (image && (!serial || port_vk_queries_ready()) && port_vk_drawing_ready() && port_vk_pipeline(write) &&
+		port_vk_bring_memory(image) && port_vk_begin())
 	{
-		DWORD half = port_vk_half_viewport(target);
+		/* the viewport the guard lines are a pixel inside of (graphics.h):
+		   no triangle reaches its edge, so the host device cuts none */
+		DWORD half = PORT_HOST_VIEWPORT_HALF;
 		float scale = 1.0f / (float)half;
 		unsigned first = 0;
 		if (x1 > image->width)
@@ -1742,9 +2009,11 @@ int port_vulkan_draw(struct port_target const *target, struct port_triangle cons
 			VkRect2D scissor;
 			VkDeviceSize offset = port_vk_vertex_used;
 			float *corner;
-			if (room == 0)
+			int query;
+			if (room == 0 || (serial && port_vk_query_used >= PORT_VULKAN_QUERIES))
 			{
-				/* the buffer is full: the host device finishes what it has */
+				/* the buffer or the queries are used up: the host device
+				   finishes what it has */
 				if (!port_vk_flush() || !port_vk_begin())
 					break;
 				continue;
@@ -1769,6 +2038,7 @@ int port_vulkan_draw(struct port_target const *target, struct port_triangle cons
 			}
 			port_vk_vertex_used += (size_t)some * 3 * PORT_VULKAN_CORNER_FLOATS * sizeof(float);
 			port_vk_layout(image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+			query = port_vk_query_reserve(serial);
 			memset(&pass, 0, sizeof(pass));
 			pass.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
 			pass.renderPass = port_vk_render_pass;
@@ -1792,7 +2062,12 @@ int port_vulkan_draw(struct port_target const *target, struct port_triangle cons
 			scissor.extent.height = y1 - y0;
 			vkCmdSetScissor(port_vk_commands, 0, 1, &scissor);
 			vkCmdBindVertexBuffers(port_vk_commands, 0, 1, &port_vk_vertex_buffer, &offset);
+			if (query >= 0)
+				vkCmdBeginQuery(port_vk_commands, port_vk_query_pool, (uint32_t)query,
+					port_vk_query_precise ? VK_QUERY_CONTROL_PRECISE_BIT : 0);
 			vkCmdDraw(port_vk_commands, some * 3, 1, 0, 0);
+			if (query >= 0)
+				vkCmdEndQuery(port_vk_commands, port_vk_query_pool, (uint32_t)query);
 			vkCmdEndRenderPass(port_vk_commands);
 			first += some;
 		}
@@ -1820,21 +2095,26 @@ int port_vulkan_draw(struct port_target const *target, struct port_triangle cons
    A draw through the pixel stage (graphics_target.c gives every such draw
    here first while the backend is on) is drawn on the target's image by
    its shape's shader (above), with:
-   - its textures as host images: every level of each flat texture (level
-     0 of each face of a cube map) as four floats a texel, the values the
+   - its textures as host images: every level of each texture (a cube
+     map as six layers, which the shader reads as flat ones: it chooses
+     the face and the place itself, as the software path does) as four
+     floats a texel, the values the
      software path's texel reader gives (port_sampler_decode), so a point
      read gives the same texel; an image is kept while the bytes it was
      made from stay the same (a hash of them, and of the palette, on every
      draw: the game writes textures through its locks, and draws into
      those that are its render targets);
-   - a sampler per filters, mip filter, address modes and border colour
-     (a colour other than transparent black, black and white as the
-     sampler's own, through the host's custom border colour extension
-     where the host device names it; HALO2_PORT_VULKAN_NO_BORDER set goes
-     without it).
+   - one sampler for every stage (the nearest texel, the edges clamped):
+     the fragment shader fetches each texel whole and filters, addresses
+     and gives the border colour itself, as the software path's texel
+     reader does (graphics_shader.c's texel reads), from each stage's
+     size, filters, address modes and border colour in the uniforms.
      Each corner carries its triangle's level of detail on the four stages
      (port_pixel_lods, the number the software path reads the triangle
-     at), and the fragment shader reads every texture at that level of
+     at) and its planes of each coordinate over w (the level at a pixel,
+     for a triangle that goes into the depth and for the reads whose
+     place is worked out at the pixel), and the fragment shader reads
+     every texture at that level of
      detail and not at one of the host device's own working out: 0 is the
      magnifying filter on level 0, above 0 the minifying filter on the
      level it names, or on two levels weighed with the linear mip filter;
@@ -1843,7 +2123,13 @@ int port_vulkan_draw(struct port_target const *target, struct port_triangle cons
      a uniform buffer slot of its own;
    - the blend, the depth test and the stencil test as the pipeline's
      state, the blend colour and the stencil's reference and masks set for
-     the draw; one pipeline per shape and state, made when first needed;
+     the draw; one pipeline per shape and state, made when first needed.
+     Since round 342, where the host device reads its colour attachment in
+     the order the pixels are drawn (port_vk_blend_reads), the blend is the
+     shader's own instead: the colour passes have the colour image as
+     their input attachment too, and a shape that blends reads the
+     target's pixel and blends it in the software path's steps (the
+     host's blend unit rounds in its own);
    - with the depth or the stencil test on, the depth buffer's image
      beside the colour image in one pass; with the depth on w each corner
      carries its triangle's depth plane (port_triangle_depth_plane), from
@@ -1863,11 +2149,16 @@ int port_vulkan_draw(struct port_target const *target, struct port_triangle cons
 #define PORT_VULKAN_STAGING_BYTES (32u << 20)    /* the ring the textures' texels pass through */
 #define PORT_VULKAN_SAMPLERS 64
 #define PORT_VULKAN_UNIFORM_SLOTS 1024           /* draws between two waits for the host device */
-#define PORT_VULKAN_UNIFORM_SLOT 512             /* 32 vectors of four floats (graphics_shader.c) */
+#define PORT_VULKAN_UNIFORM_SLOT 768             /* 48 vectors of four floats (graphics_shader.c) */
 #define PORT_VULKAN_PIPELINES 2048
-#define PORT_VULKAN_PIXEL_FLOATS 44              /* a corner: the place, the two colours, four coordinates, its
-                                                    triangle's four levels of detail and its depth plane, and
-                                                    the fog factor */
+#define PORT_VULKAN_PIXEL_FLOATS (4 * PORT_VULKAN_CORNER_VECTORS)
+#if 4 * PORT_VULKAN_CORNER_VECTORS != PORT_PIXEL_CORNER_FLOATS
+#error "a pixel stage corner's floats differ from graphics.h's"
+#endif
+                                                 /* a corner: the place, the two colours, four coordinates, its
+                                                    triangle's four levels of detail and its depth plane (or its
+                                                    plane of 1/w), the fog factor, and its planes of each
+                                                    coordinate over w on the four stages */
 
 struct port_vulkan_texture
 {
@@ -1892,8 +2183,6 @@ static size_t port_vk_texture_total;
 
 struct port_vulkan_sampler
 {
-	uint32_t mag, min, mip, u, v, border;
-	uint32_t custom, custom_format;      /* a border colour of its own: the colour word and the view's format */
 	VkSampler sampler;
 };
 static struct port_vulkan_sampler port_vk_sampler_table[PORT_VULKAN_SAMPLERS];
@@ -1965,14 +2254,14 @@ static int port_vk_host_buffer(VkDeviceSize size, VkFlags usage, VkBuffer *buffe
    table, the uniform buffer, the descriptor pool, the textures' staging
    ring and the pass with the depth buffer; the first time a draw needs
    them (the lock held). The textures are images of four floats a texel,
-   read through the host device's filters: a host device that cannot
-   filter that format leaves the pixel stage to the software path. */
+   each texel fetched whole (the shaders filter): a host device that
+   cannot read that format leaves the pixel stage to the software path. */
 static int port_vk_pixel_draw_ready(void)
 {
 	VkFormatProperties properties;
-	VkDescriptorPoolSize sizes[2];
+	VkDescriptorPoolSize sizes[4];
 	VkDescriptorPoolCreateInfo pool_info;
-	VkFlags wanted = VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+	VkFlags wanted = VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
 	if (port_vk_pixel_drawing)
 		return port_vk_pixel_drawing > 0;
 	port_vk_pixel_drawing = -1;
@@ -1982,7 +2271,7 @@ static int port_vk_pixel_draw_ready(void)
 	vkGetPhysicalDeviceFormatProperties(port_vk_physical, VK_FORMAT_R32G32B32A32_SFLOAT, &properties);
 	if ((properties.optimalTilingFeatures & wanted) != wanted)
 	{
-		port_graphics_note("graphics: the host device cannot filter textures of four floats a texel: the pixel stage "
+		port_graphics_note("graphics: the host device cannot read textures of four floats a texel: the pixel stage "
 			"stays in the software path");
 		return 0;
 	}
@@ -2001,10 +2290,14 @@ static int port_vk_pixel_draw_ready(void)
 	sizes[0].descriptorCount = PORT_VULKAN_UNIFORM_SLOTS * PORT_TEXTURE_STAGES;
 	sizes[1].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
 	sizes[1].descriptorCount = PORT_VULKAN_UNIFORM_SLOTS;
+	sizes[2].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+	sizes[2].descriptorCount = PORT_VULKAN_UNIFORM_SLOTS;
+	sizes[3].type = VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT;
+	sizes[3].descriptorCount = PORT_VULKAN_UNIFORM_SLOTS;
 	memset(&pool_info, 0, sizeof(pool_info));
 	pool_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
 	pool_info.maxSets = PORT_VULKAN_UNIFORM_SLOTS;
-	pool_info.poolSizeCount = 2;
+	pool_info.poolSizeCount = 4;
 	pool_info.pPoolSizes = sizes;
 	if (vkCreateDescriptorPool(port_vk_device, &pool_info, NULL, &port_vk_descriptor_pool) != VK_SUCCESS)
 	{
@@ -2043,6 +2336,13 @@ static int port_vk_pixel_draw_ready(void)
 		subpass.colorAttachmentCount = 1;
 		subpass.pColorAttachments = &references[0];
 		subpass.pDepthStencilAttachment = &references[1];
+		if (port_vk_blend_reads)
+		{
+			references[0].layout = VK_IMAGE_LAYOUT_GENERAL;
+			subpass.flags = VK_SUBPASS_DESCRIPTION_RASTERIZATION_ORDER_ATTACHMENT_COLOR_ACCESS_BIT_EXT;
+			subpass.inputAttachmentCount = 1;
+			subpass.pInputAttachments = &references[0];
+		}
 		memset(&pass_info, 0, sizeof(pass_info));
 		pass_info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
 		pass_info.attachmentCount = 2;
@@ -2191,9 +2491,11 @@ static struct port_vulkan_texture *port_vk_target_texture(struct port_sampler co
 
 /* the image of a sampler's texture: four floats a texel, six layers for a
    cube map (the faces in the order the software path reads them, +x, -x,
-   +y, -y, +z, -z, which is Vulkan's), with every level the sampler found
-   (each half the one before, down to one texel at most: Vulkan's rule for
-   an image's levels too) */
+   +y, -y, +z, -z; the view is of six flat layers, and the fragment shader
+   chooses the layer and the place on it as the software path chooses the
+   face: graphics_lod.h), with every level the sampler found (each half
+   the one before, down to one texel at most: Vulkan's rule for an
+   image's levels too) */
 static int port_vk_texture_create(struct port_vulkan_texture *texture, struct port_sampler const *s)
 {
 	VkImageCreateInfo image_info;
@@ -2216,7 +2518,6 @@ static int port_vk_texture_create(struct port_vulkan_texture *texture, struct po
 	texture->layout = VK_IMAGE_LAYOUT_UNDEFINED;
 	memset(&image_info, 0, sizeof(image_info));
 	image_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-	image_info.flags = s->cube ? VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT : 0;
 	image_info.imageType = VK_IMAGE_TYPE_2D;
 	image_info.format = VK_FORMAT_R32G32B32A32_SFLOAT;
 	image_info.extent.width = s->width;
@@ -2240,7 +2541,7 @@ static int port_vk_texture_create(struct port_vulkan_texture *texture, struct po
 	memset(&view_info, 0, sizeof(view_info));
 	view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
 	view_info.image = texture->image;
-	view_info.viewType = s->cube ? VK_IMAGE_VIEW_TYPE_CUBE : VK_IMAGE_VIEW_TYPE_2D;
+	view_info.viewType = s->cube ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D;
 	view_info.format = VK_FORMAT_R32G32B32A32_SFLOAT;
 	view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 	view_info.subresourceRange.levelCount = texture->levels;
@@ -2308,9 +2609,9 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 	texture = port_vk_target_texture(s, draw, drawing);
 	if (texture)
 		return texture;
-	/* the levels after level 0 (a flat texture's) */
+	/* the levels after level 0 (of each face) */
 	for (level = 1; level < levels; level++)
-		need += (size_t)s->mips[level].width * s->mips[level].height * 16;
+		need += (size_t)s->mips[level].width * s->mips[level].height * 16 * faces;
 	if (need > PORT_VULKAN_STAGING_BYTES)
 		return NULL;
 	/* any other texture within a render target's memory: what the image
@@ -2326,7 +2627,8 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 	for (face = 0; face < faces; face++)
 		hash = port_vk_hash(hash, s->bits + (size_t)face * s->face_bytes, s->size);
 	for (level = 1; level < levels; level++)
-		hash = port_vk_hash(hash, s->bits + s->mips[level].offset, s->mips[level].size);
+		for (face = 0; face < faces; face++)
+			hash = port_vk_hash(hash, s->bits + (size_t)face * s->face_bytes + s->mips[level].offset, s->mips[level].size);
 	if (s->palette)
 		hash = port_vk_hash(hash, (unsigned char const *)s->palette, 256 * sizeof(DWORD));
 	for (i = 0; i < PORT_VULKAN_TEXTURES; i++)
@@ -2377,19 +2679,22 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 		regions[0].imageExtent.width = s->width;
 		regions[0].imageExtent.height = s->height;
 		regions[0].imageExtent.depth = 1;
-		/* each later level after the one before, in the ring and in the image */
+		/* each later level after the one before, in the ring and in the
+		   image, its faces one after the other */
 		at = offset + face_texels * faces;
 		for (level = 1; level < levels && level < PORT_SAMPLER_LEVELS; level++)
 		{
-			port_sampler_decode(s, level, 0, (float *)(port_vk_texture_staging_bytes + at));
+			size_t level_texels = (size_t)s->mips[level].width * s->mips[level].height * 16;
+			for (face = 0; face < faces; face++)
+				port_sampler_decode(s, level, face, (float *)(port_vk_texture_staging_bytes + at + face * level_texels));
 			regions[level].bufferOffset = at;
 			regions[level].imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 			regions[level].imageSubresource.mipLevel = level;
-			regions[level].imageSubresource.layerCount = 1;
+			regions[level].imageSubresource.layerCount = faces;
 			regions[level].imageExtent.width = s->mips[level].width;
 			regions[level].imageExtent.height = s->mips[level].height;
 			regions[level].imageExtent.depth = 1;
-			at += (size_t)s->mips[level].width * s->mips[level].height * 16;
+			at += level_texels * faces;
 		}
 		vkCmdCopyBufferToImage(port_vk_commands, port_vk_texture_staging, texture->image,
 			VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, levels, regions);
@@ -2402,127 +2707,37 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 	return texture;
 }
 
-/* the filter for a stage's filter state: linear for D3DTEXF_LINEAR
-   (function_47ea0), the nearest texel for any other, as the software
-   path reads them */
-static uint32_t port_vk_filter(DWORD filter)
-{
-	return filter == D3DTEXF_LINEAR ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
-}
-
-/* an address mode: wrap (1), mirror (2), clamp (3) and border (4) as
-   graphics_pixel.c's port_address reads them; any other clamps */
-static uint32_t port_vk_address(DWORD mode)
-{
-	switch (mode)
-	{
-	case D3DTADDRESS_WRAP: return VK_SAMPLER_ADDRESS_MODE_REPEAT;
-	case 2: return VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT;
-	case D3DTADDRESS_BORDER: return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
-	default: return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-	}
-}
-
-/* the sampler of a stage; format: the format of the view it will read,
-   0 for a view that changes a component (no border colour of its own
-   there). VK_NULL_HANDLE when there is none, with *no_border set when the
-   stage's border colour is one Vulkan has no fixed colour for
-   (transparent black, black and white it has) and the host device gives
-   no border colour of the sampler's own */
+/* the sampler of a stage: since round 342 one for every stage (the
+   nearest texel, the edges clamped, no border colour), since the fragment
+   shaders fetch each texel whole and filter, address and give the border
+   colour themselves (graphics_shader.c's texel reads): the host device's
+   filters, address modes and border colours read nothing. The arguments
+   are kept for the callers; *no_border is never set. VK_NULL_HANDLE when
+   the host device made none. */
 static VkSampler port_vk_sampler_of(struct port_sampler const *s, uint32_t format, int *no_border)
 {
 	VkSamplerCreateInfo info;
-	VkSamplerCustomBorderColorCreateInfoEXT custom_info;
-	struct port_vulkan_sampler *entry;
-	uint32_t mag, min, u, v, border = VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK, custom = 0, custom_format = 0;
-	/* two levels weighed for the linear mip filter, else the one level the
-	   level of detail names (port_sample_flat) */
-	uint32_t mip = s->mip_reads && s->mip_filter == D3DTEXF_LINEAR ? VK_SAMPLER_MIPMAP_MODE_LINEAR :
-		VK_SAMPLER_MIPMAP_MODE_NEAREST;
-	int i;
-	if (s->cube)
-	{
-		/* a cube map: the magnifying filter, the faces' edges clamped
-		   (port_sample_cube) */
-		mag = min = port_vk_filter(s->mag_filter);
-		u = v = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-	}
-	else
-	{
-		mag = port_vk_filter(s->mag_filter);
-		min = port_vk_filter(s->min_filter);
-		u = port_vk_address(s->address_u);
-		v = port_vk_address(s->address_v);
-		if (u == VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER || v == VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER)
-		{
-			switch (s->border)
-			{
-			case 0: border = VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK; break;
-			case 0xff000000u: border = VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK; break;
-			case 0xffffffffu: border = VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE; break;
-			default:
-				/* any other colour: the sampler's own, as the software
-				   path reads it (port_texel_at: the colour word's four
-				   parts), where the host device has the extension */
-				if (!port_vk_custom_border || !format)
-				{
-					*no_border = 1;
-					return VK_NULL_HANDLE;
-				}
-				border = VK_BORDER_COLOR_FLOAT_CUSTOM_EXT;
-				custom = s->border;
-				custom_format = format;
-				break;
-			}
-		}
-	}
-	for (i = 0; i < port_vk_sampler_count; i++)
-	{
-		entry = &port_vk_sampler_table[i];
-		if (entry->mag == mag && entry->min == min && entry->mip == mip && entry->u == u && entry->v == v &&
-			entry->border == border && entry->custom == custom && entry->custom_format == custom_format)
-			return entry->sampler;
-	}
-	if (port_vk_sampler_count == PORT_VULKAN_SAMPLERS)
-		return VK_NULL_HANDLE;
+	struct port_vulkan_sampler *entry = &port_vk_sampler_table[0];
+	(void)s;
+	(void)format;
+	(void)no_border;
+	if (port_vk_sampler_count)
+		return entry->sampler;
 	memset(&info, 0, sizeof(info));
 	info.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-	info.magFilter = mag;
-	info.minFilter = min;
-	info.mipmapMode = mip;
-	info.addressModeU = u;
-	info.addressModeV = v;
+	info.magFilter = VK_FILTER_NEAREST;
+	info.minFilter = VK_FILTER_NEAREST;
+	info.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+	info.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+	info.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
 	info.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
 	info.maxAnisotropy = 1.0f;
-	/* the level of detail is the one the fragment shader gives (the
-	   triangle's, never past the texture's last level): 0 the magnifying
-	   filter, above 0 the minifying one */
 	info.minLod = 0.0f;
 	info.maxLod = (float)PORT_SAMPLER_LEVELS;
-	info.borderColor = border;
-	if (border == VK_BORDER_COLOR_FLOAT_CUSTOM_EXT)
-	{
-		memset(&custom_info, 0, sizeof(custom_info));
-		custom_info.sType = VK_STRUCTURE_TYPE_SAMPLER_CUSTOM_BORDER_COLOR_CREATE_INFO_EXT;
-		custom_info.customBorderColor.float32[0] = (float)((custom >> 16) & 0xff) / 255.0f;
-		custom_info.customBorderColor.float32[1] = (float)((custom >> 8) & 0xff) / 255.0f;
-		custom_info.customBorderColor.float32[2] = (float)(custom & 0xff) / 255.0f;
-		custom_info.customBorderColor.float32[3] = (float)(custom >> 24) / 255.0f;
-		custom_info.format = custom_format;
-		info.pNext = &custom_info;
-	}
-	entry = &port_vk_sampler_table[port_vk_sampler_count];
+	info.borderColor = VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
 	if (vkCreateSampler(port_vk_device, &info, NULL, &entry->sampler) != VK_SUCCESS)
 		return VK_NULL_HANDLE;
-	entry->mag = mag;
-	entry->min = min;
-	entry->mip = mip;
-	entry->u = u;
-	entry->v = v;
-	entry->border = border;
-	entry->custom = custom;
-	entry->custom_format = custom_format;
-	port_vk_sampler_count++;
+	port_vk_sampler_count = 1;
 	port_vk_pixel_count[PORT_VKP_SAMPLERS]++;
 	return entry->sampler;
 }
@@ -2625,7 +2840,7 @@ static VkPipeline port_vk_pixel_pipeline(struct port_vulkan_pipeline_key const *
 	depth_state.back = depth_state.front;
 	depth_state.maxDepthBounds = 1.0f;
 	entry->made = port_vk_make_pipeline_with(port_vk_pixel_vertex, port_vk_shaders[key->shader].module,
-		port_vk_pixel_layout, 11, &blend_state, key->pass ? &depth_state : NULL,
+		port_vk_pixel_layout, PORT_VULKAN_CORNER_VECTORS, &blend_state, key->pass ? &depth_state : NULL,
 		key->pass ? port_vk_both_pass : port_vk_render_pass, 1, &entry->pipeline);
 	port_vk_pixel_count[entry->made ? PORT_VKP_PIPELINES : PORT_VKP_PIPELINES_REFUSED]++;
 	return entry->made ? entry->pipeline : VK_NULL_HANDLE;
@@ -2687,10 +2902,12 @@ static void port_vk_word_color(DWORD word, float out[4])
 
 /* the draw's uniform vectors (graphics_shader.c's PORT_U_ numbers): each
    stage's two constants, the final combiner's two, the fog colour (alpha
-   1; port_pixel_shade's fog register), the stages' coordinate scales (one
-   over the size for a linear texture, whose coordinates are in texels),
-   the alpha reference and the depth clip planes */
-static void port_vk_pixel_uniforms(struct port_pixel_state const *pixel, float *u)
+   1; port_pixel_shade's fog register), the alpha reference and the depth
+   clip planes, each stage's numbers for its level of detail and for its
+   texel reads (textures: the images the draw reads, a render target's own
+   image being one of bytes) */
+static void port_vk_pixel_uniforms(struct port_pixel_state const *pixel, struct port_vulkan_texture *const textures[],
+	float *u)
 {
 	int k;
 	memset(u, 0, PORT_VULKAN_UNIFORM_SLOT);
@@ -2702,26 +2919,47 @@ static void port_vk_pixel_uniforms(struct port_pixel_state const *pixel, float *
 	port_vk_word_color(pixel->final_constants[0], u + 4 * 16);
 	port_vk_word_color(pixel->final_constants[1], u + 4 * 17);
 	port_vk_word_color(D3D__RenderState[D3DRS_FOGCOLOR] | 0xff000000u, u + 4 * 18);
+	u[4 * 21] = (float)pixel->alpha_reference;
+	u[4 * 21 + 1] = pixel->depth_near_test;
+	u[4 * 21 + 2] = pixel->depth_far;
+	/* each stage's eight numbers for its level of detail at a pixel
+	   (port_stage_lod_numbers), two vectors a stage from 22 */
+	for (k = 0; k < PORT_TEXTURE_STAGES; k++)
+		port_stage_lod_numbers(&pixel->samplers[k], u + 4 * (22 + 2 * k));
+	/* each stage's three vectors for its texel reads, from 30
+	   (graphics_pixel.c's port_sample_lod and port_sample take the same
+	   numbers from the sampler): level 0's width and height and the
+	   address modes; the magnifying and minifying filters (1 linear), 1
+	   for coordinates in texels, 1 for an image of bytes; the border
+	   colour as port_word_color makes it */
 	for (k = 0; k < PORT_TEXTURE_STAGES; k++)
 	{
 		struct port_sampler const *s = &pixel->samplers[k];
-		int linear = s->on && s->linear && s->width && s->height;
-		u[4 * (19 + k / 2) + (k & 1) * 2] = linear ? 1.0f / (float)s->width : 1.0f;
-		u[4 * (19 + k / 2) + (k & 1) * 2 + 1] = linear ? 1.0f / (float)s->height : 1.0f;
+		float *v = u + 4 * (30 + 3 * k);
+		v[0] = (float)s->width;
+		v[1] = (float)s->height;
+		v[2] = (float)s->address_u;
+		v[3] = (float)s->address_v;
+		v[4] = s->mag_filter == D3DTEXF_LINEAR ? 1.0f : 0.0f;
+		v[5] = s->min_filter == D3DTEXF_LINEAR ? 1.0f : 0.0f;
+		v[6] = s->linear ? 1.0f : 0.0f;
+		v[7] = textures && textures[k] && textures[k]->target ? 1.0f : 0.0f;
+		port_vk_word_color(s->border, v + 8);
 	}
-	u[4 * 21] = (float)pixel->alpha_reference;
-	u[4 * 21 + 1] = pixel->depth_near;
-	u[4 * 21 + 2] = pixel->depth_far;
+	/* the blend colour (19), for the shaders that blend themselves */
+	port_vk_word_color(pixel->blend_color, u + 4 * 19);
 }
 
-/* the draw's descriptor set: its uniform slot (filled) and its textures */
+/* the draw's descriptor set: its uniform slot (filled), its textures and
+   the target's colour image (its view) */
 static int port_vk_pixel_set(struct port_pixel_state const *pixel, struct port_vulkan_texture *const textures[],
-	VkSampler const samplers[], VkDescriptorSet *set)
+	VkSampler const samplers[], VkImageView target, VkDescriptorSet *set)
 {
 	VkDescriptorSetAllocateInfo info;
-	VkWriteDescriptorSet writes[PORT_TEXTURE_STAGES + 1];
+	VkWriteDescriptorSet writes[PORT_TEXTURE_STAGES + 3];
+	VkDescriptorImageInfo attachment;
 	VkDescriptorImageInfo images[PORT_TEXTURE_STAGES];
-	VkDescriptorBufferInfo buffer;
+	VkDescriptorBufferInfo buffer, corners;
 	uint32_t n = 0;
 	int stage;
 	memset(&info, 0, sizeof(info));
@@ -2731,7 +2969,8 @@ static int port_vk_pixel_set(struct port_pixel_state const *pixel, struct port_v
 	info.pSetLayouts = &port_vk_pixel_set_layout;
 	if (vkAllocateDescriptorSets(port_vk_device, &info, set) != VK_SUCCESS)
 		return 0;
-	port_vk_pixel_uniforms(pixel, (float *)(port_vk_uniform_bytes + (size_t)port_vk_uniform_used * PORT_VULKAN_UNIFORM_SLOT));
+	port_vk_pixel_uniforms(pixel, textures,
+		(float *)(port_vk_uniform_bytes + (size_t)port_vk_uniform_used * PORT_VULKAN_UNIFORM_SLOT));
 	memset(writes, 0, sizeof(writes));
 	buffer.buffer = port_vk_uniform_buffer;
 	buffer.offset = (VkDeviceSize)port_vk_uniform_used * PORT_VULKAN_UNIFORM_SLOT;
@@ -2743,6 +2982,33 @@ static int port_vk_pixel_set(struct port_pixel_state const *pixel, struct port_v
 	writes[n].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
 	writes[n].pBufferInfo = &buffer;
 	n++;
+	/* the corners' buffer, whole: the shaders that weigh a pixel's parts
+	   themselves read its triangle's corners from it (binding 5) */
+	corners.buffer = port_vk_vertex_buffer;
+	corners.offset = 0;
+	corners.range = PORT_VULKAN_VERTEX_BYTES;
+	writes[n].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+	writes[n].dstSet = *set;
+	writes[n].dstBinding = PORT_TEXTURE_STAGES + 1;
+	writes[n].descriptorCount = 1;
+	writes[n].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+	writes[n].pBufferInfo = &corners;
+	n++;
+	/* the target's colour image as the input attachment (binding 6): the
+	   shaders that blend themselves read the pixel they draw on from it */
+	if (port_vk_blend_reads)
+	{
+		memset(&attachment, 0, sizeof(attachment));
+		attachment.imageView = target;
+		attachment.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+		writes[n].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+		writes[n].dstSet = *set;
+		writes[n].dstBinding = PORT_TEXTURE_STAGES + 2;
+		writes[n].descriptorCount = 1;
+		writes[n].descriptorType = VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT;
+		writes[n].pImageInfo = &attachment;
+		n++;
+	}
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 	{
 		if (!textures[stage])
@@ -2777,11 +3043,14 @@ int port_vulkan_pixel_draw(struct port_target const *target, struct port_triangl
 	int done = 0, reason = PORT_VKP_OTHER, shader, stage;
 	VkFlags write = ((mask & 0x00ff0000u) ? 1u : 0) | ((mask & 0x0000ff00u) ? 2u : 0) | ((mask & 0x000000ffu) ? 4u : 0) |
 		((mask & 0xff000000u) ? 8u : 0);
+	/* the visibility test the draw counts for (0: none) */
+	unsigned long serial = port_visibility_serial();
 	pthread_mutex_lock(&port_vulkan_lock);
 	draws++;
 	memset(textures, 0, sizeof(textures));
 	memset(samplers, 0, sizeof(samplers));
-	if (port_vulkan_state <= 0 || port_vk_half_viewport(target) > 2048 || !port_vk_pixel_draw_ready())
+	if (port_vulkan_state <= 0 || port_vk_half_viewport(target) > 2048 || !port_vk_pixel_draw_ready() ||
+		(serial && !port_vk_queries_ready()))
 		goto out;
 	shader = port_vk_shader_of(pixel);
 	if (shader < 0 || !port_vk_shaders[shader].made)
@@ -2858,7 +3127,9 @@ int port_vulkan_pixel_draw(struct port_target const *target, struct port_triangl
 	key.shader = shader;
 	key.pass = depth != NULL;
 	key.write = write;
-	if (pixel->blend)
+	/* the blend as the pipeline's state, where the shader does not do it
+	   itself (port_vk_blend_reads) */
+	if (pixel->blend && !port_vk_blend_reads)
 	{
 		key.blend = 1;
 		key.source = port_vk_blend_factor(pixel->source_factor);
@@ -2895,9 +3166,10 @@ int port_vulkan_pixel_draw(struct port_target const *target, struct port_triangl
 		/* the viewport as large as every device takes (4096 wide), whatever
 		   the target's size: the host device cuts a triangle that passes its
 		   viewport's edge and makes new corners there, which the software
-		   path does not, so the fewer triangles reach it the better the two
-		   agree along such a triangle's edges */
-		DWORD half = 2048;
+		   path does not. No triangle reaches that far: the draw's triangles
+		   were cut at the guard lines, a pixel inside it, for both paths
+		   (graphics_raster.c) */
+		DWORD half = PORT_HOST_VIEWPORT_HALF;
 		float scale = 1.0f / (float)half, blend_color[4];
 		size_t corner_bytes = PORT_VULKAN_PIXEL_FLOATS * sizeof(float);
 		unsigned first = 0;
@@ -2912,17 +3184,19 @@ int port_vulkan_pixel_draw(struct port_target const *target, struct port_triangl
 			VkDescriptorSet set;
 			VkDeviceSize offset = port_vk_vertex_used;
 			float *corner;
-			if (room == 0 || port_vk_uniform_used >= PORT_VULKAN_UNIFORM_SLOTS)
+			int query;
+			if (room == 0 || port_vk_uniform_used >= PORT_VULKAN_UNIFORM_SLOTS ||
+				(serial && port_vk_query_used >= PORT_VULKAN_QUERIES))
 			{
-				/* the corners' buffer or the uniform slots are used up: the
-				   host device finishes what it has */
+				/* the corners' buffer, the uniform slots or the queries are
+				   used up: the host device finishes what it has */
 				if (!port_vk_flush() || !port_vk_begin())
 					break;
 				continue;
 			}
 			if (some > room)
 				some = (unsigned)room;
-			if (!port_vk_pixel_set(pixel, textures, samplers, &set))
+			if (!port_vk_pixel_set(pixel, textures, samplers, image->view, &set))
 				break;
 			corner = port_vk_vertex_floats + port_vk_vertex_used / sizeof(float);
 			for (t = 0; t < some; t++)
@@ -2940,12 +3214,35 @@ int port_vulkan_pixel_draw(struct port_target const *target, struct port_triangl
 				   pixel's depth from it, and not from the host device's own
 				   weighing of w, so the two paths' depths are one number */
 				float plane[8] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
-				int i;
+				/* weighed through 1/w, the level of detail at each pixel of
+				   the flat stages that are on (-1 in their place in lods);
+				   and whatever its w, at each pixel of the stages that read
+				   a cube map or through a dot product: the plane of 1/w (the
+				   same as the depth plane) and the planes of each coordinate
+				   over w, which the shader works as the software path does
+				   (port_pixel_lods_at, port_lookup_lod) */
+				struct port_lod_planes lod_planes;
+				int i, stage_lod;
 				if (pixel->depth == 2)
 					port_triangle_depth_plane(triangle, plane);
 				port_triangle_texture_planes(triangle, dtdx, dtdy);
 				if (port_pixel_lods(pixel, (float const (*)[4])dtdx, (float const (*)[4])dtdy, lods) && !image->shadow)
 					port_pixel_counts.past_level0++;
+				memset(&lod_planes, 0, sizeof(lod_planes));
+				if (port_triangle_lod_planes(triangle, pixel, &lod_planes))
+				{
+					memcpy(plane, lod_planes.q, sizeof(lod_planes.q));
+					for (stage_lod = 0; stage_lod < PORT_TEXTURE_STAGES; stage_lod++)
+						if (lod_planes.stages & (1u << stage_lod))
+							lods[stage_lod] = -1.0f;
+				}
+				/* where the triangle's first corner starts in the buffer (in
+				   floats: the buffer holds corners of other sizes too), and
+				   whether the software path weighs it through 1/w: a shader
+				   that weighs the pixel's parts itself reads its three
+				   corners back (graphics_shader.c's port_weigh_ids) */
+				int through_w = port_triangle_perspective(triangle);
+				float first_corner = (float)(port_vk_vertex_used / sizeof(float) + 3u * t * PORT_VULKAN_PIXEL_FLOATS);
 				for (i = 0; i < 3; i++, corner += PORT_VULKAN_PIXEL_FLOATS)
 				{
 					float w = even ? 1.0f : triangle->w[i];
@@ -2962,7 +3259,22 @@ int port_vulkan_pixel_draw(struct port_target const *target, struct port_triangl
 					memcpy(corner + 28, lods, sizeof(lods));
 					memcpy(corner + 32, plane, sizeof(plane));
 					corner[40] = triangle->fog[i];
-					corner[41] = corner[42] = corner[43] = 0.0f;
+					corner[41] = 0.0f;
+					corner[PORT_PIXEL_CORNER_FIRST] = first_corner;
+					corner[PORT_PIXEL_CORNER_THROUGH_W] = through_w ? 1.0f : 0.0f;
+					/* the place as the software path takes it: as it is
+					   for its planes, in steps for its edges */
+					corner[PORT_PIXEL_CORNER_X] = triangle->x[i];
+					corner[PORT_PIXEL_CORNER_Y] = triangle->y[i];
+					if (through_w)
+					{
+						long step_x = 0, step_y = 0;
+						port_raster_snap(triangle->x[i], &step_x);
+						port_raster_snap(triangle->y[i], &step_y);
+						corner[PORT_PIXEL_CORNER_X] = (float)step_x;
+						corner[PORT_PIXEL_CORNER_Y] = (float)step_y;
+					}
+					memcpy(corner + 44, lod_planes.p, sizeof(lod_planes.p));
 				}
 			}
 			port_vk_vertex_used += (size_t)some * 3 * corner_bytes;
@@ -2974,6 +3286,7 @@ int port_vulkan_pixel_draw(struct port_target const *target, struct port_triangl
 			for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 				if (textures[stage] && textures[stage]->target)
 					port_vk_layout(textures[stage]->target, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+			query = port_vk_query_reserve(serial);
 			memset(&pass, 0, sizeof(pass));
 			pass.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
 			pass.renderPass = depth ? port_vk_both_pass : port_vk_render_pass;
@@ -3001,7 +3314,12 @@ int port_vulkan_pixel_draw(struct port_target const *target, struct port_triangl
 			vkCmdBindDescriptorSets(port_vk_commands, VK_PIPELINE_BIND_POINT_GRAPHICS, port_vk_pixel_layout, 0, 1, &set,
 				0, NULL);
 			vkCmdBindVertexBuffers(port_vk_commands, 0, 1, &port_vk_vertex_buffer, &offset);
+			if (query >= 0)
+				vkCmdBeginQuery(port_vk_commands, port_vk_query_pool, (uint32_t)query,
+					port_vk_query_precise ? VK_QUERY_CONTROL_PRECISE_BIT : 0);
 			vkCmdDraw(port_vk_commands, some * 3, 1, 0, 0);
+			if (query >= 0)
+				vkCmdEndQuery(port_vk_commands, port_vk_query_pool, (uint32_t)query);
 			vkCmdEndRenderPass(port_vk_commands);
 			first += some;
 		}
@@ -3224,6 +3542,9 @@ static void port_vulkan_stop(void)
 			vkFreeMemory(port_vk_device, port_vk_texture_staging_memory, NULL);
 		if (port_vk_both_pass)
 			vkDestroyRenderPass(port_vk_device, port_vk_both_pass, NULL);
+		if (port_vk_query_state > 0)
+			vkDestroyQueryPool(port_vk_device, port_vk_query_pool, NULL);
+		port_vk_query_state = 0;
 		free(port_vk_shaders);
 		port_vk_shaders = NULL;
 		port_vk_shader_count = 0;
