@@ -2869,6 +2869,20 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // `channel_dc` weight 796 (`3403 B`); plain `else` dropping both `else if (screen_b)` checks 582 (`3391 B, al=303,
 // mk=155`, NOT kept: drops two retail `test edi, edi` guards at 0x112710/0x11297e, worsens `al`/`mk` and length).
 // Still BLOCKED-BY overlay-loop `channel_play` expansion and contributor `/Ob1` `0xcd660`. Body unchanged at 677.
+// M3 lane GA r135 (18 untried compiled fast trials with all 6 matched peers 0x10f890, 0x111590, 0x1130f0, 0x113410,
+// 0xb6760 and 0xcd660 MATCH every run, 0 caveats on single-file trials; control 677 at 3405/3403 B, +0x24, fr=0xd4,
+// 43 calls, 0 fpatan, al=388, mk=193; body unchanged): typed `s_unit_animation_object` fields, `project_112070` taking
+// `vector3f` by value (`al=394, mk=196`) or `matrix3x3 const *`, flat `wa = 0.0f; wb = 1.0f; else if (wb < 0.0001f)`,
+// and renaming stack locals (`channel`/`angles`/`projected`/`relative`/`matrix`) all tie 677; inverted tail `flags =
+// 0x400` 676 (`3403 B, al=396, mk=201`); `a, b` declared ahead of `weight`/`blend` 674 (`3405 B, al=395, mk=201`);
+// two-step overlay ratio + ternary clamp on `do/while` 656 (`3403/3403 B, fr=0xd4, al=375, mk=187`, match-only split
+// expression, NOT kept); dropping `id` in `animation_114` or reordering single-screen arms ahead of dual-screen both
+// 684 (`3379/3411 B`); positive `angles_active` bool 685 (`3409 B`); two separately scoped `projected` locals 696
+// (`3403 B, fr=0xd0`); named `relative_centered` bool 697 (`3419 B`); `control->overlays[i]` copied inside `if` /
+// passed directly 708 / 710 (`3385 B, fr=0xd0`); plain bitmask `definition->flags & (1 << 11/10)` 755 (`3367 B`);
+// `bool dual_wielding` + `id` locals for `104`/`108`/`10c`/`110` 852 (`3449 B, fr=0xd8`); commuted `bounds_112070` +
+// non-inline `function_0b6760` on all 4 channels 880 (`3353 B, 47 calls, 1 caveat`). Still BLOCKED-BY overlay-loop
+// `channel_play` expansion and contributor `/Ob1` `0xcd660`. Body unchanged at 677.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
