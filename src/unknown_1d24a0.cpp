@@ -1615,6 +1615,22 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // + `k` 608 (`4259 B, mk=48`), Block 2 `dot_product2d` + `k` 618 (`4251 B, mk=46`), Block 3 `vector3f_scale` 619
 // (`4256 B, al=103, mk=44`; + `function_1d24a7` `vector3d_from_points3d` + `dot3f` 619 at `al=101, mk=43`), and Block
 // 2 `planar_scale` (alone or with `function_1d24a7` `planar_scale`) 625 (`4244 B`). Body unchanged at 381.
+// M3 lane GB r142 (31 untried compiled fast trials across 3 batches with 0xbadc0, 0x1d2280, 0x1d2070, 0x142eb0,
+// 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x1eb550 all MATCH every run, 0 caveats; control 381 at 4262/4259 B, +0x14,
+// 982/982 insns, al=181; body unchanged): dropping one-use `local_55` in Block 2's limit clamp (alone, with Block 1's
+// `local_42` dropped too, with `vector3d_from_points3d` inside `function_1d24a7`, or with a named scaled limit) matches
+// all 35 instructions of retail's Block 2 clamp verbatim including `mulss xmm0, [eax+4]` at `+0x9c3`, scoring 611 at
+// exact `4259/4259 B` (`981/982` insns, `al=161` / `157`, positional rise from 1-insn shift); inlining `function_1d24a7`
+// directly into Block 2 via `vector3d_from_points3d` + `dot3f` + `vector3f_scale` cuts `al` `181 -> 107` (matching
+// `local_50` and `local_25 += local_50` verbatim, `607` at exact `4259/4259 B`, `981/982` insns; same `607` with
+// reversed `vector3f_add` or `dword` type local; with direct subtraction `391` at `4264 B, 982/982, al=126`; with
+// `dot_product2d` + `k` `623`/`630` at `980/979` insns); combining the inlined `vector3d_from_points3d` + `dot3f` +
+// `vector3f_scale` projection with dropping `local_55` cuts `al` `181 -> 87` (`613` at `4254 B, 980/982`, same with
+// forward-first Block 2 velocity `dot3f`, missing 2 `movaps` across the two Block 2 forward projections; with Block 2
+// `dot_product2d` + `k` variants `618..634` at `977..979` insns, `al=92..117`; with `planar_scale` + `.k` at one or
+// both Block 2 projections `620..633` at `975..978` insns, `al=90..112`). `dword`/`long` type locals, `dt`-first
+// `local_55`, bitfield union with `TEST_FIELD_BIT` for the option bits, and calling `havok_component_rigid_body_get`
+// twice without `local_19` all tie 381 (same code). Body unchanged at 381.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

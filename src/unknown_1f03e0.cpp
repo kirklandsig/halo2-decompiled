@@ -2189,6 +2189,24 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // 62 Arm 2 `facing`, 270 history carrier; tail diagnostics +1/+2 score 253/139); no-`facing` 91 / Arm-2-length-only /
 // Arm-3-length-only score 426/403/81 (`81` + `shape_dot` 86); no-`facing` 55 + `function_1f087b` flying #4 246. Body
 // unchanged at 110.
+// M3 lane GA r141 (29 untried compiled fast trials across 2 batches with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0,
+// 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 all MATCH, 0 caveats; control 110 at 3047/3047 B,
+// +0xd, aligned 162, masked 37; body unchanged). On HEAD (110, 19 trials): `magnitude = (...) * magnitude` or
+// `magnitude = magnitude * (...)` at all four speed bands 93 (`3048/3047 B`, masked 37, same with `shape_dot` +
+// `-d1`/`-d2`; NOT kept: length 3048 B moves away from retail 3047 B and regresses held 23 to 64); low-normal
+// `-d1`/`-d2` or `0.0f - d1`/`0.0f - d2` passed into `vector3f_add_scaled` 97 (`3048/3047 B`, masked 37; NOT kept:
+// moves length to 3048 B and regresses held 23 to 238; combined with speed-band `* magnitude` 106 at `3047 B`, -4
+// under keep bar); `shape_dot` + `-d1`/`-d2` in `vector3f_add_scaled`, `5.0f * (...)`, high-normal input-first
+// rotation (alone or with Arm 2), `desired.k` LHS in bands 1-2, and flag order `flying, direct, gravity, damping`
+// (`+0x10`, masked 40) all tie 110 (`3047 B`); `damping, flying, direct, gravity` 114 (`+0x5`); Arm 2 `<= step`
+// 125; 1-statement Arm 3 `delta` (`desired * magnitude - current` or `magnitude * desired - current`) 129 (`3048 B`);
+// swapped `normal.k <= 0.001f` 194 (`3049 B`); Arm 3 `<= step` 375; Arm 3 push via `vector3f_scale` +
+// `vector3d_from_points3d` 418. On held 23 lead (6 trials): high-normal input-first ties 23 (`3047 B`, masked 9);
+// speed-band `magnitude = (...) * magnitude` or `magnitude * (...)` 64 (`3047 B`); 1-statement Arm 3 `delta` 96;
+// `-d1`/`-d2` in `vector3f_add_scaled` 238 (`3048 B`) / with `shape_dot` 242 (`3051 B`). On GC r77's 41 lead
+// (no-`facing` + `dot3f` `d1` + `shape_dot` `d2`, 4 trials): speed-band `* magnitude` 47 (`3047 B`, masked 12);
+// Arm 2 output pointer 48 (`3047 B`, masked 15); `-d1`/`-d2` in `vector3f_add_scaled` 239 (`3048 B`); history
+// carrier velocity pointer 265 (`3036 B`). Body unchanged at 110.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

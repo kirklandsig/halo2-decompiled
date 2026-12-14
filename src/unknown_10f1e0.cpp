@@ -3470,15 +3470,12 @@ void function_114c60(long arg_0)
     *(real *)((byte *)local_0 + 0x208) += local_12;
 }
 
-struct s_bit_owner;
 long function_10eef0(long arg_0, bool arg_1, bool arg_2);
 void __stdcall function_bf600(long arg_0, real arg_1, s_animation_frame_event const *arg_2);
 void function_e6a20(long arg_0, long arg_1, bool arg_2, bool arg_3);
 void function_e6b00(long arg_0, long arg_1, long *arg_2, long *arg_3);
 bool function_bfc90(long arg_0);
 void c_animation_channel_data_get(c_animation_channel const *arg_0, s_animation_data *arg_1);
-bool function_10eea0(s_bit_owner *arg_0, short arg_1);
-byte *function_10ee70(s_bit_owner *arg_0);
 long bit_vector_count_bits(dword const *arg_0, long arg_1);
 transform4x3f *function_ba160(long arg_0, transform4x3f *arg_1);
 void c_animation_channel_node_position_get(c_animation_channel const *arg_0, point3f *arg_1, real arg_2, short arg_3);
@@ -3516,7 +3513,7 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // control pointer in EAX and the object at +0x20, and retail passes the channel's +0x14/+0x16 words whole to
 // 0xe6a20 where ours passes bools. The frame form scores 681 with a body of 2579 bytes against retail's 2577, so
 // the original stands. BLOCKED-BY 0xe6a20 (its parameters) and 0xe6b00.
-// score 557 (was 566): earlier 566 (was 621), earlier 511 (was 670; 713 before round 92): frame 0x7c versus native 0x80; request/control/tag homes,
+// score 548 (was 557): earlier 566 (was 621), earlier 511 (was 670; 713 before round 92): frame 0x7c versus native 0x80; request/control/tag homes,
 // request-byte normalization and selected validity expansion remain. Both arguments stay on the stack; ret 8 agrees.
 // Earlier 666 (was 666): this round found no gain - the request pointer's three stack re-reads still need a
 // pointer-to-parameter or volatile spelling the lane rules do not allow, and the const-reference spelling
@@ -4084,6 +4081,18 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // (`2586 B`), in `channel_dc`+`channel_9c` 628 (`2588 B`); dropping `local_33` and `local_34` while keeping `local_36`
 // 710 (`2654 B`). Still BLOCKED-BY contributor `0xe6a20` and `0x10eea0`/`0x10ee70` free-function signatures. Body
 // unchanged at 557.
+// M3 lane 15 r226 (fast screens with 0x10ee70, 0x10eea0, 0x111590, 0x113910, 0x10eef0, 0xe6a20, 0xe6b00, 0x10dc70,
+// 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070, 0xb6760, 0xdd360 and the rest of 0x10ee70's file, all MATCH; control 557 at
+// 2573/2577 B). Kept: 0x10ee70 and 0x10eea0 are members of the animation data record (retail forms the record's
+// address afresh for each of the two calls, as a member call's `this`, although EDI still holds it from the 0x1c7380
+// call), 548 at 2577/2577 B; the same two as free functions taking the record pointer 557 (same code as before). On
+// 548: the three tail guards through the existing field-bit test macro 638 (2595 B); the decision cleared beside
+// `local_29` and set by `if (local_6 || !local_28)` 530 (2582 B, match-only flag); the pool global named once for the
+// entry lookup 546 (retail's base/index order at both lookups; one-use local, match-only); the three tail channel
+// pointers declared together ahead of the first tail guard 613 (2578 B); the 0x10f430 flags argument written
+// `0x401 | local_9` 548 (same code). Left: the decision byte (frame 0x7c against 0x80), the 0xe6a20 word arguments,
+// the tail's EBX (control pointer here, unit index in retail) and NONE kept in ESI from the periodic block on.
+// Still BLOCKED-BY contributor 0xe6a20.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {
@@ -4176,9 +4185,9 @@ bool __stdcall function_111650(long arg_0, long *arg_1)
                                 s_animation_data local_18;
                                 c_animation_channel_data_get(&local_2->channels[0], &local_18);
                                 vector3f local_19;
-                                if (function_10eea0((s_bit_owner *)&local_18, (short)local_17))
+                                if (local_18.function_10eea0((short)local_17))
                                 {
-                                    long local_20 = bit_vector_count_bits((dword *)function_10ee70((s_bit_owner *)&local_18), local_17 + 1) - 1;
+                                    long local_20 = bit_vector_count_bits((dword *)local_18.function_10ee70(), local_17 + 1) - 1;
                                     transform4x3f local_21;
                                     function_ba160(arg_0, &local_21);
                                     point3f local_22;
