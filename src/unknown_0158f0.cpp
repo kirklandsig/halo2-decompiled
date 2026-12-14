@@ -923,6 +923,18 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // a failure-status-or-NULL test, and a `bool` success-status local with `!ok || palette == NULL`, both score `83`
 // (`46/95 B`, `0x1d3f0` `77`, status-code padding with creation still out of line, NOT kept).
 // Still BLOCKED by the link-wide inlining threshold. Body unchanged at 99.
+// M3 lane GA r148 (12 untried compiled straight-line fast trials with 0x1d3f0 and all 8 matched peers 0x12280, 0x122c0,
+// 0x158f0, 0x159b0, 0x15a60, 0x15b70, 0x15c90 and 0x15cd0 MATCH every run, 0 caveats; control 99 at 30/95 B, 0x1d3f0
+// 77; body unchanged): `(unsigned int)` subscript on a `long const *` base pointer with Yoda `NULL == palette`
+// flag-first arms, a file-local inline dual-output-pointer helper, a local class with a private palette member and
+// `const` commit method, a file-local struct holding a 6-entry table reference member with a `const` create method, a
+// local `D3DPalette *`/`void *` union testing `raw == NULL`, an inline early-return commit helper taking the create call
+// inline in its argument list, a paired inline pointer-offset size getter and two-arm commit helper, a local wrapper
+// struct with `get()`/`valid()` methods, and the device-pointer C palette call with `hr != S_OK` flag-first arms all
+// stay `99` (`30/95 B`, `0x1d3f0` `77`); two inline result/flag selector helpers `99` (`30/95 B`, `0x1d3f0` `96`); a
+// single-caller template two-arm commit helper `103` (`26/95 B`, `0x1d3f0` `96`); a local `{ D3DPalette *; unsigned int
+// ok : 1; }` bitfield pair struct `66` (`63/95 B`, `0x1d3f0` `96`, bitfield padding with creation still out of line, NOT
+// kept). Still BLOCKED by the link-wide inlining threshold. Body unchanged at 99.
 // @retail 0x15b10
 bool function_015b10(
 	long index,
