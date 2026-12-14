@@ -4081,6 +4081,24 @@ real g_47ff30 = 2.5f;
 // existing vehicle_friction (no field re-read): stepwise force 710 (3255 B, fr=0xfc, rt=ebx, st=edx), left-then-up force
 // 700 (3244 B, fr=0xfc), HEAD + inline torque_scale + vector3f_scale end + real_point3d_set 686 (3244 B), + left-then-up
 // force 726 (3228 B). Body unchanged at 672.
+// M3 lane GB r140 (12 compiled untried fast trials with 0x30bf0, 0xba1d0, 0xd1210, 0x11d790, 0x141590, 0x141f60,
+// 0x142a60, 0x2053c0, 0x2056e0, 0xeec90, 0xef070 and 0xef4f0 all MATCH throughout, 0 caveats; control 672 at
+// 3244/3244 B, +0x2, fr=0x100, rt=ebx; body unchanged): existing `component_time_step()` on HEAD 672 (same code); clean
+// `component_time_step()` + `PIN/max` + direct `vehicle->unknown25c` + `real_point3d_set` + inline torque +
+// `vector3f_scale` end 716 (`3220 B, +0x66, fr=0xfc, rt=ebx`); clean full helper stack keeping `vehicle_friction`
+// (`PIN/max` + `vector3f_scale` masses/end + `normalize3d(&up)` + written-out `forward_speed` + `dot3f` `up`/`left` +
+// `left`-then-`up` force + `0x141710` transform order + inline torque) 694 (`3244 B, fr=0xf4, rt=ebx`, same 694 with
+// `component_time_step()`), keeping HEAD written-out dots and force sum 688 (`3258 B, fr=0xf4`), with clean inline
+// `vehicle_magnitude` friction (no field re-read, retail 4-factor order) 701 (`3244 B, fr=0xf4, rt=ebx`);
+// `TEST_FIELD_BIT(VEHICLE_DWORD_BITS(vehicle->control_flags)->bit1/bit12)` + inline elevation (no `elevation` local) 753
+// (`3213 B, fr=0x100, rt=ebx`, bitfields emit `shr`/`test` instead of retail's byte/high-byte tests); clean `rates` +
+// inline elevation + direct `vehicle->unknown25c` + `0x141710` transform order + inline torque + `vector3f_scale` end
+// 699 (`3244 B, +0x66, fr=0xfc, rt=ebx`). On the diagnostic inline magnitude-macro friction stack (`rt=edx`): +
+// `component_time_step()` (masses after `up`, late transform scale) 732 (`3286 B, +0x66, fr=0xfc`); + written-out
+// `forward + up + left` force sum 660 (`3278 B, +0x66, fr=0xfc`); struct-aggregate planar copies + single-load `vector3f`
+// masses 701 (`3264 B, fr=0xf4`, aggregate planar copies scalarize out of the frame where `memcpy` preserves `fr=0xfc`);
+// retail transform scale placement (`transform.scale` late, `desired.scale` early) + magnitude macro in bank/slip 721
+// (`3270 B, +0x66, fr=0xfc`). Body unchanged at 672.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -8894,6 +8912,21 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // raw float offsets 948 (same code each); on the clean `0xd8` base (block-scoped `relative`, `bool boosting`, `for
 // (short)` reversal, `target` reused for `drift`, late `force`, recomputed `spin` turn rate), 1150 (`5035 B, +0x19,
 // fr=0xd8`, `flipped=+0xc4`, `flipping=+0x1b`, `facing=+0x74` vs retail `+0x78`). Body unchanged at 948.
+// M3 lane GB r140 (14 valid untried compiled fast trials across 2 batches with 10 matched peers 0xf4360, 0xf42f0,
+// 0xf4250, 0xf1380, 0x2056e0, 0x30bf0, 0xba1d0, 0xd1210, 0x141f60 and 0x142eb0 MATCH and 0xf44a0 118 throughout, 0
+// caveats; control 948 at 5094/5094 B, +0x2, fr=0xf8; body unchanged): on HEAD, `dot_product2d` in `pitch`, `1.0f +
+// (peak - 1.0f) * function_d1210(...)` boost order, `vehicle_magnitude(pitch)` in `climb` only, and
+// `vehicle_magnitude(slip)` in `slip` only all tie 948 (same code); `dot_product2d_stepwise` in `pitch` 949; separate
+// block-scoped `forward_target`/`drift`/`predicted`/`strafe_target` (no `target` reuse) 977 (`5094 B`, `1180 insns`;
+// same 977 with late `force`); `(-1.0f / reverse_max) * vehicle->speed` reverse throttle 1071 (`5094 B`); split
+// `(vehicle->turn / strafe_maximum) * flip_scale` / `(-1.0f / strafe_maximum) * vehicle->turn * flip_scale`
+// `strafe_fraction` 1020 (`5095 B`). On the clean `0xd8` base (block-scoped `relative`, `bool boosting`, separate
+// block-scoped targets, late `force`): unrolled base 1123 (`5051 B, +0x19, fr=0xd8, flp=0xc4, fac=0x70`), + no
+// `boosting` local + late `speed` + direct `vehicle->forward` pitch 1113 (`5062 B, fac=0x70`); + `MAX`/`MIN` lift +
+// `normalize_inline(&desired.up)` + `normalize3d(&axis)` + `for (short)` `bool`/`if` reversal 1084 (`5094/5094 B,
+// +0x19, fr=0xd8, flp=0xc4, fac=0x80`, overshooting retail `+0x78` by +8); + late `maximum_turn_rate` after `force` +
+// recomputed `spin` turn rate 1088 (`5094/5094 B, fr=0xd8, flp=0xc4, fac=0x7c`, +4 from retail); + late `speed` +
+// direct `vehicle->forward` pitch 1073 (`5083 B, fr=0xd8, flp=0xc4, fac=0x7c`). Body unchanged at 948.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {
