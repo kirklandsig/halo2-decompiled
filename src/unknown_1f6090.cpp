@@ -880,6 +880,27 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // 7132 B, frame 0x1ac). Forms: the once-only request without its unit-index local 1596 (7116 B); the 0x449/0x44a flags
 // as one chained store 1509; `armed` declared at the top of the weapon block 1509; the creation record as a byte array
 // of the same size 1509 (the three the same code); the 0x114b60 call reading the named unit index 1602. Body unchanged.
+// M3 lane GD r82 (22 untried compiled fast trials across 2 batches with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590,
+// 0x26d100, 0x1f8660, 0x1f50e0, 0x146650 and 0xe70b0 all MATCH throughout, plus 0x137fe0 MATCH in control; control
+// 1509 at 7132/7132 B, +0x2, frame 0x1ac, 79/77 calls, aligned 1198, masked 362; body unchanged). Batch 1 (16):
+// merging `if (mode == 0x4000089 && actor->unknown26c == NONE)` ties 1509 (same code); target-only `dot3f` 1510
+// (`7132 B`, masked 354); `surface_index` scoped inside `action == 0` 1514 (`7132 B`); `actor_path_jump_pending`
+// taking `long actor_index` 1514 (`7132 B`, still 79/77 calls); dropping `start`/`end` locals in `action == 0` 1515
+// (`7132 B`); case 6 reusing `target` for `entry_point` 1521 (`7120 B`, masked 354); simplified `count > 2` shift
+// clamp 1526 (`7116 B`); ternary `surface` lookup ahead of `handled = true` 1536 (`7136 B`, masked 348); inner target
+// `actor_get(actor_index)->unknown5ac != NONE` 1540 (`7132 B`, 80/77 calls); using `unit_index` throughout the weapon
+// block 1590 (`7120 B`, `+0x13`, frame `0x1b0`: spills `mode` to `[esp+0x10]`, showing retail's re-reads of
+// `actor->unknown018` after `0x10fcd0` match retail); dropping `unit_index` there 1596 (`7116 B`, masked 347); case 5
+// dropping `vertices` local with `request.point` before `away` and `request.type` 1591 (`7120 B`, masked 315);
+// standalone `vector3d_from_points3d` at both target offsets 1596 (`7116 B`, masked 347); standalone
+// `vector3f_add_scaled` at kind-1 target 1596 (`7116 B`); case 6 `!function_210770(..., &vector)` keeping `point` for
+// `0x1fa600` 1598 (`7116 B`, exact `1685/1685` insns, masked 314); combined existing helpers + `unit_index` + target
+// reuse + `!function_210770(&vector)` 1592 (`7108 B`, `+0x13`, frame `0x1b0`). Batch 2 (6): case 6 `!function_210770`
+// + case 5 order 1593 (`7120 B`, masked 314; + target reuse 1609; + ternary `surface` + target `dot3f` 1542 at `7132 B`,
+// masked 334); GD r78's 5-helper `1506` bundle (`normalize3d`, `function_e70b0`, `function_1f50e0`, `vector3f_scale`,
+// `vector3f_add`) + target reuse + `!function_210770` 1589 (`7104 B`, masked 316), + `!function_210770` + case 5 order
+// + `vector3d_from_points3d` 1508 (`7120 B`, masked 316), + `vector3d_from_points3d` + `vector3f_add_scaled` + target
+// `dot3f` 1506 (`7116 B`, aligned 1188, masked 345). Body unchanged at 1509.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
