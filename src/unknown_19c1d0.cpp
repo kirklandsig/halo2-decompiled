@@ -1081,6 +1081,17 @@ struct s_flagged_keys
 // with bottom `>=` break 74 (`416 B`); cursor struct constructor with `while (!occupied && next)` 130 (`393 B`, breaks
 // `0x19c190`); local copy with bounds-check helper in a `while` loop 140 (`380 B`, breaks `0x19c190`). Body unchanged
 // at 65.
+// M3 lane GD r82 (14 valid untried compiled fast trials with all 8 matched peers 0x19c6d0, 0x19c190, 0x19c5f0,
+// 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH every run, 0 caveats; control 65 at 400/393 B, +0x91;
+// body unchanged): on clean 65 base (8), direct `((s_level_datum *)data->data)[datum_index & 0xffff]` indexing,
+// a flagged-elements pointer local, and a post-store flagged bool after `keys[count++]` tie 65 (same code); slot
+// pointer before inc and slot reference with post-inc 66 each (`+0x90`); single `for (long i = 0; table && i <
+// table->count; i++)` 134 (`384 B`); two-statement `flagged.count++; flagged.elements[flagged.count - 1]` and
+// incremented-count `[next - 1]` 152 each (`371 B`). On the one-use key-before-count 51 base (+0x11d, 6): a search-
+// result local, guarded `while` scan, local-copy start helper with plain `while`, and `s_record_pool *&` reference
+// scan all tie 51 (still hoisting `[ebx+0x38]` into `edi`); in-place index start/advance with `do-while` drops GB
+// r133's 49 to 34 (`393/393 B, +0x115`, `test edi, edi` + both `[ebx+0x38]` reads without a local copy, held as a
+// diagnostic lead; plain `while` variant 143 at `382 B`). Body unchanged at 65.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {

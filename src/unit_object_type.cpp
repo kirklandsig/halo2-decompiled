@@ -7962,6 +7962,19 @@ public:
 // (1831 B); both 551 (1831 B); both with the holder's slot through `function_cbd50` 599 (1868 B); the first held
 // weapon's NONE test and dual-wield test as one `held[0] == NONE || !function_101640(held[0])` over one copy of the
 // two stores 510 (1799 B). Body unchanged; still BLOCKED-BY 0x106030.
+// M3 lane GD r83 (14 untried compiled clean single-file fast trials with all 15 peers 0xcd6a0, 0xcd0c0, 0xa3420,
+// 0xe9000, 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40 and
+// 0x1060a0 MATCH every run; control 495 at 1815/1785 B, +0x2, fr=0x40, al=503, mk=129; body unchanged): existing
+// `unit_at_masked_index` at all lookups with direct `unit->weapon_object_indices[i]` gives 490 (`1785 B, al=481,
+// mk=122`, -5 under keep bar); existing `unit_weapon_in_slot` directly on `holder` gives 491 (`1815 B`, -4 under bar);
+// bitfield `+0x12c` flags, existing `function_101640(held[0])` alone, `else if` in the first-slot loop, and moving the
+// pickup check after the mode-scan loop all tie 495 (`1815 B`, identical code); `unit_at_masked_index` with typed
+// magazine/definition structs 497 (`1785 B, al=479, mk=121`); nested `held_weapon` before the weapon-empty definition
+// compare 505 (`1804 B`); post-loop pickup check with `bool can_pick_up` 506 (`1817 B, mk=126`); first-pass typed
+// magazine structs alone 509 (`1799 B, mk=125`); `memset(modes, 0, 4)` in the AI block 511 (`1802 B`); `char index` with
+// `if`-form in the hand loop 519 (`1815 B`); all three loops rewritten as `while` (guarded or unguarded first pass)
+// 538 / 544 (`1749 / 1739 B`, still expanding `0x106030` at both sites while `0x159dd0` turns into a call at the held
+// site too). Still BLOCKED-BY 0x106030 and held-pair escape / symbol-count residuals. Body unchanged at 495.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -9836,6 +9849,20 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // (unit_index, type, value, direction) everywhere 56 (re-measured), with a two-use stun rate local 56; that order with
 // both 0x15cbf0 players named ahead of the test 56 (the +0x13c hoist and the stun multiply become retail's, a nop
 // appears ahead of the jump table); that with the shake fields read at each use 385. Body unchanged.
+// M3 lane GD r83 (16 untried compiled clean fast trials with all 9 peers 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0,
+// 0xcaa60, 0x1c9e10, 0x1e28b0, 0xd0e60 and 0xc86e0 MATCH every run; control 62 at 1602/1602 B, +0xc6, fr=0xb8,
+// al=141, mk=23; body unchanged): on main (62), commuted `1.5f * field_2_3` with `0.0f <` damage tests, dropping the
+// `flags` local in the `0x1147e0` block, `switch (report->unknown00 & 0x3f)` (`0x1d..0x26`), minimum-first shake sum,
+// ternary `add`/`cap` stun clamps, and commuted stun `unit_round` multiplies with 3-level nested shake guards all tie
+// 62 (`1602 B`, identical code); chained `damage.origin = damage.position = center` with nested grenade `state == 1`
+// / `g_4f55dc[1]` 68 (`1602 B`); named `range` + `maximum` with `minimum` read directly twice 125 (`1598 B, al=137,
+// mk=11`: keeps `definition` uncoloured and matches retail's `subss`/`addss [reg+0x5c]` and stun multiply, 4 B short
+// from reusing `range`); `hard = (report->flags & 1) != 0` 139 (`1598 B`); `short controller` 321 (`1606 B`). On the
+// retail-backed `0xc98a0` `(unit_index, type, value, direction)` parameter order (56): dropping the `flags` local,
+// ternary stun clamps, and `switch (0x1d..0x26)` all tie 56 (`1602 B, al=136, mk=21`, -6 under bar); re-reading
+// `*(real *)(definition + 0x58)` at the divisor while keeping `range`/`minimum` 110 (`1602 B, al=131, mk=17`); named
+// `range` + `maximum` with direct `minimum` 119 (`1598 B, al=132, mk=9`); `short controller` 323 (`1606 B`). Body
+// unchanged at 62.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {
@@ -11047,6 +11074,20 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // parent and seat locals 129 (`RRR`); post-join `can_apply` bool 317 (`2242 B`); `case 4` `better` bool 443 (`2220 B`);
 // melee switch slot-index form 407 (`2237 B`); `clamped_scale` local 333 (`2224 B`). Still BLOCKED-BY 0xcbd50
 // (contributor) for the entry. Body unchanged at 127.
+// M3 lane GD r83 (16 untried compiled clean single-file fast trials with all 14 peers 0xcfc90, 0xcf040, 0x24f590,
+// 0xcbd50, 0xea090, 0xcafc0, 0x11d000, 0x30bf0, 0x1697c0, 0xa76b0, 0xa9260, 0xd6660, 0xbadc0 and 0x153d10 MATCH every
+// run; control 127 at 2229/2229 B, +0xf, fr=0x17c, al=139, mk=30, ps=RRR; body unchanged): on HEAD (127), typed weapon
+// definition with 6-bit `seat_group` bitfield and `melee[4]`, typed `melee` pointer alone, `scale < 0.0f` clamp, direct
+// boarding `model_tag_index` with typed graph struct, existing `!function_138880()` at both mode checks, and nested
+// `damage_index`/`!flags` guards all tie 127 (`2229 B`, identical code); `ray.k, ray.j, ray.i` / `ray.j, ray.k, ray.i`
+// with the `+0x1b0` substruct 129 / 133 (`2229 B`, `ray.i` stays reach-first even when last); `short controller` +
+// commuted `0.5f * field_2_3` 179 (`2233 B`); factored `case 4` biped test 466 (`2229 B`); `short` fan indices 575
+// (`2284 B, fr=0x184`); `UNIT_DEFINITION_GET(unit)` + `function_cbd50` + `+0x1b0` substruct (plain layout) 545 (`2201 B`,
+// `ps=AAA` with `ray.i` product moved first). On the clean `unit_weapon_in_slot` 333 entry (no `volatile`): both args
+// via `unit_weapon_view_get(unit_index)` and nested damage/`!flags`/`object` guards both tie 333 (`2219 B, al=176,
+// mk=36`); `unit_at_masked_index(unit_index)` on entry `unit` alone 390 (`2217 B, ps=ARR`, flipping `ray.i` to aim-first
+// without a `+0x1b0` substruct); `+0x1b0` substruct + 2-use forward ptr + layout leads 528 (`2235 B, mk=21, ps=RAA`).
+// Still BLOCKED-BY 0xcbd50 (contributor) / shared entry pool rank without `volatile`. Body unchanged at 127.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {
