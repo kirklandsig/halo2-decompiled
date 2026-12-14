@@ -2144,6 +2144,20 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // flip from high-normal into Arm 2); Arm 2 velocity / push normal / history velocity / history carrier / history
 // previous-tick locals 43 each (`3047 B`); speed-bands settings 95; Arm 2 input 184; low-normal normal 248; Arm 1
 // facing/up/velocity 420/440/526. Body unchanged at 110.
+// M3 lane GD r75 (41 untried compiled fast trials + 1 repro across 2 batches with 0x1f0450, 0x24590, 0x1f03e0,
+// 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 all MATCH except the two Arm 3 `normal`
+// pointer trials breaking 0x1f0450, 0 caveats; control 110 at 3047/3047 B, +0xd; body unchanged). On HEAD (110):
+// `forward` before `left`, `dot3f` argument swaps (d2 or both), symmetric speed-band lerps, nested
+// `s_shape_carrier_contact` sub-struct, Arm 1 `scaled` before `left`, forward-first `desired` (flying, low-normal,
+// or both), `fraction * limited`, `component_time_step()`-first products, `magnitude *= state->speed`, and
+// `0.234f * state->normal` all tie 110 (same code); swapped history `==` 111; Arm 3 inner-else `gravity` 362;
+// removing `limited_step` 430; entry `input` pointer 473; entry `flags` local 635; Arm 3 `normal` pointer 757. On
+// the held 23 lead (re-measured 23 at 3047 B, +0x65): `forward` before `left` (low-normal or both), `dot3f` swaps,
+// nested `s_shape_carrier_contact`, Arm 1 `scaled` before `left`, forward-first `desired`, `fraction * limited`,
+// `component_time_step()`-first, `magnitude *= state->speed`, and Arm 1 `cross3f` alone all tie 23 (same code);
+// dropping high-normal `facing` + replacing with `desired.k`, Arm 3 `speed`, or Arm 2 output-velocity pointer all
+// score 43 (`3047 B`, high-normal 0 diffs); entry `flags` 626 (without `facing` 628), `input` 472, `settings` 304,
+// Arm 3 `normal` 756; Arm 1 written-out cross 567; Arm 3 inner-else `gravity` 316. Body unchanged at 110.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

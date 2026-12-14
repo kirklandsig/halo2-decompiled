@@ -829,6 +829,21 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // at 1491 (7192 B, aligned 798, masked 337; + single-exit no-`jumped` pending jump + `handled` reuse 1488 at 7188 B,
 // aligned 753, masked 347; NOT kept: grows +56..+60 B away from retail's 7132 B, raises aligned diffs, and force-
 // inlines a one-caller helper; + staged weave 1608 at 7112 B, frame 0x1b4, masked 334). Body unchanged at 1509.
+// M3 lane GD r75 (20 untried compiled fast trials across 2 batches with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590,
+// 0x26d100, 0x1f8660, 0x1f50e0 and 0x146650 all MATCH throughout; control 1509 at 7132/7132 B, +0x2, frame 0x1ac,
+// 79/77 calls, aligned 1193, masked 352; body unchanged). Batch 1 (12): case 1/6 positive `if/else` dropping
+// `lined_up` (`1511`, `7132 B`, masked `316`); separate `up` + `!function_210770(..., &vector)` (`1598`, `7116 B`,
+// masked `320`; + positive `if/else` `1582` at `7132 B`; + `handled` reuse `1582` at `7132 B`); `clear`/`play`
+// pending-animation CFG with `unknown6cc` re-test (`1608`, `7160 B`); direct inline `point2f` jump stores dropping
+// `actor_path_jump_pending` (`1638`, `7196 B`, `77/77` calls, masked `320`; + case 1/6 positive `if/else` + direct
+// `up`/`vector` `1634`, masked `313`); `if/else` `*reached` + `actor_get` path check (`1638`, `7108 B`); `direction.k`
+// after `switch` + `0.0f` after `0x210770` (`1602`, `7108 B`); full clean combo (`1712`, `77/77`, masked `316`; +
+// per-case `facing.k` + `normalize3d` `1644` at `7100 B`, masked `312`; + 16-byte jump copy `1660` at `7084 B`).
+// Batch 2 (8): case 1/6 3-break split dropping `lined_up` (`1571`, `7132 B`, `80/77`, masked `310`; identical with
+// `case 5` first; + `!moved`-first `1570`, + direct `up`/`vector` `1520` at `7136 B`, masked `304`); short-circuit
+// `&&` lined-up test (`1601`, `7108 B`, masked `309`); 3-break + direct `point2f` jump + direct `up`/`vector` (`1653`,
+// `78/77`; + per-case `facing.k` + `normalize3d` + `handled` `1626`; + shared probe direction `1607`, `7100 B`,
+// `+0x13`, frame `0x1b0`, aligned `1082`). Body unchanged at 1509.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
