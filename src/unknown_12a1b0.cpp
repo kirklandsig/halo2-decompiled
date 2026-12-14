@@ -949,6 +949,29 @@ void function_11bed0(s_location *location, point3f const *point);
 // identical code); `data_next_absolute_index_inlined` or `data_find_index` at entry 130 (`256 B`); existing
 // `datum_get_absolute_inlined` at the latch 109 (`242 B`). `0x11bed0` stayed expanded in all twelve. Still BLOCKED-BY
 // `0x11bed0`'s inline decision. Body unchanged at 77.
+// M3 lane GD r80 (15 untried compiled fast trials with all 12 matched peers 0x11bed0, 0x11be90, 0x16bc00, 0x219cc0,
+// 0x219d90, 0x21cf80, 0x21a1e0, 0x125920, 0x14a280, 0x1d48f0, 0x21dde0 and 0x21cc60 MATCH every run, 0 caveats on
+// 0x21a100; control 77 at 217/217 B, +0x1, al=84, mk=52; body unchanged): on round 88's datum walk (10), typed
+// `s_type_5ef569` salt packing at both entry and latch 116 (`251 B, mk=44`); existing `s_record_pool_iterator` with
+// `data_iterator_next_calling` at entry and `data_iterator_next_inlined` at latch on `datum_index != NONE` 117 (`249
+// B, mk=43`); a member spatial-pointer getter on `s_type_5ef569` 137 (`265 B, mk=28`); 32-bit dword and 16-bit word
+// header masks, per-iteration `s_type_5ef569 *` base local inside the loop, `(short)audible == 1`, inline raw datum
+// packing at entry, and named bitmap word/mask locals in the latch all 148 (`271 B, mk=34..36`); local `point3f` copy
+// 190 (`301 B`). On HEAD 77 (5): 32-bit dword and 16-bit word header masks, per-iteration `s_type_5ef569 *` base in
+// the latch, and `++index` inside `data_next_absolute_index_inlined` all tie 77 (`217 B`, identical code); local
+// `point3f` copy 107 (`241 B`). `0x11bed0` stayed expanded (`calls=2`) in all fifteen. Still BLOCKED-BY `0x11bed0`'s
+// inline decision. Body unchanged at 77.
+// M3 lane GD r84 (12 untried compiled fast trials + 1 diagnostic with all 12 matched peers 0x11bed0, 0x11be90, 0x16bc00,
+// 0x219cc0, 0x219d90, 0x21cf80, 0x21a1e0, 0x125920, 0x14a280, 0x1d48f0, 0x21dde0 and 0x21cc60 MATCH every run, 0 caveats
+// on 0x21a100; control 77 at 217/217 B, +0x1; body unchanged): on round 88's datum walk (8), open-coded entry and latch
+// scan/salt-pack 139 (`263 B`), open-coded latch only 144 (`265 B`), file-local early-return inline bitmap scan 143
+// (`268 B`), split absolute-index local at entry+latch or entry-only both 148 (`271 B`), 2-case `switch` without
+// `default` and `(audible & 0xf) == 1` both 161 (`281 B`), hoisted `byte *` pool base with `data->size` stride 165
+// (`282 B`). On HEAD 77 (4): `(audible & 0xf) == 1` 80 (`222 B`), file-local early-return inline bitmap scan 83
+// (`223 B`), mixed `index != NONE` guard + `while (sound != 0)` do-while 83 (`206 B`), early return + `while (true)`
+// with `break` 96 (`193 B`). `0x11bed0` stayed expanded in all twelve. Diagnostic (reverted): file-scope `#pragma
+// inline_depth(0)` with open-coded entry/latch walk 100 (`195 B`: keeps `0x11bed0` out of line, but folds away retail's
+// inline-helper `index == NONE` and `start >= 0` checks). Still BLOCKED-BY `0x11bed0`'s inline decision. Body unchanged at 77.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -4504,6 +4527,43 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // `end_flags`): 5-if stack + `track_def_bytes` 598 (`fr=0x40`, + hoisted `tracks` 610), + walk-only re-index 624
 // (`fr=0x44`, `track=EBP`, `track_definition` spilled), and 4-if `(bool)` stack + walk-only re-index 560 (`2525 B,
 // fr=0x44`). Body unchanged at 495.
+// M3 lane 16 r270 (fast screen; control 495 at 2504/2518 B). Allocator reading on main: the track definition ranks 120
+// (+560 referenced, -440 live only; +160 of it from the copy, multiply and add of the scaled index at the loop top)
+// against the track pointer's 100 (+600, -500). Forms: the track reset written in both arms (`if (created) {...}
+// else if (track->sound_index == NONE) {...}`) 664 (2501 B); the old-end fade's duration read at its store (no
+// local) 543 (2500 B); the start-fade bool and the playback fade test reading the start bit from `impulse_states`
+// (the track then outranks the definition, 100 against 94, and takes EBP, but the definition takes EDI instead of a
+// stack home) 690 (2541 B); the start-fade bool alone 652; the two with `end_flags` dropped 657 (2521 B). Body
+// unchanged.
+// M3 lane GD r82 (21 compiled fast trials across 2 batches with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070, 0x21cf80,
+// 0x21a050, 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 all MATCH throughout, 0 caveats; control 495 at 2504/2518 B,
+// +0x4, frame 0x3c, 767/767 insns, aligned 458, masked 127; body unchanged): flat `if (state == 0 && (flags & 1))` /
+// `else if (state != 0)` playback fade, explicit `next_state` ternary stores without reading `field_c_4` back, and
+// `long const *` walk reference all tie 495 (same code); dropping both `tables` and `bounds` locals in pitch ties 495
+// (aligned 461, masked 129); swapping `if (track_definition->flags & 1)` start-fade arms 506 (2503 B); four direct
+// `0.0f` stores clearing `listener_gains` 594 (exact 2518/2518 B, `xorps` stores); short-circuit `track_alternate =
+// alternate && (...)` 616 (2518 B); `bool current_alternate` in stop arm 631 (2518 B); `short i` loop counter 640
+// (2511 B, `track=ESI`, `track_definition=EBP`); hoisted transition-table pointer across walk 658 (2496 B);
+// standalone `(bool)(track_definition->flags & 1)` impulse init 677 (2489 B, `track=ESI`, `track_definition=EBP`);
+// walk without `reference != NULL` check 678 (2479 B, `track=ESI`, `track_definition=EBP`); `long c` `0.0f` clear
+// loop 712 (2518 B); early `if (index == NONE) return false;` 753 (2485 B); all early returns dropping `goto done`
+// 761 (2502 B); re-measured typed raw tracks, chained state, `const` track definition, nested `state == 0` (495 each),
+// no `stored_source` (496), and 4-call `byte_flags_set` impulse (677). Body unchanged at 495.
+// M3 lane GD r85 (22 untried compiled fast trials across 2 batches with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070,
+// 0x21cf80, 0x21a050, 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 all MATCH every run, 0 caveats; control 495 at
+// 2504/2518 B, +0x4, fr=0x3c, trk=edx, td=ebp, al=458, mk=127; body unchanged): hoisting `tracks` pointer before
+// the loop, `word_flags_set` clearing bit 1 on `sound->sound_class`, dropping `tail` local in `combine_sources`,
+// named pitch `lower`/`upper`/`class_pitch` locals, references for `track_definition` and `track`, byte-offset
+// arithmetic for `track` or `track_definition`, and an `impulse_flags` local alone all tie 495 (same code);
+// standalone `start_sound_index` local and stop arm without `end_flags` with `if/else` duration 590 each (`2518 B,
+// fr=0x3c, trk=ecx, td=ebp`); standalone `fade_in_duration` local 617 (`2518 B, fr=0x3c`); `__forceinline` alternate-
+// state and state-setting methods on `s_type_06b94f` (alone or with `impulse_flags`) 628 (`2496 B, fr=0x3c, al=451,
+// mk=119`); 3-`if` combined-mask impulse flags (`1`/`0x44`/`0x28`) 667 (`2458 B, trk=esi, td=ebp`); a 2-site
+// `__forceinline` maximum-distance helper 746 (`2518 B`); early `return true` on `definition_index == NONE` 798
+// (`2485 B`). Hoisting `track_flags` at the loop top (dropping `end_flags`) flips `track` into `ebp` and spills
+// `track_definition` to `edx` without touching the walk (`dword` 686 at `2545 B, fr=0x48`; `byte` 690 at `2542 B,
+// fr=0x44, mk=125`; active-arm-only `dword` 629 at `2518 B, fr=0x48, td=edi` and `byte` 664 at `2510 B, fr=0x44,
+// td=edi`; + `start_sound_index` + `fade_in_duration` 692, + early `return true` 772). Body unchanged at 495.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

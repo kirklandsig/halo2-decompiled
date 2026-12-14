@@ -2189,6 +2189,52 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // 62 Arm 2 `facing`, 270 history carrier; tail diagnostics +1/+2 score 253/139); no-`facing` 91 / Arm-2-length-only /
 // Arm-3-length-only score 426/403/81 (`81` + `shape_dot` 86); no-`facing` 55 + `function_1f087b` flying #4 246. Body
 // unchanged at 110.
+// M3 lane GA r141 (29 untried compiled fast trials across 2 batches with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0,
+// 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 all MATCH, 0 caveats; control 110 at 3047/3047 B,
+// +0xd, aligned 162, masked 37; body unchanged). On HEAD (110, 19 trials): `magnitude = (...) * magnitude` or
+// `magnitude = magnitude * (...)` at all four speed bands 93 (`3048/3047 B`, masked 37, same with `shape_dot` +
+// `-d1`/`-d2`; NOT kept: length 3048 B moves away from retail 3047 B and regresses held 23 to 64); low-normal
+// `-d1`/`-d2` or `0.0f - d1`/`0.0f - d2` passed into `vector3f_add_scaled` 97 (`3048/3047 B`, masked 37; NOT kept:
+// moves length to 3048 B and regresses held 23 to 238; combined with speed-band `* magnitude` 106 at `3047 B`, -4
+// under keep bar); `shape_dot` + `-d1`/`-d2` in `vector3f_add_scaled`, `5.0f * (...)`, high-normal input-first
+// rotation (alone or with Arm 2), `desired.k` LHS in bands 1-2, and flag order `flying, direct, gravity, damping`
+// (`+0x10`, masked 40) all tie 110 (`3047 B`); `damping, flying, direct, gravity` 114 (`+0x5`); Arm 2 `<= step`
+// 125; 1-statement Arm 3 `delta` (`desired * magnitude - current` or `magnitude * desired - current`) 129 (`3048 B`);
+// swapped `normal.k <= 0.001f` 194 (`3049 B`); Arm 3 `<= step` 375; Arm 3 push via `vector3f_scale` +
+// `vector3d_from_points3d` 418. On held 23 lead (6 trials): high-normal input-first ties 23 (`3047 B`, masked 9);
+// speed-band `magnitude = (...) * magnitude` or `magnitude * (...)` 64 (`3047 B`); 1-statement Arm 3 `delta` 96;
+// `-d1`/`-d2` in `vector3f_add_scaled` 238 (`3048 B`) / with `shape_dot` 242 (`3051 B`). On GC r77's 41 lead
+// (no-`facing` + `dot3f` `d1` + `shape_dot` `d2`, 4 trials): speed-band `* magnitude` 47 (`3047 B`, masked 12);
+// Arm 2 output pointer 48 (`3047 B`, masked 15); `-d1`/`-d2` in `vector3f_add_scaled` 239 (`3048 B`); history
+// carrier velocity pointer 265 (`3036 B`). Body unchanged at 110.
+// M3 lane GD r82 (18 untried compiled fast trials + 2 repros with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0,
+// 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 all MATCH, 0 caveats; control 110 at 3047/3047 B, +0xd; body
+// unchanged). On HEAD (110, 11 trials): `dword` 1-bit flag bitfields directly on `s_shape_carrier_contact` tie 110
+// (`3047 B`); flag orders `damping, gravity, direct, flying` and `direct, gravity, damping, flying` 124 each (`+0x5`);
+// `vector3f_assign` on flying and low-normal `desired` 286; a grounded flag local 314; shared `left`+`forward` 343
+// (shared `left` alone 431); Arm 3 push `vector3f_add_scaled(..., -0.234f)` 350 (`3039 B`); reversed push-timer
+// subtraction (`game_time - tick >= 0`) 361; a speed-band ratio local 432; Arm 1 in-place `scaled` 625. On held
+// `23` / `55` / `51` leads (7 trials + 2 repros confirming `51`'s +1 B is `movss`/`mulss` vs `movaps`/`mulss` on
+// `normal.i * d2`): shared `left` 262 (`51`) / 485 (`23`); Arm 3 push `vector3f_add_scaled` 311 (`51`) / 312 (`23`);
+// a grounded flag local 603 (`23`) / 586 (`55`) / 599 (`51`). Body unchanged at 110.
+// M3 lane GD r85 (40 untried compiled fast trials + 2 repros across 3 batches with 0x1f0450, 0x24590, 0x1f03e0,
+// 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 all MATCH except Arm 1 local velocity breaking
+// 0x1f0450, 0 caveats; control 110 at 3047/3047 B, +0xd; body unchanged). On HEAD (110, 22 trials): explicit
+// high-normal 2D dot (j-first or i-first, replacing `dot_product2d`) 107 (`3047 B`, -3 under bar, NOT kept); swapped
+// Arm 2/high-normal `+` terms, `desired.k *= 5.0f` separate store, `left` LHS in flying/low-normal `desired`, nested
+// `else` speed bands, brace-initialized Arm 2 `delta`, swapped `dot_product2d` args, and swapped Arm 2 output `+` all
+// tie 110 (`3047 B`); `input.k` first in flying/low-normal `desired.k` 112; both low-normal dots before projections
+// 194; inline `(k+j)+i` low-normal dots 282 (`3049 B`); explicit `d * normal` low-normal projection 296 (`3053 B`);
+// `((settings >> 2) & 1) == 0` 328 (`3040 B`); two separate `gravity` `if`s 374; pre-initialized `limited = delta` in
+// Arm 3 / Arm 2 383/545; in-place Arm 3 `vector3d_from_points3d` 434 (`3055 B`); combined no-`facing`/inner-gravity/
+// Arm-2-`direction`-first forms 451/433 (`3060 B`); explicit Arm 1 `scaled` 473 (`3058 B`); Arm 1 local `velocity` 641
+// (breaks `0x1f0450`). On held `23`/`55`/`41` leads (repros 23 / 41; 18 untried trials): explicit high-normal 2D dot
+// (j-first or i-first) reaches 31 on `41` (`3047/3047 B, +0x65`, same with forward `shape_dot` on `d2` or swapped
+// `dot3f` on `d1`; 53 with Arm 2 `facing` ptr; 54 with `shape_dot` on `d1`; 58 on `55`; 63 on `23`); on `41`, swapped
+// high-normal `+`, separate `*= 5.0f`, and `point_offset_along_vector` (left or both) tie 41 (`3048 B`); reversed
+// `shape_dot` on `d1` 51; explicit `d2 * normal` on `left` 51 (`3047 B`); Arm 2 `facing` ptr 70 (`3047 B`); both dots
+// before projections 139 (`3047 B`); in-place Arm 3 `vector3d_from_points3d` on `23` 117 (`+0x2c0`); inner-gravity on
+// `41` 400 (`3047 B`). Body unchanged at 110.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
@@ -3145,6 +3191,50 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // z adds the radius from memory, but in XMM0 with an extra address add.
 // Held as patches. Order, dispatch, one-use step bit, one-caller helpers,
 // tangent grouping and grouped inputs require a match.
+// With count and collected split, both unsigned 410, short count / slot / both
+// 415/410/415, byte slot / count 416/467. Array header with cursor / indices
+// 495/555, live bounds 495/553, also function_1f087b 495/554. Horizontal pair by
+// dot_product2d_components for desired square / candidate / tangent / all
+// 414/410/425/428. function_293d31 for speed / tangent square / both 410 each,
+// tangent projection / all 425 each. function_11c471 for preferred / fallback /
+// both normals 410 each, tangent 425, plane / all 468 each. At 425 zero starts
+// in XMM6 but direction.j stays on the stack.
+// On the held 4, function_293d31 for direct / separate speed or tangent square
+// alone 6 each, square with either speed 4 each. Horizontal pair throughout by
+// dot_product2d_components 51. Typed state and request with fields / point / z
+// address / movement reference / scalar references / point and radius 10/10/10/
+// 14/10/10. Loop initializer sum / increment with index before the bit 115/117,
+// after it 4/6. Header with saved z / movement / point / radius or bit in header
+// 12/10/383/12/115. Bit read with z / radius / point returning either 12/12/383,
+// updating z 6. Bit inside sum with z / radius / movement / either address
+// 8/8/6/4. Live size between z and radius in either order around the bit 12,
+// between pointer and sum 10. Center by point_out_11ea30 with unit axis /
+// displacement / in place / separate scale 6/97/401/103. At 97 z reaches XMM7
+// but radius goes through XMM0. At 4 movement still precedes size at 0x1f290f
+// and XMM7 starts with radius. Held as patches. NOT kept: order, count dispatch,
+// one-use step bit, one-caller helpers and tangent grouping.
+// function_292220 on negative normals / desired scale / plane / tangent / both
+// projections / all 410/410/468/425/468/468. At 425 zero reaches XMM6 but
+// direction.j still comes from the stack. function_28f500 on desired / tangent /
+// direction copied from tangent 410/447/516. function_28e774 on step / relative /
+// both / plane 410/410/410/468. flock_add_direction on step / relative / both /
+// plane / all 410/410/410/417/417. With function_292220 on tangent, plane by
+// flock_add_direction / signed normal in direction / scaled normal subtracted
+// in direction / separate signed correction 427/440/468/440. function_184442
+// on tangent alone / with function_292220 415/362. The 362 adds x87 stack
+// products and pops, 2093 bytes. NOT kept: both parts regress alone, changed
+// precision and length. Held as a patch. With function_292220, function_29419d
+// alone / with function_1f087b / function_1f087b with normalize3d 425/424/424.
+// dot_product2d / dot_product2d_stepwise for tangent 425/425, all three
+// horizontal-first sums 430/428.
+// On the held 4, function_28f998 into center / offset by initializer 97/16,
+// real_point3d_set 107/10 or function_28f9e1 97/14. Raising the set center
+// in place 103/107/103, copied center with function_28f9e1 402. Vertical
+// component after function_28f9e1 with direct / set / copied base 103/103/402.
+// Pointers or references to the movement slot with point / point through
+// query and slope / z 383/383/10 each. At 10 movement still precedes count
+// and z adds to radius. Held as patches. NOT kept: order, count dispatch,
+// one-use step bit, one-caller helpers, grouped inputs and tangent grouping.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)

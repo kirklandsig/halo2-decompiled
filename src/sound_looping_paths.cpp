@@ -1983,6 +1983,18 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // on bits 7/4 only 502, zero-fill macro on `used` 508 (`al=102, mk=70`), early-return `loop_path_start` 565
 // (`3280 B`), and complemented `sound_inside_gain` 742 (`3302 B, +0x27`). Still BLOCKED-BY 0x12aff0 and 0x188f90. Body
 // unchanged at 302.
+// F598. The distance still takes XMM2 at +0x2a6. portal_path_fraction and interpolate_real with
+// function_10e8e0 or the local cubic 617 (XMM0 only through division), nested 770. function_2922b3
+// on distance, both limits or both with square 771/771/769, on log input or both log limits 314/315.
+// function_22aff2 on distance, both limits or log input 305/305/302. function_22aff5 unresolved.
+// s_tag_reference links or a location view at +0x14 302. byte_flags_set on low flags 454, active
+// set 510, both 525, also the clear 525. data_find_index with data_datum_iterator_set_current
+// on first or both scans 527/530 (NONE in EBX, 3305 B), both with data_next_absolute_index_inlined
+// 305. data_datum_index walking by handle 616/737 or by slot 596/659 for first/both scans.
+// loop_path_get returning NULL for NONE at search, both tag tests, start, level update or all
+// 533/538/534/547/558. s_decibel_constant at pool +0x10 632 (six floor reads), immediate constructor
+// or encoded word 639 (five reads). Plain level in choices 305, targets 302, all three 629, also
+// loop_path_linear input 632. Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

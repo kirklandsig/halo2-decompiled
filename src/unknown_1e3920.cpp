@@ -1805,6 +1805,18 @@ void function_1e3b60(long actor_index);
 // retail) the walk index (40) still takes EBX ahead of the whole actor index (17); with the sampling test also reading
 // a second actor lookup (a diagnostic only) the frame is retail's 0xa0 and the actor row offset gets retail's saved
 // slot, but the walk index (72) still outranks the actor index (37). Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 13 r233 (fast screens with 0x262ba0, 0x263210, 0x264330, 0x265680, 0x2641c0, 0x264210 and 0x25c820, MATCH
+// each run; 25 here in every run). Allocator reading of 0x262ba0: the node 634 (EBP), the case-3 view 156 (EDI), the
+// walk index 118, `update` 30 (EBX, its loop-top clear worth 44), the whole actor index 17, never coloured. Forms in
+// 0x262ba0 (listed in its note): `update` at loop scope cleared after its test 428 (1616 B), its clear at the loop
+// end 428, declared beside `sampled_one` 430, with a `short` prior state 429; a diagnostic with 0x25c820 called at both
+// sites as well 451 (1580 B). With `update` off EBX the walk index takes it; the actor index stays a stack argument.
+// Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 6 r321 (h2m fast with 0x262ba0 (404 at 1624 B each run), 0x1e36d0 and 0x1e3860, both MATCH; 0x262ba0's file
+// is on this round's avoid list, so caller forms only): the reset's fresh lookup stored back into `actor` 84 (first
+// +0x1); the memset's start written `&current[0x41c]` 25; the swarm test as `if (!actor[7]) {...} else if (field)` 40;
+// the reset's lookup made ahead of the 0x1e36d0 call 44 (first +0xc); the swarm field read into a named `long` 25.
+// Body unchanged; still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
