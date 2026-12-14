@@ -63,7 +63,12 @@ void PORT_HOST_CALL port_gamepad_stop_rumble(void);
    took, or -1 (no free port, or a bad stream; the stream stays the
    caller's then). Once attached, the stream is the backend's: it closes it
    when it ends, and the gamepad is taken out. HALO2_PORT_GAMEPAD_SWAP_XY=1
-   when a gamepad is attached swaps its BTN_X and BTN_Y. */
+   when a gamepad is attached swaps its BTN_X and BTN_Y. A stream open for
+   writing whose device reports FF_RUMBLE gets the game's motor speeds as
+   a rumble effect; the kernel erases that effect when the stream is
+   closed, which ends the motors on every way out of the program, so
+   Linux needs no stop of its own for the ways that run no exit-time
+   function. */
 int PORT_HOST_CALL port_evdev_attach(int fd);
 
 /* The Windows backend (gamepad_windows.c; built only for Windows). It
