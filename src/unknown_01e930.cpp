@@ -1226,6 +1226,14 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // on `dword large`); keeping `short height = (short)movie->height` live across `function_23e340` into `g_55ece8` snaps
 // both `height` to `si` and `0xa` to `ebp` at `fr=0x40` (`298`, `1083 B`, spilling `movsx` to `[esp+0x14]`). Body and
 // flags unchanged at 274.
+// F603. Bit 8 as word/short 270/270, normalized 269/269. Count for admission and bytes,
+// Boolean for movie options, word/short in 64 KiB blocks or 4 KiB pages 281 each, MiB byte 266.
+// Clamp on the high dword, signed/unsigned 276/272, unsigned start with signed interval 276.
+// Full unsigned interval checked by range/sign bit 252/302. Reuse allocation address/size/both
+// as texture outputs 296/280/304. Either alone gives frame 0x40 but saves ESI at +0x1a.
+// Accept long or byte pointer into void pointer, or long into byte pointer, on success only
+// 310 each. One allocation call but the busy test goes out of line. Both early EBX stores
+// to status +0x18 are still missing.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {
