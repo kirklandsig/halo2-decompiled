@@ -4,11 +4,6 @@
 #include "unknown_11c920.h"
 #include <string.h>
 
-extern char const g_456968[] = "n:\\savegame%d.bin";
-
-extern char const g_457088[] = "n:\\sgf\\hdmu.map";
-extern wchar_t const g_457098[] = L": ";
-
 /* The game-state header also stores this version. */
 extern char const g_450698[] = "02.09.27.09809";
 
@@ -38,3 +33,8 @@ bool __stdcall version_is_compatible(char const *version)
 	}
 	return result;
 }
+
+/* Strings used by the saved-game cache and file entries at 0x470050 to 0x470058. */
+extern char const g_456968[] = "n:\\savegame%d.bin";
+extern wchar_t const g_457098[] = L": ";
+extern char const g_457088[] = "n:\\sgf\\hdmu.map";

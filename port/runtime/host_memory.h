@@ -52,6 +52,39 @@ int PORT_HOST_CALL port_host_map_twin(void *first, void *second, size_t length);
    0, or -1 with errno set. */
 int PORT_HOST_CALL port_host_unmap_twin(void *first, void *second, size_t length);
 
+/* The game's word that part of its physical memory has a new user. The
+   game calls XPhysicalProtect right after it hands memory on:
+   - the texture cache's lend of a block (function_12d2f0,
+     unknown_12c0d0.cpp: PAGE_READWRITE) and its taking back
+     (function_12d520: PAGE_READWRITE | PAGE_WRITECOMBINE), and a render
+     surface made in a block the cache lent (function_1dc40,
+     unknown_01dcc0.cpp, and the surface above it there: PAGE_READWRITE |
+     PAGE_WRITECOMBINE);
+   - a block of a map's physical memory (physical_memory_malloc_low,
+     unknown_122870.cpp and unknown_12b400.h: the protection its caller
+     names);
+   - the game state's memory (game_state_lifecycle.cpp, unknown_03d380.cpp:
+     PAGE_READWRITE, its last 0x40000 bytes PAGE_READWRITE |
+     PAGE_WRITECOMBINE);
+   - the movie player's memory (unknown_01e930.cpp): its whole block
+     PAGE_READONLY when a movie starts, each part it takes PAGE_READWRITE,
+     the frame texture's pixels PAGE_READWRITE | PAGE_WRITECOMBINE.
+   Host code that keeps a copy of the game's memory of its own, such as
+   the graphics backend's images of render targets, gives the runtime a
+   call with port_host_physical_protect_call, to drop its copies over the
+   range: the memory's new user writes it next, and a copy written back
+   later would overwrite that. Once the pages' protection has changed, the
+   runtime's XPhysicalProtect (memory.c) makes the call with the pages
+   (the game's addresses, physical address | 0x80000000, the range rounded
+   out to whole pages) and the game's PAGE_ word as it passed it; not when
+   the protection could not be changed. The call is made on the game's
+   thread that called XPhysicalProtect, with no runtime lock held. One
+   call at a time: each port_host_physical_protect_call replaces the one
+   before, and NULL (the start) is none. Thread-safe; the same on
+   Windows. */
+typedef void (PORT_HOST_CALL *port_host_physical_protected)(void *address, size_t length, unsigned long protection);
+void PORT_HOST_CALL port_host_physical_protect_call(port_host_physical_protected call);
+
 #ifdef __cplusplus
 }
 #endif
