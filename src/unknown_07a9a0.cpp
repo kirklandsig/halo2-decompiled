@@ -2679,6 +2679,19 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // count at +0xc); those two leads with the early team pair 838; total count bumped first 855; histogram clear ahead of
 // first/last 855; adding-group flag declared at the top 843 (2812 B). All gains are order or second-read forms, none
 // kept. Still BLOCKED on the cross-TU inline split. Body unchanged at 855.
+// M3 lane GB r137 (14 untried compiled fast trials with all 18 matched peers 0x6d4c0, 0x73530, 0x63220, 0x631f0,
+// 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0, 0x1934d0, 0x1933a0,
+// 0x1933d0, 0x91e30 and 0x91f00 MATCH unless noted, 0 caveats on 0x7e210; control 855 at 2796/2828 B, +0x2, fr=0xd0,
+// ret 4; body unchanged): `memset` on `word histogram[16]` 849 (`2780 B`, -6 under bar and shorter; same 849 with
+// positive group-average branch + `if`-form excess); unscoped `memset` `long histogram[16]` 906 (`2744 B, fr=0xb0`);
+// positive group-average branch and splitting capacity bounds via `result = false` + `else if (type == 5)` both tie
+// 855 (same code); `if`-form excess 857; player-loop `identity` pointer 858; `function_1934b0` in `add_mask` +
+// `if (!balance)` + `if`-form excess 866 (`2804 B`); nested `if` in `add_mask` loop + `if/else` minimum 875 (`2780 B`);
+// true `else` body with type-5 early return 868 (`2780 B, ret 4`), and with `session_summary_get_player_value` +
+// scoped `machine_ids` + `memset` `long histogram[16]` + matched `0x193xxx` accessors 1073 (`2548 B, fr=0xa8, ret 4`,
+// or 1093 with split capacity bounds: preserves `ret 4` and all 18 peers `MATCH` while `0x63220`/`0x193300` stay calls
+// and top `0x192e60` still expands); caching `long state = session->state` at entry flips to `ret 8` (breaking
+// `0x6d4c0` 242 and `0x73530` 8) at 858 on HEAD and 1056 on the `0x63220` base. Still BLOCKED on top `0x192e60` inline.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
