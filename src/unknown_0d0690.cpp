@@ -3547,6 +3547,43 @@ real function_30bf0(vector3f *vector);
 // shifts dot/cross operand ties (6..41) without clearing both remaining ties at once; parenthesized dot groupings
 // 30..233, cross-before-dot 37/55, basis_dot_xzy 33, lighting_pin_color final pins 23, direct lighting_negate on the
 // direction2 pointer 131. Body unchanged at 215.
+// M3 lane GC r77 (76 untried compiled fast trials + 8 repros across 5 batches with 0xd37f0 450 and all 11 matched peers
+// 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70, 0x209520, 0x13b390, 0x146320, 0x224550 and 0x1ecf50 MATCH
+// every run, 0 caveats; control 215 at 1870/1870 B, +0x1c; body unchanged): on clean HEAD (215): rotate_vector_146320 +
+// reused final color3f pointer 220 (1871 B; + interpolate_linear 220; + pinned_real on color2 202 at 1871 B, NOT kept:
+// +1 B longer than retail 1870 B); rotate_direction + pinned_real + reused final color3f pointer 207 (1872 B); unstaged
+// rotation without a projection local (inline dot * (1 - cosine)) 252 (shared with 0xd37f0 also 252, regressing 0xd37f0
+// to 545). On the held split-factor blend-and-turn match-pursuit base (repros 16, 2 at +0x3dd al=2 mk=0, and 4 at +0x3a7
+// al=4; held as patches, NOT kept: match-only forms): on the 2 form, dot3f(axis, v), dot3f(v, axis), indexed v->n/axis->n
+// dot, mixed pointer/reference parameters, and j/k/i cross order all tie 2 (491/493 byte-identical); k/i/j or i/k/j cross
+// order 18, inline cross 82; axis local before/after direction2/after angle/at fallback top 36/29/29/377; symmetric
+// single-accumulator staging of all three rows 27 (1871 B, angle-first 29, without direction2 pointer 42); 2-stmt / 3-stmt
+// split-j dot without pre-staged j product 232 / 25..29 (with pre-staged j product and separate di 33 / 232); returning
+// the vector pointer from lighting_negate 131 (1854 B); omitting the projection local (with/without versine/dot3f/no-dot/
+// flat/no-dest/angle-first/negate-return) 88..338 (proving retail names projection to consume the 1.0f register); existing
+// rotate_vector_146320 / rotate_direction / rotate_vector_170d70 with angle before direction2 20/26/34. On the 4 form
+// (pre-staged j product): angle before direction2 (separate helper, inlined in blend-and-turn, k+i dot, named trig,
+// reused accumulator, or no projection local) stays 4 (+0x3a7, al=4; flat 15; in-place final color3f pointer 8; all three
+// rows staged 208/233); staging dot as k*k then += i*i then += pre-staged j hits 27 inlined (al=8, 0..855 verbatim) and
+// 29 in helper (41 flat, 38 without direction2 pointer, 163..232 with ak*=vk), shifting axis->j upward in cross_k/cross_i/
+// row_j. On the axis-parameter blend-and-turn form (al=6 at 24/1871 B with staged cosine*v->j), staging cross_j minuend
+// or j row gives 37 (1872 B); staging all three diffs on the no-direction2-pointer 18 form gives 210 (491/493). Body
+// unchanged at 215.
+// M3 lane GA r142 (78 untried compiled fast trials + 3 repros across 5 batches with 0xd37f0 450 and all 11 matched
+// peers 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70, 0x209520, 0x13b390, 0x146320, 0x224550 and 0x1ecf50
+// MATCH every run, 0 caveats; control 215 at 1870/1870 B, +0x1c; body unchanged): on clean HEAD (215), reordering
+// parameters to (flag, type, query, record) across declarations and both callers ties 215 (0x3db00/0x3dfe0 stay MATCH;
+// with existing rotate_vector_146320 208; with a file-local luminance helper + delta + rotate_vector_146320 347), the
+// luminance helper alone ties 215, and a 0x29c860-style rotation with an axis alias and vector cross struct scores 226
+// (1871 B). On the held blend-and-turn match-pursuit base (repro 16 at 1870 B, +0x3dd, mk=5; NOT kept: match-only
+// forms): parameter order (flag, type, query, record) ties 16; on a file-local axis-first rotation helper with staged
+// i/k rows (31 at 1871 B), adding an axis-pointer alias scores 8 (1870 B, +0x3a7, lines 282..493 verbatim; parameter
+// order ties 8), reading axis->i in dot and cross_j with the alias on j/k reaches 4 (1870 B, +0x3a8, 489/493
+// byte-identical, only j/k dot terms swapped; vector aliases tie 4), and pairing that axis-alias body with a split-j dot
+// product reaches 4 (1870 B, +0x3a7, lines 268..493 verbatim, only i/k dot terms swapped); swapping axis/alias on k and
+// i (29/163), staging tk/ti (29/35), a second axis alias (231), k *= v->k + split-j (26/33/165/167), vector cross
+// struct (203/207), vj/aj locals (87/115), color1/direction1 pointers (36), sine/cosine-first (40), and earlier
+// direction2 alias before negate (131..295) fail to clear both dot ties together. Body unchanged at 215.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {

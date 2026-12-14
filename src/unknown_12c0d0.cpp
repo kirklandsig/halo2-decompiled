@@ -1995,6 +1995,45 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // helper) gives `122` (`658/658 B, +0xcd, 223/223`, aligned `54`, masked `29`); nested both-arm `result = shared` +
 // three-return helper + loop priority `2` `152` (`661 B, +0x38`, two-branch `0x12c960` + `switch (g_4e6474)` `226`). Body
 // unchanged at 188.
+// M3 lane GA r139 (26 untried compiled fast trials across 2 batches with all 9 matched peers 0x12c960, 0x12ccf0,
+// 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and 0x12d5a0 MATCH unless noted, 0 caveats on 0x12ce00;
+// control 188 at 651/658 B, +0x16; body unchanged): on HEAD 188: `inline` on `0x12c990` and `0x12cb10` tie `188`
+// (same code); `inline` on `0x12c960` ties `188` (breaks `0x12c450` 33); `inline` on `0x12c820` `252` (`693 B`, breaks
+// `0x12c450` 36); flat `g_4e6468 && (...)` `E1` in `0x12c960` `213` (`661 B`, all 9 peers MATCH); unified single-check
+// `0x12c990` `314` (`567 B`, breaks `0x12c990` 156, `0x12c450` 12, `0x12cb80` 52); structured single-exit with
+// `if (failed)` inside the load block + `use_shared` `197` (`661 B`). On single-assign `E1` + repeated `priority = 2`
+// + `failed = true` switch + loop priority `2` (`220`, `669 B`): `inline` `0x12c990`, flat `&&` `0x12c960`, `if (failed)`
+// inside the load block (with or without `use_shared`), `goto done` after `if (failed)`, a file-local out-pointer
+// default-texture helper, a file-local throttle-test helper, `scalable` bool, nested `if (result) return result;`, and
+// outer-declared `candidate` all tie `220`; `level = 0; if (!unscaled)` `214` (`663 B`); direct `g_4e647a = true;`
+// without `return` `241` (`626 B`); unified `0x12c990` `305` (breaks 3 peers). On flat both-arm `result = shared`
+// (`151`, `661 B`): flat `&&` `0x12c960`, `inline` `0x12c990`, outer `candidate`, and reusing `loaded` in the loop all
+// tie `151`. On delayed `result = shared` + `switch (g_4e6474)` (`86`, `658/658 B`): flat `&&` `0x12c960` and
+// `if (failed)` inside the load block both tie `86`. Body unchanged at 188.
+// M3 lane 13 r233 (fast screen with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and
+// 0x12d5a0, all MATCH each run; control 188 at 651/658 B, +0x16). Allocator reading on main: the bitmap is coloured
+// last (priority 7, only ESI free) and the result's first piece (8) takes EBP ahead of it, its ESI score 1 against
+// EBP's 0; retail has the bitmap in EBP and the result in ESI. Forms: the cached-result return testing the result
+// first 213 (659 B); the closing store as `g_4e647a |= failed;` 187 (652 B, under the bar); the `unscaled` local
+// dropped for `flags & 4` at each use 229 (650 B); the fallback level counter `short` 188 and `waited` initialised
+// false 188 (both the same code). Body unchanged.
+// M3 lane GC r80 (21 untried compiled fast trials + 1 inline-depth diagnostic + 2 repros with all 9 matched peers
+// 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and 0x12d5a0 MATCH unless noted,
+// 0 caveats; control 188 at 651/658 B, +0x16, al=101, mk=56; body unchanged): on HEAD 188: `0x12c960` assigning
+// `result = texture` in both arms of `(long)texture->Common <= 0` 213 (`661 B`, all 9 peers MATCH); extracting all 5
+// flag bits into bools 238 (`677 B`, breaks `0x12c450` 15); `bool scalable` + `!(bias < bitmap->minimum_scale)` 186
+// (`661 B`, -2 under keep bar, extra `movss`); `0x12de70`-style two-`if` throttle, nested `!(bitmap->flags & 0x80)`,
+// `for (long i = 0; i <= 2; i++)`, and a file-local inline default-texture helper taking `bitmap->type` all tie 188
+// (same code); uninitialised `result` with `if (unscaled) result = NULL; else` 209 (`661 B`); `s_physical_object *`
+// local in `0x12c990`'s `else if` ties 188 (breaks `0x12c990` 8). On single-assignment `E1` + repeated `priority = 2`
+// + `failed = true` switch + loop priority `2` (220, `669 B`): `0x12c960` split-assign 224 (`671 B`, all 9 peers
+// MATCH); 5 flag bools 249 (`686 B`, breaks `0x12c450` 15); `bool scalable` + `!(bias < minimum_scale)` 232 (`679 B`);
+// `0x12de70`-style throttle, `do { ... } while (++i < 3);` loop, and `#pragma inline_depth(1)` diag all tie 220 (same
+// code); `s_physical_object *` local in `0x12c990` ties 220 (breaks `0x12c990` 8). On nested both-arm `result =
+// shared` (repro 152 at `661 B, +0x38, al=41, mk=24`) and delayed `result = shared` + `switch (g_4e6474)` (repro 86
+// at `658/658 B, +0x97, al=45, mk=27`): `NULL, NULL` loop out-pointers, `i <= 2`, and the `bitmap->type` default-
+// texture helper all tie `152` / `86` (same code, `EBX = 0` after `0x12c990` still not coloured); `s_physical_object *`
+// in `0x12c990` ties `152` (breaks `0x12c990` 8). Body unchanged at 188.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

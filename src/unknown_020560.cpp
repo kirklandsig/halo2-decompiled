@@ -2331,6 +2331,49 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // 640 (`2043 B, fr=0x20`, dual scan-2 walkers, `nearest` in memory); on the `0x2c` lead, `offset.n[0..2]` with single-
 // diff `k,j,i` distance drops the `offset` home (`562`, `2103 B, fr=0x20`), and short-circuit `!second || ...` keeps
 // `fr=0x2c` and 580 insns at 531 (`2136 B, +0x9`, `nearest` still in memory). Body unchanged at 418.
+// M3 lane GA r139 (18 untried compiled fast trials with 0x22750, 0x22c30, 0x24550, 0x146020 and caller 0x23690 all
+// MATCH throughout, 0 caveats; control 418 at 2094/2122 B, +0x2, fr=0x1c; body unchanged): double-guard tail
+// (`if (opposite == NONE)` copy, `else` null-check `second` then copy) eliminates `xor ebx, ebx` but flips the branch
+// to `jne` above the copy: 437 (`2092 B`) on HEAD (436 with early `fraction` and shared `best_distance` reset), 546
+// (`2122/2122 B, fr=0x20`) on `source->entries` (547 with early `fraction` and reset), 455 (`2128 B, fr=0x2c`) on the
+// `402` lead, and 422 (`2110 B, fr=0x28`) on the `397` lead; statement-by-statement `+=` `k, j, i` dot gives 427
+// (`2122/2122 B, fr=0x1c`) with `distance_sq3f` on HEAD and 646 / 635 with `particle_direction_squared_2b(&offset)` on
+// `samples` / `source->entries`; loop-local `sample` pointer inside `if (i != nearest)` gives 593 on HEAD, 582 on
+// `source->entries` with late `first` (same 582 with a `point3f const &` position reference), and 628 with
+// `particle_direction_squared_2b(&offset)`; early-return `count <= 0` fallback alone gives 597 (`2099 B`); direction
+// lerp via `vector3d_from_points3d` + `vector3f_add_scaled` and `vector3f_add_scaled(-1.0f)` on `offset` alone both tie
+// 418 on HEAD; `point_offset_along_vector(-1.0f)` for `delta` on `source->entries` + early `first` + 2nd-diff
+// `particle_direction_squared_2b` reproduces the exact match-only 402 lead (`2124 B, fr=0x2c`, all 5 `offset.i` stores,
+// `nearest` off EDI); shared static-inline `k, j, i` dot and squared-length helpers called by both `0x22c30` and
+// `0x22cf0` keep `0x22c30` matched and give 635 (`2051 B, fr=0x20`) on `source->entries`. Body unchanged at 418.
+// M3 lane 13 r233 (fast screen with 0x22750, 0x22c30, 0x24550, 0x146020 and the caller 0x23690, MATCH each run;
+// control 418 at 2094/2122 B, frame 0x1c). Reading: retail's second scan keeps all three delta components in XMM5-7 and
+// spills only the offset's i component (the 0x24 home), with the squared length summed k, j, i; ours keeps delta.i in
+// XMM6 and reads delta.j and delta.k from their homes, with distance_sq3f's k, i, j sum. Forms on main: the delta's
+// members assigned k, j, i 596 (2076 B); the dot test written out in retail's product order (offset.k * delta.k +
+// offset.j * delta.j + delta.i * offset.i) 575 (2135 B, frame 0x28); that with the squared length of the offset summed
+// k, j, i 646 (2039 B); the offset as three scalar locals with both sums 649 (2039 B); the delta as scalars as well 649
+// (2039 B). Body unchanged at 418.
+// M3 lane GC r80 (20 compiled untried fast trials + 1 repro across 2 batches with all 5 matched peers/caller 0x22750,
+// 0x22c30, 0x24550, 0x146020 and 0x23690 MATCH throughout, 0 caveats; control 418 at 2094/2122 B, +0x2, fr=0x1c; body
+// unchanged). Structural SSE breakthrough: marking `function_022c30` `inline` (matching sibling `function_022750`,
+// keeping `0x22c30` MATCH) fixes all 5 scan-2 `mulss xmm0, xmm0` squares (`movaps xmm3, xmm2; mulss xmm3, xmm2; mulss
+// xmm0, xmm0` instead of `mulss xmm0, xmm3`): on HEAD ties `418` (`2094 B, m00=5`, same with `opposite` renamed ahead
+// of `nearest`); on clean `source->entries` drops `549 -> 548` (`2122/2122 B, fr=0x20`, `m00=4`); on the `402` lead
+// (`point_offset_along_vector(-1.0f)` + `source->entries` + early `first` + 2nd-diff `particle_direction_squared_2b`,
+// repro `402` at `d1=88, d2=60, m00=0, ox=5`) eliminates every remaining SSE diff across all 580 instructions (`402` at
+// `2124 B, +0x9, fr=0x2c, d1=78, d2=50, m00=5, ox=5`; same with `opposite` renamed ahead of `nearest`; late `first`
+// `548` at `2112 B, fr=0x20, m00=5`). Other untried forms: single-exit `if (count <= 0) ... else if (g_5093f4) ... else
+// if (count == 1) ... else` chain `606` on HEAD, `597` on `source->entries`, `587` (`fr=0x2c`) on `sample_pos` +
+// `second`-pointer tail; `second = NULL; if (opposite != NONE) second = ...; if (second) { ... } else copy_light_sample` tail
+// `439` on HEAD, `635` (`fr=0x20`, with or without `inline` `0x22c30`) on `source->entries` + 1-diff
+// `particle_direction_squared_2b(&offset)`, and `408` (`2124 B, fr=0x2c, ox=5`) on the `402` lead; scoping scan 1 in
+// its own block ties `418` on HEAD and `549` on `source->entries`; on clean `sample_pos` (`fr=0x2c`, zero `-1.0f`
+// casts), explicit retail dot `(offset.k * delta.k + offset.j * delta.j) + delta.i * offset.i` `582` (`2140 B, fr=0x2c`;
+// `635` at `fr=0x20` with 1-diff `particle_direction_squared_2b(&offset)`), `sample_pos` before `if (i != nearest)`
+// `582`, symmetric `first_pos` for `delta` `554` (`2112 B, fr=0x20`), and `s_light_sample const *sample` +
+// `offset.n[0..2]` + `distance_sq3f` `582` (`2140 B, fr=0x2c, +0x9, ox=5`). Left on `402` + `inline` `0x22c30`: only
+// `nearest` vs `opposite` integer colouring (`EDI` vs `[esp+0x10]/[esp+0x14]`). Body unchanged at 418.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
