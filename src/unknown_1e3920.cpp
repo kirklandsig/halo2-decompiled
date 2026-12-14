@@ -1799,6 +1799,12 @@ void function_1e3b60(long actor_index);
 // is 0x262ba0's own colouring of its parameter (404 there, this function its only caller), and 0x262ba0 is a
 // contributor's finished function, so no body form there is ours to try; the caller forms are listed above. No new
 // form this round. Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 8 r317 (fast screens with 0x262ba0, whose body is now this machine's, and 0x263210, 0x264330 and 0x265680,
+// MATCH each run; 25 here in every run): eight forms of 0x262ba0's walk aimed at the register argument (listed in its
+// note) leave the index pushed. With the node fetched from `next` first (the three flags then in stack bytes, as
+// retail) the walk index (40) still takes EBX ahead of the whole actor index (17); with the sampling test also reading
+// a second actor lookup (a diagnostic only) the frame is retail's 0xa0 and the actor row offset gets retail's saved
+// slot, but the walk index (72) still outranks the actor index (37). Body unchanged; still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
