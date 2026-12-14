@@ -2010,6 +2010,13 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // (`151`, `661 B`): flat `&&` `0x12c960`, `inline` `0x12c990`, outer `candidate`, and reusing `loaded` in the loop all
 // tie `151`. On delayed `result = shared` + `switch (g_4e6474)` (`86`, `658/658 B`): flat `&&` `0x12c960` and
 // `if (failed)` inside the load block both tie `86`. Body unchanged at 188.
+// M3 lane 13 r233 (fast screen with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and
+// 0x12d5a0, all MATCH each run; control 188 at 651/658 B, +0x16). Allocator reading on main: the bitmap is coloured
+// last (priority 7, only ESI free) and the result's first piece (8) takes EBP ahead of it, its ESI score 1 against
+// EBP's 0; retail has the bitmap in EBP and the result in ESI. Forms: the cached-result return testing the result
+// first 213 (659 B); the closing store as `g_4e647a |= failed;` 187 (652 B, under the bar); the `unscaled` local
+// dropped for `flags & 4` at each use 229 (650 B); the fallback level counter `short` 188 and `waited` initialised
+// false 188 (both the same code). Body unchanged.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

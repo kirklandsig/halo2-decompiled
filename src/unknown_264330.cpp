@@ -1628,6 +1628,12 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // to the actor): the sampling test reading a fresh actor lookup 455 (1640 B); the same on the 438 form 462 (1644 B,
 // retail's 0xa0 frame, first difference +0x6, the actor row offset in a saved slot as retail's), the walk index (72)
 // still ranking above the whole actor index (37). Body unchanged.
+// M3 lane 13 r233 (fast screens with 0x1e34e0, 25 each run, and 0x263210, 0x264330, 0x265680, 0x2641c0, 0x264210 and
+// 0x25c820, MATCH each run; control 404 at 1624 B). `update` declared once before the walk and cleared inside the
+// sampling block after its test 428 (1616 B, frame 0xa0): its rank drops below the actor index's, but the walk index
+// then takes EBX and the whole actor index is still left uncoloured; that cleared at the end of the loop body 428;
+// declared beside `sampled_one` 430; with a `short` prior state 429; diagnostic, not kept: the first form with both
+// 0x25c820 calls kept out of line 451 (1580 B), the actor index still a stack argument. Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
