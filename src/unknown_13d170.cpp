@@ -1981,6 +1981,13 @@ struct s_physical_block_iterator
 // dispatch `105`, `limit_index <= 0` first `193`, `best_age` ahead of `age` `210`, `candidate_pages` local `229`,
 // explicit `if (age < 0)` clamping `361` (`1196 B`), and alternative case-0 helpers (`else if (==)` `156`, `<`/`>`
 // early-return `183`, scalar-argument `206`, ternary `212`, `==` early-return `226`/`227`). Body unchanged at 201.
+// M3 lane 13 r233 (fast with the file's six functions and 0x13d320, all MATCH; control 201). M3 lane 5 r321's 35 lead
+// rebuilt 35 (1213 B, first difference +0x338; left: EBX and EDI swapped for the scan's maximum and bit and for result
+// and NONE). Allocator reading on it: the scan maximum and the allocated result are coloured into EBX (EDI scores
+// higher for both), so the bit and NONE temporaries fall to EDI. On the lead: the allocation through an `allocated`
+// local 35, the link body as an inline helper taking previous, result, offset and pages 35, both together 35, and
+// `if ((result = record_pool_allocate(...)) != NONE)` 35 (all four the same code); the overlap test with each
+// comparison's operands flipped 39. Body unchanged at 201.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {
