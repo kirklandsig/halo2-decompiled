@@ -949,6 +949,18 @@ void function_11bed0(s_location *location, point3f const *point);
 // identical code); `data_next_absolute_index_inlined` or `data_find_index` at entry 130 (`256 B`); existing
 // `datum_get_absolute_inlined` at the latch 109 (`242 B`). `0x11bed0` stayed expanded in all twelve. Still BLOCKED-BY
 // `0x11bed0`'s inline decision. Body unchanged at 77.
+// M3 lane GD r80 (15 untried compiled fast trials with all 12 matched peers 0x11bed0, 0x11be90, 0x16bc00, 0x219cc0,
+// 0x219d90, 0x21cf80, 0x21a1e0, 0x125920, 0x14a280, 0x1d48f0, 0x21dde0 and 0x21cc60 MATCH every run, 0 caveats on
+// 0x21a100; control 77 at 217/217 B, +0x1, al=84, mk=52; body unchanged): on round 88's datum walk (10), typed
+// `s_type_5ef569` salt packing at both entry and latch 116 (`251 B, mk=44`); existing `s_record_pool_iterator` with
+// `data_iterator_next_calling` at entry and `data_iterator_next_inlined` at latch on `datum_index != NONE` 117 (`249
+// B, mk=43`); a member spatial-pointer getter on `s_type_5ef569` 137 (`265 B, mk=28`); 32-bit dword and 16-bit word
+// header masks, per-iteration `s_type_5ef569 *` base local inside the loop, `(short)audible == 1`, inline raw datum
+// packing at entry, and named bitmap word/mask locals in the latch all 148 (`271 B, mk=34..36`); local `point3f` copy
+// 190 (`301 B`). On HEAD 77 (5): 32-bit dword and 16-bit word header masks, per-iteration `s_type_5ef569 *` base in
+// the latch, and `++index` inside `data_next_absolute_index_inlined` all tie 77 (`217 B`, identical code); local
+// `point3f` copy 107 (`241 B`). `0x11bed0` stayed expanded (`calls=2`) in all fifteen. Still BLOCKED-BY `0x11bed0`'s
+// inline decision. Body unchanged at 77.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
