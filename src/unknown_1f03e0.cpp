@@ -2159,6 +2159,19 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // dropping high-normal `facing` + replacing with `desired.k`, Arm 3 `speed`, or Arm 2 output-velocity pointer all
 // score 43 (`3047 B`, high-normal 0 diffs); entry `flags` 626 (without `facing` 628), `input` 472, `settings` 304,
 // Arm 3 `normal` 756; Arm 1 written-out cross 567; Arm 3 inner-else `gravity` 316. Body unchanged at 110.
+// M3 lane GA r137 (22 untried compiled fast trials + 1 repro + 7 phase diagnostics across 2 batches with 0x1f0450,
+// 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 all MATCH, 0 caveats on
+// free-function trials; control 110 at 3047/3047 B, +0xd, aligned 63, masked 40; body unchanged): on HEAD (110, 18
+// trials): member function on `s_shape_state` (`(current, state, out)` or `(out, state, current)`), swapping both
+// speed-band products, direct bit-3 `flying` (no `function_1f1462`), `function_1f1462` for `gravity`, Arm 3 push via
+// `function_146650()`, swapped `vector3f_add` arguments in Arm 3 and history, typed `s_shape_state *history`, and
+// input-first Arm 2 rotation all tie 110 (same code); `direct` before `damping` 106 (`3047/3047 B, +0x16d`, aligned 59,
+// match-only declaration order, -4 under bar); `flying, damping, gravity, direct` 120; `damping, direct, gravity,
+// flying` 123; Arm 2 `real_point3d_set` 283 (`3047 B`); inline history all / difference / offset+relative 340/418/434;
+// Arm 3 push via `vector3f_add_scaled` 350 (`3039 B`); low-normal `vector3f_scale` + `vector3f_add` 383. On held 23
+// lead (repro 23, `3047 B, +0x65`, aligned 22, masked 11) and its no-`facing` form (55, `3048 B`): member function in
+// both orders ties 23 and 55 respectively; diagnostic tail-phase shifts on no-`facing` cycle period-4 (`55, 254, 135,
+// 78`, with `135` matching through `+0x2c0` while low-normal still hoists `normal.i` into `xmm6`). Body unchanged at 110.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
