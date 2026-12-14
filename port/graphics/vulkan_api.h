@@ -11,11 +11,19 @@
    On a 32-bit host a handle the loader dispatches on (an instance, a
    device, a queue, a command buffer) is a pointer, and every other handle
    is a 64-bit number; a device size is 64 bits. Calls use the C calling
-   convention. */
+   convention, except on 32-bit Windows, where the specification's
+   platform rules make every call standard-call (PORT_VKAPI). */
 #ifndef PORT_GRAPHICS_VULKAN_API_H
 #define PORT_GRAPHICS_VULKAN_API_H
 
 #include <stdint.h>
+
+/* the calls' convention: standard-call on Windows, the C one elsewhere */
+#if defined(_WIN32)
+#define PORT_VKAPI __stdcall
+#else
+#define PORT_VKAPI
+#endif
 
 /* ---- handles ---- */
 
@@ -203,10 +211,69 @@ typedef struct VkInstanceCreateInfo
 	const char *const *ppEnabledExtensionNames;
 } VkInstanceCreateInfo;
 
+/* the start of the device's limits, in the specification's member order,
+   as far as the ones the backend reads: how many vertex inputs a pipeline
+   may have (a pixel stage corner is 23 vectors), and how many parts a
+   vertex shader may pass on and a fragment shader take (22 vectors of
+   four). The two 64-bit members put the later ones where each host's
+   rule for a 64-bit member puts them. */
+typedef struct port_vk_limits_start
+{
+	uint32_t maxImageDimension1D;
+	uint32_t maxImageDimension2D;
+	uint32_t maxImageDimension3D;
+	uint32_t maxImageDimensionCube;
+	uint32_t maxImageArrayLayers;
+	uint32_t maxTexelBufferElements;
+	uint32_t maxUniformBufferRange;
+	uint32_t maxStorageBufferRange;
+	uint32_t maxPushConstantsSize;
+	uint32_t maxMemoryAllocationCount;
+	uint32_t maxSamplerAllocationCount;
+	VkDeviceSize bufferImageGranularity;
+	VkDeviceSize sparseAddressSpaceSize;
+	uint32_t maxBoundDescriptorSets;
+	uint32_t maxPerStageDescriptorSamplers;
+	uint32_t maxPerStageDescriptorUniformBuffers;
+	uint32_t maxPerStageDescriptorStorageBuffers;
+	uint32_t maxPerStageDescriptorSampledImages;
+	uint32_t maxPerStageDescriptorStorageImages;
+	uint32_t maxPerStageDescriptorInputAttachments;
+	uint32_t maxPerStageResources;
+	uint32_t maxDescriptorSetSamplers;
+	uint32_t maxDescriptorSetUniformBuffers;
+	uint32_t maxDescriptorSetUniformBuffersDynamic;
+	uint32_t maxDescriptorSetStorageBuffers;
+	uint32_t maxDescriptorSetStorageBuffersDynamic;
+	uint32_t maxDescriptorSetSampledImages;
+	uint32_t maxDescriptorSetStorageImages;
+	uint32_t maxDescriptorSetInputAttachments;
+	uint32_t maxVertexInputAttributes;
+	uint32_t maxVertexInputBindings;
+	uint32_t maxVertexInputAttributeOffset;
+	uint32_t maxVertexInputBindingStride;
+	uint32_t maxVertexOutputComponents;
+	uint32_t maxTessellationGenerationLevel;
+	uint32_t maxTessellationPatchSize;
+	uint32_t maxTessellationControlPerVertexInputComponents;
+	uint32_t maxTessellationControlPerVertexOutputComponents;
+	uint32_t maxTessellationControlPerPatchOutputComponents;
+	uint32_t maxTessellationControlTotalOutputComponents;
+	uint32_t maxTessellationEvaluationInputComponents;
+	uint32_t maxTessellationEvaluationOutputComponents;
+	uint32_t maxGeometryShaderInvocations;
+	uint32_t maxGeometryInputComponents;
+	uint32_t maxGeometryOutputComponents;
+	uint32_t maxGeometryOutputVertices;
+	uint32_t maxGeometryTotalOutputComponents;
+	uint32_t maxFragmentInputComponents;
+} port_vk_limits_start;
+
 /* the start of the physical device's properties: the backend reads the
-   type and the name. The limits and the sparse properties follow in the
-   specification's structure; they are left as room here (the whole
-   structure is under 1 KB on every host) and never read. */
+   type, the name and one limit. The rest of the limits and the sparse
+   properties follow in the specification's structure; they are left as
+   room here (the whole structure is under 1 KB on every host) and never
+   read. */
 typedef struct port_vk_physical_device_properties
 {
 	uint32_t apiVersion;
@@ -216,7 +283,11 @@ typedef struct port_vk_physical_device_properties
 	uint32_t deviceType;
 	char deviceName[256];
 	uint8_t pipelineCacheUUID[16];
-	uint8_t limits_and_sparse_properties[2048];
+	union
+	{
+		port_vk_limits_start limits;
+		uint8_t limits_and_sparse_properties[2048];
+	} rest;
 } port_vk_physical_device_properties;
 
 typedef struct VkQueueFamilyProperties
@@ -265,7 +336,7 @@ typedef struct VkDeviceCreateInfo
 	const char *const *ppEnabledLayerNames;
 	uint32_t enabledExtensionCount;
 	const char *const *ppEnabledExtensionNames;
-	const void *pEnabledFeatures;      /* no optional feature is asked for */
+	const void *pEnabledFeatures;      /* port_vk_physical_device_features (below), or none */
 } VkDeviceCreateInfo;
 
 /* ---- commands ---- */
@@ -719,6 +790,7 @@ typedef uint64_t VkDescriptorSet;
 
 #define VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT 0x10
 #define VK_IMAGE_VIEW_TYPE_CUBE 3
+#define VK_IMAGE_VIEW_TYPE_2D_ARRAY 5
 #define VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL 5
 #define VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT 0x10
 #define VK_ACCESS_UNIFORM_READ_BIT 0x8
@@ -918,6 +990,43 @@ typedef struct VkPipelineDepthStencilStateCreateInfo
 #define VK_DYNAMIC_STATE_STENCIL_WRITE_MASK 7
 #define VK_DYNAMIC_STATE_STENCIL_REFERENCE 8
 
+/* ---- the visibility tests' pixel count: occlusion queries ----
+
+   A query counts the samples of the draws between its begin and its end
+   that pass the depth and stencil tests (the fragments a shader discards,
+   the alpha test's, do not); with the precise bit, the exact number (the
+   device's occlusionQueryPrecise feature, asked for at the device's
+   creation where the host has it), else any number above 0 for a draw
+   with one. Each query is reset before it begins, outside a render pass,
+   and begun and ended inside one. */
+typedef uint64_t VkQueryPool;
+
+#define VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO 11
+#define VK_QUERY_TYPE_OCCLUSION 0
+#define VK_QUERY_CONTROL_PRECISE_BIT 0x1
+#define VK_QUERY_RESULT_64_BIT 0x1
+#define VK_QUERY_RESULT_WAIT_BIT 0x2
+
+typedef struct VkQueryPoolCreateInfo
+{
+	uint32_t sType;
+	const void *pNext;
+	VkFlags flags;
+	uint32_t queryType;
+	uint32_t queryCount;
+	VkFlags pipelineStatistics;
+} VkQueryPoolCreateInfo;
+
+/* the device's optional features: 55 yes-or-no words in the
+   specification's order (version 1.0); the occlusion queries' precise
+   count is the 24th */
+#define PORT_VK_FEATURE_WORDS 55
+#define PORT_VK_FEATURE_OCCLUSION_QUERY_PRECISE 23
+typedef struct port_vk_physical_device_features
+{
+	VkBool32 words[PORT_VK_FEATURE_WORDS];
+} port_vk_physical_device_features;
+
 #define PORT_VULKAN_CALLS(X) \
 	X(vkCreateInstance, VkResult, (const VkInstanceCreateInfo *, const void *, VkInstance *)) \
 	X(vkDestroyInstance, void, (VkInstance, const void *)) \
@@ -928,6 +1037,7 @@ typedef struct VkPipelineDepthStencilStateCreateInfo
 	X(vkGetPhysicalDeviceQueueFamilyProperties, void, (VkPhysicalDevice, uint32_t *, VkQueueFamilyProperties *)) \
 	X(vkGetPhysicalDeviceMemoryProperties, void, (VkPhysicalDevice, VkPhysicalDeviceMemoryProperties *)) \
 	X(vkGetPhysicalDeviceFormatProperties, void, (VkPhysicalDevice, uint32_t, VkFormatProperties *)) \
+	X(vkGetPhysicalDeviceFeatures, void, (VkPhysicalDevice, port_vk_physical_device_features *)) \
 	X(vkCreateDevice, VkResult, (VkPhysicalDevice, const VkDeviceCreateInfo *, const void *, VkDevice *)) \
 	X(vkDestroyDevice, void, (VkDevice, const void *)) \
 	X(vkGetDeviceQueue, void, (VkDevice, uint32_t, uint32_t, VkQueue *)) \
@@ -992,6 +1102,13 @@ typedef struct VkPipelineDepthStencilStateCreateInfo
 	X(vkCmdSetBlendConstants, void, (VkCommandBuffer, const float *)) \
 	X(vkCmdSetStencilCompareMask, void, (VkCommandBuffer, VkFlags, uint32_t)) \
 	X(vkCmdSetStencilWriteMask, void, (VkCommandBuffer, VkFlags, uint32_t)) \
-	X(vkCmdSetStencilReference, void, (VkCommandBuffer, VkFlags, uint32_t))
+	X(vkCmdSetStencilReference, void, (VkCommandBuffer, VkFlags, uint32_t)) \
+	X(vkCreateQueryPool, VkResult, (VkDevice, const VkQueryPoolCreateInfo *, const void *, VkQueryPool *)) \
+	X(vkDestroyQueryPool, void, (VkDevice, VkQueryPool, const void *)) \
+	X(vkCmdResetQueryPool, void, (VkCommandBuffer, VkQueryPool, uint32_t, uint32_t)) \
+	X(vkCmdBeginQuery, void, (VkCommandBuffer, VkQueryPool, uint32_t, VkFlags)) \
+	X(vkCmdEndQuery, void, (VkCommandBuffer, VkQueryPool, uint32_t)) \
+	X(vkGetQueryPoolResults, VkResult, (VkDevice, VkQueryPool, uint32_t, uint32_t, size_t, void *, VkDeviceSize, \
+		VkFlags))
 
 #endif

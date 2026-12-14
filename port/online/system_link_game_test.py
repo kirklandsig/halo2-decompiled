@@ -28,10 +28,17 @@ of the port's start-up. Then:
    client plugs a gamepad in too and walks its own player
    (--no-client-stick leaves that out); the host must see that player
    walk, as far as the client has it walk. With --actions 1 both gamepads
-   then press their buttons and triggers in a cycle (a jump, shots, a
-   grenade, a melee, a reload, the other weapon, a crouch), and the game
-   must make objects while they do; --actions 2 walks both players one
-   way without end instead (off the map, on most maps).
+   then press their buttons and triggers in a cycle (a jump, shots with a
+   short step forward and back, a grenade, a melee, a reload, the other
+   weapon, a crouch), and the game must make objects while they do (the
+   step wakes a player the physics put to sleep at the top of the jump,
+   README.md's stop 9); --actions 2 walks both players one
+   way without end instead (off the map, on most maps); --actions 3 is
+   the varied cycle (forty seconds of game time): the gamepads strafe,
+   crouch, turn and fire on foot, then the host puts each player beside
+   a vehicle, if the map has one, each gamepad takes a seat with its X
+   button, drives and leaves again; every copy's own player must then
+   have sat in a vehicle (give it --map-seconds 60 or more).
 
 6. The host ends the game as its pause menu does; both copies run frames
    until the session's states have left the game and the main menu's map
@@ -144,9 +151,12 @@ def main():
     ap.add_argument("--variant", type=int, default=0,
                     help="the type of the default game variant the host chooses: 0 slayer (the default), "
                     "1 oddball, 2 juggernaut, 3 king of the hill, 4 capture the flag, 5 assault, 6 territories")
-    ap.add_argument("--actions", type=int, choices=(0, 1, 2), default=0,
+    ap.add_argument("--actions", type=int, choices=(0, 1, 2, 3), default=0,
                     help="after ten seconds in the map: 1, both gamepads press their buttons and triggers "
-                    "in a cycle; 2, both players walk one way without end (default: 0, the walk alone)")
+                    "in a cycle; 2, both players walk one way without end; 3, the gamepads strafe, crouch, "
+                    "turn and fire, then each player is put beside a vehicle (if the map has one), takes a "
+                    "seat with its X button, drives and leaves again, in a cycle of forty seconds "
+                    "(default: 0, the walk alone)")
     ap.add_argument("--clients", type=int, choices=(1, 2, 3), default=1,
                     help="how many clients join the host (default: 1); every one walks its own player")
     ap.add_argument("--no-client-stick", action="store_true",

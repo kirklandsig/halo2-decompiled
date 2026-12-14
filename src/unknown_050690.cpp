@@ -453,6 +453,16 @@ long __stdcall function_516d0(bool reduced, dword seed,
 // on both `point_offset_along_vector` calls 562; `j` alone as `while` 727 (`3683 B`); `kind == 1` two-use `length`
 // local 789 (`3710 B, al=131, mk=87`); `short copies`/`j` 872 (`3703 B`); `i` and `j` as `while` 956 (`3703 B`).
 // Body unchanged at 560; still BLOCKED-BY 0x131bb0's expansion at the colour-curve site.
+// M3 lane GA r138 (12 untried compiled single-file fast trials with 0x50690, 0x507e0, 0x516d0, 0x131bb0, 0x131e50,
+// 0x13bb90 and 0x13be80 all MATCH every run, 0 caveats; control 560 at 3694/3578 B, +0x19, fr=0x19a4, 24/25 calls,
+// al=236, mk=90; body unchanged): all 12 trials keep 0x131bb0 expanded inside 0x13be80 (24/25 calls). Hoisting
+// `colour.alpha = alpha` ahead of the `k` loop 557 (`3680 B, al=232, mk=92`, -3 under keep bar); component-wise `ray`
+// subtraction, separate `g_46713c`/`g_4670bc` stores, ternary `draw` selection, `s_liquid_arc` bitfield flag union,
+// and two-use `second_val`/`first_val` locals in the `n` loop all tie 560 (`3694 B`, identical code); `i` `do...while`
+// 579 (`3694 B`); component-wise `to_camera` subtraction 609 (`3694 B`); `m` `do...while` 638 (`3678 B`); upper-first
+// `fraction` clamp with `const` arc/strip/draw pointers 742 (`3694 B`); `k`-loop width and amount ahead of colour/pack
+// 761 (`3677 B`); fade `far_d`/`near_d` multi-use locals 924 (`3662 B`). Body unchanged at 560; still BLOCKED-BY
+// 0x131bb0's expansion at the colour-curve site.
 // @retail 0x508d0
 void __stdcall function_508d0(void *payload_data)
 {
