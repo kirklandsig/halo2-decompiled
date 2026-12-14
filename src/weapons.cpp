@@ -4999,6 +4999,19 @@ struct s_weapon_projectile_creation
 // the signed kind 1144, kind in the synchronization guard 1149. function_272af3 for the correction 980,
 // bit_vector_test and bit_vector_set on all dword shift tests and masked writes 731.
 // NOT kept: the same three header loads improve, below the eight-point threshold. Held as a patch.
+// The probe still reserves 0x1e9c instead of 0x1e98. The unlinked path reloads the actor into ECX.
+// Actor state from the upper half of the dword 1132, short via DATUM 734. Unit headers via DATUM,
+// object_header_get or moving_object_get, in_inventory, seat via DATUM and new object headers via DATUM 734 each.
+// Named barrel flags 12 and 13, short kind, offset array, spacing fields and six-bit event code 734 each.
+// 0x1063b5 reads a dword and 0x104833 takes a word. Separate s_projectile_target with short or long
+// source entry 734 each. projectile_set_target leaves a call with either source, 1166 (aligned frame 0x1eb4).
+// Adding function_0bfe20 as in 0xa0c50 gives 1172.
+// function_0bfe20 on the tracer alone 845 (extra movaps in the projection), on all four writes 734.
+// On inherited speed, platform projection or both, dot_product2d on i,j 985/1083/972, dot_product2d_stepwise
+// 989/1097/1017, function_184441 749/734/749, dot_product2d on j,k 1132/968/1104.
+// scale_vector_by_double on mean, inherited speed, projection or correction 1118/916/1122/1143.
+// All four double scales also raised 0x1a4c00 to 19 in preview.
+// function_11d580 with only the parallel output 1071 (extra call and different dot grouping).
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {

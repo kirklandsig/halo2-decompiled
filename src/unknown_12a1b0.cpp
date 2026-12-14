@@ -972,6 +972,26 @@ void function_11bed0(s_location *location, point3f const *point);
 // with `break` 96 (`193 B`). `0x11bed0` stayed expanded in all twelve. Diagnostic (reverted): file-scope `#pragma
 // inline_depth(0)` with open-coded entry/latch walk 100 (`195 B`: keeps `0x11bed0` out of line, but folds away retail's
 // inline-helper `index == NONE` and `start >= 0` checks). Still BLOCKED-BY `0x11bed0`'s inline decision. Body unchanged at 77.
+// M3 lane 5 r325 (H2M_FAST with 0x11bed0, 0x21dde0 and 0x125920, all MATCH each run; round 88's walk in 0x21cf80's
+// spelling 148 at 271 B). On that walk: the index as an unsigned `dword` 148; a `for` with the latch in its header and
+// `if (audible != 1) continue;` 148; `register` on the index and the sound 148; the call as a conditional expression
+// statement 148; the next start computed ahead of the audible test 141 (265 B). 0x11bed0 stays expanded in all five
+// (0x21cc60, in this file, keeps its call out of line two conditionals deeper). Body unchanged; still BLOCKED-BY
+// 0x11bed0's inline decision.
+// M3 lane GD r89 (14 untried compiled fast trials + 1 repro with all 12 matched peers 0x11bed0, 0x11be90, 0x16bc00,
+// 0x219cc0, 0x219d90, 0x21cf80, 0x21a1e0, 0x125920, 0x14a280, 0x1d48f0, 0x21dde0 and 0x21cc60 MATCH every run, 0
+// caveats on 0x21a100; control 77 at 217/217 B, +0x1; round 88 datum walk rebuilt 148 at 271 B; body unchanged):
+// existing `data_datum_iterator_next_inlined` (reading `iterator.datum` directly or through a `sound` local) and
+// `data_iterator_next_inlined` all score 96 (`199 B`, `calls=1`); `data_datum_iterator_next_called` 134 (`160 B`,
+// `calls=2`); existing `record_pool_next_used` at entry and latch 144 (`150 B`, `calls=3`) and at entry only with
+// inline datum latch 106 (`239 B`, `calls=2`); existing `record_pool_iterator_step` 149 (`147 B`, `calls=3`); plain
+// `for` loop with `next_sound_datum` at entry and latch 86 (`231 B`, `calls=3`). On round 88's datum walk (4): an
+// inline location-update member method on a derived `s_sound_position` view 136 (`265 B, mk=24`); `s_location *` and
+// `point3f const *` hoisted ahead of `if` and `while (true)` with `break` both 148 (`271 B`); explicit non-NONE
+// ternary ahead of `data_datum_index` 144 (`265 B`). On HEAD 77 (2): `s_location *`/`point3f const *` hoisted ahead
+// of `if` ties 77 (`217 B`); the derived `s_sound_position` member method 72 (`217 B, al=85, mk=55`, -5 under bar and
+// one-caller helper, not kept). `0x11bed0` stayed expanded in all fourteen. Still BLOCKED-BY `0x11bed0`'s inline
+// decision. Body unchanged at 77.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -4549,6 +4569,33 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // loop 712 (2518 B); early `if (index == NONE) return false;` 753 (2485 B); all early returns dropping `goto done`
 // 761 (2502 B); re-measured typed raw tracks, chained state, `const` track definition, nested `state == 0` (495 each),
 // no `stored_source` (496), and 4-call `byte_flags_set` impulse (677). Body unchanged at 495.
+// M3 lane GD r85 (22 untried compiled fast trials across 2 batches with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070,
+// 0x21cf80, 0x21a050, 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 all MATCH every run, 0 caveats; control 495 at
+// 2504/2518 B, +0x4, fr=0x3c, trk=edx, td=ebp, al=458, mk=127; body unchanged): hoisting `tracks` pointer before
+// the loop, `word_flags_set` clearing bit 1 on `sound->sound_class`, dropping `tail` local in `combine_sources`,
+// named pitch `lower`/`upper`/`class_pitch` locals, references for `track_definition` and `track`, byte-offset
+// arithmetic for `track` or `track_definition`, and an `impulse_flags` local alone all tie 495 (same code);
+// standalone `start_sound_index` local and stop arm without `end_flags` with `if/else` duration 590 each (`2518 B,
+// fr=0x3c, trk=ecx, td=ebp`); standalone `fade_in_duration` local 617 (`2518 B, fr=0x3c`); `__forceinline` alternate-
+// state and state-setting methods on `s_type_06b94f` (alone or with `impulse_flags`) 628 (`2496 B, fr=0x3c, al=451,
+// mk=119`); 3-`if` combined-mask impulse flags (`1`/`0x44`/`0x28`) 667 (`2458 B, trk=esi, td=ebp`); a 2-site
+// `__forceinline` maximum-distance helper 746 (`2518 B`); early `return true` on `definition_index == NONE` 798
+// (`2485 B`). Hoisting `track_flags` at the loop top (dropping `end_flags`) flips `track` into `ebp` and spills
+// `track_definition` to `edx` without touching the walk (`dword` 686 at `2545 B, fr=0x48`; `byte` 690 at `2542 B,
+// fr=0x44, mk=125`; active-arm-only `dword` 629 at `2518 B, fr=0x48, td=edi` and `byte` 664 at `2510 B, fr=0x44,
+// td=edi`; + `start_sound_index` + `fade_in_duration` 692, + early `return true` 772). Body unchanged at 495.
+// M3 lane GA r147 (15 untried compiled fast trials with all 10 matched peers 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070,
+// 0x21cf80, 0x21a050, 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 MATCH throughout, 0 caveats; control 495 at
+// 2504/2518 B, +0x4, fr=0x3c, trk=edx, td=ebp, al=458, mk=127; body unchanged): `s_tag_instance *instances = g_4e3b44`
+// at top 682 (`2509 B, fr=0x40`) and in playback only 495 (same code); existing `sound_definition_get` +
+// `sound_class_definition_get` in playback pitch 612 (`2511 B`); `stored_source` scoped only to `function_21d060` +
+// `combine_sources` 498 (`2504 B`); track-first default `seed` (`&track->field_8_4`, overridden when `!(flags & 0x30)`)
+// 532 (`2499 B, fr=0x3c, trk=ebp, td=edi, al=392, mk=116`); hoisted `sound_tracks` pointer, stop-arm inline fade-out
+// duration, `short track_index = (short)i`, and existing `SOUND_PLAYBACK_GET` at all three `track_sound_get` sites all
+// tie 495 (same code); splitting `!(track_definition->flags & 0x14)` on HEAD 590 (`2518 B`); hoisted `listener_gains`
+// pointer in `combine_sources` 723 (`2485 B`); reusing `current_alternate` at all three active-arm tests 701 (`2477 B,
+// fr=0x40`; without `end_flags` 698 at `2480 B`); hoisting `system` pointer from availability check through
+// `update_phase` 751 (`2503 B`); default-first stop arm without `end_flags` 675 (`2483 B`). Body unchanged at 495.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

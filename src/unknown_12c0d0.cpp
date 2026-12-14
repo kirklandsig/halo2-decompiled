@@ -2034,6 +2034,43 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // at `658/658 B, +0x97, al=45, mk=27`): `NULL, NULL` loop out-pointers, `i <= 2`, and the `bitmap->type` default-
 // texture helper all tie `152` / `86` (same code, `EBX = 0` after `0x12c990` still not coloured); `s_physical_object *`
 // in `0x12c990` ties `152` (breaks `0x12c990` 8). Body unchanged at 188.
+// M3 lane 3 r386 (fast screen with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and
+// 0x12d5a0, all MATCH unless noted; control 188 at 651/658 B). Retail's scan, the inlined `0x12c990` else arm, masks the
+// block index twice and loads the block time last (into ESI, just before its store), where ours masks once and loads
+// the time into EBX first, which keeps the zero constant out of EBX. Forms with the scan written out by hand instead
+// of the call (each unrolls): the physical block named in its own statement ahead of the time store 306 (738 B,
+// breaks `0x12c450` 12); that with the time read into a local just before the store 306 (same code); the candidate as
+// a conditional expression on the resident flag inside the index test 306 (738 B, breaks `0x12c450` 12); a
+// count-down walk over the three block indices through a `long const *` 320 (758 B, all peers MATCH); the block
+// time stored ahead of the entry lookup 300 (734 B, breaks `0x12c450` 12). Body unchanged at 188.
+// M3 lane GD r87 (26 untried compiled fast trials + 1 repro across 2 batches with all 9 matched peers 0x12c960,
+// 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and 0x12d5a0 MATCH unless noted, 0 caveats;
+// control 188 at 651/658 B, +0x16; body unchanged): on HEAD 188: moving `0x12c990`, `0x12c960`, or both after
+// `0x12ce00` in this file, moving `0x12ce00` ahead of `0x12c450`, a late-defined static default-texture helper taking
+// `bitmap`, an `if/else if` `use_shared` flag, nested `if (g_4e6470 > 0)` with a separate `!restricted` check, and
+// `switch (g_4e6474)` with `result` assigned before it all tie `188` (`651`/`652 B`); `g_4e6470 >= 1` `187` (`652 B`,
+// -1 under bar); `0x12c990` ternary `resident ? resource : NULL` ties `188` (breaks `0x12c990` 144); named `common`
+// local `E1` in `0x12c960` and a graphics-resource union member in `s_bitmap_data` both `213` (`661 B`, all 9 peers MATCH);
+// early-return `!common && lock <= 0` in `0x12c960` `265` (breaks `0x12c960` 30). On single-assignment `E1` + repeated
+// `priority = 2` + `failed = true` switch + loop priority `2` (`220`, `669 B`): moving `0x12c960`/`0x12c990` after
+// `0x12ce00`, moving `0x12ce00` before `0x12c450`, named `common` local `E1`, late-defined static default-texture
+// helper, nested `if (g_4e6470 > 0)` + `!restricted`, and `g_4e6470 >= 1` all tie `220`; clean `switch (g_4e6474)`
+// `223` (`670 B`). On held delayed-`result` `switch (g_4e6474)` `86` (`658/658 B, +0x97`): moving `0x12c990` after
+// `0x12ce00`, late-defined static default-texture helper, `g_4e6470 >= 1`, and `0x12c990` ternary (breaks `0x12c990`
+// 144) all tie `86` (none colours `EBX = 0`); miss-first `if (!loaded)` `118` (`662 B`); `short i` `157` (`656 B`,
+// breaks `0x12cb10` 30). Body unchanged at 188.
+// M3 lane GA r148 (22 untried compiled fast trials + 1 repro with all 9 matched peers 0x12c960, 0x12ccf0, 0x12c990,
+// 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and 0x12d5a0 MATCH every run, 0 caveats; control 188 at 651/658 B,
+// +0x16; body unchanged): on main: passing `priority`, `restricted`, or both into the fallback loop's `0x12c990` call,
+// nested `else { long local_4 = ...; if (local_4 != NONE) ... }` in `0x12c990`, inverting `0x12c990`'s outer `if`/`else`,
+// `(bool)` flag-bit casts, and nested `else { if (!unscaled) ... }` all tie `188` (`651 B`, same code); repeated
+// `long priority = 2; if (restricted) priority = 2;` alone `190` (`646 B`), with `priority` before `level` `191` (`653 B`).
+// On single-assignment nested-throttle `E1` + repeated `priority = 2` + `failed = true` switch (repro `224` at `671 B`):
+// passing `priority` or `restricted, priority` in the fallback loop, nested `else` or inverted outer `if`/`else` in
+// `0x12c990`, and `long flags` all tie `224` (`671 B`). On delayed-`result` `switch (g_4e6474)` (`86`, `658/658 B, +0x97`)
+// and nested both-arm `result = shared` (`151`, `661 B, +0x38`): passing `priority`, passing `restricted, priority`,
+// nested `else` in `0x12c990`, and inverted outer `if`/`else` in `0x12c990` all tie `86` / `151` (still 1xAND and no
+// `xor ebx, ebx`). Body unchanged at 188.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

@@ -2774,6 +2774,19 @@ void function_27dd10(void)
 // bit as `1u << (index & 31)` 2 / 2 (0x289580 78); function_288572's bit-flags cursor passed by pointer, the wrapper
 // passing its local's address, 2 / 2; the interpolation's output reset ahead of the three frame-state restores 13 / 13
 // (0x285750 11, 0x288570 98). Body unchanged.
+// M3 lane 6 r321 (h2m fast with 0x281b60 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x2898b0 and 0x27f530, all MATCH unless noted; control 2 / 2; scores here / 0x281b60): root_offset_scale's guard as
+// nested ifs with the component test outside 2 / 2; node_destination_get with one destination store (the index starts
+// as the node index, the map arm overrides it or returns false) 2 / 2; blend method 1's three arms reading the weight
+// through one `real const &` bound at the arm's top 2 / 2; the group loop's test written `local_3 > arg_5` 10 / 10
+// (0x285750 8, 0x288570 124, 0x289580 6, 0x28aaa0 6); quaternion_multiply's sign mask local `dword const` 2 / 2 (the
+// 2s the same code). Body unchanged.
+// M3 lane 8 r319 (fast screen with 0x281b60 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x27f530 and 0x2898b0, all MATCH unless noted; control 2 / 2; scores here / 0x281b60): component_decompress calling
+// the three decoders through an explicit dereference of the pointer 2 / 2; function_288571's kind-2 clamp as two
+// nested ifs 2 / 2; interpolate_real's product with the fraction first 2 / 2; node_destination_get's mapped-index test
+// as `index > NONE` 145 / 139 (1732 B; 0x27f530 126, 0x285750 134, 0x2898b0 191, 0x28aaa0 77); function_288571's
+// bit-flags cursor declared ahead of the node index 2 / 2 (the 2s the same code everywhere). Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3514,6 +3527,10 @@ void function_2818e0(void)
 // final add, weighted difference or multiply and add in interpolate_real scored
 // 218/202/208/220/214. The bounds lost four matches and the blends 29 or 30.
 // M3 lane 15 r226: the five shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 2, 2, 13. Body
+// unchanged.
+// M3 lane 6 r321: the five shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 2, 10, 2. Body
+// unchanged.
+// M3 lane 8 r319: the five shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 2, 139, 2. Body
 // unchanged.
 // @retail 0x281b60
 void function_281b60(void)

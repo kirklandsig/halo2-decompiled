@@ -38,7 +38,14 @@ of the port's start-up. Then:
    crouch, turn and fire on foot, then the host puts each player beside
    a vehicle, if the map has one, each gamepad takes a seat with its X
    button, drives and leaves again; every copy's own player must then
-   have sat in a vehicle (give it --map-seconds 60 or more).
+   have sat in a vehicle (give it --map-seconds 60 or more); --actions 4
+   is the vehicle fire (thirty seconds of game time a turn): the players
+   take turns as the shooter, each put beside a vehicle with a weapon
+   until its X button gives it a gunner's seat, the host puts the others
+   8 from that vehicle on a clear line, and the shooter aims at the nearest and holds
+   the right trigger; on a map with vehicles some shooter must hurt
+   another player from its seat, and every client must see each hurt the
+   host saw (give it --map-seconds 100 or more for three turns).
 
 6. The host ends the game as its pause menu does; both copies run frames
    until the session's states have left the game and the main menu's map
@@ -186,12 +193,13 @@ def main():
     ap.add_argument("--variant", type=int, default=0,
                     help="the type of the default game variant the host chooses: 0 slayer (the default), "
                     "1 oddball, 2 juggernaut, 3 king of the hill, 4 capture the flag, 5 assault, 6 territories")
-    ap.add_argument("--actions", type=int, choices=(0, 1, 2, 3), default=0,
+    ap.add_argument("--actions", type=int, choices=(0, 1, 2, 3, 4), default=0,
                     help="after ten seconds in the map: 1, both gamepads press their buttons and triggers "
                     "in a cycle; 2, both players walk one way without end; 3, the gamepads strafe, crouch, "
                     "turn and fire, then each player is put beside a vehicle (if the map has one), takes a "
-                    "seat with its X button, drives and leaves again, in a cycle of forty seconds "
-                    "(default: 0, the walk alone)")
+                    "seat with its X button, drives and leaves again, in a cycle of forty seconds; 4, the "
+                    "players take turns to fire from a vehicle's gunner seat at the others, put in front "
+                    "of it, in a cycle of thirty seconds (default: 0, the walk alone)")
     ap.add_argument("--clients", type=int, choices=(1, 2, 3), default=1,
                     help="how many clients join the host (default: 1); every one walks its own player")
     ap.add_argument("--no-client-stick", action="store_true",
