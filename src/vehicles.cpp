@@ -8842,6 +8842,15 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // (same add); one `step` local carrying the change in both arms 993 (5079 B); the torque rows with the scale on the
 // left 948 (same code); the current orientation's cross product from its copied rows 1060; the quaternion axis length
 // read from the quaternion ahead of the axis copy 1048 (5107 B). Body unchanged.
+// M3 lane GB r138 (10 untried compiled fast trials with 10 matched peers 0xf4360, 0xf42f0, 0xf4250, 0xf1380, 0x2056e0,
+// 0x30bf0, 0xba1d0, 0xd1210, 0x141f60 and 0x142eb0 MATCH and 0xf44a0 118 throughout, 0 caveats; control 948 at
+// 5094/5094 B, +0x2, fr=0xf8; body unchanged): on HEAD, `for (short)` ternary reversal 1026 (`5107 B`), `for (long)`
+// ternary reversal 1067 (`5128 B`), pre-initialized `boost = 1.0f` 1113 (`5080 B`), `short` counter in the final points
+// loop 971 (`5086 B`), recomputed `side_speed` dot inside `vehicle->turn == 0.0f` 948, boost product operand swap 948,
+// inline `MAX` in `spin`'s else arm 948, inline `MIN`/`MAX` bank merge 948, and a typed vehicle-definition view for the
+// raw float offsets 948 (same code each); on the clean `0xd8` base (block-scoped `relative`, `bool boosting`, `for
+// (short)` reversal, `target` reused for `drift`, late `force`, recomputed `spin` turn rate), 1150 (`5035 B, +0x19,
+// fr=0xd8`, `flipped=+0xc4`, `flipping=+0x1b`, `facing=+0x74` vs retail `+0x78`). Body unchanged at 948.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

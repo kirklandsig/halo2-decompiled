@@ -1978,6 +1978,17 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // the subtype 851/852. Sphere or bounds vector initializer and object self dot 702 each.
 // The sphere still reloads position. NOT kept: radius squares 701 (one-use locals), stepwise
 // horizontal square 700 (float grouping), weighted dot 701 (multiply order). Each held as a patch.
+// M3 lane GB r138 (24 untried compiled fast trials across 2 batches on the 702 base with 0x2c0d00, 0x29a190, 0x2c3550,
+// 0x29c860, 0x2c3030, 0x2c2060 and 0x25d810 MATCH, 0x29cbb0 162 and 0x2c41b0 625 each run; control 702 at 3727/3731 B,
+// +0x4a; body unchanged): nested sphere `squared <= combined_radius * combined_radius`, nested both distance gates,
+// nested sphere Z-guards plus distance gate, `dot3f(&difference, direction)` alone or nested, `dot3f(direction,
+// &marker->matrix.left)` at both marker loops, grouped `moving | (sphere_flags | obstacle_flags)` and `(sphere_flags |
+// obstacle_flags) | moving`, and `const` pointers across actor/object/definition locals all tie 702; `dot3f` velocity
+// operand swap in vehicle check 699 (-3 under bar, NOT kept: operand order) and in sphere check 700 (-2 under bar, NOT
+// kept); `dot3f(previous_direction, direction)` 704; typed `s_ai_object` fields 704; third-marker pointer local 704;
+// dropping `marker` locals in loops 1-2 824 (`3790 B`); direct index reads for `other_actor`, both `component`, and
+// `vehicle_actor` 865/865/860 (all three 855); `vector3d_from_points3d` at sphere 860 (nested 857); single `&&` moving
+// check 865 (nested + grouped 862); dropping `distance_squared` local 865 (`3711 B`). Body unchanged at 702.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

@@ -4044,6 +4044,19 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // all tie 557 (identical code); ternary `local_4`/`local_5` init 693 (`2588 B`); tracking `local_28` inside `if
 // (function_111651)` 696 (`0xdd360` DIFF), with flag `local_30 = false` 707 (`2596 B, fr=0x80, +0x28`). Still
 // BLOCKED-BY contributor `0xe6a20` and `0x10eea0`/`0x10ee70` free-function signatures. Body unchanged at 557.
+// M3 lane GB r139 (15 untried compiled single-file fast trials with all 12 matched peers 0x111590, 0x113910, 0x10eef0,
+// 0xe6a20, 0xe6b00, 0x10dc70, 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070, 0xb6760 and 0xdd360 MATCH every run; control 557
+// at 2573/2577 B, +0x0, fr=0x7c, ins=703/703, al=178, mk=69; body unchanged): nested request `if`s, pelvis object local,
+// `while` periodic weapon loop, nested periodic resource guard with `stored_names` pointer, and tail `unit_index =
+// arg_0` local across all 13 tail calls all tie 557 (identical code); swapped `!(local_2->unknown6e & 1)` first on
+// main's ternary 557 (`al=180, mk=71`); `is_idle` bool local before clear guard 556 (`2573 B, al=175, mk=69`, -1 under
+// bar); dropping `active_flags` in `channel_9c` and `channel_bc` only 558 (`2575 B, mk=62`); a local for the state
+// mode in the parent arm 603; `local_23` ahead of `local_21` with `(short)local_17 + 1` 615 (`2574 B`); `local_30 =
+// !local_28` with `local_28` kept 615 (`2595 B, +0x28, fr=0x80, 701/703 insns`) and `need_change` + `local_30 =
+// local_6 || !local_28` 633 (`2609 B, +0x28, fr=0x80`); re-fetching `UNIT_ANIMATION_CONTROL` in `channel_9c` only 620
+// (`2586 B`), in `channel_dc`+`channel_9c` 628 (`2588 B`); dropping `local_33` and `local_34` while keeping `local_36`
+// 710 (`2654 B`). Still BLOCKED-BY contributor `0xe6a20` and `0x10eea0`/`0x10ee70` free-function signatures. Body
+// unchanged at 557.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {
