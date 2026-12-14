@@ -4570,6 +4570,18 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // `track_definition` to `edx` without touching the walk (`dword` 686 at `2545 B, fr=0x48`; `byte` 690 at `2542 B,
 // fr=0x44, mk=125`; active-arm-only `dword` 629 at `2518 B, fr=0x48, td=edi` and `byte` 664 at `2510 B, fr=0x44,
 // td=edi`; + `start_sound_index` + `fade_in_duration` 692, + early `return true` 772). Body unchanged at 495.
+// M3 lane GA r147 (15 untried compiled fast trials with all 10 matched peers 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070,
+// 0x21cf80, 0x21a050, 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 MATCH throughout, 0 caveats; control 495 at
+// 2504/2518 B, +0x4, fr=0x3c, trk=edx, td=ebp, al=458, mk=127; body unchanged): `s_tag_instance *instances = g_4e3b44`
+// at top 682 (`2509 B, fr=0x40`) and in playback only 495 (same code); existing `sound_definition_get` +
+// `sound_class_definition_get` in playback pitch 612 (`2511 B`); `stored_source` scoped only to `function_21d060` +
+// `combine_sources` 498 (`2504 B`); track-first default `seed` (`&track->field_8_4`, overridden when `!(flags & 0x30)`)
+// 532 (`2499 B, fr=0x3c, trk=ebp, td=edi, al=392, mk=116`); hoisted `sound_tracks` pointer, stop-arm inline fade-out
+// duration, `short track_index = (short)i`, and existing `SOUND_PLAYBACK_GET` at all three `track_sound_get` sites all
+// tie 495 (same code); splitting `!(track_definition->flags & 0x14)` on HEAD 590 (`2518 B`); hoisted `listener_gains`
+// pointer in `combine_sources` 723 (`2485 B`); reusing `current_alternate` at all three active-arm tests 701 (`2477 B,
+// fr=0x40`; without `end_flags` 698 at `2480 B`); hoisting `system` pointer from availability check through
+// `update_phase` 751 (`2503 B`); default-first stop arm without `end_flags` 675 (`2483 B`). Body unchanged at 495.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
