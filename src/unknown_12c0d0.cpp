@@ -2043,6 +2043,22 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // a conditional expression on the resident flag inside the index test 306 (738 B, breaks `0x12c450` 12); a
 // count-down walk over the three block indices through a `long const *` 320 (758 B, all peers MATCH); the block
 // time stored ahead of the entry lookup 300 (734 B, breaks `0x12c450` 12). Body unchanged at 188.
+// M3 lane GD r87 (26 untried compiled fast trials + 1 repro across 2 batches with all 9 matched peers 0x12c960,
+// 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and 0x12d5a0 MATCH unless noted, 0 caveats;
+// control 188 at 651/658 B, +0x16; body unchanged): on HEAD 188: moving `0x12c990`, `0x12c960`, or both after
+// `0x12ce00` in this file, moving `0x12ce00` ahead of `0x12c450`, a late-defined static default-texture helper taking
+// `bitmap`, an `if/else if` `use_shared` flag, nested `if (g_4e6470 > 0)` with a separate `!restricted` check, and
+// `switch (g_4e6474)` with `result` assigned before it all tie `188` (`651`/`652 B`); `g_4e6470 >= 1` `187` (`652 B`,
+// -1 under bar); `0x12c990` ternary `resident ? resource : NULL` ties `188` (breaks `0x12c990` 144); named `common`
+// local `E1` in `0x12c960` and a graphics-resource union member in `s_bitmap_data` both `213` (`661 B`, all 9 peers MATCH);
+// early-return `!common && lock <= 0` in `0x12c960` `265` (breaks `0x12c960` 30). On single-assignment `E1` + repeated
+// `priority = 2` + `failed = true` switch + loop priority `2` (`220`, `669 B`): moving `0x12c960`/`0x12c990` after
+// `0x12ce00`, moving `0x12ce00` before `0x12c450`, named `common` local `E1`, late-defined static default-texture
+// helper, nested `if (g_4e6470 > 0)` + `!restricted`, and `g_4e6470 >= 1` all tie `220`; clean `switch (g_4e6474)`
+// `223` (`670 B`). On held delayed-`result` `switch (g_4e6474)` `86` (`658/658 B, +0x97`): moving `0x12c990` after
+// `0x12ce00`, late-defined static default-texture helper, `g_4e6470 >= 1`, and `0x12c990` ternary (breaks `0x12c990`
+// 144) all tie `86` (none colours `EBX = 0`); miss-first `if (!loaded)` `118` (`662 B`); `short i` `157` (`656 B`,
+// breaks `0x12cb10` 30). Body unchanged at 188.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
