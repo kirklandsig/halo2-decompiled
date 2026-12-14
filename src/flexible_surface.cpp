@@ -1584,6 +1584,23 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // 140 (`884 B, fr=0x1c`); by-value `axis` 156 (`880 B, fr=0x1c`); reference parameters 114 (same code); `vj` copy with
 // inline `cross_i` and retail multiply order 143 (`881 B, +0x35, fr=0x20, 208/209`). Re-check: `scale_vector_by_double`
 // 114 (same code). Body unchanged at 114.
+// M3 lane GA r135 (14 compiled untried fast trials with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50 and 0x1eb640
+// all MATCH throughout, 0 caveats; control 114 at 884/880 B, +0x2, fr=0x1c, 209/209 insns, al=86, mk=43; body
+// unchanged): passing `random_unit_vector`'s returned pointer directly to `rotate_direction` 162 (`863 B, fr=0x18`),
+// `unit = &axis` pointer local 147 (`880 B, fr=0x18`), both draws returning pointer into `function_30bf0` and
+// `rotate_direction` 146 (`880 B, fr=0x1c, al=68, mk=43`), `function_146650()` without rate local after `fraction` 185
+// (`881 B, al=66, mk=41`), `long ticks` + `short rate` before `fraction` 215 (`894 B`), `clock` pointer after `fraction`
+// 185 (`881 B, al=66, mk=41`); file-local force-inline rotation helpers matching `0x194a10` (`140`, `884 B, fr=0x1c`),
+// `0x11d180` (`140`, `884 B, fr=0x1c`), `dot3f`+`cross3f` (`135`, `880 B, fr=0x1c, mk=41`), 5-arg copied-input
+// (`154`, `884 B, fr=0x24`), and `0x194a10` + `j,k,i` dot + `vector->j` copy (plain or inline `cross_i` 143 at `881 B,
+// +0x35, fr=0x20`; with `long rate` time-first 150 at `+0x2a, fr=0x20`); `0x177d10` inline pattern keeping
+// `random_unit_vector` 82 (`880/880 B, fr=0x1c, 209/209, al=77, mk=53`, NOT kept: expands existing `rotate_direction`
+// by hand and raises masked diffs 43 -> 53). Body unchanged at 114.
+// M3 lane 8 r316 (plain checks with 0x118140, 0x2551f0 and 0x170d70, MATCH each run; the reduced image builds this
+// one differently, 414; control 114 at 884 B): the turn through the shared header's function_x84d9e8 118 (888 B);
+// through rotate_vector_170d70 140 (884 B); the rate read straight from the field in the time product, no rate
+// local, 163 (881 B); the angle computed inside the frame-count branch 165 (888 B); the gust step written
+// `0.3f * wave` 114 (same code). Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

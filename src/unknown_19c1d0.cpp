@@ -1023,6 +1023,25 @@ struct s_flagged_keys
 // hoists the bound back into `edi` at 51. Moving that start/advance scan into the existing shared
 // `data_next_absolute_index_inlined` in `include/data_array.h` matches 0x19c7e0 and keeps 0x123970 matched, but
 // breaks 0x293830 to 29 (restored). Body unchanged at 65.
+// M3 lane GA r135 (16 compiled untried fast trials across 2 batches with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0,
+// 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at 400/393 B, +0x91;
+// body unchanged): on clean 65 base, 3-use `long const &` to `entry->key`, explicit `count = count + 1`, hoisted Loop-2
+// `datum_index`, and a 2-caller non-inline sort-and-refill helper shared with `0x19c6d0` all tie 65 (same code); chained
+// `keys[count++] = flagged.elements[index] = entry->key` 106 (`403 B`); `s_data_datum_iterator` +
+// `data_next_absolute_index_inlined` + `data_datum_iterator_set_current` 136 (`382 B`, breaks `0x19c190` to 6);
+// start-and-advance pointer-index helpers on clean base 65. On the one-use key-before-count 51 base (`+0x11d`): pointer-
+// index advance alone, start+advance pointer-index pair, and scalar-index start+advance pair all tie 51 (still hoisting
+// `[ebx+0x38]`); copying `*iterator` (including `datum_index`) with only advance or only start 151 each (`407 B`, breaks
+// `0x19c190` to 22); copying only `data`+`index` into a local `s_record_pool_iterator` with only a file-local advance
+// helper ties 51, whereas with only a file-local start helper (or both start and advance) it reaches 0 (`MATCH 393/393
+// B`, all 8 peers `MATCH`; held as a patch, NOT kept: per-site twin + one-use key). Moving that local-copy start/advance
+// scan into the existing shared `data_find_index` in `include/data_array.h` with `data_datum_iterator_next_inlined` in
+// `0x19c7e0` matches `0x19c7e0` (`0`) and keeps `0x293830`, `0x123970`, `0x152450`, `0x18d290` and `0x17b850` matched,
+// but breaks `0x1406b0` to 59 (restored). Body unchanged at 65.
+// M3 lane 8 r316 (H2M_FAST with every function of this file, all others MATCH each run; control 65 at 400/393 B,
+// +0x91). Forms, all 65 with the same code: the walk as `for (;;)` with the datum declared in the body and a
+// `break` on NULL; loop 1's key store and count increment as two statements; loop 2's store through a named datum
+// pointer; `__forceinline` on the datum accessor; `__forceinline` on the table and entry accessors. Body unchanged.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {

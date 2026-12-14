@@ -1928,6 +1928,11 @@ struct s_physical_block_iterator
 // `370` (`1197 B, scEDI=1, resEDI=1, ret 0xc`, pulling `push edi` into entry); and the split `base + 1`/`else base`
 // page count with 5 callers linked (`0x12de70`, `0x218850`, `0x1406b0`, `0x180d80`, `0x12d2f0`) still shifts to
 // `ret 8` (`369` at `1213 B`, breaking `0x12d2f0` `81` and `0x180d80` `73`). Body unchanged at 201.
+// M3 lane 1 r244 (fast screen with 0x13d320 and 0x13d830, MATCH each run; control 201 at 1214/1213 B, +0x1cc). Case 0
+// as `if (older) better = true; else if (same time and fewer pages) better = true;` 201 (case 0 still threaded, only
+// its last branch's sense turns); that with both ages `MAX(x, 0)` 209 (1228 B); that with the products written age
+// first 209 (1228 B); the oldest eviction tested `oldest != NONE &&` first 201 (the test order turns, same count); the
+// overlap test with the block's end compared first 203 (first +0xcc). Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

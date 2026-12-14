@@ -3048,6 +3048,55 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // and z adds to the rise. NOT kept: order, count dispatch, one-use step test,
 // one-caller helpers, grouped inputs and tangent grouping. The 4 held as a
 // patch is closer.
+// On 410, plane by vector3f_assign alone / after scale / with all scales /
+// with function_1f1462 410/468/468/449. One step correction with separate /
+// common defaults 476/508, with function_1f1462 477/492. Typed contacts using
+// the accepted indices for both responses, direct / vector3f_add_scaled /
+// scale and difference / setter 426/450/443/426, indexed search 500/500/509/500
+// (caller 103). test_bit for flight / step / both / step with function_1f1462
+// 580/516/518/518 gets zero in XMM6 but adds two calls. bit_vector_test for
+// step / with function_1f1462 / both 523/510/510, TEST_FIELD_BIT for both /
+// step with function_1f1462 510/510. Scaled correction on plane / throughout
+// 409/474. Setter on relative / step / both / with plane / throughout
+// 410/410/410/410/414. Projection by slot before / after increment 436/438,
+// by pass with separate / derived total 531/457, count as slot and pass 540.
+// Step-only height / increment / optional rise 416/415/341, with function_1f1462
+// 457/456/474. At 341 the extra branch restores the last call's row but retail
+// adds the rise unconditionally. Held as a patch. NOT kept: redundant step
+// test and mixed flag reads. Entry zero stays in XMM0.
+// On the held 4, pairing z with settings pointer or reference by initializer /
+// constructor 111/107 each, point / z address with scalar rise 379/379 and
+// 107/103, z value with rise address 62/58. Copying the settings pointer
+// before / after the bit with z as accumulator 47/49. Axis loop with offset /
+// base added to offset / offset by setter / offset first / unit vertical /
+// copied point 103/101/107/103/12/402. Step word / bit with z 376/431,
+// z address 411/431, point address 411/478, point copy 385/450 (frame 0x68).
+// At 12 the size still follows settings and XMM7 starts with the rise.
+// Held as patches. NOT kept: order, one-use step bit, count dispatch,
+// one-caller helpers, grouped inputs and tangent grouping.
+// On 410, lighting_normalize_ordered for desired / tangent / both 410/428/428.
+// With particle_direction_squared_2b for tangent 425 (zero in XMM6 through
+// 0x1f255d, then direction.i in XMM6 but j on the stack), function_29419d 410.
+// function_294240 for plane / step / relative / all 417/410/410/417. Plane by
+// point_offset_along_vector 474. Normal scaled by -minimum then vector3f_add
+// with vector3f_scale / scripted_vector_scale 409 each, below threshold.
+// scripted_vector_scale for both negative normals / tangent 410 each.
+// Step word with bitfield for query / branches 410/522, with function_1f1462
+// 449/510, with last eligibility saved 410/529. function_2274f1 for motion /
+// desired / both 415/414/419. function_227811 for speed / tangent square with
+// lighting_normalize_ordered / both 410 each. function_227812 for plane / step /
+// relative / all 505/450/499/527. Tangent by cross_k_split_23de50, function_25a131,
+// matrix_cross or cross_out_11ea30 410 each. With function_25a131 only products
+// three and six are reversed in the cross, but the last speed product flips.
+// On the held 4, step word and point in the request with ground and height
+// methods taking the settings slot address / pointer / reference or scalar
+// rise at the last scan 12 each, throughout 560 each. Methods on settings
+// 10/38. Step bitfield for query / branches 12/508. Lift by function_272af3 /
+// flock_move_point 28/401 (caller 103 on 401). Request header copied / passed
+// to origin / copied with height method / returned 134/12/134/130, copy through
+// the point 649 (caller 11). At 10 settings still precede size and z adds to
+// rise. Held as patches. Order, dispatch, one-use step bit, one-caller helpers,
+// record copies and tangent grouping require a match.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)

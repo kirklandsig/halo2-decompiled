@@ -1925,6 +1925,23 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // init 531 repro) combined with `word_flags_set` bit 9 at both sites 594, with `real level` before `portal` 586, and with
 // `data_datum_iterator_next_inlined` (shared or separate iterator, bit 9 on set / both) 646/646/640 (3287-3291 B, al=197,
 // mk=98-101). Still BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged at 302.
+// F588. function_10e8e0 on the limited distance directly 617, with interpolate_real on the result 296
+// or nested 321. With pinned_real before function_10e8e0 620 separate or nested. Limiting only the
+// quotient with pinned_real 417 (same with square, separate distance or function_10e8e0), field reads 741.
+// pinned_real on distance alone 620, with the shared square 291 (+0x3d2), also interpolate_real 285
+// (+0x578). NOT kept: the clamp and square need each other. bit_vector_fill before the count 508/526
+// with record/datum scans, after 475/459. memcpy at the post-increment append 506/471, also both
+// bit-9 writes through word_flags_set 468. On 285 with the later fill, two data_datum_iterator_next_inlined
+// scans and word_flags_set on the active bit, a saved slot, post-increment slot or index copy each give 207.
+// Working levels for both gain updates 282 (one read where retail reads twice), named changes at all
+// four approach_126660 calls 302. On 207 these give 381/204. A target-based helper calling approach_126660
+// or limiting changes with pinned_real 198, returning the sum 384 with or without a separate change.
+// NOT kept: order and one-caller helper. The 198 held as a patch needs the count before the fill and a
+// split append. First difference at +0x697 (jump distance), then both starts, the 0x18b60a store and gain sums.
+// Typed minimum in loop_path_logarithmic 558, with immediate floor 672, typed output 631, typed raw
+// comparison 723. On 207 the minimum, separate clamp result and immediate 605. s_decibel_constant output
+// 646/646 with global/immediate floor, also raw 692, plain input to loop_path_decibels 647, separate
+// result 609. On 198 a separate clamp result and immediate floor 514. Body unchanged.
 // M3 lane GC r71 (36 compiled untried fast trials across 3 batches with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840,
 // 0x2195f0, 0x2197b0, 0x2197f0, 0x219650 and 0x14b240 all MATCH every run; control 302 at 3327/3327 B, +0x2a6,
 // fr=0x4e0, al=106, mk=88; body unchanged): on HEAD 302, toggling `__forceinline` vs `inline` on `loop_path_pin`, the
@@ -1941,6 +1958,19 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // with/without bit 9, 413/476 separate, 572/577/470 with the `used` loop); a shared POD stack template across all
 // three lists 861/942 (with `data_datum_iterator_next_inlined` 959/972, fr=0x4e8). Still BLOCKED-BY 0x12aff0 and
 // 0x188f90. Body unchanged at 302.
+// M3 lane GC r74 (16 compiled untried fast trials with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0, 0x2197b0,
+// 0x2197f0, 0x219650 and 0x14b240 all MATCH every run; control 302 at 3327/3327 B, +0x2a6, fr=0x4e0, al=103, mk=68;
+// body unchanged): on HEAD 302, `portal` subtracted inside the ternary, `s_loop_path_target &` reference in build,
+// direct `.value +=` in override, separate `used[0] = 0; used[1] = 0;`, two-return `if` in `loop_path_source`,
+// 3-branch `if/else if/else` raw clamp in `loop_path_logarithmic`, `if (index == NONE) continue;` inside the start
+// arm (dropping the second `if`), nested `if (source != NONE)` in the fade scan, and a 2-use `detail_sound` pointer
+// in the detail tail all tie 302 (identical 3327 B code); `if/else if` value clamp in `loop_path_logarithmic` 314
+// (`al=120, mk=83`); `if (i == 0)` for `target->audible` 464 (`+0x27`); `>=`/`<=` and upper-first `loop_path_pin`
+// 648/649 (`+0x27`); `s_decibels(g_44a0b4).value` in `loop_path_logarithmic` with `s_decibels(0xc2800000ul)` init
+// 722 (`3282 B, fr=0x4e4`; + result-local pin 660 at `3332 B, fr=0x4e4`); reversed `target->tag == ...` in the search
+// loop 281 (`3327 B, al=90, mk=52`, clobbering `EBX` in the search loop drops the `0x100` hoist and emits retail's
+// `used` load/or/store, NOT kept: flipped compare, emits `cmp ebx, [pool]` vs retail `cmp reg, [ebp]`). Still
+// BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged at 302.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

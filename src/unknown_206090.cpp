@@ -1727,6 +1727,33 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // masked 308): every aggregate from `local_4` through `local_36[16]` sits in retail's exact stack order exactly 4 B
 // below retail's 0x58c frame because `local_31` shares a lower slot instead of keeping its own cell beside `local_47`
 // and `local_67`. Body unchanged at 1291.
+// M3 lane GA r135 (21 compiled untried fast trials across 3 batches with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and
+// 0x2277b0 all MATCH throughout, 0 caveats; control 1291 at 6238/6238 B, +0x2, frame 0x5cc, imul 0/3; body unchanged).
+// Standalone on clean HEAD (6 trials): typed 0xa8 point array alone 1334 (`6238 B, mk=894`), `contact` pointer alone
+// 1438 (`6201 B, fr=0x5c8, mk=784`), declaring `local_2` (object) and `local_3` (component) ahead of `local_1`
+// (settings) 1291 (`6238 B, al=1451, mk=859`: flips the prologue save order to retail's `esi`-before-`ebp`),
+// `scale_vector_by_double` static friction with `local_31++` ahead and `rate` before `cdef+8` 1350 (`6249 B`), positive
+// `if (local_85)` impact cleanup first 1394 (`6243 B`), and early kinetic `sqrt` before `function_206094` 1394 (`6238
+// B, fr=0x5d0, al=1166`). On a shared-helpers rebuild (deleting `function_206093..206096` for existing `length_sq3f`,
+// `normalize3d` + `g_45dbd8`, `vector3f_add`, `vector3f_scale`, `vector3f_add_scaled`, `cross3f_staged` x4,
+// `impact_data_set`, typed point array, `contact` pointer, `use_planar_velocity` ahead of three `field_82` ternaries,
+// early kinetic `sqrt`, direct `return` and plain-inline impact-list accessors; 15 trials, `imul=3/3` unless noted):
+// separate velocity+normal copy `local_58` base 1472 (`6141 B, fr=0x5a0, mk=600`), + `local_2`/`local_3` before
+// `local_1` 1471 (`al=967`, flips prologue to `esi`-before-`ebp`, + real `vector3f_scale` static 1523 at `fr=0x59c`, +
+// `basis_dot_xzy` 1448 at `6157 B, mk=596`, + single `if/else` planar selection + positive impact + `local_31++` first
+// 1504 at `al=923, mk=568`, dropping `contact` ptr 1542 at `6397 B`); in-place `local_58` + copied normal with
+// `vector3f_add_scaled` and `if (local_84[0xe])` wrapping (`fr=0x590`): real static `esi`-before-`ebp` 1503 (`6106 B,
+// al=898, mk=479`; `ebp`-before-`esi` 1503 at `al=900`; `continue` style 1504; `scale_vector_by_double` 1522; closing
+// two-output decomposition helper 1537; `rigid_body_keyframed`/`rigid_body_mass_get` 1723 at `fr=0x598, imul=0/3`);
+// dropping the local shape-key variable (`fr=0x588, esi`-before-`ebp`): direct `local_72` fields with real static 1488
+// (`6146 B, mk=467`), with `scale_vector_by_double` 1462 (`6166 B`), and `impact_data_set(..., NULL)` with real static
+// 1486 (`6146 B, al=910, mk=464`). Body unchanged at 1291.
+// M3 lane 8 r316 (H2M_FAST with 0x2056e0, 0x207ab0 and 0x2079f0, MATCH each run; control 1291 at 6238 B, frame
+// 0x5cc; a frame listing shows the five inlined magnitude-input copies as five separate 12-byte cells). Forms: the
+// final impact walk's inner bound read from the outer count local 1313 (6217 B); the three contact counters given
+// descriptive names 1291, the impact index array and query results renamed 1291, the two object velocities renamed
+// 1291 (all the same code: names do not move these homes); the wheel count read once into a local used for the loop
+// bound and the phase divisor 1421 (6249 B). Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

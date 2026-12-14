@@ -874,6 +874,61 @@ void function_22fba9(c_class_1473c9 *screen)
 // 141 (419 B); the block-18 element bound as an `s_widget_block_18 &` (its address passed to the call) 23 (same code);
 // the text loop on its own counter zeroed at its declaration beside `i` with no reset in its `for` 139 (421 B). Body
 // unchanged.
+// AC727: returning the parent and model element together by value before creation scored 2 at
+// 414 bytes with the element selected inside the helper or at the call. The push uses ESI.
+// Only the text MOV and model AND are reversed. NOT kept: one-caller helper and grouped
+// inputs, held as a patch. Text inputs 34 either way, model parent with ordinal 147, adding
+// activity to the model inputs 68. A template for models, texts, both or bitmaps with groups
+// and models 31/38/44/149, including activity 85/71/100/195.
+// Setting the ordinal after the positive count test for models, texts, both or groups and
+// grids 70/26/71/27, deferring the model parent 23, carrying availability for models, texts
+// or both 77/61/85. Testing for a pane in the last one, two, three or all loops 71/58/91/155,
+// separate pane blocks for the last two or each list 23/167, short-circuit or conditional
+// activity 167/163, text test alone 64. Zero count on a missing pane for texts, models or
+// both 79/45/77, on entry for texts or both 92/87. Refreshing s_tag_array by fields or
+// copy for models, texts, both or groups and grids 75/68/77/133 either way.
+// With the model inputs that scored 2, first ordinal before the getter 4 (both AND, early
+// XOR), inside the pane test 66. A byte offset advanced after texts, models, both, grids
+// or groups 2/74/74/5/5, models with the early ordinal 31. Returning zero and count for
+// texts, models or both 62/41/72, refreshing the end for texts or models 62/41, stepping
+// the lower bound 71/49. Sharing the lookup with bitmaps, groups, grid cells or grids
+// 153/98/83/84, groups with cells or grids 114 each, bitmaps and groups 152, adding cells
+// or grids 157 each. Returning ordinal and element for texts, grids or bitmaps 2/83/156.
+// Returning s_tag_array at each use for models, texts or both 92/79/104, at the index
+// test for models or texts 79/64.
+// Selecting the model by offset at the call with the first ordinal before or after the
+// getter 31/74, signed offset inside the lookup with the early ordinal 31.
+// Returning the first index for texts or models with the screen 62/51, the pane 64/157,
+// the byte offset before entry 14/34 or after the guard 57/71. The 62 has the right model
+// loop but introduces IMUL and takes the screen early for texts.
+// With the model inputs, returning the first index and pane, comparing count first, then
+// starting a byte offset in the guarded text loop gives 1 at 414 bytes. Only the model clear
+// at +0x15a is AND instead of MOV. NOT kept: one-caller helpers, grouped inputs, flipped
+// entry comparison and hand-inverted text loop with a second cursor, held as a patch.
+// That entry form for models 138. Returning the screen for texts 49 gets both clears but
+// takes EBX early and omits the ECX copy. Using it only at creation 17 or animation 1.
+// Returned pane for text entry or body alone 1 each, continuing it through models with a
+// separate or shared index 120 each. Returning text activity 73, explicit model offset 74.
+// Carrying the screen slot and reading once for text creation, animation or both 97/97/93.
+// Carrying the table or count field 66/67, short starting position 66, first bitmap index
+// inside the pane block 66.
+// A separate model entry test before or after initialization or returning on empty 1 each.
+// Explicit offset after the guard with the ordinal advanced first or second 1/74. Starting
+// both after the guard with the ordinal advanced at the test or first 3/1. Sharing the
+// text offset with models and setting the ordinal before or after the guard 74/7.
+// Grouping model index and offset, starting the index before or after entry 76/6, with
+// an advance method or chained initialization respectively 76/6. Returning the pane for
+// both guards and stepping the returned or separate model index 3/32.
+// Using the returned screen through models after text animation, creation or both 66/66/62.
+// Seeding the common index from the first text position with pane or screen 55/17.
+// AC730 byte-matched this function (0 at 414 bytes) with file-local walk records
+// returned by value (index plus a copy of the pane pointer) for both lists, a by-value
+// record grouping the screen and model element passed to function_22fa5b and read back
+// for the animation type, and the model byte offset seeded from the walk index. HELD as a
+// patch: record copies of pointers bound only to shape the code count as steering, even
+// with a match. Controls: element and screen passed directly 24, positions set at the
+// calls without the records 2, model offset started from a literal zero 1, model index
+// advanced in the loop test 2, a top-tested model loop 33.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {
