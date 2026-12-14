@@ -8810,6 +8810,12 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // `magnitude3d` `spin` `1187` (`fr=0xdc, al=848, mk=330`), + two-step angular accel and `vector3f_rotate_into_axes` and
 // `MAX` `spin` `1198`, + no `boosting` local `1216`, + file-local inline flip-check and flip-start helpers `1217`. Body
 // unchanged at 948.
+// M3 lane 2 r230 (H2M_FAST with 0xf4360, 0xf42f0, 0xf4250, 0xf1380 and 0x2056e0 MATCH and 0xf44a0 118 each run; control
+// 948 at 5094 B, frame 0xf8). Retail adds the spin change to the field loaded first (`movss` the field, `addss` the
+// change); ours folds the field as the memory operand. Forms: the spin level bound by reference for the whole block 948
+// (same add); one `step` local carrying the change in both arms 993 (5079 B); the torque rows with the scale on the
+// left 948 (same code); the current orientation's cross product from its copied rows 1060; the quaternion axis length
+// read from the quaternion ahead of the axis copy 1048 (5107 B). Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {
