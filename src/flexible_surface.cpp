@@ -1596,6 +1596,11 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // +0x35, fr=0x20`; with `long rate` time-first 150 at `+0x2a, fr=0x20`); `0x177d10` inline pattern keeping
 // `random_unit_vector` 82 (`880/880 B, fr=0x1c, 209/209, al=77, mk=53`, NOT kept: expands existing `rotate_direction`
 // by hand and raises masked diffs 43 -> 53). Body unchanged at 114.
+// M3 lane 8 r316 (plain checks with 0x118140, 0x2551f0 and 0x170d70, MATCH each run; the reduced image builds this
+// one differently, 414; control 114 at 884 B): the turn through the shared header's function_x84d9e8 118 (888 B);
+// through rotate_vector_170d70 140 (884 B); the rate read straight from the field in the time product, no rate
+// local, 163 (881 B); the angle computed inside the frame-count branch 165 (888 B); the gust step written
+// `0.3f * wave` 114 (same code). Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {
