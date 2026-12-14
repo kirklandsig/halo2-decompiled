@@ -936,6 +936,11 @@ static inline long bungienet_user_voice_setting(short kind)
 // 0x8c660's guest arm, 4 (both others still MATCH); controller_voice_view_get returning a reference at every use 4;
 // the payload's setting read through a file-local inline getter 4; the selector's test written `1 == kind` 4 (the
 // five the same code). Body unchanged.
+// M3 lane 8 r319 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4), all with the existing read:
+// the selector as one if/else testing availability first, `available && kind == 1`, 16 (first +0x0); the voice store
+// and the notify both under `if (setting != old_setting)` with no change flag 30 (86 B); the selector as `if (kind ==
+// 1 && available) return payload; return 1;` 11; the controller index read after the selector call 23; the
+// availability helper with one exit through a `result` local 4 (same code). Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

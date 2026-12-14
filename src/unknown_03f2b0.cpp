@@ -1732,6 +1732,22 @@ struct s_133f70;
 // lookup in ESI. Selecting the active view with the stamp or object form 307/305. On 305, separate
 // refresh argument 310, staged reuse 311, Boolean flag store 305, latter two with refresh 316/310.
 // The split record adds agree but the previous byte still loads into AL before the slot stores.
+// M3 lane GB r148 (20 untried compiled fast trials across 2 batches on the 74 direct-field base with all 15
+// matched peers/callers 0x23690, 0x3dd10, 0x3d430, 0x3d480, 0x4c450, 0x3db00, 0x3ddd0, 0x3d4f0, 0x4c190, 0x133790,
+// 0x133ab0, 0x133f70, 0x137650, 0x137800 and 0x4bcc0 MATCH unless noted; control 74 at 1309/1309 B, +0x21,
+// 382/382 insns, al=42, mk=21; body unchanged): dropping the tail `object` local ties 74 (identical code);
+// `header` ahead of `batch->count = 0` 75 (`al=44, mk=23`); `reuse` via `cache` local 98 (`1309 B`); dropping
+// `drawn_object` or moving `drawn_object` ahead of `function_3d430` 229 each (`1309 B, +0x1`); `drawn_object` at
+// `0x3d430` with `signed char previous` (for `0x3d430` alone or both) 337 (`1309 B, mk=20/58`); direct `batch->type`
+// stores + inline tail lookup 360 (`1312 B`); active view entry + `header` before `count` + inline tail 365 (`1314
+// B`); clean `signed char previous` + nested `if (previous != -1)` reuse 366 (`1319 B`); 5-element subscripted
+// column template 502 (`1411 B`, breaks `0x4c190`). With a file-local checked cache-record getter (restores both
+// split `+0xbc`/`+0x44` adds and `mov esi, [esi]` at the 3rd `0x3ddd0` lookup): `signed char previous` with
+// `drawn_object` at `0x3d430` 322 (`1309 B, 383/382, al=41, mk=15`), diagnostic `+ long const &` + active view 362;
+// keeping `drawn_object` at loop top 317 (`1309 B, 383/382, al=38, mk=13`, matching lines 88-127 save the `0x3d430`
+// load and the 1 extra `mov al, [esp+0x20]` shifting the tail), same 317 with unsigned `byte previous` or boolean
+// `per_object`, diagnostic `long const &` at top 322, `long previous` 324 (`1310 B, mk=18`), nested reuse 382
+// (`1321 B`); pointer-returning cache-record getter 331 (`1313 B, mk=15`). Body unchanged at 74.
 // @retail 0x4b5d0
 void function_4b5d0(bool force, long override, long object_index, real distance, real priority,
     s_133f70 *record, point3f const *unused, bool project_nodes)
