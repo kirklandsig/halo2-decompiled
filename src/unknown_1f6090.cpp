@@ -844,6 +844,22 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // `&&` lined-up test (`1601`, `7108 B`, masked `309`); 3-break + direct `point2f` jump + direct `up`/`vector` (`1653`,
 // `78/77`; + per-case `facing.k` + `normalize3d` + `handled` `1626`; + shared probe direction `1607`, `7100 B`,
 // `+0x13`, frame `0x1b0`, aligned `1082`). Body unchanged at 1509.
+// M3 lane GA r137 (18 untried compiled fast trials across 2 batches with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590,
+// 0x26d100, 0x1f8660, 0x1f50e0 and 0x146650 all MATCH throughout; control 1509 at 7132/7132 B, +0x2, frame 0x1ac,
+// 79/77 calls, aligned 843, masked 360; body unchanged). Batch 1 (12): `vector3f_scale(&throttle, scale, &throttle)`
+// (`1509`, `7132 B`), `point_offset_along_vector` + `vector3f_add` target offsets (`1509`, `7132 B`), and `bool moving
+// = dot > threshold;` (`1511`, `7132 B`, aligned `841`); default `mode = 0x6000086` dropping `armed` (`1561`, `7132 B`,
+// exact `1686/1686` insns); single-reset `bool wove` (`1579`, `7116 B`); `long shift`/`limited` (`1595`, `7116 B`);
+// `ratio < 1.0f` and `<= 0.99f`/`0.95f` compares (`1610`, `7108 B`); combined clean forms (`1562`, `7132 B`, masked
+// `343`; + `function_1f50e0` veto + direct `point2f` jump stores `1589` at `7188 B`, `77/77` calls, aligned `802`,
+// masked `316`; + staged weave rotation + single `override_axis` switch `1636` at `7088 B`, `+0x13`, frame `0x1b0`,
+// `77/77`; minimal `1667` at `7060 B`, frame `0x1ac`; + `actor_get` path check `1624` at `7088 B`, `+0x36`, frame
+// `0x1b0`). Batch 2 (6): unified request union across all four `function_e6900` sites ties `1509` (`7132 B`, same
+// code); combined `vector3f_scale` + `point_offset_along_vector`/`vector3f_add` + `moving` init + `handled` reuse
+// `1510` (`7132 B`); default `mode` + `handled` reuse + `vector3f_scale` `1511` (`7132 B`); `if/else` for `unknown6d1`
+// `1562` (`7132 B`, aligned `827`); staged weave rotation + `handled` + `vector3f_scale` `1570` (`7152 B`, `+0x13`,
+// frame `0x1b0`, aligned `752`); `real_truncate` for `unknown620` `1577` (`7132 B`, aligned `758`, masked `349`). Body
+// unchanged at 1509.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

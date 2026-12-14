@@ -143,8 +143,9 @@ and counts its tests ("C calls for the port's host code").
 | `host_paths.h` | `port_host_path(console_path, host_path, size)` | the compiler layer's `fopen`: the game opens `d:\launch.txt` (game_loop.cpp, mode `"r"`), and streams with `"rb"` (unknown_2d7880.cpp) and `"wb"` (unknown_2d7aa0.cpp) through the C library. Mapping the name first puts those files where CreateFileA puts the same console path. 0, or -1 with `errno` set (`EINVAL`, `ENAMETOOLONG`). |
 | `host_input.h` | `port_gamepad_connect`, `_disconnect`, `_claim`, `_set_state`, `_rumble` | an input backend: plug a gamepad into one of the game's four ports, give its state in the game's terms, read the rumble the game asked for |
 | `host_input.h` | `port_gamepad_backend_calls(before_read, send_rumble)` | a backend that polls its devices gives the runtime two calls: one made before each read of a port by the game (so the game reads the device's state of that moment), one that sends the rumble speeds on |
-| `host_input.h` | `port_gamepad_stop_rumble()` | sets all four ports' rumble to zero and has the backend send it: for the program's way out, where a motor would otherwise keep turning |
-| `host_input.h` | `port_windows_gamepad_library()` | the name of the gamepad library the Windows backend loaded, or NULL (always NULL on Linux) |
+| `host_input.h` | `port_gamepad_stop_rumble()` | sets all four ports' rumble to zero and has the backend send it: for the program's way out, where a motor would otherwise keep turning. The runtime calls it itself when the program ends through `exit` (registered with `atexit` by the first `XInitDevices`, so it runs before the port's end of a run, which `port/link/start.cpp` registers before the game's main function; since 2026-12-13, tested by `input_test.cpp` on both hosts). After that stop the motors stay stopped: a speed the game asks for later is taken and not sent, since the game's thread may still be running while another thread ends the program (after Ctrl+C on Windows); `input_test.cpp` asks for speeds from an exit-time function that runs after the stop, on both hosts, and the check fails when the stop is not made final |
+| `host_input.h` | `port_windows_gamepad_library()` | the name of the gamepad library the Windows backend loaded, or NULL (Windows only: the Linux build has no such call) |
+| `host_input.h` | `port_windows_gamepads_motors_off()` | Windows only: a zero speed at once to each gamepad whose motors the backend set going, with no lock taken; for the start-up's crash report and time limit, which run no exit-time function and may come from a thread that holds a lock (2026-12-14; `windows/start.c` names it weakly, "The motors on the ways out") |
 | `host_input.h` | `port_evdev_attach(fd)` | hands the event-device backend an open stream of the kernel's input events (a device, or a pipe in a test) |
 | `host_input.h` | `port_gamepad_script_check(path)` | reads a gamepad script without running it: its steps, or -1; each line it cannot read reported |
 | `host_memory.h` | `port_host_map_twin(first, second, length)` | one block of memory seen at two fixed addresses, for the graphics memory (below, "One block at two addresses"): 0 when both views are in place, `PORT_HOST_TWIN_TAKEN` when something sits in either range (nothing mapped), -1 with `errno` otherwise; `second` NULL for one view |
@@ -295,10 +296,15 @@ between C libraries), `strtok_r` and the few other C calls they make.
   `i686-pc-windows-msvc` (no
   warnings), `namesakes_test.cpp` and `port/online/online_offline.cpp` as
   game objects for the msvc target;
+- builds the port's Windows start-up (`windows/start.c` and each C
+  library DLL's part, "The program's start on Windows" below; no
+  warnings); every program here is linked with `start.c` and
+  `msvcrt.dll`'s part;
 - makes import libraries from the export lists of Wine's `msvcrt.dll`,
-  `kernel32.dll`, `ntdll.dll` and `ws2_32.dll`, with the 46 names
-  decorated as a Windows SDK's are (`_Sleep@4`), so the system libraries
-  do offer every one;
+  `kernel32.dll`, `ntdll.dll`, `ws2_32.dll` and `winmm.dll`, with the 46
+  names decorated as a Windows SDK's are (`_Sleep@4`), so the system
+  libraries do offer every one, and the host calls the runtime and the
+  start-up import decorated the same way;
 - links (runtime first) and reads the map: each of the 46 must be defined
   by the port's object, and none imported;
 - the guard: a host object that imports `Sleep` must stop the link;
@@ -319,7 +325,11 @@ between C libraries), `strtok_r` and the few other C calls they make.
   the stand-in, switched off, with a library name that does not exist,
   under a script, and with the system's own library;
 - builds `windows/host_layer_test.c` over the stand-in headers and runs
-  it.
+  it;
+- builds the start-up's own test, `windows/start_test.c`, links it with
+  the start-up for `msvcrt.dll` and for `ucrtbase.dll`, and again with
+  its `main` under the plain symbol `main`, and runs each of the four
+  programs in its eight modes (`WINDOWS_START_RUNS`).
 
 Three things the harness does for Wine's sake. Every test runs with
 `HALO2_PORT_GAMEPADS=0` unless it is the gamepad test, so no test loads
@@ -327,7 +337,7 @@ the system's gamepad library by accident. A test's output goes to files
 and the harness waits for the test's process alone: the background
 services Wine starts when the system's gamepad library is first loaded
 inherit an output pipe and would hold it open long after the test has
-ended. And the test start-up flushes the C library's streams before it
+ended. And the start-up flushes the C library's streams before it
 calls `exit`: under Wine a process that ends while one of its threads is
 in its last steps can end with status 0 before the C library has written
 what it buffered (the clock and threads test lost its whole output that
@@ -349,11 +359,347 @@ differs (console paths under `HALO2_PORT_ROOT`, a search closed by
 `CloseHandle`, ticks from the runtime's start, the counter at 1 GHz, the
 offline socket start-up): 102 checks, which pass on Linux (where the
 address check reads the ELF image's range) and under Wine (2026-12-12).
-With the nine other families, the gamepad backend's five runs and the
-host layer's test, 12 Windows programs make 494 checks in 16 runs, all of
+With the nine other families, the gamepad backend's seven runs and the
+host layer's test, 12 Windows programs make 518 checks in 18 runs (503
+before round 268's two runs of the motor stop on the start-up's ways out
+and five checks of one file through two handles, 2026-12-14; 496 before
+round 267's six checks of the run-time library
+calls and its check that the motors stay stopped), all of
 which pass under Wine, and every one of the 76 calls the runtime exports
-passes all its checks there, as do the twin calls (2026-12-13). The
-runtime's Windows objects import 31 host calls, none of them a game name.
+passes all its checks there, as do the twin calls (2026-12-13). With the
+start-up's test (4 programs, 68 runs, all as they must be) that is 16
+programs and 86 runs. A run whose checks all pass but which ends with the
+wrong status, or before its last line ("done ok"), is a failure with a
+line of its own, and the summary line counts the wrong runs ("86 runs, 2
+of them wrong"): a check a run never reached lowers the number of checks
+rather than the number passing (2026-12-14). `--windows-library
+ucrtbase` runs the same programs linked against `ucrtbase.dll` (with
+the compiler layer's runtime in each, as in the game's image: the host
+layer's `snprintf` is made over
+`_vsnprintf`, which that DLL does not export), in
+`build/port/runtime/windows-ucrtbase`: 518 of 518 checks pass there too
+(2026-12-14). The runtime's Windows objects and the start-up
+import 39 host calls (33 of them the runtime's), none of them a game
+name.
+
+### The program's start on Windows
+
+A Windows program normally starts in the static part of Microsoft's C
+library, which prepares the C library DLL, runs the static constructors
+and calls `main`. A Linux host does not have that library, and the port
+need not depend on it: `windows/start.c` is the port's own start, the
+image's entry point (`/ENTRY:port_windows_start`), so a Windows build
+needs only the C library DLL and the system DLLs, each through an import
+library, which can be made from the DLL's export list (as test.py and
+`port/probe.py --windows-link` make them). Plain C with only the
+compiler's own headers; every Windows call in it is one whose name the
+game does not use. It replaces the start-ups `port/probe.py` used to
+generate for its Windows images (2026-12-13), and both test.py and the
+probe link every Windows program with it. In order it:
+
+1. sets a crash filter: an exception nothing handles writes its code,
+   address, the address an access violation read or wrote, and the
+   image's callers found on the stack, then ends the program with
+   status 3 (rather than a debugger or the system's error window). The
+   stack is read only inside the faulting thread's own bounds (from its
+   thread information block): the probe's old start-up read 16 KB above
+   the stack pointer whatever the stack, and a crash on a thread with a
+   shallow stack then faulted again inside the filter, so the program
+   ended with the access violation's code and no report (measured under
+   Wine). Before it ends the program it stops the gamepads' motors
+   ("The motors on the ways out", below);
+2. asks for the system timer's 1 ms period (`winmm.dll`'s
+   `timeBeginPeriod`). The runtime's sleeps are Windows sleeps, which
+   otherwise end only on the timer's default period, about 15.6 ms: the
+   graphics device's sleep to the next 60 Hz frame (16.7 ms) would take
+   two periods, 31 ms. Not measured: under Wine a sleep is the Linux
+   host's, whatever the period;
+3. has the C library DLL make the program's arguments and environment,
+   through the DLL's own part (below);
+4. sets a handler for the console's events, so that Ctrl+C ends the
+   program through `exit` (below);
+5. runs the C++ initializers clang lists in the `.CRT$XC` sections
+   (constructors with a priority first, in order, then the rest), between
+   two markers of its own;
+6. calls `main(argc, argv, environment)`: the C function `main` (symbol
+   `_main`), or, when the image has none, a `main` under the plain symbol
+   `main`, the form `port/link/start.cpp` gives its own so that ELF builds
+   of every target find it (a linker alternate name in the object);
+7. writes the C library's buffered streams and calls `exit` with
+   `main`'s result.
+
+**`exit` and `on_exit`.** glibc's `on_exit` registers an exit-time function
+that gets the status `exit` was called with; `port/link/start.cpp` ends
+a run with it (at once, with that status, so the game's static
+destructors, registered earlier, never run). The Windows C libraries have
+no `on_exit`, and their `atexit` functions get no status; the probe's
+old start-up called the function with 0 whatever the status was. So
+`start.c` defines `exit` itself: it keeps the status, runs the C
+library's exit-time functions and writes its streams (`_cexit`, what the
+DLL's own `exit` does before it ends the process), and ends the process
+with the status. Every object calls `exit` by its plain name and the
+linker takes this definition, an object, before any import library. The
+rule that follows: nothing may import the DLL's `exit` (`__imp__exit`),
+or its import library member is loaded and defines `exit` a second time.
+`on_exit` takes one of four places, each a function registered with the C
+library's `atexit`, so it runs in its turn among the `atexit` functions,
+as on Linux; a fifth registration, or a null function, is refused (-1).
+One thread ends the program: a thread that calls `exit` while another is
+already in it waits there until the process ends. Without that, the
+second call's status replaced the first's while the first one's
+exit-time functions were still running (an `on_exit` function then got
+the wrong status), and the C library hands the second caller an empty
+list, so it could end the process under the first. An exit-time function
+that calls `exit` itself does not wait for itself.
+
+**The motors on the ways out** (2026-12-14). The runtime stops the
+gamepads' motors at `exit` (an exit-time function, "Gamepads"), and a
+host may leave a gamepad's motors running after the program that started
+them has ended. Two ways out of the start-up's run no exit-time
+function: the crash report and the time limit (`HALO2_PORT_WINDOWS_SECONDS`,
+below). Each stops the motors itself before it ends the process, through
+the Windows gamepad backend's `port_windows_gamepads_motors_off`
+(`host_input.h`): a zero speed to each of the library's gamepads whose
+last speeds sent were not zero, with no lock taken, since the thread that
+crashed may hold one. `start.c` names it weakly, so an image without the
+backend (the start-up's own test) links and has nothing to stop; after a
+stack overflow the crash report only writes its line. The gamepad test's
+two runs for it ("Gamepads on Windows") set a stand-in gamepad's motors
+going and end the program by a crash and by the time limit: the stand-in
+library hears the zero speeds before the program ends; with either stop
+left out of a scratch copy of `start.c`, or the backend's stop sending
+nothing, that run fails (2026-12-14). On Linux the ways
+out with no exit-time function are `port/link.py`'s (its stand-ins and
+fault report), and the Linux gamepad backend sends no speeds yet.
+
+**Ctrl+C and the console's other events** (2026-12-13). By the system's
+default a console program ends at once on Ctrl+C, Ctrl+Break, the closing
+of its console window, a log-off or a shutdown, with status 0xC000013A
+and without any exit-time function: the gamepads' motors would be left
+running (the runtime stops them at `exit`), and nothing else the port
+does on its way out would happen. The start-up sets a handler
+(`SetConsoleCtrlHandler`, a name the game does not use) that writes one
+line to the standard error (`port windows: Ctrl+C; the program ends
+through exit`, or the other event's name) and ends the program through
+`exit`, with the same status the default gives, so a caller that reads
+the status sees what it would have seen. `on_exit` functions get that
+status (as a signed number, -1073741510).
+
+The system calls a handler on a thread it makes for the event, and holds
+the next event back until the handler has returned. So:
+
+- for Ctrl+C and Ctrl+Break the handler starts a thread of the program's
+  own that calls `exit`, and returns at once ("handled"). A second press
+  then reaches the handler again, which leaves it to the system's
+  default: the process ends there and then. That is the way out when an
+  exit-time function never finishes;
+- for the other three events the system ends the process as soon as the
+  handler returns, and after a few seconds whatever the handler does, so
+  `exit` runs on the event's own thread, and the exit-time functions have
+  those seconds;
+- if `exit` is already running on another thread (the game ended by
+  itself a moment before), the handler's `exit` waits for it, as above,
+  and the first status stands.
+
+The game's threads keep running while the exit-time functions run on
+another thread, as they do when one of the game's own threads calls
+`exit`; the runtime's stop of the motors is made final for that reason
+("Gamepads", below).
+
+**Each C library DLL's part.** `windows/start_msvcrt.c` for `msvcrt.dll`:
+the program marked a console program (`__set_app_type`), so the DLL
+writes its own error messages to the standard error, not a window, and
+the arguments made with `__getmainargs`, as Microsoft's start-up for that
+DLL does (the DLL fills in its argument list only when asked; Wine's
+fills it in as it loads). `windows/start_ucrtbase.c` for `ucrtbase.dll`:
+the same with that DLL's calls (`_set_app_type`,
+`_configure_narrow_argv`, `_initialize_narrow_environment`), `abort`
+made to end the program with status 3 as `msvcrt.dll`'s does
+(`_set_abort_behavior`; the DLL's default reports a fault to the system,
+which can show its error window), and the five C calls the game makes by
+name that this DLL does not export (`atexit`, `printf`, `fscanf`,
+`sprintf`, `vsprintf`), each over the call the DLL exports for it; a
+build with Microsoft's own library files takes them from its static part
+and its out-of-line print and scan library instead.
+
+**A timed run.** With `HALO2_PORT_WINDOWS_SECONDS` set to a number of
+seconds the start-up says on the standard error when it calls `main`, and
+a thread of its own ends the program with status 5 after that many
+seconds, saying so, and stops the gamepads' motors first (above). The
+probe's Wine runs use it (it never stops a Wine process; the program
+ends itself).
+
+**The link.** `/ENTRY:port_windows_start /SUBSYSTEM:CONSOLE
+/NODEFAULTLIB`, the objects (the port's own first, `start.c` and the
+DLL's part among them), then the C library DLL's import library, then
+`kernel32`, `ntdll`, `winmm` and `ws2_32`'s, decorated as above. The
+whole game's flags are `port/probe.py`'s `WINDOWS_LINK_FLAGS` (since
+2026-12-14; `port/link.py`'s Windows mode reads them there), with
+`/ENTRY:` and the entry point's name from `WINDOWS_ENTRY`.
+
+**Its test.** `windows/start_test.c` (test.py `--windows --wine`) is
+linked with the start-up for each DLL, and once more with `main` under
+the plain symbol, and run in eight modes, with two arguments ("first"
+and "two words") and a variable of its own: the constructors ran before
+`main` in their priority order and the first already saw the
+environment; `main` got the arguments, whole, and the environment;
+`exit(7)` runs the `atexit` function registered after `on_exit`, then the
+`on_exit` function with 7 and its data, then the one registered before,
+and ends with 7; a return of 9 from `main` reaches the `on_exit`
+function and the status; an `on_exit` function that ends the process
+the way `port/link/start.cpp` does keeps the earlier `atexit` function
+from running and ends with the status; four places taken, the fifth
+refused, all four run in reverse; a crash (the filter's line, status 3),
+and a crash on a thread of its own, whose stack ends just above it (the
+same; the old scan ended that one with the access violation's code);
+`abort` (status 3); the timed run (status 5 after 1 s). Seven more modes
+(2026-12-13) are for the one ending thread and the console's events:
+
+- two threads call `exit` 0.1 s apart, the first with 11: its slow
+  exit-time function finishes, the `on_exit` function after it still gets
+  11, and the status is 11;
+- an exit-time function calls `exit(13)`: the program ends with 13 and
+  does not hang;
+- **Ctrl+C typed at the program's console.** test.py gives the program a
+  terminal of its own as its standard input (a pseudo-terminal, in a
+  session of its own), which makes Wine give it a console, waits for the
+  program's line and writes the byte 03 to the terminal, a keyboard's
+  Ctrl+C. The handler's line is on the standard error, the exit-time
+  functions run in their order on a thread that is neither the main one
+  nor the event's, `on_exit` gets -1073741510, and the status is the
+  handler's (the Linux host sees the lowest byte of a Windows status:
+  58);
+- the same with an exit-time function that does not finish (it sleeps
+  30 s) and Ctrl+C typed a second time a second later: the process ends
+  there and then, and the function's last line is never written;
+- Ctrl+C typed while an exit-time function of the main thread's own
+  `exit(14)` is running: the function finishes, `on_exit` gets 14, the
+  status is 14;
+- Ctrl+Break and the closing of the console window, which no key typed
+  at a terminal makes under Wine: a thread of the test calls the
+  system's own routine for a console event (`kernel32.dll` exports it;
+  it is what the system's event thread runs, and it calls the program's
+  handlers) with event 1 or 2. The handler names the event; after
+  Ctrl+Break the exit-time functions run on another thread, after the
+  close on the event's own.
+
+60 of 60 runs were as they must be with both DLLs (2026-12-13), and 68 of
+68 with the trace and shell runs (2026-12-14, below). Faults put
+into a scratch copy of `start.c` are caught: the status not kept (12
+runs fail), the constructors not run (4 runs fail, and the memory test
+with them, since the runtime's reservation is a constructor), every
+`on_exit` place calling the first (4 runs fail); and of round 267: the
+wait in `exit` taken out (8 runs fail: the two threads' run and the
+Ctrl+C during the main thread's exit, since `on_exit` then gets the
+second caller's status), the handler not set (20 runs fail), Ctrl+C and
+Ctrl+Break ended on the event's own thread (8 runs fail: the second
+press never arrives, and Ctrl+Break's thread is the wrong one), a second
+event swallowed (4 runs fail).
+
+One part of the handler is there for Wine. The thread that ends the
+program after Ctrl+C or Ctrl+Break first waits, a second at most, until
+the event's thread is gone. Under Wine a process that exits while one of
+its threads is in its last steps can end with status 0 in place of its
+own (the same Wine behaviour as in "On Windows: the runtime's own
+names"), and the event's thread is in its last steps just then: its
+handler has returned. One pass of the test does not show it; the Ctrl+C
+and Ctrl+Break runs repeated 900 times, sixteen at once, ended with a
+wrong status 30 times without the wait and never with it (the other
+five new modes: 240 runs each, none wrong). On Windows the wait costs
+the moment the event's thread needs to end.
+
+Two more checks (2026-12-14) show under Wine as much as Wine can of the
+three requests whose effect only Microsoft's DLLs and Windows give:
+
+- **The trace of the start-up's calls** ("trace", one more run of each
+  program): the checks run once more with Wine's trace of every call
+  into its DLLs (`WINEDEBUG=+relay`), and test.py takes from it the calls
+  the image itself makes (their return address inside the image) on its
+  first thread, up to the program's own first call (the first
+  constructor's `getenv`). They must be test.py's
+  `WINDOWS_START_TRACE` list for the DLL, in order and no others, with
+  the arguments and the results it gives. With `msvcrt.dll`: the crash
+  filter set, `timeBeginPeriod(1)` returning 0, `__set_app_type(1)`,
+  `__getmainargs` with no file name patterns expanded returning 0, the
+  console handler set (1), the time limit's `getenv`. With `ucrtbase.dll`:
+  the same with `_set_app_type(1)`, `_set_abort_behavior(0, 2)`,
+  `_configure_narrow_argv(1)` and `_initialize_narrow_environment()`
+  (each 0) before `__p___argc`, `__p___argv` and `__p__environ`, which
+  read what those two made. So the start-up asks the DLL for the
+  arguments and the environment, the way and in the order Microsoft's own
+  start-up does, and asks for the 1 ms period and gets it; the list is in
+  `build/port/runtime/windows/<program>.trace.calls` after a run (the
+  whole trace, about 3,500 lines, is not kept).
+- **The abort setting, as the DLL holds it** (in the checks with
+  `ucrtbase.dll`): `_set_abort_behavior` with a mask of 0 changes nothing
+  and returns the setting: no fault reported to the system (its value 2
+  clear), the abort message kept (its value 1 set). The test is told
+  which DLL it is linked against (`HALO2_PORT_TEST_LIBRARY`) and says so
+  in a line test.py checks. Wine's two DLLs do not say what kind of
+  program they hold
+  (`_query_app_type` and `__get_app_type` are names Wine exports with no
+  code: a call ends the program), so the console-program setting is
+  shown by the trace alone.
+
+Faults put into scratch copies are caught (2026-12-14): `_set_abort_behavior`
+left out (the checks fail with `ucrtbase.dll`, and its trace), the
+arguments read before `ucrtbase.dll` is asked to make them (its trace),
+no `timeBeginPeriod` (every trace), `msvcrt.dll` asked to expand file
+name patterns (its trace).
+
+What still needs Windows itself: that Microsoft's DLLs make the
+arguments and the environment only when asked (Wine's make them as they
+load, so what a start-up without the calls would get there is not shown
+here); what Microsoft's `ucrtbase.dll` does in `abort` with the setting
+(Wine's ends with status 3 whatever it is); and the timer period's effect
+on a sleep (under Wine a sleep is the Linux host's). A run on Windows
+itself should check these three.
+
+What Wine shows of Ctrl+C, and what it does not. It shows the handler's
+own work whole: the key typed at a console reaches the handler, the
+program ends through `exit` with the right status, a second press ends a
+stuck program, and the three kinds of event take their two paths. It
+does not show the parts that are Windows's own:
+
+- how Windows delivers an event. Under Wine the key becomes a Unix signal
+  to the program, and Wine's own code then calls the handlers; that
+  Windows makes a thread for the event, holds the next event back while a
+  handler runs, and gives a second Ctrl+C to the handler again once the
+  first has returned, is taken from the system's documented behaviour
+  (Wine's code does hold the next event back the same way: with the
+  handler made to call `exit` itself, the second press in the stuck run
+  never arrives, and the test fails);
+- Ctrl+Break from a keyboard, the closing of a console window, a log-off
+  and a shutdown. Wine has no console window here to close, and an event
+  1 sent with the system's call for it (`GenerateConsoleCtrlEvent`) ends
+  the program under Wine with status 0 and calls no handler at all
+  (measured: Wine turns it into the signal it ends threads with). A
+  terminal that goes away (the other side of the program's
+  pseudo-terminal closed while it waits) does not stand in for a closed
+  window either: the host's hang-up signal ends the Wine process at once,
+  with no handler run and no exit-time function (measured 2026-12-14).
+  The test reaches the handler for events 1 and 2 only through the
+  system's routine, called by the test itself;
+- the few seconds Windows allows a handler after a close, log-off or
+  shutdown, and whether the port's exit-time functions fit in them;
+- what Microsoft's command shell does when Ctrl+C comes during a batch
+  file (its "terminate batch job" question). Wine's `cmd.exe` asks
+  nothing: with Ctrl+C typed at a batch file's console the program ends
+  through its handler and the batch file ends with it, its next line not
+  run (measured 2026-12-14). The status itself is shown ("shell", one
+  more run of each program, 2026-12-14): a batch file beside the program
+  runs it in the "break" mode under Wine's `cmd.exe` and prints
+  `%errorlevel%`, and the shell has the whole status, -1073741510
+  (0xC000013A), where the Linux host sees only its lowest byte, 58. A
+  start-up that ended the process with the status's lowest byte alone
+  passes every other run and fails this one (a fault put into a scratch
+  copy).
+
+One more thing Wine does, which is not Windows's: a Unix interrupt signal
+sent to the program's process, with no console at all, also runs the
+handler (measured once by hand: the handler's line, the exit-time
+function, status 58). So Ctrl+C in a Linux terminal ends a Wine run of
+the port through `exit` too.
 
 ### The host layer for the port's other folders
 
@@ -378,7 +724,8 @@ that DLL does not export either),
 the float forms of the math calls and `fmin`, `fmax`, `log2`, `exp2`,
 `lrint` (the Windows C library DLL for 32-bit x86 has none; `exp2` is
 made from `exp`, since clang turns a power of 2 into a call of `exp2`),
-the floating-point environment, and a library loaded at run time. The
+the floating-point environment, and a library loaded at run time
+(`dlopen`, `dlsym`, `dlclose`; below). The
 POSIX file calls (`open`, `read`, `write`, `close` and the rest) are
 inline functions, not macros, so a structure may have members of those
 names. `rename` replaces a file already at the new name, as POSIX's does
@@ -387,10 +734,66 @@ its frame file over the last one). Memory seen at two addresses comes
 through `host_memory.h` (above), whose Windows form is the host layer's
 `port_host_shared_new`, `_map`, `_unmap` and `_close`. Not given: a new
 process (port/README.md, "Linking", lists what each file of those
-folders needs). `windows/host_layer_test.c` has 51 checks of 33
-of these calls; it is plain C that includes the ordinary headers, so the
+folders needs). `windows/host_layer_test.c` has 57 checks of 33
+of these calls (53 on Linux, where four are Windows's alone); it is plain
+C that includes the ordinary headers, so the
 same file is checked against the host's own library on Linux (`test.py`,
 its own family) and against the host layer under Wine.
+
+**A library loaded at run time: `dlopen`, `dlsym`, `dlclose`.** A file
+that loads a host library by name (the hardware graphics backend loads
+the host's graphics loader, the sound-server output its client library)
+includes `<dlfcn.h>` and calls these three; on Windows they are the host
+layer's, over the system's loader calls (`LoadLibraryA`,
+`GetProcAddress`, `FreeLibrary`, none of them a game name), so such a
+file needs no Windows name of its own, only the library's Windows file
+name under `_WIN32`. They have been in `host_windows.h` since round 264;
+round 267 added what follows and the tests of it.
+
+- `dlopen(name, flags)` takes a file name (`"name.dll"`: Windows looks
+  beside the program, in the system's folders and along `PATH`) or a
+  path with Windows's separators; the flags are not used. A library that
+  is not there, or a file that is not a library, gives NULL. For the
+  length of the call the loader's error windows are off for the calling
+  thread (`SetThreadErrorMode`), and the thread's mode is put back
+  after: Windows can otherwise show a window for a library it finds and
+  cannot load, and wait for a click that a run without a desktop never
+  gets. Each `dlopen` needs its `dlclose`; a library loaded twice stays
+  until the second. A NULL name (POSIX's way to the program itself) is
+  not given, and there is no `dlerror`.
+- `dlsym(library, name)` finds a call or a variable by its name in the
+  library's export list, or gives NULL.
+- **The calling convention is the caller's business.** A Windows
+  library's calls are usually standard calls (the callee takes its
+  arguments off the stack), exported under their plain names; the Linux
+  library's are plain C calls. The pointer type `dlsym`'s result is cast
+  to must say `__stdcall` on Windows, or the first call leaves the stack
+  wrong.
+
+The test: the C library's own `cos` found and called; NULL for a missing
+name, a missing library and a file that is not a library; a library
+loaded twice; and, on Windows, the test's own small library
+(`port_host_layer_library.dll`, the same source built with a define,
+linked beside the program) loaded by its file name, its standard call
+found by its plain name and called, and the error mode its entry point
+saw while it was being loaded (the two "no window" bits set), with the
+thread's mode as before afterwards. With the mode left alone in a
+scratch copy, that check fails. What Wine does not show is the window
+itself: Wine never opens one for a library it cannot load, so the
+setting's effect on Windows is taken from the system's documented
+behaviour.
+
+Measured with the graphics lane's round 340 files, which are not on main
+yet (2026-12-13, a scratch tree; the memory file on the twin calls as a
+scratch copy): the hardware backend's file builds for Windows unchanged
+over these headers, the whole game's Windows image links with it (one
+name missing, a game inline function whose keep unit the scratch tree
+did not have), and under Wine with `HALO2_PORT_GRAPHICS=vulkan` it loads
+`vulkan-1.dll`, finds its calls, reports "Vulkan backend on" and runs
+its 60 s; frame 1,000 is byte for byte the headless device's. A plain C
+check of the same three calls on the loader alone (load, two names
+found, one not, the version call made as a standard call, close) gives
+the same answers on both hosts.
 
 ## Handles
 
@@ -399,6 +802,22 @@ value `0x1000 + 4 * index`: never NULL or INVALID_HANDLE_VALUE, the two values
 the game tests for failure. One table holds files, searches, mutexes,
 semaphores, threads, signature calculations, saved-game searches and input
 devices, because the game closes files and searches alike with CloseHandle.
+
+A file handle has a host file of its own: each CreateFileA opens the host
+file anew (one descriptor per handle, never shared or duplicated), so two
+handles to one file keep positions of their own, and a read through
+either handle sees every byte a write has returned, with no flush in
+between (the host's page cache; `FlushFileBuffers` is `fsync`, for the
+disk only). `files_test.cpp` checks both, on Linux and under Wine
+(2026-12-14; lane 7 asked, for a cache file read back a millisecond
+after it was written). The one way two handles could meet: a handle
+closed while another thread is still in a call on it. The runtime then
+closes the descriptor at once, and a file opened meanwhile can get the
+same descriptor number, so the call still under way would read or write
+that file (Windows keeps a closed handle's file open until the calls on
+it are done). Whether any game path closes a file while another
+thread is in a call on it is not known; the runtime does not guard
+against it.
 
 ## Console paths
 
@@ -523,9 +942,14 @@ Wine against a stand-in library whose four pads the test sets (plugging
 in and out, every button, the triggers and sticks, the swap, the rumble
 and its stop, a second pad, the read at the game's call), and that it
 stays quiet when switched off, when no library is found and under a
-script (whose press must reach the game's read instead); a last run
-loads the system's own library (Wine's, which finds no gamepad on this
-host). No real gamepad has been read yet.
+script (whose press must reach the game's read instead); a run loads
+the system's own library (Wine's, which finds no gamepad on this host);
+and two runs (2026-12-14) set a stand-in gamepad's motors going and end
+the program with no exit-time function, by a crash (status 3) and by the
+start-up's time limit (status 5): the start-up's stop reaches the
+stand-in library before the program ends, which the library tells the
+test through a hook of its own, and the test's last line comes from
+there. No real gamepad has been read yet.
 
 ### A scripted gamepad
 
@@ -664,9 +1088,20 @@ by position need the swap.
   gamepad library knows (four at most; other kinds of device need a
   backend of their own), and has not been tried with a real one: this
   host has none, and Wine's library reports none.
-- **The rumble at the program's end:** `port_gamepad_stop_rumble` stops
-  the motors, but nothing calls it yet; the program's way out
-  (`link/`) should.
+- **The rumble at the program's end:** the runtime stops every motor when
+  the program ends through `exit` (since 2026-12-13), and on Windows
+  Ctrl+C and the console's other events end it that way (the start-up's
+  handler); on Windows the start-up's crash report and its time limit
+  stop them too (2026-12-14). A second Ctrl+C, a stack overflow, a
+  process ended from outside, and on Linux a crash, leave them as they
+  were.
+- **Ctrl+C on Windows itself** has not been tried: the handler is tested
+  under Wine as far as Wine goes ("The program's start on Windows" says
+  what that leaves out). On Linux Ctrl+C ends the program by the
+  system's default, without the exit-time functions; the Linux gamepad
+  backend sends no motor speeds yet (`gamepad_evdev.c` leaves them for
+  later), so no motor is left running there, but a handler will be
+  needed with them.
 - **Console programs** (the demo player, the downloader) cannot be launched.
 - **Downloading content** needs Xbox Live (lane 14's stubs): the port only
   finds content already on the host.

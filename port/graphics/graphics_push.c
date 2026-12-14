@@ -1,8 +1,9 @@
 /* port/graphics/graphics_push.c: the headless device's push buffer: the
    device pointer the game writes through, the buffer's size and segment
-   size, the space requests, fences, callbacks, kicks and the visibility
-   tests. Before each space request the words the game wrote are run (the
-   ones that draw; graphics_draw.c, port_push_run), and the reading goes
+   size, the space requests, fences, callbacks and kicks (the visibility
+   tests are graphics_visibility.c's). Before each space request the
+   words the game wrote are run (the ones that draw and the visibility
+   tests' pixel count; graphics_draw.c, port_push_run), and the reading goes
    on from the room handed out; what is not run is dropped when the
    buffer wraps, as if the graphics unit had read it at once.
    With the push recorder on (graphics_record.c, HALO2_PORT_PUSH_RECORD),
@@ -228,30 +229,4 @@ void WINAPI port_D3DDevice_InsertCallback(port_d3dcallbacktype type, D3DCALLBACK
 		port_graphics.callbacks++;
 		callback(context);
 	}
-}
-
-/* D3DDevice_EndVisibilityTest(index): unknown_020560.cpp ends the test it
-   began with its own push words (method 0x17c8) and compares the result
-   with S_OK, keeping the test's bit set only then. */
-PORT_GFX_EXPORT(D3DDevice_EndVisibilityTest, "_D3DDevice_EndVisibilityTest@4");
-HRESULT WINAPI port_D3DDevice_EndVisibilityTest(DWORD index)
-{
-	(void)index;
-	return S_OK;
-}
-
-/* D3DDevice_GetVisibilityTestResult(index, pixels, timestamp):
-   unknown_020560.cpp reads it for a test whose bit it set, compares the
-   result with S_OK and divides the pixels by the count it drew (the lens
-   flares' visible fraction). A device that draws nothing passes no pixel:
-   S_OK with 0 pixels, timestamp 0. */
-PORT_GFX_EXPORT(D3DDevice_GetVisibilityTestResult, "_D3DDevice_GetVisibilityTestResult@12");
-HRESULT WINAPI port_D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels, ULONGLONG *timestamp)
-{
-	(void)index;
-	if (pixels)
-		*pixels = 0;
-	if (timestamp)
-		*timestamp = 0;
-	return S_OK;
 }

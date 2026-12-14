@@ -8,7 +8,15 @@
    run on the host layer (port/runtime/test.py builds and runs both; the
    Windows one under Wine). Each check prints "PASS <call> <what>" or
    "FAIL <call> <what>". HALO2_PORT_ROOT names a folder the test may write
-   in. */
+   in.
+
+   For Windows this one file is also a small library of its own: built
+   with PORT_HOST_LAYER_LIBRARY (test.py links that as
+   port_host_layer_library.dll, beside the test program) it holds a
+   standard call exported under its plain name, as a Windows library's
+   calls usually are, and a word in which its entry point keeps the error
+   mode of the thread that loaded it. The test loads it with dlopen by its
+   file name. */
 
 #ifndef _WIN32
 #define _GNU_SOURCE
@@ -24,6 +32,37 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+
+#if defined(_WIN32) && defined(PORT_HOST_LAYER_LIBRARY)
+
+/* ---- the test's own library ---- */
+
+__declspec(dllimport) unsigned long __stdcall GetThreadErrorMode(void);
+
+unsigned long port_library_mode = 0xfffffffful;
+
+int __stdcall port_library_sum(int a, int b)
+{
+	return a + b;
+}
+
+/* the library's entry point: reason 1 is the load into a program */
+int __stdcall port_library_entry(void *library, unsigned long reason, void *reserved)
+{
+	(void)library;
+	(void)reserved;
+	if (reason == 1)
+		port_library_mode = GetThreadErrorMode();
+	return 1;
+}
+
+#else
+
+#ifdef _WIN32
+/* the calling thread's error mode, for the checks of dlopen */
+__declspec(dllimport) unsigned long __stdcall GetThreadErrorMode(void);
+__declspec(dllimport) int __stdcall SetThreadErrorMode(unsigned long mode, unsigned long *before);
+#endif
 
 static int test_failures;
 
@@ -311,7 +350,64 @@ int main(void)
 		TEST_CHECK("dlsym", "NULL for a name the library lacks", library && dlsym(library, "port_no_such_call") == NULL);
 		TEST_CHECK("dlclose", "returns 0", library && dlclose(library) == 0);
 		TEST_CHECK("dlopen", "NULL for a library that is not there", dlopen("port_no_such_library.so", RTLD_NOW) == NULL);
+
+		/* loaded twice: it stays until its second close */
+		{
+			void *once = dlopen(name, RTLD_NOW | RTLD_LOCAL), *twice = dlopen(name, RTLD_NOW | RTLD_LOCAL);
+			int closed = once && dlclose(once) == 0;
+			cosine = twice ? (double (*)(double))dlsym(twice, "cos") : NULL;
+			TEST_CHECK("dlclose", "a library loaded twice stays until its second close",
+				closed && cosine != NULL && cosine(g_zero) == 1.0 && dlclose(twice) == 0);
+		}
 	}
+
+	/* ---- a file that is there and is not a library ---- */
+	if (root && *root && strlen(root) <= 900)
+	{
+		char path[1024], *at;
+		int written;
+#ifdef _WIN32
+		snprintf(path, sizeof(path), "%s/host_layer_not_a_library.dll", root);
+		/* Windows's loader wants a path's own separators */
+		for (at = path; *at; at++)
+			if (*at == '/')
+				*at = '\\';
+#else
+		snprintf(path, sizeof(path), "%s/host_layer_not_a_library.so", root);
+		at = path;
+#endif
+		file = fopen(path, "wb");
+		written = file && fputs("this file is not a library\n", file) >= 0;
+		if (file)
+			fclose(file);
+		TEST_CHECK("dlopen", "NULL for a file that is not a library", written && at && dlopen(path, RTLD_NOW | RTLD_LOCAL) == NULL);
+		remove(path);
+	}
+
+#ifdef _WIN32
+	/* ---- the test's own library, beside the program: a standard call by
+	   its plain name, and the error mode while it loaded ---- */
+	{
+		unsigned long original = 0, after;
+		void *library;
+		int (__stdcall *sum)(int, int);
+		unsigned long *mode;
+		SetThreadErrorMode(0, &original);
+		library = dlopen("port_host_layer_library.dll", RTLD_NOW | RTLD_LOCAL);
+		after = GetThreadErrorMode();
+		SetThreadErrorMode(original, NULL);
+		sum = library ? (int (__stdcall *)(int, int))dlsym(library, "port_library_sum") : NULL;
+		mode = library ? (unsigned long *)dlsym(library, "port_library_mode") : NULL;
+		TEST_CHECK("dlopen", "loads a library beside the program by its file name", library != NULL);
+		TEST_CHECK("dlsym", "finds a standard call by its plain name, and the call works",
+			sum != NULL && sum((int)g_two * 9 + 1, 23) == 42);
+		TEST_CHECK("dlopen", "the loader's error windows are off while a library loads",
+			mode != NULL && (*mode & 0x8001ul) == 0x8001ul);
+		TEST_CHECK("dlopen", "and the thread's error mode is as before afterwards", after == 0);
+		if (library)
+			dlclose(library);
+	}
+#endif
 
 	/* give the detached thread its last steps before the way out */
 	{
@@ -321,3 +417,5 @@ int main(void)
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	return test_failures != 0;
 }
+
+#endif
