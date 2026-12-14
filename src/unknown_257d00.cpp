@@ -3864,6 +3864,20 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // turn helper outlines at 774 (`2236 B, EDI`). On the jump-velocity + jump-flag `EBX` base (repro 222 at `2400/2396 B,
 // +0x5c, EBX, al=67, mk=29`): inline `j*y + x*i` case-2 dot 356 (`2404 B, +0x51, EBX`); dropping the jump-flag local
 // with the `g_468778` ternary copy flips back to `EDI` at 490 (`2396 B`). Body unchanged at 399.
+// M3 lane GD r85 (18 untried compiled fast trials with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and 0x259d90
+// all MATCH every run, 0 caveats; control 399 at 2416/2396 B, +0x51, actor in EBX, 622/623 insns, al=313, mk=126;
+// body unchanged): on HEAD (12), clean micro-bundle (`0x456` before `0x458` in second publish + `0x465 ? 1 : 0` +
+// cases 9/11 `local_0->unknown018 == arg_1` + case 20 iterator `index` first) 396 (`2420 B, +0x51, EBX, al=305,
+// mk=121`, -3 under keep bar, NOT kept); typed `s_actor_view` bool/pos/short subset (`unknown040`, `unknown007`,
+// `position`, `unknown41c`/`420`/`44d`), case 12 explicit `local_3 = true`, nested `!(local_2->field_3 & 0x20)` in
+// cases 6/18/21, case 20 named `target` local, case 20 both-arm `<` distance compares, and nested tail flag/timer
+// `if`s all tie 399 (`2416 B, EBX`, same code); case 2 `memcpy` and `s_actor_cs_move_view::unknown4d8` aggregate copy
+// 607 each (`2400 B, +0x9, EDI`); case 4 `dot3f` through `(s_258cf0 *)arg_2` 611 (`2400 B, EDI`); case 4 direct
+// `(k+j)+i` without `displacement` 613 (`2396/2396 B, EDI`); case 5 `if/else` with closing `(s_258cf0 *)arg_2` 635
+// (`2416 B, EDI`). On the clean retail-shaped cases base (6): case 2 `memcpy`, `(s_258cf0 *)arg_2` across cases
+// 4/7/8/0/5, and nested `0x20` + micro-bundle (`mk=94`) 530 each (`2372 B, +0x9, EDI`); case 20 `actor_get(arg_0)`
+// 627 (`2416 B, EDI`); separate tail `(s_258cf0 *)arg_2` pointer 643 (`2368 B, EDI`); case 4 direct `(k+j)+i` 644
+// (`2368 B, EDI`). Body unchanged at 399.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
