@@ -172,9 +172,11 @@ owner exposes them, so it follows the owners when they change:
 - `lld-link` links one image for each C library DLL the folder has
   (`--windows-library` chooses), the port's objects first, then the
   game's, then the start-up's two, then the libraries. The linker's flags
-  are the one thing copied (`WINDOWS_LINK_FLAGS` in link.py, from the
-  recipe's text: the probe keeps them inside its own link call). Missing
-  names are allowed and listed. A name that one port file and one game
+  are the probe's list (`WINDOWS_LINK_FLAGS` in port/probe.py, since lane
+  12's round 266; the summary line and `windows/link.log` say where they
+  came from); link.py's own copy of them, from the recipe's text, is used
+  only by a tree whose probe has no list. Missing names are allowed and
+  listed. A name that one port file and one game
   file both define is linked with the first definition kept, the port's,
   as the Linux link keeps the strong one; any other pair is a duplicate.
 
@@ -205,7 +207,8 @@ yet without changing it.
 
 A tree whose probe or runtime test lacks one of the names above gets one
 line saying which, and no Windows link (main before lane 12's round 266
-lands: `windows_decorated_libraries` and the three start-up names). The
+landed: `windows_decorated_libraries` and the three start-up names; main
+has them since 2026-12-14). The
 mode needs the port's compiler (`--compiler clang`, the msvc-elf target),
 whose keep units and groups it uses. `link_test.py`'s windows check covers
 the mode's own parts with no Windows program run.
@@ -226,6 +229,17 @@ the game's main function and stops 0.4 s in at the first missing function:
 creation. The third port file with no Windows build, the runtime's Linux
 gamepad backend, is not in the runtime's Windows list and has a Windows
 twin.
+
+Round 310's numbers, on main (the first round with lane 12's round 266
+there): 1,826 game objects, 46 keep units in place of their files'
+objects, 53 of the port's 54 files built for Windows (the one without a
+Windows build is the runtime's Linux gamepad backend, which has a Windows
+twin); both images link (msvcrt 8,004,096 bytes, ucrtbase 8,004,608);
+**0 names missing with either C library** (round 308's 31 of the graphics
+memory and Vulkan files are gone with lane 4's round 341); 1 name defined
+twice, by a port file and a game file (the network page allocator's table
+of virtual functions, the port's kept); 46 of 46 namesakes defined by the
+port's objects, none imported.
 
 **The run's own output.** `run.log` keeps the last 20,000 characters of
 the run's standard output and of its standard error. A stream longer than
@@ -690,8 +704,9 @@ since a menu frame takes about 1 s):
    `simulation_316a20::function_316a20` (`src/unknown_316a20.cpp`): the
    level's first physics step. Its scratch block `g_484b38`
    (`src/unknown_31c100.cpp:20`) is null: nothing in our source writes it
-   (port/online/README.md, item 6: retail's start-up makes it through a
-   registration the source does not have). With it pointing at a
+   (port/online/README.md, item 5: retail's start-up makes it through a
+   registration the source does not have; round 310 names the three parts
+   the source lacks, under "Declaration questions" below). With it pointing at a
    zero-filled record of its own (no buffer, so each step lays its
    workspace out from the allocator's stack area; the game source is never
    changed). Since round 309 that is
@@ -927,9 +942,11 @@ since a menu frame takes about 1 s):
     default, has a table whose slot 4 pops 16 bytes (each create
     function's constructor read from the image's code, its table's slots
     and the bytes each slot's function pops).
-15. **Stop 13** (intermittent; round 309 caught it with its cause, below:
-    the port's Vulkan backend writes a stale, zero-filled image over the
-    second level's tag block; the fix is in the graphics layer, lane 4):
+15. **Stop 13** (round 309 caught it with its cause, below: the port's
+    Vulkan backend writes a stale, zero-filled image over the second
+    level's tag block; the fix is in the graphics layer, lane 4; rare in
+    rounds 307 to 309, in about half the Vulkan runs to the second level
+    on main since lane 4's rounds 340 to 342, round 310 below):
     in one of seven runs with the Vulkan backend, `--port-opt 3` and the
     25-s presses (round 307), a read at address 0 in `function_16b90`+0x37
     (`src/unknown_0167a0.cpp:179`, matched): `*(long const *)parameters`
@@ -1049,6 +1066,33 @@ since a menu frame takes about 1 s):
       second level and played on as the runs without the fix do (230 to
       950 ticks by 440 s, by when the switch came and the machine's
       load).
+    - **Round 310: on main stop 13 is no longer rare, and the fix needs
+      only the graphics side.** Lane 12's round 269 put the runtime's
+      half on main: the platform's page-protection call reaches the one function host code
+      gives it with `port_host_physical_protect_call`
+      (port/runtime/host_memory.h). Lane 4's rounds 340 to 342 changed
+      the backend and the place surface 18 takes: in the first level it
+      now sits at 0x6ac000 to 0x7d8000 or 0x6c1000 to 0x7ed000 in about
+      half the runs, over the second level's tag block's tail (0x61000 to
+      0x76f000) and the word at 0x74a320 (16 of the 32 runs that reached
+      the first level). Without a fix every run with that place stopped:
+      6 of 6 (8 runs reached the second level; the 2 whose surface sat at
+      0x7ab000 or 0xaad000 played on), 51 to 77 ms after the second
+      level's map wait ends, each after the same write-back as round 309's
+      run b17a (552,106 to 738,395 bytes changed, 388,099 to 549,494 of
+      them in the tag block): at stop 13's read, `function_16b90`+0x50d,
+      a null parameters pointer in four where the image's bytes there were
+      zero and a read of address 0x80c10 in one where they were not; and
+      in one in another reader of the block, `cached_bitmap_texture`
+      (`src/unknown_01cf50.cpp`), a bitmap pointer made of pixel bytes. A scratch change to the backend alone (a function given to the
+      runtime when the backend comes on, which drops every image over a
+      range the game opens with `PAGE_READWRITE`, unread) removed the
+      write-back and every stop: 16 runs, 7 of them with the surface over
+      the tag block, each dropped the image at the cache's give-backs in
+      the first level and played on in the second level to the time
+      limit (720 s; 1,438 to 1,982 ticks there). The scratch patch
+      is lane 4's to take (port/graphics/graphics_vulkan.c); the
+      software backend keeps no image and is not affected.
 
 At the time limit the snapshot says where the time goes: the main thread
 waits in the host C library's condition wait under the graphics device's
@@ -1200,7 +1244,7 @@ every game file compiles with the port's compiler. No fix root is needed
 for a run without data, and with the data and a scripted gamepad the run
 reaches the first level's first physics step on main and, with stops 8
 and 9 answered (stop 8 by `--stand-in g_484b38`, stop 9 in a scratch
-root), the second level (above). Rounds 308 and 309 measured the rows
+root), the second level (above). Rounds 308 to 310 measured the rows
 marked (308) at their starts and ends: round 307's counts, which were
 round 306's with one more runtime name in each, `fputc`, which main's
 Vulkan backend (`port/graphics/graphics_vulkan.c`) calls. The others are round 302's, and
@@ -1237,11 +1281,10 @@ different sizes (`src/unknown_2de7b0.cpp`, where they call the member they
 forward to, and `src/unknown_2de890.cpp`, which defines that member and
 expands it): one source body, either copy is right.
 
-The same sources as a Windows program (`--windows`, round 308, in a
-preview tree with lane 12's round 266 port files): 1,826 COFF objects, both
-C library DLLs' images link, and 31 names are missing, all the platform's
-and all from two graphics files that have no Windows build yet ("The
-Windows image", above).
+The same sources as a Windows program (`--windows`, round 310, on main):
+1,826 COFF objects, both C library DLLs' images link, and no name is
+missing ("The Windows image", above; round 308's preview tree lacked 31,
+from two graphics files that had no Windows build then).
 
 In the Linux-named links (clang linux, GCC) every platform name, and the
 library functions grouped "other signature", are names the port's own code
@@ -1301,10 +1344,27 @@ load meets them (above):
 - `g_484b38` (`src/unknown_31c100.cpp:20`): the physics solver's scratch
   block, which nothing in our source writes; `function_31c100` writes
   through it at the level's first physics step (stop 8). A zero-filled
-  record of its own passes the stop in a scratch root. The units' fall in
-  that root was not the stand-in's doing: with the floor change (item 11
-  above) the same root's units stand. Retail's block, or what fills it,
-  is still the question.
+  record of its own passes the stop (`--stand-in g_484b38`). The units'
+  fall in round 304's root was not the stand-in's doing: with the floor
+  change (item 11 above) the same root's units stand. **What fills it
+  (round 310, from the source and config/functions.csv):** retail makes
+  the block at start-up as a sixth Havok service registration, record
+  0x466dd8 with the create function 0x3724b0 (port/online/README.md, item
+  5), of the kind `src/unknown_2d7540.cpp` links five of under
+  `#if GAME_BUILD` (records 0x461de4 to 0x461ee0, each `{ create, next,
+  storage }`, linked into `g_480174` by a 21-byte initialiser, and
+  created by `initialize_registered_services_2d7ca0`). The block's own
+  layout says so: `scratch_31c100` begins with 8 bytes, a table pointer
+  and the two 16-bit counts of `c_sized_reference_a9ef0`, the type every
+  registration creates. The source lacks all three parts: 0x3724b0 (54
+  bytes, `other:library`, `todo`, no source; its neighbours 0x3720a0 to
+  0x372390 and 0x3724f0 match), the record, and its initialiser (three
+  21-byte `other:library` rows with no source, 0x379630, 0x379650 and
+  0x379670, besides the five known ones at 0x378ad0 to 0x378c00; which
+  one links 0x466dd8 is for retail's bytes to say). With them under
+  `#if GAME_BUILD`, which the port's compiler builds with, the solver's
+  block would exist before the first physics step and the stand-in could
+  go.
 - The data the physics solver reads at the level's first physics step
   (stop 9), which the source leaves out on purpose (docs/RECOMPILING.md).
   How the port's build passes that point is the maintainers' decision.
@@ -1366,7 +1426,9 @@ in the scratch root past the first level:
 
 In order of what each brings in (the port's compiler):
 
-1. Stops 8 and 9 (above), answered in the game source (stop 8) and by the
+1. Stops 8 and 9 (above), answered in the game source (stop 8: the sixth
+   Havok service registration, its create function 0x3724b0, its record
+   and its initialiser, "Declaration questions" above) and by the
    maintainers (stop 9). Until then a run passes stop 8 with
    `--stand-in g_484b38` (since round 309; no game file changed) and stop
    9 with a scratch change for measurement only; with both the run goes
@@ -1382,12 +1444,18 @@ In order of what each brings in (the port's compiler):
    settings) the next test is the view on a marker (a cond of function 112
    tests, object 9 first), so a script in fixed seconds follows one branch
    only; steps keyed to the waiting test scripts.tsv names would follow
-   both. Stop 13 (item 15) comes in the level's first frame in two fast
-   runs of 164 (rounds 307 to 309); round 309 caught it with its cause
-   (the Vulkan backend writes a stale, zero-filled render surface image
-   over the second level's tag block), and the change that removes it
-   belongs in the graphics layer (lane 4). Each new place a run stops
-   past that is listed with its owner as before.
+   both. Stop 13 (item 15) comes in the level's first frames; round 309
+   caught it with its cause (the Vulkan backend writes a stale render
+   surface image over the second level's tag block). It was rare then (2
+   fast runs of 164); on main since lane 4's rounds 340 to 342 it stops
+   about half the Vulkan runs to the second level (round 310). The
+   runtime's half of the fix is on main (lane 12's round 269); the
+   graphics side, a function the backend gives the runtime that drops
+   images over memory the game opens for writing, is lane 4's, and a
+   scratch form of it passed every run it was tried in (16 in round
+   310). Until it lands, a run to the second level wants the software
+   backend. Each new place a run stops past that is listed with its
+   owner as before.
 3. Speed. With round 304's presses and the software pixel stage a run
    reaches the second level at 570.9 s (round 307: the menus to 367.6 s,
    the first level's opening at real time, 5,732 ticks in 203 s) and
@@ -1408,3 +1476,7 @@ In order of what each brings in (the port's compiler):
    about 21 ticks a second (5,862 ticks in 274 s). A press during the
    opening (A) does not shorten it.
 4. The declaration questions (needed by any Linux-named link).
+5. The Windows image's run. Both images link on main with no name
+   missing (round 310, "The Windows image" above); `--windows-run` under
+   Wine, in a prefix that needs no update, says how far the game gets
+   there.
