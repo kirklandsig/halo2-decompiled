@@ -1662,6 +1662,23 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // after `dot3f` 151 (`894 B, fr=0x24`), `ri/rj/rk` scalars 161 (`890 B, fr=0x1c`), and two-statement `(j+k)+i` dot with
 // late `vi` (`vi` alone 153 at `863 B`, `vj`+`vi` 157, `vj`+`vk`+`vi` / `vk`+`vj`+`vi` / two-step `cross_k` / named
 // `cross_i/j/k` / plain `inline` / + `aj`+`ak` 155..156 at `880/880 B, fr=0x1c`). Body unchanged at 114.
+// M3 lane GA r143 (44 untried compiled fast trials + 2 repros across 4 batches with 0x118140, 0x117c80, 0x30bf0,
+// 0x1462e0, 0x1ecf50 and 0x1eb640 all MATCH every run, 0 caveats; control 114 at 884/880 B, +0x2, fr=0x1c, 209/209
+// insns, al=140, mk=41; body unchanged): on HEAD (4 trials): `0.15f`-first `angle` ties 114 (same code); inline
+// `function_x82e52f` with a file-local force-inline squaring helper scores 164 (`880 B, fr=0x1c`, same with `short
+// rate` or `function_146650()`, 191 with squaring ahead of draw). On the held `103` verbatim opening (repro `vj+vk`
+// `136` at `893 B, +0x118, fr=0x20, mk=27`, 40 untried trials): declaring `vk = v->k` after `cross_i` in a file-local
+// rotation helper (plain `inline` or `__forceinline`, with `dot3f`, 1-statement or 2-statement `(j+k)+i` dot, retail
+// ops, or `vj` after `cross_k`) drops to **75** (`884/880 B, +0x118, fr=0x20, 209/209 insns, al=110, mk=38`; **87**
+// at `+0x35, fr=0x20` on HEAD's opening; held as a patch, NOT kept: one-caller helper + mixed direct/local reads of
+// `v->k` + match-only opening); `cross_i` ahead of `proj` with `vk` after `cross_i` 98 (`+0x118, fr=0x20`); `vk` after
+// `dot`/`proj` with inline `cross_i` 97 (`880/880 B, +0x118, fr=0x20, mk=35`, same for `dot3f` or `(j+k)+i` dot; named
+// `cross_i` 134); `vk` after `cross_j` 108 (`887 B, fr=0x1c, mk=25`); `cj`/`vk`/`ck` + inline `cross_i` 130 (`880 B,
+// +0x118, fr=0x20`); `vk`+`vj` top forms 136 (`+0x118, fr=0x20, al=98..111, mk=27`); `vk` top + `vj` after `cross_i`
+// 139 (`+0x4d, fr=0x20, mk=32`); `vj`-only no-`dot` helper 138 (`880 B, fr=0x1c`); `vj`+`vk` split across `dot`/`ci`/
+// `cj` 128..161 (`fr=0x24`); `vj`+`vk`+`vi` (early or late `vi`, with or without `aj`/`ak`, retail rows, named `ci`,
+// two-step `ck`) 155..156 (`880 B, fr=0x1c`, reordering `v->i` store ahead of `cj`/`ck`); early `vi` alone 153 (`863
+// B, fr=0x1c`); `vector3f old = *v` 152 (`fr=0x24`, `176` with `vector3f c` at `fr=0x28`). Body unchanged at 114.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

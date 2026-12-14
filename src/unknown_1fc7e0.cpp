@@ -683,6 +683,16 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // `vector3f_add` + `aim_point` `vector3f_add` + min-range `vector3f_add_scaled` + `vector3d_from_points3d` for `aim`)
 // 1137 (`5084 B, ins=1279/1279, al=830, mk=140`); `aim_point` pointer with `vector3f_add` + `vector3d_from_points3d`
 // 1186 (`5036 B`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 lane GD r83 (14 untried compiled clean single-file fast trials with all 6 matched peers 0x1c8df0, 0x200110,
+// 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0 MATCH every run; control 1101 at 5112/5128 B, +0x2, fr=0xac, ins=1277/1279,
+// al=866, mk=173; body unchanged): 3-use `aim_offset` pointer in State 2 gives 1100 (`5112 B, al=854, mk=170`, -1 under
+// keep bar); `(x < 1.0f ? x : 1.0f) > 0.0f` on follow and lead gives 1102 (`5120 B, ins=1279/1279, mk=167`); existing
+// `moving_object_get` for the three unit lookups, commuted `blend.field_4 + function_1e9700(15)`, `(j + k) + i` and
+// `i + (j + k)` facing dot parenthesizations, `in_range_check = false` at declaration, `else` removing `goto
+// transition` in State 2, `!(actor->target_ticks % period)` modulo test, `else` countdown decrements, follow-only
+// `point_offset_along_vector`, and uncast `sqrt` `adjust` all tie 1101 (`5112 B, fr=0xac`); ternary `rate` doubling
+// 1117 (`5096 B`); uninitialized `allowed` with `default: allowed = true;` in `special_mode` switch 1129 (`5100 B`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220
+// (its file's /Ob1) and 0x200110. Body unchanged at 1101.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {

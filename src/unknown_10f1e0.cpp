@@ -4120,6 +4120,21 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // `0x401 | local_9` 548 (same code). Left: the decision byte (frame 0x7c against 0x80), the 0xe6a20 word arguments,
 // the tail's EBX (control pointer here, unit index in retail) and NONE kept in ESI from the periodic block on.
 // Still BLOCKED-BY contributor 0xe6a20.
+// M3 lane GB r144 (13 untried compiled fast trials with all 15 matched peers 0x10ee70, 0x10eea0, 0x111590, 0x113910,
+// 0x10eef0, 0xe6a20, 0xe6b00, 0xe70b0, 0x10dc70, 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070, 0xb6760 and 0xdd360 MATCH
+// every run; control 548 at 2577/2577 B, +0x0, fr=0x7c, 155/703 exact; body unchanged): calling existing
+// `function_e70b0(arg_0).value` in place of hand-written `local_11`, and existing `local_2->has_graph()` +
+// `local_2->stored_names` in the periodic request both tie `548` (`2577 B`, identical bytes); `local_30 = false; ...
+// local_30 |= local_6 || !local_28;` `554` (`2579 B, fr=0x7c`); moving `channel_9c`'s active check inside `if
+// (function_111651(local_34))` `567` (`2579 B`); reading `active_flags` ahead of `unknown08` in `channel_9c`/`channel_bc`
+// with a `word` flags local in `channel_9c` `593` (`2575 B`); `!(bool)(local_2->flags & 1)` on all 3 tail guards +
+// threaded `channels_clear` + `channel_9c` active check inside `614` (`2584 B`, restoring all 9 retail `[ebp+0x6c], 1`
+// tests, same `614` with `function_e70b0(arg_0).value`; with the match-only `fr=0x80` decision flag `603` at `2597 B,
+// +0x28`); threaded `channels_clear` + `channel_9c` inside `622` (`2566 B`); inline `(local_5 == 0x7000101 ?
+// local_2->unknown7c : local_5) == 0x400000c` `629` (`2560 B`); a file-local forced-inline channel-active helper at all
+// 4 sites `636` (`2534 B`); `local_28` computed ahead of `local_29` with plain `local_30 = local_6 || !local_28` `687`
+// (`2577 B, fr=0x7c`); `local_30 = !local_28; ... local_30 |= local_6;` `704` (`2597 B, fr=0x7c`). Still BLOCKED-BY
+// contributor 0xe6a20. Body unchanged at 548.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {

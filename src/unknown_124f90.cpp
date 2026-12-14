@@ -4540,6 +4540,20 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // (`2303 B`); ternary `local_6` in both arms 555 (`2339 B, fr=0xe4`: recovers `local_4` in `EBX` with `test bx, bx`
 // and immediate `-1` compares, but replaces both `cmovne`s with `sete/dec/and` and shifts `EDI` to the state array).
 // Still BLOCKED-BY `local_4` spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0. Body unchanged at 336.
+// M3 lane GD r84 (17 untried compiled single-file fast trials across 2 batches with all 9 matched peers 0x125b40,
+// 0x220790, 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH and 0 caveats every run;
+// control 336 at 2297/2290 B, +0x12, fr=0xe8; body unchanged): `(byte)(1 << function_155760(local_0)) & 3` 335
+// (`2294 B, fr=0xe8`, -1 under bar); `PRIVATE void function_1275d8` without `inline`, `transform4x3f &local_23`, and
+// `local_0 <= 3` all tie 336 (identical code); default-then-override `if (local_31->index != NONE)` in env loop 428
+// (`2319 B`); plain `static inline` second-`0x14ddc0` unit helper 438 (`2303 B, fr=0xec`); three-step `+=`
+// `function_1275d8` alone 468 (`2311 B, fr=0xec`); `(byte)function_155760` shift cast 473 (`2306 B`); vehicle
+// `s_127401 const &` 485 (`2329 B, fr=0xec`); flat vehicle `goto` guards 523 (`2312 B, fr=0xe8`); `cross3f(&local_23->up,
+// &local_7, ...)` 536 (`2306 B, fr=0xec`); `player_index` before `function_14ddc0` 563 (`2328 B, fr=0xec`); calling
+// `function_1420f0` + `function_1427f0` directly 886 (`1921 B, fr=0xe0`, out of line). Loop-top `local_11` NONE init
+// with single post-`if` store 504 (`2286 B, fr=0xe4`), + two-step `+=` `function_1275d8` 543 (`2318 B, fr=0xe8`), +
+// scalar velocity locals 526 (`2299 B, fr=0xe8`, + retail `local_32` order 526): recovers `test bx, bx`, both `cmovne`s,
+// `or esi, -1`, and `+0x10/+0x1c/+0x28` vector homes, but emits 3 extra loop-top `local_11` init insns that shift the
+// body. Still BLOCKED-BY `local_4` spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0. Body unchanged at 336.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {
