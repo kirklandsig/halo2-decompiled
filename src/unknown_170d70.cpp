@@ -1821,6 +1821,22 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // `vector3f_assign` for `diff` 274 (`1464 B`), a file-local inline deviation helper taking the saved forward vector by
 // value 376 (`1495 B`), a file-local matrix-vector helper summing `up`, `left`, then `forward` 199 (same code), and one
 // taking the matrix by const reference 282 (`1472 B`). Body and header unchanged at 199.
+// M3 lane GA r148 (19 untried compiled fast trials across 2 batches checking 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and
+// 0x1c3770 MATCH every run plus 0x22850 on all shared-header trials, 0 caveats on 0x171d90; control 199 at 1468/1464 B,
+// +0x2a, fr=0x50, 359/359 insns; body and header unchanged): in shared `rotation_from_axis_sine_cosine`
+// (`include/vector_products.h`, restored): `real tk = t * axis->k` before `matrix->left.j` alone 179 (`1470 B,
+// 0x22850` 126, NOT kept: match-only declaration move + length away from retail, held as a patch); unparenthesized
+// `t * axis->j * axis->i` 324 (`1470 B, 0x22850` 144); parenthesized `(t * axis->k) * axis->i`/`j` without `tk` 323
+// (`1445 B, 0x22850` 126) and with `(t * axis->j) * axis->i` 324 (`1446 B, 0x22850` 144); direct parenthesized
+// `(t * k) * i/j` without `tij/tk/tki/tkj` 343 (`1455 B, 0x22850` 144) and `((1.0f - cosine) * ...)` 367 (`1489 B,
+// 0x22850` 144); `(axis->i * t) * axis->j` and `squares + (1.0f - squares) * cosine` diagonals tie 199 (`1468 B,
+// 0x22850` 126). Single-file trials: a file-local cross-return helper chained into the early-`tk` rotation helper and
+// early-`tk` with `k,j,i` diff (`inv * original.i`) both tie 179 (`1470 B`); `vector3f &forward = view->forward` from
+// the top 371 (`1481 B, +0x6`); file-local `+=` matrix-vector helpers summing `up/left/fwd` 333 (`1438 B`) and
+// `fwd/left/up` 329 (`1474 B`); `squares` `j,k,i` 337 (`1466 B`) and `k,j,i` 346 (`1482 B`); inline `(1.0f - cosine)`
+// with `tk` 355 (`1427 B`); a file-local force-inline angle wrapper calling `rotation_from_axis_sine_cosine` 323
+// (`1470 B, +0x21`); swapped off-diagonal `+` operands and `vector3f const &axis` tie 199 (`1468 B`). Body and header
+// unchanged at 199.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {
