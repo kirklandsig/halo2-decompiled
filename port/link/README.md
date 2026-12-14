@@ -257,7 +257,9 @@ default 64), `--press`, `--pad-script`, `--sample`, `--watch` and `--frame` (abo
 graphics device's software pixel stage among them, at `-O<LEVEL>` in place
 of the `-O1` their folders' commands name; the game's files keep the
 probe's command; for long data runs, below),
-`--no-global-stand-ins`, `--no-rename` (to measure what the
+`--no-global-stand-ins`, `--stand-in NAME` (a stand-in for a game
+global nothing in the source sets, from `port/link/stand_ins.cpp`:
+below, "Stand-ins a run asks for"), `--no-rename` (to measure what the
 renamed link fixes), `--no-host-link`, `--no-types`, `--reuse`,
 `--windows`, `--windows-library NAME`, `--windows-dlls DIR`,
 `--windows-source PORTFILE=FILE` and `--windows-run [SECONDS]` (the
@@ -315,7 +317,8 @@ The port's own code joins every link: every `*.c` and `*.cpp` file of
 every folder of `port/` (the compiler layer, the platform layer, the
 runtimes and devices: `port/runtime`, `port/graphics`, `port/sound` and
 `port/library` today, `port/online` and `port/link`: its start-up
-`start.cpp` and the scripted gamepad `pad.c`), so a new folder
+`start.cpp`, the scripted gamepad `pad.c` and the stand-ins
+`stand_ins.cpp`, empty unless `--stand-in` asks), so a new folder
 joins without a change to link.py (lane B's sound device and library
 calls joined this way when they reached main: 42 port files in all).
 Tests are left out: `*_test.*` and their helpers `*_test_*.*`
@@ -578,6 +581,34 @@ failures. It builds at -O0: with optimisation the
 compiler may defer a caller's argument pops, so the stack check would not
 show a stand-in's mistake. `--no-rename` shows the names check failing.
 
+### Stand-ins a run asks for (`--stand-in NAME`)
+
+Some game globals are set by nothing in our source, and a run that gets
+far enough stops on them (stop 8 below). Until the game source answers
+them, `--stand-in NAME` gives such a global a value before the game's
+main runs, from `port/link/stand_ins.cpp`: one block of that file for each
+name, turned on by its own macro (`PORT_LINK_STAND_IN_<NAME>`), which
+link.py defines for that file only. So:
+
+- the game's objects, and every list the link writes, are the same with
+  or without it; the game file keeps its own definition, and the stand-in
+  only stores into it (from a static constructor, before main);
+- with no stand-in asked the file compiles to an empty object;
+- a stand-in that sets its global says so on the standard output
+  (`port link: stand-in: ...`), and run.txt lists each line (`stand-in`
+  rows and the run's summary);
+- link.py reads the names the file offers from the file itself, lists them
+  in `--help`, and refuses a name it does not offer.
+
+| Name | Stop | What the stand-in gives |
+| --- | --- | --- |
+| `g_484b38` | 8: the physics solver's scratch block (`src/unknown_31c100.cpp:20`) | a zero-filled record of its own (64 bytes; the game's is 0x14): no buffer and a size of 0, so each physics step lays its workspace out from the allocator's stack area, the step's own fallback |
+
+Stop 9's stand-in is not here: how the port's build passes the physics
+solver's validation (data the source leaves out on purpose) is the
+maintainers' decision, so it stays a scratch change for measurement only.
+link_test.py's `standin` check covers the file and the option.
+
 ### Where the run stops (the port's compiler)
 
 On main as of round 304 every port lane's layer is merged, every game file
@@ -600,7 +631,7 @@ light shape is 0x7c bytes). No run needs a stand-in:
 | the same with stop 11 answered (measurement only) | 0 | the map changes and **the second level starts** (551.5 s); its player's unit stands too; from 747.6 s (tick 912) to the time limit (1,200 s, tick 3,026) the picture does not change and one script thread tests a condition each tick: the player's look, input the console would wait for too (below) |
 | the same with a `--pad-script` that looks and walks (round 306) | 0 | the look tests and the walk test pass and the tutorial goes on; at 1,047.4 s (game time 2,781), as the player's unit walks up to the level's other biped, **stop 12**: a return 12 bytes low in the physics library's bounding-volume agent, a jump into the heap (below) |
 | main since 2026-12-13 (the floor change, stop 11 and the four pair agents' tables, commit 389edf997, all in the game source), a scratch root with stops 8 and 9 answered and the same `--pad-script` (round 307) | 0 | the second level from 570.9 s; the walk test passes and, at 1,176 s (game time 2,539), with the player's unit about 0.8 from where round 306 found the level's other biped, the bounding-volume agent makes its child agent: `create[22][23]`, `function_2ed8b0`, a `pair_2ed810` with its table's seven slots; **no stop 12**: still going at the time limit (1,300 s, game time 2,989), the tutorial's script polling its next test every tick (function 259 of an object against 1.0; item 14) |
-| the same with the Vulkan backend (`HALO2_PORT_GRAPHICS=vulkan`), `--port-opt 3` and the menu presses 25 s apart (round 307, seven runs) | 0 | the second level from about 363 to 377 s, at 21 to 28 ticks a second; in six runs no fault to the time limit (420 to 1,000 s), in one **stop 13** (item 15): a null read in a draw (`function_16b90`) in the second level's first frame; round 308's 37 runs at these settings all passed it; the tutorial's look tests lead to the walk test in some runs and to a look-at-a-marker test in others (item 13) |
+| the same with the Vulkan backend (`HALO2_PORT_GRAPHICS=vulkan`), `--port-opt 3` and the menu presses 25 s apart (round 307, seven runs) | 0 | the second level from about 363 to 377 s, at 21 to 28 ticks a second; in six runs no fault to the time limit (420 to 1,000 s), in one **stop 13** (item 15): a null read in a draw (`function_16b90`) in the second level's first frame; round 308's 37 runs at these settings passed it, round 309's 120 hit it once, and that run showed the cause: the backend writes a stale, zero-filled image over the shader's parameters; the tutorial's look tests lead to the walk test in some runs and to a look-at-a-marker test in others (item 13) |
 
 **Without the game's data.** The sound start-up runs on lane B's device
 and the game reaches its frame loop: lane 4's device presents 60 frames a
@@ -661,10 +692,11 @@ since a menu frame takes about 1 s):
    (`src/unknown_31c100.cpp:20`) is null: nothing in our source writes it
    (port/online/README.md, item 6: retail's start-up makes it through a
    registration the source does not have). With it pointing at a
-   zero-filled record of its own in a scratch fix root (no buffer, so
-   each step lays its workspace out from the allocator's stack area;
-   measurement only, the game source is never changed), the run goes on
-   to:
+   zero-filled record of its own (no buffer, so each step lays its
+   workspace out from the allocator's stack area; the game source is never
+   changed). Since round 309 that is
+   `--stand-in g_484b38` (above); rounds 304 to 308 changed a scratch
+   copy of the game file instead. The run goes on to:
 8. **Stop 9** (owner: the maintainers' decision), 389.8 s: a read at
    address 0 in the physics solver, of data the source leaves out on
    purpose (docs/RECOMPILING.md). The scratch fix root goes past it for
@@ -895,7 +927,9 @@ since a menu frame takes about 1 s):
     default, has a table whose slot 4 pops 16 bytes (each create
     function's constructor read from the image's code, its table's slots
     and the bytes each slot's function pops).
-15. **Stop 13** (intermittent; narrowed in round 308, cause not proven):
+15. **Stop 13** (intermittent; round 309 caught it with its cause, below:
+    the port's Vulkan backend writes a stale, zero-filled image over the
+    second level's tag block; the fix is in the graphics layer, lane 4):
     in one of seven runs with the Vulkan backend, `--port-opt 3` and the
     25-s presses (round 307), a read at address 0 in `function_16b90`+0x37
     (`src/unknown_0167a0.cpp:179`, matched): `*(long const *)parameters`
@@ -949,7 +983,8 @@ since a menu frame takes about 1 s):
       (3,047,424 bytes at 0x80487000), in its last 256 KB piece; that
       read ends at the end of the map's file, so it is also in the last
       chunk the copy wrote, about a millisecond before the load read it
-      in the plain runs. Left to test, in order: the cache file's tail
+      in the plain runs. Left to test after round 308 (round 309's
+      answers below), in order: the cache file's tail
       when the load reads it; a write after the read by the port's
       graphics layer into memory the temporary cache had handed out (the
       fault came with the Vulkan backend); the read delivering other
@@ -958,6 +993,62 @@ since a menu frame takes about 1 s):
       outside the repository. The deciding one keeps a copy of the tag block as the
       load read it and, when a tag's parameters are null, prints the
       tag's bytes three ways: memory now, as read, and the file now.
+    - **Round 309: the file and the read are right; the port's Vulkan
+      backend writes a stale, zero-filled image over reused memory.** In
+      120 runs at the same settings stop 13 came back once (2 of 164 in
+      rounds 307 to 309). In every run, every map copy's cache file
+      equals its source byte for byte when the copy ends, and every load's
+      two reads equal the cache file. But the backend
+      (`port/graphics/graphics_vulkan.c`) keeps up to 8 images of render
+      targets by physical address and copies an image's pixels back into
+      its memory when the game samples a texture inside it
+      (`port_vk_texture_of`), touches it, or retires it while it is newer.
+      Render surface 18 (`function_1dc40(18, 640, 480)`,
+      `src/unknown_01dcc0.cpp`; 1,228,800 bytes) is memory the texture
+      cache lends (`function_12d400`); the game draws into it in the first
+      level, and the cache takes it back at the switch (its release,
+      `function_1db90`, then `function_12d520`). Nothing tells the
+      backend, so its image stays. After the second level's load the first
+      texture sampled inside that range has the backend write the image
+      over it: in each of the 114 runs with the print, once, 45 to
+      1,518 ms after the second level's map wait ends (its first frames).
+      The image is mostly zero (all 1,228,800 bytes in 50 of the 72 runs
+      that counted, 1,202,159 in 21, 541,577 in one), so the write-back
+      clears that memory.
+    - **Where the surface sits decides it.** The cache picks a lend's
+      place by the age of the blocks it would push out
+      (`function_13d370`). At the first level's start the cache lends
+      4,186,112 bytes for a moment and then the surface: given back
+      first, the surface takes its place (52 to 60 KB up); still held, the
+      surface goes above it. That lend was at 0x79d000 in 117 of the 120
+      runs and at 0x7b3000 in two, so the surface sat at 0x7ab000,
+      0x7c0000 or 0xbac000, above the second level's tag block (0x61000
+      to 0x76f000); the write-back cleared 438,155 to 1,205,397 bytes of
+      other level data and nothing faulted. In one run (b17a) the lend
+      went to 0x6fb000 and the surface to 0x70a000 to 0x836000, over the
+      tag block's tail and the word at 0x74a320. There the load's tag data
+      was right as read and as the first draw read it; 45 ms after the
+      map wait's end the write-back changed 246,600 bytes, 213,657 of them
+      in the tag block (from 0x70a004); the next draw of shader
+      0xec190aa4 found its parameters null, and the run stopped at a read
+      of address 0 in `function_16b90`. Round 308's three-way print then
+      showed the tag's bytes zero in memory and right both as read and in
+      the file now (101 pages of the block all zero, none as read).
+    - **A candidate fix, tried in a scratch root** (lane 4's and lane 12's
+      files there changed, never in the tree): the game calls
+      its physical-memory protect call (port/runtime/memory.c) with write access on memory it is about to fill
+      or has handed back (the cache's lend, `src/unknown_12c0d0.cpp:533`,
+      and give-back, `:973`; a render surface's lend,
+      `src/unknown_01dcc0.cpp:258`; the tag block,
+      `src/unknown_122870.cpp:118`); the runtime then tells the graphics
+      layer, which drops every image over that range without copying it
+      back. In 30 runs the backend dropped the surface's image twice a run,
+      when the cache took the memory back, and no write-back came after
+      the second level's load (every run without the fix has one); no
+      stop 13 (too few runs to show it gone), and the runs reached the
+      second level and played on as the runs without the fix do (230 to
+      950 ticks by 440 s, by when the switch came and the machine's
+      load).
 
 At the time limit the snapshot says where the time goes: the main thread
 waits in the host C library's condition wait under the graphics device's
@@ -1100,7 +1191,7 @@ an inline one's complete-object name as an alias it drops when nothing in
 the file uses it. The port's compiler (one name per constructor) does not
 meet this.
 
-## Current numbers (2026-12-13, 1,826 game files)
+## Current numbers (2026-12-14, 1,826 game files)
 
 Main has every port lane's layer (lane 12's compiler layer and probe,
 lane 4's system services, graphics device and runtime, lane B's sound
@@ -1108,8 +1199,9 @@ device and library calls, lane 14's networking, online and voice), and
 every game file compiles with the port's compiler. No fix root is needed
 for a run without data, and with the data and a scripted gamepad the run
 reaches the first level's first physics step on main and, with stops 8
-and 9 answered in a scratch root, the second level (above). Round 308 measured the rows
-marked (308) at its start and its end: round 307's counts, which were
+and 9 answered (stop 8 by `--stand-in g_484b38`, stop 9 in a scratch
+root), the second level (above). Rounds 308 and 309 measured the rows
+marked (308) at their starts and ends: round 307's counts, which were
 round 306's with one more runtime name in each, `fputc`, which main's
 Vulkan backend (`port/graphics/graphics_vulkan.c`) calls. The others are round 302's, and
 each would now count 13 more runtime names, all host C library calls the
@@ -1275,8 +1367,10 @@ in the scratch root past the first level:
 In order of what each brings in (the port's compiler):
 
 1. Stops 8 and 9 (above), answered in the game source (stop 8) and by the
-   maintainers (stop 9). With both answered by stand-ins in a scratch fix
-   root the run goes past the load into the first level. They are the
+   maintainers (stop 9). Until then a run passes stop 8 with
+   `--stand-in g_484b38` (since round 309; no game file changed) and stop
+   9 with a scratch change for measurement only; with both the run goes
+   past the load into the first level and on to the second. They are the
    only stand-ins a run to the second level still needs: the floor change
    (item 11), stop 11 (item 12) and stop 12 (item 14: the four pair
    agents' tables) are in the game source since 2026-12-13.
@@ -1288,10 +1382,12 @@ In order of what each brings in (the port's compiler):
    settings) the next test is the view on a marker (a cond of function 112
    tests, object 9 first), so a script in fixed seconds follows one branch
    only; steps keyed to the waiting test scripts.tsv names would follow
-   both. Stop 13 (item 15) comes in the level's first frame in one fast
-   run of 44 (rounds 307 and 308); its cause is not proven, and the
-   prints that decide it are ready. Each new place a run stops past that is listed with its
-   owner as before.
+   both. Stop 13 (item 15) comes in the level's first frame in two fast
+   runs of 164 (rounds 307 to 309); round 309 caught it with its cause
+   (the Vulkan backend writes a stale, zero-filled render surface image
+   over the second level's tag block), and the change that removes it
+   belongs in the graphics layer (lane 4). Each new place a run stops
+   past that is listed with its owner as before.
 3. Speed. With round 304's presses and the software pixel stage a run
    reaches the second level at 570.9 s (round 307: the menus to 367.6 s,
    the first level's opening at real time, 5,732 ticks in 203 s) and
