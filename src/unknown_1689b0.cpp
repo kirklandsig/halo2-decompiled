@@ -3121,6 +3121,23 @@ real magnitude3d(vector3f const *v);
 // `cross3f_staged` on `perpendicular`; + `edge` first `494`, + vertex-0 reference `498`, + both vertex references `581`
 // at `fr=0xb960, cur=ebp`, + 3-statement `j,i,k` `edge` squared length `580`); 3-statement `k,j,i` `side` dot alone
 // `581` (`590` with 3-statement `i,k,j` `amount` or `j,i,k` `edge` squared length). Body unchanged at 343.
+// M3 lane GD r75 (34 untried compiled fast trials + 1 repro across 2 batches with 0x16a440, 0x1689b0, 0x1696d0 and
+// 0x1697c0 all MATCH every run, 0 caveats; 8-peer control 343 at 2896/2882 B, +0x2e, fr=0xb964, all 7 peers MATCH;
+// body unchanged): on main (7 trials), `s_prism const *` ties 343 (same code); `point2f const &` for vertex 1 only 525
+// (2908 B, fr=0xb964, cur=ebx); 3-statement `j,k,i` `side` dot 623; 1-expression `k,j,i` or `j,k,i` `side` dot 610
+// each; `z,x,y` `difference` with `(i,k,j)` squared length 618; unstaged `j,i,k` `perpendicular` cross 505. On the
+// rebuilt 112 lead (repro 112 at 2875 B, 629/629, al=148, mk=24; 6 trials): `point2f const &` for vertex 1 only 474
+// (fr=0xb964, cur=ebx); 3-statement `j,k,i` `side` dot 581 (+ `basis_dot_xzy` 466 at 2875 B, rel=0xec); `z,x,y`
+// `difference` 588; unstaged `j,i,k` `perpendicular` cross 495 (2882 B, +0x103; + `basis_dot_xzy` 571 at rel=0xec). On
+// the `T13` lead (3-statement `k,j,i` `side` dot + `basis_dot_xzy` `amount`, 466 at 2875 B, fr=0xb964, rel=0xec; 21
+// trials): unstaged `j,i,k` `perpendicular` cross (standard or `b`-first, or with `a`-first `side` cross) drops 466 ->
+// **164** (2867 B, fr=0xb964, cur=ebx, rel=0xec, al=137 < 112's 148, mk=35), matching lines 170..186 (`first.x` in
+// `xmm0`), `[esp+0xec]` `relative.j` spill, and lines 202..217 (`edge.k` in `xmm0`) verbatim while swapping `perp.j`
+// into `xmm1` and `perp.i` into `xmm2` (+ 3-statement `j,i,k` `edge` squared length 569; + 3-statement `i,k,j` `along`
+// 583); `i,k,j` / `k,j,i` / `j,k,i` / `k,i,j` `perpendicular` cross 577/605/608/578 (frames 0xb958..0xb968); staged
+// `i,j,k` or `j,i,k` `perpendicular`, `b`-first `i,j,k` `perpendicular`, `a`-first `side`, and `cross3f_staged` `side`
+// all tie 466 (`edge.k` in `xmm2`); vertex-1 ref 498; `i,k,j` `candidate` 607 (`fr=0xb950`); `j,i,k`/`j,k,i` `relative`
+// + `edge` 494/641; 3-statement `i,k,j` `along` 590. Body unchanged at 343.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
