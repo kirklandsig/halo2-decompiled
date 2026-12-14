@@ -1926,6 +1926,17 @@ struct s_item_flags_view_10b850
 // clean combo (scoped ray + typed collision + early `settled`/`unknown24` + settle-first + `word_flags_set` +
 // `cross3f`/`dot3f`/SSE `abs` flow) 913 (`4038 B, fr=0x130`). Still BLOCKED-BY `0x16a040` (`0x1c8df0`), entry
 // dead-byte stores, and switch #2 unreachable default. Body unchanged at 748.
+// M3 lane 16 r271 (fast with 0x10b4d0, 0x10b360, 0x10c880, 0x10d5f0 and 0x10d710, MATCH each run; control 748 at
+// 4096/4096 B): `bool surface = false;` ahead of the 0x10c880 call 855 (4102 B); the bit-29 setter as a nested test
+// 748 (same code); the two entry tests through one bool local 797 (4098 B; the bool folds, no byte store); early
+// `settled` and `collision.unknown24` ahead of 0x109a00 747 (re-measured, under the bar); the bit-29 test and setter
+// as file-local inline getter/setter helpers taking the object index (diagnostic, a second copy of a helper) 870
+// (4111 B): retail's flag re-read (`mov ecx, [ebp + 4]`) and memory `or dword [ebp + 4], 0x20000000` then match, so the
+// entry is an inlined getter and setter pair; the setter exists only file-local in src/bipeds.cpp (lead: share it from
+// a header with a getter when that file is open). Frame reading: ours holds three 12-byte vectors around the
+// collision record where retail holds one (the by-value cross product's temporary, `side`/`flow` apart from the ray,
+// and the ray kept live to the block's end because its address is taken) plus an x87 cell for `fabs(along_side)`.
+// Body unchanged at 748.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {
