@@ -926,6 +926,10 @@ static inline long bungienet_user_voice_setting(short kind)
 // selector's kind parameter `short const` 4; the availability flag test as `(flags & 2) != 0` 4; the request record's
 // kind and controller index members const 4 (the three 4s the same code); the selector as one `kind == 1 && available`
 // if/else 11; the lookup, compare, store and notify in a nested block of their own 4. Body unchanged.
+// M3 lane 15 r226 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4), all with the existing read:
+// `bool result = true;` declared first and returned 4; the six locals declared bare at the top and assigned in order 4;
+// the selector as one nested ternary return 4; the availability helper as one `&&` return expression 4 (the 4s the same
+// code); no controller local, the lookup written at the old-setting read and at the store, 12 (95 B). Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
