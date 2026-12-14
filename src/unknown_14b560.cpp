@@ -3058,6 +3058,18 @@ static __forceinline long player_round_ticks(real value)
 // the three action-bit clears 650 (`2740 B`); pre-initialized melee `target` cleared on failure 654 (`2740 B, al=452,
 // mk=218`); typed unit/seat/settings structs dropping raw offsets 663 (`2741 B, al=487, mk=208`). Still BLOCKED-BY
 // contributor `0xccd20` expanding here and `0xe68c0`'s file flags. Body unchanged at 649.
+// M3 lane GA r138 (14 untried compiled single-file fast trials with all 12 matched peers 0x14e970, 0x14d3a0, 0x151940,
+// 0x151aa0, 0x151b80, 0x151c10, 0x151c90, 0xccd20, 0xcbd50, 0x10f690, 0x1520f0 and 0x101240 MATCH every run, 0 caveats
+// on 0x14f820; control 649 at 2740/2740 B, +0x2, fr=0x6c, 33/33 calls, 696/715 insns, al=585, mk=214; body unchanged):
+// `!(function_10f690(unit_index, NULL) < 1.0f)`, signed-char melee cooldown store with `!(1.0f > *(real *)(unit +
+// 0x1e4))`, `short hand` on `player_current_weapon`, `ticks >= 0 ? ticks : 0`, `!(unit[0xaa] == 0 &&
+// function_e4050(unit_index))`, a target-latch homing bool chain, a typed view-slot struct in
+// `player_clear_weapon_view`, and `byte` melee `lunge`/`allowed` flags all tie 649 (`2740 B, fr=0x6c`); `if
+// (second_activity) ... else if (first_activity)` 650 (`2740 B`); nested `first_activity` cap `if` 653 (`2736 B,
+// mk=207`); outer `long limit = first + second` 655 (`2735 B`); `exit_ok` + `real progress` local 661 (`2751 B`);
+// `TEST_FLAG` on seat bit 11 and weapon `+0x12c` bits 12 and 3 669 (`2724 B`); calling `function_e68c0(unit_index,
+// 0x16)` directly 799 (`2594 B, fr=0x4c`, stays out of line). Still BLOCKED-BY contributor `0xccd20` expanding here
+// and `0xe68c0`'s file flags. Body unchanged at 649.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

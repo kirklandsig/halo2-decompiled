@@ -1177,6 +1177,11 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // `290`/`267` (`1098/1088 B, fr=0x40`, `0xa` still `esi`); `short h` before `short w` in bitmap tail `295` (`1086 B`);
 // file-local force-inline bitmap-header setter `282` (`1099 B`, folds `0x1358c0`); two-site inline started-true skip
 // helper `294` (`1087 B, mk=9`). Body and flags unchanged at 274.
+// M3 lane 8 r317 (fast screens with 0x155e50, 0x1565e0, 0x1566c0, 0x156620 and 0x1568d0, MATCH each run; control 274
+// at 1101 B): the retry loop through the existing function_80e14 (its header included) 291 (1081 B); both counter
+// reads through the header's function_80e13 282 (1109 B, as listed before); the size and page-count tests as two
+// nested `if`s 274 (same code); the movie-open flags chosen on `flags & 0x100` with `large` kept for the size 280
+// (1100 B); `large` named once at the top for the admission test, the size and the open 288. Body unchanged.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {
