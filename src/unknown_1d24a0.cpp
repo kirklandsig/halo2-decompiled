@@ -1565,6 +1565,25 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // or function_294240 517, scale_vector_by_double there or at both clamps 568/845.
 // Three wide dots accumulated i,j,k with real or double return 735, horizontal pair
 // then height 722 (frame 0x1dc). In-place scales through scale_particle_vector_2b 502.
+// F593: the type load saves 1 B, displacement 6 and forward velocity 4. The second
+// clamp and add each cost 4 B, the last forward scale 6. No length change after +0xbda.
+// In function_1d24a7, dot3f nested in vector3f_scale 379, with both differences through
+// vector3d_from_points3d 554. Displacement by vector2d_from_points2d and height,
+// vector3f_assign, function_28e774 or subtract_points3f 381 each, passing the final
+// subtract_points3f result to function_30bf0 also 381. dot_product2d_components at
+// displacement, second velocity or third response 379/538/566. The latter two reach
+// the second magnitude on the right row but run two late at the third mass call.
+// component_scalar_magnitude for speeds, bounds or both 381/380/380. function_25eb45
+// for the angular dot 385, both linear dots 786 (frame 0x1dc).
+// All private scales and adds through vector3f_scale and vector3f_add 381, scales
+// through scripted_vector_scale 381, in-place scales through function_28f500 618.
+// object_header_type 381. Sending both single-use responses straight to vector3f_scale
+// 381, the third to vector3f_add_scaled 623 (4259 B includes two bytes of padding).
+// Both absolute limits through component_scalar_magnitude inside vector3f_scale 612.
+// Third response dot_product2d_components with function_28f500 on the in-place scales
+// 279, all 32 calls on their retail rows but 4264 B. Held as a patch, NOT kept:
+// combination only, 566 and 618 separately. The last multiply of the first wide dot uses
+// ESP+0x80 vs ESP+0x7c at +0x432. Both extra loads at +0x9c3 and +0xaaa remain.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
