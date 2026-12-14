@@ -3793,6 +3793,21 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // overshoots to EBP at 448, 2396 B); putting case 2's `0x41c`/`0x420` ahead of the aggregate copy + swapped `dot_product2d`
 // on the 228 EBX form reaches 225 (2400 B, +0x5c, aligned 48, masked 27, match-only, held as a patch). Body unchanged at
 // 399.
+// M3 lane GD r75 (21 untried compiled fast trials + 7 single-form controls across 2 batches with 0x110ab0, 0x258a00,
+// 0x258cf0, 0x25a130, 0x259ec0 and 0x259d90 all MATCH throughout, 0 caveats; control 399 at 2416/2396 B, +0x51,
+// 622/623 insns, aligned 313, masked 99, actor in EBX; body unchanged): on main, combining case 20 `else local_3 =
+// (unknownb0 == NONE) || unknownd1` with early `return 1` or `goto local_31` keeps actor in EBX at 505/527 (2424/2440 B,
+// masked 85/118), with ternary case 7/8 and `!function_e70e0` case 5 gives 502 (2420 B, aligned 302, masked 82, EBX),
+// and with case 4 `dot3f` + case 7/8->0 fallthrough keeps EBX at 457 (2416 B), while pairing case 4 `dot3f` + case 20
+// `b0 == NONE || d1` with `return 1`, ternary case 7/8, case 2 aggregate copy, `!function_e70e0` case 5, or cases 9/11
+// actor-first flips actor to EDI at 616..637 (2400..2416 B); case 7/8->0 fallthrough with ternary condition alone 491
+// (2416 B, EBX). Direct `(k + j) + i` dot in case 4 flips actor to EDI at 611 (2400 B), while keeping the `facing` copy
+// with `(k + j) + i` ties 399 (masked 97, EBX); tail `(s_258cf0 *)arg_2` cast ties 399 (same code); both-arm `(dz*dz +
+// dy*dy) + dx*dx` in case 20 ties 399 (EBX; + copied `(k + j) + i` case 4 + cases 9/11 actor-first 398, -1 under keep
+// bar, masked 96, EBX); eliminating `local_21` in the tail overshoots actor to EBP at 551 (550 with copied `(k + j) + i`
+// case 4 and both-arm case 20); eliminating `local_5` in case 2 with `return 1` gives 472 (2400 B, EBX; + raw-bool case
+// 7/8 + `!function_e70e0` case 5 + both-arm case 20 + cases 9/11 actor-first 471 at 2396/2396 B, EBX); raw-bool case 7/8
+// + `!function_e70e0` case 5 alone 476 (2404 B, EBX). Body unchanged at 399.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
