@@ -4516,6 +4516,14 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // `end_flags`): 5-if stack + `track_def_bytes` 598 (`fr=0x40`, + hoisted `tracks` 610), + walk-only re-index 624
 // (`fr=0x44`, `track=EBP`, `track_definition` spilled), and 4-if `(bool)` stack + walk-only re-index 560 (`2525 B,
 // fr=0x44`). Body unchanged at 495.
+// M3 lane 16 r270 (fast screen; control 495 at 2504/2518 B). Allocator reading on main: the track definition ranks 120
+// (+560 referenced, -440 live only; +160 of it from the copy, multiply and add of the scaled index at the loop top)
+// against the track pointer's 100 (+600, -500). Forms: the track reset written in both arms (`if (created) {...}
+// else if (track->sound_index == NONE) {...}`) 664 (2501 B); the old-end fade's duration read at its store (no
+// local) 543 (2500 B); the start-fade bool and the playback fade test reading the start bit from `impulse_states`
+// (the track then outranks the definition, 100 against 94, and takes EBP, but the definition takes EDI instead of a
+// stack home) 690 (2541 B); the start-fade bool alone 652; the two with `end_flags` dropped 657 (2521 B). Body
+// unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

@@ -2346,6 +2346,14 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // `particle_direction_squared_2b` reproduces the exact match-only 402 lead (`2124 B, fr=0x2c`, all 5 `offset.i` stores,
 // `nearest` off EDI); shared static-inline `k, j, i` dot and squared-length helpers called by both `0x22c30` and
 // `0x22cf0` keep `0x22c30` matched and give 635 (`2051 B, fr=0x20`) on `source->entries`. Body unchanged at 418.
+// M3 lane 13 r233 (fast screen with 0x22750, 0x22c30, 0x24550, 0x146020 and the caller 0x23690, MATCH each run;
+// control 418 at 2094/2122 B, frame 0x1c). Reading: retail's second scan keeps all three delta components in XMM5-7 and
+// spills only the offset's i component (the 0x24 home), with the squared length summed k, j, i; ours keeps delta.i in
+// XMM6 and reads delta.j and delta.k from their homes, with distance_sq3f's k, i, j sum. Forms on main: the delta's
+// members assigned k, j, i 596 (2076 B); the dot test written out in retail's product order (offset.k * delta.k +
+// offset.j * delta.j + delta.i * offset.i) 575 (2135 B, frame 0x28); that with the squared length of the offset summed
+// k, j, i 646 (2039 B); the offset as three scalar locals with both sums 649 (2039 B); the delta as scalars as well 649
+// (2039 B). Body unchanged at 418.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

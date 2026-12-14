@@ -876,6 +876,10 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // `function_e70b0` 1611 (`7092 B, mk=309`), + per-case `facing.k` 1733 (`6976 B, mk=311`), + single `switch
 // (override_axis)` + case 5 order + nested surface guard 1733 (`6960 B`), + `ready`/`cancel` + case 5 order +
 // per-case `facing.k` 1711 (`6996 B, al=1101`). Body unchanged at 1509.
+// M3 lane 13 r233 (fast with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100, MATCH each run; control 1509 at
+// 7132 B, frame 0x1ac). Forms: the once-only request without its unit-index local 1596 (7116 B); the 0x449/0x44a flags
+// as one chained store 1509; `armed` declared at the top of the weapon block 1509; the creation record as a byte array
+// of the same size 1509 (the three the same code); the 0x114b60 call reading the named unit index 1602. Body unchanged.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

@@ -3842,6 +3842,14 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // `!(field_3 & 8)` jump-first 546 (`2396 B, EDI, masked 168`); direct `return 1`/`return 0` exits dropping `local_30`/
 // `local_31` 626 (`2384 B, EDI`). Still blocked on `state` outranking `actor` into EBX once case 2/4 are simplified.
 // Body unchanged at 399.
+// M3 lane 13 r233 (fast screen with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and 0x259d90, all MATCH each run;
+// control 399 at 2416/2396 B, +0x51). Allocator reading: on main the actor is ranked in the third pass (184, EBX) and
+// the state in the fourth (91, EDI); with case 2's aggregate copy the state moves to the third pass (178, its request
+// case blocks then counting ten candidates each) and the actor to the fourth (167), so the exchange is a pass-order
+// change. Forms: case 2's turn vector as `= *turn_facing` 607 (2400 B, exchanged); that with the tail's 0x6d4 pair
+// member by member 623; case 2's copy straight from the actor's +0x4d8 607 (2400 B); the tail's pair typed `vector2f`
+// 399 (same code); case 2's type-19 test as `!= 19` with the arms swapped 394 (a positional artefact: main's block
+// order there is retail's already; not kept). Body unchanged.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
