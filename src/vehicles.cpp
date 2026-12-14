@@ -1891,6 +1891,14 @@ long function_10f5f0(long object_index);
 // shrinks length away from retail's 2264 B to 2252 B, its components individually tie or regress, and it retains the
 // wrong control flow; fixed control flow raises positional score until the 0x113e40/0x10f5f0 inline split and six dead
 // flag byte stores are resolved. Still BLOCKED-BY 0x113e40, 0x10f5f0. Body unchanged.
+// M3 lane 6 r320 (h2m fast with 0xef4f0, 0xf06c0, 0x10f5f0, 0x113e40, 0xf1320, 0xefc30, 0xef870 and 0xefb60, all MATCH
+// each run; control 561 at 2264 B). Re-read against the listing: retail's five early exits all jump to the unattached
+// test, so the falling damage, boost and headlight blocks run only inside the simulated arm (main runs them on every
+// path: a behaviour difference, kept as a lead because the corrected nesting scores 589 at 2280 B, as lane GD r71
+// found). On that nesting: `changed` declared ahead of `stopped` 591; the name list initialised in its declaration
+// 589. On main's nesting: the name list initialised in its declaration 561; the point-sum index declared in its `for`
+// 561; the result as one `function_e6830(...) | function_111650(...)` expression 561 (the three the same code);
+// re-measured the child walk as `while` 561. Still BLOCKED-BY 0x113e40, 0x10f5f0. Body unchanged.
 // @retail 0xefde0
 bool __stdcall function_efde0(long vehicle_index)
 {
@@ -4048,6 +4056,10 @@ real g_47ff30 = 2.5f;
 // vector3f_scale masses/end + dot3f + normalize3d + memcpy planar + cross_product2d + real_point3d_set) 662 (3280 B,
 // +0x66, fr=0xfc, 1.0f=XMM7, rt=edx, st=ebx, al=664, mk=235; + transform up after cross3f 675 at mk=222; + rotation
 // helper 661; with vehicle_magnitude friction 776 at fr=0x104, rt=ebx, st=edx). Body unchanged at 672.
+// M3 lane 8 r316 (H2M_FAST with 0x30bf0, 0xba1d0, 0xd1210, 0x142a60 and 0x2056e0, MATCH each run; control 672):
+// the final mass products as two vector3f_scale calls on the mass local 672; the left vector declared beside up
+// 672; the desired transform declared beside the other two transforms 672; the linear velocity renamed 672 (all four
+// the same code); the facing pointer formed right after the definition lookup 676. Body unchanged.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -4676,6 +4688,11 @@ PRIVATE inline real vehicle_angle_fraction(real angle)
 // ins 1092/1092, al 715, mk 379; subset PIN+sign+air+glide 1043 at 4666 B). All raise positional score because HEAD's
 // 1092/1092 instruction count only matched by accident (double PIN offset out-of-line 0x142640's shortfall, so fixing
 // them shifts the 122-instruction matching tail). Still BLOCKED-BY 0x142640, 0x1427f0, 0xa75d0. Body unchanged.
+// M3 lane 6 r320 (h2m fast with 0xa75d0, 0x142640, 0x1427f0, 0xba690 and 0xf6670, all MATCH each run; control 1000 at
+// 4698 B): the two point loops' index declared in each `for` 1000; `permutations` declared ahead of `permutation_count`
+// 1000; the grounded update's lower test as `grounded - unknown370 < -0.1f` 1000 (the three the same code); `dt` read
+// after the vehicle and definition lookups 1031; the slowdown applied as `maximum_acceleration *= 1.0f - slowdown` 1101
+// (4714 B). Still BLOCKED-BY 0x142640, 0x1427f0, 0xa75d0. Body unchanged.
 // @retail 0xf3010
 void __stdcall function_f3010(long vehicle_index, s_vehicle_physics_state *state, real steering)
 {
@@ -5950,6 +5967,10 @@ PRIVATE inline void vehicle_cross(vector3f const *a, vector3f const *b, vector3f
 // two file-local inline rotation helpers merged 167/183/193 and 3-arm 230/390. Remaining gap on the mk=25 form:
 // high-level CFG merges default's up update into roll before scheduling instead of post-scheduling cross-jumping after
 // up.i * cosine, plus 4 head dot/first-cross operand flips. Body unchanged at 118.
+// M3 lane 8 r316 (H2M_FAST with 0xf4250 and 0x30bf0; the unchanged body reads 117 there, 118 in the full check):
+// the sine declared ahead of the cosine 117; the flag typed `byte` 117; the rotation axis declared at function scope
+// 117; the projection declared at the top with the flag 117 (all four the same code); the up rows, test, fallback
+// and first cross written through facing->up with no up pointer 132 (first +0x49). Body unchanged.
 // @retail 0xf44a0
 bool __stdcall function_f44a0(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)
@@ -7422,6 +7443,11 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // (2980 B, mk 9); that with explicit `else result = 0.0f` on 0x4000580 and 0x800061e (and also on 0xe000583/0xf000584)
 // 537 at exact 2974/2974 B (764/764 insns, al 54, mk 9, moving `result` to xmm1; NOT kept: match-only redundant zero
 // stores). Still BLOCKED-BY 0xf8070. Body unchanged.
+// M3 lane 6 r320 (h2m fast with 0xf78e0, 0xf78b0, 0xf8070, 0x24590, 0xf5d70, 0xe6fe0, 0xd1210 and 0x11d580, all MATCH each
+// run; control 569 at 2977/2974 B): 0x10000594's rejection declared ahead of the projection 569; 0xc0005a5's test as
+// `unknown25c <= 0.0f` 569; 0xe00057c's reverse speed as `speed < 0.0f ? speed : 0.0f` 566 (2974 B, but its arms then
+// sit against retail's zero-first order: the gain is alignment only); 0xb000713's average with the angular ratio first
+// 569; 0x10000594's ratio named and squared into the result 569. Still BLOCKED-BY 0xf8070. Body unchanged.
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {

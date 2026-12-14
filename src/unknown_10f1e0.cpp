@@ -4027,6 +4027,23 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // around the ternary clear test, nested `if (local_2->graph_tag_index != NONE)` after 0x10f430, nested `if (unknown11 &
 // 0xe)` with `word flags_9c` in `channel_9c` (active check outside), and nested `if (unknown11 & 0xa)` in `channel_dc`
 // all tie 557 (2573 B). Still BLOCKED-BY contributor `0xe6a20`. Body unchanged.
+// M3 lane GC r73 (19 untried compiled single-file fast trials across 2 batches with all 12 matched peers 0x111590,
+// 0x113910, 0x10eef0, 0xe6a20, 0xe6b00, 0x10dc70, 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070, 0xb6760 and 0xdd360 MATCH
+// unless noted; control 557 at 2573/2577 B, +0x0, fr=0x7c, ins=703/703, al=116, mk=74; body unchanged): calling
+// `function_10eea0` and `function_10ee70` through inline member methods on a struct derived from `s_animation_data`
+// (matching 0x10e530's derived-struct pattern) breaks `edi` CSE after `0x1c7380` and recovers retail's exact `lea edx,
+// [esp+0x28]` / `lea edx, [esp+0x2c]` reloads at both sites: 548 at exact 2577/2577 B (`al=114, mk=72`, all 12 peers
+// MATCH; NOT kept: one-caller helper; bare derived struct without methods and a `s_bit_owner &` reference both tie
+// 557, confirming `0x10eea0` and `0x10ee70` are member methods of `s_animation_data` in retail); existing
+// `c_animation_channel::flag1` bitfield on `& 2` in channel 0 (alone or with `channel_9c`) 549 (`2574 B, al=118,
+// mk=76`: emits `mov ax; movzx ecx, ax` instead of retail's `movzx eax; mov ecx, eax`, positional noise only, NOT kept;
+// `channel_9c` alone ties 557); `local_19` ahead of `local_18`, dropping `local_23`, De Morgan in `channel_9c` (direct
+// or with nested `word` flags), dropping `local_31` in the weapon loop, `c_animation_channel &` references in the three
+// tail blocks, existing `s_unit_animation_control::flag8` in channel 0, `local_30 = false; ... local_30 = local_30 ||
+// local_6 || !local_28;`, and named `s_unit_animation_object`/`s_unit_animation_control` fields replacing raw offsets
+// all tie 557 (identical code); ternary `local_4`/`local_5` init 693 (`2588 B`); tracking `local_28` inside `if
+// (function_111651)` 696 (`0xdd360` DIFF), with flag `local_30 = false` 707 (`2596 B, fr=0x80, +0x28`). Still
+// BLOCKED-BY contributor `0xe6a20` and `0x10eea0`/`0x10ee70` free-function signatures. Body unchanged at 557.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {

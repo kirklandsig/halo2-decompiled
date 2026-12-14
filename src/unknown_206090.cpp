@@ -1748,6 +1748,12 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // dropping the local shape-key variable (`fr=0x588, esi`-before-`ebp`): direct `local_72` fields with real static 1488
 // (`6146 B, mk=467`), with `scale_vector_by_double` 1462 (`6166 B`), and `impact_data_set(..., NULL)` with real static
 // 1486 (`6146 B, al=910, mk=464`). Body unchanged at 1291.
+// M3 lane 8 r316 (H2M_FAST with 0x2056e0, 0x207ab0 and 0x2079f0, MATCH each run; control 1291 at 6238 B, frame
+// 0x5cc; a frame listing shows the five inlined magnitude-input copies as five separate 12-byte cells). Forms: the
+// final impact walk's inner bound read from the outer count local 1313 (6217 B); the three contact counters given
+// descriptive names 1291, the impact index array and query results renamed 1291, the two object velocities renamed
+// 1291 (all the same code: names do not move these homes); the wheel count read once into a local used for the loop
+// bound and the phase divisor 1421 (6249 B). Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
