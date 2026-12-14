@@ -48,6 +48,14 @@ of the port's start-up. Then:
    the lobby, and the host starts the countdown again: a second game on
    the same map, with steps 5 and 6 once more (--one-game leaves it out).
 
+Every copy reports a fault with the functions on its stack (fault.txt).
+An aligned SSE move whose address is not on a 16-byte boundary does not
+fault: the copy makes the move unaligned and goes on, and reports each
+place it did so once, with its callers (fixups.txt), and the count. That
+is the port's answer to stop 10 (README.md): a stack buffer the console's
+compiler happens to align and the port's compiler does not. With
+--no-sse-fixup such a move faults, as it does in the port's own runtime.
+
 Every copy reads the game's maps from the folder given by --drive-d (or
 HALO2_PORT_DRIVE_D): the user's own copy, read only. A copy's writable
 drives (its cache partitions, saves, preferences and fonts) are under its
@@ -100,6 +108,26 @@ def first_multiplayer_map(folder):
     return None
 
 
+def namer(exe):
+    """A function that names a code address of the program: the function it
+    is in (by nm) and the offset into it."""
+    nm = subprocess.run(["nm", "-n", "-C", exe], capture_output=True, text=True,
+                        env=dict(os.environ, LC_ALL="C")).stdout
+    symbols = []
+    for line in nm.splitlines():
+        parts = line.split(" ", 2)
+        if len(parts) == 3 and parts[0] and parts[1] in "tTwW":
+            symbols.append((int(parts[0], 16), parts[2]))
+    starts = [s[0] for s in symbols]
+
+    def name(a):
+        i = bisect.bisect_right(starts, a) - 1
+        if i < 0:
+            return "0x%08x ? +0x0" % a
+        return "0x%08x %s +0x%x" % (a, symbols[i][1], a - symbols[i][0])
+    return name
+
+
 def symbolize(exe, text):
     """The code addresses of a copy's fault report (system_link_test_host.c),
     each with the function it is in (by nm), innermost first."""
@@ -110,20 +138,27 @@ def symbolize(exe, text):
             addresses.append(int(word, 16))
     if not addresses:
         return ""
-    nm = subprocess.run(["nm", "-n", "-C", exe], capture_output=True, text=True,
-                        env=dict(os.environ, LC_ALL="C")).stdout
-    symbols = []
-    for line in nm.splitlines():
-        parts = line.split(" ", 2)
-        if len(parts) == 3 and parts[0] and parts[1] in "tTwW":
-            symbols.append((int(parts[0], 16), parts[2]))
-    starts = [s[0] for s in symbols]
+    name = namer(exe)
+    return "\n".join(name(a) for a in addresses) + "\n"
+
+
+def symbolize_fixups(exe, text):
+    """The places where a copy's fix-up of aligned SSE moves made a move
+    unaligned (system_link_test_host.c, README.md's stop 10), each with its
+    callers, named by nm, and the copy's count; "" when there were none."""
     out = []
-    for a in addresses:
-        i = bisect.bisect_right(starts, a) - 1
-        name = symbols[i][1] if i >= 0 else "?"
-        out.append("0x%08x %s +0x%x" % (a, name, a - symbols[i][0] if i >= 0 else 0))
-    return "\n".join(out) + "\n"
+    name = None
+    for line in text.splitlines():
+        if line.startswith("sse fix-up: place ") or line.startswith("sse fix-up: caller "):
+            name = name or namer(exe)
+            word = line.split()[3].rstrip(",")
+            if line.startswith("sse fix-up: place "):
+                out.append("place %s (%s)" % (name(int(word, 16)), line.split(", ", 1)[1]))
+            else:
+                out.append("    called from %s" % name(int(word, 16)))
+        elif line.startswith("sse fix-up: ") and " aligned moves made unaligned" in line:
+            out.append(line[len("sse fix-up: "):])
+    return "\n".join(out) + "\n" if out else ""
 
 
 def main():
@@ -168,6 +203,9 @@ def main():
     ap.add_argument("--seconds", type=int, default=None,
                     help="how long the copies may run (default: %d, plus the map seconds past %d, "
                     "twice with the second game)" % (RUN_SECONDS, MAP_SECONDS))
+    ap.add_argument("--no-sse-fixup", action="store_true",
+                    help="leave out the fix-up of aligned SSE moves at addresses not on a 16-byte "
+                    "boundary (README.md, stop 10): such a move then faults, as in the port's own runtime")
     ap.add_argument("--keep-drives", action="store_true",
                     help="keep each copy's writable drives (deleted by default)")
     args = ap.parse_args()
@@ -244,6 +282,7 @@ def main():
         run_env["PORT_TEST_CLIENT_STICK"] = "0" if args.no_client_stick else "1"
         run_env["PORT_TEST_END_GAME"] = "0" if args.no_end else "1"
         run_env["PORT_TEST_SECOND_GAME"] = "0" if args.no_end or args.one_game else "1"
+        run_env["PORT_TEST_SSE_FIXUP"] = "0" if args.no_sse_fixup else "1"
         run_env["PORT_TEST_MEMBERS"] = str(1 + args.clients)
         run_env["PORT_TEST_CLIENT"] = name[6:] or "1" if name.startswith("client") else "0"
         if others:
@@ -276,6 +315,13 @@ def main():
             with open(os.path.join(folder, "fault.txt"), "w") as f:
                 f.write(faults)
             print(faults.strip()[:4000])
+        fixups = symbolize_fixups(exe, text)
+        if fixups:
+            with open(os.path.join(folder, "fixups.txt"), "w") as f:
+                f.write(fixups)
+            places = [l for l in fixups.splitlines() if l.startswith("place ")]
+            print("%s: aligned SSE moves made unaligned at %d places (fixups.txt)%s" % (
+                name, len(places), "".join("\n  " + l[:160] for l in places[:8])))
         if code != 0:
             status = 1
         # the copy's caches, saves, preferences and fonts: not kept

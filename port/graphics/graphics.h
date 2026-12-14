@@ -362,7 +362,10 @@ unsigned port_clip_guard(struct port_triangle const *triangles, unsigned count, 
    decided a pixel on values close to the other side: its alpha within a
    step of the alpha test's reference (1) or within four (8), its depth
    within a step of the near plane's test (2) or of the far plane (16),
-   its depth a step from the depth it was compared with (4). The two
+   its depth a step from the depth it was compared with (4); and where
+   it blended a pixel with the target's (32: the host device blends in
+   its own steps, so the colour check counts the pixels a step apart
+   under it apart). The two
    paths' filtered texels and weighed colours can be one step apart, in
    places up to four, and their depths one, so at such a pixel one path
    can keep what the other drops. A mark is the frame's, not a draw's:
@@ -376,6 +379,7 @@ unsigned port_clip_guard(struct port_triangle const *triangles, unsigned count, 
 #define PORT_CLOSE_DEPTH 4u
 #define PORT_CLOSE_ALPHA_FOUR 8u
 #define PORT_CLOSE_FAR 16u
+#define PORT_CLOSE_BLEND 32u
 extern unsigned char *port_close_map;
 /* whether a triangle's colours and texture coordinates are weighed through
    1/w: every corner before the eye and the three w not all the same */
@@ -831,8 +835,44 @@ struct port_shader_key
 	DWORD combiners;
 	DWORD stage_rgb_in[8], stage_rgb_out[8], stage_alpha_in[8], stage_alpha_out[8];
 	DWORD final_abcd, final_efg;
+	/* 1: the colours and coordinates at a pixel are weighed by the shader
+	   itself as the software rasteriser weighs them, from the corners in
+	   the storage buffer (the host device has 64-bit floats); 0: the host
+	   device's own weighing (graphics_vulkan.c sets it) */
+	int weigh;
+	/* 1: the shader blends the pixel with the target's itself, in the
+	   software path's steps (port_pixel_finish), reading the target's
+	   pixel as an input attachment (binding 6) in the order the pixels
+	   are drawn; with the game's blend factors and operation. 0: the host
+	   device's blend unit, or no blend (graphics_vulkan.c sets it) */
+	int blend;
+	DWORD blend_source, blend_destination, blend_operation;
 };
 void port_shader_key_of(struct port_pixel_state const *state, struct port_shader_key *key);
+/* a pixel stage corner in the corners' buffer (graphics_vulkan.c writes
+   it, the fragment shader reads its triangle's three corners back when
+   it weighs them itself): its floats, and where the parts lie in it. The
+   place (0 to 3, its w at 3), the colour (4), the specular colour (8), the
+   four texture coordinates (12), the fog factor (40); the triangle's first
+   corner's number in the buffer and 1 for a triangle weighed through 1/w
+   (37 and 38, passed on flat); the corner's x and y in the window as the
+   software rasteriser takes them (42 and 43: its place for a triangle with
+   one w, its place in steps, port_raster_snap, for one weighed through
+   1/w) */
+#define PORT_PIXEL_CORNER_FLOATS 92
+#define PORT_PIXEL_CORNER_W 3
+#define PORT_PIXEL_CORNER_COLOR 4
+#define PORT_PIXEL_CORNER_SPECULAR 8
+#define PORT_PIXEL_CORNER_TEXTURE 12
+#define PORT_PIXEL_CORNER_FOG 40
+#define PORT_PIXEL_CORNER_FIRST 37
+#define PORT_PIXEL_CORNER_THROUGH_W 38
+#define PORT_PIXEL_CORNER_X 42
+#define PORT_PIXEL_CORNER_Y 43
+/* a corner's place in the software rasteriser's steps (PORT_RASTER_STEP
+   of a pixel, the pixel's centre on the whole step); 0 for a place too far
+   out to have one */
+int port_raster_snap(float value, long *out);
 /* the SPIR-V words (count of them in count), from malloc; NULL when out
    of memory. The vertex shader passes twenty-three vectors on (the
    place, then twenty-two to the fragment shader at locations 0 to 21:
@@ -873,11 +913,18 @@ void port_vulkan_software_drew(struct port_target const *target, DWORD x0, DWORD
    differing depths were each one step apart at most, with the same
    stencils (the depth from 1/w: not counted as different); render
    targets read as textures from their own images (no copy to the memory) */
-#define PORT_VULKAN_PIXEL_COUNTS 28
+#define PORT_VULKAN_PIXEL_COUNTS 30
 void port_vulkan_pixel_counts(unsigned long counts[PORT_VULKAN_PIXEL_COUNTS]);
 /* the shapes the host device took, refused, and those past the backend's
    room for them */
 void port_vulkan_shader_counts(unsigned long counts[3]);
+/* how many of the shapes made weigh a pixel's colours and coordinates
+   themselves, in the software rasteriser's steps (port_shader_key's
+   weigh) */
+unsigned long port_vulkan_weighing_shapes(void);
+/* how many blend the pixel with the target's themselves (port_shader_key's
+   blend) */
+unsigned long port_vulkan_blending_shapes(void);
 
 /* ---- the visibility tests (graphics_visibility.c) ----
 
