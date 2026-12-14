@@ -3808,6 +3808,24 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // case 4 and both-arm case 20); eliminating `local_5` in case 2 with `return 1` gives 472 (2400 B, EBX; + raw-bool case
 // 7/8 + `!function_e70e0` case 5 + both-arm case 20 + cases 9/11 actor-first 471 at 2396/2396 B, EBX); raw-bool case 7/8
 // + `!function_e70e0` case 5 alone 476 (2404 B, EBX). Body unchanged at 399.
+// M3 lane GA r137 (26 untried compiled fast trials + 2 repros across 2 batches with 0x110ab0, 0x258a00, 0x258cf0,
+// 0x25a130, 0x259ec0 and 0x259d90 all MATCH throughout, 0 caveats; control 399 at 2416/2396 B, +0x51, actor in EBX;
+// body unchanged): on main: `local_21` as `else if (...) local_21 = true;` or `bool local_21 = false;` `else if` both
+// tie 399 (same code); typed clean combo (`&local_0->position`, index-first iterator, `(s_cs_facing *)local_2`,
+// `0x465 ? 1 : 0`, selector-first case 18) ties 399 (2420 B, aligned 164, EBX); `case 5` falling into `case 0` 400
+// (EBX; + case 2 aggregate + case 4 `dot3f` 623, EDI); keeping `vector3f_assign` and `facing` copy while applying
+// `case 7/8->0`, no case 13, `!function_e70e0` case 5, cases 9/11 actor-first, `b0 == NONE || d1` and `0x465 ? 1 : 0`
+// 469 (2404 B, aligned 153, masked 100, EBX); 16-bit `word` bitfield at `+2` 531 (2448 B, EBX). Eliminating `local_21`
+// in the tail (duplicating the second publish, zero jump-velocity/flag locals) cancels the case 2/4 `EDI` flip and
+// holds `actor` in `EBX` with case 2 aggregate copy (513 at 2400 B, +0x51) or case 2 aggregate + case 4 `dot3f` (540
+// at 2384 B, +0x51; case 4 `dot3f` alone overshoots to EBP at 568; + case 18/21 refs drops to EDI at 627), overshoots
+// to EBP on the full clean retail-shaped cases (548 at 2396/2396 B, masked 85; keeping `local_21` 528 EDI; without
+// `c78->0` 548; + `dx/dy/dz` 495; + case 20 `goto` 546; + both 493, masked 65), lands on `actor` in `EBX` with only
+// the split case-6 helper added (520 at 2396/2396 B, +0x51, aligned 89, masked 69), and drops back to EDI with both
+// case-6 and case-18 helpers (615 at 2396 B, with `dx/dy/dz` or `length_sq3f`). On the force-inline `346`/`87` bases:
+// `local_21` `else if` / `= false` tie the `346` base (371); 16-bit `word` bitfield at `+2` flips it to `EBX` at 469
+// (2428 B, +0x51, aligned 104, masked 72); mixed `x*i + j*y` case 2 dot on the `87` base scores 352 (2400 B, +0x51,
+// EBX, leaving the `mulss` operand order swapped). Body unchanged at 399.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
