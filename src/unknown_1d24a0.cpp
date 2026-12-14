@@ -1675,6 +1675,21 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // All forward dots through function_29ffb1 with vector3f_scale or function_11c471
 // at all three projections 520/520, also nesting the two limit magnitudes
 // 508/508. Body unchanged at 381.
+// F607 still loads the options into ECX at +0x197. Marker array, response
+// array or typed contact header 381 each. function_227812 for the transverse term,
+// displacement, velocity or capped corrections 379/379/679/618. From its original file for both
+// in-place projections, three wide terms, whole transverse response or in-place
+// terms with caps 379/860/679/618. basis_dot3f for all forward dots 379.
+// NOT kept: two points at +0xd26 and +0xd2b. The product at +0xb4f also
+// uses the retail operands but still starts one instruction early.
+// Subtracting the projection in the caller with function_227812 and dot3f,
+// planar dot plus height or dot_product2d_components plus height 607/617/569.
+// Also removing the transverse term with dot3f for displacement 607 (4258 B
+// plus INT3). Planar components for both projections or all three 568/566.
+// function_29ffb1 for displacement, both or all three 551/552/552. The copies at
+// +0x771 and +0x778 and add at +0xaaa agree. The separate step load remains.
+// shape_scale3d on the last or all forward scales 623/623, last with the three
+// component sums 558. function_206096 for the last scale or velocity 684/705.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
