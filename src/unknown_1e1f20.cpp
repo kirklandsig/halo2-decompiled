@@ -1789,6 +1789,24 @@ void swarm_leader_detach(long actor_index);
 // `while` condition 297; the memory walk's type test as `if (... == NONE) continue;` 297; the prop-walk and actor
 // iterators declared at the top beside the actor 297; the prop scan's owner test with the actor index first 297. On the
 // 4 form: that owner test 5. None moves the actor below the memory walk's stepped pointer. Body unchanged (59).
+// M3 lane GB r136 (26 untried compiled fast trials + 3 controls across 2 batches with 0xf0fd0, 0x1fb360, 0x1e22d0,
+// 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 checked every run, 0 caveats; control 59 at 974/980 B,
+// +0x40; 4-form rebuilt 4 at 980/980 B, +0x40; handler-named H rebuilt 297 at 996/980 B, fr=0x24; body unchanged): on
+// the 4-form (6 trials), reassociated byte-offset slot call arg or type load, `!(slot_index > actor->current)`, `slots`
+// local inside `if (stop)`, and shifted byte-offset arg local inside `if (stop)` all tie 4 (980 B, +0x40, same code);
+// `slots` local before the slot loop used only for the call arg flips to 264 (980 B, fr=0x24, +0x2). On handler-named
+// H (20 trials): ignoring `data_iterator_next_inlined`'s return pointer and re-deriving `prop` via `g_50241c->data +
+// (prop_iterator.index & 0xffff) * 0xc4` (180 at 1006 B, +0x19a, mk=25), via `g_50241c->data +
+// prop_iterator.data->size * prop_iterator.index` (166 at 998 B, +0x19a, mk=19), or via `datum_get_absolute_inlined`
+// (322 at 1022 B, +0x30) each flip the entire function back to retail's `fr=0x20` layout (180 and 166 matching all 111
+// prefix insns including slot `lea` after `test ecx, ecx`, and all 138 suffix insns verbatim, while adding scan-loop
+// address arithmetic); `g_50241c->data + g_50241c->size * prop_iterator.index` (in `prop`, directly at both uses, or in
+// the clear only) 319 each (1012 B, fr=0x24); copying `g_470fa0` into a local 299 (996 B, fr=0x24); `4 > slot_index`,
+// `!(slot_index >= 4)`, `(slot_index - 4) < 0`, shifted byte-offset slot arg or type load, `!(slot_index >
+// actor->current)`, `!(memory_index >= 4)`, a file-local inline iterator step taking a reference parameter, a local bool
+// for `actor->unknown00a[0]` or `function_x66da2b`'s second argument, `prop_iterator.data->data +
+// prop_iterator.data->size * prop_iterator.index`, `slots` local inside `if (handler->stop)`, and raw offset memory
+// clear all tie 297 (996 B, fr=0x24). Body unchanged at 59.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
