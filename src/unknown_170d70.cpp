@@ -1767,6 +1767,19 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // `rotation_from_axis_sine_cosine` (`include/vector_products.h`, restored): unparenthesized `axis->i * axis->j * t` or
 // `axis->j * axis->i * t` 324 each (`1470 B, 0x22850=144`); moving `tkj = tk * axis->j` ahead of `matrix->up.k` alone
 // 313 (`1464 B, 364/359, 0x22850=188`). Body and header unchanged at 199.
+// M3 lane GA r139 (16 untried compiled fast trials + 1 repro across shared-header and single-file batches with
+// 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770 MATCH throughout and 0x22850 checked on header trials, 0 caveats
+// on 0x171d90; control 199 at 1468/1464 B, +0x2a, fr=0x50, 359/359 insns; body and header unchanged): shared
+// `rotation_from_axis_sine_cosine` (`include/vector_products.h`, restored): `0x1546f0`-style no-locals `i*j, k*i, k*j`
+// 356 (`1481 B, 0x22850=144`); `real t` + `i*j, k*i, k*j` without `tk` 323 (`1445 B, 0x22850=126`). Single-file
+// rotation-helper variants (restored): early `t` + `i*j, k*i, k*j` without `tk` 326 (`1464 B`); dropping `tki` alone
+// 300; dropping `tkj` alone 312; `forward.k` before `up.i` alone 249 (`1464 B`); `left.k` before `up.j` alone 219
+// (`1468 B`); no-`t` parenthesized axis pairs 353; `t * (k * i)`/`t * (k * j)` 345; `t` on `tij` with inline
+// `1.0f - cosine` on `tki`/`tkj` 264 (`1456 B`); angle-taking forced-inline `xy/xz/zy` helper 253 (`1464 B, mk=128`,
+// repro of `253` confirms `up.k` still forwards in `xmm0` while `t` stays in `xmm4` and spills `forward.i`). Body-only
+// tail forms: `limit > dot` 303 (`1466 B`); `MAX(dot, limit)` 303 (`1466 B`); `k, j, i` `inv * original.*` diff 201
+// (`1468 B`); in-place scalar `original.* *= inv` diff (`i, j, k` or `k, j, i`) 307 each (`1466 B`). Body unchanged
+// at 199.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

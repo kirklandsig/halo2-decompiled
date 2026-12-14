@@ -723,6 +723,10 @@ static void port_frame_notes(char const *path, struct port_target const *target)
 		port_vulkan_shader_counts(shaders);
 		fprintf(file, "pixel stage shapes the drawing backend's host device took as shaders (refused, past its room)"
 			"\t%lu (%lu, %lu)\n", shaders[0], shaders[1], shaders[2]);
+		fprintf(file, "of them, shapes that weigh a pixel's colours and coordinates in the software path's steps"
+			"\t%lu\n", port_vulkan_weighing_shapes());
+		fprintf(file, "of them, shapes that blend a pixel with the target's in the software path's steps"
+			"\t%lu\n", port_vulkan_blending_shapes());
 	}
 	{
 		unsigned long c[PORT_VULKAN_PIXEL_COUNTS];
@@ -734,6 +738,8 @@ static void port_frame_notes(char const *path, struct port_target const *target)
 		fprintf(file, "the backend's pixel stage pipelines made (refused)\t%lu (%lu)\n", c[9], c[10]);
 		fprintf(file, "checked pixels apart from the memory by one step at most, two to four, more\t%lu, %lu, %lu\n",
 			c[11], c[12], c[13]);
+		fprintf(file, "of the checked pixels one step apart and two to four, where the software path blended the "
+			"pixel with the target's\t%lu, %lu\n", c[28], c[29]);
 		fprintf(file, "frames one step apart at most in more than a few pixels (filtered and weighed colours)\t%lu\n",
 			c[14]);
 		fprintf(file, "depth buffers one depth step apart at most, the stencils the same (the depth from 1/w)\t%lu\n",
