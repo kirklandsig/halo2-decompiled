@@ -2754,6 +2754,13 @@ void function_27dd10(void)
 // 120); the bit test as `local_2 & 1u` 2 / 2 (same code); re-measured the frame fraction saved ahead of the two frame
 // indices 2 / 2. The split trace still hands pass 0's count and flags pieces their numbers from the same free list.
 // Body unchanged.
+// M3 lane 6 r320 (h2m fast with 0x281b60 and the five matched walk users, all MATCH each run; control 2 / 2): the
+// method chain of function_288573 ending in `else { __assume(0); }` 2 / 2; the flags shift as `local_2 = local_2 >> 1`
+// 2 / 2; the channel counter increments tested scale first 2 / 2; component_decompress tested scale first 2 / 2; the
+// walk's bit-flags cursor typed `byte *` like its settings field 2 / 2 (the same code each time). Re-measured: the node
+// lookup's result in a named bool 2 / 2; the output pointer as an array element address 2 / 2. Reading: the three
+// passes' interpolation blocks are numbered ahead of the entry block, so pass 0's walk values number above the count
+// and its reload goes out second. Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3484,6 +3491,8 @@ void function_2818e0(void)
 // 2 / 2; both bits named 2 / 2. The same code each time (the copies fold before numbering). Body unchanged.
 // M3 lane 6 r319: the five shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 39, 2, 2. Body unchanged.
 // M3 lane 8 r315: the six shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 2, 2, 2, 2. Body unchanged.
+// M3 lane 6 r320: the seven shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 2, 2, 2, 2, 2. Body
+// unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {
