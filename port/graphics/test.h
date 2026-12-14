@@ -67,5 +67,48 @@ extern "C" VOID WINAPI XGSetPaletteHeader(D3DPALETTESIZE, IDirect3DPalette8 *, U
 /* the device's video memory in use (a host C call of the device's own) */
 extern "C" void __cdecl port_video_usage(unsigned int *used, unsigned int *free_bytes);
 extern "C" int __cdecl port_video_has_write_combined_view(void);
+/* a block of the device's video memory at its cached view, and the
+   physical address the game keeps for it (graphics.h) */
+extern "C" void *__cdecl port_video_alloc(unsigned int size, unsigned int alignment);
+extern "C" unsigned long __cdecl port_video_physical(void const *pointer);
+/* the draws from vertex streams: drawn, vertices read, not drawn */
+extern "C" void __cdecl port_stream_counts(unsigned long *drawn, unsigned long *vertices, unsigned long *undrawn);
+
+/* the frame's pixels (host C calls of the device's own, graphics.h):
+   "headless" or "vulkan: <host device>"; the back buffer's pixels as the
+   backend holds them (width * 4 bytes a row), returning the bytes written;
+   and the target layer's eight counts (clears in memory, clears by the
+   drawing backend, clears not drawn, copies to its image, copies back,
+   frame files written, frames checked against the memory, frames that
+   differed); the depth and stencil buffer's words as the backend holds
+   them (width words a row) and its five counts (clears in memory, by the
+   backend, not done, depth buffers checked against the memory, and
+   different); and the draws' seven counts (primitives drawn in memory,
+   by the backend, not drawn, triangles, pixels drawn in memory, vertices
+   through the vertex stage, program operations it did not know, frames
+   the check found one step apart in a few blended pixels, push words read
+   and passed over) */
+extern "C" char const *__cdecl port_backend_name(void);
+extern "C" unsigned int __cdecl port_backend_read_back_buffer(unsigned char *pixels, unsigned int room);
+extern "C" void __cdecl port_backend_counts(unsigned long counts[8]);
+extern "C" unsigned int __cdecl port_backend_read_depth_buffer(unsigned char *words, unsigned int room);
+extern "C" void __cdecl port_backend_depth_counts(unsigned long counts[5]);
+extern "C" void __cdecl port_backend_draw_counts(unsigned long counts[10]);
+/* the pixel stage shapes the drawing backend's host device took as
+   shaders, refused, and those past its room (graphics.h) */
+extern "C" void __cdecl port_vulkan_shader_counts(unsigned long counts[3]);
+/* how many of those shapes blend a pixel with the target's themselves
+   (graphics_vulkan.c; 0 where the host device's blend unit blends) */
+extern "C" unsigned long __cdecl port_vulkan_blending_shapes(void);
+/* the backend's pixel stage: its draws, those it left to the software
+   path (by reason), its textures, samplers and pipelines, and the check's
+   pixels and frames by how far apart (graphics.h; the same count) */
+#define PORT_VULKAN_PIXEL_COUNTS 30
+extern "C" void __cdecl port_vulkan_pixel_counts(unsigned long counts[PORT_VULKAN_PIXEL_COUNTS]);
+/* the visibility tests: ended, read, read with the check's two counts
+   apart, the largest difference, the backend's queries made, read and
+   lost, ended with no clear before (graphics.h; the same count) */
+#define PORT_VISIBILITY_COUNTS 8
+extern "C" void __cdecl port_visibility_counts(unsigned long counts[PORT_VISIBILITY_COUNTS]);
 
 #endif

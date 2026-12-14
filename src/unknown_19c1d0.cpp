@@ -371,6 +371,18 @@ void function_19c6d0(s_record_pool *data, long key0)
 	}
 }
 
+// F575 lead (held, not kept): a second byte match (65 -> 0, 393/393) reads the flagged key into a local ahead of
+// the count update and writes the walk as a file-local cursor holding the pool and a signed slot, whose start and
+// advance both compare the slot with the stored pool's high_water_index (the bitmap test also through it). Read
+// through the local parameter the bound merges again. The cursor re-implements the shared record-pool walk for this
+// one site, so it is held as a per-site twin. Open test: the same cursor as the shared walk in data_array.h at every
+// walk that now re-reads the bound through a volatile read (0x123680, 0x1fb510, 0x1fb6f0, 0x6b4a0, 0x6b950,
+// 0x12ddd0); if those still match with the volatile reads gone, the walk is a real form. Body unchanged at 65.
+// AC708 lead (held, not kept): a byte match (65 -> 0, 393/393) comes from reading the flagged key before the count
+// update plus a scan whose bound is read from the field on entry and, after each free slot, through a pointer to
+// the same field captured before the loop. Reading the field directly at both points scores 51 (+0x11d); the
+// pointer only shapes the reload, so the match is held as a steering form. A real-form cause for retail's reload
+// after a free slot is the open question.
 // score 65 (was 108): GB r28 kept a two-field counted stack `s_flagged_keys` (`long count; long elements[50];`) with
 // `long index = flagged.count; flagged.count = index + 1; flagged.elements[index] = entry->key;` and the callers'
 // `long temporary;` for `sort_4byte` (108 -> 65, +0x91, 400/393 B, sub esp 0x198, ret 4, all peers including 0x19c190
@@ -890,6 +902,185 @@ struct s_flagged_keys
 // 26 carrying the next candidate from zero (393 B, first +0x114). The latter saves index + 1 and loses the
 // alignment jump but still holds the bound in EDI. Both scans with the pool stride and next candidate updated
 // before or after the search give 137/142. NOT kept: one-use key and different walk position.
+// M3 lane 1 r240 (H2M_FAST with 0x19c6d0 and 0x19c190, both MATCH each run; control 65 at 400/393 B, +0x91). Forms:
+// the flagged arm's key read through a `long const &` bound to the entry's key 65; the flagged count passed to the sort
+// and the search through a `long const &` bound to it 65 (both the same code: the reference folds back to the field);
+// a redundant `if (0 < count)` guard around the refill loop 139 (393 B, first +0x0: the globals pointer takes EBX for
+// the whole first loop and the pool moves to ESI, the bound still hoisted into EDI); the search result named and
+// tested through a `long const &` 139 (the same code); both the key reference and the guard 139. Body unchanged.
+// M3 lane 2 r226 (reduced-image screens with 0x19c6d0, 0x19c190, 0x19c7c0, 0x19c9a0 and 0x19c120, all MATCH each run;
+// control 65 at 400/393 B, +0x91, aligned 14). Forms: the flagged sort through a file-local four-argument sort
+// function that owns the sorter object 65; that function used by 0x19c6d0 as well 65; the sort, release and refill
+// as one helper taking the keys, the count, the pool and a flag that picks qsort or that sort function, used by
+// both 65 (all three the same code, 0x19c6d0 MATCH); the last two with the entry key read into a local in the
+// flagged arm (diagnostic) 51 each (first difference +0x11d, aligned 5: only the walk's bound is left). Reading from
+// retail's other walks that re-read the bound: 0x6b800 and 0x123680 hold seven values across the scan (every
+// register in use), 0x12c530 would need a register the function does not save, but 0x12d0a0 and this walk both
+// leave a saved register unused across the scan (EBP there, EDI here) and still compare from memory at the guard
+// and load again ahead of the latch's increment; the walks that keep the bound in a register (0x6b4a0, 0x123970)
+// load it at the same guard. Body unchanged.
+// M3 lane 16 r267 (H2M_FAST with 0x19c6d0 and 0x19c190, MATCH each run unless named; control 65 at 400/393 B, +0x91).
+// Forms: the flag set through `level_datum_get(data, iterator.index)` 57 (393 B, same first difference: the scan still
+// holds the bound in a register, the walk index moves to EDI and the flag store re-reads the pool's base); the same
+// store through the pool base plus the index times the element size 57 (the same code; both re-fetch the datum, so
+// they are not kept); the walk as a `for` with the iterator step in its header and latch 241 (476 B, first +0x0, and
+// 0x19c190 lost at 6); the flagged key taken from `keys[count - 1]` 134 (first +0x12); the key count bumped after the
+// flagged arm instead of in the store 87 (first +0x35); the sorter declared at function scope 65 (the same code).
+// Body unchanged.
+// AC r698, key read before the flagged append, pool / remembering iterators. Returning the updated cursor
+// by value with data_next_absolute_index_inlined or data_find_index gives the memory compare and latch
+// reload but saves the old handle, frame 0x1a8, 142 each. A fresh cursor from the previous one, its two
+// fields or a const pointer also reloads, 121 each (frame 0x1b8). From pool and slot 223. Clearing the handle,
+// whole position or returning an empty cursor on exhaustion 165/172/172, returning the remembering step 151.
+// Slot in and out 64/64, by-value input and cursor output 132/139, commit on success 123/139, cursor result
+// with datum output 283/290. Slot result with either scan 137 (0x19c190 at 6), slot updated only on success
+// 139/64 or after the flag store 145/145. The short slot forms keep the bound in a register.
+// Taking only the datum from the returned cursor and saving the slot in the step 229, on success 217.
+// Consuming its slot before or after the flag update 223/208. NOT kept: one-use key, larger frames.
+// Returning just the slot and datum or writing them together keeps 0x198 but hoists the bound
+// into EDI. Pool step 67/67, remembering step 143/143, either index scan with the setter 138/138.
+// M3 lane GD r61 (12 compiled untried fast trials with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0,
+// 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at 400/393 B, +0x91, al=17, mk=6; body
+// unchanged): on 65 base, a key-pointer push method, an entry-pointer push helper, a `long &` slot-returning method, and
+// a `long const &` push helper all evaluate `entry->key` after `flagged.count` and tie `65` (same code each); wrapping
+// `keys` in `s_flagged_keys` too `179` (`439 B, +0xd`). On the match-only value-taking push `51` base (`+0x11d, al=8,
+// mk=4`): `counts[2]` array view at `+0x38`, existing `bit_vector_test` (`include/bit_vector.h`) inside a file-local
+// step copy, `byte flag` with `datum->flag = 1`, `for (long next = iterator->index + 1; ...)` scan, and an inline
+// iterator-begin helper all tie `51` (still hoisting `[ebx+0x38]` into `edi`); inlining `get_table_c`/`get_entry_c`
+// `140` (`393 B, +0x0`); a datum-storing iterator class (`while (walker.next())`) `137` (`382 B`, breaks `0x19c190`).
+// Body unchanged at 65.
+// AC r700, key read before advancing the flagged count. Returning pool and slot by member, value or const
+// reference, replacing both, replacing on success or changing only the slot with the existing datum setter
+// 73/73/73/84/81/132 for either index scan. Keeping the datum with the pool and slot, return / replace /
+// replace on success, either scan 93/93/96, pool step 71/71/71, remembering step 71/71/71.
+// The two 96s grow the frame to 0x1a4, the rest keep 0x198. All save the bound across the bitmap
+// loop, even the 393-byte slot updates. Body unchanged.
+// With the flagged key read before the count, constructing each occupied position
+// from the last slot with the pool step / remembering step / either index scan
+// gives 145 each. From the previous iterator 73/136/86/86, frame 0x1a8 with
+// the salted handle still live. In-place increment / returning the datum / assigning
+// the found slot through data_datum_iterator_set_current 51 each with either scan.
+// Typed pool cursor at the pool stride 47 with either scan (398 bytes, datum base
+// folded into the add). All eight in-place walks still save the bound in EDI.
+// On 65, a write cursor for the flagged subset / both outputs with count from
+// the end at collection 97/138, separate arrays 83/141, count at sort 141/140.
+// NOT kept: one-use key and one-caller helpers. The guard and latch still share a load.
+// AC706, key read in the flagged arm before the count. Passing and returning the remembering iterator
+// with fieldwise copy construction / assignment / both / direct construction then assignment scored
+// 106/137/180/158 with the scan and setter, 107/172/99/99 with the remembering step and null owner at end.
+// The 106 has both bound reads and the 0x198 frame, but carries the salted handle and takes 423 bytes.
+// Clearing the handle / ending at capacity / resetting / returning an empty or detached iterator gave
+// 116/114/103/124/131. Copying only owner, slot and typed datum, retaining / resetting / detaching at end
+// gave 108/88/74. Testing for end, vacancy or occupancy per bit with the count by value / reference /
+// pointer gave 56 each (403 bytes, bound in EDI). Searching that bitmap view by for or while 123/125/125
+// each (0x19c190 at 6). NOT kept: one-use key, one-caller helpers and no improvement over the key alone.
+// AC r700, key read before advancing the flagged count. Returning pool and slot by member, value or const
+// reference, replacing both, replacing on success or changing only the slot with the existing datum setter
+// 73/73/73/84/81/132 for either index scan. Keeping the datum with the pool and slot, return / replace /
+// replace on success, either scan 93/93/96, pool step 71/71/71, remembering step 71/71/71.
+// The two 96s grow the frame to 0x1a4, the rest keep 0x198. All save the bound across the bitmap
+// loop, even the 393-byte slot updates. Body unchanged.
+// M3 lane GB r124 (12 untried compiled fast trials with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0,
+// 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH each run, 0 caveats; control 65 at 400/393 B, +0x91, al=17, mk=9; body
+// unchanged): on 65 base, `s_flagged_keys` constructor zeroing count 134 (`393 B, +0x0`), pointer-returning slot
+// method 66 (`+0x90`, still reads key after count), `binary_search_4byte(...) >= 0` 64 (`399 B`, -1 under bar),
+// 12-byte iterator class with constructor, sorter declared after `flagged`, and `keys` array struct wrapper all tie
+// 65 (same code). On the match-only value-taking push 51 base (`+0x11d, al=6, mk=5`): guard reading `data` and latch
+// reading `iterator->data`, pointer-stepped scan index (`long *`), `s_record_pool &` scan parameter, and naming the
+// search result all tie 51 (still hoisting `[ebx+0x38]` into `edi`); `for (;;)` with inner bound break 74 (`416 B`);
+// early datum return inside the scan loop 41 (`393 B, +0x11d, al=11, mk=10`, drops `cmp eax, -1` while still hoisting
+// the bound into `edi`). Body unchanged at 65.
+// M3 lane GD r68 (14 compiled untried fast trials with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0,
+// 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at 400/393 B, +0x91; body unchanged): on
+// 65 base, a 2-caller shared inline or `__forceinline` key-append helper used by both 0x19c6d0 and 0x19c7e0 reaches 51
+// (`400 B, +0x11d`) on 0x19c7e0 but breaks 0x19c6d0 to 43 (`236/234 B`, confirming 0x19c6d0 uses `values[count++]`),
+// and used for both arrays in 0x19c7e0 gives 132 (breaks 0x19c6d0 to 43); comma-LHS index assignment, a 3-use pointer
+// to `entry->key`, and plain-inline two-step index-plus-subscript accessors all tie 65 (same code). On the match-only
+// key-before-count 51 base (`+0x11d`): iterator setup ahead of `record_pool_release_all` 69 (`393 B, +0x12`), ahead of
+// `sort_4byte` 53 (`400 B, +0x10f`), a pool pointer local across Loops 2-3, member scan and step methods on pool/iterator
+// views, and a reference-to-pool-pointer scan parameter all tie 51; assigning `iterator->index` ahead of the datum
+// address 47 (`398 B, +0x11d`, folds `add edi, [ebx+0x44]` while still hoisting `edi`); initializing `result = 0` at
+// declaration in a file-local step copy 132 (`393 B, +0x0`, and 138 with an early-return scan). Body unchanged at 65.
+// F576: a shared cursor checks the signed slot against its stored pool on entry and advance, tests
+// the bitmap there and returns the occupied slot for data_datum_iterator_set_current. Reading the
+// flagged key before the count update gives 0 at 393/393 with the first slot, previous slot or iterator
+// as input. Returning a pointer and slot also gives 0 but loses the cache walks. Returning the full
+// iterator step with or without the end stores gives 82 (outlined). The shared slot search keeps
+// 0x123680, 0x1fb6f0 and 0x12ddd0 matched without their volatile limit reads. The full check loses
+// 0x41640 (4), 0x54590 (2) and 0x24cf66 (2 at +0x3bd, EDI and ECX loads reversed), and raises
+// 0x22850 from 124 to 126. Held as a patch. Body unchanged at 65.
+// M3 lane GB r133 (16 compiled untried fast trials with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580,
+// 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH each run, 0 caveats; control 65 at 400/393 B, +0x91; body
+// unchanged): on clean 65 base, `unsigned long` flagged count, `const` key field, `const` table/entry locals,
+// `s_entry_c const &` ref, `memcpy` of the flagged key, and non-inline two-step slot-allocate + pointer/reference
+// accessors defined after the function all tie 65 (same code); `unsigned long` count with post-inc 153 (`370 B`).
+// On the one-use key-before-count 51 base (`+0x11d`): direct `do-while` on `iterator.index` 145 (`382 B`), plain
+// inline start/advance helpers on `s_record_pool_iterator *` 82 (`368 B`, outlined), `__forceinline` or out-of-line
+// start/advance helpers mutating `iterator->index` directly 49 (`393/393 B, +0x115`: re-reads both `[ebx+0x38]`
+// bounds but uses `inc edi; js`), and `__forceinline` start/advance helpers on a local `s_record_pool_iterator` copy
+// (no new cursor struct) reach 0 (`MATCH 393/393 B`; 14 at `+0x91` without the one-use key; held as a patch, NOT
+// kept: per-site twin + one-use key), whereas inlining that same local copy without the separate start/advance calls
+// hoists the bound back into `edi` at 51. Moving that start/advance scan into the existing shared
+// `data_next_absolute_index_inlined` in `include/data_array.h` matches 0x19c7e0 and keeps 0x123970 matched, but
+// breaks 0x293830 to 29 (restored). Body unchanged at 65.
+// M3 lane GA r135 (16 compiled untried fast trials across 2 batches with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0,
+// 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at 400/393 B, +0x91;
+// body unchanged): on clean 65 base, 3-use `long const &` to `entry->key`, explicit `count = count + 1`, hoisted Loop-2
+// `datum_index`, and a 2-caller non-inline sort-and-refill helper shared with `0x19c6d0` all tie 65 (same code); chained
+// `keys[count++] = flagged.elements[index] = entry->key` 106 (`403 B`); `s_data_datum_iterator` +
+// `data_next_absolute_index_inlined` + `data_datum_iterator_set_current` 136 (`382 B`, breaks `0x19c190` to 6);
+// start-and-advance pointer-index helpers on clean base 65. On the one-use key-before-count 51 base (`+0x11d`): pointer-
+// index advance alone, start+advance pointer-index pair, and scalar-index start+advance pair all tie 51 (still hoisting
+// `[ebx+0x38]`); copying `*iterator` (including `datum_index`) with only advance or only start 151 each (`407 B`, breaks
+// `0x19c190` to 22); copying only `data`+`index` into a local `s_record_pool_iterator` with only a file-local advance
+// helper ties 51, whereas with only a file-local start helper (or both start and advance) it reaches 0 (`MATCH 393/393
+// B`, all 8 peers `MATCH`; held as a patch, NOT kept: per-site twin + one-use key). Moving that local-copy start/advance
+// scan into the existing shared `data_find_index` in `include/data_array.h` with `data_datum_iterator_next_inlined` in
+// `0x19c7e0` matches `0x19c7e0` (`0`) and keeps `0x293830`, `0x123970`, `0x152450`, `0x18d290` and `0x17b850` matched,
+// but breaks `0x1406b0` to 59 (restored). Body unchanged at 65.
+// M3 lane 8 r316 (H2M_FAST with every function of this file, all others MATCH each run; control 65 at 400/393 B,
+// +0x91). Forms, all 65 with the same code: the walk as `for (;;)` with the datum declared in the body and a
+// `break` on NULL; loop 1's key store and count increment as two statements; loop 2's store through a named datum
+// pointer; `__forceinline` on the datum accessor; `__forceinline` on the table and entry accessors. Body unchanged.
+// M3 lane GB r138 (17 valid untried compiled fast trials across 2 batches with all 8 peers 0x19c6d0, 0x19c190,
+// 0x19c5f0, 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at
+// 400/393 B, +0x91; body unchanged): on 65 base, comma-operator Loop-1 test, plain `static inline` on table/entry
+// accessors, 1-bit `TEST_FIELD_BIT` entry flag, early `continue` on missing key or clear flag, literal `4`/`NULL`/`1`
+// sort and flag forms, and `s_data_datum_iterator` with `data_datum_iterator_next_inlined` all tie 65. On the
+// one-use key-before-count 51 base (+0x11d): `s_data_datum_iterator` with `data_datum_iterator_next_inlined` and an
+// iterator-pointer local both tie 51; direct `while` over `data_next_absolute_index_inlined` or `data_find_index`
+// 55 (`403 B`), `for` over `data_find_index` 122 (`449 B`); inline pointer-indirected cursor and direct iterator scan
+// without a start helper 136/131 (`383/384 B`, breaking `0x19c190` to 6); moving the local-copy start scan into
+// shared `data_iterator_next_inlined` outlines as plain `inline` (82, breaking `0x291670` to 116) and as
+// `__forceinline` matches `0x19c7e0` (`0`, keeping `0x13d170`, `0x173b90`, `0x225f80`) but breaks `0x291670` to 61;
+// moving it into shared `data_datum_iterator_next_inlined` as `__forceinline` matches `0x19c7e0` (`0`, keeping
+// `0x14b560`, `0x293070`) but breaks `0x1406b0` to 59 (both headers restored). Body unchanged at 65.
+// M3 lane GB r140 (14 valid untried compiled fast trials across 2 batches with all 8 peers 0x19c6d0, 0x19c190,
+// 0x19c5f0, 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at
+// 400/393 B, +0x91; body unchanged): on 65 base, `s_table_c`/`s_entry_c` member accessors (3 callers), embedded key
+// sub-struct in `s_entry_c` (3 callers), `memset(&flagged.count, 0, sizeof(flagged.count))`, and initializing
+// `iterator.data` ahead of `record_pool_release_all` for Loops 2-3 all tie 65 (same code); `keys` inc-before-store
+// 132 (`401 B, +0x12`); Loop 1 bound via `get_table_c()->count` 129 (`401 B, +0x0`). On the one-use key-before-count
+// 51 base (+0x11d): `iterator.data` across Loops 2-3, a file-local start helper directly on `&iterator` (`for`) or
+// `*iterator` by reference (`do-while`, no local copy), and a local `s_record_pool_iterator` copy with a start helper
+// and either a `for` loop or a `while` loop all tie 51 (still hoisting `[ebx+0x38]`), whereas the local copy with a
+// reference start helper and a `do-while` loop reaches 0 (`MATCH 393/393 B`, all 8 peers `MATCH`; held as a patch, NOT
+// kept: hand-inverted loop + per-site twin + one-use key), confirming the local-copy reload needs the hand-inverted
+// `do-while` shape; moving the `for`-loop local-copy start scan (`__forceinline` or plain `inline` start) into shared
+// `data_next_absolute_index_inlined` outlines `data_iterator_next_inlined` at 82 (`368 B`, breaking `0x123970` to 63,
+// `0x291670` to 120, `0x293830` to 101; header restored). Body unchanged at 65.
+// M3 lane GA r141 (14 valid untried compiled fast trials with all 8 matched peers 0x19c6d0, 0x19c190, 0x19c5f0,
+// 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at 400/393 B, +0x91;
+// body unchanged): on clean 65 base (7), `word` entry flags, pre-increment `++i` in Loops 1-2, and `operator[]` with a
+// forceinline slot-adding method on `s_flagged_keys` all tie 65 (same code); `++flagged.count - 1`, `next = count + 1`,
+// and `(flagged.count += 1) - 1` all score 152 (`371 B, +0x12`); outer `if (table && table->count > 0)` 148 (`416 B`).
+// On the one-use key-before-count 51 base (+0x11d, 7): local `s_record_pool_iterator` copy with a forceinline
+// bounds-check helper in a `for` loop, local copy with a start helper and body-increment `for`, reading `data` once
+// through `&data`, and a forceinline start helper taking `(data, &index)` with a `do-while` loop all tie 51 (still
+// hoisting `[ebx+0x38]` into `edi`, proving the local copy's `data` store plus `do-while` are both needed); `for (;;)`
+// with bottom `>=` break 74 (`416 B`); cursor struct constructor with `while (!occupied && next)` 130 (`393 B`, breaks
+// `0x19c190`); local copy with bounds-check helper in a `while` loop 140 (`380 B`, breaks `0x19c190`). Body unchanged
+// at 65.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {

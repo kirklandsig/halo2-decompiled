@@ -6,18 +6,29 @@ replaced by native code. It needs no emulator, console firmware or BIOS. See
 "Native port" in [docs/RECOMPILING.md](../docs/RECOMPILING.md) for where it
 fits in the project.
 
-The console's libraries are replaced as follows: Vulkan for graphics, a native
-audio backend for the sound device, the host system for files, threads,
-timers and input, and stand-ins for Xbox Live and voice chat at first.
+The console's libraries are replaced as follows: the host's own graphics
+library for graphics, a native audio backend for the sound device, the host
+system for files, threads, timers and input, and stand-ins for Xbox Live and
+voice chat at first.
 
 So far there is a syntax-and-types probe over every game source file (which
 can also read the platform lanes' headers from their branches before they are
-merged), an object-code survey of the files that pass it, the port's C
-runtime with a test that runs, short tests of the host differences the port
+merged; the port's compiler reads all 1,826 files, see "Current
+numbers"), an
+object-code survey of the files that pass it, the port's C
+runtime with a test that runs (its own stable sort and an allocator that
+knows its blocks among it), short tests of the host differences the port
 leaves as they are, and `link.py`, which links the game's objects with the
 port's own code into one image on the Linux host and runs it (see
-[link/README.md](link/README.md)). A Windows link has been tried as far as
-this host allows (see "Linking").
+[link/README.md](link/README.md)). The whole game also links as a Windows
+program with the port's code that builds for Windows (the compiler layer,
+the runtime with a gamepad backend on the host's own gamepads, and, over
+the runtime's host layer with their source unchanged, the sound device,
+the library and the graphics device), with no name missing, and runs
+under Wine, presenting the same frames as on Linux (main since lane 4's
+graphics files for Windows landed, 2026-12-14; before, two of them were
+measured from scratch copies). The runtime's tests pass as Windows
+programs under Wine (see "Linking").
 
 ## Layout
 
@@ -27,9 +38,9 @@ this host allows (see "Linking").
 | `compat/msvc.h` | Included before every game file: Microsoft's keywords and `__declspec` forms for GCC, GCC's way through a goto past an initialisation, and `wchar_t` as `unsigned short` for clang. |
 | `compat/xmmintrin.h`, `compat/mmintrin.h` | The SSE and MMX vector types with the element members the game reads, and the intrinsics it calls. |
 | `compat/string.h`, `wchar.h`, `stdlib.h`, `stdio.h`, `math.h`, `time.h`, `float.h`, `ctype.h`, `wctype.h`, `new`, `new.h`, `algorithm` | The C library headers the game includes, written for the port (see below): each declares only the names the game uses, every function `__cdecl`. `port_crt.h` holds what they share. |
-| `compat/msvc_runtime.c` | The port's C runtime for an ELF host: the Microsoft C library names the game calls, the 16-bit wide text calls, the three standard calls whose host behaviour differs from Microsoft's for the game (`rand`, `memcpy`, `fopen`), and what clang's code for Microsoft's ABI calls by itself. |
-| `compat/msvc_runtime_test.cpp` | A test of that runtime, built as a game file is (`probe.py --runtime`). |
-| `compat/host_differences_test.c` | Short tests of what the port leaves as the host's C library has it: `qsort` with equal elements, the math functions' last bits, the game's 53-bit x87 precision (`probe.py --host-differences`; see "Host differences"). |
+| `compat/msvc_runtime.c` | The port's C runtime: the Microsoft C library names the game calls, the 16-bit wide text calls, the three standard calls whose host behaviour differs from Microsoft's for the game (`rand`, `memcpy`, `fopen`), the port's own stable `qsort`, and what clang's code for Microsoft's ABI calls by itself (its `operator delete` refuses an address `operator new` did not hand out). Most of it is for an ELF host; a Windows build takes the print, the allocation functions, `_purecall`, `fopen` and `qsort` (see "Linking"). |
+| `compat/msvc_runtime_test.cpp` | A test of that runtime, built as a game file is (`probe.py --runtime`), on the host or as a Windows program (`--target msvc`, run under Wine with `--wine`); it also checks that the game's test of a `FILE *` before it closes it is an unsigned comparison. In a second mode it releases an object in a pool with `delete`, which the runtime must refuse. |
+| `compat/host_differences_test.c` | Short tests of what the host's C library does where it could differ from the console's: its own `qsort` with equal elements (which the game no longer meets), the math functions' last bits, the game's 53-bit x87 precision (`probe.py --host-differences`; see "The sort" and "Host differences"). |
 | `platform/` | The platform layer: the console's libraries, replaced, declared the way the game uses them: system services, Xbox Live, voice, networking, sound and graphics. Written by the platform lanes. |
 | `runtime/`, `graphics/`, `sound/`, `library/`, `online/` | Native code behind the platform layer: system services, the graphics device, the sound device, the other library calls (movies, compression, the network heap), and networking, Xbox Live and voice; each folder's README says what it does. |
 | `link.py`, `link/` | The port's link: every file the probe accepts compiled to an object, linked with the port's own code into one image on the Linux host, and run (`link/README.md`). |
@@ -111,14 +122,17 @@ ABI):
   `_strnicmp` and `_wcsicmp`;
 - the 16-bit wide calls above (the C locale's rules);
 - the three standard calls whose host behaviour differs from Microsoft's
-  in a way the game relies on, under `port_` names on an ELF host
-  (`PORT_MICROSOFT` in `port_crt.h`): `rand`, `memcpy` and `fopen` (see
-  "The host's C library" below);
+  in a way the game relies on, under `port_` names: `rand` and `memcpy` on
+  an ELF host (`PORT_MICROSOFT` in `port_crt.h`), `fopen` on every host
+  (`PORT_RUNTIME`; see "The host's C library" below);
+- `qsort`, the port's own stable sort on every host (`port_qsort`, also by
+  `PORT_RUNTIME`; see "The sort");
 - what clang's code for Microsoft's ABI calls by itself: `_chkstk` (the
   stack probe of a frame over 4 KB, keeping the register arguments), the
   four 64-bit division helpers (below), `_purecall`, and `operator
   new`/`delete` and their array forms under Microsoft's names (null on
-  failure, as on the console).
+  failure, as on the console; `operator delete` refuses an address that
+  `operator new` did not hand out, below).
 
 **The 64-bit helpers.** On a 32-bit target clang's code for Microsoft's ABI
 divides a 64-bit integer by calling a helper under Microsoft's name:
@@ -140,9 +154,52 @@ four), are never needed and not defined. The runtime defines all four for an
 ELF host (a Windows build takes them from Microsoft's library); a zero
 divisor stops the program with the host's divide error. Of the game's
 objects, `unknown_223b60.cpp` calls `_alldiv` and `unknown_0805e0.cpp`
-`_aulldiv` (at -O0 and -O1); no game file calls a remainder helper today,
-nor do the stubs in `src/stubs/` or the two files clang cannot read yet
-(answered in a scratch copy). The runtime test calls all four.
+`_aulldiv` (at -O0 and -O1); no game file calls a remainder helper today
+(all 1,826 compiled), nor do the stubs in `src/stubs/`. The runtime test
+calls all four.
+
+**The allocation functions and the game's pools.** The game keeps most of
+its objects in pools of its own, and an object in a pool has to be released
+to its pool. When a class in the game's source lacks the release its retail
+class has, its deleting destructor reaches the global `operator delete`
+with an address inside a pool. The host's `free` then takes it for a heap
+block: it may stop with a message of its own, or damage the heap and let
+the program fail much later (a data run of the link met this in the
+physics library's objects; the game side is being fixed there). So the
+runtime's `operator delete` knows its own blocks:
+
+- `operator new` (and its array form) takes each block from `malloc` and
+  notes its address in a table until `operator delete` takes it back. The
+  blocks are `malloc`'s own, at `malloc`'s addresses, so sizes and
+  alignments are what they were.
+- `operator delete` (and its array form) of an address the table does not
+  hold writes one line to the standard error stream and stops the program
+  (`abort`), at the cause:
+  `port runtime: operator delete of 0x0805A0C8, called from 0x0804A7E1:
+  operator new did not return this address, or it was released before (an
+  object in a pool must be released to its pool). Stopping.` The second
+  address is the return address of the call, in the game's code, which
+  `port/link.py`'s map names. A block released twice is refused the
+  second time the same way. A null pointer is released without a word, as
+  always.
+- The table is an open-addressing hash table, at most half full, guarded by
+  a spin lock (the game allocates from several threads). Measured on this
+  host: about 30 ns more for each allocation or release than `malloc` and
+  `free` alone (3.2 million of them on one thread), and no wrong answer
+  with 8 threads making and releasing blocks at once (3.2 million
+  operations, up to 24,000 blocks held). A block the table cannot note is
+  not handed out: `operator new` returns null.
+- `port_operator_new_owns(address)` answers the same question without
+  releasing anything, for the runtime's test and for port code that wants
+  to ask first. It is not a game name.
+
+The runtime test checks the table (a block is known from `new` to `delete`
+and no other address is: not one inside a block, not a pool's, not the
+stack's; 5,000 blocks released in another order), and in a second mode
+releases an object in a pool with `delete`: the program must stop with
+the message, naming the object's address (`probe.py --runtime`, on the
+host and as a Windows program under Wine). The game's own `calloc` and
+`free` (one file, `unknown_2cb5b0.cpp`) go to the C library as before.
 
 **Printed floats, Microsoft's way.** `%e`, `%f` and `%g` follow
 Microsoft's C library of the console's compiler generation (before its 2015
@@ -180,34 +237,47 @@ if it is to print as the console does.
 
 ## The host's C library
 
-The msvc-elf objects of the files that compile with the platform lanes'
-headers take 47 names from the host's C library (the object survey's "host
-C library" group, with the three `port_` names below; the float math
-functions are no longer among them, see above). Each was checked against Microsoft's published behaviour
+The msvc-elf objects of the game's files take 49 names from the host's C
+library (the object survey's "host C library" group, with the `port_`
+names below; the float math functions are not among them, see above;
+`fwrite` and `fflush` joined when `unknown_2d7aa0.cpp` began to compile).
+Each was checked against Microsoft's published behaviour
 for the uses the game makes of it (its calls in `src/` and `include/`), and
 the console's own library code was not read. Three differ in a way the game
-relies on; the runtime gives the game Microsoft's behaviour for them, on an
-ELF host under `port_` names (an assembler label on the declaration, so
-host code keeps the host's own functions):
+relies on; the runtime gives the game Microsoft's behaviour for them under
+`port_` names (an assembler label on the declaration, so host code keeps
+the host's own functions): `rand` and `memcpy` on an ELF host, `fopen` on
+every host. A fourth, `qsort`, has a result the C standard leaves to the
+library; the runtime answers it too, on every host:
 
 | Name (files) | What the game relies on | The host's | The port |
 | --- | --- | --- | --- |
 | `rand` (4) | Microsoft's documented range, 0 to 32767 (`RAND_MAX`), the seed kept per thread, and an unseeded state that of seed 1; the generator is the one widely published for Microsoft's library (the 32-bit state times 214013 plus 2531011, the result its bits 16 to 30), so the sequence starts 41, 18467, 6334. The game never calls `srand`; it mixes the value with the tick count and the time into seeds of its own (`transport_random.cpp`, `unknown_058dd0.cpp`, `unknown_146240.cpp`, `unknown_18e960.cpp`). | another generator, values to 2^31 - 1 | `port_rand`, with a thread-local state |
 | `memcpy` (116) | Two copies, which differ only for overlapping blocks. Microsoft's compiler expands a memcpy of a constant size inline (with `/Oi`, which `/O2` includes, or `#pragma intrinsic(memcpy)`) as a forward copy, dwords first and then the bytes left over: `function_2cb30` (`unknown_03f2b0.cpp:702`) clears an array by copying its cleared first entry one entry up over the rest, which only a forward copy carries through. A memcpy of a size known only at run time calls the library's (the call graph: functions in `/O2` files call it for such sizes only), and the virtual keyboard shifts the text after its movable cursor up and down one character with it (`unknown_23760b.cpp:979` and `:1024`), so the console's library copies overlapping blocks as `memmove` does. | overlap undefined; the host's corrupts a 7-byte copy two bytes up (the runtime test) | `string.h`: a constant size takes `port_memcpy_forward` (inline: dwords, then bytes, in increasing address order), any other size `port_memcpy` (`memmove`) |
-| `fopen` (2) | The console's drive paths (`d:\launch.txt`, `game_loop.cpp:515`; the binary file reader and writer, `unknown_2d7880.cpp` and `unknown_2d7aa0.cpp`, take names from their callers) | cannot open them | `port_fopen` maps the name through the platform runtime's `port_host_path` when that is linked (a weak reference: the system services lane's `port/runtime/paths.c`, 0 on success), and opens it as given otherwise |
+| `fopen` (3) | The console's drive paths (`d:\launch.txt`, `game_loop.cpp:515`; the binary file reader and writer, `unknown_2d7880.cpp` and `unknown_2d7aa0.cpp`, take names from their callers) | cannot open them | `port_fopen` maps the name through the platform runtime's `port_host_path` when that is linked (a weak reference: the system services lane's `port/runtime/paths.c`, 0 on success), and opens it as given otherwise |
+| `qsort` (11) | Nothing a library promises: the order of elements that compare equal, which a player sees in the lobby's lists and the HUD's messages (13 calls; see "The sort") | each library's own order: this host's keeps their first order, the Windows library tried does not | `port_qsort`, the port's own stable sort, on every host |
 
 Copies the compiler makes by itself (an aggregate assigned) still call the
 host's `memcpy`; they never overlap. The forward copy follows the compiler's
 `/Oi` rule; in `/O1` files without it a constant size calls the library
 too, which differs only for a copy of a constant size that overlaps upward,
 and a scan of the game's calls (copies whose source and destination share a
-base) finds none there. A Windows build keeps the plain names
-(`PORT_MICROSOFT` is empty there): its `rand` is Microsoft's, the forward
-copy is in the header for every host, and whether its library `memcpy`
-handles overlap, and how its `fopen` reaches the console's paths, is for
-that build to check.
+base) finds none there. A Windows build keeps the plain names of `rand` and
+`memcpy` (`PORT_MICROSOFT` is empty there): its `rand` is Microsoft's, and
+the forward copy is in the header for every host. Its `fopen` is the
+runtime's, as on an ELF host (`PORT_RUNTIME` names it `port_fopen`
+on every target, with the target's own prefix for C names: an underscore
+on 32-bit Windows): a Windows C library opens no console path either, its
+`d:` being another drive. Its `qsort` is the runtime's as well, for the
+one order on every host. The runtime test built as a Windows program
+showed both (see "Linking"): with Wine's `msvcrt.dll` standing in, the
+library's `rand` gives Microsoft's sequence and its `memcpy` moves
+overlapping blocks as `memmove` does (the console's behaviour), and the
+library's own `fopen` failed to open the test's `d:\` path until the
+game's call went to `port_fopen`. Microsoft's own DLLs could not be run
+here; a build on Windows should run the test there.
 
-Of the other 44, these 27 behave the same for the game's uses:
+Of the other 45, these 29 behave the same for the game's uses:
 
 - **`strncpy`** (39 files): Microsoft documents the standard's rules
   (zeros after a short source up to the count, no zero when the source
@@ -228,9 +298,11 @@ Of the other 44, these 27 behave the same for the game's uses:
   `fscanf(file, "%*s\n%*s\n")`, whose `\n` skips any white space, CR too,
   and an `fgets` line that it cuts at its first CR, LF or tab itself, so
   the name it reads is the same (a runtime check reads a CR LF file the
-  game's way). `fgets`, `fscanf`, `fread`, `fseek`, `ftell` and `fclose`
-  need nothing else.
-- **16-bit text**: none of the 55 takes wide text. The three print calls
+  game's way). `fgets`, `fscanf`, `fread`, `fwrite`, `fflush`, `fseek`,
+  `ftell` and `fclose` need nothing else: the binary file writer
+  (`unknown_2d7aa0.cpp`) counts the bytes `fwrite` took, tests `fseek` for 0
+  and returns `ftell`'s position, which mean the same in both libraries.
+- **16-bit text**: none of these names takes wide text. The three print calls
   (`printf` with `%s`, `sprintf` with `%02x%c`, `vsprintf` through
   `format_2d8cc0`, whose one caller passes `0x%x`) print no float and no
   wide text, so the host prints them the same; the game's other prints go
@@ -241,27 +313,120 @@ Of the other 44, these 27 behave the same for the game's uses:
   aligned to 16 bytes, more than the game needs.
 - **`atexit`** (22 files): clang's code registers global objects'
   destructors with it, as Microsoft's compiler does; both libraries run
-  them in reverse order at exit, and the console game never exits.
+  them in reverse order at exit, and the console game never exits. The
+  port's start-up keeps it so on the host: it ends a run without running
+  the game's destructors (see "Linking", the end of a run).
 - **`memset`, `memmove`, `memcmp`, `strlen`, `strcpy`, `strcmp`,
   `strncmp`, `strchr`, `strrchr`, `strstr`, `strpbrk`, `strspn`**: the
   standard's rules in both. Where the game keeps a compare's result it
   tests only its sign (`unknown_0805e0.cpp:199`, `unknown_1502e0.cpp:388`,
   `cseries_memory.cpp`), never the value.
 
-The other 17 are `qsort` and the math functions. Of the math functions,
-`ceil`, `floor`, `fmod` and `sqrt` agree (their results are exact or
-correctly rounded in any conforming library, and so are the float forms
-`math.h` builds on them). Two differences are left recorded (see "Host
-differences"): `qsort`'s order for equal elements, and the last bits of the
+The other 16 are the math functions. `ceil`, `floor`, `fmod` and `sqrt`
+agree (their results are exact or correctly rounded in any conforming
+library, and so are the float forms `math.h` builds on them). One
+difference is left recorded (see "Host differences"): the last bits of the
 other 12 math functions (`acos`, `asin`, `atan`, `atan2`, `cos`, `exp`,
 `exp2`, `log`, `log10`, `pow`, `sin`, `tan`).
 
 ## Linking
 
-Every link puts the objects first, the game's and the port's own (this
-runtime, the platform runtime, port/online), and the libraries after them,
-with the port's runtimes as objects, not archives. `port/link.py` does so,
-and a Windows link must keep that order:
+Every link puts the objects first, the game's and the port's own, and the
+libraries after them, with the port's own code as objects, not archives.
+`port/link.py` does so: it builds the C and C++ files of every folder of
+`port/` (this runtime in `port/compat`, `port/runtime`, `port/graphics`,
+`port/sound`, `port/library`, `port/online` and `port/link`'s start-up; a
+new folder joins without a change to it), leaving out the tests (`*_test.*`
+and their helpers), and puts their objects beside the game's. A Windows
+link must keep that order (below).
+
+`port/link.py --run` then runs the image (`link/README.md` has the
+details). A run can be read and driven while it goes (lane 7's options,
+2026-12-13):
+
+- `--sample SECONDS`: every SECONDS the run is stopped for a moment and
+  read, to show where the time goes: each thread's place and its call
+  chain (checked against the image's code), the game's script threads and
+  its game time, and with `--frame` the frame file's picture. It writes
+  `samples.tsv` and `scripts.tsv`, and in `run.txt` the functions the
+  main thread spent its samples in, the game time's steps back and the
+  pictures seen again.
+- `--watch NAME[+OFFSET|->OFFSET...][:SIZE]` (with `--sample`,
+  repeatable): at each sample, also the value of a game global by its
+  name in the game's source, 1 to 8 bytes (default 4); `+OFFSET` moves
+  the address and `->OFFSET` reads the pointer there and moves from it,
+  so a chain such as `NAME->0x44->0x2c` follows the game's pointers.
+  `watch.tsv` has a row each time a value changes.
+- `--press BUTTON@SECONDS[/HOLD]` (repeatable, or a comma list): a
+  gamepad plugged in at the start presses one of the game's buttons
+  (`start-button`, `a-button`, `dpad-down`, ...) at SECONDS for HOLD
+  seconds (default 0.5). It is the runtime's own scripted gamepad when
+  the runtime has one (`HALO2_PORT_GAMEPAD_SCRIPT`, a script file in the
+  run's folder, timed from the game's input start-up;
+  [runtime/README.md](runtime/README.md), "A scripted gamepad"), else
+  `link/pad.c` (timed from the run's start). The host's own gamepads are
+  not searched for (`HALO2_PORT_GAMEPADS=0`) unless the environment says
+  otherwise, and `run.txt` lists each press with the second it came in.
+- `--pad-script FILE`: the runtime's scripted gamepad replays FILE (its
+  own format, `runtime/gamepad_script.c`) in place of `--press`.
+- `--stand-in NAME` (lane 7's round 309, 2026-12-14): a measurement's
+  answer for a game global that nothing in the game's source sets yet, so
+  a run passes a known stop without a changed game file. The stand-ins on
+  offer are the blocks of `link/stand_ins.cpp`, built as a game file (one
+  macro per name, `PORT_LINK_STAND_IN_<NAME>`, defined for that file alone
+  in the ELF and the Windows builds; with none asked it compiles to an
+  empty object, and a name the file does not offer is refused). Stop 8,
+  the physics solver's scratch block, is `--stand-in g_484b38`: the
+  global is declared as the game declares it, so the object name is the
+  game's own on every compiler and target, and a static constructor
+  points it at a zero-filled record of the stand-in's own before the
+  game's main function runs, saying so on the standard output (`run.txt`
+  lists those lines). The game's objects are the same with or without
+  it. A stand-in is not retail's value: what sets the global is still the
+  game source's question, and stop 9 stays a scratch change
+  (`link/README.md`, "Stand-ins a run asks for").
+
+Three things about a run that touch this layer:
+
+- **The files a run opens.** With `--trace-files` the run goes under
+  strace, and `files.tsv` lists every file it opened by name in a console
+  drive's folder, by drive, in the order of the first open: its opens,
+  failed opens and opens for writing, its size, and whether it is a file
+  or a folder (nothing a file holds is recorded). That shows what the
+  game's `fopen` and the platform's file calls asked the host for, and
+  that nothing is opened for writing on `d:`.
+- **The end of a run.** The console never runs the game's exit-time
+  destructors: its game ends by rebooting. On a host the C library runs
+  every function registered with `atexit` when the process exits, and
+  clang's code registers the destructor of every static object of the
+  game there while the static constructors run (29 in 22 files; one of
+  them, the network observer's, faulted after a system link join). So the
+  port's `main` (`link/start.cpp`), before it calls the game's main
+  function, registers an exit-time function of its own that ends the
+  process at once with the exit status. Exit-time functions run in the
+  reverse order of their registration, so the port's own, registered
+  later (the sound device's output, the push buffer recorder), still run,
+  and the game's destructors, registered before `main`, never do. The run
+  ends with the status the game or the port gave.
+- **Memory with a new user (stop 13).** Lane 7's round 309 traced stop 13
+  to the Vulkan backend writing a render surface's image back over memory
+  the texture cache had already handed on (`link/README.md`). The game
+  says when memory changes hands: it calls the platform's page-protection
+  call right after
+  each lend and taking back of the cache, a render surface made in lent
+  memory, a map's block, the game state's and the movie player's memory.
+  Since 2026-12-14 (lane 12's round 269) host code can hear of it: it
+  gives the runtime a call with `port_host_physical_protect_call`
+  (`runtime/host_memory.h`), and the runtime's page-protection call makes that
+  call, after each change it made, with the pages (the game's addresses,
+  whole pages) and the game's `PAGE_` word. The graphics backend's side,
+  dropping its images over the range without copying them back, is lane
+  4's (lane 7's candidate fix did the same through a weak name in a
+  scratch root). The call is registered rather than named weakly so that
+  no link counts an undefined name: `link.py`'s groups count a weak name
+  left undefined as a platform name to implement.
+
+A Windows link must keep the order of objects and libraries:
 
 - **On a Linux host** GNU ld takes an archive member only for a name still
   undefined when it reaches the archive, and never for a weak reference:
@@ -290,38 +455,304 @@ and a Windows link must keep that order:
   the SSE unit to the game's own `_mm_setcsr`; take the runtime's if the two
   must not differ.
 
-**A Windows link, as far as this host allows** (2026-12-11, with LLVM's
-`lld-link`, which follows Microsoft's linker's rules; no Wine is run;
-`probe.py --compiler clang --target msvc --windows-link` repeats it).
-Microsoft's own library files are not on this host, so the C library is an
-import library made (`llvm-dlltool`) from the export list of each 32-bit
-Windows C library DLL in the host's Wine installation: `msvcrt.dll`, the
-older system library, and `ucrtbase.dll`, today's. Only the export tables
-are read. The objects: all 1,822 game files compiled by the probe's msvc
-target at -O0 (COFF), the runtime compiled for `i686-pc-windows-msvc` (the
-host's C headers standing in for Windows's), and a scratch entry point. The
-link finishes with either library and no duplicate definition, and the map
-shows every name the runtime defines taken from the runtime's object:
-`_vsnprintf`, `_vsnwprintf`, the four allocation functions, `_control87`,
-`_clearfp`, `_strnicmp`, `_wcsicmp` and `_purecall`; no import member for
-any of them is loaded. The rest of what the objects need from a C library
-comes from the DLL. What neither DLL has:
+**A Windows link of the whole game** (2026-12-13, with LLVM's `lld-link`,
+which follows Microsoft's linker's rules; `probe.py --compiler clang
+--target msvc --windows-link --keep-units <link tag>` repeats it, and
+`--windows-run SECONDS` runs the result under Wine). Microsoft's own
+library files are not on this host, so each DLL's import library is made
+(`llvm-dlltool`) from the export list of the 32-bit DLL in the host's Wine
+installation; only the export tables are read. The C library is
+`msvcrt.dll`, the older system library, or `ucrtbase.dll`, today's, one at
+a time; `kernel32.dll`, `ntdll.dll` and `ws2_32.dll` are beside it, with
+the 46 names the game's objects share with them decorated as a Windows
+SDK's import library has them (`_Sleep@4`), so the system libraries do
+offer each of them. The objects:
+
+- all 1,826 game files compiled by the probe's msvc target at -O0 (COFF),
+  with `port/link.py`'s generated units (`build/port/<tag>/keep/*.cpp`, the
+  out-of-line copies of the 63 inline functions other files call) compiled
+  for the msvc target in place of their 46 files' objects;
+- the port's own code built for Windows: the compiler layer's runtime
+  (the host's C headers standing in for Windows's), the runtime's
+  Windows files (`runtime/test.py`'s list: everything but the Linux
+  event-device backend, over `runtime/host_windows.c`), the port's C++
+  files as game objects (`link/start.cpp`, the online folder's) and every
+  other port C file: first with nothing but the compiler's own headers
+  (`library/checksum.c`, `library/movie.c`, `online/online_host.c`), and
+  a file that includes a C or POSIX header once more with
+  `runtime/windows` first on the include path (below; 30 files build
+  that way, their source unchanged); these come first on the link line;
+- the port's own Windows start-up (since 2026-12-13; before, the probe
+  generated one): `runtime/windows/start.c`, the image's entry point in
+  place of the static part of Microsoft's C library, with the part for
+  the C library DLL the image is linked against (`start_msvcrt.c` or
+  `start_ucrtbase.c`). It has the DLL make the arguments, runs the C++
+  initializers, calls `link/start.cpp`'s `main` and gives it the `on_exit`
+  that glibc has and the Windows C libraries lack, with the status `exit`
+  was called with. Since round 267 (2026-12-13) it also sets a handler
+  for the console's events: Ctrl+C, Ctrl+Break and the closing of the
+  console end the program through `exit`, so the exit-time functions run
+  (the stop of the gamepads' motors among them), where Windows's default
+  ends it at once; a second Ctrl+C ends it at once all the same
+  ([runtime/README.md](runtime/README.md), "The program's start on
+  Windows").
+
+It links with `msvcrt.dll` and with `ucrtbase.dll` with **no name missing
+and no duplicate definition** since lane 4's graphics files for Windows
+landed on main (2026-12-14: the graphics memory file on the runtime's
+twin views and the hardware backend with the Windows structure sizes;
+lane 12's round 269 Start, `--keep-units`): 53 port files built for
+Windows, 33 of them the other folders' host files over the runtime's
+host layer (14 of the graphics device's, 15 of the sound device's, 3 of
+the library's, the link folder's scripted gamepad), and only the Linux
+event-device backend without a Windows build (the Windows gamepad
+backend is its twin). Without the keep units the image lacks only the 63
+game inline functions they give. Before, it lacked **31 names (152
+before 2026-12-13), every one a name the two graphics files without a
+Windows build defined on Linux**: 14 the graphics memory file's, 17 the
+hardware backend's. No game name was ever missing, nothing the runtime or
+the compiler layer gives, and nothing of the sound device's or the
+library's. The map shows each of the 46
+namesakes defined by the port's own object (41 by the runtime's, 5 by the
+online lane's offline file) and none imported. With `ucrtbase.dll` the
+same 31 are missing: the five C calls the game makes by name that this
+DLL does not export come from the start-up's part for that DLL (the table
+below), and the probe names
+any C library call an image takes from `ntdll.dll`'s export list instead
+of its C library's (none).
+
+One name is defined twice, by design: the library folder lays out one
+class's method table itself, and the game file with that class emits a
+table too. The Linux link takes the library's strong definition over the
+game file's weak one; a Windows link stops on the pair, so the probe
+links once more with the first definition kept (the port's objects come
+first) and checks on the map that the kept one is the port's. Any other
+pair of definitions stays an error. A real Windows build needs the same
+rule: the library's object ahead of the game's and the linker told to
+keep the first, or the game file's table left out.
+
+**The other folders' host code on Windows.** The graphics and sound
+devices and the library are written against C and POSIX names, as the
+runtime is. `runtime/windows` holds one small header for each C or POSIX
+header those files include (`stdio.h`, `stdlib.h`, `string.h`, `math.h`,
+`errno.h`, `time.h`, `pthread.h`, `unistd.h`, `fcntl.h`, `dlfcn.h`,
+`malloc.h`, `fenv.h`, `sys/stat.h`, `sys/types.h`); each leads to
+`runtime/host_windows.h`, whose calls `runtime/host_windows.c` defines
+over the Windows C library DLL and Windows calls whose names the game
+does not use. With that folder first on the include path a file compiles
+for `i686-pc-windows-msvc` as it is. `runtime/windows/host_layer_test.c`
+checks the calls added for those files (57 checks of 33 calls): the same
+source passes on Linux against the host's own library and as a Windows
+program under Wine. A file that loads a host library at run time calls
+`dlopen`, `dlsym` and `dlclose` from `<dlfcn.h>` as on Linux; on Windows
+they are the host layer's, over the system's loader calls, so the file
+needs only the library's Windows file name and, for its calls, the
+standard calling convention ([runtime/README.md](runtime/README.md),
+"The host layer for the port's other folders").
+
+What each host file needs to build for Windows, beyond the C library's
+memory and string calls (2026-12-13; "given" means the host layer has it
+and the file builds and links):
+
+| File | What it needs | State |
+| --- | --- | --- |
+| `graphics/graphics_device.c` | a mutex and a condition variable with static initializers, a thread that is started and later joined, the steady clock and a sleep until a given time on it | given |
+| `graphics/graphics_raster.c` | drawing threads (started, detached, woken through conditions), a mutex taken without waiting, the number of processors, the floating-point environment saved and put back, a number read from text, the float math below | given |
+| `graphics/graphics_pixel.c`, `graphics/graphics_program.c` | the float forms of the math calls (floor, absolute value, square root, power, base-2 exponent and logarithm, round to nearest integer) and infinity: the Windows C library DLL for 32-bit x86 exports none of them | given (inline over the double calls; the base-2 exponent from the natural one, because that DLL has none) |
+| `graphics/graphics_record.c` | a text file written through a stream, renamed when done, the time of day, a call at exit | given |
+| `graphics/graphics_target.c` | stream files, rename over a file already there (the frame file is written under a temporary name and renamed over the last one, as POSIX allows), remove, the steady clock | given (the host layer's `rename` replaces since 2026-12-13; the C library's refused, so the Windows run wrote the frame file once and then noted that it could not) |
+| `graphics/graphics_draw.c`, `graphics_push.c`, `graphics_resources.c`, `graphics_shader.c`, `graphics_state.c` | nothing more | given |
+| `graphics/graphics_memory.c` | one block of memory seen at two fixed addresses (on Linux an in-memory file mapped twice), and the program started again with address randomisation off when a library already sits at one of them; its set-up function is called with the program's arguments, which only the Linux C library passes | **given, and main's file uses it since 2026-12-14** (2026-12-13): the runtime's `port_host_map_twin` and `port_host_unmap_twin` (`runtime/host_memory.h`; Linux and Windows forms, both tested) map the block at both addresses and tell an address in use (so the Linux restart stays the file's own) from other failures. Windows places a view only at a multiple of 64 KB, so there the block starts at the boundary below the first address (0x83140000, 0x5000 bytes lower) and both views land on such boundaries; the runtime's reservation of the game's physical memory, which ends at 0x83145000 inside that 64 KB unit, is made in two parts there, and the block takes the last one over (the game's last 0x5000 bytes are then the block's first; without the split the view is refused, error 487, measured under Wine). A Windows program fixes its load address at link time and needs no restart; there a start-up function gets no arguments. Measured with a scratch copy of the file switched to the two calls: it builds for Windows, and the game runs past the device's frame buffer set-up |
+| the hardware backend's file in `graphics/` | the host's graphics library loaded at run time and its calls found by name, a call at exit, a mutex taken without waiting | **on main since 2026-12-14** (lane 4's round 341 and 342 files; until then:) those are given (`dlopen`, `dlsym`, `atexit`, `pthread_mutex_trylock`), but main's file checks six of that library's structure sizes against the Linux layout only. Microsoft's layout aligns a 64-bit field to 8 bytes where the 32-bit Linux layout aligns it to 4, so the structures with 64-bit fields are larger, as that library's Windows build expects. Lane 4's round 340 file has the Windows sizes, the standard calling convention and the library's Windows file name; measured in a scratch tree (2026-12-13), it builds over the host layer unchanged, links, and under Wine loads the library and switches the backend on ("The whole game under Wine", below) |
+| `sound/common.c` | a mutex one thread may take twice, with a static initializer; the steady clock | given |
+| `sound/filter.c`, `environment.c`, `modulation.c`, `reverb.c`, `routing.c`, `mixer.c` | the double math calls (sine, cosine, tangent, arc sine, power, exponent, square root, absolute value), minimum and maximum, the base-2 exponent, round to nearest integer, the test for a finite value | given |
+| `sound/mixer.c` | a call at exit | given |
+| `sound/effects.c` | a copy between overlapping blocks | given |
+| `sound/decoder.c`, `sound/output.c` | structure members named `read`, `write` and `close`: the host layer's POSIX file calls must be functions, not macros, or the members' uses are rewritten | given (they are inline functions now) |
+| `sound/output.c` | a file opened by path, a write at a given offset that leaves the file's position alone, text to the standard error | given (the write at an offset is a seek, a write and a seek back under a lock) |
+| the sound-server output file in `sound/` | the sound server's client library loaded at run time, its calls found by name, the library closed again | given, so it builds; on Windows there is no such library to load, and the file then opens no output. Sound through a Windows sound service needs a backend file of its own |
+| `sound/buffer.c`, `device.c`, `samples.c`, `stream.c` | nothing more | given |
+| `library/pages.c` | a mutex with a static initializer; its method table is the name defined twice (above) | given |
+| `library/blocks.c`, `checksum.c`, `encode.c`, `movie.c` | nothing more | given |
+| `link/pad.c` | a thread that is started and detached, the steady clock, a short sleep, a sort | given |
+
+The build is measured; the behaviour on Windows is measured only as far
+as the run below goes (the graphics device's creation) and by the host
+layer's own test. The sound device and the library have not run in a
+Windows program yet.
 
 | Name (objects) | Where a Windows build gets it |
 | --- | --- |
-| `_chkstk` (88), `_alldiv` (1), `_aulldiv` (1), `_fltused` (886) | The static part of Microsoft's C library, which every Windows link takes by default (the runtime builds its own for an ELF host only). In the test the system DLL's import library stood in; without it these four are unresolved. |
-| `atexit` (22), `printf` (1), `fscanf` (1) | `ucrtbase.dll` exports none of them (`msvcrt.dll` has all three): today's C library defines `printf` and `fscanf` inline in its headers, and `atexit` in its static part. A build against it needs Microsoft's out-of-line print and scan library (`legacy_stdio_definitions.lib`) for the two calls the game makes by name, and should check with `/VERBOSE` that the member it takes for them defines nothing the runtime defines (below). |
+| `_chkstk` (88), `_alldiv` (1), `_aulldiv` (1), `_fltused` (886) | The static part of Microsoft's C library, which every Windows link takes by default (the runtime builds its own for an ELF host only). In the test `ntdll.dll`'s import library stood in; without it these four are unresolved. The Windows run below calls `ntdll.dll`'s `_chkstk`, `_alldiv`, `_aulldiv`, `_allrem` and `_aullrem` and gets the right results. |
+| `atexit` (22), `printf` (1), `fscanf` (1), `sprintf` (1), `vsprintf` (1) | `ucrtbase.dll` exports none of them (`msvcrt.dll` has all five): today's C library defines the print and scan calls inline in its headers, and `atexit` in its static part. A build against it needs Microsoft's out-of-line print and scan library (`legacy_stdio_definitions.lib`) for the four print and scan calls the game makes by name, and should check with `/VERBOSE` that the member it takes for them defines nothing the runtime defines (below). The port's links with `ucrtbase.dll` (since 2026-12-13) take them from the start-up's part for that DLL, `runtime/windows/start_ucrtbase.c`, linked into that image only, each over the call the DLL exports for it (`_crt_atexit`, `__stdio_common_vfprintf`, `__stdio_common_vfscanf`, `__stdio_common_vsprintf`), with the DLL's set-up of the program's arguments, which Microsoft's start-up asks for. Before, `sprintf` and `vsprintf` were not even counted missing: the link took them from `ntdll.dll`'s export list (its small C library of its own), and so it did the host layer's `_vscprintf` (no longer used), whose call crashed under Wine. A build against `msvcrt.dll` needs none of this. |
 | `sinf`, `cosf`, `tanf`, `expf`, `logf`, `fmodf`, `sqrtf`, `powf` (21 objects) | Neither DLL exports them for 32-bit x86 (`ucrtbase.dll` has `powf`): now defined in `compat/math.h` (above). |
 | `time` (10) | `ucrtbase.dll` has only `_time32` and `_time64`: `compat/time.h` now links `time` to `_time32` on a Windows target. |
-| the runtime's `stderr` and its `__tls_index` and `__tls_array` | `stderr` is the host header's form (a Windows header makes it a call); the thread-local `rand` state needs the C library's thread-local support (its static part). A Windows build compiles the runtime with Windows's headers. The runtime's integers no longer use the host's `snprintf`, which neither DLL exports (Microsoft's older library spells it `_snprintf`). |
+| nothing from the runtime (since 2026-12-12) | It used to need `stderr` in the host header's form (a Windows header makes it a call) and `__tls_index` and `__tls_array` for the thread-local `rand` state (the C library's thread-local support, in its static part). Now the part a Windows build takes calls only plain C functions: `_purecall` writes its message with `_write` to handle 2, and `rand`, `memcpy` and the wide calls, which a Windows build takes from its C library, are built for an ELF host only. Every C library's headers for 32-bit x86 declare those functions alike, so the host's headers compile it as Windows's would. The runtime's integers do not use the host's `snprintf`, which neither DLL exports (Microsoft's older library spells it `_snprintf`). |
 
-Of the 474 names left with `msvcrt.dll` (477 with `ucrtbase.dll`: `atexit`,
-`printf`, `fscanf`), 325 are console library calls in Microsoft's stdcall
-spelling and 137 are game functions in the two files clang does not read
-(the platform runtime's code is host code and not in this link); the rest
-are the platform layer's own names and globals (the graphics device's,
-the sound device's and `port_xdevice_gamepad` and its kin) and the
-runtime's `stderr`.
+The names the link used to lack apart from those (2026-12-12, before the
+port's own Windows code joined it: 456 with `msvcrt.dll`) were the 325
+console library calls the runtime and the online lane now give it, 120
+C++ names (57 the port's own code defines, 63 game inline functions the
+keep units now give) and the platform layer's own names and globals.
+
+**The whole game under Wine** (2026-12-13; since 2026-12-14 main's own
+files run it with no stand-in and nothing missing, "Current numbers").
+(`--windows-run 30`, the `msvcrt.dll` image
+again with a stand-in for each of the 31 missing names: a function writes
+its name and its caller and ends the program, a global is 64 KB of zeros.)
+The program runs its start-up, the game's static constructors and the
+game's main function through its first steps on the runtime's Windows
+code, makes its first graphics call, the graphics device's creation
+(until 2026-12-13 it stopped there), and stops inside it, in
+`graphics/graphics_device.c`'s frame buffer set-up, at the first call into
+the graphics memory file. No drive folder is made before it. With a
+scratch copy of that file on the runtime's twin calls (`--windows-source`,
+2026-12-13) the run goes on to the hardware backend's first call in the
+device's creation, and with the backend's calls (17 since 2026-12-13)
+standing in as "no backend" the whole game runs on the headless device for the run's 60 s,
+its drives written as on Linux and its frame 1,000 the Linux build's,
+byte for byte ("Current numbers"; so does the `ucrtbase.dll` image). With
+the game's data on `d:` and a scripted gamepad (2026-12-13, 150 s, the
+`msvcrt.dll` image with the same two scratch copies, against `link.py
+--run 150` on Linux with the same script) it runs as the Linux build does:
+every scripted step arrives, the drives hold the same files after the run
+(`n:` 6, `u:` 2, `z:` 12, `t:` none), `d:` is only read, and the last
+frame is alike (640 x 480, 38,581 pixels not black and 2,117 colours
+against Linux's 38,618 and 2,113; the frames are taken at different
+moments, so not byte for byte). The next
+steps on Windows are lane 4's:
+the memory file switched to the two calls, and the hardware backend's
+Windows structure sizes.
+
+The same with lane 4's round 340 graphics files, which have those sizes
+and are not on main yet (2026-12-13; a scratch tree with that lane's
+`graphics/` folder as committed, and the memory file's scratch copy):
+14 of the graphics folder's files build over the host layer unchanged,
+the hardware backend among them, and the image links with one name
+missing, a game inline function whose keep unit the scratch tree could
+not use (none of the port's; the probe uses such units since
+2026-12-14). Run under Wine with
+`HALO2_PORT_GRAPHICS=vulkan`, the backend loads the host's graphics
+loader through the host layer's `dlopen` and `dlsym` (`vulkan-1.dll`,
+Wine's, which leads to the Linux host's own loader), says "Vulkan backend
+on" with the host's software device, and the game runs its 60 s; frame
+1,000 is byte for byte the frame of the headless run, of main's files
+and of the Linux build. So nothing more is needed from the host layer
+for the backend; once lane 4's files and the memory file's switch are
+on main, the Windows link should lack nothing.
+
+**Ctrl+C in the whole game under Wine** (`--windows-run 60
+--windows-interrupt 10`, 2026-12-13). The run gets a terminal of its own
+as its standard input, which makes Wine give the program a console, and
+Ctrl+C is typed at it 10 s after the start-up has called `main`, while
+the game is in its frame loop. The start-up's handler says so on the
+standard error, an exit-time function registered after `main` began runs
+(the probe adds one that says so to the run's image, registered as the
+port's own are: after `link/start.cpp`'s end of a run, so before it in
+the order of the way out), and the program ends at once with the
+handler's status, with either C library DLL. Without the handler the
+program would end with the same status and neither line.
+
+**What a Windows build of the port needs** (2026-12-13; `probe.py
+--windows-link` does all of this in `windows_link()`, and lane 7's
+`port/link.py --windows`, below, follows it):
+
+- the game's objects with the probe's command for the msvc target (COFF),
+  and `port/link.py`'s keep units compiled the same way in place of their
+  files' objects;
+- the compiler layer's runtime (`probe.windows_runtime_command()`), the
+  runtime's Windows files (`runtime/test.py`'s `WINDOWS_RUNTIME`, built
+  with its `WINDOWS_CC`), the port's other C files with
+  `-Iport/runtime/windows` first when they include a C or POSIX header,
+  and the port's C++ files as game objects;
+- the start-up: `runtime/windows/start.c` and the part for the C library
+  DLL, `start_msvcrt.c` or `start_ucrtbase.c` (`runtime/test.py`'s
+  `WINDOWS_START`, `WINDOWS_START_LIBRARY` and `WINDOWS_ENTRY`);
+- import libraries: the C library DLL's (`probe.windows_import_libraries()`)
+  and the system DLLs' with every standard call the objects define or
+  import named with its argument bytes (`probe.windows_decorated_libraries()`:
+  `kernel32`, `ntdll`, `ws2_32`, `winmm`), or a Windows SDK's own on
+  Windows;
+- the link: `lld-link` with the probe's `WINDOWS_LINK_FLAGS` (since
+  2026-12-14 a list a Windows mode can read: `/NOLOGO /MACHINE:X86
+  /SUBSYSTEM:CONSOLE /NODEFAULTLIB /SAFESEH:NO /LARGEADDRESSAWARE
+  /STACK:8388608 /DEMANGLE:NO`; the comment beside it says why each) and
+  `/ENTRY:port_windows_start` (`WINDOWS_ENTRY`), the port's objects
+  first, then the game's, then the start-up's two, then the C library's
+  import library and the system's; the one pair of definitions above
+  (the library's method table) kept first;
+- a run: under Wine with the host's address randomisation off (as the
+  probe's), its time limit given by `HALO2_PORT_WINDOWS_SECONDS` (the
+  program ends itself with status 5), a crash reported on the standard
+  error as `port windows: crash: ...` (status 3), and Ctrl+C ending it
+  through `exit` with status 0xC000013A, the handler's line on the
+  standard error (a Linux host sees 58, that status's lowest byte).
+
+`link/start.cpp` builds and runs as it is: its `main` (the plain symbol
+`main`) is taken through the start-up's alternate name, and `on_exit` and
+`_exit` are there. A link with Microsoft's own start-up instead would
+look for `_main`, the C name of `main` on Windows. Lane 7's round 308
+(2026-12-14) gives `main` its label by object format in `link/start.cpp`:
+the plain `main` in an ELF object, `_main` in a COFF one; the start-up
+takes either.
+
+**`port/link.py --windows`** (lane 7's, round 308, 2026-12-14): after the
+Linux link, the same game and port files linked as a Windows program by
+the recipe above, read from the probe and from `runtime/test.py` rather
+than copied (the probe's tools, DLL folder, import libraries, compiler
+layer and port C commands, the runtime's Windows files and command, the
+start-up's files and entry point; the linker's flags from the probe's
+`WINDOWS_LINK_FLAGS` once lane 7 reads them there). Its options:
+`--windows-library NAME` (msvcrt, ucrtbase; repeatable; default each one
+the DLL folder has), `--windows-dlls DIR` (the 32-bit DLLs whose export
+lists make the import libraries; default a Wine installation's),
+`--windows-source PORTFILE=FILE` (a scratch form of a port file built in
+its place, as the probe's option), and `--windows-run [SECONDS]` (the
+image linked once more with a stand-in for each missing name and run
+under Wine for that long, default 30; the program ends itself, and
+`windows/run.txt` says where it stopped). `port/link/README.md` has the
+details.
+
+**A Windows run, as far as this host allows** (2026-12-12; `probe.py
+--compiler clang --target msvc --runtime --wine` repeats it). The runtime
+test, built as a Windows program, runs under Wine:
+
+- The program: the test compiled as a game file for the msvc target
+  (COFF, -O1), the runtime compiled for `i686-pc-windows-msvc`, and the
+  port's Windows start-up (`runtime/windows/start.c` and the C library
+  DLL's part; a start-up the probe generated until 2026-12-13) in place
+  of the static part of Microsoft's C library (which this host does not
+  have). `lld-link` links them with import libraries made from the export
+  lists of Wine's `msvcrt.dll` (or `ucrtbase.dll`), `ntdll.dll`,
+  `kernel32.dll` and `winmm.dll`, as the link above does.
+- With `msvcrt.dll` it links and passes all 103 checks under Wine (the
+  sort's ten and the allocation table's five among them), and the test's
+  second mode ends as it must: the runtime refuses the object in a pool
+  with its message and the program stops with status 3. The
+  print checks pass too: 20,000 of 20,000 random float prints agree with
+  the model of Microsoft's rules and 20,000 of 20,000 random integer
+  prints with the host's `snprintf`, printed by the runtime in a Windows
+  program. So on Windows the game gets the runtime's print, allocation,
+  sort and case-blind compares (the link map takes them from the runtime's
+  object, and with the runtime's `_vsnprintf` renamed away, Wine's own
+  is used and three of the float checks fail), the C library's
+  `rand` (Microsoft's sequence), `memcpy` (overlapping blocks moved as
+  `memmove` does), 16-bit wide calls, text-mode files (CR LF read as LF)
+  and 32-bit `time`, and `ntdll.dll`'s 64-bit division helpers and stack
+  probe.
+- It found one difference, now answered: the game's `fopen` of a console
+  path (`d:\...`) went straight to the C library, which cannot open it.
+  `fopen` now goes to the runtime's `port_fopen` on every host
+  (`PORT_RUNTIME` in `compat/port_crt.h`); before, 86 of the 88 checks
+  of that day passed.
+- With `ucrtbase.dll` it links since 2026-12-13, with the start-up's
+  part for that DLL giving the calls it lacks (the table above), and
+  passes the same checks.
+- What this does not show: Wine's DLLs are Wine's own code, written to
+  behave as Microsoft's, not Microsoft's; a build on Windows should run
+  the same test there. The system services now build for Windows too
+  (the whole game's link above); the graphics and sound devices do not
+  yet.
 
 What a library member that also defines one of the runtime's names does,
 measured with scratch objects and archives (`lld-link`; Microsoft's linker
@@ -352,6 +783,10 @@ From any checkout, with GCC and clang:
     python port/probe.py --compiler clang --target msvc-elf --runtime
     python port/probe.py --compiler clang --host-differences
     python port/probe.py --compiler clang --target msvc --windows-link    # needs lld-link and Windows DLLs
+    python port/probe.py --compiler clang --target msvc --windows-link --keep-units <link tag> --windows-run 30
+    python port/probe.py --compiler clang --target msvc --windows-link --keep-units <link tag> --windows-run 60 \
+        --windows-source port/graphics/graphics_memory.c=<scratch copy>        # another lane's file, measured
+    python port/probe.py --compiler clang --target msvc --runtime --wine  # the runtime test as a Windows program
 
 With the platform lanes' headers before they are merged (each branch's
 `port/platform` is read with `git show` into `build/port/<tag>/platform`;
@@ -379,20 +814,58 @@ branches or commits have it, a later one's header replacing an earlier one's
 of the same name), `--objects` (compile to object code, at `--opt`, and list
 the external names the objects need, in `undefined.txt`: the port's runtime,
 the host's C library, compiler support, the console's libraries, the
-platform layer's own `port_` names and game files that do not compile yet,
+platform layer's own `port_` names, the C++ names that no object defines
+(those of a file that does not compile, the platform layer's and the
+libraries' C++ names, and inline functions that no object keeps a copy of),
 and any console library function that files call under two calling
 conventions, which no single file shows), `--opt 0|1|2` (with `--objects` or
 `--runtime`, the optimisation level; default 1, and `port/link.py` builds
-the game at 0), `--runtime` (build and run the runtime test in this mode,
-then the float print check against the model and an integer print check
-against the host's `snprintf`; the msvc target makes COFF objects, so use
-msvc-elf here), `--print-cases N` (each print check's random cases,
-default 20,000; 0 skips them), `--host-differences` (build
+the game at 0), `--runtime` (build and run the runtime test in this mode;
+where the test's `operator delete` is the runtime's, on clang's msvc
+targets, run it once more in its second mode, which releases an object in
+a pool with `delete`, and check that the runtime refuses it with its
+message and stops the program; then the float print check against the
+model and an integer print check against the host's `snprintf`; with the
+msvc target, which makes COFF objects, it builds the test as a Windows
+program, see "Linking"),
+`--print-cases N` (each print check's random cases,
+default 20,000; 0 skips them), `--wine` (with `--runtime --target msvc`:
+run the Windows programs under Wine, only in a prefix that exists and
+needs no update, so that Wine never starts `wineboot` for it; the probe
+never stops a Wine process), `--host-differences` (build
 `compat/host_differences_test.c` as host code with GCC or clang and run
-it; see "Host differences"), `--windows-link` (clang, msvc target: compile
-every file to COFF objects, at -O0 unless `--opt` is given, and link them
-with the runtime with `lld-link`, once with each Windows C library; see
-"Linking"), `--windows-dlls DIR` (the folder of 32-bit Windows DLLs whose
+it; see "The sort" and "Host differences"), `--windows-link` (clang, msvc target: compile
+every file to COFF objects, at -O0 unless `--opt` is given, and link the
+whole game with the port's code that builds for Windows with `lld-link`,
+once with each Windows C library, every image entered through the
+port's Windows start-up, `runtime/windows/start.c` with the C library
+DLL's part; a port C file that includes a C or POSIX header is built
+over `runtime/windows`, and the summary counts those files by folder;
+see "Linking"), `--keep-units TAG`
+(with `--windows-link`: `port/link.py`'s units for the inline functions
+other files call, from `build/port/<TAG>/keep`, or a folder's path; a unit
+made in another tree, which includes its game file by that tree's path,
+is compiled with that tree's root mapped away as this worktree's is, so
+its file-name strings are the game object's and it is used: since
+2026-12-14, after lane 4 found such units left out), `--windows-run SECONDS`
+(with `--windows-link`: run the `msvcrt.dll` image under Wine with a
+stand-in for every missing name; the program ends itself after SECONDS;
+a crash is reported with the function it happened in, or, when it is in
+a system DLL, the image's functions whose addresses are on the stack, and
+for an access violation the address read or written; with
+`--windows-run-library ucrtbase` the `ucrtbase.dll` image runs instead;
+with `HALO2_PORT_FRAME_FILE` set, and `HALO2_PORT_FRAME_NUMBER` if one
+frame is wanted, the graphics device writes that frame and the summary
+gives its size, its pixels that are not black and its colours),
+`--windows-interrupt SECONDS` (with `--windows-run`: the run has a
+terminal of its own as its standard input, and Ctrl+C is typed at it
+SECONDS after the start-up has called `main`; the summary says whether
+the start-up's console handler said so, whether an exit-time function
+registered after `main` began ran, and the status),
+`--windows-source PORTFILE=FILE` (with `--windows-link`, repeatable: build
+FILE in place of the port's PORTFILE, the port file's folder still on the
+include path, to measure a scratch Windows form of another lane's file
+without changing it), `--windows-dlls DIR` (the folder of 32-bit Windows DLLs whose
 export lists make the import libraries; default: a Wine installation's
 `i386-windows` folder). With the msvc target `--objects` makes COFF objects
 and reads their C names without COFF's extra leading underscore.
@@ -421,52 +894,161 @@ same include path, and for the linux target `-fshort-wchar -malign-double`.
 it follows these defaults; a script that passes its own settings turns the
 whole game's build off with `no_game_build`.
 
-## Current numbers (2026-12-11, 1,824 files)
+## Current numbers (2026-12-14, 1,826 files)
 
 With `port/platform` as merged (system services, sound, graphics, Xbox
 Live, voice and networking):
 
 | Compiler | Game source files that compile |
 | --- | --- |
-| GCC 13, the probe's command | 337 |
-| GCC 13, Microsoft asm blocks removed first (`--strip-asm`) | 1,814 |
-| clang 18, `i686-pc-windows-msvc`, the port's flags | **1,822**, all to COFF object code |
-| clang 18, `i686-pc-windows-msvc-elf`, the port's flags | **1,822**, all to object code |
-| clang 18, `i686-linux-gnu` (the host's layout) | 1,818 |
+| GCC 13, the probe's command | 338 |
+| GCC 13, Microsoft asm blocks removed first (`--strip-asm`) | 1,817 |
+| clang 18, `i686-pc-windows-msvc`, the port's flags | **1,826**: every file, all to COFF object code |
+| clang 18, `i686-pc-windows-msvc-elf`, the port's flags | **1,826**: every file, all to object code |
+| clang 18, `i686-linux-gnu` (the host's layout) | 1,822 |
+
+The platform layer now declares the member form of the graphics call that
+`src/unknown_01cf50.cpp` (the file with the game's main function) uses
+since a change on main of 2026-12-12, so that file compiles again in every
+mode, with nothing added in a scratch tree, and `port/link.py`'s image has
+the game's main function.
 
 The clang rows are with the whole game's build (`GAME_BUILD=1`, the
-default); without it exactly the same files compile in every mode. Clang's
-2 are the two game-source questions below (`unknown_2d7aa0.cpp`,
-`unknown_12a1b0.cpp`); nothing fails on the platform layer. GCC adds its
-own: the asm blocks (1,486 files fail on them first), the explicit
-constructor calls, `wchar_t`, `ui64` and the member-pointer size (see the
-next section), and clang's linux target the member-pointer size (4 files).
+default). The compiler layer needs nothing but the port's ordinary flags,
+with no answer for a single file (see "The two files clang used to
+reject"). GCC has its own failures: the asm blocks (1,487 files fail on
+them first), the explicit constructor calls, `wchar_t`, `ui64` and the
+member-pointer size (see the next section), and clang's linux target the
+member-pointer size (4 files).
 
 The object survey (msvc-elf, -O1 and -O0) finds every name clang's code
 calls by itself in the runtime (`_chkstk`, `_alldiv`, `_aulldiv`,
-`_purecall`, Microsoft's `operator new` and `delete`), 45 names from the
-host's C library at -O1 (44 at -O0, where clang does not turn `pow(2, x)`
-into `exp2`), 331 console library calls, and no console library function
-called under two conventions. The COFF survey (msvc, -O0) finds the same
-less what a Windows build takes from Microsoft's library: `_chkstk`,
-`_alldiv`, `_aulldiv` and `_fltused` as compiler support. The runtime test
-passes all 85 checks, and all 20,000 random float prints agree with the
-model and all 20,000 random integer prints with the host's `snprintf`,
-built with GCC, with clang for the linux target, and with clang for
-msvc-elf with the fastcall default (game-style objects in Microsoft's
-layout, linked with the host's C library). The Windows link (see
-"Linking") leaves 474 names unresolved with `msvcrt.dll`'s export list and
-477 with `ucrtbase.dll`'s, none from a clash.
+`_purecall`, Microsoft's `operator new` and `delete`), 27 runtime names
+in all, 46 names from the host's C library at -O1 (45 at -O0, where clang
+does not turn `pow(2, x)` into `exp2`), 331 console library calls, and no
+console library function called under two conventions. Its last group,
+C++ names that no game object defines, has 120 names at -O0 and 157 at
+-O1: 57 that the port's own code defines (in `port/online`, `port/library`
+and `port/graphics`; see "Linking") and game inline functions that no
+object keeps a copy of (63 at -O0 and 100 at -O1, where clang expands more
+calls; `port/link.py` keeps them through generated units). The COFF survey
+(msvc, -O0) finds the same less what a Windows build takes from
+Microsoft's library: `_chkstk`, `_alldiv`, `_aulldiv` and `_fltused` as
+compiler support.
+
+The runtime test passes all its checks in every build: 98 with GCC and
+with clang for the linux target, and 103 with clang for msvc-elf with the
+fastcall default (game-style objects in Microsoft's layout, linked with
+the host's C library), where the test's `operator new` and `delete` are
+the runtime's and five checks of the allocation table join. Ten of the
+checks are the sort's (see "The sort"); among the others, that the game's
+test of a `FILE *` before it closes it is an unsigned comparison. In its
+second mode (msvc-elf) the runtime refuses the object in a pool with its
+message and the program stops. All 20,000 random float prints agree with
+the model and all 20,000 random integer prints with the host's `snprintf`
+in each build. Built as a Windows program and run under Wine with
+`msvcrt.dll`, it passes all 103 checks, the second mode ends with the
+message and status 3, and both print checks pass (20,000 of 20,000 each),
+with either C library DLL (with `ucrtbase.dll` since 2026-12-13, over the
+start-up's part for that DLL, which gives the five calls it lacks;
+"Linking").
+
+The system services' own test (`runtime/test.py`) passes every check of
+the 76 calls the runtime exports. Built as a Windows program
+(`runtime/test.py --windows --wine`), the runtime gives the game its own
+version of each of the 46 console library calls whose name a Windows
+system library also exports (41 in `kernel32.dll`, 5 in `ws2_32.dll`, the
+last from the online lane's offline file): the link map shows each defined
+by the port's own object and none imported,
+and the test's 102 checks of them pass under Wine (see "On Windows: the
+runtime's own names" in [runtime/README.md](runtime/README.md)). Twelve
+test programs run as Windows programs: ten of the runtime's Linux tests
+(all but the two that feed the Linux event-device backend), the test of
+the Windows gamepad backend (seven runs: against a stand-in for the
+system's gamepad library, switched off, with no library, under a script,
+with the system's own library, and two that end the program by a crash
+and by the start-up's time limit with a gamepad's motors running) and
+the host layer's test. Under Wine their 522 checks pass (518 before the
+four of the memory call for host code, 2026-12-14), against
+`msvcrt.dll` and against `ucrtbase.dll` (`--windows-library ucrtbase`),
+and the Windows start-up's own test, four more programs in 68 runs, runs
+as it must ("Linking"; 28 of the runs are round 267's: one thread ending
+the program, and Ctrl+C typed at the program's console, a second Ctrl+C,
+Ctrl+Break and the console's closing; 8 are round 268's: the trace of the
+start-up's calls, under Wine's trace of calls into its DLLs, and the
+status as the system's command shell reads it), and so
+every check of each of the 76 calls the
+runtime exports, with the console's settings and saved games, input and
+the scripted gamepad among them, and of the plain C calls the runtime
+gives the port's other host code (all but the Linux event-device
+backend's), the graphics memory's twin views and the call that hears of
+memory with a new user among them (`runtime/host_memory.h`). On Linux
+the event-device backend sends the game's rumble to a device that takes
+it since 2026-12-14, tested against a stand-in device, the game's own
+input layer's request included (`runtime/README.md`, "Gamepads").
+
+The whole game's Windows link (see "Linking"; lane 12's round 269 Start,
+2026-12-14), with the port's code that builds for Windows (53 files, 33
+of them the other folders' host files over the runtime's host layer, the
+whole graphics device among them since lane 4's Windows forms of its last
+two files landed) and `port/link.py`'s keep units, leaves **no name
+unresolved** with either C library DLL (31 before, every one a name of
+those two graphics files; 152 before 2026-12-13); the 46 namesakes come
+from the port's objects, none imported. Under Wine the whole game runs on
+the headless device for the run's 60 s on main's own files, writing its
+drives as on Linux, and its frame 1,000 (with no game data on `d:`, the
+game's own message about the disc, in its font) is byte for byte the
+frame the scratch copies of round 268 gave, and so the Linux build's,
+with either C library DLL (SHA-1 a35f3271e97c...). With Ctrl+C typed at
+the run's console 10 s after `main` began (`--windows-interrupt 10`), the
+start-up's handler ends the game through `exit` at once, with either
+DLL. Lane 7's `port/link.py --windows` gives the same on this tree (both
+images, nothing missing, a 30 s run still going at its end). In about 1
+run in 20 of 2026-12-13 the game crashed early at one place, the loading
+overlay (`function_13d80`) writing into the back buffer through the
+write-combined view: the second view could not be mapped. Wine's trace
+shows why: Wine's own host side (its Linux libraries and mappings) shares
+the program's 32-bit space, and with the host's address randomisation
+on, a mapping of it sat in 0xf3140000-0xf4000000 at that moment (gone two
+seconds later). With randomisation off, 0 runs of 40 failed (16 of 312
+with it on); so the probe starts Wine for the whole game's run with it
+off, and `runtime/test.py` its memory test under Wine (as on Linux).
+Whether anything of Windows itself can sit there has not been measured.
+The game cannot run without that view (it writes through it), so on
+Windows the graphics memory file should stop with a message when it
+cannot be had.
+
+`port/link.py`, with this compiler layer, builds 1,826 game objects, its
+host link leaves no name undefined, and its run is still going at the
+time limit. The graphics device (lane 4's, [graphics/README.md](graphics/README.md))
+weighs colours and texture coordinates through 1/w, runs the stencil
+test, cube maps and the dot-product modes, draws into the game's own
+render targets, and shares a large draw between threads
+(`HALO2_PORT_RASTER_THREADS`). Its Vulkan backend
+(`HALO2_PORT_GRAPHICS=vulkan`) draws every pixel-stage draw itself: the
+textures as host images with their samplers, the constants in a uniform
+buffer slot per draw, the blend and the depth and stencil tests as
+pipeline state, and render targets read from their own images. With the
+game's data on `d:` and a scripted gamepad (`HALO2_PORT_GAMEPAD_SCRIPT`,
+see [runtime/README.md](runtime/README.md)), a run on the Vulkan backend
+presses its way from the title screen through the menus into the first
+level's loading, and then stops at the level's first physics step
+(`function_31c100`, a write through `g_484b38`, which the game source
+never sets; `online/README.md` lists the same stop). Headless runs are
+now too slow to reach the level (the same script is at the loading
+screen's 12% at 330 s), so use `HALO2_PORT_GRAPHICS=vulkan` for runs that
+should. The screens are from the graphics device's frame file
+(`HALO2_PORT_FRAME_FILE`); `link/README.md` has the link's own numbers.
 
 ## What each compiler does with Microsoft's rules
 
 The game's source relies on these, and Microsoft's compiler accepts them.
 For GCC the compiler layer reaches three of them (the jumps, placement
-array new, and `ui64` from C++11), and for clang one flag reaches the case
-values; the others need a compiler that has the rule, or a change to the
-game source, which the port does not make. Two (a pointer compared with
-zero by `>`, a function declared `inline` after its definition) no
-compiler here accepts.
+array new, and `ui64` from C++11). For clang one flag reaches one more:
+the case values (`-Wno-c++11-narrowing`). The others need a compiler that
+has the rule, or a change to the game source, which the port does not
+make. With the port's flags clang with Microsoft's layout has every rule
+in the table.
 
 | Rule (files) | GCC 13 | clang 18 linux | clang 18 msvc |
 | --- | --- | --- | --- |
@@ -478,71 +1060,207 @@ compiler here accepts.
 | an explicit constructor call, `p->T::T()` (3 files) | error | accepted | accepted |
 | the `ui64` literal suffix (1 file) | error in C++98 (part of the number's token, so no macro reaches it); from C++11 `msvc.h` gives a literal operator for it | accepted | accepted |
 | a `__stdcall` destructor declared in its class and defined outside (1 file, `unknown_215541.cpp`) | accepted | accepted | error in C++98, accepted from C++11 (Microsoft's ABI makes it `__thiscall`, in every file alike) |
-| a `FILE *` compared with `0` by `>` (1 file, `unknown_2d7aa0.cpp`) | error | error | error |
-| a function declared `inline` after its non-inline definition (1 file, `unknown_12a1b0.cpp:2466`-`2468`) | accepted | error, no option reaches it | error, no option reaches it |
 | a case value that does not fit the switch's type (`case 0x8007000e:` on an `HRESULT`, 1 file) | accepted in C++98 (an error from C++11) | accepted with `-Wno-c++11-narrowing` (the port's flags) | the same |
 | placement array new, `new (address) T[count]` (1 file) | needs the standard placement form, which `compat/new` declares | accepted (Microsoft mode falls back to the single-object form; `compat/new` now gives the array form) | the same |
 
+## The two files clang used to reject
+
+Until 2026-12-12 two game files used a form that Microsoft's compiler
+accepts and the C++ standard does not, and clang stopped on each in every
+mode. For one round the port answered both from the compile side; then the
+game's own lines changed (the maintainer's change, approved by the user;
+the console build's full check lost no function), and the answers came
+out again (2026-12-12, after the probe
+showed that no file needed them any more). Today no file needs more than
+the flags in "The compiler", and nothing in `compat/` is there for one file.
+
+| File and line | The form | The game's line now | The port's answer while it was needed |
+| --- | --- | --- | --- |
+| `src/unknown_2d7aa0.cpp:27` and `:59` | a `FILE *` compared with 0 by `>` (`if (file > 0 && owns_file)`): an error in C++ for clang and GCC alike, which no warning setting reaches | `if ((unsigned long)file > 0 && owns_file)`, which every compiler reads, GCC included | `-Xclang -fdebugger-support`, a clang front-end option that accepts a pointer compared with an integer |
+| `src/unknown_12a1b0.cpp:2483`-`2485` (`:2473`-`2475` before) | three functions declared `inline` after their non-inline definitions, so that Microsoft's compiler expands one of them where retail does: an error for clang that no option turns off | the three lines are left out for clang (`#ifndef __clang__`) | `compat/late_inline.h`, which declared the three `inline` before the file's first line |
+
+What the change made, measured with the probe (msvc-elf, -O0 and -O1):
+with the answers left out every file still compiled, and every object but
+one was byte for byte the same with and without them. The one,
+`unknown_12a1b0.o`, now keeps the three functions as ordinary definitions
+(with the header they were inline: weak copies at -O0, and at -O1 one of
+them was left out). No other game file names them. `unknown_2d7aa0.o` is
+the same either way, and the game's cast gives the unsigned comparison
+that the option gave the pointer: at -O1 the object is byte for byte the
+one the old line made with the option, and at -O0 only the comparison's
+form differs (the field loaded into a register, then `cmp` and `jbe`,
+where it was `cmp` with memory and `jbe`). GCC now reads `unknown_2d7aa0.cpp` too
+(with the asm blocks stripped). The runtime test checks the game's form
+in every build (`probe.py --runtime`): a pointer in the upper half of the
+address space, where a 32-bit program's memory can be, must still count
+as set, or the writer would leave its file open.
+
+If a game file ever has one of the two forms again, the probe shows it as
+"Microsoft language rule"; the answers above are where to start, and the
+console build stays the judge of what the game's source may contain.
+
 ## What is left outside the platform layer
 
-- `src/unknown_2d7aa0.cpp:27` and `:59`, `if (file > 0 && owns_file)` with
-  `FILE *file`: an ordered comparison of a pointer with zero is an error in
-  C++ for every compiler and mode, and no header can change it (the operands
-  are a pointer and a literal; no operator can be declared for them). Only a
-  game source change can (`file != 0`, which a matching lane would have to
-  check against retail), and the game source does not change for the port.
-- `src/unknown_12a1b0.cpp:2473`-`2475` declares three functions `inline`
-  (`looping_sound_get_permutations`, `looping_sound_set_permutations`,
-  `looping_sound_get_previous_permutation`) after their non-inline
-  definitions at lines 1456, 1472 and 1485, so that Microsoft's compiler
-  expands one of them where retail does. clang rejects that in every mode
-  (tested: `-std=gnu++98`, `-fms-compatibility-version=19.40`, `inline`
-  as `__inline`); GCC accepts it. Only defining `inline` away for that one
-  file gets it through, which would turn every header `inline` function
-  in it into an ordinary definition, so it is not done. A game-source
-  question, like the one above, for the maintainer.
+- Nothing in the compiler layer stops the port's compiler: clang with
+  Microsoft's layout reads every game file (see "Current numbers"). GCC's
+  own failures (the table above) stay; it is a measuring compiler.
 - `src/unknown_215720.cpp` calls `memset` and includes only `<xtl.h>`: the
   platform layer's `xtl.h` includes `<string.h>` for it (as do
   `src/files.cpp` and `src/unknown_07a8a0.cpp`).
-- The host differences the port leaves as they are: next section.
+- The two host differences the port leaves as they are (the math
+  functions' last bits and the x87 precision): "Host differences". The
+  third, the order of equal elements in a sort, is answered: "The sort".
+- A Windows build: the compiler layer and the runtime are ready for it
+  (every file compiles to COFF objects, and the compiler layer's runtime
+  test and twelve of the runtime's test programs run as Windows programs).
+  Every runtime file but the Linux event-device backend builds for
+  Windows from the same source as on Linux, with a small host layer
+  (`runtime/host_windows.c`) under it, and the 46 console library calls
+  whose name a Windows system library also exports (41 in
+  `kernel32.dll`, 5 in `ws2_32.dll`) come from the port's own objects and
+  never from the system library (see "On Windows: the runtime's own names"
+  in [runtime/README.md](runtime/README.md)). The runtime has a gamepad
+  backend on the host's own gamepads there (the system's gamepad library,
+  loaded at run time), and its host layer carries the sound device's, the
+  library's and the graphics device's host files unchanged. Since lane 4's
+  graphics files for Windows landed (2026-12-14) the whole game links with
+  nothing missing and runs under Wine on main's own files, presenting the
+  same frames as the Linux build (see "Linking"), and lane 7's
+  `port/link.py --windows` links and runs it as the probe's
+  `--windows-link` does (the start-up is the runtime's own since
+  2026-12-13; a run with the game's data on `d:` behaves as the Linux
+  build's). What it still lacks: a sound output through a Windows sound
+  service, a run with a real gamepad (this host has
+  none; the backend is tested against a stand-in library and against
+  Wine's own with no gamepad), and a run on Windows with Microsoft's own
+  DLLs rather than Wine's. That run should check what Wine cannot show:
+  what Microsoft's DLLs and Windows do with the start-up's requests (the
+  arguments made only when asked, `ucrtbase.dll`'s `abort` with the
+  setting, a sleep under the 1 ms timer period; under Wine the start-up's
+  calls are traced and must be the list in `runtime/test.py`, and
+  `ucrtbase.dll` holds the abort setting, since 2026-12-14), and
+  Windows's own delivery of Ctrl+C, Ctrl+Break and the console's closing
+  to the start-up's handler (under Wine a terminal that goes away ends
+  the program by the host's hang-up signal, with no console event:
+  measured 2026-12-14) ([runtime/README.md](runtime/README.md) lists
+  each).
 
-## Host differences
+## The sort
 
-Three host behaviours differ from the console's, or could, and are left for
-a decision; `probe.py --host-differences` runs a short test of each
-(`compat/host_differences_test.c`; the numbers below are this host's, glibc
-2.39 on 32-bit x86, the same with GCC and clang). The console's library
-code is not read for any of them: libraries are replaced, never
-decompiled.
+The game sorts with the C library's `qsort` (13 calls in 11 files). The
+port gives it one sort on every host: `port_qsort` in the runtime, which
+`compat/stdlib.h` names for the game's `qsort` by an assembler label, as
+`stdio.h` does for `fopen` (made 2026-12-12; the proposal recorded here
+before was taken). No game line changes, and host code keeps the host's
+own `qsort`.
 
-**The order `qsort` leaves equal elements in.** The host's `qsort` keeps
-equal elements in their first order (10,000 of 10,000 random arrays: a
-stable sort); the console's is not read, and any sort that is not stable
-leaves them otherwise (the test's lobby case: players 0 to 7 on teams
-1 0 1 0 0 1 1 0 sort as 1 3 4 7 0 2 5 6 on the host and 3 4 7 1 6 0 2 5 by a
-plain quicksort). Two of the game's compare functions never return 0 and
-answer for equal elements by their position in the call: with the one that
-returns -1 the host keeps the first order (0 of 10,000 arrays changed), with
-the one that returns 1 it reverses it (9,688 of 10,000). The game's 13
-calls:
+**Why.** The C standard leaves the order of elements that compare equal to
+the library, and the libraries differ. This host's `qsort` (glibc 2.39)
+keeps equal elements in their first order (10,000 of 10,000 random
+arrays). Wine's `msvcrt.dll`, a Windows C library, run the same way, keeps
+it in 455 of the 10,000, and sorts the lobby case below as 1 4 3 7 5 6 2 0
+where this host gives 1 3 4 7 0 2 5 6 (Wine's library is Wine's own code,
+not Microsoft's, whose order is not known here either). Either can change
+with a library version. So a Linux and a Windows build of the port, or two
+builds with different library versions, would show a team's players in
+different orders. Several of the game's sorts have equal elements, and a
+player sees the order of some:
 
 | Call | Equal elements | What their order decides | A player could notice |
 | --- | --- | --- | --- |
 | `session_lobby_screen.cpp:353` (team only) | players on one team | the order of a team's players in the lobby | yes: names within a team listed in another order |
 | `unknown_250155.cpp:1788`, `:1792`, `:1796` (team and value, team, value) | players on one team with one value | the order of the matchmaking lobby's player list | yes, as above |
 | `unknown_234c64.cpp:1129` (depth within 0.001, then layer, then type) | screens at one depth, layer and type; the tolerance also makes the order not transitive | the order screens are drawn in | only if two such screens overlap |
-| `unknown_24c7c1.cpp:689` (HUD messages: active, time, sequence) | an active and an inactive message are ordered by time, the other way round only by `active`: not a consistent order | which messages come before the first inactive one, where drawing stops | possibly: a message shown or not |
-| `unknown_096ed0.cpp:543` (network priority) | entries of equal priority | which entries fill a packet's bit budget first (the first 256) | no direct sign; which objects update first when bandwidth is short |
+| `unknown_24c7c1.cpp:694` (HUD messages, 4 a player: active, time, sequence) | an active and an inactive message are ordered by time, the other way round only by `active`: not a consistent order | which messages come before the first inactive one, where drawing stops | possibly: a message shown or not |
+| `unknown_096ed0.cpp:543` (network priority, up to 2,000 entries) | entries of equal priority | which entries fill a packet's bit budget first (the first 256) | no direct sign; which objects update first when bandwidth is short |
 | `unknown_26b230.cpp:2116` (AI prop candidates; never 0, 1 for equal) | equal priority | which props a group of AI considers (the first 50) | no: AI choices, not told from normal variety |
-| `unknown_264330.cpp:1852` (AI tracking; never 0, -1 for equal) | equal priority | which 8 props an actor tracks when it has more | no, as above |
-| `unknown_272b70.cpp:2189` (vehicle load: busy, distance) | equal distances (rare for floats) | which actor takes a seat first | no |
-| `unknown_19c1d0.cpp:909` (a level field) | levels with equal values | the order of a level list | only if two levels share the value in the map data |
+| `unknown_264330.cpp:1865` (AI tracking; never 0, -1 for equal) | equal priority | which 8 props an actor tracks when it has more | no, as above |
+| `unknown_272b70.cpp:2187` (vehicle load: busy, distance) | equal distances (rare for floats) | which actor takes a seat first | no |
+| `unknown_19c1d0.cpp:921` (a level field) | levels with equal values | the order of a level list | only if two levels share the value in the map data |
 | `unknown_1a58b0.cpp:1999` (score, ..., identifier) | none: the identifier decides last | | no |
 | `unknown_138180.cpp:245` (controller index) | none: the indices are distinct | | no |
 
-Matching the console's order needs its sort's algorithm, which is not
-read; the port keeps the host's (and a Windows build gets Microsoft's
-library's, which may again differ).
+**The order.** The port's sort is stable: elements that compare equal
+keep the order they had in the array. For the lobby and the matchmaking
+lobby, a team's players stay in the order the list had before sorting.
+The compare function is always called with the element that was earlier
+in the array first, so the two compare functions that never return 0
+decide the order of equal elements themselves, the same way on every
+host: the one that answers -1 keeps their order, the one that answers 1
+reverses it. For the HUD messages and the screens, whose compare
+functions are not consistent orders, the result is fixed by the algorithm
+and is the same on every host.
+
+**The original console's order for equal entries is not reproduced.**
+Matching it would need the console library's sort, which is not read:
+libraries are replaced, never decompiled. If the console's sort is not
+stable (few libraries' are), the console lists equal entries in another
+order than the port does: players within a team in the lobby lists, HUD
+messages of equal rank, and the other cases in the table. Nothing else
+differs: entries that compare unequal are ordered alike by any sort. If
+the console's order is ever wanted, it can be observed instead of read:
+the lobby's order of eight players on two teams, as a console shows it,
+tells whether its sort keeps equal elements in order for that case.
+
+**How.** A merge sort (`compat/msvc_runtime.c`): runs of up to 8 elements
+are sorted by insertion, and two sorted halves are merged by copying the
+left half aside and taking the left element at each step unless the
+compare function says the right one comes first. The room for half the
+array is on the stack up to 2 KB (the lobby's and the HUD's few elements
+always fit), from `malloc` above that (the network priority list, up to
+2,000 entries), and if `malloc` fails the insertion sort does the whole
+array, which needs no room and is stable too. A compare function that is
+not a consistent order cannot make it lose or repeat an element or write
+outside the array: every step swaps two neighbours or copies each element
+of two halves once, and every loop is bounded by the counts. A host's
+library need not promise that (the C standard leaves such a compare
+undefined).
+
+**Measured.** The runtime test (`probe.py --runtime`) sorts through the
+game's own declaration, in every build: GCC, clang for the linux target
+and for msvc-elf, and as a Windows program under Wine. Its checks:
+
+- the lobby case (players 0 to 7 in join order on teams 1 0 1 0 0 1 1 0,
+  sorted by team) gives 1 3 4 7 0 2 5 6;
+- 10,000 random arrays with 4 keys (9,000 of 2 to 39 elements, 1,000 of
+  up to 2,000): all sorted, equal elements in their first order in all,
+  every element there once, and nothing written outside the array (guard
+  zones before and after it);
+- the compare that answers -1 for equal elements keeps their first order
+  in 10,000 of 10,000 arrays, and the one that answers 1 reverses it
+  exactly in 10,000 of 10,000;
+- a compare that answers -1, 0 or 1 at random: every element is still
+  there once and nothing outside the array is written, in 10,000 of
+  10,000;
+- no elements, or one: the compare function is not called;
+- 40-byte elements, 100 to 600 of them (the merge's room from the heap):
+  whole elements move, in a stable order; and 3-byte elements.
+
+In the game's objects only the name changes: of the 1,824 objects that
+compile today, the 11 that call `qsort` differ from before and now call
+`port_qsort`; the other 1,813 are byte for byte the same (msvc-elf at -O0
+and -O1; the COFF objects but for their time stamps).
+
+`probe.py --host-differences` still measures the host's own `qsort`
+(`compat/host_differences_test.c`), as the record of why the port has its
+own: on this host, the lobby case 1 3 4 7 0 2 5 6 (a plain quicksort
+gives 3 4 7 1 6 0 2 5), equal elements kept in their first order in
+10,000 of 10,000 arrays, 0 arrays changed with the -1 compare and 9,688
+with the 1 compare. Wine's `msvcrt.dll` (a scratch Windows program,
+2026-12-12): 455 of 10,000 kept, and 9,670 and 7,503 changed.
+
+## Host differences
+
+Two host behaviours differ from the console's, or could, and are left as
+the host's C library has them; `probe.py --host-differences` runs a short
+test of each (`compat/host_differences_test.c`; the numbers below are this
+host's, glibc 2.39 on 32-bit x86, the same with GCC and clang). The
+console's library code is not read for either: libraries are replaced,
+never decompiled. No player could notice them (floats are kept, and a
+float result changes in none of the measured cases). Revisit them only if
+a network game between a Linux and a Windows build turns out to need
+matching doubles. (A third, the order `qsort` leaves equal elements in,
+is no longer the host's: see "The sort".)
 
 **The math functions' last bits.** Against the host's long double
 function rounded to double (11 more bits), 200,000 random arguments each:
@@ -590,9 +1308,10 @@ all of 200,000 random arguments from -64 to 64, under either precision
 - **Nothing from the console SDK's headers or documentation**, copied,
   paraphrased or recalled.
 - **Libraries are replaced, never decompiled.** The console's C library
-  (its `qsort`, math functions and print) is not read from retail; where
+  (its `qsort`, math functions and print) is not read from retail. Where
   the host's library behaves differently, the difference is recorded
-  here.
+  here, or answered by the port's own code with what it does not
+  reproduce said plainly (the sort's order for equal entries).
 - The compiler layer follows the same rule: it declares only names the game
   uses. Platform headers should name 16-bit text `wchar_t` (or the game's own
   types) and give every function a calling convention of its own (the

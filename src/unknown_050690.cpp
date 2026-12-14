@@ -351,6 +351,129 @@ long __stdcall function_516d0(bool reduced, dword seed,
 // curve test as nested ifs with an early return 560 (0x13be80 still matches); the point loop as a `while` 560; the
 // copies and strip loops as `while` loops with the point block under `if (count > 1)` 560 (all five the same code).
 // BLOCKED-BY 0x131bb0's expansion at the colour-curve site.
+// The frame is 0x19a4, but unpack_color3f still expands at 0x5147b and the definition spills to +0x3c for
+// +0x34. PIN_516D0 on the fade with a positive block or early exit, on the hit fraction or on both 560.
+// Positive arc count, valid tag, both nested, nested strip and copy tests, or those tests in a while loop 560.
+// Post-tested points 629, copies 794, both 768. Both bounds on the strip loop 711. The rgb member 560,
+// a separate color3f sample 632 (frame 0x19b0).
+// M3 lane 6 r317 (H2M_FAST with 0x507e0, 0x50690, 0x516d0, 0x13bb90 and 0x13be80, all MATCH each run; control 560
+// at 3694 B). Forms: the two flag stores chained in retail's store order (`g_4670bc = g_46713c = true;`) 560 (the
+// scorer masks the addresses); the colour curve named once in the strip loop for both of its calls 629 (3671 B, the
+// unpack still expanded); the point fields stored through a pointer to the point 560 (same code); the point time
+// written `(real)k * step` at its three uses 560 (same code, so more code in the point loop does not stop the
+// expansion); 0x13be80 with its arms swapped (the white copy under the negated test, the unpack in the else arm) 560
+// (0x13be80, 0x246d80, 0x13bc00 and 0x131bb0 still MATCH, 0x2e9e0 281 as before). Body unchanged.
+// M3 lane 2 r227 (reduced-image screen with 0x507e0, 0x50690, 0x516d0, 0x13bb90 and 0x13be80, MATCH each run; control
+// 560 at 3694 B). The call sequence differs from retail's only by 0x131bb0 (24 calls against 25). Diagnostic, not kept
+// (a test that repeats the `count` test the `continue` already made): the colour-curve call under `if (count > 1)` 286
+// at 3580 B (the unpack stays a call; 109 rows differ once aligned, 46 with stack offsets masked: mostly the order of
+// the 4-byte homes, retail's fade at +0x28, camera offset at +0x48, definition at +0x34, copy count at +0x24, draw at
+// +0x30). Forms: the colour time named ahead of the colour-curve call 560; the colour declared at the strip body's top
+// 560; the strip pointer as `arc->strips + m` 560 (the three the same code); the alpha stored ahead of the colour-curve
+// call 570. Body unchanged; still BLOCKED-BY 0x131bb0's expansion at the colour-curve site.
+// M3 lane GB r123 (10 untried single-file fast trials with 0x507e0, 0x50690, 0x516d0, 0x13bb90, 0x13be80, 0x131bb0 and
+// 0x131e50, all MATCH each run; control 560 at 3694/3578 B, +0x19, fr=0x19a4): calling unpack_color3f directly under
+// `if (data && size > 0)` (as in 0x4f010 and 0x157020) 630 (3671 B, fr=0x19a0: proves 0x13be80's parameter cell gives
+// retail's 0x19a4 frame, and 0x131bb0 still expands); that with nested `if (data) { if (size > 0) ... }` 681 (3746 B,
+// fr=0x19a0); outer `i` loop as `while` 940 (3698 B); all five loops as `while` 956 (3703 B), + direct unpack 934
+// (3679 B); `if (count > 1)` wrapping the strip `for` loop 560 (same code); all structured blocks (no early returns or
+// continues) with exact fade 560 (same code), with a `ratio` local 896 (3646 B), + direct unpack 879 (3623 B); cone
+// steps via `vector3f_add_scaled` 560 (same code). All 10 single-file trials keep 0x131bb0 expanded (24/25 calls).
+// Restored diagnostic (`NOT kept: flag`): `/Ob1` on 0x131bb0's file keeps all six functions there MATCH (retail calls
+// all six out of line everywhere, including 38 B 0x1318a0 and all 24 callers of 0x131bb0) and drops 0x508d0 to 286
+// (3580/3578 B, 843/842 insns; only 83 non-offset diff rows remain, plus the 2-byte `short` vs `long` sequence arg
+// to 0x4f7e0 and 4-byte stack-slot order). Body unchanged; still BLOCKED-BY 0x131bb0's expansion.
+// M3 lane 16 r268 (H2M_FAST with 0x507e0, 0x50690, 0x516d0, 0x13bb90, 0x13be80, 0x131bb0 and 0x4f7e0 317, the others
+// MATCH each run; control 560 at 3694/3578 B). The strip sequence parameter of 0x4f7e0 as a long on main 557 (3692 B,
+// retail's movsx push in place of our zero-extending word load; a 3-point gain, not kept). Diagnostic base, restored
+// (`/Ob1` on 0x131bb0's file, 286 as in r123): with the long sequence parameter 230 at 3578 B, 53 rows differ once
+// aligned with registers and offsets masked. On that base: the scale stored after the origin copy 232; the material
+// word stored ahead of the ray 230 (51 rows); the effect tag read ahead of the fraction and end-point stores 230 (47);
+// both 230 (45, retail's order at both places, positional only); the copy count clamped ahead of the draw selection
+// 244. What still differs there is mostly the order of the 4-byte homes below the transform pair: retail keeps the
+// copy count at the same cell as ours, then the fade and the definition, with the to-camera vector and the ray (one
+// shared 12-byte cell in both) last, just below the transforms; ours puts that cell first (13 references, density
+// above the 4-reference homes), so retail's count for that cell is at most 12. Body unchanged; still BLOCKED-BY
+// 0x131bb0's expansion at the colour-curve site.
+// M3 lane GC r64 (13 untried compiled fast trials + 1 restored diagnostic with 0x50690, 0x507e0, 0x516d0, 0x131bb0,
+// 0x131e50, 0x13bb90 and 0x13be80 all MATCH every run; control 560 at 3694/3578 B, +0x19, fr=0x19a4, 24/25 calls):
+// scoping `ray` alone inside `else if (arc->flags & 4)` drops `to_camera`/`ray` to retail's `[esp+0x48]` and snaps
+// every 4-byte stack slot below `0xc8` verbatim, reaching 520 (3694 B, al=133, mk=89; same 520 when also scoping
+// `collision`/`values`/`sound_position` or `bases`/`points`; NOT kept: declaration moved later into a branch is
+// match-only, held as a patch). Other forms on main (all keep 0x131bb0 expanded, 24/25 calls): direct component-wise
+// subtraction for `to_camera` and `ray` 609 (with scoped ray/collision 578); kind-1 distance via `sqrt(dx*dx + dz*dz +
+// dy*dy)` or `sqrt(j*j + (i*i + k*k))` 558 each (-2, under bar); facing dot with `(double)first->i` or all-double
+// operands 560 each; `b->i * a->j` inline cross 560; cone passing `&payload->first` 770; cone written as combined or
+// 3-step `scale * vector` sums 750 / 782. Restored diagnostic (NOT kept: flag + match-only scoped `ray`/order): `/Ob1`
+// on 0x131bb0's file (all 6 functions there + 0x4f010 MATCH, 0x4f7e0 unchanged at 317) + scoped `ray` + `long`
+// sequence param on 0x4f7e0 + material/effect order hits 176 at exact 3578/3578 B, first diff +0x1df (al=59, mk=45,
+// 25/25 calls: every stack slot in the 0x19a4 frame including `sound_position` `[esp+0xd0]` and the entire tail from
+// the `n` loop to `ret 4` match retail verbatim except the 2-insn `facing` dot load order). Body unchanged; still
+// BLOCKED-BY 0x131bb0's expansion at the colour-curve site.
+// M3 lane GC r66 (12 clean single-file untried compiled fast trials + 4 restored `/Ob1` diagnostics with 0x50690,
+// 0x507e0, 0x516d0, 0x131bb0, 0x131e50, 0x13bb90 and 0x13be80 all MATCH every run; control 560 at 3694/3578 B, +0x19,
+// fr=0x19a4, 24/25 calls, al=376, mk=89; body unchanged): single-file trials (all keep 0x131bb0 expanded, 24/25 calls):
+// scale-first point-offset (`t * vector + point`), `a->i * b->j - b->i * a->j` staged cross, `(double)first->i` facing
+// dot, a file-local double-dot helper (on `first` or `&payload->first`), `m` loop as `while`, named colour-curve input
+// local with `&colour.rgb`, and `const` `payload`/`definition` pointers all tie 560; scale-first offset + `b->i * a->j`
+// cross + `(dx*dx + dz*dz) + dy*dy` distance 558 (-2, under keep bar); `j, k, i` point-offset 829 (3710 B); `arc_len`
+// local ahead of endpoint copy 789 (3710 B, fr=0x19a8); `j` loop as `while` 727 (3683 B). Restored `/Ob1` diagnostics
+// on 0x131bb0's file (`3580/3578 B, 25/25 calls`, NOT kept: flag + match-only scoped `ray`/order): scoped `ray` +
+// material/effect order alone 242 (`al=207, mk=48`), + scale-first offset + `b->i * a->j` cross + xzy distance 240,
+// + `j, k, i` offset + `first` double-dot 674, + `bases[0].position` before `scale` + `&payload->first` double-dot 235
+// (recovers retail's exact `fld [g_4b9dac]; lea eax, [ebp+0x28]; fmul [eax]` facing load order while swapping `j`/`k`).
+// Body unchanged; still BLOCKED-BY 0x131bb0's expansion at the colour-curve site.
+// M3 lane GB r132 (13 untried compiled single-file fast trials + 1 pragma diagnostic with 0x50690, 0x507e0, 0x516d0,
+// 0x131bb0, 0x131e50, 0x13bb90 and 0x13be80 all MATCH every run; control 560 at 3694/3578 B, +0x19, 24/25 calls,
+// al=384, mk=124; body unchanged): all 13 trials and `#pragma inline_depth(1)` (560, diagnostic) keep 0x131bb0
+// expanded inside 0x13be80 (24/25 calls). Tail `g_46713c = true` inside `if (!g_46713c)`, scoped `sound_position`,
+// opacity `(1/255)`-first order, and `alpha *=` compound assignments all tie 560 (identical code); `-sin(angle) *
+// radius` 559 (-1, worse aligned 397/137); `(6.2831855f / copies)` grouping 566; existing `cross3f` on 560 606;
+// `pack_color4f` after width/amount 747 (3642 B); dropping `effect_tag` local 764; `*up = *first` hoisted above flag
+// test 803 (3630 B); `function_507e0` inside draw `else` 843; `if (copies > 8)` clamp 902; fade `range` local 939
+// (3678 B). Body unchanged at 560; still BLOCKED-BY 0x131bb0's expansion at the colour-curve site.
+// M3 lane GC r71 (17 untried compiled single-file fast trials across 2 batches with 0x50690, 0x507e0, 0x516d0,
+// 0x131bb0, 0x131e50, 0x13bb90 and 0x13be80 all MATCH every run; control 560 at 3694/3578 B, +0x19, fr=0x19a4,
+// 24/25 calls, al=144, mk=118; body unchanged): all 17 trials keep 0x131bb0 expanded inside 0x13be80 (24/25 calls).
+// Cone `-(real)(sin(angle) * radius)` scores 499 at 3694 B (NOT kept: positional only, al=144, mk=118 unchanged;
+// fuses `fmul st(1)` + `fstp st(0)` into `fmulp st(1)` where retail keeps both). Other trials: `m`/`k` as `while`,
+// cone cos/sin locals, cone temporary point, sibling 0x4f010 fade spelling, and `n` as `do`/`while` all tie 560
+// (same code); kind-1 distance via `vector3d_from_points3d` + xzy `sqrt` 558 (-2); `bases[0].position` before `scale`
+// 562; `k`-loop amount before width 562; `alpha` op order + double-cast facing on `payload->first` 600; `k`-loop width
+// before colour before amount 634 (3684 B); `bases[0].scale` after flag test 646; zero-initialized scoped
+// `sound_position` 690; `j`/`m`/`k` as `while` 727 (3683 B); no `first` pointer on 560 738; `switch (definition->kind)`
+// 774; `i`/`j`/`m`/`k` as `while` 956 (3703 B). Body unchanged at 560; still BLOCKED-BY 0x131bb0's expansion.
+// M3 lane GC r73 (14 untried compiled single-file fast trials with 0x50690, 0x507e0, 0x516d0, 0x131bb0, 0x131e50,
+// 0x13bb90 and 0x13be80 all MATCH every run; control 560 at 3694/3578 B, +0x19, fr=0x19a4, 24/25 calls, al=133, mk=89;
+// body unchanged): all 14 trials keep 0x131bb0 expanded inside 0x13be80 (24/25 calls). Real `s_tag_data` fields on
+// `s_liquid_strip`/`s_liquid_arc`, `vector3f_add_scaled` on all four point offsets, `k`-loop `colour_curve` + point
+// pointer, `g_4b9dac.i * (double)first->i`, `vector3f const *` camera pointer, positive nested `arc` + `count > 1`
+// blocks (2-level or 3-level, keeping top early returns), and pre-increment on all five loops all tie 560 (same code);
+// `collision.material = NONE` before ray + `effect_tag` before fraction/endpoint ties 560 (`al=125, mk=81`); `&payload->first`
+// on both `point_offset_along_vector` calls 562; `j` alone as `while` 727 (`3683 B`); `kind == 1` two-use `length`
+// local 789 (`3710 B, al=131, mk=87`); `short copies`/`j` 872 (`3703 B`); `i` and `j` as `while` 956 (`3703 B`).
+// Body unchanged at 560; still BLOCKED-BY 0x131bb0's expansion at the colour-curve site.
+// M3 lane GA r138 (12 untried compiled single-file fast trials with 0x50690, 0x507e0, 0x516d0, 0x131bb0, 0x131e50,
+// 0x13bb90 and 0x13be80 all MATCH every run, 0 caveats; control 560 at 3694/3578 B, +0x19, fr=0x19a4, 24/25 calls,
+// al=236, mk=90; body unchanged): all 12 trials keep 0x131bb0 expanded inside 0x13be80 (24/25 calls). Hoisting
+// `colour.alpha = alpha` ahead of the `k` loop 557 (`3680 B, al=232, mk=92`, -3 under keep bar); component-wise `ray`
+// subtraction, separate `g_46713c`/`g_4670bc` stores, ternary `draw` selection, `s_liquid_arc` bitfield flag union,
+// and two-use `second_val`/`first_val` locals in the `n` loop all tie 560 (`3694 B`, identical code); `i` `do...while`
+// 579 (`3694 B`); component-wise `to_camera` subtraction 609 (`3694 B`); `m` `do...while` 638 (`3678 B`); upper-first
+// `fraction` clamp with `const` arc/strip/draw pointers 742 (`3694 B`); `k`-loop width and amount ahead of colour/pack
+// 761 (`3677 B`); fade `far_d`/`near_d` multi-use locals 924 (`3662 B`). Body unchanged at 560; still BLOCKED-BY
+// 0x131bb0's expansion at the colour-curve site.
+// M3 lane GA r140 (14 untried compiled single-file fast trials with 0x50690, 0x507e0, 0x516d0, 0x131bb0, 0x131e50,
+// 0x13bb90 and 0x13be80 all MATCH every run; control 560 at 3694/3578 B, +0x19, fr=0x19a4, 24/25 calls, al=133, mk=89;
+// body unchanged): all 14 trials keep 0x131bb0 expanded inside 0x13be80 (or outline the loop body). `real radius` on
+// the 560 body scores 561 (`3694 B, al=129, mk=84`); `memcpy` for `bases[1]`, commuted `radius`-first trig with
+// `angle +=`, a file-local inline colour-curve helper, a file-local staged cross with `b`-first subtractions plus
+// `memcpy`, and `fade` `if/else if/else` with an inner return all tie 560 (`3694 B`, identical code); `k != count`
+// (`al=135, mk=91`) and all four `!=` loops (`al=141, mk=97`) tie 560 (still 24/25 calls); direct all-double
+// `payload->first` facing dot 600; kind-1 distance ahead of endpoint copy 717 (`3661 B`); nested `arc->effect_tag_index`
+// without local 764; dropping `up`/`left`/`forward` pointer locals on 560 865 (`3678 B`); plain `static inline`
+// point-loop and strip-loop body helpers stay out of line at 1315 (`3038 B`) and 1796 (`2585 B`). Body unchanged at
+// 560; still BLOCKED-BY 0x131bb0's expansion at the colour-curve site.
 // @retail 0x508d0
 void __stdcall function_508d0(void *payload_data)
 {

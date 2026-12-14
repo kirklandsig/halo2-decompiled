@@ -1016,6 +1016,139 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // bounds block through an attachment index read from a fresh lookup 262 (same code); the last two shape arms swapped
 // with the test negated 262 (same code); the plain-type arm tested ahead of the capsule arm 271 (1200 B); the
 // velocity bound through a pointer local and a reference 267 (1196 B). Still BLOCKED-BY 0xb7430. Body unchanged.
+// AC693: whole shape test through the live root slot, direct / single address read of state.
+// Grouped motion 302/302, nested contact and motion 302/298, both in one block 381/381 (five
+// matches lost), integration through the active checks 302/302. Using c_311ba0::shape restores
+// ESI. Direct position, const reference, shared present or absent test, real_point3d_set and
+// point_offset_along_vector 223 each. Late unchanged argument, final update outside, named
+// unchanged 223 each, separate bounds predicate 223. NOT kept: one-caller helper and order.
+// At 223 the first position product, reloads after 0xb87b0 and expanded 0x1c4a80 remain.
+// M3 lane 11 r238 (H2M_FAST with 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740,
+// 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810, all MATCH each run; control 262 at 1192/1164 B). Forms on main's body: the
+// switch's default as `break` 340 (1200 B, first +0xa6: the range check comes back); the object fetch and placed flag
+// ahead of the position rows 278 (1204 B); the position rows with the input term first 262 (same code); the attachment
+// test through the object view's parent index 262 (same code); the object index read from the state at each use, no
+// local, 281 (1208 B). Still BLOCKED-BY 0xb7430. Body unchanged.
+// M3 lane GC r59 (14 untried compiled fast trials with all 12 matched peers 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80,
+// 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810 MATCH each run; control 262 at
+// 1192/1164 B, +0xbb, al=288, mk=308; body unchanged): C++ if-condition `shape` local at all uses 263 (`1180 B, al=284,
+// mk=234`), for compares only 269 (`1192 B`); `capsule_update_1e55d0` reading `INPUT_SHAPE(input)` inside (3 args) 262
+// (same code), taking scalar `component_index`/`filter` and `dword *out_flags` 288 (`1208 B, +0x5b`); nested `switch`
+// inside `else` after `if (same)` (case 7 first) 261 (`1192 B`, -1 under bar); existing shared `bit_vector_test` for
+// `0x20` and `0x100` 277 (`1204 B`), `bit_vector_set` for blocked flag 274 (`1200 B`), both 284 (`1208 B`); velocity
+// pointer bound after `object_index` inside `0x20` block 273 (`1200 B`); single `bool blocked` across all four shape
+// arms with bool-returning capsule helper 269 (`1196 B, +0x5b`); caching `INPUT_SHAPE(input)->v5()` after `same` 241
+// (`1176 B, al=269, mk=315`, NOT kept: retail calls `v5()` three separate times at 0x1e5934, 0x1e5a06 and 0x1e5a1a);
+// preset `radius <= reduced` + negated velocity dot 267 (`1196 B`); typed rigid-body shape-view struct 267 (`1196 B`);
+// `component_index` and `parent_index` locals 262 (same code). Still BLOCKED-BY 0xb7430. Body unchanged at 262.
+// M3 lane GB r125 (12 compiled untried clean single-file fast trials with all 12 matched peers 0x1e5b50, 0x1fc4b0,
+// 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810 MATCH every
+// run; control 262 at 1192/1164 B, +0xbb, al=308, mk=292; body unchanged): `havok_component_rigid_body_matrix_get`,
+// typed `hkRigidBody *body`, `0.0001f < dot3f`, `position.n[0..2]` axis indexing, and `if (!same)` all tie 262 (same
+// code); `0.5f * margin` with preset capsule radius 262 (`al=299, mk=292`); `shape` local for null/compares with
+// `switch (INPUT_SHAPE(input)->v5())` 266 (`1192 B`); retail `if (v5() == 0x17)` compound check with `switch` 256
+// (`1204 B, al=136, mk=97`, NOT kept: under bar, longer than retail 1164 B, and retail calls `v5()` three times), with
+// `if (!same)` 280 (`1224 B, al=85, mk=55`); nested `if/else` for `v5() == 0x15` 277 (`1200 B`); positive early return
+// inside `capsule_update_1e55d0` 288 (`1212 B`); `for (axis = 0; axis < 3)` world-bounds loop 254 (`1184 B, +0x5b`, NOT
+// kept: non-retail loop replacing six straight `comiss`/`jb` compares and regressing first diff). Still BLOCKED-BY
+// 0xb7430. Body unchanged at 262.
+// M3 lane GA r129 (16 untried compiled single-file fast trials + 1 repro with all 14 matched peers 0x1e5b50, 0x1fc4b0,
+// 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450, 0x1fa810, 0xa9f70 and 0xdc370
+// MATCH every run, 0 caveats on 0x1e55d0; control 262 at 1192/1164 B, +0xbb; body unchanged): on HEAD (10), `c_311ba0`
+// typed shape read and 0xb7430-exact `if/else` bounds with `bool ok` tie 262 (same code); double-eval `MAX` capsule
+// radius macro, reversed `MAX`, and `MAX` with reversed z-offset add all 267 (`1196 B, al=234, mk=217`); shared `bool`
+// in the non-capsule else arm 275 (`1200 B`); bit-5 bitfield `TEST_FIELD_BIT` 277 (`1204 B`); `c_311ba0` + retail
+// `if (v5() == 0x17)` compound check, a 3-arg `(component, 0, shape)` inline helper, and its 2-return form all 280
+// (`1224 B, al=87, mk=63`). On the rebuilt held 1164 B patch (`4` at `+0x29c, 341/341` insns with `>=` clamp; 6
+// untried): double-eval `MAX` macro hits `2` (`1164/1164 B, +0x29c, 341/341` insns, `al=4, mk=4`, matching the capsule
+// clamp verbatim without a `reduced` local or preset); a pointer-arg bounds helper and 0xb7430-exact `bool result`
+// `if/else` tie `4` (still `xmm3`/`xmm0` swapped after `0xb87b0`); value-arg bounds helper 182 (`1180 B`); split `bool
+// ok` bounds 139 (`1168 B`); dropping the address-taken physics ref 36 (`1164 B, +0x175`). Still BLOCKED-BY 0xb7430.
+// Body unchanged at 262.
+// M3 lane GD r68 (Machine 3 review): reached a byte match (1164/1164 B), held as a patch, not kept. It needs three
+// reverted forms: an address-taken pointer temporary for the physics parameter, a one-bit bitfield view of the input
+// flags read through TEST_FIELD_BIT, and a file-local inline copy of 0xb7430's body. With the temporary dropped: 32
+// (+0x175); with the bitfield dropped: 204; with both dropped: 204 (all 1164 B). Body unchanged at 262. Still
+// BLOCKED-BY 0xb7430.
+// M3 lane GD r70 (20 compiled untried single-file fast trials + 1 repro across 2 batches with all 14 matched peers
+// 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450,
+// 0x1fa810, 0xa9f70 and 0xdc370 MATCH every run, 0 caveats on 0x1e55d0; control 262 at 1192/1164 B, +0xbb; body
+// unchanged): on HEAD (8), typed character-physics struct, dropping `state` alone, and dropping both `state`/`input`
+// tie 262 (`1192 B`); inline double-eval `MAX` in capsule ctor arg + `0.5f * margin` 267 (`1196 B`);
+// `(bool)((**(dword const **)(input + 8) >> 5) & 1)` + `MAX` ctor 277 (`1204 B`), + store-before-bind `velocity` 283
+// (`1208 B`), + `if (current->v5() == 0x17)` compound check with `shape` local 278 (`1232 B, al=70, mk=50`), +
+// `switch (INPUT_SHAPE(input)->v5())` 256 (`1212 B`, NOT kept: -6 under bar, longer than retail 1164 B, collapses
+// retail's three `v5()` calls). On the held `1164 B` patch (12 untried): `(bool)((**(dword const **)(input + 8) >> 5)
+// & 1)` produces byte-identical code to the reverted 1-bit bitfield view (both 97 on 1-level move helper; 2 at
+// `1164/1164 B, +0x2a2, 341/341 insns, al=2, mk=0` on 2-level move helper, eliminating the bitfield view); without the
+// address-taken `physics` temporary, 2-level move helper + `velocity` pointer or ref scores 34 (`1164/1164 B, +0x175,
+// al=6, mk=4`, leaving only `movss [ebx]; mulss xmm0, xmm2` vs `movaps; mulss [ebx]` and `xmm1`/`xmm3` reload swap;
+// separate move-object local 35; dropping `state`, `input`, both, or adding `byte mode` local all tie 112 on 1-level
+// helper; `y,z,x` position 41; per-axis `rate` 164). Still BLOCKED-BY 0xb7430. Body unchanged at 262.
+// M3 lane GC r69 (18 compiled untried single-file fast trials across 2 batches with all 14 matched peers 0x1e5b50,
+// 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450, 0x1fa810, 0xa9f70
+// and 0xdc370 MATCH every run; control 262 at 1192/1164 B, +0xbb; body unchanged): on clean HEAD (8), widening
+// `capsule_update_1e55d0` to handle the whole `!same` chain (`== 7`/`== 4`/`== 0x15`/`else`) still expands `0xdc370`
+// (`262` alone; `280` at `1224 B` with retail's `if (v5() == 0x17)` compound check); ternary flag store inside
+// `capsule_update_1e55d0`, existing `havok_object_get` for the `+0xd4` tail lookup, and upper-limit-first bounds all
+// tie `262` (`1192 B`); direct `*(long *)(state + 4)` at every use in the move block `294` (`1216 B`); inline active
+// bit tested at both uses `260` (`1192 B`, -2 under bar); scalar `real` position stores `250` (`1184 B, +0x5b`, NOT
+// kept: retail copies as 3 dwords and first diff regresses). On the held `1164 B` patch using plain `(bool)((flags >>
+// 5) & 1)` (10 compiled untried; held as a patch): with double-eval `MAX` clamp, `move_index` local, a file-local
+// inline copy of `0xb7430` re-fetching `object`, and an address-taken `physics` pointer temporary `3` (`1164/1164 B,
+// +0x29c`, only post-`0xb87b0` `xmm` reload order; without `move_index`/`MAX` `97` at `1168 B`); dropping that
+// temporary `35` (`1164/1164 B, +0x175`; `112` on `1168 B` base), with existing `point_offset_along_vector` `34`,
+// existing `vector3f_add_scaled` `34`, a `point3f const *` origin pointer `35`, `rate` before `position` with
+// `velocity.{j,k} * rate` `35`, existing `real_point3d_set` `112`, and a shared `s_game_time_globals *` local `348`.
+// Still BLOCKED-BY 0xb7430. Body unchanged at 262.
+// M3 lane GB r134 (27 compiled untried source trials + 1 repro across 2 batches with all 14 matched peers 0x1e5b50,
+// 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450, 0x1fa810, 0xa9f70
+// and 0xdc370 MATCH every run, 0 caveats; control 262 at 1192/1164 B, +0xbb; body unchanged): on clean HEAD (7),
+// late-defined static non-inline capsule helper `514` (`984 B`, out of line), late-defined static shape-membership
+// helper `280` (`1224 B`), typed physics view with inline accessors, late-defined static case-6 countdown helper, and
+// a file-local velocity-apply helper (`__forceinline` or late-defined static) all tie `262` (`1192 B`); wrapping
+// HEAD's exact shape block inside a `__forceinline` helper scores `252` (`1184/1164 B`, stopping `0xdc370` expansion;
+// NOT kept: one-caller helper is match-only). On the held `1164 B` 2-level move-helper patch using plain `(bool)((flags
+// >> 5) & 1)` without the 1-bit bitfield and without the address-taken `physics` temporary (held as a patch; 20
+// compiled untried): passing `*(long *)(state + 4)` straight to the 2-level move helper with a double-eval `MAX`
+// capsule clamp and a file-local shape-membership helper inside the shape helper reaches `32` (`1164/1164 B, +0x175`,
+// matching 339/341 instructions including the post-`0xb87b0` `xmm` reload order and leaving only `movss xmm0, [ebx];
+// mulss xmm0, xmm2` vs `movaps xmm0, xmm2; mulss xmm0, [ebx]`); dropping `state`, `input`, `out`, or both `state` and
+// `input`, typed physics accessors, binding the velocity reference inside the `0x20` block, declaring a velocity
+// pointer right before `switch`, `velocity * rate`, `origin + rate * velocity`, `origin + velocity * rate`, and a
+// file-local velocity-apply helper (alone or with an inline tick-length getter) all tie `32` (`1164 B, +0x175`); a
+// `__forceinline` position-step helper `34`, array-indexed velocity `35`, `z,y,x` position order `39`, velocity
+// reference declared first `47` (`+0x21`), `move_index` before `rate` `69` (`1168 B`), velocity pointer before entry
+// store `189` (`1164 B`), late-defined static move helper `388` (`960 B`), and late-defined static shape helper `740`
+// (`756 B`). Still BLOCKED-BY 0xb7430. Body unchanged at 262.
+// M3 lane GC r72 (14 compiled untried source trials + 1 repro with all 14 matched peers 0x1e5b50, 0x1fc4b0, 0x1eb6f0,
+// 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450, 0x1fa810, 0xa9f70 and 0xdc370 MATCH
+// every run; control 262 at 1192/1164 B, +0xbb; body unchanged): on clean HEAD (8), `capsule_update_1e55d0` taking
+// `(component, input, dword *)` (reading `INPUT_SHAPE(input)` inside), `real const rate` with `point3f const &base`,
+// and a file-local pointer-arg world-bounds helper all tie `262` (`1192 B`, same code); store-before-bind `velocity`
+// with a file-local 3-arg velocity-apply helper `273` (`1200 B`); a file-local shape-membership helper called directly
+// on `INPUT_SHAPE(input)` `275` (`1220 B, al=100, mk=61`); shifting both the `0x20` and `0x100` flags `277` (`1204 B`);
+// `if (current->v5() == 0x17)` without reloading `current` `286` (`1216 B, al=112, mk=66`); a file-local by-value
+// world-bounds helper `308` (`1224 B`). On the held `1164 B` 2-level move-helper patch using plain `(bool)((flags >> 5)
+// & 1)` without the 1-bit bitfield and without the address-taken `physics` temporary (`36` repro at `1164/1164 B,
+// +0x175, al=8, mk=4`, held as a patch; 6 untried): renaming the velocity and rate locals, existing
+// `component_time_step()`, dropping one or both case-6 locals (`ticks`/`rounded`), and `rate` before `position` with
+// a `point3f const *origin` local all tie `36` (`1164 B, +0x175`), and existing `vector3f_add_scaled` scores `38`
+// (`1164 B, +0x175`), confirming local symbol count/name parity does not flip `movss xmm0, [ebx]; mulss xmm0, xmm2` to
+// retail's `movaps xmm0, xmm2; mulss xmm0, [ebx]`. Still BLOCKED-BY 0xb7430. Body unchanged at 262.
+// M3 lane GB r142 (13 untried compiled fast trials + 1 repro with all 14 matched peers 0x1e5b50, 0x1fc4b0, 0x1eb6f0,
+// 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450, 0x1fa810, 0xa9f70 and 0xdc370 MATCH
+// except where noted; control 262 at 1192/1164 B, +0xbb; body unchanged): on clean HEAD (6), tail-only `shape` local
+// after `same` 243 (`1172/1164 B`, NOT kept: caches `INPUT_SHAPE(input)` in `ESI` across virtual calls where retail
+// re-reads `[edi+0x14c]` before each `v5()` call), file-local non-forceinline 3-arg velocity helper and typed
+// object-move macro view both tie 262 (`1192 B`), `thiscall` shape-membership method on a component view 280
+// (`1224 B`), 5-arg typed `c_z_capsule_temp const *` capsule helper with scalar component/filter/flags 288 (`1208 B,
+// +0x5b`), and dropping the named `velocity` reference 293 (`1196 B, +0xe`, breaks `0x118700=141`). On the held
+// `shape`-helper + shift-flag patch without `&physics` (`223` at `1224 B` with `__forceinline` 2-level move helper; 7
+// untried): local `g_510c54` pointer inside the `0x20` block, `origin` pointer ahead of `rate`, both together,
+// non-forceinline 3-arg velocity helper, and early-initialized `rate = 1.0f` all tie `223` (same `movss xmm0, [ebx];
+// mulss xmm0, xmm2`), `position += rate * velocity` 270 (`1244 B`), and dropping the `velocity` reference 289
+// (`1220 B, +0xe`, breaks `0x118700=141`). Still BLOCKED-BY 0xb7430. Body unchanged at 262.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

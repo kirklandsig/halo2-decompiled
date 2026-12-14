@@ -130,7 +130,8 @@ __forceinline real function_184443(real arg_0, real arg_1, real arg_2)
 
 __forceinline void function_184445(transform4x3f const *arg_0, point3f *arg_1)
 {
-    point3f local_0 = *arg_1;
+    point3f local_0;
+    real_point3d_set(&local_0, arg_1->x, arg_1->y, arg_1->z);
     if (arg_0->scale != 1.0f)
     {
         local_0.x *= arg_0->scale;
@@ -169,7 +170,10 @@ __forceinline bool function_184448(long arg_0)
     return true;
 }
 
-// score 1014 (was 965; 965 until lane 13 r223, when `inline` on 0x48e70's definition matched 0x48ee0 and brought retail's reloads after each 0x48e70 call here, 4623 B against 4590): m3 lane 11 r158 unchanged (its line just above the marker); the frame is 0x11d4 against retail's 0x11cc, so every later slot sits at another offset;
+// score 973 (was 1014): real_point3d_set for the input of function_184445 restores the 0x11cc frame. The three
+// vertex coordinates reach XMM registers before the scale branch as at 0x184889. First difference +0x1d, start
+// surface in ESI for EDI, instance at +0x7c for +0x98. The plane normal still goes through memory. 4594/4590 B.
+// Earlier 1014 (was 965; 965 until lane 13 r223, when `inline` on 0x48e70's definition matched 0x48ee0 and brought retail's reloads after each 0x48e70 call here, 4623 B against 4590): m3 lane 11 r158 unchanged (its line just above the marker); the frame is 0x11d4 against retail's 0x11cc, so every later slot sits at another offset;
 // the head's registers differ (retail: base in EDX, local_6 in ECX, arg_3 in EDI; ours: base in ECX, local_6 in
 // EBX, arg_3 in ESI) and the record and surface pointers' stack homes are exchanged.
 // MiniMax D (11-20): no new form, no lower score (965): the frame is still 0x11d4 against retail's 0x11cc, so every later slot sits
@@ -1043,6 +1047,348 @@ __forceinline bool function_184448(long arg_0)
 // +0xb8 and steps it with `inc esi`) 1086 (4674 B), with the long loop counter 1027 (4642 B), both lose 0x9cca0 and
 // 0x184060 (15 each); the sample point written as one sum per row 1024 (4531 B); the projection dots through 0x184441
 // 1014 (4629 B). Body unchanged.
+// vector3f_assign on the rotated normal from a copy 1014, directly or with saved distance or named rows 977
+// (12 padding bytes), through a local normal before or after distance 1016. Setting the input normal 995
+// (0x11dc), input point 973, both 1001. Using the setters on output too 995/973/1001. bsp3d_get_plane with
+// direct normal output 976, normal input 979, both inputs 1020. real_point3d_set on output from the scaled
+// copy, a scale-or-copy choice or three results 1014/1005/1014, with direct normal output 977/985/977. Direct normal
+// output and point input 1028. NOT kept: larger frame, shorter body or combined changes.
+// M3 lane 6 r317 (H2M_FAST with 0x9cca0, 0x184060, 0x184250, 0x48e70 and 0x48ee0, all MATCH each run; control 973 at
+// 4594/4590 B, +0x1d). Head reading: retail loads the start face into EDI before the first test, stores the NULL
+// instance straight to its home (+0x98) in the NONE arm, keeps the list in ECX and forms the start face's address
+// with an unfolded `lea` before its group read. Forms: the worklist membership search as a for loop with a break
+// 973 (same code); the worklist append as a store then a separate count increment 973 (same code); the start face's
+// foot point read through a pointer to the source point 978 (4590 B); the world-bounds updates through a pointer to
+// the vertex 979; the sound position through the existing real_point3d_set 973 (same code). Body unchanged.
+// M3 lane 8 r311 (H2M_FAST with 0x9cca0, 0x184060, 0x184250, 0x48e70 and 0x48ee0, all MATCH each run; control 973 at
+// 4594/4590 B, +0x1d). Forms: the instance arm's surface list indexed through the instance table's own field rather
+// than the record pointer 973 (same code); the edge's far side as `field_8[0] != local_15` 987; the world-bounds
+// initialisation as six statements 976 (4590 B); the unflipped plane copied by four member statements 983 (4549 B);
+// the sound block behind an early return 973 (same code). Body unchanged.
+// Shared rotation and dot 1006, with bsp3d_get_plane 993 (0x11c4). Two projection planes and the shared
+// origin and cross 979 (0x11d4). All plane distances 1006, with cross and origin 1007. Direct axis
+// reads on that 1018, with boxes and grid 1005. Boxes and grid alone 1033, point steps 979, velocity
+// sums 977, range draws and both operations 1008. All shared geometry and sample operations with the
+// original setup 1046, plus shared material and particle lookup 1047. The lookups alone 976 and 996.
+// A 16-byte vertex record 973, with the shape constructor's edge and count types 994. On the geometry
+// form with the typed walk and Boolean side 1037, seeded do/while 1015, both lookups 1017. The face
+// reaches EDI and the instance +0x98, but EBX holds the instance through the material count test.
+// particle_direction_squared_2b with the exact root 978, with scale_particle_vector_2b too 978,
+// either scale helper alone 973, normalize3d 1018. On the full walk, particle math 943 (4613 B),
+// normalize3d 953 (0x11c4). Unscaled point draws 990, with particle math 988 or normalize3d 989.
+// decal_project_point_17d9a0 at both sites 996, full walk 985, with particle math 983 or normalize3d
+// 994. With the earlier 424 form 845, restoring the setup and clear order and clamp 1013. NOT kept:
+// the 424 form held as a patch moves the bounds, neighbour, velocity and effect setup, flips a clamp,
+// changes the normalization and switches the tag tests. The shared draws alone give 968 at 4590 B,
+// under the keep threshold. Separate grid rectangle 1038, face box 973, world box 976, side bit 989.
+// bsp3d_get_plane alone 984, range draws with the two point offsets 975.
+// M3 lane GB r122 (60 compiled untried fast trials across 6 batches with 0x9cca0, 0x184060, 0x184250, 0x14a300,
+// 0x48e70, 0x48ee0, 0x173fd0, 0x175180, 0x175430, 0x188dd0, 0x1895f0 and 0x23a220 all MATCH each run; control 973 at
+// 4594/4590 B, +0x1d, al=791, mk=399): reached 424 (-549 pts; full plain check 12665 matched, 0 lost, 0 other functions changed,
+// exact 4590/4590 B, frame 0x11cc, +0x23, al=263, mk=85), HELD, body unchanged here: replaced hand-written plane
+// transform/dot/cross/offset/force/random math with existing shared helpers (matrix_transform_vector, dot3f,
+// bsp3d_get_plane, plane_distance_to_point, point_offset_along_vector, cross3f, vector3f_add_scaled symmetrically on
+// both forces, function_259d0), real box3f/box2f/plane3f/short_rectangle2d/point2f types, bool positive dropping the
+// cached short axes, do-while worklist, tag-group switch in function_184448, arg_1 > arg_0 PIN test, and early
+// velocity/effect setup matching retail 0x185270..0x1852a0. Other trials on this base: 3-scalar plane transform with +=
+// split 425 (4590 B, mk=97; with 3-scalar point transform 425, with HEAD real_point3d_set 427); single-expr 3-scalar
+// plane transform 843 (4590 B, al=260, loop pad shifts tail by 1 insn); symmetric local_53 *= + vector3f_add_scaled
+// 567 (4569 B); raw *= force updates 597; plane_distance_to_point origin 854/843; original cross 829; word edge
+// cursors 469; original if/ternary function_184448 747; original vector3f-copy function_184446 990 (frame 0x11d4);
+// late velocity/effect setup 470 (4593 B); box2f initialized after planes 927; transform4x3f_apply_point 1236 (4318 B,
+// out-of-line); normalize_inline 911 (frame 0x11d4); while worklist 857 (4568 B); cross3f_staged 844; asymmetric
+// force/surface-pointer trial 312 (4590 B, al=202, mk=84; NOT kept: hand-reload mix and asymmetric forces).
+// Held because the 424 form mixes real forms (the shared helpers, types and widths) with match-only ones (the early
+// velocity/effect setup moved ahead, the clamp test written arg_1 > arg_0, the normalize test flipped with its arms
+// swapped), which are kept only inside a byte match. Next: the same form without those three, kept if it scores
+// below 973.
+// At +0x1d the surface goes into ESI before the EDI save. Retail saves EDI and uses it
+// for the surface. Material via c_type_47f957, s_tag_block_entry or the global table
+// 973/973/976, with global_material_get 976/976/979. Both reads through the initial surface
+// 974 for all three. Restoring the three changes above on 424 gives 937 (0x11d4, 4632 bytes).
+// With bounds, neighbour, cell clears and scaled draws back in order 934 (0x11cc, 4598 bytes),
+// original tag and worklist flow too 968 (4614 bytes). NOT kept: order, grouping and length.
+// In-place function_2477b1 with original distance or dot3f 978/979, on restored flow 1054,
+// on 424 990. magnitude3d or sqrt of length_sq3f 987, vector3f_rotate_into_axes 983.
+// On restored flow magnitude3d 971, axis rotation 1021. The 1054 and 1021 use ret 0xc,
+// both callers 15. function_259d0 in function_184447 968, under the keep threshold.
+// On 424 the typed material with both initial reads gives 355, with global_material_get 397.
+// Cursor before world bounds and seed before count 347 at +0x4e. Geometry at +0xf4 for +0xe4,
+// second plane at +0xe4 for +0xe8. Zero in XMM0 after two bounds stores for XMM2 before them.
+// Returning projected points, planes or both by value 988/936/1118, points with magnitude3d 988.
+// Output helpers with the table row cached for projected points 995, planes alone 792,
+// both 979. On both, instance after mesh 1003, vertex record or function_184441 979,
+// origin distance local 1002, both force weights scaled first 995, vector3f_rotate_into_axes
+// 1037, row helper with named results or direct setter 996, scaled axes 999 (0x11c4).
+// On 347 the direct axis table in the point helper scores 360, with both helpers 786. Reading
+// both vertex coordinates before the stores 342. Keeping the transform after the mesh lookup
+// 329 at +0x14d, with both helpers 791. On 329, reading both coordinates first 355, direct
+// point helper 365, plane helper 798, scalar rotation sums 335, cross3f_staged 355, both force
+// weights scaled first 507. Naming the origin distance ties 329 with all 76 entry rows through
+// +0x168. Absolute components at each use 592, in a vector by initializer or setter 896/901.
+// One helper for the axis and side gives 235. It gets the zero into XMM2 at 0x1845a7 and the
+// plane into XMM4/1/0/3. Geometry returns to +0xf4. The rotation starts with up for forward.
+// On the transform pointer, row sums with named or direct setter inputs 907/918, scaled axes
+// 904. On 235, running sums with scalar inputs 185, earlier coordinate reads 214, direct
+// projector 219, named origin distance 657. Sums with both reads 158 at +0x508, 994 instructions.
+// Plus origin distance 684, plane helper 185. After the scan there is an extra compare and jump.
+// Membership helper 562, found flag 549, index >= count or for with break 158. The first two
+// remove that test but move the geometry and plane. Row sums with the projector 201, with
+// membership helper 545, flag 559, index >= count 201, named distance 275, second weight first 199.
+// With the projector and membership helper, naming the origin distance 111, function_184441
+// or dot3f 115, original arithmetic 711, separate second scale 543. With the found flag
+// 84/67/67/711/558 respectively. The 67 has the vertex and scan blocks, with 994 instructions
+// and 4590 bytes. First difference +0x90, geometry at +0xf4, second plane at +0xe4.
+// decal_project_point_17d9a0 ties 545/559/67, point2f_set ties 67. On 67 a plane output
+// helper with dot3f or function_184441 92/90. With the named distance 84, flag alone 543.
+// With the membership helper 558. Declaring both planes first, naming the geometry or
+// renaming the two planes 67. function_184441 on both copied normals 65, still at +0x90.
+// With the shared projector and copied normals, setting a duplicate to NONE 551 (geometry
+// and both planes in place), opposite flag 65, append helper 634. Surface table per pass 622,
+// named neighbour 622, neighbour test helper 618, all three first at +0x2ca. Typed vertex
+// 65, cross3f_staged 88. NOT kept: one-caller helper, flag, moved setup, row sums and order.
+// With NONE on a hit, plane_distance_to_point for the origin 111, named 557, function_184441
+// 551. With a plane output helper on the 111 or 551, 67/543. The latter keeps all three slots
+// and the matrix sums but falls through to the bounds loop with x+y first. function_184441
+// for the plane output ties 543, for bounds on 551 ties 551.
+// On 551, saving d with the three rotation inputs gives 30 at +0x2ca. The matrix adds x
+// before scale*d, origin loads x for a register copy, both bounds start with y/z exchanged,
+// six reloads after the first power differ. A distance sum without saving d gives 49, original
+// arithmetic in point_offset_along_vector 777, second force weight multiplied first 561.
+// With d saved, the sum gives 543, single expression 92, function_184441 on position or
+// scale*d last 30. Scaling d on input gives 22 at +0x5ae. All matrix instructions agree.
+// decal_plane_17d9a0 for both planes on 30 gives 49.
+// On 30, function_184441 on both bounds ties 30, running sum inside it 88, expanded origin
+// 755. dot3f on the copied normals 22 at +0x2ca, with both bounds in the right order.
+// Scaled d and dot3f for both copied normals give 14. The x product at +0x5c8 loads x into
+// XMM6 for a multiply by XMM4. Retail copies XMM4 first, one byte shorter. The first eight
+// differing rows end at the padding. Six are reloads after the first power call.
+// On the scaled d form at 22, decal_plane_17d9a0 41, plane_distance_to_point or dot3f at
+// origin 566/22, named plane distance or named dot minus d 78/614, projection helper 119.
+// Source point pointer 136 (register copies on all three products), named dot terms 545,
+// running sum 80, function_184441 for bounds 22, paired coordinate helper 615, indexed points 561.
+// rotate_projection_plane on the original, restored flow and 14 gives 986/965/569.
+// The 965 is 4613 bytes. decal_plane_17d9a0 alone on the original 976, with that rotation
+// 1002. NOT kept: frame, length and grouping. Both existing callers still match.
+// On 14, point first for all products or just z and y, dot3f for the origin, or negation
+// instead of subtraction all tie 14. A z and y subtotal 543, a pointer in the origin branch
+// or through both uses 568/552. In-place origin on a copy 752.
+// Named negative distance 583, projection helper with function_184441 121, cross3f_staged
+// 76, plane_distance_to_point on the origin 566.
+// Two typed strength/radius/exponent records alone tie 973, a weight helper 977, an
+// application helper 988.
+// On 14, fraction before clamp 245, typed records 14, weight, fraction after power and
+// application helpers 579/626/577.
+// Multiplying both weights first 194, original component additions 276, vector3f_scale to
+// normalize, normalize3d on the direction or length_sq3f all 14. One velocity helper stays
+// out of line at 1567 (4007 bytes).
+// On 14, planes by value 774 (0x11ec). Taking both distances from the input axes before
+// or after copying gives 813 (0x11cc, 4542 bytes). Both forms get all six reloads in order.
+// vector3f_assign on both normals 973 (0x11bc).
+// Both decal_plane_17d9a0 calls in one helper 78, output helper using its input for d 814,
+// direct plane initializer 813, initializer returned by value 813 (0x11ec).
+// Original axes for sample steps or bounds 698/767, function_184441 on those axes for d
+// 813. Both distance and sample steps on those axes 825.
+// Separate normal copies and distances, stepping along the copies or the input axes, give
+// 239/739 with dot3f and 237/741 with function_184441.
+// The 14 is held as a patch (4590 bytes, 994 instructions, 0x11cc, first +0x5ae).
+// NOT kept: one-caller helper for the axis and side, order of the worklist, bounds and
+// velocity setup, rotation sums, clamp and normalize tests, mixed material reads and
+// duplicate marked NONE. After the first power retail reloads distance, k, one, zero, j, i.
+// This form reloads k, j, i, distance, one, zero.
+// On the held 14, dot3f with the point first and the normal second for the origin gives
+// 6 in both checks (4590 bytes, 994 instructions, 0x11cc). The x product at 0x184a08 and
+// all padding agree. Only the six reloads at +0xf81 differ, in the order above.
+// Held as a patch. NOT kept: the one-caller axis helper, worklist and setup order, rotation
+// sums and tests still require a match. The full image also loses 0x185be0 (2 at +0x21c,
+// xorps xmm6 before loading 1.0f into xmm4). No other score changed.
+// Other trials on 14: both normals before either distance, declaring each at its copy,
+// dot3f in both bounds, point first in both plane dots and memcpy for both copies all 14.
+// Separate distances 67, first plane before cross 716, aggregate normals 604, plane array
+// 693. Common origin pointer, named distances and paired distances before stores all 614.
+// Paired coordinates with point2f_set 616, both planes in one helper 41, with edge and cross
+// 1270. Naming the origin dot or the signed shift 564/614, d minus dot 606, normal pointer
+// 564, contact reference and plane distance 579. Helpers choosing the origin, projecting
+// from the event or returning a signed offset 104/77/76. Named plane distance with normal
+// pointer 625, contact pointer with plane_distance_to_point 194, contact reference with
+// dot3f and shift 570. Origin via vector3f_add_scaled 14, real_point3d_set 313, first vertex
+// arm first 78, seed comparison 561. Named x product 543, x scaled after y and z 57, saved
+// components 76, scaled separately 543, running sum 541, basis_dot_xzy 16, point first
+// on the x term alone 14.
+// On the held 6 the first power still restores k, j, i before distance, one, zero.
+// Using just the original edge or cross for d 757/710, bounds 709/662, steps 727/124.
+// Copying the edge before cross 6, using the copy for cross 732, with d first 761,
+// cross plane first 73. Both normalize3d calls 6, direction and distance from both
+// pairs of points or just the sample 627, paired outputs 609, normalized output
+// copy 940, separate displacement 979. Distance, direction or both declared first
+// 6, force lookup before velocity 64 or after subtraction 211.
+// Exponent once 651, radius once 559, both 684, named strengths 631. Conditional
+// powers 6, new result or two branches 946, zero first 945. Helpers for exponent,
+// curve, linear part or clamp and exponent 941/638/610/676.
+// function_11f771 on world bounds 610, indexed 545, polygon helper 1209.
+// function_11f770 gets the six reloads in order at new offsets, extra call (1441,
+// 5134 bytes). Projected point fields or initializer 614, point2f_set 616,
+// function_11f5f0 618, projection and bounds together 65 or with function_11f771
+// 628, immediate x update 558. World helper with real_point3d_set on the center 41,
+// with normalize3d 610, with normalize3d and decal_plane_17d9a0 41.
+// Grid helper 620, corner or scale helpers 610, clamped box 719, coordinate first 6.
+// PIN_126660 on grid, forces or both 33/50/75. Direct function_259d0 or point
+// initializer 6, computed offsets 785, scaled pair 620, draws at each step 792,
+// paired draws helper 610, common offset helper 797, both draws before origin 67.
+// function_11f770 per point 804, with function_11f5f0 783. Inline both boxes
+// per vertex 22 or per polygon 14, world after distances 598, first step from
+// origin 728. Immediate rounding via box, clamped value, scaled value, corners,
+// successive scale and clamp or one reused value 708/699/620/700/717/714.
+// Velocity helper with output or emission 616, by value 940 (ret 0xc and both
+// callers differ), forces from points 627 or direction and distance 634. Direct
+// conditional weights 942, exponent test 6, powf 52, implicit shortening or
+// strength first 6.
+// magnitude3d alone or with vector3f_scale 6. Returning from the scale arm 530,
+// early zero 699. sqrtf on length_sq3f or dot3f 52, normalize_inline 503. The
+// 530 and 503 reload distance and k first, then j, i, one, zero, but split the
+// length and result across two slots (0x11d4 frame). Separate vector3f_scale
+// and vector3f_add in place on the radial vector 547 or on both contributions 315.
+// Single return with the result set before scaling 717 using either value for
+// the reciprocal, after 713, zero default 718.
+// Short vector first 108, conditional result 528, named reciprocal 6. On the
+// original body function_11f771 alone 979, function_11f5f0 alone 982, both 976.
+// The 6 is held as a patch. NOT kept: one-caller axis helper, worklist and
+// setup order, rotation sums and tests still require a match.
+// AC714 on the held 6. Unit divided in place for length or spacing, or a common
+// reciprocal helper, all 6. Deducting the fraction, dividing first, reusing the
+// initial weight for the clamp, naming the fraction or three updates 238/538/25/609/543.
+// Direction returned from points, displacement or scaled displacement 913/891/728,
+// separate scale output 618. Length output used for scale 52, assigned in each arm
+// 546. Sample or origin copied for subtraction 634/768.
+// Matrix axes for the two planes 827, using the axes for distances 551, steps 931,
+// both 985. Projected origin on the up axis before or after cross 972/951. Transform
+// with origin 880. Matrix output or return 945/1143. Two tangents in an array
+// 691, distances 875, steps 861, both 956. Both copies first or aggregate planes
+// 875, separate normalized edge 807, tangent helper 864.
+// The 551 restores the six loads in sequence but shifts four slots by eight bytes.
+// Separate axes for both distances with the point-first origin restore the slots
+// and order at 812 (either dot order or both normals first), 4542 bytes, nine fewer
+// instructions. Distances before assembly as scalars or point2f 810/808. First plane
+// then cross3f_staged in place 847 using axes (4590 bytes, 0x11c4), 766 using normals.
+// Common clamp with early returns, input updated, result defaulting to input or
+// lower return and upper conditional 513/934/962/513. Independent limits 934,
+// ceiling replaced on the upper path 551, shared result 975.
+// The 6 is held as a patch. NOT kept: the one-caller axis helper, worklist and
+// setup order, rotation sums and tests require a match. The reloads still differ.
+// F578. Reconstructed walk with scalar rotation and typed material 675. Unordered length on the scale
+// path 650, vertex end pointer 703, remaining vertices 650. Both normalize3d calls 49. Clearing the
+// rectangle in edge order 45 with normalize3d, native squares or dot3f. Paired draws 45, centers 743.
+// Shared material entry or typed index 45, single material load 153, retained face 641, short 728,
+// typed vertex and material 45. Event ray, caller's vector pair or point and vector views 45.
+// Ray pointer for walk or face 553/551, value copy 1062/880. Both copies get the six reloads in
+// order but grow the frame to 0x11f4. Origin alone per face 827 (right order, 0x11dc), direction
+// alone 807 (wrong order). Separate components per face 889. Per sample, ray, fields or components
+// 669/764/939. Separate projection and motion with the ray by pointer or value 1499/1445.
+// Low endpoints first 45, center point 511, complete sound initializer 45. Intervals for world or
+// both boxes 53, axis loops 53, common interval update 560.
+// Contact setter in the projected point or separate 663/661, first vector copied or staged 826/663,
+// separate perpendicular displacement on captured or direct input 678/658.
+// The 45 is held as a patch. NOT kept: one-caller axis helper, setup and worklist order, rotation sums,
+// tests and marking a duplicate NONE require a match. The x product, spacing and power reloads, second
+// force and padding still differ. Both the 45 and the earlier 6 restore k, j, i before distance.
+// F579. On the held 45, scalar x, y, z before the conditional scale in function_184445 give 10.
+// The x product, second force and padding agree, 4590 bytes, 994 instructions, frame 0x11cc.
+// normalize3d twice and direct function_259d0 draws tie 10. At +0xc10 and +0x10aa zero
+// still precedes spacing. At +0xf81 k, j, i, distance, one, zero for distance, k, one, zero, j, i.
+// Spacing from the field or a helper 591/543, clearing corners in pairs or separately 539/545.
+// Scaled and unscaled point setters 751, scale read once 152, result setter 45, result
+// aggregate 829. Returning axis or sign 539/61. Three axis branches 10, function_120850 1018.
+// Scalar draws 800, adding indices in place 43, both scaled steps in place 74. Row outside
+// the column loop 541, inside 543. Separate indices 88, point pair 713, jittering it in place 662.
+// Direct pins for grid, weights or both 37/79/54. Rotation through matrix member 18, staged
+// scalars 45. subtract_points3f chained or separate and square_root 10, distance3d 910/909.
+// Typed force pair 10, common force helper 636, named speed 194, record method 103.
+// World coordinates once 557, before projection 588, vertex copy 762, conditional bounds 10.
+// Old endpoint pairs 623, upper first 53, minima together 43. World and plane initializers 10.
+// Spacing with rectangle 218, four independent edges 866, integer cell pair 863.
+// Plane from axis by value with d from input or copy 695/18, both planes together 729/63.
+// Axis and computed d passed separately 813. Both spacing pairs agree, distance and k come
+// first, but the normal copies change and nine instructions disappear (4542 bytes).
+// Offset on a value axis 687, paired offsets 819, origin via vector3f_assign 557 or 832
+// with both input axes. Point setter for jitter 821/820, cell indices 441/431, offsets 126.
+// planar_scale in place 135, separate result 606. particle_object_for_tag 54, separate
+// result 18. TAG_GROUP, TAG_GET and DATUM 10. On the opening body those accessors 973,
+// particle_object_for_tag 996, subtract_points3f at both sites or vector3f_scale 973,
+// point2f_set on the two cached coordinates 974.
+// Sampling helper with real or short indices 1187/1260, offsets or displaced coordinates
+// 10/54, copying the origin 1174, returning a point 1157, including projection 1245.
+// The 10 is held as a patch. NOT kept: one-caller axis helper, setup and worklist order,
+// rotation sums, mixed material reads, tests and marking a duplicate NONE require a match.
+// F585. Start face still in ESI for EDI at +0x1d. function_120810 for both projections 999, function_180d83
+// for vertices 982. function_11fc81 for steps, origin or both 1002/997/996, chaining
+// function_272af3 for steps or all three 979/992. plane_negate_168b40 973, function_294240
+// for both forces or plane3f_axis_positive 990. particle_clamp_175430 or shape_dot_reverse
+// 979. Both norms via function_206094 or function_29419d 1013/1003.
+// With function_259d0, planar_scale on displaced vector or point 970, both draws first 983,
+// grid first 981. With point_offset_along_vector on both steps 968/983 (point/draws first).
+// fabsf throughout 978, clamp_11ea30 on both weights 973, dot_11ea30 on lengths or all
+// projections too 987/983. plane_distance_to_point and steps from both normals 982, with
+// cross3f 978. Decal face and planes 1022, projections and planes 1018, all 994, face and
+// projections 1017. Vertex displacement via vector3f_scale 978. Vertex alone or both rotations
+// via matrix_transform_vector 1031/996, function_2477b1 1151/1151, vector3f_rotate_into_axes
+// 1133/1149. bounds_vector_length, function_1a8fa1 or sqrt of function_2274f1 987/973/983.
+// camera_random_23da00 or particle_random_fraction 991. Default c_type_47f957 equality or
+// loop_path_pin 973, point_out_11ea30 992. contact_normalize 962 at 4590 bytes held as a patch.
+// NOT kept: both sums add k squared last instead of i squared. Early zero with function_2941a7
+// or component_surface_length 973/987 with or without vector3f_scale. lighting_normalize_ordered
+// on length_sq3f or dot_11ea30 973, projectile_normalize 987. All three restore the six values
+// in order after pow but split the length across +0x20 and +0xa8.
+// function_245270_project and prism_project with direct sign or plane3f_axis_positive 996.
+// cross_out_11ea30 alone, segment cross with dot and point output, point_11ea30 by value
+// 988/992/1056.
+// On the held 10, function_120810, function_180d83 or function_11fc81 gave 998/100/538.
+// decal_face_plane_17fd20 967, function_294240 37, particle_clamp_175430 614, function_29419d
+// 54. Planar vector scale, both draws first or grid first 772/74/664. clamp_11ea30 and fabsf
+// 10, decal_plane_17d9a0 45. Range and particle fractions 55/339, material equality 45,
+// contact_normalize 594, loop_path_pin or point_out_11ea30 10. lighting_normalize_ordered
+// 527/530, projectile_normalize 561. Distance and k first, j and i before one and zero, 0x11d4.
+// Prism projections as above 10/49 and 45/84. All four cost 0x185be0 in preview.
+// Event methods for direction, foot or both, both with plane_distance_to_point, then both
+// on the embedded ray via dot3f or plane_distance_to_point 10/629/629/625/656/656.
+// Segment cross, shared products and point by value 10/18/895 on the scalar walk.
+// The 10 is held as a patch. NOT kept: one-caller axis helper, setup and worklist order,
+// rotation sums, mixed material reads, tests and marking a duplicate NONE require a match.
+// Spacing still follows zero at +0xc10 and +0x10aa. The first power reloads k, j, i,
+// distance, one, zero at +0xf81 where retail reloads distance, k, one, zero, j, i.
+// AC728. Typed plane, surface, edge and vertex blocks, owner blocks, system blocks or mesh and
+// owner together 973/973/973/973. Typed mesh with bsp3d_get_plane 984, separate instance matrix 968.
+// Parent tag with a nested force block or separate radius records 999/999.
+// Edge via normalize_projection_axis, function_1d3fc1 or its result in cross3f 976/976/968.
+// function_299a36 on both, sample or edge 1003/1008/964. That edge form is held as a patch.
+// NOT kept: it sums i and k squares before j squared.
+// Point differences via function_28e774 or scaled_difference3f 973/982.
+// On the held 6 the three edge forms 6/6/6, function_299a36 557/355/561,
+// function_28e774 or scaled_difference3f 15/450. The first power still restores k, j, i before distance.
+// normalize3d for sample or edge 1008/976. particle_direction_squared_2b with lighting_normalize_ordered
+// on both or sample 985/985. function_29419d on edge or sample 964/1008, function_29ab91
+// and vector3f_scale on both 1102. On 6 the two particle sums or the thresholded length 530/503/1013.
+// Edge and cross straight into plane normals 1106, steps via point_offset_along_vector 1103,
+// stepping on copies 983.
+// On 6 direct output, step copies or both distances from the copies 948/850/871.
+// Both step copies restore the six loads in order. The 850 moves i to +0x2c and the 871 moves
+// distance to +0x14. Edge or cross directly into one plane 891/829, cross from the copied normal
+// or cross3f_staged in place 819/930.
+// Searching by pointer, inserting at the cursor, reading pending faces by pointer or using
+// one moving end for all three operations 982/987/999/988. Pointer scan on 6 gave 716.
+// Cell offsets via slot_random_range, slot_random, projectile_random_range or random_295600
+// 986/986/984/973. On 6 slot_random_range or random_295600 gave 553/541.
+// transform_vertical_plane_163db0 in place 1006, on 6 570.
+// Vertex via sweep_transform_point, transform_parent_point, function_2281a1 or
+// unit_action_point_to_world after scaling 978/978/982/982. From a typed vertex
+// straight into the polygon via sweep_transform_point 1053. On 6 the first and fourth
+// in-place operations gave 14/82.
+// s_tag_reference and s_tag_array 973, nested force record via TAG_GET 973. The latter also ties 6.
+// The particle square sum and lighting_normalize_ordered for the edge alone 989.
+// The edge-only function_29419d form is held as a patch. NOT kept: 964 at 4590 bytes in
+// the plain and full checks costs 0x185be0 its match (2 at +0x21c, xorps xmm6 before the
+// load of 1.0 into xmm4). The edge root stays live for fabs but still loads j before k.
+// The 6 stays held as a patch. NOT kept: one-caller axis helper, setup and worklist order,
+// rotation sums, changed tests and setting a duplicate to NONE require a match.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

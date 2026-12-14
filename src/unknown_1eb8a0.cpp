@@ -1250,6 +1250,20 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // together scored 689. Qualifying the speed measurement by time and state scored 670, resolving acceleration
 // with admission 684, and measuring only in the positive-speed phase 681. Using remaining clearance scored
 // 662 at 2872 bytes. All eight still load the supplied direction into EBX at entry.
+// At activation / refresh / both, staging the difference before in-state normalization 702/693/730,
+// resolving the fallback in the working vector 683/686/755, storing directly on success or failure
+// 715/695/785. Carrying the heading through the angle limit from refresh / activation 693/787,
+// storing it in the two angle branches 735/807. At 755/785/787/807 the sample takes EBX with
+// the zero-tick cmove. The direction displaces the clock from EDI. The frame stays 0x24.
+// At +0x9 EBX still holds the direction. Sharing the bounded distance 679, subtracting the
+// halves from each bound 720, both 687, carrying the raw length 679 or the length and bound 668.
+// With mode before the product, live limit, scaled impulse and sample pointer selection the
+// first three give 736/708/714. The sample then takes EBX with cmove. point_offset_along_vector
+// for the live steps 659, for all three 688, paired with vector3d_from_points3d 564 (2883 bytes,
+// NOT kept: three points). On the paired form, basis_dot_xzy for both lengths 731, scaling the
+// move and impulse 684, adding the impulse in place 648, both 682, with basis_dot_xzy 745
+// or with scale and addition through the output 712. Mode first on the paired form 725,
+// with basis_dot_xzy 690, splitting the half ramps too 656 (+0x1d, mode stays in CL).
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,
@@ -2157,6 +2171,13 @@ static __forceinline long function_1ec690_clear_probe(byte const *input, s_state
 // arm or at one join scored 390/428. Per-path correction availability or carrying lookup success
 // scored 452/476. The two-point difference scored 313 with either output type. Changing the
 // output type alone or naming just the two rotation terms scored 323 each.
+// Completing both horizontal sums in a vector or in delta before storing either gives 80. A pair store
+// 337, the early change flag with scalar stores 77. With that flag, an indexed subtraction or the
+// first subtraction through output 75 each, the latter first differs at +0x113. NOT kept: order and
+// mixed access. Initial memcpy 83, both saved samples via memcpy 215 or vector3f_assign 496.
+// The support handle resolved at both uses 103. Scaled surface loop 92, indexed capture then scale
+// or indexed scaling alone 81. With both sums, an inline support sample and delta test 359, returning
+// false on no body 450, with a previous-sample pointer 446. The support component still needs EDX.
 // @retail 0x1ec690
 void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
 {

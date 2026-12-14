@@ -228,6 +228,8 @@ static void port_lock(struct D3DPixelContainer const *container, DWORD face, UIN
 	locked->Pitch = 0;
 	if (!port_container_level(container, face, level, &l))
 		return;
+	/* a colour target the drawing backend drew on gets its pixels first */
+	port_target_memory_access(container);
 	locked->pBits = port_container_bits(container, l.offset);
 	locked->Pitch = (int)l.pitch;
 	if (rectangle && locked->pBits)
@@ -408,12 +410,18 @@ void WINAPI port_D3DSurface_UnlockRect(struct D3DSurface *surface)
    g_4b4b58) pass face 0 and level 0 and read the bits (function_13d80
    ORs 0xf0000000 into them), the pitch (function_24970 reads pitch / 4
    pixels a row) and the width and height. A container with no data gives
-   null bits and zero sizes. */
+   null bits and zero sizes. The memory holds what the device has put in
+   the target so far (the clear), and what the game writes there is part
+   of the frame (graphics_target.c). */
 void __stdcall port_FindSurfaceWithinTexture(struct D3DPixelContainer *container, DWORD face, UINT level,
 	BYTE **bits, DWORD *pitch, DWORD *width, DWORD *height, DWORD *slice)
 {
 	struct port_level l;
 	int known = port_container_level(container, face, level, &l);
+	/* a colour target the drawing backend drew on gets its pixels first
+	   (function_13d80 writes into the back buffer through these bits) */
+	if (known)
+		port_target_memory_access(container);
 	if (bits)
 		*bits = known ? port_container_bits(container, l.offset) : NULL;
 	if (pitch)

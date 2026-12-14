@@ -1645,6 +1645,40 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // projection or both 290 each, pointers to it 584/472/581. Separate sphere or cone rotations 665/655,
 // both 637 with either row view. Perspective via either planar_scale on the first two components
 // or in place 315, independent numerator pair and depth 533, pair after the three rows 483.
+// The length sum reaches i,k,j but the first cross still loads up.j separately and holds left.i.
+// In the sphere block, magnitude3d or basis_dot_xzy with vector3f_scale 541/522. Complete the
+// two perpendicular axes together with normalize3d or those lengths 484/523/517 (523 at 2840 B,
+// first +0x7b). Build all three axes or the full transform out of line 989/1007 each, expanded
+// 582/399/571 and 522/584/605. With magnitude3d, scale_particle_vector_2b in the sphere block
+// or the two-axis operation 543/474.
+// M3 lane 5 r323 (fast screen with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290
+// at 2830 B). Forms: one pointer to the sphere arm's up axis for its negate and both crosses 629 (2807 B); one pointer
+// to the left axis for the first cross, the normalize and the second cross 632 (2791 B); the sphere arm's two flags
+// stored ahead of its depth 352; the sphere test held in a named bool for the count and the arm test 640 (2824 B); the
+// direction table declared ahead of the face table re-measured 322. Body unchanged.
+// M3 lane 8 r313 (reduced-image screen with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0 MATCH; control 290). In
+// the sphere arm: `up` and `left` pointers to the matrix axes for the negate, both crosses and the normalize 607 (2818 B,
+// first difference +0x2), with `left` declared first 625 (2801 B); the two flag clears dropped (the memset has zeroed
+// them) 670 (2766 B); the depth stored after the matrix scale, ahead of the projections 437; the bounds call given the
+// constant 4 with the point count stored after it 600 (2777 B). The entry pointer declared ahead of the bounds copy
+// re-measured 288. Body unchanged.
+// M3 lane 11 r240 (H2M_FAST with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290):
+// the arm test as a switch on the kind with the cone arm as its default 612 (2828 B); light_projection_point_ab
+// returning the point by value, assigned at its five calls, 707 (2982 B: the returned point goes through the frame);
+// the loop counter as `dword` 290; the counter declared ahead of the count store 290 (same code each); round 84's
+// three pieces re-measured 288, with the counter declared first 288. Body unchanged.
+// M3 lane 3 r385 (H2M_FAST with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290,
+// aligned 273, masked 122): the cone plane point through the existing point_offset_along_vector 290 (same code); round
+// 84's three pieces re-measured 288 (aligned 247, masked 106), with point_offset_along_vector 288; the sphere arm's face
+// row named once for its four projections 481 (2814 B), on round 84's pieces 479. Body unchanged.
+// M3 lane 8 r317 (fast screens with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, MATCH each run; control 290 at
+// 2830 B): the sphere arm's reference axis declared bare at the arm's top 290, at the loop body's top 290; the cone
+// arm's plane point and centre declared at the arm's top 290, at the loop body's top 290 (the four the same code); the
+// entry cleared ahead of the bounds copy 305. Body unchanged.
+// M3 lane 11 r241 (fast screen; control 290 at 2830 B): the sphere arm's left cross through the header's unstaged
+// cross3f 532 (2796 B), the forward cross through it 579 (2801 B), both 570 (2811 B); the entry pointer declared
+// ahead of the bounds copy 288 (re-measured, statement order: a lead); the entry cleared through `&entries[i]` with
+// the entry pointer declared after the clear 628 (2821 B, first +0x1e). Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {

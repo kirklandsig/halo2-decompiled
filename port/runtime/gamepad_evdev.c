@@ -39,10 +39,35 @@
    belong to the group input, or to the seat's user through the desktop's
    access lists; a user who can open none gets no gamepads.
 
-   Left for later: rumble (the motor speeds the game sends are kept by
-   input.c, port_gamepad_rumble; sending them to the device's force
-   feedback needs a device to test with), and per-model maps for pads that
-   do not follow the kernel's layout. */
+   Rumble. A gamepad whose device reports the kernel's rumble effect
+   (FF_RUMBLE among its force-feedback bits) and that opened for writing
+   gets the motor speeds the game asks for (XInputSetState, kept by
+   input.c): the backend's thread looks at them every 8 ms while such a
+   gamepad is plugged in and, when they change, uploads one rumble effect
+   per gamepad (EVIOCSFF: the game's left motor, the heavy one, as the
+   strong magnitude and its right motor as the weak one, both 0 to 65535
+   on each side) and starts it, or stops it when both speeds are 0 (an
+   EV_FF event written to the device). An effect lasts at most 65,535 ms
+   on the device (its length field's largest value), so a speed held that
+   long is sent again every 30 s. When the kernel no longer has the effect
+   (a device reset, or a copy of the stream closed), it is uploaded anew.
+   A gamepad whose device refuses the speeds three times in a row is left
+   without rumble from then on (said once on the standard error), so a
+   device that cannot take them is not asked again every step; its buttons
+   and sticks go on as before. port_gamepad_stop_rumble (host_input.h)
+   sends the stops before it returns.
+
+   The ways out that run no exit-time function need no stop of their
+   own on Linux: the kernel owns each effect for the open file that
+   uploaded it and erases it when that file is closed (the kernel's
+   driver header, linux/input.h, struct ff_device: "when file handle
+   owning an effect gets closed the effect is automatically erased"), and
+   a process that ends by any way at all, a crash or a signal included,
+   has its files closed. Measured with a stand-in device only (the test):
+   no gamepad with motors is at hand here.
+
+   Left for later: per-model maps for pads that do not follow the
+   kernel's layout. */
 
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -62,28 +87,8 @@
 
 #include "runtime.h"
 
-/* the game's digital button bits and analog button bytes (above) */
-#define PORT_PAD_UP 0x01
-#define PORT_PAD_DOWN 0x02
-#define PORT_PAD_LEFT 0x04
-#define PORT_PAD_RIGHT 0x08
-#define PORT_PAD_START 0x10
-#define PORT_PAD_BACK 0x20
-#define PORT_PAD_LEFT_THUMB 0x40
-#define PORT_PAD_RIGHT_THUMB 0x80
-
-enum
-{
-	PORT_ANALOG_A,
-	PORT_ANALOG_B,
-	PORT_ANALOG_X,
-	PORT_ANALOG_Y,
-	PORT_ANALOG_BLACK,
-	PORT_ANALOG_WHITE,
-	PORT_ANALOG_LEFT_TRIGGER,
-	PORT_ANALOG_RIGHT_TRIGGER,
-	PORT_ANALOG_COUNT
-};
+/* the game's digital button bits and analog button bytes (above) are in
+   runtime.h: PORT_PAD_ and PORT_ANALOG_ */
 
 /* the axes the backend reads, with the range a device without range
    information (a pipe in a test) is taken to have */
@@ -135,7 +140,27 @@ struct port_evdev_pad
 	/* a part of an event a pipe gave without the rest */
 	unsigned char partial[sizeof(struct input_event)];
 	size_t partial_length;
+	/* rumble (above): whether the device takes it, the number the kernel
+	   gave the gamepad's effect (-1 before the first upload), the sends it
+	   refused in a row, the speeds last sent and when */
+	int rumble;
+	int effect;
+	int refused;
+	unsigned short sent_left;
+	unsigned short sent_right;
+	long long sent_at;
 };
+
+/* the thread's step while a gamepad that takes rumble is plugged in, and
+   otherwise (only new devices and the stream's events to wait for) */
+#define PORT_EVDEV_RUMBLE_TICK_MS 8
+#define PORT_EVDEV_IDLE_TICK_MS 250
+/* an effect's length on the device (its field's largest value), how
+   often a speed held that long is sent again, and the refusals in a row
+   after which a gamepad is left without rumble */
+#define PORT_EVDEV_EFFECT_LENGTH_MS 0xffff
+#define PORT_EVDEV_RUMBLE_REFRESH_MS 30000
+#define PORT_EVDEV_RUMBLE_REFUSALS 3
 
 static struct port_evdev_pad port_evdev_pads[PORT_EVDEV_MAX];
 static pthread_mutex_t port_evdev_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -312,6 +337,7 @@ static void port_evdev_wake_thread(void)
 }
 
 static void *port_evdev_thread(void *unused);
+static void PORT_HOST_CALL port_evdev_send_rumble(void);
 
 static void port_evdev_start_once(void)
 {
@@ -325,8 +351,29 @@ static void port_evdev_start_once(void)
 	pthread_attr_init(&attributes);
 	pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED);
 	if (pthread_create(&thread, &attributes, port_evdev_thread, NULL) == 0)
+	{
 		port_evdev_running = 1;
+		/* the stop of every motor (port_gamepad_stop_rumble) sends through
+		   the backend; the backend reads its devices as their events come,
+		   so it needs no call before a read */
+		port_gamepad_backend_calls(NULL, port_evdev_send_rumble);
+	}
 	pthread_attr_destroy(&attributes);
+}
+
+/* whether a stream takes rumble: open for writing (the start and stop of
+   an effect are events written to the device) and a device that reports
+   FF_RUMBLE */
+static int port_evdev_takes_rumble(int fd)
+{
+	unsigned char effects[FF_MAX / 8 + 1];
+	int flags = fcntl(fd, F_GETFL);
+	if (flags < 0 || (flags & O_ACCMODE) == O_RDONLY)
+		return 0;
+	memset(effects, 0, sizeof(effects));
+	if (ioctl(fd, EVIOCGBIT(EV_FF, sizeof(effects)), effects) < 0)
+		return 0;
+	return (effects[FF_RUMBLE / 8] >> (FF_RUMBLE % 8)) & 1;
 }
 
 void port_evdev_start(void)
@@ -374,6 +421,8 @@ static int port_evdev_add(int fd, dev_t device)
 			pad->maximum[i] = info.maximum;
 		}
 	}
+	pad->rumble = port_evdev_takes_rumble(fd);
+	pad->effect = -1;
 	/* a centred stick reads 0 before its first event */
 	pad->fd = fd;
 	port_evdev_sync(pad);
@@ -453,7 +502,11 @@ static void port_evdev_search(void)
 		pthread_mutex_unlock(&port_evdev_lock);
 		if (known)
 			continue;
-		fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+		/* for writing too where the user may, for rumble; reading is all
+		   the rest needs */
+		fd = open(path, O_RDWR | O_NONBLOCK | O_CLOEXEC);
+		if (fd < 0)
+			fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
 		if (fd < 0)
 			continue; /* no access: tried again at the next search */
 		if (!port_evdev_is_gamepad(fd))
@@ -509,6 +562,80 @@ static long long port_evdev_milliseconds(void)
 	return (long long)now.tv_sec * 1000 + now.tv_nsec / 1000000;
 }
 
+/* ---- rumble ---- */
+
+/* starts the gamepad's effect at the two speeds, or stops it when both
+   are 0; called with the lock. Whether the device took it. */
+static int port_evdev_effect(struct port_evdev_pad *pad, unsigned short left, unsigned short right)
+{
+	struct input_event play;
+	if (left || right)
+	{
+		struct ff_effect effect;
+		memset(&effect, 0, sizeof(effect));
+		effect.type = FF_RUMBLE;
+		effect.id = (short)pad->effect; /* -1: a new effect; else that one changed */
+		effect.u.rumble.strong_magnitude = left;
+		effect.u.rumble.weak_magnitude = right;
+		effect.replay.length = PORT_EVDEV_EFFECT_LENGTH_MS;
+		if (ioctl(pad->fd, EVIOCSFF, &effect) < 0)
+		{
+			/* the kernel no longer has it (above): a new one */
+			if (pad->effect < 0)
+				return 0;
+			effect.id = -1;
+			if (ioctl(pad->fd, EVIOCSFF, &effect) < 0)
+				return 0;
+		}
+		pad->effect = effect.id;
+	}
+	else if (pad->effect < 0)
+		return 1; /* nothing was started */
+	memset(&play, 0, sizeof(play));
+	play.type = EV_FF;
+	play.code = (unsigned short)pad->effect;
+	play.value = left || right;
+	return write(pad->fd, &play, sizeof(play)) == (ssize_t)sizeof(play);
+}
+
+/* sends each gamepad that takes rumble the speeds the game last asked
+   for, when they are not the ones last sent (or a speed has been held
+   for PORT_EVDEV_RUMBLE_REFRESH_MS); the thread's call each step, and
+   input.c's for port_gamepad_stop_rumble */
+static void PORT_HOST_CALL port_evdev_send_rumble(void)
+{
+	long long now = port_evdev_milliseconds();
+	int i;
+	pthread_mutex_lock(&port_evdev_lock);
+	for (i = 0; i < PORT_EVDEV_MAX; i++)
+	{
+		struct port_evdev_pad *pad = &port_evdev_pads[i];
+		unsigned short left = 0, right = 0;
+		if (pad->fd < 0 || !pad->rumble)
+			continue;
+		port_gamepad_rumble(pad->port, &left, &right);
+		if (left == pad->sent_left && right == pad->sent_right &&
+			(!(left || right) || now - pad->sent_at < PORT_EVDEV_RUMBLE_REFRESH_MS))
+			continue;
+		if (port_evdev_effect(pad, left, right))
+		{
+			pad->sent_left = left;
+			pad->sent_right = right;
+			pad->sent_at = now;
+			pad->refused = 0;
+		}
+		else if (++pad->refused >= PORT_EVDEV_RUMBLE_REFUSALS)
+		{
+			pad->rumble = 0;
+			fprintf(stderr, "port runtime: gamepads: the gamepad in port %d refused its motor speeds %d times in a row; "
+				"no rumble for it from now on\n", pad->port + 1, pad->refused);
+		}
+	}
+	pthread_mutex_unlock(&port_evdev_lock);
+}
+
+/* ---- the thread ---- */
+
 static void *port_evdev_thread(void *unused)
 {
 	long long searched = 0;
@@ -517,7 +644,7 @@ static void *port_evdev_thread(void *unused)
 	{
 		struct pollfd fds[PORT_EVDEV_MAX + 1];
 		int which[PORT_EVDEV_MAX + 1];
-		int count = 1, i;
+		int count = 1, i, rumble = 0;
 		long long now = port_evdev_milliseconds();
 		if (now - searched >= 1000)
 		{
@@ -534,10 +661,13 @@ static void *port_evdev_thread(void *unused)
 				fds[count].fd = port_evdev_pads[i].fd;
 				fds[count].events = POLLIN;
 				which[count++] = i;
+				rumble |= port_evdev_pads[i].rumble;
 			}
 		}
 		pthread_mutex_unlock(&port_evdev_lock);
-		if (poll(fds, (nfds_t)count, 250) <= 0)
+		if (rumble)
+			port_evdev_send_rumble();
+		if (poll(fds, (nfds_t)count, rumble ? PORT_EVDEV_RUMBLE_TICK_MS : PORT_EVDEV_IDLE_TICK_MS) <= 0)
 			continue;
 		if (fds[0].revents)
 		{

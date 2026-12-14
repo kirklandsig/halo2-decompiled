@@ -13,6 +13,9 @@ unresolved symbols allowed, and write under build/port/<tag>/:
   undefined.tsv                 every symbol the image still lacks, the
                                 objects that reference it, and its group
   duplicates.tsv                every symbol two or more objects define
+                                (strongly, or weak data of two sizes, or
+                                weak data a strong definition of another
+                                size overrides), and what the image kept
   type-clashes.tsv              globals whose objects disagree on the type:
                                 one symbol on Linux, two in the console
                                 build, whose names carry the type. With gcc
@@ -70,6 +73,13 @@ unresolved symbols allowed, and write under build/port/<tag>/:
                                 ends the run, and a zero-filled stand-in
                                 for every missing global; with --run,
                                 run.log and run.txt say where a run stopped
+  files.tsv, files-trace.txt    with --run --trace-files: the run goes under
+                                strace, which records every file it opens by
+                                name (paths, flags and results; nothing a
+                                file holds), and files.tsv lists the ones in
+                                a console drive's folder (its root's or one a
+                                HALO2_PORT_DRIVE_<LETTER> names): opens,
+                                failed opens, opens for writing, size
   globals.tsv, globals/         the missing globals: each one's size (the
                                 compiler's sizeof in a unit that includes a
                                 game file using it), how it was sized, and
@@ -122,10 +132,45 @@ function; the run stops at the first function the image still lacks (or,
 with --run-through, goes through each one whose argument bytes its name
 gives), or at a fault, and run.txt says which and where. A missing global
 reads as zero (--no-global-stand-ins leaves it at address 0, where its
-first use faults). The run's console drives are a fresh run/root/ under
+first use faults). A fault at a low address is named from the processor's
+error code: a read, a write, or a call through a null pointer (plus the
+field's offset), and a missing global only when some are left at 0; a fault
+with no address is named from the faulting instruction: a general
+protection fault at an SSE instruction that needs an aligned operand, or
+the compiler's trap for code it treats as unreachable (ud2). At the
+time limit run.txt lists every thread: what it was waiting in and the
+image's code on its stack, read from /proc before the signal. The run's console drives are a fresh run/root/ under
 the tag's folder (the platform runtime's HALO2_PORT_ROOT; --port-root names
 another), so the start-up's files stay out of the user's data folder;
-run.txt ends with what the run left in each drive.
+run.txt ends with what the run left in each drive, and then the drive
+folders the run made (its cache partitions, saved games and preferences,
+about 1.5 GB nominal) and the frame file are deleted, unless
+--keep-run-files. --press plugs in a scripted gamepad (the port runtime's
+own, from a script file link.py writes, or port/link/pad.c where the
+runtime has none) that presses the game's buttons at the times given, so a
+run goes past a screen that waits for one (the title screen's start
+button); --frame has the graphics device write a presented frame, whose
+numbers run.txt gives. --sample stops the run for a moment every few
+seconds and reads each thread's call chain, the game's script threads and
+game time, and the frame's picture (samples.tsv, scripts.tsv). A fault's
+report also follows the frame pointer chain from the faulting frame, so
+the callers above a function with a large frame are named (run.txt's
+frame rows). --stand-in NAME gives a game global that nothing in the
+source sets a value before the game's main runs (port/link/stand_ins.cpp,
+one block a name; the names it offers are read from that file), so a run
+passes the point where the game first uses it while the game source's
+question stays open; the game's objects are the same with or without it.
+
+--windows links the same sources as a Windows program too, after the
+port's own link: the game's files and the keep units compiled for the
+probe's msvc target, the port's own code built for Windows, the port's
+Windows start-up, import libraries made from a folder of DLLs' export
+lists, and lld-link, once for each C library DLL; windows/ under the tag's
+folder lists what each image lacks. The recipe is port/README.md's ("What
+a Windows build of the port needs"), and its pieces are read from
+port/probe.py and port/runtime/test.py, not kept here (windows_link below).
+--windows-run runs that image under Wine with stand-ins, in a prefix that
+needs no update.
 """
 
 import argparse
@@ -138,10 +183,14 @@ import importlib.util
 import json
 import os
 import re
+import signal
 import shutil
+import struct
 import subprocess
 import sys
+import threading
 import time
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -292,6 +341,38 @@ PORT_SOURCE_GLOBS = ("port/*/*.c", "port/*/*.cpp")
 # every file there, both sides); --online-native defines it.
 ONLINE_NATIVE_DEFINE = "-DPORT_ONLINE_NATIVE"
 
+# --stand-in NAME: the stand-ins a run may ask for, one block of
+# port/link/stand_ins.cpp each, turned on by its macro (the prefix and the
+# name). The names are read from the file, so a new block needs no change
+# here; with none asked the file compiles to an empty object.
+STAND_INS_FILE = "port/link/stand_ins.cpp"
+STAND_IN_PREFIX = "PORT_LINK_STAND_IN_"
+STAND_IN_RE = re.compile(r"^\s*#\s*if(?:def\s+|\s+defined\s*\(?\s*)" + STAND_IN_PREFIX + r"(\w+)", re.M)
+STAND_IN_LINE_RE = re.compile(r"^port link: stand-in: (.*)$", re.M)
+
+
+def stand_ins_offered(root=None):
+    """The names port/link/stand_ins.cpp offers (its PORT_LINK_STAND_IN_
+    blocks), in the file's order; none when the file is missing."""
+    path = (root or ROOT) / STAND_INS_FILE
+    try:
+        text = path.read_text(errors="replace")
+    except OSError:
+        return []
+    names = []
+    for n in STAND_IN_RE.findall(text):
+        if n not in names:
+            names.append(n)
+    return names
+
+
+def stand_in_defines(args, src):
+    """The macros --stand-in adds to the stand-ins' own file (and to no
+    other file, so the game's objects are the same with or without it)."""
+    if src != STAND_INS_FILE:
+        return []
+    return ["-D" + STAND_IN_PREFIX + n for n in getattr(args, "stand_in", None) or ()]
+
 
 def is_port_test(rel):
     """A test file of the port's own code, left out of the link: *_test.*
@@ -341,6 +422,15 @@ def folder_c_command(folder):
     return None
 
 
+def with_port_opt(cmd, level):
+    """A port C command with its optimisation level replaced by -O<level>
+    (--port-opt): every -O flag it names left out, the rest in order, the
+    new level last. With no level, the command as it is."""
+    if not level:
+        return list(cmd)
+    return [f for f in cmd if not re.fullmatch(r"-O[0-3sz]?", f)] + ["-O" + level]
+
+
 def build_port_sources(args, compile_cmd, objdir):
     """The port's own code (its C runtime, the platform layer's
     implementations, the start-up), compiled into objects that join the
@@ -368,9 +458,13 @@ def build_port_sources(args, compile_cmd, objdir):
                 c_flags[folder] = folder_c_command(folder) or (
                     (["gcc", "-m32"] if args.compiler == "gcc" else
                      ["clang", "--target=i686-linux-gnu"]) + PORT_C_FLAGS)
-            cmd = list(c_flags[folder])
+            # --port-opt: every port C file at one optimisation level in
+            # place of the one its command names (the pixel stage takes
+            # nearly all of a data run's time; the game's files keep the
+            # probe's command)
+            cmd = with_port_opt(c_flags[folder], getattr(args, "port_opt", None))
         else:
-            cmd = list(compile_cmd)
+            cmd = list(compile_cmd) + stand_in_defines(args, src)
         if src.endswith(".c"):
             # --define reaches the port's C files as well as its C++ files (a
             # switch such as port/online's native one must be on in both)
@@ -1573,23 +1667,315 @@ def outer_bound_free(t):
     return re.sub(r"\[(\d*)\]((?:\[\d*\])*)$", r"[]\2", t, count=1)
 
 
+# ------------------------------------------------------ data alignment
+
+# Every global keeps the alignment its object gives it: the compiler puts
+# it at an offset in its section that is a multiple of its alignment, and
+# the linker places each section at a multiple of the section's. A global
+# the game reads with aligned SSE instructions needs 16 (the console build
+# aligns some by declaration, `__declspec(align(16))`); one whose object
+# gives it less (no alignment in its declaration) is at a multiple of 16 in
+# the image only by chance.
+# alignment.tsv lists every global at 16 bytes or more, and any the image
+# does not keep (none, unless a link step breaks the sections' alignment).
+SHN_UNDEF, SHN_ABS, SHN_COMMON, SHN_XINDEX, SHN_LORESERVE = 0, 0xfff1, 0xfff2, 0xffff, 0xff00
+
+
+def object_alignments(path):
+    """{name: (alignment, section name)} of the global and weak data symbols
+    (STT_OBJECT) an ELF32 relocatable object defines: the largest power of
+    two that divides the symbol's offset in its section, at most the
+    section's own alignment (a common symbol: the alignment it records).
+    Read directly from the file; {} for anything that is not ELF32."""
+    try:
+        data = open(path, "rb").read()
+    except OSError:
+        return {}
+    if data[:4] != b"\x7fELF" or data[4] != 1 or data[5] != 1:
+        return {}
+    shoff, = struct.unpack_from("<I", data, 0x20)
+    shentsize, shnum, shstrndx = struct.unpack_from("<HHH", data, 0x2e)
+    if not shoff:
+        return {}
+    if shnum == 0:
+        shnum = struct.unpack_from("<I", data, shoff + 20)[0]
+    if shstrndx == SHN_XINDEX:
+        shstrndx = struct.unpack_from("<I", data, shoff + 24)[0]
+    secs = [struct.unpack_from("<10I", data, shoff + i * shentsize) for i in range(shnum)]
+    names_off = secs[shstrndx][4]
+
+    def cstr(off):
+        return data[off:data.index(b"\0", off)].decode("latin-1")
+
+    got = {}
+    xindex = {}
+    for sec in secs:
+        if sec[1] == 18:                                 # SHT_SYMTAB_SHNDX
+            xindex[sec[6]] = sec
+    for k, sec in enumerate(secs):
+        if sec[1] != 2:                                  # SHT_SYMTAB
+            continue
+        strtab = secs[sec[6]][4]
+        shx = xindex.get(k)
+        for i in range(sec[5] // 16):
+            st_name, value, size, info, other, shndx = struct.unpack_from("<IIIBBH", data, sec[4] + i * 16)
+            if info & 0xf != 1 or info >> 4 not in (1, 2):   # STT_OBJECT, global or weak
+                continue
+            if shndx == SHN_XINDEX and shx is not None:
+                shndx = struct.unpack_from("<I", data, shx[4] + i * 4)[0]
+            name = cstr(strtab + st_name)
+            if shndx == SHN_COMMON:
+                got[name] = (max(1, value), "common")
+                continue
+            if shndx in (SHN_UNDEF, SHN_ABS) or SHN_LORESERVE <= shndx < SHN_XINDEX or shndx >= len(secs):
+                continue
+            salign = max(1, secs[shndx][8])
+            align = salign if value == 0 else min(salign, value & -value)
+            got[name] = (align, cstr(names_off + secs[shndx][0]))
+    return got
+
+
+def alignment_check(image, objs, unlink, jobs=8):
+    """[(name, object, section, alignment in the object, image address or
+    None, kept)] for every global of objs ([(object path, source)]) whose
+    object gives it 16 bytes or more, or whose image address does not keep
+    its object's alignment; and (globals checked, objects read). A global
+    defined in two objects (weak, or COMDAT) is held to the smaller."""
+    addrs = {}
+    p = run([find_tool("nm") or "nm", "--defined-only", str(image)])
+    for line in p.stdout.splitlines():
+        parts = line.split()
+        if len(parts) == 3 and parts[1] in "BbDdRrGgSsVv":
+            try:
+                addrs[unlink.get(parts[2], parts[2])] = int(parts[0], 16)
+            except ValueError:
+                pass
+    want = {}
+    with concurrent.futures.ThreadPoolExecutor(max(1, jobs)) as ex:
+        for (path, src), table in zip(objs, ex.map(object_alignments, [o for o, _ in objs])):
+            for name, (align, sec) in table.items():
+                if name not in want or align < want[name][0]:
+                    want[name] = (align, src, sec)
+    rows = []
+    for name, (align, src, sec) in sorted(want.items()):
+        a = addrs.get(name)
+        kept = a is None or a % align == 0
+        if align >= 16 or not kept:
+            rows.append((name, src, sec, align, a, kept))
+    return rows, sum(1 for n in want if n in addrs), len(objs)
+
+
 # ------------------------------------------------------ the run on the host
 
 # The run image (image-run.elf) is the host link with one more object,
 # generated here (stand-ins.s): a stand-in for every function the image
 # still lacks, which prints the name, its group and the caller's address on
-# standard error and ends the process, and a handler for the faults a
-# missing global causes (it is at address 0), which prints the faulting
-# instruction's address and the address it touched. Both talk to the host
+# standard error and ends the process, and a handler for faults (a null
+# pointer, or a missing global left at address 0), which prints the
+# faulting instruction's address, the address it touched and the
+# processor's error code and trap number (fault_note reads them). Both talk to the host
 # kernel directly (Linux i386 system calls 4: output to a file descriptor,
 # 174: a signal's action, 252: end the process), so the stand-ins name no
 # library function and work before the C library is ready. The handler is
 # installed by the object's own entry in the start-up's constructor list,
 # which comes first in the link.
 STOP_EXIT = 99
-STACK_WORDS = 24                   # the interrupted stack's words a fault report lists
-FAULT_SIGNALS = (11, 7, 4, 8)      # segmentation, bus error, illegal instruction, arithmetic
+STACK_WORDS = 64                   # the interrupted stack's words a fault report lists
+FRAME_LINKS = 64                   # the frame pointer chain's links a fault report follows at most
+FRAME_SPAN = 0x100000              # how far above a frame the next link of that chain may lie
+FAULT_SIGNALS = (11, 7, 4, 8, 6)   # segmentation, bus error, illegal instruction, arithmetic, abort
+ABORT_SIGNAL = 6                   # the run stopped itself (abort): the port runtime's refusals, a
+                                   # host library's own checks
 TIME_SIGNAL = 15                   # sent at the run's time limit: the handler reports where it was
+PAGE_FAULT_TRAP = 14               # the processor's page fault; its error code says the access
+PROTECTION_TRAP = 13               # a general protection fault: the processor gives no address
+INVALID_OPCODE_TRAP = 6            # an instruction the processor does not run (ud2 among them)
+LOW_ADDRESSES = 0x10000            # never mapped on the host: an address below is a null pointer's
+# SSE moves that need their memory operand 16-byte aligned; any other SSE
+# instruction with a memory operand (an arithmetic one reading memory
+# directly) needs it too
+ALIGNED_SSE = ("movaps", "movapd", "movdqa", "movntps", "movntpd", "movntdq")
+SSE_MEMORY_OPERAND = re.compile(r"\b(?:add|sub|mul|div|min|max|and|andn|or|xor|cmp|sqrt|rsqrt|rcp|unpck[hl]|"
+                                r"shuf)p[sd]\b|\bp[a-z]+\b.*%xmm")
+FAULT_RE = re.compile(r"port link: signal 0x([0-9a-f]{8}) at 0x([0-9a-f]{8}), address 0x([0-9a-f]{8})"
+                      r"(?:, error 0x([0-9a-f]{8}), trap 0x([0-9a-f]{8}))?")
+# the interrupted context's general registers, as the handler writes them
+# after the signal line, in this order (their offsets in the i386 context)
+FAULT_REGISTERS = (("eax", 64), ("ecx", 60), ("edx", 56), ("ebx", 52), ("esp", 48), ("ebp", 44),
+                   ("esi", 40), ("edi", 36))
+REGISTERS_RE = re.compile(r"port link: registers " +
+                          " ".join(r"%s 0x([0-9a-f]{8})" % r for r, _ in FAULT_REGISTERS))
+# the port runtime's own stop (port/compat/msvc_runtime.c): a release it
+# refuses, with the address it was given and the return address of the call
+RUNTIME_STOP_RE = re.compile(r"port runtime: ([\w ]+?) of 0x([0-9A-Fa-f]{8}), called from 0x([0-9A-Fa-f]{8})")
+
+
+def fault_access(sig, err, trap):
+    """The access a fault report's error code gives: 'read', 'write',
+    'call' (an instruction fetch: a jump or call to the address), or None
+    when the report does not say (another signal, or no page fault). A page
+    fault's error code: bit 1 a write, bit 4 an instruction fetch."""
+    if sig not in (7, 11) or err is None or trap != PAGE_FAULT_TRAP:
+        return None
+    if err & 0x10:
+        return "call"
+    return "write" if err & 0x2 else "read"
+
+
+def instruction_at(image, addr):
+    """The instruction at addr in an image as objdump writes it (AT&T
+    syntax, without its bytes or comments), or None."""
+    tool = find_tool("objdump") or "objdump"
+    try:
+        p = subprocess.run([tool, "-d", "--no-show-raw-insn", "--start-address=0x%x" % addr,
+                            "--stop-address=0x%x" % (addr + 16), str(image)], capture_output=True,
+                           text=True, errors="replace", env=ENV)
+    except OSError:
+        return None
+    for line in p.stdout.splitlines():
+        m = re.match(r"\s*%x:\s+(.*)$" % addr, line)
+        if m:
+            return re.sub(r"\s+", " ", m.group(1).split("#")[0]).strip() or None
+    return None
+
+
+def has_memory_operand(insn):
+    """Whether an AT&T instruction has an operand in memory: one that is not
+    a register (%) or an immediate ($)."""
+    parts = insn.split(None, 1)
+    if len(parts) < 2:
+        return False
+    return any(o.strip() and not o.strip().startswith(("%", "$")) for o in split_top(parts[1]))
+
+
+def fault_note(sig, ip, addr, err=None, trap=None, at_zero=0, insn=None, operand=None, said=None):
+    """How the run's report names the address a fault touched. An address
+    in the host's lowest 64 KB, which is never mapped, is a null pointer
+    (plus the offset of the field read) unless a missing global is left
+    at 0: at_zero is how many are (none when every missing global has a
+    stand-in, the default), so the note names missing globals only when
+    there are some at 0. The error code says whether it was a read, a
+    write, or a call or jump to the address. A general protection fault
+    (trap 13) and an invalid instruction (trap 6) give no address: they
+    are named from the faulting instruction, insn (instruction_at), when
+    the report has it. operand: the memory operand's address named (from
+    the registers the handler reports), for such a fault. A run that stops
+    itself (abort, signal 6) touched no address: said is what it said
+    before (the port runtime's refusal with its addresses named, or its
+    last line)."""
+    if sig == ABORT_SIGNAL:
+        return "the run stopped itself (abort, signal 6)%s" % (": " + said if said else "")
+    if trap == PROTECTION_TRAP and sig in (7, 11):
+        what = "a general protection fault (the processor gives no address)"
+        if insn:
+            op = insn.split()[0]
+            if has_memory_operand(insn) and (op in ALIGNED_SSE or SSE_MEMORY_OPERAND.search(insn)):
+                what += " at an SSE instruction that needs its memory operand 16-byte aligned, `%s`: " \
+                        "most likely the address is not (a type or global the console build aligns, " \
+                        "which this build does not)" % insn
+            else:
+                what += " at `%s`" % insn
+        if operand:
+            what += "; " + operand
+        return what
+    if sig == 4 and (trap == INVALID_OPCODE_TRAP or trap is None):
+        if insn and insn.split()[0] == "ud2":
+            return "the compiler's trap for code it treats as unreachable (`ud2`): reached, for example a " \
+                   "switch's `__assume(0)` default with a value outside its cases, or the end of a " \
+                   "function that returns no value"
+        return "an instruction the processor does not run%s" % (" (`%s`)" % insn if insn else "")
+    access = fault_access(sig, err, trap)
+    if addr >= LOW_ADDRESSES:
+        return "%s address 0x%x" % ({"read": "a read of", "write": "a write to",
+                                     "call": "a call or jump to"}.get(access, ""), addr) \
+            if access else "address 0x%x" % addr
+    if access == "call":
+        what = "a call or jump to address 0x%x (a null function pointer%s)" % (
+            addr, "" if ip == addr else ", or a table slot read as zero")
+    elif access:
+        what = "a %s at address 0x%x (%s)" % (
+            access, addr, "through a null pointer" if addr == 0 else
+            "0x%x bytes past a null pointer: a field of a null object" % addr)
+    else:
+        what = "address 0x%x (a null pointer%s)" % (addr, "" if addr == 0 else " plus 0x%x" % addr)
+    if at_zero:
+        what += "; or a missing global: %d %s at address 0 (globals.tsv)" % (
+            at_zero, "is" if at_zero == 1 else "are")
+    else:
+        what += "; no missing global is at address 0 in this image"
+    return what
+
+
+def fault_description(names, errs, f, at_zero=0):
+    """(signal, instruction pointer, note) for the handler's report f (a
+    FAULT_RE match in the run's standard error errs), named with names (a
+    RunNames): fault_note's words, plus for a fault with no address at an
+    instruction with a memory operand that operand's address (from the
+    registers the handler reports), and for a run that stopped itself
+    (abort) the port runtime's refusal with both its addresses named (the
+    second is the return address in the function that released it), or
+    else the last thing the run said before the signal."""
+    sig, ip, addr, ferr, ftrap = (int(x, 16) if x else None for x in f.groups())
+    rm = REGISTERS_RE.search(errs, f.end())
+    regs = dict((r, int(v, 16)) for (r, _), v in zip(FAULT_REGISTERS, rm.groups())) if rm else {}
+    # a low address: a null pointer, or (only when some are left at 0) a
+    # missing global; the error code says read or write
+    insn = instruction_at(names.image, ip) if sig not in (TIME_SIGNAL, ABORT_SIGNAL) and (
+        ftrap in (PROTECTION_TRAP, INVALID_OPCODE_TRAP) or sig == 4) else None
+    operand = None
+    if insn and regs and ftrap == PROTECTION_TRAP and has_memory_operand(insn):
+        ea = memory_operand_address(insn, regs)
+        if ea is not None:
+            operand = "the operand's address is %s%s" % (names.data_where(ea), (
+                ", %d bytes past a 16-byte boundary" % (ea % 16)) if ea % 16 else ", a multiple of 16")
+    said = None
+    if sig == ABORT_SIGNAL:
+        before = [l for l in errs[:f.start()].splitlines() if l.strip() and not l.startswith("port link: ")]
+        rs = list(RUNTIME_STOP_RE.finditer(errs[:f.start()]))
+        if rs:
+            r = rs[-1]
+            said = "the port runtime refused %s of %s, called from %s (the return address in the function " \
+                   "that released it)" % (r.group(1), names.data_where(int(r.group(2), 16)),
+                                          names.where(int(r.group(3), 16) - 1))
+        elif before:
+            said = "its last words before the signal: %r" % before[-1][:200]
+    return sig, ip, fault_note(sig, ip, addr, ferr, ftrap, at_zero, insn, operand, said)
+
+
+FRAME_RE = re.compile(r"port link: frame 0x([0-9a-f]{8})")
+
+
+def frame_chain(names, errs):
+    """The callers a fault report's frame pointer chain gives, innermost
+    first: the handler follows the interrupted frame pointer link by link
+    and writes each link's return address ("port link: frame"), and each is
+    named with names (a RunNames) as the call that returns there. The game's
+    code keeps a frame pointer in every function, so the chain reaches the
+    callers that a function with a large frame hides from the stack's top
+    words (the draw records' walk keeps about 61 KB of locals). It ends at
+    the first address outside the image's code: the host's start-up code
+    above main, or a register the port's optimised C used for something
+    else."""
+    chain = []
+    for w in FRAME_RE.findall(errs):
+        a = int(w, 16)
+        name, off = symbol_at(names.syms, a - 1)
+        if name is None or off >= 0x100000 or name.startswith("port_link_") or \
+                not any(lo < a <= hi for lo, hi in names.ranges):
+            break
+        chain.append(names.where(a - 1))
+    return chain
+
+
+def short_place(place):
+    """RunNames.where's "type convention name(parameters)+0xN (file)" as
+    "name+0xN", for a line that lists many."""
+    m = re.match(r"^(.*)\+0x([0-9a-f]+) \([^()]*\)$", place)
+    if not m:
+        return place
+    head = m.group(1).split("(")[0].split()
+    return "%s+0x%s" % (head[-1] if head else m.group(1), m.group(2))
+
 
 STANDINS_HEAD = r"""# generated by port/link.py: stand-ins for the functions the image lacks
 	.text
@@ -1672,10 +2058,28 @@ port_link_fault_report:
 	movl	12(%eax), %eax
 	movl	$port_link_sig_addr + 7, %edi
 	call	port_link_hex8
+# the processor's error code and trap number from the interrupted context
+# (for a page fault, trap 14: whether the access was a read, a write or an
+# instruction fetch)
+	movl	12(%esp), %eax
+	movl	72(%eax), %eax
+	movl	$port_link_sig_err + 7, %edi
+	call	port_link_hex8
+	movl	12(%esp), %eax
+	movl	68(%eax), %eax
+	movl	$port_link_sig_trap + 7, %edi
+	call	port_link_hex8
 	movl	$4, %eax
 	movl	$2, %ebx
 	movl	$port_link_sig, %ecx
 	movl	$port_link_sig_end - port_link_sig, %edx
+	int	$0x80
+# the interrupted context's general registers (an SSE fault with no address
+# is named from them: the memory operand's address)
+@REGS@	movl	$4, %eax
+	movl	$2, %ebx
+	movl	$port_link_regs, %ecx
+	movl	$port_link_regs_end - port_link_regs, %edx
 	int	$0x80
 # then the interrupted stack's top words, for the code addresses among them
 	movl	12(%esp), %eax
@@ -1692,6 +2096,38 @@ port_link_fault_report:
 	addl	$4, %esi
 	decl	%ebp
 	jnz	2b
+# then the frame pointer chain: the game's code keeps a frame pointer in every
+# function, so each link names a caller whatever its frame's size (a function
+# with a large frame hides its callers from the words above). A link must be
+# 4-byte aligned and lie above the one before it (the stack pointer first),
+# at most @SPAN@ bytes; the walk ends at the first that does not, or
+# after @FRAMES@
+	movl	12(%esp), %eax
+	movl	44(%eax), %esi
+	movl	48(%eax), %eax
+	movl	$@FRAMES@, %ebp
+3:	testl	$3, %esi
+	jnz	port_link_end
+	movl	%esi, %edx
+	subl	%eax, %edx
+	jb	port_link_end
+	cmpl	$@SPAN@, %edx
+	ja	port_link_end
+	pushl	%esi
+	movl	4(%esi), %eax
+	movl	$port_link_frame_digits + 7, %edi
+	call	port_link_hex8
+	movl	$4, %eax
+	movl	$2, %ebx
+	movl	$port_link_frame, %ecx
+	movl	$port_link_frame_end - port_link_frame, %edx
+	int	$0x80
+	popl	%eax
+	movl	(%eax), %esi
+	cmpl	%eax, %esi
+	jbe	port_link_end
+	decl	%ebp
+	jnz	3b
 port_link_end:
 	movl	$252, %eax
 	movl	$@EXIT@, %ebx
@@ -1724,14 +2160,38 @@ port_link_sig_n:
 port_link_sig_ip:
 	.ascii	"00000000, address 0x"
 port_link_sig_addr:
+	.ascii	"00000000, error 0x"
+port_link_sig_err:
+	.ascii	"00000000, trap 0x"
+port_link_sig_trap:
 	.ascii	"00000000\n"
 port_link_sig_end:
-port_link_word:
+@REGDATA@port_link_word:
 	.ascii	"port link: stack 0x"
 port_link_word_digits:
 	.ascii	"00000000\n"
 port_link_word_end:
+port_link_frame:
+	.ascii	"port link: frame 0x"
+port_link_frame_digits:
+	.ascii	"00000000\n"
+port_link_frame_end:
 """
+
+
+def registers_text():
+    """(code, data) of the handler's registers line: each register of
+    FAULT_REGISTERS read from the interrupted context (12(%esp) in the
+    handler) and written as eight hex digits."""
+    code, data = [], ['port_link_regs:\n\t.ascii\t"port link: registers %s 0x"\n' % FAULT_REGISTERS[0][0]]
+    for i, (reg, off) in enumerate(FAULT_REGISTERS):
+        code.append("\tmovl\t12(%%esp), %%eax\n\tmovl\t%d(%%eax), %%eax\n"
+                    "\tmovl\t$port_link_regs_%s + 7, %%edi\n\tcall\tport_link_hex8\n" % (off, reg))
+        tail = (" %s 0x" % FAULT_REGISTERS[i + 1][0]) if i + 1 < len(FAULT_REGISTERS) else "\\n"
+        data.append('port_link_regs_%s:\n\t.ascii\t"00000000%s"\n' % (reg, tail))
+    data.append("port_link_regs_end:\n")
+    return "".join(code), "".join(data)
+
 
 INSTALL_ONE = """	movl	$174, %eax
 	movl	$@SIGNAL@, %ebx
@@ -1742,30 +2202,1220 @@ INSTALL_ONE = """	movl	$174, %eax
 """
 
 
-def run_image(image, cwd, seconds, extra=(), env=None):
+# At the time limit, before its signal, the run's threads are read from
+# /proc (the run is this process's child, so no debugger is needed): what
+# each one waits in and its stack, of which this much from the stack
+# pointer up, a page at a time (a thread waiting for the next frame has the
+# host library's frames and the device's above the game's, deeper than the
+# handler's STACK_WORDS reach).
+THREAD_STACK_BYTES = 16384
+SNAPSHOT_TRIES = 25
+# the host's 32-bit system call numbers a waiting thread is in, in words
+WAIT_WORDS = {240: "waiting (a futex)", 422: "waiting (a futex)", 267: "sleeping", 407: "sleeping",
+              162: "sleeping", 168: "polling", 414: "polling", 309: "polling", 142: "waiting on files",
+              308: "waiting on files", 413: "waiting on files", 3: "reading", 4: "writing",
+              7: "waiting for a child", 114: "waiting for a child", 256: "waiting on events",
+              29: "paused"}
+
+
+def thread_snapshot(pid, nbytes=THREAD_STACK_BYTES):
+    """Each thread of a running child process: [(thread id, is the main
+    thread, system call number or None when it was running, stack pointer,
+    instruction pointer, the stack's bytes from the stack pointer up)],
+    from /proc/<pid>/task/<tid>/syscall and /proc/<pid>/mem. A thread that
+    was running gives no registers ([] when /proc cannot be read)."""
+    snaps = []
+    try:
+        tids = sorted((int(t) for t in os.listdir("/proc/%d/task" % pid)))
+    except (OSError, ValueError):
+        return snaps
+    try:
+        mem = open("/proc/%d/mem" % pid, "rb")
+    except OSError:
+        mem = None
+    for tid in tids:
+        try:
+            sc = open("/proc/%d/task/%d/syscall" % (pid, tid)).read().split()
+        except OSError:
+            continue
+        if len(sc) < 3 or sc[0] == "running":
+            snaps.append((tid, tid == pid, None, None, None, b""))
+            continue
+        try:
+            nr, sp, pc = int(sc[0]), int(sc[-2], 16), int(sc[-1], 16)
+        except ValueError:
+            continue
+        data, a = b"", sp
+        while mem is not None and len(data) < nbytes:
+            n = min(0x1000 - (a & 0xfff), nbytes - len(data))
+            try:
+                mem.seek(a)
+                chunk = mem.read(n)
+            except (OSError, ValueError, OverflowError):
+                break
+            if not chunk:
+                break
+            data += chunk
+            a += len(chunk)
+        snaps.append((tid, tid == pid, nr, sp, pc, data))
+    if mem is not None:
+        mem.close()
+    return snaps
+
+
+# The run's memory map (/proc/<pid>/maps), read while it runs and at the
+# time limit, so that an address outside the image's code (a fault or a
+# thread's place in a host library, the system call entry, code made at run
+# time) is named by what holds it. A run that ends by itself is gone before
+# it can be read, so the last map read while it went is used.
+MAPS_INTERVAL = 0.5
+MAPS_RE = re.compile(r"^([0-9a-f]+)-([0-9a-f]+) (\S{4}) ([0-9a-f]+) \S+ \d+\s*(.*)$")
+
+
+def read_maps(pid):
+    """[(first, end, permissions, file offset, path or '')] of a running
+    process's mappings, or [] when /proc cannot be read."""
+    got = []
+    try:
+        with open("/proc/%d/maps" % pid) as f:
+            for line in f:
+                m = MAPS_RE.match(line.rstrip("\n"))
+                if m:
+                    got.append((int(m.group(1), 16), int(m.group(2), 16), m.group(3), int(m.group(4), 16),
+                                m.group(5).strip()))
+    except (OSError, ValueError):
+        return []
+    return got
+
+
+_DYNAMIC_SYMBOLS = {}
+
+
+def dynamic_symbols(path):
+    """[(offset from the library's load address, name)] of a host library's
+    exported functions, by offset (nm -D), cached."""
+    if path not in _DYNAMIC_SYMBOLS:
+        p = subprocess.run([find_tool("nm") or "nm", "-D", "-n", "--defined-only", path], capture_output=True,
+                           text=True, errors="replace", env=ENV)
+        rows = []
+        for line in p.stdout.splitlines():
+            parts = line.split()
+            if len(parts) == 3 and parts[1] in "TtWwIi":
+                try:
+                    rows.append((int(parts[0], 16), parts[2].split("@")[0]))
+                except ValueError:
+                    pass
+        _DYNAMIC_SYMBOLS[path] = rows
+        _DYNAMIC_OFFSETS[path] = [a for a, _ in rows]
+    return _DYNAMIC_SYMBOLS[path]
+
+
+_DYNAMIC_OFFSETS = {}
+
+
+def dynamic_symbol_index(path, rel):
+    """The index in dynamic_symbols(path) of the last exported function at
+    or before the offset rel, or -1. The offsets are kept with the names,
+    so a lookup is a search, not a new list: a large host library (a
+    software Vulkan device's compiler exports some 56,000 names) is looked
+    up once for each word of every thread's stack."""
+    dynamic_symbols(path)
+    return bisect.bisect_right(_DYNAMIC_OFFSETS[path], rel) - 1
+
+
+def host_place(maps, addr, image=None):
+    """What holds an address outside the image, from the run's memory map:
+    a host library (its file name, the offset from its load address and the
+    nearest exported function at or before it), the kernel's system call
+    entry, code the run made at run time (an anonymous executable mapping,
+    as a JIT compiler makes), a stack, the heap or other memory; None when
+    no mapping holds it (or the map was never read). image: the image's
+    own path, which is not a host library."""
+    for lo, hi, perms, off, path in maps:
+        if lo <= addr < hi:
+            break
+    else:
+        return None
+    if path == "[vdso]":
+        return "the kernel's system call entry (the vdso)"
+    if path in ("[stack]",) or path.startswith("[stack:"):
+        return "the main thread's stack"
+    if path == "[heap]":
+        return "the heap"
+    if path.startswith("/") and (image is None or os.path.realpath(path) != os.path.realpath(str(image))):
+        base = min((l for l, h, pr, o, pa in maps if pa == path and o == 0), default=lo - off)
+        rel = addr - base
+        what = "the host library %s+0x%x" % (os.path.basename(path), rel)
+        if "x" in perms:
+            syms = dynamic_symbols(path)
+            i = dynamic_symbol_index(path, rel)
+            if i >= 0 and rel - syms[i][0] < 0x10000:
+                what += " (after its exported %s+0x%x)" % (syms[i][1], rel - syms[i][0])
+        return what
+    if path.startswith("/"):
+        return "the image's own mapping"
+    if "x" in perms:
+        return "code the run made at run time (an anonymous executable mapping, as a JIT compiler's)"
+    return "anonymous memory (%s, a thread's stack or a large allocation)" % perms
+
+
+def data_symbols(image):
+    """[(address, size, name)] of the image's data symbols, by address."""
+    p = run([find_tool("nm") or "nm", "-n", "-S", "--defined-only", str(image)])
+    out = []
+    for line in p.stdout.splitlines():
+        parts = line.split()
+        if len(parts) == 4 and parts[2] in "BbDdRrGgSsVv":
+            try:
+                out.append((int(parts[0], 16), int(parts[1], 16), parts[3]))
+            except ValueError:
+                pass
+    out.sort()
+    return out
+
+
+def data_at(dsyms, addr):
+    """(name, offset) of the data symbol that holds addr, or (None, 0)."""
+    i = bisect.bisect_right(sorted_keys(dsyms), addr) - 1
+    for j in range(i, max(-1, i - 8), -1):
+        a, size, name = dsyms[j]
+        if a <= addr < a + max(size, 1):
+            return name, addr - a
+    return None, 0
+
+
+def memory_operand_address(insn, regs):
+    """The address an AT&T instruction's memory operand names, from the
+    interrupted context's registers ({'eax': value, ...}), or None when it
+    has no memory operand or one with a register the report lacks."""
+    parts = insn.split(None, 1)
+    if len(parts) < 2:
+        return None
+    for o in split_top(parts[1]):
+        o = o.strip()
+        if not o or o.startswith(("%", "$")) and ":" not in o.split("(")[0]:
+            continue
+        m = re.match(r"^(?:%[a-z]s:)?(-?0x[0-9a-f]+|-?\d+)?(?:\((%e[a-z]{2})?(?:,(%e[a-z]{2})(?:,([1248]))?)?\))?$", o)
+        if not m or not (m.group(1) or m.group(2) or m.group(3)):
+            continue
+        disp = int(m.group(1), 0) if m.group(1) else 0
+        total = disp
+        for reg, scale in ((m.group(2), 1), (m.group(3), int(m.group(4) or 1))):
+            if reg:
+                r = regs.get(reg[1:])
+                if r is None:
+                    return None
+                total += r * scale
+        return total & 0xffffffff
+    return None
+
+
+class RunNames:
+    """Names a run's addresses: code by the image's function and offset
+    (and the object it came from: sym_obj {name: source}), data by the
+    image's global, and anything outside the image by what the run's memory
+    map (maps, read_maps) says holds it. unlink maps a renamed link's names
+    back to the real ones."""
+
+    def __init__(self, image, unlink=None, sym_obj=None, maps=None):
+        self.image = image
+        self.unlink = unlink or {}
+        self.sym_obj = sym_obj or {}
+        self.maps = maps if maps is not None else []
+        self.syms = [(a, self.unlink.get(n, n)) for a, n in text_symbols(image)]
+        self.sdem = demangle_all(sorted(set(n for _, n in self.syms)))
+        self.ranges = exec_ranges(image)
+        self.dsyms = None
+
+    def in_code(self, addr):
+        name, off = symbol_at(self.syms, addr)
+        return name is not None and off < 0x100000
+
+    def where(self, addr):
+        """A code address: function+offset (its source), or outside the
+        image's code with what holds it (a host library, the system call
+        entry, code made at run time)."""
+        name, off = symbol_at(self.syms, addr)
+        if name is None or off >= 0x100000:
+            host = host_place(self.maps, addr, self.image)
+            return "0x%08x (outside the image's code%s)" % (addr, ": in " + host if host else "")
+        return "%s+0x%x (%s)" % (self.sdem.get(name, name), off, self.sym_obj.get(name, "the host's code")
+                                 if not name.startswith("port_link_") else "stand-ins.s")
+
+    def data_where(self, addr):
+        """A data address: the image's global that holds it (and offset),
+        or what the run's memory map says holds it."""
+        if self.dsyms is None:
+            self.dsyms = [(a, size, self.unlink.get(n, n)) for a, size, n in data_symbols(self.image)]
+        name, off = data_at(self.dsyms, addr)
+        if name is not None:
+            return "0x%08x, %s+0x%x (%s)" % (addr, demangle_all([name]).get(name, name), off,
+                                            self.sym_obj.get(name, "the port's or the host's data"))
+        host = host_place(self.maps, addr, self.image)
+        return "0x%08x (not a global of the image: %s)" % (
+            addr, host or "no mapping in the run's last memory map holds it")
+
+    def host_frames(self, words, most=4):
+        """The host library frames among a stack's words (return
+        addresses, innermost first; some stale) up to the first word in
+        the image's code."""
+        got = []
+        for a in words:
+            if self.in_code(a - 1) and any(lo < a <= hi for lo, hi in self.ranges):
+                break
+            host = host_place(self.maps, a - 1, self.image)
+            if host and host.startswith("the host library") and "(after its exported" in host:
+                w = "0x%08x (%s)" % (a - 1, host)
+                if w not in got:
+                    got.append(w)
+        return got[:most]
+
+
+# what a run reached, read from the port's devices while it runs (--run):
+# (label, folder, header, struct, field, the object the image names), each
+# field's offset and size from a helper built with the folder's own C
+# command, so it follows the layout the folder's code is compiled with
+PROGRESS_FIELDS = (
+    ("frames presented", "port/graphics", "graphics.h", "struct port_graphics_state", "swaps", "port_graphics"),
+    ("clears", "port/graphics", "graphics.h", "struct port_graphics_state", "clears", "port_graphics"),
+    ("immediate primitives", "port/graphics", "graphics.h", "struct port_graphics_state", "primitives_begun",
+     "port_graphics"),
+    ("draw calls", "port/graphics", "graphics.h", "struct port_graphics_state", "draws", "port_graphics"),
+    ("mixer frame", "port/sound", "state.h", "struct IDirectSound", "frame", "sound_device"),
+)
+PROGRESS_INTERVAL = 0.1
+
+
+def progress_fields(image, out):
+    """[(label, address, struct format)] for the PROGRESS_FIELDS the run
+    image has, and a note on any it cannot read."""
+    p = subprocess.run([find_tool("nm") or "nm", str(image)], capture_output=True, text=True, errors="replace")
+    objects = dict((l.split()[2], int(l.split()[0], 16)) for l in p.stdout.splitlines()
+                   if len(l.split()) == 3 and l.split()[1] in "BbDdGgSs")
+    got, missing = [], []
+    hdir = out / "progress"
+    for folder in sorted(set(f[1] for f in PROGRESS_FIELDS)):
+        rows = [f for f in PROGRESS_FIELDS if f[1] == folder]
+        if not all(r[5] in objects for r in rows) or not (ROOT / folder / rows[0][2]).exists():
+            missing += [r[0] for r in rows]
+            continue
+        hdir.mkdir(parents=True, exist_ok=True)
+        stem = os.path.basename(folder)
+        src, exe = hdir / (stem + "-offsets.c"), hdir / (stem + "-offsets")
+        src.write_text("/* generated by port/link.py: the offsets of the fields --run reads */\n"
+                       "#include <stddef.h>\n#include <stdio.h>\n#include \"%s\"\nint main(void)\n{\n%s\treturn 0;\n}\n"
+                       % (rows[0][2], "".join('\tprintf("%%u %%u\\n", (unsigned)offsetof(%s, %s), '
+                                              '(unsigned)sizeof(((%s *)0)->%s));\n' % (r[3], r[4], r[3], r[4])
+                                              for r in rows)))
+        cmd = [f for f in (folder_c_command(folder) or (["clang", "--target=i686-linux-gnu"] + PORT_C_FLAGS))
+               if f != "-c"]
+        q = run(cmd + ["-I" + folder, "-o", os.path.relpath(exe, ROOT), os.path.relpath(src, ROOT)])
+        r2 = subprocess.run([str(exe)], capture_output=True, text=True) if q.returncode == 0 else None
+        vals = [l.split() for l in r2.stdout.splitlines()] if r2 is not None and r2.returncode == 0 else []
+        if len(vals) != len(rows):
+            missing += [r[0] for r in rows]
+            continue
+        for r, (off, size) in zip(rows, vals):
+            fmt = {"4": "<I", "8": "<Q"}.get(size)
+            if fmt:
+                got.append((r[0], objects[r[5]] + int(off), fmt))
+            else:
+                missing.append(r[0])
+    return got, ("not read: " + ", ".join(missing)) if missing else ""
+
+
+class ProgressReader(threading.Thread):
+    """Reads the progress fields from a running process's memory every
+    PROGRESS_INTERVAL seconds until stopped: rows of (seconds, values) when
+    the values changed. With a traced run the image is strace's child.
+    maps: a list that holds the run's memory map as last read (read_maps,
+    every MAPS_INTERVAL seconds), or None. sampler: a Sampler that takes
+    its samples (--sample) when they are due, or None."""
+
+    def __init__(self, proc, fields, traced, maps=None, sampler=None, t0=None):
+        threading.Thread.__init__(self, daemon=True)
+        self.proc, self.fields, self.traced, self.maps = proc, fields, traced, maps
+        self.rows, self.done, self.t0 = [], threading.Event(), t0 or time.time()
+        self.maps_read = 0.0
+        self.sampler = sampler
+
+    def image_pid(self):
+        if not self.traced:
+            return self.proc.pid
+        try:
+            kids = open("/proc/%d/task/%d/children" % (self.proc.pid, self.proc.pid)).read().split()
+            return int(kids[0]) if kids else None
+        except (OSError, ValueError):
+            return None
+
+    def run(self):
+        last = None
+        while not self.done.is_set() and self.proc.poll() is None:
+            pid = self.image_pid()
+            if pid and self.maps is not None and time.time() - self.maps_read >= MAPS_INTERVAL:
+                got = read_maps(pid)
+                if got:
+                    self.maps[:] = got
+                self.maps_read = time.time()
+            if pid and self.fields:
+                try:
+                    with open("/proc/%d/mem" % pid, "rb") as mem:
+                        vals = []
+                        for label, addr, fmt in self.fields:
+                            mem.seek(addr)
+                            vals.append(struct.unpack(fmt, mem.read(struct.calcsize(fmt)))[0])
+                except (OSError, ValueError, struct.error):
+                    vals = None
+                if vals is not None and vals != last:
+                    self.rows.append((time.time() - self.t0, vals))
+                    last = vals
+            if pid and self.sampler is not None and self.sampler.due(time.time()):
+                self.sampler.take(pid, time.time() - self.t0, not self.traced)
+            self.done.wait(PROGRESS_INTERVAL)
+
+
+def progress_summary(fields, rows):
+    """(one line, [(label, first nonzero seconds or None, last value)]) for
+    run.txt: each counter's last value and when it first left zero; the
+    mixer frame's first move after its first value (the game's sound update
+    driving the device's work)."""
+    parts, firsts = [], []
+    for i, (label, addr, fmt) in enumerate(fields):
+        first = next((t for t, v in rows if v[i]), None)
+        lastv = rows[-1][1][i] if rows else 0
+        if label == "mixer frame":
+            start = next((v[i] for t, v in rows if v[i]), None)
+            moved = next((t for t, v in rows if start is not None and v[i] != start and v[i]), None)
+            firsts.append((label, moved, lastv))
+            parts.append("the mixer %s" % ("first moved at %.2f s (the game's sound update), %d frames by the end" % (
+                moved, lastv) if moved is not None else "never moved (no sound update)"))
+        else:
+            firsts.append((label, first, lastv))
+            parts.append("%s %d%s" % (label, lastv, " (first at %.2f s)" % first if first is not None else ""))
+    return "; ".join(parts), firsts
+
+
+def stop_and_snapshot(pid, snap):
+    """The rows of snap (thread_snapshot) whose thread was running, read
+    again with the process stopped (SIGSTOP, then SIGCONT): a stopped
+    thread gives its stack pointer and instruction pointer (system call
+    number -1: it was running, not waiting). The others are kept."""
+    try:
+        os.kill(pid, signal.SIGSTOP)
+    except OSError:
+        return snap
+    try:
+        t_end = time.time() + 1.0
+        while time.time() < t_end:
+            states = []
+            try:
+                for t in os.listdir("/proc/%d/task" % pid):
+                    st = open("/proc/%d/task/%s/stat" % (pid, t)).read()
+                    states.append(st[st.rindex(")") + 2])
+            except (OSError, ValueError):
+                break
+            if states and all(c in "Tt" for c in states):
+                break
+            time.sleep(0.01)
+        again = dict((t[0], t) for t in thread_snapshot(pid))
+    finally:
+        try:
+            os.kill(pid, signal.SIGCONT)
+        except OSError:
+            pass
+    return [again.get(t[0], t) if t[2] is None and again.get(t[0], (0, 0, None))[2] is not None else t
+            for t in snap]
+
+
+# --sample: while the run goes, every SECONDS link.py (the run's parent, so
+# it needs no debugger and no permission to trace) stops the run for a
+# moment (SIGSTOP), reads each thread's place and call chain, the game's
+# script threads and its game time, and the frame file's picture, and lets
+# it go on (SIGCONT). A traced run (--trace-files) is read without the
+# stop: its tracer would take it, so a thread that is running then gives no
+# place.
+SAMPLE_STACK_BYTES = 8192
+SAMPLE_CHAIN_LINKS = 128
+SAMPLE_STACK_SPAN = 0x400000      # how far above a frame its caller's frame may be
+
+
+class ImageCode:
+    """The run image's code: its executable load segments' bytes (read from
+    the file), its code symbols, and the objects they came from (sym_obj),
+    to name an address and to tell a return address (a call instruction
+    ends just before it) from a stale code address on a stack."""
+
+    def __init__(self, image, unlink=None, sym_obj=None):
+        self.segs = []
+        data = Path(image).read_bytes()
+        phoff, phsize, phnum = struct.unpack_from("<I", data, 0x1c)[0], struct.unpack_from(
+            "<H", data, 0x2a)[0], struct.unpack_from("<H", data, 0x2c)[0]
+        for i in range(phnum):
+            ptype, off, vaddr, _, filesz, _, flags = struct.unpack_from("<7I", data, phoff + i * phsize)
+            if ptype == 1 and flags & 1:
+                self.segs.append((vaddr, data[off:off + filesz]))
+        unlink = unlink or {}
+        syms = [(a, unlink.get(n, n)) for a, n in text_symbols(image)]
+        self.addrs = [a for a, _ in syms]
+        self.names = [n for _, n in syms]
+        self.dem = demangle_all(sorted(set(self.names)))
+        self.sym_obj = sym_obj or {}
+
+    def read(self, addr, n):
+        for v, b in self.segs:
+            if v <= addr and addr + n <= v + len(b):
+                return b[addr - v:addr - v + n]
+        return None
+
+    def function(self, addr):
+        """(start, name, its source) of the image's function holding addr,
+        or None outside the image's code (or past its last function)."""
+        i = bisect.bisect_right(self.addrs, addr) - 1
+        if i < 0 or addr - self.addrs[i] >= 0x100000 or self.read(addr, 1) is None:
+            return None
+        n = self.names[i]
+        return self.addrs[i], self.dem.get(n, n), self.sym_obj.get(n, "")
+
+    def call_before(self, ret):
+        """What ends just before a return address: ('direct', target) for a
+        call by displacement, ('indirect', None) for a call through a
+        register or memory, or None (not a return address)."""
+        b = self.read(ret - 7, 7) if ret >= 7 else None
+        if b is None:
+            return None
+        if b[2] == 0xe8:
+            target = (ret + struct.unpack_from("<i", b, 3)[0]) & 0xffffffff
+            return ("direct", target) if self.read(target, 1) is not None else None
+
+        def ff(i, ok):
+            if b[i] != 0xff:
+                return False
+            m = b[i + 1]
+            mod, reg, rm = m >> 6, (m >> 3) & 7, m & 7
+            return reg == 2 and ok(mod, rm, b[i + 2] if i + 2 < 7 else None)
+        if ff(5, lambda mod, rm, s: mod == 3 or (mod == 0 and rm not in (4, 5))) or \
+                ff(4, lambda mod, rm, s: (mod == 1 and rm != 4) or (mod == 0 and rm == 4 and s & 7 != 5)) or \
+                ff(3, lambda mod, rm, s: mod == 1 and rm == 4) or \
+                ff(1, lambda mod, rm, s: (mod == 2 and rm != 4) or (mod == 0 and rm == 5)) or \
+                ff(0, lambda mod, rm, s: (mod == 2 and rm == 4) or (mod == 0 and rm == 4 and s & 7 == 5)):
+            return ("indirect", None)
+        return None
+
+    def call_chain(self, sp, pc, data, read_mem):
+        """The calls that led to pc, innermost first: [(return address,
+        how it was found)]. The game's code keeps a frame pointer (it is
+        built without optimisation), so the frame pointer chain is followed
+        from the lowest stack slot that starts one (a slot holding a higher
+        stack address, the next a return address, for at least three
+        links): 'frame'. Below that slot, where code built with optimisation
+        (the port's own) keeps no frame pointer, the stack's return
+        addresses are taken whose call goes to the function the frame
+        before is in ('call'), or goes through a register or memory
+        ('indirect', perhaps stale). read_mem(address, n) reads the stopped
+        run's memory."""
+        words = [struct.unpack_from("<I", data, i)[0] for i in range(0, len(data) - 3, 4)]
+        start = None
+        for i in range(len(words) - 1):
+            p, q, ret = sp + 4 * i, words[i], words[i + 1]
+            if not (p < q < p + SAMPLE_STACK_SPAN) or q & 3 or self.call_before(ret) is None:
+                continue
+            links, cur, nq = [(p, ret)], q, None
+            while len(links) < SAMPLE_CHAIN_LINKS:
+                off = cur - sp
+                pair = data[off:off + 8] if 0 <= off and off + 8 <= len(data) else read_mem(cur, 8)
+                if not pair or len(pair) < 8:
+                    break
+                nq, nret = struct.unpack("<II", pair)
+                if self.call_before(nret) is None:
+                    break
+                links.append((cur, nret))
+                if not (cur < nq < cur + SAMPLE_STACK_SPAN) or nq & 3:
+                    break
+                cur = nq
+            if len(links) >= 3:
+                start = links
+                break
+        got = []
+        inner = self.function(pc) if pc is not None else None
+        top = start[0][0] if start else sp + len(data)
+        for i in range(0, min(len(words), (top - sp) // 4)):
+            a = words[i]
+            c = self.call_before(a)
+            if c is None or self.function(a - 1) is None:
+                continue
+            if c[0] == "direct":
+                # with pc outside the image's code (a host library) the
+                # first call is taken unchecked
+                t = self.function(c[1])
+                if inner is None or (t is not None and t[0] == inner[0]):
+                    got.append((a, "call" if inner is not None else "indirect"))
+                    inner = self.function(a - 1)
+            else:
+                got.append((a, "indirect"))
+                inner = self.function(a - 1)
+        return got + [(ret, "frame") for _, ret in (start or [])]
+
+
+# the game's script runtime (include/hs_scheduler.h, include/data_array.h,
+# include/globals.h, include/hs.h): the globals that hold it, as the game's
+# source names them, and the offsets those headers give and assert
+SCRIPT_GLOBALS = ("g_4f9384", "g_4f9394", "g_510c54", "g_4744e0")
+POOL_SIZE, POOL_HIGH_WATER, POOL_DATA = 0x24, 0x38, 0x44       # s_record_pool's size, high_water_index, data
+HS_THREAD_SIZE, HS_NODE_SIZE = 0x418, 0x14                     # s_hs_thread, s_hs_expression_node
+HS_THREAD_STACK = 0x18                                         # s_hs_thread::stack, the bottom frame
+HS_THREAD_KINDS = ("script", "global initialise", "runtime evaluate", "expression evaluate", "static script")
+GAME_TIME_OFFSET = 8                                           # s_game_time_globals::game_time
+HS_NODE_NEXT, HS_NODE_VALUE = 8, 0x10                          # s_hs_expression_node::next_node_index, value
+HS_TREE_DEPTH, HS_TREE_ARGUMENTS, HS_TREE_NODES = 4, 8, 48     # how much of an expression scripts.tsv shows
+
+
+def script_globals(image):
+    """{name: address} of SCRIPT_GLOBALS in the image (a Microsoft name
+    or a plain one), or {} when it lacks any of them."""
+    p = subprocess.run([find_tool("nm") or "nm", str(image)], capture_output=True, text=True, errors="replace")
+    got = {}
+    for line in p.stdout.splitlines():
+        parts = line.split()
+        if len(parts) != 3 or parts[1] not in "BbDdGgSs":
+            continue
+        m = re.match(r"^\??(g_[0-9a-f]{6})(?:$|[^\w])", parts[2])
+        if m and m.group(1) in SCRIPT_GLOBALS:
+            got[m.group(1)] = int(parts[0], 16)
+    return got if len(got) == len(SCRIPT_GLOBALS) else {}
+
+
+def read_scripts(read_mem, addrs):
+    """(game time, [(thread index, kind, script index, sleep_until, flags,
+    [what each frame evaluates, innermost first: ('function', index,
+    evaluator address), ('script', index) or ('value',)])]) of the game's
+    script threads, read from the stopped run; (None, []) when the runtime
+    is not set up yet (or not as the headers say)."""
+    def u32(a):
+        b = read_mem(a, 4)
+        return struct.unpack("<I", b)[0] if b and len(b) == 4 else None
+
+    def s32(a):
+        v = u32(a)
+        return v - (1 << 32) if v is not None and v >= 0x80000000 else v
+    gt = u32(addrs["g_510c54"])
+    game_time = s32(gt + GAME_TIME_OFFSET) if gt else None
+    pool, nodes = u32(addrs["g_4f9384"]), u32(addrs["g_4f9394"])
+    if not pool or not nodes or u32(pool + POOL_SIZE) != HS_THREAD_SIZE or \
+            u32(nodes + POOL_SIZE) != HS_NODE_SIZE:
+        return game_time, []
+    count, data = s32(pool + POOL_HIGH_WATER), u32(pool + POOL_DATA)
+    ndata = u32(nodes + POOL_DATA)
+    if not data or not ndata or count is None or not 0 <= count <= 0x140:
+        return game_time, []
+    raw = read_mem(data, count * HS_THREAD_SIZE) or b""
+    threads = []
+
+    def node_at(index):
+        nb = read_mem(ndata + (index & 0xffff) * HS_NODE_SIZE, HS_NODE_SIZE) if index != -1 else None
+        return nb if nb and len(nb) == HS_NODE_SIZE else None
+
+    def tree(index, depth, budget):
+        """The expression at node index as the runtime walks it (a call's
+        value is its name node, whose next is the first argument, each
+        argument's next the one after it): ('call', function index,
+        evaluator address, [arguments]), ('script', index, [arguments]),
+        ('global', index), ('value', type, value) or ('...',) where a
+        limit (depth, arguments, nodes) or an unreadable node cuts it."""
+        nb = node_at(index) if budget[0] > 0 else None
+        if nb is None:
+            return ("...",)
+        budget[0] -= 1
+        fi, nflags = struct.unpack_from("<h", nb, 2)[0], nb[6]
+        value = struct.unpack_from("<i", nb, HS_NODE_VALUE)[0]
+        if nflags & 1:
+            return ("global", value & 0xffff) if nflags & 4 else ("value", fi, value & 0xffffffff)
+        args = []
+        if depth > 0:
+            name = node_at(value)
+            nxt = struct.unpack_from("<i", name, HS_NODE_NEXT)[0] if name else -1
+            seen = set()
+            while nxt != -1 and nxt not in seen:
+                if len(args) >= HS_TREE_ARGUMENTS:
+                    args.append(("...",))
+                    break
+                seen.add(nxt)
+                args.append(tree(nxt, depth - 1, budget))
+                nb2 = node_at(nxt)
+                nxt = struct.unpack_from("<i", nb2, HS_NODE_NEXT)[0] if nb2 else -1
+        else:
+            args.append(("...",))
+        if nflags & 2:
+            return ("script", fi, args)
+        entry = u32(addrs["g_4744e0"] + 4 * fi) if 0 <= fi < 0x1000 else None
+        return ("call", fi, u32(entry + 4) if entry else None, args)
+    for i in range(len(raw) // HS_THREAD_SIZE):
+        base = i * HS_THREAD_SIZE
+        salt, kind, flags, script, sleep, _, frame = struct.unpack_from("<hBBiiiI", raw, base)
+        if salt == 0:
+            continue
+        frames, seen = [], set()
+        lo, hi = data + base + HS_THREAD_STACK, data + base + HS_THREAD_SIZE
+        while frame and lo <= frame < hi and frame not in seen and len(frames) < 32:
+            seen.add(frame)
+            nxt, node = struct.unpack_from("<Ii", raw, frame - data)
+            nb = read_mem(ndata + (node & 0xffff) * HS_NODE_SIZE, HS_NODE_SIZE) if node != -1 else None
+            if nb and len(nb) == HS_NODE_SIZE:
+                index, nflags = struct.unpack_from("<h", nb, 2)[0], nb[6]
+                if nflags & 2:
+                    frames.append(("script", index))
+                elif nflags & 1:
+                    frames.append(("value",))
+                else:
+                    entry = u32(addrs["g_4744e0"] + 4 * index) if 0 <= index < 0x1000 else None
+                    # the innermost frame also gets its expression (what a
+                    # waiting thread tests each tick)
+                    frames.append(("function", index, u32(entry + 4) if entry else None) +
+                                  ((tree(node, HS_TREE_DEPTH, [HS_TREE_NODES]),) if not frames else ()))
+            frame = nxt
+        threads.append(((salt & 0xffff) << 16 | i, kind, script, sleep, flags, frames))
+    return game_time, threads
+
+
+WATCH_RE = re.compile(r"^(\w+)((?:(?:->|\+)(?:0x[0-9a-fA-F]+|\d+))*)(?::(\d+))?$")
+WATCH_STEP_RE = re.compile(r"(->|\+)(0x[0-9a-fA-F]+|\d+)")
+
+
+def watch_globals(image, specs):
+    """--watch's specs resolved in the image: [(spec, address, steps,
+    size)], and the specs it cannot place. A spec is NAME followed by
+    steps and an optional :SIZE (default 4 bytes, at most 8): +OFFSET adds
+    to the address, ->OFFSET reads the pointer at the address and adds
+    OFFSET to it (so NAME->0x44->0x2c reads a field of the record a pool's
+    data pointer points at); NAME is the global's name in the game's source
+    (a Microsoft name's or a plain one)."""
+    want = {}
+    for spec in specs:
+        m = WATCH_RE.match(spec.strip())
+        if m:
+            want.setdefault(m.group(1), []).append((spec.strip(), m))
+    if not want:
+        return [], list(specs)
+    p = subprocess.run([find_tool("nm") or "nm", str(image)], capture_output=True, text=True, errors="replace")
+    addrs = {}
+    for line in p.stdout.splitlines():
+        parts = line.split()
+        if len(parts) != 3 or parts[1] not in "BbDdGgSsRr":
+            continue
+        m = re.match(r"^\??(\w+?)(?:$|[^\w])", parts[2])
+        if m and m.group(1) in want:
+            addrs.setdefault(m.group(1), int(parts[0], 16))
+    got, bad = [], [spec for spec in specs if not WATCH_RE.match(spec.strip())]
+    for name, rows in want.items():
+        for spec, m in rows:
+            if name not in addrs:
+                bad.append(spec)
+                continue
+            steps = [(k == "->", int(v, 0)) for k, v in WATCH_STEP_RE.findall(m.group(2) or "")]
+            got.append((spec, addrs[name], steps, min(8, max(1, int(m.group(3) or 4)))))
+    return got, bad
+
+
+def read_watches(read_mem, watches):
+    """Each watch's value (an unsigned number, little-endian), or None."""
+    vals = []
+    for spec, addr, steps, size in watches:
+        for through, off in steps:
+            if through:
+                b = read_mem(addr, 4)
+                addr = struct.unpack("<I", b)[0] if b and len(b) == 4 else 0
+                if not addr:
+                    break
+            addr += off
+        b = read_mem(addr, size) if addr else None
+        vals.append(int.from_bytes(b, "little") if b and len(b) == size else None)
+    return vals
+
+
+def sleep_words(sleep, game_time):
+    """A script thread's sleep_until in words."""
+    if sleep == -1:
+        return "finished"
+    if sleep == -2:
+        return "dormant (until another script wakes it)"
+    if sleep == -3:
+        return "until its command script resumes it"
+    if sleep == 0:
+        return "due"
+    if game_time is not None:
+        return "until tick %d (%+d)" % (sleep, sleep - game_time)
+    return "until tick %d" % sleep
+
+
+class Sampler:
+    """Takes --sample's samples of a run (see SAMPLE_STACK_BYTES): each
+    (seconds, [(thread id, is the main thread, system call number or None,
+    stack pointer, instruction pointer, call chain)], (game time, script
+    threads) or None, the frame file's (picture checksum, pixels not black)
+    or None)."""
+
+    def __init__(self, image, every, unlink=None, sym_obj=None, frame_file=None, watch=()):
+        self.every, self.frame_file = every, frame_file
+        self.code = ImageCode(image, unlink, sym_obj)
+        self.script_addrs = script_globals(image)
+        self.watches, self.watch_bad = watch_globals(image, watch) if watch else ([], [])
+        self.watched = []
+        self.samples, self.last, self.stops = [], 0.0, 0
+
+    def due(self, now):
+        return now - self.last >= self.every
+
+    def take(self, pid, seconds, may_stop):
+        self.last = time.time()
+        stopped = False
+        if may_stop:
+            try:
+                os.kill(pid, signal.SIGSTOP)
+                stopped = True
+                t_end = time.time() + 1.0
+                while time.time() < t_end:
+                    try:
+                        states = []
+                        for t in os.listdir("/proc/%d/task" % pid):
+                            st = open("/proc/%d/task/%s/stat" % (pid, t)).read()
+                            states.append(st[st.rindex(")") + 2])
+                    except (OSError, ValueError):
+                        break
+                    if states and all(c in "Tt" for c in states):
+                        break
+                    time.sleep(0.002)
+            except OSError:
+                stopped = False
+        try:
+            try:
+                mem = open("/proc/%d/mem" % pid, "rb")
+            except OSError:
+                mem = None
+
+            def read_mem(addr, n):
+                if mem is None or addr <= 0 or n <= 0:
+                    return None
+                try:
+                    mem.seek(addr)
+                    return mem.read(n)
+                except (OSError, ValueError, OverflowError):
+                    return None
+            rows = []
+            for tid, is_main, nr, sp, pc, data in thread_snapshot(pid, SAMPLE_STACK_BYTES):
+                chain = self.code.call_chain(sp, pc, data, read_mem) if sp is not None else []
+                rows.append((tid, is_main, nr, sp, pc, chain))
+            scripts = read_scripts(read_mem, self.script_addrs) if self.script_addrs else None
+            if self.watches:
+                self.watched.append((seconds, read_watches(read_mem, self.watches)))
+            if mem is not None:
+                mem.close()
+        finally:
+            if stopped:
+                self.stops += 1
+                try:
+                    os.kill(pid, signal.SIGCONT)
+                except OSError:
+                    pass
+        picture = None
+        if self.frame_file is not None:
+            try:
+                raw = Path(self.frame_file).read_bytes()
+                fn = frame_numbers(self.frame_file) if raw[:2] == b"BM" else None
+                if fn:
+                    picture = ("%08x" % (zlib.crc32(raw[54:]) & 0xffffffff), fn[2], fn[3])
+            except OSError:
+                pass
+        self.samples.append((seconds, rows, scripts, picture))
+
+
+def write_samples(out, sampler, where, game_code):
+    """samples.tsv (one row a thread a sample), scripts.tsv (each script
+    thread's changes) and the run.txt lines (the main thread's functions by
+    share of samples, the game time's run and its steps back, the script
+    threads, the pictures); returns (note, [run.txt rows])."""
+    code = sampler.code
+    if not sampler.samples:
+        return "no sample taken", []
+    named = {}
+
+    def where_fast(addr):
+        if addr not in named:
+            fn = code.function(addr)
+            named[addr] = "%s+0x%x (%s)" % (fn[1], addr - fn[0], fn[2] or "the host's code") if fn else where(addr)
+        return named[addr]
+    main_counts, inner_counts, nmain, running = collections.Counter(), collections.Counter(), 0, 0
+    with open(out / "samples.tsv", "w") as f:
+        f.write("seconds\tthread\tdoing\tat\tcalls (innermost first; ? a return address that may be stale)\t"
+                "game time\tpicture\n")
+        for seconds, rows, scripts, picture in sampler.samples:
+            gtime = "" if not scripts or scripts[0] is None else str(scripts[0])
+            pic = "%s %d" % (picture[0], picture[1]) if picture else ""
+            for tid, is_main, nr, sp, pc, chain in rows:
+                doing = "running" if nr is None else "running (stopped)" if nr == -1 else \
+                    WAIT_WORDS.get(nr, "in system call %d" % nr)
+                names = [where_fast(a - 1) + ("?" if how == "indirect" else "") for a, how in chain]
+                f.write("%.2f\t%d%s\t%s\t%s\t%s\t%s\t%s\n" % (seconds, tid, " (main)" if is_main else "", doing,
+                                                             where_fast(pc) if pc is not None else "",
+                                                             " <- ".join(names),
+                                                             gtime if is_main else "", pic if is_main else ""))
+                if not is_main or pc is None:
+                    continue
+                nmain += 1
+                running += nr in (None, -1)
+                funcs = []
+                for a in [pc + 1] + [a for a, how in chain if how != "indirect"]:
+                    fn = code.function(a - 1)
+                    if fn and fn not in funcs:
+                        funcs.append(fn)
+                for fn in funcs:
+                    main_counts[fn[1]] += 1
+                inner = next((fn[1] for fn in funcs if game_code(fn)), None)
+                if inner:
+                    inner_counts[inner] += 1
+    lines = []
+    note = "%d samples every %g s (samples.tsv), the run stopped %d times to read them" % (
+        len(sampler.samples), sampler.every, sampler.stops)
+    if nmain:
+        top = ", ".join("%s %d%%" % (n, 100 * c // nmain) for n, c in main_counts.most_common(12))
+        inner = ", ".join("%s %d%%" % (n, 100 * c // nmain) for n, c in inner_counts.most_common(8))
+        note += "; the main thread ran in %d of %d, its calls by share of samples: %s; the innermost game " \
+            "function: %s" % (running, nmain, top, inner or "none")
+        lines.append(("samples", "main thread", top, "samples.tsv", ""))
+        lines.append(("samples", "innermost game function", inner, "samples.tsv", ""))
+    # the game time: a step back is the game restarting a level or reverting
+    times = [(s, sc[0]) for s, rows, sc, pic in sampler.samples if sc and sc[0] is not None]
+    if times:
+        backs = [(times[i][0], times[i - 1][1], times[i][1]) for i in range(1, len(times))
+                 if times[i][1] < times[i - 1][1]]
+        tnote = "the game time %d to %d ticks from %.0f s to %.0f s%s" % (
+            times[0][1], times[-1][1], times[0][0], times[-1][0],
+            ", %d steps back (%s)" % (len(backs), ", ".join("at %.1f s from %d to %d" % b for b in backs[:6]) +
+                                     (", ..." if len(backs) > 6 else "")) if backs else ", never back")
+        note += "; " + tnote
+        lines.append(("samples", "game time", tnote, "samples.tsv", ""))
+    # the script threads: one row when a thread first shows, changes or goes
+    srows, last = [], {}
+
+    def expression_text(t):
+        if t[0] == "call":
+            fn = code.function(t[2]) if t[2] else None
+            head = "%s (function %d)" % (fn[1].split("(")[0].split()[-1] if fn else "?", t[1])
+        elif t[0] == "script":
+            head = "script %d" % t[1]
+        elif t[0] == "global":
+            return "global %d" % t[1]
+        elif t[0] == "value":
+            return "0x%x" % t[2]
+        else:
+            return "..."
+        return head + "[" + ", ".join(expression_text(a) for a in t[-1]) + "]" if t[-1] else head
+    for seconds, rows, sc, pic in sampler.samples:
+        if not sc:
+            continue
+        gt, threads = sc
+        now = {}
+        for idx, kind, script, sleep, flags, frames in threads:
+            expr = expression_text(frames[0][3]) if frames and len(frames[0]) > 3 else ""
+            fr = []
+            for x in frames:
+                if x[0] == "function":
+                    fn = code.function(x[2]) if x[2] else None
+                    fr.append("%s (function %d)" % (fn[1] if fn else "?", x[1]))
+                elif x[0] == "script":
+                    fr.append("script %d" % x[1])
+                else:
+                    fr.append("a value")
+            key = (kind, script, sleep if sleep < 0 else "time", tuple(fr), expr)
+            now[idx] = key
+            if last.get(idx) != key:
+                srows.append(("%.2f" % seconds, gt, "0x%08x" % idx, HS_THREAD_KINDS[kind] if kind < len(HS_THREAD_KINDS)
+                              else str(kind), script, sleep_words(sleep, gt), " <- ".join(fr), expr))
+        for idx in last:
+            if idx not in now:
+                srows.append(("%.2f" % seconds, gt, "0x%08x" % idx, "", "", "gone", "", ""))
+        last = now
+    if sampler.script_addrs:
+        with open(out / "scripts.tsv", "w") as f:
+            f.write("seconds\tgame time\tthread\tkind\tscript\tsleep\tevaluating (innermost first)\t"
+                    "the innermost frame's expression (calls by evaluator, [arguments])\n")
+            for r in srows:
+                f.write("\t".join(str(x) for x in r) + "\n")
+        live = [x for x in last.values()]
+        snote = "the script threads (scripts.tsv): %d rows of changes, %d threads at the last sample" % (
+            len(srows), len(live))
+        note += "; " + snote
+        lines.append(("samples", "script threads", snote, "scripts.tsv", ""))
+    if sampler.watches or sampler.watch_bad:
+        # the watched values: a row each time one changes
+        changes = [0] * len(sampler.watches)
+        with open(out / "watch.tsv", "w") as f:
+            f.write("seconds\tgame time\t" + "\t".join(w[0] for w in sampler.watches) + "\n")
+            prev, gtimes = None, dict((round(s, 3), sc[0]) for s, rows, sc, pic in sampler.samples if sc)
+            for seconds, vals in sampler.watched:
+                if vals != prev:
+                    if prev is not None:
+                        for i, (a, b) in enumerate(zip(prev, vals)):
+                            changes[i] += a != b
+                    gt = gtimes.get(round(seconds, 3))
+                    f.write("%.2f\t%s\t%s\n" % (seconds, "" if gt is None else gt, "\t".join(
+                        "" if v is None else "0x%x" % v for v in vals)))
+                    prev = vals
+        wnote = "the watched values (watch.tsv): %s%s" % (", ".join(
+            "%s changed %d times" % (w[0], c) for w, c in zip(sampler.watches, changes)),
+            "; not found in the image: " + ", ".join(sampler.watch_bad) if sampler.watch_bad else "")
+        note += "; " + wnote
+        lines.append(("samples", "watched", wnote, "watch.tsv", ""))
+    pics = [(s, pic[0]) for s, rows, sc, pic in sampler.samples if pic]
+    if pics:
+        first, again = {}, []
+        for s, crc in pics:
+            if crc in first and (not again or again[-1][1] != crc):
+                again.append((s, crc, first[crc]))
+            first.setdefault(crc, s)
+        pnote = "the pictures sampled: %d, %d distinct%s" % (
+            len(pics), len(first), ", a picture seen again %d times (first at %.1f s, as at %.1f s)" % (
+                len(again), again[0][0], again[0][2]) if again else "")
+        note += "; " + pnote
+        lines.append(("samples", "pictures", pnote, "samples.tsv", ""))
+    return note, lines
+
+
+class StreamLines(threading.Thread):
+    """Reads a run's output stream line by line as it comes: its bytes, and
+    (seconds, line) for each line that keep (a compiled pattern) matches."""
+
+    def __init__(self, stream, t0, keep=None):
+        threading.Thread.__init__(self, daemon=True)
+        self.stream, self.t0, self.keep = stream, t0, keep
+        self.chunks, self.stamps = [], []
+
+    def run(self):
+        for line in iter(self.stream.readline, b""):
+            self.chunks.append(line)
+            if self.keep is not None:
+                text = line.decode("latin-1").rstrip("\n")
+                if self.keep.match(text):
+                    self.stamps.append((time.time() - self.t0, text))
+        self.stream.close()
+
+    def text(self):
+        return b"".join(self.chunks)
+
+
+def run_image(image, cwd, seconds, extra=(), env=None, threads=None, trace=None, progress=None, maps=None,
+              sampler=None, stamps=None):
     """Run a run image: (exit status, or None at the time limit; standard
     output; standard error). At the time limit the run gets TIME_SIGNAL,
     which the stand-ins' handler reports as it does a fault (where the run
     was, and its stack), and it is killed if it is still going 10 s later.
-    env: variables added to the run's environment."""
+    env: variables added to the run's environment. threads: a list that
+    gets thread_snapshot's rows, read at the time limit before the signal.
+    trace: a file for the file calls the run makes (--trace-files): the
+    run goes under strace, which writes every open of a file (its path,
+    flags and result, nothing the file holds) there; the signal and the
+    snapshot then go to the image, strace's child. progress: a list for
+    progress_fields's fields: it gets ProgressReader's rows (read while the
+    run goes, the last just before the signal). maps: a list that gets the
+    run's memory map (read_maps) as last read while it went, or at the time
+    limit. A thread still running after SNAPSHOT_TRIES reads is read once
+    more with the run stopped (stop_and_snapshot; not in a traced run, whose
+    tracer would take the stop). sampler: a Sampler that samples the run
+    while it goes (--sample). stamps: a list that gets (seconds, line) for
+    each line of the standard error that STAMPED_LINE_RE matches, with the
+    time it came (the output is then read as it comes)."""
+    cmd = [str(image)] + list(extra)
+    if trace:
+        cmd = [find_tool("strace") or "strace", "-f", "-qq", "-e", "trace=" + ",".join(TRACE_CALLS),
+               "-e", "signal=none", "-s", "4096", "-o", str(trace)] + cmd
     try:
-        proc = subprocess.Popen([str(image)] + list(extra), cwd=str(cwd), stdout=subprocess.PIPE,
+        proc = subprocess.Popen(cmd, cwd=str(cwd), stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, env=dict(ENV, **(env or {})),
                                 stdin=subprocess.DEVNULL)
     except OSError as e:
         return None, "", str(e)
+    t0 = time.time()
+    if sampler is not None:
+        sampler.last = t0           # the first sample one interval after the start
+    reader = None
+    if (progress is not None and progress[0]) or maps is not None or sampler is not None:
+        reader = ProgressReader(proc, progress[0] if progress is not None else (), bool(trace), maps, sampler, t0)
+        reader.start()
+    streams = None
+    if stamps is not None:
+        streams = (StreamLines(proc.stdout, t0), StreamLines(proc.stderr, t0, STAMPED_LINE_RE))
+        for s in streams:
+            s.start()
+
+    def communicate(timeout):
+        if streams is None:
+            return proc.communicate(timeout=timeout)
+        proc.wait(timeout=timeout)
+        for s in streams:
+            s.join(5)
+        return streams[0].text(), streams[1].text()
     timed_out = False
     try:
-        outs, errs = proc.communicate(timeout=seconds)
+        outs, errs = communicate(seconds)
     except subprocess.TimeoutExpired:
         timed_out = True
-        proc.send_signal(TIME_SIGNAL)
+        if reader is not None:
+            reader.done.set()
+            reader.join(5)
+        pid = proc.pid
+        if trace:
+            try:
+                kids = open("/proc/%d/task/%d/children" % (pid, pid)).read().split()
+                pid = int(kids[0]) if kids else pid
+            except (OSError, ValueError):
+                pass
+        if threads is not None:
+            # a thread that is running gives no registers: a main thread
+            # caught between two waits is read again, up to SNAPSHOT_TRIES
+            # times 20 ms apart, so a paced loop shows where it waits
+            snap = []
+            for _ in range(SNAPSHOT_TRIES):
+                snap = thread_snapshot(pid)
+                if not any(t[1] and t[2] is None for t in snap):
+                    break
+                time.sleep(0.02)
+            if not trace and any(t[2] is None for t in snap):
+                snap = stop_and_snapshot(pid, snap)
+            threads.extend(snap)
+        if maps is not None:
+            got = read_maps(pid)
+            if got:
+                maps[:] = got
+        if pid != proc.pid:
+            try:
+                os.kill(pid, TIME_SIGNAL)
+            except OSError:
+                pass
+        else:
+            proc.send_signal(TIME_SIGNAL)
         try:
-            outs, errs = proc.communicate(timeout=10)
+            outs, errs = communicate(10)
         except subprocess.TimeoutExpired:
             proc.kill()
-            outs, errs = proc.communicate()
+            outs, errs = communicate(None)
+    if reader is not None:
+        reader.done.set()
+        reader.join(5)
+        if progress is not None:
+            progress[1].extend(reader.rows)
+    if streams is not None:
+        stamps.extend(streams[1].stamps)
     return (None if timed_out else proc.returncode), outs.decode("latin-1"), errs.decode("latin-1")
+
+
+# the system calls --trace-files records: the ones that open a file by name
+TRACE_CALLS = ("open", "openat", "openat2", "creat")
+TRACE_RE = re.compile(r'^(\d+)\s+(open|openat|openat2|creat)\((?:AT_FDCWD|-?\d+), "((?:[^"\\]|\\.)*)"'
+                      r'(?:, ([A-Z_|0-9]+))?.*?\)\s+=\s+(-?\d+)(?: (E[A-Z]+))?')
+TRACE_UNFINISHED_RE = re.compile(r'^(\d+)\s+(.*) <unfinished \.\.\.>$')
+TRACE_RESUMED_RE = re.compile(r'^(\d+)\s+<\.\.\. \w+ resumed>(.*)$')
+
+
+def drive_folders(proot):
+    """{letter: host folder} for the run's console drives: the folder a
+    HALO2_PORT_DRIVE_<LETTER> names, else <root>/<letter> (the platform
+    runtime's paths)."""
+    got = {}
+    for i in range(26):
+        letter = chr(ord("a") + i)
+        named = os.environ.get("HALO2_PORT_DRIVE_" + letter.upper())
+        got[letter] = os.path.realpath(named) if named else os.path.join(os.path.realpath(str(proot)), letter)
+    return got
+
+
+def traced_files(trace, proot):
+    """The files a traced run opened (--trace-files), from strace's record
+    of every open by name: [(drive, path in the drive's folder, opens,
+    failed opens, opens for writing, first failure, bytes now, file,
+    folder or missing)], in the
+    order the run first opened each, for the paths in a console drive's
+    folder (drive_folders); and the number of other host paths it opened
+    (its libraries, /proc, devices). Only names, flags and results are
+    read: nothing the files hold."""
+    folders = sorted(drive_folders(proot).items(), key=lambda kv: -len(kv[1]))
+    rows, order, other = {}, [], set()
+    pending = {}
+    try:
+        lines = open(trace, errors="replace").read().splitlines()
+    except OSError:
+        return [], 0
+    for line in lines:
+        u = TRACE_UNFINISHED_RE.match(line)
+        if u:
+            pending[u.group(1)] = u.group(1) + " " + u.group(2)
+            continue
+        r = TRACE_RESUMED_RE.match(line)
+        if r and r.group(1) in pending:
+            line = pending.pop(r.group(1)) + r.group(2)
+        m = TRACE_RE.match(line)
+        if not m:
+            continue
+        path = m.group(3).encode("latin-1", "replace").decode("unicode_escape", "replace") \
+            if "\\" in m.group(3) else m.group(3)
+        full = os.path.normpath(os.path.join(ROOT, path)) if not path.startswith("/") else os.path.normpath(path)
+        flags = m.group(4) or ""
+        failed = int(m.group(5)) < 0
+        drive = next((d for d, f in folders if full == f or full.startswith(f + os.sep)), None)
+        if drive is None:
+            other.add(full)
+            continue
+        rel = os.path.relpath(full, dict(folders)[drive])
+        key = (drive, rel)
+        if key not in rows:
+            rows[key] = [0, 0, 0, ""]
+            order.append(key)
+        row = rows[key]
+        row[0] += 1
+        if failed:
+            row[1] += 1
+            row[3] = row[3] or (m.group(6) or "")
+        if m.group(2) == "creat" or any(f in flags for f in ("O_WRONLY", "O_RDWR", "O_CREAT")):
+            row[2] += 1
+    got = []
+    for key in order:
+        drive, rel = key
+        host = os.path.join(dict(folders)[drive], rel)
+        try:
+            size = os.stat(host).st_size
+            kind = "folder" if os.path.isdir(host) else "file"
+        except OSError:
+            size, kind = -1, "missing"
+        got.append((drive, rel) + tuple(rows[key]) + (size, kind))
+    return got, len(other)
+
+
+def files_summary(rows):
+    """One line for run.txt from traced_files's rows: by drive, the files
+    opened (and their bytes), the ones that failed to open, the ones opened
+    for writing. A drive the user's own folder stands in for
+    (HALO2_PORT_DRIVE_<LETTER>: the game's data) gets no byte total, so no
+    summary or report quotes the sizes of the game's files."""
+    by = collections.OrderedDict()
+    for drive, rel, opens, failed, writes, why, size, kind in rows:
+        b = by.setdefault(drive, [0, 0, 0, 0, 0])
+        if failed < opens and kind == "folder":
+            b[4] += 1
+        elif failed < opens:
+            b[0] += 1
+            b[1] += max(size, 0)
+        if failed:
+            b[2] += 1
+        if writes:
+            b[3] += 1
+    parts = []
+    for drive, (n, size, failed, writes, folders) in by.items():
+        parts.append("%s: %d file%s opened%s%s%s%s" % (
+            drive, n, "" if n == 1 else "s",
+            "" if os.environ.get("HALO2_PORT_DRIVE_" + drive.upper()) else
+            " (%.1f KB)" % (size / 1e3) if size < 1e6 else " (%.1f MB)" % (size / 1e6) if size < 1e9
+            else " (%.2f GB)" % (size / 1e9),
+            ", %d folder%s listed" % (folders, "" if folders == 1 else "s") if folders else "",
+            ", %d not found or refused" % failed if failed else "",
+            ", %d for writing" % writes if writes else ""))
+    return ", ".join(parts)
 
 
 def drive_summary(proot):
@@ -1796,11 +3446,132 @@ def drive_summary(proot):
     return ", ".join(parts)
 
 
+def run_made_folders(proot, before):
+    """The console drives' folders under a run's root that the run made
+    (one letter, not there before it started, and not stood in for by a
+    HALO2_PORT_DRIVE_<LETTER> folder): what --keep-run-files keeps and a
+    run otherwise deletes once run.txt has their numbers. A folder that was
+    there before (a --port-root the user named) is never touched."""
+    try:
+        now = sorted(e.name for e in os.scandir(proot) if e.is_dir() and len(e.name) == 1)
+    except OSError:
+        return []
+    return [n for n in now if n not in before and not os.environ.get("HALO2_PORT_DRIVE_" + n.upper())]
+
+
+def companion_file(frame_file):
+    """The file the drawing layer writes its counts to beside the frame
+    file: the same name with ".txt" added."""
+    return Path(str(frame_file) + ".txt")
+
+
+RUN_LOG_KEEP = 20000              # characters of each stream run.log keeps (the last ones)
+
+
+def write_run_log(out, head, outs, errs):
+    """Writes run.log: head (a line saying what ran, where and how it
+    ended), then the last RUN_LOG_KEEP characters of the run's standard
+    output and of its standard error. A stream longer than that is also
+    written whole, as run-stdout.txt or run-stderr.txt (the prints a scratch
+    root adds to the game's code, a long trace), each byte as the run wrote
+    it; one an earlier run of the tag left is deleted. Returns a note for
+    the summary ("" when both streams fit in run.log)."""
+    whole = []
+    parts = []
+    for label, name, text in (("standard output", "run-stdout.txt", outs),
+                              ("standard error", "run-stderr.txt", errs)):
+        path = out / name
+        if len(text) > RUN_LOG_KEEP:
+            path.write_text(text, encoding="latin-1")
+            whole.append("%s (%d lines)" % (name, text.count("\n")))
+            parts.append("# %s (its last %d characters; the whole of it in %s)\n%s" % (
+                label, RUN_LOG_KEEP, name, text[-RUN_LOG_KEEP:]))
+        else:
+            if path.exists():
+                path.unlink()
+            parts.append("# %s\n%s" % (label, text))
+    (out / "run.log").write_text(head + "\n" + "\n".join(parts), encoding="latin-1")
+    return ("the whole of a stream longer than run.log keeps: " + ", ".join(whole)) if whole else ""
+
+
+def remove_run_files(proot, before, extra=()):
+    """Deletes what run_made_folders names and the files in extra (the
+    frame file and its counts file): the cache partitions, saved games and
+    preferences a run's start-up makes are about 1.5 GB nominal each run.
+    Returns a note."""
+    gone = []
+    for n in run_made_folders(proot, before):
+        shutil.rmtree(os.path.join(proot, n), ignore_errors=True)
+        gone.append(n + ":")
+    files = 0
+    for p in extra:
+        try:
+            os.unlink(p)
+            files += 1
+        except OSError:
+            pass
+    if not gone and not files:
+        return ""
+    return "deleted after reading: %s%s" % (
+        "the drive folder%s %s" % ("" if len(gone) == 1 else "s", ", ".join(gone)) if gone else "",
+        "%sthe frame file" % (" and " if gone else "") if files else "")
+
+
+PAD_LINE_RE = re.compile(r"^port link: pad: (.*)$", re.M)
+# the port runtime's scripted gamepad (port/runtime/gamepad_script.c,
+# HALO2_PORT_GAMEPAD_SCRIPT): each step it makes, as it writes it
+RUNTIME_PAD_RE = re.compile(r"^port runtime: gamepad script: (.*)$", re.M)
+# the lines of a run's standard error that run.txt gives with the second of
+# the run they came in (the presses: what the game was given and when)
+STAMPED_LINE_RE = re.compile(r"^port (?:link: pad|runtime: gamepad script): ")
+
+
+def pad_script(presses):
+    """--press values (each BUTTON@SECONDS[/HOLD], or a comma list of them)
+    as the scripted gamepad's script (port/link/pad.c reads it from
+    HALO2_PORT_LINK_PAD)."""
+    return ",".join(p.strip() for v in presses for p in v.split(",") if p.strip())
+
+
+def runtime_pad_script(script):
+    """pad_script's entries as a script for the port runtime's scripted
+    gamepad (HALO2_PORT_GAMEPAD_SCRIPT): a line 'SECONDS press BUTTON HOLD'
+    each; an entry it cannot read is passed on as written, for the runtime
+    to report and leave out."""
+    lines = ["# generated by port/link.py from --press (seconds after the game's input start-up)"]
+    for e in script.split(","):
+        m = re.match(r"^([\w-]+)@([0-9.]+)(?:/([0-9.]+))?$", e)
+        lines.append("%s press %s %s" % (m.group(2), m.group(1), m.group(3) or "0.5") if m else e)
+    return "\n".join(lines) + "\n"
+
+
+def frame_numbers(path):
+    """A frame file's numbers (the graphics device's 32-bit bitmap: a
+    54-byte header, then the rows from the bottom up, four bytes a pixel in
+    the frame buffer's order): (width, height, pixels not black, distinct
+    colours), or None when there is no such picture."""
+    try:
+        data = Path(path).read_bytes()
+    except OSError:
+        return None
+    if len(data) < 54 or data[:2] != b"BM":
+        return None
+    off, width, height, bits = struct.unpack_from("<I", data, 10)[0], struct.unpack_from(
+        "<i", data, 18)[0], struct.unpack_from("<i", data, 22)[0], struct.unpack_from("<H", data, 28)[0]
+    height = abs(height)
+    if bits != 32 or width <= 0 or len(data) < off + width * height * 4:
+        return None
+    px = struct.unpack_from("<%dI" % (width * height), data, off)
+    colours = set(p & 0xffffff for p in px)
+    lit = sum(1 for p in px if p & 0xffffff)
+    return width, height, lit, len(colours)
+
+
 def asm_string(s):
     return s.replace("\\", "\\\\").replace('"', '\\"')
 
 
-def standins_text(functions, through=False, globals_=(), fills=None, names=None):
+def standins_text(functions, through=False, globals_=(), fills=None, names=None, words=STACK_WORDS):
     """stand-ins.s for [(mangled, demangled, group, bytes the callee pops or
     None, returns a float)]. A stand-in stops the run; in a run that goes
     through (--run-through), one whose argument bytes are known reports
@@ -1810,10 +3581,14 @@ def standins_text(functions, through=False, globals_=(), fills=None, names=None)
     fills {mangled: argument places} the stand-in objects a returning
     stand-in stores through its pointer-to-pointer arguments
     (--fake-objects). names {mangled: link name} gives the labels of a
-    renamed link (link_name_map); the messages keep the real names."""
+    renamed link (link_name_map); the messages keep the real names. words:
+    how many of the interrupted stack's words a fault report lists."""
     fills = fills or {}
     names = names or {}
-    text = STANDINS_HEAD.replace("@EXIT@", str(STOP_EXIT)).replace("@WORDS@", str(STACK_WORDS)).replace(
+    regs_code, regs_data = registers_text()
+    text = STANDINS_HEAD.replace("@EXIT@", str(STOP_EXIT)).replace("@WORDS@", str(int(words))).replace(
+        "@FRAMES@", str(FRAME_LINKS)).replace("@SPAN@", str(FRAME_SPAN)).replace(
+        "@REGS@", regs_code).replace("@REGDATA@", regs_data).replace(
         "@TIMESIG@", str(TIME_SIGNAL)).replace(
         "@INSTALL@", "".join(INSTALL_ONE.replace("@SIGNAL@", str(s)) for s in FAULT_SIGNALS + (TIME_SIGNAL,)))
     body, data, flags = [], [], []
@@ -1972,8 +3747,24 @@ def text_symbols(image):
     return out
 
 
+_SORTED_KEYS = {}
+
+
+def sorted_keys(rows):
+    """The first items of a list of rows sorted by them (symbols by
+    address), made once for each list and kept with it: a run's thread
+    snapshots and samples look up every word of every thread's stack, and a
+    new list for each lookup made a run with many threads (a software
+    Vulkan device's) take minutes to read."""
+    hit = _SORTED_KEYS.get(id(rows))
+    if hit is None or hit[0] is not rows or hit[1] != len(rows):
+        hit = (rows, len(rows), [r[0] for r in rows])
+        _SORTED_KEYS[id(rows)] = hit
+    return hit[2]
+
+
 def symbol_at(syms, addr):
-    i = bisect.bisect_right([a for a, _ in syms], addr) - 1
+    i = bisect.bisect_right(sorted_keys(syms), addr) - 1
     return (syms[i][1], addr - syms[i][0]) if i >= 0 else (None, 0)
 
 
@@ -2427,7 +4218,23 @@ KEEP_HEAD = """// generated by port/link.py: %s compiled with out-of-line copies
 // the inline functions other files call (the game file itself unchanged)
 %s#include "%s"
 
-template <class T> static inline void port_link_keep_take(T) {}
+// the function that uses the inline functions, and the templates it passes
+// their addresses to, are compiled unoptimised (and the function kept), so
+// at any optimisation level the address-takes and calls stay real (no pass
+// drops an argument the template does not read) and the compiler emits
+// each function they name
+#if defined(__clang__)
+#define PORT_LINK_KEEP_RECEIVER __attribute__((__optnone__, __noinline__))
+#define PORT_LINK_KEEP_FUNCTION __attribute__((__optnone__, __noinline__, __used__))
+#elif defined(__GNUC__)
+#define PORT_LINK_KEEP_RECEIVER __attribute__((__optimize__("O0"), __noinline__))
+#define PORT_LINK_KEEP_FUNCTION __attribute__((__optimize__("O0"), __noinline__, __used__))
+#else
+#define PORT_LINK_KEEP_RECEIVER
+#define PORT_LINK_KEEP_FUNCTION
+#endif
+
+template <class T> static PORT_LINK_KEEP_RECEIVER void port_link_keep_take(T) {}
 struct port_link_keep_any
 {
 	template <class T> operator T &() const { return *(T *)0; }
@@ -2500,7 +4307,7 @@ def keep_statement(k, mangled, demangled, q, form):
     if scope and not mangled.startswith("?"):
         return None, "an Itanium member name (no typed form)"
     pointer = "(%s %s::*)" % (conv, scope) if member else "(%s *)" % conv
-    tmpl = "template <class R> static inline void port_link_keep_typed_%d(R %s(%s)%s) {}\n" % (
+    tmpl = "template <class R> static PORT_LINK_KEEP_RECEIVER void port_link_keep_typed_%d(R %s(%s)%s) {}\n" % (
         k, pointer, params, const if member else "")
     return tmpl, "port_link_keep_typed_%d(&%s);" % (k, q)
 
@@ -2518,7 +4325,8 @@ def keep_unit_text(src, stem, entries, forms, plain_inline):
             tmpls.append(tmpl)
         stmts.append("\t" + stmt + "  // " + d.replace("\n", " "))
     text = KEEP_HEAD % (src, KEEP_PLAIN_INLINE if plain_inline else "", str(ROOT / src)) + \
-        "".join(tmpls) + "\nvoid port_link_keep_%s()\n{\n%s\n}\n" % (re.sub(r"\W", "_", stem), "\n".join(stmts))
+        "".join(tmpls) + "\nPORT_LINK_KEEP_FUNCTION void port_link_keep_%s()\n{\n%s\n}\n" % (
+            re.sub(r"\W", "_", stem), "\n".join(stmts))
     return text, skipped
 
 
@@ -2664,6 +4472,681 @@ def keep_inline(args, compile_cmd, out, built, index, jobs):
 
 # ------------------------------------------------------------------ main
 
+def game_command(args, probe):
+    """The probe's syntax-only command for args' compiler and target with
+    this run's choices applied (the game build, --define, --flag,
+    --port-flags, --ms-native), and where its flags came from. The Windows
+    image's game objects are built with the same call, the target changed."""
+    syntax_cmd, flag_source = base_command(args, probe)
+    if args.no_game_build:
+        syntax_cmd = [c for c in syntax_cmd if c != "-DGAME_BUILD=1"]
+        flag_source += ", without GAME_BUILD (the checker's build)"
+    elif args.game_build:
+        if "-DGAME_BUILD=1" not in syntax_cmd:
+            syntax_cmd += ["-DGAME_BUILD=1"]
+        flag_source += ", GAME_BUILD=1"
+    elif "-DGAME_BUILD=1" in syntax_cmd:
+        flag_source += ", GAME_BUILD=1 (the probe's default)"
+    syntax_cmd += ["-D" + d for d in args.define] + list(args.flag)
+    if args.flag:
+        flag_source += ", with " + " ".join(args.flag)
+    if args.port_flags:
+        added = [f for f in PORT_CODEGEN_FLAGS if f not in syntax_cmd]
+        syntax_cmd += added
+        if added:
+            flag_source += ", with the port's code generation flags " + " ".join(added)
+    if args.ms_native and args.compiler == "clang" and "msvc" in args.target:
+        for i in range(len(syntax_cmd) - 1):
+            if syntax_cmd[i] == "-include" and syntax_cmd[i + 1].endswith("msvc.h"):
+                del syntax_cmd[i:i + 2]
+                flag_source += ", without the forced msvc.h"
+                break
+    if args.define:
+        flag_source += ", with " + " ".join("-D" + d for d in args.define)
+    return syntax_cmd, flag_source
+
+
+# ------------------------------------------------------------ the Windows image
+
+# lld-link's flags for the port's Windows image: copied from port/README.md,
+# "What a Windows build of the port needs", as lane 12's round 266 wrote it
+# (commit b031f437f; port/probe.py's windows_link() has the same flags inside
+# its own link call and exposes no list of them). The entry point's name
+# comes from port/runtime/test.py (WINDOWS_ENTRY).
+WINDOWS_LINK_FLAGS = ["/NOLOGO", "/MACHINE:X86", "/SUBSYSTEM:CONSOLE", "/NODEFAULTLIB", "/SAFESEH:NO",
+                      "/LARGEADDRESSAWARE", "/STACK:8388608", "/DEMANGLE:NO"]
+# What the Windows mode takes from its owners, so that it follows them when
+# they change: from port/probe.py the tools, the folder of DLLs, the import
+# libraries, the compiler layer's command and the other port C files'
+# command; from port/runtime/test.py the runtime's Windows files and
+# command and the start-up's files and entry point.
+WINDOWS_PROBE_NAMES = ("windows_tools", "windows_dll_dir", "windows_import_libraries",
+                       "windows_decorated_libraries", "windows_runtime_command", "load_runtime_test",
+                       "WINDOWS_PORT_CC", "WINDOWS_HOST_HEADERS", "WINDOWS_C_LIBRARIES")
+WINDOWS_RUNTIME_NAMES = ("WINDOWS_RUNTIME", "WINDOWS_CC", "WINDOWS_START", "WINDOWS_START_LIBRARY",
+                         "WINDOWS_ENTRY")
+WINDOWS_BASE = 0x400000            # the image base the linker gives a 32-bit program (the map's addresses)
+WINDOWS_TIME_STATUS = 5            # the start-up's exit status when HALO2_PORT_WINDOWS_SECONDS ends a run
+WINDOWS_CRASH_STATUS = 3           # and its crash report's
+WINDOWS_GLOBAL_FLOOR = 65536       # a missing global whose size no Linux object gives
+
+# The stand-ins of a Windows run: a function says which name was called and
+# from where, in the words the Linux stand-ins use, and ends the program
+# with the same status. The text is written in pieces through the C
+# library DLL's own low-level write and the process's own exit, with no
+# formatted print: one of the two C library DLLs exports none under the
+# plain name. (Both calls are ones the port's start-up makes too, so the
+# import libraries of the link have them.)
+WINDOWS_STANDINS_HEAD = r"""/* generated by port/link.py --windows-run: a stand-in for every name the
+   Windows image lacks. A function writes its name and its caller's address
+   and ends the program; a global is zero-filled. */
+int __cdecl _write(int handle, const void *data, unsigned int size);
+__declspec(dllimport) void __stdcall ExitProcess(unsigned int status);
+extern char __ImageBase[];
+static void port_link_say(const char *text)
+{
+	unsigned int length = 0;
+	while (text[length])
+		length++;
+	_write(2, text, length);
+}
+static void port_link_say_hex(unsigned long value)
+{
+	char text[11];
+	int i;
+	text[0] = '0';
+	text[1] = 'x';
+	for (i = 0; i < 8; i++)
+		text[2 + i] = "0123456789abcdef"[(value >> (28 - 4 * i)) & 15];
+	text[10] = 0;
+	port_link_say(text);
+}
+static void __cdecl port_link_missing(const char *group, const char *name, const char *mangled, void *caller)
+{
+	port_link_say("port link: missing ");
+	port_link_say(group);
+	port_link_say(": ");
+	port_link_say(name);
+	port_link_say(" [");
+	port_link_say(mangled);
+	port_link_say("]\nport link: called from ");
+	port_link_say_hex((unsigned long)caller);
+	port_link_say(" (image base ");
+	port_link_say_hex((unsigned long)__ImageBase);
+	port_link_say(")\n");
+	ExitProcess(@EXIT@);
+}
+"""
+
+WINDOWS_MISSING_RE = re.compile(r"port link: missing ([\w-]+): (.*) \[(.*)\]\nport link: called from "
+                                r"0x([0-9a-f]{8}) \(image base 0x([0-9a-f]{8})\)")
+WINDOWS_CRASH_RE = re.compile(r"port windows: crash: exception 0x([0-9a-f]+) at 0x([0-9a-f]+) \(image base "
+                              r"0x([0-9a-f]+)\)(?:; (reading|writing) 0x([0-9a-f]+))?(?:; stack: ([0-9a-fx ]+))?")
+
+
+def windows_owners(probe):
+    """(port/runtime/test.py as a module, []) when this tree's probe and
+    runtime test have everything the Windows mode takes from them, else
+    (None, the names they lack)."""
+    if probe is None:
+        return None, ["port/probe.py"]
+    lacking = ["port/probe.py's " + n for n in WINDOWS_PROBE_NAMES if not hasattr(probe, n)]
+    rt = probe.load_runtime_test() if hasattr(probe, "load_runtime_test") else None
+    lacking += ["port/runtime/test.py's " + n for n in WINDOWS_RUNTIME_NAMES if not hasattr(rt, n)]
+    return (None if lacking else rt), lacking
+
+
+def coff_symbols(nm, obj):
+    """A COFF object's external names: (defined, undefined)."""
+    defined, undefined = set(), set()
+    for line in run([nm, str(obj)]).stdout.splitlines():
+        parts = line.split(None, 2)
+        if len(parts) == 3 and parts[1].isupper() and parts[1] != "U":
+            defined.add(parts[2])
+        elif len(parts) == 2 and parts[0] == "U":
+            undefined.add(parts[1])
+    return defined, undefined
+
+
+def windows_elf_name(name):
+    """A COFF object's name as the port's ELF objects spell it: a C name
+    loses the underscore a COFF object puts in front of it; a decorated
+    name (_Name@N, @Name@N) and a C++ name are the same in both. An import
+    reference (__imp_) is named by what it imports."""
+    if name.startswith("__imp_"):
+        name = name[len("__imp_"):]
+    if name.startswith("_") and "@" not in name:
+        return name[1:]
+    return name
+
+
+def windows_map(map_file):
+    """lld-link's map: [(address, name)] sorted, and {name: the object or
+    library that defines it}."""
+    rows, owner = [], {}
+    try:
+        text = map_file.read_text(errors="replace")
+    except OSError:
+        return rows, owner
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) >= 4 and re.match(r"^[0-9a-f]{4}:[0-9a-f]{8}$", parts[0]) and \
+                re.match(r"^[0-9a-f]{8,16}$", parts[2]):
+            rows.append((int(parts[2], 16), parts[1]))
+            owner.setdefault(parts[1], parts[-1])
+    rows.sort()
+    return rows, owner
+
+
+def windows_where(rows, keys, dem, address):
+    """An address of the Windows image by the map's name at or before it."""
+    i = bisect.bisect_right(keys, address) - 1
+    if i < 0 or address - rows[i][0] >= 0x100000:
+        return "0x%08x (outside the image's names)" % address
+    name = rows[i][1]
+    return "%s+0x%x" % (dem.get(name, name), address - rows[i][0])
+
+
+def windows_standins_text(functions, globals_):
+    """The Windows run's stand-ins (C, built for the COFF target) for
+    [(mangled, demangled, group)] and [(mangled, bytes)]."""
+    text = [WINDOWS_STANDINS_HEAD.replace("@EXIT@", str(STOP_EXIT))]
+    for i, (n, d, g) in enumerate(functions):
+        text.append('__attribute__((noinline, used)) void port_link_standin_%d(void) __asm__("%s");' % (
+            i, asm_string(n)))
+        text.append('void port_link_standin_%d(void) { port_link_missing("%s", "%s", "%s", '
+                    '__builtin_return_address(0)); }' % (i, g, asm_string(d), asm_string(n)))
+    for i, (n, size) in enumerate(globals_):
+        text.append('__attribute__((used, aligned(16))) char port_link_global_%d[%d] __asm__("%s");' % (
+            i, size, asm_string(n)))
+    return "\n".join(text) + "\n"
+
+
+def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
+    """--windows: the whole game linked as a Windows program, after the
+    port's own link (whose keep units and groups it uses), following
+    port/README.md's "What a Windows build of the port needs":
+
+    - every built game file compiled with the probe's command for its msvc
+      target (COFF; game_command with the target changed), and each keep
+      unit (keep/*.cpp) compiled the same way in place of its file's object
+      when it defines every name that object did;
+    - the port's own code for Windows: the compiler layer's runtime (the
+      probe's windows_runtime_command), the runtime's Windows files
+      (port/runtime/test.py's WINDOWS_RUNTIME, built with its WINDOWS_CC),
+      every other port C file with the probe's WINDOWS_PORT_CC, a second
+      time over the runtime's stand-in headers (WINDOWS_HOST_HEADERS) when
+      it lacks a C or POSIX header, and the port's C++ files as game
+      objects; a file that builds neither way has no Windows build yet;
+    - the port's Windows start-up (test.py's WINDOWS_START and the part for
+      the C library DLL, WINDOWS_START_LIBRARY), the entry WINDOWS_ENTRY;
+    - import libraries from the export lists of a folder of 32-bit Windows
+      DLLs (the probe's windows_import_libraries and
+      windows_decorated_libraries; only export tables are read);
+    - lld-link with WINDOWS_LINK_FLAGS, the port's objects first, then the
+      game's, then the start-up's two, then the libraries; missing names
+      allowed and listed. A name one port file and one game file both
+      define (the library folder's method table) is linked with the first
+      definition kept, the port's, as the Linux link keeps the strong one;
+      any other pair is listed as a duplicate.
+
+    It writes under out/windows/: image-<library>.exe and .map, link-
+    <library>.log, undefined.tsv (every name an image lacks, grouped as the
+    Linux link groups names: by where each is or is not defined),
+    duplicates.tsv, port-files.tsv (how each port file was built for
+    Windows, or why not), codegen-fail.txt, and with --windows-run the
+    stand-ins, run.log and run.txt. Returns the summary's lines."""
+    rt, lacking = windows_owners(probe)
+    if rt is None:
+        return ["windows link: not made: this tree lacks %s (lane 12's Windows recipe, port/README.md)"
+                % ", ".join(lacking)]
+    tools = probe.windows_tools()
+    if not tools:
+        return ["windows link: not made: it needs lld-link, llvm-readobj, llvm-dlltool and llvm-nm"]
+    dll_dir = probe.windows_dll_dir(args)
+    if not dll_dir:
+        return ["windows link: not made: no folder of 32-bit Windows DLLs found (--windows-dlls DIR)"]
+    t0 = time.time()
+    win = out / "windows"
+    if win.exists():
+        shutil.rmtree(win)
+    for d in ("obj", "port", "keep"):
+        (win / d).mkdir(parents=True)
+    log = []
+
+    def wrun(cmd, **kw):
+        p = run([str(c) for c in cmd], **kw)
+        log.append("$ " + " ".join(str(c) for c in cmd) + "\n" + p.stdout + p.stderr)
+        return p
+
+    # 1. the game's objects for the msvc target, and the keep units
+    wargs = argparse.Namespace(**vars(args))
+    wargs.target = "msvc"
+    wsyntax, wsource = game_command(wargs, probe)
+    wcompile = [c for c in wsyntax if c != "-fsyntax-only"]
+
+    def game_one(r):
+        obj = win / "obj" / (stem_of(r["file"]) + ".obj")
+        p = run(wcompile + ["-c", "-o", str(obj), r["file"]])
+        if p.returncode != 0:
+            (win / "obj" / (obj.stem + ".log")).write_text(p.stderr)
+            return r["file"], None, first_error(p.stderr)[2]
+        return r["file"], obj, ""
+
+    with concurrent.futures.ThreadPoolExecutor(max(1, args.jobs)) as ex:
+        compiled = list(ex.map(game_one, built))
+    game_failed = [(f, why) for f, obj, why in compiled if obj is None]
+    (win / "codegen-fail.txt").write_text("".join("%s\t%s\n" % x for x in game_failed))
+    game_objects = [obj for f, obj, why in compiled if obj is not None]
+    source_of = dict((obj.name, f) for f, obj, why in compiled if obj is not None)
+    by_stem = dict((obj.stem, obj) for obj in game_objects)
+    units = sorted((out / "keep").glob("*.cpp")) if (out / "keep").is_dir() else []
+    kcmd = wcompile + ["-fmacro-prefix-map=%s/=" % ROOT, "-fno-file-reproducible"]
+
+    def keep_one(unit):
+        obj = win / "keep" / (unit.stem + ".obj")
+        p = run(kcmd + ["-c", "-o", str(obj), str(unit)])
+        own = by_stem.get(unit.stem)
+        if p.returncode != 0 or own is None:
+            return unit, None, "does not compile" if p.returncode else "no such game object"
+        lost = coff_symbols(tools["nm"], own)[0] - coff_symbols(tools["nm"], obj)[0]
+        return unit, (obj if not lost else None), "lacks %d of its file's names" % len(lost) if lost else ""
+
+    with concurrent.futures.ThreadPoolExecutor(max(1, args.jobs)) as ex:
+        kept = list(ex.map(keep_one, units))
+    for unit, obj, why in kept:
+        if obj is not None:
+            game_objects[game_objects.index(by_stem[unit.stem])] = obj
+            source_of[obj.name] = source_of.get(by_stem[unit.stem].name, unit.stem)
+    keep_refused = ["%s (%s)" % (unit.name, why) for unit, obj, why in kept if obj is None]
+
+    # 2. the port's own code for Windows
+    scratch = {}
+    for pair in args.windows_source:
+        port_file, _, other = pair.partition("=")
+        if not other or not (ROOT / port_file).exists() or not os.path.exists(other):
+            return ["windows link: not made: --windows-source wants PORTFILE=FILE, both existing (%s)" % pair]
+        scratch[port_file] = other
+
+    def source_args(src):
+        # a scratch form keeps its folder's headers in reach
+        return ["-c", src] if src not in scratch else ["-I" + os.path.dirname(src), "-c", scratch[src]]
+
+    def quiet(cmd):
+        return [f for f in cmd if not f.startswith("-W")] + ["-w"]
+
+    def port_c(cmd, src):
+        cmd = with_port_opt(cmd, getattr(args, "port_opt", None)) + ["-D" + d for d in args.define]
+        if args.online_native and src.startswith("port/online/"):
+            cmd.append(ONLINE_NATIVE_DEFINE)
+        return cmd
+
+    def obj_of(src):
+        return win / "port" / (src.replace("/", "__").rsplit(".", 1)[0] + ".obj")
+
+    runtime_files = ["port/runtime/" + f for f in rt.WINDOWS_RUNTIME]
+    compat = "port/compat/msvc_runtime.c"
+    jobs, no_build = [], {}                     # (source, object, command, kind); {source: why not}
+    for pat in PORT_SOURCE_GLOBS:
+        for h in sorted(glob.glob(str(ROOT / pat))):
+            src = os.path.relpath(h, ROOT)
+            if is_port_test(src) or any(j[0] == src for j in jobs):
+                continue
+            obj = obj_of(src)
+            if src == compat:
+                cmd = [c for c in probe.windows_runtime_command(probe_namespace(wargs, probe), obj)]
+                jobs.append((src, obj, cmd, "the compiler layer"))
+            elif src in runtime_files:
+                jobs.append((src, obj, port_c(quiet(rt.WINDOWS_CC), src) + source_args(src) + ["-o", str(obj)],
+                             "the runtime's Windows list"))
+            elif src.startswith("port/runtime/"):
+                no_build[src] = "a Linux backend (not in the runtime's Windows list)"
+            elif src.endswith(".cpp"):
+                cmd = wcompile + ([ONLINE_NATIVE_DEFINE] if args.online_native and src.startswith("port/online/")
+                                  else []) + stand_in_defines(args, src)
+                jobs.append((src, obj, cmd + source_args(src) + ["-o", str(obj)], "C++, as a game file"))
+            else:
+                jobs.append((src, obj, port_c(list(probe.WINDOWS_PORT_CC), src) + source_args(src) +
+                             ["-o", str(obj)], "C, the compiler's own headers"))
+    host_headers = probe.WINDOWS_HOST_HEADERS
+
+    def port_one(job):
+        src, obj, cmd, kind = job
+        p = wrun(cmd)
+        if p.returncode != 0 and kind.startswith("C, ") and re.search(r"'[\w./]+' file not found", p.stderr) \
+                and (ROOT / host_headers).is_dir():
+            # a C or POSIX header: once more over the runtime's stand-in headers
+            cmd = port_c(list(probe.WINDOWS_PORT_CC), src) + ["-I" + host_headers] + source_args(src) + \
+                ["-o", str(obj)]
+            p = wrun(cmd)
+            kind = "C, over the runtime's stand-in headers (%s)" % host_headers
+        return src, obj, kind, p
+
+    with concurrent.futures.ThreadPoolExecutor(max(1, args.jobs)) as ex:
+        port_done = list(ex.map(port_one, jobs))
+    port_kind, port_objects = {}, []
+    for src, obj, kind, p in port_done:
+        if p.returncode == 0:
+            port_kind[src] = kind
+            port_objects.append((src, obj))
+            continue
+        header = re.search(r"'([\w./]+)' file not found", p.stderr)
+        no_build[src] = "needs <%s>" % header.group(1) if header else \
+            "does not compile: %s" % (first_error(p.stderr)[2] or "?")[:160]
+    # the runtime's objects first, then the compiler layer's, the other C files' and the C++ files'
+    order = ("the runtime", "the compiler", "C, ", "C++")
+    port_objects.sort(key=lambda so: (next(i for i, k in enumerate(order) if port_kind[so[0]].startswith(k)),
+                                      so[1].name))
+    with open(win / "port-files.tsv", "w") as f:
+        f.write("file\tWindows build\tnote\n")
+        for src in sorted(set(port_kind) | set(no_build)):
+            f.write("%s\t%s\t%s\n" % (src, "built" if src in port_kind else "none",
+                                      port_kind.get(src) or no_build[src]) if src not in scratch else
+                    "%s\t%s\t%s\n" % (src, "built" if src in port_kind else "none",
+                                      "from %s in its place (--windows-source); %s" % (
+                                          scratch[src], port_kind.get(src) or no_build[src])))
+    for s_, o_ in port_objects:
+        source_of[o_.name] = s_
+    for needed in [compat] + runtime_files:
+        if needed in no_build:
+            (win / "link.log").write_text("\n".join(log))
+            return ["windows link: not made: %s %s (windows/link.log)" % (needed, no_build[needed])]
+
+    # 3. the start-up: its entry file and the part for each C library DLL
+    start = {}
+    for key, name in [("start", rt.WINDOWS_START)] + sorted(rt.WINDOWS_START_LIBRARY.items()):
+        src = name if name.startswith("port/") else "port/runtime/" + name
+        obj = win / ("start_" + key + ".obj")
+        if wrun(quiet(rt.WINDOWS_CC) + ["-c", src, "-o", str(obj)]).returncode != 0:
+            (win / "link.log").write_text("\n".join(log))
+            return ["windows link: not made: the start-up's %s does not compile (windows/link.log)" % src]
+        start[key] = obj
+        source_of[obj.name] = src
+
+    # 4. the import libraries
+    pobjs = [o for s_, o in port_objects]
+    c_libraries = probe.windows_import_libraries(tools, dll_dir, win, wrun)
+    system, own, owner, namesakes = probe.windows_decorated_libraries(tools, dll_dir, win, wrun,
+                                                                      pobjs + list(start.values()))
+    libraries = [l for l in (args.windows_library or probe.WINDOWS_C_LIBRARIES)
+                 if l in c_libraries and l in start]
+    if not libraries:
+        (win / "link.log").write_text("\n".join(log))
+        return ["windows link: not made: no C library DLL (%s) in %s with a start-up part" % (
+            ", ".join(args.windows_library or probe.WINDOWS_C_LIBRARIES), dll_dir)]
+
+    # 5. the link, once for each C library
+    force = []
+
+    def link(library, image, extra=(), more=()):
+        rsp = win / (image.stem + ".rsp")
+        rsp.write_text("\n".join('"%s"' % o for o in pobjs + game_objects + [start["start"], start[library]] +
+                                 list(more)) + "\n")
+        return wrun([tools["lld"]] + WINDOWS_LINK_FLAGS + ["/ENTRY:" + rt.WINDOWS_ENTRY,
+                                                           "/MAP:" + str(image.with_suffix(".map")),
+                                                           "/OUT:" + str(image)] + force + list(extra) +
+                    ["@" + str(rsp), str(c_libraries[library][0])] + [str(l) for l in system])
+
+    def defined_twice(text):
+        found = {}
+        for m in re.finditer(r"duplicate symbol: (.*)\n((?:>>> .*\n?)*)", text):
+            found.setdefault(m.group(1).strip(), set()).update(re.findall(r">>> defined at (\S+)", m.group(2)))
+        return found
+
+    port_prefix = str(win / "port") + os.sep
+    # the Linux link's definitions, to say where a name the Windows image lacks is defined
+    elf_defined = collections.defaultdict(set)
+    elf_data = {}
+    for obj, syms in tables.items():
+        for name, t, size in syms:
+            if t in STRONG_TYPES or t in WEAK_TYPES:
+                elf_defined[name].add(obj)
+                if t in "DBRGSCV":
+                    elf_data[name] = max(elf_data.get(name, 0), size or 0)
+    missing_all = collections.defaultdict(dict)      # name -> {library: referencing objects}
+    twice_all = collections.defaultdict(dict)        # name -> {library: (definers, what the image kept)}
+    per_library = []
+    for library in libraries:
+        image = win / ("image-%s.exe" % library)
+        p = link(library, image, ["/FORCE:UNRESOLVED"])
+        text = p.stdout + p.stderr
+        twice = defined_twice(text)
+        pairs = sorted(n for n, where in twice.items()
+                       if len(where) == 2 and sum(w.startswith(port_prefix) for w in where) == 1)
+        if pairs and len(pairs) == len(twice) and not force:
+            # only pairs of one port file and one game file: the first
+            # definition kept, which is the port's (its objects come first)
+            force.append("/FORCE:MULTIPLE")
+            p = link(library, image, ["/FORCE:UNRESOLVED"])
+            text = p.stdout + p.stderr
+            twice = defined_twice(text)
+        (win / ("link-%s.log" % library)).write_text(text)
+        rows, map_owner = windows_map(image.with_suffix(".map"))
+        for n, where in twice.items():
+            twice_all[n][library] = (sorted(source_of.get(os.path.basename(w), os.path.basename(w))
+                                            for w in where), map_owner.get(n, ""))
+        for m in re.finditer(r"undefined symbol: (.*)\n((?:>>> .*\n?)*)", text):
+            missing_all[m.group(1).strip()][library] = sorted(set(
+                source_of.get(os.path.basename(r.split(":(")[0]), os.path.basename(r.split(":(")[0]))
+                for r in re.findall(r">>> referenced by (\S+)", m.group(2))))
+        wrong = sorted(n for n in namesakes
+                       if map_owner.get("_%s@%d" % (n, own[n])) != owner.get("_%s@%d" % (n, own[n])))
+        per_library.append((library, image, wrong, sorted(n for n in namesakes
+                                                          if "__imp__%s@%d" % (n, own[n]) in map_owner)))
+
+    # 6. the lists: every name an image lacks, grouped by where it is or is not defined
+    wdem = demangle_all(sorted(set(missing_all) | set(twice_all)))
+    no_build_objs = dict((o, s_) for o, s_ in obj_src.items() if s_ in no_build)
+    urows = []
+    for n in sorted(missing_all):
+        e = windows_elf_name(n)
+        defs = elf_defined.get(e, ())
+        srcs = sorted(set(obj_src.get(o, o) for o in defs))
+        if defs and all(o in no_build_objs for o in defs):
+            g, where = "platform", "%s defines it on Linux and has no Windows build yet (%s)" % (
+                ", ".join(srcs), no_build[srcs[0]])
+        elif defs and all(o in port_objs for o in defs):
+            g, where = "platform", "%s defines it for an ELF host only" % ", ".join(srcs)
+        elif defs:
+            g, where = "game-not-emitted", "%s defines it in the Linux link; its COFF object does not" % \
+                ", ".join(srcs[:3])
+        else:
+            g, where = group_of(e)
+            if g in ("runtime", "compiler-helper"):
+                where = "no object or import library of this link defines it (the Linux host's %s does)" % where
+        d = wdem.get(n, n) if n.startswith("?") else c_name(e) if "@" in e else e
+        refs_ = sorted(set(r for rs in missing_all[n].values() for r in rs))
+        urows.append((g, d, n, len(refs_), ", ".join(refs_), where,
+                      ", ".join(l for l in libraries if l in missing_all[n])))
+    urows.sort(key=lambda r: (GROUPS.index(r[0]), -r[3], r[1]))
+    with open(win / "undefined.tsv", "w") as f:
+        f.write("group\tsymbol\tmangled\tobjects\treferenced by\twhere\tmissing with\n")
+        for r in urows:
+            f.write("\t".join(str(x) for x in r) + "\n")
+    with open(win / "duplicates.tsv", "w") as f:
+        f.write("symbol\tmangled\tdefined by\tkept from\twith\n")
+        for n in sorted(twice_all):
+            for library, (definers, keeper) in sorted(twice_all[n].items()):
+                f.write("%s\t%s\t%s\t%s\t%s\n" % (wdem.get(n, n), n, ", ".join(definers),
+                                                 source_of.get(keeper, keeper), library))
+
+    kinds = collections.Counter(k.split(" (")[0] for k in port_kind.values())
+    lines = ["windows link (lld-link, %s; import libraries from the DLLs in %s): %d game objects (COFF; %d keep "
+             "units in place of their files' objects%s%s)" % (
+                 wsource, dll_dir, len(game_objects), sum(1 for u, o, w in kept if o is not None),
+                 "; not used: " + ", ".join(keep_refused) if keep_refused else "",
+                 "; %d game files do not compile for it (windows/codegen-fail.txt)" % len(game_failed)
+                 if game_failed else "")]
+    lines.append("  the port's own code for Windows: %d of %d files built (%s)%s; windows/port-files.tsv" % (
+        len(port_kind), len(port_kind) + len(no_build),
+        "; ".join("%s %d" % kv for kv in sorted(kinds.items())),
+        "; no Windows build yet: " + ", ".join("%s (%s)" % kv for kv in sorted(no_build.items()))
+        if no_build else ""))
+    for src, other in sorted(scratch.items()):
+        lines.append("  %s built from %s in its place (--windows-source)" % (src, other))
+    for library, image, wrong, pulled in per_library:
+        mine = [r for r in urows if library in r[6].split(", ")]
+        counts = collections.Counter(r[0] for r in mine)
+        dup = [n for n in twice_all if library in twice_all[n]]
+        port_kept = [n for n in dup if twice_all[n][library][1].startswith("port__")]
+        lines.append("  %s.dll: %s; %d names missing (%s); %d defined twice%s; the console's namesakes in the "
+                     "system DLLs: %d of %d defined by the port's objects%s, imported: %s" % (
+                         library, "%s linked, %d bytes" % (image.name, image.stat().st_size) if image.exists()
+                         else "no image (windows/link-%s.log)" % library, len(mine),
+                         ", ".join("%s %d" % (g, counts[g]) for g in GROUPS if counts[g]) or "none", len(dup),
+                         " (%d by a port file and a game file, the port's kept: %s)" % (
+                             len(port_kept), ", ".join(wdem.get(n, n) for n in port_kept[:3]))
+                         if dup else "", len(namesakes) - len(wrong), len(namesakes),
+                         " (not: %s)" % ", ".join(wrong) if wrong else "", ", ".join(pulled) or "none"))
+    lines.append("  (windows/undefined.tsv, duplicates.tsv; %.0f s)" % (time.time() - t0))
+
+    # 7. the run under Wine, with stand-ins (--windows-run)
+    if args.windows_run:
+        lines += windows_run(args, probe, rt, win, wrun, link, libraries[0], urows, elf_defined, elf_data,
+                             tables, wdem)
+    (win / "link.log").write_text("\n".join(log))
+    return lines
+
+
+def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, elf_data, tables, wdem):
+    """--windows-run SECONDS: the image for one C library DLL linked once
+    more with a stand-in for every missing name (a function says its name
+    and caller and ends the program with the Linux stand-ins' status; a
+    global is zero-filled, at the size its Linux object gives it), and run
+    under Wine as the probe runs its own: only in a prefix that needs no
+    update (the probe's wine_ready; no wineboot is ever started), the
+    host's address randomisation off, the output in files (a pipe can
+    outlive the program), HALO2_PORT_ROOT a fresh folder, and the time
+    limit the start-up's own (HALO2_PORT_WINDOWS_SECONDS: the program ends
+    itself; a Wine process is never stopped from here). Returns the
+    summary's lines; windows/run.log and run.txt keep the run."""
+    functions, globals_ = [], []
+    types = {}
+    for syms in tables.values():
+        for name, t, size in syms:
+            if t in STRONG_TYPES or t in WEAK_TYPES:
+                types[name] = t
+    for g, d, n, count, refs_, where, with_ in urows:
+        if library not in with_.split(", ") or n.startswith("__imp_"):
+            continue
+        e = windows_elf_name(n)
+        is_data = types.get(e, "T") in "DBRGSCV" if e in types else \
+            bool(n.startswith("?") and (MS_DATA_RE.match(n) or "(" not in d))
+        if is_data:
+            globals_.append((n, max(16, elf_data.get(e) or WINDOWS_GLOBAL_FLOOR)))
+        else:
+            functions.append((n, d, g))
+    src, obj = win / "stand-ins.c", win / "stand-ins.obj"
+    src.write_text(windows_standins_text(functions, globals_))
+    if wrun(["clang", "--target=i686-pc-windows-msvc", "-O1", "-w", "-c", src, "-o", obj]).returncode:
+        return ["  windows run: the stand-ins do not compile (windows/stand-ins.c)"]
+    image = win / ("image-run-%s.exe" % library)
+    p = link(library, image, more=[obj])
+    if p.returncode != 0 or not image.exists():
+        return ["  windows run: the image with stand-ins does not link: %s" % (
+            (p.stdout + p.stderr).strip().splitlines() or ["?"])[-1][:200]]
+    head = "  windows run (%s, %d stand-ins: %d functions, %d globals)" % (
+        image.name, len(functions) + len(globals_), len(functions), len(globals_))
+    ready = getattr(probe, "wine_ready", None)
+    wine, why_not = ready() if ready else (None, "this tree's probe has no wine_ready")
+    if not wine:
+        return [head + ": linked, not run (%s)" % why_not]
+    rdir = win / "run"
+    rdir.mkdir()
+    root = rdir / "root"
+    root.mkdir()
+    seconds = max(1, int(args.windows_run))
+    env = dict(os.environ, WINEDEBUG="-all", LC_ALL="C", HALO2_PORT_ROOT="Z:" + str(root),
+               HALO2_PORT_WINDOWS_SECONDS=str(seconds))
+    script = pad_script(args.press)
+    if args.pad_script:
+        env["HALO2_PORT_GAMEPAD_SCRIPT"] = str(Path(args.pad_script).resolve())
+    elif script:
+        (rdir / "gamepad-script.txt").write_text(runtime_pad_script(script))
+        env["HALO2_PORT_GAMEPAD_SCRIPT"] = str(rdir / "gamepad-script.txt")
+    frame_file = None
+    if args.frame is not None:
+        frame_file = rdir / "frame.bmp"
+        env["HALO2_PORT_FRAME_FILE"] = str(frame_file)
+        if args.frame > 0:
+            env["HALO2_PORT_FRAME_NUMBER"] = str(args.frame)
+    for name in list(env):
+        # the user's folders and this run's files as the Windows program sees them
+        if (name.startswith("HALO2_PORT_DRIVE_") or name in ("HALO2_PORT_GAMEPAD_SCRIPT", "HALO2_PORT_FRAME_FILE")) \
+                and env[name].startswith("/"):
+            env[name] = "Z:" + env[name]
+    t0 = time.time()
+    out_path, err_path = rdir / "stdout.txt", rdir / "stderr.txt"
+    with open(out_path, "wb") as fo, open(err_path, "wb") as fe:
+        status = subprocess.run([wine, str(image)], cwd=rdir, env=env, stdin=subprocess.DEVNULL, stdout=fo,
+                                stderr=fe, preexec_fn=getattr(rt, "no_randomisation", None)).returncode
+    took = time.time() - t0
+    outs = out_path.read_text(errors="replace").replace("\r", "")
+    errs = err_path.read_text(errors="replace").replace("\r", "")
+    (win / "run.log").write_text("%s under Wine, %.1f s, exit %s\n--- standard output\n%s\n--- standard error\n%s\n"
+                                 % (image.name, took, status, outs[-RUN_LOG_KEEP:], errs[-RUN_LOG_KEEP:]))
+    rows, _ = windows_map(image.with_suffix(".map"))
+    keys = [a for a, n in rows]
+    mdem = dict(wdem)
+    both = outs + errs
+    started = "start-up done; calling main" in both
+    rlines = []
+    m = WINDOWS_MISSING_RE.search(both)
+    c = WINDOWS_CRASH_RE.search(both)
+    if m:
+        caller = int(m.group(4), 16) - int(m.group(5), 16) + WINDOWS_BASE
+        mdem.update(demangle_all([n for a, n in rows[max(0, bisect.bisect_right(keys, caller) - 1):][:1]]))
+        stop = "stopped at the first missing function: %s (%s), called from %s" % (
+            m.group(2), m.group(1), windows_where(rows, keys, mdem, caller - 1))
+        rlines.append(("missing", m.group(1), m.group(2), m.group(3), windows_where(rows, keys, mdem, caller - 1)))
+    elif c:
+        base = int(c.group(3), 16)
+        words = [int(c.group(2), 16)] + [int(w, 16) for w in (c.group(6) or "").split()[:16]]
+        inside = [w - base + WINDOWS_BASE for w in words if 0 <= w - base < 0x4000000]
+        mdem.update(demangle_all(sorted(set(rows[bisect.bisect_right(keys, a) - 1][1] for a in inside
+                                            if bisect.bisect_right(keys, a) > 0))))
+        at = int(c.group(2), 16) - base + WINDOWS_BASE
+        stop = "crashed (exception 0x%s) %s%s" % (
+            c.group(1), "in " + windows_where(rows, keys, mdem, at) if 0 <= at - WINDOWS_BASE < 0x4000000
+            else "at 0x%s, outside the image" % c.group(2),
+            ", %s 0x%s" % (c.group(4), c.group(5)) if c.group(4) else "")
+        rlines.append(("crash", c.group(1), stop, "", ""))
+        for a in inside[1:]:
+            rlines.append(("stack", "", windows_where(rows, keys, mdem, a - 1), "", ""))
+        if len(inside) > 1:
+            stop += "; the image's addresses on its stack: " + ", ".join(
+                windows_where(rows, keys, mdem, a - 1) for a in inside[1:5])
+    elif status == WINDOWS_TIME_STATUS or "still running after" in both:
+        stop = "still going after %d s (the start-up ended it)" % seconds
+    else:
+        stop = "ended with exit %s" % status
+    rlines.append(("status", str(status), stop, "%.1f s" % took, "" if started else "the start-up did not finish"))
+    pads = RUNTIME_PAD_RE.findall(both)
+    if pads:
+        rlines.append(("pad", "runtime", "%d lines; last: %s" % (len(pads), pads[-1]), "", ""))
+    note = ""
+    if frame_file is not None:
+        fn = frame_numbers(frame_file)
+        fnote = "the newest frame: %d x %d, %d pixels not black, %d distinct colours" % fn[:4] if fn \
+            else "no frame file was written"
+        rlines.append(("frame", "", fnote, "", ""))
+        note += "; " + fnote
+    drives = ", ".join("%s: %d files" % (d.name, sum(1 for f in d.rglob("*") if f.is_file()))
+                       for d in sorted(root.iterdir())) or "none"
+    rlines.append(("drives", "", drives, "", ""))
+    if not args.keep_run_files:
+        shutil.rmtree(root, ignore_errors=True)
+        for f in (frame_file, companion_file(frame_file) if frame_file is not None else None):
+            if f is not None and Path(f).exists():
+                Path(f).unlink()
+    with open(win / "run.txt", "w") as f:
+        for r in rlines:
+            f.write("\t".join(r) + "\n")
+    return [head + " under Wine, %.1f s, exit %s: %s%s%s; the drives after the run: %s%s (windows/run.log, run.txt)" % (
+        took, status, "" if started else "(the start-up did not finish) ", stop, note, drives,
+        "" if args.keep_run_files else " (deleted)")]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--tag", default="link", help="output folder under build/port (default: link)")
@@ -2709,6 +5192,11 @@ def main():
     ap.add_argument("--flag", action="append", default=[], metavar="FLAG",
                     help="a compiler flag added to the probe's command, to measure a "
                          "proposed one (repeatable; write --flag=-fno-rtti)")
+    ap.add_argument("--port-opt", choices=["0", "1", "2", "3", "s"], metavar="LEVEL",
+                    help="build the port's own C files (the runtime, the graphics device and its "
+                         "software pixel stage, the sound) at -O<LEVEL> in place of the level their "
+                         "folder's command names (-O1): a long data run spends nearly all its time "
+                         "in the pixel stage. The game's files keep the probe's command")
     ap.add_argument("--ms-native", action="store_true",
                     help="with a clang msvc target: leave out the forced port/compat/msvc.h, so "
                          "clang reads Microsoft's keywords itself and every name carries its "
@@ -2749,10 +5237,86 @@ def main():
                          "runtime's HALO2_PORT_ROOT; default: a fresh run/root under the tag's "
                          "folder, so the start-up's files, cache partitions, saved games and "
                          "preferences, stay out of the user's data folder)")
+    ap.add_argument("--trace-files", action="store_true",
+                    help="with --run: run the image under strace, recording every file it opens by name "
+                         "(paths, flags and results only), and list them by console drive in files.tsv "
+                         "(opens, failed opens, opens for writing, size), with a summary in run.txt")
+    ap.add_argument("--stack-words", type=int, default=STACK_WORDS, metavar="N",
+                    help="with --run: how many of the interrupted stack's words a fault report lists "
+                         "(default %d; a deeper window reaches the callers of a function with a large "
+                         "frame, and may end the report early on a thread whose stack ends sooner)" % STACK_WORDS)
     ap.add_argument("--no-global-stand-ins", action="store_true",
                     help="leave the missing globals at address 0 in the run image (by default each "
                          "gets a zero-filled stand-in sized from its declaration: globals.tsv)")
+    ap.add_argument("--press", action="append", default=[], metavar="BUTTON@SECONDS[/HOLD]",
+                    help="with --run: a scripted gamepad is plugged in at the start and presses "
+                         "BUTTON (the game's own names: start-button, a-button, dpad-down, ...) at "
+                         "SECONDS, for HOLD seconds (default 0.5); repeatable, or a comma list. It is "
+                         "the port runtime's own (port/runtime/gamepad_script.c: a script file in the "
+                         "run's folder, SECONDS after the game's input start-up) when the runtime has "
+                         "one, else port/link/pad.c (SECONDS after the run starts). The host's gamepad "
+                         "search is turned off (HALO2_PORT_GAMEPADS=0) unless the environment sets it; "
+                         "run.txt lists each press with the second of the run it came in")
+    ap.add_argument("--pad-script", metavar="FILE",
+                    help="with --run: the port runtime's scripted gamepad replays FILE (its own format: "
+                         "port/runtime/gamepad_script.c), in place of --press")
+    ap.add_argument("--sample", type=float, default=None, metavar="SECONDS",
+                    help="with --run: every SECONDS while the run goes, stop it for a moment and read "
+                         "each thread's place and call chain, the game's script threads and game time, "
+                         "and the frame file's picture (with --frame): samples.tsv, scripts.tsv, and "
+                         "run.txt's lines on the functions the main thread spent its samples in, the "
+                         "game time's steps back and the pictures seen again")
+    ap.add_argument("--watch", action="append", default=[], metavar="NAME[+OFFSET|->OFFSET...][:SIZE]",
+                    help="with --sample: also read SIZE bytes (default 4, at most 8) at each sample, "
+                         "from the global NAME (its name in the game's source): +OFFSET adds to the "
+                         "address, ->OFFSET reads the pointer there and adds OFFSET to it (steps "
+                         "chain: NAME->0x44->0x2c); watch.tsv, a row each time a value changes "
+                         "(repeatable)")
+    ap.add_argument("--frame", nargs="?", type=int, const=0, default=None, metavar="N",
+                    help="with --run: the graphics device writes presented frame N (without N: the "
+                         "newest, at most once a second) to the run's folder; run.txt gives the "
+                         "picture's numbers (size, pixels not black, distinct colours), and the file "
+                         "is deleted unless --keep-run-files")
+    ap.add_argument("--windows", action="store_true",
+                    help="after the link: the whole game linked as a Windows program too (clang with a "
+                         "Microsoft target): every game file compiled for the probe's msvc target (COFF), "
+                         "the keep units in place of their files' objects, the port's own code built for "
+                         "Windows, the port's Windows start-up, import libraries made from the export "
+                         "lists of a folder of 32-bit Windows DLLs, and lld-link, once for each C library "
+                         "DLL (build/port/TAG/windows/: image-<library>.exe, undefined.tsv, "
+                         "duplicates.tsv, port-files.tsv)")
+    ap.add_argument("--windows-library", action="append", default=[], metavar="NAME",
+                    help="with --windows: the C library DLL to link against (msvcrt, ucrtbase; repeatable; "
+                         "default: each one the DLL folder has)")
+    ap.add_argument("--windows-dlls", metavar="DIR", default=None,
+                    help="with --windows: the folder of 32-bit Windows DLLs whose export lists make the "
+                         "import libraries (default: a Wine installation's; only export tables are read)")
+    ap.add_argument("--windows-source", action="append", default=[], metavar="PORTFILE=FILE",
+                    help="with --windows: FILE built in PORTFILE's place in the Windows image (a scratch "
+                         "form of a port file that has no Windows build yet, measured without changing "
+                         "it; repeatable)")
+    ap.add_argument("--windows-run", nargs="?", type=float, const=30.0, default=None, metavar="SECONDS",
+                    help="with --windows: link the Windows image once more with a stand-in for every "
+                         "missing name and run it under Wine for SECONDS (default 30; the program ends "
+                         "itself), in a prefix that needs no update; windows/run.txt says where it "
+                         "stopped. The run's drive folders are deleted after it")
+    ap.add_argument("--stand-in", action="append", default=[], metavar="NAME",
+                    help="a stand-in for a game global nothing in the source sets, from "
+                         "port/link/stand_ins.cpp (repeatable; the names it offers: %s); it gives the "
+                         "global a value before the game's main runs and says so on the standard "
+                         "output (run.txt lists it); the game's objects are the same with or without it"
+                         % (", ".join(stand_ins_offered()) or "none"))
+    ap.add_argument("--keep-run-files", action="store_true",
+                    help="with --run: keep what the run wrote (by default the console drives' "
+                         "folders the run made, its cache partitions, saved games and preferences, "
+                         "and the frame file are deleted once run.txt has their numbers)")
     args = ap.parse_args()
+    offered = stand_ins_offered()
+    unknown = [n for n in args.stand_in if n not in offered]
+    if unknown:
+        sys.exit("--stand-in: %s not offered by %s (it offers: %s)" % (
+            ", ".join(unknown), STAND_INS_FILE, ", ".join(offered) or "none"))
+    args.stand_in = [n for i, n in enumerate(args.stand_in) if n not in args.stand_in[:i]]
 
     t0 = time.time()
     probe = load_probe()
@@ -2762,32 +5326,7 @@ def main():
     ensure_shims(probe)
     if args.game_build and args.no_game_build:
         sys.exit("--game-build and --no-game-build exclude each other")
-    syntax_cmd, flag_source = base_command(args, probe)
-    if args.no_game_build:
-        syntax_cmd = [c for c in syntax_cmd if c != "-DGAME_BUILD=1"]
-        flag_source += ", without GAME_BUILD (the checker's build)"
-    elif args.game_build:
-        if "-DGAME_BUILD=1" not in syntax_cmd:
-            syntax_cmd += ["-DGAME_BUILD=1"]
-        flag_source += ", GAME_BUILD=1"
-    elif "-DGAME_BUILD=1" in syntax_cmd:
-        flag_source += ", GAME_BUILD=1 (the probe's default)"
-    syntax_cmd += ["-D" + d for d in args.define] + list(args.flag)
-    if args.flag:
-        flag_source += ", with " + " ".join(args.flag)
-    if args.port_flags:
-        added = [f for f in PORT_CODEGEN_FLAGS if f not in syntax_cmd]
-        syntax_cmd += added
-        if added:
-            flag_source += ", with the port's code generation flags " + " ".join(added)
-    if args.ms_native and args.compiler == "clang" and "msvc" in args.target:
-        for i in range(len(syntax_cmd) - 1):
-            if syntax_cmd[i] == "-include" and syntax_cmd[i + 1].endswith("msvc.h"):
-                del syntax_cmd[i:i + 2]
-                flag_source += ", without the forced msvc.h"
-                break
-    if args.define:
-        flag_source += ", with " + " ".join("-D" + d for d in args.define)
+    syntax_cmd, flag_source = game_command(args, probe)
     compile_cmd = [c for c in syntax_cmd if c != "-fsyntax-only"]
     out = ROOT / "build" / "port" / args.tag
     objdir = out / "obj"
@@ -2890,8 +5429,11 @@ def main():
         if built and is_elf(ROOT / built[0]["object"]) else []
     port_built = [r for r in port_results if r["status"] == "built"]
     if port_results:
-        say("port sources: %d built of %d (%s)" % (len(port_built), len(port_results),
-                                                 ", ".join(r["file"] for r in port_results)))
+        say("port sources: %d built of %d%s (%s)" % (len(port_built), len(port_results),
+                                                   ", C files at -O" + args.port_opt if args.port_opt else "",
+                                                   ", ".join(r["file"] for r in port_results)))
+    if args.stand_in:
+        say("stand-ins asked (%s): %s" % (STAND_INS_FILE, ", ".join(args.stand_in)))
 
     # out-of-line copies of the inline functions other files call: their
     # files compiled through generated units (keep_inline)
@@ -2929,17 +5471,21 @@ def main():
         # link takes copies of the objects whose names have '@' replaced by
         # a character no name uses (rename_objects; link-objects/), and
         # every name read back from the link is turned back.
+        # A Linux-named link renames too when the port's own code names a
+        # Microsoft name (port/library's page allocator refers to the
+        # Microsoft-named operator delete, which only clang's build of
+        # port/compat defines): ld.lld stops at an unresolved name with '@'.
         if ms_names:
             linker = shutil.which("ld.bfd") or (shutil.which("ld") if not os.path.realpath(
                 shutil.which("ld") or "").endswith("lld") else None)
-            link_names, unlink = link_name_map(tables) if not args.no_rename else ({}, {})
-            if link_names:
-                link_objects, rename_note = rename_objects(
-                    objects + port_objects, [r["object"] for r in built + port_built], tables,
-                    link_names, out / "link-objects", args.jobs)
-                say("link names: %s" % rename_note)
         else:
             linker = shutil.which("ld.lld") or shutil.which("ld")
+        link_names, unlink = link_name_map(tables) if not args.no_rename else ({}, {})
+        if link_names:
+            link_objects, rename_note = rename_objects(
+                objects + port_objects, [r["object"] for r in built + port_built], tables,
+                link_names, out / "link-objects", args.jobs)
+            say("link names: %s" % rename_note)
         # every object goes to the linkers as an object, the port's runtimes
         # too, never as an archive: GNU ld takes an archive member only for a
         # name still undefined when it reaches the archive, and never for a
@@ -3027,12 +5573,16 @@ def main():
                     weak_refs.add(name)
     undefined = sorted(n for n in refs if n not in defined_in)
     image_defs = set()
+    image_sizes = {}    # name -> its size in the image (where nm gives one)
     if image.exists():
-        p = run(["nm", "--defined-only", os.path.relpath(image, ROOT)])
+        p = run(["nm", "-S", "--defined-only", os.path.relpath(image, ROOT)])
         for line in p.stdout.splitlines():
             parts = line.split()
             if len(parts) >= 3:
-                image_defs.add(unlink.get(parts[2], parts[2]))
+                name = unlink.get(parts[-1], parts[-1])
+                image_defs.add(name)
+                if len(parts) == 4:
+                    image_sizes[name] = int(parts[1], 16)
         # what the linker itself defines: names in the image that no object
         # defines, not even as a file's own (local) name
         for syms in tables.values():
@@ -3201,11 +5751,33 @@ def main():
         m = re.search(r"\b__(cdecl|stdcall|fastcall|thiscall)\b", demangled)
         return "__" + m.group(1) if m else ""
 
+    # A Linux-named link (GCC, clang's linux target) names a platform call
+    # plainly, while the port's runtimes are written for the port's compiler
+    # and define it under its Microsoft name (_Name@N, @Name@N, ?Name@...):
+    # such a name is written, only not under the name this link asks for.
+    ms_defined = collections.defaultdict(list)    # identifier -> Microsoft names the port defines
+    if not ms_names:
+        for obj in port_objs:
+            for name, t, size in tables.get(obj, ()):
+                if t in UNDEF_TYPES:
+                    continue
+                m = re.match(r"^[_@]?([A-Za-z_]\w*)@\d+$", name) or re.match(r"^\?([A-Za-z_]\w*)@", name)
+                if m and name not in ms_defined[m.group(1)]:
+                    ms_defined[m.group(1)].append(name)
+
+    def port_ms_name(r):
+        if ms_names:
+            return ""
+        ident = name_parts(r[1], r[2])[1]
+        return ", ".join(sorted(ms_defined.get(ident, ()))[:3])
+    plat_ms = sum(1 for r in plat if port_ms_name(r))
+
     with open(out / "platform-todo.tsv", "w") as f:
-        f.write("rank\tname\tobjects\tconvention\tmangled\twhere\tfirst objects\n")
+        f.write("rank\tname\tobjects\tconvention\tmangled\twhere\tfirst objects\t"
+                "the port defines it as (a Microsoft name this link does not match)\n")
         for i, r in enumerate(plat, 1):
-            f.write("%d\t%s\t%d\t%s\t%s\t%s\t%s\n" % (i, r[1], r[3], convention(r[2], r[1]), r[2], r[5],
-                                                   ", ".join(r[4].split(", ")[:4])))
+            f.write("%d\t%s\t%d\t%s\t%s\t%s\t%s\t%s\n" % (i, r[1], r[3], convention(r[2], r[1]), r[2], r[5],
+                                                       ", ".join(r[4].split(", ")[:4]), port_ms_name(r)))
 
     # the platform work list by the header that declares each name (the
     # platform lanes' files), with the objects that reference any of them
@@ -3249,10 +5821,13 @@ def main():
                 f.write("\t".join(r) + "\n")
 
     # the run image: the host link with a stand-in for every function it
-    # still lacks (stand-ins.s); missing globals stay at address 0, where
-    # the first use faults and the stand-ins' handler reports it
+    # still lacks (stand-ins.s) and every missing global it can size
+    # (zero-filled); a global left at address 0 (a virtual table, or all of
+    # them with --no-global-stand-ins) faults at its first use, and the
+    # stand-ins' handler reports it
     run_note = ""
     run_lines = []
+    left = set()        # the names the run image leaves at address 0
     if host_missing is not None:
         grouped = dict((r[2], r[0]) for r in rows)
         decided = {}
@@ -3376,7 +5951,7 @@ def main():
                             x if isinstance(x, str) else "%d(%%esp)" % x for x in fills[fn[0]])))
         stand = out / "stand-ins.s"
         stand.write_text(standins_text(funcs, through=args.run_through, globals_=gstand, fills=fills,
-                                       names=link_names))
+                                       names=link_names, words=max(1, args.stack_words)))
         stand_obj = out / "stand-ins.o"
         asm = (["gcc", "-m32"] if args.compiler == "gcc" else ["clang", "--target=i686-linux-gnu"]) + \
             ["-c", "-o", os.path.relpath(stand_obj, ROOT), os.path.relpath(stand, ROOT)]
@@ -3412,32 +5987,65 @@ def main():
             # preferences there (about 1.5 GB nominal, sparse)
             proot = Path(args.port_root).resolve() if args.port_root else rdir / "root"
             proot.mkdir(parents=True, exist_ok=True)
+            proot_before = set(os.listdir(proot))
+            renv = {"HALO2_PORT_ROOT": str(proot)}
+            script = pad_script(args.press)
+            rscript = None
+            if args.pad_script:
+                rscript = Path(args.pad_script).resolve()
+            elif script and (ROOT / "port" / "runtime" / "gamepad_script.c").exists():
+                # the runtime's own scripted gamepad, from a script file
+                rscript = rdir / "gamepad-script.txt"
+                rscript.write_text(runtime_pad_script(script))
+            if rscript is not None:
+                renv["HALO2_PORT_GAMEPAD_SCRIPT"] = str(rscript)
+            elif script:
+                # the scripted gamepad of port/link/pad.c
+                renv["HALO2_PORT_LINK_PAD"] = script
+            if (script or rscript) and "HALO2_PORT_GAMEPADS" not in os.environ:
+                # the host's own gamepads stay out of a scripted run unless asked for
+                renv["HALO2_PORT_GAMEPADS"] = "0"
+            frame_file = None
+            if args.frame is not None:
+                frame_file = rdir / "frame.bmp"
+                renv["HALO2_PORT_FRAME_FILE"] = str(frame_file)
+                if args.frame > 0:
+                    renv["HALO2_PORT_FRAME_NUMBER"] = str(args.frame)
             t_run = time.time()
-            status, outs, errs = run_image(rimage, rdir, args.run, env={"HALO2_PORT_ROOT": str(proot)})
-            proot_show = os.path.relpath(proot, ROOT) if str(proot).startswith(str(ROOT)) else "--port-root"
-            (out / "run.log").write_text("%s (in %s, drives in %s), %.1f s, exit %s\n# standard output\n%s\n"
-                                         "# standard error\n%s" % (
-                                             os.path.relpath(rimage, ROOT), os.path.relpath(rdir, ROOT),
-                                             proot_show, time.time() - t_run, status, outs[-20000:],
-                                             errs[-20000:]))
-            syms = [(a, unlink.get(n, n)) for a, n in text_symbols(rimage)]
-            sdem = demangle_all(sorted(set(n for _, n in syms)))
+            snaps = []
+            trace = None
+            if args.trace_files:
+                if find_tool("strace") or shutil.which("strace"):
+                    trace = out / "files-trace.txt"
+                    if trace.exists():
+                        trace.unlink()
+                else:
+                    say("--trace-files: strace is not installed; the run goes without the file trace")
+            pfields, pnote = progress_fields(rimage, out)
+            prows = []
+            maps_seen = []
             sym_obj = {}
             for obj, osyms in tables.items():
                 for name, t, size in osyms:
                     if t in STRONG_TYPES or t in WEAK_TYPES or t in "tw":
                         sym_obj.setdefault(name, obj_src.get(obj, obj))
-
-            def where(addr):
-                name, off = symbol_at(syms, addr)
-                if name is None or off >= 0x100000:
-                    return "0x%08x (outside the image's code)" % addr
-                return "%s+0x%x (%s)" % (sdem.get(name, name), off, sym_obj.get(name, "the host's code")
-                                         if not name.startswith("port_link_") else "stand-ins.s")
+            sampler = Sampler(rimage, args.sample, unlink, sym_obj, frame_file, args.watch) \
+                if args.sample else None
+            stamps = []
+            status, outs, errs = run_image(rimage, rdir, args.run, env=renv, threads=snaps, trace=trace,
+                                           progress=(pfields, prows), maps=maps_seen, sampler=sampler,
+                                           stamps=stamps)
+            proot_show = os.path.relpath(proot, ROOT) if str(proot).startswith(str(ROOT)) else "--port-root"
+            whole_note = write_run_log(out, "%s (in %s, drives in %s), %.1f s, exit %s" % (
+                os.path.relpath(rimage, ROOT), os.path.relpath(rdir, ROOT), proot_show, time.time() - t_run,
+                status), outs, errs)
+            rnames = RunNames(rimage, unlink, sym_obj, maps_seen)
+            syms, sdem, ranges_x = rnames.syms, rnames.sdem, rnames.ranges
+            where, data_where, host_frames = rnames.where, rnames.data_where, rnames.host_frames
 
             calls = list(re.finditer(r"port link: missing ([\w-]+): (.*) \[(.*)\]\n(?:port link: called "
                                      r"from 0x([0-9a-f]{8}))?", errs))
-            f = re.search(r"port link: signal 0x([0-9a-f]{8}) at 0x([0-9a-f]{8}), address 0x([0-9a-f]{8})", errs)
+            f = FAULT_RE.search(errs)
             for c in calls:
                 run_lines.append(("missing", c.group(1), c.group(2), c.group(3),
                                   where(int(c.group(4), 16) - 1) if c.group(4) else ""))
@@ -3460,24 +6068,59 @@ def main():
                     "the first missing function", m.group(2), m.group(1), ", called from " +
                     where(int(m.group(4), 16) - 1) if m.group(4) else "")
             elif f:
-                sig, ip, addr = (int(x, 16) for x in f.groups())
-                near = "address 0x%x" % addr
-                if addr < 0x10000:
-                    near += " (a null pointer, or a missing global left at 0)" if gstand else \
-                        " (a missing global: they are at 0)"
+                sig, ip, near = fault_description(rnames, errs, f, len(left))
                 if sig == TIME_SIGNAL and status is None:
                     near = "the time limit"
                     run_note += "; the run was still going after %.0f s: at the time limit it was in %s" % (
                         args.run, where(ip))
+                    # each thread as /proc showed it just before the signal:
+                    # what it waited in, and the image's code on its stack
+                    ranges_t = ranges_x
+                    for tid, is_main, nr, sp, pc, data in snaps:
+                        tframes = []
+                        words = [struct.unpack_from("<I", data, i)[0] for i in range(0, len(data) - 3, 4)]
+                        for a in words:
+                            name, off = symbol_at(syms, a - 1)
+                            if any(lo < a <= hi for lo, hi in ranges_t) and name is not None and \
+                                    off < 0x100000 and not name.startswith("port_link_"):
+                                w = where(a - 1)
+                                if not tframes or tframes[-1] != w:
+                                    tframes.append(w)
+                        doing = "running" if nr is None else "running (read with the run stopped)" \
+                            if nr == -1 else WAIT_WORDS.get(nr, "in system call %d" % nr)
+                        short = doing
+                        if pc is not None:
+                            # where its instruction pointer was, and the host
+                            # library frames above the image's (where the time
+                            # goes when it is not in the game's own code); the
+                            # summary keeps the first two
+                            doing += " at %s" % where(pc)
+                            pname, poff = symbol_at(syms, pc)
+                            hf = host_frames(words) if pname is None or poff >= 0x100000 else []
+                            short = doing + (", from %s" % " <- ".join(hf[:2]) if hf else "")
+                            if hf:
+                                doing += ", from %s" % " <- ".join(hf)
+                        run_lines.append(("thread", "%d%s" % (tid, " (main)" if is_main else ""), doing,
+                                          " <- ".join(tframes[:24]), ""))
+                        if is_main:
+                            run_note += "; the main thread was %s%s" % (
+                                short, ", with the image's code on its stack (innermost first, some "
+                                "stale): %s" % " <- ".join(tframes[:8]) if tframes else "")
+                    if snaps:
+                        run_note += "; %d threads (run.txt)" % len(snaps)
                 else:
-                    run_note += "; the run stopped at signal %d in %s, touching %s" % (sig, where(ip), near)
+                    run_note += "; the run stopped at signal %d in %s: %s" % (sig, where(ip), near)
                 run_lines.append(("signal", str(sig), where(ip), near, ""))
                 # the code addresses among the stack's top words: return
-                # addresses of the calls that led there (and stale ones)
-                ranges = exec_ranges(rimage)
+                # addresses of the calls that led there (and stale ones),
+                # and the host library frames above the first of them
+                ranges = ranges_x
                 frames = []
-                for w in re.findall(r"port link: stack 0x([0-9a-f]{8})", errs):
-                    a = int(w, 16)
+                swords = [int(w, 16) for w in re.findall(r"port link: stack 0x([0-9a-f]{8})", errs)]
+                if sig != TIME_SIGNAL:
+                    for w in host_frames(swords):
+                        run_lines.append(("stack", "", w, "a host library", ""))
+                for a in swords:
                     name, off = symbol_at(syms, a - 1)
                     if any(lo < a <= hi for lo, hi in ranges) and name is not None and \
                             off < 0x100000 and not name.startswith("port_link_"):
@@ -3485,16 +6128,113 @@ def main():
                         run_lines.append(("stack", "", where(a - 1), "", ""))
                 if frames:
                     run_note += "; code addresses on the stack: %s" % ", ".join(frames[:4])
+                # the callers by the frame pointer chain (a faulting run:
+                # at the time limit the snapshot names every thread)
+                chain = frame_chain(rnames, errs) if sig != TIME_SIGNAL else []
+                for i, w in enumerate(chain, 1):
+                    run_lines.append(("frame", str(i), w, "", ""))
+                if chain:
+                    run_note += "; its callers by the frame pointer chain (%d, innermost first; run.txt): %s" % (
+                        len(chain), " <- ".join(short_place(w) for w in chain[:16]))
             elif status is not None and status < 0:
                 run_note += "; the run ended by signal %d (run.log)" % -status
+                rs = list(RUNTIME_STOP_RE.finditer(errs))
+                if rs:
+                    r = rs[-1]
+                    run_note += "; the port runtime refused %s of %s, called from %s" % (
+                        r.group(1), data_where(int(r.group(2), 16)), where(int(r.group(3), 16) - 1))
             elif status is None:
                 run_note += "; the run was still going after %.0f s (stopped; run.log)" % args.run
             else:
                 run_note += "; the run ended with exit %s (run.log)" % status
+            if whole_note:
+                run_note += "; " + whole_note
+            if trace is not None:
+                frows, fother = traced_files(trace, proot)
+                with open(out / "files.tsv", "w") as fo:
+                    fo.write("drive\tpath in the drive's folder\topens\tfailed opens\topens for writing\t"
+                             "first failure\tbytes now\tkind\n")
+                    for r in frows:
+                        fo.write("\t".join(str(x) for x in r) + "\n")
+                fsum = files_summary(frows)
+                run_note += "; files the run opened (files.tsv): %s%s" % (
+                    fsum or "none in a console drive", "; %d other host paths" % fother if fother else "")
+                run_lines.append(("files", "", fsum, "files.tsv", ""))
+            if pfields:
+                # what the run reached: the devices' counters while it ran
+                with open(out / "progress.tsv", "w") as fo:
+                    fo.write("seconds\t" + "\t".join(f[0] for f in pfields) + "\n")
+                    for t, v in prows:
+                        fo.write("%.2f\t%s\n" % (t, "\t".join(str(x) for x in v)))
+                psum, pfirst = progress_summary(pfields, prows)
+                run_note += "; what it reached (progress.tsv): %s%s" % (psum, "; " + pnote if pnote else "")
+                run_lines.append(("progress", "", psum, "progress.tsv", pnote))
+            elif pnote:
+                run_lines.append(("progress", "", "", "", pnote))
+            when = dict((line, t) for t, line in reversed(stamps))
+            if rscript is not None:
+                # the runtime's scripted gamepad: each step as it wrote it,
+                # with the second of the run the line came in
+                steps = ["%s (at %.1f s of the run)" % (x, when[m.group(0)]) if m.group(0) in when else x
+                         for m in RUNTIME_PAD_RE.finditer(errs) for x in [m.group(1)]]
+                downs = [x for x in steps if re.search(r"\): \S+ down", x)]
+                left = [x for x in steps if "left out" in x or "cannot be read" in x]
+                run_note += "; the runtime's scripted gamepad (%s): %s" % (
+                    script or os.path.basename(str(rscript)), "; ".join(steps[:1] + downs + left) if steps
+                    else "it never started")
+                for x in steps:
+                    run_lines.append(("pad", "runtime", x, "", ""))
+            elif script:
+                # the scripted gamepad's presses, as port/link/pad.c wrote them
+                pads = PAD_LINE_RE.findall(errs)
+                downs = [x for x in pads if " down at " in x]
+                run_note += "; the scripted gamepad (%s): %s" % (script, "; ".join(
+                    [pads[0]] + downs + [x for x in pads if x.startswith("entry left out")]) if pads
+                    else "it never started")
+                for x in pads:
+                    run_lines.append(("pad", "", x, "", ""))
+            stands = STAND_IN_LINE_RE.findall(outs + "\n" + errs)
+            if args.stand_in or stands:
+                # --stand-in: what each stand-in said when it set its global
+                run_note += "; stand-ins (--stand-in %s): %s" % (
+                    ", ".join(args.stand_in) or "none asked",
+                    "; ".join(stands) if stands else "none said it set its global")
+                for x in stands:
+                    run_lines.append(("stand-in", "", x, STAND_INS_FILE, ""))
+            if sampler is not None:
+                def game_code(fn):
+                    return fn[2].startswith("src/") or "/keep/" in fn[2]
+                snote, slines = write_samples(out, sampler, where, game_code)
+                run_note += "; samples: " + snote
+                run_lines.extend(slines)
+            if frame_file is not None:
+                fn = frame_numbers(frame_file)
+                fdesc = "frame %d" % args.frame if args.frame else "the newest frame"
+                if fn:
+                    fnote = "%s: %d x %d, %d pixels not black (%.1f%%), %d distinct colours" % (
+                        fdesc, fn[0], fn[1], fn[2], 100.0 * fn[2] / (fn[0] * fn[1]), fn[3])
+                else:
+                    fnote = "%s: none written" % fdesc
+                run_note += "; the frame file: " + fnote
+                run_lines.append(("frame", "", fnote, "run/frame.bmp" if fn else "", ""))
+                # the drawing layer's counts beside it (the same name with
+                # ".txt" added) are kept in frame-counts.tsv
+                counts = companion_file(frame_file)
+                if counts.exists():
+                    shutil.copyfile(counts, out / "frame-counts.tsv")
+                    run_lines.append(("frame counts", "", "the drawing layer's counts",
+                                      "frame-counts.tsv", ""))
             drives = drive_summary(proot)
             if drives:
                 run_note += "; the drives after the run (%s): %s" % (proot_show, drives)
                 run_lines.append(("drives", "", drives, proot_show, ""))
+            if not args.keep_run_files:
+                # the run's generated files go once their numbers are read
+                gone = remove_run_files(proot, proot_before, [frame_file, companion_file(frame_file)]
+                                        if frame_file else [])
+                if gone:
+                    run_note += "; " + gone + " (--keep-run-files keeps them)"
+                    run_lines.append(("deleted", "", gone, proot_show, ""))
             with open(out / "run.txt", "w") as fo:
                 fo.write(run_note + "\n")
                 for r in run_lines:
@@ -3668,14 +6408,34 @@ def main():
             sizes = set(s for _, s in ds)
             if len(sizes) > 1 and not dem.get(name, name).endswith(")"):
                 dups.append((name, "weak data, sizes differ", ds, False))
+    # weak data a strong definition of another size overrides: the linkers
+    # keep the strong one wherever it comes in the link (port/library's
+    # network page allocator table, 14 slots, over the one-slot table the
+    # game's own file emits as weak); the last column says what the image
+    # kept, so a link that took the weak one would show
+    for name, ds in weak.items():
+        if name in strong and len(strong[name]) == 1 and not dem.get(name, name).endswith(")"):
+            ssize = strong[name][0][1]
+            if any(s != ssize for _, s in ds):
+                dups.append((name, "weak data a strong definition overrides", strong[name] + ds, False))
     dups.sort(key=lambda d: (d[1] != "strong", -len(d[2]), dem.get(d[0], d[0])))
+
+    def image_keeps(name, kind, ds):
+        if name not in image_sizes:
+            return ""
+        size = image_sizes[name]
+        if kind.startswith("weak data a strong"):
+            sobj = strong[name][0][0]
+            return "%d bytes: %s" % (size, "the strong definition (%s)" % obj_src.get(sobj, sobj)
+                                     if size == strong[name][0][1] else "NOT the strong definition")
+        return "%d bytes" % size
     with open(out / "duplicates.tsv", "w") as f:
-        f.write("symbol\tmangled\tkind\tdefinitions\tsizes agree\tsizes\tdefined at\n")
+        f.write("symbol\tmangled\tkind\tdefinitions\tsizes agree\tsizes\tdefined at\timage keeps\n")
         for name, kind, ds, agree in dups:
-            f.write("%s\t%s\t%s\t%d\t%s\t%s\t%s\n" % (
+            f.write("%s\t%s\t%s\t%d\t%s\t%s\t%s\t%s\n" % (
                 dem.get(name, name), name, kind, len(ds), "yes" if agree else "no",
                 ", ".join(str(s) for s in sorted(set(s for _, s in ds), key=lambda x: (x is None, x))),
-                "; ".join(sorted(set(def_sites(name, o) for o, _ in ds)))))
+                "; ".join(sorted(set(def_sites(name, o) for o, _ in ds))), image_keeps(name, kind, ds)))
 
     # comparison with an earlier run
     compare_lines = []
@@ -3712,6 +6472,39 @@ def main():
                     for n in names:
                         f.write("%s\t%s\t%s\n" % (new_group.get(n) or old_group.get(n), dem.get(n, n), n))
 
+    # every global at its object's alignment in the image the run uses
+    # (the run image, else the host link's, else the objects-only one)
+    align_note = ""
+    aimage = next((i for i in (out / "image-run.elf", out / "image-host.elf", image) if i.exists()), None)
+    if aimage is not None and elf_objects:
+        arows, achecked, aobjs = alignment_check(aimage, [(ROOT / r["object"], r["file"])
+                                                          for r in built + port_built], unlink, args.jobs)
+        adem = demangle_all(sorted(set(r[0] for r in arows)))
+        with open(out / "alignment.tsv", "w") as f:
+            f.write("symbol\tmangled\tdefined in\tsection\talignment in its object\timage address\t"
+                    "address mod 16\tkept\n")
+            for name, src, sec, align, a, kept in sorted(arows, key=lambda r: (r[5], r[1], r[0])):
+                f.write("%s\t%s\t%s\t%s\t%d\t%s\t%s\t%s\n" % (
+                    adem.get(name, name), name, src, sec, align, "0x%08x" % a if a is not None else "not in the image",
+                    a % 16 if a is not None else "", "yes" if kept else "NO"))
+        broken = [r for r in arows if not r[5]]
+        align_note = "data alignment (%s): %d globals of %d objects checked; %d at 16 bytes or more; %d not at " \
+            "their object's alignment%s (alignment.tsv)" % (
+                aimage.name, achecked, aobjs, sum(1 for r in arows if r[3] >= 16), len(broken),
+                ": " + ", ".join(adem.get(r[0], r[0]) for r in broken[:5]) if broken else "")
+
+    # the Windows image (--windows): the same sources linked as a Windows
+    # program, and what that image lacks
+    windows_lines = []
+    if args.windows:
+        if not (ms_names and elf_objects):
+            windows_lines = ["windows link: not made: it follows the port's compiler (--compiler clang with "
+                             "the msvc-elf target), whose keep units and groups it uses"]
+        else:
+            windows_lines = windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of)
+        for l in windows_lines[:1]:
+            say(l)
+
     # summary
     lines = []
     lines.append("port link (%s%s), tag %s: %s" % (
@@ -3727,10 +6520,14 @@ def main():
             if k not in KINDS:
                 lines.append("  %-30s %d" % (k, v))
     if port_results:
-        lines.append("port sources: %d built of %d (%s); they define %d names game objects need "
-                     "(port-resolved.tsv)" % (len(port_built), len(port_results), ", ".join(
+        lines.append("port sources: %d built of %d%s (%s); they define %d names game objects need "
+                     "(port-resolved.tsv)" % (len(port_built), len(port_results),
+                                              ", C files at -O" + args.port_opt if getattr(args, "port_opt", None) else "",
+                                              ", ".join(
                          r["file"] + ("" if r["status"] == "built" else " FAILED: " + r["error"])
                          for r in port_results), len(port_resolved)))
+    if getattr(args, "stand_in", None):
+        lines.append("stand-ins asked (%s): %s" % (STAND_INS_FILE, ", ".join(args.stand_in)))
     lines.append("link: %s" % link_note)
     if host_note:
         nres = sum(1 for r in host_check if r[3] == "resolved by the host link")
@@ -3741,6 +6538,8 @@ def main():
             "(host-check.tsv)" % (nres, nmis)))
     if run_note:
         lines.append("run image (host link with stand-ins): %s" % run_note)
+    if align_note:
+        lines.append(align_note)
     if keep_rows or not args.no_keep_inline:
         kept = [r for r in keep_rows if r[3].startswith("kept")]
         lines.append("inline-only functions: %d kept by generated units in %d files, %d not kept "
@@ -3756,9 +6555,14 @@ def main():
                                        if port_only[g] else ""))
     nstrong = sum(1 for d in dups if d[1] == "strong")
     if elf_objects:
+        over = [d for d in dups if d[1].startswith("weak data a strong")]
         lines.append("duplicate definitions: %d strong (%d with sizes that differ), %d weak data with sizes "
-                     "that differ" % (nstrong, sum(1 for d in dups if d[1] == "strong" and not d[3]),
-                                      sum(1 for d in dups if d[1] != "strong")))
+                     "that differ, %d weak data a strong definition of another size overrides%s" % (
+                         nstrong, sum(1 for d in dups if d[1] == "strong" and not d[3]),
+                         sum(1 for d in dups if d[1] == "weak data, sizes differ"), len(over),
+                         " (the image keeps the strong one: %d of %d; duplicates.tsv)" % (
+                             sum(1 for d in over if image_sizes.get(d[0]) == strong[d[0]][0][1]), len(over))
+                         if over else ""))
     else:
         lines.append("duplicate definitions: not checked (objects are not ELF; nm does not mark their "
                      "COMDAT sections); runtime groups need the host's object format too")
@@ -3767,11 +6571,14 @@ def main():
                                             collections.Counter(c[1] for c in clashes).items()) or "none"))
     lines.append("type check from the source text (every file, unverified): %d globals declared "
                  "with two or more types (type-clashes-text.tsv)" % len(tclash))
-    lines.append("platform names to implement: %d (platform-todo.tsv; by declaring header: "
-                 "platform-by-header.tsv)" % len(plat))
+    lines.append("platform names to implement: %d%s (platform-todo.tsv; by declaring header: "
+                 "platform-by-header.tsv)" % (len(plat), "; %d of them the port's own code defines under "
+                                              "a Microsoft name only, which this Linux-named link does not "
+                                              "match" % plat_ms if plat_ms else ""))
     lines.append("platform names in the probe failures' logs: %d (probe-platform-names.tsv; "
                  "every error up to the error limit)" % len(blocked))
     lines.extend(compare_lines[:1 + len(GROUPS)])
+    lines.extend(windows_lines)
     lines.append("time: compile %.0f s, total %.0f s" % (t_compile, time.time() - t0))
     summary = "\n".join(lines) + "\n"
     (out / "summary.txt").write_text(summary)

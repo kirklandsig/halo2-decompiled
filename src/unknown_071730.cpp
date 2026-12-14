@@ -1023,6 +1023,106 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // alone through it 430 (1581 B); the member scan counting with `+= (... != NONE)` 430 (1601 B); the kind-3 wait in
 // seconds named ahead of the flag clear 317; the ratings record declared ahead of the team array 317 (the same code
 // each). Body unchanged; still BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
+// F544 (control 317, 1597/1589 B). The parameter and owner trade EBP and EBX at +0x7. Guard the ratings and
+// capacity block by the mode result or by the positive branch after joint missing-input handling 440/431,
+// separate handling 437/419 (all four recover those registers, +0x32). Carry ratings through a capacity rejection
+// 360, carry availability through eligibility 438, test their combined result 360, separate errors then failure
+// first 427. With the roster fetched only for a resolved description, positive admission 462, mode guard 466,
+// common failure 452, roster availability through eligibility 435, capacity decides after ratings with success
+// first 427 or failure first 416. The last three call 0x5b080 and expand both live tests (52 calls) but branch
+// between the lookups and keep the second session in a register. Body unchanged.
+// With both clock starts named, an inline operation for player-count growth alone, both ages and
+// progress, also fetching the roster, returning it, including the property clear, adding the description
+// or also its index gave 431/432/437/437/428/516/517. With one positive validation chain instead of
+// four failure exits these gave 439/443/439/439/439/529/531. The two late live tests expand but the
+// roster still expands too. Testing availability before the clocks via the roster as condition, both
+// pointers roster first, both description first, either missing or a pending mode gave 470/470/471/471/460
+// with that chain and 452/452/450/450/442 with separate exits. Still missing the call to 0x5b080 after
+// 0x192e60. State and owner still trade registers at +0x7 on the original.
+// M3 lane 3 r383 (H2M_FAST with 0x5b080, 0x706f0, 0x71e00, 0x71ff0 and 0x72140, MATCH each run; control 317 at
+// 1597/1589 B). Retail calls 0x5b080 right after 0x192e60, where this source has it, so the expansion here is the
+// inliner's calibration, not a spelling. Forms on the opening registers (the parameter in EBX and the owner in EBP,
+// retail the reverse): the owner read at each use 463 (1610 B); the two session locals declared the other way round
+// 319; the owner local outside the opening block 317 (same code); the owner local ahead of the result flag 317 (same
+// code); the owner's +0x3c pointer read at the top with the sessions 448 (1592 B). Body unchanged.
+// M3 lane GB r126 (14 compiled untried clean single-file fast trials with all 12 matched peers 0x5b080, 0x5b040,
+// 0x5b060, 0x58d20, 0x706f0, 0x71e00, 0x71ff0, 0x72140, 0x71480, 0x6d380, 0x6d4c0 and 0x75890 MATCH every run;
+// control 317 at 1597/1589 B, +0x7, fr=0x3e4, 53/52 calls, al=185, mk=99): file-local `__forceinline` summary-player
+// loop helper, file-local inline kind-4 setter, and file-local inline identity-team loop helper all tie 317 (identical
+// code, 53 calls); inlined `local_27` + file-local inline kind-4 setter 314 (`1597 B, al=182, mk=96`, -3 under bar);
+// dropping `goto local_31` with `if (!transition)` around the timeout block 367 (`1612 B, 53 calls`, + inlined
+// `local_27` 368); `long remaining = local_21 - local_17` reused for the compare and division 413 (`1589/1589 B,
+// 53 calls`); flat opening with early returns on `type != 11` and both `function_058d20` guards 461 (`1571 B, 53
+// calls`), + `if (!transition)` timeout 440 (`1589/1589 B, 53 calls`); file-local `static inline` helpers staying out
+// of line under `/Ob1`: summary-player loop 497 (`1513 B`), state-0 timeout 482 (`1540 B`), host-id ensure 468
+// (`1552 B`), player-count high-water update 448 (`1553 B, +0x27`, recovering `arg_0` in `EBP` and `owner` in `EBX`),
+// and timeout block 451 (`1511 B`). Still BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
+// Body unchanged.
+// M3 lane GC r64 (14 compiled untried single-file fast trials with all 12 matched peers 0x5b080, 0x5b040, 0x5b060,
+// 0x58d20, 0x706f0, 0x71e00, 0x71ff0, 0x72140, 0x71480, 0x6d380, 0x6d4c0 and 0x75890 MATCH every run; control 317 at
+// 1597/1589 B, +0x7, fr=0x3e4, 53/52 calls, al=165, mk=96; body unchanged): dropping `local_25` with `goto` to
+// `function_71ff0` after both `balance_teams` calls, `dword` loop counters in the identity or player-scan loops,
+// summary pointer at `local_2 + 0x4c`, and `if/else if/else` early exits keeping `goto local_30` (without `goto
+// local_28`) all tie 317 (identical code, 53 calls); inlined `local_27` with parenthesized `(local_8+0x59c +
+// (arg_0+0x974 - local_17))` or `((local_8+0x59c - local_17) + arg_0+0x974)` or with `balance_teams` `goto` all 314
+// (`1597 B, al=162, mk=94`, -3 under keep bar); pointer-stepped player scan reading count live from `local_9 + 0x184`
+// 326 (`1601 B, +0x32, al=140, mk=82`: recovers `arg_0=EBP`, `owner=EBX` and the verbatim `mov ebx, 1` tail, shifted
+// by the identity-loop alignment pad); early `return true` in `if (transition)` or in both tail ifs 492/413 (`fr=0x3e0,
+// 54 calls`); positive nested early exits keeping `goto local_30` 418 (`1582 B, +0x32`); fall-through label right after
+// the kind-4 clear 422 (`1581 B`); leaf-set `transition = true` without repeated clears 495 (`1529 B, fr=0x3e0`).
+// M3 lane GC r67 (14 compiled untried fast trials with all 12 matched peers 0x5b080, 0x5b040, 0x5b060, 0x58d20,
+// 0x706f0, 0x71e00, 0x71ff0, 0x72140, 0x71480, 0x6d380, 0x6d4c0 and 0x75890 MATCH every run; control 317 at
+// 1597/1589 B, +0x7, fr=0x3e4, 53/52 calls, al=276, mk=144; body unchanged): reading count live from `local_9 + 0x184`
+// with the indexed scan (alone, with `balance_teams` `goto`, with `arg_0+0x974` first in `local_27`, or through a
+// typed `local_9` struct view), `arg_0+0x974` first in `local_27` alone, De Morgan `!session_state_is_live(local_2) ||
+// !local_2->flag49e8`, and nested max-players exit all tie 317 (identical code, 53 calls); indexed live count + inlined
+// `local_27` 314 (`1597 B, al=273, mk=135`, -3 under keep bar); pointer-stepped live-count scan + inlined `local_27`
+// 322 (`1601 B, +0x32, al=247, mk=123`, recovering `arg_0=EBP` and `owner=EBX`); `local_18` declared ahead of the
+// player-count compare 406 (`1597 B`, same with inlined `local_27`; with pointer-stepped scan + inlined `local_27` 371
+// at `1601 B, +0x32, al=244, mk=122`); `flag49e8` first at both live-state tests 423 (`1589/1589 B`); `s_session_id`
+// declared at arm top 333 (`1597 B, fr=0x3e8`). Still BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
+// M3 lane GA r133 (24 untried compiled fast trials across 2 batches with all 12 matched peers 0x5b080, 0x5b040, 0x5b060,
+// 0x58d20, 0x706f0, 0x71e00, 0x71ff0, 0x72140, 0x71480, 0x6d380, 0x6d4c0 and 0x75890 MATCH every run; control 317 at
+// 1597/1589 B, +0x7, fr=0x3e4, 53/52 calls, al=165, mk=96; body unchanged): positive nested opening guards, nested
+// empty-arm balance without `local_25`, dropping the outer bare block, and nested state-0 test all tie 317 (identical
+// code, 53 calls); dropping the outer block or typing `local_11` as a progress struct with inlined `local_27` both 314
+// (`1597 B, al=162, mk=94`, -3 under bar); direct `if/else` `function_71ff0` balance arms 328 (`1596 B`); explicit
+// 6-field kind-4 zeroing 332 (`1597 B`); positive opening + `if (!transition)` deadline 367 (`1612 B`); `short` scan/
+// identity loop counters 429 (`1595 B`); `transition = true; if (!players_match) transition = false;` 440 (`1601 B,
+// fr=0x3e0, al=140, mk=81`) and explicit 7-field `local_14` zeroing at top 441 (`1601 B, fr=0x3e0, al=130, mk=68`) both
+// recover `arg_0=EBP` and `owner=EBX`; zero-goto `if/else if` validation (direct failure-arm mode-3 test or `can_eval`
+// bool) + `if (!transition)` deadline 444 / 448 (`53/51` calls; + `transition = true` 441 at `al=127, mk=70`; + 7-field
+// zeroing 445 at `al=115, mk=56`, 51 calls); combined `transition = true` + 7-field zeroing (+ 6-field kind-4) 432 /
+// 431 (`al=128/108, mk=67/65`; with inlined `local_27` 442/442/445); `else if (local_12)` tail 482 (`1634 B, 54 calls`).
+// Still BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary. Body unchanged at 317.
+// M3 lane GA r135 (16 untried compiled fast trials with all 12 matched peers 0x5b080, 0x5b040, 0x5b060, 0x58d20,
+// 0x706f0, 0x71e00, 0x71ff0, 0x72140, 0x71480, 0x6d380, 0x6d4c0 and 0x75890 MATCH every run; control 317 at
+// 1597/1589 B, +0x7, fr=0x3e4, 53/52 calls, al=235, mk=164; body unchanged): renaming stack locals (`local_19`/`22`/
+// `23`/`24`/`9`) ties 317 (identical code); splitting deadline compare from `kind2` remainder expression 314 (`1597 B,
+// al=232, mk=162`, -3 under bar); entry pointers before `local_3` 320 (`1597 B`); `local_10` after `memset` + inlined
+// `local_27`, cached-`local_18` pointer-stepped scan + inlined `local_27`, and live-count pointer-stepped scan +
+// `local_10` after `memset` + inlined `local_27` all 322 (`1601 B, +0x32, fr=0x3e4, 464 insns, al=198..205, mk=148..163`,
+// recovering `arg_0=EBP`, `owner=EBX` and `mov ebx, 1` tail while retaining the identity-loop alignment pad); adding
+// pointer-stepped identity fill drops the pad at 326 (`1602 B`); lifting `local_25` outside `function_1934b0` 336 (same
+// with inlined `local_27`, `1604 B`); `!local_8`/`!local_9` jumping directly to `local_30` 400 (`1597 B`); placing the
+// `host_set_id`/`function_72140`/balance block inside `else` of `!network_session_members_ready` with `goto local_30`
+// and dropping `if (!transition)` 407 (`1589/1589 B, +0x32, fr=0x3e4, arg0=EBP`, same with inlined `local_27`; with
+// `transition = true` cleared per arm 422 at `1581 B`; with `local_21` `if (transition)` split 455 at `1553 B, mk=130`;
+// without pre-`72140` `transition` stores 477 at `1543 B, fr=0x3e0`); inlining mode-12 inside `if (transition)` via
+// `goto` past dead `if (transition)` 519 (`1514 B, fr=0x3e0, 52 calls`). Still BLOCKED-BY 0x5b080's expansion at this
+// site and 0x75890's `/Ob1` boundary. Body unchanged at 317.
+// M3 lane GB r142 (12 untried compiled fast trials with all 12 matched peers 0x5b080, 0x5b040, 0x5b060, 0x58d20,
+// 0x706f0, 0x71e00, 0x71ff0, 0x72140, 0x71480, 0x6d380, 0x6d4c0 and 0x75890 MATCH every run; control 317 at
+// 1597/1589 B, +0x7, 463/463 insns, 53/52 calls, al=165; body unchanged): `if`/`else if`/`else if` valid chain with
+// `goto local_30` falling into `if (arg_0->mode == 3) local_12 = true;` (dropping `goto local_28` with no `ok` flag)
+// 437 (`1563 B, +0x32`, recovering `arg_0=EBP`/`owner=EBX`, same `437` with positive outer guards; `436` with inlined
+// `local_27`; `439` with high-water update ahead of flags; `449` with false-init/leaf-true chain); nested positive
+// `local_8`/`local_9`/`function_7e210` falling into `mode == 3` 418 (`1582 B, +0x32`); zero-`goto local_28`/zero-`goto
+// local_30` `if`/`else if`/`else if` failure arm with `mode == 3` and `else` main body 409 (`1597 B, 462/463 insns`,
+// same `409` with inlined `local_27` at `al=168`; `391` at `1601 B, +0x2, al=148` with false-init/leaf-true chain);
+// player-count high-water update ahead of the two flags or ahead of `memset(&local_14, ...)` both tie 317 (`1597 B,
+// al=168`/`171`), and with inlined `local_27` 314 (`1597 B, al=165`, -3 under bar). Every form keeps 53 calls (still
+// BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary). Body unchanged at 317.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

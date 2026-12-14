@@ -4,12 +4,49 @@
    at 0x80061000 (function_12b400, physical_memory_malloc_low) and its
    range held from the start, protection
    changes (game_state_lifecycle.cpp), the free memory Bink reads
-   (bink_update_memory_available), and the default heap (unknown_012280.cpp). */
+   (bink_update_memory_available), the default heap (unknown_012280.cpp),
+   and the port's own twin views (host_memory.h) where the graphics memory
+   has them, right above the physical memory. The test gives the runtime
+   the call through which XPhysicalProtect tells host code of memory with
+   a new user (port_host_physical_protect_call, host_memory.h) and counts
+   the calls it makes. */
 
 #include "test.h"
+#include "host_memory.h"
+
+/* the calls the runtime made to the test's call (below), the first eight
+   of them kept */
+static struct
+{
+	long count;
+	DWORD address[8];
+	DWORD length[8];
+	unsigned long protection[8];
+} g_protected;
+
+static void PORT_HOST_CALL protected_pages(void *address, size_t length, unsigned long protection)
+{
+	if (g_protected.count < 8)
+	{
+		g_protected.address[g_protected.count] = (DWORD)address;
+		g_protected.length[g_protected.count] = (DWORD)length;
+		g_protected.protection[g_protected.count] = protection;
+	}
+	g_protected.count++;
+}
+
+/* whether call n of the runtime's was for these pages and this word */
+static bool protected_call(long n, BYTE *address, DWORD length, unsigned long protection)
+{
+	return n < 8 && g_protected.address[n] == (DWORD)address && g_protected.length[n] == length &&
+		g_protected.protection[n] == protection;
+}
 
 /* the host's own mapping call, to see that the physical memory's range is
-   held from the start (Linux values) */
+   held from the start: mmap on Linux (ELF; Linux values); on Windows
+   VirtualAllocEx and VirtualFreeEx on the process itself, which the game
+   does not call (the runtime's host layer reaches memory the same way) */
+#ifdef __ELF__
 extern "C" void *__cdecl mmap(void *address, unsigned long length, int protection, int flags, int fd, long offset);
 extern "C" int __cdecl munmap(void *address, unsigned long length);
 #define HOST_PROT_READ 1
@@ -28,6 +65,24 @@ static bool host_can_map(DWORD address)
 	munmap(result, 0x1000);
 	return result == (void *)address;
 }
+#else
+extern "C" __declspec(dllimport) void *__stdcall GetCurrentProcess(void);
+extern "C" __declspec(dllimport) void *__stdcall VirtualAllocEx(void *process, void *address, unsigned long size,
+	unsigned long type, unsigned long protection);
+extern "C" __declspec(dllimport) int __stdcall VirtualFreeEx(void *process, void *address, unsigned long size,
+	unsigned long type);
+
+static bool host_can_map(DWORD address)
+{
+	enum { HOST_MEM_COMMIT = 0x1000, HOST_MEM_RESERVE = 0x2000, HOST_MEM_RELEASE = 0x8000, HOST_PAGE_READWRITE = 4 };
+	void *result = VirtualAllocEx(GetCurrentProcess(), (void *)address, 0x1000, HOST_MEM_RESERVE | HOST_MEM_COMMIT,
+		HOST_PAGE_READWRITE);
+	if (!result)
+		return false;
+	VirtualFreeEx(GetCurrentProcess(), result, 0, HOST_MEM_RELEASE);
+	return result == (void *)address;
+}
+#endif
 
 int main()
 {
@@ -100,6 +155,7 @@ int main()
 		DWORD count;
 		WriteFile(file, "abcdefgh", 8, &count, NULL);
 		page[0] = 1;
+		port_host_physical_protect_call(protected_pages);
 		XPhysicalProtect(page, 0x1000, PAGE_READONLY);
 		SetFilePointer(file, 0, NULL, FILE_BEGIN);
 		BOOL read_into_readonly = ReadFile(file, page, 8, &count, NULL);
@@ -112,6 +168,33 @@ int main()
 		TEST_CHECK("XPhysicalProtect", "keeps the contents", base[0] == 0x5a && page[1] == 'b');
 		CloseHandle(file);
 
+		/* the host code hears of each change once it is made: the pages
+		   and the game's word as it passed it (host_memory.h) */
+		TEST_CHECK("port_host_physical_protect_call", "called after each change, with the pages and the game's PAGE_ word",
+			g_protected.count == 3 && protected_call(0, page, 0x1000, PAGE_READONLY) &&
+			protected_call(1, page, 0x1000, PAGE_READWRITE | PAGE_WRITECOMBINE) &&
+			protected_call(2, base, 0x3be000, PAGE_READWRITE));
+		XPhysicalProtect(page + 0x10, 0x20, PAGE_READWRITE | PAGE_WRITECOMBINE);
+		XPhysicalProtect(page + 0xff0, 0x20, PAGE_READWRITE);
+		TEST_CHECK("port_host_physical_protect_call", "a range inside one page, or across two, is passed on as its whole pages",
+			g_protected.count == 5 && protected_call(3, page, 0x1000, PAGE_READWRITE | PAGE_WRITECOMBINE) &&
+			protected_call(4, page, 0x2000, PAGE_READWRITE));
+		/* a size of 0, a word the runtime does not take, and pages the host
+		   could not change (memory just freed) */
+		BYTE *gone = (BYTE *)VirtualAlloc(NULL, 0x1000, MEM_COMMIT, PAGE_READWRITE);
+		VirtualFree(gone, 0, MEM_RELEASE);
+		SetLastError(0);
+		XPhysicalProtect(page, 0, PAGE_READWRITE);
+		XPhysicalProtect(page, 0x1000, 0x80);
+		bool refused = GetLastError() != 0;
+		SetLastError(0);
+		XPhysicalProtect(gone, 0x1000, PAGE_READWRITE);
+		TEST_CHECK("port_host_physical_protect_call", "not called for a change refused or not made",
+			g_protected.count == 5 && refused && GetLastError() != 0);
+		port_host_physical_protect_call(NULL);
+		XPhysicalProtect(page, 0x1000, PAGE_READWRITE);
+		TEST_CHECK("port_host_physical_protect_call", "NULL takes the call away", g_protected.count == 5);
+
 		MmFreeContiguousMemory((void *)0x80061000);
 		XPhysicalAlloc(0x3145000 - 0x61000, 0x61000, 0, PAGE_READWRITE);
 		TEST_CHECK("MmFreeContiguousMemory", "frees the block, so it maps again, zero-filled", base[0] == 0);
@@ -121,6 +204,103 @@ int main()
 		MmFreeContiguousMemory((void *)0x80061000);
 		TEST_CHECK("XPhysicalAlloc", "maps again after a free", true);
 		TEST_CHECK("MmFreeContiguousMemory", "gives the range back to the reservation", !host_can_map(0x80061000) && !host_can_map(0x83144000));
+	}
+
+	/* one block seen at two addresses (host_memory.h), where the graphics
+	   memory has it: from 0x83145000, right above the game's physical
+	   memory, and from 0xf3145000; mapped before the game's XPhysicalAlloc,
+	   as the graphics device's start-up function does */
+	{
+		BYTE *first = (BYTE *)0x83145000, *second = (BYTE *)0xf3145000, *base = (BYTE *)0x80061000;
+		const DWORD length = 0x4000000 - 0x3145000, game_last = 0x3145000 - 0x61000 - 1;
+		int mapped = port_host_map_twin(first, second, length);
+		TEST_CHECK("port_host_map_twin", "maps a block at 0x83145000 and 0xf3145000, with the physical memory's range held",
+			mapped == 0);
+		if (mapped == 0)
+		{
+			bool zero = first[0] == 0 && first[length - 1] == 0 && second[0x123456] == 0;
+			first[0] = 0x11;
+			second[length - 1] = 0x22;
+			first[0x123456] = 0x33;
+			TEST_CHECK("port_host_map_twin", "zero-filled; what one view writes, the other reads",
+				zero && second[0] == 0x11 && first[length - 1] == 0x22 && second[0x123456] == 0x33);
+			TEST_CHECK("port_host_map_twin", "the same addresses again: taken, the block kept",
+				port_host_map_twin(first, second, length) == PORT_HOST_TWIN_TAKEN && second[0] == 0x11);
+			TEST_CHECK("port_host_map_twin", "an address in the physical memory's range: taken",
+				port_host_map_twin((void *)0x81000000, NULL, 0x10000) == PORT_HOST_TWIN_TAKEN);
+
+			/* the game's physical memory, whole, right below the block */
+			SetLastError(0);
+			XPhysicalAlloc(0x3145000 - 0x61000, 0x61000, 0, PAGE_READWRITE);
+			bool allocated = GetLastError() == 0;
+			TEST_CHECK("XPhysicalAlloc", "maps the game's block whole below the twin block", allocated);
+			if (allocated)
+			{
+				bool game_zero = base[0] == 0 && base[game_last] == 0 && base[game_last - 0x4fff] == 0;
+				base[0] = 1;
+				base[game_last - 0x4fff] = 3; /* 0x83140000 */
+				base[game_last] = 2;          /* 0x83144fff */
+				TEST_CHECK("XPhysicalAlloc", "the block below the twin block: zero-filled, writable to its last byte, apart from the twin block",
+					game_zero && base[game_last] == 2 && base[game_last - 0x4fff] == 3 && first[0] == 0x11 && second[0] == 0x11);
+#ifndef __ELF__
+				/* on Windows the game's last 0x5000 bytes are the block's
+				   first: they show in the second view's lead as well, as the
+				   console shows all its memory at 0xf0000000 | p */
+				TEST_CHECK("port_host_map_twin", "on Windows the game's last bytes are the block's lead (seen at 0xf3144fff too)",
+					second[-1] == 2 && second[-0x5000] == 3);
+#endif
+				/* a protection change across 0x83140000 (one allocation below
+				   it, the twin block above on Windows) */
+				SetLastError(0);
+				XPhysicalProtect(base + game_last - 0x5fff, 0x2000, PAGE_READONLY);
+				bool readonly = GetLastError() == 0;
+				XPhysicalProtect(base + game_last - 0x5fff, 0x2000, PAGE_READWRITE);
+				TEST_CHECK("XPhysicalProtect", "across the last 64 KB boundary of the game's range",
+					readonly && GetLastError() == 0 && base[game_last - 0x4fff] == 3);
+				base[game_last - 0x5000] = 4;
+				TEST_CHECK("XPhysicalProtect", "and the pages are writable again", base[game_last - 0x5000] == 4);
+#ifndef __ELF__
+				TEST_CHECK("port_host_unmap_twin", "on Windows refuses while the game's memory is in the block's first unit",
+					port_host_unmap_twin(first, second, length) == -1 && first[0] == 0x11);
+#endif
+				MmFreeContiguousMemory(base);
+				SetLastError(0);
+				XPhysicalAlloc(0x3145000 - 0x61000, 0x61000, 0, PAGE_READWRITE);
+				TEST_CHECK("MmFreeContiguousMemory", "with the twin block in place, the block maps again zero-filled to its last byte",
+					GetLastError() == 0 && base[0] == 0 && base[game_last] == 0 && base[game_last - 0x4fff] == 0 && first[0] == 0x11);
+				MmFreeContiguousMemory(base);
+			}
+			TEST_CHECK("port_host_unmap_twin", "takes both views away", port_host_unmap_twin(first, second, length) == 0 &&
+				host_can_map(0xf3150000) && host_can_map(0x83150000));
+			TEST_CHECK("port_host_unmap_twin", "the physical memory's range is held again to its last page",
+				!host_can_map(0x80061000) && !host_can_map(0x83144000));
+		}
+		mapped = port_host_map_twin(first, NULL, length);
+		bool one_view = mapped == 0 && first[0] == 0;
+		if (mapped == 0)
+		{
+			first[length - 1] = 5;
+			one_view = one_view && first[length - 1] == 5 && host_can_map(0xf3150000);
+		}
+		TEST_CHECK("port_host_map_twin", "maps again after the unmap, zero-filled; one view alone",
+			one_view && port_host_unmap_twin(first, NULL, length) == 0);
+		TEST_CHECK("port_host_map_twin", "refuses an address off a page boundary, or a length of 0",
+			port_host_map_twin((void *)0x83145800, NULL, 0x1000) == -1 && port_host_map_twin(first, NULL, 0) == -1);
+#ifndef __ELF__
+		TEST_CHECK("port_host_map_twin", "on Windows refuses two addresses at different places in their 64 KB units",
+			port_host_map_twin(first, (void *)0xf3146000, 0x1000) == -1);
+#endif
+		SetLastError(0);
+		XPhysicalAlloc(0x3145000 - 0x61000, 0x61000, 0, PAGE_READWRITE);
+		bool alone = GetLastError() == 0;
+		if (alone)
+		{
+			base[game_last] = 6;
+			alone = base[game_last] == 6;
+			MmFreeContiguousMemory(base);
+		}
+		TEST_CHECK("XPhysicalAlloc", "maps the game's block whole once the twin block is gone", alone &&
+			!host_can_map(0x83144000));
 	}
 
 	/* the memory status */

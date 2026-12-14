@@ -1018,6 +1018,185 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // 275/277, with function_80e13 286/288. Short-circuit skip or true before the second query with that
 // reader 286/260 (260 grows to 1114 B). Direct queries or short-circuit skip with function_80e14 245/280.
 // The 245s also have four int3 bytes after the return. Body restored.
+// M3 lane 3 r381 (fast screens with 0x155e50, 0x1565e0, 0x1566c0, 0x156620, 0x1568d0, 0x1564e0, 0x156b30 and 0x156960,
+// all MATCH each run; in place control 274 at 1101 B). In the existing /arch:SSE file (the allowed move, screened only),
+// on lane 3 r376's 280 form (function_80e14, one `loading` result, the skip flag started true): the texture data output
+// zero-initialised at the top and set to NULL again 282 (1098 B, frame 0x44: the second store is merged away); a dead
+// `__int64 start = 0;` at the top 280 (same code); both outputs zero-initialised at the top with the size zeroed again
+// 265 (1098 B, frame 0x48: two `ebx` stores at the entry as retail, but to the outputs' own homes, and merged to one
+// each); the size's second zero after the memory-status update 270 (1098 B); the status record as `= {0}` with no memset
+// 291 (1082 B). Retail's two entry `ebx` stores go to one dword (status+0x18) and survive, so they are not two plain
+// stores to one local, which merge here. Body unchanged.
+// M3 lane 6 r316 (in a file of its own with /arch:SSE, screened only; the file's other 14 matched functions MATCH each
+// run). M3 lane 1 r99's 150 lead re-measured 150 (frame 0x44 against 0x40). On it: the counter reader's zero not
+// volatile 297 (1054 B, frame 0x38: its zero stores vanish and the top `start = 0` is packed into the status record at
+// +8/+0xc); that with both texture outputs zero-initialised 295 (1065 B); the outputs zero-initialised alone 288 (1101
+// B); the outputs zeroed with no top start zero 278 (1074 B); the top start zero declared after the outputs 150 (same
+// code); `start = 0` placed after the memory-status update 155. Reading: retail's two entry `ebx` stores fit the top
+// `start = 0`'s two dead halves, both packed into status+0x18 ahead of the status clear, and retail's live high half
+// of start shares the reader's high zero cell; the lead stores both halves after the clear in two cells of their own
+// and keeps start's high half apart, which is the 4 bytes. In place unchanged at 274; body unchanged.
+// M3 lane 8 r310 (reduced-image screen with 0x155e50/0x1565e0/0x1566c0/0x156620/0x1568d0, all MATCH each run; control
+// 274): the elapsed test as `(real)timing_ticks_to_seconds(elapsed) < 0.1f` 274 (same code); the direct-sound pointer
+// read once into a local for its two uses 279 (1098 B, retail's size); both 279; the large flag and size declared at
+// the top 288 (1100 B); the attempt counter declared at the top 287 (1101 B). In place unchanged at 274; body
+// unchanged.
+// M3 lane 15 r223 (reduced-image screen with 0x155e50/0x1565e0/0x1566c0/0x156620/0x1568d0, all MATCH each run). Lane
+// GA's own-file /arch:SSE lead rebuilt (`function_80e14` retry, one `bool loading` for both queries with the skippable
+// flag, the size and the movie open on `flags & 0x100`, the sound device pointer read once, the surround bins and
+// volumes stored interleaved, the last texture test positive with the shared failure exit last): 294 at 1087 B,
+// aligned 18 of 291 (the two entry zero stores to the status record's +0x18 and the early `xor ebx, ebx`, the loop
+// pad, `mov edx, 3` for the copy flags and 10 held in EBP). On it: an unused `__int64 start = 0;` at the top 294
+// (same code: dropped whole); the retry written out with `start` zeroed at the top and assigned from the reader
+// 315 (1064 B: no entry stores either); the texture format as a named `short` for its three uses 294 (same code);
+// the texture outputs declared at the function's top 294 (same code). In place unchanged at 274; body unchanged.
+// M3 lane 1 r242 (fast screens in a file of its own with /arch:SSE, the allowed move, screened only; 0x155e50, 0x1565e0,
+// 0x1566c0, 0x156620 and 0x1568d0 MATCH each run; in place unchanged at 274; main's body moved there 272). Lane GA's
+// function_80e14 lead rebuilt: 294 at 1087 B, aligned 18 of 291. Reading from a register trace of that lead with the
+// file's flags set to /arch:SSE: the constant 10 is one candidate with three references (the texture call's push and
+// the format store cost nothing, the 0x1358c0 argument move costs one) and is left uncoloured, where retail colours it
+// into EBP across the texture call, the protect and both status updates; no other candidate is near it. On the lead:
+// `block` declared NULL at the top and assigned from the helper 294 (same code); the surround arrays with initialisers
+// instead of interleaved element stores 294 (aligned 20); one `large` bool for the size and the movie open 280 (1098
+// B, aligned 73); the sound object read at each use 275 (1098 B, aligned 83); the texture outputs declared after the
+// movie checks 294 (same code). Body unchanged.
+// M3 lane GD r65 (28 compiled untried fast trials + 2 repros across 2 batches with all 13 peers MATCH throughout;
+// in-place control 274 at 1101/1098 B, +0x2, fr 0x3c, al 111, mk 95, 0 caveats; body and file unchanged): in place
+// (6 trials), `g_55ece8` height/width in size 274, local `short` width/height 273 (1100 B, -1 under bar), format/
+// copy-flags pair + `g_55ece8` height/width 274, interleaved surround + `g_55ece8` height/width 274, `texture` before
+// `unknown4c` + `g_55ece8` height/width 274, `short` height local + `g_55ece8.width` 274. Screened in `/arch:SSE`
+// `src/unknown_1564e0.cpp` (22 untried trials + 2 repros, restored; move kept only on a match): on the `function_80e14`
+// `fr 0x40` base with `XPhysicalProtect` reading `size` (repro 298 at 1080 B, al 97, mk 42), `g_55ece8` height/width
+// 298 (+ format arg 298, + `const` config table 298 at mk 35, + `width * height` order 298), `height`-first locals 299
+// (1079 B), reused movie width/height 296 (1083 B), top `start = 0` with `time_stamp_counter_read` 278 (1073 B, +
+// `g_55ece8` height/width 278, + `function_80e13` elapsed 278), entry `__int64` with `function_80e14` 298 (DSE'd), top
+// zeroed texture outputs / ctor wrapper 262 (1098 B, fr 0x48). On the `fr 0x40` `mov edx, 3` inline-pair base (repro
+// 296 at 1085 B, al 18, mk 11, `0xa` in `esi`, `height` in `di`): out-parameter format helper 296 (`0xa` folds, `height`
+// takes `si`), `{ short format; dword copy_flags; }` and reversed 288 (1098 B), scalar format live across `direct_sound`
+// 223 (1103 B, fr 0x40) / before surround 247 (1102 B, fr 0x40), `g_55ece8` height/width with pair format 296, pre-
+// `memset` width/height locals 296 (1084 B, `height` in `bp`), top zeroed texture outputs 94 (1098 B, fr 0x48, al 22,
+// mk 21; NOT kept: `/arch:SSE` move without byte match, frame 0x48 vs 0x40), entry union / seed `MEMORYSTATUS` 296/296
+// (DSE'd). Remaining: `/arch:SSE` flags, non-volatile origin of the two entry `status+0x18` stores, and `0xa` in `ebp`
+// with `height` in `si` at `fr 0x40`.
+// With function_80e14 storing the block directly, one sound read, a positive texture test and one movie call,
+// build the options at open 307, size from prepared options 268, set both by branch 297, raise both from
+// defaults 297, select an options record 321. With a saved loading result and test-set skip byte 289/290/273/291/302.
+// Return on success with one cleanup after the four stages, alone / sound read once / saved loading and skip /
+// both, 276/275/248/232. With function_80e14 and direct mask tests 299/309/284/279, with options built at open
+// 298/307/282/289. The 282 has the 0x40 frame and mask spill but lacks both early zeros and ends in five pad bytes.
+// NOT kept: 268 gains six and shrinks to 1083 bytes. The 248 and 232 require the match-only skip flag and
+// grow to 1114 and 1104 bytes. The lower forms are held as patches.
+// M3 lane GB r127 (16 compiled untried fast trials + 1 repro; in place all 13 peers MATCH, 0 caveats, control 274 at
+// 1101/1098 B, +0x2, frame 0x3c, aligned 140, masked 103; body and flags unchanged): in place (6 trials): `real *`
+// material pointer 274, `height * function_1358c0(g_55ece8.format) * width / 8` 274, `(g_55ece8.height * g_55ece8.width)
+// * function_1358c0(...) / 8` 274, and a two-site force-inline protect-and-status helper 274 (all same code); `dword
+// open_flags = 0; if (flags & 0x100) open_flags = 0x8002000;` 280 (1098 B, frame 0x38); two-site force-inline audio
+// volume helper 274 (1087 B, 285/291 insns). Screened in `/arch:SSE` `src/unknown_1564e0.cpp` on the `1085 B` `fr 0x40`
+// format/copy-flags pair base (repro 296, aligned 25, masked 17; 10 trials, restored): `height * function_1358c0(...) *
+// width / 8` (from `g_4e9188` or `g_55ece8`), `real *` material pointer + `height`-first size, two-site protect-and-status
+// helper, and parameterized memory-available helper all tie 296 (1085 B, `0xa` stays in `esi`); movie-taking format-pair
+// helper with `w`/`h` texture locals 296 (`al 27, mk 19`); force-inline or method bitmap-init helper 282 each (1099 B:
+// inlines `function_1358c0`, `0xa` stays in `esi`); two-site audio volume helper 309 (1071 B); zero-struct-copied
+// `MEMORYSTATUS` 357 (1032 B, frame 0x30). Remaining: `/arch:SSE`, non-volatile origin of the two entry `status+0x18`
+// zero stores, and `0xa` in `ebp` with `height` in `si` at frame 0x40. Body unchanged at 274.
+// F577. With function_80e14 and SSE, the two entry zeros still need one slot at status + 0x18.
+// Zero, value, invalid-format and constructor defaults before assigning returned surface settings
+// all 294. Returning texture size and data 294, updating them by value 247, constructed outputs 57,
+// bare outputs 294. Audio records alone 325, zero-initialized maps 341. With constructed outputs,
+// map then gains for both layouts / stereo / surround 172/173/55, gains first 163/60/55.
+// Construct outputs at open / dimensions 290/285, return / construct a full descriptor 284/285.
+// NOT kept: 55 held as a patch. It needs grouped outputs, a one-caller helper, a test-set flag,
+// order changes and SSE (retail movss and fcompi). At 1098 bytes its frame is 0x48 against 0x40.
+// The zeros use separate slots and format 10 still uses ESI instead of EBP.
+// M3 lane GC r66 (15 compiled untried fast trials: 6 in-place, 9 screened in `/arch:SSE` `src/unknown_1564e0.cpp` and
+// restored; all 16 non-caveat matched peers MATCH throughout, 0 caveats on 0x156090; control 274 at 1101/1098 B, +0x2,
+// fr 0x3c; body and flags unchanged): in place (6 trials), a `bool` parameter on `bink_update_memory_available`, a
+// file-local out-parameter format/copy-flags helper, a `short` bits-per-pixel local with explicit `long` casts, and a
+// single outer `if` wrapping both admission guards all tie `274` (`1101 B`, identical code); `((flags & 0x100) | 0x40)
+// << 16` + `direct_sound` local `282` (`1098 B`); typed material struct + `direct_sound` local `279` (`1098 B`).
+// Screened in `/arch:SSE` `src/unknown_1564e0.cpp` on the `fr 0x40` pair lead (`270` at `1098/1098 B, al 46, mk 23` with
+// `dword large`, `0xa` still `esi`): aggregate-zeroed texture-out struct + redundant `data = NULL` at entry keeps two
+// non-volatile `ebx` stores to the same field without DSE (`310`, `1114 B, fr 0x48`, stays live to `0x23e340`); post-
+// `memset` `dwTotalVirtual = 0; dwAvailPageFile = 0; dwTotalVirtual = 0;` keeps two post-clear `ebx` stores (`288`,
+// `1114 B, fr 0x50`); nested positive `if (g_4e9188.texture)` `294` (`1112 B`); plain `inline` bitmap-setup helper
+// `391` (`986 B`, outlines); `static const` format/copy-flags pair `274` (`1100 B`); `short` width/height/bpp tail
+// locals `272` (`1098 B`); top `texture_data = NULL` alone or with late `texture_size = 0` `292`/`299` (`fr 0x44`, 1
+// entry `ebx` store). Remaining: `/arch:SSE`, non-volatile pre-`memset` origin of the two `status+0x18` zero stores at
+// `fr 0x40`, and `0xa` in `ebp` with `height` in `si`. Body unchanged at 274.
+// AC720. Path and options together, size from options / choose with size / fill at open /
+// select a pair at open 283/278/275/289, with function_80e14, one sound read and positive
+// texture arm 298/321/309/286. At 286 the frame and allocation call agree, entry stores differ.
+// With SSE (retail FCOMPI and MOVSS), retry helper and format pair, protect both regions by
+// address and size in either order, bare / zero / length / address / constructor 293/284/287/
+// 287/284. Zeros land in texture setup. Retail writes twice at status +0x18.
+// Returning dimensions together for bitmap / size only / bitmap with size method / texture
+// and bitmap / both with size method, shorts 294/294/293/294/293, longs 300/291/304/304/305.
+// Copying a local short pair as a block / by field / into scalars, size from the copy or the
+// published fields, all 294. At 1087 bytes format stays in ESI and height in DI. Entry
+// stores and retry padding still missing. NOT kept: flag, grouped locals and one-caller helpers.
+// M3 lane GB r134 (16 compiled untried fast trials: 6 in place, 10 screened in `/arch:SSE` `src/unknown_1564e0.cpp`
+// and restored; all 13 non-caveat matched peers MATCH throughout, 0 caveats in place; control 274 at 1101/1098 B,
+// +0x2, fr=0x3c; body and flags unchanged): in place (6), inline sound-device and surround getters with `volumes`
+// declared before `bins` (`274`, `1101 B`), same with `((flags & 0x100) | 0x40) << 16` + `open_flags` (`274`,
+// `1098 B, fr=0x38`), element-by-element `volumes` before `bins` + `short format` (`274`, `1101 B`), inline sound
+// getters + `direct_sound` local + positive final texture check (`275`, `1099 B`; + `g_55ece8` height/width in size
+// `275`), and + `function_80e14` (`309`, `1077 B`). Screened in `/arch:SSE` (10, restored; `fr=0x40`, `1085..1087 B`):
+// `volumes` before `bins` without format pair (`295`, `height` in `si`, `0xa` folds); on the `296` pair base,
+// `D3DTexture *texture` local across `XPhysicalProtect`, two-step `bpp * height` multiply, brace-init `volumes` before
+// `bins`, tail `h`/`w` locals, `g_55ece8.format` before `width`/`height`, and positive-nested first texture check all
+// tie `296` (`0xa` stays `esi`, `height` `di`); `g_55ece8.texture` before `unknown54` `294` (`1087 B`); format pair
+// ahead of `direct_sound` `293` (`1087 B`, `copy_flags` in `ebp`, `0xa` still `esi`). Body unchanged at 274.
+// F590. The 0x3c frame and missing pair of EBX stores at status + 0x18 remain.
+// function_12d400 mode 1 with local size and block 280, stored size 287, stored block 280,
+// both stored 287, local size and block with one sound read 283. Using test_bit throughout
+// with the original loop / function_80e13 / function_80e14 / function_12d400 gave 293/288/295/305.
+// Decoder options for admission, capacity and open on the same four paths 279/279/301/249.
+// NOT kept: 249 held as a patch. The parts alone give 279 and 280. The block declaration
+// moves and only extra stores of 5 and 2 distinguish the retry from 301. Sizing by option
+// 0x2000 alone / admitting by full options / 0x2000 / 0x8000000 gave 280/279/282/282.
+// With SSE and function_80e14, reject empty copy mode or format after open, in a returned
+// pair or separate fields, all 284. Return dimensions with both options, dimensions or
+// options first, shorts 282/283, longs 293/293. __forceinline on the short return 298/302,
+// four short fields 316/316, texture call from the short / long record 298/299.
+// The 0x40 frame still lacks both zeros. NOT kept: flags, order, grouping and test-set skip.
+// M3 lane GD r75 (18 untried compiled fast trials + 1 repro: 8 in place, 10 screened in `/arch:SSE`
+// `src/unknown_1564e0.cpp` and restored; all 13/16 matched peers MATCH every run, 0 caveats on 0x156090; control 274
+// at 1101/1098 B, +0x2, fr=0x3c; body and flags unchanged): in place (8), positive outer admission `if` and storing
+// `copy_flags = 3` ahead of `height` tie `274` (same code); passing `(short)movie->width`/`height` to `function_23e340`
+// `275` (`1103 B`, + `copy_flags` first `276`); direct `g_4e9188.permanent_memory_size` + `direct_sound` local +
+// positive final texture check + `(short)movie->width`/`height` + `copy_flags` first `280` (`1098 B, fr=0x38`);
+// branchy `if (flags & 0x100) size = 0x1400000` (dropping `large`) + `direct_sound` local + positive final texture
+// check + `(short)movie->width`/`height` + `copy_flags` first `263` (`1098/1098 B, +0x1a, fr=0x40, mk=80`; NOT kept:
+// match-only dropping `large`, branchy size, store order, and re-reading `movie->width`/`height`; held as a patch);
+// two-site inline not-loading helper or `s_bink_bitmap &` reference with `direct_sound` local + positive final texture
+// check + `copy_flags` first `273` each (`1099 B, fr=0x3c, mk=82`). Screened in `/arch:SSE` `src/unknown_1564e0.cpp`
+// on the `1087 B fr=0x40` `function_80e14` + format/copy-flags pair lead (repro `294`, `mk=7`, `0xa` in `esi`, `height`
+// in `di`; 10 trials, restored): `s_bink_bitmap &` reference, explicit `(long)` casts on bitmap size, and `real one =
+// 1.0f` tie `294` (`mk=7`, same code); `copy_flags` before `height` `294` (`mk=11`); `(short)movie->width`/`height` to
+// `function_23e340` `289` (`1098 B`); format pair after `movie` check or before `surround` with `copy_flags` first
+// `290`/`267` (`1098/1088 B, fr=0x40`, `0xa` still `esi`); `short h` before `short w` in bitmap tail `295` (`1086 B`);
+// file-local force-inline bitmap-header setter `282` (`1099 B`, folds `0x1358c0`); two-site inline started-true skip
+// helper `294` (`1087 B, mk=9`). Body and flags unchanged at 274.
+// M3 lane 8 r317 (fast screens with 0x155e50, 0x1565e0, 0x1566c0, 0x156620 and 0x1568d0, MATCH each run; control 274
+// at 1101 B): the retry loop through the existing function_80e14 (its header included) 291 (1081 B); both counter
+// reads through the header's function_80e13 282 (1109 B, as listed before); the size and page-count tests as two
+// nested `if`s 274 (same code); the movie-open flags chosen on `flags & 0x100` with `large` kept for the size 280
+// (1100 B); `large` named once at the top for the admission test, the size and the open 288. Body unchanged.
+// M3 lane GC r78 (13 compiled untried fast trials: 7 in place, 6 screened in `/arch:SSE` `src/unknown_1564e0.cpp` and
+// restored; all 16 non-caveat matched peers MATCH every run, 0 caveats on 0x156090; control 274 at 1101/1098 B, +0x2,
+// fr=0x3c; body and flags unchanged): in place (7), setting `flag1 = true` ahead of `g_4e6389`/`g_4e6388`, calling a
+// file-local inline tail flag helper after `flag1 = true`, and a `for`-loop retry header tie `274` (`1101 B`); flipped
+// `!(flags & 0x200)` `if`/`else` `276` (`1101 B`); `dword large = flags & 0x100` with `(large | 0x40) << 16`, a
+// `direct_sound` local and positive final texture check `276` (`1098 B, fr=0x38`); calling `function_155e50()` directly
+// at entry stays out of line at `352` (`1037 B, fr=0x2c`; with `direct_sound`, positive tail, `(real)` timeout cast and
+// `flag1` first `352` at `1035 B`). Screened in `/arch:SSE` `src/unknown_1564e0.cpp` on the `1087 B, fr=0x40`
+// `function_80e14` + `{ long format; dword copy_flags; }` base (`294`, 6 trials, restored): `flag1 = true` first,
+// loading `g_4e9188.height` ahead of the positive final texture `if`, and two sibling non-volatile 28-byte entry structs
+// zeroed at `+0x18` through an inline pointer helper (cleanly DSE'd) all tie `294` (`1087 B, fr=0x40`, `0xa` in `esi`);
+// `{ short format; short copy_flags; }` and `{ byte format; byte copy_flags; }` both `294` (`1087 B, fr=0x40`, fold
+// `0xa` to `ecx` and let `height` take `si`); calling `function_155e50()` directly at entry `355` (`1034 B, fr=0x30`,
+// stays out of line). Remaining: `/arch:SSE` flags, non-volatile origin of the two entry `status+0x18` stores, and
+// `0xa` in `ebp` with `height` in `si` at `fr=0x40`. Body unchanged at 274.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

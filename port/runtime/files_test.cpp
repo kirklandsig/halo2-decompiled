@@ -8,16 +8,43 @@
 #include "test.h"
 #include "host_paths.h"
 
-/* the host's own calls, to look at where the console paths landed */
+/* the host's own calls, to look at where the console paths landed
+   (setenv is test.h's) */
 extern "C" char *__cdecl getenv(const char *name);
-extern "C" int __cdecl setenv(const char *name, const char *value, int overwrite);
-extern "C" int __cdecl access(const char *path, int mode);
 /* the host's C library, as the compiler layer's fopen reaches it */
 extern "C" void *__cdecl fopen(const char *name, const char *mode);
 extern "C" char *__cdecl fgets(char *text, int count, void *file);
 extern "C" int __cdecl fputs(const char *text, void *file);
 extern "C" int __cdecl fclose(void *file);
+/* where the hosts differ: glibc on Linux (ELF); on Windows the C library
+   (msvcrt.dll), with its own names, its own ENAMETOOLONG and a text mode
+   for "r" that reads a line's CR LF as LF, as the console's C library does */
+#ifdef __ELF__
+extern "C" int __cdecl access(const char *path, int mode);
 extern "C" int *__cdecl __errno_location(void);
+static int host_errno() { return *__errno_location(); }
+enum { HOST_ENAMETOOLONG = 36 };
+static const char host_first_line[] = "first\r\n";
+static bool host_same_path(const char *a, const char *b) { return test_same(a, b); }
+#else
+extern "C" int __cdecl _access(const char *path, int mode);
+extern "C" int *__cdecl _errno(void);
+static int access(const char *path, int mode) { return _access(path, mode); }
+static int host_errno() { return *_errno(); }
+enum { HOST_ENAMETOOLONG = 38 };
+static const char host_first_line[] = "first\n";
+/* a Windows file system ignores case: the path as the game spells it is
+   found at once and names the same file, so the mapping keeps it */
+static bool host_same_path(const char *a, const char *b)
+{
+	while (*a && (*a | 0x20) == (*b | 0x20))
+	{
+		a++;
+		b++;
+	}
+	return *a == *b;
+}
+#endif
 
 static char g_root[512];
 
@@ -88,6 +115,43 @@ int main()
 		ReadFile(file, back, 1, &count, NULL) && count == 1 && back[0] == buffer[10]);
 	CloseHandle(file);
 	TEST_CHECK("ReadFile", "fails on a closed handle", ReadFile(file, back, 1, &count, NULL) == 0);
+
+	/* one file through two handles, and a write read back through its own
+	   handle (unknown_1a08d0.cpp's copy writes a cache file's chunks and
+	   the load reads one back through the same handle): each handle keeps
+	   a position of its own (each CreateFileA opens the host file anew),
+	   and bytes a write has returned are read at once through either
+	   handle, with no flush */
+	HANDLE writer = create("z:\\test\\shared.bin", GENERIC_READ | GENERIC_WRITE, CREATE_ALWAYS, 0);
+	HANDLE reader = create("z:\\test\\shared.bin", GENERIC_READ, OPEN_EXISTING, 0);
+	TEST_CHECK("CreateFileA", "opens one file twice, as two handles",
+		writer != INVALID_HANDLE_VALUE && reader != INVALID_HANDLE_VALUE && writer != reader);
+	test_fill(back, 0, sizeof(back));
+	/* method 1: from the current position (the platform layer has no name
+	   for it: the game does not use it) */
+	bool own = WriteFile(writer, buffer, 300, &count, NULL) && count == 300 &&
+		ReadFile(reader, back, 100, &count, NULL) && count == 100 &&
+		SetFilePointer(writer, 0, NULL, 1) == 300 && SetFilePointer(reader, 0, NULL, 1) == 100;
+	TEST_CHECK("SetFilePointer", "two handles to one file keep positions of their own", own);
+	same = true;
+	for (long i = 0; i < 100; i++)
+		same = same && back[i] == buffer[i];
+	TEST_CHECK("ReadFile", "reads at once, through a second handle, what the first wrote", same);
+	test_fill(back, 0, sizeof(back));
+	bool again = SetFilePointer(writer, 200, NULL, FILE_BEGIN) == 200 &&
+		WriteFile(writer, buffer + 500, 100, &count, NULL) && count == 100 &&
+		SetFilePointer(writer, 200, NULL, FILE_BEGIN) == 200 && ReadFile(writer, back, 100, &count, NULL) && count == 100;
+	for (long i = 0; i < 100; i++)
+		again = again && back[i] == buffer[500 + i];
+	TEST_CHECK("ReadFile", "reads back at once, through the same handle, what it wrote over older bytes", again);
+	test_fill(back, 0, sizeof(back));
+	again = SetFilePointer(reader, 200, NULL, FILE_BEGIN) == 200 && ReadFile(reader, back, 100, &count, NULL) && count == 100;
+	for (long i = 0; i < 100; i++)
+		again = again && back[i] == buffer[500 + i];
+	TEST_CHECK("ReadFile", "and the second handle reads the new bytes too", again);
+	CloseHandle(reader);
+	CloseHandle(writer);
+	DeleteFileA("z:\\test\\shared.bin"); /* the search below counts the folder's files */
 
 	/* names that differ only in case */
 	file = create("Z:\\TEST\\A.BIN", GENERIC_READ, OPEN_EXISTING, 0);
@@ -251,19 +315,19 @@ int main()
 		stream = fopen(mapped, "r");
 		line[0] = 0;
 		TEST_CHECK("port_host_path", "the host's fopen opens it and reads the game's text",
-			stream != NULL && fgets(line, sizeof(line), stream) != NULL && test_same(line, "first\r\n"));
+			stream != NULL && fgets(line, sizeof(line), stream) != NULL && test_same(line, host_first_line));
 		if (stream)
 			fclose(stream);
 		TEST_CHECK("port_host_path", "matches the components without regard to case",
-			port_host_path("D:\\LAUNCH.TXT", mapped, sizeof(mapped)) == 0 && test_same(mapped, host("d/launch.txt")));
+			port_host_path("D:\\LAUNCH.TXT", mapped, sizeof(mapped)) == 0 && host_same_path(mapped, host("d/launch.txt")));
 		TEST_CHECK("port_host_path", "a name without a drive is on d: (the stream reader's names)",
 			port_host_path("launch.txt", mapped, sizeof(mapped)) == 0 && test_same(mapped, host("d/launch.txt")));
 		TEST_CHECK("port_host_path", "a missing file stays missing (fopen then fails)",
 			port_host_path("d:\\absent.txt", mapped, sizeof(mapped)) == 0 && access(mapped, 0) != 0 && fopen(mapped, "rb") == NULL);
 		TEST_CHECK("port_host_path", "fails when the host path does not fit (errno ENAMETOOLONG)",
-			port_host_path("d:\\launch.txt", mapped, 8) == -1 && *__errno_location() == 36);
+			port_host_path("d:\\launch.txt", mapped, 8) == -1 && host_errno() == HOST_ENAMETOOLONG);
 		TEST_CHECK("port_host_path", "fails on NULL (errno EINVAL)",
-			port_host_path(NULL, mapped, sizeof(mapped)) == -1 && *__errno_location() == 22);
+			port_host_path(NULL, mapped, sizeof(mapped)) == -1 && host_errno() == 22);
 		TEST_CHECK("port_host_path", "a file the host's fopen writes (\"wb\") is the one CreateFileA reads",
 			port_host_path("z:\\written.bin", mapped, sizeof(mapped)) == 0 && (stream = fopen(mapped, "wb")) != NULL &&
 			fputs("abc", stream) >= 0 && fclose(stream) == 0 &&

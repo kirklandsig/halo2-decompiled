@@ -770,6 +770,190 @@ void function_22fba9(c_class_1473c9 *screen)
 // is then loaded ahead of the guard and kept in the offset's frame cell); the text and model loops' 52 (411 B); the
 // bitmap loop's 148 (421 B, first +0x9); the bitmap and text loops' 139 (423 B). `long i = 0;` above the pane lookup
 // with the pane test as an early return 25 (the listed counter-above-the-lookup code). Body unchanged.
+// M3 lane 3 r381 (reduced-image screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23 at 416 B): the
+// text and model loops stepped `i += 1` 23; the shared counter typed `int` 23; every loop, the block-18 inner one too,
+// pre-incremented 23; the flag as `function_22f0ff(...) ? true : false` 141 (419 B, the `!= false` code); the model
+// loop's flag test alone written `animating != false` 23 (the 23s the same code). Re-measured: the model definition
+// local 23; the text test nested 23; a screen copy declared in the model body for the call and the read 23. Body
+// unchanged.
+// M3 lane 8 r310 (reduced-image screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23). Ranking: the
+// model loop's screen piece ranks 4 in the first pass (+10 over three referencing blocks, -6 over three it lives
+// through) and is left uncoloured, so the loop pushes through a copy of ESI. The flag typed `byte` 23; the text
+// definition named in the text loop for its call 23; the text loop, the model loop and the block-18 inner loop each
+// written as a `while` with the step at the end 23 (all the same code). Body unchanged.
+// AC697: the text and model resets still trade MOV and AND. The last
+// animation push still copies ESI to EAX. Saving idle state 193. For
+// text/model/both, selecting the recipient 36/31/41, testing child
+// then activity 23/23/23, activity then child 26/32/35. Selecting the
+// recipient or testing eligibility for all indexed children 149/23.
+// Querying pane and activity together, starting the index at the test,
+// at entry or on success: pane result 149/25/66, success result 154/25/66,
+// both together 168/181/168. Applying saved activity with the live screen
+// for all passes, the last two or models 56/23/23, with its animation
+// record 56/23/23.
+// M3 lane 15 r223 (reduced-image screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23 at 416 B): the
+// flag typed `long` 140 (419 B); typed `dword` 140 (419 B); the block-18 inner counter typed `short` 86 (420 B); the
+// model count read once into a `long` ahead of its loop 156 (424 B, first +0xa); the text count read once so 62
+// (421 B). Body unchanged.
+// AC699 tested a memcpy template for animation (models, texts, both, first three
+// lists, indexed lists, all) 31/55/63/149/157/164. Copying count or table for
+// models 174/41, texts 73/59, both 191/68, grids 102/93, all 248/203. The 174
+// and 191 push through ESI but spill the model index and add calls.
+// Copying the grid byte, both grid bounds or all six bounds 99/120/265.
+// Direct memcpy for the model or text animation type 23 each (same code).
+// A long count copy, a combined copy and test, or a test selecting the count
+// by data member for models, the final two or all outer loops 23/23/140 each.
+// Publishing the index at scope exit after a successful creation, on leaving
+// the iteration, with the index reserved before creation or with the factory
+// result captured directly, for models, grids or all indexed lists 23 each.
+// AC701: advancing the grid cell at the call or on return 36 each. Taking the current
+// index and advancing before the lookup for grids, groups, bitmaps, models, texts or
+// both final lists 91/119/171/41/59/70. Advancing on return for texts, models, both,
+// groups or bitmaps 33/36/46/116/167. Checking the live bound and returning the
+// child through an output for models, texts, both, grid cells, groups or all four
+// 35/27/46/69/98/113. Returning the comparison for models, texts, both or cells
+// 18/58/54/84. Positive branch for models or both 35/46. NOT kept: one-caller helper.
+// The 18 uses SETL and TEST at the loop top and loses the signed back edge. Both
+// resets still differ and the model animation still copies ESI to EAX.
+// Keeping the pane and index together from lookup or after it 143 each, adding
+// the parent 144, activity or a member walk 146 each, unchanged with separate
+// final passes. A local index with the parent, activity or member walk, all lists
+// together / final passes separate 24/24, 54/54, 54/54. NOT kept: grouped state.
+// AC704 still has the reversed text and model clears and extra ESI copy at the model push.
+// Returning owner and child together for models, texts, both or all lists 24/30/28/144,
+// as success outputs 23/23/23/159. Adding the ordinal for models or models and bitmaps
+// 70/228. Resolving owner and definition at the signed bound for models, texts or both
+// 35/27/46, returning the comparison 18/58/54. The 18 is held as a patch. Its one-caller
+// helper groups the owner with a one-use definition pointer in the loop test. Both
+// changes need a match. SETL and TEST replace the signed back edge.
+// Advancing the byte offset at lookup for grid, group, both, text, model or both final
+// lists gave 48/44/67/35/74/74 with a guarded loop and 51/46/72/36/69/69 with a for loop.
+// The 74 pushes through ESI but spills the ordinal and uses EBX for the offset.
+// An initial ordinal of NONE for no pane with a NONE or sign test 167/161. Establishing
+// it before or after activity, or returning it with pane or pane and activity outputs,
+// 66 each. These match the model loop but zero the grouped lists with EBX.
+// Returning pane and starting index by value with zero or NONE on failure 152/167,
+// returning the pane with an index output 25/164. The 25 gets the text AND but moves
+// the initial XOR before the pane call and keeps the model AND and screen copy.
+// M3 lane 6 r318 (reduced-image screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23 at 416 B): the
+// text element bound as an `s_text_block &` and passed by address 23 (same code); the bitmap element so 160 (429 B,
+// first +0x9); the text and model elements so 23 (same code); the bitmap, block-24, text and model elements so 159
+// (428 B); the bitmap and text elements so 160 (429 B). Body unchanged.
+// M3 lane 8 r314 (reduced-image screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23 at 416 B).
+// Retail's five offset resets: bitmap, block-24, block-18 and model copy the zeroed counter's register (`mov`), only the
+// text loop stores the folded constant (`and`); ours folds the model loop's instead. Forms: the text test written
+// `animating && text` 26; the animating flag typed `byte` 23; the model's definition as `pane->models + i` 23; the
+// block-18 inner counter declared in its `for` 23; the text test nested as `if (text) { if (animating) ... }` 23.
+// Body unchanged.
+// AC717: carrying the signed continuation test or refreshing the count after each iteration
+// scored 23 each for models, texts, both, grids or groups. Copying the screen at creation for
+// models or texts 23 each. Pairing owner and element inside the model, both final or all
+// loops 23/23/159, owner and ordinal for models or both 23/23.
+// Ending on a null parent, pane or table-field pointer after exhaustion for models, texts
+// or both 82/76/92, 94/100/123 or 96/105/130. Selecting the parent again for each model or
+// text 89/83. The 76 and 83 get both offset resets and the model push through ESI but use
+// EBX for the grouped resets and add a conditional move and branches to the text loop.
+// Keeping the signed decision separate and acquiring the parent on first entry for texts
+// or models 60/39, on every successful bound check 68/46. Both resets and the copy return.
+// Returning the animation type or record through an output only when active scored 23
+// each for models, texts, both or all lists. Testing the next index before advancing
+// from NONE for models, texts, both, cells, grids, groups, bitmaps or groups with
+// grids and cells scored 159/64/88/87/61/52/169/125. A template taking the factory
+// for groups and models, bitmaps and models, or all three (shared then local start)
+// scored 249/238/295/316 with field references and 258/243/331/336 with member
+// pointers. Both changed factory conventions. For models, texts, both, grids or
+// groups, clamping negative counts to zero only on entry scored 46/65/77/100/125,
+// only on refresh 78/51/93/70/104. The model refresh restores MOV and the direct
+// ESI push but clears earlier offsets from EBX and branches on the new count.
+// Advancing only on a successful next test scored 86/63/105/99/114. For models,
+// texts or both, clearing a continuation flag on exhaustion scored 62/84/114,
+// returning success from a checked step 78/56/90.
+// M3 lane 8 r315 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23 at 416 B): the model
+// loop on its own `short` counter (its value0a store then needs no cast) 152 (421 B); the text loop on its own `short`
+// counter 55 (416 B: a `movsx` latch and an `imul` element address); the flag as `function_22f0ff(...) ? true : false`
+// 141 (419 B); the block-18 element bound as an `s_widget_block_18 &` (its address passed to the call) 23 (same code);
+// the text loop on its own counter zeroed at its declaration beside `i` with no reset in its `for` 139 (421 B). Body
+// unchanged.
+// AC727: returning the parent and model element together by value before creation scored 2 at
+// 414 bytes with the element selected inside the helper or at the call. The push uses ESI.
+// Only the text MOV and model AND are reversed. NOT kept: one-caller helper and grouped
+// inputs, held as a patch. Text inputs 34 either way, model parent with ordinal 147, adding
+// activity to the model inputs 68. A template for models, texts, both or bitmaps with groups
+// and models 31/38/44/149, including activity 85/71/100/195.
+// Setting the ordinal after the positive count test for models, texts, both or groups and
+// grids 70/26/71/27, deferring the model parent 23, carrying availability for models, texts
+// or both 77/61/85. Testing for a pane in the last one, two, three or all loops 71/58/91/155,
+// separate pane blocks for the last two or each list 23/167, short-circuit or conditional
+// activity 167/163, text test alone 64. Zero count on a missing pane for texts, models or
+// both 79/45/77, on entry for texts or both 92/87. Refreshing s_tag_array by fields or
+// copy for models, texts, both or groups and grids 75/68/77/133 either way.
+// With the model inputs that scored 2, first ordinal before the getter 4 (both AND, early
+// XOR), inside the pane test 66. A byte offset advanced after texts, models, both, grids
+// or groups 2/74/74/5/5, models with the early ordinal 31. Returning zero and count for
+// texts, models or both 62/41/72, refreshing the end for texts or models 62/41, stepping
+// the lower bound 71/49. Sharing the lookup with bitmaps, groups, grid cells or grids
+// 153/98/83/84, groups with cells or grids 114 each, bitmaps and groups 152, adding cells
+// or grids 157 each. Returning ordinal and element for texts, grids or bitmaps 2/83/156.
+// Returning s_tag_array at each use for models, texts or both 92/79/104, at the index
+// test for models or texts 79/64.
+// Selecting the model by offset at the call with the first ordinal before or after the
+// getter 31/74, signed offset inside the lookup with the early ordinal 31.
+// Returning the first index for texts or models with the screen 62/51, the pane 64/157,
+// the byte offset before entry 14/34 or after the guard 57/71. The 62 has the right model
+// loop but introduces IMUL and takes the screen early for texts.
+// With the model inputs, returning the first index and pane, comparing count first, then
+// starting a byte offset in the guarded text loop gives 1 at 414 bytes. Only the model clear
+// at +0x15a is AND instead of MOV. NOT kept: one-caller helpers, grouped inputs, flipped
+// entry comparison and hand-inverted text loop with a second cursor, held as a patch.
+// That entry form for models 138. Returning the screen for texts 49 gets both clears but
+// takes EBX early and omits the ECX copy. Using it only at creation 17 or animation 1.
+// Returned pane for text entry or body alone 1 each, continuing it through models with a
+// separate or shared index 120 each. Returning text activity 73, explicit model offset 74.
+// Carrying the screen slot and reading once for text creation, animation or both 97/97/93.
+// Carrying the table or count field 66/67, short starting position 66, first bitmap index
+// inside the pane block 66.
+// A separate model entry test before or after initialization or returning on empty 1 each.
+// Explicit offset after the guard with the ordinal advanced first or second 1/74. Starting
+// both after the guard with the ordinal advanced at the test or first 3/1. Sharing the
+// text offset with models and setting the ordinal before or after the guard 74/7.
+// Grouping model index and offset, starting the index before or after entry 76/6, with
+// an advance method or chained initialization respectively 76/6. Returning the pane for
+// both guards and stepping the returned or separate model index 3/32.
+// Using the returned screen through models after text animation, creation or both 66/66/62.
+// Seeding the common index from the first text position with pane or screen 55/17.
+// AC730 byte-matched this function (0 at 414 bytes) with file-local walk records
+// returned by value (index plus a copy of the pane pointer) for both lists, a by-value
+// record grouping the screen and model element passed to function_22fa5b and read back
+// for the animation type, and the model byte offset seeded from the walk index. HELD as a
+// patch: record copies of pointers bound only to shape the code count as steering, even
+// with a match. Controls: element and screen passed directly 24, positions set at the
+// calls without the records 2, model offset started from a literal zero 1, model index
+// advanced in the loop test 2, a top-tested model loop 33.
+// AC732 without grouped inputs or pointer copies. The text and model clears remain
+// reversed and the last animation push copies ESI. At child completion for models
+// or all single-child lists, returning the next ordinal or consuming the current one
+// scored 23 each. Passing the factory result directly for models or all numbered children,
+// or returning the next ordinal from creating and animating models, texts or both 23 each.
+// Checking the signed index in the complete child step for models, texts or both scored
+// 35/27/46, returning the saved comparison for models or texts 18/58. Returning the next
+// index or NONE at exhaustion 17/31/26, checking the next position after setup 35/52.
+// NOT kept: one-caller helper. The 17 at 414 bytes, held as a patch, tests the model
+// displacement against -0x4c and keeps the screen copy.
+// Direct arguments, literal zero displacements and the model index stepped first scored
+// 23 for both lists or either alone. Both positions after the guard for both lists or
+// models 71/70, both increments in the tests 22, shared offset 26. NOT kept: loop shape.
+// Advancing after creation for models, texts or both 66/32/66. The 66 pushes from ESI
+// but clears earlier offsets from EBX. Passing an optional animation record to each list
+// for models, texts or both 193/82/187, optional parent 187/73/182, live record and
+// separate activity 23/23/23.
+// Testing the returned index by sign for models, texts or both scored 27/27/41,
+// returning the number processed so far or zero on exhaustion 17/31/26.
+// M3 lane 15 r226 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23): the bitmap and
+// block-24 definitions as `pane->bitmaps + i` / `pane->blocks_24 + i` 23 (same code); the pane assigned inside the
+// test, `if ((pane = screen->get_current_pane()) != NULL)`, 25 (first +0xb); the model's animation type read through
+// the new child's parent link 24 (417 B: the push base becomes a load of that link); the type read through the screen
+// cast to its base 23 (same code, the EAX copy stays); the model result declared once ahead of the model loop 23 (same
+// code). Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {
