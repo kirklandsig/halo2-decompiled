@@ -1341,6 +1341,24 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // pointer + `point_offset_along_vector` + `dot3f` reaches 495 (`2873/2881 B, 734/734 insns, al=331, mk=101`; separating
 // `total + 0.5f` fixes the `+ 3.5f` fold at 621 / 517 / 515 with `MIN`, `mk=84` with `vector3f_scale` on `delta`; `up`/`down`
 // ramp reordering 643..738; `n = 6.f; n += rem / e` 643..661). Body unchanged at 567.
+// M3 lane GC r98 (24 compiled untried fast trials across 3 batches with 0x1eb6f0, 0x1eb640, 0x1ed4a0 and 0x30bf0 all
+// MATCH every run, 0 caveats; control 567 at 2877/2881 B, +0x9; body unchanged): on clean HEAD (15 trials), existing
+// `scale_particle_vector_2b` on the three tick-rate position scales (with `particle_direction_squared_2b(&qr)`) and
+// in-place tick-rate multiplies both score 565 (`2877 B`, -2 under bar); existing `particle_direction_squared_2b(&qr)`
+// alone, dropping `long counter` to read `s->counter` directly at all three uses, and `point_offset_along_vector` in
+// both settle arms all tie 567 (`2877 B`); existing `dot3f_kij` on the `0.8660254f` direction check 569 (`2877 B`), on
+// `w` 693 (`2862 B, +0x5`), on both 690 (`2866 B`); `scale_particle_vector_2b` on `&out->position` 635 (`2879 B`), on
+// `delta` 668 (`2880 B, +0x5`), on `qr` 701 (`2854 B`), on all three (`delta`, `qr` and position) 681 (`2872 B`);
+// `point_offset_along_vector` in the early arm 681 (`2873 B, +0x5`); computing `dist` before `vector3f_scale(&qr, ...)`
+// 701 (`2854 B`); dropping `volatile` on `cnt` alone 709 (`2849 B, +0x5`). On the `564` paired
+// `point_offset_along_vector` + `vector3d_from_points3d` base (7 trials): `scale_particle_vector_2b` on the three
+// position scales 566 (`2883 B`; same 566 with `point_offset_along_vector` in both settle arms, 567 also reading
+// `s->counter` directly); `particle_direction_squared_2b(&qr)` 567 (`2883 B`, + `dist` before `vector3f_scale(&qr)`
+// 679, + `point_offset_along_vector` in early/settle arms 682); in-place tick-rate multiplies 590 (`2877 B`). On the
+// held 3-site step-helper match-pursuit lead using existing `particle_direction_squared_2b(&qr)` (2 trials, held as a
+// patch, NOT kept: one-caller helper and match-only forms): unfolded `3.f`/`0.5f` + `vector3f_scale(&out->position)`
+// 598 (`2827 B, +0x1d`); folded `3.f * 0.5f` + `scale_particle_vector_2b` + `point_offset_along_vector` 690
+// (`2832 B, +0x1d`). Body unchanged at 567.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,
