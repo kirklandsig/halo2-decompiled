@@ -1202,7 +1202,7 @@ bool g_46883d;
 extern long g_4e6470, g_4e6474;
 extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 
-// score 178 (was 193): the bitmap is coloured into ESI and the result lives in memory, where retail keeps the
+// score 153 (was 178): the bitmap is coloured into ESI and the result lives in memory, where retail keeps the
 // bitmap in EBP (cut before the block loop; the switch re-reads the parameter slot) and the result in ESI with slot
 // stores; retail also keeps a zero register (EBX) after the load call. Round 158 (m3 lane 14, fast): the priority as
 // an else-if chain with a `restricted` arm and a final `else priority = 2` 214 (sbb on the last arm); as one
@@ -2098,6 +2098,22 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // counting eligible frames after the positive test 191, keeping the countdown through priority 184, resolving
 // the final wait there 205 or deriving both request bits there 182. On a shared hit, logical wait 187 or
 // masking by bit 7 alone 181. Low base priority 205, restriction overriding priority 187, explicit priority bits 219.
+// M3 lane GA r155 (43 untried compiled fast trials across 4 batches with 14 matched peers MATCH, 0 caveats; plain
+// check confirmed all 28 matched peers in this file MATCH, 0 differ, 0 demoted; kept 178 -> 153 at 661/658 B, +0x16):
+// initializing `long priority = 2;` with `if (restricted) priority = 2; else if (wait) priority = 7; else if (flags &
+// 8) priority = 5; else if (flags & 16) priority = 1;` drops 178 -> 153 (-25, matching retail 0x12cf3b..0x12cf8a
+// verbatim with priority in ECX). Also tested on 178: `switch (g_4e6474)`, flipped throttle `&&`, and a multi-caller
+// touch helper tie 178; `0x12c990` double `block_indices[arg_1]` 177 (`660 B`, with kept priority 151 at `660 B`, -2
+// extra and touches matched `0x12c990`, NOT kept); nested bit-7 else 181; `if (!restricted)` or empty `if (restricted)`
+// 189 (`648 B`); `failed = true` default tail 189 (`679 B`, with single-exit outer `if (loaded)` 169 at `679 B`, longer
+// than retail); `result` after `scale` 198; positive `0x200` with early shared return 203; `0x12c960` `E1` 207 (with
+// kept priority + `failed` tail 198, + `switch` 192); `else priority = 2` 233 (`682 B`). On kept 153: loop priority 2,
+// nested scalable, `countdown` / `countdown` + `mode` locals, nested `g_4e6470 > 0` with `!restricted`, and 1-expr
+// `scale` sum all tie 153; `mode` local and direct `switch (g_4e6474)` without bool 154; `switch (g_4e6474)` with bool
+// 155; direct-return default switch 159 (`647 B`); `D3DResource *fallback` + `failed = true` 165 (`673 B`); `failed =
+// true` tail 169 (`679 B`); `0x12c960` `E1` 177 (+ direct `switch` 180, + `failed` tail 198); early return on `loaded`
+// 181 (`682 B`); `if (!unscaled)` `level` 184; nested bit-7 192; `if (wait)` / logical `&&` wait assign 204 / 209;
+// `result = NULL` after `0x200` return 208.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
@@ -2138,19 +2154,15 @@ D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
         return result;
 
     long level = unscaled ? 0 : texture_cache_bitmap_level(bitmap, scale);
-    long priority;
+    long priority = 2;
     if (restricted)
         priority = 2;
     else if (wait)
         priority = 7;
     else if (flags & 8)
         priority = 5;
-    else
-    {
-        priority = 2;
-        if (flags & 16)
-            priority = 1;
-    }
+    else if (flags & 16)
+        priority = 1;
     bool waited;
     D3DTexture *loaded = function_12c990(bitmap, level, request, wait,
         restricted, priority, &waited, &failed);

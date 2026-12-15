@@ -4623,6 +4623,21 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // matching rotate 2, `1.0f` in `xmm7`, all three velocity rows and the 89-insn tail verbatim; with `local_26` restored
 // 524/518/508). Still BLOCKED-BY the state-pointer vs `local_4` spill competition on the second-`0x14ddc0` form,
 // 0x16f3a0, 0x1420f0 and 0x1427f0. Body unchanged at 336.
+// M3 lane GA r156 (16 untried compiled single-file fast trials with all 9 matched peers 0x125b40, 0x220790, 0x11c120,
+// 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH and 0 caveats every run; control 336 at
+// 2297/2290 B, +0x12, fr=0xe8, ins=538/538, al=368, mk=106; body unchanged). On the 336 base: `(byte)(1 << ...) & 3` +
+// `vector3f_assign` velocity rescale 334 (`2293 B, fr=0xe8, mk=107`, -2 under bar); commuted `vector3f_assign` rescale
+// and `vector3f_assign` rescale + `k,j,i` velocity rows both 335 (`2296 B`, -1 under bar); `vector3f_assign` inside
+// `function_1275d8` and outer-scope `local_0`/`local_30` loop counters both tie 336 (identical code); `vector3f_assign`
+// on `local_1->velocity` 424 (`2304 B, fr=0xe8, mk=96`), + `vector3f_assign` rescale 425 (`mk=95`), + all + `(byte)`
+// mask 453 (`2298 B, fr=0xe8`); vector-first `j,k,i` dot with `* 2.0f` on right in single-line `function_1275d8` (alone
+// or with `vector3f_assign`) 473 (`2306 B, fr=0xec`); 3-axis `.n[axis]` lerp loop 713 (`2474 B, fr=0xec`, stays a loop).
+// On the second-`0x14ddc0` ternary base (all keep loop-head `NONE` split with immediate `-1` compares, state pointer
+// still in `ESI` and `local_4` spilled): + `(byte)` mask + `vector3f_assign` rescale 436 (`2299 B, fr=0xec`); + single-
+// exit outer guard + `vector3f_assign` rescale 437 (`2302 B, fr=0xec`); + `vector3f_assign` rescale/velocity/rotate 429
+// (`2294 B, fr=0xe8`); + vector-first `j,k,i` dot + `vector3f_assign` rotate 445 (`2317 B, fr=0xe8, al=363, mk=143`);
+// + 3-axis `.n[axis]` lerp loop 750 (`2497 B, fr=0xec`). Still BLOCKED-BY `local_4` spill / state-pointer competition,
+// 0x16f3a0, 0x1420f0 and 0x1427f0. Body unchanged at 336.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {
