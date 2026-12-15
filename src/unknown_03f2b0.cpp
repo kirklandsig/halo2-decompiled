@@ -1329,9 +1329,34 @@ PRIVATE inline s_unknown_185ab0_entry *active_view_entry_get()
 }
 
 struct s_133f70;
+// score 2 (was 2): tail object pointer loads into EDX instead of EAX at +0x4c3 (1309/1309 B).
 // M3 lane 1 r246: 74 -> 2 with the shared view and cache helpers, the typed frame/view stamp the reuse test reads
 // and `type` ahead of the header lookup. The last two bytes need the drawn object's pointer read through a
 // reference at the loop's end, a form bound only to shape the code, so it is not kept.
+// M3 lane GB r159 (32 compiled untried fast trials across 3 batches with 16 matched peers 0x23690, 0x3d430, 0x3d480,
+// 0x3d4f0, 0x3db00, 0x3dd10, 0x3ddd0, 0x4bcc0, 0x4c190, 0x4c450, 0x4c640, 0x133790, 0x133ab0, 0x133f70, 0x137650 and
+// 0x137800 MATCH unless noted; control 2 at 1309/1309 B, +0x4c3; body unchanged): dropping the tail `object` local
+// (byte cast, `object[0x33]`, typed object struct, raw header byte offset, or dropping both `object` and
+// `cache_index`), `long *object` with `object[0x33]`, 2-use drawn-object local, local header pointer with
+// `object[0x33]`, reusing outer `header`, typed object/cache structs (with or without `object` local), existing
+// `cache_record_get` inside `if (cache_index != NONE)`, and shared file-local object/header getters called from both
+// 0x4c190 and 0x4b5d0 all tie 2 (`+0x4c3`, 1309 B); direct `cache_record_get` without `!= NONE` 15 (with or without
+// `object` local); `++batch->count` after `cache_index` 25 (`1310 B`); single `&&` cache touch 32 (`1309 B`); shared
+// null-checking object getter 51 (`1316 B`, 1 peer diff); shared type-mask object getter 73 (`1333 B`, 1 peer diff);
+// `view_stamp_get()` at the stamp store (struct, `.value`, or `__forceinline` getter) 96 (`1309 B`, flips tail load to
+// EAX but shifts the loop body); bitfield stamp store 197 (`1334 B`); flipped `if (!success)` or early `continue` 213
+// (`1310 B`); loop-wide slot-object pointer 338 (`1309 B`); template static-array `operator[]` (`inline` or
+// `__forceinline`) 565-566 (`1485-1486 B`, stays out of line, 1 peer diff); 240s fast permuter (19 tries) best 2.
+// M3 lane GB r161 (20 compiled untried fast trials across 2 batches with all 17 matched peers 0x23690, 0x3d430, 0x3d480,
+// 0x3d4f0, 0x3db00, 0x3dd10, 0x3ddd0, 0x3e380, 0x4bcc0, 0x4c190, 0x4c450, 0x4c640, 0x133790, 0x133ab0, 0x133f70, 0x137650
+// and 0x137800 MATCH every run; control 2 at 1309/1309 B, +0x4c3; body unchanged): struct assignment on the 0x54-byte
+// lighting record instead of `memcpy`, 5-element column arrays on the batch struct, shared 2-caller frame-memory lookup
+// and geometry-size helpers with 0x3e380 (alone or all four bundled), dropping the one-use `cache` local, offset-on-LHS
+// object lookup (`0x3d4f0` style, with or without an offset or 2-use drawn-object local), non-template `__forceinline`
+// 5-element `operator[]` wrappers on `objects` or all five column arrays, renaming the tail locals, shared 2-caller
+// reference-returning header/object getters (with or without a tail local), nested `if (!reuse) / else if (success)`,
+// swapped stamp OR operands, a stamp dword local, and checking `batch->handles[slot] != NONE` inside the stamp guard all
+// tie 2 (`+0x4c3`, `1309 B`); `if (fallback) reuse = false;` scores 397 (`1325 B`, `+0xb`). Body unchanged at 2.
 // @retail 0x4b5d0
 void function_4b5d0(bool force, long override, long object_index, real distance, real priority,
     s_133f70 *record, point3f const *center, bool project_nodes)

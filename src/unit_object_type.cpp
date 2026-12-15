@@ -8034,6 +8034,25 @@ public:
 // state <= 2`, stepping `state += 8` in the first-pass body, and `>= 1` magazine/rounds tests all tie 495 (`1815 B`).
 // Still BLOCKED-BY 0x106030 (expanded at the slot loop) and held-pair escape / symbol-count residuals. Body unchanged
 // at 495.
+// AC766. The 0x40 frame still exceeds 0x3c. The slot query expands, and the held loop compares
+// +0x13c in memory before a separate CL read. Walk slots to the end, saving distance or position
+// 567/551. End sentinel, minimum or first handle 545/547/545. Stop at a loaded record by break,
+// for or while condition 532/551/551. Test exhaustion 498, advance before testing each ordinal
+// 495, stop on the first loaded ordinal 533. Primary match then alternate on a miss 547, after
+// the advancing scan 499 with either acceptance or rejection. On that scan, include presence
+// in the match 495, select a matching handle 488 or an optional object 545. The fallback with
+// function_1008f0 for slots, hands or both gives 498/536/535. Slots alone recover the call to
+// 0x106030, both strides and the count reload. Handle alone 533, on the scan with the slot query
+// 487 or both queries 499. 488/487 held as patches for keeping the handle across the call.
+// Only the combination gains eight. Ordinal alone, after scan or with both queries 545/499/532.
+// Share the secondary clear 509, assign the pair directly 547, independent hand conditions 511,
+// choose heat or dual test 510. Final clears without rewriting the pair 493, local eligibility
+// 526, both frame 0x44. Default both handles to NONE 530. Publish presence or set only the occupied
+// mode 556/548, with unit_action_pool_hand_weapon_get 541/551. First or both modes from the tests
+// 546/510. One enabled fill 486 held as a patch for store order. Retail clears then sets each pair.
+// On the 498 slot query, unit_at_masked_index for unit, item or both 508/498/508. The unit
+// getter delays the EBP save but still spills a flag. Hand getter, function_101240 or function_101640
+// 499/497/513, all three 500 or 501 with both reserve queries. All keep the separate CL read.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -10006,6 +10025,14 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // and puts the shake computation in EAX, matching all 9 instructions from subss through call 0x1c9e10 verbatim.
 // Diagnostic (not kept): #pragma optimize("w", on) on the 50 lead with 5-read direct shake 386 (1602 B, still EBX). Body
 // unchanged at 62.
+// AC768. The two owner loads still trade places. Copying the index pair from the unit 139,
+// team first 62 (first difference +0xd7), aggregate owner 380, two event copies 62. Selecting the actor index 62,
+// guarding the response before the category 188, tag as switch default 187, full byte override 181
+// (EDX through stun but 12 bytes short), full byte with tag default 173, high bits first 97.
+// Direct shake reads with the early guard or either tag default 398/177/173. A response record at +0x30
+// for stun, delay and stun, shake and stun or all settings gave 62 each, with direct reads 383 each.
+// Separate high bits 145, byte range 162, conditional category in the case 89. An override flag from the masked
+// or full byte switch 210/173. Direct reads with full byte override 392, with either flag 189/173.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {
@@ -11289,6 +11316,17 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // onto the weapon definition and scores 119 (`ps=RRR`; 123 without the aim pointer; 126 `ps=ARR` with aim in `ray.i`;
 // 127 on plain HEAD; 527 `ps=RAA` on the pool-local 1-lookup form). Still BLOCKED-BY 0xcbd50 (contributor) / shared
 // entry pool rank without `volatile`. Body unchanged at 127.
+// M3 lane GA r159 (16 untried compiled clean single-file fast trials with all 15 matched peers 0xcfc90, 0xcf040,
+// 0x24f590, 0xcbd50, 0xea090, 0xceee0, 0xcafc0, 0x11d000, 0x30bf0, 0x1697c0, 0xa76b0, 0xa9260, 0xd6660, 0xbadc0 and
+// 0x153d10 MATCH every run, 0 caveats on 0xcf3d0; control 127 at 2229/2229 B, +0xf, fr=0x17c; body unchanged): on main,
+// symmetric running sums in the three ray rows j-first 125 (2229 B, flips ray.k to aim-first without a substruct
+// pointer, -2 under keep bar), i-first 132, aim-first j/i 151, aim-first i/j 153; on the held clean 115 base, running
+// ray sums j-first 121 / i-first 128 (2229 B); `while` or `do/while` fan loops 511 each (2230 B); a typed four-word
+// melee entry struct in the name switch ties 127 (same code); cached `case 4` object type local 479 (2209 B). On the
+// clean 1-lookup entry (`UNIT_DEFINITION_GET(unit)` + `unit_weapon_in_slot`, no `volatile`): `while` or `do/while` fan
+// loops 543 each (2203 B); fresh `UNIT_GET(unit_index)` for `point` 548 (2201 B), for the second seat check 384
+// (2231 B, fr=0x180), or for the self-damage and cooldown tail 533 (2261 B, fr=0x180; same 533 with `function_cbd50`).
+// Still BLOCKED-BY 0xcbd50 (contributor) / shared entry pool rank without `volatile`. Body unchanged at 127.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {
