@@ -747,6 +747,20 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // -2, so it gets no register; the 0x1ffbd0, 0x1f50e0, 0x298b60 and 0x298bc0 reads, which retail serves from the same
 // ESI, fall outside it. What is missing is where the range is cut, not more reads. Still BLOCKED-BY 0x1fe0e0, 0x1e4220
 // (its file's /Ob1) and 0x200110.
+// M3 lane GB r155 (16 genuinely untried compiled clean single-file fast trials with all 7 matched peers 0x1c8df0,
+// 0x200110, 0x1fe0e0, 0x1e4220, 0x113da0, 0x1fdbf0 and 0x1e2f50 MATCH every run, 1 reduced-image global caveat;
+// control 1101 at 5112/5128 B, +0x2, fr=0xac, ins=1277/1284, al=456, mk=330; body unchanged): `dword` bitfield at
+// weapon `+0x16c`, `!(actor->alert_state >= 6)`, `-= 1`/`+= 1` timers, `0.25f < function_210a30(...)`,
+// `!function_cdff0` with `unknown7c4 -= 1`, nested `special_mode` entry guard, nested `chance < special_chance`,
+// nested `switch (state)` `case 1/3`, and State 2 locals declared at first use all tie `1101` (`5112 B, fr=0xac`,
+// identical code); `!actor->unknown48c` first `1107` (`5112 B`); 3-use `prop_index` local in target selection `1119`
+// (`5116 B, fr=0xb0`); cluster shift-right mask `1124` (`5104 B`); 2-use `distance` local in facing threshold `1105`
+// (`5108 B`); existing `vector3f_add_scaled` on min-range adjust without `adjust` local `1113` (`5100 B, al=452,
+// mk=326`); `first_scale`/`second_scale` stored after `second_barrel` updates `1116` (`5100 B`); existing
+// `scale_vector_by_double` + `vector3f_add` on min-range adjust `1079` (`5116 B, fr=0xb0, ins=1281/1284, al=465,
+// mk=351`, `0x1e2f50` still `MATCH`, NOT kept: grows frame away from retail's `0xa4`, spills scaled `direction`
+// components where retail fuses `fmul`/`fadd`, and worsens `al`/`mk`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its
+// file's /Ob1) and 0x200110. Body unchanged at 1101.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {
