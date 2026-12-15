@@ -1,0 +1,1269 @@
+#!/usr/bin/env python3
+"""port/winplay/run.py: play the whole game's Windows image under Wine.
+
+Builds the Windows image with port/link.py --windows (lane 7's link; an
+image already built with the same settings is used again), and runs it
+under Wine with the settings port/play/run.py gives the Linux build: the
+user's own copy of the game's data on d:, only read; a fresh scratch folder
+for the writable drives; one of port/play's gamepad scripts, by path; the
+frames asked for kept while the run goes; and a time limit. It writes a
+short run report under build/winplay/NAME/: the frames and seconds reached,
+the gamepad's steps, the files the game opened and where the run stopped.
+
+    python3 port/winplay/run.py --script campaign --seconds 420 --every 10 --name first
+    python3 port/winplay/run.py --library both --script campaign --seconds 420 --every 10
+    python3 port/winplay/run.py --no-data --seconds 20        # start-up and the frame loop only
+    python3 port/winplay/run.py --script campaign --dry-run   # the commands and settings, no run
+    python3 port/winplay/run.py --compare first other         # two runs' kept frames side by side
+    python3 port/winplay/run.py --clean                       # delete every kept frame and scratch root
+
+Wine runs in a prefix of the harness's own under build/ (never the user's
+default one) and without a display: DISPLAY and WAYLAND_DISPLAY are taken
+out of every Wine command's environment, so no window can open. The
+program ends itself at the time limit (the Windows start-up's own clock);
+the harness stops only the processes it started, by their process group,
+and only when the program is still there long after its limit. Sound stays
+silent: no sound setting reaches the run unless --env names one.
+
+Everything it writes goes under build/ (git ignores it). The report never
+names a map file: each is map A, map B and so on, with port/play's letters
+(the key stays under build/). It reads port/play/run.py's script reader,
+frame keeper and map letters, and port/link.py only through its command
+line. Python 3, standard library only, run from anywhere.
+"""
+
+import argparse
+import bisect
+import importlib.util
+import json
+import os
+import re
+import shutil
+import signal
+import struct
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+BUILD = os.path.join(ROOT, "build")
+OUT = os.path.join(BUILD, "winplay")
+PORT_OUT = os.path.join(BUILD, "port")
+LINK = os.path.join(ROOT, "port", "link.py")
+PLAY_RUN = os.path.join(ROOT, "port", "play", "run.py")
+PLAY_LETTERS = os.path.join(BUILD, "play", "map-letters.tsv")
+
+# the C library DLLs lane 7's link makes an image for (port/link/README.md,
+# "The Windows image"): the older system library first
+LIBRARIES = ("msvcrt", "ucrtbase")
+DEFAULT_TAG = "winplay"
+DEFAULT_GRAPHICS = "vulkan"
+DEFAULT_PORT_OPT = "3"
+
+# What the port's Windows start-up says and how it ends a run
+# (port/runtime/windows/start.c): the line before the game's main, the
+# crash report and its status, the time limit's line and its status.
+STARTED_TEXT = "port windows: start-up done; calling main"
+TIME_STATUS = 5
+CRASH_STATUS = 3
+IMAGE_BASE = 0x400000   # where the linker puts a 32-bit program (the map's addresses)
+TIME_RE = re.compile(r"port windows: still running after (\d+) s")
+CRASH_RE = re.compile(r"port windows: crash: exception 0x([0-9a-f]+) at 0x([0-9a-f]+) \(image base "
+                      r"0x([0-9a-f]+)\)(?:; (reading|writing) 0x([0-9a-f]+))?(?:; stack: ([0-9a-fx ]+))?")
+# a stand-in of the link's own Windows run (an image built with stand-ins)
+MISSING_RE = re.compile(r"port link: missing ([\w-]+): (.*) \[(.*)\]\nport link: called from "
+                        r"0x([0-9a-f]{8}) \(image base 0x([0-9a-f]{8})\)")
+# the runtime's scripted gamepad (port/runtime/gamepad_script.c), a step
+PAD_LINE = "port runtime: gamepad script: "
+PAD_STEP_RE = re.compile(r"^port runtime: gamepad script: ([\d.]+) s \(line (\d+)\): (.*)$")
+# lines of the run's own that the report repeats (the port's layers name
+# themselves at the start of a line)
+SAID_RE = re.compile(r"^(port [a-z]+|graphics|sound|online|window): ")
+EXCEPTIONS = {"c0000005": "an access violation", "c000001d": "an illegal instruction",
+              "c0000094": "an integer division by zero", "c00000fd": "a stack overflow",
+              "c0000096": "a privileged instruction", "80000003": "a breakpoint",
+              "c000008e": "a floating-point division by zero", "c0000090": "a floating-point fault",
+              "c000013a": "the console's interrupt"}
+
+# The file trace: Wine's own "file" debug channel, which writes a line for
+# each file a program asks the system to open (the name, the access and
+# how to create it) and one for the answer. Nothing a file holds is in it.
+FILE_CHANNEL = "+file"
+WINE_LINE_RE = re.compile(r"^[0-9a-f]{4}:(?:trace|warn|fixme|err):")
+# (the channel names the system's open call at the start of each line; the
+# reader takes whatever name is there, and pairs an answer with its open
+# by the thread and that name)
+OPEN_RE = re.compile(r'^([0-9a-f]{4}):trace:file:(\w+) L"((?:[^"\\]|\\.)*)" (.*?) ?creation (\d+) attributes')
+OPEN_FAILED_RE = re.compile(r"^([0-9a-f]{4}):warn:file:(\w+) Unable to create file .* \(status ([0-9a-f]+)\)")
+OPEN_RESULT_RE = re.compile(r"^([0-9a-f]{4}):trace:file:(\w+) returning ([0-9A-Fa-f]+)")
+OPEN_EXISTING = 3       # the "creation" of an open that makes nothing
+OPEN_FAILURES = {"c0000034": "no such file", "c000003a": "no such folder", "c0000022": "access denied",
+                 "c0000043": "in use by another open", "c0000035": "there already", "c00000ba": "a folder",
+                 "c0000033": "a name the system refuses"}
+
+ADDR_NO_RANDOMIZE = 0x0040000
+
+
+def load_play(path=PLAY_RUN):
+    """port/play/run.py as a module (lane 3's harness): its script reader,
+    frame keeper, frame counts and map letters are used as they are."""
+    if not os.path.isfile(path):
+        raise SystemExit("run.py: port/play/run.py is not there; port/winplay reads its scripts and frames with it")
+    before = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True      # no __pycache__ left in port/play
+    try:
+        spec = importlib.util.spec_from_file_location("port_play_run", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = before
+    return module
+
+
+def tidy(text):
+    """A line of the run's own with this checkout's folder taken out of its
+    paths (as Linux and as Wine's Z: drive spell it)."""
+    for lead in ("Z:" + ROOT + "/", "Z:" + ROOT, "z:" + ROOT + "/", ROOT + "/", ROOT):
+        text = text.replace(lead, "")
+    return text
+
+
+def wine_path(path):
+    """A host path as the Windows program sees it: Wine's Z: drive is the
+    host's root folder."""
+    return "Z:" + os.path.abspath(path)
+
+
+# ---------------------------------------------------------------- the image
+
+def build_settings(args):
+    """What decides the image's bytes: an image built with these is used
+    again, any other is built anew."""
+    return {"port_opt": args.port_opt, "stand_ins": sorted(args.stand_in), "defines": sorted(args.define),
+            "link_args": list(args.link_arg)}
+
+
+def link_command(args, tag):
+    """lane 7's link for the Windows image: both C library DLLs' images
+    come out of one build."""
+    cmd = [sys.executable, args.link, "--compiler", "clang", "--tag", tag, "--jobs", str(args.jobs),
+           "--reuse", "--port-opt", args.port_opt, "--windows"]
+    for s in args.stand_in:
+        cmd += ["--stand-in", s]
+    for d in args.define:
+        cmd += ["--define", d]
+    cmd += args.link_arg
+    return cmd
+
+
+def image_files(port_out, tag, library):
+    win = os.path.join(port_out, tag, "windows")
+    return os.path.join(win, "image-%s.exe" % library), os.path.join(win, "image-%s.map" % library), \
+        os.path.join(win, "winplay-build.json")
+
+
+def image_ready(args, tag, library):
+    """(True, why) when the tag's image for this C library was built with
+    the settings asked for, else (False, why not). link.py empties the
+    tag's windows folder before each build, so the note beside the image
+    is always the image's own."""
+    image, _, note = image_files(args.port_out, tag, library)
+    if not os.path.isfile(image):
+        return False, "no image yet"
+    try:
+        with open(note) as f:
+            built = json.load(f)
+    except (OSError, ValueError):
+        return False, "an image with no note of its settings"
+    if built != build_settings(args):
+        return False, "an image built with other settings"
+    return True, "built before with these settings"
+
+
+def no_display(env):
+    """Wine without a display: no window can open on the user's screen."""
+    for name in ("DISPLAY", "WAYLAND_DISPLAY"):
+        env.pop(name, None)
+    return env
+
+
+def build_image(args, tag, log_path):
+    """Run lane 7's link; returns its exit status. No Wine runs here."""
+    env = no_display(dict(os.environ))
+    env["PYTHONDONTWRITEBYTECODE"] = "1"    # the link leaves no __pycache__ in another lane's folder
+    for name in list(env):
+        if name.startswith("HALO2_PORT_"):
+            del env[name]
+    with open(log_path, "w") as log:
+        proc = subprocess.Popen(link_command(args, tag), cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
+                                stdin=subprocess.DEVNULL, start_new_session=True)
+        try:
+            status = proc.wait()
+        except (KeyboardInterrupt, Stopped):
+            stop_group(proc)
+            raise
+    win = os.path.join(args.port_out, tag, "windows")
+    if status == 0 and os.path.isdir(win):
+        with open(os.path.join(win, "winplay-build.json"), "w") as f:
+            json.dump(build_settings(args), f, indent=1, sort_keys=True)
+    return status
+
+
+def link_summary(log_path, library):
+    """The link's own line for one C library's image (names missing, names
+    defined twice), from its output."""
+    try:
+        with open(log_path, errors="replace") as f:
+            for line in f:
+                if line.strip().startswith("%s.dll:" % library):
+                    return line.strip()
+    except OSError:
+        pass
+    return ""
+
+
+# ---------------------------------------------------------------- Wine
+
+def prefix_problem(prefix):
+    """Why a folder may not be the harness's Wine prefix, or None: it has
+    to be under this checkout's build folder, so the user's own prefixes
+    are never touched."""
+    real = os.path.realpath(prefix)
+    if not (real + os.sep).startswith(os.path.realpath(BUILD) + os.sep):
+        return "the Wine prefix has to be a folder under build/ (the user's own prefixes are never used)"
+    return None
+
+
+def wine_environment(prefix, debug="-all"):
+    """The environment of every Wine command: the harness's prefix, no
+    display, no debug channel unless asked, Wine's first-run downloads and
+    menu entries off."""
+    env = no_display(dict(os.environ))
+    for name in list(env):
+        if name.startswith("HALO2_PORT_"):
+            del env[name]
+    env.update({"WINEPREFIX": os.path.abspath(prefix), "WINEDEBUG": debug, "LC_ALL": "C",
+                "WINEDLLOVERRIDES": "mscoree,mshtml=;winemenubuilder.exe=d"})
+    return env
+
+
+def prefix_made(prefix):
+    return os.path.isdir(os.path.join(prefix, "drive_c")) and os.path.exists(os.path.join(prefix, "system.reg"))
+
+
+def ensure_prefix(wine, prefix, log_path, limit=900):
+    """Make the harness's prefix when it is not there: Wine sets a new
+    prefix up by itself the first time a program runs in it (the harness
+    starts a command that does nothing). Returns None, or why it failed."""
+    if prefix_made(prefix):
+        return None
+    os.makedirs(prefix, exist_ok=True)
+    with open(log_path, "w") as log:
+        proc = subprocess.Popen([wine, "cmd", "/c", "exit"], cwd=prefix, env=wine_environment(prefix),
+                                stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                                start_new_session=True)
+        try:
+            proc.wait(limit)
+        except subprocess.TimeoutExpired:
+            stop_group(proc)
+            return "Wine did not finish setting the prefix up in %d s" % limit
+        except (KeyboardInterrupt, Stopped):
+            stop_group(proc)
+            raise
+    return None if prefix_made(prefix) else "Wine made no prefix (see %s)" % os.path.relpath(log_path, ROOT)
+
+
+def wine_version(wine):
+    try:
+        return subprocess.run([wine, "--version"], capture_output=True, text=True, timeout=60,
+                              env=no_display(dict(os.environ))).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return "?"
+
+
+def no_randomisation():
+    """In the run's process, before Wine starts: the host's address
+    randomisation off, as the probe's and the link's Wine runs have it, so
+    two runs have their memory at the same addresses."""
+    try:
+        import ctypes
+        libc = ctypes.CDLL(None, use_errno=True)
+        persona = libc.personality(0xffffffff)
+        if persona != -1:
+            libc.personality(persona | ADDR_NO_RANDOMIZE)
+    except (OSError, AttributeError):
+        pass
+
+
+def run_environment(args, prefix, root, script, frame_file):
+    """The Windows program's environment: Wine's, and the port's settings
+    with every host path spelled for Wine's Z: drive."""
+    env = wine_environment(prefix, wine_channels(args))
+    env["HALO2_PORT_ROOT"] = wine_path(root)
+    env["HALO2_PORT_WINDOWS_SECONDS"] = "%d" % max(1, int(round(args.seconds)))
+    if args.data:
+        env["HALO2_PORT_DRIVE_D"] = wine_path(args.data)
+    if args.graphics == "vulkan":
+        env["HALO2_PORT_GRAPHICS"] = "vulkan"
+    if script:
+        env["HALO2_PORT_GAMEPAD_SCRIPT"] = wine_path(script)
+    if frame_file:
+        env["HALO2_PORT_FRAME_FILE"] = wine_path(frame_file)
+        if args.exact_frame:
+            env["HALO2_PORT_FRAME_NUMBER"] = str(args.frames[0])
+    for e in args.env:
+        name, _, value = e.partition("=")
+        env[name] = value
+    return env
+
+
+def wine_channels(args):
+    """WINEDEBUG for the run: the channels asked for, and the file channel
+    for the file trace."""
+    if args.trace and FILE_CHANNEL not in args.wine_debug.split(","):
+        return args.wine_debug + "," + FILE_CHANNEL
+    return args.wine_debug
+
+
+def delayed_script(script, delay, out):
+    """A copy of a gamepad script with every step DELAY seconds later (the
+    times counted from the script's start move; a +SECONDS time, counted
+    from the step before, stays). Each line keeps its number and its
+    comment, so the report's notes still fit. On a busy machine the game's
+    first screens come later than a script expects, and a press that comes
+    before its screen is lost."""
+    lines = []
+    with open(script) as f:
+        for raw in f:
+            text, mark, note = raw.rstrip("\n").partition("#")
+            words = text.split()
+            if words and not words[0].startswith("+"):
+                try:
+                    words[0] = "%g" % (float(words[0]) + delay)
+                    text = " ".join(words) + (" " if mark else "")
+                except ValueError:
+                    pass
+            lines.append(text + mark + note)
+    with open(out, "w") as f:
+        f.write("\n".join(lines) + "\n")
+    return out
+
+
+class Stopped(Exception):
+    """The harness was asked to stop (SIGTERM)."""
+
+
+def stop_signal(signum, frame):
+    raise Stopped()
+
+
+def stop_group(proc, wait=20):
+    """Stop a command the harness started and everything it started (its
+    own process group, by its id): a terminate, then a kill for whatever
+    is left. Nothing else on the host is touched."""
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+    except (ProcessLookupError, PermissionError):
+        pass
+    try:
+        proc.wait(wait)
+    except subprocess.TimeoutExpired:
+        pass
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+    proc.wait()
+
+
+class ErrorReader:
+    """Reads the run's standard error file as it grows: when the start-up
+    said it called main, and each line with the second it came."""
+
+    def __init__(self, path):
+        self.path = path
+        self.position = 0
+        self.partial = b""
+        self.started = None     # time.time() when the start-up's line came
+        self.lines = []         # (time.time(), text)
+
+    def poll(self):
+        try:
+            with open(self.path, "rb") as f:
+                f.seek(self.position)
+                data = f.read()
+        except OSError:
+            return
+        if not data:
+            return
+        self.position += len(data)
+        now = time.time()
+        parts = (self.partial + data).split(b"\n")
+        self.partial = parts.pop()
+        for raw in parts:
+            text = raw.decode("utf-8", "replace").rstrip("\r")
+            if self.started is None and STARTED_TEXT in text:
+                self.started = now
+            self.lines.append((now, text))
+
+
+def data_state(folder):
+    """A data folder's file count, bytes and newest change time: the same
+    before and after a run that only read it. Nothing a file holds is
+    read."""
+    count, size, newest = 0, 0, 0
+    for base, _, names in os.walk(folder):
+        for name in names:
+            try:
+                st = os.stat(os.path.join(base, name))
+            except OSError:
+                continue
+            count += 1
+            size += st.st_size
+            newest = max(newest, st.st_mtime_ns)
+    return count, size, newest
+
+
+def drive_counts(root):
+    """What the run left on its writable drives: for each drive folder the
+    files and their bytes (the game's cache partitions, saved-game buffers
+    and profile; made by the run, deleted after it)."""
+    rows = []
+    if os.path.isdir(root):
+        for letter in sorted(os.listdir(root)):
+            folder = os.path.join(root, letter)
+            if not os.path.isdir(folder):
+                continue
+            files, size = 0, 0
+            for base, _, names in os.walk(folder):
+                for name in names:
+                    files += 1
+                    try:
+                        size += os.path.getsize(os.path.join(base, name))
+                    except OSError:
+                        pass
+            rows.append({"drive": letter, "files": files, "bytes": size})
+    return rows
+
+
+# ---------------------------------------------------------------- the stop
+
+def read_map(map_file):
+    """lld-link's map of an image: [(address, name)] sorted by address, and
+    {name: the object that defines it}."""
+    rows, owner = [], {}
+    try:
+        with open(map_file, errors="replace") as f:
+            for line in f:
+                parts = line.split()
+                if len(parts) >= 4 and re.match(r"^[0-9a-f]{4}:[0-9a-f]{8}$", parts[0]) and \
+                        re.match(r"^[0-9a-f]{8,16}$", parts[2]):
+                    rows.append((int(parts[2], 16), parts[1]))
+                    owner.setdefault(parts[1], parts[-1])
+    except OSError:
+        pass
+    rows.sort()
+    return rows, owner
+
+
+def plain_names(names, tool="llvm-undname"):
+    """{decorated name: readable name} for the C++ names among them, by
+    the compiler tools' own reader when it is there; a C name loses the
+    underscore a Windows object puts in front of it."""
+    got = {}
+    cxx = [n for n in names if n.startswith("?")]
+    for n in names:
+        if n.startswith("_") and not n.startswith("__"):
+            got[n] = n[1:].split("@")[0]
+    exe = shutil.which(tool) or next((shutil.which("%s-%d" % (tool, v)) for v in range(22, 13, -1)
+                                      if shutil.which("%s-%d" % (tool, v))), None)
+    if cxx and exe:
+        try:
+            out = subprocess.run([exe] + cxx, capture_output=True, text=True, timeout=120).stdout
+        except (OSError, subprocess.SubprocessError):
+            out = ""
+        # the tool prints each name, then its reading on the next line
+        lines = [l for l in out.splitlines() if l.strip()]
+        for i, line in enumerate(lines[:-1]):
+            if line.strip() in cxx and not lines[i + 1].startswith("error"):
+                got[line.strip()] = re.sub(r"\b(public|private|protected): |\b__(cdecl|fastcall|stdcall|thiscall) "
+                                           r"|\bvirtual |\bstatic ", "", lines[i + 1].strip())
+    return got
+
+
+def source_of(owner):
+    """The source file an object of the map belongs to, as far as its name
+    says: a game file's object is named for it."""
+    base = os.path.basename(owner.replace("\\", "/")).split(":")[-1]
+    stem = re.sub(r"\.(obj|o)$", "", base)
+    for folder, ext in (("src", ".cpp"), ("src", ".c")):
+        if os.path.isfile(os.path.join(ROOT, folder, stem + ext)):
+            return "%s/%s%s" % (folder, stem, ext)
+    return base
+
+
+class Places:
+    """Addresses of a run's image named by the map: function+offset and
+    the object or source file."""
+
+    def __init__(self, map_file):
+        self.rows, self.owner = read_map(map_file)
+        self.keys = [a for a, _ in self.rows]
+        self.plain = {}
+
+    def raw(self, address):
+        i = bisect.bisect_right(self.keys, address) - 1
+        if i < 0 or address - self.rows[i][0] >= 0x100000:
+            return None
+        return self.rows[i][1], address - self.rows[i][0]
+
+    def learn(self, addresses):
+        names = sorted(set(r[0] for r in (self.raw(a) for a in addresses) if r))
+        self.plain.update(plain_names([n for n in names if n not in self.plain]))
+
+    def where(self, address):
+        r = self.raw(address)
+        if not r:
+            return {"text": "0x%08x (outside the image's names)" % address}
+        name, offset = r
+        source = source_of(self.owner.get(name, ""))
+        shown = self.plain.get(name, name)
+        return {"text": "%s+0x%x (%s)" % (shown, offset, source), "function": shown, "offset": "0x%x" % offset,
+                "source": source}
+
+
+class ImageCode:
+    """The image file's own bytes by address (its section table), to tell
+    a return address among the words on a stack: the bytes before one are
+    a call instruction."""
+
+    def __init__(self, image):
+        self.sections, self.data, self.base = [], b"", IMAGE_BASE
+        try:
+            with open(image, "rb") as f:
+                data = f.read()
+            pe, = struct.unpack_from("<I", data, 0x3c)
+            if data[pe:pe + 4] != b"PE\0\0":
+                return
+            count, = struct.unpack_from("<H", data, pe + 6)
+            optional, = struct.unpack_from("<H", data, pe + 20)
+            self.base, = struct.unpack_from("<I", data, pe + 24 + 28)
+            for i in range(count):
+                size, address, raw_size, raw_at = struct.unpack_from("<IIII", data, pe + 24 + optional + 40 * i + 8)
+                self.sections.append((address, min(size or raw_size, raw_size), raw_at))
+            self.data = data
+        except (OSError, struct.error):
+            self.sections = []
+
+    def before(self, address, count=7):
+        at = address - self.base
+        for start, size, raw_at in self.sections:
+            if start + count <= at <= start + size:
+                offset = raw_at + at - start
+                return self.data[offset - count:offset]
+        return b""
+
+    def after_call(self, address):
+        """True when the bytes before the address are a call (a direct
+        one, or one of the lengths of an indirect one), False when they
+        are not, None when the image's bytes cannot say."""
+        b = self.before(address)
+        if len(b) < 7:
+            return None
+        if b[-5] == 0xe8:
+            return True
+        return any(b[-back] == 0xff and (b[-back + 1] >> 3) & 7 == 2 for back in (2, 3, 4, 6, 7))
+
+
+def find_stop(status, outs, errs, places, seconds, harness_stop=None, code=None):
+    """Where a run stopped, from its exit status and what the start-up
+    wrote: a crash report (the faulting place and the callers on its
+    stack, by the image's map: of the stack's words that point into the
+    image, those that follow a call instruction), a missing function, the
+    time limit, or the exit status."""
+    both = outs + "\n" + errs
+    started = STARTED_TEXT in both
+    stop = {"status": status, "started": started}
+    c = CRASH_RE.search(both)
+    m = MISSING_RE.search(both)
+    if c:
+        base = int(c.group(3), 16)
+        at = int(c.group(2), 16)
+        words = [int(w, 16) for w in (c.group(6) or "").split()]
+        inside = [w - base + IMAGE_BASE for w in words if 0 <= w - base < 0x4000000]
+        callers = [a for a in inside if code is None or code.after_call(a) is not False]
+        at_image = at - base + IMAGE_BASE if 0 <= at - base < 0x4000000 else None
+        places.learn(([at_image] if at_image is not None else []) + [a - 1 for a in callers])
+        stop.update({"kind": "crash", "exception": "0x" + c.group(1),
+                     "what": EXCEPTIONS.get(c.group(1), "exception 0x" + c.group(1)),
+                     "at": places.where(at_image) if at_image is not None else
+                     {"text": "0x%s, outside the image (a system library's code)" % c.group(2)},
+                     "access": "%s 0x%s" % (c.group(4), c.group(5)) if c.group(4) else "",
+                     "stack": [places.where(a - 1) for a in callers],
+                     "stack words": len(inside), "not after a call": len(inside) - len(callers)})
+    elif m:
+        caller = int(m.group(4), 16) - int(m.group(5), 16) + IMAGE_BASE
+        places.learn([caller - 1])
+        stop.update({"kind": "missing", "missing": m.group(2), "group": m.group(1),
+                     "called from": places.where(caller - 1)})
+    elif harness_stop:
+        stop.update({"kind": "stopped by the harness", "why": harness_stop})
+    elif status == TIME_STATUS or TIME_RE.search(both):
+        stop.update({"kind": "time limit", "seconds": seconds})
+    else:
+        stop.update({"kind": "exit"})
+    return stop
+
+
+# ---------------------------------------------------------------- the files
+
+def host_path(name, prefix):
+    """A file name of Wine's file channel (a Windows path, each backslash
+    written twice) as the host's path: drive Z: is the host's root folder,
+    any other drive the folder the prefix links it to. None for a name
+    that is no drive path (a device, a pipe)."""
+    name = name.replace("\\\\", "\\")
+    if name.startswith("\\??\\"):
+        name = name[4:]
+    if name.lower().startswith("unix\\"):
+        return "/" + name[5:].replace("\\", "/").lstrip("/")
+    if len(name) < 2 or name[1] != ":" or not name[0].isalpha():
+        return None
+    rest = name[2:].replace("\\", "/")
+    if name[0].lower() == "z":
+        return os.path.normpath("/" + rest.lstrip("/"))
+    link = os.path.join(prefix, "dosdevices", name[0].lower() + ":")
+    return os.path.normpath(os.path.realpath(link).rstrip("/") + "/" + rest.lstrip("/"))
+
+
+def any_case(folder, rel):
+    """The host's path of a drive path, whatever case its letters are in
+    (Windows names are found in any case; the host's are not). None when
+    no such file or folder is there."""
+    here = folder
+    for part in [p for p in rel.replace("\\", "/").split("/") if p and p != "."]:
+        if not os.path.lexists(os.path.join(here, part)):
+            try:
+                same = [n for n in sorted(os.listdir(here)) if n.lower() == part.lower()]
+            except OSError:
+                same = []
+            if not same:
+                return None
+            part = same[0]
+        here = os.path.join(here, part)
+    return here if os.path.lexists(here) else None
+
+
+def traced_files(lines, drives, prefix):
+    """The files a traced run opened in a console drive's folder, in the
+    order it first opened each, from the lines of Wine's file channel:
+    drive, path in the drive's folder, opens, failed opens, opens for
+    writing, the first failure, and whether it is a file or a folder now.
+    drives: {letter: host folder}. Returns the rows and how many opens
+    were of other paths (the system's own files). A thread's open and its
+    answer are two lines; another thread's lines may come between."""
+    folders = sorted(((d, os.path.realpath(f)) for d, f in drives.items()), key=lambda kv: -len(kv[1]))
+    rows, order, other = {}, [], 0
+    pending = {}
+    for line in lines:
+        m = OPEN_RE.match(line)
+        if m:
+            pending[m.group(1)] = [m.group(3), m.group(4), int(m.group(5)), "", m.group(2)]
+            continue
+        m = OPEN_FAILED_RE.match(line)
+        if m and m.group(1) in pending and pending[m.group(1)][4] == m.group(2):
+            pending[m.group(1)][3] = m.group(3)
+            continue
+        m = OPEN_RESULT_RE.match(line)
+        if not m or m.group(1) not in pending or pending[m.group(1)][4] != m.group(2):
+            continue
+        name, access, creation, status, _ = pending.pop(m.group(1))
+        failed = set(m.group(3).lower()) == {"f"}
+        full = host_path(name, prefix)
+        drive = next((d for d, f in folders if full and (full.lower() == f.lower() or
+                                                         full.lower().startswith(f.lower() + os.sep))), None)
+        if drive is None:
+            other += 1
+            continue
+        rel = full[len(dict(folders)[drive]) + 1:] or "."
+        key = (drive, rel.lower())
+        if key not in rows:
+            rows[key] = {"drive": drive, "path": rel, "opens": 0, "failed": 0, "writes": 0, "first failure": ""}
+            order.append(key)
+        row = rows[key]
+        row["opens"] += 1
+        if failed:
+            row["failed"] += 1
+            row["first failure"] = row["first failure"] or OPEN_FAILURES.get(status, "status 0x" + status
+                                                                               if status else "?")
+        if "GENERIC_WRITE" in access or creation != OPEN_EXISTING:
+            row["writes"] += 1
+    got = []
+    for key in order:
+        row = rows[key]
+        host = any_case(dict(folders)[key[0]], row["path"])
+        row["kind"] = "missing" if host is None else "folder" if os.path.isdir(host) else "file"
+        got.append(row)
+    return got, other
+
+
+# ---------------------------------------------------------------- the report
+
+def summarise(run_dir, settings, places, letters, script_steps, status, harness_stop, reader_lines, started,
+              launched, progress, code=None):
+    """What a finished run reached and where it stopped, from its files in
+    its folder."""
+    def text_of(name):
+        try:
+            with open(os.path.join(run_dir, name), errors="replace") as f:
+                return f.read().replace("\r", "")
+        except OSError:
+            return ""
+    outs, errs = text_of("stdout.txt"), text_of("stderr.txt")
+    out = {"stop": find_stop(status, outs, errs, places, settings["seconds"], harness_stop, code)}
+    origin = started or launched
+    reached = {"frames": progress[-1][1] if progress else 0,
+               "frames_last_changed": progress[-1][0] if progress else None,
+               "seconds": (reader_lines[-1][0] - origin) if reader_lines else 0.0,
+               "start-up seconds": (started - launched) if started else None}
+    out["reached"] = reached
+    notes = dict((s["line"], s["note"]) for s in script_steps)
+    pad, said = [], []
+    for when, line in reader_lines:
+        m = PAD_STEP_RE.match(line)
+        if m:
+            pad.append({"script second": float(m.group(1)), "line": int(m.group(2)), "what": m.group(3),
+                        "run second": when - origin, "note": notes.get(int(m.group(2)), "")})
+        elif line.startswith(PAD_LINE):
+            pad.append({"what": letters.text(tidy(line[len(PAD_LINE):]))})
+        elif SAID_RE.match(line) and not line.startswith("port windows: crash:"):
+            said.append({"run second": when - origin, "text": letters.text(tidy(line))[:300]})
+    for line in outs.splitlines():
+        if SAID_RE.match(line):
+            said.append({"run second": None, "text": letters.text(tidy(line))[:300]})
+    out["gamepad"] = pad
+    out["said"] = said[:60]
+    out["output"] = {"standard output lines": len(outs.splitlines()), "standard error lines": len(errs.splitlines())}
+    return out
+
+
+def stop_text(stop):
+    lines = []
+    lead = "" if stop.get("started") else "the start-up did not reach the game's main; "
+    kind = stop.get("kind")
+    if kind == "crash":
+        lines.append("stopped: %s%s (%s) at %s%s; exit status %s" % (
+            lead, stop["what"], stop["exception"], stop["at"]["text"],
+            ", " + stop["access"] if stop.get("access") else "", stop.get("status")))
+        if stop.get("stack"):
+            lines.append("  callers on the faulting thread's stack (newest first; the %d of its first words that point "
+                         "into the image after a call instruction, %d others left out; one may be stale):"
+                         % (len(stop["stack"]), stop.get("not after a call", 0)))
+            for p in stop["stack"]:
+                lines.append("    %s" % p["text"])
+    elif kind == "missing":
+        lines.append("stopped: %sa missing function, %s (%s), called from %s" % (
+            lead, stop["missing"], stop["group"], stop["called from"]["text"]))
+    elif kind == "time limit":
+        lines.append("stopped: %sstill going at the time limit of %g s (the program ended itself, exit status %s)"
+                     % (lead, stop.get("seconds", 0), stop.get("status")))
+    elif kind == "stopped by the harness":
+        lines.append("stopped: %sby the harness (%s)" % (lead, stop.get("why", "")))
+    else:
+        lines.append("stopped: %sthe program ended with exit status %s" % (lead, stop.get("status")))
+    return lines
+
+
+def report_text(settings, summary, frames, files, play):
+    lines = ["port/winplay run: %s" % settings["name"], ""]
+    lines.append("settings: the %s image (%s bytes; %s); Wine %s; script %s%s; time limit %g s; graphics %s; "
+                 "port C files -O%s; data on d: %s; stand-ins %s; defines %s; file trace %s; Wine channels %s" % (
+                     settings["library"], settings.get("image_bytes", "?"), settings.get("image_note", ""),
+                     settings.get("wine", "?"), settings["script"] or "none",
+                     ", every step %g s later" % settings["script_delay"] if settings.get("script_delay") else "",
+                     settings["seconds"],
+                     settings["graphics"], settings["port_opt"], "yes" if settings["data"] else "no",
+                     ", ".join(settings["stand_ins"]) or "none", ", ".join(settings["defines"]) or "none",
+                     "on" if settings["trace"] else "off", settings["wine_debug"]))
+    if settings.get("link_line"):
+        lines.append("the link: %s" % settings["link_line"])
+    lines.append("")
+    r = summary.get("reached", {})
+    counted = bool(settings.get("frames") or settings.get("every") or settings.get("at"))
+    lines.append("reached: %s; the run's last line came at %.1f s; Wine and the start-up took %s before the game's "
+                 "main"
+                 % ("frame %s (the newest the device wrote, at %s of the run; it writes one a second at most)" % (
+                        r.get("frames", "?"),
+                        "%.1f s" % r["frames_last_changed"] if r.get("frames_last_changed") is not None
+                        else "no time") if counted else
+                    "frames not counted (the device's frame file gives the number, and the run asked for no "
+                    "frame: --every, --at or --frames)",
+                    r.get("seconds") or 0,
+                    "%.1f s" % r["start-up seconds"] if r.get("start-up seconds") is not None else "?"))
+    lines.append("")
+    lines += stop_text(summary.get("stop", {}))
+    if summary.get("gamepad"):
+        lines.append("")
+        lines.append("gamepad (script second, line, step, run second, the line's note):")
+        for p in summary["gamepad"]:
+            if "line" in p:
+                lines.append("  %7.2f  line %-3d %-28s %7.1f s  %s" % (
+                    p["script second"], p["line"], p["what"], p["run second"], p["note"]))
+            else:
+                lines.append("  %s" % p["what"])
+    if summary.get("said"):
+        lines.append("")
+        lines.append("what the port's layers said (run second, line):")
+        for s in summary["said"]:
+            lines.append("  %s  %s" % ("%7.1f s" % s["run second"] if s["run second"] is not None else "   output",
+                                       s["text"]))
+    if frames:
+        lines.append("")
+        lines.append("frames kept (number, run second, size, pixels not black, colours, checksum, why):")
+        for f in frames:
+            lines.append("  %6d  %7.1f s  %s  %d of %d  %d  %s  %s" % (
+                f["number"], f["second"], f["size"], f["lit"], f["pixels"], f["colours"], f["crc"], f["why"]))
+    if files is not None:
+        lines.append("")
+        lines.append("files the game opened (game path: result):")
+        for f in files:
+            lines.append("  %s: %s" % (play.game_path(f), play.file_result(f)))
+        if not files:
+            lines.append("  none in a console drive's folder")
+    if summary.get("drives") is not None:
+        lines.append("")
+        lines.append("the writable drives after the run (deleted then): %s" % (", ".join(
+            "%s: %d files, %d bytes" % (d["drive"], d["files"], d["bytes"]) for d in summary["drives"]) or "empty"))
+    if summary.get("data") is not None:
+        d = summary["data"]
+        lines.append("the data folder: %d files, %s by the run" % (
+            d["files"], "not changed" if d["unchanged"] else "CHANGED (count, bytes or a change time differs)"))
+    return "\n".join(lines) + "\n"
+
+
+# ---------------------------------------------------------------- comparing runs
+
+def load_report(name, out_root):
+    """A run's report.json: a run name under build/winplay, or a path (a
+    port/play run's report.json has the same frame rows)."""
+    for cand in (name, os.path.join(out_root, name, "report.json"), os.path.join(name, "report.json")):
+        if os.path.isfile(cand):
+            with open(cand) as f:
+                return json.load(f)
+    raise SystemExit("run.py: no report for %r (a run's name under build/winplay, or a report.json)" % name)
+
+
+def reached_line(report):
+    """One line for what either harness's report says its run reached."""
+    s = report.get("summary", {})
+    r, stop = s.get("reached", {}), s.get("stop", {})
+    if "kind" in stop:
+        where = stop_text(stop)[0]
+    elif stop.get("time limit"):
+        where = "stopped: still going at the time limit"
+    elif "signal" in stop:
+        where = "stopped: signal %s at %s" % (stop["signal"], stop.get("at", {}).get("text", "?"))
+    elif "missing" in stop:
+        where = "stopped: a missing function, %s" % stop["missing"]
+    else:
+        where = "stopped: %s" % stop.get("text", "?")
+    return "frame %s (last change at %s s); %s" % (
+        r.get("frames", "?"), "%.1f" % r["frames_last_changed"] if r.get("frames_last_changed") is not None else "?",
+        where)
+
+
+def compare_text(a, b, name_a, name_b):
+    """Two runs' kept frames side by side: the frames both kept under one
+    number (same picture or not, by checksum), the pictures both saw under
+    any number, and each run's frames in order with their counts. Counts
+    and checksums only: no picture is read here."""
+    fa = dict((f["number"], f) for f in a.get("frames", []))
+    fb = dict((f["number"], f) for f in b.get("frames", []))
+    lines = ["port/winplay: %s against %s" % (name_a, name_b), "",
+             "%s: %s" % (name_a, reached_line(a)), "%s: %s" % (name_b, reached_line(b)), ""]
+    both = sorted(set(fa) & set(fb))
+    same = [n for n in both if fa[n]["crc"] == fb[n]["crc"] and fa[n]["size"] == fb[n]["size"]]
+    lines.append("frames kept: %d and %d; kept under the same number in both: %d, of them the same picture "
+                 "(size and checksum): %d" % (len(fa), len(fb), len(both), len(same)))
+    for n in both:
+        lines.append("  frame %6d: %s  (pixels not black %d and %d, colours %d and %d, checksums %s and %s)" % (
+            n, "the same picture" if n in same else "differs", fa[n]["lit"], fb[n]["lit"], fa[n]["colours"],
+            fb[n]["colours"], fa[n]["crc"], fb[n]["crc"]))
+    seen_b = {}
+    for n in sorted(fb):
+        seen_b.setdefault((fb[n]["size"], fb[n]["crc"]), n)
+    shared = [(n, seen_b[(fa[n]["size"], fa[n]["crc"])]) for n in sorted(fa) if (fa[n]["size"], fa[n]["crc"]) in seen_b]
+    lines.append("pictures both runs kept, under any number: %d%s" % (len(shared), "".join(
+        "\n  frame %d of %s is frame %d of %s" % (x, name_a, y, name_b) for x, y in shared[:40])))
+    # the same screen in two runs, whatever its frame number: a screen's
+    # panels light the same pixels each time it is drawn, so frames are
+    # put together by their count of pixels not black
+    by_a, by_b = {}, {}
+    for by, frames in ((by_a, fa), (by_b, fb)):
+        for n in sorted(frames):
+            if frames[n]["lit"]:
+                by.setdefault((frames[n]["size"], frames[n]["lit"]), []).append(frames[n])
+    common = sorted(set(by_a) & set(by_b), key=lambda k: by_a[k][0]["number"])
+    equal = [k for k in common if set(f["crc"] for f in by_a[k]) & set(f["crc"] for f in by_b[k])]
+    lines.append("screens by their count of pixels not black: %d counts in %s, %d in %s, %d in both; of those, "
+                 "%d with a picture of the same checksum in both" % (len(by_a), name_a, len(by_b), name_b,
+                                                                     len(common), len(equal)))
+    for k in common:
+        lines.append("  %7d pixels: frames %s | %s: %s (colours %s | %s)" % (
+            k[1], ",".join(str(f["number"]) for f in by_a[k][:6]), ",".join(str(f["number"]) for f in by_b[k][:6]),
+            "the same picture" if k in equal else "no two alike",
+            ",".join(str(f["colours"]) for f in by_a[k][:6]), ",".join(str(f["colours"]) for f in by_b[k][:6])))
+    lines.append("")
+    lines.append("each run's kept frames in order (number, run second, pixels not black, colours, checksum):")
+    for name, frames in ((name_a, fa), (name_b, fb)):
+        lines.append("  %s:" % name)
+        for n in sorted(frames):
+            f = frames[n]
+            lines.append("    %6d  %7.1f s  %7d  %6d  %s" % (n, f.get("second", 0), f["lit"], f["colours"], f["crc"]))
+    return "\n".join(lines) + "\n"
+
+
+# ---------------------------------------------------------------- one run
+
+def clean(out_root=OUT):
+    """Delete every kept frame (and its PNG copy), every scratch root and
+    live frame file of the runs under build/winplay; keep reports, traces
+    and logs, and the Wine prefix."""
+    gone = 0
+    if not os.path.isdir(out_root):
+        return 0
+    for name in sorted(os.listdir(out_root)):
+        d = os.path.join(out_root, name)
+        if not os.path.isdir(d) or name == "prefix":
+            continue
+        for sub in ("frames", "root", "live", "work"):
+            p = os.path.join(d, sub)
+            if os.path.isdir(p):
+                shutil.rmtree(p)
+                gone += 1
+    return gone
+
+
+def one_run(args, play, library, name, tag, script, steps):
+    """Build or find the image for one C library and run it; returns the
+    report (settings, summary, frames, files)."""
+    run_dir = os.path.join(args.out, name)
+    root = os.path.join(run_dir, "root")
+    live = os.path.join(run_dir, "live")
+    work = os.path.join(run_dir, "work")
+    use_frames = bool(args.frames or args.every or args.at)
+    frame_file = os.path.join(live, "frame.bmp") if use_frames else None
+    image, map_file, _ = image_files(args.port_out, tag, library) if not args.image else \
+        (args.image, os.path.splitext(args.image)[0] + ".map", None)
+    ready, why = (True, "the image named") if args.image else image_ready(args, tag, library)
+    if args.rebuild and not args.image:
+        ready, why = False, "a new build asked for"
+    # the script the run reads: lane 3's own file, or a copy of it in the
+    # run's folder with every step later (--script-delay)
+    run_script = os.path.join(run_dir, "gamepad-script.txt") if script and args.script_delay else script
+    env = run_environment(args, args.prefix, root, run_script, frame_file)
+    cmd = [args.wine or "wine", image]
+    settings = {"name": name, "tag": tag, "library": library, "script": os.path.relpath(script, ROOT) if script
+                else None, "seconds": args.seconds, "graphics": args.graphics, "port_opt": args.port_opt,
+                "data": bool(args.data), "stand_ins": args.stand_in, "defines": args.define, "trace": args.trace,
+                "frames": args.frames, "every": args.every, "at": args.at, "steps": len(steps),
+                "script_delay": args.script_delay,
+                "wine_debug": wine_channels(args), "image_note": why}
+    if args.dry_run:
+        if not ready:
+            print("build (%s): %s" % (why, " ".join(link_command(args, tag))))
+        else:
+            print("build: none (%s)" % why)
+        print("run: %s" % " ".join(tidy(c) for c in cmd))
+        print("run environment: %s" % ", ".join(
+            "%s=%s" % (k, "(the data folder)" if k == "HALO2_PORT_DRIVE_D" else tidy(env[k])) for k in sorted(env)
+            if k.startswith("HALO2_PORT_") or k in ("WINEPREFIX", "WINEDEBUG", "WINEDLLOVERRIDES")))
+        print("no display: %s" % ("yes" if "DISPLAY" not in env and "WAYLAND_DISPLAY" not in env else "NO"))
+        print("settings: %s" % json.dumps(settings, sort_keys=True))
+        return None
+
+    if os.path.isdir(run_dir):
+        for sub in ("frames", "root", "live", "work"):
+            if os.path.isdir(os.path.join(run_dir, sub)):
+                shutil.rmtree(os.path.join(run_dir, sub))
+    for d in (root, live, work):
+        os.makedirs(d)
+    for old in ("stdout.txt", "stderr.txt", "files.tsv", "progress.tsv", "link.out", "gamepad-script.txt"):
+        if os.path.exists(os.path.join(run_dir, old)):
+            os.unlink(os.path.join(run_dir, old))
+    if run_script != script:
+        delayed_script(script, args.script_delay, run_script)
+    # 1. the image
+    if not ready:
+        status = build_image(args, tag, os.path.join(run_dir, "link.out"))
+        if status != 0 or not os.path.isfile(image):
+            raise SystemExit("run.py: the link made no %s image (exit %s; %s)" % (
+                library, status, os.path.relpath(os.path.join(run_dir, "link.out"), ROOT)))
+        settings["image_note"] = "built for this run"
+        settings["link_line"] = link_summary(os.path.join(run_dir, "link.out"), library)
+    settings["image_bytes"] = os.path.getsize(image)
+    # 2. Wine and its prefix
+    wine = args.wine or shutil.which("wine")
+    if not wine:
+        raise SystemExit("run.py: no wine on PATH (the image is built: %s)" % os.path.relpath(image, ROOT))
+    cmd = [wine, image]
+    problem = ensure_prefix(wine, args.prefix, os.path.join(args.out, "prefix-make.log"))
+    if problem:
+        raise SystemExit("run.py: %s" % problem)
+    settings["wine"] = wine_version(wine)
+    with open(os.path.join(run_dir, "settings.json"), "w") as f:
+        json.dump(settings, f, indent=1, sort_keys=True)
+    # 3. the run
+    letters = play.MapLetters(args.letters)
+    keeper = play.FrameKeeper(frame_file or os.path.join(live, "frame.bmp"), os.path.join(run_dir, "frames"),
+                              args.frames, args.every, args.at, args.png)
+    before = data_state(args.data) if args.data else None
+    reader = ErrorReader(os.path.join(run_dir, "stderr.txt"))
+    progress, last_number, harness_stop = [], None, None
+    launched = time.time()
+    with open(os.path.join(run_dir, "stdout.txt"), "wb") as fo, open(os.path.join(run_dir, "stderr.txt"), "wb") as fe:
+        proc = subprocess.Popen(cmd, cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=fo, stderr=fe,
+                                start_new_session=True, preexec_fn=no_randomisation)
+        previous = signal.signal(signal.SIGTERM, stop_signal)
+        try:
+            while proc.poll() is None:
+                time.sleep(0.25)
+                reader.poll()
+                now = time.time()
+                second = now - (reader.started or launched)
+                if frame_file:
+                    number = play.frame_note_number(frame_file + ".txt")
+                    if number is not None and number != last_number:
+                        progress.append((second, number))
+                        last_number = number
+                    if keeper.wanted():
+                        keeper.poll(second)
+                # the program ends itself at its limit; the harness steps
+                # in only when it is still there long after
+                if now > (reader.started or launched) + args.seconds + args.grace:
+                    harness_stop = "still there %g s after its time limit of %g s" % (args.grace, args.seconds)
+                    stop_group(proc)
+                    break
+        except (KeyboardInterrupt, Stopped):
+            # stopped from outside: the run goes, and the drive folders it
+            # made (the game's cache copies of the user's maps among them)
+            stop_group(proc)
+            for d in (root, live, work):
+                if os.path.isdir(d):
+                    shutil.rmtree(d)
+            raise
+        finally:
+            signal.signal(signal.SIGTERM, previous)
+    status = proc.returncode
+    reader.poll()
+    if frame_file:
+        number = play.frame_note_number(frame_file + ".txt")
+        if number is not None and number != last_number:
+            progress.append((time.time() - (reader.started or launched), number))
+    with open(os.path.join(run_dir, "progress.tsv"), "w") as f:
+        f.write("seconds\tframe (the newest the device wrote)\n")
+        for second, number in progress:
+            f.write("%.1f\t%d\n" % (second, number))
+    # 4. what it reached
+    places = Places(map_file)
+    summary = summarise(run_dir, settings, places, letters, steps, status, harness_stop, reader.lines,
+                        reader.started, launched, progress, ImageCode(image))
+    summary["drives"] = drive_counts(root)
+    if before is not None:
+        after = data_state(args.data)
+        summary["data"] = {"files": before[0], "unchanged": before == after}
+    files = None
+    if args.trace:
+        drives = dict((chr(ord("a") + i), os.path.join(root, chr(ord("a") + i))) for i in range(26))
+        if args.data:
+            drives["d"] = args.data
+        rows, other = traced_files([line for _, line in reader.lines], drives, args.prefix)
+        files = [{"drive": r["drive"], "path": letters.path_of(r["path"], r["drive"]), "opens": str(r["opens"]),
+                  "failed": str(r["failed"]), "writes": str(r["writes"]), "first failure": r["first failure"],
+                  "kind": r["kind"]} for r in rows]
+        summary["other paths opened"] = other
+        with open(os.path.join(run_dir, "files.tsv"), "w") as f:
+            f.write("drive\tpath in the drive's folder\topens\tfailed opens\topens for writing\tfirst failure\tkind\n")
+            for r in files:
+                f.write("\t".join([r["drive"], r["path"], r["opens"], r["failed"], r["writes"], r["first failure"],
+                                   r["kind"]]) + "\n")
+        if FILE_CHANNEL not in args.wine_debug.split(","):
+            # the channel's lines name the user's files: the table is
+            # kept, and the run's own lines, without them
+            kept = [line for _, line in reader.lines if not WINE_LINE_RE.match(line)]
+            summary["output"]["Wine channel lines left out of stderr.txt"] = len(reader.lines) - len(kept)
+            with open(os.path.join(run_dir, "stderr.txt"), "w") as f:
+                f.write("\n".join(kept) + ("\n" if kept else ""))
+    # 5. the scratch folders go: the game's cache copies of the user's maps
+    # and its saved games are in them
+    for d in (root, live, work):
+        if os.path.isdir(d):
+            shutil.rmtree(d)
+    frames = []
+    for number, second, path, why_kept in keeper.kept:
+        try:
+            counts = play.frame_numbers(path)
+        except (OSError, ValueError):
+            continue
+        counts.update({"number": number, "second": second, "file": os.path.relpath(path, ROOT), "why": why_kept})
+        frames.append(counts)
+    report = {"settings": settings, "summary": summary, "frames": frames, "files": files}
+    write_report(run_dir, report, play)
+    return report
+
+
+def write_report(run_dir, report, play):
+    with open(os.path.join(run_dir, "report.json"), "w") as f:
+        json.dump(report, f, indent=1, sort_keys=True)
+    text = report_text(report["settings"], report["summary"], report["frames"], report["files"], play)
+    with open(os.path.join(run_dir, "report.txt"), "w") as f:
+        f.write(text)
+    print(text, end="")
+    print("run.py: report in %s" % os.path.relpath(os.path.join(run_dir, "report.txt"), ROOT))
+
+
+def report_again(args, play, library, name, tag):
+    """--report-only: a finished run's report written again from the files
+    in its folder (the stop read again from its output and the image's
+    map; the frames, steps and files as they were noted)."""
+    run_dir = os.path.join(args.out, name)
+    try:
+        with open(os.path.join(run_dir, "report.json")) as f:
+            report = json.load(f)
+        with open(os.path.join(run_dir, "stderr.txt"), errors="replace") as f:
+            errs = f.read().replace("\r", "")
+        with open(os.path.join(run_dir, "stdout.txt"), errors="replace") as f:
+            outs = f.read().replace("\r", "")
+    except (OSError, ValueError):
+        raise SystemExit("run.py: no finished run in %s" % os.path.relpath(run_dir, ROOT))
+    library = report["settings"].get("library", library)
+    image, map_file, _ = image_files(args.port_out, report["settings"].get("tag", tag), library) if not args.image \
+        else (args.image, os.path.splitext(args.image)[0] + ".map", None)
+    old = report["summary"].get("stop", {})
+    report["summary"]["stop"] = find_stop(old.get("status"), outs, errs, Places(map_file),
+                                          report["settings"]["seconds"], old.get("why"), ImageCode(image))
+    write_report(run_dir, report, play)
+    return report
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--name", default="play", help="the run's folder, build/winplay/NAME (default: play)")
+    ap.add_argument("--tag", default=DEFAULT_TAG, help="link.py's tag, build/port/TAG (default: %s); its Windows "
+                                                       "image is used again when its settings are the same"
+                                                       % DEFAULT_TAG)
+    ap.add_argument("--library", choices=LIBRARIES + ("both",), default=LIBRARIES[0],
+                    help="the C library DLL whose image runs (default %s); both: one run each, then their "
+                         "frames compared" % LIBRARIES[0])
+    ap.add_argument("--image", help="run this image (its map beside it) and build nothing")
+    ap.add_argument("--rebuild", action="store_true", help="build the image anew even when one is there")
+    ap.add_argument("--script", help="a gamepad script of port/play/scripts (its name) or a path")
+    ap.add_argument("--script-delay", type=float, default=0.0, metavar="SECONDS",
+                    help="run a copy of the script with every step SECONDS later (for a busy machine, where "
+                         "the game's first screens come late; default 0)")
+    ap.add_argument("--seconds", type=float, default=120, help="the run's time limit (default 120)")
+    ap.add_argument("--grace", type=float, default=180, help="seconds after the limit before the harness stops a "
+                                                             "program that has not ended itself (default 180)")
+    ap.add_argument("--data", default=os.environ.get("HALO2_PORT_DRIVE_D"),
+                    help="the folder that holds the user's maps folder, the run's d: (default: "
+                         "$HALO2_PORT_DRIVE_D); only read")
+    ap.add_argument("--no-data", action="store_true", help="run without the game's data")
+    ap.add_argument("--graphics", choices=("vulkan", "software"), default=DEFAULT_GRAPHICS)
+    ap.add_argument("--port-opt", default=DEFAULT_PORT_OPT, help="link.py's --port-opt (default 3)")
+    ap.add_argument("--stand-in", action="append", default=[], help="link.py's --stand-in (repeatable)")
+    ap.add_argument("--define", action="append", default=[], help="link.py's --define (repeatable)")
+    ap.add_argument("--link-arg", action="append", default=[], help="any other link.py option (repeatable)")
+    ap.add_argument("--frames", default="", help="frame numbers to keep, a comma list (each: the first frame "
+                                                "file written at or after it)")
+    ap.add_argument("--exact-frame", action="store_true", help="with one frame in --frames: have the device "
+                                                               "write that frame alone")
+    ap.add_argument("--every", type=float, help="keep the newest frame every SECONDS of the run")
+    ap.add_argument("--at", default="", help="run seconds at which to keep the newest frame, a comma list")
+    ap.add_argument("--png", action="store_true", help="a PNG copy beside each kept frame, to look at")
+    ap.add_argument("--trace-files", dest="trace", action="store_true",
+                    help="list every file the game opened in a drive's folder, by Wine's file channel "
+                         "(slower)")
+    ap.add_argument("--wine-debug", default="-all", help="Wine's debug channels (WINEDEBUG; default -all)")
+    ap.add_argument("--env", action="append", default=[], help="NAME=VALUE for the run (repeatable)")
+    ap.add_argument("--prefix", default=os.path.join(OUT, "prefix"),
+                    help="the harness's Wine prefix, a folder under build/ (default build/winplay/prefix)")
+    ap.add_argument("--wine", help="the wine command (default: the one on PATH)")
+    ap.add_argument("--jobs", type=int, default=12)
+    ap.add_argument("--link", default=LINK, help=argparse.SUPPRESS)
+    ap.add_argument("--out", default=OUT, help=argparse.SUPPRESS)
+    ap.add_argument("--port-out", default=PORT_OUT, help=argparse.SUPPRESS)
+    ap.add_argument("--letters", default=PLAY_LETTERS, help=argparse.SUPPRESS)
+    ap.add_argument("--play", default=PLAY_RUN, help=argparse.SUPPRESS)
+    ap.add_argument("--dry-run", action="store_true", help="print the commands and settings; no build, no run")
+    ap.add_argument("--report-only", action="store_true", help="write a finished run's report again from its "
+                                                               "folder")
+    ap.add_argument("--compare", nargs=2, metavar=("RUN", "OTHER"),
+                    help="compare two runs' kept frames (names under build/winplay, or report.json paths: a "
+                         "port/play run's too), then stop")
+    ap.add_argument("--clean", action="store_true", help="delete every kept frame and scratch root, then stop")
+    args = ap.parse_args(argv)
+
+    if args.clean:
+        print("run.py: %d frame folders and scratch folders deleted" % clean(args.out))
+        return 0
+    if args.compare:
+        a, b = (load_report(n, args.out) for n in args.compare)
+        names = [os.path.basename(os.path.dirname(os.path.abspath(n))) if os.path.isfile(n) else n
+                 for n in args.compare]
+        if names[0] == names[1]:
+            names = ["%s (first)" % names[0], "%s (second)" % names[1]]
+        print(compare_text(a, b, names[0], names[1]), end="")
+        return 0
+    problem = prefix_problem(args.prefix)
+    if problem:
+        raise SystemExit("run.py: %s" % problem)
+    if args.no_data:
+        args.data = None
+    if args.data:
+        args.data = os.path.abspath(args.data)
+        if not os.path.isdir(os.path.join(args.data, "maps")):
+            raise SystemExit("run.py: %s has no maps folder" % args.data)
+    try:
+        args.frames = [int(x) for x in args.frames.split(",") if x.strip()]
+        args.at = [float(x) for x in args.at.split(",") if x.strip()]
+    except ValueError:
+        raise SystemExit("run.py: --frames and --at take comma lists of numbers")
+    if args.exact_frame and len(args.frames) != 1:
+        raise SystemExit("run.py: --exact-frame takes one frame number")
+    if args.script_delay < 0:
+        raise SystemExit("run.py: --script-delay is 0 or more seconds")
+    if args.seconds < 1:
+        raise SystemExit("run.py: the time limit is a second or more (the program ends itself at it)")
+    if not re.match(r"^[\w.-]+$", args.name) or not re.match(r"^[\w.-]+$", args.tag):
+        raise SystemExit("run.py: a run's name and a tag are letters, digits, '.', '_' and '-'")
+    if args.image:
+        args.image = os.path.abspath(args.image)
+        if not args.dry_run and not os.path.isfile(args.image):
+            raise SystemExit("run.py: no image at %s" % args.image)
+    play = load_play(args.play)
+    script = play.find_script(args.script)
+    steps, problems = play.read_script(script) if script else ([], [])
+    if problems:
+        raise SystemExit("run.py: %s: %s" % (os.path.relpath(script, ROOT), "; ".join(
+            "line %d: %s" % p for p in problems)))
+    libraries = LIBRARIES if args.library == "both" else (args.library,)
+    reports = []
+    for library in libraries:
+        name = "%s-%s" % (args.name, library) if len(libraries) > 1 else args.name
+        if args.report_only:
+            reports.append((name, report_again(args, play, library, name, args.tag)))
+        else:
+            reports.append((name, one_run(args, play, library, name, args.tag, script, steps)))
+    if len(reports) == 2 and all(r for _, r in reports):
+        text = compare_text(reports[0][1], reports[1][1], reports[0][0], reports[1][0])
+        path = os.path.join(args.out, reports[0][0], "compare.txt")
+        with open(path, "w") as f:
+            f.write(text)
+        print(text, end="")
+        print("run.py: comparison in %s" % os.path.relpath(path, ROOT))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
