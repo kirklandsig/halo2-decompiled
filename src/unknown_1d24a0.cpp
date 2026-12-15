@@ -1779,6 +1779,21 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // onto the left of `fld`; pairing that pointer with a file-local `(i+k)+j` double dot helper scores 37/33 (`4259 B`,
 // exact `(i+k)+j` with `local_63` on the left); binding a pointer to `local_29` scores 172 (`4271 B`); passing
 // `local_10->field_1` to `rigid_body_linear_velocity_change` snaps `+0xc3d` verbatim (338 at `4261 B`). Body unchanged at 381.
+// M3 lane GB r160 (20 compiled untried clean real-form fast trials across 2 batches with all 8 matched peers 0xbadc0,
+// 0x142eb0, 0x1cf9f0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1d1260 and 0x1eb550 MATCH every run, 0 caveats; control 381 at
+// 4262/4259 B, +0x14, fr=0x1d4, ins=982/982; body unchanged): on HEAD 381, `dot_product2d_stepwise` in `function_1d24a7`
+// scores 379 (`4262 B`, -2 under keep bar); `hkVector4` motion position read, typed `s_havok_object *` for `local_13`,
+// replacing `function_1d24a2` with `vector3f_scale` at all 10 sites, replacing `function_1d24a3` with `vector3f_add` at
+// all 5 sites, free `havok_component_rigid_body_matrix_get`, `object_header_get` keeping `local_27`, `MAX`/`PIN` macros
+// on `local_3` and tail clamps, `signed char local_15`, swapped `arg_1` multiply operand order in Blocks 1/3/4,
+// `planar_scale` + `.k` in `function_1d24a7`, and renaming `local_63`/`local_29` all tie 381 (`4262 B`, same code);
+// `dot_product2d` + `.k` in Block 3 alone scores 383 (`4261 B`); dropping one-use `local_55` alone or with `local_42`
+// hits retail length at 611 (`4259/4259 B`, 981/982 insns, fixing the Block-2 clamp `mulss`); `dot_product2d_stepwise` +
+// `.k` in Block 2 velocity and Block 3 scores 624 (`4251 B`); `planar_scale` + `.k` in Block 2 (with `dot3f`,
+// `dot_product2d` + `.k`, or `dot_product2d_stepwise` + `.k` across all 3 forward sites) scores 631/632/635
+// (`4251/4250/4247 B`); combining clean real forms (free `havok_component_rigid_body_mass_get`, `double function_1d24a1`,
+// dropped `local_42`/`local_55`, `object_header_get` `long` type, `dot_product2d` + `.k`, and `planar_scale` + `.k` at
+// all 3 forward sites) scores 625 (`4239 B`, still `L,L,R` on `forward` vs retail `R,R,L`). Body unchanged at 381.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
