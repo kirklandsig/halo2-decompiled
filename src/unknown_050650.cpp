@@ -3016,7 +3016,7 @@ struct s_actor_looking_turn_request
 // marker-fail path jumps to the invalid block as in retail); alone 591. Best body on it 475 (`long valid`, per-arm looking
 // stores; bool 479; 3-arm aiming end 528). Blocker: one colouring pick: actor_index (prio 28) takes EDI because ESI scores
 // 5600 (animation_state and the &forward/&field_xe66477/&field_x6f2625 temps have only ESI left) against EDI -2 (copy
-// preference for 0x2980d0's edi argument). Forcing that pick to ESI gives retail's allocation (lea recomputed at each use,
+// preference for 0x2980d0's edi argument). Moving that pick to ESI by hand gives retail's allocation (lea recomputed at each use,
 // state in DI) at 507; then the override-looking 0x2967b0 call is still not cross-jumped (post-allocation merge) and the
 // aiming end stays 2-step. Read-at-use spellings are copy-propagated (same code). /Ob1 on src/unknown_1fdbf0.cpp also
 // restores the call (591, nothing lost) but is match-only.
