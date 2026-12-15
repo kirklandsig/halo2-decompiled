@@ -353,6 +353,13 @@ unsigned port_cull(struct port_triangle *triangles, unsigned count, DWORD mode);
    before it dropped, those across it cut into one or two, into out (room
    for twice count); how many are left */
 unsigned port_clip_near(struct port_triangle const *triangles, unsigned count, struct port_triangle *out, float near);
+/* round 345: the triangles cut at the depth range on z, the window z
+   from 0 to largest (D3DRS_DEPTHCLIPCONTROL's bit 0 with the depth test
+   on z): the cut is made before the division, so every part at or behind
+   the eye goes too; those wholly outside dropped, into out (room for four
+   times count) through between (room for twice count); how many are left */
+unsigned port_clip_depth_range(struct port_triangle const *triangles, unsigned count, struct port_triangle *out,
+	struct port_triangle *between, float largest);
 /* the guard lines: a triangle with a corner more than PORT_GUARD pixels
    from the window's first pixel in x or in y is cut there (graphics_raster.c),
    so the drawing backend's host device, whose viewport reaches
@@ -501,6 +508,12 @@ struct port_pixel_state
 	/* the near plane as a pixel is tested against it: a little before the
 	   plane the triangles are cut at (graphics_pixel.c) */
 	float depth_near_test;
+	/* round 345: the depth offset with the depth test on z
+	   (D3DRS_SOLIDOFFSETENABLE; graphics_pixel.c): each triangle's depth
+	   moved by units plus slope times its depth's largest change across a
+	   pixel */
+	int depth_offset;
+	float depth_offset_units, depth_offset_slope;
 	/* the stencil test (D3DRS_STENCILENABLE): the compare function, the
 	   reference and the mask both sides go through, the mask of the bits
 	   written, and the operations when the stencil test fails, when it
@@ -684,6 +697,8 @@ struct port_pixel_counts
 	/* round 344: draws that read a depth texture through the shadow
 	   compare, and the pixels so read */
 	unsigned long shadow_draws, shadow_lookups;
+	/* round 345: triangles cut at the depth range on z (port_clip_depth_range) */
+	unsigned long depth_range_cut;
 };
 extern struct port_pixel_counts port_pixel_counts;
 /* round 344: what the pixel stage does not read yet, by its number (the

@@ -1002,6 +1002,30 @@ int port_pixel_begin(struct port_pixel_state *state)
 						state->depth_near_test = near_plane - near_plane * (1.0f / 1024.0f);
 					}
 				}
+				/* round 345: the depth offset. The light passes that draw
+				   the casters into the shadow map turn it on with the depth
+				   test on z (function_0495e0: D3DRS_SOLIDOFFSETENABLE 1, the
+				   offset 550.0 and the slope 2.0, both floats in the state's
+				   word) and off after them (function_0496a0). Each
+				   triangle's depth moves by the offset plus the slope times
+				   the largest change of its depth across one pixel, in the
+				   depth word's steps, before it is tested and written: the
+				   casters' depths lie a little further from the light than
+				   the surfaces themselves, so a surface that reads the map
+				   is not in its own shadow. Not on w (no pass of the game's
+				   sets it there) */
+				if (state->depth == 1 && D3D__RenderState[D3DRS_SOLIDOFFSETENABLE])
+				{
+					float units, slope;
+					memcpy(&units, &D3D__RenderState[D3DRS_POLYGONOFFSETZOFFSET], sizeof(units));
+					memcpy(&slope, &D3D__RenderState[D3DRS_POLYGONOFFSETZSLOPESCALE], sizeof(slope));
+					if (isfinite(units) && isfinite(slope))
+					{
+						state->depth_offset = 1;
+						state->depth_offset_units = units;
+						state->depth_offset_slope = slope;
+					}
+				}
 			}
 			if (D3D__RenderState[D3DRS_STENCILENABLE])
 			{

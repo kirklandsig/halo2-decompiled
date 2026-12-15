@@ -359,6 +359,52 @@ void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *
 		}
 		memcpy(triangles, cut, (size_t)made * sizeof(*triangles));
 	}
+	/* round 345: with the depth test on z and D3DRS_DEPTHCLIPCONTROL's
+	   bit 0 set (the light passes that draw the casters into the shadow
+	   map: function_0495e0 sets 1, or 0x10 when g_4ba014's bit 4 is set;
+	   function_0496f0 sets 0x10 for the passes that read the map, and
+	   function_0496a0, function_13450 and function_049740 0), a pixel
+	   whose depth lies outside 0 to the largest is left out: the
+	   triangles are cut at that range before they are drawn, for both
+	   paths alike (graphics_raster.c), which leaves out their parts at or
+	   behind the eye too. Under any other value a depth outside the range
+	   is held at its end, as before */
+	else if (pixel.depth == 1 && (D3D__RenderState[D3DRS_DEPTHCLIPCONTROL] & 1))
+	{
+		static struct port_triangle *cut, *between;
+		static unsigned cut_room;
+		if (cut_room < 4 * made)
+		{
+			struct port_triangle *more = realloc(cut, (size_t)4 * made * sizeof(*more));
+			if (!more)
+			{
+				port_target_counts.undrawn++;
+				return;
+			}
+			cut = more;
+			more = realloc(between, (size_t)2 * made * sizeof(*more));
+			if (!more)
+			{
+				port_target_counts.undrawn++;
+				return;
+			}
+			between = more;
+			cut_room = 4 * made;
+		}
+		made = port_clip_depth_range(triangles, made, cut, between, (float)PORT_DEPTH_MAX);
+		if (room < made)
+		{
+			struct port_triangle *more = realloc(triangles, (size_t)made * sizeof(*more));
+			if (!more)
+			{
+				port_target_counts.undrawn++;
+				return;
+			}
+			triangles = more;
+			room = made;
+		}
+		memcpy(triangles, cut, (size_t)made * sizeof(*triangles));
+	}
 	/* lines and points are drawn whichever way they turn */
 	if (port_primitive_culled(primitive))
 		made = port_cull(triangles, made, D3D__RenderState[D3DRS_CULLMODE]);
@@ -757,6 +803,8 @@ static void port_frame_notes(char const *path, struct port_target const *target)
 	fprintf(file, "pixels the depth test kept out\t%lu\n", port_pixel_counts.depth_tested_out);
 	fprintf(file, "pixels outside the depth clip planes\t%lu\n", port_pixel_counts.depth_clipped);
 	fprintf(file, "triangles the near plane cut (the depth test on w)\t%lu\n", port_pixel_counts.near_cut);
+	fprintf(file, "triangles cut at the depth range (the depth test on z, the depth clip's bit 0)\t%lu\n",
+		port_pixel_counts.depth_range_cut);
 	fprintf(file, "triangles cut at the guard lines (a corner far outside the window)\t%lu\n",
 		port_pixel_counts.guard_cut);
 	fprintf(file, "draws with the stencil test on\t%lu\n", port_pixel_counts.stencil_draws);

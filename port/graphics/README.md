@@ -107,6 +107,14 @@ whole game's runs now reach the second level (lane 7's two stand-ins,
 below), where the image drop of round 343 is shown in the game: no run
 with it stopped at stop 13.
 
+Since round 345 the light passes that draw the casters into the shadow
+map are drawn under the depth state the game sets for them: with the
+depth test on z and the depth clip control's lowest bit set, each
+triangle is cut at the depth range before the division, which also
+leaves out its parts at or behind the eye (the second level's maps had
+been filled by casters reaching behind the light, drawn through
+infinity), and the casters' depth moves by the game's offset and slope.
+
 The software rasteriser shares a large draw (a rectangle of 16,384 pixels
 or more) between threads by rows, since round 337 (`graphics_raster.c`):
 bands of four rows dealt round in turn, each thread going through every
@@ -271,8 +279,8 @@ run: no Windows host ran the image this round.)
 | `graphics_device.c` | 18 calls: create, reset and release, presenting a frame at the presentation interval's pace and keeping the display (and the vertical blank thread and its callback), the display filters, back buffer scale, gamma ramp, back, front and depth buffers, render target, viewport and clear |
 | `graphics_target.c` | the pixels of the colour targets and the depth buffer (no game name of its own): which surfaces the device works on, the clears in memory, the draw's way to the rasteriser or the backend (a draw's lines and points made into triangles, round 343), keeping the backend's images and the memory in step, the frame file and its notes |
 | `graphics_program.c` | the vertex stage (no game name of its own): the program memory the game loads its vertex programs into, and a vertex run through the selected program, instruction by instruction, on the host's processor; the fog output and (round 343) the point size output it leaves for the pixel stage |
-| `graphics_raster.c` | the triangles (no game name of its own): a primitive's vertices to triangles (lines as parallelograms and points as squares since round 343, with the point sprite's coordinates), the near plane's cut, the cut at the guard lines, the cull mode, and the software rasteriser (colours, texture coordinates and the fog factor weighed through 1/w; through the pixel stage and the depth and stencil tests when the draw needs them; a large draw shared between threads by rows); a triangle's texture coordinate planes, depth plane and planes of u/w and v/w for the level at each pixel, which the backend takes too |
-| `graphics_pixel.c` | the pixel stage (no game name of its own): texture formats and their texels (swizzled, linear, palette, compressed blocks), address modes and filters, the mip levels and the level of detail (a triangle's, or a pixel's where it goes into the depth, and always a pixel's for a cube map and the dot-product reads), cube maps, volumes and their swizzled order (round 343), the texture modes (2D, volume, cube, coordinates as colour, the dot-product modes), the pixel program's register combiners and final combiner, the fog register's factor, the alpha test, the depth and stencil tests' state and compares, the stencil operations, the blend; the texel decoder the backend's texture images are made with |
+| `graphics_raster.c` | the triangles (no game name of its own): a primitive's vertices to triangles (lines as parallelograms and points as squares since round 343, with the point sprite's coordinates), the near plane's cut, the cut at the depth range on z (round 345), the cut at the guard lines, the cull mode, and the software rasteriser (colours, texture coordinates and the fog factor weighed through 1/w; through the pixel stage and the depth and stencil tests when the draw needs them; a large draw shared between threads by rows); a triangle's texture coordinate planes, depth plane and planes of u/w and v/w for the level at each pixel, which the backend takes too |
+| `graphics_pixel.c` | the pixel stage (no game name of its own): texture formats and their texels (swizzled, linear, palette, compressed blocks), address modes and filters, the mip levels and the level of detail (a triangle's, or a pixel's where it goes into the depth, and always a pixel's for a cube map and the dot-product reads), cube maps, volumes and their swizzled order (round 343), the texture modes (2D, volume, cube, coordinates as colour, the dot-product modes), the pixel program's register combiners and final combiner, the fog register's factor, the alpha test, the depth and stencil tests' state and compares, the depth offset (round 345), the stencil operations, the blend; the texel decoder the backend's texture images are made with |
 | `graphics_vulkan.c` | the Vulkan drawing backend, off unless `HALO2_PORT_GRAPHICS=vulkan` (no game name of its own): the loader, the host device, an image per colour target and one for the depth and stencil buffer, the clears, the drawing pipeline and its SPIR-V shaders, the pixel stage's shaders made per shape and its draws (the textures as host images with their levels, samplers, a uniform buffer slot per draw, the blend, depth and stencil tests as pipeline state, a pass with the depth buffer), the copies to and from the memory, the images dropped when the game hands their memory on (round 343), the check |
 | `graphics_lod.h` | a cube map's face and place, and the level of detail of the reads whose place is worked out at the pixel (a cube map at a direction, a flat texture or a cube map at dot products, a cube map at a reflection): written once and compiled twice, as C arithmetic in `graphics_pixel.c` and as SPIR-V instructions in `graphics_shader.c` |
 | `graphics_shader.c` | the backend's pixel stage shaders (no game name of its own): SPIR-V words made from a pixel program's shape, the texture modes, the textures read at an explicit level of detail with the shader's own filter, address modes and border colour (round 342), the pixel's colours and coordinates weighed from the triangle's corners (round 342; since round 343 on any host, the edges in pairs of 32-bit integers) (worked out at the pixel where the corners' w differ, inside a branch, and always for a cube map and the dot-product reads), a cube map as six layers with the face chosen in the shader, a volume as layers with its eight texels weighed in the shader (round 343), a depth texture through the shadow compare at each texel (round 344), the combiners, the final combiner, the fog factor, the alpha test and the depth on w from the triangle's plane, step for step as `graphics_pixel.c` works them |
@@ -288,7 +296,7 @@ run: no Windows host ran the image this round.)
 | `record_test.cpp` | the push recorder's test |
 | `frame_test.cpp` | the frame's pixels, run on the headless device and on the Vulkan backend; the backend's image dropped when the game hands its memory on |
 | `draw_test.cpp` | the first geometry: immediate primitives (lines and points among them), push words and draws from vertex streams through the game's built-in vertex program, run as `frame_test.cpp` is |
-| `pixel_test.cpp` | the pixel stage: the game's font and pixel program, texture formats, filters, blend modes, the alpha test, the cull mode, the depth test, colours and texture coordinates weighed through 1/w, the stencil test and operations, cube maps and the dot-product texture modes, the mip levels (a cube map's and the dot-product reads' too), a cube map on a flat stage, a flat texture on a cube stage, volumes, a volume on a cube stage and a shadow map (round 344), triangles far outside the window, border colours and fog, a point sprite, the backend's host shaders and its pixel stage draws, run as `frame_test.cpp` is |
+| `pixel_test.cpp` | the pixel stage: the game's font and pixel program, texture formats, filters, blend modes, the alpha test, the cull mode, the depth test, colours and texture coordinates weighed through 1/w, the stencil test and operations, cube maps and the dot-product texture modes, the mip levels (a cube map's and the dot-product reads' too), a cube map on a flat stage, a flat texture on a cube stage, volumes, a volume on a cube stage and a shadow map (round 344), the light passes' depth range and depth offset (round 345), triangles far outside the window, border colours and fog, a point sprite, the backend's host shaders and its pixel stage draws, run as `frame_test.cpp` is |
 | `game_graphics_test.cpp` | the game's own graphics code (two `src/` files) on the device |
 
 ## How the game's objects find the device
@@ -427,6 +435,15 @@ function_14600's 0x271df27f is 640 x 480 at 2560 bytes a row).
 - **References:** the frame buffers belong to the device (the game's
   releases never free them); a level's surface holds a reference on its
   texture; a header the game built itself only loses the reference.
+- **The light passes' depth state** (round 345; the section on the light
+  passes' depth range below): the depth clip control's lowest bit (the
+  game's 1, for the depth passes into the shadow map) leaves out the
+  depths outside 0 to the largest, as a cut of the triangle before the
+  division, which leaves out its parts at or behind the eye too; any
+  other value (the game's 0x10 and 0) holds a depth outside the range at
+  its end. The depth offset is the offset plus the slope times the
+  depth's largest change across one pixel, in x or in y, in steps of the
+  24-bit depth, with the depth test on z alone.
 - **The draws:** the immediate primitives and the game's own push words
   are drawn (the first geometry, below); the draws from vertex streams
   and index lists are counted. **The clear** is done, its depth and
@@ -1352,8 +1369,9 @@ casters (scratch prints at every 300th read: from 104,652 to all of the
 262,144 words off the clear, the least depth 4.2 to 5.6 million, or none
 off it), and the clears are all done (0 not done, against 96
 before); in the second level every sample from about the 2,400th read
-on had all its words off the clear and the least depth 0, not explained
-yet.
+on had all its words off the clear and the least depth 0: casters
+reaching behind the light, drawn through infinity (round 345, the
+section on the light passes' depth range below).
 
 Stop 13: no run met it, with the drop or without it (the control), so
 these runs do not show the drop curing it; what they show is that the
@@ -1361,6 +1379,30 @@ drop holds: in each plain run one or two of the images the game's
 page-protection calls dropped held pixels newer than the memory (drawn
 by the backend and not yet copied back), the write-backs that stop 13
 was, kept out.
+
+**Round 345 in the whole game** (as round 344's, with A pressed every 30 s
+to 2,378 s after the menus' presses, at most four of the round's runs
+at once; the measurement runs carried scratch prints, never in the
+tree, at every 300th read of a shadow map and every 200th caster draw):
+
+| Code | Runs | Second level from | Frames presented | Page-protection calls, images dropped (newer than the memory) | Draws set up to read a depth texture; pixels the software path read so | Left to the software path (the casters) | Triangles cut at the depth range | With the check: frames compared, differed; depth buffers compared, differed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| round 344's end, with the check | 2, 2,400 s | 1,274 s (about 1,126 s of it); the other ran the first level from 946 s to the end | 2,778; 3,132 | 89, 1 (0); 89, 0 | 1,514 and 1,495; 6.6 and 5.7 million (the check draws both) | 1,455; 1,465 | | 2,776, 0; 2,376, 0. 3,131, 0; 2,654, 0 |
+| round 344's end with the prints | 3, 900 s | 464 to 490 s | 2,954 to 3,271 | 87 to 89, 1 (1) | 2,088 to 2,540; 0 | 1,916 to 2,318 | | |
+| the depth range's cut and the depth offset, with the prints | 1, 900 s | 445 s | 4,483 | 90, 2 (2) | 3,101; 0 | 2,753 | 83,064 | |
+| the same, the round's final code | 2, 900 s | 430 and 435 s | 3,829; 3,868 | 88, 2 (2) | 3,205 and 3,439; 0 | 2,650; 2,838 | 96,828; 103,740 | |
+| the same with the check | 2, 2,400 s | 971 s (from the first level at 718 s); the other's one step back at 769 s, and its 41,592 triangles cut at the range (only the second level's casters need the cut) show it there | 3,445; 3,691 | 89, 1 (0); 90, 1 (0) | 1,643 and 1,848; 8.3 and 9.6 million (the check draws both) | 1,560; 1,762 | 34,700; 41,592 | 3,444, 0; 3,049, 0. 3,690, 0; 3,222, 0 |
+
+No run stopped: each ended at its time limit, 0 missing functions. With
+the check, the frames that differed by one step in a byte in a few
+pixels (the check's allowance, not counted as differing) were 4 and 3 in
+the two runs of round 344's end, and 1,721 and 4 in the final code's;
+the first's 1,722 such pixels were all blended ones (the host device's
+blend unit, round 342's allowance), about one a frame in a view that run
+stayed in. The casters are the draws left to the
+software path (their colour target lies over their depth buffer); the
+second level's light passes run in a few frames only, near its start
+(the prints' reads there came within about ten frames).
 
 Without the check: 177 frames in 30 s (the headless device: 157), 38,817
 draws, none left to the software path; 6 copies of the memory to the
@@ -1686,7 +1728,7 @@ public descriptions found do not say. The texel's depth is on the left
 (greater: the texel's depth greater than the reference), so a place
 nothing stands in front of reads 1: the map is cleared to the largest
 depth and the casters are drawn with a depth offset pushing them away
-from the light, so the place that drew a texel, and any place where no
+from the light (the device applies it since round 345, below), so the place that drew a texel, and any place where no
 caster was drawn, compares greater, and mode 11 is the pass that adds
 the light, whose first combiner keeps all of the light where the texel
 is 1 and one less the constant's alpha of it where the texel is 0. The
@@ -1722,6 +1764,102 @@ backend's image made through the compare (no raw depth) each fail the
 shadow check with the backend alone and the frame check with the check
 on (the later checks fail with them: the test's expected frame builds
 on the earlier draws).
+
+### The light passes' depth range and depth offset (round 345)
+
+**What the game's code shows.** Render mode 10 (`render_mode_begin` in
+`include/selected_source_pass.h`) binds target 9, or target 10 when
+`g_4ba014`'s bit 4 is set and its bit 5 clear, clears it and calls
+`function_0495e0`, which sets the depth clip control to 1 (0x10 when bit
+4 is set), turns the solid offset on and sets the offset to 550.0 and
+the slope to 2.0 (floats in the states' words). Mode 11
+(`function_0496f0`) sets the depth clip control to 0x10 for the reads;
+`function_0496a0` and `function_049740` set things back after them, and
+`function_13450` sets the control to 0 for every view. A scratch print
+in the whole game (round 345, not kept) showed the casters' state as the
+device sees it: the depth test on z (not on w), less or equal, written;
+colour writes off; the cull mode 0x901; the depth clip control 1; the
+offset on, 550 and 2; a light with a perspective (w from about 0.1 up),
+and the device's depth clip planes 256 to 16777215. It also showed
+target 10 (128 x 128, cleared white, with no depth buffer) at entry 9's
+memory: the two share it, as the game's render surfaces do.
+
+**Why the second level's maps were full.** Round 344 found every word of
+the second level's maps off the clear and the least depth 0. Scratch
+prints at every 300th read (round 345, not kept) found the cause: there
+some of a light's casters reach behind the light. By the 2,400th read,
+8,475 triangles had corners on both sides of the light's own plane (w
+at or below 0 at a corner) and 27,915 lay wholly behind it (the least w
+-3.1); their corners' window z ran from about -1.9e9 to 2.8e9. The device
+drew them as their window places showed them: a corner behind the eye
+lands on the far side of the window, so such a triangle spread across
+the whole map, and its depths, outside 0 to the largest, were held at
+the ends (1.58 million pixels at 0 and 717,016 at the largest by then).
+So every word was off the clear and 13,432 of them 0, the same in every
+run. In the first level no caster reached behind the light (no such
+triangle, no pixel outside the range). No draw on z or with no depth
+test had a triangle with a corner at or behind the eye but the light
+passes' (the draws on w have them, and are cut at the near plane
+already).
+
+**What both paths do now.** With the depth test on z and the depth clip
+control's lowest bit set (`graphics_target.c`), the triangles are cut at
+the depth range before they are drawn, for both paths alike
+(`graphics_raster.c`'s `port_clip_depth_range`). The window z times w is
+a sum of the corner's place before the division, so it changes evenly
+along an edge there; a triangle keeps the part where it lies from 0 to
+the largest depth times w, cut at each bound as the near plane's cut is
+made (a new corner from the same end of a shared edge, every output
+weighed there). Both bounds hold together only where w is not negative,
+so the parts at or behind the eye go too. Under the control's other
+values (0x10, 0) a depth outside the range is held at its end, as
+before. With the depth test on z and the solid offset on
+(`graphics_pixel.c`), each triangle's depth moves by the offset plus the
+slope times its depth's largest change across one pixel (in x or in y),
+in the depth word's steps, before it is tested and written: a caster is
+written 550 steps and more further from the light than it lies, so a
+surface that reads the map is not in its own shadow. The backend leaves
+a draw with the offset on to the software path; the light passes' casters
+go there anyway, their colour target lying over their depth buffer.
+
+After the change, in the second level the maps hold the casters: at the
+sampled reads of a 900 s run, 118,947 to 121,771 of the 262,144 words
+off the clear, the least depth 1,051,378 and the most 4,223,534, none at
+0; no pixel outside the range; 83,064 triangles cut at the range. The
+first level's maps hold their casters as before (the offset's size is
+checked by the test, not measured in the game). The run presented 4,483 frames against 2,954 to 3,271 in the
+three runs before the change (the triangles through infinity had been
+drawn across the whole map).
+
+**Choices.** The lowest bit of the depth clip control leaves out the
+depths outside the range, and it is done as a cut of the triangle (the
+public descriptions of the graphics unit's near and far cull and of
+clipping before the division); 0x10 holds them at the ends, as the device
+did for every draw on z before. The game's own values fit that reading:
+the depth passes into the map ask for 1, and the colour pass into target
+10 (no depth buffer) and the reads 0x10. The offset follows the public
+OpenGL definition of a polygon offset: the slope times the depth's
+largest change across a pixel, plus the offset in steps of the depth (the
+depth here being in the 24-bit steps already). It applies with the depth
+test on z alone (no pass of the game's sets it on w). A draw with no
+depth test whose triangles reach behind the eye is drawn as before (no
+such draw in the runs).
+
+`pixel_test.cpp`'s seventh frame checks it, over a 64 x 32 texture's
+memory with the headers of the shadow map's section (a colour target over
+the depth surface, colour writes off, the depth test on z, less or
+equal): a quad whose window z goes from -4,000,000 to 12,000,000 under
+the control 1 (the pixels before 0 left at the clear, the rest at their
+depth) and under 0x10 (held at 0); a triangle with two corners at w 2
+and one behind the eye at w -2, its depth 0 at w 1: the rows its corner
+behind the eye would reach are left at the clear, and the rows between
+the two corners and the cut hold the depth 1/w gives there; and the
+offset: a flat quad written 550 further, a quad rising 1,000 a pixel
+written 2,550 further, and a flat quad as it is once the offset is off.
+With the backend the six draws are the software path's (the check on the
+backend's draws counts them, with the shadow map's quad). Fault
+injection: the cut left out fails the first two checks, the offset left
+out the third, and the cut made under 0x10 too the first.
 
 ### Volumes and a flat texture read as a cube map (round 343)
 

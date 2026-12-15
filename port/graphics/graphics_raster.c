@@ -223,6 +223,86 @@ unsigned port_clip_near(struct port_triangle const *triangles, unsigned count, s
 	return made;
 }
 
+/* the depth range on z (round 345). With the depth test on the window z
+   (D3DRS_ZENABLE 1) and D3DRS_DEPTHCLIPCONTROL's bit 0 set, which the
+   light passes that draw the casters into the shadow map set
+   (function_0495e0: 1, or 0x10 when g_4ba014's bit 4 is set), a pixel
+   whose depth lies before 0 or past the largest is left out, not held at
+   the end. The cut is made on the triangle, before the division, as the
+   near plane's: a corner's window z times its w, z w, is a sum of its
+   place before the division (x, y, z, w) and so changes evenly along an
+   edge there; the depth range is 0 <= z w <= largest w. That also leaves
+   out every part of a triangle at or behind the eye (w at or below 0:
+   both bounds hold only where w is not negative), which the window place
+   of such a corner cannot show: a light's casters in the second level
+   reach behind the light, and their corners came out with window z near
+   -2e9 and 3e9, spread across the whole map (round 345). One bound at a
+   time: lo 1 keeps z w >= 0, lo 0 keeps z w <= largest w; a corner on
+   neither side of a bound (w and z w both 0) has no window place, and the
+   rasteriser drops its triangle (port_snap). */
+static unsigned port_clip_depth_bound(struct port_triangle const *triangles, unsigned count, struct port_triangle *out,
+	int lo, float largest)
+{
+	float const *scale = port_graphics.vertex_constants[10], *centre = port_graphics.vertex_constants[11];
+	unsigned made = 0, t;
+	for (t = 0; t < count; t++)
+	{
+		struct port_triangle const *triangle = &triangles[t];
+		float corner[3][PORT_CLIP_PARTS], polygon[4][PORT_CLIP_PARTS], distance[3];
+		int inside[3], i, n = 0;
+		/* the bound's distance, 0 where the cut puts a corner: z w is the
+		   place before the division's z times the scale plus w times the
+		   centre, so it changes evenly along an edge as that place does */
+		for (i = 0; i < 3; i++)
+		{
+			float zw = triangle->z[i] * triangle->w[i];
+			distance[i] = lo ? zw : largest * triangle->w[i] - zw;
+			inside[i] = distance[i] >= 0.0f;
+		}
+		if (inside[0] && inside[1] && inside[2])
+		{
+			out[made++] = *triangle;
+			continue;
+		}
+		port_pixel_counts.depth_range_cut++;
+		if ((!inside[0] && !inside[1] && !inside[2]) || scale[0] == 0.0f || scale[1] == 0.0f || scale[2] == 0.0f)
+			continue;
+		for (i = 0; i < 3; i++)
+			port_unproject(triangle, i, scale, centre, corner[i]);
+		for (i = 0; i < 3; i++)
+		{
+			int j = (i + 1) % 3, k;
+			if (inside[i])
+				memcpy(polygon[n++], corner[i], sizeof(corner[i]));
+			if (inside[i] != inside[j])
+			{
+				int i_first = port_clip_before(corner[i], corner[j]);
+				float const *first = i_first ? corner[i] : corner[j], *second = i_first ? corner[j] : corner[i];
+				float d_first = i_first ? distance[i] : distance[j], d_second = i_first ? distance[j] : distance[i];
+				float along = d_first / (d_first - d_second);
+				for (k = 0; k < PORT_CLIP_PARTS; k++)
+					polygon[n][k] = first[k] + (second[k] - first[k]) * along;
+				n++;
+			}
+		}
+		for (i = 1; i + 1 < n; i++)
+		{
+			struct port_triangle *piece = &out[made++];
+			port_project(piece, 0, polygon[0], scale, centre);
+			port_project(piece, 1, polygon[i], scale, centre);
+			port_project(piece, 2, polygon[i + 1], scale, centre);
+		}
+	}
+	return made;
+}
+
+unsigned port_clip_depth_range(struct port_triangle const *triangles, unsigned count, struct port_triangle *out,
+	struct port_triangle *between, float largest)
+{
+	unsigned made = port_clip_depth_bound(triangles, count, between, 1, 0.0f);
+	return port_clip_depth_bound(between, made, out, 0, largest);
+}
+
 /* the guard lines. A triangle with a corner far outside the window (the
    ground under the eye, cut at the near plane, has corners thousands of
    pixels out) is cut at four lines, PORT_GUARD pixels either side of the
@@ -850,6 +930,11 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 					depth0 = d[0];
 					dddx = (da01 * dy20 - dy01 * da20) * inverse;
 					dddy = (da20 * dx01 - dx20 * da01) * inverse;
+					/* round 345: the depth offset (graphics_pixel.c), once
+					   for the whole triangle */
+					if (pixel->depth == 1 && pixel->depth_offset)
+						depth0 += pixel->depth_offset_units +
+							pixel->depth_offset_slope * fmaxf(fabsf(dddx), fabsf(dddy));
 				}
 			}
 		}

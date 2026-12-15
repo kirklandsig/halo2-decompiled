@@ -3151,6 +3151,11 @@ int port_vulkan_pixel_draw(struct port_target const *target, struct port_triangl
 		DWORD depth_end = pixel->depth_physical + pixel->depth_pitch * pixel->depth_height;
 		DWORD target_end = target->physical + target->pitch * target->height;
 		reason = PORT_VKP_DEPTH;
+		/* round 345: the depth offset (graphics_pixel.c) is the software
+		   path's alone; the light passes that set it draw into a colour
+		   target over their depth buffer, which that path draws anyway */
+		if (pixel->depth_offset)
+			goto out;
 		if (!port_vk_depth_format || !port_vk_both_pass || !pixel->depth_bits || target->width > pixel->depth_width ||
 			target->height > pixel->depth_height ||
 			(target->physical < depth_end && pixel->depth_physical < target_end))
