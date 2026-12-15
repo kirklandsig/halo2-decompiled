@@ -1027,6 +1027,30 @@ void function_11bed0(s_location *location, point3f const *point);
 // A direct boolean advance with that guard or data_datum_index, a validity result alone or
 // with a spatial result, and a boolean step primed by handle, slot, empty handle or filtered
 // record all give 148. The query expands again in all eight.
+// M3 lane GB r163 (45 untried compiled fast trials across 3 batches with all 12 matched peers 0x11bed0, 0x11be90,
+// 0x16bc00, 0x219cc0, 0x219d90, 0x21cf80, 0x21a1e0, 0x125920, 0x14a280, 0x1d48f0, 0x21dde0 and 0x21cc60 MATCH every
+// run, 0 caveats on 0x21a100; control 77 at 217/217 B, +0x1; body unchanged): putting the inline datum-advance
+// expression in a `for` loop's increment raises the call site's inline cost above a `while` loop's so one outer `if`
+// now keeps 0x11bed0 out of line. Under `if (slot != NONE)`, plain `for` with the inline ternary increment scores 79
+// (`217/217 B`, verbatim retail loop body, `0x11bed0` call and tail; differs only in delayed `push ebx` and empty-slot
+// epilogue jump) using `data_datum_index`, inline salt packing, `data_find_index`, or `long index = NONE` declared
+// ahead of `if` or `data`; dropping the latch ternary scores 97 (`197 B`, still out of line); moving the advance out
+// of the `for` increment into the loop body (with or without `start`) or using `while` (with inline packing,
+// `data_datum_index`, `data_datum_iterator_set_current`, `data_find_index`, or `index = NONE` before `if`) reverts to
+// 148 (`271 B`, expanded; without the latch ternary 118 at `250 B`). Adding `if (data->high_water_index > 0)` above
+// `if (slot != NONE)` with `while` also gives 79 (`217 B`, out of line). On round 88's walk without a redundant outer
+// `if`, `for` with the inline ternary increment (via `next_sound_datum` or `data_datum_index(data, function_16bc00)`),
+// `while` with inline ternary, `if (slot != NONE)` setting `index` before `for`, `slot != NONE ? data_datum_index :
+// NONE`, `audible != 1` `continue`, `data_find_index`, `bool audible`, direct `LOOPING_SOUNDS`, `s_type_5ef569 &`,
+// `dword index`, outer `sound`, and separate location/position pointers all still expand at 148 (`271 B`); spatial
+// pointer before or inside `if` 136 (`265 B`), `(word)index` 142 (`265 B`), no `sound` local 150 (`281 B`), source
+// pointer (either scan) 160 (`281 B`), `(audible & 0xf) == 1` 161 (`281 B`), `if (data->actual_count > 0)` 163
+// (`281 B`), unsigned latch range 139 (`265 B`), and an outer bitmap-word loop 101 (`195 B`). On HEAD 77: `while
+// (sound != 0)` inside `if (index != NONE)` ties 77 (`217 B`), `if (data->actual_count > 0)` 82 (`222 B`), unsigned
+// latch range 86 (`207 B`). Diagnostic (held as a patch, NOT kept: `if (index != NONE)` repeats the `for` test):
+// `long index = next_sound_datum(data, NONE); if (index != NONE) for (; index != NONE; inc)` hits a byte match at
+// `217 B` with all 13/13 peers MATCH, whereas the same guard around `while` stays 148 (`271 B`). Still BLOCKED-BY
+// `0x11bed0`'s inline decision without a redundant outer test. Body unchanged at 77.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {

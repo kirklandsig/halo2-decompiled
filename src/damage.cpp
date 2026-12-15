@@ -3397,6 +3397,21 @@ struct s_unit_event
 // `402` at `1900 B, +0x76` + `region_states`); file-local inline block-element and region-states helpers tie `420`; all
 // five existing callees `442`; `kind == 1 || kind == 2` section tests `482` (`1896 B`, + callees `521`); `dword` flags
 // local in vehicle `537` (`1836 B, +0x5a`). Body unchanged at 420.
+// M3 lane GB r163 (14 untried compiled fast trials + 1 repro + 1 diagnostic with all 20 matched peers 0xd6800, 0xdaa50,
+// 0xda860, 0xdb110, 0xdae60, 0xdaaa0, 0xd8cb0, 0xd9d60, 0xd9e70, 0xd9ff0, 0xdb760, 0xd5de0, 0xd0590, 0xd05c0, 0xe68c0,
+// 0xe6900, 0xcbd50, 0xa7a30, 0x138880 and 0x138860 MATCH every run, 0 caveats; control 420 at 1868/1868 B, +0xc; body
+// unchanged): on the rebuilt `29` held lead (`1868/1868 B, +0x76`), clean `bool destroyed` two-arm destroy with single
+// accumulator store scores `293` (`1868 B, +0x76`, matching 551/554 insns; diagnostic stack-forced accumulator on main's
+// two-arm destroy gives the exact same `293`, proving two-arm destroy still drops `mov esi, 1` even when `datum_offset`
+// keeps `ESI`), clean ternary / negated-ternary single-body destroy `332` / `331` (`1900 B, +0x76`), declaring `objects`
+// ahead of the mode test for `n2` + drop blocks `586` (`1900 B, +0x2`, or `567` at `1884 B` with `function_a7a30` on
+// `n1`); on main's two-arm destroy over `29`: `accumulator->flags |= 1` ahead of `function_d6800` `503` (`1868 B, +0x5a`),
+// `objects` on `0x60`/`0x300` only and a bitfield flag view on `accumulator->flags` both tie `519` (`1852 B, +0x5a`). On
+// clean HEAD (`&region_index` kept): ternary `barrel_index` and typed seat/section structs both tie `420` (`1868 B`, same
+// code); `if/else if/else goto` destroy `433` (`1868 B, +0xc`); combined `function_a7a30` + `function_cbd50` +
+// `function_e6900` + `function_138860`/`function_138880` `442` (`1868 B, +0xc`, same with uniform `*(word *)` vehicle
+// bits + `function_a7a30` + `function_e6900` + typed structs); `for`-header child increment `710` (`2032 B, +0x5a`). Body
+// unchanged at 420.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
