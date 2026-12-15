@@ -3371,6 +3371,32 @@ struct s_unit_event
 // stack); the parameters as (info, object, owner, region, permutation, accumulator) at the definition, the
 // declaration and all six calls with the region index read directly 512 (first +0x2; 0xdaaa0 31, 0xdae60 31, 0xdb760
 // 9 and 0xd5de0 53 lost). Body unchanged.
+// M3 lane 8 r320 (reduced-image diff with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, 0xd9e70, 0xd9ff0, 0xda860 and 0xdaa50,
+// MATCH in a fast check; control 420 at 1868 B, +0xc; the earlier held lead rebuilt 33 at +0x74). Forms: the damage
+// source passed in place 459; the marker flag passed in place 420 (same code); the child walk as a while loop 420 (same
+// code); the section search shaped as the seat search (a count local, the index compared with the count) 450; the 0x80
+// block's test without its bool 483. Retail loads the pool global once ahead of the 0x60 test and keeps it in EDI over
+// the three drop blocks, rereading its data at each use with the datum offset in ESI; with every register then taken,
+// the constant 1 of the destroyed-permutation mask is spilled to the region argument's home. Body unchanged.
+// M3 lane GC r97 (32 compiled untried fast trials + 1 repro across 2 batches with all 20 matched peers 0xd6800,
+// 0xdaa50, 0xda860, 0xdb110, 0xdae60, 0xdaaa0, 0xd8cb0, 0xd9d60, 0xd9e70, 0xd9ff0, 0xdb760, 0xd5de0, 0xd0590, 0xd05c0,
+// 0xe68c0, 0xe6900, 0xcbd50, 0xa7a30, 0x138880 and 0x138860 MATCH every run, 0 caveats; control 420 at 1868/1868 B,
+// +0xc; body unchanged): on the rebuilt 29 held lead (1868/1868 B, +0x76), existing `unit_get_current_weapon`,
+// `function_cbd50`, `unit_action_pool_hand_weapon_get`, keeping `&region_index` (alone or combined with
+// `unit_get_current_weapon`), a file-local inline block-element helper, and pointer-arithmetic notification lookups all
+// tie `29` (`1868 B, +0x76`: doubled `unit_weapon_in_slot` and dropping `&region_index` are not needed once `objects` is
+// on the three drop type checks); ablating that clean `29` form proves each remaining piece is needed (no
+// `region_states` `461` at `+0xc`, no `n1`/`n2` `79` at `+0x5a`, no `objects` `511` at `1852 B`, no `function_e6900`
+// `83`, `goto` after destroy `293` with `unit_get_current_weapon` or `function_cbd50`, main's two-arm destroy `519` at
+// `1852 B`, entry-pool `n1` `564` at `1884 B`); mixed `function_a7a30` on `n1`/`n2` `57`/`34`; shared
+// `weapon_index = NONE` + single drop call `396` (`1900 B`), and on two-arm or `goto` destroy `402` (`1900 B, +0x76`:
+// restores `ESI` to `datum_offset` on two-arm destroy, still `esi1=0`, +32 B). On clean HEAD (`&region_index` kept):
+// shared `weapon_index = NONE` flips `EBP`/`EBX` cleanly to `+0x5a` (`516` at `1852 B`, same with a typed 20-byte
+// section struct + 5-case switch + direct seat count or with all five existing callees `function_138860`/`function_138880`
+// /`function_a7a30`/`function_cbd50`/`function_e6900`, `439` at `1884 B, +0x76` with `n1`/`n2`+`objects`+`function_e6900`,
+// `402` at `1900 B, +0x76` + `region_states`); file-local inline block-element and region-states helpers tie `420`; all
+// five existing callees `442`; `kind == 1 || kind == 2` section tests `482` (`1896 B`, + callees `521`); `dword` flags
+// local in vehicle `537` (`1836 B, +0x5a`). Body unchanged at 420.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -4797,6 +4823,20 @@ enum
 // dword 330 (1888 B); the child flags in one declaration 309 (same code); the d9b60 result named `damage` first and
 // copied to `amount` 484 (1880 B, the same code as the chained form); the info test nested around the model test 309
 // (same code). Body unchanged.
+// The child flag slots and count register still differ. bit_vector_set on single accumulator bits 309,
+// setting bit 9 directly from the pass test 478. Shared tests on effect/region flags 318/436, report
+// clear and notification test 316, both header reads via object_header_get 309. Four Boolean results via
+// bit_vector_test 309, two byte_flags_set calls on the hit byte 362, pass amount via the accumulator 309.
+// Default region then entry override 386, byte count 535, signed byte pass index 547. Whole tag for flags
+// or all effect reads 385 each (saves the tag base). Typed material via s_tag_array 309, delaying the
+// accumulator store to use the selected entry for the region 442.
+// Child slots and count register still differ. Report after the active block 273 or after the model block 487,
+// with the accumulated material 264 or 488. Held 273 and 264 as patches for moving the test onto inactive
+// paths, also a mixed info read at 264. Status from thresholds before or after the call 319/318.
+// Separate hit and request through the multiplier 452, merge before it 476. Both recover the first index
+// with lea but still count in ESI. One hit condition 309, joint or separate object masks 336/325,
+// final kill result 309, request bit or whole flags 490/497. Direct initial flag 310, cleared direction
+// with separate or chained absent indices 368/369, conditional indices and primary direction only 368.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)

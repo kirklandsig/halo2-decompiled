@@ -5,11 +5,12 @@
    prints each failing check and exits non-zero if any fails. port/probe.py
    --runtime builds and runs it in each mode, and with --target msvc as a
    Windows program, linked with a Windows C library (--wine runs it). Only
-   names the game itself uses are called, but for the four the test needs
+   names the game itself uses are called, but for the few the test needs
    for itself, which it declares below: the runtime's own questions about a
-   block (port_operator_new_owns) and about the __assume(0) places reached
-   (port_assume_places), the stand-in for the platform's path mapping, and
-   getenv, which chooses the test's other modes.
+   block (port_operator_new_owns), about the __assume(0) places reached
+   (port_assume_places) and about the type checks' reports
+   (port_bool_places, port_call_types), the stand-in for the platform's path
+   mapping, and getenv, which chooses the test's other modes.
 
    The second mode (the environment variable PORT_RUNTIME_TEST set to
    delete-pool-object, for a build whose operator delete is the runtime's)
@@ -18,7 +19,13 @@
    (PORT_RUNTIME_TEST=assume-stop with HALO2_PORT_ASSUME_STOP=1) reaches an
    __assume(0): the runtime must report it and stop there. probe.py runs
    both after the checks and reads the messages, and checks that the first
-   run reported each __assume(0) place it reached once. */
+   run reported each __assume(0) place it reached once. The fourth mode
+   (PORT_RUNTIME_TEST=type-checks, in a second build of this file with
+   HALO2_PORT_TYPE_CHECKS=1,stack) reads bools that hold 2 and 3 and calls
+   functions through a pointer of another type: the runtime must report each
+   once and the program must go on as it does without the checks. The fifth
+   (PORT_RUNTIME_TEST=stack-check, the same build) writes past a variable of
+   its own: the runtime must report it and stop the program. */
 
 #include <string.h>
 #include <stdlib.h>
@@ -27,6 +34,9 @@
 #include <wchar.h>
 #include <float.h>
 #include <time.h>
+#if defined(__clang__)
+#include <xmmintrin.h>
+#endif
 #include <new>
 
 static int failures;
@@ -482,6 +492,56 @@ static int assume_touch(void)
 	return 0;
 }
 
+#if defined(__clang__)
+/* what clang's optimiser takes for impossible and the game does (the port's
+   flags take it back, port/probe.py's CLANG_COMMON): an __assume(0) at the
+   end of a function that returns a value, a test of "this" for null, a value
+   read by another type than it was written with, a sum that wraps. Never
+   expanded, so that the compiler cannot answer them from the call. */
+__declspec(noinline) static int assume_at_end(int value)
+{
+	switch (value) {
+	case 1:
+		return 1;
+	case 2:
+		return 2;
+	default:
+		__assume(0);
+	}
+}
+
+struct null_this
+{
+	int value;
+	__declspec(noinline) int get()
+	{
+		if (!this)
+			return -1;
+		return value;
+	}
+};
+
+__declspec(noinline) static long read_as_long(float *number, long *bits)
+{
+	*bits = 1;
+	*number = 2.0f;
+	return *bits;
+}
+
+__declspec(noinline) static int sum_is_larger(long value)
+{
+	return value + 1 > value;
+}
+
+/* a vector that does not lie on a 16-byte boundary (-fmax-type-align): the
+   read and the sum may not be the instructions that fault there */
+__declspec(noinline) static float sum_of_vectors(__m128 const *vectors)
+{
+	__m128 sum = _mm_add_ps(vectors[0], vectors[1]);
+	return sum.m128_f32[0] + sum.m128_f32[3];
+}
+#endif
+
 /* the third mode: an __assume(0) reached with HALO2_PORT_ASSUME_STOP set
    must not return */
 static int reach_assume(void)
@@ -490,6 +550,78 @@ static int reach_assume(void)
 	int result = assume_after_cases(value);
 	printf("__assume(0) returned (%d)\n", result);
 	return 1;
+}
+
+/* the fourth mode: what clang's checks of a bool's value and of a call's
+   type report (HALO2_PORT_TYPE_CHECKS). Microsoft's compiler takes a bool
+   that holds 2 for true, clang, which tests the lowest bit, for false; and
+   a pointer handed on as a bool keeps its 4 bytes only on the console. */
+extern "C" int __cdecl port_bool_places(void) PORT_RUNTIME(bool_places);
+extern "C" int __cdecl port_call_types(void) PORT_RUNTIME(call_types);
+
+struct type_check_pair
+{
+	char first;
+	bool second;
+};
+
+static int type_check_even(type_check_pair const *pair)
+{
+	return pair->second ? 1 : 0; /* holds 2 */
+}
+
+static int type_check_odd(type_check_pair const *pair)
+{
+	return pair->second ? 1 : 0; /* holds 3, and 1 */
+}
+
+static int type_check_both(type_check_pair const *pair)
+{
+	return pair->second ? 1 : 0; /* holds 5 first, then 4: both reported */
+}
+
+static short __stdcall type_check_pointer(long value, type_check_pair const *pair)
+{
+	return (short)value;
+}
+
+static short __stdcall type_check_long(long value, long other)
+{
+	return (short)(value + 1);
+}
+
+static short __stdcall type_check_bool(long value, bool other)
+{
+	return (short)(value + 2);
+}
+
+typedef short (__stdcall *t_type_check)(long value, bool other);
+
+static int reach_type_checks(void)
+{
+	static t_type_check volatile table[3] = {
+		(t_type_check)type_check_pointer, (t_type_check)type_check_long, type_check_bool
+	};
+	type_check_pair pair;
+	int i, sum = 0, read = 0;
+	pair.first = 0;
+	for (i = 0; i < 2; i++) {
+		*((char volatile *)&pair + 1) = 2;
+		read = read * 10 + type_check_even(&pair);
+		*((char volatile *)&pair + 1) = 3;
+		read = read * 10 + type_check_odd(&pair);
+		*((char volatile *)&pair + 1) = 1;
+		read = read * 10 + type_check_odd(&pair);
+	}
+	for (i = 0; i < 4; i++) {
+		*((char volatile *)&pair + 1) = (char)(5 - i % 2);
+		read = read * 10 + type_check_both(&pair);
+	}
+	for (i = 0; i < 6; i++)
+		sum += table[i % 3](i, true);
+	printf("type checks: reads %010d, sum %d, bool reports %d, call reports %d\n",
+	       read, sum, port_bool_places(), port_call_types());
+	return 0;
 }
 
 /* A stand-in for the platform runtime's console path mapping, which the
@@ -523,6 +655,39 @@ struct global_object
 };
 static global_object the_global_object;
 
+/* The fifth mode. A structure of 6 bytes handed to a function that fills 16:
+   on the console the first 8 lie in the structure's own stack slots, here
+   the bytes after the 6 are the caller's frame. */
+struct stack_check_short
+{
+	char bytes[4];
+	short value;
+};
+
+static void stack_check_fill(long volatile *longs, int count)
+{
+	int i;
+	for (i = 0; i < count; i++)
+		longs[i] = 0;
+}
+
+static int stack_check_frame(int count)
+{
+	static void (*volatile fill)(long volatile *, int) = stack_check_fill;
+	stack_check_short result;
+	fill((long volatile *)&result, count);
+	return result.value;
+}
+
+static int reach_stack_check(void)
+{
+	static int (*volatile frame)(int) = stack_check_frame;
+	printf("stack check: inside %d\n", frame(1) & 0);
+	fflush(0);
+	printf("stack check: the function returned %d\n", frame(4));
+	return 0;
+}
+
 int main()
 {
 	char text[64];
@@ -535,6 +700,10 @@ int main()
 			return delete_pool_object();
 		if (mode && !strcmp(mode, "assume-stop"))
 			return reach_assume();
+		if (mode && !strcmp(mode, "type-checks"))
+			return reach_type_checks();
+		if (mode && !strcmp(mode, "stack-check"))
+			return reach_stack_check();
 	}
 
 	/* _vsnprintf: bound and result */
@@ -935,8 +1104,33 @@ int main()
 		__assume(assume_touch() != 0);
 		__assume(none != 0);
 		CHECK(assume_calls == 0 && port_assume_places() == places + 2);
+#if defined(__clang__)
+		/* at a function's end the program goes on too, with some value */
+		CHECK(assume_at_end(one) == 1 && assume_at_end(two) == 2);
+		none = assume_at_end(seven);
+		CHECK(port_assume_places() == places + 3);
+#endif
 		printf("__assume(0) places reached: %d\n", port_assume_places());
 	}
+
+#if defined(__clang__)
+	/* the other three forms clang's optimiser takes for impossible */
+	{
+		null_this *volatile nobody = 0;
+		long volatile most = 0x7fffffff;
+		union { float number; long bits; } both;
+		CHECK(nobody->get() == -1);
+		CHECK(read_as_long(&both.number, &both.bits) == 0x40000000);
+		CHECK(!sum_is_larger(most) && sum_is_larger(1));
+	}
+	{
+		__m128 room[3];
+		float *numbers = (float *)room + 1;
+		for (int i = 0; i < 8; i++)
+			numbers[i] = (float)i;
+		CHECK(sizeof(__m128) == 16 && __alignof(__m128) == 16 && sum_of_vectors((__m128 const *)numbers) == 14.0f);
+	}
+#endif
 
 	printf("%d of %d runtime checks pass\n", checks - failures, checks);
 	return failures ? 1 : 0;
