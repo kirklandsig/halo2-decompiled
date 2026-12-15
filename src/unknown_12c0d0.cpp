@@ -2139,6 +2139,19 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // (`653 B`); `wait && result && !bit 7` / `result && !bit 7 && wait` 196 / 199; `0x12c960` `E1` + full single-exit
 // 198 (`679 B`, with retail `else if` wait 220 at `669 B`); full single-exit keeping early default return 205. Body
 // unchanged at 153.
+// M3 lane GC r98 (20 untried compiled fast trials across 2 batches on the 153 base with all 9 matched peers 0x12c960,
+// 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and 0x12d5a0 MATCH every run, 0 caveats;
+// control 153 at 661/658 B, +0x16, mk=52; body unchanged): on the 153 base, `do-while` fallback loop, `use_shared`
+// bool local, `case 2` + `default: __assume(0)` default switch, resource-pointer result type, `if/else` wait for
+// `g_4e6470 == 1`, and `long flags` parameter all tie 153 (`661 B`); split `g_4e6474 == 0` / `else if (g_4e6474 == 1)`
+// 194 (`677 B`); retail `else if (result && !(bitmap->flags & 0x80)) wait = false;` alone 190 (`646 B`), + `failed =
+// true` tail 191 (`664 B, +0xe`), + `0x12c960` `E1` 209 (`651 B`), + `switch (g_4e6474)` 213 (`651 B`), + `E1` &
+// `failed = true` 220 (`669 B, +0xe`); `E1` + `0x12c990` double `block_indices[arg_1]` 176 (`660 B`, all peers MATCH).
+// On delayed `result = shared` + `153` priority (held as a patch, NOT kept: moved `result` store is match-only): `E1`
+// + retail wait + `failed = true` reaches 122 (`658/658 B, +0xcd, mk=29`, matching all 68 opening/shared-getter insns
+// verbatim; without `failed = true` 210, + `0x12c990` double index 141 at `656 B`); adding `switch (g_4e6474)` gives
+// 137 (`660 B, +0x97`, + `0x12c990` double index or block pointer 160 each; without `E1` + double index 138 at `658 B,
+// +0x97`). Still none colours zero into EBX or emits 2xAND cleanly. Body unchanged at 153.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
