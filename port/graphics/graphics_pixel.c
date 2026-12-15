@@ -136,8 +136,9 @@ static enum port_texel_kind port_texel_kind(DWORD format)
 	return PORT_TEXEL_NONE;
 }
 
-/* the offset of a texel in a swizzled level (function_358d0's order) */
-static DWORD port_swizzle(DWORD x, DWORD y, DWORD width, DWORD height)
+/* the offset of a texel in a swizzled level (function_358d0's order; since
+   round 346 graphics_target.c's swizzled targets use it too) */
+DWORD port_swizzle(DWORD x, DWORD y, DWORD width, DWORD height)
 {
 	DWORD offset = 0, bit = 0, out = 0;
 	DWORD wbits = 0, hbits = 0, common;

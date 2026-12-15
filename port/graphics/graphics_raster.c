@@ -173,7 +173,11 @@ static void port_project(struct port_triangle *t, int i, float const in[PORT_CLI
 	t->fog[i] = in[28];
 }
 
-unsigned port_clip_near(struct port_triangle const *triangles, unsigned count, struct port_triangle *out, float near)
+/* the cut at the plane where w is near, each triangle cut counted in
+   cuts: port_clip_near's, and port_clip_eye's for the draws with no depth
+   test */
+static unsigned port_clip_w(struct port_triangle const *triangles, unsigned count, struct port_triangle *out, float near,
+	unsigned long *cuts)
 {
 	float const *scale = port_graphics.vertex_constants[10], *centre = port_graphics.vertex_constants[11];
 	unsigned made = 0, t;
@@ -189,7 +193,7 @@ unsigned port_clip_near(struct port_triangle const *triangles, unsigned count, s
 			out[made++] = *triangle;
 			continue;
 		}
-		port_pixel_counts.near_cut++;
+		(*cuts)++;
 		if ((!inside[0] && !inside[1] && !inside[2]) || scale[0] == 0.0f || scale[1] == 0.0f || scale[2] == 0.0f)
 			continue;
 		for (i = 0; i < 3; i++)
@@ -221,6 +225,70 @@ unsigned port_clip_near(struct port_triangle const *triangles, unsigned count, s
 		}
 	}
 	return made;
+}
+
+unsigned port_clip_near(struct port_triangle const *triangles, unsigned count, struct port_triangle *out, float near)
+{
+	return port_clip_w(triangles, count, out, near, &port_pixel_counts.near_cut);
+}
+
+/* the eye's plane for the draws with no depth test (round 346). The
+   triangles of a draw with no depth test were drawn wherever their
+   corners' window places lay, whatever their w: a corner at or behind the
+   eye (w at or below 0) has a window place mirrored through the centre,
+   so a triangle across the eye's plane was drawn through infinity (its
+   corners' places joined the wrong way round, over the part of the screen
+   it does not reach), and one wholly behind the eye was drawn mirrored.
+   No device draws either: what lies at or behind the eye has no place on
+   the screen. A whole game's run (round 346) found millions of such
+   triangles in the second level's draws with no depth test, most of them
+   with corners of no number (NaN) at all.
+   So, before the cull and for both paths alike: a triangle with a corner
+   whose x, y, z or w is no finite number has no place and is left out;
+   the rest are cut where w reaches PORT_EYE_NEAR, a little before the eye
+   (no depth test gives a near plane of its own), as the near plane cuts
+   them (port_clip_w): those wholly before it are left out, those across it
+   cut into one or two whose new corners lie far out (the guard lines cut
+   them next). A draw whose corners all lie past it is as before. */
+int port_eye_cut_needed(struct port_triangle const *triangles, unsigned count)
+{
+	unsigned t;
+	int i;
+	for (t = 0; t < count; t++)
+		for (i = 0; i < 3; i++)
+			if (!(triangles[t].w[i] >= PORT_EYE_NEAR) || !isfinite(triangles[t].w[i]) ||
+				!isfinite(triangles[t].x[i]) || !isfinite(triangles[t].y[i]) || !isfinite(triangles[t].z[i]))
+				return 1;
+	return 0;
+}
+
+unsigned port_clip_eye(struct port_triangle const *triangles, unsigned count, struct port_triangle *out)
+{
+	unsigned made = 0, t;
+	for (t = 0; t < count; t++)
+	{
+		struct port_triangle const *triangle = &triangles[t];
+		int i, placed = 1;
+		for (i = 0; i < 3; i++)
+			if (!isfinite(triangle->w[i]) || !isfinite(triangle->x[i]) || !isfinite(triangle->y[i]) ||
+				!isfinite(triangle->z[i]))
+				placed = 0;
+		if (!placed)
+		{
+			port_pixel_counts.eye_placeless++;
+			continue;
+		}
+		made += port_clip_w(triangle, 1, out + made, PORT_EYE_NEAR, &port_pixel_counts.eye_cut);
+	}
+	return made;
+}
+
+/* the counts of the eye's cut, for the tests: triangles cut, and left
+   out with a corner of no finite place (round 346) */
+void port_eye_counts(unsigned long counts[2])
+{
+	counts[0] = port_pixel_counts.eye_cut;
+	counts[1] = port_pixel_counts.eye_placeless;
 }
 
 /* the depth range on z (round 345). With the depth test on the window z
@@ -707,6 +775,37 @@ void port_triangle_depth_plane(struct port_triangle const *triangle, float plane
 	}
 }
 
+/* round 346: the depth's plane with the depth on z, the same arithmetic
+   with the window z at the corners, and with the depth offset on
+   (graphics_pixel.c) the offset added once to the first corner's depth:
+   the software rasteriser takes its depth from here, and the backend's
+   fragment shader works the same sum from the same five numbers */
+void port_triangle_z_plane(struct port_triangle const *triangle, struct port_pixel_state const *pixel, float plane[5])
+{
+	float fx[3], fy[3], d[3];
+	int i;
+	for (i = 0; i < 3; i++)
+	{
+		fx[i] = triangle->x[i] - 0.5f;
+		fy[i] = triangle->y[i] - 0.5f;
+		d[i] = triangle->z[i];
+	}
+	{
+		float dx01 = fx[0] - fx[1], dy01 = fy[0] - fy[1], dx20 = fx[2] - fx[0], dy20 = fy[2] - fy[0];
+		float twice = dx01 * dy20 - dx20 * dy01;
+		float inverse = twice != 0.0f ? 1.0f / twice : 0.0f;
+		float da01 = d[0] - d[1], da20 = d[2] - d[0];
+		plane[0] = d[0];
+		plane[1] = (da01 * dy20 - dy01 * da20) * inverse;
+		plane[2] = (da20 * dx01 - dx20 * da01) * inverse;
+		plane[3] = fx[0];
+		plane[4] = fy[0];
+		/* round 345: the depth offset, once for the whole triangle */
+		if (pixel->depth_offset)
+			plane[0] += pixel->depth_offset_units + pixel->depth_offset_slope * fmaxf(fabsf(plane[1]), fabsf(plane[2]));
+	}
+}
+
 /* the planes of each coordinate over w on the four stages, with the plane
    arithmetic above, and the plane of 1/w (port_triangle_depth_plane): for
    a triangle weighed through 1/w with a stage on (the flat stages' level
@@ -931,10 +1030,17 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 					dddx = (da01 * dy20 - dy01 * da20) * inverse;
 					dddy = (da20 * dx01 - dx20 * da01) * inverse;
 					/* round 345: the depth offset (graphics_pixel.c), once
-					   for the whole triangle */
-					if (pixel->depth == 1 && pixel->depth_offset)
-						depth0 += pixel->depth_offset_units +
-							pixel->depth_offset_slope * fmaxf(fabsf(dddx), fabsf(dddy));
+					   for the whole triangle; since round 346 the depth on
+					   z is port_triangle_z_plane's, the five numbers the
+					   backend's shader works from too (the same steps) */
+					if (pixel->depth == 1)
+					{
+						float plane[5];
+						port_triangle_z_plane(triangle, pixel, plane);
+						depth0 = plane[0];
+						dddx = plane[1];
+						dddy = plane[2];
+					}
 				}
 			}
 		}
