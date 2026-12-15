@@ -1,6 +1,6 @@
 /* Select a sample sink and publish complete stereo PCM blocks to a wave file. */
 #define _POSIX_C_SOURCE 200809L
-#include "output.h"
+#include "host_output.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -12,7 +12,6 @@ static const struct sound_sink *sink;
 enum { wave_header_size = 44 };
 static int wave_fd = -1;
 static uint32_t bytes;
-extern const struct sound_sink *sound_host_open(const char *) __attribute__((weak));
 
 static void put32(unsigned char *p, uint32_t value)
 {
@@ -89,9 +88,64 @@ void sound_output_open(void)
             wave_fd = -1;
             fputs("sound: could not open wave output, using silence\n", stderr);
         }
-    } else if (name && *name && sound_host_open) {
+    } else if (name && *name) {
         sink = sound_host_open(name);
     }
+}
+
+/* The host outputs, in the order auto tries them, with the line an
+   explicit choice prints when its output cannot open. On ELF hosts each
+   output's file may be left out of a build; its entry is then skipped. */
+struct output_entry {
+    const char *name;
+    const struct sound_sink *(*open)(void);
+    const char *unavailable;
+};
+#ifdef _WIN32
+static const struct output_entry outputs[] = {
+    {"windows", sound_windows_open, "sound: Windows wave output unavailable, using silence\n"},
+};
+#else
+extern const struct sound_sink *sound_pulse_open(void) __attribute__((weak));
+extern const struct sound_sink *sound_alsa_open(void) __attribute__((weak));
+static const struct output_entry outputs[] = {
+    {"pulse", sound_pulse_open, "sound: PulseAudio unavailable, using silence\n"},
+    {"alsa", sound_alsa_open, "sound: ALSA unavailable, using silence\n"},
+};
+#endif
+
+/* auto's choice is said once a process, and again only if it changes
+   when the device is made again. */
+static void tell_choice(const char *choice)
+{
+    static const char *told;
+    if (!told || strcmp(told, choice))
+        fprintf(stderr, "sound: auto output: %s\n", choice);
+    told = choice;
+}
+
+/* HALO2_PORT_SOUND_OUTPUT names one output, or auto: the first of the
+   table that opens, else silence. */
+const struct sound_sink *sound_host_open(const char *name)
+{
+    int automatic = !strcmp(name, "auto");
+    for (unsigned i = 0; i < sizeof(outputs) / sizeof(outputs[0]); ++i) {
+        if (!automatic && strcmp(name, outputs[i].name))
+            continue;
+        const struct sound_sink *opened = outputs[i].open ? outputs[i].open() : NULL;
+        if (opened && automatic)
+            tell_choice(outputs[i].name);
+        if (opened || !automatic) {
+            if (!opened)
+                fputs(outputs[i].unavailable, stderr);
+            return opened;
+        }
+    }
+    if (automatic)
+        tell_choice("silence");
+    else
+        fprintf(stderr, "sound: no output named %s, using silence\n", name);
+    return NULL;
 }
 
 int sound_output_active(void)

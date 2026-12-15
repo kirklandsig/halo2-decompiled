@@ -16,16 +16,19 @@ source.
 | `online_offline.cpp` | The stand-ins: one definition for every function of the three libraries that the game's objects call. There are 148 with the console's socket set and 147 when the compiler layer gives the host's. With `PORT_ONLINE_NATIVE` defined, it leaves out the families that `online_native.cpp` does. |
 | `online_native.cpp` | Native networking, built only with `PORT_ONLINE_NATIVE`: start-up and the link, the title address, the socket calls, the secure network layer's keys, addresses and connections, the quality-of-service probes between machines, the online service's start-up, and the voice engine (54 names with the console's socket set, 53 with the host's; 21 of them are the voice engine's), plus `port_voice_order_of`, the engine's counts of a talker's frame order for the tests. Built as a game file is built, so each definition has the game's declaration and decorated name. |
 | `online_host.h` | The boundary between the two sides of the native code: plain C calls, with the convention written out, and structures with the same layout in both ABIs (an address, the header in front of each datagram, what a headset heard from a talker, and the engine's counts of a talker's frame order). |
-| `online_host.c` | The host side: the same calls carried out on the host's POSIX sockets, the port's network settings (see below), the host's random source, the worse link a test can ask for, and the headset the voice engine talks and listens through (the scripted one, or the sound one in the next row). Built as host code (`RUNTIME_CC` in `build_test.py`). It is empty without `PORT_ONLINE_NATIVE`. |
-| `voice_sound.h`, `voice_sound.c` | The sound headset: a microphone and an earpiece, each the host's sound server or a sound file, for `online_host.c`'s headset calls. Host code, and empty without `PORT_ONLINE_NATIVE`. |
+| `online_host.c` | The host side: the same calls carried out on the host's sockets, the port's network settings (see below), the host's random source, the worse link a test can ask for, and the headset the voice engine talks and listens through (the scripted one, or the sound one below). It has two parts: the shared part, the same on every host, and the host's part for a POSIX host. Built as host code (`RUNTIME_CC` in `build_test.py`). It is empty without `PORT_ONLINE_NATIVE`. |
+| `online_host_system.h` | What the shared part of `online_host.c` asks of each host's part: the socket calls themselves, each thread's last failure, the interfaces, the process's number and a pause. |
+| `online_host_windows.c` | The host's part for a Windows host (round 243), on the system's socket library, which it loads at run time and calls through pointers (see "On Windows" below). Empty on any other host and without `PORT_ONLINE_NATIVE`. |
+| `voice_sound.h`, `voice_sound.c` | The sound headset: a microphone and an earpiece, each the host's own sound or a sound file, for `online_host.c`'s headset calls. The host's sound is four calls (`port_voice_device_open`, `_read`, `_write`, `_close`); this file has them for a POSIX host, on the sound server's client library. Host code, and empty without `PORT_ONLINE_NATIVE`. |
+| `voice_sound_windows.c` | The same four calls for a Windows host (round 243): the system's wave devices, found at run time. Empty on any other host and without `PORT_ONLINE_NATIVE`. |
 | `voice_codec.h`, `voice_codec.c` | The port's own speech codec for it: 20 ms of speech in the nine bytes a headset's frame holds. Host code, and empty without `PORT_ONLINE_NATIVE`. |
 | `online_offline_test.cpp` | The offline test: calls every stand-in and checks the answers the game depends on, and the record of online service calls (below). It runs 158 checks with the console's socket set and 157 with the host's. With `PORT_ONLINE_NATIVE` it runs 104, checking that every family not yet native still answers offline. |
 | `online_service_calls.h` | The online service stand-ins that record their calls, by address and name, for the tests that read the record. |
 | `online_service_test.cpp`, `online_service_test.py` | The online service past start-up, through the game's own code: one copy of the whole game with the switch on starts up with its link up, makes every sign-in, presence and service call it makes after start-up, the way its screens and frame make them, and checks that each answer leaves it offline cleanly (66 checks). The script builds it with `system_link_test.py`'s steps and runs it. |
-| `online_native_test.cpp`, `online_native_test_host.c`, `online_native_test_server.c` | The native test: 242 checks on the loopback interface, making the calls the way the game's callers do, including a session's host and a client in two processes, the system link broadcasts, and the voice engine driven as the game's voice code drives it (90 checks: the frames, their order when they come shuffled, voice mail as the voice message screen records and plays it, and the sound headset with sound files and with a sound server) and the worse link (10). The host file plays the far end of a TCP connection, which the game never does itself, sets the port's settings, makes and reads the sound files and starts the second process. The server file is a stand-in for the sound server's client library, built as a library of that name, so the test never opens a real microphone. |
-| `system_link_test.cpp`, `system_link_test_host.c`, `system_link_test.py` | The system link test: copies of the whole game (`port/link.py --online-native`) find each other on the loopback network through the game's own code, a host's session answering a client's system link search. In join mode the client then joins the session as the network squad browser does, with stand-ins for two pieces the port build lacks (named in the test and below). The script links the game, builds the test in place of the port's start-up (its `build_program`, which the online service and game tests use too), and runs five copies. `system_link_test_host.c` is the whole-game tests' host side (sleeping, the clock, files, and a fault report that names every code address on the stack, which the game test uses, with a fix-up of aligned SSE moves at addresses not on a 16-byte boundary: stop 10). |
+| `online_native_test.cpp`, `online_native_test_host.c`, `online_native_test_server.c` | The native test: 250 checks on the loopback interface, making the calls the way the game's callers do, including a session's host and a client in two processes, the system link broadcasts, and the voice engine driven as the game's voice code drives it (90 checks: the frames, their order when they come shuffled, voice mail as the voice message screen records and plays it, and the sound headset with sound files and with a sound server) and the worse link (10). The host file plays the far end of a TCP connection, which the game never does itself, sets the port's settings, makes and reads the sound files and starts the second process (a fork on a POSIX host; on Windows the program is started again, with what the client needs in its environment). The server file is a stand-in for the host's sound library, built as a library the test names: the sound server's client library on a POSIX host, the wave devices' on Windows. So the test never opens a real microphone. |
+| `system_link_test.cpp`, `system_link_test_host.c`, `system_link_test.py` | The system link test: copies of the whole game (`port/link.py --online-native`) find each other on the loopback network through the game's own code, a host's session answering a client's system link search. In join mode the client then joins the session as the network squad browser does, with stand-ins for two pieces the port build lacks (named in the test and below). The script links the game, builds the test in place of the port's start-up (its `build_program`, which the online service and game tests use too), and runs five copies. With `--windows` the copies are Windows programs under Wine (its `build_windows_program`, which the other two tests use too), and with `--mixed` some are and some are not (see "The whole game as a Windows program"). `system_link_test_host.c` is the whole-game tests' host side (sleeping, the clock, files, and a fault report that names every code address on the stack, which the game test uses, with a fix-up of aligned SSE moves at addresses not on a 16-byte boundary: stop 10). It has a Windows part, where the fix-up is the runtime's own. |
 | `system_link_game_test.cpp`, `system_link_game_test.py` | A system link game played through the game's own code, with the game's maps on each copy's `d:` drive (the user's own copy, read only): a host and one to three clients, each a copy of the whole game that runs the game's whole start-up and its main loop's pass without the drawing; one more copy loads the main menu as the game does first. In the map every copy walks its own player with a scripted gamepad; the host checks that every player walks on the ground, and each client that it has the players where the host has them and that the host has its own player's walk. The host then ends the game, takes the session back to the lobby and starts a second game. Each copy prints the steps it reaches and a `stop:` line where it stops (below). |
-| `build_test.py` | Builds the code and the tests: game files with `port/probe.py`'s command, host files with `RUNTIME_CC`. It links them with the host's C library, runs the tests, and lists the names defined. |
+| `build_test.py` | Builds the code and the tests: game files with `port/probe.py`'s command, host files with `RUNTIME_CC`. It links them with the host's C library, runs the tests, and lists the names defined. With `--windows` it builds both tests as Windows programs instead, the way the port's Windows build builds this folder, and with `--wine` it runs them under Wine. |
 
 The declarations are in `port/platform/xtl_net.h`, `xonline.h` and `xhv.h`.
 Beside each family of calls, those headers record what a stand-in must
@@ -202,9 +205,10 @@ Built with `PORT_ONLINE_NATIVE` (both sides, and `online_offline.cpp`):
 - **The sound headset** (round 242) is the one a player uses: a
   microphone and an earpiece behind the same calls (`port_voice_headset`,
   `port_voice_capture`, `port_voice_play`, `port_voice_play_mail` in
-  `online_host.h`), each the host's sound server or a sound file
-  (settings below). Nothing listens to a microphone unless its setting
-  names the sound server. The microphone sends frames only while somebody
+  `online_host.h`), each the host's own sound or a sound file (settings
+  below). The host's sound is the sound server on a POSIX host and the
+  wave devices on Windows. Nothing listens to a microphone unless its
+  setting names the host's sound. The microphone sends frames only while somebody
   speaks, judged against the quiet of the room, with the 40 ms before a
   word and the 300 ms after it. The earpiece plays every talker at once.
   The game sends voice about 12 times a second, so a talker's frames come
@@ -219,8 +223,13 @@ Built with `PORT_ONLINE_NATIVE` (both sides, and `online_offline.cpp`):
   every copy in a game needs this port. On recorded speech it keeps a
   segment signal to noise ratio of about 8 dB (9 before the decoder's
   last filter, which trades some of it for less hiss), and 6.7 dB with
-  one frame in twenty lost. It takes about 25 ms of one processor for a
-  second of speech, both ways.
+  one frame in twenty lost. On a longer passage (round 243: 167 seconds,
+  three synthetic voices reading a text and then the recorded clips) the
+  loudness curve that the game test compares matches at 0.99 of 1, at
+  0.97 with one frame in twenty lost and 0.95 with one in ten. The ratio
+  there is 7.5 dB, and the decoded speech is 0.75 dB quieter. A frame
+  costs 0.4 to 0.5 ms of one processor to code and 0.01 ms to decode on
+  a busy machine, 2 to 2.5% of its 20 ms.
 
 Everything else still answers offline: the online service past its
 start-up (including the address of its servers and its own probe). With
@@ -645,11 +654,23 @@ how loud the two are every 20 ms: they must follow each other at 0.85 of
 1 or better. Speech of 4 s reached each of two clients at 0.97, and at
 0.97 and 0.98 over the worse link below (50 ms, 20 ms, 10 in a thousand).
 
+A file of 20 seconds or more (five minutes at most) is judged in parts of
+ten seconds, each at its own place. The earpiece's queue may make a pause
+between words a little longer or shorter, and that moves everything after
+it, so one place for a whole long file fits no part of it well. A passage
+of 167 s (round 243) reached two clients whole, all 8,244 frames the
+microphone gave and none given up, at 0.97 and 0.98 of 1 in its parts;
+the codec alone gives 0.99. The parts sat up to 60 ms apart, and with one
+place for the whole file the numbers were 0.87 to 0.93.
+
 The sound headset was also run against the host's real client library,
 outside the game: a sound server started for the test alone, with two
 dummy devices and no hardware, played the speech into the microphone's
 stream and recorded what the earpiece's played. It came back at 0.96,
-with frames only while the speech lasted.
+with frames only while the speech lasted. The Windows build was run the
+same way under Wine (round 243), through Wine's own wave devices on that
+sound server: 0.91 to 0.98 over five runs, with 211 to 214 frames. The
+POSIX build gave 0.90 to 0.97 beside it, on the same busy machine.
 
 `--lag D,J,L` (round 242) puts every copy on a worse link
 (`PORT_ONLINE_LAG`, below). The game's own checks stay the same, and hold:
@@ -687,8 +708,9 @@ whose game is on, and the join, the map's load and the player's spawn are
 the game's: the late client is a member 0.1 s after it asks, in the map
 after 9 s and has a unit 1 s later. The host sends it the world as it is
 before the blocks go on. Its ticks and its blocks count from 0, so the
-test compares its samples with the host's by the machine's clock: every
-player was within 0.07 of where the host has it in every sample (0.15 on
+test compares its samples with the host's by the machine's clock (the
+wall clock, which Windows and POSIX copies read alike; see "The whole
+game as a Windows program"): every player was within 0.07 of where the host has it in every sample (0.15 on
 four machines over the worse link), and its own walk and the host's the
 same on both.
 
@@ -1215,15 +1237,20 @@ time the secure layer starts up:
   taken out.
 - `PORT_ONLINE_HEADSET_MICROPHONE` and `PORT_ONLINE_HEADSET_EARPIECE`:
   either one makes the headset the sound one; the other is then silent
-  if it is not set. `pulse` is the host's sound server, its default
-  microphone or output. Anything else is the name of a sound file
+  if it is not set. `host` is the host's own sound, its default
+  microphone or output: the sound server on a POSIX host, the wave
+  devices on Windows (`pulse`, the older word, means the same on every
+  host). Anything else is the name of a sound file
   (16-bit samples, one channel, 8,000 a second): the microphone's is
   spoken, the earpiece's is written. There is one of each, for the first
   port `PORT_ONLINE_HEADSET` names (port 0 without it). To talk with a
-  real headset, set both to `pulse`.
+  real headset, set both to `host`.
+- `PORT_ONLINE_HEADSET_LIBRARY`: the library the host's sound is reached
+  through, in place of the usual one (the sound server's client library,
+  or `winmm.dll` on Windows). It is for tests, which name a stand-in.
 - `PORT_ONLINE_HEADSET_TALK`: `on` makes every scripted headset talk
   all the time, and a microphone that is a file speak. Without it they
-  talk only while a test's `port_voice_talk` says so. The sound server's
+  talk only while a test's `port_voice_talk` says so. The host's own
   microphone needs neither.
 - `PORT_ONLINE_LAG`: a worse link than the host's own, for tests:
   `DELAY,JITTER,LOSS`. The copy gets each datagram DELAY milliseconds and
@@ -1253,14 +1280,21 @@ given (the port's compiler uses the console build's fast-call default). The
 calls between `online_native.cpp` and `online_host.c` are plain C calls
 with the cdecl convention written out.
 
-## On Windows: the host side's names
+## On Windows: the host side
 
-Nothing here is built for Windows yet except the offline file, which the
-runtime's Windows test links (`port/runtime/test.py --windows`). The rule
-for the day the host side (`online_host.c`, and `voice_sound.c` for the
-sound headset) gets a Windows backend is the
-runtime's (`port/runtime/README.md`, "On Windows: the runtime's own
-names"), and it follows from how the game's objects name these calls.
+The host side is built for Windows too (round 243): the shared part of
+`online_host.c` with `online_host_windows.c`, `voice_sound.c` with
+`voice_sound_windows.c`, and `voice_codec.c`. They are plain C over the
+runtime's stand-in headers (`port/runtime/windows`), which give C's
+library and POSIX's threads, clock and run-time loading over the system's
+own calls. No Windows header is used: everything of the system's that
+these files call is declared in them, under names of their own.
+`port/link.py --windows --online-native` builds them and links them with
+the game, and `build_test.py --windows` builds the two tests the same way.
+
+One rule shapes the code. It is the runtime's (`port/runtime/README.md`,
+"On Windows: the runtime's own names"), and it follows from how the
+game's objects name these calls.
 
 - The game calls five of its socket calls with C linkage: the sockets'
   start-up, clean-up and last error, and a socket's close and control
@@ -1269,29 +1303,128 @@ names"), and it follows from how the game's objects name these calls.
   defines for its own function of that name. The port's objects define
   them (`online_offline.cpp`, or `online_native.cpp` with the switch), and
   the game must get the port's.
-- So a Windows backend never imports those five. It reaches the host's
-  functions through other names, or looks them up at run time (the
-  system's library handle and `GetProcAddress`), and calls them through
-  pointers. An object that imported one would pull the system library's
-  member into the link beside the port's definition, and the link stops
-  with a duplicate symbol.
-- The game's other socket calls (open, bind, connect, send and receive,
-  the options, shutdown, the wait, the byte order calls) keep C++ linkage
-  in `xtl_net.h`, so their symbols are C++ names that no system library
-  defines; a Windows backend may import the host's functions of those
-  names as usual.
+- So the host side never imports those five. An object that imported one
+  would pull the system library's member into the link beside the port's
+  definition, and the link stops with a duplicate symbol.
+  `online_host_windows.c`
+  imports nothing of the system's socket library at all: it loads the
+  library at run time (the host layer's `dlopen` and `dlsym`, which are
+  the system's loader), finds each of the 16 calls it uses by name, and
+  calls through pointers. The library is started once, at the first call.
 - The same holds for the 41 system calls the runtime gives the game
   (files, threads, waits, the clock, the last error, memory): host code
-  here must not import those either. Of what `online_host.c` calls today,
-  the clock, the environment, the random source, the interface list and
-  the locks need Windows calls the game does not use, and so do
-  `voice_sound.c`'s threads and the library it loads. `voice_codec.c`
-  only computes, and builds anywhere.
+  here imports none of them. The clock, the environment, the threads, the
+  locks and the loader come from the runtime's host layer, which reaches
+  the system under other names. The random source and the wave devices
+  are found at run time as the sockets are. `voice_codec.c` only computes.
 
-`build_test.py --native` checks the rule on every build: it lists what
-each host object refers to (`host-names.txt`) and fails if one of them is
-a C name the game side defines. Today the host objects refer to none of
-the 114.
+A Windows host's sockets differ from a POSIX host's in a few ways, and
+the game must see none of them:
+
+- A socket cannot be asked whether it waits, so the host part keeps the
+  answer for every socket it opened.
+- A read has no flag for not waiting: the socket is asked first whether
+  something is there.
+- A datagram longer than the room for it is an error there. Here it is
+  cut off, as on a POSIX host.
+- A datagram socket fails its next read when a datagram it sent could not
+  be delivered. The host part turns that notice off for every datagram
+  socket, and passes over one that comes all the same.
+- A wait on no socket at all is an error there. Here it is a pause.
+- The interface list has no word for "running", so the first interface
+  that is up and is not the loopback one is taken. The broadcast address
+  it gives is all ones, so the host part works it out from the mask.
+
+The sound headset's wave devices are the default ones, opened for 8,000
+samples a second of 16 bits on one channel. Four blocks of 20 ms wait at
+the microphone and at most three at the earpiece, and the host part looks
+every 2 ms for a block that is done. `PORT_ONLINE_HEADSET_LIBRARY` names
+another library with the same 13 calls, which is how the test stands in
+for them.
+
+`build_test.py --native` checks the name rule on every build: it lists
+what each host object refers to (`host-names.txt`) and fails if one of
+them is a C name the game side defines. Today the host objects refer to
+none of the 114. `build_test.py --windows` checks it on the Windows
+objects (none of the 116), and reads each program's link map: the five
+names must be the port's own, and none may be imported. Under Wine both
+tests pass with either C library (104 and 250 checks). No real Windows
+machine has run them: Wine's sockets do not send the notice named above,
+so that path is unproven.
+
+### The whole game as a Windows program (round 244)
+
+The three whole-game tests run as Windows programs too, under Wine, with
+`--windows`. `system_link_test.py`'s `build_windows_program` does it for
+all three:
+
+1. `port/link.py --windows --online-native` builds the whole game as a
+   Windows program as well as for Linux.
+2. The test is compiled with the command that build compiled
+   `online_native.cpp` with for Windows (read from the tag's
+   `windows/link.log`). The objects are COFF objects with Microsoft's
+   names, so nothing is renamed. `system_link_test_host.c` is compiled
+   the way the Windows image compiles a port C file, over the runtime's
+   stand-in headers.
+3. The two are linked with the Windows image's own `lld-link` command, in
+   the place of the port's start-up object. Everything else is the
+   image's: the port's code for Windows, the game, the Windows start-up
+   and the import libraries. The test link allows no missing name, and
+   no name defined twice that the image's own link does not have.
+
+The copies run under Wine in a prefix that needs no update. Each copy
+gets the start-up's time limit (`HALO2_PORT_WINDOWS_SECONDS`), so it ends
+itself; the scripts never stop a Wine process. Every path a copy is
+given is written as the Windows program sees it (`Z:` and the path).
+Wine's sockets are the host's, so Windows copies meet on the same
+loopback network as POSIX ones.
+
+`system_link_test_host.c` has a Windows part. The pause, the clock, the
+files and the environment are the same code as on a POSIX host, through
+the runtime's host layer. On Windows a file another copy has open cannot
+be replaced, so a rename is tried again for up to 2 s. The end is the
+process's own exit, after the C library's streams are written. The fault
+report is an unhandled exception filter. It writes the same lines as the
+POSIX handler, plus the image's base, then hands over to the start-up's
+crash report. The fix-up of aligned SSE moves is the runtime's own (a
+vectored handler in every Windows image); the test's switch
+`PORT_TEST_SSE_FIXUP=0` turns it off. The game test names the addresses
+in a fault or a fix-up from the link's map. The host part imports only
+two system calls, the same two the start-up imports.
+
+`--mixed` runs Windows and POSIX copies side by side, both from one
+`link.py --windows` build. In the system link test the host, the lone
+client and the joining client are Windows programs; the client and the
+joined host are POSIX ones. In the game test, `--mixed host` makes the
+host (and the menu copy) the Windows program and `--mixed client` the
+clients. Under Wine (round 244):
+
+| Test | Windows copies | Result |
+| --- | --- | --- |
+| `system_link_test.py --windows` (either C library) | all five | 57 checks pass: the client finds the host's session and the joining client joins |
+| `system_link_test.py --mixed` | host, lone client, joining client | a POSIX client finds a Windows host's session (all 0x714 bytes alike); a Windows client joins a POSIX host's |
+| `online_service_test.py --windows` (either C library) | the one copy | 66 checks pass |
+| `system_link_game_test.py --windows` (either C library) | the menu copy, host, client | two games and back to the lobby: 3, 41 and 44 checks; 295 ticks in the map's 10 s, as on Linux |
+| the same, `--mixed host` and `--mixed client` | one side each | the same checks pass; with `--mixed host` the POSIX client had 158 of 159 and 296 of 296 samples within 0.25 of the Windows host's path in the first game, every one in the second |
+| the same, `--clients 3` | four machines | 41 checks on the host, 44 on each client |
+| the same, `--voice --map-seconds 62` | all | the lobby's talk and the turns in the map: heard inside the reach, silent outside (54 and 45 checks) |
+| the same, `--speak` (a 4 s file) | all | the client's earpiece follows the spoken file at 0.97 |
+| the same, `--lag 50,20,10`, `--actions 1`, `--vanish host`, `--late` | all | pass; after the host goes, a client becomes the session's host and ends the game |
+| the same, `--late`, `--mixed client` and `--mixed host` | one side each | pass once the late samples are timed by the shared clock (below) |
+
+One game source file does not compile for the port today: a call of
+`min` that the compiler layer does not declare. Until it does, the
+Windows link lacks that file's 134 names. These runs used a link made
+with `--flag=-Dmin(a,b)=(((a)<(b))?(a):(b))` (`--link-arg` passes it on),
+a measurement-only flag; the whole-game runs also used the scratch fixes
+for stops 5 and 6, as in rounds 242 and 243.
+
+The game test's late client compares its samples with the host's by the
+machine's clock. Under Wine a Windows program's steady clock is the
+host's raw monotonic clock, which drifts from the one POSIX programs read
+(67 s apart on a machine up 64 days, the same gap the copies showed), so
+a mixed late run first found no sample in common. The samples are now timed by the wall clock
+(`port_link_test_shared_milliseconds`), which every copy reads alike.
 
 ## Running the tests
 
@@ -1300,15 +1433,30 @@ the 114.
     python3 port/online/build_test.py --compiler gcc
     python3 port/online/build_test.py --tree DIR         # another checkout's layers
     python3 port/online/build_test.py --native           # the native families too
+    python3 port/online/build_test.py --windows          # both tests as Windows programs: build, link, the name rule
+    python3 port/online/build_test.py --windows --wine   # and run them under Wine
+    python3 port/online/build_test.py --windows --wine --windows-library ucrtbase   # with the other C library
 
 The native test sets its own settings (127.0.0.1, and a base per
 process); it needs no network beyond the loopback interface.
 
+The Windows mode always builds the native families. It needs what
+`port/link.py --windows` needs: clang, `lld-link`, `llvm-dlltool`, and
+Wine's 32-bit DLLs, from whose export lists it makes the import
+libraries (`--windows-dlls` names their folder). Under Wine the tests
+run in a prefix that needs no update, with the stand-in wave library
+(`port_test_wave.dll`, built beside them). The mode starts and stops
+nothing of Wine's: a test that hangs ends itself after ten minutes.
+Output goes to the tag's `windows` folder.
+
     python3 port/online/system_link_test.py              # link the game, build, run five copies
     python3 port/online/system_link_test.py --reuse      # keep an earlier link (build/port/online-system-link)
     python3 port/online/system_link_test.py --no-join    # discovery only
+    python3 port/online/system_link_test.py --windows    # the five copies as Windows programs, under Wine
+    python3 port/online/system_link_test.py --mixed      # Windows and POSIX copies in the same sessions
     python3 port/online/online_service_test.py           # the online service past start-up (one copy)
     python3 port/online/online_service_test.py --reuse   # on the same link as the system link test
+    python3 port/online/online_service_test.py --windows # as a Windows program, under Wine
     python3 port/online/system_link_game_test.py --drive-d DIR --reuse   # a system link game (the maps in DIR/maps)
     python3 port/online/system_link_game_test.py --drive-d DIR --way-in direct   # without the main menu (round 228's way)
     python3 port/online/system_link_game_test.py --drive-d DIR --map-seconds 60   # a minute in the map
@@ -1322,6 +1470,13 @@ process); it needs no network beyond the loopback interface.
     python3 port/online/system_link_game_test.py --drive-d DIR --lag 50,20,10   # over a worse link
     python3 port/online/system_link_game_test.py --drive-d DIR --one-game --clients 2 --vanish host   # the host goes without a word
     python3 port/online/system_link_game_test.py --drive-d DIR --one-game --clients 2 --late   # the last client joins the game under way
+    python3 port/online/system_link_game_test.py --drive-d DIR --windows   # every copy a Windows program, under Wine
+    python3 port/online/system_link_game_test.py --drive-d DIR --mixed host   # a Windows host with POSIX clients (client: the other way)
+
+The three whole-game scripts take `--windows` (and `--windows-library
+ucrtbase`), and pass `--link-arg ARG` on to `port/link.py`. With
+`--reuse` a Windows run needs the tag's Windows image from an earlier
+`--windows` build.
 
 The system link test runs every copy on 127.0.0.1 with a base of its own
 and the partner's base in `PORT_ONLINE_LINK_BASES`, so its broadcasts go
@@ -1346,9 +1501,10 @@ names the game-side objects define (`native-defined.txt`: the native ones).
 
 `online_offline.cpp` is built as a game file. For the native families,
 add `-DPORT_ONLINE_NATIVE` to every file here, build `online_native.cpp` as
-a game file and `online_host.c`, `voice_sound.c` and `voice_codec.c` as
-host code (they need the host's threads, mathematics and run-time loading
-libraries), and link them all. Leave the test files out (`*_test.*`,
+a game file and `online_host.c`, `online_host_windows.c`, `voice_sound.c`,
+`voice_sound_windows.c` and `voice_codec.c` as host code (they need the
+host's threads, mathematics and run-time loading libraries), and link
+them all: each host's part is empty on the other host. Leave the test files out (`*_test.*`,
 `*_test_host.c`, `*_test_server.c`). `port/link.py` does all of this: it
 collects this folder, and its `--online-native` turns the native families
 on.
