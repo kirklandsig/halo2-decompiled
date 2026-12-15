@@ -4801,6 +4801,13 @@ void function_48010(real const *color);
 // +0x13b (mode in EBP from the prologue): 233 (1396 B); case 0 alone 230 (1392 B); case 1 written first 233;
 // plus the non-zero mode arm first 235. Left there: the zero arm laid out first, and the expansion choices.
 // Body unchanged.
+// F625. Format still compares the stack argument with one at +0x135. Outer resource record with
+// typed slots 207, function_1cbb0 on the tags 251. Cache flush through function_1cd90 204 (NOT kept,
+// only three better and the call stays out of line), with function_1cc30 at both slots 241, also
+// using function_0222d0 throughout 259. Paired RGB and alpha assignments 207. Texture modes from the
+// completed stage count 314 (two returns), per program 256, PS_TEXTUREMODES with one shared test 274.
+// PS_COMBINEROUTPUTS for both scales 329. Blend enable from the destination factor 268, common blend
+// calls with textures from the count 361 or per program 312. No inline device updates in these forms.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
