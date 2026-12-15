@@ -547,6 +547,74 @@ int main()
 		TEST_CHECK("frame", "the sixth frame is the fourth again, byte for byte", backend_holds_expected());
 	}
 
+	/* ---- memory the game hands on (stop 13): a render surface in memory
+	   the texture cache lends (function_1dc40's surface 18), drawn into,
+	   then taken back by the cache (function_12d520) and written by its
+	   next user. The game calls the page-protection call after each lend
+	   and taking back; the drawing backend then drops its image of the
+	   surface, and its pixels must never come back over what the next
+	   user wrote (they did: port_vk_texture_of wrote surface 18's image
+	   over the next level's tag block) ---- */
+	{
+		DWORD const size = 640 * 480 * 4;
+		DWORD *block = (DWORD *)port_video_alloc(size, 4096);
+		DWORD *elsewhere = (DWORD *)port_video_alloc(8192, 4096);
+		static D3DSurface lent;
+		D3DVIEWPORT8 saved;
+		D3DDevice_GetViewport(&saved);
+		lent = *g_back;
+		lent.Data = block ? port_video_physical(block) & 0x0fffffff : 0;
+		unsigned long dropped = port_vulkan_images_dropped();
+		/* the cache's lend (function_12d2f0) and the surface made in it
+		   (function_1dc40): no image is there yet */
+		XPhysicalProtect(block, size, PAGE_READWRITE);
+		XPhysicalProtect(block, size, PAGE_READWRITE | PAGE_WRITECOMBINE);
+		TEST_CHECK("frame", "the lend's page-protection calls drop nothing where the backend has no image",
+			block && elsewhere && port_vulkan_images_dropped() == dropped);
+		D3DDevice_SetRenderTarget(&lent, NULL);
+		set_viewport(0, 0, 640, 480);
+		D3DDevice_Clear(0, NULL, 0xf0, 0x5a6b7c8d, 1.0f, 0);
+		D3DDevice_SetRenderTarget(g_back, g_depth);
+		/* the cache takes the memory back (function_12d520), and its next
+		   user fills it */
+		XPhysicalProtect(block, size, PAGE_READWRITE | PAGE_WRITECOMBINE);
+		unsigned long taken_back = port_vulkan_images_dropped();
+		TEST_CHECK("frame", "the taking back's page-protection call drops the surface's image (drawing backend)",
+			taken_back == dropped + (drawing ? 1 : 0));
+		for (DWORD i = 0; block && i < size / 4; i++)
+			block[i] = 0x13570000u + i * 2654435761u;
+		D3DLOCKED_RECT locked;
+		D3DSurface_LockRect(&lent, &locked, NULL, 0);
+		bool kept = locked.pBits == (void *)block || locked.pBits == (void *)((DWORD)block | 0x80000000);
+		for (DWORD i = 0; kept && i < size / 4; i++)
+			kept = block[i] == 0x13570000u + i * 2654435761u;
+		TEST_CHECK("frame", "what the memory's next user wrote stays: the image is not copied back over it", kept);
+		/* a surface made in that memory again starts from what the memory
+		   holds, and a change of protection elsewhere leaves its image */
+		D3DDevice_SetRenderTarget(&lent, NULL);
+		set_viewport(8, 8, 16, 16);
+		D3DDevice_Clear(0, NULL, 0xf0, 0xa1b2c3d4, 1.0f, 0);
+		D3DDevice_SetRenderTarget(g_back, g_depth);
+		XPhysicalProtect(elsewhere, 8192, PAGE_READWRITE);
+		TEST_CHECK("frame", "a page-protection call over other memory leaves the image",
+			port_vulkan_images_dropped() == taken_back);
+		D3DSurface_LockRect(&lent, &locked, NULL, 0);
+		bool again = block != NULL;
+		for (DWORD y = 0; again && y < 480; y++)
+			for (DWORD x = 0; again && x < 640; x++)
+			{
+				DWORD i = y * 640 + x;
+				again = block[i] == ((x >= 8 && x < 24 && y >= 8 && y < 24) ? 0xa1b2c3d4u : 0x13570000u + i * 2654435761u);
+			}
+		TEST_CHECK("frame", "a surface made there again: its clear over what the memory held, through a lock", again);
+		/* handed on once more (a map's block over it): its image goes */
+		XPhysicalProtect(block, size, PAGE_READWRITE);
+		TEST_CHECK("frame", "and handed on once more, its image goes too",
+			port_vulkan_images_dropped() == taken_back + (drawing ? 1 : 0));
+		D3DDevice_SetViewport(&saved);
+		TEST_CHECK("frame", "the back buffer is untouched by the lent surface", backend_holds_expected());
+	}
+
 	/* ---- 40 more frames: the same calls in a fixed pseudo-random order
 	   (clears of all and of some channels over viewports in, across and
 	   outside the target, the whole-picture clear, the game's rectangles),
