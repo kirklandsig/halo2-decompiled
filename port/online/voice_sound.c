@@ -1,6 +1,10 @@
 /* port: the sound headset (voice_sound.h): a microphone and an earpiece for
-   the voice engine, each either the host's sound server or a sound file.
-   Host code.
+   the voice engine, each either the host's own sound or a sound file.
+   Host code. The host's own sound is a device of voice_sound.h's: here the
+   sound server of a POSIX desktop, between the two "#ifndef _WIN32"
+   lines; voice_sound_windows.c has the wave devices of Windows. The rest
+   is shared, written against C's library and POSIX's threads, which a
+   Windows build gets from the runtime's host layer (port/runtime/windows).
 
    - The microphone gives 20 ms blocks at 8,000 samples a second. A block
      is sent only while somebody speaks: while its level is well above the
@@ -16,10 +20,13 @@
      less after talks that did not). When more waits than that, quiet blocks
      are left out until it has caught up. A frame that was lost is played as
      the last one going on and fading.
-   - The host's sound server is reached through its simple client library,
-     loaded at run time (as port/sound's output is), so the port needs
-     nothing of it to build or to run without. Reading and writing it wait,
-     so each has a thread.
+   - The host's own sound ("host" in the two settings; "pulse", its first
+     name, means the same) is a device that is read or written in blocks,
+     and both wait, so each has a thread. On a POSIX desktop it is the
+     sound server, reached through its simple client library, loaded at run
+     time (as port/sound's output is), so the port needs nothing of it to
+     build or to run without. PORT_ONLINE_HEADSET_LIBRARY names another
+     library with the same calls to load in its place (a test's).
    - A file: 16-bit samples, one channel, 8,000 a second. The microphone's
      is spoken from its start each time the port's talk goes on, at the
      pace of the clock; the earpiece's is written at the same pace, with
@@ -28,8 +35,10 @@
 
 #ifdef PORT_ONLINE_NATIVE
 
+#ifndef _WIN32
 #define _GNU_SOURCE
 #include <dlfcn.h>
+#endif
 #include <math.h>
 #include <pthread.h>
 #include <stdint.h>
@@ -40,6 +49,16 @@
 #include "online_host.h"
 #include "voice_codec.h"
 #include "voice_sound.h"
+
+#ifdef _WIN32
+/* the Windows C library has no float form of this one for a 32-bit
+   program, and the runtime's stand-in for math.h gives none */
+static float port_voice_log10f(float x)
+{
+	return (float)log10((double)x);
+}
+#define log10f port_voice_log10f
+#endif
 
 #if PORT_VOICE_CODEC_BYTES != PORT_VOICE_HEADSET_SIZE
 #error the codec's frame is the headset's
@@ -380,22 +399,18 @@ static void file_earpiece_run(unsigned int now)
 	}
 }
 
-/* ---- the host's sound server ---- */
+/* ---- the host's own sound: a device to record from and one to play on,
+   each with a thread ---- */
 
-/* the simple client library's public interface: its numbers for signed
-   16-bit little-endian samples and the two directions, and its structures */
+#ifndef _WIN32
+
+/* the device of a POSIX desktop: its sound server, through the simple
+   client library's public interface: its numbers for signed 16-bit
+   little-endian samples and the two directions, and its structures */
 enum { server_play = 1, server_record = 2, server_s16le = 3 };
 struct server_format { int format; uint32_t rate; uint8_t channels; };
 struct server_buffer { uint32_t most, lead, before, least, piece; };
 struct pa_simple;
-
-struct port_voice_server
-{
-	struct pa_simple *stream;
-	pthread_t thread;
-	int running;
-	volatile int stop;
-};
 
 static void *port_voice_library;
 static struct pa_simple *(*server_new)(const char *, const char *, int, const char *, const char *,
@@ -403,14 +418,14 @@ static struct pa_simple *(*server_new)(const char *, const char *, int, const ch
 static void (*server_free)(struct pa_simple *);
 static int (*server_read)(struct pa_simple *, void *, size_t, int *);
 static int (*server_write)(struct pa_simple *, const void *, size_t, int *);
-static struct port_voice_server port_voice_server_in, port_voice_server_out;
 
 static int server_library(void)
 {
+	const char *name = getenv("PORT_ONLINE_HEADSET_LIBRARY");
 	void *found[4];
 	if (port_voice_library)
 		return 1;
-	port_voice_library = dlopen("libpulse-simple.so.0", RTLD_NOW | RTLD_LOCAL);
+	port_voice_library = dlopen(name && *name ? name : "libpulse-simple.so.0", RTLD_NOW | RTLD_LOCAL);
 	if (!port_voice_library)
 		return 0;
 	found[0] = dlsym(port_voice_library, "pa_simple_new");
@@ -432,13 +447,52 @@ static int server_library(void)
 	return 0;
 }
 
-/* the two threads: each waits in the library, and takes the lock only for
+/* a device is the library's stream and nothing more */
+struct port_voice_device *port_voice_device_open(int record, const char *what)
+{
+	const struct server_format format = { server_s16le, PORT_VOICE_CODEC_RATE, 1 };
+	/* 60 ms ahead to play, 20 ms a piece to record */
+	const struct server_buffer buffer = { (uint32_t)-1, BLOCK * 2 * 3, (uint32_t)-1, (uint32_t)-1, BLOCK * 2 };
+	if (!server_library())
+		return NULL;
+	return (struct port_voice_device *)server_new(NULL, "Halo 2", record ? server_record : server_play, NULL, what,
+		&format, NULL, &buffer, NULL);
+}
+
+int port_voice_device_read(struct port_voice_device *device, short *samples, int count)
+{
+	return server_read((struct pa_simple *)device, samples, (size_t)count * sizeof(*samples), NULL) < 0 ? -1 : 0;
+}
+
+int port_voice_device_write(struct port_voice_device *device, const short *samples, int count)
+{
+	return server_write((struct pa_simple *)device, samples, (size_t)count * sizeof(*samples), NULL) < 0 ? -1 : 0;
+}
+
+void port_voice_device_close(struct port_voice_device *device)
+{
+	server_free((struct pa_simple *)device);
+}
+
+#endif /* not _WIN32: the POSIX desktop's device */
+
+struct port_voice_server
+{
+	struct port_voice_device *stream;
+	pthread_t thread;
+	int running;
+	volatile int stop;
+};
+
+static struct port_voice_server port_voice_server_in, port_voice_server_out;
+
+/* the two threads: each waits in the device, and takes the lock only for
    a block in memory */
 static void *server_record_thread(void *unused)
 {
 	short samples[BLOCK];
 	(void)unused;
-	while (!port_voice_server_in.stop && server_read(port_voice_server_in.stream, samples, sizeof(samples), NULL) >= 0)
+	while (!port_voice_server_in.stop && port_voice_device_read(port_voice_server_in.stream, samples, BLOCK) >= 0)
 	{
 		pthread_mutex_lock(&port_voice_sound_lock);
 		microphone_block(samples);
@@ -456,28 +510,23 @@ static void *server_play_thread(void *unused)
 		pthread_mutex_lock(&port_voice_sound_lock);
 		earpiece_block(samples);
 		pthread_mutex_unlock(&port_voice_sound_lock);
-		if (server_write(port_voice_server_out.stream, samples, sizeof(samples), NULL) < 0)
+		if (port_voice_device_write(port_voice_server_out.stream, samples, BLOCK) < 0)
 			break;
 	}
 	return NULL;
 }
 
 /* called with the lock held; the thread waits for it at its first block */
-static int server_open(struct port_voice_server *server, int direction, const char *what, void *(*thread)(void *))
+static int server_open(struct port_voice_server *server, int record, const char *what, void *(*thread)(void *))
 {
-	const struct server_format format = { server_s16le, PORT_VOICE_CODEC_RATE, 1 };
-	/* 60 ms ahead to play, 20 ms a piece to record */
-	const struct server_buffer buffer = { (uint32_t)-1, BLOCK * 2 * 3, (uint32_t)-1, (uint32_t)-1, BLOCK * 2 };
-	if (!server_library())
-		return 0;
-	server->stream = server_new(NULL, "Halo 2", direction, NULL, what, &format, NULL, &buffer, NULL);
+	server->stream = port_voice_device_open(record, what);
 	if (!server->stream)
 		return 0;
 	server->stop = 0;
 	server->running = !pthread_create(&server->thread, NULL, thread, NULL);
 	if (server->running)
 		return 1;
-	server_free(server->stream);
+	port_voice_device_close(server->stream);
 	server->stream = NULL;
 	return 0;
 }
@@ -489,7 +538,7 @@ static void server_close(struct port_voice_server *server)
 	{
 		server->stop = 1;
 		pthread_join(server->thread, NULL);
-		server_free(server->stream);
+		port_voice_device_close(server->stream);
 		server->stream = NULL;
 		server->running = 0;
 	}
@@ -504,6 +553,12 @@ static int port_voice_sound_on;
 static int same_name(const char *a, const char *b)
 {
 	return a == b || (a && b && !strcmp(a, b));
+}
+
+/* the two words for the host's own sound */
+static int host_name(const char *name)
+{
+	return !strcmp(name, "host") || !strcmp(name, "pulse");
 }
 
 /* what the end of the program leaves: a whole file */
@@ -545,12 +600,12 @@ int port_voice_sound_settings(void)
 	memset(port_voice_sound_ears, 0, sizeof(port_voice_sound_ears));
 	port_voice_in_kind = port_voice_sound_none;
 	port_voice_out_kind = port_voice_sound_none;
-	if (in && !strcmp(in, "pulse"))
+	if (in && host_name(in))
 	{
-		if (server_open(&port_voice_server_in, server_record, "Voice microphone", server_record_thread))
+		if (server_open(&port_voice_server_in, 1, "Voice microphone", server_record_thread))
 			port_voice_in_kind = port_voice_sound_server;
 		else
-			fputs("voice: no sound server to record from, the microphone is silent\n", stderr);
+			fputs("voice: the host has nothing to record from, the microphone is silent\n", stderr);
 	}
 	else if (in)
 	{
@@ -559,12 +614,12 @@ int port_voice_sound_settings(void)
 		else
 			fprintf(stderr, "voice: %s is not a 16-bit sound file of one channel at 8,000 samples a second, the microphone is silent\n", in);
 	}
-	if (out && !strcmp(out, "pulse"))
+	if (out && host_name(out))
 	{
-		if (server_open(&port_voice_server_out, server_play, "Voice", server_play_thread))
+		if (server_open(&port_voice_server_out, 0, "Voice", server_play_thread))
 			port_voice_out_kind = port_voice_sound_server;
 		else
-			fputs("voice: no sound server to play on, the earpiece is silent\n", stderr);
+			fputs("voice: the host has nothing to play on, the earpiece is silent\n", stderr);
 	}
 	else if (out)
 	{
