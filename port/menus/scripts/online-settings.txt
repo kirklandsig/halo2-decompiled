@@ -1,0 +1,23 @@
+# port/menus/scripts/online-settings.txt: a scripted gamepad (port/runtime's format)
+# for the online entry's other choice with the port's offline network
+# answers: lane 3's slow presses to the main menu (campaign-slow.txt), then the online entry, whose
+# dialog offers the console's network settings; that choice launches the
+# console's network settings page, which the port cannot show (its runtime
+# ends the program for the dashboard), so the run shows how the port leaves.
+# Times are seconds after the game's input start-up; each step's comment
+# names the screen the press is meant for and, in brackets, the screen id
+# the game source gives it (port/menus/README.md). A d-pad press is held 1.5
+# s: the game moves the focus on the first frame that reads it down and
+# again on each later frame once it has been down 250 ms of input time (at
+# most 100 ms a frame), so at the menus' one frame a second a press read on
+# one or two frames moves once. It comes 12 s after the press before it.
+# menus: --seconds 285
+10    press start-button 8    # title screen [0x9]: start
+55    press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
+100   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
+160   press dpad-down 1.5     # main menu [0x6]: focus to the second entry (online)
+172   press a-button 8        # main menu [0x6]: A on the online entry
+197   press dpad-up 1.5       # dialog, network settings [0x7]: focus to the other choice (the network settings)
+209   press a-button 8        # dialog, network settings [0x7]: A on the focused choice
+234   press b-button 8        # spare B [any]: closes the dialog if it is still open
+259   press dpad-up 1.5       # main menu [0x6]: the menu still answers (focus moves up)

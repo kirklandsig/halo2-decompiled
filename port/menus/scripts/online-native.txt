@@ -1,0 +1,26 @@
+# port/menus/scripts/online-native.txt: a scripted gamepad (port/runtime's
+# format) for the online entry with the port's native network on the
+# loopback address (port/online, --online-native: the link is up but the
+# online service answers offline): lane 3's presses to the main menu (with
+# the link up the game first offers an online account: A goes on without
+# one), then the online entry, whose sign-in must fail politely, and B back
+# out of each screen to the main menu. Times are seconds after the game's
+# input start-up; each step's comment names the screen the press is meant
+# for and, in brackets, the screen id the game source gives it
+# (port/menus/README.md). A d-pad press is held 1.5 s: the game moves the
+# focus on the first frame that reads it down and again on each later frame
+# once it has been down 250 ms of input time (at most 100 ms a frame), so at
+# the menus' one frame a second a press read on one or two frames moves
+# once. It comes 12 s after the press before it.
+# menus: --seconds 330 --tag menus-online --link-arg=--online-native --env PORT_ONLINE_ADDRESS=127.0.0.1 --env PORT_ONLINE_PORT_BASE=47300 --env PORT_ONLINE_BROADCAST=127.255.255.255
+8     press start-button 8    # title screen [0x9]: start
+33    press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
+58    press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
+115   press a-button 8        # online account choice [0x14]: A on its first entry (go on without signing in)
+140   press dpad-down 1.5     # main menu [0x6]: focus to the second entry (online)
+152   press a-button 8        # main menu [0x6]: A on the online entry
+177   press a-button 8        # online sign-in [any]: A (on a dialog: its focused choice)
+202   press b-button 8        # spare B [any]: back toward the main menu
+227   press b-button 8        # spare B [any]: back toward the main menu
+252   press b-button 8        # spare B [any]: back toward the main menu
+277   press dpad-up 1.5       # main menu [0x6]: the menu still answers (focus moves up)

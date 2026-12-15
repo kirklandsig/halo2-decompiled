@@ -1,0 +1,25 @@
+# port/menus/scripts/split-screen.txt: a scripted gamepad (port/runtime's
+# format) for the split screen path: lane 3's slow presses to the main menu (campaign-slow.txt), then
+# the split screen entry, the sign-in screen where each controller joins, A
+# on to the split screen lobby, and B back out of each screen to the main
+# menu. Times are seconds after the game's input start-up; each step's
+# comment names the screen the press is meant for and, in brackets, the
+# screen id the game source gives it (port/menus/README.md). A d-pad press
+# is held 1.5 s: the game moves the focus on the first frame that reads it
+# down and again on each later frame once it has been down 250 ms of input
+# time (at most 100 ms a frame), so at the menus' one frame a second a press
+# read on one or two frames moves once. It comes 12 s after the press before
+# it.
+# menus: --seconds 365
+10    press start-button 8    # title screen [0x9]: start
+55    press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
+100   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
+160   press dpad-down 1.5     # main menu [0x6]: focus to the second entry
+172   press dpad-down 1.5     # main menu [0x6]: focus to the third entry (split screen)
+184   press a-button 8        # main menu [0x6]: A on split screen
+209   press a-button 8        # sign-in [0x1e]: A goes on (the first controller is signed in)
+234   press b-button 8        # split screen lobby [0xe]: B
+259   press b-button 8        # spare B [any]: back toward the main menu
+284   press b-button 8        # spare B [any]: back toward the main menu
+309   press b-button 8        # spare B [any]: back toward the main menu
+334   press dpad-up 1.5       # main menu [0x6]: the menu still answers (focus moves up)

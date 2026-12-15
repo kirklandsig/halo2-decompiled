@@ -1,0 +1,35 @@
+# port/menus/scripts/profiles.txt: a scripted gamepad (port/runtime's format)
+# for the profiles: lane 3's slow presses to the main menu (campaign-
+# slow.txt; the first profile is made at the start), then the settings'
+# profile list, a second profile made there with its name keyboard (the game
+# then opens its edit menu, and B saves it), that profile picked, its
+# actions, its deletion confirmed, and B back out of each screen to the main
+# menu. Times are seconds after the game's input start-up; each step's
+# comment names the screen the press is meant for and, in brackets, the
+# screen id the game source gives it (port/menus/README.md). A d-pad press
+# is held 1.5 s: the game moves the focus on the first frame that reads it
+# down and again on each later frame once it has been down 250 ms of input
+# time (at most 100 ms a frame), so at the menus' one frame a second a press
+# read on one or two frames moves once. It comes 12 s after the press before
+# it.
+# menus: --seconds 530
+10    press start-button 8    # title screen [0x9]: start
+55    press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
+100   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
+160   press dpad-up 1.5       # main menu [0x6]: focus up, past the first entry to the last (settings; the list wraps)
+172   press a-button 8        # main menu [0x6]: A on settings
+197   press a-button 8        # settings [0x13]: A on its first entry (the profiles)
+222   press dpad-up 1.5       # settings, profiles [0xc1]: focus up to the first entry (a new profile)
+234   press a-button 8        # settings, profiles [0xc1]: A on the new profile
+259   press start-button 8    # profile name keyboard [0xa7]: start (the second profile, with the offered name)
+284   press b-button 8        # profile edit menu [0x26]: B saves the new profile and goes back to the list
+309   press a-button 8        # settings, profiles [0xc1]: A picks the focused profile
+334   press dpad-down 1.5     # profile actions [0xc2]: focus to the second action
+346   press dpad-down 1.5     # profile actions [0xc2]: focus to the third action (delete)
+358   press a-button 8        # profile actions [0xc2]: A on delete
+383   press dpad-up 1.5       # dialog, delete [0x7]: focus to the other choice
+395   press a-button 8        # dialog, delete [0x7]: A on the focused choice
+420   press b-button 8        # spare B [any]: back toward the settings
+445   press b-button 8        # spare B [any]: back toward the main menu
+470   press b-button 8        # spare B [any]: back toward the main menu
+495   press dpad-up 1.5       # main menu [0x6]: the menu still answers (focus moves up)
