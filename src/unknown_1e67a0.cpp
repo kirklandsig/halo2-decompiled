@@ -1998,6 +1998,17 @@ struct s_physics_initial_state
 // without `state_up` / conditional pointer 353..402); conditional `vector3f const *` target pointer on the 75 base 186
 // (`1357 B`); in-place `&state->forward` rotation with `previous` copy on the `state_up` base 214 (`1382 B`, frame
 // `0xc`). Rotation j/k products still load the axis first at `+0x1f3`. Body unchanged at 75.
+// AC775. The branch at +0x1f1 spans the longer turn. At +0x2a3 the rotation
+// loads the axis first in the j and k products.
+// Staged crosses on direction values 475, on goal copies 264, reusing one
+// normal 176. A signed projection helper by value or by pointer 176/195.
+// dot3f_kij for both sides 75, for both alignments 158. Snap bit through
+// bit_vector_set 84, with bits 1 to 4 as well 86.
+// In-place goal limit returning a snap 81, crossing predicate 194, applying
+// a turned value 183, turn with output and snap result 176, turning a value
+// through publication 198. Direct s_source_a fields or all typed inputs 75.
+// Named source with animation read from state 129, with vector3f_scale
+// on stored scale 133, also with component and channel accessors 133.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

@@ -1244,6 +1244,20 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // (`1196 B`), with `if/else` on `v5() == 0x17` 313 (`1232 B`); named `input_flags` pointer with `(bool)((*input_flags
 // >> 5) & 1)` 277 (`1204 B`); bool-returning `c_z_capsule_temp const *` `capsule_update_1e55d0` with double-eval max
 // and scalar component/filter args 292 (`1212 B, +0x8`). Still BLOCKED-BY 0xb7430. Body unchanged at 262.
+// M3 lane GC r98 (13 compiled untried single-file fast trials across 2 batches with all 14 matched peers 0x1e5b50,
+// 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450, 0x1fa810, 0xa9f70
+// and 0xdc370 MATCH every run; control 262 at 1192/1164 B, +0xbb; body unchanged): `shape` local for null, compares
+// and the capsule call while keeping `INPUT_SHAPE(input)` on the virtual type calls 252 (`1188/1164 B`, puts `shape` in
+// `ESI` at entry as retail; NOT kept: mixes a local copy with direct field reads and retail reloads `[edi + 0x14c]` in
+// the capsule arm); uniform `shape` local everywhere with `if/else` compound check 261 (`1204 B`, -1 under bar and
+// longer); `matrix` declared before `capsule` with `0.5f * margin`, `point3f` copies on `+0x18`/`+0x24` with const
+// `g_468788`, const `rounded` in case 6, forward-declared `capsule_update_1e55d0` defined after `function_1e55d0`, and
+// combined `length_sq3f` + `point_offset_along_vector` + direct `g_4e0300` lookup all tie 262 (`1192 B`); countdown
+// `state[1] != 0` with pre-decrement 263 (`1192 B, +0xad`); inner `vel_ptr` inside `0x20` block 267 (`1196 B`); 3-arg
+// `capsule_update_1e55d0` with const `margin` and double-eval ternary radius 267 (`1196 B`); late `capsule_update_1e55d0`
+// with `shape` local + `if/else` compound check 275 (`1220 B`); `same = current == shape` ahead of `v5() == 0x17` 287
+// (`1220 B, +0x5b`, or 293 with reloaded `current` and `INPUT_SHAPE(input)`). Still BLOCKED-BY 0xb7430. Body unchanged
+// at 262.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {
