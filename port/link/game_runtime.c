@@ -2,7 +2,9 @@
    call and no game file defines, for the port's link: the 27 a run with
    the game's data reaches, the 18 no run has reached yet (the file,
    print and scan calls, asin, atoi, calloc, free, strchr, strcpy,
-   strncmp), and exp2, which only an optimised build's objects call.
+   strncmp), and exp2, which only an optimised build's objects call; and,
+   in a link whose game objects carry the host's names (GCC, clang's linux
+   target), the 11 such a link's objects call besides (the last part).
 
    The console linked its C library into the game. port/compat declares the
    names the game uses (each a C call, __cdecl), and the port's compat
@@ -406,6 +408,137 @@ PORT_GAME int port_game_atexit(void (*function)(void))
 	PORT_GAME_CALLED();
 	return result;
 }
+
+#if defined(PORT_GAME_RUNTIME_LINUX_NAMES)
+
+/* ------------------------------------------- a Linux-named link's names
+
+   Only in a link whose game objects carry the host's names (GCC, clang's
+   linux target; port/link.py defines the macro for this file there). Those
+   objects name a few more functions no game file defines, which the
+   port's compiler gives Microsoft names and port/compat/msvc_runtime.c
+   defines (operator new and delete, the 64-bit division helpers, a pure
+   virtual slot), or makes no call for at all: the C++ library's start-up
+   and guard calls, and floorf where port/compat/math.h's inline float form
+   is not taken. Each is the host library's function, as above, and
+   port/link/link_test.py's runtime check holds each to the host's own.
+
+   floorf: the game's float floor (src/unknown_01cf50.cpp's area corners).
+   clang's linux target calls the library's floorf for it where the port's
+   compiler and GCC expand port/compat/math.h's float form, floor in double
+   rounded to float; a floor is a whole number, so the two are the same for
+   every float. */
+
+PORT_GAME float port_game_floorf(float x)
+{
+	float result = floorf(x);
+	PORT_GAME_CALLED();
+	return result;
+}
+
+/* operator new and new[]: a new-expression of the game's tests the result
+   for null before it constructs (the port builds the game with
+   -fcheck-new, as the console's code does: port/probe.py), so a failed
+   allocation is null, as on the console and as msvc_runtime.c's operator
+   new for the port's compiler. The host's plain operator new ends the
+   program there instead (it throws, and the game's code has no handler);
+   its nothrow form is the host library's function with the game's
+   meaning, the same block otherwise. operator delete and delete[] take a
+   block the new forms handed out (null allowed); the host's plain ones
+   pair with the nothrow forms. */
+
+extern const char port_game_host_nothrow __asm__("_ZSt7nothrow");
+void *port_game_host_new(size_t size, const void *nothrow) __asm__("_ZnwjRKSt9nothrow_t");
+void *port_game_host_new_array(size_t size, const void *nothrow) __asm__("_ZnajRKSt9nothrow_t");
+void port_game_host_delete(void *block) __asm__("_ZdlPv");
+void port_game_host_delete_array(void *block) __asm__("_ZdaPv");
+
+PORT_GAME void *port_game__Znwj(size_t size)
+{
+	void *result = port_game_host_new(size, &port_game_host_nothrow);
+	PORT_GAME_CALLED();
+	return result;
+}
+
+PORT_GAME void *port_game__Znaj(size_t size)
+{
+	void *result = port_game_host_new_array(size, &port_game_host_nothrow);
+	PORT_GAME_CALLED();
+	return result;
+}
+
+PORT_GAME void port_game__ZdlPv(void *block)
+{
+	port_game_host_delete(block);
+	PORT_GAME_CALLED();
+}
+
+PORT_GAME void port_game__ZdaPv(void *block)
+{
+	port_game_host_delete_array(block);
+	PORT_GAME_CALLED();
+}
+
+/* The C++ ABI's start-up calls: __cxa_atexit registers a static object's
+   destructor with its object and the image's handle (where the port's
+   compiler calls atexit, above; the order is kept the same way), and
+   __cxa_guard_acquire and __cxa_guard_release run a function's static
+   initialiser once (4 game files). __cxa_pure_virtual fills a pure virtual
+   function's slot: reached, it says so and ends the program, as
+   msvc_runtime.c's _purecall does for the port's compiler. */
+
+int __cxa_atexit(void (*function)(void *), void *object, void *image);
+int __cxa_guard_acquire(void *guard);
+void __cxa_guard_release(void *guard);
+void __cxa_pure_virtual(void);
+
+PORT_GAME int port_game___cxa_atexit(void (*function)(void *), void *object, void *image)
+{
+	int result = __cxa_atexit(function, object, image);
+	PORT_GAME_CALLED();
+	return result;
+}
+
+PORT_GAME int port_game___cxa_guard_acquire(void *guard)
+{
+	int result = __cxa_guard_acquire(guard);
+	PORT_GAME_CALLED();
+	return result;
+}
+
+PORT_GAME void port_game___cxa_guard_release(void *guard)
+{
+	__cxa_guard_release(guard);
+	PORT_GAME_CALLED();
+}
+
+PORT_GAME void port_game___cxa_pure_virtual(void)
+{
+	__cxa_pure_virtual();
+	PORT_GAME_CALLED();
+}
+
+/* __divdi3 and __udivdi3: the quotient of two 64-bit integers, signed and
+   unsigned, rounded toward zero (where the port's compiler calls
+   msvc_runtime.c's _alldiv and _aulldiv; src/unknown_223b60.cpp,
+   src/unknown_0805e0.cpp). The host's compiler calls its own helpers for
+   the division. */
+
+PORT_GAME long long port_game___divdi3(long long dividend, long long divisor)
+{
+	long long result = dividend / divisor;
+	PORT_GAME_CALLED();
+	return result;
+}
+
+PORT_GAME unsigned long long port_game___udivdi3(unsigned long long dividend, unsigned long long divisor)
+{
+	unsigned long long result = dividend / divisor;
+	PORT_GAME_CALLED();
+	return result;
+}
+
+#endif /* PORT_GAME_RUNTIME_LINUX_NAMES */
 
 #else
 
