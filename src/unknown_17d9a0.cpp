@@ -615,6 +615,16 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // two-point clip-plane helper both `410` (`1813 B`, placing the adjacent append after the output preheader); `long
 // iteration` `418` (`1767 B`); shared `edge_index` before plane lookup `423` (`1767 B`); `long i` in output loop
 // `433` (`1752 B`); direct `mesh->faces[face_index]` without `face` local `435` (`1788 B`). Body unchanged at 296.
+// M3 lane GA r160 (14 untried compiled fast trials on the 296 base with all 10 matched peers 0x22bbca, 0x120790,
+// 0x17d900, 0x17d9a0, 0x17e490, 0x17ed70, 0x17fd20, 0x17ee20, 0x14a300 and 0x11cf50 MATCH every run, 0 caveats;
+// control 296 at 1783/1799 B, +0x12, fr=0x5c, al=177, mk=44; body unchanged): direct `normalize2d_fast(&clip.n) != 0.0f`
+// without `length` local, reversed `else` stores, `while` output loop, `vector3f_add_scaled` normal offset, and
+// `vector2d_from_points2d` + `cross_product2d` UV all tie `296` (`1783 B`, `al=177`, `mk=44..45`); 0x239b80 mixed
+// `clip.n.i` / `normal->j` without `valid` flag `297` (`1783 B`, `al=171`, `mk=41`, matching the projection-through-
+// normalize schedule); `polygon_points` before `vertex` `378` (`1781 B`); `word` / `short` `iteration % 2` `396` each
+// (`1799 B, +0x4a, 439/432 insns`); swapped symmetric `function_11cf50` args `405`; `(iteration & 1) ? g_55ec10[1] :
+// g_55ec10[0]` `427` (with mixed normal ptr + next-edge-first latch `411`, + valid-flag clip block `445`);
+// `polygon_points` after `if (iteration == 0)` `430`. Body unchanged at 296.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
