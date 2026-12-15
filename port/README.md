@@ -567,7 +567,9 @@ header those files include (`stdio.h`, `stdlib.h`, `string.h`, `math.h`,
 over the Windows C library DLL and Windows calls whose names the game
 does not use. With that folder first on the include path a file compiles
 for `i686-pc-windows-msvc` as it is. `runtime/windows/host_layer_test.c`
-checks the calls added for those files (57 checks of 33 calls): the same
+checks the calls added for those files (70 checks of 38 calls, with
+`asinf`, `log10f`, `fputc` and `stdout` since round 276, which the online
+folder's voice files and its test's host part call): the same
 source passes on Linux against the host's own library and as a Windows
 program under Wine. A file that loads a host library at run time calls
 `dlopen`, `dlsym` and `dlclose` from `<dlfcn.h>` as on Linux; on Windows
@@ -954,10 +956,23 @@ Live, voice and networking):
 | Compiler | Game source files that compile |
 | --- | --- |
 | GCC 13, the probe's command | 339 |
-| GCC 13, Microsoft asm blocks removed first (`--strip-asm`) | 1,819 |
-| clang 18, `i686-pc-windows-msvc`, the port's flags | **1,828**: every file, all to COFF object code |
-| clang 18, `i686-pc-windows-msvc-elf`, the port's flags | **1,828**: every file, all to object code |
-| clang 18, `i686-linux-gnu` (the host's layout) | 1,824 |
+| GCC 13, Microsoft asm blocks removed first (`--strip-asm`) | 1,818 |
+| clang 18, `i686-pc-windows-msvc`, the port's flags | 1,827: every file but one, all to COFF object code |
+| clang 18, `i686-pc-windows-msvc-elf`, the port's flags | 1,827: every file but one, all to object code |
+| clang 18, `i686-linux-gnu` (the host's layout) | 1,823 |
+
+**The one file (round 276).** Since a change on main of 2026-12-15 (a
+matching round's), `src/unknown_01cf50.cpp` calls `min(a, b)` in the glyph
+cache's character copy (line 8934). The console's build gets `min` from
+`<xtl.h>`, which that file includes; the port's `platform/xtl.h` does not
+have it yet, so every mode stops there ("platform layer: min"), and the
+whole game's image lacks the 134 names the file defines (its graphics
+start-up among them): `port/link.py`'s run and the Windows run stop at the
+first one. Lane 4's round 349 adds `min` to `platform/xtl.h`; with that on
+main the numbers above are again those of round 275 (1,819, 1,828, 1,828,
+1,824). The compiler layer gives no platform name, so it does not stand in
+for it. Round 276's game runs ("More machines and voice", below) had it in
+their scratch copy.
 
 (Main's `src/view_limits.cpp`, new on 2026-12-14, is the 1,827th; it
 compiles in every mode. Main's `src/unknown_3724b0.cpp`, new on
@@ -965,11 +980,11 @@ compiles in every mode. Main's `src/unknown_3724b0.cpp`, new on
 where an `__asm` block stops it. The failing files are the same as
 before them.)
 
-The platform layer now declares the member form of the graphics call that
+The platform layer declares the member form of the graphics call that
 `src/unknown_01cf50.cpp` (the file with the game's main function) uses
-since a change on main of 2026-12-12, so that file compiles again in every
-mode, with nothing added in a scratch tree, and `port/link.py`'s image has
-the game's main function.
+since a change on main of 2026-12-12, so from then until the `min` call of
+2026-12-15 (above) that file compiled in every mode, with nothing added in
+a scratch tree, and `port/link.py`'s image had the game's main function.
 
 The clang rows are with the whole game's build (`GAME_BUILD=1`, the
 default). The compiler layer needs nothing but the port's ordinary flags,
@@ -1029,7 +1044,8 @@ the Windows gamepad backend (seven runs: against a stand-in for the
 system's gamepad library, switched off, with no library, under a script,
 with the system's own library, and two that end the program by a crash
 and by the start-up's time limit with a gamepad's motors running) and
-the host layer's test. Under Wine their 582 checks pass (580 before the
+the host layer's test. Under Wine their 595 checks pass (582 before the
+host layer's `asinf`, `log10f`, `fputc` and `stdout`, round 276; 580 before the
 game's shape of the fix-up was read through both kinds of type,
 2026-12-15; 522 before the
 fix-up of aligned SSE moves and its test, 2026-12-15, which also runs a
@@ -1400,6 +1416,70 @@ Every report is from the game's source; none names a port file.
 the runs of one program (the two campaign runs' images, linked from the
 same objects, have the same symbols).
 
+### More machines and voice (2026-12-15, round 276)
+
+The same build (-O2, `HALO2_PORT_TYPE_CHECKS=1,stack`, the held changes in
+a scratch copy, and `min` in that copy's `platform/xtl.h` as lane 4's
+round 349 gives it; "Current numbers", above), with lane 14's system link
+game test for three and four machines (`--clients 2` and `--clients 3`)
+and with the scripted headset (`--voice`). Every run is two games on one
+map, the main-menu copy beside them; maps are named by the same letters
+as in round 275's report.
+
+| Runs | Machines | Result |
+| --- | --- | --- |
+| maps A, E, G, K: game types 4, 6, 0, 5; actions 3, 3, 1, 4; 60 to 100 s a game | 3 | 4 of 4 pass, every check of every copy |
+| maps B, F, H: game types 0, 2, 3; actions 4, 3, 1; 60 to 130 s a game | 4 | 3 of 3 pass |
+| map L, game type 5, actions 3, 110 s a game | 4 | pass |
+| map L, the same, 70 s a game, 19 runs | 4 | 6 pass; 6 fail the seat check only; 7 lose the host: below |
+| voice on maps D, J, C (1, 2 and 3 clients; 62, 85, 110 s a game) | 2, 3, 4 | 3 of 3 pass |
+
+**Voice.** In the lobby each copy heard every other member's 199 frames
+of 199, none missing, late or changed (20 talker pairs over the three
+runs), and the host's voice mail recorded and played its 74 frames whole.
+In the map every turn with the talker inside the game's reach was heard
+and taken as talking (52 of 52) and every turn with it outside was silent
+(64 of 64).
+
+**Reports.** The type checks report the same 55 places of a call through a
+pointer of another type as round 275's games with one client, and no new
+one (`src/unknown_13d170.cpp`'s place moved from line 2155 to 2169 with
+main's change of that file), the same bool place (`src/unknown_18c250.cpp:556`),
+no stack-check or `__assume(0)` report and no signal. Every copy keeps 30
+ticks a second of game time.
+
+**Map L at 70 s.** Two things fail there, and neither names a port file
+(19 runs of the same game, one after another):
+
+- 6 runs fail only the seat check, on one to three clients: a player
+  whose copy held its X button beside a vehicle in every try got no
+  seat. The host puts every player that has no seat beside the map's
+  vehicles in turn, and four players often stand at the same vehicle in
+  one try; the clients and the host agree on every seat to the sample. At
+  110 s a game every player gets a seat. This is the test's schedule with
+  four players on that map (lane 14's to answer).
+- 7 runs lose the host in the second game, 0.2 to 0.4 s after the test's
+  first seat try (game time 720); its game time stops at 731 to 733, its
+  world drops to step 1 with no views, about 9 s later the clients close
+  their connections and one of them becomes the session's host, and the
+  later checks of that game fail. Scratch prints (measurement only, in a
+  copy, added over the runs) show the order on the host: the key's
+  release in each of the four drops after it was printed, the reason in
+  five, and the leave in the one run that had that print. The game's own
+  session leaves (`c_class_58d20::leave`, `src/unknown_059ad0.cpp`, from its
+  state 9 or 10, the two that close at once), `network_session_close`
+  gives back the session's key (`network_session_release_key`,
+  `XNetUnregisterKey` of its last use), the port's native networking
+  then forgets the three secure associations made under that key, and on
+  the next update `network_observer_channel_check_connect` finds each channel not
+  connected (`XNetGetConnectStatus`) and closes it with reason 13. So the
+  closes follow the game's own decision to leave; what makes the host's
+  session leave there is not known yet (the next step: print the session's
+  state changes and the caller of `leave`).
+
+None of the other 10 runs, the 12 of round 275 or the map L run at 110 s
+shows either.
+
 ## Waits on plain memory
 
 `cache_copy_buffer_reclaim` (`src/unknown_213d20.cpp`) waits for another
@@ -1421,6 +1501,23 @@ none of it volatile. Over the 1,828 files there are two: this one, and
 would not end either (an empty last view leaves the count as it is). The
 check exits 1 for one that neither `msvc.h` nor its own short list has, so
 a new one shows when it comes in.
+
+**`--waits` and lane 7's `link.py --loops` stay two tools.** They look at
+the same kind of loop from the two ends of a build, and neither can do the
+other's part, so there is no third tool that joins them:
+
+| | `probe.py --waits` | `link.py --loops` (`port/link/loops.py`) |
+| --- | --- | --- |
+| What it reads | the source: clang's intermediate code of each game file, before the optimiser runs | the link's objects: the machine code a build's compiler made |
+| What it answers | which loops the source writes as waits on plain memory, whatever any optimiser later does with them | what one build did with each loop: a wait that still reads its memory (`wait`), or one whose read was folded or that was written endless (`endless`) |
+| What it needs | clang and LLVM's `opt`; one file at a time, no link | a link (`--loops`, or any `--game-opt` build); the build's own options decide the rows |
+| What it is for | keeping `msvc.h`'s `PORT_WAITS` list whole: it exits 1 for a wait the list lacks | seeing a hang without a run, and with `--compare` the waits a new compiler option made endless |
+| What it leaves out | loops with a call that may write memory, a volatile or atomic access, or a store their reads could see (locals are in registers and small functions expanded first) | loops with a call, over 40 instructions or with indirect jumps |
+
+So a new wait in the game's source shows first in `--waits` (any build,
+before a link), and an optimiser that folds a read shows in `--loops`
+(only in the build that has it). Lane 7 keeps `--loops` and `loops.py` in
+`port/link/`; this file keeps `--waits` in `probe.py`.
 
 ## The two files clang used to reject
 
