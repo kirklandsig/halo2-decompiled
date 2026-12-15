@@ -1,5 +1,5 @@
 /* port: the host side of the port's native networking (see online_host.h):
-   the game's socket calls carried out on the host's POSIX sockets, with
+   the game's socket calls carried out on the host's sockets, with
    the port's header in front of each datagram; the port's network
    settings (the host address, from the environment or the host's
    interfaces, the port base, and where a broadcast goes: the broadcast
@@ -11,6 +11,14 @@
    Host code, built for the host's own 32-bit ABI (build_test.py's
    RUNTIME_CC); online_native.cpp is its only caller, but for the headset's
    push to talk and what was heard, which the tests call too.
+
+   The file has two parts. The shared one (the settings, the worse link,
+   the headset) is written against C's library and POSIX's threads and
+   clock alone, which a Windows build gets from the runtime's host layer
+   (port/runtime/windows). The other is the host's own
+   (online_host_system.h): here the one for a POSIX host, on its sockets,
+   between the two "#ifndef _WIN32" lines; online_host_windows.c is its
+   twin for Windows.
 
    What the game's callers need from it (named in online_native.cpp):
    - a socket that is waiting (a non-blocking read with nothing there, or a
@@ -27,6 +35,7 @@
 
 #ifdef PORT_ONLINE_NATIVE
 
+#ifndef _WIN32
 #define _GNU_SOURCE
 #include <arpa/inet.h>
 #include <errno.h>
@@ -35,29 +44,54 @@
 #include <net/if.h>
 #include <netinet/in.h>
 #include <poll.h>
-#include <pthread.h>
-#include <stdlib.h>
-#include <string.h>
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <sys/uio.h>
-#include <time.h>
 #include <unistd.h>
+#endif
+#include <pthread.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
 
 #include "online_host.h"
+#include "online_host_system.h"
 #include "voice_sound.h"
 
 /* ---- the last failure, per thread ---- */
 
+int port_net_record(int reason, int detail)
+{
+	port_net_host_set_last(reason, detail ? detail : port_net_host_invalid());
+	return -1;
+}
+
+int PORT_NET_CALL port_net_last_reason(void) { return port_net_host_last_reason(); }
+int PORT_NET_CALL port_net_last_detail(void) { return port_net_host_last_detail(); }
+int PORT_NET_CALL port_net_fail(int reason) { return port_net_record(reason, 0); }
+
+void PORT_NET_CALL port_net_set_last(int reason, int detail)
+{
+	port_net_host_set_last(reason, detail);
+}
+
+#ifndef _WIN32
+
+/* ======== the host's part, for a POSIX host (online_host_system.h) ======== */
+
 static __thread int port_net_reason;
 static __thread int port_net_detail;
 
-static int port_net_record(int reason, int detail)
+void port_net_host_set_last(int reason, int detail)
 {
 	port_net_reason = reason;
-	port_net_detail = detail ? detail : EINVAL;
-	return -1;
+	port_net_detail = detail;
 }
+
+int port_net_host_last_reason(void) { return port_net_reason; }
+int port_net_host_last_detail(void) { return port_net_detail; }
+int port_net_host_invalid(void) { return EINVAL; }
+int port_net_host_would_wait(void) { return EAGAIN; }
 
 /* the reason for the host's error number */
 static int port_net_failed(void)
@@ -79,16 +113,6 @@ static int port_net_failed(void)
 	default:
 		return port_net_record(PORT_NET_ERROR_OTHER, detail);
 	}
-}
-
-int PORT_NET_CALL port_net_last_reason(void) { return port_net_reason; }
-int PORT_NET_CALL port_net_last_detail(void) { return port_net_detail; }
-int PORT_NET_CALL port_net_fail(int reason) { return port_net_record(reason, EINVAL); }
-
-void PORT_NET_CALL port_net_set_last(int reason, int detail)
-{
-	port_net_reason = reason;
-	port_net_detail = detail;
 }
 
 /* ---- addresses ---- */
@@ -173,11 +197,8 @@ int PORT_NET_CALL port_net_socket(int family, int kind)
 	return s < 0 ? port_net_failed() : s;
 }
 
-static void port_net_lag_forget(int s);
-
-int PORT_NET_CALL port_net_close(int s)
+int port_net_host_close(int s)
 {
-	port_net_lag_forget(s);
 	return close(s) ? port_net_failed() : 0;
 }
 
@@ -219,7 +240,7 @@ int PORT_NET_CALL port_net_receive(int s, void *buffer, int length)
 
 /* a datagram is the header and the game's bytes, gathered and scattered
    in one call each, so neither is copied */
-int PORT_NET_CALL port_net_send_frame(int s, const struct port_net_frame *frame, const void *buffer,
+int port_net_host_send_frame(int s, const struct port_net_frame *frame, const void *buffer,
 	int length, const struct port_net_address *to)
 {
 	union port_net_host_address host;
@@ -227,7 +248,7 @@ int PORT_NET_CALL port_net_send_frame(int s, const struct port_net_frame *frame,
 	struct iovec parts[2];
 	struct msghdr message;
 	ssize_t sent;
-	if (!host_length || !frame || length < 0 || (length && !buffer))
+	if (!host_length)
 		return port_net_fail(PORT_NET_ERROR_OTHER);
 	parts[0].iov_base = (void *)frame;
 	parts[0].iov_len = PORT_NET_FRAME_SIZE;
@@ -244,15 +265,13 @@ int PORT_NET_CALL port_net_send_frame(int s, const struct port_net_frame *frame,
 	return sent < PORT_NET_FRAME_SIZE ? 0 : (int)(sent - PORT_NET_FRAME_SIZE);
 }
 
-static int port_net_read_frame(int s, struct port_net_frame *frame, void *buffer,
-	int length, struct port_net_address *from, int flags)
+int port_net_host_read_frame(int s, struct port_net_frame *frame, void *buffer,
+	int length, struct port_net_address *from, int no_wait)
 {
 	union port_net_host_address host;
 	struct iovec parts[2];
 	struct msghdr message;
 	ssize_t read;
-	if (!frame || length < 0 || (length && !buffer))
-		return port_net_fail(PORT_NET_ERROR_OTHER);
 	memset(&host, 0, sizeof(host));
 	parts[0].iov_base = frame;
 	parts[0].iov_len = PORT_NET_FRAME_SIZE;
@@ -263,7 +282,7 @@ static int port_net_read_frame(int s, struct port_net_frame *frame, void *buffer
 	message.msg_namelen = sizeof(host);
 	message.msg_iov = parts;
 	message.msg_iovlen = 2;
-	read = recvmsg(s, &message, flags);
+	read = recvmsg(s, &message, no_wait ? MSG_DONTWAIT : 0);
 	if (read < 0)
 		return port_net_failed();
 	if (from && port_net_from_host(&host, from))
@@ -275,6 +294,226 @@ static int port_net_read_frame(int s, struct port_net_frame *frame, void *buffer
 	}
 	read -= PORT_NET_FRAME_SIZE;
 	return read > length ? length : (int)read;
+}
+
+static int port_net_host_option(int option)
+{
+	switch (option)
+	{
+	case PORT_NET_OPTION_REUSE_ADDRESS: return SO_REUSEADDR;
+	case PORT_NET_OPTION_BROADCAST: return SO_BROADCAST;
+	case PORT_NET_OPTION_SEND_BUFFER: return SO_SNDBUF;
+	case PORT_NET_OPTION_RECEIVE_BUFFER: return SO_RCVBUF;
+	default: return -1;
+	}
+}
+
+int PORT_NET_CALL port_net_set_option(int s, int option, int value)
+{
+	int name = port_net_host_option(option);
+	if (name < 0)
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	return setsockopt(s, SOL_SOCKET, name, &value, sizeof(value)) ? port_net_failed() : 0;
+}
+
+int PORT_NET_CALL port_net_get_option(int s, int option, int *value)
+{
+	int name = port_net_host_option(option);
+	socklen_t length = sizeof(*value);
+	if (name < 0 || !value)
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	*value = 0;
+	return getsockopt(s, SOL_SOCKET, name, value, &length) ? port_net_failed() : 0;
+}
+
+int PORT_NET_CALL port_net_shutdown(int s)
+{
+	return shutdown(s, SHUT_RDWR) ? port_net_failed() : 0;
+}
+
+int PORT_NET_CALL port_net_set_nonblocking(int s, int on)
+{
+	int flags = fcntl(s, F_GETFL, 0);
+	if (flags < 0)
+		return port_net_failed();
+	flags = on ? (flags | O_NONBLOCK) : (flags & ~O_NONBLOCK);
+	return fcntl(s, F_SETFL, flags) ? port_net_failed() : 0;
+}
+
+int port_net_host_is_nonblocking(int s)
+{
+	/* a socket that cannot be asked is not waited on */
+	int flags = fcntl(s, F_GETFL, 0);
+	return flags < 0 || (flags & O_NONBLOCK) != 0;
+}
+
+/* ---- waiting ---- */
+
+/* the most sockets one wait takes: three sets of 64 (xtl_net.h) */
+#define PORT_NET_WAIT_MAX (3 * 64)
+
+int port_net_host_wait(int count, const int *sockets, const unsigned char *wanted,
+	unsigned char *ready, int milliseconds)
+{
+	struct pollfd polls[PORT_NET_WAIT_MAX];
+	int i, found = 0, result;
+	if (count < 0 || count > PORT_NET_WAIT_MAX)
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	for (i = 0; i < count; i++)
+	{
+		polls[i].fd = sockets[i];
+		polls[i].events = (short)(((wanted[i] & PORT_NET_READ) ? POLLIN : 0) |
+			((wanted[i] & PORT_NET_WRITE) ? POLLOUT : 0));
+		polls[i].revents = 0;
+		ready[i] = 0;
+	}
+	do
+		result = poll(polls, (nfds_t)count, milliseconds);
+	while (result < 0 && errno == EINTR);
+	if (result < 0)
+		return port_net_failed();
+	for (i = 0; i < count; i++)
+	{
+		short events = polls[i].revents;
+		int pending = 0;
+		socklen_t length = sizeof(pending);
+		if (events & POLLNVAL)
+			return port_net_record(PORT_NET_ERROR_OTHER, EBADF);
+		/* a connection attempt that failed: the host reports it as an
+		   error (and as writable); the game wants it in the error set only */
+		if ((events & POLLERR) || ((wanted[i] & PORT_NET_ERROR) && (events & POLLOUT) &&
+			getsockopt(sockets[i], SOL_SOCKET, SO_ERROR, &pending, &length) == 0 && pending))
+		{
+			if (wanted[i] & PORT_NET_ERROR)
+				ready[i] |= PORT_NET_ERROR;
+		}
+		else if ((wanted[i] & PORT_NET_WRITE) && (events & POLLOUT))
+			ready[i] |= PORT_NET_WRITE;
+		if ((wanted[i] & PORT_NET_READ) && (events & (POLLIN | POLLHUP)))
+			ready[i] |= PORT_NET_READ;
+		found += ready[i] != 0;
+	}
+	return found;
+}
+
+int port_net_host_is_datagram(int s)
+{
+	int type = 0;
+	socklen_t length = sizeof(type);
+	return getsockopt(s, SOL_SOCKET, SO_TYPE, &type, &length) == 0 && type == SOCK_DGRAM;
+}
+
+/* ---- the interfaces ---- */
+
+/* the first IPv4 interface that is up and running and is not the loopback
+   one; 0 when found */
+int port_net_host_scan(unsigned char *address)
+{
+	struct ifaddrs *list, *entry;
+	int found = -1;
+	if (getifaddrs(&list))
+		return -1;
+	for (entry = list; entry && found; entry = entry->ifa_next)
+	{
+		const unsigned int wanted = IFF_UP | IFF_RUNNING;
+		if (!entry->ifa_addr || entry->ifa_addr->sa_family != AF_INET)
+			continue;
+		if ((entry->ifa_flags & wanted) != wanted || (entry->ifa_flags & IFF_LOOPBACK))
+			continue;
+		memcpy(address, &((const struct sockaddr_in *)entry->ifa_addr)->sin_addr, 4);
+		found = 0;
+	}
+	freeifaddrs(list);
+	return found;
+}
+
+/* the broadcast address of the interface that holds address, or
+   255.255.255.255 when no interface does or it has none */
+void port_net_host_broadcast_of(const unsigned char *address, unsigned char *broadcast)
+{
+	struct ifaddrs *list, *entry;
+	memset(broadcast, 0xff, 4);
+	if (getifaddrs(&list))
+		return;
+	for (entry = list; entry; entry = entry->ifa_next)
+	{
+		if (!entry->ifa_addr || entry->ifa_addr->sa_family != AF_INET)
+			continue;
+		if (memcmp(&((const struct sockaddr_in *)entry->ifa_addr)->sin_addr, address, 4))
+			continue;
+		if ((entry->ifa_flags & IFF_BROADCAST) && entry->ifa_broadaddr &&
+			entry->ifa_broadaddr->sa_family == AF_INET)
+			memcpy(broadcast, &((const struct sockaddr_in *)entry->ifa_broadaddr)->sin_addr, 4);
+		break;
+	}
+	freeifaddrs(list);
+}
+
+int port_net_host_ipv4(const char *text, unsigned char *address)
+{
+	struct in_addr parsed;
+	if (inet_pton(AF_INET, text, &parsed) != 1)
+		return 0;
+	memcpy(address, &parsed, 4);
+	return 1;
+}
+
+unsigned int port_net_host_process(void)
+{
+	return (unsigned int)getpid();
+}
+
+void port_net_host_pause(void)
+{
+	poll(NULL, 0, 1);
+}
+
+/* ---- random bytes ---- */
+
+int PORT_NET_CALL port_net_random(void *buffer, unsigned int count)
+{
+	unsigned char *bytes = (unsigned char *)buffer;
+	int source;
+	if (!count)
+		return 0;
+	source = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+	if (source < 0)
+		return -1;
+	while (count)
+	{
+		ssize_t read_count = read(source, bytes, count);
+		if (read_count < 0 && errno == EINTR)
+			continue;
+		if (read_count <= 0)
+		{
+			close(source);
+			return -1;
+		}
+		bytes += read_count;
+		count -= (unsigned int)read_count;
+	}
+	close(source);
+	return 0;
+}
+
+#endif /* not _WIN32: the POSIX host's part */
+
+/* ======== the shared part ======== */
+
+static void port_net_lag_forget(int s);
+
+int PORT_NET_CALL port_net_close(int s)
+{
+	port_net_lag_forget(s);
+	return port_net_host_close(s);
+}
+
+int PORT_NET_CALL port_net_send_frame(int s, const struct port_net_frame *frame, const void *buffer,
+	int length, const struct port_net_address *to)
+{
+	if (!frame || length < 0 || (length && !buffer))
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	return port_net_host_send_frame(s, frame, buffer, length, to);
 }
 
 /* ---- a worse link than the host's own, for tests (PORT_ONLINE_LAG, online_host.h) ----
@@ -326,7 +565,7 @@ static void port_net_read_lag_settings(void)
 	port_net_lag_jitter = value[1];
 	port_net_lag_loss = value[2];
 	if (!port_net_lag_seed)
-		port_net_lag_seed = ((unsigned int)getpid() * 2654435761u ^ port_net_milliseconds()) | 1;
+		port_net_lag_seed = (port_net_host_process() * 2654435761u ^ port_net_milliseconds()) | 1;
 	pthread_mutex_unlock(&port_net_lag_lock);
 }
 
@@ -353,7 +592,7 @@ static void port_net_lag_take(int s, unsigned int now)
 	for (;;)
 	{
 		struct port_net_lag_item *item, **at;
-		int length = port_net_read_frame(s, &frame, data, sizeof(data), &from, MSG_DONTWAIT);
+		int length = port_net_host_read_frame(s, &frame, data, sizeof(data), &from, 1);
 		if (length < 0)
 			return;
 		port_net_lag_seen.read++;
@@ -425,14 +664,13 @@ void PORT_NET_CALL port_net_lag_counts(struct port_net_lag *counts)
 int PORT_NET_CALL port_net_receive_frame(int s, struct port_net_frame *frame, void *buffer,
 	int length, struct port_net_address *from)
 {
-	if (!port_net_lag_on())
-		return port_net_read_frame(s, frame, buffer, length, from, 0);
 	if (!frame || length < 0 || (length && !buffer))
 		return port_net_fail(PORT_NET_ERROR_OTHER);
+	if (!port_net_lag_on())
+		return port_net_host_read_frame(s, frame, buffer, length, from, 0);
 	for (;;)
 	{
 		struct port_net_lag_item **at, *item = NULL;
-		int flags;
 		pthread_mutex_lock(&port_net_lag_lock);
 		port_net_lag_take(s, port_net_milliseconds());
 		at = port_net_lag_due(s, port_net_milliseconds());
@@ -455,113 +693,12 @@ int PORT_NET_CALL port_net_receive_frame(int s, struct port_net_frame *frame, vo
 		}
 		/* what the last look at the host's socket found: nothing more, or
 		   the socket's own failure */
-		if (port_net_reason != PORT_NET_ERROR_WOULD_BLOCK)
+		if (port_net_host_last_reason() != PORT_NET_ERROR_WOULD_BLOCK)
 			return -1;
-		flags = fcntl(s, F_GETFL, 0);
-		if (flags < 0 || (flags & O_NONBLOCK))
-			return port_net_record(PORT_NET_ERROR_WOULD_BLOCK, EAGAIN);
-		poll(NULL, 0, 1);
+		if (port_net_host_is_nonblocking(s))
+			return port_net_record(PORT_NET_ERROR_WOULD_BLOCK, port_net_host_would_wait());
+		port_net_host_pause();
 	}
-}
-
-static int port_net_host_option(int option)
-{
-	switch (option)
-	{
-	case PORT_NET_OPTION_REUSE_ADDRESS: return SO_REUSEADDR;
-	case PORT_NET_OPTION_BROADCAST: return SO_BROADCAST;
-	case PORT_NET_OPTION_SEND_BUFFER: return SO_SNDBUF;
-	case PORT_NET_OPTION_RECEIVE_BUFFER: return SO_RCVBUF;
-	default: return -1;
-	}
-}
-
-int PORT_NET_CALL port_net_set_option(int s, int option, int value)
-{
-	int name = port_net_host_option(option);
-	if (name < 0)
-		return port_net_fail(PORT_NET_ERROR_OTHER);
-	return setsockopt(s, SOL_SOCKET, name, &value, sizeof(value)) ? port_net_failed() : 0;
-}
-
-int PORT_NET_CALL port_net_get_option(int s, int option, int *value)
-{
-	int name = port_net_host_option(option);
-	socklen_t length = sizeof(*value);
-	if (name < 0 || !value)
-		return port_net_fail(PORT_NET_ERROR_OTHER);
-	*value = 0;
-	return getsockopt(s, SOL_SOCKET, name, value, &length) ? port_net_failed() : 0;
-}
-
-int PORT_NET_CALL port_net_shutdown(int s)
-{
-	return shutdown(s, SHUT_RDWR) ? port_net_failed() : 0;
-}
-
-int PORT_NET_CALL port_net_set_nonblocking(int s, int on)
-{
-	int flags = fcntl(s, F_GETFL, 0);
-	if (flags < 0)
-		return port_net_failed();
-	flags = on ? (flags | O_NONBLOCK) : (flags & ~O_NONBLOCK);
-	return fcntl(s, F_SETFL, flags) ? port_net_failed() : 0;
-}
-
-/* ---- waiting ---- */
-
-/* the most sockets one wait takes: three sets of 64 (xtl_net.h) */
-#define PORT_NET_WAIT_MAX (3 * 64)
-
-static int port_net_wait_host(int count, const int *sockets, const unsigned char *wanted,
-	unsigned char *ready, int milliseconds)
-{
-	struct pollfd polls[PORT_NET_WAIT_MAX];
-	int i, found = 0, result;
-	if (count < 0 || count > PORT_NET_WAIT_MAX)
-		return port_net_fail(PORT_NET_ERROR_OTHER);
-	for (i = 0; i < count; i++)
-	{
-		polls[i].fd = sockets[i];
-		polls[i].events = (short)(((wanted[i] & PORT_NET_READ) ? POLLIN : 0) |
-			((wanted[i] & PORT_NET_WRITE) ? POLLOUT : 0));
-		polls[i].revents = 0;
-		ready[i] = 0;
-	}
-	do
-		result = poll(polls, (nfds_t)count, milliseconds);
-	while (result < 0 && errno == EINTR);
-	if (result < 0)
-		return port_net_failed();
-	for (i = 0; i < count; i++)
-	{
-		short events = polls[i].revents;
-		int pending = 0;
-		socklen_t length = sizeof(pending);
-		if (events & POLLNVAL)
-			return port_net_record(PORT_NET_ERROR_OTHER, EBADF);
-		/* a connection attempt that failed: the host reports it as an
-		   error (and as writable); the game wants it in the error set only */
-		if ((events & POLLERR) || ((wanted[i] & PORT_NET_ERROR) && (events & POLLOUT) &&
-			getsockopt(sockets[i], SOL_SOCKET, SO_ERROR, &pending, &length) == 0 && pending))
-		{
-			if (wanted[i] & PORT_NET_ERROR)
-				ready[i] |= PORT_NET_ERROR;
-		}
-		else if ((wanted[i] & PORT_NET_WRITE) && (events & POLLOUT))
-			ready[i] |= PORT_NET_WRITE;
-		if ((wanted[i] & PORT_NET_READ) && (events & (POLLIN | POLLHUP)))
-			ready[i] |= PORT_NET_READ;
-		found += ready[i] != 0;
-	}
-	return found;
-}
-
-static int port_net_is_datagram(int s)
-{
-	int type = 0;
-	socklen_t length = sizeof(type);
-	return getsockopt(s, SOL_SOCKET, SO_TYPE, &type, &length) == 0 && type == SOCK_DGRAM;
 }
 
 int PORT_NET_CALL port_net_wait(int count, const int *sockets, const unsigned char *wanted,
@@ -569,18 +706,18 @@ int PORT_NET_CALL port_net_wait(int count, const int *sockets, const unsigned ch
 {
 	unsigned int start = port_net_milliseconds();
 	if (!port_net_lag_on())
-		return port_net_wait_host(count, sockets, wanted, ready, milliseconds);
+		return port_net_host_wait(count, sockets, wanted, ready, milliseconds);
 	/* on the worse link a datagram socket is readable when one of the
 	   datagrams kept for it has waited its time */
 	for (;;)
 	{
 		unsigned int now = port_net_milliseconds();
-		int i, found = port_net_wait_host(count, sockets, wanted, ready, 0);
+		int i, found = port_net_host_wait(count, sockets, wanted, ready, 0);
 		if (found < 0)
 			return found;
 		for (i = 0, found = 0; i < count; i++)
 		{
-			if ((wanted[i] & PORT_NET_READ) && port_net_is_datagram(sockets[i]))
+			if ((wanted[i] & PORT_NET_READ) && port_net_host_is_datagram(sockets[i]))
 			{
 				pthread_mutex_lock(&port_net_lag_lock);
 				port_net_lag_take(sockets[i], now);
@@ -593,7 +730,7 @@ int PORT_NET_CALL port_net_wait(int count, const int *sockets, const unsigned ch
 		}
 		if (found || (milliseconds >= 0 && now - start >= (unsigned int)milliseconds))
 			return found;
-		poll(NULL, 0, 1);
+		port_net_host_pause();
 	}
 }
 
@@ -613,38 +750,16 @@ static unsigned char port_net_interface_host[4];       /* the host address the n
 static unsigned char port_net_interface_broadcast[4];
 static struct timespec port_net_interface_looked;
 
-/* the first IPv4 interface that is up and running and is not the loopback
-   one; 0 when found */
-static int port_net_scan(unsigned char *address)
-{
-	struct ifaddrs *list, *entry;
-	int found = -1;
-	if (getifaddrs(&list))
-		return -1;
-	for (entry = list; entry && found; entry = entry->ifa_next)
-	{
-		const unsigned int wanted = IFF_UP | IFF_RUNNING;
-		if (!entry->ifa_addr || entry->ifa_addr->sa_family != AF_INET)
-			continue;
-		if ((entry->ifa_flags & wanted) != wanted || (entry->ifa_flags & IFF_LOOPBACK))
-			continue;
-		memcpy(address, &((const struct sockaddr_in *)entry->ifa_addr)->sin_addr, 4);
-		found = 0;
-	}
-	freeifaddrs(list);
-	return found;
-}
-
 /* PORT_ONLINE_BROADCAST and PORT_ONLINE_LINK_BASES (online_host.h); a
    value that does not read whole is left out */
 static void port_net_read_broadcast_settings(void)
 {
 	const char *text = getenv("PORT_ONLINE_BROADCAST");
 	const char *list = getenv("PORT_ONLINE_LINK_BASES");
-	struct in_addr parsed;
-	port_net_broadcast_given = text && *text && inet_pton(AF_INET, text, &parsed) == 1;
+	unsigned char parsed[4];
+	port_net_broadcast_given = text && *text && port_net_host_ipv4(text, parsed);
 	if (port_net_broadcast_given)
-		memcpy(port_net_broadcast_bytes, &parsed, 4);
+		memcpy(port_net_broadcast_bytes, parsed, 4);
 	port_net_link_base_count = 0;
 	while (list && *list && port_net_link_base_count < PORT_NET_LINK_BASES_MAX)
 	{
@@ -657,28 +772,6 @@ static void port_net_read_broadcast_settings(void)
 		list = *end ? end + 1 : end;
 	}
 	memset(port_net_interface_host, 0, sizeof(port_net_interface_host));
-}
-
-/* the broadcast address of the interface that holds address, or
-   255.255.255.255 when no interface does or it has none */
-static void port_net_interface_broadcast_of(const unsigned char *address, unsigned char *broadcast)
-{
-	struct ifaddrs *list, *entry;
-	memset(broadcast, 0xff, 4);
-	if (getifaddrs(&list))
-		return;
-	for (entry = list; entry; entry = entry->ifa_next)
-	{
-		if (!entry->ifa_addr || entry->ifa_addr->sa_family != AF_INET)
-			continue;
-		if (memcmp(&((const struct sockaddr_in *)entry->ifa_addr)->sin_addr, address, 4))
-			continue;
-		if ((entry->ifa_flags & IFF_BROADCAST) && entry->ifa_broadaddr &&
-			entry->ifa_broadaddr->sa_family == AF_INET)
-			memcpy(broadcast, &((const struct sockaddr_in *)entry->ifa_broadaddr)->sin_addr, 4);
-		break;
-	}
-	freeifaddrs(list);
 }
 
 /* ---- the headset (online_host.h): the scripted one is here, the one with
@@ -921,16 +1014,16 @@ static void port_net_read_settings(void)
 	port_net_address_found = 0;
 	if (port_net_address_given)
 	{
-		struct in_addr parsed;
-		if (strcmp(text, "off") && inet_pton(AF_INET, text, &parsed) == 1 && parsed.s_addr)
+		unsigned char parsed[4];
+		if (strcmp(text, "off") && port_net_host_ipv4(text, parsed) && (parsed[0] | parsed[1] | parsed[2] | parsed[3]))
 		{
-			memcpy(port_net_address_bytes, &parsed, 4);
+			memcpy(port_net_address_bytes, parsed, 4);
 			port_net_address_found = 1;
 		}
 	}
 	else
 	{
-		port_net_address_found = port_net_scan(port_net_address_bytes) == 0;
+		port_net_address_found = port_net_host_scan(port_net_address_bytes) == 0;
 		clock_gettime(CLOCK_MONOTONIC, &port_net_scanned);
 	}
 	port_net_settings_read = 1;
@@ -946,7 +1039,7 @@ int PORT_NET_CALL port_net_title(unsigned char *address, unsigned int *base)
 		clock_gettime(CLOCK_MONOTONIC, &now);
 		if (now.tv_sec != port_net_scanned.tv_sec)
 		{
-			port_net_address_found = port_net_scan(port_net_address_bytes) == 0;
+			port_net_address_found = port_net_host_scan(port_net_address_bytes) == 0;
 			port_net_scanned = now;
 		}
 	}
@@ -990,7 +1083,7 @@ int PORT_NET_CALL port_net_broadcast(unsigned char *address, unsigned int *bases
 		clock_gettime(CLOCK_MONOTONIC, &now);
 		if (memcmp(host, port_net_interface_host, 4) || now.tv_sec != port_net_interface_looked.tv_sec)
 		{
-			port_net_interface_broadcast_of(host, port_net_interface_broadcast);
+			port_net_host_broadcast_of(host, port_net_interface_broadcast);
 			memcpy(port_net_interface_host, host, 4);
 			port_net_interface_looked = now;
 		}
@@ -1013,34 +1106,6 @@ unsigned int PORT_NET_CALL port_net_milliseconds(void)
 	struct timespec now;
 	clock_gettime(CLOCK_MONOTONIC, &now);
 	return (unsigned int)now.tv_sec * 1000u + (unsigned int)(now.tv_nsec / 1000000);
-}
-
-/* ---- random bytes ---- */
-
-int PORT_NET_CALL port_net_random(void *buffer, unsigned int count)
-{
-	unsigned char *bytes = (unsigned char *)buffer;
-	int source;
-	if (!count)
-		return 0;
-	source = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
-	if (source < 0)
-		return -1;
-	while (count)
-	{
-		ssize_t read_count = read(source, bytes, count);
-		if (read_count < 0 && errno == EINTR)
-			continue;
-		if (read_count <= 0)
-		{
-			close(source);
-			return -1;
-		}
-		bytes += read_count;
-		count -= (unsigned int)read_count;
-	}
-	close(source);
-	return 0;
 }
 
 #else

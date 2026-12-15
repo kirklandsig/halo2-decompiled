@@ -53,6 +53,10 @@ extern "C" char *__cdecl strstr(const char *text, const char *part);
 static void *g_device;
 static D3DSurface *g_back;
 static D3DSurface *g_depth;
+/* round 348: frame 7's swizzled target read as a texture, kept past the
+   frame's present so that the check compares the backend's image of it
+   with the memory there */
+static D3DTexture *g_swizzled_read;
 static DWORD const g_width = 640, g_height = 480;
 static DWORD *g_expected;
 static unsigned char *g_read;
@@ -1311,8 +1315,9 @@ int main()
 	   colour slants (read back, not expected rectangles); rows 70 to 140,
 	   columns 330 to 570, the levels of cube maps and dot-product reads;
 	   rows 150 to 240 the stencil tests; rows 250 to 320 the cube map and
-	   dot-product reads (columns 40 to 160) and the triangles far outside
-	   the window (columns 330 to 620); rows 330 to 380 the mip levels;
+	   dot-product reads (columns 40 to 160), a swizzled target read as a
+	   texture twice (columns 170 to 313, round 348) and the triangles far
+	   outside the window (columns 330 to 620); rows 330 to 380 the mip levels;
 	   rows 390 to 440 fog; rows 450 to 470 the border colours ---- */
 	{
 		set_viewport(0, 0, g_width, g_height);
@@ -2726,6 +2731,158 @@ int main()
 					wide_after[0] == wide_before[0] && wide_after[1] == wide_before[1] + 1 &&
 					tall[0] == 0 && tall[1] == 0 &&
 					square_last[0] == square_after[0] && square_last[1] == square_after[1]);
+				{
+					/* round 348: the drawing backend clears and draws a
+					   swizzled target on an image of its own (in rows; the
+					   pixels go to the memory in function_358d0's order when
+					   the game or the software path reads them, and come back
+					   unswizzled when the game has written there), and a later
+					   draw reads the level as a texture from that image (the
+					   game draws into function_14850's textures and then reads
+					   them). A 64 x 64 level cleared, three flat fans over it
+					   (a wide band, a tall one, so a level read across would
+					   show, and a small one with alpha 0x80), then read
+					   through the point filter onto the back buffer at columns
+					   170 to 233, rows 252 to 315 (frame 7's free columns 160
+					   to 330 of those rows), one texel a pixel (the
+					   coordinates in fractions of the size, at the texels'
+					   centres). Then the game writes two texels through a lock
+					   and a fourth fan is drawn, and the level is read again
+					   at columns 250 to 313. Each word at its swizzled offset,
+					   the back buffer the level's texels in rows. With the
+					   backend on, the clear and the four draws are its own
+					   (with the check the software path does the same in
+					   memory beside it), and the first read comes from its
+					   image with no copy of the image to the memory first */
+					struct levels
+					{
+						/* the level's word at a texel after the first three
+						   fans (and, later, the game's two texels and the
+						   fourth fan) */
+						static DWORD wanted(DWORD x, DWORD y, bool later)
+						{
+							if (later && x == 50 && y == 9)
+								return 0xff123456u;
+							if (later && x == 1 && y == 60)
+								return 0xff654321u;
+							if (later && x >= 40 && x < 48 && y >= 44 && y < 52)
+								return 0xffffff00u;
+							return (x >= 30 && x < 45 && y >= 30 && y < 37) ? 0x80ff0000u :
+								(x >= 6 && x < 14 && y >= 12 && y < 62) ? 0xff00ff00u :
+								(x >= 4 && x < 60 && y >= 2 && y < 10) ? 0xff0000ffu : 0xff204060u;
+						}
+						/* the level read onto the back buffer at x0, 252 */
+						static void read(float x0)
+						{
+							float const xs[4] = { x0, x0 + 64.0f, x0 + 64.0f, x0 }, ys[4] = { 252.0f, 252.0f, 316.0f, 316.0f };
+							float const us[4] = { 0.0f, 1.0f, 1.0f, 0.0f }, vs[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
+							D3DDevice_Begin(D3DPT_QUADLIST);
+							for (int i = 0; i < 4; i++)
+							{
+								D3DDevice_SetVertexData4f(8, us[i], vs[i], 0.0f, 1.0f);
+								corner(xs[i], ys[i], 1000.0f, 0xffffffff);
+							}
+							D3DDevice_End();
+						}
+					};
+					D3DTexture *read = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, (D3DFORMAT)0x06, D3DRTYPE_TEXTURE);
+					D3DSurface *read_level = read ? D3DTexture_GetSurfaceLevel2(read, 0) : NULL;
+					unsigned long kinds_before[7], kinds_after[7], targets_before[8], targets_after[8];
+					unsigned long stage_before[PORT_VULKAN_PIXEL_COUNTS], stage_after[PORT_VULKAN_PIXEL_COUNTS];
+					bool words_right = read_level != NULL, first_read = false, second_read = false;
+					port_swizzled_counts(kinds_before);
+					if (read_level)
+					{
+						D3DDevice_SetRenderTarget(read_level, NULL);
+						set_viewport(0, 0, 64, 64);
+						D3DDevice_Clear(0, NULL, 0xf0, 0xff204060, 1.0f, 0);
+						D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+						D3DDevice_SetTexture(0, NULL);
+						plain_program(0, 4);
+						fans::fan(4.0f, 2.0f, 60.0f, 10.0f, 0xff0000ffu);
+						fans::fan(6.0f, 12.0f, 14.0f, 62.0f, 0xff00ff00u);
+						fans::fan(30.0f, 30.0f, 45.0f, 37.0f, 0x80ff0000u);
+						port_backend_counts(targets_before);
+						port_vulkan_pixel_counts(stage_before);
+						D3DDevice_SetRenderTarget(g_back, g_depth);
+						set_viewport(0, 0, g_width, g_height);
+						D3DDevice_SetTexture(0, (D3DBaseTexture *)read);
+						sampler_states(0, 1);
+						plain_program(1, 8);
+						levels::read(170.0f);
+						port_backend_counts(targets_after);
+						port_vulkan_pixel_counts(stage_after);
+						for (DWORD y = 0; y < 64; y++)
+							for (DWORD x = 0; x < 64; x++)
+								expect_pixel(170 + x, 252 + y, 0xffffffffu, levels::wanted(x, y, false));
+						first_read = backend_holds_expected();
+						if (!first_read)
+							show_difference("a swizzled target read as a texture");
+						D3DDevice_SetTexture(0, NULL);
+						/* the game's own two texels, through a lock */
+						D3DLOCKED_RECT locked;
+						D3DTexture_LockRect(read, 0, &locked, NULL, 0);
+						for (DWORD y = 0; y < 64; y++)
+							for (DWORD x = 0; x < 64; x++)
+								if (!fans::near(((DWORD const *)locked.pBits)[swizzled(x, y, 64, 64)], levels::wanted(x, y, false)))
+									words_right = false;
+						((DWORD *)locked.pBits)[swizzled(50, 9, 64, 64)] = 0xff123456u;
+						((DWORD *)locked.pBits)[swizzled(1, 60, 64, 64)] = 0xff654321u;
+						D3DTexture_UnlockRect(read, 0);
+						/* a fourth fan over them, and the level read again */
+						D3DDevice_SetRenderTarget(read_level, NULL);
+						set_viewport(0, 0, 64, 64);
+						plain_program(0, 4);
+						fans::fan(40.0f, 44.0f, 48.0f, 52.0f, 0xffffff00u);
+						D3DDevice_SetRenderTarget(g_back, g_depth);
+						set_viewport(0, 0, g_width, g_height);
+						D3DDevice_SetTexture(0, (D3DBaseTexture *)read);
+						plain_program(1, 8);
+						levels::read(250.0f);
+						D3DDevice_SetTexture(0, NULL);
+						for (DWORD y = 0; y < 64; y++)
+							for (DWORD x = 0; x < 64; x++)
+								expect_pixel(250 + x, 252 + y, 0xffffffffu, levels::wanted(x, y, true));
+						second_read = backend_holds_expected();
+						if (!second_read)
+							show_difference("a swizzled target written by the game, drawn again and read");
+						D3DTexture_LockRect(read, 0, &locked, NULL, 0);
+						for (DWORD y = 0; y < 64; y++)
+							for (DWORD x = 0; x < 64; x++)
+								if (!fans::near(((DWORD const *)locked.pBits)[swizzled(x, y, 64, 64)], levels::wanted(x, y, true)))
+									words_right = false;
+						D3DTexture_UnlockRect(read, 0);
+						/* what the back buffer holds there from here on, so a
+						   fault here fails these checks alone */
+						if (port_backend_read_back_buffer(g_read, g_width * g_height * 4) == g_width * g_height * 4)
+							for (DWORD y = 252; y < 316; y++)
+								for (DWORD x = 170; x < 314; x++)
+									g_expected[y * g_width + x] = read_pixel(x, y);
+					}
+					port_swizzled_counts(kinds_after);
+					TEST_CHECK("pixel", "a swizzled target cleared and drawn, then read as a texture by a draw on the back "
+						"buffer (function_14850's level): the back buffer the level's texels in rows; written by the game "
+						"through a lock, drawn again and read again: its words, the drawn ones' and the fan's",
+						read_level != NULL && first_read && second_read);
+					TEST_CHECK("pixel", "and the level's words, read through a lock after each read, at their swizzled "
+						"offsets", read_level != NULL && words_right);
+					TEST_CHECK("pixel", "with the drawing backend on, a swizzled target's clear and draws are the backend's "
+						"own, on its image, and a draw reads the level from that image with no copy to the memory first "
+						"(headless: the software path's, in rows)",
+						read_level != NULL && (drawing ?
+							kinds_after[0] == kinds_before[0] + 4 && kinds_after[1] == kinds_before[1] + 1 &&
+							kinds_after[2] == kinds_before[2] && kinds_after[3] == kinds_before[3] &&
+							stage_after[16] == stage_before[16] + 1 && targets_after[4] == targets_before[4] :
+							kinds_after[0] == kinds_before[0] && kinds_after[1] == kinds_before[1] &&
+							kinds_after[2] == kinds_before[2] + 4 && kinds_after[3] == kinds_before[3] + 1));
+					printf("note swizzled read: backend draws %lu, clears %lu, software draws %lu, clears %lu; the first "
+						"read: target reads %lu, copies back %lu\n", kinds_after[0] - kinds_before[0],
+						kinds_after[1] - kinds_before[1], kinds_after[2] - kinds_before[2], kinds_after[3] - kinds_before[3],
+						stage_after[16] - stage_before[16], targets_after[4] - targets_before[4]);
+					if (read_level)
+						D3DResource_Release(read_level);
+					g_swizzled_read = read;
+				}
 				D3DDevice_SetRenderState(D3DRS_CULLMODE, 0x901);
 				D3DDevice_SetRenderTarget(g_back, g_depth);
 				set_viewport(0, 0, g_width, g_height);
@@ -3028,10 +3185,24 @@ int main()
 			TEST_CHECK("pixel", "with fog off, or under a vertex program that writes no fog output, the factor is 1: the "
 				"pixel as it is", same);
 		}
+		unsigned long swizzled_before[7], swizzled_after[7];
+		port_swizzled_counts(swizzled_before);
 		D3DDevice_Swap(0);
 		g_frames++;
 		printf("frame %d %lu %lu %08lx\n", g_frames, (unsigned long)g_width, (unsigned long)g_height,
 			(unsigned long)checksum((unsigned char const *)g_expected, g_width * g_height * 4));
+		/* round 348: with the check, the backend's image of the swizzled
+		   target above (still held) is compared with the memory at the
+		   frame's present, and agrees */
+		port_swizzled_counts(swizzled_after);
+		TEST_CHECK("pixel", "with the check, the backend's image of a swizzled target is compared with the memory at a "
+			"presented frame and agrees (none compared without the check)",
+			g_swizzled_read != NULL && (checking ?
+				swizzled_after[4] == swizzled_before[4] + 1 && swizzled_after[5] == swizzled_before[5] :
+				swizzled_after[4] == swizzled_before[4]));
+		if (g_swizzled_read)
+			D3DResource_Release(g_swizzled_read);
+		g_swizzled_read = NULL;
 	}
 
 	/* ---- frame 8: large triangles. 300 triangles with corners anywhere

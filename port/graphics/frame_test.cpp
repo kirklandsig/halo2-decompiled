@@ -550,9 +550,16 @@ int main()
 			D3DTexture_UnlockRect(texture, 0);
 		}
 		counts after = read_counts();
+		/* round 348: with the drawing backend on, the two clears are the
+		   backend's, on its image of the level (with the check the memory
+		   gets them too); the lock brings the image's pixels to the memory
+		   in the swizzled order */
 		TEST_CHECK("frame", "a clear of a swizzled render texture's level (function_14850's) fills it in the swizzled "
-			"order, a viewport's rectangle the rectangle's own words, none of it counted as not cleared",
-			level && swizzled && after.uncleared == before.uncleared && after.software_clears == before.software_clears + 2);
+			"order, a viewport's rectangle the rectangle's own words, none of it counted as not cleared (by the "
+			"drawing backend on its image when it is on)",
+			level && swizzled && after.uncleared == before.uncleared &&
+			after.backend_clears == before.backend_clears + (drawing ? 2 : 0) &&
+			after.software_clears == before.software_clears + (!drawing || checking ? 2 : 0));
 		/* function_014a60 releases a render texture's surface and the
 		   texture while the surface may still be the target: a clear
 		   after that must not read the surface that went */
