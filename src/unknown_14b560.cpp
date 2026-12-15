@@ -3182,6 +3182,18 @@ static __forceinline long player_round_ticks(real value)
 // 649s the same code: names do not move the homes). Diagnostic, restored: an always-true `unit_index != NONE` test
 // around the 0xccd20 call keeps it a call, 696 at 2705 B (retail's length with the call is 2740, so about 35 bytes are
 // owed elsewhere). Body unchanged.
+// M3 lane GA r162 (16 untried compiled single-file fast trials with all 13 matched peers 0x14e970, 0x14d3a0, 0x151940,
+// 0x151aa0, 0x151b80, 0x151c10, 0x151c90, 0xccd20, 0xcbd50, 0x10f690, 0x1520f0, 0x101240 and 0xcd660 MATCH every run,
+// 0 caveats on 0x14f820; control 649 at 2740/2740 B, +0x2, fr=0x6c; body unchanged): `if (lunge) ... = 2; else ... = 1;`
+// scores 645 (`2740 B`, -4 under keep bar); `mode != 4` seat-exit swap scores 648 (`2740 B`, -1 under bar); `long user`
+// `player_clear_weapon_view` under a caller `user_index != NONE` check, signed-char `+0x212 == +0x216` compare,
+// slot-first melee `allowed`, copying `+0x214` from `current`, chained zero clear in `remaining < 0.0f`, 2-use `short
+// idle` in `first_activity`, and 2-use `new_target` in the target latch all tie 649 (`2740 B, fr=0x6c`); `ticks > 0`
+// 654 (`2736 B`); `s_player *record` at all four `0x10` flag sites 656 (`2727 B`); unary negation outside the idle-angle
+// product 658 (`2731 B`); seat bit-11 mask `& 0x800` alone 660 (`2733 B`); weapon `+0x12c` bit masks `& 0x1000`/`& 8`
+// alone 662 (`2728 B`); split `state == 2` button guards 669 (`2752 B`); enclosing `if (buttons & 0x4000000)` around the
+// grenade weapon-flag check 718 (`2764 B`). Still BLOCKED-BY contributor `0xccd20` expanding here (into `0xb8540`) and
+// `0xe68c0`'s file flags. Body unchanged at 649.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {
