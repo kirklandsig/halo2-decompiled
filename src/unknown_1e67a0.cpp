@@ -1912,6 +1912,21 @@ struct s_physics_initial_state
 // +0x2`) and with component-wise snap copy 203 (`1351 B`). On the direct-output + `sine`-before-`state_up` dual-phase
 // base: `old_cross` via `cross3f_staged` ties 75 (`1385 B, al=54`), `rotate_vector_170d70` 81 (`1385 B, al=61`), and
 // `rotation` before `rotated` 86 (`1384 B, al=69`). Rotation j/k products remain axis-first. Body unchanged at 75.
+// M3 lane GD r89 (18 untried compiled fast trials across 2 batches with all 6 matched peers 0x1e5af0, 0x1e6360,
+// 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0 MATCH and 0 caveats on 0x1e5bb0 every run; control 75 at 1385/1382 B,
+// +0x1f3, al=58; body unchanged): dropping the `animation` cast local alone + `real sine` ahead of `state_up` ties 75
+// (`1385 B, al=54`, fixing `old_cross`); dropping both `state` and `animation` cast locals (direct
+// `s_biped_physics_output *state`) + `real sine` and `real cosine` ahead of `state_up` reaches 74 (`1385 B, al=49`,
+// fixing both `old_cross` and the side-dot order so all 31 closing insns match byte-for-byte; -1 under bar and one-use
+// trig locals, not kept), same 74 (`al=49`) with `vector3f_assign` velocity, 75 (`al=54`) with `old_cross` via
+// `cross3f_staged`, 81 (`al=61`) with `rotate_vector_170d70`, 103 (`1383 B, al=46`) with preset `moved_away` (same
+// with `basis_dot_xzy`), and 376 (`1397 B, +0x5`) dropping the `component` local as well with `rate`/`sine`/`cosine`;
+// on direct `s_biped_physics_output *state`, `state_forward` after `rotated` before `state_up` 89 (`1385 B`), `rate`
+// after `rotated` 129 (`1371 B`), 3-use pointer or reference to `rotated` before `state_up` 163 (`1367 B`), dropping
+// `animation` + `sine` + pointer to `rotated` 159 (`1364 B`); on direct `state` + `sine` ahead of `state_up`,
+// `basis_dot_xzy` on `moved_away` 75 (`al=52`), swapped side dots 75 (`al=54`), `vector3f_assign` velocity 75
+// (`al=54`), and a file-local result-first cross helper 75 (`al=58`); on the 75 base, a file-local reference-taking
+// rotation helper ties 75 (`al=58`). Rotation j/k products remain axis-first. Body unchanged at 75.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

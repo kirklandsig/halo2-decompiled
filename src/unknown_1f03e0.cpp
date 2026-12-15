@@ -2235,6 +2235,36 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // `shape_dot` on `d1` 51; explicit `d2 * normal` on `left` 51 (`3047 B`); Arm 2 `facing` ptr 70 (`3047 B`); both dots
 // before projections 139 (`3047 B`); in-place Arm 3 `vector3d_from_points3d` on `23` 117 (`+0x2c0`); inner-gravity on
 // `41` 400 (`3047 B`). Body unchanged at 110.
+// M3 lane GC r84 (36 untried compiled fast trials + 1 repro across 2 batches with 0x1f0450, 0x24590, 0x1f03e0,
+// 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 all MATCH every run, 0 caveats; control 110
+// at 3047/3047 B, +0xd; body unchanged). On HEAD (110, 25 untried): explicit high-normal 2D dot (j-first or i-first)
+// combined with `-d1`/`-d2` in `vector3f_add_scaled` reaches 83 (`3048/3047 B, +0xd`, clearing low-normal cross #1 and
+// both speed bands to 0 diffs; NOT kept: length 3048 B moves away from retail 3047 B and regresses held `23`/`31` to
+// 242/54; adding `shape_dot` on both gives 106 at `3047 B`, -4 under bar; `shape_dot` on `d1` or `d2` alone 112;
+// speed-band `* magnitude` or `magnitude *` 110; `-d1` or `-d2` alone 114/115); explicit high-normal 2D dot +
+// `shape_dot` on both 95 (`3049 B`), + speed-band `* magnitude` 99 (`3049 B`), + `shape_dot` on `d2` + `* magnitude`
+// 109 (`3047 B`), + `shape_dot` on `d2` (either arg order) 115 (`3047 B`); existing `bit_vector_test` on `state->flags`
+// and Arm 3 `function_146650()` tie 110 (`3047 B`); flag order `direct, flying, damping, gravity` 114 (`+0x5`); low-
+// normal `forward = state->basis` after `contact_cross` 270 (`3068 B`); Arm 2 `input` ptr 426; history `carrier`+`vel`
+// ptrs 432; flying+low-normal left-first `vector3f_scale`+`vector3f_add_scaled` `desired` 516; Arm 1+2 `out_vel` ptrs
+// 531 (Arm 1 alone 593); flipped top-level `if (state->flags & 1)` 622. On held `31`/`23` leads (repro `31` at
+// `3047/3047 B, +0x65`; 11 untried): flag order `flying, direct, gravity, damping` scores 27 on `23` and 35 on `31`
+// (`+0x10`); `damping, flying, direct, gravity` 39 on `31` (`+0x5`); `-d1`/`-d2` scores 54 (`dot3f`) / 64 (`shape_dot`
+// `d2`) on `31` and 242 on `23` (`3051 B`); Arm 2 `input` ptr 201 on `31`; low-normal `forward` after cross 230 (`31`) /
+// 226 (`23`); Arm 1 `out_vel` ptr 394 (`31`) / 409 (`23`). Body unchanged at 110.
+// M3 lane GB r149 (27 compiled untried fast trials + 1 repro across 2 batches with 0x1f0450, 0x24590, 0x1f03e0,
+// 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 all MATCH every run, 0 caveats; control 110
+// at 3047/3047 B, +0xd; body unchanged). On HEAD (110, 16 trials): existing `cross3f_staged` on low-normal cross
+// alone 287 (`3050 B`), on flying #2-#3 / #1-#3 / #2-#4 430 / 419 / 417 (`3051-3055 B`, with #2-#4 reaching `mk=29`);
+// `function_1f087b` on flying #1-#3 + low-normal 433; low-normal `normal` ptr 387 (`3048 B`); speed-band `settings`
+// ptr 415 (`3048 B`); inline Arm 2 / Arm 3 `limited` scale 416 / 413 (`3050/3047 B`, Arm 2 `mk=29`); history
+// `out_vel` ptr, speed-band `slope`, and history `prev_tick` locals 435 each (`3054 B, mk=33`); Arm 1 `facing` / `up`
+// ptrs 438 / 452; Arm 2 `facing` ptr 439; flying `normal` ptr 445. On held `23` lead (repro 23 at `3047 B, +0x65,
+// al=18, mk=10`, 11 trials): flag orders `direct, flying, damping, gravity` / `direct, damping, flying, gravity` /
+// `direct, damping, gravity, flying` 31 / 35 / 41 (`3047 B, +0x5`); `cross3f_staged` on low-normal cross 243 (`23`),
+// 246 (no-`facing`), 249 (`31` lead); inline Arm 3 `limited` scale 266; Arm 1 `facing` / `up` ptrs without high-normal
+// `facing` 420 / 440 (`3047 B, +0x3d`); inline Arm 2 `limited` / `rotated` scale 468 (`3047 B, +0x16d`, clearing Arm
+// 1 to 0 diffs) / 561 (`3061 B`). Body unchanged at 110.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
@@ -3235,6 +3265,29 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // query and slope / z 383/383/10 each. At 10 movement still precedes count
 // and z adds to radius. Held as patches. NOT kept: order, count dispatch,
 // one-use step bit, one-caller helpers, grouped inputs and tangent grouping.
+// subtract_points3f for step / relative / both / plane / all differences
+// 410/410/410/468/468. square_root for desired alone / with vector3f_scale /
+// also subtract_points3f throughout 410/410/468. function_28e65d 410.
+// Signed plane correction by function_28f521 with separate / output / returned
+// scale 409 each, below threshold. function_28f500 on output / copy 446/515.
+// Adding into direction 435 gets zero and direction.i/j in XMM6 and XMM6/7
+// but negates the scale at 0x1f2897. In place, subtract_points3f /
+// function_28e774 / scaled_difference3f on separate or returned scale 505
+// each, frame 0x60. point_offset_along_vector / vector3f_assign 417/504.
+// function_184441 on motion / desired / candidate / tangent / speed / tangent
+// square with lighting_normalize_ordered 449/416/410/410/410/410, three
+// horizontal sums / three projections / all six 416/410/447.
+// On the held 4, radius member pointer at height / queries / both 10/12/12,
+// z member pointer alone / with radius value / member / movement 10 each.
+// Radius refreshed after publication / before query / saved 110/12/106,
+// address 363/10/110. Both carried addresses load size before movement and
+// z into XMM7 but add 0xc in EAX. The 363 costs the caller. function_28f521
+// into center / offset by initializer 97/16, vector3f_assign 107/10,
+// function_28f500 99/14, vector3f_scale 103/8. At 8 radius still precedes z.
+// Elevation by function_184441 / dot3f / shape_dot / basis_dot_xzy /
+// plane_distance_to_point 212/212/311/312/208, caller 103 each. Held as
+// patches. NOT kept: order, count dispatch, one-use step bit, one-caller
+// projections and sum, and tangent grouping.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)

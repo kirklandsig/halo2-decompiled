@@ -1995,6 +1995,19 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // 533/538/534/547/558. s_decibel_constant at pool +0x10 632 (six floor reads), immediate constructor
 // or encoded word 639 (five reads). Plain level in choices 305, targets 302, all three 629, also
 // loop_path_linear input 632. Body unchanged.
+// F608. Still XMM2 at +0x2a6. function_184443 on distance or both path limits 305, on log limits 302.
+// render_clamp_156b60 on distance/cubic/both 305/302/305. sound_real_equal on range/fades/all 305/306/303,
+// real_is_tiny on all 303. interpolate_linear from 0x219880 296, animation_scale_interpolate 299. Both
+// recover the portal read at 0x18b263, below the keep threshold. pin_rate_220e00 on levels/gains/both
+// 302/304/304. decibels_pin_bits on linear input 594, log output 505, raw log 868, both
+// conversions 646 or all three 826. None gives the immediate at 0x18b60a.
+// Slot and salt view of existing handles 511 (movzx for mask), missing handle as NONE tag 547. Typed
+// sound table, looping_sound_get, flag5 through the state record, disk and owner fields or counted sound
+// block 302 each. function_13d8b1 on first/fade/both scans 527/302/530 (first puts NONE in EBX, 3305 B),
+// score_next_entry 513/305/513. Used bit via function_1dfaa0, location_entry_activate or function_0bfe20
+// 533/305/302. function_0bfe40 on audible and muted 414, bit 9 writes 308, starts and stops 306, low
+// bits 418, fixed writes 305, all writes 455. Only the last recovers the fade add at 0x18ba9f,
+// one row late. Body unchanged.
 // M3 lane GC r83 (15 compiled untried single-file fast trials with all 9 matched peers 0x18bb80, 0x188f90, 0x18a5a0,
 // 0x16b840, 0x2195f0, 0x2197b0, 0x2197f0, 0x219650 and 0x14b240 MATCH every run, 0 caveats on 0x18ae80; control 302 at
 // 3327/3327 B, +0x2a6, fr=0x4e0; body unchanged): typed 0x24-byte `s_bsp3d_disk *portals` replacing raw `* 0x24`

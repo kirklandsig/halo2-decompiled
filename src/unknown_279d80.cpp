@@ -2781,6 +2781,12 @@ void function_27dd10(void)
 // through one `real const &` bound at the arm's top 2 / 2; the group loop's test written `local_3 > arg_5` 10 / 10
 // (0x285750 8, 0x288570 124, 0x289580 6, 0x28aaa0 6); quaternion_multiply's sign mask local `dword const` 2 / 2 (the
 // 2s the same code). Body unchanged.
+// M3 lane 8 r319 (fast screen with 0x281b60 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x27f530 and 0x2898b0, all MATCH unless noted; control 2 / 2; scores here / 0x281b60): component_decompress calling
+// the three decoders through an explicit dereference of the pointer 2 / 2; function_288571's kind-2 clamp as two
+// nested ifs 2 / 2; interpolate_real's product with the fraction first 2 / 2; node_destination_get's mapped-index test
+// as `index > NONE` 145 / 139 (1732 B; 0x27f530 126, 0x285750 134, 0x2898b0 191, 0x28aaa0 77); function_288571's
+// bit-flags cursor declared ahead of the node index 2 / 2 (the 2s the same code everywhere). Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3523,6 +3529,8 @@ void function_2818e0(void)
 // M3 lane 15 r226: the five shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 2, 2, 13. Body
 // unchanged.
 // M3 lane 6 r321: the five shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 2, 10, 2. Body
+// unchanged.
+// M3 lane 8 r319: the five shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 2, 139, 2. Body
 // unchanged.
 // @retail 0x281b60
 void function_281b60(void)

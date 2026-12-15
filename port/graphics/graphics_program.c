@@ -153,7 +153,7 @@ int port_program_run(float const inputs[PORT_VERTEX_REGISTERS][4], struct port_v
 	float outputs[16][4];
 	float address = 0.0f;
 	DWORD pc = port_program_start, steps = 0;
-	int i, fog_written = 0;
+	int i, fog_written = 0, size_written = 0;
 	memset(temporaries, 0, sizeof(temporaries));
 	for (i = 0; i < 16; i++)
 	{
@@ -276,9 +276,11 @@ int port_program_run(float const inputs[PORT_VERTEX_REGISTERS][4], struct port_v
 			if (output_is_register)
 			{
 				port_write(outputs[output_address & 15], value, output_mask);
-				/* output 5 is the fog output */
+				/* output 5 is the fog output, 6 the point size */
 				if ((output_address & 15) == 5)
 					fog_written = 1;
+				if ((output_address & 15) == 6)
+					size_written = 1;
 			}
 			else if (output_address < PORT_VERTEX_CONSTANTS)
 				port_write(port_graphics.vertex_constants[output_address], value, output_mask);
@@ -308,6 +310,13 @@ int port_program_run(float const inputs[PORT_VERTEX_REGISTERS][4], struct port_v
 	   texture coordinates 9 to 12). A program that wrote none leaves the
 	   pixel as it is: a factor of 1 (the port's choice), counted */
 	out->fog = fog_written ? outputs[5][0] : 1.0f;
+	/* a point's size: output 6's first part (the point size output, in
+	   the public descriptions' order; the weather's points pass their
+	   size to the program in the position's fourth part,
+	   unknown_02b400.cpp), in pixels; a program that writes none draws a
+	   point one pixel square (the port's choice: the game names no point
+	   size state) */
+	out->point_size = size_written ? outputs[6][0] : 1.0f;
 	if (!fog_written)
 		port_pixel_counts.fog_unwritten++;
 	return 1;
