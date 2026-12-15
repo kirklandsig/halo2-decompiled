@@ -1760,6 +1760,13 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // separate target bonus 450, both reasons from their tests 529. Closing levels through prop_view_fields_get
 // 404, changed view through prop_node_view 427, position through prop_node_state 404, typed walk
 // through prop_node_get with both helpers 427, timer through component_time_step 404.
+// M3 lane 2 r234 (reduced-image screen with 0x1e34e0 (25 throughout) and 0x263210, 0x264330, 0x265680, 0x264b50,
+// 0x264210, 0x2641c0, 0x25c820, 0x25d700, 0x25d740, 0x264940, 0x265050, 0x265290 and 0x265550, MATCH each run; control
+// 404 at 1624 B): the prop type's table entry named once at the loop top, for the timer step and case 0's kind test,
+// 443 (1632 B); case 0's prop record named 404; the timer through one `short *` at its six uses 404; case 2's tracking
+// view held in `tracking` 404; the changed view after the switch in its own block local 404, with case 2's as well 404
+// (the five the same code as main's). Body unchanged; the blockers are the ones above (retail expands 0x2641c0 here
+// and calls 0x25d700 and 0x25c820, which needs a lower inline limit than this build's at all five sites).
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
