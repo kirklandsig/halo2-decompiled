@@ -21,7 +21,10 @@ external names the objects need (the port's runtime, the host's C library,
 the console's libraries, compiler support, and any console library function
 called under two calling conventions); --runtime builds the port's C
 runtime test (port/compat/msvc_runtime_test.cpp) as a game file, links it
-with the runtime and the host's C library, and runs it; where the test's
+with the runtime and the host's C library, and runs it; it checks that the
+runtime reports each __assume(0) place the test reaches once, and that
+with HALO2_PORT_ASSUME_STOP the program stops at the first one (the test's
+third mode); where the test's
 operator delete is the runtime's (clang's msvc targets) it runs the test
 once more in its second mode, which releases an object in a pool with
 delete, and checks that the runtime refuses it with its message and stops
@@ -1108,6 +1111,44 @@ def refusal_check(returncode, stdout, stderr):
     return False, "FAIL operator delete of an object in a pool: %s (exit %d)" % (why, returncode)
 
 
+# The runtime test's third mode: with HALO2_PORT_ASSUME_STOP set, the first
+# __assume(0) the program reaches (port/compat/msvc.h) is reported and ends
+# it. The first run's report lines are checked too: one for each place the
+# test says it reached.
+ASSUME_MODE = {"PORT_RUNTIME_TEST": "assume-stop", "HALO2_PORT_ASSUME_STOP": "1"}
+ASSUME_RE = re.compile(r"port runtime: __assume\(0\) reached at (\S+):(\d+) \((\w+)\): [^\n]*")
+
+
+def assume_report_check(stdout, stderr):
+    """The first run: each __assume(0) place reached reported once, by file,
+    line and function, the program going on: (passed, a line to print)."""
+    said = re.search(r"__assume\(0\) places reached: (\d+)", stdout)
+    lines = [m for m in ASSUME_RE.finditer(stderr.replace("\r", "")) if "goes on with the next" in m.group(0)]
+    places = {(m.group(1), m.group(2)) for m in lines}
+    names = sorted({m.group(3) for m in lines})
+    if said and lines and len(lines) == len(places) == int(said.group(1)) and \
+            all(p[0].endswith("msvc_runtime_test.cpp") for p in places):
+        return True, ("__assume(0) reached: %d places, each reported once (%s), and the program goes on"
+                      % (len(places), ", ".join("%s line %s" % (m.group(3), m.group(2)) for m in lines)))
+    return False, ("FAIL __assume(0) reports: the test reached %s places, the runtime wrote %d lines for %d (%s)"
+                   % (said.group(1) if said else "no count of", len(lines), len(places), ", ".join(names)))
+
+
+def assume_stop_check(returncode, stdout, stderr):
+    """The third mode: the place reported and the program ended there:
+    (passed, a line to print)."""
+    text = (stdout + "\n" + stderr).replace("\r", "")
+    m = ASSUME_RE.search(text)
+    if "__assume(0) returned" in text or returncode == 0:
+        why = "the program went on past the place"
+    elif not m or "Stopping" not in m.group(0):
+        why = "the program stopped without the runtime's message"
+    else:
+        return True, ("__assume(0) with HALO2_PORT_ASSUME_STOP: the program stops at the place "
+                      "(%s, line %s; exit %d)" % (m.group(3), m.group(2), returncode))
+    return False, "FAIL __assume(0) with HALO2_PORT_ASSUME_STOP: %s (exit %d)" % (why, returncode)
+
+
 def run_runtime_test(args):
     """--runtime: build port/compat/msvc_runtime_test.cpp as a game file is
     built in this mode (object code, not syntax only), the port's runtime
@@ -1157,6 +1198,16 @@ def run_runtime_test(args):
             break
         if name == "run":
             print(p.stdout.strip())
+            passed, line = assume_report_check(p.stdout, p.stderr)
+            print(line)
+            status = status or (0 if passed else 1)
+            q = subprocess.run(cmd, cwd=ROOT, env=dict(env, **ASSUME_MODE), capture_output=True,
+                               text=True, errors="replace")
+            log.append("$ %s %s\n" % (" ".join("%s=%s" % kv for kv in ASSUME_MODE.items()),
+                                       " ".join(cmd)) + q.stdout + q.stderr)
+            passed, line = assume_stop_check(q.returncode, q.stdout, q.stderr)
+            print(line)
+            status = status or (0 if passed else 1)
             if args.compiler == "clang" and args.target == "msvc-elf":
                 # the test's operator delete is the runtime's here
                 q = subprocess.run(cmd, cwd=ROOT, env=dict(env, **POOL_OBJECT_MODE), capture_output=True,
@@ -2269,6 +2320,13 @@ def run_windows_runtime_test(args):
         print("  %-9s links; under Wine (exit %d): %s" % (library, p.returncode,
                                                           out.replace("\n", "\n            ")))
         status = status or p.returncode
+        passed, line = assume_report_check(p.stdout, p.stderr)
+        print("  %-9s under Wine: %s" % (library, line))
+        status = status or (0 if passed else 1)
+        q = run([wine, str(image)], env=dict(wine_env, **ASSUME_MODE))
+        passed, line = assume_stop_check(q.returncode, q.stdout, q.stderr)
+        print("  %-9s under Wine: %s" % (library, line))
+        status = status or (0 if passed else 1)
         # the test's second mode: an object in a pool released with delete
         q = run([wine, str(image)], env=dict(wine_env, **POOL_OBJECT_MODE))
         passed, line = refusal_check(q.returncode, q.stdout, q.stderr)
@@ -2447,7 +2505,8 @@ def main():
     ap.add_argument("--runtime", action="store_true",
                     help="instead of the probe: build port/compat/msvc_runtime_test.cpp as a game "
                          "file in this mode, link it with the port's runtime and the host's C "
-                         "library, and run it; on clang's msvc targets run it once more in "
+                         "library, and run it, its reports of each __assume(0) it reaches checked "
+                         "and once more stopping at the first; on clang's msvc targets run it once more in "
                          "its second mode (an object in a pool released with delete, which the "
                          "runtime must refuse); then check its float printing against a model "
                          "of Microsoft's rules and its integer printing against the host's "
