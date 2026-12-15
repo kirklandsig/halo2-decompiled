@@ -3002,6 +3002,12 @@ struct s_actor_looking_turn_request
 // term as `!(idle && alert_state >= 3)` 442 (same code); the animation record bound through a const reference before
 // the state read 442 (same code); the marker arm's cosine set between the k clear and the normalize 572 (1960 B).
 // Still BLOCKED-BY 0x1fdd90. Body unchanged.
+// F620: copy_vector for both initial directions 549, marker and combat inputs 531, aiming result 529,
+// looking result 527, reference updates 518, the three outputs 470, all copies 596. Marker projection
+// via vector3f_assign 530. Select the looking record before a shared decode 554, by priority before
+// idle 534, or with a direct state-6 copy 541. Select by override in the looking, aiming or both calls
+// 552/561/536. The 0xc8 frames take the actor on the stack. Compare the requested pose by name 494,
+// keep both pose tests through the yaw 499, use the request's short side 481. 0x1fdd90 still expands.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

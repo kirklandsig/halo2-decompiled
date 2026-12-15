@@ -1806,6 +1806,13 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // 245 lead to 191 (`1787/1787 B, +0x4e, al=129, mk=24`, 203 consecutive instructions byte-exact), and with axes
 // `vector3f_scale` (or a file-local right-hand-scale helper) to 158 (`1787/1787 B, +0x21`, all 9 peers MATCH). Body
 // unchanged at 363.
+// F620: collision_reference_get_data for the first instance, world hits, both primary paths,
+// neighbours or all four paths 441/404/428/415/423. Extra calls, both callers lost except on 415.
+// Native 0x5c results with s_location for the first hit, probes or both 363 each. Byte parameter 383,
+// bool with native results 385, initial copy_vector 369, initial point_offset_along_vector 363.
+// On the scoped bool form with indices before/after seeding, copy_vector 291/318 (both callers lost),
+// native results 350/245. Early defaults still take EBP on 350, late stores still differ at +0x4e on 245.
+// NOT kept: order and repeated source test, held as patches. Original frame 0x1178 against 0x1170.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)
