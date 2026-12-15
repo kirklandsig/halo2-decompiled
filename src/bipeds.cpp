@@ -6081,6 +6081,17 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // `0x11dbb0` and mode-6 entry at delta 0 while swapping `yaw`/`sin(yaw)` slots and adding +1 insn in `biped_rotate`
 // and +1 `fxch` in pitch); `clamp` `cross3f` + `turned_j` first + planar clamp order 592; `wall1` `cross3f` + `cross3f`
 // `k,j,i` sine + `j,k,i` wall cosine 574 (`2722 B`). Body unchanged at 408.
+// M3 lane GD r97 (21 untried compiled fast trials across 2 batches with all 7 matched peers 0xdd360, 0xe1c40,
+// 0x107ed0, 0x1197b0, 0x11dbb0, 0x1faf80 and 0x27a100 MATCH throughout, 0 caveats on 0xe01d0; control 408 at
+// 2722/2712 B, +0x4e; body unchanged): uncast `sin`/`cos` on all three angles or on `yaw` alone, `heading`-first pitch
+// rows, retail `wall1` `side` operand order, `biped_rotate` `v`-first `k,j,i` inline cross, unary `-limit`, and unary
+// `-turn_sine` all tie 408 (`2722 B`); `biped_rotate` `(cosine, sine)` parameter order 412 (`2722 B`); `sinf`/`cosf`
+// on `pitch` alone 463 (`2724 B`), on `yaw` alone 502 (`2712/2712 B`), on `angle`+`yaw` 564 (`2714 B`), on all three
+// 567 (`2716 B`), on `angle` alone 573 (`2704 B`), + `bool special` 604 (`2701 B`); `copy_vector` on the 4 tail copies
+// 464 (`2732 B`) / all vector copies 619 (`2741 B`); `double` `sine`/`cosine` with `heading`-first pitch 481 (`2729
+// B`); explicit unsigned `>> 5` node count 530 (`2721 B`, same combined with `heading`-first pitch + uncast `yaw` +
+// inline cross); named `yaw_sine`/`yaw_cosine` locals 570 (`2718 B`); equivalent `cross3f(facing_goal, up)` +
+// `cross3f(up, side)` wall1 projection 582 (`2703 B`). Body unchanged at 408.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {

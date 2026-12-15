@@ -1329,6 +1329,18 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // 694/708); ternary cap 592 (`2828 B`), + `MAX` ramp 740, + `MIN(third3, ...)` 706, + `double` settle factor 731, +
 // all combined 695 (`2866 B, 734/734 insns`, identical to taking `s_ease_state const *` in the step helper). Body
 // unchanged at 567.
+// M3 lane GB r160 (22 untried compiled fast trials across 4 batches with 0x1eb6f0, 0x1eb640, 0x1ed4a0 and 0x30bf0 all
+// MATCH every run, 0 caveats; control 567 at 2877/2881 B, +0x9, 734/734 insns; body unchanged): on clean HEAD (10 pure
+// real forms): `hi` before `lo` and reversed ramp subtraction `step - down * 0.5f - up * 0.5f` tie 567 (`2877 B`);
+// `basis_dot_xzy(&delta, &delta)` for both activation lengths alone or with `dot3f` on both remaining dots 669 (`2874 B,
+// +0x5, al=589..590, mk=241..245`); separating `total = ... + 3.f; s->ticks_left = (long)(total + 0.5f);` to stop `+ 3.f
+// + 0.5f` folding to `+ 3.5f` 688 (`2870 B, +0x5`; + `dot3f` at all four dot sites 683; + 2-use `3.f - cnt` local 697);
+// halved ramp locals `down` before `up`, `up` before `down`, or paired with `hi` before `lo` 757 (`2835 B`, folds `4 *
+// 0.5` and `3 * 0.5`). On match-pursuit forms with a file-local 3-site step-speed helper and a file-local k-j-i length
+// helper (12 trials, held as a patch, NOT kept: one-caller helpers and match-only forms): `basis_dot_xzy` + `target`
+// pointer + `point_offset_along_vector` + `dot3f` reaches 495 (`2873/2881 B, 734/734 insns, al=331, mk=101`; separating
+// `total + 0.5f` fixes the `+ 3.5f` fold at 621 / 517 / 515 with `MIN`, `mk=84` with `vector3f_scale` on `delta`; `up`/`down`
+// ramp reordering 643..738; `n = 6.f; n += rem / e` 643..661). Body unchanged at 567.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,

@@ -2734,6 +2734,22 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // either break alone saves the displacement at +0x7c). Skip disabled or unqueried steps 976.
 // In-place cross3f_staged pairs for guidance 1014, movement 1008, both 1073.
 // The latter two restore frame 0x118. All six 0xfaa30 calls remain against four in retail.
+// fr 0x108). Still BLOCKED-BY 0xfaa30 (file /Ob1).
+// M3 lane GC r96 (20 untried compiled /Ob1 fast trials across 2 batches with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0,
+// 0xfa100, 0x1ca690, 0xfc330, 0xf87f0, 0xf86f0, 0xf8db0, 0xfc030 and 0xb9c60 all MATCH every run, 0xfaa60 1112, 0
+// caveats; control 976 at 4682/4682 B, +0x2, fr 0x114; body unchanged): speed-curve `forward` ahead of `PIN`,
+// speed-curve `+=` with commuted average velocity/speed, flipped `== 0.0f || == 0.0f` speed-curve arm with chained
+// velocity copy, commuted range sum + `remaining * fraction` + `average_velocity * step`, and `remaining *= (1.0f - t)`
+// all tie `976` (`4682 B`); manual `difference` + `vector3f_add_scaled` `964` (`4682 B`, `-12`, NOT kept: writes out
+// existing `vector3d_from_points3d` by hand and loses retail's `[esi+4]`/`[esi+8]` addressing while shifting
+// `remaining`/`velocity` stack slots); `if/else` tail action dispatch `983` (`4682 B`); `vector3d_from_points3d` +
+// manual velocity blend `996` (`4682 B`); named `distance` local `1011` (`4691 B`); manual `movement` subtraction
+// `1014` (`4682 B`); negated `!(v == 0)` + separate `function_11d000`/`function_30bf0` `1017` (`4661 B, fr 0x110`);
+// combined `collision_count == 10 || action == 2` `1019` (`4690 B, fr 0x110`); cached roll `cosine`/`sine` `1020`
+// (`4669 B`); speed-curve `forward` before two-branch `if/else if` clamp `1021` (`4690 B`); staged-cross in-place
+// rotations: guidance+roll `1027` (`4693 B`), roll only `1043` (`4708 B`), guidance only `1050` (`4715 B`); grouped
+// `(k + j) + i` guidance dot (`to_aim` or `current` first) `1042` (`4709 B`); contrail `bit_vector_test` + two-return
+// `projectile_armed` `1054` (`4718 B`). Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 976.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {

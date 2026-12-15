@@ -3287,6 +3287,20 @@ real magnitude3d(vector3f const *v);
 // scores `590` (`2893 B, rel=0xec, ek=xmm2`); on `164`, pre-declared loop indices + `real points[8][2]` + two-statement
 // `next` ties `164` (`cur=ebx, rel=0xec, ek=xmm0`); on `112`, both-arm `use_normal` + outer-or exit scores `599`
 // (`2900 B`). Body unchanged at 343.
+// M3 lane GA r157 (18 untried compiled fast trials + 1 repro checking same-file matched peers 0x16a440, 0x1689b0,
+// 0x1696d0 and 0x1697c0 MATCH every run, 8-peer control with 0x120790, 0x2469b0, 0xc2d00 and 0x17a380 MATCH and 0
+// caveats; control 343 at 2896/2882 B, +0x2e, fr=0xb964, cur=ebx, rel=0xe8, ek=xmm1; body unchanged): on HEAD (12
+// trials): real `s_shapes` replacing `s_camera_shapes_16a8e0` (dropping the four pointer casts), outer `while` prism
+// loop, reverse-order `k,j,i` `side` dot, a file-local `b`-first cross helper on `side` and `perpendicular`, and late
+// `positive`/`negative` with block-scoped `hit`/`face_hit` all tie `343` (`2896 B`, same code); `k,j,i` `along` `357`
+// (`2896 B`); `copy_vector` on point copies `487` (`2902 B, rel=0xec`) and on sum init `590` (`2903 B, rel=0xe0,
+// ek=xmm2`); dropping `separation` local into an inline ternary `522` (`2904 B`); false-initialized `use_normal` `599`
+// (`2902 B`); `clamped` pre-initialized to `candidate` `624` (`2925 B`); ternary `clamped` `637` (`2914 B, fr=0xb95c`).
+// On the held match-only leads (repro `112` at `2875 B, cur=ebx, rel=0xe8, ek=xmm1`; 6 trials): on `112`, real
+// `s_shapes` and the `b`-first cross helper tie `112` (`2875 B`), ternary `clamped` `601` (`2885 B, fr=0xb95c`); on
+// the 3-statement `k,j,i` `side` dot + `basis_dot_xzy` base, `b`-first `perpendicular` `466` (`2875 B, rel=0xec,
+// ek=xmm2`) and a file-local `edge.k`-first `perpendicular` cross helper `590` (`2893 B, rel=0xec, ek=xmm2`); on `164`,
+// `b`-first `side` cross ties `164` (`2867 B, rel=0xec, ek=xmm0`). Body unchanged at 343.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
