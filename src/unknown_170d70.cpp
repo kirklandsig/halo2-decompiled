@@ -1895,6 +1895,21 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // `diff` + inline `(real)sqrt(diff.k*diff.k + diff.j*diff.j + diff.i*diff.i)` 303 (`1466 B`); `vector3f_rotate_into_axes`
 // on all four rotations 361 (`1445 B`, + early `tk` 358 at `1447 B, 0x22850=86`); `if (dot <= limit)` 303 (`1466 B`).
 // Body and headers unchanged at 199.
+// M3 lane GA r157 (17 genuinely untried compiled fast trials + 1 repro checking 9 matched peers 0x1726d0, 0x170fd0,
+// 0x3ea30, 0x24590, 0x1c3770, 0x16ebf0, 0x1701f0, 0x170630 and 0x171d00 MATCH every run, plus 0x22850=86 on control
+// and first 4 runs, 0 caveats on 0x171d90; control 199 at 1468/1464 B, +0x2a, fr=0x50, 359/359 insns; body and header
+// unchanged): non-inline static file-local rotation helper, non-inline static rotation and cross helpers, typed
+// `point2f scale` in `s_view_setup` (updating `0x170fd0` too, MATCH), and real-rounded `atan2` quotient all tie `199`
+// (`1468 B`, identical code); `real tan_half = (real)tan(half)` `326` (`1464 B, +0x1c, 357/359`). File-local rotation
+// variants: `real t = 1.0f - cosine` between `squares` and `sine_axis` `331` (`1469 B, fr=0x5c`); `tk` between
+// `forward.j` and `left.i` (`forward.j` first) `196` (`1475 B`); `tk` between `left.i` and `forward.j` with
+// `(t * axis->j) * axis->i` `185` (`1474 B`), with `forward.k`/`left.k` first `259` (`1464 B`), with early `tkj`
+// `317` (`1472 B`), and with a `j,k,i` cross helper `180` (`1474 B`, NOT kept: match-only move, one-caller helper and
+// +10 B over retail); inline `1.0f - cosine` in `tij` with late `real t` before `tk` `367` (`1416 B`); inline
+// `1.0f - cosine` `xy/xz/zy` form (repro `253` at `1464/1464 B`, confirming `axis.i/j/k` color to `xmm0/xmm1/xmm2`
+// while `t` stays in `xmm4` and spills `forward.i`): `j*i, i*k, j*k` `362` (`1477 B, fr=0x5c`), dropping `xz`/`zy`
+// `323` (`1456 B`), `forward.j`/`forward.k`/`left.k` first `260` (`1472 B`), diagonals last `325` (`1474 B`), and
+// `forward.i`/`left.j` ahead of `xy` `306` (`1464 B`). Body and header unchanged at 199.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {
