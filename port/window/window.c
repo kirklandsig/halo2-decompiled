@@ -23,12 +23,20 @@
    unknown_1248b0.cpp's input_thumbstick_dead_zone), so the slowest motion
    already turns. The state goes to the runtime just before each of the
    game's reads of the port (port_gamepad_backend_calls) and after each
-   frame's events.
+   frame's events. A key or button pressed and let go again between two
+   hand-overs still reads as held at the next one, so a tap shorter than
+   a frame reaches the game (port_window_give_state).
 
    Threads. The backends' calls are made on the thread that presents (the
    window belongs to it). The runtime's call before a read may come on
    another thread: it then gives the state the last frame's events made;
-   on the presenting thread it takes the waiting events first. */
+   on the presenting thread it takes the waiting events first.
+
+   The window's own cost. The time spent inside the window's calls is
+   added up by part (opening, showing a frame, a frame's events, the call
+   before a read), so a frame rate measurement can leave the window out:
+   port_window_read_status gives the sums, and HALO2_PORT_WINDOW_COUNTS=N
+   prints them every N frames (README.md, "The window's own cost"). */
 
 #ifdef _WIN32
 #include <pthread.h> /* the runtime's host layer (port/runtime/windows) */
@@ -382,8 +390,23 @@ static struct
 	unsigned long counts_every;
 	double hook_seen;
 	unsigned long frames, events, reads;
+	/* seconds inside the window's calls: the open, the frames' showing,
+	   the frames' events, the calls before reads; the longest frame (its
+	   showing and events); and the sums at the last line of counts */
+	double open_time, show_time, events_time, read_time, worst_frame;
+	double counted_show, counted_events, counted_read;
+	unsigned long counted_frames, counted_reads;
 	unsigned char keys[PORT_WINDOW_KEYS];
 	unsigned char buttons[8];
+	/* a key or button that went down since the state was last handed to
+	   the runtime: it reads as held at the next hand-over even when it has
+	   come up again by then, so a tap shorter than a frame (or than the
+	   gap between two reads) is not lost. 1: not handed over yet; 2:
+	   handed over after a frame's events, where no read is known to
+	   follow (port_window_give_state) */
+	unsigned char key_tapped[PORT_WINDOW_KEYS];
+	unsigned char button_tapped[8];
+	int tapped;
 	/* the wheel: notches waiting (up positive), and the one being given:
 	   its direction, the hand-overs left with its button down and then up */
 	int wheel_waiting, wheel_direction, wheel_down_left, wheel_up_left;
@@ -430,10 +453,40 @@ static short port_window_stick(int plus, int minus, double mouse)
 	return (short)(mouse < 0 ? -magnitude : magnitude);
 }
 
+/* the taps a frame's hand-over has shown since the frame before it are
+   over (lock held) */
+static void port_window_end_shown_taps(void)
+{
+	int i, left = 0;
+	for (i = 0; i < PORT_WINDOW_KEYS; i++)
+	{
+		if (port_window.key_tapped[i] == 2)
+			port_window.key_tapped[i] = 0;
+		left |= port_window.key_tapped[i];
+	}
+	for (i = 0; i < 8; i++)
+	{
+		if (port_window.button_tapped[i] == 2)
+			port_window.button_tapped[i] = 0;
+		left |= port_window.button_tapped[i];
+	}
+	port_window.tapped = left != 0;
+}
+
 /* the gamepad state from the keys, buttons, wheel and mouse (lock held);
    each call is one hand-over to the runtime (the wheel's notch counts
-   them) */
-static void port_window_give_state(void)
+   them). from_read: the hand-over is the one just before a read of the
+   game's, which takes the state at once; otherwise it follows a frame's
+   events and the state stays in the runtime until the next hand-over.
+
+   A tap (a key or button that came up again before any hand-over) must
+   reach one read of the game's. At a read's hand-over it is shown and is
+   over. At a frame's hand-over it is shown and kept: if a read's
+   hand-over comes next, that one shows it again and ends it (the read
+   would otherwise find it already gone); if the next frame's hand-over
+   comes first, the tap has been in the runtime for a whole frame, and
+   ends there. */
+static void port_window_give_state(int from_read)
 {
 	int down[PORT_WINDOW_AXES];
 	double axis[4] = {0, 0, 0, 0};
@@ -442,6 +495,8 @@ static void port_window_give_state(void)
 	int i, wheel = 0;
 	if (port_window.port < 0)
 		return;
+	if (!from_read && port_window.tapped)
+		port_window_end_shown_taps();
 	if (!port_window.wheel_down_left && !port_window.wheel_up_left && port_window.wheel_waiting)
 	{
 		port_window.wheel_direction = port_window.wheel_waiting > 0 ? 1 : 2;
@@ -458,10 +513,10 @@ static void port_window_give_state(void)
 		switch (b->kind)
 		{
 		case PORT_WINDOW_KEY:
-			on = port_window.keys[b->code];
+			on = port_window.keys[b->code] || port_window.key_tapped[b->code];
 			break;
 		case PORT_WINDOW_BUTTON:
-			on = port_window.buttons[b->code & 7];
+			on = port_window.buttons[b->code & 7] || port_window.button_tapped[b->code & 7];
 			break;
 		case PORT_WINDOW_WHEEL:
 			on = wheel == b->code;
@@ -486,6 +541,24 @@ static void port_window_give_state(void)
 		short rx = port_window_stick(down[PORT_WINDOW_HALVES + 4], down[PORT_WINDOW_HALVES + 5], axis[2]);
 		short ry = port_window_stick(down[PORT_WINDOW_HALVES + 7], down[PORT_WINDOW_HALVES + 6], -axis[3]);
 		port_gamepad_set_state(port_window.port, buttons, analog, lx, ly, rx, ry);
+	}
+	if (port_window.tapped && from_read)
+	{
+		/* the game's read takes them now */
+		memset(port_window.key_tapped, 0, sizeof(port_window.key_tapped));
+		memset(port_window.button_tapped, 0, sizeof(port_window.button_tapped));
+		port_window.tapped = 0;
+	}
+	else if (port_window.tapped)
+	{
+		/* shown after a frame's events: kept for a read's hand-over, or
+		   until the next frame's */
+		for (i = 0; i < PORT_WINDOW_KEYS; i++)
+			if (port_window.key_tapped[i])
+				port_window.key_tapped[i] = 2;
+		for (i = 0; i < 8; i++)
+			if (port_window.button_tapped[i])
+				port_window.button_tapped[i] = 2;
 	}
 	if (port_window.wheel_down_left)
 	{
@@ -520,7 +593,7 @@ static void port_window_events(int from_read)
 	pthread_mutex_lock(&port_window_lock);
 	port_window_sample(now);
 	if (!from_read && (!port_window.hook || now - port_window.hook_seen > PORT_WINDOW_HOOK_QUIET))
-		port_window_give_state();
+		port_window_give_state(0);
 	pthread_mutex_unlock(&port_window_lock);
 }
 
@@ -528,6 +601,7 @@ static void port_window_events(int from_read)
 static void PORT_HOST_CALL port_window_before_read(int port)
 {
 	int pump;
+	double began = port_window_now(), ended;
 	pthread_mutex_lock(&port_window_lock);
 	pump = port == port_window.port && port_window.state == PORT_WINDOW_OPEN &&
 		port_window_same_thread(port_window.thread, port_window_this_thread());
@@ -537,9 +611,11 @@ static void PORT_HOST_CALL port_window_before_read(int port)
 	pthread_mutex_lock(&port_window_lock);
 	if (port == port_window.port)
 	{
-		port_window.hook_seen = port_window_now();
 		port_window.reads++;
-		port_window_give_state();
+		port_window_give_state(1);
+		ended = port_window_now();
+		port_window.hook_seen = ended;
+		port_window.read_time += ended - began;
 	}
 	pthread_mutex_unlock(&port_window_lock);
 }
@@ -559,6 +635,8 @@ void port_window_on_key(unsigned key, int down)
 		return;
 	pthread_mutex_lock(&port_window_lock);
 	port_window.keys[key] = (unsigned char)(down != 0);
+	if (down)
+		port_window.key_tapped[key] = 1, port_window.tapped = 1;
 	pthread_mutex_unlock(&port_window_lock);
 }
 
@@ -571,6 +649,8 @@ void port_window_on_button(unsigned button, int down)
 		return;
 	pthread_mutex_lock(&port_window_lock);
 	port_window.buttons[button] = (unsigned char)(down != 0);
+	if (down)
+		port_window.button_tapped[button] = 1, port_window.tapped = 1;
 	/* a click in a focused window whose capture was let go or refused
 	   asks for it again */
 	again = down && port_window.focused && port_window.capture_on && !port_window.captured;
@@ -625,6 +705,9 @@ void port_window_on_focus(int gained)
 		/* keys let go elsewhere never come back up here: nothing stays held */
 		memset(port_window.keys, 0, sizeof(port_window.keys));
 		memset(port_window.buttons, 0, sizeof(port_window.buttons));
+		memset(port_window.key_tapped, 0, sizeof(port_window.key_tapped));
+		memset(port_window.button_tapped, 0, sizeof(port_window.button_tapped));
+		port_window.tapped = 0;
 		port_window.wheel_waiting = 0;
 		port_window.motion_x = port_window.motion_y = 0;
 		port_window.mouse_x = port_window.mouse_y = 0;
@@ -879,10 +962,35 @@ static int port_window_open(unsigned width, unsigned height)
 
 /* ---- the frame ---- */
 
+/* the line of counts (HALO2_PORT_WINDOW_COUNTS=N, every N frames shown;
+   lock held): the totals, then the window's own time since the last line,
+   as milliseconds a frame for the showing and the events and microseconds
+   a read for the call before reads, and the longest frame of the run */
+static void port_window_counts(void)
+{
+	unsigned long frames = port_window.frames - port_window.counted_frames;
+	unsigned long reads = port_window.reads - port_window.counted_reads;
+	fprintf(stderr, "port window: %lu frames shown, %lu events, %lu reads of port %d; the window's own time: "
+		"showing %.3f ms a frame, events %.3f ms a frame, before reads %.1f us a read (%lu reads), "
+		"longest frame %.3f ms; %.3f s in all\n",
+		port_window.frames, port_window.events, port_window.reads, port_window.port,
+		frames ? (port_window.show_time - port_window.counted_show) * 1e3 / frames : 0.0,
+		frames ? (port_window.events_time - port_window.counted_events) * 1e3 / frames : 0.0,
+		reads ? (port_window.read_time - port_window.counted_read) * 1e6 / reads : 0.0, reads,
+		port_window.worst_frame * 1e3,
+		port_window.open_time + port_window.show_time + port_window.events_time + port_window.read_time);
+	port_window.counted_frames = port_window.frames;
+	port_window.counted_reads = port_window.reads;
+	port_window.counted_show = port_window.show_time;
+	port_window.counted_events = port_window.events_time;
+	port_window.counted_read = port_window.read_time;
+}
+
 int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, unsigned height, unsigned pitch,
 	unsigned format)
 {
 	int shown, state;
+	double before_show, after_show, after_events;
 	if (!port_window_wanted())
 		return 0;
 	if (format != PORT_WINDOW_FORMAT_LINEAR_A && format != PORT_WINDOW_FORMAT_LINEAR_B)
@@ -898,6 +1006,7 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
 	pthread_mutex_unlock(&port_window_lock);
 	if (state == PORT_WINDOW_OFF)
 	{
+		double began = port_window_now();
 		int opened = port_window_open(width, height);
 		pthread_mutex_lock(&port_window_lock);
 		port_window.state = opened ? PORT_WINDOW_OPEN : PORT_WINDOW_FAILED;
@@ -906,6 +1015,7 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
 			return 0;
 		if (port_window.backend->query_focus())
 			port_window_on_focus(1);
+		port_window.open_time = port_window_now() - began;
 	}
 	else if (state != PORT_WINDOW_OPEN)
 		return 0;
@@ -921,14 +1031,20 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
 		port_window.frame_height = height;
 		pthread_mutex_unlock(&port_window_lock);
 	}
+	before_show = port_window_now();
 	shown = port_window.backend->show((const unsigned char *)pixels, width, height, pitch, port_window.scale);
+	after_show = port_window_now();
 	port_window_events(0);
+	after_events = port_window_now();
 	pthread_mutex_lock(&port_window_lock);
 	if (shown)
 		port_window.frames++;
+	port_window.show_time += after_show - before_show;
+	port_window.events_time += after_events - after_show;
+	if (after_events - before_show > port_window.worst_frame)
+		port_window.worst_frame = after_events - before_show;
 	if (shown && port_window.counts_every && port_window.frames % port_window.counts_every == 0)
-		fprintf(stderr, "port window: %lu frames shown, %lu events, %lu reads of port %d\n", port_window.frames,
-			port_window.events, port_window.reads, port_window.port);
+		port_window_counts();
 	pthread_mutex_unlock(&port_window_lock);
 	return shown;
 }
@@ -950,6 +1066,11 @@ void PORT_WINDOW_CALL port_window_read_status(struct port_window_status *status)
 	status->frames = port_window.frames;
 	status->events = port_window.events;
 	status->reads = port_window.reads;
+	status->open_microseconds = (unsigned long)(port_window.open_time * 1e6);
+	status->show_microseconds = (unsigned long)(port_window.show_time * 1e6);
+	status->events_microseconds = (unsigned long)(port_window.events_time * 1e6);
+	status->read_microseconds = (unsigned long)(port_window.read_time * 1e6);
+	status->worst_frame_microseconds = (unsigned long)(port_window.worst_frame * 1e6);
 	memcpy(status->backend, port_window.describe, sizeof(status->backend));
 	status->backend[sizeof(status->backend) - 1] = 0;
 	pthread_mutex_unlock(&port_window_lock);

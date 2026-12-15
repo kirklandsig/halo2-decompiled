@@ -14,9 +14,11 @@
    USB HID usages the map uses), the mouse's buttons and wheel, its
    motion from the system's raw input (relative, unaffected by the
    pointer's speed settings), the focus and the close. The capture holds
-   the pointer inside the window and hides it. Built and compiled by
-   test.py for Windows; not run here (the tests run on Linux, with the
-   window library's off-screen driver). */
+   the pointer inside the window and hides it. test.py compiles it for
+   Windows and, with --wine, runs it under Wine on a desktop that has no
+   display driver (window_test_windows.c): the window, its frames read
+   back, the keys, buttons, wheel, focus and close. The raw mouse motion
+   and a real display are not reached there. */
 
 #ifdef _WIN32
 

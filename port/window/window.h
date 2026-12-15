@@ -65,6 +65,15 @@ struct port_window_status
 	unsigned long events;     /* the library's events handled */
 	unsigned long reads;      /* states given at the game's reads of the port */
 	unsigned window_id;       /* the library's number for the window (0 with the system's own calls) */
+	/* the window's own cost: microseconds spent inside its calls so far
+	   (wall clock), by part, so a frame rate measurement can leave them
+	   out. The frames' two parts are inside port_window_present; the reads'
+	   part is inside the game's own read of the port. */
+	unsigned long open_microseconds;        /* opening: the library loaded and started, the window, the map */
+	unsigned long show_microseconds;        /* every frame's copy into the window and its hand-over to the display */
+	unsigned long events_microseconds;      /* every frame's events and the gamepad state after them */
+	unsigned long read_microseconds;        /* the calls before the game's reads of the port */
+	unsigned long worst_frame_microseconds; /* the longest single frame (its showing and events) */
 	char backend[96];         /* which window calls, and the library's video driver */
 };
 void PORT_WINDOW_CALL port_window_read_status(struct port_window_status *status);

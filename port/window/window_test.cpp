@@ -29,8 +29,18 @@ extern "C" int __cdecl host_fflush(void *file) __asm__("fflush");
 extern "C" char *__cdecl host_getenv(const char *name) __asm__("getenv");
 extern "C" int __cdecl host_kill(int pid, int signal) __asm__("kill");
 extern "C" int __cdecl host_getpid(void) __asm__("getpid");
+extern "C" int __cdecl host_clock_gettime(int clock, long *seconds_and_nanoseconds) __asm__("clock_gettime");
 
 enum { HOST_RTLD_NOW = 2 };
+/* the host's clocks: the steady one, and the calling thread's own CPU time */
+enum { HOST_CLOCK_STEADY = 1, HOST_CLOCK_THREAD_CPU = 3 };
+
+static double host_seconds(int clock)
+{
+	long now[2] = { 0, 0 };
+	host_clock_gettime(clock, now);
+	return (double)now[0] + (double)now[1] * 1e-9;
+}
 
 /* ---- the window library, as the test reaches it (README.md) ---- */
 
@@ -431,6 +441,25 @@ static void mode_input()
 	push_key(KEY_L, false);
 	TEST_CHECK("keyboard", "all up again", read_pad(g_pad) && nothing_held());
 
+	/* a tap: down and up again before the state is next handed over */
+	push_key(KEY_SPACE, true);
+	push_key(KEY_SPACE, false);
+	push_button(1, true);
+	push_button(1, false);
+	TEST_CHECK("keyboard", "a key and a button tapped between two reads still read as held at the next one",
+		read_pad(g_pad) && analog_is(255, 0, 0, 0, 0, 0, 0, 255));
+	TEST_CHECK("keyboard", "and as let go at the read after it", read_pad(g_pad) && nothing_held());
+	/* the game reading less often than it presents: after half a second
+	   with no read, a frame's events hand the state over themselves; a tap
+	   they show must still be there for the read that follows */
+	host_usleep(600000);
+	push_key(KEY_Q, true);
+	push_key(KEY_Q, false);
+	present_test_frame();
+	TEST_CHECK("keyboard", "a tap a frame's events handed over while the reads had paused is still held at the next "
+		"read", read_pad(g_pad) && analog_is(0, 255, 0, 0, 0, 0, 0, 0));
+	TEST_CHECK("keyboard", "and let go at the read after that", read_pad(g_pad) && nothing_held());
+
 	/* the mouse */
 	push_button(1, true);
 	push_button(3, true);
@@ -485,18 +514,71 @@ static void mode_input()
 	push_button(1, true);
 	TEST_CHECK("focus", "held: W and the left button", read_pad(g_pad) && g_state.Gamepad.sThumbLY == 32767 &&
 		g_state.Gamepad.bAnalogButtons[7] == 255);
+	push_key(KEY_E, true); /* down just before the focus goes: not kept as a tap either */
 	push_window(LIBRARY_FOCUS_LOST);
 	TEST_CHECK("focus", "the focus lost: nothing stays held", read_pad(g_pad) && nothing_held());
 	port_window_read_status(&status);
 	TEST_CHECK("focus", "the focus lost: the capture let go", status.focused == 0 && status.capture_wanted == 0 &&
 		status.captured == 0);
 	push_key(KEY_W, false);
+	push_key(KEY_E, false);
 	push_button(1, false);
 	push_window(LIBRARY_FOCUS_GAINED);
 	read_pad(g_pad);
 	port_window_read_status(&status);
 	TEST_CHECK("focus", "the focus back: the capture asked for again", status.capture_wanted == 1);
 	printf("NOTE events handled %lu, reads %lu\n", status.events, status.reads);
+}
+
+/* the whole game's order: the window opens at the first frame, and the
+   game starts its input after it. The event-device backend's start then
+   takes the runtime's one call before a read, so no read goes through the
+   window's call and the state reaches the game after each frame's events
+   only. Keys, a tap shorter than a frame and a wheel notch must still
+   arrive. */
+static void mode_late_input()
+{
+	struct port_window_status status;
+	DWORD insertions = 0, removals = 0;
+	TEST_CHECK("late-input", "the first frame opens the window before the game's input starts",
+		present_test_frame() == 1);
+	start_input();
+	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
+	port_window_read_status(&status);
+	g_pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, (DWORD)status.port, XDEVICE_NO_SLOT, 0);
+	TEST_CHECK("late-input", "the keyboard's port is still plugged in after the input start, and the game opens it",
+		status.port == 0 && (insertions & 1) != 0 && g_pad != 0);
+	if (!g_pad)
+		return;
+	push_key(KEY_W, true);
+	present_test_frame();
+	TEST_CHECK("late-input", "a key held reaches the game's read after the frame's events", read_pad(g_pad) &&
+		sticks_are(0, 32767, 0, 0));
+	TEST_CHECK("late-input", "and stays until the next frame's events (a second read)", read_pad(g_pad) &&
+		sticks_are(0, 32767, 0, 0));
+	port_window_read_status(&status);
+	TEST_CHECK("late-input", "no read went through the window's call (another backend's start took it)",
+		status.reads == 0);
+	push_key(KEY_W, false);
+	present_test_frame();
+	TEST_CHECK("late-input", "the key let go: nothing held after the next frame", read_pad(g_pad) && nothing_held());
+	push_key(KEY_Q, true);
+	push_key(KEY_Q, false);
+	push_button(1, true);
+	push_button(1, false);
+	present_test_frame();
+	TEST_CHECK("late-input", "a key and a button tapped within one frame read as held for that frame",
+		read_pad(g_pad) && analog_is(0, 255, 0, 0, 0, 0, 0, 255));
+	present_test_frame();
+	TEST_CHECK("late-input", "and as let go after the next frame", read_pad(g_pad) && nothing_held());
+	push_wheel(1);
+	present_test_frame();
+	bool first = read_pad(g_pad) && g_state.Gamepad.bAnalogButtons[3] == 255;
+	present_test_frame();
+	bool second = read_pad(g_pad) && g_state.Gamepad.bAnalogButtons[3] == 255;
+	present_test_frame();
+	bool third = read_pad(g_pad) && g_state.Gamepad.bAnalogButtons[3] == 0;
+	TEST_CHECK("late-input", "a wheel notch: Y held for two frames, then let go", first && second && third);
 }
 
 static void mode_map()
@@ -592,6 +674,77 @@ static void mode_beside()
 	push_key(KEY_Q, false);
 }
 
+/* the window's own cost: frames of the game's size presented one after
+   another and the port read many times, each timed from outside the call
+   and by the window's own account (port_window_read_status), which a frame
+   rate measurement takes off. The numbers go out as NOTE lines; the checks
+   are of the account, not of the speed (the host may be busy). */
+static void mode_cost()
+{
+	enum { FRAMES = 240, READS = 2000 };
+	static double took[FRAMES];
+	struct port_window_status before, after;
+	start_input();
+	make_frame(640, 480, 640 * 4, 3);
+	int shown = port_window_present(g_frame, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+	port_window_read_status(&before);
+	TEST_CHECK("cost", "the first frame opens the window; the opening's time is counted apart from the frames'",
+		shown == 1 && before.frames == 1 && before.open_microseconds > 0);
+	double wall = 0, cpu = 0;
+	for (int i = 0; i < FRAMES; i++)
+	{
+		g_frame[(i * 4) % (640 * 4)] ^= 0xff; /* each frame differs from the last */
+		double wall_before = host_seconds(HOST_CLOCK_STEADY), cpu_before = host_seconds(HOST_CLOCK_THREAD_CPU);
+		port_window_present(g_frame, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+		double cpu_after = host_seconds(HOST_CLOCK_THREAD_CPU), wall_after = host_seconds(HOST_CLOCK_STEADY);
+		took[i] = wall_after - wall_before;
+		wall += took[i];
+		cpu += cpu_after - cpu_before;
+	}
+	port_window_read_status(&after);
+	double show = (after.show_microseconds - before.show_microseconds) * 1e-6;
+	double events = (after.events_microseconds - before.events_microseconds) * 1e-6;
+	TEST_CHECK("cost", "every frame was shown", after.frames == before.frames + FRAMES);
+	TEST_CHECK("cost", "the window's account of its frames' time (showing and events) lies inside the time the calls "
+		"took, and is most of it", show + events <= wall + 0.001 && show + events >= wall * 0.5);
+	TEST_CHECK("cost", "the longest frame of the account is no shorter than the mean one",
+		after.worst_frame_microseconds + 1 >= (unsigned long)((show + events) / FRAMES * 1e6));
+	for (int i = 1; i < FRAMES; i++) /* in order, for the middle one */
+		for (int k = i; k > 0 && took[k] < took[k - 1]; k--)
+		{
+			double swap = took[k];
+			took[k] = took[k - 1];
+			took[k - 1] = swap;
+		}
+	printf("NOTE cost: 640 x 480 at scale %u, %s: a frame takes %lu us in the middle (least %lu, mean %lu, longest %lu; "
+		"the thread's own CPU time, mean %lu us); by the window's account showing %lu us and events %lu us a frame; "
+		"the opening took %lu us\n", after.scale, after.backend, (unsigned long)(took[FRAMES / 2] * 1e6),
+		(unsigned long)(took[0] * 1e6), (unsigned long)(wall / FRAMES * 1e6), (unsigned long)(took[FRAMES - 1] * 1e6),
+		(unsigned long)(cpu / FRAMES * 1e6), (unsigned long)(show / FRAMES * 1e6),
+		(unsigned long)(events / FRAMES * 1e6), before.open_microseconds);
+
+	/* the game's reads of the port, each through the window's call */
+	DWORD insertions = 0, removals = 0;
+	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
+	g_pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, (DWORD)after.port, XDEVICE_NO_SLOT, 0);
+	TEST_CHECK("cost", "the game opens the keyboard's port", g_pad != 0);
+	if (!g_pad)
+		return;
+	port_window_read_status(&before);
+	double reads_before = host_seconds(HOST_CLOCK_STEADY);
+	for (int i = 0; i < READS; i++)
+		read_pad(g_pad);
+	double reads_wall = host_seconds(HOST_CLOCK_STEADY) - reads_before;
+	port_window_read_status(&after);
+	double reads_inside = (after.read_microseconds - before.read_microseconds) * 1e-6;
+	TEST_CHECK("cost", "every read went through the window's call and was counted", after.reads == before.reads + READS);
+	TEST_CHECK("cost", "the window's account of the reads' time lies inside the time the reads took",
+		reads_inside > 0 && reads_inside <= reads_wall + 0.001);
+	printf("NOTE cost: a read of the keyboard's port takes %lu ns, of which the window's call before it %lu ns "
+		"(%d reads, no event waiting)\n", (unsigned long)(reads_wall / READS * 1e9),
+		(unsigned long)(reads_inside / READS * 1e9), (int)READS);
+}
+
 static void mode_close(bool quit)
 {
 	start_input();
@@ -685,12 +838,16 @@ int main(int argc, char **argv)
 			mode_frame_file(argv[2]);
 		else if (test_same(mode, "input"))
 			mode_input();
+		else if (test_same(mode, "late-input"))
+			mode_late_input();
 		else if (test_same(mode, "map"))
 			mode_map();
 		else if (test_same(mode, "map-file"))
 			mode_map_file();
 		else if (test_same(mode, "beside"))
 			mode_beside();
+		else if (test_same(mode, "cost"))
+			mode_cost();
 		else if (test_same(mode, "close"))
 			mode_close(false);
 		else if (test_same(mode, "quit"))
