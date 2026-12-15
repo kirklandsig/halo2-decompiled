@@ -2351,6 +2351,14 @@ struct s_actor_looking_structure_view
 // selected test's last product differ. Forward built member by member on that lead, i then j then the k clear 200 (927
 // B, first +0x55), j then i 200, the k clear first 195 (924 B, first +0x85), through the existing vector3f_assign 196
 // (924 B, first +0x82); on main, j then i then the k clear 205 (928 B). Body unchanged.
+// F643: dot3f_kij for ranking 61, with a separate clamp 144, the angle at both calls 137,
+// for both dots 145. The i-k subtotal or just k before the hit test 34/145. Moving dot3f or
+// the bounded dot3f before that test 127/20 (the latter matches through the trace at +0x277
+// but sums k,j,i before testing the hit), the bounded grouped sum 70. Scaling all candidate
+// or forward components in place in scalar locals 142/143, with a separate clamp 123/60.
+// A best-score update taking the grouped sum or dot3f 4/127, dot3f with a separate clamp 127.
+// Starting the score at trace clearance 4/127, weighting the two clamp arms separately 84/133.
+// Both 4s leave the two axis-j products reversed.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -3168,6 +3176,14 @@ struct s_actor_looking_turn_request
 //    and jumps into the override arm's copy.
 // With the flag line unchanged the held form scores 547 at 2040 B (0xd0 frame), so it helps only once 0x1fdd90 stays
 // a call. Still BLOCKED-BY 0x1fdd90. Body unchanged.
+// F644: Route the override through looking mode 2 with a mode and record pair 534 or selection at the
+// call 520, with per-case copies 576/565. Three marker outcomes or a separate sample count restore
+// the combat call at 578/591, with byte validity on successful decodes 576/596. Carry the marker choice
+// into looking 568, with function_e70b0 and separate turn acceptance 516. The count with that getter,
+// turn path and mode choices gives 461/470, with per-case copies 460/467. ESI and DI agree but the
+// slot spills at +0x2c instead of +0x30. Separate idle success after or inside the copy test 467/555,
+// track forward fallback 552. With the count, getter and turn path 483/553/487. The 483 puts DI at
+// +0x20 but splits the two looking decodes. The original 0xcc frame and expanded combat test remain.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

@@ -900,6 +900,16 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // and damageable declaration 763, just the opening order 628 (also held as a patch, still needs the
 // moved damageable declaration and fixed flag).
 // NOT kept: order, flag set inside a test, one-caller helpers and pointer bindings.
+// Damage write returning success 684, shared flag and bound 684, testing the flag by
+// contact index in the writer 925, array-sized write 911 (stays a call). Both positions
+// via memcpy 684, direction alone or all three 822 (restores the direction address).
+// Time adjustment by value for body speeds 684, final peaks 867, both pairs or all six 874.
+// Check tags for moving contacts or possible winners only 892 each, direct admission 891.
+// Filter by target before mass 1513 (both memory bounds but neither multiply), test the
+// lower peak first in the final scan 725. Assign the fixed speed by branch 689, select only
+// the fixed or current speed 894/817. The last recovers the 0xc5c frame but keeps the
+// mobility flag in BL. With the earlier opening and fixed flag these give 777/823/828.
+// The damage count still loads before the compare. NOT kept: order and flag inside a test.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {
