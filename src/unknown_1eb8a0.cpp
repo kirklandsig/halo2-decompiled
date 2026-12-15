@@ -1286,6 +1286,35 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // (645, al=419; same with reordered parameters); early-return step 712 (2882 B, +0x1d, al=414, mk=167); inline
 // ternary clamps without helpers 719 dropping position local (same with reordered parameters) / 715 keeping it.
 // Body unchanged at 567.
+// M3 lane GD r93 (142 compiled fast trials across 11 batches with 0x1eb6f0, 0x1ed4a0, 0x30bf0 and 0x1eb640
+// all MATCH unless noted; control 567 at 2877/2881 B, +0x9, 734/734 insns): pure real-form trials on HEAD
+// without file-local helpers did not beat 567: real n = 6.f with n += rem / e 613 (692 on the 564 paired base,
+// 638 also dropping volatile on cnt and the position pointer alias, 684 also with dot3f); all existing repo
+// helpers (basis_dot_xzy, vector3d_from_points3d, point_offset_along_vector, vector3f_scale, vector3f_add,
+// vector3f_add_scaled, dot3f, magnitude3d) plus non-volatile cnt and direct out->position 609 (+0x9, al=499,
+// mk=180; 627 keeping volatile cnt; 721 with 12/8 before 0.375f, breaking 0x1eb6f0 to 22; 661 also using
+// conditional dereference for qr and fail-first 0.001f >= e3 at +0x1d, al=314, mk=110). Match-pursuit lead
+// held as a patch (NOT kept: file-local 1-caller helpers and match-only forms): a plain static inline 3-site
+// step-speed helper (inlines identically under /Ob1 without forceinline; 12/8 before 0.375f, coalesced result)
+// plus a file-local k-j-i vector-length helper on settle qr, direct s->limit, non-volatile cnt, direct
+// out->position, existing repo vector helpers, conditional-dereference qr copy, fail-first 0.001f >= e3,
+// parenthesized dl squared length, and initializing f to third3 before an if-clamp reaches 547 (2873/2881 B,
+// +0x1d, 733/734 insns, al=224, mk=47, killing hoisted xorps in the output stage and matching 117 consecutive
+// insns around refresh and all 132 tail insns); adding n = 6.f with n += rem / e gives 548 (2891 B, al=224,
+// mk=47, killing the global 0.001f register and matching the alignment dot k-j-i order); inlining e3 / 3.f at
+// all three output uses drops raw score to 401 (2869/2881 B, +0x1d, exact 734/734 insns, al=272, mk=87), all
+// held as a patch. Real parts of the held lead (existing repo helpers, direct s->limit, non-volatile cnt,
+// direct out->position, dropping one-use settle locals) alone scored 609; match-only parts are the 3-site
+// step-speed helper, k-j-i length helper, conditional-dereference qr copy, fail-first 0.001f >= e3, dl
+// grouping, and the f = third3 if-clamp (or inlining third3). Also tried on the lead: non-inline/early-return/
+// ternary/PIN step forms 560..903; file-local ramp, triangle-area, and clamp helpers 590..799 (file-local
+// clamp helper or if/else active clamp breaks 0x1eb6f0 to 22); distance3d on dl 647; direct vector3f_scale
+// removal on impulse 726 (breaks 0x1eb6f0 to 2); 3-local ramp third/up/down before subtraction 553 (still
+// copy-propagated into step - up first); direct MIN argument to vector3f_add_scaled 652; swapping lo before
+// hi 547; distance-first step parameter order 554. Remaining 47 masked diffs on the held lead are 4 small
+// clusters: ramp 1/2 computing third, up0, and down0 ahead of both subtractions, output 3.0f vs third3 XMM
+// priority without re-hoisting 0.0f, site-3 s->distance load ahead of 12/8, and settle fstp/nq interleaving.
+// Body unchanged at 567.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,
@@ -2226,6 +2255,15 @@ static __forceinline long function_1ec690_clear_probe(byte const *input, s_state
 // branch into the probe helper 64 (breaks 0x1ed340 at 45); keeping the probe loop in the body with only a matrix-build
 // helper 296 (2165 B); diagnostic inlining the probe loop directly into the body 64 (breaks 0x1ed340 at 45). The 59
 // cyclic EAX/ECX/EDX register-rotation diffs from +0x113 onward remain unchanged. Body unchanged at 62.
+// With the match-only entry clear, a checked object lookup returning the component and
+// widening the body index only on success gives retail's EDX push after movsx eax, ax. It fixes the
+// sample and probe registers but folds the second slowdown load and changes the rotation products,
+// target add and closing add (139 at +0x23b). Component or object handle input, checked slot alone,
+// native component records or target throughout 139 each. A single validity result 442. Returning
+// the short, widening unconditionally or at the call, or using the ease input fields 59 each.
+// Returning both indices 363, both lookups at each use 79. Checked point query 194, sample update
+// returning the change test 424 or writing it 59. Checked lookup with planar_scale on slowdown 286,
+// direct surface vector3f_scale 505. NOT kept: order and one-caller helpers.
 // M3 lane GB r153 (31 untried compiled fast trials + 1 cross-file diagnostic across 4 batches with 0x1ed340, 0x1c5210,
 // 0x1d0a20, 0x1ed4a0 and all four matched callers of 0x1d0a20 [0x182020, 0x1a68a0, 0x1f1ee0, 0x228770] checked, 0
 // caveats; control 62 at 2140/2140 B, +0x58; body unchanged): SOLVED (held as a patch, blocked by cross-range body rule

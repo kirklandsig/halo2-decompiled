@@ -138,7 +138,6 @@ extern byte g_485a75, g_485a76, g_4858bc;
 extern long g_4858b8;
 extern real g_485adc, g_485ae0;
 extern bool g_4ba022;
-byte g_4ba018;
 
 __declspec(noinline) void *function_449e0(short index, bool instance, bool load);
 bool function_45ce0(short index, byte *out, short part, short transform_index);

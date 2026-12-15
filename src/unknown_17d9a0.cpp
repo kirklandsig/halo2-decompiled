@@ -585,6 +585,15 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // 393 (1784 B); ternary reverse indexing at all clip-walk edge accesses 426 (fr=0x58); plane3f *face_plane pointer at
 // function_120790 only / all uses / + valid-flag clip 426 / 428 / 438 (fr=0x60); while/for (iteration == 0 || ...) and
 // for with top break 435 / 443 / 426 (fr=0x58).
+// A helper projecting the current vertex and forming the clip line, rejecting zero length first,
+// scores 274 (1799 B, +0x4a), also with the first endpoint included. It still keeps iteration in
+// EDX and puts the zero case before the clip call. Held as a patch. NOT kept: one-caller helper
+// and order. Success first 412, the zero case first in the loop with dot_product2d 406, conditional
+// distance 410. Project the directed pair 378 or each side by index 412. Typed mesh vertex,
+// planar_normalize or odd bank test 296 each, planar_normalize with dot_product2d_stepwise 295.
+// Separate clip output count 408, clip operation returning count 404 or status 403, optional clip
+// notification 393. Adjacent span scan 413, newest first 411. Both cross products through planar_scale
+// 403, scale then add the displacement 397, point_offset_along_vector on the 0x120790 result 414.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
@@ -1357,6 +1366,37 @@ PRIVATE __forceinline void decal_vector_17ef10(transform4x3f const *m,
 // with `up` orientation bounds reaches 919 (`3650 B, fr=0x64, al=755, mk=339`, recovering `preparation` in `EBP` from
 // entry and `result` in its dead argument home; scoped `position` or `basis` `local` ties 919, + staged `dist_sq` +
 // random pointer 919 at `mk=331`, + `short unknown1` + `angle` + `dword j` 913). Still BLOCKED-BY 0x142570.
+// M3 lane 15 r228: BYTE MATCH, HELD. A rewritten body matches all 3591 bytes in the full build, in two forms, each held
+// as a patch because each costs a function that matches on main; main's body (837) stays.
+// Form 1, the three shared transforms 0x142570, 0x142640 and 0x1427f0 (which retail expands here: scale tests at
+// 0x17ef6b, 0x17f501 and 0x17f5bf, 0x17f3c1) as this file's own `__forceinline` copies: full check loses only the layout
+// flipper 0x24cf66 (score 2); every other count as on main. Nothing was tried to win the flipper back. In that patch
+// decal_vector_17ef10 has no caller left.
+// Form 2, the three moved unchanged to src/unknown_1428b0.cpp (no /Ob1): 0x24cf66 and 0x1c4590 match, but 0x2907d0 (347)
+// and its caller 0x2902b0 (329) are lost, since 0x2907d0 then expands 0x142570 where retail calls it, and 0xf3010 goes
+// 1000 -> 1233. 0x2907d0 calling 0x142640 in place of its own copy of it: still 347.
+// What the matching body needs, from 837 (reduced-image screen; aligned rows that differ in brackets):
+// - one fill helper for a recent-decal slot, used in the loop's empty-slot exit and after the loop; the count cleared
+//   ahead of the zero-scale test; `unknown1` a short; the angle named once; the facing test as dot3f of the normal and
+//   the direction; the distance test with the dot first: 643 at 3591 B (46).
+// - the frame counter's low half read through its address, so the load stays after the store of the expiry: 631 (43);
+//   the plain cast on the final body 12 (3). `result` declared after the position copy 627 (42). The bounds stored x0,
+//   y0, x1, y1: 628 (41).
+// - `matrix.up = normal` ahead of the forward rows: with one more symbol 630 (15); between forward and left (19); ahead
+//   of the position (28); the position after it (32, 34).
+// - the expiry sum: retail loads the lifetime first. A field read always ranks below the time there, whatever the form
+//   (named time, swapped operands, `+=`, conditional expression, time written out, out parameter: the same order each
+//   time; double arithmetic gives x87 code, 660 to 675); a pointer to the lifetime with the time named gives retail's order. Without the pointer,
+//   without the name or without both on the final body: 630 each.
+// - the texture test through a local that starts NULL, as bitmap_predict_inline does: without it one pair of loads at
+//   0x17f624 stays swapped (2).
+// - cross3f_staged at the three cross products. cross3f compiles to the same instructions, but the operand orders above
+//   follow the running symbol count, and its three locals per use bring the count into the range that matches (two uses
+//   or three match; one use 203; none 861). This is a symbol-count effect, not something retail's code shows.
+// - form 1 also needs the fallback slot named `entry` as in the loop (without it 634).
+// Other forms: a `matrix` pointer local 846, for the matrix rows only 837; a `bounds` pointer local 12; the orientation
+// block, the sequence choice, the bounds or the texture test each as a helper: no match alone or combined (13 to 274
+// rows).
 // @retail 0x17ef10
 bool function_17ef10(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,

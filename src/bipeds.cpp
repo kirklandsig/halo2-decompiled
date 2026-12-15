@@ -6042,6 +6042,18 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // pitch and `field_bit_test` on all three bit tests 570 each (`2719 B`); planar clamp `turned = facing; turned.k = 0.0f`
 // 595 (`2734 B`); `scale_vector_by_double` pitch 603 (`2743 B, fr=0x7c`); `physics_mode == 3` early return 654 (`2685
 // B, fr=0x7c`); dropping `changed` with direct returns 656 (`2684 B, fr=0x7c`). Body unchanged at 408.
+// M3 lane 5 r327 (H2M_FAST with 0xdd360, 0xe1c40, 0x107ed0, 0x1197b0, 0x11dbb0, 0x1faf80 and 0x27a100, MATCH each run;
+// control 408 at 2722/2712 B, +0x4e; al = rows that differ after aligning, 344, and with registers and stack offsets
+// masked 164): 0x1faf80's settings parameter ahead of the facing vector, alone 590 (2726 B, al 351; 0x1faf80 and its
+// other caller match in either order); `special` started false and set under its test, the grab arm ending in
+// `changed = true`, 399 (al 331); both together 397 (2726 B, al 329, masked 155: the first 66 rows are then retail's, but
+// it rests on a flag set inside a test, so match-only). On that 397: both crosses of the first wall block through the
+// existing `cross3f` 578 (2715 B, al 321, masked 141), with pointers to the up and goal vectors, up first 560 (2712 B, al
+// 366) or goal first 570 (2718 B, al 352), up pointer only 560 (al 371), goal pointer only 577 (al 328), and
+// `cross3f_staged` for the first cross 561 (2713 B, al 365). Left from row 66 on: operand order inside vector products.
+// Retail's six side products want the first vector's j above both other goal terms and its i and k below them; the
+// cross3f forms give four or five of the six, never all (goal pointer first leaves products 2 and 5 and the facing rows'
+// up.j, no pointers leave products 2 and 6). Body unchanged at 408.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
@@ -8884,6 +8896,28 @@ void __stdcall function_b8600(long object_index, long unknown);
 // -3 under bar and retail tests `ebx` at 0xe2c55); `if/else` physics-mode chain 461 (`2251 B`, NOT kept: retail emits
 // `switch` `movzx; sub 4; sub 2` at 0xe2830); reusing `current` instead of inner `BIPED_GET` for `unknown0d4` 459
 // (`2239 B`, NOT kept: retail re-reads `g_4e0300` at 0xe2c01 and `mk` rises 320 -> 324). Still BLOCKED-BY 0xb7430.
+// M3 lane 5 r327: HELD, saved as a patch: a byte match in the full check that costs the matched 0x54590 and 0x24cf66
+// (both 2; nothing else moves), so main's body stays at 474. This body no longer waits for 0xb7430: the move's expanded
+// text, written here, gives retail's code. The matching form: `bool result` cleared, then set with the 0xc1 test under
+// `if (function_ddfb0(...))`, the early-exit test negated around the rest, `result = true` at the end and one return;
+// the animation flags declared ahead of the state; bit 2 of +0x10a through s_biped_flags_10a_view; a `long const` copy of
+// the physics mode for the 4/5 test; the animation id declared with its lookup after the names[1] store; 0x1427f0 as its
+// own statement ahead of 0x1cd8a0; the crouch test as `(!crouched && crouching) || (crouched && !crouching && released)`
+// with the existing 0xbfe20 setting bit 23; word_flags_set for bits 13 and 14 of +0x348; one inline helper for both
+// velocity sites (object lookup, linear if given, angular if given, 0x1c4b00); the position integrated ahead of the
+// `current` lookup; a pool copy read just after `current` that serves the later +0xd4 lookup; and 0x1c4a80's second
+// argument as 0xb7430 computes it, `&position == NULL`, which keeps the call (two literals expand it; one or two tests
+// around the site do not stop that, 485 and 486). Without the pool copy the reduced image matches but the full one is 2
+// (both lookups base/index swapped), as with `current` reused, the existing object_get at two or all three lookups, the
+// sleeping test as `!= 0`, the pool copy ahead of `current`, and unused locals or extra parentheses ahead of the block;
+// +0xd4 through a long local 41. Every one of those also has 0x54590 at 2.
+// What each piece is worth (reduced image, taken out of the match): `&position == NULL` 562 (2266 B), two returns 522,
+// the animation id assigned after its declaration 447, bit_vector_set for bit 23 465, the 0x10a test shifted 529, 0x1427f0
+// nested in the call 380, the bit fields for 13/14 257, main's `still` head 103, the helper without its angular arm 78,
+// the crouch toggle as a ternary 52, direct mode reads 56, `current` ahead of the integration 5, the state ahead of the
+// animation flags 2. Readings: the in-place animation id gives its slot the references that keep `resting` out of it
+// (the cycled homes of the older notes), and the helper's unused angular arm turns the scratch registers to retail's.
+// Nothing smaller is keepable: the allowed pieces together, without `&position == NULL`, are 547, above main's 474.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {

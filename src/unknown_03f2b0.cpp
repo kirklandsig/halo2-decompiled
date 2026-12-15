@@ -1189,7 +1189,6 @@ extern s_record_pool *g_509434;
 extern long g_4ba050;
 long __stdcall function_3ddd0(long object_index);
 extern long g_4ba01c;
-extern bool g_4ba019;
 extern byte *g_485a80;
 bool object_or_parent_hidden(long object_index);
 bool __stdcall function_bab40(long object_index, long name, real *value);

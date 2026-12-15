@@ -676,6 +676,15 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // Set total from wander length, use a separate wander output or flock_boundary_clip 590/765/5.
 // Start from zero and accumulate forward with function_294240, flock_add_direction or
 // vector3f_add_scaled (aggregate / vector3f_assign) 490/61/465/61/490/5.
+// F623. The 0xdc frame agrees. The first vector copy at +0x14c and the reloads at +0x43a still differ.
+// Typed creature flags or both tag blocks 164. Using copy_vector for the two accumulators 440,
+// both resets 509, the request 798, both default speeds 801. Sum positions with flock_move_point
+// 491, four unit-scale displacements with scaled_difference3f 222, unrestricted wander through
+// flock_add_direction 164. Use the returned neighbour point for the offset 791, the returned
+// scaled centre 164. On the held positive path query with function_294240, unrestricted wander
+// through that same add 5 or vector3f_add_scaled 387, four scaled differences 72, accumulator
+// copies 537. NOT kept: one-caller path helper and order of the opening and request stores, held
+// as a patch. At 5 the post-walk i load still trails k and j, and avoidance i precedes steering k.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {
