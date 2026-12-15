@@ -8053,6 +8053,17 @@ public:
 // On the 498 slot query, unit_at_masked_index for unit, item or both 508/498/508. The unit
 // getter delays the EBP save but still spills a flag. Hand getter, function_101240 or function_101640
 // 499/497/513, all three 500 or 501 with both reserve queries. All keep the separate CL read.
+// M3 lane GB r163 (12 untried compiled fast trials with all 15 matched peers 0xcd6a0, 0xcd0c0, 0xa3420, 0xe9000,
+// 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40 and 0x1060a0 MATCH
+// every run, 0 caveats on 0xcd7b0; control 495 at 1815/1785 B, +0x2, fr=0x40; body unchanged): on HEAD (495),
+// `unit_at_masked_index(unit_index)` alone 490 (`1785/1785 B`, -5 under keep bar), `unit_at_masked_index(weapon_index)`
+// alone 495 (`1815 B`, identical), slot-loop ternary rounds without `continue`, nested `dual[hand]` guard in the
+// weapon-empty loop, and a `slot_mag_count` local all tie 495 (`1815 B`, identical); existing `function_101240` +
+// `function_101640` together on HEAD 496 (`1785/1785 B`); `weapon_empty`-first AI check 505 (`1815 B`); `same_weapon`
+// bool in the first-slot loop 525 (`1813 B`), and combined with masked entry lookups and the slot ternary 507 (`1767
+// B`); existing `function_1008f0` on the held-weapon loop alone 574 (`1850 B`), on both loops 612 (`1879 B`), and on
+// the slot loop with masked entry lookups 525 (`1812 B`). Still BLOCKED-BY `0x106030` (expanded at the slot loop) and
+// held-pair escape / symbol-count residuals. Body unchanged at 495.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -11327,6 +11338,21 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // loops 543 each (2203 B); fresh `UNIT_GET(unit_index)` for `point` 548 (2201 B), for the second seat check 384
 // (2231 B, fr=0x180), or for the self-damage and cooldown tail 533 (2261 B, fr=0x180; same 533 with `function_cbd50`).
 // Still BLOCKED-BY 0xcbd50 (contributor) / shared entry pool rank without `volatile`. Body unchanged at 127.
+// M3 lane GB r163 (16 untried compiled clean single-file fast trials with all 15 matched peers 0xcfc90, 0xcf040,
+// 0x24f590, 0xcbd50, 0xea090, 0xceee0, 0xcafc0, 0x11d000, 0x30bf0, 0x1697c0, 0xa76b0, 0xa9260, 0xd6660, 0xbadc0 and
+// 0x153d10 MATCH every run, 0 caveats on 0xcf3d0; control 127 at 2229/2229 B, +0xf, fr=0x17c; body unchanged): on HEAD
+// (127), existing `vector3f_negate_ab(&unit->unknown168, &damage.direction)` in HEAD's tail order and capturing
+// `global_material_get(material_index.m_index)` into a `byte *` local both tie 127 (`2229 B`, identical code);
+// `if`/`else if` in place of `switch (collision.type)` 155 (`2233 B`); `if`/`else` melee fallbacks 496 (`2269 B,
+// fr=0x178`); ternary `controller` via `unit_get_player_index` 514 (`2229 B`); building `ray` via existing
+// `vector3f_add_scaled` for the aim term alone 522 (`2223 B`), or via `direction_scale` + two `vector3f_add_scaled`
+// calls 526 (`2219 B`, and 530 at `2238 B` on the held clean 115 base). On the clean 1-lookup entry
+// (`UNIT_DEFINITION_GET(unit)` + `unit_weapon_in_slot`, no `volatile`): ternary `controller`, `byte *material` local,
+// and nested `damage_index`/`!flags` + ternary `controller` all score 390 (`2217 B, +0x6`); `direction_scale` + two
+// `vector3f_add_scaled` 472 (`2230 B`); flipped `mode == 4` if/else 538 (`2211 B`); nested `damage_index`/`!flags`
+// alone and `unit_at_masked_index` on `case 4` + second seat check both 548 (`2201 B`); inverted `!function_a76b0`
+// if/else 561 (`2187 B`). Still BLOCKED-BY 0xcbd50 (contributor) / shared entry pool rank without `volatile`. Body
+// unchanged at 127.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {
