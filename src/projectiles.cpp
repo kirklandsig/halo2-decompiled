@@ -2693,6 +2693,13 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // guidance/movement `forward`/`up` scopes 1075 (`4738 B, fr 0x128`, + `cross3f_staged` movement basis 1116 at `4780 B`);
 // speed curve reading `projectile->forward` directly 1083 (`4616 B, fr 0x108`); calling `function_b77d0` 1176 (`4528 B`,
 // stays a call under /Ob1). Still BLOCKED-BY 0xfaa30 (file /Ob1).
+// M3 lane 2 r232 (fast screen with 0xfaa30, 0x30bf0, 0xfc030 and 0xb77d0 MATCH, 0xfaa60 1125; control 976 at 4682 B):
+// retail calls 0xfaa30 at the four sites inside the step loop and expands it at the two outside it, and calls 0x24590
+// at both of the loop's magnitude sites; ours calls 0xfaa30 at all six and expands 0x24590. Forms: the contrail's
+// elapsed time named inside its block 976 (same code); the average velocity copied from the velocity local 976 (same
+// code); `0.5f * fall` 976 (same code); gravity times the remaining time written at both uses with no `fall` local
+// 976 (same code); `collision_count > 0` at the contrail test 977. Still BLOCKED-BY 0xfaa30 (file /Ob1). Body
+// unchanged.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {
