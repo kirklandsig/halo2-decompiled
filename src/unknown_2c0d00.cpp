@@ -2082,6 +2082,22 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // r*r)` 860 (`3715 B`); nested `if (dot > 0.0f)` with direct `*(long *)(object + 0x248)` 862 (`3710 B`) or with inner
 // `vehicle_index` (alone or 1-expr `x,z,y` dot) 884 each (`3742 B, +0x1`); dropping `TEST_FIELD_BIT` on the three
 // bitfield tests 863 (`3711 B`). Body unchanged at 702.
+// M3 lane GB r153 (17 untried compiled fast trials across 2 batches on the 702 base with all 10 matched peers 0x2c0d00,
+// 0x29a190, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060, 0x25d810, 0x2c1c00, 0x2c1c70 and 0x2c1fb0 MATCH every run, 0x2c41b0
+// 625 on the 0x2c0d00 trial, 0 caveats; control 702 at 3727/3731 B, +0x4a; body unchanged): non-redundant uninitialized
+// `straight` with `else straight = true;` on both `if (previous_direction)` and `if (actor_index != NONE)` (alone or
+// with `!previous_direction` first) hoists `straight = true` above `je` and drops both the `else` store and the `ja`
+// store at 874 each (`3727 B, +0x3c`); uninitializing `actor` + `local_4d3867` + `straight` with dual `else` 892
+// (`+0x35`); uninitializing both `straight` and `aligned` with dual `else` 917 (`3743 B, +0x3c`); `bool straight =
+// (actor_index == NONE);` with inner `else straight = true;` 790 (`3734 B, +0xe`). Reordering `obstacle_list_add`
+// (`0x2c0d00`) to `(list, object_index, flags, center, radius)` across `src/unknown_2c0d00.cpp` and
+// `src/unknown_2c3550.cpp` keeps `0x2c0d00` MATCH and `0x2c41b0` 625 and ties 702 (`3727 B`); nested `if (fabs(dot3f(
+// direction, &marker->matrix.left)) >= 0.9f)` in marker loops 1-2, `(obstacle_flags | sphere_flags) | moving`,
+// `scale * sphere->radius`, and `position->z < center.z - local_a47c5e - 1.0f` all tie 702 (`3727 B`); `type == 0`
+// enemy-outer branch 819 (`3711 B, +0x38`); `long priority` 846 (`3727 B`); sphere `vector3d_from_points3d` + 1-expr
+// `!(squared <= r*r)` 859 (`3715 B`); object `vector3d_from_points3d` and vehicle `vector3d_from_points3d` +
+// `dot3f(&delta, direction)` 860 each (`3715 B`); inline sphere `combined_radius` 865 (`3711 B`); inline `(obs|sph)|mov`
+// in `else` 867 (`3709 B`). Body unchanged at 702.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

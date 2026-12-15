@@ -1,0 +1,852 @@
+/* port/runtime/sse_fixup_test.cpp: the test of the runtime's fix-up of
+   aligned SSE moves (sse_fixup.c, host_faults.h), built as a game object
+   is (port/runtime/test.py), on Linux and as a Windows program under Wine.
+
+   Each move the fix-up makes is run at an address that is not on a 16-byte
+   boundary, by an instruction written here (inline assembly, so each form
+   of the memory operand is the one named): the loads and stores of
+   movaps, movapd, movdqa, movntps, movntpd and movntdq, with a base, a
+   displacement of 8 and 32 bits, an index with each scale, an address
+   alone, an index with no base, the stack pointer and the frame pointer
+   as base. The test checks the 16 bytes moved, the bytes around them, the
+   other registers, the flags, and the count. Then the game's own shape of
+   the fault: an object built in a char buffer at an address 4 past a
+   16-byte boundary and read through the compiler layer's __m128 at -O0,
+   as function_3009e0's leaf buffer is (the online lane's stop 10). Then
+   what the fix-up must leave alone, with a catcher of the test's own as
+   the next handler: an SSE computation on an unaligned operand, a move to
+   or from a page that is not there or not writable, the 16 bytes of a
+   store whose end is on a page that refuses it (nothing written), and the
+   switch (HALO2_PORT_SSE_FIXUP=0). And a handler set after the fix-up,
+   which takes its place until port_sse_fixup_install puts the fix-up in
+   front again; a move on another thread; and how a fault the fix-up
+   leaves ends a program with nothing else to handle it: on Linux a child
+   process ends by SIGSEGV, as without the fix-up; on Windows (the "crash"
+   way, HALO2_PORT_TEST_MODE) the start-up's crash report ends it with 3.
+
+   The checks print as test.h's do; the standard error has the fix-up's
+   own report of each place, which test.py reads (sse_fixup.c). */
+
+#include "test.h"
+#include "host_faults.h"
+#include <stdio.h>
+#include <xmmintrin.h>
+
+extern "C" char *__cdecl getenv(const char *name);
+
+/* where the test's catcher sends a faulting thread on: the address after
+   the instruction, set just before it runs; 0 when no fault is expected */
+static volatile unsigned long g_resume;
+/* the faults the catcher has seen, and the last one's code (Linux: the
+   signal's si_code; Windows: the exception's code) */
+static volatile long g_caught;
+static volatile unsigned long g_caught_code;
+
+/* ---- the test's own catcher ---- */
+
+#ifdef __ELF__
+
+/* the C library's sigaction (32-bit x86 Linux): the call, the mask, the
+   flags, the restorer */
+struct test_action
+{
+	void (__cdecl *call)(int signal_number, void *information, void *context);
+	unsigned long mask[32];
+	int flags;
+	void (__cdecl *restorer)(void);
+};
+extern "C" int __cdecl sigaction(int signal_number, const test_action *action, test_action *before);
+extern "C" void __cdecl _exit(int status);
+extern "C" int __cdecl fork(void);
+extern "C" int __cdecl waitpid(int process, int *status, int options);
+extern "C" int __cdecl mprotect(void *address, unsigned long length, int protection);
+extern "C" int __cdecl prctl(int option, ...);
+#define TEST_PR_SET_DUMPABLE 4
+#define TEST_SIGSEGV 11
+#define TEST_SA_SIGINFO 4
+/* the thread's state: ucontext's 20 bytes, then the registers, EIP the
+   15th; the signal's information: number, error, code */
+#define TEST_CONTEXT_EIP 76
+#define TEST_INFORMATION_CODE 8
+#define TEST_SI_KERNEL 0x80
+#define TEST_PROT_NONE 0
+#define TEST_PROT_READ 1
+
+static void __cdecl test_catch(int signal_number, void *information, void *context)
+{
+	if (!g_resume)
+	{
+		printf("FAIL port_sse_fixup_install a fault no check expects (signal %d)\n", signal_number);
+		fflush(NULL);
+		_exit(1);
+	}
+	g_caught++;
+	g_caught_code = (unsigned long)*(int *)((char *)information + TEST_INFORMATION_CODE);
+	*(unsigned long *)((char *)context + TEST_CONTEXT_EIP) = g_resume;
+	g_resume = 0;
+}
+
+/* the catcher as the SIGSEGV action, in place of whatever was there */
+static bool test_catcher_set(void)
+{
+	test_action action;
+	test_fill(&action, 0, sizeof(action));
+	action.call = test_catch;
+	action.flags = TEST_SA_SIGINFO;
+	return sigaction(TEST_SIGSEGV, &action, NULL) == 0;
+}
+
+static bool test_protect(void *address, unsigned long length, bool none)
+{
+	return mprotect(address, length, none ? TEST_PROT_NONE : TEST_PROT_READ) == 0;
+}
+
+/* a plain handler (no SA_SIGINFO), for the check that the fix-up calls
+   one that was next: it opens the page it is given for reading, once */
+static unsigned char *volatile g_plain_page;
+static volatile long g_plain;
+
+static void __cdecl test_plain(int signal_number)
+{
+	unsigned char *page = g_plain_page;
+	g_plain_page = 0;
+	g_plain++;
+	if (!page)
+	{
+		printf("FAIL port_sse_fixup_install the plain handler called with no page to open (signal %d)\n", signal_number);
+		fflush(NULL);
+		_exit(1);
+	}
+	mprotect(page, 0x1000, TEST_PROT_READ);
+}
+
+#else
+
+extern "C" __declspec(dllimport) void *__stdcall AddVectoredExceptionHandler(unsigned long first,
+	long (__stdcall *handler)(void *pointers));
+/* the Ex form, which the runtime imports too (test.py's import library
+   gives the argument bytes only to the calls the runtime's files import) */
+extern "C" __declspec(dllimport) void *__stdcall GetCurrentProcess(void);
+extern "C" __declspec(dllimport) int __stdcall VirtualProtectEx(void *process, void *address, unsigned long length,
+	unsigned long protection, unsigned long *before);
+extern "C" int __cdecl _flushall(void);
+/* in the thread's state (CONTEXT, 32-bit x86): EIP */
+#define TEST_CONTEXT_EIP 0xb8
+#define TEST_PAGE_NOACCESS 0x01
+#define TEST_PAGE_READONLY 0x02
+
+static long __stdcall test_catch(void *pointers)
+{
+	unsigned long *record = ((unsigned long **)pointers)[0];
+	unsigned char *context = ((unsigned char **)pointers)[1];
+	if (!g_resume)
+		return 0;   /* not the test's: on to the next handler */
+	g_caught++;
+	g_caught_code = record[0];
+	*(unsigned long *)(context + TEST_CONTEXT_EIP) = g_resume;
+	g_resume = 0;
+	return -1;      /* go on at the address set */
+}
+
+/* the catcher as the first vectored handler, in front of the fix-up */
+static bool test_catcher_set(void)
+{
+	return AddVectoredExceptionHandler(1, test_catch) != NULL;
+}
+
+static bool test_protect(void *address, unsigned long length, bool none)
+{
+	unsigned long before;
+	return VirtualProtectEx(GetCurrentProcess(), address, length, none ? TEST_PAGE_NOACCESS : TEST_PAGE_READONLY,
+		&before) != 0;
+}
+
+#endif
+
+/* ---- bytes ---- */
+
+static bool test_bytes_are(const unsigned char *bytes, const unsigned char *want, unsigned long count)
+{
+	for (unsigned long i = 0; i < count; i++)
+		if (bytes[i] != want[i])
+			return false;
+	return true;
+}
+
+static bool test_bytes_all(const unsigned char *bytes, unsigned char value, unsigned long count)
+{
+	for (unsigned long i = 0; i < count; i++)
+		if (bytes[i] != value)
+			return false;
+	return true;
+}
+
+/* 16 bytes the moves carry, and a second and third set */
+static const unsigned char g_one[16] = {0x10, 0x21, 0x32, 0x43, 0x54, 0x65, 0x76, 0x87,
+                                        0x98, 0xa9, 0xba, 0xcb, 0xdc, 0xed, 0xfe, 0x0f};
+static const unsigned char g_two[16] = {0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
+                                        0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10};
+static const unsigned char g_three[16] = {0xf0, 0xe1, 0xd2, 0xc3, 0xb4, 0xa5, 0x96, 0x87,
+                                          0x78, 0x69, 0x5a, 0x4b, 0x3c, 0x2d, 0x1e, 0x0f};
+
+/* a 16-byte aligned area: the moves' addresses are offsets into it */
+static __declspec(align(16)) unsigned char g_area[0x1200];
+/* a 16-byte aligned global the address-alone forms read */
+static __declspec(align(16)) unsigned char g_global[64];
+
+/* the area's bytes at offset, filled with the first set, the rest 0xcc */
+static unsigned char *test_source(unsigned long offset)
+{
+	test_fill(g_area, 0xcc, sizeof(g_area));
+	for (int i = 0; i < 16; i++)
+		g_area[offset + i] = g_one[i];
+	return g_area + offset;
+}
+
+/* the area cleared to 0xcc for a store at offset */
+static unsigned char *test_canvas(unsigned long offset)
+{
+	test_fill(g_area, 0xcc, sizeof(g_area));
+	return g_area + offset;
+}
+
+/* a store's 16 bytes are there and the bytes around them untouched */
+static bool test_stored(unsigned long offset, const unsigned char *want)
+{
+	return test_bytes_are(g_area + offset, want, 16) && test_bytes_all(g_area, 0xcc, offset) &&
+		test_bytes_all(g_area + offset + 16, 0xcc, sizeof(g_area) - offset - 16);
+}
+
+static unsigned long test_moves(void)
+{
+	return port_sse_fixup_moves(NULL);
+}
+
+static unsigned long test_places(void)
+{
+	unsigned long places = 0;
+	port_sse_fixup_moves(&places);
+	return places;
+}
+
+/* ---- the loads: the instruction between the label's set and the label ---- */
+
+/* movaps (%eax), %xmm1: a base alone */
+static void load_base(const void *from, unsigned char *to)
+{
+	__asm__ __volatile__(
+		"movl $1f, %[resume]\n\t"
+		"xorps %%xmm1, %%xmm1\n\t"
+		"movaps (%%eax), %%xmm1\n"
+		"1:\n\t"
+		"movl $0, %[resume]\n\t"
+		"movups %%xmm1, (%%edx)"
+		: [resume] "=m"(g_resume)
+		: "a"(from), "d"(to)
+		: "xmm1", "memory");
+}
+
+/* movapd 0x10(%ecx), %xmm2: a displacement of 8 bits */
+static void load_disp8(const void *from, unsigned char *to)
+{
+	__asm__ __volatile__(
+		"movl $1f, %[resume]\n\t"
+		"xorps %%xmm2, %%xmm2\n\t"
+		"movapd 0x10(%%ecx), %%xmm2\n"
+		"1:\n\t"
+		"movl $0, %[resume]\n\t"
+		"movups %%xmm2, (%%edx)"
+		: [resume] "=m"(g_resume)
+		: "c"((const unsigned char *)from - 0x10), "d"(to)
+		: "xmm2", "memory");
+}
+
+/* movdqa 0x1000(%edx), %xmm3: a displacement of 32 bits */
+static void load_disp32(const void *from, unsigned char *to)
+{
+	__asm__ __volatile__(
+		"movl $1f, %[resume]\n\t"
+		"pxor %%xmm3, %%xmm3\n\t"
+		"movdqa 0x1000(%%edx), %%xmm3\n"
+		"1:\n\t"
+		"movl $0, %[resume]\n\t"
+		"movdqu %%xmm3, (%%eax)"
+		: [resume] "=m"(g_resume)
+		: "d"((const unsigned char *)from - 0x1000), "a"(to)
+		: "xmm3", "memory");
+}
+
+/* movaps (%ebx,%esi,4), %xmm4: a base and an index scaled by 4 */
+static void load_index4(const void *from, unsigned char *to)
+{
+	__asm__ __volatile__(
+		"movl $1f, %[resume]\n\t"
+		"xorps %%xmm4, %%xmm4\n\t"
+		"movaps (%%ebx,%%esi,4), %%xmm4\n"
+		"1:\n\t"
+		"movl $0, %[resume]\n\t"
+		"movups %%xmm4, (%%edi)"
+		: [resume] "=m"(g_resume)
+		: "b"((const unsigned char *)from - 4 * 7), "S"(7), "D"(to)
+		: "xmm4", "memory");
+}
+
+/* movaps -0x8(%edi,%ecx,2), %xmm5: a base, an index scaled by 2 and a
+   negative displacement */
+static void load_index2(const void *from, unsigned char *to)
+{
+	__asm__ __volatile__(
+		"movl $1f, %[resume]\n\t"
+		"xorps %%xmm5, %%xmm5\n\t"
+		"movaps -0x8(%%edi,%%ecx,2), %%xmm5\n"
+		"1:\n\t"
+		"movl $0, %[resume]\n\t"
+		"movups %%xmm5, (%%eax)"
+		: [resume] "=m"(g_resume)
+		: "D"((const unsigned char *)from + 8 - 2 * 3), "c"(3), "a"(to)
+		: "xmm5", "memory");
+}
+
+/* movaps g_global+3, %xmm6: an address alone */
+static void load_absolute(unsigned char *to)
+{
+	__asm__ __volatile__(
+		"movl $1f, %[resume]\n\t"
+		"xorps %%xmm6, %%xmm6\n\t"
+		"movaps %c[at], %%xmm6\n"
+		"1:\n\t"
+		"movl $0, %[resume]\n\t"
+		"movups %%xmm6, (%%eax)"
+		: [resume] "=m"(g_resume)
+		: [at] "i"(g_global + 3), "a"(to)
+		: "xmm6", "memory");
+}
+
+/* movaps g_global+1(,%ecx,8), %xmm7 with ecx 2: an index scaled by 8 and
+   no base, reading g_global+17 */
+static void load_index_alone(unsigned char *to)
+{
+	__asm__ __volatile__(
+		"movl $1f, %[resume]\n\t"
+		"xorps %%xmm7, %%xmm7\n\t"
+		"movaps %c[at](,%%ecx,8), %%xmm7\n"
+		"1:\n\t"
+		"movl $0, %[resume]\n\t"
+		"movups %%xmm7, (%%eax)"
+		: [resume] "=m"(g_resume)
+		: [at] "i"(g_global + 1), "c"(2), "a"(to)
+		: "xmm7", "memory");
+}
+
+/* movaps 0x11(%esp), %xmm0: the stack pointer as base, on a stack area
+   of the test's own (the fault's frame goes below the stack pointer) */
+static void load_stack(const void *from, unsigned char *to)
+{
+	__asm__ __volatile__(
+		"movl %%esp, %%edx\n\t"
+		"subl $64, %%esp\n\t"
+		"andl $-16, %%esp\n\t"
+		"movups (%%eax), %%xmm0\n\t"
+		"movups %%xmm0, 0x11(%%esp)\n\t"
+		"xorps %%xmm0, %%xmm0\n\t"
+		"movl $1f, %[resume]\n\t"
+		"movaps 0x11(%%esp), %%xmm0\n"
+		"1:\n\t"
+		"movl %%edx, %%esp\n\t"
+		"movl $0, %[resume]\n\t"
+		"movups %%xmm0, (%%ecx)"
+		: [resume] "=m"(g_resume)
+		: "a"(from), "c"(to)
+		: "edx", "xmm0", "memory");
+}
+
+/* movaps 0x10(%ebp), %xmm2: the frame pointer as base (kept and given
+   back around the move) */
+static void load_frame(const void *from, unsigned char *to)
+{
+	__asm__ __volatile__(
+		"pushl %%ebp\n\t"
+		"movl %%esi, %%ebp\n\t"
+		"xorps %%xmm2, %%xmm2\n\t"
+		"movl $1f, %[resume]\n\t"
+		"movaps 0x10(%%ebp), %%xmm2\n"
+		"1:\n\t"
+		"popl %%ebp\n\t"
+		"movl $0, %[resume]\n\t"
+		"movups %%xmm2, (%%edi)"
+		: [resume] "=m"(g_resume)
+		: "S"((const unsigned char *)from - 0x10), "D"(to)
+		: "xmm2", "memory");
+}
+
+/* ---- the stores ---- */
+
+/* movaps %xmm1, (%eax) */
+static void store_movaps(const unsigned char *from, void *to)
+{
+	__asm__ __volatile__(
+		"movups (%%edx), %%xmm1\n\t"
+		"movl $1f, %[resume]\n\t"
+		"movaps %%xmm1, (%%eax)\n"
+		"1:\n\t"
+		"movl $0, %[resume]"
+		: [resume] "=m"(g_resume)
+		: "a"(to), "d"(from)
+		: "xmm1", "memory");
+}
+
+/* movapd %xmm2, 3(%ecx) */
+static void store_movapd(const unsigned char *from, void *to)
+{
+	__asm__ __volatile__(
+		"movupd (%%edx), %%xmm2\n\t"
+		"movl $1f, %[resume]\n\t"
+		"movapd %%xmm2, 3(%%ecx)\n"
+		"1:\n\t"
+		"movl $0, %[resume]"
+		: [resume] "=m"(g_resume)
+		: "c"((unsigned char *)to - 3), "d"(from)
+		: "xmm2", "memory");
+}
+
+/* movntps %xmm3, (%edx) */
+static void store_movntps(const unsigned char *from, void *to)
+{
+	__asm__ __volatile__(
+		"movups (%%eax), %%xmm3\n\t"
+		"movl $1f, %[resume]\n\t"
+		"movntps %%xmm3, (%%edx)\n"
+		"1:\n\t"
+		"movl $0, %[resume]\n\t"
+		"sfence"
+		: [resume] "=m"(g_resume)
+		: "d"(to), "a"(from)
+		: "xmm3", "memory");
+}
+
+/* movntpd %xmm4, (%ebx,%esi,1) */
+static void store_movntpd(const unsigned char *from, void *to)
+{
+	__asm__ __volatile__(
+		"movupd (%%eax), %%xmm4\n\t"
+		"movl $1f, %[resume]\n\t"
+		"movntpd %%xmm4, (%%ebx,%%esi,1)\n"
+		"1:\n\t"
+		"movl $0, %[resume]\n\t"
+		"sfence"
+		: [resume] "=m"(g_resume)
+		: "b"((unsigned char *)to - 5), "S"(5), "a"(from)
+		: "xmm4", "memory");
+}
+
+/* movdqa %xmm5, 0x100(%edi) */
+static void store_movdqa(const unsigned char *from, void *to)
+{
+	__asm__ __volatile__(
+		"movdqu (%%eax), %%xmm5\n\t"
+		"movl $1f, %[resume]\n\t"
+		"movdqa %%xmm5, 0x100(%%edi)\n"
+		"1:\n\t"
+		"movl $0, %[resume]"
+		: [resume] "=m"(g_resume)
+		: "D"((unsigned char *)to - 0x100), "a"(from)
+		: "xmm5", "memory");
+}
+
+/* movntdq %xmm6, (%eax) */
+static void store_movntdq(const unsigned char *from, void *to)
+{
+	__asm__ __volatile__(
+		"movdqu (%%edx), %%xmm6\n\t"
+		"movl $1f, %[resume]\n\t"
+		"movntdq %%xmm6, (%%eax)\n"
+		"1:\n\t"
+		"movl $0, %[resume]\n\t"
+		"sfence"
+		: [resume] "=m"(g_resume)
+		: "a"(to), "d"(from)
+		: "xmm6", "memory");
+}
+
+/* ---- what the move leaves: the other registers and the flags ---- */
+
+struct test_state
+{
+	unsigned long ecx, ebx, esi, edi, flags;
+	unsigned char xmm0[16], xmm1[16], xmm2[16];
+};
+
+/* xmm0 and xmm2 hold the second and third sets, four general registers
+   known values and the zero flag is set (a compare of equals) when
+   movaps (%eax), %xmm1 runs; all are written out after it */
+static void load_keeping(const void *from, test_state *state)
+{
+	__asm__ __volatile__(
+		"movups %[two], %%xmm0\n\t"
+		"movups %[three], %%xmm2\n\t"
+		"xorps %%xmm1, %%xmm1\n\t"
+		"pushl %%edx\n\t"
+		"movl $0x0c0c0c0c, %%ecx\n\t"
+		"movl $0xb0b0b0b0, %%ebx\n\t"
+		"movl $0x5e5e5e5e, %%esi\n\t"
+		"movl $0xd1d1d1d1, %%edi\n\t"
+		"movl $1f, %[resume]\n\t"
+		"cmpl $0x0c0c0c0c, %%ecx\n\t"
+		"movaps (%%eax), %%xmm1\n"
+		"1:\n\t"
+		"pushfl\n\t"
+		"popl %%eax\n\t"
+		"popl %%edx\n\t"
+		"movl %%ecx, 0(%%edx)\n\t"
+		"movl %%ebx, 4(%%edx)\n\t"
+		"movl %%esi, 8(%%edx)\n\t"
+		"movl %%edi, 12(%%edx)\n\t"
+		"movl %%eax, 16(%%edx)\n\t"
+		"movups %%xmm0, 20(%%edx)\n\t"
+		"movups %%xmm1, 36(%%edx)\n\t"
+		"movups %%xmm2, 52(%%edx)\n\t"
+		"movl $0, %[resume]"
+		: [resume] "=m"(g_resume), "+a"(from)
+		: "d"(state), [two] "m"(*(const unsigned char (*)[16])g_two),
+		  [three] "m"(*(const unsigned char (*)[16])g_three)
+		: "ecx", "ebx", "esi", "edi", "xmm0", "xmm1", "xmm2", "memory", "cc");
+}
+
+/* ---- what the fix-up leaves to the next handler ---- */
+
+/* mulps 3(%eax), %xmm0: a computation on an unaligned operand; xmm0 as it
+   was afterwards (the instruction never ran) */
+static void multiply_unaligned(const void *at, unsigned char *xmm0)
+{
+	__asm__ __volatile__(
+		"movups (%%edx), %%xmm0\n\t"
+		"movl $1f, %[resume]\n\t"
+		"mulps 3(%%eax), %%xmm0\n"
+		"1:\n\t"
+		"movl $0, %[resume]\n\t"
+		"movups %%xmm0, (%%edx)"
+		: [resume] "=m"(g_resume)
+		: "a"(at), "d"(xmm0)
+		: "xmm0", "memory");
+}
+
+/* ---- the game's shape of the fault ---- */
+
+/* two 16-byte columns of a transform, as the leaf's code reads them */
+struct test_columns
+{
+	__m128 first;
+	__m128 second;
+};
+
+/* An object built in a char buffer at 4 past a 16-byte boundary and read
+   through __m128 at -O0 (optnone: as port/link.py builds the game): each
+   column read is an aligned move from an address that is not aligned. */
+__attribute__((noinline, optnone)) static float test_game_shape(const float *values)
+{
+	char buffer[0x100];
+	char *at = buffer;
+	while (((unsigned long)at & 15) != 4)
+		at++;
+	for (int i = 0; i < 8; i++)
+		((float *)at)[i] = values[i];
+	test_columns *columns = (test_columns *)at;
+	__m128 sum = _mm_add_ps(columns->first, columns->second);
+	return sum.m128_f32[0] + sum.m128_f32[1] * 10.0f + sum.m128_f32[2] * 100.0f + sum.m128_f32[3] * 1000.0f;
+}
+
+/* ---- another thread ---- */
+
+static unsigned char g_thread_bytes[16];
+
+static DWORD WINAPI test_thread(void *parameter)
+{
+	load_base(test_source(0x205), g_thread_bytes);
+	return 0;
+}
+
+/* ---- the ways out ---- */
+
+/* the fault the fix-up leaves, with nothing else to handle it: a load
+   from an address that is not there */
+static void fault_left(void)
+{
+	__asm__ __volatile__("movaps 0x11, %%xmm1" : : : "xmm1", "memory");
+}
+
+int main()
+{
+	const char *mode = getenv("HALO2_PORT_TEST_MODE");
+	unsigned char result[16];
+	unsigned long moves, places;
+
+	/* put in place when the program started */
+	{
+		moves = test_moves();
+		load_base(test_source(0x101), result);
+		TEST_CHECK("port_sse_fixup_install", "the fix-up is in place when main begins (a load at 1 past a boundary)",
+			test_bytes_are(result, g_one, 16));
+		TEST_CHECK("port_sse_fixup_moves", "counts the move", test_moves() == moves + 1);
+		load_base(test_source(0x100), result);
+		TEST_CHECK("port_sse_fixup_moves", "an aligned move is the processor's own: not counted",
+			test_bytes_are(result, g_one, 16) && test_moves() == moves + 1);
+	}
+
+	/* the Windows way out: an unfixable fault after the fix-up's moves */
+	if (mode && test_same(mode, "crash"))
+	{
+		load_base(test_source(0x103), result);
+		TEST_CHECK("port_sse_fixup_install", "makes moves in the crash way too", test_bytes_are(result, g_one, 16));
+		printf("done %s\n", test_failures ? "with failures" : "ok");
+		fflush(NULL);
+#ifndef __ELF__
+		_flushall();
+#endif
+		fault_left();
+		TEST_CHECK("port_sse_fixup_install", "a fault the fix-up leaves ends the program", false);
+		return 1;
+	}
+
+	/* each load, each form of operand, at each offset from a boundary */
+	{
+		static const unsigned long offsets[] = {0x301, 0x404, 0x508, 0x60f};
+		bool loads_right = true;
+		moves = test_moves();
+		for (int k = 0; k < 4; k++)
+		{
+			unsigned long o = offsets[k];
+			load_base(test_source(o), result);
+			loads_right = loads_right && test_bytes_are(result, g_one, 16);
+		}
+		TEST_CHECK("port_sse_fixup_install", "movaps (base) at 1, 4, 8 and 15 past a boundary", loads_right);
+		load_disp8(test_source(0x309), result);
+		TEST_CHECK("port_sse_fixup_install", "movapd, base and 8-bit displacement", test_bytes_are(result, g_one, 16));
+		load_disp32(test_source(0x1102), result);
+		TEST_CHECK("port_sse_fixup_install", "movdqa, base and 32-bit displacement", test_bytes_are(result, g_one, 16));
+		load_index4(test_source(0x40c), result);
+		TEST_CHECK("port_sse_fixup_install", "movaps, base and index times 4", test_bytes_are(result, g_one, 16));
+		load_index2(test_source(0x506), result);
+		TEST_CHECK("port_sse_fixup_install", "movaps, base, index times 2 and a negative displacement",
+			test_bytes_are(result, g_one, 16));
+		for (int i = 0; i < 16; i++)
+			g_global[3 + i] = g_two[i];
+		load_absolute(result);
+		TEST_CHECK("port_sse_fixup_install", "movaps, an address alone", test_bytes_are(result, g_two, 16));
+		for (int i = 0; i < 16; i++)
+			g_global[17 + i] = g_three[i];
+		load_index_alone(result);
+		TEST_CHECK("port_sse_fixup_install", "movaps, an index times 8 and no base", test_bytes_are(result, g_three, 16));
+		load_stack(g_one, result);
+		TEST_CHECK("port_sse_fixup_install", "movaps, the stack pointer as base", test_bytes_are(result, g_one, 16));
+		load_frame(test_source(0x70d), result);
+		TEST_CHECK("port_sse_fixup_install", "movaps, the frame pointer as base", test_bytes_are(result, g_one, 16));
+		TEST_CHECK("port_sse_fixup_moves", "counts each load (12)", test_moves() == moves + 12);
+	}
+
+	/* the other registers and the flags */
+	{
+		test_state state;
+		load_keeping(test_source(0x802), &state);
+		TEST_CHECK("port_sse_fixup_install", "the loaded register has the 16 bytes", test_bytes_are(state.xmm1, g_one, 16));
+		TEST_CHECK("port_sse_fixup_install", "the other XMM registers keep theirs",
+			test_bytes_are(state.xmm0, g_two, 16) && test_bytes_are(state.xmm2, g_three, 16));
+		TEST_CHECK("port_sse_fixup_install", "the general registers keep theirs",
+			state.ecx == 0x0c0c0c0c && state.ebx == 0xb0b0b0b0 && state.esi == 0x5e5e5e5e && state.edi == 0xd1d1d1d1);
+		TEST_CHECK("port_sse_fixup_install", "the flags keep theirs (the zero flag)", (state.flags & 0x40) != 0);
+	}
+
+	/* each store */
+	{
+		moves = test_moves();
+		store_movaps(g_one, test_canvas(0x901));
+		TEST_CHECK("port_sse_fixup_install", "movaps store, 16 bytes and nothing around them", test_stored(0x901, g_one));
+		store_movapd(g_two, test_canvas(0x90b));
+		TEST_CHECK("port_sse_fixup_install", "movapd store", test_stored(0x90b, g_two));
+		store_movntps(g_three, test_canvas(0x904));
+		TEST_CHECK("port_sse_fixup_install", "movntps store", test_stored(0x904, g_three));
+		store_movntpd(g_one, test_canvas(0x908));
+		TEST_CHECK("port_sse_fixup_install", "movntpd store", test_stored(0x908, g_one));
+		store_movdqa(g_two, test_canvas(0x90e));
+		TEST_CHECK("port_sse_fixup_install", "movdqa store", test_stored(0x90e, g_two));
+		store_movntdq(g_three, test_canvas(0x90f));
+		TEST_CHECK("port_sse_fixup_install", "movntdq store", test_stored(0x90f, g_three));
+		TEST_CHECK("port_sse_fixup_moves", "counts each store (6)", test_moves() == moves + 6);
+	}
+
+	/* the game's shape */
+	{
+		static const float values[8] = {1, 2, 3, 4, 10, 20, 30, 40};
+		moves = test_moves();
+		places = test_places();
+		float first = test_game_shape(values);
+		unsigned long moved = test_moves() - moves, placed = test_places() - places;
+		float second = test_game_shape(values);
+		TEST_CHECK("port_sse_fixup_install", "an object in a char buffer read through __m128 at -O0 (stop 10's shape)",
+			first == 11 + 22 * 10 + 33 * 100 + 44 * 1000 && second == first);
+		printf("NOTE the game's shape: %lu moves made, at %lu places, each time\n", moved, placed);
+		TEST_CHECK("port_sse_fixup_moves", "the shape's reads are moves the fix-up makes", moved >= 2 && placed == moved);
+		TEST_CHECK("port_sse_fixup_moves", "a place made again is counted as a move, not as a place",
+			test_moves() - moves == 2 * moved && test_places() - places == placed);
+	}
+
+	/* another thread */
+	{
+		moves = test_moves();
+		HANDLE thread = CreateThread(NULL, 0x4000, test_thread, NULL, 0, NULL);
+		WaitForSingleObject(thread, INFINITE);
+		CloseHandle(thread);
+		TEST_CHECK("port_sse_fixup_install", "makes a move on another thread",
+			test_bytes_are(g_thread_bytes, g_one, 16) && test_moves() == moves + 1);
+	}
+
+	/* a handler set after the fix-up takes its place (Linux: the action;
+	   Windows: the first vectored handler) */
+	{
+		long caught = g_caught;
+		moves = test_moves();
+		TEST_CHECK("port_sse_fixup_install", "the test's catcher is set", test_catcher_set());
+		load_base(test_source(0x111), result);
+		TEST_CHECK("port_sse_fixup_install", "a handler set later sees the fault first",
+			g_caught == caught + 1 && test_moves() == moves);
+		TEST_CHECK("port_sse_fixup_install", "puts the fix-up in front again (1)", port_sse_fixup_install() == 1);
+		load_base(test_source(0x111), result);
+		TEST_CHECK("port_sse_fixup_install", "the fix-up in front makes the move, the catcher sees nothing",
+			test_bytes_are(result, g_one, 16) && g_caught == caught + 1 && test_moves() == moves + 1);
+		TEST_CHECK("port_sse_fixup_install", "a second call leaves it in front (1)", port_sse_fixup_install() == 1);
+	}
+
+	/* what goes on to the catcher */
+	{
+		long caught = g_caught;
+		unsigned char xmm0[16];
+		moves = test_moves();
+		for (int i = 0; i < 16; i++)
+			xmm0[i] = g_two[i];
+		multiply_unaligned(test_source(0x120), xmm0);
+		TEST_CHECK("port_sse_fixup_install", "a computation on an unaligned operand goes on, once, unmade",
+			g_caught == caught + 1 && test_bytes_are(xmm0, g_two, 16));
+		printf("NOTE the fault's code as the catcher sees it: 0x%lx\n", g_caught_code);
+#ifdef __ELF__
+		TEST_CHECK("port_sse_fixup_install", "it comes as a general protection fault (SI_KERNEL)",
+			g_caught_code == TEST_SI_KERNEL);
+#endif
+		g_resume = 0;
+		__asm__ __volatile__(
+			"movl $1f, %[resume]\n\t"
+			"movaps 0x11, %%xmm1\n"
+			"1:\n\t"
+			"movl $0, %[resume]"
+			: [resume] "=m"(g_resume) : : "xmm1", "memory");
+		TEST_CHECK("port_sse_fixup_install", "a load from an address with nothing there goes on", g_caught == caught + 2);
+		TEST_CHECK("port_sse_fixup_moves", "neither is counted", test_moves() == moves);
+	}
+
+	/* pages that refuse: a read-only page, and a store whose end is on one */
+	{
+		long caught = g_caught;
+		unsigned char *pages = (unsigned char *)VirtualAlloc(NULL, 0x2000, MEM_COMMIT, PAGE_READWRITE);
+		TEST_CHECK("port_sse_fixup_install", "two pages for the refusals", pages != NULL);
+		if (pages)
+		{
+			test_fill(pages, 0x77, 0x2000);
+			bool protected_one = test_protect(pages + 0x1000, 0x1000, false);
+			TEST_CHECK("port_sse_fixup_install", "the second page made read-only", protected_one);
+			moves = test_moves();
+			store_movaps(g_one, pages + 0x1101);
+			TEST_CHECK("port_sse_fixup_install", "a store to a read-only page goes on, nothing written",
+				g_caught == caught + 1 && test_bytes_all(pages + 0x1000, 0x77, 0x1000));
+			store_movaps(g_one, pages + 0x0ff8);
+			TEST_CHECK("port_sse_fixup_install", "a store whose last 8 bytes are on that page goes on, nothing written",
+				g_caught == caught + 2 && test_bytes_all(pages, 0x77, 0x2000));
+			bool protected_none = test_protect(pages + 0x1000, 0x1000, true);
+			TEST_CHECK("port_sse_fixup_install", "the second page made inaccessible", protected_none);
+			load_base(pages + 0x0ffa, result);
+			TEST_CHECK("port_sse_fixup_install", "a load whose end is on an inaccessible page goes on", g_caught == caught + 3);
+			load_base(pages + 0x0f01, result);
+			TEST_CHECK("port_sse_fixup_install", "a load inside the first page is still made",
+				g_caught == caught + 3 && test_bytes_all(result, 0x77, 16));
+			TEST_CHECK("port_sse_fixup_moves", "counts only the move made", test_moves() == moves + 1);
+		}
+	}
+
+	/* the switch */
+	{
+		long caught = g_caught;
+		moves = test_moves();
+		setenv("HALO2_PORT_SSE_FIXUP", "0", 1);
+		TEST_CHECK("port_sse_fixup_install", "HALO2_PORT_SSE_FIXUP=0 takes it away (0)", port_sse_fixup_install() == 0);
+		load_base(test_source(0x131), result);
+		TEST_CHECK("port_sse_fixup_install", "off, a move goes on to the catcher", g_caught == caught + 1 && test_moves() == moves);
+		setenv("HALO2_PORT_SSE_FIXUP", "1", 1);
+		TEST_CHECK("port_sse_fixup_install", "any other value puts it back (1)", port_sse_fixup_install() == 1);
+		load_base(test_source(0x131), result);
+		TEST_CHECK("port_sse_fixup_install", "on again, the move is made",
+			test_bytes_are(result, g_one, 16) && g_caught == caught + 1 && test_moves() == moves + 1);
+	}
+
+#ifdef __ELF__
+	/* a plain handler next (no SA_SIGINFO): the fix-up calls it with the
+	   signal's number alone. A load from a page with no access comes to it
+	   (an access fault, not one the fix-up makes); it opens the page, the
+	   load runs again and faults as unaligned, and the fix-up makes it */
+	{
+		long caught = g_caught;
+		unsigned char *page = (unsigned char *)VirtualAlloc(NULL, 0x1000, MEM_COMMIT, PAGE_READWRITE);
+		TEST_CHECK("port_sse_fixup_install", "a page for the plain handler", page != NULL);
+		if (page)
+		{
+			test_fill(page, 0x55, 0x1000);
+			bool closed = test_protect(page, 0x1000, true);
+			test_action action;
+			test_fill(&action, 0, sizeof(action));
+			action.call = (void (__cdecl *)(int, void *, void *))test_plain;
+			bool set = sigaction(TEST_SIGSEGV, &action, NULL) == 0;
+			TEST_CHECK("port_sse_fixup_install", "the page closed, a plain handler set and the fix-up put in front of it (1)",
+				closed && set && port_sse_fixup_install() == 1);
+			moves = test_moves();
+			g_plain = 0;
+			g_plain_page = page;
+			load_base(page + 0x101, result);
+			TEST_CHECK("port_sse_fixup_install", "the plain handler hears of the access fault, once, and the move is then made",
+				g_plain == 1 && test_bytes_all(result, 0x55, 16) && test_moves() == moves + 1 && g_caught == caught);
+			TEST_CHECK("port_sse_fixup_install", "the test's catcher set again, the fix-up in front (1)",
+				test_catcher_set() && port_sse_fixup_install() == 1);
+		}
+	}
+
+	/* a fault the fix-up leaves, with the default action next: the process
+	   ends by SIGSEGV, as it would without the fix-up */
+	{
+		fflush(NULL);
+		int child = fork();
+		if (child == 0)
+		{
+			/* no core file of the child's end */
+			prctl(TEST_PR_SET_DUMPABLE, 0);
+			test_action action;
+			test_fill(&action, 0, sizeof(action));
+			sigaction(TEST_SIGSEGV, &action, NULL);
+			port_sse_fixup_install();
+			load_base(test_source(0x141), result);
+			if (!test_bytes_are(result, g_one, 16))
+				_exit(3);
+			fault_left();
+			_exit(4);
+		}
+		int status = 0;
+		bool waited = child > 0 && waitpid(child, &status, 0) == child;
+		TEST_CHECK("port_sse_fixup_install", "with the default action next, a fault it leaves ends the process by SIGSEGV",
+			waited && (status & 0x7f) == TEST_SIGSEGV);
+		if (waited && (status & 0x7f) != TEST_SIGSEGV)
+			printf("NOTE the child's status: 0x%x\n", status);
+	}
+#endif
+
+	{
+		places = 0;
+		moves = port_sse_fixup_moves(&places);
+		printf("NOTE moves made: %lu, at %lu places\n", moves, places);
+	}
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	return test_failures != 0;
+}
