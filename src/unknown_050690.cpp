@@ -505,6 +505,12 @@ long __stdcall function_516d0(bool reduced, dword seed,
 // (`3643 B`, still `24/25` calls); 2-use cone `cone_length` local 786 (`3710 B, fr=0x19a8`); 2-use `strip_count`
 // local 836 (`3695 B, fr=0x19a8`); and dropping `up`/`left` pointers on the 560 base 874 (`3694 B`). Body
 // unchanged at 560; still BLOCKED-BY 0x131bb0's expansion at the colour-curve site.
+// M3 lane 6 r322 (H2M_FAST with 0x507e0, 0x50690, 0x516d0, 0x13bb90, 0x13be80, 0x131bb0 and 0x131e50, all MATCH
+// each run; control 560 at 3694/3578 B, +0x19). Forms: the copy clamp as `copies = arc->copies; if (copies > 8)
+// copies = 8;` 902; the kind test as `kind != 1` with the hit test nested and the endpoint arm under `else` 598; the
+// draw defaulted to the shared draw and overridden under the liquid test 608; the facing products with the point's
+// component first 560 (same code); the kind-1 length test as `0.0f < arc->length` 560 (same code). Body unchanged;
+// still BLOCKED-BY 0x131bb0's expansion at the colour-curve site.
 // @retail 0x508d0
 void __stdcall function_508d0(void *payload_data)
 {

@@ -966,6 +966,10 @@ void function_22fba9(c_class_1473c9 *screen)
 // inner count read once into a named `long` ahead of the inner loop 89 (420 B); the bitmap loop's test written
 // `pane->bitmap_count > i` 25; the block-24 loop's so 26; the block-18 loop's so 26 (each only that loop's compare
 // flips); the block-18 inner counter declared ahead of the element pointer 23 (same code). Body unchanged.
+// M3 lane 11 r242 (fast screen with the file's ten matched functions, all MATCH each run; control 23 at 416 B): the text
+// loop's test `pane->text_count > i` 25 (re-measured); `long i = 0;` above the pane lookup with the text loop on its own
+// counter zeroed in the pane block 140 (421 B); the model loop's test `i != pane->model_count` 23 (416 B); the text
+// loop's so 25; `long i = 0;` above the pane lookup with the model loop's `!=` test 25. Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {
