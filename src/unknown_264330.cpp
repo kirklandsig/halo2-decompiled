@@ -1675,6 +1675,25 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // fr=0x9c`, called out of line); and `datum_get_inlined(g_4f55f0, actor_index)` 571 (`1720 B`). Every form keeps
 // `ret 4`; blockers (`0x2641c0` noinline, release-site `0x25c820` expansion, stacked `actor_index`) unchanged.
 // Body unchanged at 404.
+// M3 lane 2 r231 (reduced-image screens with 0x1e34e0 and 0x263210, 0x264330, 0x265680, 0x264210, 0x2641c0, 0x25c820 and
+// 0x264b50, MATCH each run; control 404 at 1624 B, 0x1e34e0 25). LEAD, held as a patch, not kept (this body's count
+// rises and the helper is not in retail): the release pair (0x1e2150 then 0x25c820) in a file-local inline helper
+// called in each releasing arm, the two gotos and the label gone. Our link leaves that helper out of line (three
+// sites), so 0x25c820's expansion and its inner 0x25c780 call, which wants the prop index in EBX, leave this body: the
+// actor index then holds EBX from entry to exit and arrives in EAX (`push ebx; mov ebx, eax`, plain `ret`), the three
+// flags sit in stack bytes set with immediates as retail's, and 0x1e34e0 MATCHES (fast check too); this body 548 at
+// 1508 B. The same with case 1's own 0x25c820 call through a one-call inline 548; with the cases in retail's block
+// order 0/4/2/1/3 560 (1496 B); with the walk through 0x26be00/0x26be30 550 (1504 B, first difference +0x7), with a
+// `short` prior state as well 546 (1508 B); the `short` prior state alone 544 (1512 B); walk, short state and
+// retail's case order 558 (1496 B): 0x1e34e0 MATCHES in each. Forms that keep the actor index a stack argument
+// (0x1e34e0 25): the pair helper at the release label only 404, the same as `__forceinline` 404, a file-local inline
+// holding only the 0x25c820 call at the release label 404, at the label and in case 1 404 (the four the same code:
+// the callee is expanded inside the helper first); the pair helper as `__forceinline` in each arm 457 (1656 B); the
+// pair written out in each arm 488 (1680 B), with case 1 first in the switch 491; main's body with case 1 first 406;
+// the one 0x25c820 call under a label inside case 1's else arm, the release label jumping to it after 0x1e2150, 456
+// (1596 B: retail's 0xa0 frame and its three flag bytes, but the prop index takes EBX), the same with case 1 first
+// 456. So the release site's 0x25c820 expansion is what takes EBX from the actor index, and the prop index is next in
+// line for it. Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

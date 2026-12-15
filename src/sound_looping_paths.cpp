@@ -2020,6 +2020,13 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // combined repair mask `sound->flags & 6` 756 (`3302 B`); duplicate `if/break` loop 940 (`3302 B, +0x16`); fade
 // `fabs(0.0f - gain) < 0.0001f` 263 (`3327 B, +0x2a6`, NOT kept: inserts a spurious `fchs` retail does not have, only
 // re-aligning the 1-insn `approach_126660` shift). Still BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged at 302.
+// M3 lane 6 r322 (reduced-image screens with 0x18bb80, 0x188f90 and 0x18a5a0, MATCH each run unless noted; control 302
+// at 3327 B, +0x2a6). Forms: the looping-sound flag bits declared as byte bitfields (bit 8 then a byte op, no 0x100
+// constant) 300 (0x188f90 4, 0x18a430 53, 0x18a4d0 31, 0x18a530 61, 0x18a5a0 9, 0x18a600 29, 0x18a6c0 24, 0x18a750
+// 20 and 0x18a7b0 299 lost: not kept); the portal read at both uses of the choice blend (no portal local) 371 (+0x27);
+// the fade scan's silent flag set through the iterated sound 555 (3290 B); the new target's floor as `s_decibels(-64.0f)`
+// 593 (3263 B, +0x2); the level approach in a block of its own 302 (same code: the target source and listener loads
+// still follow the gain store, where retail loads them ahead of it). Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
