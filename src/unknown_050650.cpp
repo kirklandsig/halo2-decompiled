@@ -2351,6 +2351,14 @@ struct s_actor_looking_structure_view
 // selected test's last product differ. Forward built member by member on that lead, i then j then the k clear 200 (927
 // B, first +0x55), j then i 200, the k clear first 195 (924 B, first +0x85), through the existing vector3f_assign 196
 // (924 B, first +0x82); on main, j then i then the k clear 205 (928 B). Body unchanged.
+// F643: dot3f_kij for ranking 61, with a separate clamp 144, the angle at both calls 137,
+// for both dots 145. The i-k subtotal or just k before the hit test 34/145. Moving dot3f or
+// the bounded dot3f before that test 127/20 (the latter matches through the trace at +0x277
+// but sums k,j,i before testing the hit), the bounded grouped sum 70. Scaling all candidate
+// or forward components in place in scalar locals 142/143, with a separate clamp 123/60.
+// A best-score update taking the grouped sum or dot3f 4/127, dot3f with a separate clamp 127.
+// Starting the score at trace clearance 4/127, weighting the two clamp arms separately 84/133.
+// Both 4s leave the two axis-j products reversed.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
