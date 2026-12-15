@@ -11308,6 +11308,17 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // onto the weapon definition and scores 119 (`ps=RRR`; 123 without the aim pointer; 126 `ps=ARR` with aim in `ray.i`;
 // 127 on plain HEAD; 527 `ps=RAA` on the pool-local 1-lookup form). Still BLOCKED-BY 0xcbd50 (contributor) / shared
 // entry pool rank without `volatile`. Body unchanged at 127.
+// M3 lane GA r159 (16 untried compiled clean single-file fast trials with all 15 matched peers 0xcfc90, 0xcf040,
+// 0x24f590, 0xcbd50, 0xea090, 0xceee0, 0xcafc0, 0x11d000, 0x30bf0, 0x1697c0, 0xa76b0, 0xa9260, 0xd6660, 0xbadc0 and
+// 0x153d10 MATCH every run, 0 caveats on 0xcf3d0; control 127 at 2229/2229 B, +0xf, fr=0x17c; body unchanged): on main,
+// symmetric running sums in the three ray rows j-first 125 (2229 B, flips ray.k to aim-first without a substruct
+// pointer, -2 under keep bar), i-first 132, aim-first j/i 151, aim-first i/j 153; on the held clean 115 base, running
+// ray sums j-first 121 / i-first 128 (2229 B); `while` or `do/while` fan loops 511 each (2230 B); a typed four-word
+// melee entry struct in the name switch ties 127 (same code); cached `case 4` object type local 479 (2209 B). On the
+// clean 1-lookup entry (`UNIT_DEFINITION_GET(unit)` + `unit_weapon_in_slot`, no `volatile`): `while` or `do/while` fan
+// loops 543 each (2203 B); fresh `UNIT_GET(unit_index)` for `point` 548 (2201 B), for the second seat check 384
+// (2231 B, fr=0x180), or for the self-damage and cooldown tail 533 (2261 B, fr=0x180; same 533 with `function_cbd50`).
+// Still BLOCKED-BY 0xcbd50 (contributor) / shared entry pool rank without `volatile`. Body unchanged at 127.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {

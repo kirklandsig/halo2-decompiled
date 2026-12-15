@@ -8957,6 +8957,16 @@ void __stdcall function_b8600(long object_index, long unknown);
 // `+0xc1` test only 556 (`2238 B, mk=92`) and at the second test only 454 (`2237 B, al=172, mk=88`, NOT kept: mixes
 // word/byte `+0xc1` reads, hoists `g_510c54` across lean arms where retail reloads it, and raises `mk`). Still
 // BLOCKED-BY 0xb7430. Body unchanged at 474.
+// M3 lane GA r159 (12 untried compiled clean single-file fast trials with all 14 matched peers 0xdd300, 0xdd7d0,
+// 0xddfb0, 0xe2e90, 0xe6f90, 0xe0dc0, 0xe4050, 0xe5930, 0x1427f0, 0x1c4b00, 0x1c3770, 0x1c4a80, 0x1cd8a0 and 0x1e67a0
+// MATCH every run, 0xe0c70 63, 0x1e55d0 262; control 474 at 2254/2190 B, +0x3a, fr=0xd0; body unchanged): ternary
+// crouch bit-23 assign and `field_2_3` first in height velocity `k` both tie 474 (identical code); decay-first lean
+// guard 476 (2256 B); `valid` bool splitting parent and bounds 478 (2253 B); `resting` via `if` instead of `||` 492
+// (2250 B); `current->position` in unparented integration 516 (2272 B, +0x5e); `flags_348_bits` bitfields for bits
+// 11/1, bit 14 test, or all three 542/552/543 (2258/2247/2251 B); `0.5f - ...` settle ticks 548 (2251 B); unsigned
+// `(mode - 4) <= 1` check 590 (2230 B); clean subset of the held match pieces using `function_0bfe20` without any
+// always-false argument or new helper 554 (2245 B, +0x65; 0x1c4a80 still expands). Still BLOCKED-BY 0xb7430. Body
+// unchanged at 474.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {
