@@ -1915,6 +1915,12 @@ long function_10f5f0(long object_index);
 // (2212 B; it then overlaps the 0x205510 buffer); on the 558 form, that nesting 562 and `names` zeroed then two stores
 // 569 (2268 B); on the body, the 0xbba20 test as one condition without the flag 561 (same code); `names` zeroed in its
 // declaration, then `names[0] = names[1] = 0x7000101;` 567 (with that condition too, 567). Body unchanged.
+// M3 lane 15 r231 (reduced-image screen with 0xef4f0, 0xf06c0, 0x10f5f0, 0x113e40, 0xf1320, 0xefc30, 0xef870 and 0xefb60 MATCH
+// each run; control 561). Kept, the same instructions: the light-mask loop's pointer step in the loop body instead of
+// the `for` header, and the 0xbba20 test as one condition without the idle flag. Measured: the boost changes as `+=` and
+// `-=` 561 each and the name list initialised in its declaration 561 (the same code). Retail 0xb77d0 takes the object
+// index in ESI and the angular velocity in EAX and pushes only the linear velocity (`ret 4`); 16 matched functions call
+// it. Still BLOCKED-BY 0xb77d0.
 // @retail 0xefde0
 bool __stdcall function_efde0(long vehicle_index)
 {
@@ -2123,10 +2129,11 @@ bool __stdcall function_efde0(long vehicle_index)
 			long count = *(long *)(definition + 0x2f0);
 			byte *light = *(byte **)(definition + 0x2f4);
 
-			for (long i = 0; i < count; i++, light += 0x4c)
+			for (long i = 0; i < count; i++)
 			{
 				if (((*(dword *)(light + 4) >> 4) & 1) && *(long *)(light + 0x48) != NONE)
 					mask &= ~(1 << *(long *)(light + 0x48));
+				light += 0x4c;
 			}
 		}
 		function_ba7f0(vehicle_index, NONE, 0, mask);
@@ -2155,20 +2162,7 @@ bool __stdcall function_efde0(long vehicle_index)
 
 	bool unattached = vehicle->parent_object_index == NONE &&
 		(vehicle->havok_component_index == NONE || !(*((byte *)vehicle + 0xc1) & 1));
-	bool idle = false;
-
-	if (function_113e40(vehicle_index))
-	{
-		if (function_10f5f0(vehicle_index) == 0x400000c)
-		{
-			idle = true;
-		}
-	}
-	else
-	{
-		idle = true;
-	}
-	if (!idle || unattached)
+	if ((function_113e40(vehicle_index) && function_10f5f0(vehicle_index) != 0x400000c) || unattached)
 	{
 		changed = true;
 		function_bba20(vehicle_index);
@@ -4190,6 +4184,13 @@ real g_47ff30 = 2.5f;
 // straight to the turn helper 631. Those last forms move the whole transform build, left cross included, into the
 // cosine's latency, where retail moves only the forward copy, two up words and the zero position stores, keeping the
 // left cross and the up's j word after the sine. Body unchanged at 672.
+// M3 lane 15 r231 (reduced-image screen with 0x2056e0, 0x2053c0 and 0xef4f0 MATCH each run; control 672). Opcode-aligned 506 of
+// 756 rows agree with registers and numbers masked; the friction blocks keep the direction in a stack cell where
+// retail keeps it in a register, and the approach's rates pointer sits in EBX across the call (retail EDX). A
+// forced-ranking search over 12 single decisions: best 667, one cut point. Forms: the current transform's up copied
+// ahead of its forward 673; its scale set after the two axes 673; its left from the copied rows 722 (3274 B); from
+// the vehicle's up and the copied forward 736 (3265 B); the desired transform's up copied ahead of its left 672 (the
+// same code). Body unchanged.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -8354,6 +8355,12 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // the velocity sits below it, slip_bank keeps a frame cell (retail keeps it in a register), drift shares the strafe
 // velocity's and the force's cell (retail the target's), the boosting byte sits below desired (retail above it), and
 // the index and its offset are in EDI and ESI (retail ESI and EDI). Body unchanged at 948.
+// M3 lane 15 r231 (reduced-image screen with 0xf44a0, 0xf1380 and 0x2056e0 MATCH each run; 0xf44a0 now matches; control 948).
+// Opcode-aligned (registers and numbers masked) 921 of 1179 rows agree; the large regions left are the reversal loop
+// and the current orientation build, where ours forms the up vector's address in a register for the cross and retail
+// addresses the vehicle's fields from EBP. Forms: the cross through the vehicle's forward 948 and the forward row
+// copied from the vehicle 948 (the same code); the cross ahead of the two row copies 1127; the cross on the copied up
+// with the forward pointer 966; on the vehicle's up with the copied forward 1144 (5075 B). Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {
