@@ -14,13 +14,13 @@ source.
 | File | What it is |
 | --- | --- |
 | `online_offline.cpp` | The stand-ins: one definition for every function of the three libraries that the game's objects call. There are 148 with the console's socket set and 147 when the compiler layer gives the host's. With `PORT_ONLINE_NATIVE` defined, it leaves out the families that `online_native.cpp` does. |
-| `online_native.cpp` | Native networking, built only with `PORT_ONLINE_NATIVE`: start-up and the link, the title address, the socket calls, the secure network layer's keys, addresses and connections, the quality-of-service probes between machines, and the online service's start-up (33 names with the console's socket set, 32 with the host's). Built as a game file is built, so each definition has the game's declaration and decorated name. |
-| `online_host.h` | The boundary between the two sides of the native code: plain C calls, with the convention written out, and two structures with the same layout in both ABIs (an address, and the header in front of each datagram). |
-| `online_host.c` | The host side: the same calls carried out on the host's POSIX sockets, the port's network settings (see below), and the host's random source. Built as host code (`RUNTIME_CC` in `build_test.py`). It is empty without `PORT_ONLINE_NATIVE`. |
-| `online_offline_test.cpp` | The offline test: calls every stand-in and checks the answers the game depends on, and the record of online service calls (below). It runs 158 checks with the console's socket set and 157 with the host's. With `PORT_ONLINE_NATIVE` it runs 125, checking that every family not yet native still answers offline. |
+| `online_native.cpp` | Native networking, built only with `PORT_ONLINE_NATIVE`: start-up and the link, the title address, the socket calls, the secure network layer's keys, addresses and connections, the quality-of-service probes between machines, the online service's start-up, and the voice engine (54 names with the console's socket set, 53 with the host's; 21 of them are the voice engine's). Built as a game file is built, so each definition has the game's declaration and decorated name. |
+| `online_host.h` | The boundary between the two sides of the native code: plain C calls, with the convention written out, and structures with the same layout in both ABIs (an address, the header in front of each datagram, and what a headset heard from a talker). |
+| `online_host.c` | The host side: the same calls carried out on the host's POSIX sockets, the port's network settings (see below), the host's random source, and the headset the voice engine talks and listens through (the scripted one, below). Built as host code (`RUNTIME_CC` in `build_test.py`). It is empty without `PORT_ONLINE_NATIVE`. |
+| `online_offline_test.cpp` | The offline test: calls every stand-in and checks the answers the game depends on, and the record of online service calls (below). It runs 158 checks with the console's socket set and 157 with the host's. With `PORT_ONLINE_NATIVE` it runs 104, checking that every family not yet native still answers offline. |
 | `online_service_calls.h` | The online service stand-ins that record their calls, by address and name, for the tests that read the record. |
 | `online_service_test.cpp`, `online_service_test.py` | The online service past start-up, through the game's own code: one copy of the whole game with the switch on starts up with its link up, makes every sign-in, presence and service call it makes after start-up, the way its screens and frame make them, and checks that each answer leaves it offline cleanly (66 checks). The script builds it with `system_link_test.py`'s steps and runs it. |
-| `online_native_test.cpp`, `online_native_test_host.c` | The native test: 142 checks on the loopback interface, making the calls the way the game's callers do, including a session's host and a client in two processes and the system link broadcasts. The host file plays the far end of a TCP connection, which the game never does itself, sets the port's settings and starts the second process. |
+| `online_native_test.cpp`, `online_native_test_host.c` | The native test: 172 checks on the loopback interface, making the calls the way the game's callers do, including a session's host and a client in two processes, the system link broadcasts, and the voice engine driven as the game's voice code drives it (30 checks). The host file plays the far end of a TCP connection, which the game never does itself, sets the port's settings and starts the second process. |
 | `system_link_test.cpp`, `system_link_test_host.c`, `system_link_test.py` | The system link test: copies of the whole game (`port/link.py --online-native`) find each other on the loopback network through the game's own code, a host's session answering a client's system link search. In join mode the client then joins the session as the network squad browser does, with stand-ins for two pieces the port build lacks (named in the test and below). The script links the game, builds the test in place of the port's start-up (its `build_program`, which the online service and game tests use too), and runs five copies. `system_link_test_host.c` is the whole-game tests' host side (sleeping, the clock, files, and a fault report that names every code address on the stack, which the game test uses, with a fix-up of aligned SSE moves at addresses not on a 16-byte boundary: stop 10). |
 | `system_link_game_test.cpp`, `system_link_game_test.py` | A system link game played through the game's own code, with the game's maps on each copy's `d:` drive (the user's own copy, read only): a host and one to three clients, each a copy of the whole game that runs the game's whole start-up and its main loop's pass without the drawing; one more copy loads the main menu as the game does first. In the map every copy walks its own player with a scripted gamepad; the host checks that every player walks on the ground, and each client that it has the players where the host has them and that the host has its own player's walk. The host then ends the game, takes the session back to the lobby and starts a second game. Each copy prints the steps it reaches and a `stop:` line where it stops (below). |
 | `build_test.py` | Builds the code and the tests: game files with `port/probe.py`'s command, host files with `RUNTIME_CC`. It links them with the host's C library, runs the tests, and lists the names defined. |
@@ -128,10 +128,39 @@ Built with `PORT_ONLINE_NATIVE` (both sides, and `online_offline.cpp`):
 - **The online service's start-up and clean-up** succeed. Every other
   online call still answers offline, so sign-in fails and nobody is
   signed in (next section).
+- **Voice** (round 240). The engine keeps what the game tells it and
+  makes the game's callbacks; the headset is the host side's. A setting
+  names the controller ports that have a headset (below); without it
+  every answer is the offline one, and the game is as silent as before.
+  With it, the port's status is "inserted", so the game marks its
+  player as one that can talk and tells the other machines, and each of
+  them registers that player with its own engine as a remote talker.
+  Each time the game runs the engine it gets the frames the headset has
+  ready, 10 bytes each (the only size the game queues), at most 8 a
+  port in one run. The game routes them, queues them and sends them
+  with its own packets; the far end's game hands each one to its
+  engine, which takes it for a registered talker and passes it to the
+  headset. A talker counts as talking while its last frame is no more
+  than a quarter of a second old, which is what the game's talker marks
+  ask. Voice masks, mix bins and priorities are kept and not used yet.
+  The processing modes are not told apart: the game's table of them
+  (`g_52731c`) holds no values in a build from source, and the game
+  itself drops the frames of a port that is off. Voice mail still fails
+  as offline.
+- **The headset** so far is a scripted one, the voice's counterpart of
+  the runtime's scripted gamepad. It captures no sound and plays none.
+  While a port talks, a frame is due every 20 ms; each carries a
+  marker, the port, a running number and a check word, so the far end
+  counts how many arrived, how many numbers are missing between them,
+  and whether any came changed or out of order. Frames nobody asked for
+  within four intervals are dropped, as a microphone's buffer would run
+  over. A real microphone and a codec that packs 20 ms of sound into 10
+  bytes go behind the same three calls (`port_voice_headset`,
+  `port_voice_capture`, `port_voice_play` in `online_host.h`).
 
 Everything else still answers offline: the online service past its
 start-up (including the address of its servers and its own probe) and
-voice. With the switch on and a host address, the game
+voice mail. With the switch on and a host address, the game
 starts its transport, and system link play between copies of the port
 reaches the native code.
 
@@ -225,9 +254,10 @@ with a short step forward and back, a grenade, a melee, a reload, the
 other weapon, a crouch; the game must then make objects; the step is
 there because of stop 9), `--actions 2` (every player walks one way without
 end: a fall, a death and a respawn on most maps), `--actions 3` (the
-varied actions, below), `--no-client-stick`
-(the clients plug no gamepad in and their players must stand, as before
-round 233), `--no-end` and `--one-game`.
+varied actions, below), `--actions 4` (the vehicle fire, below), `--voice`
+(every copy has a headset and talks, in the lobby and in the map;
+below), `--no-client-stick` (the clients plug no gamepad in and their
+players must stand, as before round 233), `--no-end` and `--one-game`.
 
 `--actions 3` (round 235) runs a cycle of forty seconds of game time on
 every gamepad, the same cycle on every copy because each reads the game's
@@ -271,9 +301,19 @@ under the place and, to each of the others' places, a clear line for
 the game's collision ray (0x1697c0, with the flags of the projectile's
 path test, 0x2480000f) from 0.4 above the vehicle's origin (where its
 shots begin, below) to 0.5 above the ground there (the point the
-shooter aims at). On map E nobody was hurt before the line was
+shooter aims at). Each way is tried with the others side by side
+across it, then with the pair moved 2 to its left and then 2 to its
+right. When no way out is clear at 8, the same ways are tried at 12 and
+then at 16 (round 239), and the first clear one is taken; when none is
+clear at any of the three, the others stand 8 in the vehicle's forward,
+and the host prints what stops each forward line (the level, or an
+object, with where). The line that says which way was taken gives the
+vehicle's nose pitch too: a weapon its driver fires points where the
+vehicle points. On map E nobody was hurt before the line was
 tested; with the test, the ray found the line ahead of the vehicle
-blocked in 3 of 4 cycles. For six seconds the shooter's copy turns its
+blocked in 3 of 4 cycles. At 8 alone the platform turret on map E and
+a vehicle there that its driver fires had no clear way out (round 238);
+at 12 both have one, and both hurt from there (round 239, below). For six seconds the shooter's copy turns its
 player to its target and holds the right trigger, then X takes it out
 again. The target is the nearest other player at the fire's first
 frame, held for the whole fire (round 238: picked anew each frame, the
@@ -366,7 +406,8 @@ of the seat facing clamp, 0x187510; not kept in the test):
   (`unit_object_type.cpp`) and 0x161cd0's approach test; not measured.
   The fix belongs to the game source (set the two at start-up, as
   `unknown_0bfd20.cpp` sets `g_547638` and `g_547634`) and is not made
-  here.
+  here. It is on main since round 239's base: `unknown_11d180.cpp` sets
+  both at start-up, as retail does (0x376f54 and 0x376f74).
 - The 5-seat vehicles on map E are ones their driver fires: the driver's
   seat has the gunner's flag too, so 0x248 and 0x24c hold the same unit,
   and the other four seats ride along. Their weapon points where the
@@ -397,6 +438,118 @@ out after theirs). Every client saw every hurt the host saw, and no
 fire run made an SSE fix-up. On a second scratch copy with `g_5476c4`
 set to pi, map D's turrets aim where they are told, and with the first
 of them left out from the start, map D gave 4 hurt in 4.
+Round 239's runs, the scratch copy with stops 5 and 6 (main now sets pi
+and 2 pi at start-up), 100 to 160 s in the map, one game. With the
+farther places alone: map D 4 hurt in 4 (twice; the leaning turret that
+hurt nobody in round 238 killed from 12) and map E with three machines
+4 in 5 (four runs; the platform turret hurt from 12 in each, and the
+vehicle its driver fires hurt from 12 in its first cycle and found no
+clear way in its second). With the pair moved sideways too, the final
+test: map E 5 in 5 (three runs, the same each time: every vehicle hurt
+someone and none was left out), map D 4 in 4 (twice), map A 3 in 3
+(three times), map B 3 in 3 and map C 3 in 3. Every client saw every hurt the host saw.
+
+What round 239 found (scratch prints, not kept in the test):
+
+- **The vehicle its driver fires on map E** (5 seats). In the cycle with
+  no clear way, its shots (9 degrees up, its nose 4 degrees down) all hit
+  the level at one place 6.5 ahead of it, a little to the right of its
+  forward. The line test found the same place stopping the line to the
+  right-hand target (at 12 and at 16), and the left-hand one clear. With
+  the pair moved 2 to the side, the test finds a clear way at 8 for
+  every vehicle on map E, and each of them kills.
+- **Projectile impacts with and without pi.** A print in
+  `function_faa60` (0xfaa60) on two copies, one as main has it and one
+  without the start-up values of `g_5476c4` and `g_5476c8`, over map D
+  and map E (`--actions 4`) and map A (`--actions 4`, and `--actions 3`
+  with its shots and grenades): 1,892 impacts on the hosts of the four
+  pairs, of 7 projectile kinds.
+  With pi, the angle helper (0x11ce20) gives 1.58 to 3.08 radians for
+  every impact (the path meets the surface's normal at an obtuse angle),
+  and the impact angle the response test reads (that less pi/2) is 0.01
+  to 1.51. Without pi the helper gives -1.54 to -0.08 and the impact
+  angle -3.12 to -1.65, for every impact. None of the material
+  responses these impacts met has angle bounds (both 0, which the test
+  skips), and none scales its effects by the angle (all by damage), so
+  the response taken and the effects' scale do not depend on it here;
+  paired runs differ only in where the shots land. A response with an
+  angle window (a ricochet range) would never open without pi, and one
+  that scales its effects by the angle would scale them to 0. The
+  measured difference pi makes is the aim: map D's leaning turret,
+  placed at 12, put 61 shots into the level without it, and 8 into its
+  target (a kill) with it.
+
+`--voice` (round 240) is the voice between the machines, the one family of
+calls a system link game uses that the port still answered as offline.
+Every copy has the scripted headset on its first port (above, "The native
+families"), so the frames are numbered and a copy can count what it
+heard. The test then runs two parts:
+
+- **The lobby.** Once every member is in, the host waits until its game
+  counts them all as connected, then writes "voice-lobby", and every
+  copy talks for 4 s at once, then listens 1.5 s more. Each copy must
+  hear more than nine in ten of every other member's frames, none of
+  them changed; the game must take its own player as talking and every
+  other one as talking too (`function_53750`, 0x53750, the test behind the
+  game's talker marks), and nobody a second after the talk. The wait is
+  the game's own rule: a machine sends voice only to the members its own
+  member's record counts as connected (the mask
+  `voice_get_current_member_value` reads, the routing's eligible members
+  in `function_565c0`, 0x565c0), and the host's record gets them about 1.8 s
+  after the last join. Before this wait the test talked 1.5 s after the
+  join, and nobody but the host heard the first 9 to 16 frames of anyone:
+  the host sent its own to nobody and passed the others' on to nobody.
+- **The map.** The players take turns of 8 s of game time in the order of
+  their slots, the same on every copy by the game's tick count; the
+  turn's player talks from 1 to 5 s of its turn. In a map the game sends a
+  talker's frames only to the players near it: `function_57080`
+  (0x57080) takes everyone within the hud globals' motion sensor range
+  (`g_510c94`, 8) and 1.5 more of the talker's unit, or of its body while
+  it has no unit. So after the walk the gamepads rest, and when a turn
+  begins the host places the other players (the vehicle tries' calls that
+  move a unit): in the first round where they are, in the second 1 inside
+  that 9.5, in the third 1 outside it, and so on. The place is on level
+  ground (no drop of more than 0.35 within 0.4, or the player put there
+  stands with its middle over the drop), in any of sixteen directions,
+  and 1.5 or 3 farther from the edge when no direction has any there. A
+  copy must hear more than nine in ten frames of a talker that stays
+  inside, take it as talking for more than half of them, and hear nothing
+  of one that stays outside; a second after a talk the game must take its
+  talker as quiet. The distance is measured on each copy from the same
+  objects the game uses. With `--actions` nobody is placed, and the
+  distances are what the play makes of them.
+
+Round 240's runs, the scratch copy with stops 5 and 6 and the final
+test, one game of 62 s in the map for two machines, 85 for three and 110
+for four: the default map with two, three and four machines, a team
+game, two games in a row, and maps B (three machines), C, D and E. Every
+copy passed every check (42 on the host and 41 on a client; 67 and 69
+for the two games). In the lobby every member heard every other one
+whole, 199 of 199 frames, on two, three and four machines. In the map
+all 42 turns with the talker inside its reach (7.0 to 8.5 away) were
+heard whole, and all 71 with it outside (from 10.4 away) were silent,
+the game's talker mark agreeing each time. With the varied actions and
+with the vehicle fire (`--actions 3` and `--actions 4` with `--voice`)
+the same held of the turns the play left on one side.
+
+- With three and four machines a client hears the other clients through
+  the host: the game's routing sends to some members itself and leaves
+  the rest to a relay. When everyone talks at once in the lobby, 2 to 4
+  of a client's 199 relayed frames come after the next one; none is lost
+  or changed, and in the map none came out of order. The test counts
+  them and does not fail on them; a headset that plays sound has to put
+  such frames back in order or skip them.
+- How much the game's network carries, measured on a scratch copy with
+  the scripted headset's frame every 10 ms and every 5 ms instead of 20:
+  at 10 ms (100 frames of 10 bytes a second, 8 kbit/s) every frame
+  arrived, in the lobby and in the map. At 5 ms the map still carried
+  every frame, 793 of 793 a turn, but the lobby only 91 of 796: it sends
+  about 12 times a second, so more than 15 frames come between two sends
+  and the channel's queue empties itself (`voice_channel_add_packet`,
+  0x55b40). A codec may use two frames for each 20 ms, and not four.
+- The game measures from a player's body while it has no unit, so a
+  player that died close by is still heard until it comes back somewhere
+  else.
 
 Where they stop, in order (rounds 228 to 235). The game source's fixes
 for stops 2, 7 and 8 are on main (as game-build changes, or changes the
@@ -908,6 +1061,14 @@ time the secure layer starts up:
   same network, a comma list (for copies on one machine, which each need
   a base of their own). A broadcast goes to each of them as well as to the
   copy's own base. Entries that are not numbers up to 65535 are skipped.
+- `PORT_ONLINE_HEADSET`: the controller ports that have a headset, a
+  comma list of numbers 0 to 3. Without it no port has one. The engine
+  looks at it each time the game runs it, so a change (after the
+  settings are read again) reaches the game as a headset put in or
+  taken out.
+- `PORT_ONLINE_HEADSET_TALK`: `on` makes every scripted headset talk
+  all the time. Without it a headset talks only while a test's
+  `port_voice_talk` says so.
 
 ## The socket set
 
@@ -991,6 +1152,7 @@ process); it needs no network beyond the loopback interface.
     python3 port/online/system_link_game_test.py --drive-d DIR --map NAME --map-seconds 90 --actions 3   # the varied actions, with a vehicle
     python3 port/online/system_link_game_test.py --drive-d DIR --map NAME --map-seconds 60 --actions 3 --no-sse-fixup   # stop 10 as it faults
     python3 port/online/system_link_game_test.py --drive-d DIR --map NAME --map-seconds 100 --actions 4   # the vehicle fire, three turns
+    python3 port/online/system_link_game_test.py --drive-d DIR --map-seconds 62 --voice   # voice: the lobby, then three rounds of turns in the map
 
 The system link test runs every copy on 127.0.0.1 with a base of its own
 and the partner's base in `PORT_ONLINE_LINK_BASES`, so its broadcasts go
