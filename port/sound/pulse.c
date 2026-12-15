@@ -1,17 +1,24 @@
 /* Optional stereo playback through the dynamically loaded PulseAudio simple library. */
-#include "output.h"
+#include "host_output.h"
 #include <dlfcn.h>
 #include <stddef.h>
 #include <stdio.h>
-#include <string.h>
+#include <stdlib.h>
 
 /* Playback direction and signed little-endian samples in the public PulseAudio ABI. */
 enum pulse_direction { pulse_playback = 1 };
 enum pulse_format { pulse_s16le = 3 };
 struct pulse_spec { enum pulse_format format; uint32_t rate; uint8_t channels; };
+/* The public buffer description, in bytes: the largest buffer, the target
+   fill, the fill before playback starts, the least request and the
+   recording fragment. All ones leaves a field to the server. */
+struct pulse_buffer { uint32_t largest, target, start, request, fragment; };
 struct pa_simple;
 struct pa_channel_map;
-struct pa_buffer_attr;
+
+/* The server is asked to hold 50 ms, so a write waits at most that long
+   and the queue's own idle time tells when the server ran dry. */
+enum { pulse_reserve = sound_output_rate / 20 };
 
 static void *library;
 static struct pa_simple *connection;
@@ -19,70 +26,44 @@ static int (*write_bytes)(struct pa_simple *, const void *, size_t, int *);
 static int (*drain)(struct pa_simple *, int *);
 static void (*disconnect)(struct pa_simple *);
 
-/* Small driver updates share a ten millisecond host write. */
-enum { batch = sound_output_rate / 100 };
-static int16_t pending[2 * batch];
-static unsigned buffered;
-static int failed;
-
-static int pulse_write(const int16_t *stereo, unsigned frames)
+static int pulse_play(const int16_t *stereo, unsigned frames)
 {
-    while (frames) {
-        unsigned take = batch - buffered;
-        if (take > frames) take = frames;
-        memcpy(pending + 2 * buffered, stereo, take * 2 * sizeof(*stereo));
-        buffered += take;
-        stereo += 2 * take;
-        frames -= take;
-        if (buffered == batch) {
-            buffered = 0;
-            if (write_bytes(connection, pending, sizeof(pending), NULL) < 0) {
-                failed = 1;
-                return 0;
-            }
-        }
-    }
-    return 1;
+    return write_bytes(connection, stereo, frames * 2 * sizeof(*stereo), NULL) >= 0;
 }
 
-static void pulse_close(void)
+static void pulse_finish(int played)
 {
-    if (!failed) {
-        if ((buffered && write_bytes(connection, pending, buffered * 2 * sizeof(*pending), NULL) < 0) ||
-            drain(connection, NULL) < 0)
-            fputs("sound: could not drain host output\n", stderr);
-    }
+    if (played && drain(connection, NULL) < 0)
+        fputs("sound: could not drain host output\n", stderr);
     disconnect(connection);
     connection = NULL;
     dlclose(library);
     library = NULL;
 }
 
-const struct sound_sink *sound_host_open(const char *name)
+/* HALO2_PORT_SOUND_PULSE_LIBRARY names another library with the same calls
+   to load in its place (the sound test's stand-in). */
+const struct sound_sink *sound_pulse_open(void)
 {
-    static const struct sound_sink sink = {pulse_write, pulse_close};
-    if (strcmp(name, "pulse"))
+    static const struct sound_host host = {"pulse", pulse_play, pulse_finish, pulse_reserve};
+    const char *path = getenv("HALO2_PORT_SOUND_PULSE_LIBRARY");
+    library = dlopen(path && *path ? path : "libpulse-simple.so.0", RTLD_NOW | RTLD_LOCAL);
+    if (!library)
         return NULL;
-    library = dlopen("libpulse-simple.so.0", RTLD_NOW | RTLD_LOCAL);
-    if (library) {
-        struct pa_simple *(*connect)(const char *, const char *, enum pulse_direction, const char *,
-                                     const char *, const struct pulse_spec *, const struct pa_channel_map *,
-                                     const struct pa_buffer_attr *, int *) = dlsym(library, "pa_simple_new");
-        write_bytes = dlsym(library, "pa_simple_write");
-        drain = dlsym(library, "pa_simple_drain");
-        disconnect = dlsym(library, "pa_simple_free");
-        if (connect && write_bytes && drain && disconnect) {
-            const struct pulse_spec format = {pulse_s16le, sound_output_rate, 2};
-            connection = connect(NULL, "Halo 2", pulse_playback, NULL, "Game sound", &format, NULL, NULL, NULL);
-            if (connection) {
-                buffered = 0;
-                failed = 0;
-                return &sink;
-            }
-        }
-        dlclose(library);
-        library = NULL;
+    struct pa_simple *(*connect)(const char *, const char *, enum pulse_direction, const char *,
+                                 const char *, const struct pulse_spec *, const struct pa_channel_map *,
+                                 const struct pulse_buffer *, int *) = dlsym(library, "pa_simple_new");
+    write_bytes = dlsym(library, "pa_simple_write");
+    drain = dlsym(library, "pa_simple_drain");
+    disconnect = dlsym(library, "pa_simple_free");
+    if (connect && write_bytes && drain && disconnect) {
+        const struct pulse_spec format = {pulse_s16le, sound_output_rate, 2};
+        const struct pulse_buffer buffer = {~0u, pulse_reserve * 2 * sizeof(int16_t), ~0u, ~0u, ~0u};
+        connection = connect(NULL, "Halo 2", pulse_playback, NULL, "Game sound", &format, NULL, &buffer, NULL);
+        if (connection)
+            return sound_host_start(&host);
     }
-    fputs("sound: PulseAudio unavailable, using silence\n", stderr);
+    dlclose(library);
+    library = NULL;
     return NULL;
 }
