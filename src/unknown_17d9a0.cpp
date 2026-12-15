@@ -594,6 +594,15 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // Separate clip output count 408, clip operation returning count 404 or status 403, optional clip
 // notification 393. Adjacent span scan 413, newest first 411. Both cross products through planar_scale
 // 403, scale then add the displacement 397, point_offset_along_vector on the 0x120790 result 414.
+// AC763. Typed twelve-point row and capacity 296. Share axis and side per edge 329, axis alone
+// 393, side alone 336. The side alone restores the secondary count at +0x1c, pass at +0x18 and
+// edge base in EDX, but takes DL from the orientation. One side per face through output 434,
+// both inputs per face 461. Wide secondary, adjacent or both insertion counts 376/409/397.
+// point2f_set or vector2f_assign for the normal 296 each, vector2d_from_points2d followed by
+// vector2f_perpendicular 417, dot_product2d_components for the distance 295, bit_vector_test on
+// the output mask 399. Unsigned word output ordinal 427.
+// Check total output size 302. Skip the unused distance store on an empty edge 386. The original
+// still carries the pass in EDX and holds the displacement scale across the projection call.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
