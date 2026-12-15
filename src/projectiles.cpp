@@ -2726,6 +2726,14 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // (4703 B); loop-head speed via `sqrt(dot3f(...))` 1037 (4663 B); all `projectile->flags` via `bit_vector_test` 1049
 // (4718 B); spin in-place `incoming` scalars with `axis` pointer / direct `rotation_axis` 1119 / 1133 (4567 / 4554 B,
 // fr 0x108). Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 976.
+// AC770. Still frame 0x114 against 0x118, index EBX against EDI. With vector3f_assign
+// on spin, guidance, roll or all turns 1086/1021/1035/1124. Speed step 976, mean 1001,
+// real_point3d_set on the endpoint 1010. Aim difference 976, turn axis 1052 (frame 0x118),
+// movement basis 1004. Bit 5 saved 1039, set before timer test 999, transition flag 1010.
+// Break on cap, stop or both 1031/1028/1074 (both 0x24590 calls restored, frame 0x110,
+// either break alone saves the displacement at +0x7c). Skip disabled or unqueried steps 976.
+// In-place cross3f_staged pairs for guidance 1014, movement 1008, both 1073.
+// The latter two restore frame 0x118. All six 0xfaa30 calls remain against four in retail.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {
