@@ -1202,7 +1202,7 @@ bool g_46883d;
 extern long g_4e6470, g_4e6474;
 extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 
-// score 193 (was 193): the bitmap is coloured into ESI and the result lives in memory, where retail keeps the
+// score 178 (was 193): the bitmap is coloured into ESI and the result lives in memory, where retail keeps the
 // bitmap in EBP (cut before the block loop; the switch re-reads the parameter slot) and the result in ESI with slot
 // stores; retail also keeps a zero register (EBX) after the load call. Round 158 (m3 lane 14, fast): the priority as
 // an else-if chain with a `restricted` arm and a final `else priority = 2` 214 (sbb on the last arm); as one
@@ -2092,6 +2092,12 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // *block` or pre-masked `long idx` all tie `86` (`658/658 B, +0x97`); `if (loaded)` early return (alone or with `level`
 // loop) `149` (`682 B`); double `arg_0->block_indices[arg_1]` + `s_physical_block *block` + non-volatile `resident`
 // `126` (`656 B, +0x16`). Body unchanged at 188.
+// Masking the requested wait by shared-texture permission gives 188 -> 178 (661/658 B). Priority now uses
+// ECX. Retail conditionally clears the wait byte. At +0x16 the third flag still precedes the EBP save, the
+// bitmap takes ESI and the loop masks the index once. Format before countdown 177 (NOT kept: order, held as a patch),
+// counting eligible frames after the positive test 191, keeping the countdown through priority 184, resolving
+// the final wait there 205 or deriving both request bits there 182. On a shared hit, logical wait 187 or
+// masking by bit 7 alone 181. Low base priority 205, restriction overriding priority 187, explicit priority bits 219.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
@@ -2124,8 +2130,8 @@ D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
             restricted = true;
             wait = g_4e6470 == 1;
         }
-        else if (result && !(bitmap->flags & 0x80))
-            wait = false;
+        else
+            wait &= !result || (bitmap->flags & 0x80) != 0;
     }
     if (((g_4e647b && texture_cache_format_scalable(bitmap->cache_format)) ||
         bias >= bitmap->minimum_scale) && result)
