@@ -7298,8 +7298,8 @@ bool __stdcall function_38450(byte *state, byte const *definition, real remainin
 bool __stdcall function_37a60(void *state);
 bool __stdcall function_391f0(void *state);
 
-// score 251 (was 251): frame 0x74 versus 0x70, early zero and portal/fog loop homes remain. BLOCKED-BY 0x38450 and
-// 0x391f0 for a byte match (their argument registers follow their own unmatched bodies, see the end of this note).
+// score 251 (was 251): frame 0x74 versus 0x70, early zero and portal/fog loop homes remain. BLOCKED-BY 0x38450
+// (state on the stack instead of EBX). The 0x391f0 stack argument now agrees.
 // MiniMax H (11-06): no new form, no lower score.
 // The frame is 0x74 against retail's 0x70 and the value saved right after the index test sits at [esp+0x30]
 // where retail keeps it at [esp+0x2c]; we zero a register before the test where retail zeroes one after it,
@@ -7470,6 +7470,14 @@ bool __stdcall function_391f0(void *state);
 // current-cluster offset and the loop compare: 242 (same code: the compiler still keeps the cluster word in a slot
 // where retail re-reads it at 0x36ce2). Still differs as before: frame, the zero hoisted to the entry, the loop
 // registers, and the state pointers formed after the flag tests.
+// AC758: 242 unchanged. The frame is still 0x74 and XMM4 holds zero across the clock call.
+// Typed fog at every use 268, via the cluster record 288, with map blocks 268, direct
+// cluster table 242, live portal count 274. Plane helper with fabs 279, scalar fabs 313,
+// negative plane with fabsf 279 (x87 replaces SSE). Minimum from the array 280, in place 285.
+// Clock update, whole tick, interval and tick-local sample helpers 338/338/331/354,
+// expanded update and local tick 288/268. Current portal fields indexed directly 286
+// (recovers the cluster reload at +0x192 but frame 0x6c), optional current record by
+// selection or assignment 294/294, all live record reads with plane_distance_to_point 293.
 // @retail 0x36b50
 void function_36b50()
 {
