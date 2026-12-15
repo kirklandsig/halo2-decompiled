@@ -5447,6 +5447,16 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // !better)` disconnect 274..345 (dropping `invalid` ties 278/340, also dropping `proceed` 283, hoisting `same`/`better`
 // 370); shared timeout `*has_identity`/`*identity` on flag bases 372..389 (`1225..1242 B`). None emitted `mov al, 1;
 // mov [esp+0xb], al` (`mal1=0`). Body unchanged at 295.
+// M3 lane 6 r322 (reduced-image screens with 0x5e3f0, MATCH each run; main 295 unchanged). The flag base's 32 form
+// (result, proceed, acknowledge and silent flags; the tail `if (result) return true; if (silent) { if (acknowledge)
+// { ... } result = true; } done: return result;`) rebuilt, 32 at 1264 B, +0x94. Its listing: retail's kept arm sets
+// the result through AL (`mov al, 1; mov [esp+0xb], al`) and both it and the post-disconnect test jump to the bare
+// epilogue with that AL as the return value, where this form stores the immediate and returns a constant 1. Forms on
+// it, each match-only and not kept: the tail's `return true` as `goto done` 105; the kept arm `return result;` 40;
+// that with the tail's `if (result) return result;` 133; the state-8 no-sender and channel-7 arms setting the result
+// in place of the silent flag 332 (+0x2a); the `done:` label moved onto the tail's result test 40; the nested tail
+// (`if (!result) { if (silent) { ... } } done: return result;`) re-measured 105 (the post-disconnect test is gone
+// and the two flag bytes at +9/+0xa swap). Body unchanged.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)

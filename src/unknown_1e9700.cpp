@@ -466,6 +466,12 @@ void function_1ea770(byte code, long player_index, s_statborg *statistics, long 
 // short row 86/106, indexed scores 85/107, player record 86/106. PIN_126660 after the increment
 // with direct/descriptor bounds 108/111 on bytes and 112/119 indexed. Indexed scores reach 434
 // bytes but exchange player and kind at +0x16. The byte row still carries enable across the store.
+// Testing the previous maximum for NONE at the player store frees DL and gives the zeroed word load,
+// but keeps the maximum in EAX. Long/short 106/105, nonnegative short 111, unsigned word sentinel 118.
+// Unsigned clamp value 76, unsigned long range 78, word range 98. Dword index 76, short team 97, code >> 6 76.
+// Named player fields through a record pointer 86, indexed 85, per-use count 86, with long/word sentinel
+// 108/121. The indexed form reaches 434 bytes but swaps EBP and EDI at +0x16. The same with event_player_get
+// 85. On the byte row event_player_get and function_xaee93d for the flags each give 76.
 // @retail 0x1ea5b0
 void function_1ea5b0(long player_index, s_statborg *statistics, long threshold, byte code)
 {
