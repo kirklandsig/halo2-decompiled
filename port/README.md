@@ -35,11 +35,11 @@ programs under Wine (see "Linking").
 | Path | What it is |
 | --- | --- |
 | `compat/` | The compiler layer: what another compiler needs to read the source the way Microsoft's compiler does, and the C library as the game sees it. |
-| `compat/msvc.h` | Included before every game file: Microsoft's keywords and `__declspec` forms for GCC, GCC's way through a goto past an initialisation, and `wchar_t` as `unsigned short` for clang. |
+| `compat/msvc.h` | Included before every game file: Microsoft's keywords and `__declspec` forms for GCC, GCC's way through a goto past an initialisation, `wchar_t` as `unsigned short` for clang, and one defined, reported meaning for `__assume(0)` with every compiler (see "`__assume(0)`: places the game says it never reaches"). |
 | `compat/xmmintrin.h`, `compat/mmintrin.h` | The SSE and MMX vector types with the element members the game reads, and the intrinsics it calls. |
 | `compat/string.h`, `wchar.h`, `stdlib.h`, `stdio.h`, `math.h`, `time.h`, `float.h`, `ctype.h`, `wctype.h`, `new`, `new.h`, `algorithm` | The C library headers the game includes, written for the port (see below): each declares only the names the game uses, every function `__cdecl`. `port_crt.h` holds what they share. |
-| `compat/msvc_runtime.c` | The port's C runtime: the Microsoft C library names the game calls, the 16-bit wide text calls, the three standard calls whose host behaviour differs from Microsoft's for the game (`rand`, `memcpy`, `fopen`), the port's own stable `qsort`, and what clang's code for Microsoft's ABI calls by itself (its `operator delete` refuses an address `operator new` did not hand out). Most of it is for an ELF host; a Windows build takes the print, the allocation functions, `_purecall`, `fopen` and `qsort` (see "Linking"). |
-| `compat/msvc_runtime_test.cpp` | A test of that runtime, built as a game file is (`probe.py --runtime`), on the host or as a Windows program (`--target msvc`, run under Wine with `--wine`); it also checks that the game's test of a `FILE *` before it closes it is an unsigned comparison. In a second mode it releases an object in a pool with `delete`, which the runtime must refuse. |
+| `compat/msvc_runtime.c` | The port's C runtime: the Microsoft C library names the game calls, the 16-bit wide text calls, the three standard calls whose host behaviour differs from Microsoft's for the game (`rand`, `memcpy`, `fopen`), the port's own stable `qsort`, what clang's code for Microsoft's ABI calls by itself (its `operator delete` refuses an address `operator new` did not hand out), and the report of an `__assume(0)` the game reaches. Most of it is for an ELF host; a Windows build takes the print, the allocation functions, `_purecall`, `fopen`, `qsort` and the `__assume(0)` report (see "Linking"). |
+| `compat/msvc_runtime_test.cpp` | A test of that runtime, built as a game file is (`probe.py --runtime`), on the host or as a Windows program (`--target msvc`, run under Wine with `--wine`); it also checks that the game's test of a `FILE *` before it closes it is an unsigned comparison. In a second mode it releases an object in a pool with `delete`, which the runtime must refuse; in a third it reaches an `__assume(0)` with `HALO2_PORT_ASSUME_STOP` set, where the runtime must stop it. |
 | `compat/host_differences_test.c` | Short tests of what the host's C library does where it could differ from the console's: its own `qsort` with equal elements (which the game no longer meets), the math functions' last bits, the game's 53-bit x87 precision (`probe.py --host-differences`; see "The sort" and "Host differences"). |
 | `platform/` | The platform layer: the console's libraries, replaced, declared the way the game uses them: system services, Xbox Live, voice, networking, sound and graphics. Written by the platform lanes. |
 | `runtime/`, `graphics/`, `sound/`, `library/`, `online/` | Native code behind the platform layer: system services, the graphics device, the sound device, the other library calls (movies, compression, the network heap), and networking, Xbox Live and voice; each folder's README says what it does. |
@@ -745,7 +745,7 @@ test, built as a Windows program, runs under Wine:
   have). `lld-link` links them with import libraries made from the export
   lists of Wine's `msvcrt.dll` (or `ucrtbase.dll`), `ntdll.dll`,
   `kernel32.dll` and `winmm.dll`, as the link above does.
-- With `msvcrt.dll` it links and passes all 103 checks under Wine (the
+- With `msvcrt.dll` it links and passes all 113 checks under Wine (the
   sort's ten and the allocation table's five among them), and the test's
   second mode ends as it must: the runtime refuses the object in a pool
   with its message and the program stops with status 3. The
@@ -949,8 +949,8 @@ member-pointer size (4 files).
 
 The object survey (msvc-elf, -O1 and -O0) finds every name clang's code
 calls by itself in the runtime (`_chkstk`, `_alldiv`, `_aulldiv`,
-`_purecall`, Microsoft's `operator new` and `delete`), 27 runtime names
-in all, 46 names from the host's C library at -O1 (45 at -O0, where clang
+`_purecall`, Microsoft's `operator new` and `delete`), 28 runtime names
+in all (with `port_assume_reached` since 2026-12-15), 46 names from the host's C library at -O1 (45 at -O0, where clang
 does not turn `pow(2, x)` into `exp2`), 331 console library calls, and no
 console library function called under two conventions. Its last group,
 C++ names that no game object defines, has 119 names at -O0 and 156 at
@@ -962,8 +962,9 @@ expands more calls; `port/link.py` keeps them through generated units). The COFF
 Microsoft's library: `_chkstk`, `_alldiv`, `_aulldiv` and `_fltused` as
 compiler support.
 
-The runtime test passes all its checks in every build: 98 with GCC and
-with clang for the linux target, and 103 with clang for msvc-elf with the
+The runtime test passes all its checks in every build: 108 with GCC and
+with clang for the linux target (98 before the ten of `__assume(0)`,
+2026-12-15), and 113 with clang for msvc-elf with the
 fastcall default (game-style objects in Microsoft's layout, linked with
 the host's C library), where the test's `operator new` and `delete` are
 the runtime's and five checks of the allocation table join. Ten of the
@@ -973,7 +974,7 @@ second mode (msvc-elf) the runtime refuses the object in a pool with its
 message and the program stops. All 20,000 random float prints agree with
 the model and all 20,000 random integer prints with the host's `snprintf`
 in each build. Built as a Windows program and run under Wine with
-`msvcrt.dll`, it passes all 103 checks, the second mode ends with the
+`msvcrt.dll`, it passes all 113 checks, the second mode ends with the
 message and status 3, and both print checks pass (20,000 of 20,000 each),
 with either C library DLL (with `ucrtbase.dll` since 2026-12-13, over the
 start-up's part for that DLL, which gives the five calls it lacks;
@@ -1093,11 +1094,54 @@ in the table.
 | a `goto` past an initialised variable (about 20 files fail on it first) | error, even with `-fpermissive` (it covers only a variable with a destructor); `msvc.h` makes every `goto label;` a computed `goto *&&label;`, which GCC does not check and compiles as the plain jump | accepted (`-fms-compatibility`) | accepted |
 | a pointer to a member function of a single-inheritance class (`c_screen_delegate::method` and `list_item_method` in `include/screen_widgets.h`, `session_choice_method` in `include/session_lobby_screen.h`; the screen classes hold them, so the lobby, dialog and message-send screens' size and offset checks) | 8 bytes, 2 files fail, 4 with the platform layer in place (`session_lobby_screen.cpp` and `unknown_250155.cpp` at `include/session_lobby_screen.h:98`, `window_manager_events.cpp:43`, `xbox_live_message_send_screen.cpp` at `include/xbox_live_message_send_screen.h:105`: `c_screen_with_menu` is 1,560 bytes, not 1,556); no option or attribute changes GCC's representation, and the members' types are the game's own declarations | 8 bytes, the same files fail | 4 bytes, as on the console (Microsoft's layout; the game marks `c_class_1473c9` `__single_inheritance`) |
 | `wchar_t` as `unsigned short` | distinct type; 1 file fails, the rest pass by `-fpermissive` (a `wchar_t` macro for `unsigned short` costs 2 files: `L""` text stays GCC's own type) | the same type with `-fno-wchar` | the same |
+| `__assume(0)` in a switch's default that the game does reach (171 in 94 files) | undefined behaviour with the compiler's own; `msvc.h` gives it one meaning (next section) | the same | the same |
 | an explicit constructor call, `p->T::T()` (3 files) | error | accepted | accepted |
 | the `ui64` literal suffix (1 file) | error in C++98 (part of the number's token, so no macro reaches it); from C++11 `msvc.h` gives a literal operator for it | accepted | accepted |
 | a `__stdcall` destructor declared in its class and defined outside (1 file, `unknown_215541.cpp`) | accepted | accepted | error in C++98, accepted from C++11 (Microsoft's ABI makes it `__thiscall`, in every file alike) |
 | a case value that does not fit the switch's type (`case 0x8007000e:` on an `HRESULT`, 1 file) | accepted in C++98 (an error from C++11) | accepted with `-Wno-c++11-narrowing` (the port's flags) | the same |
 | placement array new, `new (address) T[count]` (1 file) | needs the standard placement form, which `compat/new` declares | accepted (Microsoft mode falls back to the single-object form; `compat/new` now gives the array form) | the same |
+
+## `__assume(0)`: places the game says it never reaches
+
+The game's source has `__assume(0)` in 171 places (94 files), nearly all a
+switch's `default`. It promises Microsoft's compiler that no value gets
+there, and the compiler then leaves out the test for "none of the cases",
+so on the console a value outside them runs one of the cases. A matched
+function's bytes show which; the source does not say.
+
+The game does reach such a place. Since main's batch 645 (2026-12-14) the
+light view code (`function_0497a0`, `src/unknown_0497a0.cpp`) writes its two
+switches on the view mode as `case 1`, `case 2` and `default:
+__assume(0)`, for the match ("retail's `dec`/`je` dispatch", its notes say:
+a test for 1 alone). When the first level gives way to the second, the
+campaign run draws light views whose mode is 0. A test for 1 alone runs
+case 2 for them, as the source's older `default` did (this is from the
+source and its notes; the console's code was not read for it). With clang's own
+`__assume`, unoptimised code goes on with the statement after it, which in
+the second switch is case 1: a read through a null pointer (at address
+0x28) stopped every campaign run there, 8 of 8 on 2026-12-15, with
+either input tried, with or without the runtime's fix-up of aligned SSE moves and with
+main's own `port/`.
+
+So `msvc.h` gives `__assume(0)` one meaning, the same with every compiler
+and at every optimisation level: it calls the port's runtime
+(`port_assume_reached` in `msvc_runtime.c`), which reports the place once
+on the standard error, for example
+
+    port runtime: __assume(0) reached at src/unknown_0497a0.cpp:1456 (function_0497a0): the game's source says this place is never reached; the console's code runs one of the cases here, this build goes on with the next statement
+
+and the program goes on with the next statement. That is what clang did
+unoptimised; optimised, its own `__assume(0)` let it drop the path (the
+runtime test's two switches show both). `HALO2_PORT_ASSUME_STOP=1` ends the
+program at the first such place instead, so `port/link.py`'s report gives
+its call chain. Any other `__assume` (20 in 16 files, a pointer that is not
+null or a range) only helps Microsoft's optimiser: here it does nothing and
+does not evaluate its argument.
+
+The report does not make the game do what the console does there: only the
+game source can say which case that is, for the port's compiler, where the
+console's compiler already chose. Each report line is a question for the
+file's owner. The port's game source rule stands: no file is changed here.
 
 ## The two files clang used to reject
 
