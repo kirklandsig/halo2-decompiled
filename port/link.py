@@ -73,11 +73,30 @@ unresolved symbols allowed, and write under build/port/<tag>/:
                                 complete-object variant to its base-object
                                 one (or back) where only one is emitted (the
                                 same function with no virtual base, and no
-                                class in the game's source has one). Every
-                                candidate, with why it was or was not
-                                bridged (member functions and data are not:
-                                they need the port's code built with Linux
-                                names); --no-linux-names leaves it out
+                                class in the game's source has one). The
+                                port's C files are built with the host's
+                                member call, so their members are bridged
+                                too; a datum takes the Linux name in every
+                                link copy, and a class's table of virtual
+                                functions the port writes gets the Itanium
+                                table the game's objects name, one jump a
+                                slot. Every candidate, with why it was or
+                                was not bridged; --no-linux-names leaves
+                                the bridge out (and builds the port's C
+                                files with Microsoft's member call)
+  replaced.tsv                  a Linux-named link only: the game objects
+                                a port object takes the place of
+                                (port/link/member_tables.cpp: objects whose
+                                tables of virtual functions the game source
+                                builds by hand from standard-call functions,
+                                which only Microsoft's member call reaches;
+                                the port's forward a host member call
+                                through the game's own table). The port
+                                object marks each name; the game file's own
+                                definition is made weak in the link's copy
+                                of its object, and the last columns say what
+                                the image kept; --no-member-tables leaves
+                                them out
   keep/, keep.tsv               the generated units that keep out-of-line
                                 copies of inline functions other files call
                                 (each includes its game file whole; its
@@ -391,6 +410,46 @@ def stand_in_defines(args, src):
     return ["-D" + STAND_IN_PREFIX + n for n in getattr(args, "stand_in", None) or ()]
 
 
+# The game objects whose tables of virtual functions the game source builds
+# by hand (port/link/member_tables.cpp): compiled with this macro in a link
+# whose member call is not Microsoft's (a Linux-named one), empty otherwise.
+# A port object marks each game name it replaces with a constant named
+# REPLACES_PREFIX + the name; the marks are read from the objects.
+MEMBER_TABLES_FILE = "port/link/member_tables.cpp"
+MEMBER_TABLES_DEFINE = "-DPORT_LINK_MEMBER_TABLES"
+REPLACES_PREFIX = "port_link_replaces_"
+
+
+def microsoft_names(args):
+    """Whether the link's objects carry Microsoft names (and its member
+    call is Microsoft's): clang with one of its msvc targets."""
+    return args.compiler == "clang" and "msvc" in (args.target or "")
+
+
+# The port's C files write the members they define and call (a class the
+# game declares: port/library's page allocator, port/graphics' device) with
+# __thiscall, Microsoft's member call. A Linux-named link's game objects
+# make the host's member call (the object first on the stack, the caller
+# takes the arguments off), which in C is a C call whose first parameter is
+# the object: so in such a link __thiscall is read as that, and the bridge
+# below can jump to those members (linux_names).
+HOST_MEMBER_CALL_DEFINE = "-D__thiscall=__attribute__((cdecl))"
+
+
+def host_member_call(args):
+    """Whether the port's C files are built with the host's member call:
+    a Linux-named link whose bridge is on."""
+    return not microsoft_names(args) and not getattr(args, "no_linux_names", False)
+
+
+def member_tables_defines(args, src):
+    """The macro that turns port/link/member_tables.cpp on: in a
+    Linux-named link, unless --no-member-tables."""
+    if src != MEMBER_TABLES_FILE or microsoft_names(args) or getattr(args, "no_member_tables", False):
+        return []
+    return [MEMBER_TABLES_DEFINE]
+
+
 def is_port_test(rel):
     """A test file of the port's own code, left out of the link: *_test.*
     and its helpers, *_test_*.* (a test's host side)."""
@@ -455,7 +514,10 @@ def build_port_sources(args, compile_cmd, objdir):
     for the host's own 32-bit ABI, as port/probe.py builds the runtime, with
     the command their folder names (folder_c_command) or PORT_C_FLAGS; C++
     files as a game file is. Tests (*_test.*, *_test_*.*) are left out.
-    With --online-native, the online folder's files get its native macro."""
+    With --online-native, the online folder's files get its native macro;
+    in a Linux-named link port/link/member_tables.cpp gets its own
+    (member_tables_defines), and the C files read __thiscall as the host's
+    member call (host_member_call)."""
     files = []
     for pat in PORT_SOURCE_GLOBS:
         for h in sorted(glob.glob(str(ROOT / pat))):
@@ -480,8 +542,10 @@ def build_port_sources(args, compile_cmd, objdir):
             # nearly all of a data run's time; the game's files keep the
             # probe's command)
             cmd = with_port_opt(c_flags[folder], getattr(args, "port_opt", None))
+            if host_member_call(args):
+                cmd = cmd + [HOST_MEMBER_CALL_DEFINE]
         else:
-            cmd = list(compile_cmd) + stand_in_defines(args, src)
+            cmd = list(compile_cmd) + stand_in_defines(args, src) + member_tables_defines(args, src)
         if src.endswith(".c"):
             # --define reaches the port's C files as well as its C++ files (a
             # switch such as port/online's native one must be on in both)
@@ -4176,11 +4240,15 @@ def link_name_map(tables):
     return fwd, dict((v, k) for k, v in fwd.items())
 
 
-def rename_objects(objs, keys, tables, mapping, outdir, jobs):
+def rename_objects(objs, keys, tables, mapping, outdir, jobs, weaken=None):
     """Copies of the objects in outdir with their symbols renamed by
-    mapping (objcopy --redefine-syms, one map per object): ([paths], note).
-    An object objcopy cannot copy is linked as it is."""
+    mapping (objcopy --redefine-syms, one map per object), and with the
+    definitions weaken names for an object made weak ({key: names},
+    objcopy --weaken-symbol: the game's definition of a name a port object
+    replaces, port_replacements): ([paths], note). An object objcopy
+    cannot copy is linked as it is."""
     tool = find_tool("objcopy") or "objcopy"
+    weaken = weaken or {}
     if outdir.exists():
         shutil.rmtree(outdir)
     outdir.mkdir(parents=True)
@@ -4188,20 +4256,26 @@ def rename_objects(objs, keys, tables, mapping, outdir, jobs):
     def one(k):
         src, key = objs[k], keys[k]
         own = sorted(set(n for n, t, s in tables.get(key, ()) if n in mapping))
-        if not own:
+        weak = sorted(weaken.get(key, ()))
+        if not own and not weak:
             return src, True
         dst = outdir / ("%05d_%s" % (k, Path(src).name))
-        mp = outdir / ("%05d.map" % k)
-        mp.write_text("".join("%s %s\n" % (n, mapping[n]) for n in own))
-        p = run([tool, "--redefine-syms=" + os.path.relpath(mp, ROOT), os.path.relpath(src, ROOT),
-                 os.path.relpath(dst, ROOT)])
+        cmd = [tool]
+        if own:
+            mp = outdir / ("%05d.map" % k)
+            mp.write_text("".join("%s %s\n" % (n, mapping[n]) for n in own))
+            cmd.append("--redefine-syms=" + os.path.relpath(mp, ROOT))
+        cmd += ["--weaken-symbol=" + n for n in weak]
+        p = run(cmd + [os.path.relpath(src, ROOT), os.path.relpath(dst, ROOT)])
         return (dst, True) if p.returncode == 0 and dst.exists() else (src, False)
 
     with concurrent.futures.ThreadPoolExecutor(max(1, jobs)) as ex:
         got = list(ex.map(one, range(len(objs))))
     failed = sum(1 for _, ok in got if not ok)
-    return [g for g, _ in got], "%d names with '@' renamed in %d objects (link-objects/)%s" % (
-        len(mapping), sum(1 for (g, ok), o in zip(got, objs) if ok and g != o),
+    nweak = sum(len(v) for v in weaken.values())
+    return [g for g, _ in got], "%d names with '@' renamed%s in %d objects (link-objects/)%s" % (
+        len(mapping), ", %d definitions a port object replaces made weak" % nweak if nweak else "",
+        sum(1 for (g, ok), o in zip(got, objs) if ok and g != o),
         "; %d objects objcopy could not copy, linked as they are" % failed if failed else "")
 
 
@@ -5199,6 +5273,114 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
         "" if args.keep_run_files else " (deleted)")]
 
 
+# ------------------------------------------------- replaced game objects
+
+# A Linux-named link's member call is the host's (the object first on the
+# stack, the caller takes the arguments off), so an object whose table of
+# virtual functions the game source builds by hand from standard calls
+# cannot be called through its class there. port/link/member_tables.cpp
+# gives each such object a twin of the same name whose entries take the
+# host's call and pass it on through the game's own table, and marks the
+# name; here the game file's definition is made weak in the link's copy of
+# its object, so every reference reaches the twin.
+
+def port_replacements(tables, built, port_built):
+    """The game names a port object says it takes the place of: a constant
+    named REPLACES_PREFIX + name in the port object's symbol table, beside
+    its own strong definition of name (port/link/member_tables.cpp, in a
+    Linux-named link). Returns (rows, weaken): rows are [name, the port
+    file, its size there, the game file whose definition steps aside, its
+    size there, status]; weaken is {game object: names to make weak in the
+    link's copy of it}, so the linker keeps the port's definition for every
+    reference, that game file's own too. A mark in an object that does not
+    define the name replaces nothing, and says so."""
+    port_objs = dict((r["object"], r["file"]) for r in port_built)
+    game_objs = dict((r["object"], r["file"]) for r in built)
+    marks = []
+    for obj in sorted(port_objs):
+        syms = tables.get(obj, ())
+        own = dict((n, s) for n, t, s in syms if t in STRONG_TYPES)
+        for n, t, s in syms:
+            if n.startswith(REPLACES_PREFIX) and t not in UNDEF_TYPES:
+                marks.append((n[len(REPLACES_PREFIX):], obj, own))
+    rows, weaken = [], collections.defaultdict(set)
+    if not marks:
+        return rows, weaken
+    wanted = set(m[0] for m in marks)
+    game_defs = collections.defaultdict(list)
+    for g in sorted(game_objs):
+        for n, t, s in tables.get(g, ()):
+            if n in wanted and t in STRONG_TYPES:
+                game_defs[n].append((g, s))
+    for name, obj, own in sorted(marks):
+        if name not in own:
+            rows.append([name, port_objs[obj], "", "", "", "not replaced: the port file marks the name but "
+                         "does not define it"])
+            continue
+        if not game_defs.get(name):
+            rows.append([name, port_objs[obj], str(own[name]), "", "", "no built game file defines it: the "
+                         "port's definition is the only one"])
+            continue
+        for g, s in game_defs[name]:
+            weaken[g].add(name)
+            rows.append([name, port_objs[obj], str(own[name]), game_objs[g], str(s),
+                         "replaced" if s == own[name] else "replaced (the sizes differ)"])
+    return rows, weaken
+
+
+def image_word_reader(image):
+    """A function that reads the 4-byte word at an address of the image
+    from its load segments' file bytes (None where the file holds none)."""
+    data = Path(image).read_bytes()
+    segs = []
+    phoff, = struct.unpack_from("<I", data, 0x1c)
+    phsize, phnum = struct.unpack_from("<HH", data, 0x2a)
+    for i in range(phnum):
+        ptype, off, vaddr, _, filesz = struct.unpack_from("<5I", data, phoff + i * phsize)
+        if ptype == 1 and filesz:
+            segs.append((vaddr, off, filesz))
+
+    def word(addr):
+        for vaddr, off, filesz in segs:
+            if vaddr <= addr and addr + 4 <= vaddr + filesz:
+                return struct.unpack_from("<I", data, off + addr - vaddr)[0]
+        return None
+    return word
+
+
+def replaced_in_image(image, rows, tables, port_built, unlink):
+    """What the image kept for each replaced name: where its first word
+    points (every replaced object is a pointer to a table), named by the
+    image's own symbols, and whether that is a name the replacing port
+    file's object defines. Fills each row's last columns in place and
+    returns how many replaced names the image holds the port's of."""
+    port_of = dict((r["file"], r["object"]) for r in port_built)
+    dsyms = data_symbols(image)
+    addr_of = {}
+    for a, size, name in dsyms:
+        addr_of.setdefault(unlink.get(name, name), a)
+    word = image_word_reader(image)
+    kept = 0
+    for r in rows:
+        if not r[5].startswith("replaced"):
+            r += ["", ""]
+            continue
+        a = addr_of.get(r[0])
+        v = word(a) if a is not None else None
+        if v is None:
+            r += ["", "not checked: the image does not hold its bytes"]
+            continue
+        tname, off = data_at(dsyms, v)
+        own = set(n for n, t, s in tables.get(port_of.get(r[1], ""), ()) if t not in UNDEF_TYPES)
+        where = "%s%s" % (tname, "+%d" % off if off else "") if tname else "0x%08x" % v
+        if tname in own:
+            kept += 1
+            r += [where, "the port's (%s)" % r[1]]
+        else:
+            r += [where, "NOT the port's"]
+    return kept
+
+
 # ------------------------------------------------- Linux names (the bridge)
 
 # A Linux-named link (GCC, clang's linux target) names a platform or
@@ -5217,24 +5399,41 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
 # to 4, as both the Microsoft decoration and the i386 stack count them)
 # and whether it returns a class or union. Only names that pass are
 # bridged; linux-names.tsv lists every candidate and why it was or was not.
-# Member functions (this in ECX for the port, on the stack for a Linux
-# caller) and data are listed, never bridged.
+# The port's C files are built with __thiscall read as the host's member
+# call (host_member_call), so its members are bridged the same way, each
+# checked as a member of the class the game file declares; a datum takes
+# the Linux name by name (checked by its size); and a class whose table of
+# virtual functions the port writes under its Microsoft name gets the
+# Itanium table the game's objects name, one jump a slot through the
+# port's (linux_names).
 
 LINUX_NAMES_ARITY = 24      # the most parameters a checked declaration may have
 
 C_MS_NAME_RE = re.compile(r"^([_@])([A-Za-z_]\w*)@(\d+)$")
-CC_NAMES = {1: "__cdecl", 2: "__stdcall", 3: "__fastcall"}
+CC_NAMES = {1: "__cdecl", 2: "__stdcall", 3: "__fastcall", 4: "a member call", 5: "data"}
+MS_TABLE_RE = re.compile(r"^\?\?_7([A-Za-z_]\w*)@@6B@$")     # a plain class's table of virtual functions
 
 
 def abi_check_templates():
     """C++98 (GCC's probe command reads it too) that classifies a function
-    type: port_cc (1 cdecl, 2 stdcall, 3 fastcall), port_bytes (argument
-    bytes on the stack, each rounded up to 4; a reference counts as a
-    pointer) and port_aggregate (returns a class or union)."""
+    type: port_cc (1 cdecl, 2 stdcall, 3 fastcall; 4 a member with no
+    convention of its own, the link's member call), port_bytes (argument
+    bytes, each rounded up to 4, a member's object with them; a reference
+    counts as a pointer) and port_aggregate (returns a class or union)."""
     out = ["namespace port_link_abi {",
            "template <class T> struct slot { enum { size = (sizeof(T) + 3) & ~3 }; };",
            "template <class T> struct slot<T &> { enum { size = 4 }; };",
            "template <class T> struct of { enum { port_cc = 0, port_bytes = -1, port_aggregate = 0 }; };"]
+    # a member with no convention of its own (4: the link's member call),
+    # its bytes with the object's
+    for n in range(LINUX_NAMES_ARITY + 1):
+        ps = "".join(", class A%d" % i for i in range(n))
+        args = ", ".join("A%d" % i for i in range(n))
+        size = " + ".join(["4"] + ["slot<A%d>::size" % i for i in range(n)])
+        for const in ("", " const"):
+            out.append("template <class R, class C%s> struct of<R (C::*)(%s)%s> { enum { port_cc = 4, "
+                       "port_bytes = %s, port_aggregate = __is_class(R) || __is_union(R) }; };" % (
+                           ps, args, const, size))
     # each convention written out: the default one is not always cdecl (the
     # probe's clang command makes fastcall the default, as the console's /Gr)
     for num, attr in ((1, " __attribute__((cdecl))"), (2, " __attribute__((stdcall))"),
@@ -5299,7 +5498,23 @@ def linux_names(args, compile_cmd, out, built, port_built, tables, host, jobs):
     one of them only and calls the base-object one for a complete object),
     and no class in the game's source has one (virtual_bases); if one ever
     does, no variant is bridged.
-    Returns (rows, the bridge's result row for port_built or None, note).
+    A member function the port defines with __thiscall is bridged too: the
+    port's C files are built with the host's member call in such a link
+    (host_member_call), so caller and definition agree, checked as a
+    member of the class the game file declares (a constructor or a
+    destructor, whose address cannot be taken, by its name and parameters).
+    A datum is bridged by name: the port's Microsoft name becomes the
+    Linux one in every link copy, checked by its size. A class's table of
+    virtual functions the port writes under its Microsoft name
+    (??_7CLASS@@6B@) gets the Itanium table the game's objects name
+    (_ZTV): two words the game's code never reads (the offset to the top,
+    and no run-time type), then one jump for each slot through the port's
+    table; a strong one, so it takes the place of the weak, partial table
+    a game file emits (port/library's network page allocator). A class with
+    a virtual destructor is not bridged: the two layouts count its slots
+    differently.
+    Returns (rows, the bridge's result row for port_built or None, note,
+    renames: {Microsoft name of a datum: its Linux name}).
     rows: (name, demangled, what it is bridged to, convention, bytes,
     objects, checked in, the check's answer, status)."""
     ldir = out / "linux-names"
@@ -5321,10 +5536,12 @@ def linux_names(args, compile_cmd, out, built, port_built, tables, host, jobs):
     # what the port's own code defines under a Microsoft name
     ms_c = collections.defaultdict(list)     # identifier -> [(name, cc, bytes)]
     ms_cpp, ms_cpp_data = [], []
+    ms_size = {}
     for obj in sorted(port_objs):
         for name, t, size in tables.get(obj, ()):
             if t not in STRONG_TYPES:
                 continue
+            ms_size.setdefault(name, size)
             m = C_MS_NAME_RE.match(name)
             if m and t == "T":
                 ms_c[m.group(2)].append((name, 2 if m.group(1) == "_" else 3, int(m.group(3))))
@@ -5353,6 +5570,22 @@ def linux_names(args, compile_cmd, out, built, port_built, tables, host, jobs):
                 cand.append([n, d, hits[0], None, None, dem.get(hits[0], hits[0])])
             elif not d.endswith(")") and d in data_q:
                 cand.append([n, d, data_q[d][0], None, None, "data"])
+    # the Itanium tables of classes whose tables the port writes under
+    # Microsoft names: where a game object names one (its own weak copy, or
+    # a reference). A virtual destructor takes one slot in the port's table
+    # and two in the Itanium one, so every slot after it would be one off:
+    # such a class (its deleting destructor D0 is named) is left alone
+    vtables, vtables_not = [], []
+    game_names = set(n for o, syms in tables.items() if o not in port_objs for n, t, sz in syms)
+    for m in sorted(ms_cpp_data):
+        tm = MS_TABLE_RE.match(m)
+        if tm:
+            lin = "_ZTV%d%s" % (len(tm.group(1)), tm.group(1))
+            if lin in game_names and ms_size.get(m):
+                if "_ZN%d%sD0Ev" % (len(tm.group(1)), tm.group(1)) in game_names:
+                    vtables_not.append((lin, m, ms_size[m] // 4))
+                else:
+                    vtables.append((lin, m, ms_size[m] // 4))
     taken = set(c[0] for c in cand)
     for n in zs:
         for a, b in (("C1E", "C2E"), ("C2E", "C1E"), ("D1E", "D2E"), ("D2E", "D1E")):
@@ -5362,13 +5595,15 @@ def linux_names(args, compile_cmd, out, built, port_built, tables, host, jobs):
                 if other in defined:
                     cand.append([n, dem.get(n, n), other, None, None, "variant"])
                 break
-    if not cand:
+    if not cand and not vtables and not vtables_not:
         return [], None, "linux names: none to bridge (no name the game lacks is one the port defines under " \
-            "a Microsoft name)"
+            "a Microsoft name)", {}
     ldir.mkdir(parents=True, exist_ok=True)
     rows = {}
     checks = []    # candidates that need the check: [index into cand]
     variants = []  # (name, the variant it jumps to)
+    cdtors = []    # (name, the port's constructor or destructor)
+    renames = {}   # a datum's Microsoft name -> the Linux name the game asks for
     vb = None
     for i, c in enumerate(cand):
         n, d, m, _, _, kind = c
@@ -5387,13 +5622,25 @@ def linux_names(args, compile_cmd, out, built, port_built, tables, host, jobs):
                 variants.append((n, m))
             continue
         if kind == "data":
-            rows[n] = (n, d, m, "", "", "", "", "", "not bridged: data (a jump cannot stand for it; it needs "
-                       "the port's code built with the Linux name)")
+            c[3] = 5
+            checks.append(i)
             continue
         access = re.match(r"^(public|private|protected): (static )?", kind)
         if access and not access.group(2):
-            rows[n] = (n, d, m, "__thiscall", "", "", "", "", "not bridged: a member function (the port's "
-                       "takes this in ECX, a Linux caller passes it on the stack)")
+            objs = ", ".join(sorted(set(obj_src.get(o, o) for o in refs[n]))[:4])
+            if re.search(r"D0E", n):
+                rows[n] = (n, d, m, "", "", objs, "", "", "not bridged: a deleting destructor (the port's is "
+                           "the destructor only)")
+            elif not re.search(r"\b__thiscall\b", kind):
+                rows[n] = (n, d, m, "", "", objs, "", "", "not bridged: the port's member has a convention "
+                           "of its own (%s)" % kind.split("(")[0])
+            elif m.startswith(("??0", "??1")):
+                rows[n] = (n, d, m, "a member call", "", objs, "", "by its name and parameters (a "
+                           "constructor's or destructor's address cannot be taken)", "bridged")
+                cdtors.append((n, m))
+            else:
+                c[3] = 4
+                checks.append(i)
             continue
         cm = re.search(r"\b__(cdecl|stdcall|fastcall)\b", kind)
         if not cm:
@@ -5433,14 +5680,21 @@ def linux_names(args, compile_cmd, out, built, port_built, tables, host, jobs):
                      '#include "%s"' % os.path.relpath(ROOT / f, ldir), head]
             line_of = {}
             for i in idx:
-                q = strip_params(cand[i][1]) if cand[i][5] != "C" else cand[i][0]
-                q = q if "::" in q or cand[i][5] == "C" else "::" + q
+                kind = cand[i][5]
+                q = cand[i][0] if kind == "C" else cand[i][1] if kind == "data" else strip_params(cand[i][1])
+                q = q if "::" in q or kind == "C" else "::" + q
                 line_of[len(lines) + 1] = i
+                if kind == "data":
+                    lines.append('extern "C" const int port_link_abi_check_%d[4] = { 5, (int)sizeof(%s), 0, 1 };'
+                                 % (i, q))
+                    continue
+                q = "&" + q if cand[i][3] == 4 else q
                 lines.append('extern "C" const int port_link_abi_check_%d[4] = { port_link_abi::of<__typeof__(%s)>'
                              '::port_cc, port_link_abi::of<__typeof__(%s)>::port_bytes, '
                              'port_link_abi::of<__typeof__(%s)>::port_aggregate, 1 };' % (i, q, q, q))
             unit.write_text("\n".join(lines) + "\n")
-            cmd = list(compile_cmd) + ["-S", "-o", os.path.relpath(asm, ROOT), os.path.relpath(unit, ROOT)]
+            cmd = list(compile_cmd) + ["-fno-access-control", "-S", "-o", os.path.relpath(asm, ROOT),
+                                       os.path.relpath(unit, ROOT)]
             p = run(cmd)
             (ldir / ("check-" + stem + ".log")).write_text(" ".join(cmd) + "\n" + p.stderr)
             if p.returncode == 0:
@@ -5505,22 +5759,47 @@ def linux_names(args, compile_cmd, out, built, port_built, tables, host, jobs):
                 status = "not bridged: the game calls it as %s; the port defines %s" % (answer, m)
             want = CC_NAMES.get(fits[0][1] if fits else ms_c[n][0][1], "")
             wbytes = fits[0][2] if fits else ms_c[n][0][2]
+        elif want_cc == 5:
+            want, wbytes = CC_NAMES[5], "" if ms_size.get(m) is None else ms_size[m]
+            status = "bridged" if cc == 5 and nbytes == ms_size.get(m) else \
+                "not bridged: the game's is %d bytes, the port's %s" % (nbytes, ms_size.get(m))
+            answer = "data, %d bytes" % nbytes
         else:
             want, wbytes = CC_NAMES[want_cc], ""
             status = "bridged" if cc == want_cc else \
                 "not bridged: the game calls it as %s; the port defines it as %s" % (answer, want)
         rows[n] = (n, d, m, want, str(wbytes), ", ".join(sorted(set(obj_src.get(o, o) for o in refs[n]))[:4]),
                    f, answer, status)
-        if status == "bridged":
+        if status == "bridged" and want_cc == 5:
+            renames[m] = n
+        elif status == "bridged":
             thunks.append((n, m))
-    thunks = variants + thunks
+    thunks = variants + cdtors + thunks
+    for lin, m, slots in vtables + vtables_not:
+        objs = ", ".join(sorted(set(obj_src.get(o, o) for o, syms in tables.items() if o not in port_objs
+                                    for nm, t, sz in syms if nm == lin))[:4])
+        rows[lin] = (lin, dem.get(lin) or demangle_all([lin]).get(lin, lin), m, "each slot by a jump",
+                     str(slots * 4), objs, "", "%d slots, as the port's table lays them out" % slots,
+                     "bridged" if (lin, m, slots) in vtables else
+                     "not bridged: the class has a virtual destructor, one slot in the port's table and two "
+                     "in the Itanium one")
     result = None
-    if thunks:
+    if thunks or vtables:
         src = ldir / "linux-names.s"
         body = ["# generated by port/link.py: a jump from each Linux name the game's objects call to",
                 "# the port's definition of the same function under its Microsoft name, or to the",
-                "# other variant of a constructor or destructor, for a Linux-named link",
-                "# (linux-names.tsv says why each one is here)", "\t.text"]
+                "# other variant of a constructor or destructor, and for each class whose table of",
+                "# virtual functions the port writes the Itanium table the game's objects name (its",
+                "# two leading words zero, then one jump a slot through the port's table), for a",
+                "# Linux-named link (linux-names.tsv says why each one is here)", "\t.text"]
+        for lin, m, slots in vtables:
+            for k in range(slots):
+                body += ["\t.p2align\t2", ".Lport_link_slot_%d_%d:" % (vtables.index((lin, m, slots)), k),
+                         '\tjmp\t*"%s"+%d' % (m, 4 * k)]
+            body += ['\t.section\t.data.rel.ro,"aw",@progbits', '\t.globl\t"%s"' % lin,
+                     '\t.type\t"%s", @object' % lin, "\t.p2align\t2", '"%s":' % lin, "\t.long\t0, 0"]
+            body += ["\t.long\t.Lport_link_slot_%d_%d" % (vtables.index((lin, m, slots)), k) for k in range(slots)]
+            body += ['\t.size\t"%s", .-"%s"' % (lin, lin), "\t.text"]
         for n, m in thunks:
             body += ['\t.globl\t"%s"' % n, '\t.type\t"%s", @function' % n, "\t.p2align\t2",
                      '"%s":' % n, '\tjmp\t"%s"' % m, '\t.size\t"%s", .-"%s"' % (n, n)]
@@ -5550,14 +5829,19 @@ def linux_names(args, compile_cmd, out, built, port_built, tables, host, jobs):
     why = collections.Counter(re.sub(r" \(.*$|: the game calls.*$", "", r[8]) for r in out_rows
                               if r[8] != "bridged")
     vnames = set(n for n, m in variants)
+    tnames = set(t[0] for t in vtables)
+    ok = [r for r in out_rows if r[8] == "bridged"]
+    mem = [r for r in ok if r[3] == "a member call"]
+    data = [r for r in ok if r[0] in renames.values()]
     note = "linux names: %d of %d names the game lacks bridged: %d C and %d C++ names the port defines under a " \
-        "Microsoft name (checked in %d game files), %d constructor or destructor variants%s (linux-names.tsv)" % (
-            nb, len(out_rows), sum(1 for r in out_rows if r[8] == "bridged" and r[0] == r[1]),
-            sum(1 for r in out_rows if r[8] == "bridged" and r[0] != r[1] and r[0] not in vnames), len(units),
-            len(vnames),
+        "Microsoft name (%d of them members, %d data, by name; checked in %d game files), %d constructor or " \
+        "destructor variants, %d tables of virtual functions%s (linux-names.tsv)" % (
+            nb, len(out_rows), sum(1 for r in ok if r[0] == r[1]),
+            sum(1 for r in ok if r[0] != r[1] and r[0] not in vnames and r[0] not in tnames), len(mem),
+            len(data), len(units), len(vnames), len(tnames),
             "" if not why else "; not bridged: " + ", ".join("%d %s" % (v, k.replace("not bridged: ", ""))
                                                              for k, v in why.most_common()))
-    return out_rows, result, note
+    return out_rows, result, note, renames
 
 
 def main():
@@ -5644,9 +5928,14 @@ def main():
                          "creates goes on (fake-objects.tsv)")
     ap.add_argument("--no-linux-names", action="store_true",
                     help="a Linux-named link (GCC, clang's linux target): leave out the bridge, the "
-                         "generated jumps from the plain names the game calls to the port's definitions "
-                         "of them under their Microsoft names (linux-names.tsv), so every such name is "
-                         "listed missing as before")
+                         "generated jumps from the names the game calls to the port's definitions of "
+                         "them under their Microsoft names (linux-names.tsv), and build the port's C "
+                         "files with Microsoft's member call, so every such name is listed missing")
+    ap.add_argument("--no-member-tables", action="store_true",
+                    help="a Linux-named link: leave port/link/member_tables.cpp empty, so the game's own "
+                         "hand-built objects stay (tables of standard-call functions the game calls as "
+                         "virtual functions, which only Microsoft's member call reaches), to measure "
+                         "what the replacements fix")
     ap.add_argument("--no-rename", action="store_true",
                     help="link Microsoft-named objects as they are (to measure what the renamed link "
                          "fixes: GNU ld then makes '?f@a@@...' and '?f@b@@...' one symbol '?f')")
@@ -5872,7 +6161,7 @@ def main():
     image = out / "image.elf"
     link_note = ""
     link_ok = False
-    ms_names = "msvc" in args.target and args.compiler == "clang"
+    ms_names = microsoft_names(args)
     # the objects' symbols (read before the link: the link's names come
     # from them)
     with concurrent.futures.ThreadPoolExecutor(max(1, args.jobs)) as ex:
@@ -5880,15 +6169,20 @@ def main():
                           ex.map(read_symbols, objects + port_objects)))
     # a Linux-named link: a jump from each plain name the game calls to the
     # port's definition of it under its Microsoft name (linux_names)
-    linux_rows, linux_note = [], ""
+    linux_rows, linux_note, data_renames = [], "", {}
     if not ms_names and not args.no_linux_names and objects and all(is_elf(o) for o in objects[:20]):
-        linux_rows, lres, linux_note = linux_names(args, compile_cmd, out, built, port_built, tables, host,
-                                                   args.jobs)
+        linux_rows, lres, linux_note, data_renames = linux_names(args, compile_cmd, out, built, port_built,
+                                                                 tables, host, args.jobs)
         if lres:
             port_built.append(lres)
             port_objects.append(ROOT / lres["object"])
             tables[lres["object"]] = read_symbols(ROOT / lres["object"])
         say(linux_note)
+    # the game objects a port object takes the place of (a Linux-named link:
+    # port/link/member_tables.cpp): each game file's definition is made weak
+    # in the link's copy of its object, so every link below keeps the port's
+    replace_rows, weaken = port_replacements(tables, built, port_built)
+    obj_file = dict((r["object"], r["file"]) for r in built)
     link_names, unlink = {}, {}
     link_objects = objects + port_objects
     if objects and all(is_elf(o) for o in objects[:20]):
@@ -5910,11 +6204,35 @@ def main():
         else:
             linker = shutil.which("ld.lld") or shutil.which("ld")
         link_names, unlink = link_name_map(tables) if not args.no_rename else ({}, {})
-        if link_names:
+        if data_renames and not args.no_rename:
+            # a datum the port defines under its Microsoft name takes the
+            # Linux name the game asks for, in every copy (linux_names)
+            for ms, lin in data_renames.items():
+                unlink.pop(link_names.get(ms, ms), None)
+                link_names[ms] = lin
+        if link_names or weaken:
+            link_keys = [r["object"] for r in built + port_built]
             link_objects, rename_note = rename_objects(
-                objects + port_objects, [r["object"] for r in built + port_built], tables,
-                link_names, out / "link-objects", args.jobs)
+                objects + port_objects, link_keys, tables,
+                link_names, out / "link-objects", args.jobs, weaken)
             say("link names: %s" % rename_note)
+            # a game object objcopy could not copy keeps its strong definition,
+            # and the first definition in the link is the game's
+            for key, src_obj, dst_obj in zip(link_keys, objects + port_objects, link_objects):
+                if key in weaken and src_obj == dst_obj:
+                    for r in replace_rows:
+                        if r[3] == obj_file.get(key) and r[5].startswith("replaced"):
+                            r[5] = "not replaced: objcopy could not copy the game file's object"
+                    del weaken[key]
+            # the symbol tables as linked: the definitions that stepped aside
+            # are weak, and a renamed datum has the name the game asks for
+            for key, names in weaken.items():
+                tables[key] = [(n, "V" if n in names and t in STRONG_TYPES else t, s)
+                               for n, t, s in tables[key]]
+            if data_renames and not args.no_rename:
+                for key in list(tables):
+                    if any(n in data_renames for n, t, s in tables[key]):
+                        tables[key] = [(data_renames.get(n, n), t, s) for n, t, s in tables[key]]
         # every object goes to the linkers as an object, the port's runtimes
         # too, never as an archive: GNU ld takes an archive member only for a
         # name still undefined when it reaches the archive, and never for a
@@ -6922,6 +7240,28 @@ def main():
                 aimage.name, achecked, aobjs, sum(1 for r in arows if r[3] >= 16), len(broken),
                 ": " + ", ".join(adem.get(r[0], r[0]) for r in broken[:5]) if broken else "")
 
+    # the replaced game objects: what the image kept for each
+    replace_note = ""
+    if replace_rows:
+        nkept = replaced_in_image(aimage, replace_rows, tables, port_built, unlink) \
+            if aimage is not None and elf_objects else 0
+        with open(out / "replaced.tsv", "w") as f:
+            f.write("name\treplaced by (the port file that defines it)\tits size there\t"
+                    "the game file whose definition steps aside\tits size there\tstatus\t"
+                    "the image's copy points at\tthe image keeps\n")
+            for r in replace_rows:
+                f.write("\t".join(r + [""] * (8 - len(r))) + "\n")
+        done = [r for r in replace_rows if r[5].startswith("replaced")]
+        other = [r for r in replace_rows if not r[5].startswith("replaced")]
+        replace_note = "replaced game objects: %d (%s), each game file's own definition made weak in the " \
+            "link's copy of its object; the image (%s) keeps the port's for %d of %d%s (replaced.tsv)" % (
+                len(done), ", ".join("%s by %s" % (r[0], r[1]) for r in done) or "none",
+                aimage.name if aimage is not None else "none", nkept, len(done),
+                "" if not other else "; %d marked but not replaced: %s" % (
+                    len(other), "; ".join("%s (%s)" % (r[0], r[5]) for r in other)))
+    elif (out / "replaced.tsv").exists():
+        (out / "replaced.tsv").unlink()
+
     # the Windows image (--windows): the same sources linked as a Windows
     # program, and what that image lacks
     windows_lines = []
@@ -6958,6 +7298,8 @@ def main():
                          for r in port_results), len(port_resolved)))
     if linux_note:
         lines.append(linux_note)
+    if replace_note:
+        lines.append(replace_note)
     if getattr(args, "stand_in", None):
         lines.append("stand-ins asked (%s): %s" % (STAND_INS_FILE, ", ".join(args.stand_in)))
     lines.append("link: %s" % link_note)
@@ -7020,7 +7362,8 @@ def main():
                    "link": link_note, "host_link": host_note, "undefined_by_group": dict(by_group),
                    "port_sources": port_results, "port_resolved": len(port_resolved),
                    "run": run_note, "kept": sum(1 for r in keep_rows if r[3].startswith("kept")),
-                   "shadows": shadows, "host_check": len(host_check)}, f, indent=1)
+                   "shadows": shadows, "host_check": len(host_check),
+                   "replaced": [r[0] for r in replace_rows if r[5].startswith("replaced")]}, f, indent=1)
     sys.stdout.write(summary)
     return 0
 
