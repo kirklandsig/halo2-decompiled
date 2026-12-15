@@ -5982,6 +5982,16 @@ dword g_4b8430;
 // rows 133, row setter or row scale 111 each. Clamp after light, at size or at distance
 // 359/335/371, shared shifted orientation 125. Separate branch outputs for forward as a vector
 // or scalars 252/271, both plane vectors or scalars 426/426, up alone 328.
+// AC776 (127). With typed model lookup and split bounds the second grow
+// still restores forward.j before scaled up.i at +0x736. Decode into an
+// input matrix 438, copy its normal before or after normalization 392/349,
+// after rotation 348. Cross into left or perpendicular into forward 308/245.
+// Per-row products in separate up, left, forward, plane or all columns
+// 45/85/56/97/77, scaled matrix or transform 93/105, left in place 176.
+// Successive or nested limits 93/205, lower test then minimum 2, upper
+// test then maximum 8, corrected initial alpha 189, branched minimum 2.
+// Lower test and minimum alone 127, with split bounds 125, with lookup
+// alone 4. NOT kept: lookup grouping and sign-test order. Held as patches.
 // @retail 0x4e260
 void __stdcall function_4e260(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
@@ -6775,6 +6785,17 @@ extern dword g_4e6494;
 // 68. Both stage indices 87, range table with either index 150.
 // NOT kept: grouping, nonpositive tests and strip order. The closest
 // forms are held as patches.
+// AC776 (129). Five-word row and tag table 44, tag byte offset with or without
+// table or tag word offset 52 each. Section block copy 100, displacement before
+// table 44, grouped displacement before or after table 254 each. Both fields
+// after the ordinal guard 2, also storing the section address 24. At 2 the
+// table still takes EAX at +0xe1 and +0xe7. With s_45ce0_lookup on the original
+// pass or word row 138/61, block descriptors or advancing the section 61 each,
+// first section 145/29. Word row with kind, kind and geometry, section,
+// geometry or stream slots 18 each (header in EAX at +0x265). Leading count
+// or all-positive result 44, indexed counts for tests or also setup 149 each.
+// Leading count or count array with section table 2/149. NOT kept: grouped
+// lookups, pointer binding, nonpositive tests and strip order. Held as patches.
 // @retail 0x4c690
 void function_4c690(long tag, transform4x3f const *nodes)
 {
