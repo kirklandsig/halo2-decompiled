@@ -1314,6 +1314,21 @@
 // `point_offset_along_vector`), `573` (plain `c`), `575` (+ `d`-first `vector3f_scale`), and `665` (`+0x16`, + staged
 // `vector3f_add_scaled`/`vector3f_scale` perspective arm); on GC r53's `i,k,j`-cross + inline-adds `422` form, moving
 // `w` between adds grows to `fr=0x64` (`625`, `2623 B`). Body unchanged at 536.
+// M3 lane GA r148 (30 untried compiled fast trials across 2 batches with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and
+// 0x43740 all MATCH and 0x4a1e0 unchanged at 303 every run; control 536 at 2622/2622 B, +0x2, fr=0x54; body
+// unchanged): on main: inlining `inv * 0.5f` across all six perspective lines, writing `* k` on the right across all
+// six lines, `(v2 + sx * r) * k` / `(v2 + sy * s) * k`, `* scale` on the right in all six colour products, `0.25f *`/
+// `0.5f *` on the left in all 12 `PIN` calls, `vector3f const v2/v3/v4`, and `(real)(sum) * 0.5f` on float-arg `s0`
+// all tie `536` (`2622 B`); `sinf`/`cosf` for both waves `538` (`2622 B`); `s0` before `s1` with `cross3f(&v2, &v4,
+// &w)` between the wave adds `579` (`2622 B, +0x6, fr=0x60`); `case 1` `h = (f2c - f28) * 0.025f * 0.5f` + `0.5f +
+// inv * (h * ...)` `594` (`2608 B`); prescaling both `s0 * 0.03f` and `s1 * 0.025f` `653` (`2592 B`); `s0` ahead of
+// `cross3f(&v4, &v2, &c)` `654` (`2590 B`). On the `wf[4]` + file-local `i,k,j`-storing staged cross + component-wise
+// wave adds (`(s0 * 0.03f) * v4.i` or `v4.i * (s0 * 0.03f)`) + `vector3f_add_scaled`/`vector3f_scale` perspective +
+// `d`-first `vector3f_scale` stack (`596` at `2627 B`, identical scale-first and vector-first): without `wf[4]` `620`
+// (`2631 B`), `i,k,j` cross on `c`+`w` `596`, on all four crosses `624` (`2622 B`), `point_offset_along_vector`
+// perspective `596`, `c`-first `vector3f_scale` `596`, main scalar colour tail `598` (`2628 B`), reusing `w` for `c`
+// `597` (`2622 B`), direct inline `i,k,j` stores into `c` `597` (`2627 B`), `k,j,i` `c` + `i,k,j` `r`/`s` `615`
+// (`2608 B`), `j,k,i` `c` `623` (`2624 B`), and inline camera shifts alone `594` (`2624 B`). Body unchanged at 536.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,
