@@ -2255,6 +2255,15 @@ static __forceinline long function_1ec690_clear_probe(byte const *input, s_state
 // branch into the probe helper 64 (breaks 0x1ed340 at 45); keeping the probe loop in the body with only a matrix-build
 // helper 296 (2165 B); diagnostic inlining the probe loop directly into the body 64 (breaks 0x1ed340 at 45). The 59
 // cyclic EAX/ECX/EDX register-rotation diffs from +0x113 onward remain unchanged. Body unchanged at 62.
+// With the match-only entry clear, a checked object lookup returning the component and
+// widening the body index only on success gives retail's EDX push after movsx eax, ax. It fixes the
+// sample and probe registers but folds the second slowdown load and changes the rotation products,
+// target add and closing add (139 at +0x23b). Component or object handle input, checked slot alone,
+// native component records or target throughout 139 each. A single validity result 442. Returning
+// the short, widening unconditionally or at the call, or using the ease input fields 59 each.
+// Returning both indices 363, both lookups at each use 79. Checked point query 194, sample update
+// returning the change test 424 or writing it 59. Checked lookup with planar_scale on slowdown 286,
+// direct surface vector3f_scale 505. NOT kept: order and one-caller helpers.
 // M3 lane GB r153 (31 untried compiled fast trials + 1 cross-file diagnostic across 4 batches with 0x1ed340, 0x1c5210,
 // 0x1d0a20, 0x1ed4a0 and all four matched callers of 0x1d0a20 [0x182020, 0x1a68a0, 0x1f1ee0, 0x228770] checked, 0
 // caveats; control 62 at 2140/2140 B, +0x58; body unchanged): SOLVED (held as a patch, blocked by cross-range body rule
