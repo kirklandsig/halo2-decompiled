@@ -144,7 +144,10 @@ unresolved symbols allowed, and write under build/port/<tag>/:
                                 the end of through their address, in this
                                 file or in a function another file defines,
                                 from port/link/reach.py; for a global, what
-                                the image keeps in the bytes after it
+                                the image keeps in the bytes after it; and
+                                each row held to port/link/reach_known.tsv,
+                                the variables read through and explained
+                                (new, reached farther, or listed and why)
   globals.tsv, globals/         the missing globals: each one's size (the
                                 compiler's sizeof in a unit that includes a
                                 game file using it), how it was sized, and
@@ -639,29 +642,140 @@ def after_global(dsyms, name, size, reached):
     return same, "; ".join(seen[:6]) + ("; %d more" % (len(seen) - 6) if len(seen) > 6 else "")
 
 
+def reach_demangled(rows):
+    """reach_rows' rows with the functions', the globals' and the calls'
+    names demangled."""
+    mangled = re.compile(r"\?[^\s()]+")
+    dem = demangle_all(set(n for r in rows for n in [r[3], r[4]] + mangled.findall(r[8])))
+    return [tuple(r[:3]) + (dem.get(r[3], r[3]), dem.get(r[4], r[4])) + tuple(r[5:8]) +
+            (mangled.sub(lambda m: dem.get(m.group(0), m.group(0)), r[8]),) for r in rows]
+
+
+# The variables --reach listed when its list was last read through, each with
+# why it is or is not a fault (port/link/README.md, "Variables shorter than
+# their use"). reach.tsv marks every row against it, and
+# port/link/link_test.py's default run fails on a variable of the game's
+# files that it lacks, or one reached farther than it says.
+REACH_KNOWN_FILE = "port/link/reach_known.tsv"
+
+
+def bare_name(text):
+    """A demangled function's or variable's name alone, without its type,
+    calling convention or parameters ('void __fastcall function_cfec0(long)'
+    -> 'function_cfec0', 'unsigned char *g_4771c8' -> 'g_4771c8', a member
+    with its class); the text itself when no name can be told."""
+    t = text.strip()
+    for tail in (" const", " volatile"):
+        while t.endswith(tail):
+            t = t[:-len(tail)].rstrip()
+    if t.endswith(")"):
+        depth, i = 0, len(t) - 1
+        for i in range(len(t) - 1, -1, -1):
+            depth += {")": 1, "(": -1}.get(t[i], 0)
+            if depth == 0:
+                break
+        t = t[:i].rstrip()
+        if t.endswith(")"):             # a pointer to a function: its name is in the first group
+            t = t[t.rfind("(") + 1:-1]
+    m = re.search(r"((?:[A-Za-z_]\w*(?:<[^<>]*>)?::)*~?[A-Za-z_][\w.]*)$", t)
+    return m.group(1) if m else text
+
+
+def reach_key(kind, file, function, variable):
+    """A demangled reach row's variable as REACH_KNOWN_FILE names it: (kind,
+    file, function, variable), the function's name bare; a global by its
+    bare name, with '-' for the function, since every function that reaches
+    past a global reaches the one variable."""
+    if kind == "global":
+        return (kind, file, "-", bare_name(variable))
+    return (kind, file, bare_name(function), variable)
+
+
+def read_reach_known(path=None):
+    """REACH_KNOWN_FILE: {reach_key: (size, reached, why)}, or None when the
+    tree has no list."""
+    p = ROOT / (path or REACH_KNOWN_FILE)
+    if not p.exists():
+        return None
+    lines = [l for l in p.read_text().splitlines() if l.strip() and not l.startswith("#")]
+    known = {}
+    for line in lines[1:]:
+        c = line.split("\t")
+        known[tuple(c[:4])] = (int(c[4]), int(c[5]), c[6] if len(c) > 6 else "")
+    return known
+
+
+def reach_against_known(drows, known, files=None):
+    """Each demangled reach row held to the known list: ([each row's word],
+    {key: state}), the state 'new' (the list lacks the variable), 'farther'
+    (a byte reached past what the list says), 'resized' (another size, reached
+    no farther) or 'gone' (listed, and no row now; only a variable of one of
+    the files read, when files names them)."""
+    words, state = [], {}
+    rank = {"farther": 2, "resized": 1}
+    seen = set()
+    for r in drows:
+        key = reach_key(r[0], r[2], r[3], r[4])
+        seen.add(key)
+        if key not in known:
+            words.append("new: not in " + REACH_KNOWN_FILE)
+            state[key] = "new"
+            continue
+        size, reached, why = known[key]
+        if (r[6] >= 0 and r[6] > max(reached, size)) or (r[6] < 0 and r[6] < min(reached, 0)):
+            word, what = "farther than listed (%d of %d there)" % (reached, size), "farther"
+        elif r[5] != size:
+            word, what = "listed with size %d (%s)" % (size, why), "resized"
+        else:
+            word, what = "listed (%s)" % why, None
+        words.append(word)
+        if what and rank[what] > rank.get(state.get(key), 0):
+            state[key] = what
+    for key in known:
+        if key not in seen and (files is None or key[1] in files):
+            state[key] = "gone"
+    return words, state
+
+
+def reach_known_note(state, known):
+    """One line on a reach list held to the known list (reach_against_known's
+    states)."""
+    by = collections.defaultdict(list)
+    for key, what in sorted(state.items()):
+        by[what].append(key[3] + ("" if key[2] == "-" else " in " + key[2]))
+    return "held to %s (%d variables): %d new%s, %d reached farther%s, %d gone%s, %d resized" % (
+        REACH_KNOWN_FILE, len(known), len(by["new"]), " (" + ", ".join(by["new"]) + ")" if by["new"] else "",
+        len(by["farther"]), " (" + ", ".join(by["farther"]) + ")" if by["farther"] else "",
+        len(by["gone"]), " (" + ", ".join(by["gone"]) + ")" if by["gone"] else "", len(by["resized"]))
+
+
 def reach_report(args, built, compile_cmd, port_built, out, image, unlink):
     """Writes reach.tsv; returns its summary line."""
     rows, note = reach_rows(reach_commands(built, compile_cmd, port_built), out, args.jobs) \
         if args.compiler == "clang" else (None, "it reads clang's text form")
     if rows is None:
         return "variables reached past their end: not looked for (%s)" % note
-    mangled = re.compile(r"\?[^\s()]+")
-    dem = demangle_all(set(n for r in rows for n in [r[3], r[4]] + mangled.findall(r[8])))
+    drows = reach_demangled(rows)
+    known = read_reach_known()
+    words, state = reach_against_known(drows, known, set(r["file"] for r in built)) \
+        if known is not None else (["" for r in rows], {})
     dsyms = [(a, n, unlink.get(s, s)) for a, n, s in data_symbols(image)] if image.exists() else []
     moved, seen = 0, collections.Counter()
     with open(out / "reach.tsv", "w") as f:
-        f.write("kind\taccess\tfile\tfunction\tvariable\tsize\treached\tat\tcalls\tafter it in the image\n")
-        for r in rows:
+        f.write("kind\taccess\tfile\tfunction\tvariable\tsize\treached\tat\tcalls\tafter it in the image\t"
+                "in the known list\n")
+        for r, d, word in zip(rows, drows, words):
             same, after = after_global(dsyms, r[4], r[5], r[6]) if r[0] == "global" else (True, "")
             moved += not same
             seen[(r[0] == "global", r[1])] += 1
-            f.write("\t".join(r[:3] + (dem.get(r[3], r[3]), dem.get(r[4], r[4]), str(r[5]), str(r[6]), r[7],
-                                      mangled.sub(lambda m: dem.get(m.group(0), m.group(0)), r[8]),
-                                      ("as in the game: " if same and after else "") + after)) + "\n")
+            f.write("\t".join(d[:5] + (str(d[5]), str(d[6])) + d[7:9] +
+                              (("as in the game: " if same and after else "") + after, word)) + "\n")
     return "variables reached past their end through their address: locals and by-value parameters %d written, " \
         "%d read; globals %d written, %d read, %d of these %d with other variables after them than in the game " \
-        "(reach.tsv; %s)" % (seen[(False, "write")], seen[(False, "read")], seen[(True, "write")], seen[(True, "read")],
-                             moved, seen[(True, "write")] + seen[(True, "read")], note)
+        "(reach.tsv; %s); %s" % (seen[(False, "write")], seen[(False, "read")], seen[(True, "write")],
+                                 seen[(True, "read")], moved, seen[(True, "write")] + seen[(True, "read")], note,
+                                 reach_known_note(state, known) if known is not None
+                                 else "no known list (%s) in this tree" % REACH_KNOWN_FILE)
 
 
 def compare_loops(old_file, rows):
@@ -6215,7 +6329,8 @@ def main():
     ap.add_argument("--reach", action="store_true",
                     help="clang only: list the variables that code reads or writes past the end of through their "
                          "address, also in functions other files define (reach.tsv, by port/link/reach.py; about "
-                         "half a minute more)")
+                         "half a minute more), each held to port/link/reach_known.tsv (the summary names the "
+                         "variables it lacks)")
     ap.add_argument("--ms-native", action="store_true",
                     help="with a clang msvc target: leave out the forced port/compat/msvc.h, so "
                          "clang reads Microsoft's keywords itself and every name carries its "

@@ -158,6 +158,17 @@ call, and links it with port/link.py's generated stand-ins three times:
            matching variables of the right size, and a local reached at an offset
            known only when the program runs, are not (clang only); and
            after_global tells a neighbour the game had from another
+  gamereach port/link/reach.py over every game file (src/*.cpp), built with
+           port/link.py's game command for the port's compiler (a clang
+           msvc target; --reach's list, without the port's own files; other
+           compilers and targets skip it): every variable
+           it lists must be in port/link/reach_known.tsv, reached no farther
+           than the list says, so a new short variable, or a new access past
+           a listed one, fails the check; a listed variable no longer found
+           (the game's source corrected it) or found with another size is
+           said, and its row is then to be deleted. --no-game-reach leaves it
+           out (it takes about a minute); the list is written to
+           build/port/link-test/game-reach/reach.tsv
   output   run.log keeps the last part of a long standard output; the
            whole of it goes to run-stdout.txt byte for byte, and a later
            run whose output fits deletes that file
@@ -166,6 +177,7 @@ Run from the repository root, with Python 3, the compilers and no Wine:
 
   python3 port/link/link_test.py                     # clang, msvc-elf (the port's compiler)
   python3 port/link/link_test.py --compiler gcc      # GCC, the probe's command
+  python3 port/link/link_test.py --no-game-reach     # the machinery alone, without the game's files
 
 Files go to build/port/link-test/. Exit status 0 when every check passes.
 """
@@ -177,6 +189,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
@@ -2114,6 +2127,65 @@ def check_reach(link, compile_cmd, out, compiler):
     return 0
 
 
+def check_game_reach(link, probe, args, out):
+    """port/link/reach.py over every game file (src/*.cpp) with port/link.py's
+    game command for this compiler and target (--reach's list, without the
+    port's own files), held to port/link/reach_known.tsv: a variable the list
+    lacks, or one reached farther than it says, fails the check; a listed one
+    gone or of another size is said. The number of failures (0 or 1)."""
+    if args.no_game_reach:
+        print("ok   gamereach: not run (--no-game-reach)")
+        return 0
+    if args.compiler != "clang" or "msvc" not in args.target:
+        print("ok   gamereach: checked with the port's compiler (clang, an msvc target) only, whose list "
+              "port/link/reach_known.tsv is; not with %s" % (
+                  "GCC" if args.compiler != "clang" else "clang's target " + args.target))
+        return 0
+    known = link.read_reach_known()
+    if known is None:
+        print("FAIL gamereach: no %s in this tree" % link.REACH_KNOWN_FILE)
+        return 1
+    ns = argparse.Namespace(compiler=args.compiler, target=args.target, std=None, cc=None, host_headers=False,
+                            game_build=False, no_game_build=False, game_opt=None, define=[], flag=[],
+                            port_flags=False, ms_native=False)
+    syntax_cmd, source = link.game_command(ns, probe)
+    cmd = [c for c in syntax_cmd if c != "-fsyntax-only"]
+    files = link.expand_files(["src/*.cpp"])
+    rdir = out / "game-reach"
+    rdir.mkdir(exist_ok=True)
+    t0 = time.time()
+    rows, note = link.reach_rows([(f, list(cmd)) for f in files], rdir, args.jobs)
+    if rows is None:
+        print("FAIL gamereach: port/link/reach.py gave no list (%s)" % note)
+        return 1
+    drows = link.reach_demangled(rows)
+    words, state = link.reach_against_known(drows, known, set(files))
+    with open(rdir / "reach.tsv", "w") as f:
+        f.write("kind\taccess\tfile\tfunction\tvariable\tsize\treached\tat\tcalls\tin the known list\n")
+        for d, word in zip(drows, words):
+            f.write("\t".join(d[:5] + (str(d[5]), str(d[6])) + d[7:9] + (word,)) + "\n")
+    m = re.search(r"(\d+) files read, (\d+) not", note)
+    unread = int(m.group(2)) if m else None
+    bad = []
+    if unread != 0:
+        bad.append("%s of %d game files not read (%s)" % (unread if unread is not None else "some", len(files), note))
+    for d, word in zip(drows, words):
+        if state.get(link.reach_key(d[0], d[2], d[3], d[4])) in ("new", "farther") and \
+                not word.startswith("listed"):
+            bad.append("%s %s %s in %s (%s): %d bytes, reached to %d at %s, %s" % (
+                word.split(":")[0].split(" (")[0], d[0], d[4], link.bare_name(d[3]), d[2], d[5], d[6], d[7],
+                d[8]))
+    said = "%d rows for %d variables over %d game files (%s, %s; %.0f s; %s)" % (
+        len(drows), len(set(link.reach_key(d[0], d[2], d[3], d[4]) for d in drows)), len(files),
+        args.target, source, time.time() - t0, note)
+    if bad:
+        print("FAIL gamereach: %s; %s" % (link.reach_known_note(state, known), "; ".join(bad[:12])))
+        print("     gamereach: %s; the list: %s" % (said, os.path.relpath(rdir / "reach.tsv", ROOT)))
+        return 1
+    print("ok   gamereach: %s; %s" % (link.reach_known_note(state, known), said))
+    return 0
+
+
 def check_loops(link, compile_cmd, out, compiler):
     """port/link/loops.py's list for LOOPS_SOURCE, unoptimised, at -O2 and
     with --game-opt 2's flags, and what compare_loops makes of the first
@@ -2618,6 +2690,11 @@ def main():
     ap.add_argument("--target", default=None)
     ap.add_argument("--no-rename", action="store_true",
                     help="link the Microsoft-named object as it is (shows the names check failing)")
+    ap.add_argument("--jobs", type=int, default=8,
+                    help="files the gamereach check compiles at once (default: 8)")
+    ap.add_argument("--no-game-reach", action="store_true",
+                    help="leave out the gamereach check (port/link/reach.py over every game file, about a "
+                         "minute), for a quick check of the machinery alone")
     args = ap.parse_args()
     link = load_link()
     probe = link.load_probe()
@@ -3022,6 +3099,8 @@ def main():
     # standin: a stand-in for a global nothing in the source sets (--stand-in)
     failures += check_loops(link, compile_cmd, out, args.compiler)
     failures += check_reach(link, compile_cmd, out, args.compiler)
+    # gamereach: the game's own variables reached past their end, held to the known list
+    failures += check_game_reach(link, probe, args, out)
     failures += check_standin(link, compile_cmd, out, drv, ms_names and not args.no_rename)
     # files: the file trace of a run (--trace-files)
     failures += check_files(link, out, asm)
