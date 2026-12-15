@@ -2466,6 +2466,17 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // `0.0f >= dot3f(&offset, &delta)`) tie `398` (`2124 B, +0x9`), reversed 2nd-diff `577` (`2138 B`), `dword nearest` `586`
 // (`2148 B`), single-diff `length_sq3f(&offset)` `635` (`2051 B`), and direct `k,i,j` `delta` + `j,k,i` `offset` `675`
 // (`2208 B`, breaks `0x23690`). Body unchanged at 418.
+// M3 lane GD r99 (16 untried compiled fast trials + 1 repro checking all 5 matched peers/caller 0x22750, 0x22c30,
+// 0x24550, 0x146020 and 0x23690 MATCH every run, 0 caveats; control 418 at 2094/2122 B, +0x2, fr=0x1c; repro of held
+// 398 lead 398 at 2124/2122 B, +0x9; body unchanged): reordering `function_022c30` to `(position, first, second)`
+// (plain or `inline`) keeps `0x22c30` MATCH and produces identical code on HEAD (`418`), on `398` (`398`), and on
+// `source->entries` + 1-diff `length_sq3f` (`635` at `2051 B`); existing `dot3f_kij` (`include/vector_products.h`,
+// with `inline 0x22c30`) scores `592` (`2076 B`, either argument order) on HEAD, `635` on `source->entries` + 1-diff
+// `length_sq3f`, and ties `398` on the `398` base; reversing Scan 1 to `distance_sq3f(position, &source->entries[i].position)`
+// gives `448` (`2094 B`) on HEAD, `404` (`2124 B`) on `398`, and `641` (`2051 B`) on `source->entries` + 1-diff;
+// `s_dwords3` direction copy in `copy_light_sample` (`418` HEAD, `398` on `398`) and component-initialized `fallback`
+// (`418` HEAD) produce identical code; `offset.n[0..2]` + `inline 0x22c30` gives `562` (`2103 B`) on `source->entries` +
+// `length_sq3f` and `433` (`2128 B`) on HEAD + `if (second) ... else`. Body unchanged at 418.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
