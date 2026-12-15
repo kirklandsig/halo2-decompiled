@@ -9,6 +9,7 @@
 #include "unknown_11c920.h"
 #include "globals.h"
 #include "unknown_146a20.h"
+#include "game_havok_memory.h"
 #include "physical_memory.h"
 #include "unknown_223b60.h"
 #include "unknown_080e10.h"
@@ -54,10 +55,17 @@ long g_47988c;
 long g_479890;
 c_havok_abstract_allocator *g_479894;
 c_havok_abstract_allocator *g_479898;
-/* the reference count of the game's Havok allocator g_4798b0 (defined in src/unknown_2d6fc0.cpp): its field at +4, after its
+
+// The singleton installs its first stack page before the service walker runs.
+c_game_havok_memory::c_game_havok_memory()
+{
+	function_2d6fc0(stack_storage, sizeof(stack_storage));
+}
+
+c_game_havok_memory g_4798b0;
+
+/* the reference count of the game's Havok allocator g_4798b0: its field at +4, after its
    table pointer (verified at 0x4798b0: 0x45378c, then 1), which 0x146a20 increments at 0x146a97 */
-class c_game_havok_memory;
-extern c_game_havok_memory g_4798b0;
 #define g_4798b4 (*(long *)((byte *)&g_4798b0 + 4))
 bool g_47f05a;
 bool g_47f05b;
@@ -1068,6 +1076,15 @@ bool g_47f05b;
 // `m_unknown08[0]`, lengthening past retail; NOT kept: synthetic 1-trip loop and +3 B); `m_size = (size & 0x0ffffffc) +
 // m_unknown08[0]` 31 (`146 B`, non-retail read, -3 under bar); and a `const` function pointer to a static field-init
 // method 47 (`151 B`, emits call). Body unchanged at 34.
+// M3 lane 6 r326 (H2M_FAST with 0x146ac0, 0x146b30, 0x146b80, 0x146bf0, 0x146da0, 0x146de0, 0x146fd0, 0x147090,
+// 0x1470f0, 0x147110, 0x22c0a0, 0x22c3e0, 0x22c390 and 0x2d6fc0 MATCH unless noted, 0x146e30 120; control 34 at
+// 141/146 B, +0x25; header and body restored). The fixed allocator named in a local, then published, 38 (137 B); a
+// placement `operator delete(void *, void *)` in the fixed allocator or in the abstract allocator 34 each (same code);
+// the loop's value as `-(long)(i == 3)` 34; the loop clearing all four words with `m_unknown08[3] = NONE` after it 21
+// (144 B) but 0x146b80 15 and 0x22c3e0 207, and only positional: 0x453760 is still dropped while the dead zero store to
+// +0x14 stays, so this build keeps dead field stores and the dropped vtable store comes from a vtable-specific
+// elimination. Diagnostic only: the fixed base's constructor publishing `this` to g_479894 34 (0x453760 still dropped,
+// the global store folds away; 0x146b80 14). Body unchanged at 34.
 // @retail 0x146a20
 void function_146a20(void)
 {

@@ -163,6 +163,9 @@ struct port_vulkan_image
 {
 	int used;
 	int depth;                           /* the depth and stencil buffer */
+	int swizzled;                        /* round 348: a swizzled colour target: the memory holds the pixels in
+	                                        function_358d0's order, the image, the buffer and the kept copy in
+	                                        rows of pitch (width * 4) */
 	DWORD physical, width, height, pitch;
 	VkImage image;
 	VkDeviceMemory image_memory;
@@ -887,6 +890,7 @@ static int port_vk_image_create(struct port_vulkan_image *image, struct port_tar
 	memset(image, 0, sizeof(*image));
 	image->used = 1;
 	image->depth = target->depth;
+	image->swizzled = target->swizzled;
 	if (!format)
 		return 0;
 	image->physical = target->physical;
@@ -1050,13 +1054,54 @@ static void port_vk_depth_from_staging(struct port_vulkan_image const *image, un
 	}
 }
 
+/* round 348: the memory's pixels in rows, as the image holds them: the
+   memory itself, or a swizzled target's pixels unswizzled into a buffer
+   of the backend's (the image's width * 4 bytes a row; valid until the
+   next call); NULL when there is no room */
+static unsigned char *port_vk_rows;
+static size_t port_vk_rows_room;
+
+static unsigned char const *port_vk_memory_rows(struct port_vulkan_image const *image)
+{
+	DWORD const *memory = (DWORD const *)port_video_pointer(image->physical);
+	size_t bytes = (size_t)image->width * image->height * 4;
+	DWORD *rows, x, y;
+	if (!image->swizzled)
+		return (unsigned char const *)memory;
+	if (port_vk_rows_room < bytes)
+	{
+		unsigned char *more = realloc(port_vk_rows, bytes);
+		if (!more)
+			return NULL;
+		port_vk_rows = more;
+		port_vk_rows_room = bytes;
+	}
+	rows = (DWORD *)port_vk_rows;
+	for (y = 0; y < image->height; y++)
+		for (x = 0; x < image->width; x++)
+			rows[(size_t)y * image->width + x] = memory[port_swizzle(x, y, image->width, image->height)];
+	return port_vk_rows;
+}
+
+/* round 348: rows of a swizzled target (width * 4 bytes each) to its
+   memory, in function_358d0's order */
+static void port_vk_rows_to_memory(struct port_vulkan_image const *image, unsigned char const *rows)
+{
+	DWORD *memory = (DWORD *)port_video_pointer(image->physical);
+	DWORD const *words = (DWORD const *)rows;
+	DWORD x, y;
+	for (y = 0; y < image->height; y++)
+		for (x = 0; x < image->width; x++)
+			memory[port_swizzle(x, y, image->width, image->height)] = words[(size_t)y * image->width + x];
+}
+
 /* the memory's pixels to the image */
 static int port_vk_upload(struct port_vulkan_image *image)
 {
 	VkBufferImageCopy region[2];
 	uint32_t regions;
-	unsigned char const *memory = port_video_pointer(image->physical);
-	if (image->staging_busy && !port_vk_flush())
+	unsigned char const *memory = port_vk_memory_rows(image);
+	if (!memory || (image->staging_busy && !port_vk_flush()))
 		return 0;
 	if (image->depth)
 		port_vk_depth_to_staging(image, memory, image->pitch);
@@ -1082,9 +1127,12 @@ static int port_vk_upload(struct port_vulkan_image *image)
    what the backend drew */
 static int port_vk_upload_changes(struct port_vulkan_image *image)
 {
-	unsigned char const *memory = port_video_pointer(image->physical);
+	/* a swizzled target's memory compared in rows (the kept copy's order) */
+	unsigned char const *memory = port_vk_memory_rows(image);
 	DWORD row, top = image->height, bottom = 0, left = image->width, right = 0;
 	VkBufferImageCopy region;
+	if (!memory)
+		return 0;
 	/* the depth buffer goes whole when anything in it changed */
 	if (image->depth)
 		return memcmp(memory, image->shadow, (size_t)image->pitch * image->height) ? port_vk_upload(image) : 1;
@@ -1145,20 +1193,26 @@ static int port_vk_bring_memory(struct port_vulkan_image *image)
 	return image->shadow ? port_vk_upload_changes(image) : 1;
 }
 
-/* the image's pixels to rows of line_stride each (the image's width * 4
-   bytes of every row are written, the rest of a row is left alone) */
-static int port_vk_download(struct port_vulkan_image *image, unsigned char *rows, size_t line_stride)
+/* the image's pixels to its buffer, the host device waited for */
+static int port_vk_to_staging(struct port_vulkan_image *image)
 {
 	VkBufferImageCopy region[2];
 	uint32_t regions;
-	DWORD row;
 	if (!port_vk_begin())
 		return 0;
 	port_vk_layout(image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
 	regions = port_vk_copy_regions(image, region);
 	vkCmdCopyImageToBuffer(port_vk_commands, image->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, image->staging,
 		regions, region);
-	if (!port_vk_flush())
+	return port_vk_flush();
+}
+
+/* the image's pixels to rows of line_stride each (the image's width * 4
+   bytes of every row are written, the rest of a row is left alone) */
+static int port_vk_download(struct port_vulkan_image *image, unsigned char *rows, size_t line_stride)
+{
+	DWORD row;
+	if (!port_vk_to_staging(image))
 		return 0;
 	if (image->depth)
 	{
@@ -1167,6 +1221,18 @@ static int port_vk_download(struct port_vulkan_image *image, unsigned char *rows
 	}
 	for (row = 0; row < image->height; row++)
 		memcpy(rows + row * line_stride, image->staging_bytes + (size_t)row * image->pitch, (size_t)image->width * 4);
+	return 1;
+}
+
+/* the image's pixels to the memory: in its rows, or (round 348) a
+   swizzled target's in function_358d0's order */
+static int port_vk_download_memory(struct port_vulkan_image *image)
+{
+	if (!image->swizzled)
+		return port_vk_download(image, port_video_pointer(image->physical), image->pitch);
+	if (!port_vk_to_staging(image))
+		return 0;
+	port_vk_rows_to_memory(image, image->staging_bytes);
 	return 1;
 }
 
@@ -1389,7 +1455,7 @@ static void port_vk_image_retire(struct port_vulkan_image *image)
 {
 	if (image->image_newer && port_vulkan_state > 0)
 	{
-		if (port_vk_download(image, port_video_pointer(image->physical), image->pitch))
+		if (port_vk_download_memory(image))
 			port_target_counts.downloads++;
 	}
 	port_vk_image_destroy(image);
@@ -1413,7 +1479,8 @@ static struct port_vulkan_image *port_vk_image_of(struct port_target const *targ
 			continue;
 		}
 		if (image->physical == target->physical && image->width == target->width &&
-			image->height == target->height && image->pitch == target->pitch && image->depth == target->depth)
+			image->height == target->height && image->pitch == target->pitch && image->depth == target->depth &&
+			image->swizzled == target->swizzled)
 		{
 			image->used_at = ++port_vulkan_clock;
 			return image;
@@ -2452,18 +2519,25 @@ static struct port_vulkan_texture *port_vk_texture_room(size_t need, unsigned lo
    target's whole surface in the format the target is drawn in (32 bits,
    linear; 0x1e reads its alpha as 1): read from the target's own image,
    which holds what the backend drew, through a view of the texture's
-   format, so its pixels need not come to the memory. NULL when it is not
-   such a texture. */
+   format, so its pixels need not come to the memory. Round 348: so is a
+   swizzled target read as its swizzled texture (0x06 or 0x07, the twins
+   of 0x12 and 0x1e) with no level past level 0 read: the image holds the
+   level in rows, as the texture's coordinates address it. NULL when it
+   is not such a texture. */
 static struct port_vulkan_texture *port_vk_target_texture(struct port_sampler const *s, unsigned long draw,
 	DWORD drawing)
 {
 	struct port_vulkan_image *held = port_vk_image_at(s->physical);
 	struct port_vulkan_texture *texture = NULL;
 	VkImageViewCreateInfo view_info;
+	DWORD format = port_format_linear_of(s->format);
 	int i;
-	if (!held || held->depth || s->cube || s->volume || !s->linear || s->palette || (s->format != 0x12 && s->format != 0x1e) ||
+	if (!held || held->depth || s->cube || s->volume || s->palette || (format != 0x12 && format != 0x1e) ||
 		held->physical != s->physical || held->width != s->width || held->height != s->height ||
-		held->pitch != s->pitch || held->physical == drawing)
+		held->physical == drawing)
+		return NULL;
+	if (held->swizzled ? !s->swizzled || format == s->format || s->mip_reads :
+		!s->linear || format != s->format || held->pitch != s->pitch)
 		return NULL;
 	for (i = 0; i < PORT_VULKAN_TEXTURES && !texture; i++)
 		if (port_vk_textures[i].used && port_vk_textures[i].target == held && port_vk_textures[i].format == s->format)
@@ -2479,7 +2553,7 @@ static struct port_vulkan_texture *port_vk_target_texture(struct port_sampler co
 		view_info.image = held->image;
 		view_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
 		view_info.format = VK_FORMAT_B8G8R8A8_UNORM;
-		if (s->format == 0x1e)
+		if (format == 0x1e)
 			view_info.components.a = VK_COMPONENT_SWIZZLE_ONE;
 		view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 		view_info.subresourceRange.levelCount = 1;
@@ -2668,7 +2742,7 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 	held = port_vk_image_at(s->physical);
 	if (held && !held->shadow && held->image_newer)
 	{
-		if (!port_vk_download(held, port_video_pointer(held->physical), held->pitch))
+		if (!port_vk_download_memory(held))
 			return NULL;
 		port_target_counts.downloads++;
 		held->image_newer = 0;
@@ -3169,7 +3243,8 @@ int port_vulkan_pixel_draw(struct port_target const *target, struct port_triangl
 		   floats, a render target's own image, and none for the view that
 		   reads its alpha as 1 */
 		samplers[stage] = port_vk_sampler_of(&pixel->samplers[stage], !textures[stage]->target ?
-			VK_FORMAT_R32G32B32A32_SFLOAT : pixel->samplers[stage].format == 0x1e ? 0 : VK_FORMAT_B8G8R8A8_UNORM,
+			VK_FORMAT_R32G32B32A32_SFLOAT : port_format_linear_of(pixel->samplers[stage].format) == 0x1e ? 0 :
+			VK_FORMAT_B8G8R8A8_UNORM,
 			&no_border);
 		if (!samplers[stage])
 		{
@@ -3483,7 +3558,7 @@ out:
 static void port_vk_shadow_rows(struct port_vulkan_image *image, DWORD x0, DWORD y0, DWORD x1, DWORD y1)
 {
 	unsigned char const *memory = port_video_pointer(image->physical);
-	DWORD row;
+	DWORD row, column;
 	if (x1 > image->width)
 		x1 = image->width;
 	if (y1 > image->height)
@@ -3491,7 +3566,13 @@ static void port_vk_shadow_rows(struct port_vulkan_image *image, DWORD x0, DWORD
 	for (row = y0; row < y1 && x0 < x1; row++)
 	{
 		size_t at = (size_t)row * image->pitch + (size_t)x0 * 4;
-		memcpy(image->shadow + at, memory + at, (size_t)(x1 - x0) * 4);
+		/* round 348: a swizzled target's pixels from their swizzled places */
+		if (image->swizzled)
+			for (column = x0; column < x1; column++)
+				((DWORD *)(image->shadow + (size_t)row * image->pitch))[column] =
+					((DWORD const *)memory)[port_swizzle(column, row, image->width, image->height)];
+		else
+			memcpy(image->shadow + at, memory + at, (size_t)(x1 - x0) * 4);
 	}
 }
 
@@ -3547,7 +3628,7 @@ void port_vulkan_memory_access(DWORD physical)
 	{
 		if (image->image_newer)
 		{
-			if (port_vk_download(image, port_video_pointer(image->physical), image->pitch))
+			if (port_vk_download_memory(image))
 				port_target_counts.downloads++;
 			image->image_newer = 0;
 		}
@@ -3563,7 +3644,7 @@ void port_vulkan_memory_read(DWORD physical)
 	image = port_vulkan_state > 0 ? port_vk_image_at(physical) : NULL;
 	if (image && !image->shadow && image->image_newer)
 	{
-		if (port_vk_download(image, port_video_pointer(image->physical), image->pitch))
+		if (port_vk_download_memory(image))
 			port_target_counts.downloads++;
 		image->image_newer = 0;
 	}
@@ -3608,6 +3689,57 @@ int port_vulkan_read(struct port_target const *target, unsigned char *pixels)
 		read = port_vk_download(image, pixels, (size_t)image->width * 4);
 	pthread_mutex_unlock(&port_vulkan_lock);
 	return read;
+}
+
+/* round 348: with the check, each image of a swizzled target against the
+   memory (unswizzled), at a presented frame: what the game wrote goes to
+   the image first, as for the frame's own image; counted (graphics.h),
+   and the first few differences noted */
+void port_vulkan_check_swizzled(void)
+{
+	int i;
+	pthread_mutex_lock(&port_vulkan_lock);
+	for (i = 0; i < PORT_VULKAN_IMAGES && port_vulkan_state > 0; i++)
+	{
+		struct port_vulkan_image *image = &port_vulkan_images[i];
+		unsigned char const *memory;
+		unsigned long pixels = 0, first = 0;
+		size_t at, count;
+		int most = 0;
+		if (!image->used || !image->swizzled || !image->shadow || !port_vk_bring_memory(image) ||
+			!port_vk_to_staging(image))
+			continue;
+		memory = port_vk_memory_rows(image);
+		if (!memory)
+			continue;
+		count = (size_t)image->width * image->height;
+		for (at = 0; at < count; at++)
+		{
+			DWORD drawn = ((DWORD const *)image->staging_bytes)[at], kept = ((DWORD const *)memory)[at];
+			int shift;
+			if (drawn == kept)
+				continue;
+			if (!pixels++)
+				first = (unsigned long)at;
+			for (shift = 0; shift < 32; shift += 8)
+			{
+				int a = (int)((drawn >> shift) & 0xff), b = (int)((kept >> shift) & 0xff);
+				if (a - b > most)
+					most = a - b;
+				if (b - a > most)
+					most = b - a;
+			}
+		}
+		port_target_counts.swizzled_checked++;
+		if (pixels && most <= 1)
+			port_target_counts.swizzled_near++;
+		else if (pixels && port_target_counts.swizzled_different++ < 8)
+			fprintf(stderr, "graphics: check: frame %lu: the image of a swizzled %lu x %lu target differs from the "
+				"device's memory in %lu pixels, first at %lu, %lu, %d steps apart in a byte at most\n",
+				port_graphics.swaps + 1, (unsigned long)image->width, (unsigned long)image->height, pixels,
+				first % image->width, first / image->width, most);
+	}
+	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
 void port_vulkan_forget(DWORD physical)

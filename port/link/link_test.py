@@ -137,8 +137,15 @@ call, and links it with port/link.py's generated stand-ins three times:
            free, strchr, strcpy, strncmp) are called with edge cases too
            and each result compared with the host library's own function
            called from host code (RUNTIME_HOST); the files are written and
-           read in the check's folder. Then with --count-calls' entries in
-           front, the run's reader counts each name as often as the
+           read in the check's folder. A Linux-named build (GCC, clang's
+           linux target) also tests the 11 names of the file's part for
+           such a build's game objects (floorf, operator new, new[],
+           delete and delete[], __cxa_atexit, the two guard calls,
+           __cxa_pure_virtual, __divdi3 and __udivdi3), each against the
+           host's own: new of more than the address space is null, as the
+           host's nothrow form gives, and a pure virtual slot ends a child
+           process as the host's own does. Then with --count-calls' entries
+           in front, the run's reader counts each name as often as the
            program called it
   loops    port/link/loops.py and --game-opt's flags, on a game file with
            two waits for another thread (one with a call on one path, as the
@@ -158,6 +165,17 @@ call, and links it with port/link.py's generated stand-ins three times:
            matching variables of the right size, and a local reached at an offset
            known only when the program runs, are not (clang only); and
            after_global tells a neighbour the game had from another
+  gamereach port/link/reach.py over every game file (src/*.cpp), built with
+           port/link.py's game command for the port's compiler (a clang
+           msvc target; --reach's list, without the port's own files; other
+           compilers and targets skip it): every variable
+           it lists must be in port/link/reach_known.tsv, reached no farther
+           than the list says, so a new short variable, or a new access past
+           a listed one, fails the check; a listed variable no longer found
+           (the game's source corrected it) or found with another size is
+           said, and its row is then to be deleted. --no-game-reach leaves it
+           out (it takes about a minute); the list is written to
+           build/port/link-test/game-reach/reach.tsv
   output   run.log keeps the last part of a long standard output; the
            whole of it goes to run-stdout.txt byte for byte, and a later
            run whose output fits deletes that file
@@ -166,6 +184,7 @@ Run from the repository root, with Python 3, the compilers and no Wine:
 
   python3 port/link/link_test.py                     # clang, msvc-elf (the port's compiler)
   python3 port/link/link_test.py --compiler gcc      # GCC, the probe's command
+  python3 port/link/link_test.py --no-game-reach     # the machinery alone, without the game's files
 
 Files go to build/port/link-test/. Exit status 0 when every check passes.
 """
@@ -177,6 +196,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
@@ -1290,6 +1310,269 @@ static void t_print(void)
 		same_bytes(mine, "halo|-2|c|   ab|%", 18));
 }
 
+#if defined(PORT_TEST_LINUX_NAMES)
+/* A Linux-named build's own names (port/link/game_runtime.c's part for
+   them, on with PORT_GAME_RUNTIME_LINUX_NAMES): what the game objects of
+   GCC and clang's linux target call where the port's compiler calls
+   port/compat/msvc_runtime.c's Microsoft-named functions or nothing.
+   Each is called as the game's code calls it, edge cases included, and
+   held to the host library's own function called from host code
+   (runtime-host.c). One record a name, as above. */
+extern "C" {
+float __cdecl port_test_host_floorf(float x);
+float __cdecl port_test_host_floor_float(float x);
+void *__cdecl port_test_host_new(size_t size);
+void *__cdecl port_test_host_new_array(size_t size);
+void __cdecl port_test_host_delete(void *block);
+void __cdecl port_test_host_delete_array(void *block);
+long long __cdecl port_test_host_divdi3(long long dividend, long long divisor);
+unsigned long long __cdecl port_test_host_udivdi3(unsigned long long dividend, unsigned long long divisor);
+int __cdecl port_test_host_pure_virtual_status(void);
+int __cdecl fork(void);
+int __cdecl waitpid(int pid, int *status, int options);
+void __cdecl _exit(int status);
+int __cdecl setrlimit(int resource, const void *limit);
+}
+
+enum
+{
+	l_floorf, l_new, l_new_array, l_delete, l_delete_array, l_cxa_atexit, l_guard_acquire, l_guard_release,
+	l_pure_virtual, l_divdi3, l_udivdi3, l_count
+};
+static const char *const linux_names[l_count] = {
+	"floorf", "_Znwj", "_Znaj", "_ZdlPv", "_ZdaPv", "__cxa_atexit", "__cxa_guard_acquire", "__cxa_guard_release",
+	"__cxa_pure_virtual", "__divdi3", "__udivdi3",
+};
+static int linux_calls[l_count], linux_bad_line[l_count];
+static bool linux_sp_differs[l_count];
+
+#define LINUX_CALL(n, statement) \
+	do { \
+		long sp_a_, sp_b_; \
+		PORT_TEST_SP(sp_a_); \
+		statement; \
+		PORT_TEST_SP(sp_b_); \
+		linux_calls[n]++; \
+		if (sp_a_ != sp_b_) \
+			linux_sp_differs[n] = true; \
+	} while (0)
+#define LINUX_CHECK(n, condition) \
+	do { \
+		if (!(condition) && !linux_bad_line[n]) \
+			linux_bad_line[n] = __LINE__; \
+	} while (0)
+
+static bool same_float(float a, float b)
+{
+	union { float f; unsigned long u; } x, y;
+	x.f = a;
+	y.f = b;
+	return x.u == y.u || (a != a && b != b);
+}
+
+/* floorf: the game's area corners (src/unknown_01cf50.cpp); a whole number,
+   so also port/compat/math.h's float form, floor in double (computed in
+   host code: this file's calls of floor are t_floor's, counted). GCC
+   expands that form itself and calls floor, so only clang's code is
+   tested here. */
+static void t_floorf(void)
+{
+#if defined(__clang__)
+	static volatile float values[] = { -1.5f, 2.5f, -0.0f, 0.75f, -0.25f, 1e30f, -1e-30f, 8388609.0f, -8388607.5f,
+		16777215.0f, 0.5f, -3.0f };
+	static volatile float zero = 0.0f;
+	float r = 0.0f;
+	for (unsigned i = 0; i < sizeof(values) / sizeof(values[0]); i++) {
+		float x = values[i];
+		LINUX_CALL(l_floorf, r = floorf(x));
+		LINUX_CHECK(l_floorf, same_float(r, port_test_host_floorf(x)) && same_float(r, port_test_host_floor_float(x)));
+	}
+	float nan = zero / zero;
+	LINUX_CALL(l_floorf, r = floorf(nan));
+	LINUX_CHECK(l_floorf, r != r && same_float(r, port_test_host_floorf(nan)));
+	LINUX_CALL(l_floorf, r = floorf(values[0]));
+	LINUX_CHECK(l_floorf, r == -2.0f);
+#endif
+}
+
+/* operator new and delete: a block of the size asked for, null when there
+   is none (the game's new-expressions test for it), as the host's nothrow
+   forms; delete and delete[] of such a block and of null */
+static volatile size_t v_size = 100, v_zero_size = 0, v_huge = 0xfffffff0u;
+static void *volatile v_nothing = 0;
+
+static void t_new_delete(void)
+{
+	int *p = 0;
+	char *a = 0, *z = 0, *huge = 0;
+	void *b = 0, *c = 0;
+	LINUX_CALL(l_new, p = new int(5));
+	LINUX_CHECK(l_new, p != 0 && *p == 5);
+	LINUX_CALL(l_delete, delete p);
+	LINUX_CALL(l_new_array, a = new char[v_size]);
+	LINUX_CHECK(l_new_array, a != 0);
+	if (a) {
+		fill(a, v_size, 0x5a);
+		LINUX_CHECK(l_new_array, a[0] == 0x5a && a[99] == 0x5a);
+	}
+	LINUX_CALL(l_delete_array, delete[] a);
+	/* no bytes: a block of its own, as the host's gives one */
+	LINUX_CALL(l_new_array, z = new char[v_zero_size]);
+	void *host_z = port_test_host_new_array(0);
+	LINUX_CHECK(l_new_array, z != 0 && host_z != 0 && (void *)z != host_z);
+	port_test_host_delete_array(host_z);
+	LINUX_CALL(l_delete_array, delete[] z);
+	LINUX_CALL(l_new, b = operator new(v_zero_size));
+	LINUX_CALL(l_new, c = operator new(v_zero_size));
+	LINUX_CHECK(l_new, b != 0 && c != 0 && b != c);
+	LINUX_CALL(l_delete, operator delete(b));
+	LINUX_CALL(l_delete, operator delete(c));
+	/* more than the address space holds: null from both, where the host's
+	   plain operator new would end the program */
+	LINUX_CALL(l_new_array, huge = new char[v_huge]);
+	LINUX_CHECK(l_new_array, huge == 0 && port_test_host_new_array(v_huge) == 0);
+	LINUX_CALL(l_new, b = operator new(v_huge));
+	LINUX_CHECK(l_new, b == 0 && port_test_host_new(v_huge) == 0);
+	/* null: nothing to release */
+	LINUX_CALL(l_delete, operator delete(v_nothing));
+	LINUX_CALL(l_delete_array, operator delete[](v_nothing));
+	/* the host's own pair still works beside them */
+	void *host_b = port_test_host_new(24);
+	LINUX_CHECK(l_new, host_b != 0);
+	port_test_host_delete(host_b);
+}
+
+/* a function's static initialiser, run once under the guard: the first
+   call acquires and releases the guard, the later ones read its byte
+   inline and call neither */
+static volatile int v_guard_runs;
+static int port_test_guard_value(void)
+{
+	return ++v_guard_runs + 40;
+}
+static int port_test_guarded(void)
+{
+	static int value = port_test_guard_value();
+	return value;
+}
+
+static void t_guard(void)
+{
+	long a, b, c, d;
+	PORT_TEST_SP(a);
+	int first = port_test_guarded();
+	PORT_TEST_SP(b);
+	PORT_TEST_SP(c);
+	int second = port_test_guarded();
+	PORT_TEST_SP(d);
+	linux_calls[l_guard_acquire] = linux_calls[l_guard_release] = 1;
+	LINUX_CHECK(l_guard_acquire, first == 41 && second == 41 && v_guard_runs == 1);
+	LINUX_CHECK(l_guard_release, first == 41 && second == 41 && v_guard_runs == 1);
+	if (a != b || c != d)
+		linux_sp_differs[l_guard_acquire] = linux_sp_differs[l_guard_release] = true;
+}
+
+/* a pure virtual function's slot, reached from the base class's
+   constructor in a child process: the child must end as the host's own
+   __cxa_pure_virtual ends one (signal 6, the abort; no core file is
+   written: its limit is 0 in both children) */
+struct port_test_pure
+{
+	port_test_pure() { call(); }
+	void call() { slot(); }
+	virtual void slot() = 0;
+};
+struct port_test_pure_derived : port_test_pure
+{
+	void slot() {}
+};
+
+static int pure_status = -1, host_pure_status = -1;
+
+static void t_pure_virtual(void)
+{
+	int pid = fork();
+	if (pid == 0) {
+		static const unsigned long no_core[2] = { 0, 0 };
+		setrlimit(4, no_core);  /* RLIMIT_CORE */
+		port_test_pure_derived object;
+		(void)object;
+		_exit(0);
+	}
+	if (pid > 0 && waitpid(pid, &pure_status, 0) != pid)
+		pure_status = -1;
+	host_pure_status = port_test_host_pure_virtual_status();
+	LINUX_CHECK(l_pure_virtual, (pure_status & 0x7f) == 6 && pure_status == host_pure_status);
+}
+
+/* the 64-bit quotients, rounded toward zero, against the host's */
+static void t_divide(void)
+{
+	static volatile long long dividends[] = { -7, 7, 0x7fffffffffffffffLL, -0x7fffffffffffffffLL, 1000000000000LL,
+		-5, 0, 0x100000000LL };
+	static volatile long long divisors[] = { 3, -3, 7, 0x100000001LL, -1000, 0x7fffffffffffffffLL, 1, -1 };
+	static volatile unsigned long long udividends[] = { 7, 0xffffffffffffffffULL, 0x8000000000000000ULL,
+		0x100000000ULL, 123456789012345ULL, 0 };
+	static volatile unsigned long long udivisors[] = { 3, 1, 0xffffffffULL, 0x100000000ULL, 0xfffffffffffffffeULL,
+		10 };
+	long long q = 0;
+	unsigned long long u = 0;
+	for (unsigned i = 0; i < sizeof(dividends) / sizeof(dividends[0]); i++)
+		for (unsigned j = 0; j < sizeof(divisors) / sizeof(divisors[0]); j++) {
+			long long x = dividends[i], y = divisors[j];
+			LINUX_CALL(l_divdi3, q = x / y);
+			LINUX_CHECK(l_divdi3, q == port_test_host_divdi3(x, y));
+		}
+	long long x = dividends[0], y = divisors[0];
+	LINUX_CALL(l_divdi3, q = x / y);
+	LINUX_CHECK(l_divdi3, q == -2);
+	y = divisors[1];
+	LINUX_CALL(l_divdi3, q = x / y);
+	LINUX_CHECK(l_divdi3, q == 2);
+	for (unsigned i = 0; i < sizeof(udividends) / sizeof(udividends[0]); i++)
+		for (unsigned j = 0; j < sizeof(udivisors) / sizeof(udivisors[0]); j++) {
+			unsigned long long x = udividends[i], y = udivisors[j];
+			LINUX_CALL(l_udivdi3, u = x / y);
+			LINUX_CHECK(l_udivdi3, u == port_test_host_udivdi3(x, y));
+		}
+	unsigned long long ux = udividends[1], uy = udivisors[0];
+	LINUX_CALL(l_udivdi3, u = ux / uy);
+	LINUX_CHECK(l_udivdi3, u == 0x5555555555555555ULL);
+}
+
+static void t_linux_names(void)
+{
+	t_floorf();
+	t_new_delete();
+	t_guard();
+	t_pure_virtual();
+	t_divide();
+	/* the two static objects above registered their destructors before main */
+	linux_calls[l_cxa_atexit] = 2;
+	LINUX_CHECK(l_cxa_atexit, first_static.name[0] == 'f' && second_static.name[0] == 's');
+	for (int n = 0; n < l_count; n++) {
+		char detail[96];
+#if !defined(__clang__)
+		if (n == l_floorf)
+			continue;       /* not this compiler's call (t_floorf) */
+#endif
+		bool counted = n == l_pure_virtual ? linux_calls[n] == 0 : linux_calls[n] > 0;
+		if (linux_bad_line[n])
+			snprintf(detail, sizeof(detail), "against the host's: line %d differs", linux_bad_line[n]);
+		else if (n == l_pure_virtual)
+			snprintf(detail, sizeof(detail), "the child ended as the host's: status %d and %d", pure_status,
+				host_pure_status);
+		else if (n == l_cxa_atexit)
+			snprintf(detail, sizeof(detail), "registered before main; see the lines after the run");
+		else if (n == l_guard_acquire || n == l_guard_release)
+			snprintf(detail, sizeof(detail), "the initialiser ran once in two calls");
+		else
+			snprintf(detail, sizeof(detail), "the host's results");
+		report(linux_names[n], linux_calls[n], counted && !linux_bad_line[n], !linux_sp_differs[n], detail);
+	}
+}
+#endif
+
 static void t_host_names(void)
 {
 	t_asin();
@@ -1315,7 +1598,11 @@ static void (*const tests[])(void) = {
 	t_memset, t_memcpy, t_memmove, t_memcmp, t_strcmp, t_strlen, t_strncpy, t_strrchr, t_strspn, t_strpbrk,
 	t_strstr,
 	t_sqrt, t_sin, t_cos, t_tan, t_acos, t_atan, t_exp, t_exp2, t_log, t_log10, t_floor, t_ceil, t_atan2, t_pow,
-	t_fmod, t_time, t_atexit, t_host_names,
+	t_fmod, t_time, t_atexit,
+#if defined(PORT_TEST_LINUX_NAMES)
+	t_linux_names,
+#endif
+	t_host_names,
 };
 
 extern "C" unsigned long port_count_calls[] __attribute__((weak));
@@ -1382,6 +1669,46 @@ int port_test_host_vsprintf(char *buffer, const char *format, va_list arguments)
 char *port_test_host_strchr(const char *text, int character) { return strchr(text, character); }
 char *port_test_host_strcpy(char *destination, const char *source) { return strcpy(destination, source); }
 int port_test_host_strncmp(const char *a, const char *b, size_t count) { return strncmp(a, b, count); }
+#if defined(PORT_GAME_RUNTIME_LINUX_NAMES)
+/* a Linux-named build's own names: the host's floorf, its nothrow operator
+   new and new[] (null on failure), its operator delete and delete[], the
+   host compiler's own 64-bit division, and a child that reaches the
+   host's __cxa_pure_virtual, whose end status is returned */
+float port_test_host_floorf(float x) { return floorf(x); }
+float port_test_host_floor_float(float x) { return (float)floor((double)x); }
+extern const char port_test_host_nothrow __asm__("_ZSt7nothrow");
+void *port_test_host_nothrow_new(size_t size, const void *nothrow) __asm__("_ZnwjRKSt9nothrow_t");
+void *port_test_host_nothrow_new_array(size_t size, const void *nothrow) __asm__("_ZnajRKSt9nothrow_t");
+void port_test_host_plain_delete(void *block) __asm__("_ZdlPv");
+void port_test_host_plain_delete_array(void *block) __asm__("_ZdaPv");
+void *port_test_host_new(size_t size) { return port_test_host_nothrow_new(size, &port_test_host_nothrow); }
+void *port_test_host_new_array(size_t size) { return port_test_host_nothrow_new_array(size, &port_test_host_nothrow); }
+void port_test_host_delete(void *block) { port_test_host_plain_delete(block); }
+void port_test_host_delete_array(void *block) { port_test_host_plain_delete_array(block); }
+long long port_test_host_divdi3(long long dividend, long long divisor) { return dividend / divisor; }
+unsigned long long port_test_host_udivdi3(unsigned long long dividend, unsigned long long divisor)
+{
+	return dividend / divisor;
+}
+void __cxa_pure_virtual(void);
+int fork(void);
+int waitpid(int pid, int *status, int options);
+void _exit(int status);
+int setrlimit(int resource, const void *limit);
+int port_test_host_pure_virtual_status(void)
+{
+	int status = -1, pid = fork();
+	if (pid == 0) {
+		static const unsigned long no_core[2] = { 0, 0 };
+		setrlimit(4, no_core);  /* RLIMIT_CORE */
+		__cxa_pure_virtual();
+		_exit(0);
+	}
+	if (pid < 0 || waitpid(pid, &status, 0) != pid)
+		return -1;
+	return status;
+}
+#endif
 """
 
 # Variables shorter than what is read or written through their address, and
@@ -1936,7 +2263,12 @@ def check_runtime(link, compile_cmd, out, drv, asm, compiler, ms_names):
     rdir.mkdir(parents=True)
     game, gobj = rdir / "runtime-game.cpp", rdir / "runtime-game.o"
     game.write_text(RUNTIME_GAME)
-    q = link.run(list(compile_cmd) + ["-c", "-o", rel(gobj), rel(game)])
+    # a Linux-named build (GCC, clang's linux target): the game file's tests
+    # of that build's own names, and game_runtime.c's part for them, as
+    # port/link.py turns it on (game_runtime_defines)
+    linux_defs = [] if ms_names else [link.GAME_RUNTIME_LINUX_DEFINE]
+    q = link.run(list(compile_cmd) + (["-DPORT_TEST_LINUX_NAMES"] if linux_defs else []) +
+                 ["-c", "-o", rel(gobj), rel(game)])
     if q.returncode != 0:
         print("FAIL runtime: the game file does not compile: %s" % q.stderr[-500:])
         return 1
@@ -1945,14 +2277,14 @@ def check_runtime(link, compile_cmd, out, drv, asm, compiler, ms_names):
     # built as port/link.py builds the port's C files (build_port_sources)
     pcmd = link.folder_c_command("port/link") or (
         (["gcc", "-m32"] if compiler == "gcc" else ["clang", "--target=i686-linux-gnu"]) + link.PORT_C_FLAGS)
-    q = link.run(pcmd + ["-c", "-o", rel(pobj), rel(src)])
+    q = link.run(pcmd + linux_defs + ["-c", "-o", rel(pobj), rel(src)])
     if q.returncode != 0:
         print("FAIL runtime: port/link/game_runtime.c does not compile: %s" % q.stderr[-500:])
         return 1
     # the host library's own functions, the reference for the names no run reaches
     hsrc, hobj = rdir / "runtime-host.c", rdir / "runtime-host.o"
     hsrc.write_text(RUNTIME_HOST)
-    q = link.run(pcmd + ["-c", "-o", rel(hobj), rel(hsrc)])
+    q = link.run(pcmd + linux_defs + ["-c", "-o", rel(hobj), rel(hsrc)])
     if q.returncode != 0:
         print("FAIL runtime: the host reference file does not compile: %s" % q.stderr[-500:])
         return 1
@@ -1972,6 +2304,11 @@ def check_runtime(link, compile_cmd, out, drv, asm, compiler, ms_names):
     # both, as the game's objects do
     own_code = {"atexit": "a static object's destructor registers through __cxa_atexit there",
                 "memcpy": "the compiler copies the aggregate inline"}
+    if compiler == "gcc":
+        # GCC expands port/compat/math.h's inline float form (floor in
+        # double), as the port's compiler does; clang's linux target calls
+        # the library's floorf
+        own_code["floorf"] = "GCC expands port/compat/math.h's inline float form, floor in double"
     absent = [n for n in defined if n not in named]
     tested = [n for n in defined if n in named]
     wrong = [n for n in tested if planned.get(n, [None] * 5)[4] != rel(src)]
@@ -2024,7 +2361,8 @@ def check_runtime(link, compile_cmd, out, drv, asm, compiler, ms_names):
     # printf: the game's call and the host's each wrote the line, through the host's standard output
     if "printf" in tested and text.count("runtime printf says halo\n") != 2:
         bad.append("printf: the line written %d times (expected twice)" % text.count("runtime printf says halo\n"))
-    if "atexit" in tested and re.findall(r"atexit ran (\w+)", text) != ["second", "first"]:
+    if ("atexit" in tested or "__cxa_atexit" in tested) and \
+            re.findall(r"atexit ran (\w+)", text) != ["second", "first"]:
         bad.append("atexit: the destructors ran %s (expected second, then first)" % re.findall(
             r"atexit ran (\w+)", text))
     if r.returncode != 0 or "done" not in text or bad or left:
@@ -2111,6 +2449,65 @@ def check_reach(link, compile_cmd, out, compiler):
         print("FAIL reach: " + "; ".join(bad))
         return 1
     print("ok   reach: %s; a global's neighbours held to the game's addresses" % said)
+    return 0
+
+
+def check_game_reach(link, probe, args, out):
+    """port/link/reach.py over every game file (src/*.cpp) with port/link.py's
+    game command for this compiler and target (--reach's list, without the
+    port's own files), held to port/link/reach_known.tsv: a variable the list
+    lacks, or one reached farther than it says, fails the check; a listed one
+    gone or of another size is said. The number of failures (0 or 1)."""
+    if args.no_game_reach:
+        print("ok   gamereach: not run (--no-game-reach)")
+        return 0
+    if args.compiler != "clang" or "msvc" not in args.target:
+        print("ok   gamereach: checked with the port's compiler (clang, an msvc target) only, whose list "
+              "port/link/reach_known.tsv is; not with %s" % (
+                  "GCC" if args.compiler != "clang" else "clang's target " + args.target))
+        return 0
+    known = link.read_reach_known()
+    if known is None:
+        print("FAIL gamereach: no %s in this tree" % link.REACH_KNOWN_FILE)
+        return 1
+    ns = argparse.Namespace(compiler=args.compiler, target=args.target, std=None, cc=None, host_headers=False,
+                            game_build=False, no_game_build=False, game_opt=None, define=[], flag=[],
+                            port_flags=False, ms_native=False)
+    syntax_cmd, source = link.game_command(ns, probe)
+    cmd = [c for c in syntax_cmd if c != "-fsyntax-only"]
+    files = link.expand_files(["src/*.cpp"])
+    rdir = out / "game-reach"
+    rdir.mkdir(exist_ok=True)
+    t0 = time.time()
+    rows, note = link.reach_rows([(f, list(cmd)) for f in files], rdir, args.jobs)
+    if rows is None:
+        print("FAIL gamereach: port/link/reach.py gave no list (%s)" % note)
+        return 1
+    drows = link.reach_demangled(rows)
+    words, state = link.reach_against_known(drows, known, set(files))
+    with open(rdir / "reach.tsv", "w") as f:
+        f.write("kind\taccess\tfile\tfunction\tvariable\tsize\treached\tat\tcalls\tin the known list\n")
+        for d, word in zip(drows, words):
+            f.write("\t".join(d[:5] + (str(d[5]), str(d[6])) + d[7:9] + (word,)) + "\n")
+    m = re.search(r"(\d+) files read, (\d+) not", note)
+    unread = int(m.group(2)) if m else None
+    bad = []
+    if unread != 0:
+        bad.append("%s of %d game files not read (%s)" % (unread if unread is not None else "some", len(files), note))
+    for d, word in zip(drows, words):
+        if state.get(link.reach_key(d[0], d[2], d[3], d[4])) in ("new", "farther") and \
+                not word.startswith("listed"):
+            bad.append("%s %s %s in %s (%s): %d bytes, reached to %d at %s, %s" % (
+                word.split(":")[0].split(" (")[0], d[0], d[4], link.bare_name(d[3]), d[2], d[5], d[6], d[7],
+                d[8]))
+    said = "%d rows for %d variables over %d game files (%s, %s; %.0f s; %s)" % (
+        len(drows), len(set(link.reach_key(d[0], d[2], d[3], d[4]) for d in drows)), len(files),
+        args.target, source, time.time() - t0, note)
+    if bad:
+        print("FAIL gamereach: %s; %s" % (link.reach_known_note(state, known), "; ".join(bad[:12])))
+        print("     gamereach: %s; the list: %s" % (said, os.path.relpath(rdir / "reach.tsv", ROOT)))
+        return 1
+    print("ok   gamereach: %s; %s" % (link.reach_known_note(state, known), said))
     return 0
 
 
@@ -2618,6 +3015,11 @@ def main():
     ap.add_argument("--target", default=None)
     ap.add_argument("--no-rename", action="store_true",
                     help="link the Microsoft-named object as it is (shows the names check failing)")
+    ap.add_argument("--jobs", type=int, default=8,
+                    help="files the gamereach check compiles at once (default: 8)")
+    ap.add_argument("--no-game-reach", action="store_true",
+                    help="leave out the gamereach check (port/link/reach.py over every game file, about a "
+                         "minute), for a quick check of the machinery alone")
     args = ap.parse_args()
     link = load_link()
     probe = link.load_probe()
@@ -3022,6 +3424,8 @@ def main():
     # standin: a stand-in for a global nothing in the source sets (--stand-in)
     failures += check_loops(link, compile_cmd, out, args.compiler)
     failures += check_reach(link, compile_cmd, out, args.compiler)
+    # gamereach: the game's own variables reached past their end, held to the known list
+    failures += check_game_reach(link, probe, args, out)
     failures += check_standin(link, compile_cmd, out, drv, ms_names and not args.no_rename)
     # files: the file trace of a run (--trace-files)
     failures += check_files(link, out, asm)

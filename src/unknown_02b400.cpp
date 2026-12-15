@@ -1898,6 +1898,11 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // Stop on exclusion with one or both outer while loops 848. Three while loops with break 933.
 // Both outer while loops and first-hit break recover the direct call, EBX and ret 4 but raise the caller
 // from 242 to 249, also with a horizontal loop by fraction or index 914/905.
+// M3 lane 6 r326 (H2M_FAST with 0x38390, 0x391f0, 0x28580 and 0x12de70 MATCH, 0x36b50 242, each run; control 822
+// at 3483 B; 0x38390 still expands in every form): the player count clamped by an if / else-if chain 822; `wrapped`
+// declared at the top of the live arm 820 (-2, under the bar; a moved declaration); the exclusion radius read ahead
+// of the wrap block 850 (3499 B); the first transform's scale named 856 (3499 B), both transforms' scales named 877
+// (3515 B). Body unchanged at 822.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

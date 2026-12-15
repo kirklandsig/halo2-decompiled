@@ -23,6 +23,10 @@ matched). It is printed on the DIFF line and stored in the report entry, so
 progress on a near miss shows before it matches; --scores lists the
 unmatched functions of the last full check with their scores, as CSV.
 
+--compare-reports reads two saved full-check reports offline and lists
+changes by retail address. With --exit-on-loss, a previously matched
+address that differs or disappears gives exit status 1.
+
 --fast checks the listed functions on a reduced image instead (see
 tools/reduced.py): one image holding each function's own source, the sources
 of its callees in retail all the way down, those of the functions and globals
@@ -41,6 +45,7 @@ that many sources at once (default 2).
 
     python tools/check.py [<retail va> ...] [--no-build]
     python tools/check.py --fast <retail va> ... [--jobs N]
+    python tools/check.py --compare-reports BEFORE AFTER [--exit-on-loss]
 """
 import argparse
 import json
@@ -54,6 +59,7 @@ from capstone import CS_ARCH_X86, CS_MODE_32, Cs
 
 import build
 import reduced
+from check_reports import compare_reports
 from inventory import HAVOK, check_retail, in_scope_owner, read_rows, write_rows
 from linkmap import _number, plain_name
 from xbe import FUNCTIONS_CSV, ROOT, Xbe, retail_xbe_path
@@ -832,7 +838,21 @@ def main():
     ap.add_argument('--jobs', type=int, default=None, help=f'with --fast: sources compiled at once (default {FAST_JOBS})')
     ap.add_argument('--scores', action='store_true',
                     help='print a CSV of the unmatched functions in build/report.json with their difference scores')
+    ap.add_argument('--compare-reports', nargs=2, metavar=('BEFORE', 'AFTER'),
+                    help='compare two saved, unfiltered full-check reports by retail address')
+    ap.add_argument('--exit-on-loss', action='store_true',
+                    help='with --compare-reports, exit 1 if a previously matched address lost its match')
     args = ap.parse_args()
+    if args.compare_reports:
+        if args.addresses or args.scores or args.fast or args.no_build or args.jobs is not None:
+            ap.error('--compare-reports cannot be combined with addresses, --scores, --fast, --no-build or --jobs')
+        try:
+            lost = compare_reports(*args.compare_reports)
+        except ValueError as exc:
+            ap.error(str(exc))
+        sys.exit(1 if args.exit_on_loss and lost else 0)
+    if args.exit_on_loss:
+        ap.error('--exit-on-loss requires --compare-reports')
     if args.scores:
         sys.exit(print_scores(os.path.join(ROOT, 'build', 'report.json')))
     started = time.perf_counter()

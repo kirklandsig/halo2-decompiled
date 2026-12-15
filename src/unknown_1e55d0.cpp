@@ -1244,6 +1244,24 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // (`1196 B`), with `if/else` on `v5() == 0x17` 313 (`1232 B`); named `input_flags` pointer with `(bool)((*input_flags
 // >> 5) & 1)` 277 (`1204 B`); bool-returning `c_z_capsule_temp const *` `capsule_update_1e55d0` with double-eval max
 // and scalar component/filter args 292 (`1212 B, +0x8`). Still BLOCKED-BY 0xb7430. Body unchanged at 262.
+// F641: 262 at 1192/1164 B. The aligned frame and input registers agree now. The jump table moves at
+// +0xbb. At +0x137 retail holds the requested shape across the type query, then reads the body again.
+// With that shape check, shifted movement bit and two-use zero, sharing the wake and placement finish,
+// the reconnect, the two force settings or just their last calls gives 223. Notifications alone 234.
+// One operation taking either the mode output or a point, reading the state index at each call and
+// sharing the final update, restores the call to 0x1c4a80 at 34 (1164 B, +0x175). Fixed force settings,
+// typed move or object, point_offset_along_vector, direct defaults, grouped setup or dispatch, whole
+// step with or without the flag, aggregate point, root and bounds predicates, state receiver, three
+// deltas, setter result and separate point write all 34. Component local 38, vector3f_scale 180,
+// separate placement 223. Binding velocity just after initialization gives the rate copy and memory
+// multiply at +0x237 and reaches 2 (+0x29c). Only the first and last coordinate reloads after 0xb87b0
+// trade places. Constructor bound, separate write or membership, typed records, positive wake test,
+// state receiver, typed origin and point_offset_along_vector still 2. Keeping capsule_update_1e55d0
+// gives 57, with typed endpoints and the double radius expression 48.
+// On the 2 form, object point setter 136, per-axis bounds and separate detach 2, integrated placement
+// 63, placement arm first 2, bounds ahead of parent 174, detachment conditioned on a point 163, optional
+// detach and write together 2, shared force option 2.
+// NOT kept: one-caller helpers and binding order require a match. The 2 form is held as a patch.
 // M3 lane GC r98 (13 compiled untried single-file fast trials across 2 batches with all 14 matched peers 0x1e5b50,
 // 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450, 0x1fa810, 0xa9f70
 // and 0xdc370 MATCH every run; control 262 at 1192/1164 B, +0xbb; body unchanged): `shape` local for null, compares
@@ -1258,6 +1276,19 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // with `shape` local + `if/else` compound check 275 (`1220 B`); `same = current == shape` ahead of `v5() == 0x17` 287
 // (`1220 B, +0x5b`, or 293 with reloaded `current` and `INPUT_SHAPE(input)`). Still BLOCKED-BY 0xb7430. Body unchanged
 // at 262.
+// M3 lane 1 r249 (plain checks with the 14 matched peers, 0xb7430 and its six callers; control 262): 0xb7430 is live
+// now, in an /Ob1 file, so a call to it stays a call: the move as `function_b7430(index, &position, NULL, NULL, NULL,
+// false, true, false, false)` 439 (948 B); with `inline` on 0xb7430's definition 267 (1120 B; 0x275380 then expands it
+// too and loses its match, where retail keeps that deeply nested call out of line); the velocity block as a 0xb77d0
+// call with `inline` on it as well 263 (1124 B, loses 0x118700 and 0x2056e0). HELD lead, as a patch (it needs `inline`
+// on 0xb7430, an inliner calibration question): `inline` on 0xb7430 with the move as its call, the index read again
+// for the move after the position, a two-use zero local, the velocity stored before its reference is bound, the
+// shifted 0x20 bit, and the shape block through a bool shape-test helper with the radius as a double-evaluated maximum:
+// 5 at 1164/1164 B in the plain check (0 in the reduced image), 0xb7430 and every peer still MATCH, 0x275380 lost.
+// Left on it: one object lookup's SIB operand order, the object's register before 0xb58c0 and the 0xb8600 argument
+// register. 0xb7430's position branch re-fetching the object like its forward branch fixes the last two in the caller
+// (2) but changes 0xb7430's own code (81). On the lead: the index read at each move call 95 (1168 B), declared ahead of
+// the position 64, the radius maximum without the shape-test helper 3. Body unchanged at 262.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {
