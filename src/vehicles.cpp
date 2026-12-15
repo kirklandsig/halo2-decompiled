@@ -4417,7 +4417,7 @@ PRIVATE inline real vehicle_angle_fraction(real angle)
 // 0x74, with the two parameter loads and the first local four bytes higher here, and the velocity and force homes stay
 // where they are because retail inlines 0x142640 and 0x1427f0 while this file calls them in another file, so those
 // helpers' inlining cannot be reached from here.
-// score 1000 (was 1052): Statement-by-statement walk against retail (2026-11-06, v1B) found no behaviour difference
+// score 976 (was 1000): Statement-by-statement walk against retail (2026-11-06, v1B) found no behaviour difference
 // MiniMax R (11-06): no new form, no lower score (1000); the frame is 0x78 against retail's 0x74 and the homes
 // between them are not one uniform shift (the parameter reloads sit 4 apart, the pair at esp+0x64 0x10 apart and the
 // first float home 8 the other way), so it is not a single missing local; the column alignment of this round
@@ -4812,6 +4812,19 @@ PRIVATE inline real vehicle_angle_fraction(real angle)
 // for tilt alone or with the scaled rate 1113/1105.
 // Separate output of 0x142640 with both helpers unchanged 1093. vector3f_scale feeding the
 // transform in place or damping into a separate vector 1000/1113.
+// F634. dot_product2d_stepwise for all four airborne tilt and angular velocity projections
+// 976 at 4698 bytes. The direction normalizer now lines up. Frame 0x78 against 0x74,
+// first +0x2. Still expands 0xa75d0 and calls 0x142640. Plain dot_product2d 1088, paired
+// inputs 1098. Other trials used the opening body.
+// Accumulate both speeds k through i by axis or by component 1066 each, paired
+// planar projection 1062. Velocity from components 1052, unit or reciprocal factor 1050
+// (extra multiply), both 4666 bytes. Rotated controls by dot and cross 1125, stepwise
+// dot 1086, paired planar scales 1064. All three give frame 0x74, first +0x70. Force and
+// torque are still twelve bytes high. Acceleration reuses the angular output where retail
+// keeps the controls. Inputs through the drive test as a pair or scalars 1089/1097.
+// Stepwise glide speed 1120, global up at each use 1104, turn the lateral axis in place
+// with cross3f_staged 1026, both crosses 1087. Scaled pitch and lift vectors 1082, staged
+// forward push or both pushes 1000 each. Common yaw projection 1045 or stepwise 1097.
 // @retail 0xf3010
 void __stdcall function_f3010(long vehicle_index, s_vehicle_physics_state *state, real steering)
 {
@@ -5033,11 +5046,10 @@ void __stdcall function_f3010(long vehicle_index, s_vehicle_physics_state *state
 			{
 				point2f error;
 
-				error.x = target.x - (vehicle->up.j * forward2d.y + vehicle->up.i * forward2d.x) -
-					(vehicle->angular_velocity.j * left2d.y + left2d.x * vehicle->angular_velocity.i) * 0.5f;
-				error.y = target.y - (vehicle->up.j * left2d.y + vehicle->up.i * left2d.x) -
-					(0.0f - (vehicle->angular_velocity.j * forward2d.y + forward2d.x * vehicle->angular_velocity.i)) *
-					0.5f;
+				error.x = target.x - dot_product2d_stepwise((vector2f const *)&vehicle->up, (vector2f const *)&forward2d) -
+					dot_product2d_stepwise((vector2f const *)&vehicle->angular_velocity, (vector2f const *)&left2d) * 0.5f;
+				error.y = target.y - dot_product2d_stepwise((vector2f const *)&vehicle->up, (vector2f const *)&left2d) -
+					(0.0f - dot_product2d_stepwise((vector2f const *)&vehicle->angular_velocity, (vector2f const *)&forward2d)) * 0.5f;
 
 				real pitch_error = (real)fabs(error.x) * vehicle_sign(error.x * input.x);
 				real roll_error = (real)fabs(error.y) * vehicle_sign(error.y * input.y);

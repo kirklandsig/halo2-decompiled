@@ -2114,6 +2114,16 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // true` tail 169 (`679 B`); `0x12c960` `E1` 177 (+ direct `switch` 180, + `failed` tail 198); early return on `loaded`
 // 181 (`682 B`); `if (!unscaled)` `level` 184; nested bit-7 192; `if (wait)` / logical `&&` wait assign 204 / 209;
 // `result = NULL` after `0x200` return 208.
+// F634. Shared availability for wait and early return 222, through the scan 220. Permission
+// or suppression at priority and submission 232 each. Mask wait on each probe 193, separate
+// default cause 179, common failure exit 233, notify on request failure first 165, default
+// inside notification 174. Ordinary wait before the restriction by clear or mask 218/214,
+// install and mask on a shared hit 226, suppress past shared return 219. Resolve ordinary wait
+// with priority 174 (first +0x97, bitmap EBP and result ESI), both policies there 208, choose
+// policy after shared return 211 or 176 with unscaled excluded from restriction. In the normal
+// priority arm, mask 213, mask on hit 231, logical wait or permission first 169 each, clear
+// with common failure flag 164 (658 bytes, +0x97), both policies with mask 204. The getter
+// still clears ECX instead of EDI on the 164 form and the block time takes EBX.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
