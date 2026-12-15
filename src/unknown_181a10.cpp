@@ -1895,6 +1895,21 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // `c_type_47f957` material local `280` (`1251 B`); `root->type == 1/2` `297` (`1244 B`); `i, k, j` published normal
 // `298` (`1243 B`); file-local exclusion helper `307` (`1247 B`); aggregate `hit` publish `342` (`1224 B`). Body
 // unchanged at 238.
+// M3 lane GC r86 (22 untried compiled fast trials + 1 repro across 2 batches with all 12 matched peers 0x1829b0,
+// 0x1821d0, 0x182800, 0x183670, 0x182020, 0x182b90, 0x181db0, 0x183da0, 0x14a300, 0x1cf280, 0x1cf300 and 0x1ee410
+// MATCH every run, 0 caveats on 0x1822f0; control 238 at 1247/1243 B, +0x2, fr=0x40; body unchanged): on HEAD,
+// `0x182020`-style clamp reading `(long)shape->data` directly without a `value` local `233` (`1245 B`, -5 under bar)
+// and a file-local 3-temp `x, z, y` non-`__m128` point converter for `origin` `251` (`1260 B, fr=0x40`, still
+// contiguous). On the clean `232` base (`0x182020`-style clamp + node parent/shape accessors, repro `232` at
+// `1244/1243 B`, -6 under bar): `const shape_kind()`, signed `long data`, direct `(long)shape->data` clamp, `if/return`
+// clamp exit, both-arm `k, j, i` plane side test, shared node entity getter across both entry and `else` arms,
+// kind-24-scoped `plane`/`material`, shared 3-arg `0x182020`-style clamp across shape and key, a file-local shape
+// material-index helper, 4-float non-`__m128` contact fields, and `dword entry`/`surface` all tie `232` (`1244 B`);
+// direct `second->shape->data` reads in kind-24 reach exact `1243/1243 B` at `232` (`-6`, under keep bar); `0x163db0`
+// `+=` `plane.d` + `k, j, i` normal `233`; `if/else if/else` clamp `237` (`1246 B`); 2-arm `switch (data >> 29)`
+// (`default:` first / `case 1:` first, no `__assume(0)`) `238` (`1243 B`) / `323` (`1224 B`); 3-temp `x, z, y` point
+// converter for `origin` `245` (`1257 B`, with `hit` + aggregate publish `331`); `short entry`/`surface` `297`
+// (`1243 B`); `limited != value` clamp return `322` (`1243 B`). Body unchanged at 238.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {
