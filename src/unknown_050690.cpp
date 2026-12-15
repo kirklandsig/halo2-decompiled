@@ -511,6 +511,36 @@ long __stdcall function_516d0(bool reduced, dword seed,
 // draw defaulted to the shared draw and overridden under the liquid test 608; the facing products with the point's
 // component first 560 (same code); the kind-1 length test as `0.0f < arc->length` 560 (same code). Body unchanged;
 // still BLOCKED-BY 0x131bb0's expansion at the colour-curve site.
+// andrewnakas lane FK (full builds against upstream f05948587, 12616 matched in our image, nothing lost in any trial
+// below): the 0x131bb0 blocker lifts with `/Ob1` on src/unknown_1317a0.cpp (its `@flags` line). Retail calls 0x131bb0 at
+// all 24 callers; without /Ob1 ours expands it only at this hot colour-curve site (same pattern for 0x1fdd90@0x298370,
+// 0x1fe0e0@0x1fc7e0, 0x11bed0@0x21a100, 0x5b080@0x71730, 0x28fa60@0x262ba0, 0x106030@0xcd7b0, 0xccd20@0x14f820). With
+// that flag alone 560 -> 286 (3580/3578 B); every other function in our image unchanged. On top: 0x4f7e0's `bitmap`
+// parameter `long` (retail pushes it with `movsx`; 0x4f7e0 stays 317, 0x4f010 still matches) 230; plus the GC r64 form
+// (`vector3f ray` declared in the `flags & 4` arm, `collision.material = NONE` before the ray subtraction,
+// `effect_tag` read before the fraction/end-point stores) 176; plus both `cross3f_staged` calls taking
+// `&bases[0].left` as second argument 174 at retail size 3578 B, frame and every stack home as retail. Left at 174
+// (order/rank rows only): retail tests `arc->flags & 1` before the `bases[0].scale` store; `left.i*up.j` operand order
+// inside the shared `cross3f_staged` (both arms); `arc->length` loaded before the `bases[1] = bases[0]` copy; each cone
+// step keeps one component in memory (step 1 j,k,i with i = length * [payload+0x28]); kind-1 `length > 0` compare ahead
+// of the end-point copy; facing dot loads `g_4b9dac.i` first. Tried on 174 (reduced image with the flag; reduced = full
+// at 286/176): `&payload->first` cone step 1 598 (gives retail's j,k,i order but forms `payload+0x28` early), both
+// offset calls through it 178, scale after the position copy 178, `left` before `up` in arm 1 195, `bases[0].up =
+// *first` both arms 219, facing dot through `payload->first` 220, one-use `length` 727 / `own_left` 778 locals, all
+// cross arguments as `&bases[0].x` 742, first cross argument `&bases[0].up` 713. /Ob1 on unit_object_type.cpp +
+// weapons.cpp (for 0x14f820 / 0xcd7b0) loses 42. The flag is match-only, so nothing is applied here.
+// Lane FM on 174 (full build 165, nothing lost): `vector3f const *first = &payload->first;` at the top of the j-loop
+// body, both arms `*up = payload->first;`, both `point_offset_along_vector` calls through `&payload->first` (retail's
+// ebp CSE and `[eax+0x28]` load) give retail's whole facing dot (`g_4b9dac.i` first). Left at 165: `left.i*up.j` in the
+// shared `cross3f_staged` (needs `left.i`'s id right after the late `up` fields; no caller spelling found), cone-step
+// operand ranks, and `arc->` reads ahead of the stack stores (`const` arc/definition: same code). Without the flag the
+// colour-curve site of 0x13be80 expands 0x131bb0 (cost 87, freq 3.777, final 65 < 71); retail has no extra test around
+// that call inside the `k` loop, so a missing guard, if any, sits above it.
+// Lane FS on 165 (full build 149, nothing lost): both arms `cross3f_staged(up, &bases[0].left, &bases[0].forward)`
+// (cone step 2 then reads forward.i from memory as retail) and cone step 1 back on `first` (retail's j,k,i order with
+// `mulss [eax+0x28]`). Other cross twins (`cross3f`, `particle_cross_product3d`) store i before computing j: 211; staged
+// twins give the same code. Left at 149: flags&1 test and `arc->length` ahead of the stores, cross k `left.i*up.j`
+// (left.k would need a chunk-3 id), cone steps 1-3 ranks/schedule, kind-1 compare order and dx2+dz2+dy2 sum.
 // @retail 0x508d0
 void __stdcall function_508d0(void *payload_data)
 {
