@@ -4663,6 +4663,13 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // takes EBP but the definition then takes ESI and the frame grows to 0x40); current and next state set in each arm
 // 711 (2521 B); a next-sound helper 716. Two guard spellings, two helper spellings and a state alias give the same
 // code. Body unchanged at 495.
+// AC773. The track definition keeps EBP. Successful allocation as creation status 717, guarded 708,
+// new handle for both resets 620. Either success 769, guarded 759 (source in EDX, late allocation),
+// original handle or successful allocation 756, select between handles 770. Copy decision 721,
+// guarded 552 (retail distance slots), preservation bit 716, guarded 700.
+// Fresh mode after the walk 657, mode change 647, next definition present 631, shared mode gate
+// 612, replacement-only gate 723, permission first 676. Separate alternate impulse bit or phase
+// and bit together, each with saved flags or direct reads, 600. Ending present 672, sustained 628.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

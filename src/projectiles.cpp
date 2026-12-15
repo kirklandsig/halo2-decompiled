@@ -3566,6 +3566,12 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // (`4836 B, fr=0x220`); bounce velocity update via `vector3d_from_points3d` + `vector3f_add` 1170 (`4792 B`);
 // `response_flags` via `bit_vector_test` 1198 (`4812 B`); unary `-dot3f(velocity, &collision->normal)` 1202 (`4840 B`).
 // Still BLOCKED-BY `0xfaa30` (`/Ob1`) and `projectile_effect_parameters_initialize` `flags = 0` (`0xfcbc0`).
+// AC773. Frame 0x21c against 0x218, definition in EDX instead of EDI. Tag record at each use 1205,
+// material selection 1112, both damage predicates 1116, tag with either 1205. Shared setters for
+// offset 1160, endpoint or friction 1112, parallel, reflected, velocity or all three 1112. Scaled
+// difference and addition 1183. Staged contact sum or initial pair 1116. Staging both dots gives
+// both retail addition orders, 1116 with or without the velocity setter. Single chance read 1185,
+// both upper limits cached 1190, one contact classification 1206, candidate before chance 1204.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)
