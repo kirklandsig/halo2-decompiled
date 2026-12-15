@@ -31,7 +31,10 @@ unresolved symbols allowed, and write under build/port/<tag>/:
                                 (unverified; #if GAME_BUILD and #if 0 kept
                                 apart)
   platform-todo.tsv             platform-layer names by how many objects
-                                reference them
+                                reference them, and whether the game's
+                                objects name each or only the port's own
+                                code does (a question for the port's own
+                                files, not a call the game needs)
   probe-platform-names.tsv      platform-layer names in the failing files'
                                 probe logs, by how many files name them
                                 (what the declarations step needs first)
@@ -209,7 +212,11 @@ with no address is named from the faulting instruction: a general
 protection fault at an SSE instruction that needs an aligned operand, or
 the compiler's trap for code it treats as unreachable (ud2). At the
 time limit run.txt lists every thread: what it was waiting in and the
-image's code on its stack, read from /proc before the signal. The run's console drives are a fresh run/root/ under
+image's code on its stack, read from /proc before the signal; after the
+signal's report the run ends through exit (port/link/time_limit.c), so the
+exit-time functions registered after main started run (the sound device's
+output among them), and run.txt says how it ended (exit 5, or killed when it
+was still going 10 s later). The run's console drives are a fresh run/root/ under
 the tag's folder (the platform runtime's HALO2_PORT_ROOT; --port-root names
 another), so the start-up's files stay out of the user's data folder;
 run.txt ends with what the run left in each drive, and then the drive
@@ -280,6 +287,21 @@ FALLBACK_SHIM_HEADERS = ("xtl.h", "xonline.h", "xhv.h")
 # the allocation for null before it constructs, as the console's code does;
 # no exceptions and no run-time type information, as the console build.
 PORT_CODEGEN_FLAGS = ["-fcheck-new", "-fno-rtti", "-fno-exceptions"]
+
+# What a GCC link adds to the probe's command when it builds the game's
+# objects (and the port's C++ files, which are built as a game file is),
+# since round 319: the port's code generation flags above, which the clang
+# targets' command already has (port/probe.py's CLANG_COMMON), and no stack
+# protector, which the host's GCC may turn on by default and the console's
+# compiler never had. The game uses no exception, no run-time type
+# information and no stack check, so they change the object code, not what
+# compiles; the probe's own command (what "the probe accepts" means) stays
+# as it is. Without them the GCC objects name the host's exception and
+# type-information support and its stack check's failure call, and each
+# class with a table of virtual functions gets a type-information record
+# that names its base classes' records. --gcc-probe-flags builds with the
+# probe's command alone.
+GCC_OBJECT_FLAGS = PORT_CODEGEN_FLAGS + ["-fno-stack-protector"]
 
 # --game-opt LEVEL: the game's files at -O<LEVEL>, with each of these taking
 # away something an optimising compiler assumes and the console's compiler
@@ -2197,7 +2219,13 @@ def alignment_check(image, objs, unlink, jobs=8):
 # 174: a signal's action, 252: end the process), so the stand-ins name no
 # library function and work before the C library is ready. The handler is
 # installed by the object's own entry in the start-up's constructor list,
-# which comes first in the link.
+# which comes first in the link. The one call it makes into C is at the
+# time limit's signal (TIME_SIGNAL, after its report): port/link/
+# time_limit.c's port_link_time_end, a weak name (zero in an image without
+# that file), which hands the run's end to a thread that calls exit; the
+# handler then returns, with the signal's action set to restart the system
+# call it interrupted. Every other signal, or that one when the call says
+# no, ends the process at once.
 STOP_EXIT = 99
 STACK_WORDS = 64                   # the interrupted stack's words a fault report lists
 FRAME_LINKS = 64                   # the frame pointer chain's links a fault report follows at most
@@ -2206,6 +2234,15 @@ FAULT_SIGNALS = (11, 7, 4, 8, 6)   # segmentation, bus error, illegal instructio
 ABORT_SIGNAL = 6                   # the run stopped itself (abort): the port runtime's refusals, a
                                    # host library's own checks
 TIME_SIGNAL = 15                   # sent at the run's time limit: the handler reports where it was
+# Then, since round 319, the handler has port/link/time_limit.c's thread end
+# the run through exit, so the exit-time functions registered after main
+# started run (the sound device's output, the gamepad's motors), with this
+# status, the one the port's Windows start-up gives its own time limit
+# (WINDOWS_TIME_STATUS); a run that has not ended TIME_GRACE seconds after
+# the signal is killed. The thread says so first (TIME_LINE_RE).
+TIME_STATUS = 5
+TIME_GRACE = 10
+TIME_LINE_RE = re.compile(r"^port link: time limit: the run ends through exit, status (\d+)$", re.M)
 PAGE_FAULT_TRAP = 14               # the processor's page fault; its error code says the access
 PROTECTION_TRAP = 13               # a general protection fault: the processor gives no address
 INVALID_OPCODE_TRAP = 6            # an instruction the processor does not run (ud2 among them)
@@ -2526,12 +2563,12 @@ port_link_fault_report:
 	movl	48(%eax), %eax
 	movl	$@FRAMES@, %ebp
 3:	testl	$3, %esi
-	jnz	port_link_end
+	jnz	port_link_report_end
 	movl	%esi, %edx
 	subl	%eax, %edx
-	jb	port_link_end
+	jb	port_link_report_end
 	cmpl	$@SPAN@, %edx
-	ja	port_link_end
+	ja	port_link_report_end
 	pushl	%esi
 	movl	4(%esi), %eax
 	movl	$port_link_frame_digits + 7, %edi
@@ -2544,14 +2581,33 @@ port_link_fault_report:
 	popl	%eax
 	movl	(%eax), %esi
 	cmpl	%eax, %esi
-	jbe	port_link_end
+	jbe	port_link_report_end
 	decl	%ebp
 	jnz	3b
+# the report's end: the time limit's signal goes on to port_link_time_end
+# (port/link/time_limit.c; a weak name, zero in an image without that file),
+# a C call with the stack aligned as the C library's code expects, which has
+# a thread of its own end the run through exit; when it says so (nonzero),
+# the handler returns and the run goes on until then. Every other signal, or
+# the time limit's when it says no, ends the run here
+port_link_report_end:
+	cmpl	$@TIMESIG@, 4(%esp)
+	jne	port_link_end
+	movl	$port_link_time_end, %eax
+	testl	%eax, %eax
+	jz	port_link_end
+	subl	$12, %esp
+	call	*%eax
+	addl	$12, %esp
+	testl	%eax, %eax
+	jz	port_link_end
+	ret
 port_link_end:
 	movl	$252, %eax
 	movl	$@EXIT@, %ebx
 	int	$0x80
 	hlt
+	.weak	port_link_time_end
 # installs port_link_fault for the fault signals (run from the constructor list)
 port_link_install:
 	pushl	%ebx
@@ -2565,6 +2621,10 @@ port_link_install:
 	.data
 port_link_action:
 	.long	port_link_fault, 4, 0, 0, 0
+# the time limit's: the same handler, information, and the interrupted system
+# call restarted when the handler returns (0x10000000)
+port_link_time_action:
+	.long	port_link_fault, 0x10000004, 0, 0, 0
 port_link_digits:
 	.ascii	"0123456789abcdef"
 port_link_from:
@@ -2614,7 +2674,7 @@ def registers_text():
 
 INSTALL_ONE = """	movl	$174, %eax
 	movl	$@SIGNAL@, %ebx
-	movl	$port_link_action, %ecx
+	movl	$@ACTION@, %ecx
 	xorl	%edx, %edx
 	movl	$8, %esi
 	int	$0x80
@@ -3643,12 +3703,44 @@ class StreamLines(threading.Thread):
         return b"".join(self.chunks)
 
 
+def time_end_note(ended, errs):
+    """How a run stopped at the time limit ended after the signal
+    (run_image's ended, the run's standard error errs), in words: through
+    port/link/time_limit.c's exit (its status, how long after the signal,
+    and what the standard error got after the exit began: the exit-time
+    functions' words, and any the game's threads wrote meanwhile), at the
+    handler with no exit-time function, or killed; None when the run did
+    not reach the time limit."""
+    if not ended:
+        return None
+    tl = TIME_LINE_RE.search(errs)
+    after = [l for l in errs[tl.end():].splitlines() if l.strip() and not l.startswith("port link: ")] \
+        if tl else []
+    status = ended.get("status")
+    if ended.get("killed"):
+        return "it was still going %d s after the signal and was killed (%s)" % (
+            TIME_GRACE, "its exit had begun: an exit-time function did not finish" if tl else "no exit had begun")
+    if tl and status == TIME_STATUS:
+        return "then it ended through exit with the exit-time functions (exit %d, %.1f s after the signal; " \
+            "%s)" % (status, ended["seconds"], "the standard error got %d line%s after the exit began, the last: "
+                     "%r" % (len(after), "" if len(after) == 1 else "s", after[-1][:160])
+                     if after else "nothing on the standard error after the exit began")
+    if tl:
+        return "its exit began, then it ended with exit %s %.1f s after the signal (run.log)" % (
+            status, ended["seconds"])
+    if status == STOP_EXIT:
+        return "then the handler ended it at once, with no exit-time function (exit %d: the image has no " \
+            "port/link/time_limit.c, or its thread had not started)" % status
+    return "then it ended with exit %s, %.1f s after the signal (run.log)" % (status, ended["seconds"])
+
+
 def run_image(image, cwd, seconds, extra=(), env=None, threads=None, trace=None, progress=None, maps=None,
-              sampler=None, stamps=None, counters=None):
+              sampler=None, stamps=None, counters=None, ended=None):
     """Run a run image: (exit status, or None at the time limit; standard
     output; standard error). At the time limit the run gets TIME_SIGNAL,
     which the stand-ins' handler reports as it does a fault (where the run
-    was, and its stack), and it is killed if it is still going 10 s later.
+    was, and its stack); port/link/time_limit.c then ends it through exit,
+    and it is killed if it is still going TIME_GRACE seconds later.
     env: variables added to the run's environment. threads: a list that
     gets thread_snapshot's rows, read at the time limit before the signal.
     trace: a file for the file calls the run makes (--trace-files): the
@@ -3665,7 +3757,11 @@ def run_image(image, cwd, seconds, extra=(), env=None, threads=None, trace=None,
     each line of the standard error that STAMPED_LINE_RE matches, with the
     time it came (the output is then read as it comes). counters: the
     --count-calls counters' {"address", "count"}, read while the run goes
-    (ProgressReader.read_counters fills in "counts" and "first")."""
+    (ProgressReader.read_counters fills in "counts" and "first"). ended: a
+    dict that gets, for a run stopped at the time limit, how it ended after
+    the signal: "status" (its exit status, None when it was killed),
+    "seconds" (from the signal to its end) and "killed" (still going
+    TIME_GRACE seconds after the signal)."""
     cmd = [str(image)] + list(extra)
     if trace:
         cmd = [find_tool("strace") or "strace", "-f", "-qq", "-e", "trace=" + ",".join(TRACE_CALLS),
@@ -3736,11 +3832,16 @@ def run_image(image, cwd, seconds, extra=(), env=None, threads=None, trace=None,
                 pass
         else:
             proc.send_signal(TIME_SIGNAL)
+        t_signal = time.time()
         try:
-            outs, errs = communicate(10)
+            outs, errs = communicate(TIME_GRACE)
+            if ended is not None:
+                ended.update(status=proc.returncode, seconds=time.time() - t_signal, killed=False)
         except subprocess.TimeoutExpired:
             proc.kill()
             outs, errs = communicate(None)
+            if ended is not None:
+                ended.update(status=None, seconds=time.time() - t_signal, killed=True)
     if reader is not None:
         reader.done.set()
         reader.join(5)
@@ -4035,7 +4136,9 @@ def standins_text(functions, through=False, globals_=(), fills=None, names=None,
         "@FRAMES@", str(FRAME_LINKS)).replace("@SPAN@", str(FRAME_SPAN)).replace(
         "@REGS@", regs_code).replace("@REGDATA@", regs_data).replace(
         "@TIMESIG@", str(TIME_SIGNAL)).replace(
-        "@INSTALL@", "".join(INSTALL_ONE.replace("@SIGNAL@", str(s)) for s in FAULT_SIGNALS + (TIME_SIGNAL,)))
+        "@INSTALL@", "".join(INSTALL_ONE.replace("@SIGNAL@", str(s)).replace(
+            "@ACTION@", "port_link_time_action" if s == TIME_SIGNAL else "port_link_action")
+            for s in FAULT_SIGNALS + (TIME_SIGNAL,)))
     body, data, flags = [], [], []
     for k, (n, d, g, pop, fret) in enumerate(functions):
         msg = "port link: missing %s: %s [%s]\n" % (g, d, n)
@@ -4994,6 +5097,16 @@ def game_command(args, probe):
     if args.define:
         flag_source += ", with " + " ".join("-D" + d for d in args.define)
     return syntax_cmd, flag_source
+
+
+def object_flags(args, compile_cmd):
+    """The flags this link adds to the probe's command (compile_cmd, without
+    -fsyntax-only) for the objects only, not for the probe: GCC_OBJECT_FLAGS
+    for a GCC link unless --gcc-probe-flags, each one the command does not
+    have yet; none for clang, whose command has them."""
+    if getattr(args, "compiler", None) != "gcc" or getattr(args, "gcc_probe_flags", False):
+        return []
+    return [f for f in GCC_OBJECT_FLAGS if f not in compile_cmd]
 
 
 # ------------------------------------------------------------ the Windows image
@@ -6331,6 +6444,10 @@ def main():
                     help="add the port's code generation flags that the probe's command may "
                          "lack (-fcheck-new -fno-rtti -fno-exceptions); they change the object "
                          "code, not what compiles")
+    ap.add_argument("--gcc-probe-flags", action="store_true",
+                    help="GCC: build the objects with the probe's command alone, without the flags a GCC "
+                         "link adds for its objects (GCC_OBJECT_FLAGS: %s; since round 319)" %
+                         " ".join(GCC_OBJECT_FLAGS))
     ap.add_argument("--compare", metavar="TAG",
                     help="compare with an earlier run's build/port/TAG: files that now build or no "
                          "longer build, and undefined names that are new or gone, by group "
@@ -6515,6 +6632,10 @@ def main():
         sys.exit("--game-build and --no-game-build exclude each other")
     syntax_cmd, flag_source = game_command(args, probe)
     compile_cmd = [c for c in syntax_cmd if c != "-fsyntax-only"]
+    added = object_flags(args, compile_cmd)
+    if added:
+        compile_cmd += added
+        flag_source += ", the objects with %s (GCC_OBJECT_FLAGS)" % " ".join(added)
     out = ROOT / "build" / "port" / args.tag
     objdir = out / "obj"
     objdir.mkdir(parents=True, exist_ok=True)
@@ -7040,12 +7161,17 @@ def main():
         return ", ".join(sorted(ms_defined.get(ident, ()))[:3])
     plat_ms = sum(1 for r in plat if port_ms_name(r))
 
+    # a name only the port's own code references is the port's own question
+    # (one of its files calls a name another defines for some links only),
+    # not a platform call the game needs: the last column says which
+    plat_port = sum(1 for r in plat if r[7] == NAMED_BY_PORT)
     with open(out / "platform-todo.tsv", "w") as f:
         f.write("rank\tname\tobjects\tconvention\tmangled\twhere\tfirst objects\t"
-                "the port defines it as (a Microsoft name this link does not match)\n")
+                "the port defines it as (a Microsoft name this link does not match)\tnamed by\n")
         for i, r in enumerate(plat, 1):
-            f.write("%d\t%s\t%d\t%s\t%s\t%s\t%s\t%s\n" % (i, r[1], r[3], convention(r[2], r[1]), r[2], r[5],
-                                                       ", ".join(r[4].split(", ")[:4]), port_ms_name(r)))
+            f.write("%d\t%s\t%d\t%s\t%s\t%s\t%s\t%s\t%s\n" % (
+                i, r[1], r[3], convention(r[2], r[1]), r[2], r[5], ", ".join(r[4].split(", ")[:4]),
+                port_ms_name(r), r[7]))
 
     # the platform work list by the header that declares each name (the
     # platform lanes' files), with the objects that reference any of them
@@ -7305,13 +7431,16 @@ def main():
                 caddr = symbol_address(rimage, COUNT_TABLE)
                 if caddr is not None:
                     counters = {"address": caddr, "count": len(runtime_rows)}
+            ended = {}
             status, outs, errs = run_image(rimage, rdir, args.run, env=renv, threads=snaps, trace=trace,
                                            progress=(pfields, prows), maps=maps_seen, sampler=sampler,
-                                           stamps=stamps, counters=counters)
+                                           stamps=stamps, counters=counters, ended=ended)
             proot_show = os.path.relpath(proot, ROOT) if str(proot).startswith(str(ROOT)) else "--port-root"
-            whole_note = write_run_log(out, "%s (in %s, drives in %s), %.1f s, exit %s" % (
+            whole_note = write_run_log(out, "%s (in %s, drives in %s), %.1f s, exit %s%s" % (
                 os.path.relpath(rimage, ROOT), os.path.relpath(rdir, ROOT), proot_show, time.time() - t_run,
-                status), outs, errs)
+                status, "" if not ended else " (the time limit; then %s)" % (
+                    "killed" if ended["killed"] else "exit %s, %.1f s after the signal" % (
+                        ended["status"], ended["seconds"]))), outs, errs)
             rnames = RunNames(rimage, unlink, sym_obj, maps_seen)
             syms, sdem, ranges_x = rnames.syms, rnames.sdem, rnames.ranges
             where, data_where, host_frames = rnames.where, rnames.data_where, rnames.host_frames
@@ -7381,6 +7510,10 @@ def main():
                                 "stale): %s" % " <- ".join(tframes[:8]) if tframes else "")
                     if snaps:
                         run_note += "; %d threads (run.txt)" % len(snaps)
+                    tnote = time_end_note(ended, errs)
+                    if tnote:
+                        run_note += "; " + tnote
+                        run_lines.append(("end", "time limit", tnote, "", ""))
                 else:
                     run_note += "; the run stopped at signal %d in %s: %s" % (sig, where(ip), near)
                 run_lines.append(("signal", str(sig), where(ip), near, ""))
@@ -7418,6 +7551,10 @@ def main():
                         r.group(1), data_where(int(r.group(2), 16)), where(int(r.group(3), 16) - 1))
             elif status is None:
                 run_note += "; the run was still going after %.0f s (stopped; run.log)" % args.run
+                tnote = time_end_note(ended, errs)
+                if tnote:
+                    run_note += "; " + tnote
+                    run_lines.append(("end", "time limit", tnote, "", ""))
             else:
                 run_note += "; the run ended with exit %s (run.log)" % status
             if whole_note:
@@ -7960,10 +8097,14 @@ def main():
                                             collections.Counter(c[1] for c in clashes).items()) or "none"))
     lines.append("type check from the source text (every file, unverified): %d globals declared "
                  "with two or more types (type-clashes-text.tsv)" % len(tclash))
-    lines.append("platform names to implement: %d%s (platform-todo.tsv; by declaring header: "
+    lines.append("platform names to implement: %d%s%s (platform-todo.tsv; by declaring header: "
                  "platform-by-header.tsv)" % (len(plat), "; %d of them the port's own code defines under "
                                               "a Microsoft name only, which this Linux-named link does not "
-                                              "match" % plat_ms if plat_ms else ""))
+                                              "match" % plat_ms if plat_ms else "",
+                                              "; %d named only by the port's own code, none of them a call "
+                                              "of the game's (%s)" % (plat_port, ", ".join(
+                                                  r[1] for r in plat if r[7] == NAMED_BY_PORT)[:300])
+                                              if plat_port else ""))
     lines.append("platform names in the probe failures' logs: %d (probe-platform-names.tsv; "
                  "every error up to the error limit)" % len(blocked))
     lines.extend(loop_lines)
