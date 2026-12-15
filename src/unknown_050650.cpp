@@ -3026,6 +3026,38 @@ struct s_actor_looking_turn_request
 // state in DI) at 507; then the override-looking 0x2967b0 call is still not cross-jumped (post-allocation merge) and the
 // aiming end stays 2-step. Read-at-use spellings are copy-propagated (same code). /Ob1 on src/unknown_1fdbf0.cpp also
 // restores the call (591, nothing lost) but is match-only.
+// M3 lane 11 r245 (fast screen with 0x1fdd90, 0x297600, 0x2973f0, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60, 0x297560 and
+// 0xe70b0, all MATCH each run; control 442 at 2016 B, aligned 260, register-and-stack-masked 107). 0x1fdd90's own body
+// with both fields read through the actor getter at each use (no actor local): that function 13 at 47 B and still
+// expanded here, 444; restored. On this configuration (0x1fdd90 expanded), each with the state held as 0xe70b0's
+// returned record and the aiming override and case 2-4 arms as constant stores under their call tests (`if (call) {
+// valid = true; forced = true; }`): the looking flag as a bool set by constant stores under its call tests with an
+// if/else join (`if (looking_valid) x6f2625 = direction; else x6f2625 = forward;`) and a three-arm aiming end (`if
+// (valid && (unrestricted || forced || cone)) publish; else if (valid && allow_turn) { turn; publish; } else
+// reference;`) 570 (2064 B), with a nested end (`if (valid) { if (..) publish; else if (allow_turn) {..} else
+// reference; } else reference;`) 548 (2044 B), with the body's two-step end 556; the looking output stored per path 583
+// to 669 (no default arm 588 to 603); per-path stores with a flag and one trailing fallback 561 to 577; a `long valid`
+// in place of the bool 1 to 12 worse on each. Thirty-two forms, none under 548.
+// Diagnostic base, not kept (the looking guard given an implied `state != 6 &&` so that 0x1fdd90 stays a call; /Ob1 on
+// that function's file gives the same bytes as the implied test, checked on one form: 527 at 2016 B both ways). The
+// state as 0xe70b0's returned record + `bool valid` + the aiming override and case 2-4 arms as constant stores under
+// their call tests (`if (call) { valid = true; forced = true; }`) + the three-arm aiming end is the first form with
+// retail's entry: actor index ESI, state DI with a word home, valid BL, the reference pointer EDI across the planar
+// normalize. Which register the actor index takes follows its rank against that pointer's 20: 15 with a looking flag
+// set by constants in at least two arms and an if/else join (all three arms 473 at 2040 B; the override and mode-0/1
+// arms only 459 at 2024 B, aligned 189, masked 48; that with a `bool` flag 458 at 2012 B; + the turn side as a switch
+// with a flag 455 at 2016 B), 23 with the looking output stored per path (527 at 2016 B; no default arm 426 at 2012 B,
+// + the side switch 415, positional only: the index is in EDI), 31 with per-path stores plus a flag and a trailing
+// fallback (532). A flag assigned from the call results with the if/else join makes the compiler copy the join's true
+// store into each arm, loading three values and forming the output address in a callee-saved register as retail does
+// (it also forwards the state-6 arm's `direction = xe66477` into a direct copy), but with the three-arm end the index
+// is then in EDI (550 to 555); with the nested end and the mode-0/1 arm's flag set by a constant the index is in ESI
+// and all three copies go through EDI as retail's do, at a 0xcc frame with valid on the stack (555 at 2084 B; the other
+// nested-end forms keep EDI, 574 to 582). No form has retail's registers, the three-arm end and the three copies at
+// once. A forced-ranking search on the per-path form found nothing under its 532; the actor index moved to ESI by hand
+// gives 483. The same code as their plain forms: the looking calls through a file-local inline wrapper, the per-path
+// stores through by-value copy helpers, the type pointers in locals. The existing copy_vector for the per-path looking
+// stores 573 (for the state-6 copies too 429 at 2020 B, positional only). Still BLOCKED-BY 0x1fdd90. Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {
