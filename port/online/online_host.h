@@ -3,7 +3,9 @@
    console calls the game makes and translates the console's constants and
    address bytes into the plain forms below; online_host.c (built as host
    code) carries them out on the host's own sockets, and reads the port's
-   network settings (the host address and port base). Neither side sees the
+   network settings (the host address and port base). The host's sockets
+   are a POSIX host's (in online_host.c) or a Windows host's
+   (online_host_windows.c), and every call here means the same on both. Neither side sees the
    other's headers: the console's socket names and the host's are the same
    words with different values, so they cannot share a file.
 
@@ -15,12 +17,13 @@
 
    Names: the host side must never refer to a name the game side defines
    with C linkage (the game's standard-call names, such as the sockets'
-   start-up, clean-up, last error, close and control calls). On this host
-   those are other words than the host's own; on Windows the system's
+   start-up, clean-up, last error, close and control calls). On a POSIX
+   host those are other words than the host's own; on Windows the system's
    socket library exports the same five, and a host file that imported one
-   would bring the system's function into the link beside the port's. A
-   Windows host side reaches them through other names or looks them up at
-   run time (README.md, "On Windows"); build_test.py checks the rule.
+   would bring the system's function into the link beside the port's. So
+   the Windows host side imports none of that library: it looks every call
+   up at run time (README.md, "On Windows"); build_test.py checks the rule
+   on both hosts.
 
    Built only when PORT_ONLINE_NATIVE is defined; without it the port stays
    offline and online_offline.cpp answers every call. */
@@ -214,7 +217,7 @@ unsigned int PORT_NET_CALL port_net_milliseconds(void);
    a marker with the port, a running number and a check word, so the far
    end can tell how many arrived, how many were lost and whether any came
    changed or out of order. The sound headset (voice_sound.c) has a
-   microphone and an earpiece, each the host's sound server or a sound
+   microphone and an earpiece, each the host's own sound or a sound
    file, and packs the sound with the port's own speech codec
    (voice_codec.c). It sends frames only while somebody speaks. Every copy
    in a game needs the same kind. Settings, read with the network's:
@@ -222,17 +225,22 @@ unsigned int PORT_NET_CALL port_net_milliseconds(void);
      numbers 0 to 3 separated by commas. Without it no port has one, and
      the game stays as silent as it is offline.
    - PORT_ONLINE_HEADSET_MICROPHONE and PORT_ONLINE_HEADSET_EARPIECE:
-     either one makes the headset the sound one. "pulse" is the host's
-     sound server (the microphone is listened to only with this setting);
-     anything else is a file's name, 16-bit samples, one channel, 8,000 a
-     second: the microphone's is spoken, the earpiece's is written. The
-     one that is not set is silent. There is one microphone and one
+     either one makes the headset the sound one. "host" is the host's
+     own sound, its default microphone or output: the sound server on a
+     POSIX host, the wave devices on Windows ("pulse", the older word,
+     means the same). The microphone is listened to only with this
+     setting. Anything else is a file's name, 16-bit samples, one
+     channel, 8,000 a second: the microphone's is spoken, the earpiece's
+     is written. The one that is not set is silent. There is one microphone and one
      earpiece: the first port's in PORT_ONLINE_HEADSET, or port 0 without
      that setting.
    - PORT_ONLINE_HEADSET_TALK: "on" makes every headset talk all the
      time. Without it the scripted headset talks, and a microphone that is
      a file speaks, only while port_voice_talk says so (a test's push of
-     the button). The sound server's microphone needs neither. */
+     the button). The host's own microphone needs neither.
+   - PORT_ONLINE_HEADSET_LIBRARY: the library the host's sound is reached
+     through, in place of the usual one; for tests, which name a stand-in
+     (voice_sound.h). */
 #define PORT_VOICE_PORTS 4
 #define PORT_VOICE_FRAME_SIZE 10
 #define PORT_VOICE_HEADSET_SIZE 9
