@@ -1,0 +1,416 @@
+/* Stand-ins for the host sound libraries, for test.py's host outputs part,
+   so no test needs a sound card or a sound server. One source, built three
+   ways: STAND_IN_ALSA gives the kernel sound library's calls alsa.c makes,
+   STAND_IN_PULSE the sound server's simple calls pulse.c makes (both as
+   Linux shared libraries), STAND_IN_WAVE the wave calls output_windows.c
+   makes (a Windows DLL; test.py exports them under the system's names).
+   Each plays at the pace of a real device on the host's clock (slower with
+   SOUND_STAND_IN_SLOW=N), writes every frame it takes, as raw stereo
+   16-bit words, to the file SOUND_STAND_IN_RECORD and its calls, one a
+   line, to that name with ".calls" added. SOUND_STAND_IN_REFUSE=alsa,
+   pulse or wave refuses the device; SOUND_STAND_IN_FAIL_AFTER=N fails
+   every write after the first N. */
+#ifndef _WIN32
+#define _GNU_SOURCE
+#endif
+#include <errno.h>
+#include <pthread.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+enum { rate = 48000 };
+
+static FILE *frames_file, *calls_file;
+static unsigned slow;
+static unsigned long fail_after, writes, taken;
+static uint64_t play_end; /* when everything taken will have played, in microseconds */
+static int started;
+
+/* Microseconds on the monotonic clock; the sums below stay 32 bits wide
+   where they divide, so the Windows build needs no division helper. */
+static uint64_t now_us(void)
+{
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (uint64_t)now.tv_sec * 1000000u + (unsigned long)(now.tv_nsec / 1000);
+}
+
+static void pause_ms(void)
+{
+    const struct timespec pause = {0, 1000000};
+    nanosleep(&pause, NULL);
+}
+
+static void note(const char *text)
+{
+    if (calls_file) {
+        fwrite(text, 1, strlen(text), calls_file);
+        fwrite("\n", 1, 1, calls_file);
+        fflush(calls_file);
+    }
+}
+
+static void setup(void)
+{
+    const char *record = getenv("SOUND_STAND_IN_RECORD");
+    const char *factor = getenv("SOUND_STAND_IN_SLOW");
+    const char *fail = getenv("SOUND_STAND_IN_FAIL_AFTER");
+    if (record && *record && !frames_file) {
+        char name[1024];
+        frames_file = fopen(record, "wb");
+        snprintf(name, sizeof(name), "%s.calls", record);
+        calls_file = fopen(name, "w");
+    }
+    slow = factor && atoi(factor) > 0 ? (unsigned)atoi(factor) : 1;
+    fail_after = fail ? strtoul(fail, NULL, 10) : 0;
+    writes = taken = 0;
+    play_end = 0;
+    started = 0;
+}
+
+static int refused(const char *kind)
+{
+    const char *refuse = getenv("SOUND_STAND_IN_REFUSE");
+    return refuse && !strcmp(refuse, kind);
+}
+
+static int failing(void)
+{
+    return fail_after && ++writes > fail_after;
+}
+
+static void finish(const char *what)
+{
+    char line[96];
+    snprintf(line, sizeof(line), "%s %lu", what, taken);
+    note(line);
+    if (frames_file)
+        fclose(frames_file);
+    if (calls_file)
+        fclose(calls_file);
+    frames_file = calls_file = NULL;
+}
+
+/* The frames the device holds that have not played yet. */
+static unsigned long ahead(void)
+{
+    uint64_t now = now_us();
+    unsigned long left = play_end > now + 60000000u ? 60000000u : play_end > now ? (unsigned long)(play_end - now) : 0;
+    return left / slow * (rate / 1000) / 1000;
+}
+
+#ifndef STAND_IN_PULSE
+/* A device that was given frames and has played them all has run dry. */
+static int ran_dry(void)
+{
+    return started && now_us() > play_end;
+}
+#endif
+
+/* Frames play after the ones already taken; a device that waits for room
+   takes them when they fit in its buffer (or it is empty). */
+static void take(const void *data, unsigned frames, unsigned long room)
+{
+    while (room && ahead() && ahead() + frames > room)
+        pause_ms();
+    uint64_t now = now_us();
+    play_end = (play_end > now ? play_end : now) + (unsigned long)frames * slow * 1000 / (rate / 1000);
+    started = 1;
+    taken += frames;
+    if (frames_file)
+        fwrite(data, 4, frames, frames_file);
+}
+
+#ifndef STAND_IN_WAVE
+static void drained(void)
+{
+    while (ahead())
+        pause_ms();
+}
+#endif
+
+#if defined(STAND_IN_ALSA)
+
+struct stand_in_stream { int dry; };
+static struct stand_in_stream stream;
+static unsigned long buffer_frames;
+
+int snd_pcm_open(struct stand_in_stream **out, const char *name, int direction, int mode)
+{
+    char line[256];
+    setup();
+    snprintf(line, sizeof(line), "open %s %d %d", name, direction, mode);
+    note(line);
+    if (refused("alsa")) {
+        finish("refused");
+        return -EBUSY;
+    }
+    stream.dry = 0;
+    buffer_frames = rate / 2;
+    *out = &stream;
+    return 0;
+}
+
+int snd_pcm_nonblock(struct stand_in_stream *s, int no_wait)
+{
+    char line[32];
+    (void)s;
+    snprintf(line, sizeof(line), "wait %d", no_wait);
+    note(line);
+    return 0;
+}
+
+int snd_pcm_set_params(struct stand_in_stream *s, int format, int access, unsigned channels, unsigned hz,
+                       int resample, unsigned latency)
+{
+    char line[96];
+    (void)s;
+    snprintf(line, sizeof(line), "shape %d %d %u %u %d %u", format, access, channels, hz, resample, latency);
+    note(line);
+    buffer_frames = latency / 1000 * (rate / 1000);
+    return 0;
+}
+
+long snd_pcm_writei(struct stand_in_stream *s, const void *data, unsigned long frames)
+{
+    if (s->dry)
+        return -EPIPE;
+    if (failing())
+        return -EIO;
+    if (ran_dry()) {
+        s->dry = 1;
+        note("underrun");
+        return -EPIPE;
+    }
+    take(data, (unsigned)frames, buffer_frames);
+    return (long)frames;
+}
+
+int snd_pcm_recover(struct stand_in_stream *s, int error, int silent)
+{
+    char line[48];
+    snprintf(line, sizeof(line), "recover %d %d", error, silent);
+    note(line);
+    if (error != -EPIPE)
+        return error;
+    s->dry = 0;
+    started = 0;
+    return 0;
+}
+
+int snd_pcm_drain(struct stand_in_stream *s)
+{
+    (void)s;
+    drained();
+    note("drain");
+    return 0;
+}
+
+int snd_pcm_close(struct stand_in_stream *s)
+{
+    (void)s;
+    finish("close");
+    return 0;
+}
+
+int snd_lib_error_set_handler(void *handler)
+{
+    note(handler ? "messages quiet" : "messages default");
+    return 0;
+}
+
+#elif defined(STAND_IN_PULSE)
+
+struct stand_in_spec { int format; uint32_t rate; uint8_t channels; };
+struct stand_in_buffer { uint32_t largest, target, start, request, fragment; };
+struct stand_in_connection { int open; };
+static struct stand_in_connection connection;
+static unsigned long buffer_frames;
+
+struct stand_in_connection *pa_simple_new(const char *server, const char *name, int direction, const char *device,
+                                          const char *stream, const struct stand_in_spec *spec, const void *map,
+                                          const struct stand_in_buffer *buffer, int *error)
+{
+    char line[256];
+    setup();
+    snprintf(line, sizeof(line), "connect %s|%s|%s|%s %d %d %u %u %s %ld", server ? server : "-", name,
+             device ? device : "-", stream, direction, spec->format, spec->rate, spec->channels, map ? "map" : "-",
+             buffer ? (long)buffer->target : -1L);
+    note(line);
+    if (error)
+        *error = 0;
+    if (refused("pulse")) {
+        finish("refused");
+        return NULL;
+    }
+    buffer_frames = buffer && buffer->target != ~0u ? buffer->target / 4 : 2 * rate;
+    connection.open = 1;
+    return &connection;
+}
+
+int pa_simple_write(struct stand_in_connection *c, const void *data, size_t bytes, int *error)
+{
+    (void)c;
+    (void)error;
+    if (failing())
+        return -1;
+    take(data, (unsigned)(bytes / 4), buffer_frames);
+    return 0;
+}
+
+int pa_simple_drain(struct stand_in_connection *c, int *error)
+{
+    (void)c;
+    (void)error;
+    drained();
+    note("drain");
+    return 0;
+}
+
+void pa_simple_free(struct stand_in_connection *c)
+{
+    c->open = 0;
+    finish("free");
+}
+
+#elif defined(STAND_IN_WAVE)
+
+/* The block and sample description as output_windows.c gives them. */
+struct stand_in_block {
+    char *samples;
+    uint32_t size, recorded;
+    uintptr_t caller;
+    uint32_t state, repeats;
+    struct stand_in_block *link;
+    uintptr_t system;
+};
+struct stand_in_shape {
+    uint16_t kind, channels;
+    uint32_t rate, bytes_per_second;
+    uint16_t frame_bytes, bits, trailing;
+};
+/* The state bits: done, prepared, held by the device; the answers: a bad
+   argument, still playing, not prepared. */
+enum { block_done = 1, block_prepared = 2, block_held = 0x10 };
+enum { answer_bad = 11, answer_playing = 33, answer_unprepared = 34 };
+
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+static struct stand_in_block *held[64];
+static uint64_t due[64];
+static unsigned held_count;
+static int running;
+static pthread_t player;
+static int token;
+
+/* The device's own thread marks each block done when its time has come. */
+static void *play(void *unused)
+{
+    (void)unused;
+    pthread_mutex_lock(&lock);
+    while (running) {
+        uint64_t now = now_us();
+        while (held_count && now >= due[0]) {
+            held[0]->state = (held[0]->state & ~(uint32_t)block_held) | block_done;
+            memmove(held, held + 1, (held_count - 1) * sizeof(held[0]));
+            memmove(due, due + 1, (held_count - 1) * sizeof(due[0]));
+            --held_count;
+        }
+        pthread_mutex_unlock(&lock);
+        pause_ms();
+        pthread_mutex_lock(&lock);
+    }
+    pthread_mutex_unlock(&lock);
+    return NULL;
+}
+
+unsigned __stdcall stand_in_open(void **device, unsigned which, const struct stand_in_shape *shape, uintptr_t notice,
+                                 uintptr_t word, uint32_t flags)
+{
+    char line[160];
+    setup();
+    snprintf(line, sizeof(line), "open %u %u %u %u %u %u %u %u %u %u %u", which, shape->kind, shape->channels,
+             shape->rate, shape->bytes_per_second, shape->frame_bytes, shape->bits, shape->trailing,
+             (unsigned)notice, (unsigned)word, flags);
+    note(line);
+    if (refused("wave")) {
+        finish("refused");
+        return 1;
+    }
+    held_count = 0;
+    running = 1;
+    if (pthread_create(&player, NULL, play, NULL))
+        return 1;
+    *device = &token;
+    return 0;
+}
+
+unsigned __stdcall stand_in_prepare(void *device, struct stand_in_block *block, unsigned size)
+{
+    (void)device;
+    if (size != sizeof(*block))
+        return answer_bad;
+    block->state |= block_prepared;
+    return 0;
+}
+
+unsigned __stdcall stand_in_unprepare(void *device, struct stand_in_block *block, unsigned size)
+{
+    (void)device;
+    if (size != sizeof(*block))
+        return answer_bad;
+    pthread_mutex_lock(&lock);
+    unsigned answer = block->state & block_held ? answer_playing : 0;
+    if (!answer)
+        block->state &= ~(uint32_t)block_prepared;
+    pthread_mutex_unlock(&lock);
+    return answer;
+}
+
+unsigned __stdcall stand_in_write(void *device, struct stand_in_block *block, unsigned size)
+{
+    (void)device;
+    if (size != sizeof(*block) || held_count == 64)
+        return answer_bad;
+    if (!(block->state & block_prepared))
+        return answer_unprepared;
+    if (failing())
+        return 1;
+    pthread_mutex_lock(&lock);
+    if (ran_dry())
+        note("dry");
+    block->state = (block->state & ~(uint32_t)block_done) | block_held;
+    take(block->samples, block->size / 4, 0);
+    held[held_count] = block;
+    due[held_count++] = play_end;
+    pthread_mutex_unlock(&lock);
+    return 0;
+}
+
+unsigned __stdcall stand_in_reset(void *device)
+{
+    (void)device;
+    pthread_mutex_lock(&lock);
+    for (unsigned i = 0; i < held_count; ++i)
+        held[i]->state = (held[i]->state & ~(uint32_t)block_held) | block_done;
+    held_count = 0;
+    play_end = now_us();
+    pthread_mutex_unlock(&lock);
+    note("reset");
+    return 0;
+}
+
+unsigned __stdcall stand_in_close(void *device)
+{
+    (void)device;
+    pthread_mutex_lock(&lock);
+    running = 0;
+    pthread_mutex_unlock(&lock);
+    pthread_join(player, NULL);
+    finish("close");
+    return 0;
+}
+
+#endif

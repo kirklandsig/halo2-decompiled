@@ -110,6 +110,11 @@ extern "C" void __cdecl port_eye_counts(unsigned long counts[2]);
 /* round 347: the draws and clears on a swizzled target the notes count
    under its shape (0 and 0 for a shape not met) */
 extern "C" void __cdecl port_swizzled_shape_counts(DWORD width, DWORD height, unsigned long counts[2]);
+/* round 348: primitives drawn and clears done on swizzled targets by the
+   drawing backend, by the software path alone; with the check, the
+   backend's images of them compared with the memory at a presented frame,
+   those that differed, those one step apart in a byte at most */
+extern "C" void __cdecl port_swizzled_counts(unsigned long counts[7]);
 /* the pixel stage shapes the drawing backend's host device took as
    shaders, refused, and those past its room (graphics.h) */
 extern "C" void __cdecl port_vulkan_shader_counts(unsigned long counts[3]);
