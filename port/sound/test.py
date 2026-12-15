@@ -1,5 +1,6 @@
 """Build the sound device, verify the game ABI and check its calls and rendered samples."""
 import argparse
+import array
 import math
 import os
 from pathlib import Path
@@ -527,11 +528,45 @@ STAND_IN_CC = ["clang", "--target=i686-linux-gnu", "-m32", "-std=c99", "-O1", "-
 WINDOWS_STAND_IN = "port_test_sound_wave.dll"
 WINDOWS_STAND_IN_EXPORTS = {"waveOutOpen": "_stand_in_open@24", "waveOutPrepareHeader": "_stand_in_prepare@12",
                             "waveOutUnprepareHeader": "_stand_in_unprepare@12", "waveOutWrite": "_stand_in_write@12",
-                            "waveOutReset": "_stand_in_reset@4", "waveOutClose": "_stand_in_close@4"}
+                            "waveOutReset": "_stand_in_reset@4", "waveOutClose": "_stand_in_close@4",
+                            "waveOutPause": "_stand_in_pause@4", "waveOutRestart": "_stand_in_restart@4"}
 # A write of the mixer's may take at most this long while the host is slow.
 LONGEST_WRITE_US = 20000
-# The game capture brings up to 1.03 s at once: the largest queue keeps it whole.
+# Over a minute's 11,000 writes a busy machine holds the mixer's thread up
+# now and then (most under Wine): there, one write in a thousand may take
+# longer than that, none over 100 ms.
+LONG_WRITES_PER_THOUSAND = 1
+LONGEST_WRITE_EVER_US = 100000
+# Under Wine on a machine shared with other work (one Wine server for all
+# of it), a thread of the program, the stand-in DLL's own device thread
+# among them, is now and then held up 45 to 90 ms: about one minute in
+# three the stand-in ran dry once, for a millisecond or two, past the wave
+# output's 100 ms of blocks. The Windows minute allows such spells up to
+# this long; the Linux minutes allow none.
+WINE_HELD_UP_US = 5000
+# The game capture brings up to 1.03 s at once: a 2 s queue keeps it whole.
 WHOLE_QUEUE_MS = "2000"
+# The game's mixer while its frames come slower than one a second (whole-game
+# runs measured 0.6 to 0.8 a second): once a pass, everything since the last
+# pass at once, the pass lengths (ms) going round. A minute of it through a
+# queue whose lead (half the setting, 2 s) is longer than every pass must
+# reach the host whole, with no gap; a quarter of a minute through the
+# default queue gives one counted underrun a pass and keeps the clock.
+SLOW_PASSES_MS = "1250,1700,1100,1450,1350"
+MINUTE_FRAMES = 60 * 48000
+SLOW_QUEUE_MS = "4000"
+CONTRAST_FRAMES = 15 * 48000
+# Wine's own wave calls are run with every Wine sound driver switched off
+# for the process, so nothing can play on the machine, and once more with
+# only the kernel sound library's driver, on a configuration of that library
+# whose one device is its null device, which takes samples and plays nothing
+# (the driver writes only zeros there too). The settings below are the
+# environment names Wine and that library read.
+WINE_NO_SOUND = {"WINEDLLOVERRIDES": "winepulse.drv,winealsa.drv,wineoss.drv,winecoreaudio.drv=d",
+                 "PULSE_SERVER": "unix:/nonexistent/port-sound-test"}
+WINE_NULL_DEVICE = {"WINEDLLOVERRIDES": "winepulse.drv,wineoss.drv,winecoreaudio.drv=d",
+                    "PULSE_SERVER": "unix:/nonexistent/port-sound-test"}
+NULL_DEVICE_CONFIG = "pcm.!default {\n    type null\n}\n"
 
 
 def numbered(first, count):
@@ -542,21 +577,51 @@ def recorded(path):
     return list(struct.iter_unpack("<hh", path.read_bytes())) if path.exists() else []
 
 
+def numbered_bytes(first, count):
+    """Numbered frames as the stand-ins record them (little-endian words)."""
+    samples = array.array("h", bytes(4 * count))
+    samples[0::2] = array.array("h", (i & 0x7fff for i in range(first, first + count)))
+    samples[1::2] = array.array("h", (i >> 15 for i in range(first, first + count)))
+    if sys.byteorder != "little":
+        samples.byteswap()
+    return samples.tobytes()
+
+
+def frame_numbers(path):
+    """The numbers of the numbered frames a stand-in took."""
+    samples = array.array("h", path.read_bytes() if path.exists() else b"")
+    if sys.byteorder != "little":
+        samples.byteswap()
+    return [left + (right << 15) for left, right in zip(samples[0::2], samples[1::2])]
+
+
 class OutputRun:
     """One run of an output: its standard output and error lines, what the
-    stand-in took and the calls it saw."""
-    def __init__(self, stdout, stderr, record):
+    stand-in took and the calls it saw. A long run's frames stay in the
+    file (frames is then None)."""
+    def __init__(self, stdout, stderr, record, parse=True):
         self.stdout = stdout.replace("\r", "").splitlines()
         # the Windows start-up says once that it calls main
         self.stderr = [line for line in stderr.replace("\r", "").splitlines()
                        if line.strip() and not line.startswith("port windows: start-up done")]
-        self.frames = recorded(record)
+        self.record = record
+        self.frames = recorded(record) if parse else None
         calls = Path(str(record) + ".calls")
         self.calls = calls.read_text().splitlines() if calls.exists() else []
 
     def value(self, key):
         line = next((l for l in self.stdout if l.startswith(key + " ")), None)
         return line.split()[1:] if line else None
+
+    def dry(self, note):
+        """The stand-in's dry spells: (microseconds, frames taken before)."""
+        return [tuple(map(int, c.split()[1:3])) for c in self.calls if (c.split() or [""])[0] == note]
+
+    def plain_calls(self):
+        """The calls without the dry spells, the recoveries and the wave
+        device's pauses until it has its blocks."""
+        return [c for c in self.calls
+                if (c.split() or [""])[0] not in ("underrun", "dry", "recover", "pause", "restart", "late")]
 
     def counts(self, name):
         """(underruns, dropped) from the end-of-run line, (0, 0) without one."""
@@ -584,6 +649,86 @@ def drop_check(run, name, total):
     if longest is None or longest > LONGEST_WRITE_US:
         problems.append(f"a write took {longest} us")
     return problems, dropped, longest
+
+
+class BackgroundRun:
+    """A run of outputs_test that goes on while other checks run (the
+    minute-long ones), its output in files."""
+    def __init__(self, cmd, cwd, env, prefix, record, label):
+        self.label, self.record, self.cmd = label, record, [str(c) for c in cmd]
+        self.paths = [Path(str(prefix) + ".out"), Path(str(prefix) + ".err")]
+        with open(self.paths[0], "wb") as stdout, open(self.paths[1], "wb") as stderr:
+            self.process = subprocess.Popen(self.cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+                                            stdout=stdout, stderr=stderr)
+
+    def finish(self, log):
+        try:
+            code = self.process.wait(timeout=300)
+        except subprocess.TimeoutExpired:
+            # a run that does not end is waited for, never stopped
+            code = self.process.wait()
+        texts = [p.read_text(errors="replace") for p in self.paths]
+        log.write(f"$ {self.label}: {' '.join(self.cmd)}: exit {code}\n" + "".join(texts))
+        if code or "DONE" not in texts[0].replace("\r", "").splitlines():
+            raise RuntimeError(f"{self.label} stopped with {code}: " + "".join(texts)[-2000:])
+        return OutputRun(texts[0], texts[1], self.record, parse=False)
+
+
+def slow_pass_checks(minute, contrast, name, calls_wanted, dry_note, held_up_us=0):
+    """The minute through the slow queue: every frame, sample for sample,
+    no gap the stand-in saw (under Wine, none over held_up_us: see
+    WINE_HELD_UP_US), nothing reported, short mixer writes. The
+    quarter minute through the default queue: one underrun a pass after
+    the first, the same count the stand-in saw, the clock kept (frames in
+    order, the newest last, taken + dropped = sent)."""
+    results = []
+    problems = []
+    data = minute.record.read_bytes() if minute.record.exists() else b""
+    if data != numbered_bytes(0, MINUTE_FRAMES):
+        at = next((i // 4 for i in range(0, min(len(data), 4 * MINUTE_FRAMES), 4)
+                   if data[i:i + 4] != numbered_bytes(i // 4, 1)), min(len(data) // 4, MINUTE_FRAMES))
+        problems.append(f"{len(data) // 4} frames taken, first difference at frame {at}")
+    gaps = minute.dry(dry_note)
+    late = [int(c.split()[1]) for c in minute.calls if c.startswith("late ")]
+    if [g for g in gaps if g[0] > held_up_us]:
+        problems.append(f"the stand-in ran dry {len(gaps)} times (us, after frame: {gaps[:5]})")
+    gap_text = (f"{len(gaps)} dry spells of at most {max(g[0] for g in gaps)} us while the machine held a thread up"
+                if gaps else "no gap") + (f", the stand-in's own device thread late up to {max(late) // 1000} ms" if late else "")
+    if minute.stderr and not (gaps and all(re.fullmatch(rf"sound: {name} output: \d+ underruns, 0 frames dropped", l)
+                                           for l in minute.stderr)):
+        problems.append("reported " + " | ".join(minute.stderr))
+    calls = minute.plain_calls()
+    if calls != [c.format(MINUTE_FRAMES) for c in calls_wanted]:
+        problems.append(f"calls {calls}")
+    if name == "windows" and (minute.calls[1:2] != ["pause"] or
+                              minute.calls.count("restart") != minute.calls.count("pause")):
+        problems.append("the device was not held paused until it had its blocks: " + " ".join(minute.calls[:4]))
+    writes, passes = minute.value("WRITES"), minute.value("PASSES")
+    longest = int(writes[1]) if writes else None
+    slow = int(writes[2]) if writes and len(writes) > 2 else None
+    if longest is None or slow is None or longest > LONGEST_WRITE_EVER_US or \
+            slow * 1000 > LONG_WRITES_PER_THOUSAND * int(writes[0]):
+        problems.append(f"writes {writes}: {slow} over {LONGEST_WRITE_US} us, the longest {longest} us")
+    count = int(passes[0]) if passes else 0
+    rate = count / 60
+    results.append((f"{name} a minute at {rate:.2f} passes a second through a {SLOW_QUEUE_MS} ms queue "
+                    f"({MINUTE_FRAMES} frames, {gap_text}, longest write {longest} us, {slow} of "
+                    f"{writes[0] if writes else 0} over {LONGEST_WRITE_US // 1000} ms)", problems))
+    problems = []
+    numbers = frame_numbers(contrast.record)
+    underruns, dropped = contrast.counts(name)
+    passes = contrast.value("PASSES")
+    count = int(passes[0]) if passes else 0
+    seen = len(contrast.dry(dry_note))
+    if any(b <= a for a, b in zip(numbers, numbers[1:])) or not numbers or numbers[-1] != CONTRAST_FRAMES - 1:
+        problems.append("frames out of order or the newest missing")
+    if len(numbers) + dropped != CONTRAST_FRAMES:
+        problems.append(f"{len(numbers)} taken + {dropped} dropped != {CONTRAST_FRAMES}")
+    if underruns != seen or underruns < count - 2:
+        problems.append(f"{underruns} underruns reported, {seen} seen by the stand-in, {count} passes")
+    results.append((f"{name} default queue at the same passes ({underruns} underruns in {count} passes, "
+                    f"{dropped} of {CONTRAST_FRAMES} frames dropped)", problems))
+    return results
 
 
 def outputs_linux(host, env, log):
@@ -630,11 +775,35 @@ def outputs_linux(host, env, log):
     opened = {"alsa": ["open default 0 1", "wait 0", "shape 2 3 2 48000 1 50000"],
               "pulse": ["connect -|Halo 2|-|Game sound 1 3 48000 2 - 9600"]}
     ended = {"alsa": ["drain", "close {}"], "pulse": ["drain", "free {}"]}
-    recovery = {"underrun", "recover -32 1"}
+    dry_note = {"alsa": "underrun", "pulse": "dry"}
+
+    # the slow passes, a minute long: started first, checked at the end
+    def begin(arguments, output, **extra):
+        counter[0] += 1
+        record = out / f"run{counter[0]}.pcm"
+        settings = dict(base, SOUND_STAND_IN_RECORD=str(record), HALO2_PORT_SOUND_OUTPUT=output, **extra)
+        for kind, path in libraries.items():
+            settings.setdefault(variable[kind], str(path))
+        return BackgroundRun([driver, *arguments], out, settings, out / f"run{counter[0]}", record,
+                             f"{output} outputs_test {' '.join(arguments)} {extra}")
+
+    slow = {}
+    for kind in ("alsa", "pulse"):
+        slow[kind] = (begin(["passes", str(MINUTE_FRAMES), SLOW_PASSES_MS], kind, HALO2_PORT_SOUND_QUEUE_MS=SLOW_QUEUE_MS),
+                      begin(["passes", str(CONTRAST_FRAMES), SLOW_PASSES_MS], kind))
+
+    def finish():
+        for kind, (minute, contrast) in slow.items():
+            try:
+                for label, problems in slow_pass_checks(minute.finish(log), contrast.finish(log), kind,
+                                                        opened[kind] + ended[kind], dry_note[kind]):
+                    check(label, problems)
+            except (OSError, RuntimeError) as error:
+                failures.append(f"{kind} slow passes: {str(error)[-2000:]}")
     for kind in ("alsa", "pulse"):
         # the mixer's own spans, as the wave capture has them
         result = attempt(OUT / "mixer_test", [], kind)
-        calls = [c for c in result.calls if c not in recovery]
+        calls = result.plain_calls()
         want = opened[kind] + [c.format(len(reference)) for c in ended[kind]]
         problems = []
         if result.frames != reference:
@@ -672,8 +841,8 @@ def outputs_linux(host, env, log):
             problems.append("report " + " | ".join(result.stderr))
         if result.frames != numbered(0, 9600):
             problems.append(f"{len(result.frames)} frames taken")
-        if kind == "alsa" and result.calls.count("underrun") != 1:
-            problems.append("the stand-in saw %d underruns" % result.calls.count("underrun"))
+        if len(result.dry(dry_note[kind])) != 1:
+            problems.append("the stand-in ran dry %d times" % len(result.dry(dry_note[kind])))
         check(f"{kind} underrun counted", problems)
         # a host four times too slow: the mixer's writes stay short, the oldest frames give way
         result = attempt(driver, ["burst", "24000"], kind, SOUND_STAND_IN_SLOW="4", HALO2_PORT_SOUND_QUEUE_MS="50")
@@ -720,7 +889,7 @@ def outputs_linux(host, env, log):
                      HALO2_PORT_SOUND_ALSA_DEVICE="port_test_no_such_device")
     check("installed kernel library, absent device", [] if result.stderr == ["sound: ALSA unavailable, using silence"]
           else ["got " + " | ".join(result.stderr)])
-    return passed, failures
+    return passed, failures, finish
 
 
 def windows_outputs(host_env, log):
@@ -729,13 +898,13 @@ def windows_outputs(host_env, log):
     try:
         import probe
     except ImportError as error:
-        return None, f"not run: no port/probe.py ({error})"
+        return None, f"not run: no port/probe.py ({error})", None
     finally:
         sys.path.pop(0)
     tools = probe.windows_tools()
     dll_dir = probe.windows_dll_dir(argparse.Namespace(windows_dlls=None))
     if not tools or not dll_dir:
-        return None, "not run: needs lld-link, llvm-readobj, llvm-dlltool and a folder of 32-bit Windows DLLs"
+        return None, "not run: needs lld-link, llvm-readobj, llvm-dlltool and a folder of 32-bit Windows DLLs", None
     wine, why_not = probe.wine_ready()
     out = OUT / "outputs-windows"
     if out.exists():
@@ -799,17 +968,34 @@ def windows_outputs(host_env, log):
           ["/EXPORT:%s=%s" % pair for pair in sorted(WINDOWS_STAND_IN_EXPORTS.items())] +
           [built["stand-in"], built["host layer"]] + libraries)
     if not wine:
-        return None, "built (the program and its stand-in DLL), not run: " + why_not
+        return None, "built (the program and its stand-in DLL), not run: " + why_not, None
 
-    base = {k: v for k, v in host_env.items() if k not in OUTPUT_VARIABLES and not k.startswith("HALO2_PORT_")}
-    base.update(WINEDEBUG="-all", LC_ALL="C", HALO2_PORT_GAMEPADS="0", HALO2_PORT_WINDOWS_SECONDS="100",
-                HALO2_PORT_SOUND_WINDOWS_LIBRARY=WINDOWS_STAND_IN)
+    # every run with Wine's sound drivers off, so nothing can play here
+    base = {k: v for k, v in host_env.items() if k not in OUTPUT_VARIABLES and not k.startswith("HALO2_PORT_")
+            and k not in WINE_NO_SOUND and k != "ALSA_CONFIG_PATH"}
+    base.update(WINE_NO_SOUND, WINEDEBUG="-all", LC_ALL="C", HALO2_PORT_GAMEPADS="0",
+                HALO2_PORT_WINDOWS_SECONDS="300", HALO2_PORT_SOUND_WINDOWS_LIBRARY=WINDOWS_STAND_IN)
     counter = [0]
+
+    def settings_for(record, output, extra):
+        settings = dict(base, SOUND_STAND_IN_RECORD="Z:" + str(record), HALO2_PORT_SOUND_OUTPUT=output, **extra)
+        # Wine's own wave calls: no stand-in named
+        return {k: v for k, v in settings.items() if v is not None}
+
+    # the slow passes, a minute long, through the stand-in: started first
+    def begin(arguments, output, **extra):
+        counter[0] += 1
+        record = out / f"run{counter[0]}.pcm"
+        return BackgroundRun([wine, exe, *arguments], out, settings_for(record, output, extra),
+                             out / f"run{counter[0]}", record, f"wine outputs_test.exe {' '.join(arguments)} {extra}")
+
+    slow = (begin(["passes", str(MINUTE_FRAMES), SLOW_PASSES_MS], "windows", HALO2_PORT_SOUND_QUEUE_MS=SLOW_QUEUE_MS),
+            begin(["passes", str(CONTRAST_FRAMES), SLOW_PASSES_MS], "windows"))
 
     def attempt(arguments, output, **extra):
         counter[0] += 1
         record = out / f"run{counter[0]}.pcm"
-        settings = dict(base, SOUND_STAND_IN_RECORD="Z:" + str(record), HALO2_PORT_SOUND_OUTPUT=output, **extra)
+        settings = settings_for(record, output, extra)
         paths = [out / f"run{counter[0]}.out", out / f"run{counter[0]}.err"]
         with open(paths[0], "wb") as stdout, open(paths[1], "wb") as stderr:
             code = subprocess.run([wine, str(exe), *arguments], cwd=out, env=settings, stdin=subprocess.DEVNULL,
@@ -835,7 +1021,7 @@ def windows_outputs(host_env, log):
             at = next((i for i, (a, b) in enumerate(zip(result.frames, reference)) if a != b),
                       min(len(result.frames), len(reference)))
             problems.append(f"{len(result.frames)} frames taken, first difference at frame {at}")
-        calls = [c for c in result.calls if c != "dry"]
+        calls = result.plain_calls()
         if calls != [opened, "reset", f"close {len(reference)}"]:
             problems.append(f"calls {calls}")
         if any(not re.fullmatch(r"sound: windows output: \d+ underruns, 0 frames dropped", l) for l in result.stderr):
@@ -847,8 +1033,8 @@ def windows_outputs(host_env, log):
         problems.append("report " + " | ".join(result.stderr))
     if result.frames != numbered(0, 9600):
         problems.append(f"{len(result.frames)} frames taken")
-    if result.calls.count("dry") != 1:
-        problems.append("the stand-in ran dry %d times" % result.calls.count("dry"))
+    if len(result.dry("dry")) != 1:
+        problems.append("the stand-in ran dry %d times" % len(result.dry("dry")))
     check("underrun counted", problems)
     result = attempt(["burst", "24000"], "windows", SOUND_STAND_IN_SLOW="4", HALO2_PORT_SOUND_QUEUE_MS="50")
     problems, dropped, longest = drop_check(result, "windows", 24000)
@@ -866,25 +1052,79 @@ def windows_outputs(host_env, log):
     result = attempt(["burst", "480"], "auto", HALO2_PORT_SOUND_WINDOWS_LIBRARY="port_test_no_such_sound.dll")
     check("auto falls to silence", [] if result.stderr == ["sound: auto output: silence"] and
           result.value("ACTIVE") == ["0"] else ["got " + " | ".join(result.stderr)])
-    return (passed, failures), None
+
+    # Wine's own wave calls, with no sound driver: each choice's one line
+    for output, line in (("windows", "sound: Windows wave output unavailable, using silence"),
+                         ("auto", "sound: auto output: silence")):
+        result = attempt(["silent", "burst", "4800"], output, HALO2_PORT_SOUND_WINDOWS_LIBRARY=None)
+        check(f"Wine's wave calls, no sound driver: {output} says so",
+              [] if result.stderr == [line] and result.value("ACTIVE") == ["0"] else ["got " + " | ".join(result.stderr)])
+    # and on the null device: the device opens, takes every block of the
+    # mixer's two captures (zeros in place of their samples) with nothing
+    # dropped, the mixer's writes stay short, the output finishes, and auto
+    # takes it. That device plays faster than real time and in bursts, so
+    # its underrun count is reported, not checked.
+    config = out / "null-device.conf"
+    config.write_text(NULL_DEVICE_CONFIG)
+    null_device = dict(WINE_NULL_DEVICE, ALSA_CONFIG_PATH=str(config), HALO2_PORT_SOUND_WINDOWS_LIBRARY=None)
+    counts = []
+    for name, paced in (("mix-check.wav", False), ("game-impulse.wav", True)):
+        frames = len(wave_samples(OUT / name))
+        result = attempt(["silent", "replay", "Z:" + str(OUT / name)] + (["paced"] if paced else []), "windows",
+                         **null_device)
+        writes = result.value("WRITES")
+        longest = int(writes[1]) if writes else None
+        problems = []
+        if result.value("ACTIVE") != ["1"] or result.value("SENT") != [str(frames)] or "STOPPED" in result.stdout:
+            problems.append("not open, or not every frame sent: " + " ".join(result.stdout))
+        underruns, dropped = result.counts("windows")
+        if dropped or any(not re.fullmatch(r"sound: windows output: \d+ underruns, 0 frames dropped", l)
+                          for l in result.stderr):
+            problems.append("messages " + " | ".join(result.stderr))
+        if longest is None or longest > LONGEST_WRITE_US:
+            problems.append(f"a write took {longest} us")
+        counts.append(underruns)
+        check(f"Wine's wave calls, null device: the mixer's {name} {'at its own pace' if paced else 'at once'} "
+              f"({frames} frames, longest write {longest} us, {underruns} underruns)", problems)
+    result = attempt(["silent", "burst", "4800"], "auto", **null_device)
+    check("Wine's wave calls, null device: auto takes windows",
+          [] if result.stderr[:1] == ["sound: auto output: windows"] and result.value("ACTIVE") == ["1"] and
+          all(re.fullmatch(r"sound: windows output: \d+ underruns, 0 frames dropped", l) for l in result.stderr[1:])
+          else ["got " + " | ".join(result.stderr)])
+
+    def finish():
+        try:
+            for label, problems in slow_pass_checks(slow[0].finish(log), slow[1].finish(log), "windows",
+                                                    [opened, "reset", "close {}"], "dry", WINE_HELD_UP_US):
+                check(label, problems)
+        except (OSError, RuntimeError) as error:
+            failures.append(f"slow passes: {str(error)[-2000:]}")
+    return (passed, failures), None, finish
 
 
 def host_output_checks(host, env, log):
     """Report lines, the number of checks passed, and whether all passed.
     A part that cannot build or run is reported, and the other parts of
     test.py go on."""
+    finishing = []
     try:
-        passed, failures = outputs_linux(host, env, log)
+        passed, failures, finish = outputs_linux(host, env, log)
+        finishing.append(finish)
     except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
         passed, failures = [], [str(error)[-2000:]]
+    try:
+        result, why_not, finish = windows_outputs(env, log)
+        if finish:
+            finishing.append(finish)
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+        result, why_not = ([], [str(error)[-2000:]]), None
+    # the minute-long runs of both parts went on meanwhile
+    for finish in finishing:
+        finish()
     lines = [f"host outputs (Linux): {len(passed)} of {len(passed) + len(failures)} passed ("
              + "; ".join(passed) + ")"]
     lines += ["FAIL host outputs: " + f for f in failures]
     count, ok = len(passed), not failures
-    try:
-        result, why_not = windows_outputs(env, log)
-    except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
-        result, why_not = ([], [str(error)[-2000:]]), None
     if result is None:
         lines.append("host outputs (Windows): " + why_not)
     else:

@@ -36,10 +36,12 @@ struct wave_shape {
 enum { wave_plain = 1, wave_done = 1, wave_no_notice = 0 };
 #define WAVE_DEFAULT_DEVICE 0xffffffffu
 
-/* Five blocks of ten milliseconds go round, so the system holds at most
-   50 ms ahead and a write waits at most that long. A block the system has
-   not given back two seconds later means the device has stopped. */
-enum { wave_blocks = 5, wave_patience_ms = 2000 };
+/* Ten blocks of ten milliseconds go round, so the system holds at most
+   100 ms ahead and a write waits at most that long. (Five, 50 ms, ran dry
+   for a millisecond about once in two minutes when the output's thread was
+   held up on a busy host under Wine.) A block the system has not given
+   back two seconds later means the device has stopped. */
+enum { wave_blocks = 10, wave_patience_ms = 2000 };
 
 static void *library;
 static void *device;
@@ -50,12 +52,18 @@ static unsigned (WAVE_CALL *unprepare)(void *, struct wave_block *, unsigned);
 static unsigned (WAVE_CALL *submit)(void *, struct wave_block *, unsigned);
 static unsigned (WAVE_CALL *stop_device)(void *);
 static unsigned (WAVE_CALL *close_device)(void *);
+static unsigned (WAVE_CALL *pause_device)(void *);
+static unsigned (WAVE_CALL *restart_device)(void *);
 
 static struct wave_block blocks[wave_blocks];
 static int16_t samples[wave_blocks][2 * sound_host_period];
 static int handed[wave_blocks]; /* with the system and not yet taken back */
 static unsigned next;
 static int started;
+/* A device plays from the first block it is given. So that one late
+   block cannot leave it dry at the start, it is held paused until it has
+   all its blocks: from the open, and again after it ran dry. */
+static int paused;
 
 /* The system writes the state from a thread of its own. */
 static int finished(const struct wave_block *block)
@@ -86,12 +94,14 @@ static int wave_play(const int16_t *stereo, unsigned frames)
     if (!take_back(next))
         return 0;
     /* Every block handed over has played: the device ran dry before this one. */
-    if (started) {
+    if (started && !paused) {
         int playing = 0;
         for (unsigned i = 0; i < wave_blocks; ++i)
             playing |= handed[i] && !finished(&blocks[i]);
-        if (!playing)
+        if (!playing) {
             sound_host_underrun();
+            paused = !pause_device(device);
+        }
     }
     memcpy(samples[next], stereo, frames * 2 * sizeof(*stereo));
     memset(block, 0, sizeof(*block));
@@ -106,6 +116,15 @@ static int wave_play(const int16_t *stereo, unsigned frames)
     handed[next] = 1;
     started = 1;
     next = (next + 1) % wave_blocks;
+    if (paused) {
+        /* the blocks waiting to play (a paused device finishes none) */
+        unsigned out = 0;
+        for (unsigned i = 0; i < wave_blocks; ++i)
+            out += handed[i] && !finished(&blocks[i]);
+        if (out == wave_blocks && restart_device(device))
+            return 0;
+        paused = out < wave_blocks;
+    }
     return 1;
 }
 
@@ -113,6 +132,9 @@ static int wave_play(const int16_t *stereo, unsigned frames)
    order; then the device gives back whatever it holds and is closed. */
 static void wave_finish(int played)
 {
+    if (played && paused && restart_device(device))
+        played = 0;
+    paused = 0;
     for (unsigned i = 0; played && i < wave_blocks; ++i)
         played = take_back((next + i) % wave_blocks);
     stop_device(device);
@@ -131,7 +153,7 @@ static void wave_finish(int played)
    calls to load in its place (the sound test's stand-in). */
 const struct sound_sink *sound_windows_open(void)
 {
-    static const struct sound_host host = {"windows", wave_play, wave_finish, 0};
+    static const struct sound_host host = {"windows", wave_play, wave_finish, 0, wave_blocks * sound_host_period};
     const char *path = getenv("HALO2_PORT_SOUND_WINDOWS_LIBRARY");
     library = dlopen(path && *path ? path : "winmm.dll", RTLD_NOW | RTLD_LOCAL);
     if (!library)
@@ -142,14 +164,21 @@ const struct sound_sink *sound_windows_open(void)
     submit = dlsym(library, "waveOutWrite");
     stop_device = dlsym(library, "waveOutReset");
     close_device = dlsym(library, "waveOutClose");
+    pause_device = dlsym(library, "waveOutPause");
+    restart_device = dlsym(library, "waveOutRestart");
     const struct wave_shape shape = {wave_plain, 2, sound_output_rate, sound_output_rate * 4, 4, 16, 0};
     device = NULL;
-    if (open_device && prepare && unprepare && submit && stop_device && close_device &&
-        !open_device(&device, WAVE_DEFAULT_DEVICE, &shape, 0, 0, wave_no_notice) && device) {
+    if (open_device && prepare && unprepare && submit && stop_device && close_device && pause_device &&
+        restart_device && !open_device(&device, WAVE_DEFAULT_DEVICE, &shape, 0, 0, wave_no_notice) && device) {
         memset(handed, 0, sizeof(handed));
         next = 0;
         started = 0;
-        return sound_host_start(&host);
+        if (!pause_device(device)) {
+            paused = 1;
+            return sound_host_start(&host);
+        }
+        close_device(device);
+        device = NULL;
     }
     dlclose(library);
     library = NULL;

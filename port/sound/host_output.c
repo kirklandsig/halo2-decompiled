@@ -11,11 +11,18 @@
 #include <time.h>
 
 /* The queue holds 200 ms unless HALO2_PORT_SOUND_QUEUE_MS asks for 10 to
-   2000. When the mixer brings more than fits, the oldest frames give way,
-   so the host never falls further behind the mixer than that. */
-enum { default_queue_ms = 200, least_queue_ms = 10, most_queue_ms = 2000 };
-/* An idle queue counts an underrun only when it stayed empty this much
-   longer than the host's own reserve lasts (in microseconds). */
+   10000, and the host plays half of that (the lead) behind the mixer: the
+   thread holds the first frames back until the oldest of them is the lead
+   old, and holds them back again after the host has run dry, so a pause of
+   the mixer shorter than the lead (the game renders its sound once a frame,
+   in one piece) reaches the host with no gap. The other half takes frames
+   brought ahead of the clock and a host that plays slower than it. When
+   the mixer brings more than fits, the oldest frames give way down to the
+   lead, so the host is never further behind than the setting, and after
+   one skip it is back at the lead. */
+enum { default_queue_ms = 200, least_queue_ms = 10, most_queue_ms = 10000 };
+/* A queue that stayed empty this much longer than the host's reserve lasts
+   (in microseconds) has let the host run dry. */
 enum { idle_margin_us = 10000 };
 /* Closing waits this long for the thread beyond the sound still queued. */
 enum { close_grace_ms = 2000 };
@@ -27,7 +34,10 @@ static const struct sound_host *host;
 static pthread_t thread;
 static int16_t *ring;
 static unsigned capacity, first, count;
+static unsigned lead;      /* frames the host plays behind the mixer */
+static uint64_t newest_us; /* when the newest queued frame came */
 static int closing, failed, finished, abandoned;
+static int starved; /* the thread waits for frames: the next write wakes it */
 static unsigned long underruns, dropped;
 
 /* Microseconds, so no time needs a 64-bit division. */
@@ -43,6 +53,44 @@ static void add(unsigned long *counter, unsigned long amount)
     *counter = amount > ~0ul - *counter ? ~0ul : *counter + amount;
 }
 
+/* The time a number of frames lasts, in microseconds. */
+static unsigned long frames_us(unsigned long frames)
+{
+    enum { per_ms = sound_output_rate / 1000 };
+    return frames / per_ms * 1000 + frames % per_ms * 1000 / per_ms;
+}
+
+/* The real-time deadline a wait on a condition takes. */
+static struct timespec after_us(unsigned long us)
+{
+    struct timespec deadline;
+    clock_gettime(CLOCK_REALTIME, &deadline);
+    deadline.tv_sec += us / 1000000;
+    deadline.tv_nsec += (long)(us % 1000000) * 1000;
+    if (deadline.tv_nsec >= 1000000000) {
+        deadline.tv_nsec -= 1000000000;
+        ++deadline.tv_sec;
+    }
+    return deadline;
+}
+
+/* How long ago the oldest queued frame was due: the mixer renders up to
+   the present, so the newest frame was due when it came, and the frames
+   before it, one after another, before that. */
+static unsigned long oldest_age_us(void)
+{
+    uint64_t since = monotonic_us() - newest_us;
+    return (since > 1000000000u ? 1000000000ul : (unsigned long)since) + frames_us(count);
+}
+
+/* The oldest queued frames give way (under the lock). */
+static void drop_oldest(unsigned frames)
+{
+    first = (first + frames) % capacity;
+    count -= frames;
+    add(&dropped, frames);
+}
+
 void sound_host_underrun(void)
 {
     pthread_mutex_lock(&lock);
@@ -51,24 +99,45 @@ void sound_host_underrun(void)
 }
 
 /* The thread: whatever is queued goes to the host in writes of at most
-   ten milliseconds, oldest first. The lock is never held while the host
-   is called. After the close it plays what is left, then ends. */
+   ten milliseconds, oldest first, once the oldest frame is the lead old.
+   The lock is never held while the host is called. After the close it
+   plays what is left at once, then ends. */
 static void *feed(void *unused)
 {
     int16_t chunk[2 * sound_host_period];
     unsigned long streamed = 0; /* frames since the host's reserve last ran out */
-    unsigned long reserve_us = host->held / (sound_output_rate / 1000) * 1000 + idle_margin_us;
+    unsigned long dry_us = frames_us(host->reserve) + idle_margin_us;
+    unsigned long lead_us = frames_us(lead);
+    int holding = 1; /* the host is dry: the next frames wait for the lead */
     (void)unused;
     pthread_mutex_lock(&lock);
     for (;;) {
         uint64_t idle = count ? 0 : monotonic_us();
-        while (!count && !closing)
+        while (!count && !closing) {
+            starved = 1;
             pthread_cond_wait(&wake, &lock);
+            starved = 0;
+        }
         if (!count)
             break;
-        if (idle && host->held && streamed >= host->held && monotonic_us() - idle > reserve_us) {
-            add(&underruns, 1);
+        if (idle && monotonic_us() - idle > dry_us) {
+            /* The host has played all it held. An output whose host does
+               not tell has the queue count the underrun. */
+            if (host->held && streamed >= host->held)
+                add(&underruns, 1);
             streamed = 0;
+            holding = 1;
+        }
+        if (holding && !closing) {
+            /* Only the close cuts this wait short: the mixer's writes do
+               not wake the thread, so they never wait for it. */
+            unsigned long age = oldest_age_us();
+            if (age < lead_us) {
+                struct timespec deadline = after_us(lead_us - age);
+                pthread_cond_timedwait(&wake, &lock, &deadline);
+                continue;
+            }
+            holding = 0;
         }
         unsigned frames = count < sound_host_period ? count : sound_host_period;
         unsigned part = capacity - first < frames ? capacity - first : frames;
@@ -97,23 +166,25 @@ static int queue_write(const int16_t *stereo, unsigned frames)
     pthread_mutex_lock(&lock);
     int ok = !failed;
     if (ok && frames) {
-        if (frames > capacity) {
-            add(&dropped, frames - capacity);
-            stereo += 2 * (frames - capacity);
-            frames = capacity;
-        }
         if (frames > capacity - count) {
-            unsigned excess = frames - (capacity - count);
-            first = (first + excess) % capacity;
-            count -= excess;
-            add(&dropped, excess);
+            /* Too much: the newest lead's worth stays. */
+            if (frames >= lead) {
+                drop_oldest(count);
+                add(&dropped, frames - lead);
+                stereo += 2 * (frames - lead);
+                frames = lead;
+            } else {
+                drop_oldest(count + frames - lead);
+            }
         }
         unsigned end = (first + count) % capacity;
         unsigned part = capacity - end < frames ? capacity - end : frames;
         memcpy(ring + 2 * end, stereo, part * 2 * sizeof(*ring));
         memcpy(ring, stereo + 2 * part, (frames - part) * 2 * sizeof(*ring));
         count += frames;
-        pthread_cond_signal(&wake);
+        newest_us = monotonic_us();
+        if (starved)
+            pthread_cond_signal(&wake);
     }
     pthread_mutex_unlock(&lock);
     return ok;
@@ -124,18 +195,10 @@ static int queue_write(const int16_t *stereo, unsigned frames)
    zero. A thread stuck in its host is left behind after the grace time. */
 static void queue_close(void)
 {
-    struct timespec deadline;
     pthread_mutex_lock(&lock);
     closing = 1;
     pthread_cond_signal(&wake);
-    unsigned long wait_ms = close_grace_ms + (unsigned long)count * 1000 / sound_output_rate;
-    clock_gettime(CLOCK_REALTIME, &deadline);
-    deadline.tv_sec += wait_ms / 1000;
-    deadline.tv_nsec += (long)(wait_ms % 1000) * 1000000;
-    if (deadline.tv_nsec >= 1000000000) {
-        deadline.tv_nsec -= 1000000000;
-        ++deadline.tv_sec;
-    }
+    struct timespec deadline = after_us(close_grace_ms * 1000ul + frames_us(count));
     while (!finished && pthread_cond_timedwait(&ended, &lock, &deadline) != ETIMEDOUT)
         ;
     int done = finished, played = !failed;
@@ -168,10 +231,12 @@ const struct sound_sink *sound_host_start(const struct sound_host *output)
     if (ms > most_queue_ms) ms = most_queue_ms;
     if (!abandoned) {
         capacity = (unsigned)(ms * sound_output_rate / 1000);
+        lead = capacity / 2;
         ring = malloc((size_t)capacity * 2 * sizeof(*ring));
         host = output;
         first = count = 0;
-        closing = failed = finished = 0;
+        newest_us = 0;
+        closing = failed = finished = starved = 0;
         underruns = dropped = 0;
         if (ring && !pthread_create(&thread, NULL, feed, NULL))
             return &sink;
