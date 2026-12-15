@@ -1905,6 +1905,24 @@ void swarm_leader_detach(long actor_index);
 // loop, typed `s_clump_prop`/`s_ai_object` pointers, and inlining 0x1e1250's body all tie 297 (`996 B, fr=0x24`);
 // existing `data_datum_iterator_next_called` 324 (`916 B, fr=0x24`); catching `function_26be30`'s return with direct
 // `prop_node_get` at both uses 295 (`996 B, fr=0x24`). Body unchanged at 59.
+// M3 lane GD r91 (28 untried compiled fast trials + 1 H repro across 2 batches with all 9 matched peers 0xf0fd0,
+// 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 MATCH every run, 0 caveats;
+// control 59 at 974/980 B, +0x40; handler-named H rebuilt 297 at 996 B, fr=0x24; body unchanged): on main, existing
+// `bit_vector_test` on definition bit 3 scores 54 (`976 B, al=112, mk=41`, -5 under keep bar), and existing
+// `s_object_position_view` for `unit->type == 0` ties 59. On handler-named H (26 trials): wrapping the slot loop in
+// `if (actor->current >= 0)` (`272`, `980 B, +0x23, fr=0x20`; diagnostic guarded `do...while` `270`, `980 B`) or using
+// `(word)actor_index` in a file-local actor lookup (`230`, `980 B, +0x14, fr=0x20`) stops `offset` from stealing `EBX`
+// and shrink-wrapping `EDI` past the slot loop, matching all 265 instructions from the slot loop body (`test ecx, ecx;
+// lea eax, [edx+ebp+0x90]; je`) through the epilogue verbatim including unmodified `data_iterator_next_inlined`;
+// `handler` + `stop` local snaps back to the 4-form (`4` at `980 B, +0x40, fr=0x20`); a file-local iterator step
+// reading `iterator->data` directly without a `data` local ties 297 (`fr=0x24`, with early return 297, with
+// `s_data_datum_iterator` 298), while initializing `byte *result = 0;` at its top hits 196 (`964 B, +0x19a, fr=0x20`);
+// dropping the `memory` pointer local 281 (`964 B, fr=0x20`); `long do...while` memory loop 236 (`964 B, fr=0x1c`);
+// `long slot_index` 294 (`964 B, fr=0x20`); `if/else` stop call 282 (`964 B, fr=0x20`); `if (actor->current != NONE)`
+// 322 (`1012 B`); `slot_index < actor->current + 1` 295; `actor->current >= slot_index` and swapped `!actor->unknown007`
+// 298 each; file-local `static inline` memory release, `for`-init `prop_iterator`, scoped iterator blocks, `while` slot
+// loop, `slot_index++`, `slot_index` declared before `for`, `slot_index >= 4 ? NULL : ...`, direct `g_5047f4`,
+// `bit_vector_test`, and `s_object_position_view` all tie 297 (`996 B, fr=0x24`). Body unchanged at 59.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

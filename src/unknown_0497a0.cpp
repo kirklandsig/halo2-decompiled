@@ -16,7 +16,10 @@
 
 #include "vector_products.h"
 #include "normalize3d.h"
-// score 536 (was 536; m3 lane 2 r139 unchanged, its lines just above the marker): Frame 0x54 versus retail 0x60; independent rounded-wave/cross homes
+// score 35 (was 536): frame 0x60, all stack homes, x87/SSE wave sequence, perspective block, and 250-insn color clamp tail
+// now match retail; remaining 35 diffs (2623/2622 B, +0x19) are the inv/shape0 prologue store swap, three operand-rank swaps in
+// `cross3f_staged(&v4, &v2, &c)`, one store/mul swap in case 2 `v40`, and three `mulss` operand-rank flips in `up`/`h`/`f70`.
+// Earlier header 536 (was 536; m3 lane 2 r139 unchanged, its lines just above the marker): Frame 0x54 versus retail 0x60; independent rounded-wave/cross homes
 // and late x87 factor lifetimes remain, at retail length 2622.
 // MiniMax A (11-20): no new form, no lower score (536): the frame is 0x64 against retail's 0x60
 // MiniMax S (11-17): no new form, no lower score (536): the frame is still 0x54 against retail's 0x60, and
@@ -1329,6 +1332,26 @@
 // perspective `596`, `c`-first `vector3f_scale` `596`, main scalar colour tail `598` (`2628 B`), reusing `w` for `c`
 // `597` (`2622 B`), direct inline `i,k,j` stores into `c` `597` (`2627 B`), `k,j,i` `c` + `i,k,j` `r`/`s` `615`
 // (`2608 B`), `j,k,i` `c` `623` (`2624 B`), and inline camera shifts alone `594` (`2624 B`). Body unchanged at 536.
+// M3 lane GD r91 (76 compiled untried fast trials across 5 batches with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740
+// MATCH and 0x4a1e0 unchanged at 303 every run; plain-verified with all 5 peers plus 0x185be0, 0x1c4590, 0x24cf66,
+// 0x214ac0 and 0x214b80 all MATCH; control 536 at 2622/2622 B, +0x2, fr=0x54). KEPT 536 -> 35 (-501, plain-confirmed
+// at 2623/2622 B, +0x19, fr=0x60, 679/679 insns, mk=19): exhaustive two-case `switch (flags->w8e)` (`case 1:`, `case 2:`,
+// `default: __assume(0);`, matching retail's branchless `dec`/`je` dispatch) combined with existing shared helpers
+// (`cross3f_staged` at all 4 cross sites, perspective `vector3f_add_scaled` + `vector3f_scale` with inline `inv * 0.5f`,
+// direct `camera->f6c`/`f70` shifts, and in-place `vector3f_scale` on `c` and `d` dropping the 6 redundant `ca..dc`
+// copies) plus retail's `sin(x)`-before-`cos(7.8y)` order (`0x4991f-0x49933`) recovers retail's exact `0x60` frame,
+// all 14 stack homes, the `fxch st(3)` / non-popping x87 + SSE wave sequence, the perspective block, and the entire
+// 250-insn color tail without declaration moves or one-caller helpers. Other forms (none kept): moving `inv` after
+// `shape0`/`shape1` 33 (2623 B, +0x11b, match-only declaration move; + `ca..dc` copies 28 at 2622 B, match-only copies;
+// + `copy_vector` on all 4 basis vectors 31 at 2624 B, mk=14; + `copy_vector` on `v4` 35 / `v2,v4` 33 / `c,d` 33;
+// + `depth` local 35; + `point_offset_along_vector` on waves or shifts 33 each; + `((f2c - f28) * 0.025f) * 0.5f` 33;
+// + `s0` before `s1` 71; + `sx, sy` locals 441; + inline `mc`/`md` 311/279; + `type_low == 0` bool 675; + `w` before
+// sines 647; + `up` inline/inside `if` 675; + `v40` pointer 39/343; + `v2`/`v4` pointers in special 38/78); keeping `k`
+// local 570 (`2622 B`); `vector3f_scale`+`vector3f_add` perspective 673 (`2597 B`; split `r` before `s` 495); without
+// `default: __assume(0)` on switch 2 651 (`fr=0x54`; `if/else` 650/642); `cross3f` on `w`/`c`/`r,s` 481/622/639;
+// reusing `w` for `c` on HEAD 533; `double` x/y coords 663; `c,d` scaled directly without local copy 317 (`2575 B`).
+// Diagnostic symbol-phase sweep (+1..+7 dead locals at top, never kept) hit 24 at +2 (fixing `up->i * inv`, mk=15) and
+// 28 at +6, while `v4.{i,j} * v2.{j,k}` and `h * v40.j` remained unchanged across all 8 phases.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,
@@ -1360,13 +1383,13 @@ void function_0497a0(
 	if (special)
 	{
 		vector3f c;
-		cross3f(&v4, &v2, &c);
+		cross3f_staged(&v4, &v2, &c);
 		/* retail 0x498a7-0x498d7 keeps x * 5.6 + y on the x87 stack up to fsin (no float rounding of the sum) */
 		real s1 = (real)sin((double)(g_4b9da0.x * 5.6f) + g_4b9da0.y);
-		real s0 = (real)((sin(g_4b9da0.x * 8.2f) * cos(g_4b9da0.y * 7.8f) * sin(g_4b9da0.x) + cos(g_4b9da0.y * 7.75f)) * 0.5f);
+		real s0 = (real)((sin(g_4b9da0.x * 8.2f) * sin(g_4b9da0.x) * cos(g_4b9da0.y * 7.8f) + cos(g_4b9da0.y * 7.75f)) * 0.5f);
 		vector3f_add_scaled((vector3f const *)&v1, &v4, s0 * 0.03f, (vector3f *)&v1);
 		vector3f_add_scaled((vector3f const *)&v1, &c, s1 * 0.025f, (vector3f *)&v1);
-		cross3f(&v2, &v4, &w);
+		cross3f_staged(&v2, &v4, &w);
 	}
 	else
 	{
@@ -1382,11 +1405,13 @@ void function_0497a0(
 			}
 			break;
 
-		default:
+		case 2:
 		{
 			inv = -1.0f / (shape0 ? shape0->f0c : shape1->f2c);
 			break;
 		}
+		default:
+			__assume(0);
 	}
 
 	if (source->type != 1)
@@ -1407,24 +1432,19 @@ void function_0497a0(
 	{
 		vector3f r;
 		vector3f s;
-		cross3f(&v3, &v4, &r);
-		cross3f(&v3, &w, &s);
-		real sx = -1.0f / shape1->f14;
-		real sy = -1.0f / shape1->f18;
-		real k = inv * 0.5f;
-		result->v20.i = k * (r.i * sx + v2.i);
-		result->v20.j = (r.j * sx + v2.j) * k;
-		result->v20.k = (r.k * sx + v2.k) * k;
-		result->v30.i = k * (s.i * sy + v2.i);
-		result->v30.j = k * (s.j * sy + v2.j);
-		result->v30.k = k * (s.k * sy + v2.k);
+		cross3f_staged(&v3, &v4, &r);
+		cross3f_staged(&v3, &w, &s);
+		vector3f_add_scaled(&v2, &r, -1.0f / shape1->f14, &r);
+		vector3f_add_scaled(&v2, &s, -1.0f / shape1->f18, &s);
+		vector3f_scale(&r, inv * 0.5f, &result->v20);
+		vector3f_scale(&s, inv * 0.5f, &result->v30);
 		result->f2c = 0.0f;
 		result->f3c = 0.0f;
 	}
 
 	switch (flags->w8e)
 	{
-	default:
+	case 2:
 	{
 		vector3f_scale(&v2, inv, &result->v40);
 		result->f4c = inv * 0.5f;
@@ -1432,6 +1452,8 @@ void function_0497a0(
 		result->f5c = 0.0f;
 		break;
 	}
+	default:
+		__assume(0);
 
 	case 1:
 	{
@@ -1458,51 +1480,45 @@ void function_0497a0(
 
 	*old20 = *(vector4f *)&result->v20;
 	*old30 = *(vector4f *)&result->v30;
-	real side_shift = camera->f6c;
-	real vertical_shift = camera->f70;
-	vector3f_add_scaled(&result->v20, &result->v40, side_shift, &result->v20);
-	vector3f_add_scaled(&result->v30, &result->v40, vertical_shift, &result->v30);
+	vector3f_add_scaled(&result->v20, &result->v40, camera->f6c, &result->v20);
+	vector3f_add_scaled(&result->v30, &result->v40, camera->f70, &result->v30);
 
 	vector3f c = *c_in;
 	vector3f d = *d_in;
-	real ca = scale * c.i;
-	real cb = scale * c.j;
-	real cc = c.k * scale;
-	real da = (d.i * scale);
-	real db = d.j * scale;
-	real dc = scale * d.k;
-	real mc = MAX(ca, MAX(cb, cc));
-	real md = MAX(da, MAX(db, dc));
+	vector3f_scale(&c, scale, &c);
+	vector3f_scale(&d, scale, &d);
+	real mc = MAX(c.i, MAX(c.j, c.k));
+	real md = MAX(d.i, MAX(d.j, d.k));
 	real m = MAX(mc, md);
 
 	if (m > 2.0f)
 	{
-		result->f60 = PIN(ca * 0.25f, 0.0f, 1.0f);
-		result->f64 = PIN(cb * 0.25f, 0.0f, 1.0f);
-		result->f68 = PIN(cc * 0.25f, 0.0f, 1.0f);
-		result->f70 = PIN(da * 0.25f, 0.0f, 1.0f);
-		result->f74 = PIN(db * 0.25f, 0.0f, 1.0f);
-		result->f78 = PIN(dc * 0.25f, 0.0f, 1.0f);
+		result->f60 = PIN(c.i * 0.25f, 0.0f, 1.0f);
+		result->f64 = PIN(c.j * 0.25f, 0.0f, 1.0f);
+		result->f68 = PIN(c.k * 0.25f, 0.0f, 1.0f);
+		result->f70 = PIN(d.i * 0.25f, 0.0f, 1.0f);
+		result->f74 = PIN(d.j * 0.25f, 0.0f, 1.0f);
+		result->f78 = PIN(d.k * 0.25f, 0.0f, 1.0f);
 		*mode = 2;
 	}
 	else if (m > 1.0f)
 	{
-		result->f60 = PIN(ca * 0.5f, 0.0f, 1.0f);
-		result->f64 = PIN(cb * 0.5f, 0.0f, 1.0f);
-		result->f68 = PIN(cc * 0.5f, 0.0f, 1.0f);
-		result->f70 = PIN(da * 0.5f, 0.0f, 1.0f);
-		result->f74 = PIN(db * 0.5f, 0.0f, 1.0f);
-		result->f78 = PIN(dc * 0.5f, 0.0f, 1.0f);
+		result->f60 = PIN(c.i * 0.5f, 0.0f, 1.0f);
+		result->f64 = PIN(c.j * 0.5f, 0.0f, 1.0f);
+		result->f68 = PIN(c.k * 0.5f, 0.0f, 1.0f);
+		result->f70 = PIN(d.i * 0.5f, 0.0f, 1.0f);
+		result->f74 = PIN(d.j * 0.5f, 0.0f, 1.0f);
+		result->f78 = PIN(d.k * 0.5f, 0.0f, 1.0f);
 		*mode = 1;
 	}
 	else
 	{
-		result->f60 = PIN(ca, 0.0f, 1.0f);
-		result->f64 = PIN(cb, 0.0f, 1.0f);
-		result->f68 = PIN(cc, 0.0f, 1.0f);
-		result->f70 = PIN(da, 0.0f, 1.0f);
-		result->f74 = PIN(db, 0.0f, 1.0f);
-		result->f78 = PIN(dc, 0.0f, 1.0f);
+		result->f60 = PIN(c.i, 0.0f, 1.0f);
+		result->f64 = PIN(c.j, 0.0f, 1.0f);
+		result->f68 = PIN(c.k, 0.0f, 1.0f);
+		result->f70 = PIN(d.i, 0.0f, 1.0f);
+		result->f74 = PIN(d.j, 0.0f, 1.0f);
+		result->f78 = PIN(d.k, 0.0f, 1.0f);
 		*mode = 0;
 	}
 }
