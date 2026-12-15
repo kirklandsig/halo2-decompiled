@@ -2138,6 +2138,21 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // each (`3711 B`, flipping marker-loop parity); computing `local_a47c5e` before `transform4x3f_apply_point` 922
 // (`3669 B, +0xb`). All 18 trials still reload `position` at the sphere deltas and keep `local_a47c5e` in `xmm4`. Body
 // unchanged at 702.
+// M3 lane GC r99 (26 untried compiled fast trials across 2 batches on the 702 base with all 12 matched peers 0x2c0d00,
+// 0x2c1c00, 0x2c1c70, 0x2c1e70, 0x2c1fb0, 0x2c2060, 0x2c2740, 0x2c2910, 0x2c2a70, 0x2c3030, 0x25d810 and 0x29a190 MATCH
+// every run; control 702 at 3727/3731 B, +0x4a; body unchanged): early `combined_radius` with 1-expr `squared` and
+// `!(squared <= r*r)` scores 701 (`3727 B`, -1 under bar), and combined with hoisted `enabled` and explicit `k,j,i`
+// sphere velocity dot scores 700 (`3727 B`, -2 under bar); typed `type == 7` flag struct, outer-loop sphere locals,
+// sphere locals declared ahead of flag tests, single or nested positive-wrapped Z-guards, `else if` Z-guards, nested
+// `type == 0` `prop_ref_get` guard, `else if` priority chain, explicit `k,j,i` sphere velocity dot alone, and by-value
+// `s_obstacle_object_flags_2c` all tie 702 (`3727 B`); explicit `previous_direction`-first `k,j,i` heading dot 704;
+// field-wise `s_location` copy via a pointer 750 (`3742 B, +0x1`); grouped `center.z +/- (r + 1.0f)` Z-guards 752
+// (`3722 B`); reusing `local_4d3867` for all `actor->unknown26c` checks 772 (`3726 B`); 3-use `sphere->flags` local
+// 782 (`3726 B`); `(type == 0 || type == 1)` vehicle test 786 (`3726 B`); `type == 7` split `else if` 811 (`3758 B`);
+// `char type` 837; raw bitmask object flags 846; reversed `type == 0` facing comparison 850 (`3726 B`); 2-caller
+// inline marker-match helper 865 (`__forceinline`, `3711 B`) / 1208 (plain `inline`, outlined `3433 B`); swapped
+// marker-loop `&&` guards 868 (`3711 B`); non-redundant `bool straight = (actor_index != NONE)` with outer `else
+// straight = true;` 891 (`3750 B, +0xe`). Body unchanged at 702.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
