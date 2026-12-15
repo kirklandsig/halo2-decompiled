@@ -44,14 +44,36 @@ class Recorder(check.Targets):
 
     def __init__(self, identity, image, retail):
         super().__init__(identity, image, retail)
-        self.found = []  # (name, implied retail base) of the function being read
+        self.found = []  # (symbol key, implied retail base) of the function being read
 
     def absolute(self, mine, value):
         symbols = self.identity.linkmap.symbols_at(mine)
-        for name in {plain_name(s.name).rpartition('::')[2] for s in symbols}:
-            if name.startswith('g_'):
-                self.found.append((name, (value - (mine - symbols[0].va)) & 0xFFFFFFFF))
+        for key in symbol_keys(symbols):
+            self.found.append((key, (value - (mine - symbols[0].va)) & 0xFFFFFFFF))
         return super().absolute(mine, value)
+
+
+def symbol_keys(symbols):
+    """(name, our address, object file) of each g_* symbol among those at one
+    address. Symbols of the same name at different addresses (statics of two
+    files, say) are different objects."""
+    keys = {(plain_name(s.name).rpartition('::')[2], s.va, s.object) for s in symbols}
+    return sorted(k for k in keys if k[0].startswith('g_'))
+
+
+def labels(keys):
+    """{key: what to call it}: the name, followed by the object file when other
+    keys share the name, and by our address when the file does not tell them
+    apart either."""
+    names = Counter(name for name, _, _ in keys)
+    files = Counter((name, obj) for name, _, obj in keys)
+    result = {}
+    for name, va, obj in keys:
+        label = name
+        if names[name] > 1:
+            label += f' ({obj})' if files[name, obj] == 1 else f' ({obj} at {va:#x})'
+        result[name, va, obj] = label
+    return result
 
 
 def summarize(refs):
@@ -66,7 +88,7 @@ def summarize(refs):
 
 
 def collect():
-    """{name: [(implied base, function, matches), ...]} over every marked function."""
+    """{symbol key: [(implied base, function, matches), ...]} over every marked function."""
     map_path = os.path.join(ROOT, 'build', build.MAP_NAME)
     exe_path = os.path.join(ROOT, 'build', build.EXE_NAME)
     if not os.path.exists(map_path) or not os.path.exists(exe_path):
@@ -96,8 +118,8 @@ def collect():
         first = check.check_function(code, start, theirs, m.retail, absolute, relative, low, high, identity)[1]
         recorder.found = []
         check.function_targets(code, start, theirs, m.retail, absolute, relative, recorder)
-        for name, base in recorder.found:
-            refs.setdefault(name, []).append((base, m.retail, first is None))
+        for key, base in recorder.found:
+            refs.setdefault(key, []).append((base, m.retail, first is None))
     return refs
 
 
@@ -106,16 +128,19 @@ def main():
     ap.add_argument('names', nargs='*', help='g_* symbols (default: those not named for an address, with a disagreement in a matching function)')
     args = ap.parse_args()
     refs = collect()
+    found = {name for name, _, _ in refs}
     for name in args.names:
-        if name not in refs:
+        if name not in found:
             print(f'{name}: no address field of a marked function points into it')
-    for name in args.names or sorted(refs):
-        if name not in refs:
+    label = labels(refs)
+    for key in sorted(refs):
+        name = key[0]
+        if args.names and name not in args.names:
             continue
-        base, agree, matching, others = summarize(refs[name])
+        base, agree, matching, others = summarize(refs[key])
         if not args.names and (not matching or check.ADDRESSED_GLOBAL.fullmatch(name)):
             continue
-        print(f'{name}: {len(refs[name])} fields, {agree} agree on {base:#x}, '
+        print(f'{label[key]}: {len(refs[key])} fields, {agree} agree on {base:#x}, '
               f'{len(matching) + len(others)} disagree ({len(matching)} in matching functions)')
         for (implied, function, _), count in Counter(matching).items():
             print(f'    {function:#x} implies {implied:#x}' + (f' ({count} fields)' if count > 1 else ''))

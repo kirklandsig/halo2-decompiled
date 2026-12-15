@@ -2045,6 +2045,51 @@ struct s_physical_block_iterator
 // guarded outer `do...while` gives `395` (`1184 B, scEDI=1, resEDI=0`); on `35`, nested `if (type == limit_index)`
 // gives `370` (`1235 B`) and guarded outer `do...while` gives `394` (`1182 B, scEDI=1, resEDI=0`). Body unchanged at
 // 201.
+// M3 lane GD r92 (32 untried compiled fast trials + 4 repros across 2 batches with 0x13d320 and all 6 file peers
+// 0x13d170/0x13d230/0x13d2b0/0x13d830/0x13d8b0/0x13d950 MATCH every run, 0 caveats; control 201 at 1214/1213 B,
+// +0x1cc; body unchanged): on clean HEAD (4), nested `case 0` + nested overlap `if`, existing `function_13d8b1`, and
+// inline ternary page count all tie `201` (`1214 B`); plain `s_record_pool_iterator` + `s_physical_block *` `212`
+// (`1214 B, +0x1`). On the held two-stage `1213 B` lead (and `if (head != tail)` `scEDI=1` base; 28): a file-local
+// ternary page-count helper snaps both `scEDI=1` and `resEDI=1` simultaneously at `1213 B` (`355`/`356` at `+0xa`,
+// losing `ret 0xc` to `ret 8`); inline `+= (mask != 0)` snaps `resEDI=1` while keeping `ret 0xc` (`383` at `1213 B,
+// +0x22`, `scEDI=0`); rounded-up shift `(size + page_size - 1) >> shift` `403` (`1192 B, resEDI=1, ret 8`); split
+// `if/else if` and nested `case 0` `bool older`, nested overlap `if`, direct-return `for` bit-scan, nested eviction,
+// nested busy/oldest, renamed `pages`, `case 2`/`default: __assume(0)`, inline ternary page count, `shift` local, and
+// existing `function_13d8b1` all fold to their base (`67`/`63` on the 1215 B form, `100` on the 1213 B form); plain
+// iterator (+/- `function_13d8b1`) `114` (`1213 B, +0x1`); `!=` `case 0` `179`/`180`; reversed admission `||` `233`;
+// `pages` declared after `limit_index` `406` (`1238 B`). Body unchanged at 201.
+// M3 lane GC r93 (104 valid compiled untried fast trials + 2 repros across 5 batches with 0x13d320 and all 6 file peers
+// 0x13d170/0x13d230/0x13d2b0/0x13d830/0x13d8b0/0x13d950 MATCH every run, 0 caveats; control 201 at 1214/1213 B,
+// +0x1cc; body unchanged): on clean HEAD (12), uninitialized `better`, Stage-1 `next` local, `for`-header ring step,
+// retail function order in file, file-local pin and ring-step helpers, failed-admission `goto done`, and commuted
+// `type + block->time` all tie `201` (`1214 B`); mutable closing-clamp `new_limit` `208` (`+0x9d`); file-local age
+// helper `209` (`1228 B`); block-arm `offset += segment_pages` `395` (`1197 B, scEDI=1`); split admission bool `411`
+// (`1245 B`). On the held two-stage `35` lead (repro `35` at `1213/1213 B, +0x338, al=95, mk=9, scEDI=0, resEDI=0,
+// ret 0xc`, confirmed identical `35` with all 9 retail callers linked; 92 untried): two-return / `if/else` page-count
+// helpers with one read of `&size` keep `ret 0xc` and snap both `scEDI=1` and `resEDI=1`, with `if/else` matching all
+// 134 back-half instructions (`0x13d68e..0x13d82b`) verbatim modulo `pages`'s stack slot (`160` / `250` at `1213 B,
+// +0xb`, storing `pages` once at entry instead of twice); two-return shift-in-both-arms keeps `ret 0xc` without
+// `&size` and snaps `scEDI=1, resEDI=1` (`387` at `1213 B, +0x22`, same with `&size`); inverted two-return page-count
+// helper snaps `scEDI=1, resEDI=1` at `306` (`ret 8`); `bool`/`long` `at_head` or `has_prev` materialized across Stage
+// 1 into Stage 2 (used in both stages or Stage 2 only, with or without Stage-1 `blocks` local) snaps `scEDI=1,
+// resEDI=1` (`92`/`94`/`103` at `1213..1222 B, +0x356`, `mk=10..11`; before `entry`/`allocate` `92`/`90`), whereas
+// non-materialized flag forms (Stage 1 only or set in arms) fold back to `35`; Stage-2 `~best.previous == 0` /
+// `+ 1 == 0` / Stage-1 `~` / `~result != 0` give `79`/`77`/`82`/`348`/`355` (`scEDI=0`); a file-local round-up helper
+// (with pre-computed or inline `size >> shift`) alone suffices for `35` (`add ebx, edi` walk), while floor-only,
+// remainder-only, both, out-pointer round-up, or block-scoped `pages` give `95` (`add edi, ebx`); mutable closing
+// `new_limit` `42` (`+0x9d`, `38` on `33` base), `limit < pages ? limit : pages` `36`, `entry->pages` first / last
+// `37` / `35`, file-local entry-init `37`, age helper `37` (`39` reversed, unsigned max helper `119`), `switch`
+// insertion `76`, Stage-2 `long *` slot `86` (`1196 B`), flipped Stage-2 / Stage-1 / `first` / `next` arms
+// `74`/`70`/`43`/`60`, `bool take = !have_best` `208`, uninitialized `better` + `case 2` + `default: break` `273`
+// (`1228 B`), `~(-1 << shift)` `350`, `d != 0 ? d : 0` `370` (`1169 B`), `high_water` before `if` `373`, unsigned bit
+// shift `36`, gap/none/block `offset +=` `288`/`306`/`368` (`scEDI=1, resEDI=0`), file-local inner-scan / commit /
+// alloc-insert helpers `208`/`344`/`346`, split admission bool `419`; while dead `pages = 0`, `count = count + 1`,
+// clamp pointer helper, uninitialized `better`, all-3 policy helpers, Stage-1 `next` local, `high_water` local /
+// early-return bit-scan, retail function order, file-local pin / ring-step / per-block overlap-delete / two-stage link
+// / eviction / push / segment-time / busy-oldest / candidate-init helpers, `for (long offset = 0; ...)`, `while (true)`
+// outer loop, `if (have_best)` pool / eviction pool / inner ring / walk block / `busy_proc` / `now` locals,
+// `blocks.block = NULL` init, `datum_index` before `index`, `goto` failure exits, and commuted expiry all fold to `35`.
+// Body unchanged at 201.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

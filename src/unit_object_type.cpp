@@ -7990,6 +7990,50 @@ public:
 // `magazine_count`) / 481 (dropping `magazine_count`, both `1804/1785 B` — NOT kept: moves length away from retail's
 // `1785 B` and combines parts that regress alone, `505`/`497`). Still BLOCKED-BY 0x106030 and held-pair escape /
 // symbol-count residuals. Body unchanged at 495.
+// F624. Frame 0x40 vs 0x3c. The slot query expands, and the held loop loads CL after testing
+// +0x13c in memory. Four slots via unit_weapon_in_slot 550, function_cbd50 570, the former for
+// slots and hands 569. Typed live items 498, typed tag and limits 509, both 509, both reserve
+// reads via function_1008f0 on those records 589. Share compatibility for first slot and reserve
+// count and for hand heat and modes 525, with guarded while scan 545, plus both reserve queries
+// 510 or both records 555, all four 434. Repeat the hand comparisons as retail does 430. Without
+// the outer count guard 434/430, direct slot indexing on the latter 431. The guarded 430 without
+// records or queries 512, without records 536, without queries 517, with the first for loop 589,
+// with the original slot condition 589. Resolve the held index and object once 505, with the
+// held reserve query 551, on guarded 430 still 430. Both unit rows via unit_at_masked_index on
+// guarded 430 give 486. NOT kept: combined forms only, held as a patch. The while scan and split
+// slot decisions are match-only here. The 430 forms call 0x106030 at +0x1be and agree from
+// +0x1a0 through +0x20a, then reload the tag from a different stack slot.
+// M3 lane 6 r323 (fast screens with the fifteen peers, all MATCH each run; control 495). The 4 lead rebuilt on today's
+// tree with 0x106030's argument-only local (its file was free): 4 at 1785 B. The four sums read with the compiler's
+// operand ranks: a temporary's rank is its symbol record's position modulo 0x10000, records come in blocks that move
+// late temporaries 0x800 at a time, and the retail order needs every later temporary exactly seven blocks further on
+// (+0x3800; six or eight blocks leave one row each), which is why 216 unused initialised locals match (diagnostic)
+// and 200 or 230 do not. What adds blocks: named locals and the named results of expanded inline functions; inline
+// functions that return their expression add none. Forms on the lead: unit and definition lookups through inline
+// getters with a named result 4 (two blocks), the same with a type-mask argument 4, returning the expression 499
+// (1769 B), through a named header pointer 426, in two levels 426, in two levels with named results 5, the unit
+// getter alone 456 (1794 B), the definition getter alone 456, with the masked index named too 484; the held weapon's
+// bit-3 test through the existing function_101240 4 (one block); `memset` for the mode and dual clears 4 (one block);
+// the hand's slot through the existing unit_weapon_in_slot 4, through function_cbd50 6; both dual-wield tests
+// through function_101640 494. Combined: function_101240, `memset` and unit_weapon_in_slot 4; the named-result
+// getters with any of `memset`, unit_weapon_in_slot and function_101240 4 (still two blocks, the steps do not add),
+// with function_101240 alone 456; the two-level getters with them 5; the named masked index with them 426. Nothing
+// natural reaches seven blocks. Body unchanged; the lead stays held (its inline twins and the argument-only local in
+// 0x106030 are match-only).
+// M3 lane GD r95 (14 untried compiled clean single-file fast trials with all 15 matched peers 0xcd6a0, 0xcd0c0,
+// 0xa3420, 0xe9000, 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40
+// and 0x1060a0 MATCH every run, 0 caveats; control 495 at 1815/1785 B, +0x2, fr=0x40; body unchanged): existing
+// `unit_at_masked_index` on only the entry `unit` and `weapon` lookups reaches the same 490 as using it everywhere
+// (`1785/1785 B`, -5 under keep bar, aligned 471 -> 450); chained false mode-clear assignments 490 (`1815 B`, -5 under
+// bar, aligned worsens 471 -> 483); `1.0f ==` age check ahead of `function_101d20` 502 (`1815 B`); combined `held[0]
+// == NONE || !dual_flags` without `else` 510 (`1799 B`); `for`-loop AI mode clear 511 (`1802 B`); direct
+// `g_55e4d0[g_4e9ae8->engine_index]` without `engine` local 514 (`1824 B`); `short hand` in all four hand loops 519
+// (`1823 B`); swapped `modes[hand + 2] || modes[hand]` with direct `unit->unknown13c` in the pickup loop 520 (`1811 B,
+// fr=0x38`); `short` counters in the first pass and both magazine loops 541 (`1841 B, +0x1e`, recovers `fr=0x3c`);
+// hoisting `!has_rounds` out of the `weapon_empty` hand loop 569 (`1847 B`); swapped `<` age compare, `state >= 1 &&
+// state <= 2`, stepping `state += 8` in the first-pass body, and `>= 1` magazine/rounds tests all tie 495 (`1815 B`).
+// Still BLOCKED-BY 0x106030 (expanded at the slot loop) and held-pair escape / symbol-count residuals. Body unchanged
+// at 495.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -9928,6 +9972,40 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // file-local inline range predicate with direct shake 386. Diagnostics (not kept): a 4-byte float wrapper with
 // operator> on +0x58 383 (folded), a conditional pointer inside the shake arm 386 (folded), and #pragma optimize("p",
 // on) with direct shake 341 (1606 B, still colours definition to EBX and reuses xmm0 across jbe). Body unchanged at 62.
+// AC759. The +0xc4/+0xc8 loads and the direction setup at 0xc98a0 still differ. Event code as byte, typed item
+// with both tag links, event_player_get for the controller and planar/point direction members 62 each. Report tag
+// saved for both calls 422, total at the player threshold 259, source player through history 250, hard bit read
+// at each use 346, both hit components saved 430. Source byte through the switch 190, scale through stun 391,
+// owner object from the shield test 284. Signed category from shield through actor 336, with direct shake fields
+// 349 (divisor and both minimum reads from memory, still no range reload after jbe). Whole flag record with
+// bitfields 64, multiplayer_mode_23d970 at the stun guard 62. Body unchanged.
+// M3 lane GC r91 (42 compiled untried real fast trials across 4 batches + 1 compiler-setting diagnostic, with all 9
+// matched peers 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0, 0xcaa60, 0x1c9e10, 0x1e28b0, 0xd0e60 and 0xc86e0 MATCH and 0
+// caveats every run; control 62 at 1602/1602 B, +0xc6, fr=0xb8, al=141, mk=23; body unchanged): on clean main, separate
+// controller initialized to NONE with its own if, file-local inline campaign-flag/globals/tag-block getters, file-local
+// inline max/pin helpers for shield and stun, bitfield views on the four shifted-bit call arguments, void const *
+// definition cast at each use, and an early return when not hard all tie 62 (1602 B, identical code); an actor-block
+// if-chain in place of the switch 186 (1586 B); a 12-byte shake struct passed by value inside the range test 183 (1634
+// B, fr=0xb8, definition uncoloured). With 5-read direct shake on clean main: separate controller-NONE if, file-local
+// inline globals/tag-block getters, named remaining numerator, nested 3-level stun ifs, file-local inline max/pin
+// helpers, and bitfield views on the four shifted-bit call arguments all give 383 (1610 B); a file-local bool/out-float
+// shake helper 383 (1614 B); a bool local for the actor test 383 (1614 B); nested 0x15cbf0 and 0x1147e0 ifs 385 (1602
+// B); distance named ahead of the shake guard 387 (1602 B); actor if-chain 391 (1584 B); grenade if/else without ternary
+// and nested campaign guard 426 (1606 B). On the held 50 lead: damage scale stored ahead of the byte and owner 53 (1602
+// B, +0x14b; with 5-read direct shake 384); 4-read branch-scoped range combined with both 0x15cbf0 players and a local
+// g_510c54 pointer, or with a single 4-condition shake if, tie 109 each (1598 B, +0x417, mk=4), and split into two
+// statements 136 (1594 B, mk=6); 5-read direct shake with UNIT_GET(unit_index) on flags_134 360 (1606 B), with all three
+// tag definitions typed, min-first shake sum, commuted min-first sum, 3-step compound shake, file-local void tag-member
+// shake helpers (with or without the range test), const-reference report helper, void const * definition, or plain
+// inline seconds-to-ticks all 386 (1602 B, +0x7), with distance named inside the guard, bool/out-float helper, or the
+// combined shape bundle 390 each (1606 B), and with a file-local inline stun helper 575 (1330 B, left out of line). Two
+// structural splits isolated: (1) a 12-byte shake struct copied by value (inline helper or local copy) inside the range
+// test gives 172 (1634 B, +0x55, definition uncoloured via lea eax, [edx + 0x58]) and drops definition's late piece
+// below g_510c54 so the entire stun and 0xcaa60 tail rotates into retail's exact EDX/ECX/EAX registers; (2) re-reading
+// definition from g_4e3b44 for the stun block with 5-read direct shake gives 414 (1626 B, mk=12, definition uncoloured)
+// and puts the shake computation in EAX, matching all 9 instructions from subss through call 0x1c9e10 verbatim.
+// Diagnostic (not kept): #pragma optimize("w", on) on the 50 lead with 5-read direct shake 386 (1602 B, still EBX). Body
+// unchanged at 62.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {
@@ -11166,6 +11244,51 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // reach ptr 126 (`ps=ARR`); `+0x1b4` substruct 115 (`ps=RAA`); `+0x1b0` substruct with `ray.k/j/i` order 125 (`ps=RAR`)
 // or outer `ray` 115 (`ps=RAA`). Still BLOCKED-BY 0xcbd50 (contributor) / shared entry pool rank without `volatile`.
 // Body unchanged at 127.
+// M3 lane 6 r323 (fast screens with 0xcfc90, 0xcf040, 0x24f590, 0x185be0, 0xcbd50 and 0xea090 MATCH each run; control
+// 127 at 2229/2229 B, +0xf). Kept at 127 (the same code, byte for byte): the tail's player test through the existing
+// unit_get_player_index, as 0xd03e0 and the damage report function of this file spell it, in place of that getter's
+// body written out by hand (retail calls 0xbadc0 twice there, once per getter). Tried, all reverted: the tail's
+// 0xd7b80 call through a two-argument inline that forwards the three NONE values and the zero 127 on main (same code),
+// 333 on the one-lookup form (that form's code), 355 with the getter test as well on that form (2219 B); on the
+// one-lookup form the two boarding tag indices read into locals ahead of the seat-flag test 333 (same code: the reads
+// sink back into the arm, so the lookup block's candidate count does not rise). Reading re-measured on the one-lookup
+// form (the weapon through unit_weapon_in_slot on the unit pointer, 333, 2219 B): the unit index's pass-2 web is entry
+// 28 + weapon block 18 + tail 36 (8, 8, 8, 12) less 32 live and unreferenced = 50, the pool's is entry 28 + weapon
+// block 18 + boarding lookup 14 less 15 = 45; the two share the entry, weapon-block and boarding-test terms, so the
+// tail's net 19 against the boarding lookup's 14 is the whole gap, and retail's tail (the index loaded into ESI only at
+// 0xceee0, into EDI for 0xa76b0 and 0xa9260 alone) is the later split that follows once the pool wins EDI. A
+// forced-ranking search of 8 more decisions on that form left 333. Still BLOCKED-BY 0xcbd50's unshared lookup
+// (contributor) on main and by that ranking on the one-lookup form.
+// M3 lane GB r157 (57 untried clean volatile-free fast trials + 1 repro across 4 batches with all 15 matched peers
+// 0xcfc90, 0xcf040, 0x24f590, 0xcbd50, 0xea090, 0xceee0, 0xcafc0, 0x11d000, 0x30bf0, 0x1697c0, 0xa76b0, 0xa9260,
+// 0xd6660, 0xbadc0 and 0x153d10 MATCH every run, 0 caveats on 0xcf3d0; control 127 at 2229/2229 B, +0xf, fr=0x17c,
+// ps=RRR; body unchanged): reading `definition` from `unit` while passing `UNIT_GET(unit_index)->current_weapon_index`
+// to `function_cbd50` ties 127 (plain, ps=RRR) and 115 (with the held layout leads, same with `unit_weapon_view_get`,
+// ps=RAA). On the 1-lookup `UNIT_DEFINITION_GET(unit)` + `function_cbd50(unit_index, unit->current_weapon_index)` base
+// (repro 381, ps=AAA, `g_4e0300->data` carried): `0xcb430`-style `s_record_pool *` at top or after `0xcbd50` used for
+// weapon + boarding lookups 527/527 (2235 B, folds `0xcbd50` and restores both `[reg+0x44]` reloads, but `unit_index`
+// wins `EDI` and `cross3f` flips `[edi]` right; with `global_material_get` local, `!flags` first, nested hit guard, or
+// `unit_at_masked_index` on entry `unit` 527/531/527/527; `unit_get_current_weapon` + layout/CFG combo 528/540);
+// extending that pool local to the second seat check, `case 4`, or both beats `unit_index` at entry and folds `0xcbd50`
+// without `volatile`, but spanning the fan loop strength-reduces `&pool->data` into `EBP` and spills to `fr=0x180`
+// (541/541/538, 504 plain, 552 `mode == 4` first); using it on entry `definition` + weapon + boarding 525 (2219 B,
+// +0xd, carries `pool->data` again; same 525 on `unit_weapon_in_slot`). Per-branch or weapon-only pool locals 540/540
+// (2203 B, ps=AAA); boarding-only pool local, `unit_at_masked_index` or `unit_weapon_view_get` on weapon+boarding,
+// `cross3f_staged`, `vector_scale_in_place`, or `copy_vector` on `normal` 374/374/374/374/374/373 (2219 B: all three
+// ray rows match retail verbatim at `ps=AAA`, while `cross3f` flips `[edi+4/8]` right and `g_4e0300->data` stays
+// carried; `copy_vector` on both or early `normal` 542/546). On HEAD / the held clean `115` layout base: nesting only
+// `across`/`up`/loops after `0xcafc0` (`center` outside) ties 127 on plain HEAD (reproducing retail's interleaved
+// `direction_scale` schedule) and 115 on the layout base (119 without the two-use aim pointer, 115 with
+// `vector_scale_in_place`, 381 on the 1-lookup base); on `115`, `cross3f_staged`, outer-loop `+0x1b0` substruct,
+// reference views for the `+0x1b0` substruct or two-use aim, boarding pool local, and named boarding parent+seat all
+// tie 115 (`ps=RAA`); inner-loop `+0x1b0` substruct 119 (`ps=RRR`); two-stage transverse + `+=` ray 148 (`ps=ARA`
+// without the aim pointer in `ray.i`; j/k/i order 149 `RRR`, on plain HEAD 152 `RRR`); `vector3f_add_scaled` third
+// term 522 (2223 B); named weapon object 516; `copy_vector` on `normal` 134; post-fan named parent+seat+material 277.
+// A `+0x1b8` reach-anchored substruct (reach at `+0` with seat byte at `+0x44`, with or without the four melee entries,
+// `real const *`, negative-indexed scales, post-`0xcafc0` placement, or `center` outside) folds offset-0 reach back
+// onto the weapon definition and scores 119 (`ps=RRR`; 123 without the aim pointer; 126 `ps=ARR` with aim in `ray.i`;
+// 127 on plain HEAD; 527 `ps=RAA` on the pool-local 1-lookup form). Still BLOCKED-BY 0xcbd50 (contributor) / shared
+// entry pool rank without `volatile`. Body unchanged at 127.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {
@@ -11361,9 +11484,7 @@ void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale
 			}
 			else
 			{
-				s_unit *object = (s_unit *)function_badc0(unit_index, 3);
-
-				if (object && object->unknown13c != NONE)
+				if (unit_get_player_index(unit_index) != NONE)
 				{
 					long player_index = unit_get_player_index(unit_index);
 					long controller = *(short *)((byte *)g_4e8c24->data + (player_index & 0xffff) * 0x21c + 0x28);

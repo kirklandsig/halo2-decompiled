@@ -692,7 +692,6 @@ void function_44550(void)
     g_4858b0 = NONE;
 }
 
-extern bool g_4ba019;
 extern real g_485b28[7];
 
 // @retail 0x1bf50

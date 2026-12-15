@@ -395,6 +395,20 @@ const long g_43e8e8[4] = { 32, 64, 128, 256 };
 // lose 0x12560. The request form delays the EDI save but pops 12 bytes.
 // Letting the allocator clear the slot 76, returning palette presence then 108.
 // NOT kept: early count read at 73, output still in ESI and index in EDI.
+// The extra EDI save at +3 still leaves the locked address in EAX and a separate
+// null-destination exit. Color array parameter, unsigned index or unsigned count,
+// lock declared in the destination test 77 each. Short index 99 (movsx from AX).
+// Byte / long creation status 91/90, default success cleared on failure 88.
+// Allocate into the caller slot 102, publish before locking 97, use the caller
+// slot only without colors 90. All three output forms and all three status forms
+// lose 0x12560 in preview. BLOCKED-BY 0x15b10.
+// The index still occupies EDI across allocation. Word / byte index 99/101,
+// __stdcall 77, byte return 77 (caller 162). Unlock on a successful lock 77,
+// conditional lock by both tests, input or allocation with unlock inside the
+// copy 89/93/95 (RET 12). The SDK size getter for the table index or count
+// 102/97 moves colors into EDI and loses 0x12560. Destination / source byte
+// spans 77/77, word entries / bytes 78/88, failed lock to the sole exit 77.
+// The null destination still has its own return. BLOCKED-BY 0x15b10.
 // @retail 0x1d3f0
 bool function_1d3f0(long index, void const *colors, D3DPalette **out)
 {
@@ -4787,6 +4801,20 @@ void function_48010(real const *color);
 // arms) with duplicated format switch 190/214/199 (C/member/function_1ccf0 or function_15180;
 // 209/236 on single-test format). Moved to /O2 without /Ob1 (flag diagnostic, NOT kept): 174-201
 // (expands 16/18 state calls, still 1/5 program binds); with /Op 248-255 (regresses at +0x105).
+// M3 lane 13 r235 (fast screen with 0x4fe20 MATCH; control 207): `switch (format)` with case 0 and 2 on the
+// 0x54 arm, case 1 and `default: __assume(0)` gives retail's format dispatch without written-out copies (zero
+// test, one test, the other copy jumping into the shared load call) but loses EBP for the mode: 280 (1400 B,
+// +0xa); case 0 alone 273. With the mode switch as an if/else-if compare chain the head is retail's through
+// +0x13b (mode in EBP from the prologue): 233 (1396 B); case 0 alone 230 (1392 B); case 1 written first 233;
+// plus the non-zero mode arm first 235. Left there: the zero arm laid out first, and the expansion choices.
+// Body unchanged.
+// F625. Format still compares the stack argument with one at +0x135. Outer resource record with
+// typed slots 207, function_1cbb0 on the tags 251. Cache flush through function_1cd90 204 (NOT kept,
+// only three better and the call stays out of line), with function_1cc30 at both slots 241, also
+// using function_0222d0 throughout 259. Paired RGB and alpha assignments 207. Texture modes from the
+// completed stage count 314 (two returns), per program 256, PS_TEXTUREMODES with one shared test 274.
+// PS_COMBINEROUTPUTS for both scales 329. Blend enable from the destination factor 268, common blend
+// calls with textures from the count 361 or per program 312. No inline device updates in these forms.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -6040,6 +6068,32 @@ dword g_4b8430;
 // 44, manual cross product (either sign order) 204, left before forward 159, translation after clamp 187,
 // component translation 68, offset before light 20, reordered or interleaved rotation rows 168-174, 3-row
 // loop 766, byte-masked fraction 390. NOT kept: reference binding and order. Body unchanged.
+// M3 lane 13 r235 (fast screen; control 127): the entry as a `s_tag_reference const *` by pointer arithmetic
+// (`references + index`) 127 (same code); the entry filled through a pointer-to-pointer out argument of an inline
+// routine 127 (same code: the address still folds into the load). On the reference form (2, match-only; the pair
+// left is retail's reload of the spilled up.i * size product ahead of the forward.j load after the second grow call,
+// the order set by the split pieces' numbers): rows 12-14 with the position local's members in place of the basis
+// position 21; the draw's two word reads moved ahead of the row uploads 139; the light products moved down to row 15's
+// upload 272. Body unchanged.
+// F629 (127 unchanged). On typed geometry and split bounds, the byte draw selector or copy_vector
+// on both decoded axes gives 2 at +0x736. The grow at +0x728 still reloads +0x54 before +0xd8.
+// Signed word part or unsigned word vertex 378/393, two packed selector words 479. Size through
+// dot_product2d or dot_product2d_stepwise 355 each, rotation via dot_product2d and cross_product2d
+// in a row loop 351. Double cell radius 447. Four-component rows in a loop or specialized per row
+// 741/814. New translated point from the decoder pointer or local copy 453/445, double light
+// products 548. NOT kept: grouped lookup and order, held as a patch.
+// F630 (127 unchanged). On the typed lookup with split bounds and byte draw selector, the
+// change at +0x733 is the reload of forward.j made at +0x567 and scaled at +0x79e for row 13.
+// It still precedes the scaled up.i for row 12. Per-row scalar accumulators, clamp_callback at
+// the direction attribute or direct packed position reads give 2 each. NOT kept: grouped lookup
+// and order, held as a patch. Plane pairs by column with dot_product2d or dot_product2d_stepwise
+// and cross_product2d 383/372. Forward via vector3f_scale and vector3f_add_scaled 30, left via
+// vector3f_scale 333. Scaled forward or up before each preceding attribute 206/240, forward
+// scaled in place per row or as a column 157/330. Double angular range for trig or both paths
+// 298/294, double turn fraction 14, double size weight or wide subtraction 347/317. Four-value
+// rows 133, row setter or row scale 111 each. Clamp after light, at size or at distance
+// 359/335/371, shared shifted orientation 125. Separate branch outputs for forward as a vector
+// or scalars 252/271, both plane vectors or scalars 426/426, up alone 328.
 // @retail 0x4e260
 void __stdcall function_4e260(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
@@ -6803,6 +6857,36 @@ extern dword g_4e6494;
 // 129/126 each (same code). Separate buffer and first index locals 169 (884 B).
 // Two ranking searches on the 3 form (28 single decisions: scheduling heights and ready times, alias sets,
 // twelve colouring picks) found no match.
+// F626 (129). Absolute pass in s_lookup_16610 with nested record, both blocks
+// or record at setup 62/3/48. Index the pass array in the lookup 36/37/39,
+// through the definition alone 77. Keep the range start instead of the sum
+// 49/34/35 (extra LEA). At 3 the header still takes EAX at +0x266. NOT kept:
+// grouping and strip order, held as a patch. Original order, ten-byte rows,
+// packed range, word start, typed shader group or direct row tag 129 each.
+// Word slot 142 (right three loads but MOVZX after ADD), short or byte pass
+// 230/241, stage mask bitfield 154.
+// F627 (129). Absolute pass with the original counts and draw 10. Keep
+// the selected row too 105 (extra LEA), use five-word rows 3. Absolute
+// and masked tag indices alone 126, with data 90, program 36, both blocks
+// 37. Word offset and pass data 44, loads ECX, EAX, EDX at +0x265
+// but still EAX for the section. With program 18, header 4 (EAX and
+// ECX exchanged), both blocks 3, first index 26, table 33, tag slot 52
+// or 44 without data. Direct descriptor and program 18, descriptor only
+// 48, with slot or table 37/34. Unsigned or word section, section rows,
+// mesh counts or count helpers 44 each. Packed range with data or without
+// 168/182, promoted 44/126. Full tag or instance 44, reference copy 119,
+// byte offset 145, stream selection 18. Original order, word offset or
+// array descriptors 129/129. Offset with data only 44.
+// With that pass lookup, section index and table 2, also 2 with the
+// typed mesh or the transform. At +0xe1 and +0xe7 the load and add use
+// EAX for the table instead of ECX. Section byte or word offset 44,
+// resolved section 64, block 44, base and displacement 254. Full row
+// tag with data, slot, both or instance 52. Transform with index 44,
+// geometry with index 72, bounds count or values with flags 44, count
+// set 187. Table before sentinel 45, region and section 44, region loop
+// 68. Both stage indices 87, range table with either index 150.
+// NOT kept: grouping, nonpositive tests and strip order. The closest
+// forms are held as patches.
 // @retail 0x4c690
 void function_4c690(long tag, transform4x3f const *nodes)
 {
@@ -7767,8 +7851,59 @@ void function_47ea0(short stage, byte flags);
 // by aggregate, setter or in-place copy 189/195/339. Forward aggregate alone with
 // basis_dot_xzy either way 197/197, camera first on J and K 182. K still stays in
 // ST(0) at 0x4f8e0. NOT kept: flag, field pointer and combined changes.
+// M3 lane 13 r235 (fast screen; control 317): retail reloads the perspective byte and
+// normalizes it (setne) every iteration of the first loop; `perspective != false`,
+// `? true : false` or `!!perspective` 328 each (hoisted to a stack byte), `perspective
+// && true` 299 (an always-true term, not keepable). On that: the length summed I, K, J
+// through basis_dot_xzy 157; the existing ordered normalize of 0xd4080 for the length
+// (loop 1 then retail's exactly) 225; + the depth as basis_dot_xzy(&delta, &g_4b9dac)
+// 221; + delta through vector3d_from_points3d 202; + the bounds as PIN(depth -/+
+// radius) with a radius local 24 (1592 B); + the position copy ahead of the depth or
+// the delta 20 (held as a patch). Left at 20: loop 2's induction pointer is points +
+// 0xc where retail's is points + 0x10, so every loop-2 displacement differs. Base
+// probes on 20: either width operand order 20, width/scale through the radius 218/212,
+// high's PIN on the field read 194 and no radius local 195 (both base +0x10 but a
+// second field load), shift through point_offset_along_vector 20, direct bounds then
+// PIN 230, a point pointer local 20; on 24 the radius read first 206. The same forms
+// without `&& true` 316 (1592 B). Body unchanged.
+// F626 (317). The two projection arms with lighting_normalize_ordered,
+// basis_dot_xzy, vector3d_from_points3d, position before depth and one PIN
+// radius give 20 at 1592 B. Only the +0xc base at +0x278 and 19 displacements
+// differ. NOT kept: flag, copied helper and order, held as a patch. Default
+// off 314, with depth and bounds 113, position first 109. On 20, clamp_callback
+// on fields, radius or endpoints 76/20/56, interval helper 20. Ordinary size
+// pair 60, planar_scale 174, both final pairs 194. Late heights, products
+// or widths in the calls 20. Both inputs named 139, scalar maximum 65/128,
+// standard maximum 230 (all cost 0x4f010). Limit initial width 61 (+0x10,
+// JA for JBE/JMP). Draw helpers singly 20, both 39. Input radius 248, either
+// side of the copy 207. Subtract from copy with either correction 51.
+// Projection with position, bounds or query 39/20/213. Original loops with
+// function_1cd90, function_1cc30 or both 316/334/339 (both on 20 cost 0x4f010
+// at 177). Shared camera products and PIN with either correction 331.
+// F627 (317). Byte match at 1592 B, held as a patch. NOT kept: the
+// full check loses 0x185be0 (0 to 2, XORPS and MOVSS swapped at +0x21c).
+// Review (machine 3): the reason it is held is steering, not 0x185be0 (an accepted
+// flip): the projection flag copied through two arms and file-local __forceinline
+// helpers. A match must come from real forms alone.
+// Use both projection arms, a segment length from basis_dot_xzy and
+// scale_particle_vector_2b in a normalization helper, then the position
+// before depth and PIN with one radius. This gets 20, draw base +0xc.
+// In both draws take span and radius by const reference, return the
+// greater width and write the radius to the height output. Base +0x10,
+// height loaded before scaling, 0 in preview, plain and full checks.
+// Writing both outputs only for the ordinary draw also gave 0 in preview.
+// Both outputs on both draws, reversed factors or height returned 20
+// (MOVAPS instead of MOVSS), value inputs 128, square branch 164.
+// Direct scale or inverse 238, original loops 319, unit segment from
+// endpoints 238. Separate comparison, maximum on fields or output 20,
+// maximum by reference 220. Bounds pair 146/165, correction 39/42/143.
+// Filtered size pair 80, scaled pair or planar_scale 163. Height for
+// ordinary or filtered maximum 127/44. Width at calls from point, fields
+// or scalars 20/20/65. Size from point 20, height first 133 or 142.
+// Height output in one draw or both 139/142, width floor 41/24. Query
+// on depth or point 213. Reference result and scalar inputs cost 0x4f010.
 // @retail 0x4f7e0
-bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, short bitmap,
+bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, long bitmap,
     real cosine, real sine, bool segments, bool perspective, bool filtered)
 {
     point2f rotations[256];
@@ -9356,7 +9491,6 @@ extern bool g_4ba022, g_4ba023, g_4ba024;
 extern long g_467130, g_4858b4;
 extern void *g_467134;
 extern s_record_sources *g_467138;
-extern dword g_4ba014;
 void function_15680(short mode);
 void function_0495e0();
 void function_0496f0();

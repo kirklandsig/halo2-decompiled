@@ -608,6 +608,26 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 // F616 kept cross_product2d(forward, requested) for the side test, 136 alone or with the component dot at +0x5d1.
 // The left vector is (-forward.j, forward.i), so the sign is the same. Avoidance now occupies +0x78 and left
 // +0x84. The +0xab displacement is 0x1f8 as in retail. The 2825 bytes include seven bytes of trailing fill.
+// copy_vector on the requested input 602, on both normalization inputs 658, on all requested copies 602,
+// on the forward copy 136 or both outputs 198. Fixed-size memcpy for both normalization inputs 136.
+// Component limit loop 259, scaling in the loop 261, vector3f_scale before the loop 259, vector3f_assign
+// on the limited products 220. Descending velocity loop 210, explicit path modes 136, s_actor_moving path
+// and s_ai_object status 136 each. Copying the input only for an in-place rotation gave 484 with scalar
+// rows, 484 with dot_product2d and 486 with dot_product2d_stepwise. The scalar copy grew the frame to 0x5c4.
+// AC761. Both forward components read once in planar_vector_in_forward_frame 130.
+// The second normalization now squares i first. Only those six instructions change,
+// first remaining difference +0x25f. Held as a patch for a gain below eight.
+// Boolean success from function_29cc7e 136, function_30bf0 inside it 854 (caller
+// 0x1f38c0 loses), more clear-and-normalize pairs through function_29cc7e 991.
+// Named projection fraction with dot_product2d 138, planar inputs 136, ordinary
+// and stepwise rotation rows 338. Both query flags output-only 667, one optional
+// obstacle pointer throughout 520, nullable facing source 499. Control record at
+// +0x654, short path selector local, final status byte and memcpy outputs 136 each.
+// Component dot on the left axis 162 (left moves to +0x78), on the basis components
+// in both rotations 333. Shared rot2d_sc 153. Left through point2f_set 142, forward
+// through vector3f_assign 538, output through scale_particle_vector_2b 195.
+// Both rows through vector3f_assign with the forward components read once and the
+// moving vector read directly 332, with all four components read once 130.
 // @retail 0x29cbb0
 void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
 	short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

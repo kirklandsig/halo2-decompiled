@@ -1195,6 +1195,44 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // +56 B from expanded `0x1c4a80`, one-caller helper); two-stage `move_ok` bounds 269 (`1196 B, +0x5b`); `c_z_shape_view
 // **` body-shape slot pointer 270 (`1196 B`); testing `v5() == 0x15` ahead of `== 4` 270 (`1196 B`); unconditional
 // `in_bounds` local 274 (`1200 B`); `if (state[1] >= 1) --state[1];` 284 (`1192 B, +0xab`). Still BLOCKED-BY 0xb7430.
+// M3 lane 2 r232 (fast screen with 0x1e5b50 and 0x118700, MATCH each run; control 262 at 1192/1164 B): the compound
+// test through a named body-shape type (`long body_type = ...->v5()`, no second `current` read) 266 (1192 B); the
+// +0xd4 component index named once for its test and the 0xb58c0 call 262 (same code); `point3f position` declared at
+// the top of the 0x20 block 262 (same code); the tick rate read from the globals at each of the three position rows
+// 266 (1196 B); the world-bounds test ahead of the parent test in the move condition 262 (same code). The 28 extra
+// bytes are the expanded 0x1c4a80, which retail calls from inside the inlined 0xb7430. Still BLOCKED-BY 0xb7430.
+// Body unchanged at 262.
+// M3 lane GA r154 (12 untried compiled fast trials on clean HEAD with all 14 matched peers 0x1e5b50, 0x1fc4b0,
+// 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450, 0x1fa810, 0xa9f70 and
+// 0xdc370 MATCH unless noted; control 262 at 1192/1164 B, +0xbb; body unchanged): output blocked-flag bitfield and
+// `<` ternary capsule radius in the ctor argument both tie `262` (`1192 B`); existing `basis_dot_xzy(&velocity,
+// &velocity)` `256` (`1188 B`, `-6` under bar and retail `0x1e579a` sums `i,j,k`, NOT kept); dropping the second
+// `object_get` re-fetch `247` (`1180 B`, NOT kept: retail `0x1e58c7` reloads `g_4e0300` there); inline `same`
+// condition without local `267` (`1196 B`); dropping `&velocity` null guard `267` (`1196 B`); compound-first `same`
+// `||` `272` (`1200 B`); copying origin before `+=` position steps `289` (`1212 B`); calling matched `function_b77d0`
+// directly `299` (`1100 B, +0xe`, breaks `0x118700`); existing `real_truncate` in case 6 `304` (`1188 B, +0xa6`);
+// `default: break;` `340` (`1200 B, +0xa6`); existing `copy_vector` on all five entry vector copies `366` (`1192 B,
+// +0x1a`). Still BLOCKED-BY 0xb7430. Body unchanged at 262.
+// M3 F631: 262 at 1192/1164 B. The +0xbb table displacement follows the extra code. The first shape
+// difference at +0x137 is ESI holding the body instead of the request. With the two-use zero, shifted bit,
+// velocity bound after its store and whole shape helper, the first product, reloads after 0xb87b0 and
+// expanded 0x1c4a80 remain. Parent and bounds predicate, separate point store, split three-call finish,
+// guarded step with bounds predicate, setter result, and full step with required origin or input all 223.
+// Ordinary inline finish 180, position update 388, write with notification 322, two-call refresh 172
+// (1144 B, both 0x1c4a80 and 0xb8600 left inside the helper). Scoped finish 184, map only 179, map with
+// requested point 184. Optional origin through integration 338, with velocity 394, with the input bit 295
+// (direct 0x1c4a80 but a run-time null test, last two lose 0x118700). NOT kept: one-caller helpers, order
+// and grouping need a match. The 172 form is held as a patch.
+// M3 lane GC r94 (11 compiled untried fast trials on clean HEAD with all 14 matched peers 0x1e5b50, 0x1fc4b0,
+// 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450, 0x1fa810, 0xa9f70 and
+// 0xdc370 MATCH every run; control 262 at 1192/1164 B, +0xbb; body unchanged): typed `*(point3f *)(out + 0x58) =
+// *g_468788`, existing `bit_vector_test` on active bit 8 only, `matrix.position.z = margin * 0.5f + matrix.position.z`
+// inside `capsule_update_1e55d0`, and `0.3f * (real)g_510c54->field_2_3` in case 6 all tie 262 (`1192 B`, same code);
+// `point3f const &` origin reference without `rate` local 266 (`1196 B`); existing `bit_vector_set` on the outer
+// blocked-flag writes only 267 (`1196 B`); `length_sq3f(&velocity)` without `&velocity &&` guard 267 (`1196 B`);
+// preset `g_47f05c` capsule radius with `candidate > radius` 268 (`1196 B`); inlining `margin` inside
+// `capsule_update_1e55d0` 275 (`1200 B`); existing `bit_vector_test` on the `0x20` flag only 277 (`1204 B`);
+// compound ternary without reloading `current` 286 (`1216 B`). Still BLOCKED-BY 0xb7430. Body unchanged at 262.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

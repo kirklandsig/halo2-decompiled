@@ -34,7 +34,6 @@ namespace D3D
 	dword volatile *WINAPI MakeRequestedSpace(dword fallback_size, dword requested_size);
 }
 
-extern bool g_4ba019;
 bool function_143c0(long tag, short index, short stage, real priority);
 
 /* Rounds toward negative infinity: truncates, then subtracts one when the
@@ -2415,6 +2414,42 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // projection forms the j and k products offset-first and the i product delta-first after the first add, which is how a
 // product reads when the offset's i is the one field kept in memory; no form here gives that with the nearest index
 // in EDI.
+// M3 lane GD r92 (14 untried compiled fast trials + 1 repro with all 5 matched peers/caller 0x22750, 0x22c30, 0x24550,
+// 0x146020 and 0x23690 MATCH every run, 0 caveats; control 418 at 2094/2122 B, +0x2, fr=0x1c; body unchanged): on HEAD,
+// `scaled_difference3f` + `vector3f_add` direction lerp scores `389` (`2122/2122 B, fr=0x1c`, NOT kept: splits retail's
+// fused `subss; mulss; addss; movss` lerp into store+reload padding); `copy_vector` in `copy_light_sample` `571`
+// (`2101 B`), `dot_product2d` + `.k` or `dot_product2d_stepwise` + `.k` `593`/`593` (`2076 B`), and `inline 0x22c30`
+// with `offset.k * delta.k + dot_product2d` `562` (`2095 B`). With `inline 0x22c30` on `source->entries` forms:
+// `dot_product2d` + `length_sq3f(&offset)` `635` (`2051 B`); `scaled_difference3f(..., 1.0f)` `delta` `582` (`2140 B`);
+// `vector3d_from_points3d` + `vector3f_negate_ab` `delta` `572` (`2134 B`); on the `398` lead (`source->entries` + late
+// `first` + 2nd-diff `length_sq3f` + `if (second) ... else`), `offset.k * delta.k + dot_product2d` `585` (`2142 B`),
+// `copy_vector` in `copy_light_sample` `544` (`2131 B`), `scaled_difference3f` + `vector3f_add` lerp `589` (`2156 B`),
+// and `sample` local ahead of `if (i != nearest)` `559` (`2109 B`); on the `402` lead (repro `402` at `2124 B, +0x9`),
+// `if (count > 1) ... else` `551` (`2126 B`) and `if (g_5093f4)` first `578` (`2122 B`). Body unchanged at 418.
+// M3 lane GB r156 (16 compiled untried fast trials + 1 repro across 2 batches with all 5 matched peers/caller
+// 0x22750, 0x22c30, 0x24550, 0x146020 and 0x23690 MATCH every run, 0 caveats; control 418 at 2094/2122 B, +0x2,
+// fr=0x1c; body unchanged): with `inline 0x22c30` (`m00=5`, 0x22c30 MATCH) on HEAD: `count == 1` `if/else`, direct
+// `delta` fields, and typed BSP count read each tie `418` (`2094 B, m00=5`), `continue` + early-return `!second` `420`
+// (`2103 B`), shared `best_distance` + `fraction = 0.0f` before scan 1 + `if (second) ... else` `421` (`2103 B`),
+// nested `if (opposite != NONE)` without `NULL` `second` `425` (`2101 B`), loop-local `sample` pointer + `length_sq3f`
+// `646` (`2039 B`), direct `offset` fields + `length_sq3f` `649` (`2039 B`), and `copy_light_sample` taking `long
+// order` on HEAD ties `418`. On rebuilt `398` (`2124/2122 B, +0x9, fr=0x2c, 580/580 insns, m00=5, ox=0`): `best_index`
+// copy for scan 2 and `vector3f_add_scaled(-1.0f)` on late-`first` `delta` both tie `398` (still spilling `offset.j` at
+// `[esp+0x28]` and leaving `nearest` in memory), shared `best_distance` + early `fraction` `399` (`2124 B`), `dot3f(&diff,
+// &diff)` `540` (`2122 B, fr=0x20`), `sample` before `if (i != nearest)` `559` (`2109 B, fr=0x20`; with 1-diff
+// `length_sq3f(&offset)` `641`), and `vector3f_assign` `offset` `802` (`2322 B, fr=0x30`). Body unchanged at 418.
+// M3 lane GB r158 (14 untried compiled fast trials with all 5 matched peers/caller 0x22750, 0x22c30, 0x24550, 0x146020
+// and 0x23690 MATCH every run, 0 caveats; control 418 at 2094/2122 B, +0x2, fr=0x1c; body unchanged): on the `402` +
+// `inline 0x22c30` lead (`fr=0x2c, m00=5, ox=5`, 8 trials): component-written `fallback` + `color3f`, `vector3f_assign`
+// `fallback` + named `zero`/`one` (both still emit entry `xor eax, eax; cmp ebx, eax`, confirming the zero-CSE comes
+// from spilled `nearest = 0` rather than the fallback pushes), `count == 1` `if/else`, and scan-1 swapped update order
+// all tie `402` (`2124 B`); `closest_distance` ahead of `nearest` `403` (`2124 B`); late `first` + `if (second) ... else`
+// `398` (`2124 B, ox=0`); nested `if (opposite != NONE)` `560` (`2122 B, ox=5`); `if (count <= 0)` fallback first `583`
+// (`2122 B, ox=5`). On `398` + `inline 0x22c30` (2 trials): direct `j, k, i` `offset` + 2nd-diff `length_sq3f` `832`
+// (`2351 B`); blend-first tail + `closest_distance` first `584` (`2158 B`). On HEAD + `inline 0x22c30` (4 trials):
+// `closest_distance` ahead of `nearest` `416` (`2094 B`, -2 under bar, decl order), component `fallback` + `color3f`
+// ties `418`, `samples` bound after `delta` `438`, and blend-first tail `378` (`2122 B`, NOT kept: arm swap against
+// retail's `<= 0` / `>= 1` / blend order). Body unchanged at 418.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

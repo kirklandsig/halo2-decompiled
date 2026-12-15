@@ -1022,6 +1022,18 @@ bool g_47f05b;
 // `0x4576a4` alongside its null check); non-virtual helper dispatching `method6(0)` through the base pointer in a `novtable`
 // 1-arg base ctor 65 (`163 B`, keeps both `0x453760` and `0x4576a4` alongside the non-devirtualized indirect call). Body
 // unchanged at 34.
+// M3 lane 1 r246 (fast screen with 0x146ac0, 0x146b30, 0x146b80, 0x146bf0, 0x146da0, 0x146de0, 0x146fd0, 0x147090,
+// 0x1470f0, 0x147110, 0x22c0a0 and 0x22c3e0 MATCH unless noted, 0x146e30 120 unless noted; control 34 at 141/146 B,
+// +0x25; header and body restored). The fixed base's size mask is 0x0ffffffc, the low 28 bits less the last two, so its
+// fields as bit fields (a bit field's store reads its word first), each with the plain word kept beside it for the
+// readers: size in 28 bits with a 4-bit flags field, size stored first 34, flags first 34; a 2-bit flags, 26-bit word
+// count and 4-bit spare split 34 (0x146b80 24, 0x146e30 125); the count in 31 bits with a lock bit 34. On the form with
+// a storage subclass that owns the 0x15000-byte buffer: the 28/4 split 35 (140 B), the 2/26/4 split 35 (0x146b80 24),
+// the 31/1 count 35. The three fields set by a member that returns `*this` 34; the size clamped at zero before the mask
+// 34 (0x146b80 27, 0x146e30 127), on the subclass 35; the size through `((dword)(size >> 2) << 6) >> 4` 34; the size as
+// the buffer's end less its start 36 (146 B), on the subclass 38 (144 B). The 0x453760 store is still dropped in all
+// thirteen, so a bit field's read of its own word does not keep it. With the subclass that one store is the only
+// difference left (38 of retail's 39 instructions, aligned difference 2). Body unchanged at 34.
 // @retail 0x146a20
 void function_146a20(void)
 {
@@ -1320,6 +1332,22 @@ void function_146de0(void)
 // division 144/135, signed remainder 138. On success, signed quotient 129, remainder applied
 // to capacity by sign 126, double remainder 123, positive offset 129. Short signed remainder
 // 116 puts the block in EDI but still spills size. NOT kept: four better, 388/411 B.
+// AC755. The complete allocator arena scored 120. A grant in usable bytes from one request or
+// the loop scored 126/126. Returning the block with raw or usable capacity scored 133/133.
+// Bounds relative to the first 16-byte unit after retry or on success scored 136/140, a signed
+// relative limit 143/129. The 136 and 129 put size in EBP, block in EDI and the high tick
+// word at ESP+0x18. Wide bounds on success scored 139, a signed offset to the lower bound
+// on success or after retry 135/143. Rounding a signed offset as in 0x22c330 scored 127.
+// With type 2 via function_12d400, the signed window scored 124, first-unit bounds 140 and
+// signed limit on success 124. The two pump-slot stores remain and 0x12c600 stays a call.
+// AC764. Requests in dwords scored 152, final whole dwords 144, reserving prefix words
+// from a dword request 146. On success, whole words after the short gap scored 120,
+// whole intervals plus trailing words 123, reserved prefix words 127, words between
+// endpoints 130. Signed byte gap on success or after rounding 142/146, signed byte
+// displacement from the remainder on success or at construction 136/146. Signed page
+// offset with a gap or span on success 125/125, gap after retry 131, short endpoints
+// on success 123. The 131 recovers size in EBP and block in EDI through the pump test.
+// The update remains a call even on the two 411-byte forms (120 and 123).
 // @retail 0x146e30
 c_havok_abstract_allocator *function_146e30(void)
 {

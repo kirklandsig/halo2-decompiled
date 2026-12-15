@@ -1005,6 +1005,18 @@ void function_11bed0(s_location *location, point3f const *point);
 // test both tie 77 (`217 B`); `index < data->high_water_index` in `while` 79 (`222 B`); a file-local template inline
 // updater 171 (`122 B`, helper outlines under `/Ob1`). `0x11bed0` stayed expanded at every direct call site. Still
 // BLOCKED-BY `0x11bed0`'s inline decision. Body unchanged at 77.
+// data_datum_iterator_set_current at the first slot or the next 148/147, both with separate slot and handle 119.
+// One slot loop using its packed index for both lookup and advance 77, the record and absolute index 100, the
+// record and packed index 87. Testing the packed index after the slot gave 79 with the typed lookup or 86 with
+// the current record. Carrying that record and handle between searches 92, starting via the bool iterator 107.
+// Bool entry then the packed walk 146, bool steps indexing by handle or slot 124/92, called steps by handle 105.
+// All expand 0x11bed0. The 77 form packs once per pass and still saves EBP after the first scan.
+// Ending the packed walk on the resolved record gave 163/134 with the inline/called salt check,
+// 178/155 with the low slot. Signed and unsigned byte slots both gave 80 on the record walk and
+// 91 on the index walk. A byte slot for lookup and advance from a packed handle gave 116.
+// Updating and advancing in one step gave 148/100 for handle/slot, 211/93 for iterator success
+// or record, 82 with the success step expanded, 213/81 returning packed success or the next slot.
+// The two short bodies call the whole step. All other forms still expand 0x11bed0.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -4620,6 +4632,27 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // `goto done` 746 (2501 B) or early returns 737 (2501 B); flat creation + guard-scoped alternate + 5-call bit-setting
 // helper + `(bool)` alternate compares 715 (2499 B); structured `if (impulse_end || end_definition == NONE)` stop arm
 // 617 (2488 B; without end_flags 634 at 2495 B). Body unchanged at 495.
+// M3 lane GA r151 (13 untried compiled fast trials with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070, 0x21cf80, 0x21a050,
+// 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 all MATCH unless noted, 0 caveats; control 495 at 2504/2518 B, +0x4,
+// fr=0x3c; body unchanged): existing `normalize3d` 494 (`2504 B`, -1 under keep bar); existing `local_camera_get`,
+// lower-first and class+lower-first pitch add orders, and flat `if/else if` stop-end dispatch all tie 495 (same
+// code); integer pitch subtraction before float cast 496 (`2502 B`); existing `playing->looping = 1` and
+// `SOUND_PLAYBACK_GET` `playing->fading = 1` bitfields 498 each (`2504 B`); `dword current_alternate` in active arm
+// 618 (`2518 B`); `for`-loop transition walk 631 (`2506 B`); default-first stop arm keeping `end_flags` 675 (`2483 B`);
+// `if (minimum < 0.001f)` 723 (`2488 B`); default-false `combine_sources`/`lookup_identifier` 779 (`2487 B`, breaks 2
+// peers). Body unchanged at 495.
+// M3 lane 16 r273 (about 85 fast trials, the matched peers in the same file MATCH unless noted; control 495 at 2504 B,
+// 269 rows differing once lined up, 129 with registers and stack offsets masked): retail keeps the track in EBP, the
+// state in EBX, the definition in no saved register (a frame home) and NONE in ESI at the loop top. Forms, score
+// (bytes, aligned / masked): `alternate` read inside the definition guard 656 (2488 B, 257 / 116); with one shared
+// predicate helper for the two stop tests 690 (250 / 108); with the state held as a byte 692 (234 / 101); with no
+// end-flags local 683 (2481 B, 290 / 98); with a tail distance helper, a walk reference helper, a next-state helper
+// and the playback state copied once 676 (2497 B, 305 / 108); the impulse bits spelled as a mask, a shift or a field
+// 668 to 683; the gains cleared by a loop 717 (328 / 105); the track reset in both arms 741 (2488 B); the creation
+// guards nested, inverted or joined 717 to 735; the current state cleared in each start arm 743 (2484 B: the track
+// takes EBP but the definition then takes ESI and the frame grows to 0x40); current and next state set in each arm
+// 711 (2521 B); a next-sound helper 716. Two guard spellings, two helper spellings and a state alias give the same
+// code. Body unchanged at 495.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

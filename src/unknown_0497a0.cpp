@@ -71,12 +71,19 @@ void function_0497a0(
 			break;
 
 		case 2:
+#if GAME_BUILD
+		default: /* the game draws views with mode 0 (the light views when a level
+		            gives way to the next); retail's dispatch tests for 1 alone,
+		            so they run this case */
+#endif
 		{
 			inv = -1.0f / (shape0 ? shape0->f0c : shape1->f2c);
 			break;
 		}
+#if !GAME_BUILD
 		default:
 			__assume(0);
+#endif
 	}
 
 	if (source->type != 1)
@@ -144,6 +151,9 @@ void function_0497a0(
 	}
 
 	case 2:
+#if GAME_BUILD
+	default: /* mode 0, as above */
+#endif
 	{
 		result->v40.i = v2.i * inv;
 		result->v40.j = v2.j * inv;
@@ -153,8 +163,10 @@ void function_0497a0(
 		result->f5c = 0.0f;
 		break;
 	}
+#if !GAME_BUILD
 	default:
 		__assume(0);
+#endif
 	}
 
 	*old20 = *(vector4f *)&result->v20;
