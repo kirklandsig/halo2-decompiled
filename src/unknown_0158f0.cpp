@@ -935,6 +935,19 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // single-caller template two-arm commit helper `103` (`26/95 B`, `0x1d3f0` `96`); a local `{ D3DPalette *; unsigned int
 // ok : 1; }` bitfield pair struct `66` (`63/95 B`, `0x1d3f0` `96`, bitfield padding with creation still out of line, NOT
 // kept). Still BLOCKED by the link-wide inlining threshold. Body unchanged at 99.
+// M3 lane GA r150 (12 untried compiled straight-line fast trials with 0x1d3f0 and all 8 matched peers 0x12280, 0x122c0,
+// 0x158f0, 0x159b0, 0x15a60, 0x15b70, 0x15c90 and 0x15cd0 MATCH every run, 0 caveats; control 99 at 30/95 B, 0x1d3f0 77;
+// body unchanged): reading the table via an end pointer offset by `-6`, paired file-local inline size-lookup and
+// null-test helpers, a typedef pointer declared in a success-first `if` calling an inline allocator helper with per-arm
+// returns, a file-local __forceinline 3-arg `(palette, out, bool *)` commit helper, the platform result type with an
+// early success return on success with a non-null palette, the platform's palette-create call with a null device
+// pointer and success-first per-arm returns, and an anonymous-namespace struct with two `static inline` create/commit methods
+// all stay `99` (`30/95 B`, `0x1d3f0` `77`); a slot reference with preset `created = false` and per-arm stores `97`
+// (`32/95 B`, `0x1d3f0` `77`); a file-local inline reference-slot early-return helper and comma-assigned size argument
+// with per-arm returns `103`/`103` (`26/95 B`, `0x1d3f0` `77`); an `operator,` local sink struct `103` (`26/95 B`,
+// `0x1d3f0` `68`); a local constructor-plus-flush-method holder struct `86` (`42/95 B`, `0x1d3f0` `67`, outlined
+// constructor padding with creation still out of line, NOT kept). Still BLOCKED by the link-wide inlining threshold.
+// Body unchanged at 99.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

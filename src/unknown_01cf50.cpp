@@ -6889,6 +6889,28 @@ extern dword g_4e6494;
 // base before the part, its index or NONE test, or offset before NONE 3/126 each
 // with grouped / plain lookup. Long material subscript 137/182 (extends before
 // comparing). NOT kept: grouping and order.
+// M3 lane 2 r231 (129, body unchanged). Rebuilt: grouped lookup with the strip count first and `<= 0` counts 3
+// (877 B, first +0x266); without the counts 6, without the count order 7, lookup alone 10; counts alone 129,
+// count order alone 126, both 126.
+// Cause of the 129, read from the colouring priorities: the tables pointer and the material pointer compete for
+// EDI in the same pass, 288 against 296, and both figures scale with the number of register candidates referenced
+// in a block. The pass-loop block (lookup and setup call) references 13, the draw block 21. One more in the
+// pass-loop block or one fewer in the draw block puts the tables first (304/288 or 288/280); the section pointer
+// overtakes the section index (index made in EBX, no extra move at +0x62) only with two more in the pass-loop
+// block. The grouped lookup supplies exactly those two (pass definition and header become candidates), which is
+// why it reaches 3, and they are also its last error: the header, now a candidate, reuses EAX where retail's takes
+// ECX (retail: EAX, ECX, EDX with the geometry reload into EAX between header and record). With plain pointers
+// the three loads and the geometry reload come out in retail's order and registers as soon as the tables hold
+// EDI: strip count read in the draw call 51, first index and buffer in the call 53, both 57 (877 B, first +0xd2;
+// the draw block then reads them after function_1cf50, the section index still goes through EAX and the latch
+// reloads the pass list into EDX). NOT kept: those move reads across a call against retail's order. So retail's
+// pass-loop block references two more candidates than the plain form, and they are not the pass definition and
+// header; which values they are is open (inline helper parameters are propagated and add none).
+// Plain chain forms, each also with the count order and `<= 0`: header and record locals, header local with the
+// record read in the call, header through an s_tag_array at +0x1c, pass tag local, whole chain in the call:
+// 129/126 each (same code). Separate buffer and first index locals 169 (884 B).
+// Two ranking searches on the 3 form (28 single decisions: scheduling heights and ready times, alias sets,
+// twelve colouring picks) found no match.
 // @retail 0x4c690
 void function_4c690(long tag, transform4x3f const *nodes)
 {
@@ -9099,6 +9121,37 @@ PRIVATE inline void glyph_remove_first_1f5c0(bool *removed)
 // or promoted span 332/311, short absolute X from the first word 165. Signed
 // coordinates from right by column or end pointer 118/118, bottom 133, both 286.
 // Relative to the glyph in X, Y or both 318/321/320. NOT kept: combined changes.
+// M3 lane 2 r231 (213 on this set, was 328; full build 1133/1133 bytes, first difference +0xf). Not kept: the removal helper
+// __forceinline (a steering form; with the plain inline helper the rest of this set measures 362), the header as a plain local, the four clip edges in a
+// short_rectangle2d (retail stores the left edge as a word at +0x1e inside one 8-byte block and reuses +0x1c for
+// the row counter) and the bitmap limits read through the typed bitmap inside the clamps. Measured on that set:
+// four shorts 262, named limits 222, a named row start for both ends 213 (same, left out), the ring compare as a
+// short 251 (worse here), that with a word buffer or the lead's fill text 251.
+// Lead at 2 (1133 bytes, also 2 in the full build; held as a patch): the kept set plus the header declared before
+// the offset, `x = 1` before `y += h` in the wrap block, the ring compare as a short and
+// `long wait = 0; if (removed) wait = 1;`. Without each piece: header order 4, wrap order 287 (1149 bytes: the
+// constant 1 is then made after the add and again on the skip path, where retail makes it once before the
+// branch), short compare 27 (a short local or a cast give the same code), wait by if 251, plain inline helper 358
+// (1071 bytes), volatile header 366 (1188 bytes), four shorts 54, named limits 19, no row start 3. Chained reset,
+// either sum order, word or byte buffer and three fill spellings change nothing (2 each). NOT kept: statement and
+// declaration order, and the wait value set by a test.
+// The last two bytes (+0x352: retail `lea edi,[ecx+ebx*2]; add edi,edx`, ours `lea edi,[edx+ebx*2]; add edi,ecx`)
+// are the operand sort of the fill address. Twice x, the row offset's induction temporary and the buffer sort in
+// falling rank, and the temporary (numbered late, after some 1700 other values) outranks the buffer (an early
+// local), so it becomes the LEA base. That rank wraps every 2048 numbers: with 160 or 310 unused
+// initialised locals at the top (diagnostic, not kept) the temporary wraps below the buffer and the function
+// MATCHES in the reduced build. So retail's body numbers some 300 or more further values before the fill (modulo
+// 2048) than ours does; nothing in the fill's own text can move it. A file-local inline entry accessor at all 14
+// table uses leaves both ranks as they are; unused locals in another function of this file or unused externs do
+// not move them either. A row offset kept in a named local that is first referenced before the buffer also puts
+// the buffer in the LEA base, but then the product is made before the row guard (283 declared late or early, 111
+// with its own guard).
+// Also on the lead: the buffer through a reference, through a pointer to the pointer, a fill helper taking it by
+// reference or by address, the buffer as an integer, 32 unused locals 2 each; y, or x and y, first referenced early
+// 5; the offset assigned inside the row loop, or the character offset reused for it, 2; a do-while with its own
+// guard 308 (1171 bytes); row pointer local 310 (1171 bytes); x and y declared at the top 2. Two ranking searches
+// over the lead (30 single decisions) found no match. On the kept set, the wait argument as the flag itself or
+// cast to long 307 (1119 bytes), as `removed != false` 213 (same code).
 // @retail 0x1f5c0
 void __stdcall function_1f5c0(long character_index)
 {
