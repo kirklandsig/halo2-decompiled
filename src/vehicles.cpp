@@ -4847,6 +4847,19 @@ PRIVATE inline real vehicle_angle_fraction(real angle)
 // airborne torque 3x vector3f_add_scaled 1122 (late damping 1107, zero-init error 1122, with glide 1146, all 8 sites
 // 1200); dot3f glide speed + push 1123; direct g_4687b0 + push 1123; airborne cross3f + aggregate 2d copies 1145;
 // glide dot3f + cross3f + all 4 add_scaled 1184. Frame 0x78 vs 0x74 and 0x142640/0x1427f0/0xa75d0 call split remain.
+// M3 lane 1 r248 (H2M_FAST with 0xa75d0, 0x142640, 0xba690 and 0xf6670, all MATCH each run; control 942 at 4698 B,
+// frame 0x78). Frame reading: retail keeps the planar input (x at +0x6c, y at +0x70) in the home of the angular-velocity
+// output of 0xba1d0, which nothing reads, and the forward and left speeds in the acceleration vector's home (+0x60 and
+// +0x64, each overwritten by the acceleration's own row), where this build gives each value a home of its own. Forms:
+// the angular output declared in a block of its own around the 0xba1d0 call 942 (same code: the home is still not
+// shared); the working velocity copy declared at function scope after that call 943; the facing, forward and input
+// points declared at function scope 942 (same code); the two speeds computed into the acceleration vector's i and j,
+// then updated in place by the acceleration rows, 1034 (4650 B), with the scoped angular output as well 1034. Body
+// unchanged; still BLOCKED-BY 0x142640, 0x1427f0 and 0xa75d0 (the call/inline split). Frame packing on this body: the
+// input (8 bytes, ten references, live into the airborne block) opens a slot of its own, and the angular output (12
+// bytes, one reference at the call) joins the slot of the acceleration, the working velocity copy and the airborne left
+// vector, the newest 12-byte slot it does not overlap; for retail's layout it would have to pass that slot and join the
+// input's.
 // @retail 0xf3010
 void __stdcall function_f3010(long vehicle_index, s_vehicle_physics_state *state, real steering)
 {
@@ -6835,6 +6848,17 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // 0xd00057b MAX 537; 0xe00057c inline reverse 535, calling function_f78b0 570 (2940 B); function-scope bool local in
 // 0xe000583 513 (2975 B, ins=764/764, mk=16, restores `setne cl; test cl, cl`; NOT kept: one-use local). Still
 // BLOCKED-BY 0xf8070 (contributor) for the remaining XMM zero/result numbering.
+// M3 lane 1 r248 (H2M_FAST with 0xf78e0, 0xf78b0, 0xf8070 and 0x24590, all MATCH each run; control 534 at 2974 B).
+// A sequence alignment of today's listings with the XMM numbers masked leaves 34 rows: the blend arm's two re-zeroes
+// (BLOCKED-BY 0xf8070), the 0xb000597 else arm's EBX/EBP swap (12), three x87 product sides (12), 0xe00057c's zero copy
+// and our extra pop block (3), 0xe000583's `setne cl; test cl, cl` (2) and the padding. A forced-ranking search over 14
+// decisions finds one gain only, the velocity pointer in EBP (534 -> 519): the allocator ranks the velocity pointer 28
+// (its two selection arms +4 each, the dot block +24 with four candidates, minus four) above the flags address 12 (+12,
+// +4, minus four), so the pointer takes EBX first. Forms: 0xe000583's test through the existing bit_vector_test on the
+// object flags (bits 2 and 3), as a negated `&&` guard and as a positive `||` block, 555 each (2989 B: two bit tests);
+// 1, 2, 3, 4, 5, 6, 8, 10, 12 and 16 unused initialised longs at the top 534 each (no numbering state on this body);
+// the velocity selection as the address of a conditional lvalue 534, the velocity pointer declared `const` 534 and the
+// moving dot summed i, j, k with the velocity operand first 534 (all three the same code). Body unchanged.
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {
