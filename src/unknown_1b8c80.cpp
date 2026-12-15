@@ -1509,6 +1509,12 @@ extern "C" void _ReadWriteBarrier(void);
 // through a `dword *` to the field formed after the lookup, with/without the barrier 17 (209 B)/46 (212 B); the index
 // parameter typed `dword` (the table entry cast), with/without the barrier 6 (same code)/44 (208 B); a second barrier at
 // the top of the flags arm 9. Body unchanged.
+// AC755. Returning a point after the actor fallbacks scored 49, reporting the need for fallback 44.
+// copy_vector from the slot or its direction payload scored 33/43, with the owner byte and ordinary
+// lookup 43/47. Gating on the writable point or vector scored 40/43. An embedded s_seat_selection
+// and direction scored 29 through the payload and 6 through the whole record. Returning permission to
+// install the direction scored 45, passing selection and direction separately 44/50 through record
+// and payload. The whole record still loads after the branch. The payload folds the data load into the add.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {

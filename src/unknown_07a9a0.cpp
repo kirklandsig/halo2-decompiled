@@ -2809,6 +2809,16 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // fr=0xb0, mk=416`); computing `spread = last - first` under `if (first != NONE)` outside the `if` 851 (`2808 B`, -4
 // under bar and extra branch); `result = result && memcmp(...) != 0` in type-5 scan 819 (`2828 B, ret 8`, breaks
 // `0x6d4c0` 242 and `0x73530` 8). Still BLOCKED on top `0x192e60` cross-TU inlining. Body unchanged at 855.
+// andrewnakas lane FR (reduced image, control 855): every structural difference is an inline choice. Retail calls 0x192e60
+// at the top, expands 0x193300 (the variant_upper_place switch: retail's extra jump table at +0xad) and expands 0x63220 in
+// the player loop (with 0x192e60, 0x631f0 and the first 0x1931a0 call inside it); ours expands the top 0x192e60 (second
+// 0x1934f0 call), calls 0x193300 and 0x631f0, and has 0x63220 written out. Inliner: top 0x192e60 (cost 65) sits at freq 1.0
+// and calls only at <= 0.6; 0x193300 (cost 49) needs >= 0.25 (ours 0.125); 0x63220 (cost 87) needs > 2.23 (ours 0.27: five
+// early-return tests halve it). The loop calling 0x63220 with the opening as `result = false; else if (type == 5) {..};
+// if (!result) return result;` expands it with retail's nested choices (983); with a `valid` local 0x193300 expands
+// (1048); `if (result) { rest }` gives retail's ret 4 and head; `long histogram[16]` + memset gives frame 0xb4 exact. All
+// of retail's choices together need the top 0x192e60 site at <= 0.6, which only an always-true test gives (diagnostic
+// 815); without it 976. The getter call, an explicit state test and a switch on the state all keep that site at 1.0.
 // M3 lane GB r155 (14 untried compiled fast trials + 1 pragma diag with all 18 matched peers 0x6d4c0, 0x73530, 0x63220,
 // 0x631f0, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0, 0x1934d0, 0x1933a0,
 // 0x1933d0, 0x91e30 and 0x91f00 MATCH unless noted, 0 caveats on 0x7e210; control 855 at 2796/2828 B, +0x2, fr=0xd0,

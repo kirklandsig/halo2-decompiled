@@ -34,7 +34,6 @@ namespace D3D
 	dword volatile *WINAPI MakeRequestedSpace(dword fallback_size, dword requested_size);
 }
 
-extern bool g_4ba019;
 bool function_143c0(long tag, short index, short stage, real priority);
 
 /* Rounds toward negative infinity: truncates, then subtracts one when the

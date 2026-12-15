@@ -1,4 +1,4 @@
-// @flags /O2 /arch:SSE /Gr
+// @flags /O2 /Ob1 /arch:SSE /Gr
 /* UNKNOWN_1317A0.CPP: weighted accumulation, global table lookup, colour conversions */
 
 #include "unknown_11c920.h"

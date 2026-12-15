@@ -585,6 +585,15 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // 393 (1784 B); ternary reverse indexing at all clip-walk edge accesses 426 (fr=0x58); plane3f *face_plane pointer at
 // function_120790 only / all uses / + valid-flag clip 426 / 428 / 438 (fr=0x60); while/for (iteration == 0 || ...) and
 // for with top break 435 / 443 / 426 (fr=0x58).
+// A helper projecting the current vertex and forming the clip line, rejecting zero length first,
+// scores 274 (1799 B, +0x4a), also with the first endpoint included. It still keeps iteration in
+// EDX and puts the zero case before the clip call. Held as a patch. NOT kept: one-caller helper
+// and order. Success first 412, the zero case first in the loop with dot_product2d 406, conditional
+// distance 410. Project the directed pair 378 or each side by index 412. Typed mesh vertex,
+// planar_normalize or odd bank test 296 each, planar_normalize with dot_product2d_stepwise 295.
+// Separate clip output count 408, clip operation returning count 404 or status 403, optional clip
+// notification 393. Adjacent span scan 413, newest first 411. Both cross products through planar_scale
+// 403, scale then add the displacement 397, point_offset_along_vector on the 0x120790 result 414.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
