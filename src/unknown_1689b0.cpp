@@ -3245,6 +3245,35 @@ real magnitude3d(vector3f const *v);
 // NOT kept: declaration and statement order, and the function does not match with them. They are worth 22 on
 // HEAD and touch only the prism head, apart from the regions of the held 112, 164 and 222 forms.
 // Two ranking searches on HEAD (20 single decisions nearest the first difference) changed nothing or lost points.
+// M3 lane GB r153 (16 compiled untried fast trials + 1 repro with all 7 matched peers 0x120790, 0x2469b0, 0x16a440,
+// 0x17a380, 0x1689b0, 0x1696d0 and 0x1697c0 MATCH every run, 0 caveats; control 343 at 2896/2882 B, +0x2e, fr=0xb964,
+// cur=ebx; body unchanged): on HEAD (343, 8 trials): replacing `counts[3]` with `s_shape_counts`, post-increment on
+// both loops and tallies, and declaring only `first` and `second` at prism scope all tie 343 (`2896 B`, same code);
+// `dot3f(&prism->plane.n, (vector3f const *)point) - prism->plane.d` in place of `plane_distance_to_point` scores 375
+// (`2896 B`, shifting the prism anchor off `plane.j`); swapped `!(inside && fabs(distance) < 0.01f)` 606 (`2909 B`);
+// single-pointer outer prism loop 644 (`2903 B`); pre-storing default `*out`/`*out_radius` at entry 649 (`2864 B`);
+// single-exit `result_point`/`result_radius` locals 660 (`2915 B`). On the held `112` lead (repro 112 at `2875/2882 B,
+// +0x2e, fr=0xb964`; 6 trials): post-increment loops/tallies and prism-scope `first`/`second` tie 112 (`2875 B`, same
+// code); `dot3f - plane.d` scores 152 (`2875 B, fr=0xb964`, shifting anchor to `[esi+0x14]`, cursor still `ebx`);
+// swapped `!(inside && fabs(distance) < 0.01f)` 575 (`2888 B`); single-pointer outer prism loop 615 (`2882 B,
+// fr=0xb964, cur=ebx`); single-exit locals 633 (`2889 B`). On GD r75's `164` lead (2 trials): `dot3f - plane.d`
+// scores 207 (`2867 B, fr=0xb964, rel=0xec, cur=ebx`); `y,x,z` `candidate` offset order scores 613 (`2869 B, fr=0xb950,
+// cur=ebx`). Body unchanged at 343.
+// M3 lane GB r156 (16 compiled untried fast trials + 2 repros with all 7 matched peers 0x120790, 0x2469b0, 0x16a440,
+// 0x17a380, 0x1689b0, 0x1696d0 and 0x1697c0 MATCH every run, 0 caveats; control 343 at 2896/2882 B, +0x2e, fr=0xb964,
+// cur=ebx; body unchanged): on HEAD (12 trials): calling existing `vector3f_scale` inside a file-local normalizer copy
+// drops 343 -> 335 (`2895/2882 B, fr=0xb964, al=322`, matching all 14 direction-normalization insns verbatim; NOT kept:
+// one-caller normalizer copy is match-only and matched `0x28f0e0` relies on shared `normalize_inline`'s `v->k * inv`);
+// edge-first `(i, k, j)` `along` and a cast-free union `points[8]` member tie 343 (`2896 B`, same code); edge-first
+// `(i, j, k)` `along` 475 (`2899 B`); symmetric unstaged `(j, i, k)` or `(i, k, j)` cross helper at both `side` and
+// `perpendicular` 561 (`2917 B`) / 387 (`2896 B`); `(i, k, j)` `relative` and `edge` 661 (`fr=0xb968`); `dot >= 0.0f`
+// arm flip 607 (`2910 B`); explicit `if (shapes.counts[2] > 0)` guard 615 (`2909 B, ek=xmm0`); `middle` via
+// positive-first `vector3f_add` + `vector3f_scale` or through a separate sum local 464 each (`2872 B, 629/629`);
+// negative-first `middle` `+=` / `*= 0.5f` 677 (`fr=0xb970`). On rebuilt `112` lead (repro 112 at `2875 B, 629/629`;
+// 2 trials): `(i, k, j)` `relative`+`edge` 634 (`fr=0xb968`), symmetric `(j, i, k)` cross 519 (`2896 B`). On rebuilt
+// `164` lead (repro 164 at `2867 B, fr=0xb964, rel=0xec, ek=xmm0`; 2 trials): retail 5-plane-first + 1-edge-first
+// `(j, i, k)` `perpendicular` + edge-first `along` ties 164; adding inline edge-first `side` cross gives 465
+// (`2882/2882 B, +0x1a3, fr=0xb964, rel=0xec, ek=xmm0`). Body unchanged at 343.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

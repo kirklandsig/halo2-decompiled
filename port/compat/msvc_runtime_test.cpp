@@ -5,16 +5,20 @@
    prints each failing check and exits non-zero if any fails. port/probe.py
    --runtime builds and runs it in each mode, and with --target msvc as a
    Windows program, linked with a Windows C library (--wine runs it). Only
-   names the game itself uses are called, but for the three the test needs
-   for itself, which it declares below: the runtime's own question about a
-   block (port_operator_new_owns), the stand-in for the platform's path
-   mapping, and getenv, which chooses the test's second mode.
+   names the game itself uses are called, but for the four the test needs
+   for itself, which it declares below: the runtime's own questions about a
+   block (port_operator_new_owns) and about the __assume(0) places reached
+   (port_assume_places), the stand-in for the platform's path mapping, and
+   getenv, which chooses the test's other modes.
 
    The second mode (the environment variable PORT_RUNTIME_TEST set to
    delete-pool-object, for a build whose operator delete is the runtime's)
    releases an object that lies in a pool with delete: the runtime must
-   refuse it with its message and stop the program. probe.py runs it after
-   the checks and reads the message. */
+   refuse it with its message and stop the program. The third mode
+   (PORT_RUNTIME_TEST=assume-stop with HALO2_PORT_ASSUME_STOP=1) reaches an
+   __assume(0): the runtime must report it and stop there. probe.py runs
+   both after the checks and reads the messages, and checks that the first
+   run reported each __assume(0) place it reached once. */
 
 #include <string.h>
 #include <stdlib.h>
@@ -430,6 +434,64 @@ static int delete_pool_object(void)
 	return 1;
 }
 
+/* __assume(0) as the game writes it, reached (msvc.h). Microsoft's compiler
+   leaves out the test for "none of the cases", so the console runs one of
+   them; the port reports the place and goes on with the next statement. The
+   second form is src/unknown_0497a0.cpp's: the default stands before a case
+   and falls into it. */
+extern "C" int __cdecl port_assume_places(void) PORT_RUNTIME(assume_places);
+
+static int assume_after_cases(int value)
+{
+	int result = 0;
+	switch (value) {
+	case 1:
+		result = 1;
+		break;
+	case 2:
+		result = 2;
+		break;
+	default:
+		__assume(0);
+	}
+	return result + 10;
+}
+
+static int assume_before_case(int value)
+{
+	int result = 0;
+	switch (value) {
+	case 2:
+		result = 2;
+		break;
+	default:
+		__assume(0);
+
+	case 1:
+		result = 1;
+		break;
+	}
+	return result + 20;
+}
+
+static int assume_calls;
+
+static int assume_touch(void)
+{
+	assume_calls++;
+	return 0;
+}
+
+/* the third mode: an __assume(0) reached with HALO2_PORT_ASSUME_STOP set
+   must not return */
+static int reach_assume(void)
+{
+	volatile int value = 7;
+	int result = assume_after_cases(value);
+	printf("__assume(0) returned (%d)\n", result);
+	return 1;
+}
+
 /* A stand-in for the platform runtime's console path mapping, which the
    runtime's fopen calls when it is linked (it is not a game name): the
    console's d:\ is build/port/ here, and any other name stays as it is. */
@@ -471,6 +533,8 @@ int main()
 		const char *mode = getenv("PORT_RUNTIME_TEST");
 		if (mode && !strcmp(mode, "delete-pool-object"))
 			return delete_pool_object();
+		if (mode && !strcmp(mode, "assume-stop"))
+			return reach_assume();
 	}
 
 	/* _vsnprintf: bound and result */
@@ -848,6 +912,30 @@ int main()
 		CHECK((unsigned long)low > 0);
 		CHECK((unsigned long)high > 0);
 		CHECK(!((unsigned long)none > 0));
+	}
+
+	/* __assume(0) reached: the listed cases run, any other value goes on
+	   with the next statement (after the switch, or into the case that
+	   follows the default), and the place is reported once. Any other
+	   __assume does nothing and leaves its argument unevaluated. The
+	   values are volatile so that the switches are not decided at compile
+	   time. */
+	{
+		volatile int one = 1, two = 2, seven = 7, none = 0;
+		int places = port_assume_places();
+		CHECK(assume_after_cases(one) == 11 && assume_after_cases(two) == 12);
+		CHECK(assume_before_case(one) == 21 && assume_before_case(two) == 22);
+		CHECK(port_assume_places() == places);
+		CHECK(assume_after_cases(seven) == 10);
+		CHECK(port_assume_places() == places + 1);
+		CHECK(assume_after_cases(none) == 10 && assume_after_cases(-1) == 10);
+		CHECK(port_assume_places() == places + 1);
+		CHECK(assume_before_case(seven) == 21);
+		CHECK(port_assume_places() == places + 2);
+		__assume(assume_touch() != 0);
+		__assume(none != 0);
+		CHECK(assume_calls == 0 && port_assume_places() == places + 2);
+		printf("__assume(0) places reached: %d\n", port_assume_places());
 	}
 
 	printf("%d of %d runtime checks pass\n", checks - failures, checks);

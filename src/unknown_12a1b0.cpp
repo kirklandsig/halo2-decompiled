@@ -1011,6 +1011,12 @@ void function_11bed0(s_location *location, point3f const *point);
 // the current record. Carrying that record and handle between searches 92, starting via the bool iterator 107.
 // Bool entry then the packed walk 146, bool steps indexing by handle or slot 124/92, called steps by handle 105.
 // All expand 0x11bed0. The 77 form packs once per pass and still saves EBP after the first scan.
+// Ending the packed walk on the resolved record gave 163/134 with the inline/called salt check,
+// 178/155 with the low slot. Signed and unsigned byte slots both gave 80 on the record walk and
+// 91 on the index walk. A byte slot for lookup and advance from a packed handle gave 116.
+// Updating and advancing in one step gave 148/100 for handle/slot, 211/93 for iterator success
+// or record, 82 with the success step expanded, 213/81 returning packed success or the next slot.
+// The two short bodies call the whole step. All other forms still expand 0x11bed0.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {

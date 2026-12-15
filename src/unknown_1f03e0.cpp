@@ -2281,6 +2281,21 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // explicit `(k+j)+i` low-normal dots 79 (`3047 B`); history `settings & 4` 286 (`3039 B`); Arm 3 push `vector3f_scale`
 // 414 (`3047 B`); flying `0.0f == norm` 455 (`3047 B`); Arm 1 local `result` 648 (`3064 B`, breaking `0x1f0450` to
 // 41). Body unchanged at 110.
+// M3 lane GB r153 (21 compiled untried fast trials + 1 repro across 2 batches with 0x1f0450, 0x24590, 0x1f03e0,
+// 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 all MATCH unless noted, 0 caveats; control
+// 110 at 3047/3047 B, +0xd; body unchanged): on HEAD (110, 11 trials): `__stdcall`, `bool`-returning `function_1f1462`,
+// reversed `step < normalize2d/function_30bf0`, and `bool flag_a8` in `s_shape_carrier_contact` all tie 110 (`3047 B`,
+// same code); parameter orders `(current, history, state, out)` and `(state, current, history, out)` score 115 each
+// (`3047 B`, breaking caller `0x1f0450`); Arm 2 `bool limited_step = normalize2d(&direction) > step;` drops 110 -> 75
+// (`3047/3047 B, +0xd`, clearing flying cross #4, low-normal `basis` copy+cross, and both speed bands via a +1 symbol
+// shift; NOT kept: one-use local is match-only; + dropping high-normal `facing` ptr 422); removing history `(bool)`
+// cast 328 (`3040 B`), history `bit_vector_test` 327 (`3052 B`), and direct `g_510c54->rate` in place of
+// `component_time_step()` 565 (`3056 B`). On the held `23` lead (repro 23 at `3047 B, +0x65`; 10 trials): `__stdcall`,
+// `step < length`, and `vector2f const *facing` in high-normal all tie 23 (`3047 B, +0x65`); adding Arm 2
+// `limited_step` on `23` scores 338 (`3052 B`); `direct` before `damping` + Arm 2 `direction` before `step` + Arm 2
+// `limited_step` (no `length` locals) scores 41 (`3048 B, +0x65`; + Arm 3 `length` 60 at `3047 B`; + `31` ground
+// branch 394 at `+0x16d` / 64 with Arm 3 `length`); `23` + Arm 3 `vector3d_from_points3d` + inlined history
+// `difference` scores 53 (`3053 B, +0x65`; + `31` ground branch 256 at `3057 B`). Body unchanged at 110.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
