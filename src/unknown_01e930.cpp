@@ -1327,6 +1327,20 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // to all three sites `295` (`1077 B, +0x15`), aggregate-zeroed memory-status struct plus duplicate field zero `300`
 // (`1077 B`, breaks `0x155e50`/`0x156710`/`0x156810`), and `texture` before `unknown54` `302` (`1079 B, +0x15`). Body
 // and flags unchanged at 245.
+// M3 lane GC r99 (19 untried compiled in-place fast trials + 1 restored `/arch:SSE` diagnostic across 2 batches; all 13
+// non-caveat matched peers MATCH every run, 0 caveats on 0x156090; control 245 at 1098/1098 B, +0x2, fr=0x3c; body and
+// flags unchanged): in place on 245 (19): `dword size`, ternary elapsed clamp inside `timing_ticks_to_seconds`,
+// element-wise surround/stereo array fills (bins first or volumes first), `width * height * function_1358c0(...) / 8`,
+// `s_bink_globals *` local, and testing `g_4e9188.flags & 4` all tie `245` (`1098 B`); shared `s_bink_sound_settings *`
+// pointer and reusing a texture pointer local through `g_55ece8.texture` both score `246` (`1098 B`); `s_bink_movie *`
+// local hoisted for the audio calls `253` (`1076 B`); reversed admission guard `!(flags & 0x100) && !function_163870()`
+// `254` (`1098 B`); `large` declared at admission `255` (`1098 B`); wrapping only the texture protection block in
+// `if (g_4e9188.texture)` ahead of the failure check `260` (`1083 B`); post-increment `if (attempts++ < 30)` `264`
+// (`1098 B`); `if (large) size = 0x1400000;` `273` (`1098 B`); 3-way `if/else if/else` for `unknown03` `279` (`1098 B`);
+// uninitialized `block` with `else block = NULL;` `285` (`1098 B`); allocating directly into `g_4e9188.permanent_memory`
+// `290` (`1109 B, fr=0x34`); combining protect-only `if`, post-increment attempts, and hoisted `movie` `299` (`1062 B`).
+// Restored `/arch:SSE` diagnostic with `function_80e14`, `function_163870()`, interleaved surround, and protect-only
+// texture `if` scores `293` (`1085 B, +0x15, fr=0x40`). Body and flags unchanged at 245.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

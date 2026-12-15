@@ -1711,6 +1711,11 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // transform with component, word or scaled component copies 586/736/586. Use dot_product_c1a80
 // for forward and dot3f_kij for left and up after component scaling 611 (length sum i,k,j but
 // entry base +0x40), in place 530, after a conditional vector scale or copy 758.
+// M3 lane 2 r234 (reduced-image screen with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run;
+// control 290 at 2830 B, aligned 199, register-masked 44): the face table as `short` 660 (2788 B, first difference
+// +0x2); the direction table as `real [6][3]` 290 (same code); the count set by an if/else in place of the conditional
+// 298 (first difference +0x7); the face row's four indices read into named locals ahead of the projections 551
+// (2808 B); the face table flat, read as `faces[i * 4 + n]`, 290 (same code). Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {
