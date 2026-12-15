@@ -2368,6 +2368,377 @@ int main()
 					D3DResource_Release(memory);
 				plain_program(3, 8);
 			}
+			{
+				/* round 345: the light passes' depth state, as render mode
+				   10 draws the casters into the shadow map: the depth test
+				   on z (D3DRS_ZENABLE 1), less or equal, written, colour
+				   writes off, through a colour target over the depth
+				   surface's memory (64 x 32 here, entry 9's headers as
+				   above). function_0495e0 sets D3DRS_DEPTHCLIPCONTROL to 1
+				   (0x10 when g_4ba014's bit 4 is set) and the depth offset:
+				   D3DRS_SOLIDOFFSETENABLE 1, the offset 550.0 and the slope
+				   2.0 */
+				D3DTexture *memory = D3DDevice_CreateTexture2(64, 32, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
+				static D3DSurface depth_surface, colour_surface;
+				DWORD const size_word = (3u << 24) | (31u << 12) | 63u;
+				memset(&depth_surface, 0, sizeof(depth_surface));
+				memset(&colour_surface, 0, sizeof(colour_surface));
+				depth_surface.Common = 0x50001;
+				depth_surface.Data = memory ? memory->Data : 0;
+				depth_surface.Format = 0x12e29;
+				depth_surface.Size = size_word;
+				colour_surface = depth_surface;
+				colour_surface.Format = 0x11229;
+				/* the depth word at a pixel (0 when there is no memory) */
+				struct words
+				{
+					static DWORD at(D3DTexture *texture, int x, int y)
+					{
+						if (!texture)
+							return 0;
+						D3DLOCKED_RECT locked;
+						D3DTexture_LockRect(texture, 0, &locked, NULL, 0);
+						DWORD word = ((DWORD const *)((BYTE const *)locked.pBits + y * locked.Pitch))[x];
+						D3DTexture_UnlockRect(texture, 0);
+						return word;
+					}
+					static bool near_depth(DWORD word, double depth, double within)
+					{
+						double got = (double)(word >> 8);
+						return (word & 0xffu) == 0 && got >= depth - within && got <= depth + within;
+					}
+					/* round 346: the checksum of every depth word, printed for
+					   test.py, which wants the same in every way (the
+					   backend's depth on z is the software path's word for
+					   word) */
+					static void print_sum(D3DTexture *texture, char const *name)
+					{
+						if (!texture)
+							return;
+						D3DLOCKED_RECT locked;
+						D3DTexture_LockRect(texture, 0, &locked, NULL, 0);
+						DWORD sum = 2166136261u;
+						for (int y = 0; y < 32; y++)
+							sum = (sum ^ checksum((BYTE const *)locked.pBits + y * locked.Pitch, 64 * 4)) * 16777619u;
+						D3DTexture_UnlockRect(texture, 0);
+						printf("depth words %s %08lx\n", name, (unsigned long)sum);
+					}
+					/* a corner at a window place, window z and w (the test's
+					   window registers: z times 16777215 over w) */
+					static void corner(float x, float y, float z, float w)
+					{
+						D3DDevice_SetVertexDataColor(9, 0xffffffffu);
+						D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (x - 320.5f) * w / 320.0f, (y - 240.5f) * w / -240.0f,
+							z * w / 16777215.0f, w);
+					}
+					/* a quad at w 1 whose window z goes from z_left to z_right */
+					static void quad(float x0, float y0, float x1, float y1, float z_left, float z_right)
+					{
+						D3DDevice_Begin(D3DPT_QUADLIST);
+						corner(x0, y0, z_left, 1.0f);
+						corner(x1, y0, z_right, 1.0f);
+						corner(x1, y1, z_right, 1.0f);
+						corner(x0, y1, z_left, 1.0f);
+						D3DDevice_End();
+					}
+				};
+				D3DDevice_SetRenderTarget(&colour_surface, &depth_surface);
+				set_viewport(0, 0, 64, 32);
+				D3DDevice_Clear(0, NULL, 1 | 2, 0, 1.0f, 0);
+				D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0);
+				D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
+				D3DDevice_SetRenderState(D3DRS_ZENABLE, 1);
+				D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+				D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 1);
+				D3DDevice_SetTexture(0, NULL);
+				plain_program(0, 4);
+				/* the depth range: rows 0 to 7, the window z from -4,000,000
+				   at the left edge to 12,000,000 at x 32 (500,000 a pixel, 0
+				   at x 8), under 1: the pixels before 0 are left out; rows 8
+				   to 15 the same under 0x10: held at 0 */
+				D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 1);
+				words::quad(0, 0, 32, 8, -4000000.0f, 12000000.0f);
+				D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 0x10);
+				words::quad(0, 8, 32, 16, -4000000.0f, 12000000.0f);
+				bool range = words::at(memory, 2, 4) == 0xffffff00u && words::near_depth(words::at(memory, 20, 4),
+					-4000000.0 + 20.5 * 500000.0, 64.0) && words::near_depth(words::at(memory, 31, 4),
+					-4000000.0 + 31.5 * 500000.0, 64.0) && words::at(memory, 2, 12) == 0 &&
+					words::near_depth(words::at(memory, 20, 12), -4000000.0 + 20.5 * 500000.0, 64.0);
+				TEST_CHECK("pixel", "the light passes' depth range: with the depth test on z, D3DRS_DEPTHCLIPCONTROL 1 "
+					"(function_0495e0) leaves out the pixels whose depth lies before 0, and 0x10 holds them at 0",
+					memory != NULL && range);
+				words::print_sum(memory, "range");
+				/* a triangle across the eye's plane, as a light's casters reach
+				   behind the light: A and B at w 2 (window 36, 18 and 60, 18),
+				   C at w -2 (behind the eye), each corner's z before the
+				   division w - 1, so the window z is 16777215 (1 - 1/w): 0 at
+				   w 1, where the cut lies (window y 26, from x 30 to 66). C's
+				   own window place is 48, 2: drawn as it is, the triangle
+				   would cover the rows above A and B; cut, it covers the rows
+				   from 18 to 26 below them, its depth 16777215 (1 - 1/w) with
+				   1/w even on the screen (0.5 at row 18, 1 at row 26) */
+				D3DDevice_Clear(0, NULL, 1 | 2, 0, 1.0f, 0);
+				D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 1);
+				{
+					float const ax = (36.0f - 320.5f) * 2.0f / 320.0f, bx = (60.0f - 320.5f) * 2.0f / 320.0f;
+					float const top = (18.0f - 240.5f) * 2.0f / -240.0f;
+					float const cx = (48.0f - 320.5f) * -2.0f / 320.0f, cy = (2.0f - 240.5f) * -2.0f / -240.0f;
+					D3DDevice_Begin(D3DPT_TRIANGLELIST);
+					D3DDevice_SetVertexDataColor(9, 0xffffffffu);
+					D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, ax, top, 1.0f, 2.0f);
+					D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, bx, top, 1.0f, 2.0f);
+					D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, cx, cy, -3.0f, -2.0f);
+					D3DDevice_End();
+				}
+				bool behind = words::at(memory, 48, 10) == 0xffffff00u && words::at(memory, 48, 28) == 0xffffff00u &&
+					words::near_depth(words::at(memory, 48, 22), 16777215.0 * (1.0 - (0.5 + 0.5 * 4.5 / 8.0)), 256.0) &&
+					words::near_depth(words::at(memory, 48, 18), 16777215.0 * (1.0 - (0.5 + 0.5 * 0.5 / 8.0)), 256.0);
+				TEST_CHECK("pixel", "a caster across the light's own plane (a corner behind the eye) is cut where its "
+					"depth reaches 0, before the division: the rows its corner behind the eye would reach are left "
+					"alone, and the part in front holds its depth", memory != NULL && behind);
+				words::print_sum(memory, "behind");
+				/* the depth offset: a flat quad at 1,000,000 (rows 0 to 7) is
+				   written 550 further; a quad at 2,000,000 rising 1,000 a
+				   pixel across x (rows 8 to 15) 550 plus twice 1,000 further;
+				   with the offset off again (function_0496a0), a flat quad at
+				   3,000,000 (rows 16 to 23) as it is */
+				D3DDevice_Clear(0, NULL, 1 | 2, 0, 1.0f, 0);
+				D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 1);
+				{
+					float const offset = 550.0f, slope = 2.0f;
+					DWORD offset_word, slope_word;
+					memcpy(&offset_word, &offset, sizeof(offset_word));
+					memcpy(&slope_word, &slope, sizeof(slope_word));
+					D3DDevice_SetRenderState(D3DRS_POLYGONOFFSETZOFFSET, offset_word);
+					D3DDevice_SetRenderState(D3DRS_POLYGONOFFSETZSLOPESCALE, slope_word);
+				}
+				words::quad(0, 0, 64, 8, 1000000.0f, 1000000.0f);
+				words::quad(0, 8, 64, 16, 2000000.0f, 2064000.0f);
+				D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 0);
+				words::quad(0, 16, 64, 24, 3000000.0f, 3000000.0f);
+				bool offset = words::near_depth(words::at(memory, 10, 4), 1000550.0, 1.0) &&
+					words::near_depth(words::at(memory, 10, 12), 2000000.0 + 10.5 * 1000.0 + 2550.0, 2.0) &&
+					words::near_depth(words::at(memory, 50, 12), 2000000.0 + 50.5 * 1000.0 + 2550.0, 2.0) &&
+					words::near_depth(words::at(memory, 10, 20), 3000000.0, 1.0) && words::at(memory, 10, 28) == 0xffffff00u;
+				TEST_CHECK("pixel", "the light passes' depth offset (function_0495e0: D3DRS_SOLIDOFFSETENABLE 1, the "
+					"offset 550.0, the slope 2.0): a caster's depth is written 550 plus twice its change across a "
+					"pixel further, and not once the offset is off (function_0496a0)", memory != NULL && offset);
+				words::print_sum(memory, "offset");
+				/* round 346: slanted casters whose depths fall between the
+				   24-bit steps, as the light's own are: two triangles with
+				   corners at three w (weighed through 1/w), the offset on,
+				   the second over the first under less or equal; the words
+				   (printed for test.py) are the same in every way, and some
+				   pixels of the second kept the first's depth */
+				D3DDevice_Clear(0, NULL, 1 | 2, 0, 1.0f, 0);
+				D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 1);
+				D3DDevice_Begin(D3DPT_TRIANGLELIST);
+				words::corner(1.3f, 0.7f, 1234567.3f, 1.3f);
+				words::corner(63.1f, 5.9f, 2345678.9f, 2.7f);
+				words::corner(9.6f, 31.2f, 3456789.1f, 0.9f);
+				words::corner(0.4f, 30.8f, 2800000.7f, 1.1f);
+				words::corner(62.7f, 1.5f, 1500000.3f, 2.1f);
+				words::corner(58.2f, 31.6f, 1999999.9f, 1.7f);
+				D3DDevice_End();
+				D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 0);
+				{
+					int drawn = 0, cleared = 0;
+					for (int y = 0; y < 32; y++)
+						for (int x = 0; x < 64; x++)
+						{
+							DWORD word = words::at(memory, x, y);
+							if (word == 0xffffff00u)
+								cleared++;
+							else if ((word & 0xffu) == 0 && (word >> 8) > 1000000u && (word >> 8) < 4000000u)
+								drawn++;
+						}
+					TEST_CHECK("pixel", "slanted casters through 1/w with the depth offset: their depths written between "
+						"the corners' (the rest of the map at the clear)", memory != NULL && drawn > 600 &&
+						drawn + cleared == 64 * 32);
+				}
+				words::print_sum(memory, "slanted");
+				/* round 346: the eye's plane with no depth test, the same
+				   memory as a colour target alone, the colour written: the
+				   triangle across the eye above (A and B at w 2, window
+				   36, 18 and 60, 18; C at w -2, its window place 48, 2) is
+				   cut where w nears 0, so it covers the rows from 18 down
+				   (widening to the target's bottom), not those above A and
+				   B up to C's place; one wholly behind the eye (w -1 at
+				   window 4, 4, 28, 4 and 16, 14) and one with a corner of
+				   no number (w NaN at window 8, 30, the others at w 1 at 2,
+				   22 and 14, 22) are left out. Drawn as they were, the
+				   first covered 48, 10 and the second 16, 8 */
+				D3DDevice_SetRenderTarget(&colour_surface, NULL);
+				D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
+				D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 0);
+				D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+				D3DDevice_Clear(0, NULL, 0xf0, 0, 1.0f, 0);
+				{
+					volatile float zero = 0.0f;
+					float const no_number = zero / zero;
+					unsigned long eye_before[2], eye_after[2];
+					port_eye_counts(eye_before);
+					D3DDevice_Begin(D3DPT_TRIANGLELIST);
+					words::corner(36.0f, 18.0f, 8000000.0f, 2.0f);
+					words::corner(60.0f, 18.0f, 8000000.0f, 2.0f);
+					words::corner(48.0f, 2.0f, 8000000.0f, -2.0f);
+					words::corner(4.0f, 4.0f, 8000000.0f, -1.0f);
+					words::corner(28.0f, 4.0f, 8000000.0f, -1.0f);
+					words::corner(16.0f, 14.0f, 8000000.0f, -1.0f);
+					words::corner(2.0f, 22.0f, 8000000.0f, 1.0f);
+					words::corner(14.0f, 22.0f, 8000000.0f, 1.0f);
+					words::corner(8.0f, 30.0f, 8000000.0f, no_number);
+					D3DDevice_End();
+					port_eye_counts(eye_after);
+					int above = 0;
+					for (int y = 0; y < 18; y++)
+						for (int x = 0; x < 64; x++)
+							if (words::at(memory, x, y) != 0)
+								above++;
+					bool eye = above == 0 && words::at(memory, 48, 22) == 0xffffffffu &&
+						words::at(memory, 48, 30) == 0xffffffffu && words::at(memory, 30, 31) == 0xffffffffu &&
+						words::at(memory, 8, 26) == 0 && words::at(memory, 20, 30) == 0 &&
+						eye_after[0] == eye_before[0] + 2 && eye_after[1] == eye_before[1] + 1;
+					TEST_CHECK("pixel", "with no depth test, a triangle across the eye's plane is cut where w nears 0 "
+						"(drawn from its corners in front, not through infinity), and those wholly behind the eye or "
+						"with a corner of no number are left out (two cut, one of no place)", memory != NULL && eye);
+				}
+				words::print_sum(memory, "eye");
+				D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 0);
+				D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
+				D3DDevice_SetRenderState(D3DRS_CULLMODE, 0x901);
+				D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+				D3DDevice_SetRenderTarget(g_back, g_depth);
+				set_viewport(0, 0, g_width, g_height);
+				if (memory)
+					D3DResource_Release(memory);
+				plain_program(3, 8);
+			}
+			{
+				/* round 346: a swizzled render texture's level as the colour
+				   target (function_14850's two 64 x 64 textures, bitmap format
+				   11, function_14bc0's targets 16, 29 and 17; round 344's
+				   scratch print found the title drawing four-corner fans into
+				   one, the format word 0x06610629). Cleared, then a fan of four
+				   corners in the vertex colour over columns 8 to 39, rows 8 to
+				   23, then one added over it and the clear (the blend reads the
+				   target's pixels back) over columns 32 to 55, rows 16 to 39:
+				   each word at its pixel's swizzled offset (function_358d0's
+				   order) holds what the pixel's place gives, a step apart in a
+				   byte at most */
+				D3DTexture *texture = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, (D3DFORMAT)0x06, D3DRTYPE_TEXTURE);
+				D3DSurface *level = texture ? D3DTexture_GetSurfaceLevel2(texture, 0) : NULL;
+				struct fans
+				{
+					static void fan(float x0, float y0, float x1, float y1, DWORD color)
+					{
+						float const xs[4] = { x0, x1, x1, x0 }, ys[4] = { y0, y0, y1, y1 };
+						D3DDevice_Begin(D3DPT_TRIANGLEFAN);
+						for (int i = 0; i < 4; i++)
+						{
+							D3DDevice_SetVertexDataColor(9, color);
+							D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (xs[i] - 320.5f) / 320.0f, (ys[i] - 240.5f) / -240.0f,
+								0.5f, 1.0f);
+						}
+						D3DDevice_End();
+					}
+					static bool near(DWORD got, DWORD wanted)
+					{
+						for (int shift = 0; shift < 32; shift += 8)
+						{
+							int a = (int)((got >> shift) & 0xff), b = (int)((wanted >> shift) & 0xff);
+							if (a - b > 1 || b - a > 1)
+								return false;
+						}
+						return true;
+					}
+				};
+				bool drawn = level != NULL;
+				unsigned long square_before[2], square_after[2];
+				port_swizzled_shape_counts(64, 64, square_before);
+				if (level)
+				{
+					D3DDevice_SetRenderTarget(level, NULL);
+					set_viewport(0, 0, 64, 64);
+					D3DDevice_Clear(0, NULL, 0xf0, 0xff102030, 1.0f, 0);
+					D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
+					D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
+					D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+					D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+					D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+					D3DDevice_SetTexture(0, NULL);
+					plain_program(0, 4);
+					fans::fan(8.0f, 8.0f, 40.0f, 24.0f, 0xff80c040);
+					D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
+					D3DDevice_SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
+					D3DDevice_SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
+					D3DDevice_SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
+					fans::fan(32.0f, 16.0f, 56.0f, 40.0f, 0x00101010);
+					D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+					D3DLOCKED_RECT locked;
+					D3DTexture_LockRect(texture, 0, &locked, NULL, 0);
+					for (DWORD y = 0; y < 64 && drawn; y++)
+						for (DWORD x = 0; x < 64 && drawn; x++)
+						{
+							DWORD at = 0;
+							for (DWORD bit = 0; bit < 6; bit++)
+								at |= (((x >> bit) & 1u) << (2 * bit)) | (((y >> bit) & 1u) << (2 * bit + 1));
+							bool first = x >= 8 && x < 40 && y >= 8 && y < 24, second = x >= 32 && x < 56 && y >= 16 && y < 40;
+							DWORD wanted = first ? 0xff80c040u : 0xff102030u;
+							if (second)
+								wanted += 0x00101010u;
+							drawn = fans::near(((DWORD const *)locked.pBits)[at], wanted);
+						}
+					D3DTexture_UnlockRect(texture, 0);
+				}
+				TEST_CHECK("pixel", "four-corner fans drawn into a swizzled render texture's level (function_14850's, the "
+					"title's): each pixel's word at its swizzled offset, the blend reading the target's words back",
+					level != NULL && drawn);
+				port_swizzled_shape_counts(64, 64, square_after);
+				/* round 347: the notes count a swizzled target's draws and
+				   clears under its shape. The 64 x 64 level above: two draws
+				   and one clear more. Then a 32 x 16 level cleared once, every
+				   word the clear's: one clear under 32 x 16, nothing under
+				   16 x 32 and nothing more under 64 x 64 */
+				D3DTexture *wide = D3DDevice_CreateTexture2(32, 16, 1, 1, 0, (D3DFORMAT)0x06, D3DRTYPE_TEXTURE);
+				D3DSurface *wide_level = wide ? D3DTexture_GetSurfaceLevel2(wide, 0) : NULL;
+				unsigned long wide_before[2], wide_after[2], tall[2], square_last[2];
+				bool cleared = wide_level != NULL;
+				port_swizzled_shape_counts(32, 16, wide_before);
+				if (wide_level)
+				{
+					D3DDevice_SetRenderTarget(wide_level, NULL);
+					set_viewport(0, 0, 32, 16);
+					D3DDevice_Clear(0, NULL, 0xf0, 0xff405060, 1.0f, 0);
+					D3DLOCKED_RECT locked;
+					D3DTexture_LockRect(wide, 0, &locked, NULL, 0);
+					for (DWORD at = 0; at < 32 * 16 && cleared; at++)
+						cleared = ((DWORD const *)locked.pBits)[at] == 0xff405060u;
+					D3DTexture_UnlockRect(wide, 0);
+				}
+				port_swizzled_shape_counts(32, 16, wide_after);
+				port_swizzled_shape_counts(16, 32, tall);
+				port_swizzled_shape_counts(64, 64, square_last);
+				TEST_CHECK("pixel", "a swizzled target's draws and clears are counted under its shape: two draws and a clear "
+					"under 64 x 64, a 32 x 16 level's clear under 32 x 16 alone",
+					level != NULL && cleared &&
+					square_after[0] == square_before[0] + 2 && square_after[1] == square_before[1] + 1 &&
+					wide_after[0] == wide_before[0] && wide_after[1] == wide_before[1] + 1 &&
+					tall[0] == 0 && tall[1] == 0 &&
+					square_last[0] == square_after[0] && square_last[1] == square_after[1]);
+				D3DDevice_SetRenderState(D3DRS_CULLMODE, 0x901);
+				D3DDevice_SetRenderTarget(g_back, g_depth);
+				set_viewport(0, 0, g_width, g_height);
+				if (wide_level)
+					D3DResource_Release(wide_level);
+				if (wide)
+					D3DResource_Release(wide);
+				if (level)
+					D3DResource_Release(level);
+				if (texture)
+					D3DResource_Release(texture);
+				plain_program(3, 8);
+			}
 
 			/* the dot-product reads. function_023540's modes (0x2621): stage
 			   2's flat texture, 8 x 8 with four levels, at the products of
@@ -3026,28 +3397,36 @@ int main()
 		{
 			/* the backend's pixel stage: with the backend on every draw
 			   through the pixel stage is the backend's, none left to the
-			   software path but the shadow map's quad (round 344: its
-			   colour target lies over its depth buffer; the eight reads of
-			   the depth texture are the backend's, its shaders comparing
-			   each texel); only frame 5's off-grid glyphs one step apart,
+			   software path: since round 346 the shadow map's quad (round
+			   344) and the light passes' casters (rounds 345 and 346), whose
+			   colour target lies over their depth buffer with the colour
+			   writes off, are drawn in the depth buffer's pass alone (as are
+			   the visibility tests' three draws, which write no colour
+			   either), and the eight reads of the depth texture are the
+			   backend's, its
+			   shaders comparing each texel; only
+			   frame 5's off-grid glyphs one step apart,
 			   and those only where the host device blends (none where the
 			   shaders blend themselves) */
 			unsigned long c[PORT_VULKAN_PIXEL_COUNTS];
 			unsigned long blending = port_vulkan_blending_shapes();
 			port_vulkan_pixel_counts(c);
 			TEST_CHECK("pixel", drawing ? "the backend drew every draw through the pixel stage (textures, programs, "
-				"blends, the alpha, depth and stencil tests, 1/w, the shadow compare), leaving none to the software path "
-				"but the shadow map's quad (its targets over one memory)" :
+				"blends, the alpha, depth and stencil tests, 1/w, the shadow compare), leaving none to the software path; "
+				"the eleven draws that write no colour in the depth buffer's pass alone: the shadow map's quad and the "
+				"light passes' seven caster draws (their colour target over their depth buffer) and the visibility "
+				"tests' three" :
 				"without the backend no draw goes through its pixel stage",
-				drawing ? c[0] > 50 && c[1] + c[2] + c[3] + c[5] == 0 && c[4] == 1 : c[0] == 0);
+				drawing ? c[0] > 50 && c[1] + c[2] + c[3] + c[4] + c[5] == 0 && c[30] == 11 : c[0] == 0 && c[30] == 0);
 			TEST_CHECK("pixel", "with the check, the frames one step apart in more than a few pixels: frame 5's alone "
 				"where the host device blends, none where the shaders blend themselves (and weigh: some where the "
 				"host device weighs); no depth buffer a depth step apart (the test's depths come out exact)",
 				(checking && !port_vulkan_weighs() ? c[14] <= 4 : c[14] == (checking && !blending ? 1u : 0u)) &&
 					c[15] == 0);
-			printf("backend pixel stage: %lu draws, %lu left to the software path, %lu texture images, %lu uploads, "
-				"%lu samplers, %lu pipelines; checked pixels one step apart %lu, two to four %lu, more %lu\n", c[0],
-				c[1] + c[2] + c[3] + c[4] + c[5], c[6], c[7], c[8], c[9], c[11], c[12], c[13]);
+			printf("backend pixel stage: %lu draws (%lu in the depth buffer's pass alone), %lu left to the software "
+				"path, %lu texture images, %lu uploads, %lu samplers, %lu pipelines; checked pixels one step apart %lu, "
+				"two to four %lu, more %lu\n", c[0], c[30], c[1] + c[2] + c[3] + c[4] + c[5], c[6], c[7], c[8], c[9],
+				c[11], c[12], c[13]);
 		}
 		{
 			/* the backend makes each shape of pixel stage drawn (the

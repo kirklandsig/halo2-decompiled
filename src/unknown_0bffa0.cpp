@@ -1702,6 +1702,15 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // three scalings in retail's load, multiply, store rows; the three still off are the first cross's first product
 // (`ref.i * up.j` with the up member folded) and the forward cross's `left.k * up.i` and `left.j * up.k`, and the
 // projection rows move. Body unchanged.
+// AC769: At +0x38c retail folds up.j into the multiply and at +0x3f0 reloads left.i for scaling.
+// copy_vector for the reference, cone axes, plane normal, all cone vectors or all vectors
+// 593/378/608/575/588. Start the left axis in the matrix 637. Cross the reference in place and
+// publish before or after normalization 582/577, keep it for the forward cross 609, reuse it for
+// both crosses 613. Projection rows via vector3f_assign 499 or aggregate initialization 290.
+// Scale or copy the input before the rows 689, then transform in place 726. Start the in-place
+// transform with component, word or scaled component copies 586/736/586. Use dot_product_c1a80
+// for forward and dot3f_kij for left and up after component scaling 611 (length sum i,k,j but
+// entry base +0x40), in place 530, after a conditional vector scale or copy 758.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {

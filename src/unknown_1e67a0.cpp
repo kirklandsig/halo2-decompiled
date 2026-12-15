@@ -1969,6 +1969,35 @@ struct s_physics_initial_state
 // al=80, mk=34`, -1 under bar with one-use trig locals, not kept); `cross3f_staged` on `new_cross` 75 (`1385 B, mk=41`);
 // nested `if` preset `moved_away` 103 (`1383 B, al=77, mk=31`); `dot3f`+`cross3f` rotation 170 (`1382 B`). Rotation
 // j/k products still load the axis first at +0x1f3. Body unchanged at 75.
+// M3 lane GD r95 (20 untried compiled fast trials + 1 compile err across 3 batches with all 6 matched peers 0x1e5af0,
+// 0x1e6360, 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0 MATCH every run, plus 0x118700 MATCH on caller-order trials, 0
+// caveats on 0x1e5bb0; control 75 at 1385/1382 B, +0x1f3; body unchanged): retail caller parameter order (`object_index`,
+// `output`, `physics`, `definition`, `component_index`, `animation_state`, `speed_scale`, `value`, ...) across
+// `0x1e5bb0`/`0x118700`/`0xdc5c0` ties 75 (`1385 B`; + preset `moved_away` + early return 102 at `1383 B`); `state_up`
+// const reference, a `thiscall` inline rotation method on a vector struct, and a file-local `__forceinline` rotation
+// helper re-binding `vector` into a local all tie 75 (`1385 B`; with `rotate_vector_170d70`'s body 82); re-binding
+// `axis` into a local inside the rotation helper (alone, with `vector`, or returning `vector3f *`) drops `[ebp+4]`/
+// `[ebp+8]` below `rotated.i` and `projection`, flipping all rotation `j`/`k` products (plus `rotated.i * axis.{j,k}`,
+// `projection * axis.{j,k}`, and the side dots) copy-first at 214 (`1340 B`; capturing the returned pointer 218 at
+// `1337 B`); typed physics mode getter + inline rate getter 129 (`1371 B`); `state_up` ahead of `rotated` 131
+// (`1382 B`); file-local `__forceinline` rotation helpers with `j,k,i` or `i,j,k` component locals 151 each (`1388 B`;
+// plain `static inline` stays out of line at 420), internal copy-in-out 161 (`1376 B`; plain `static inline` 434), and
+// `in == out` self-copy guard 188 (`1375 B`; plain `static inline` 413). Body unchanged at 75.
+// M3 lane GA r158 (25 untried compiled fast trials across 2 batches with all 6 matched peers 0x1e5af0, 0x1e6360,
+// 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0 MATCH and 0 caveats on 0x1e5bb0 every run; control 75 at 1385/1382 B,
+// +0x1f3, 364/364 insns; body unchanged): existing `havok_component_get` + `bit_vector_test` + `has_graph()` +
+// `channels[0].graph_tag_index` + `animation_id.valid()` ties 75 (`1385 B`, identical code; + both `cross3f_staged` +
+// preset `moved_away` + early return 102 at `1383 B`); existing `bit_vector_set` on the four middle flag bits `1..4`
+// alone (keeping bit 0 and bit 6 inline so lines 1..193 stay verbatim) 77 (`1385 B, +0x1f3`, flipping `old_cross.k`
+// and `alignment.i`), same 77 with `havok_component_get`/`bit_vector_test`/`has_graph()`/`animation_id.valid()` or
+// both `cross3f_staged`, 75 with `vector3f_assign` velocity, 78 with `component_time_step()`, 84 with
+// `rotate_vector_170d70`, 105 with preset `moved_away`, and 133 (`1382 B`) without `state_up`; `bit_vector_set` on
+// bits `0..4` 345 (`+0x3c`, breaking bit-0 fold), on bits `1..4` and `6` 341 (`1340 B, +0xbf`, dropping `[ebp+4]`/
+// `[ebp+8]` below `rotated.i` and `projection`); existing `copy_vector` on the 7/8 entry copies 363/412 (`+0x21`,
+// with `cross3f_staged` / `vector3f_assign` / `rotate_vector_170d70` / preset `moved_away` / `bit_vector_set` /
+// without `state_up` / conditional pointer 353..402); conditional `vector3f const *` target pointer on the 75 base 186
+// (`1357 B`); in-place `&state->forward` rotation with `previous` copy on the `state_up` base 214 (`1382 B`, frame
+// `0xc`). Rotation j/k products still load the axis first at `+0x1f3`. Body unchanged at 75.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,
