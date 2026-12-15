@@ -4852,6 +4852,17 @@ enum
 // with lea but still count in ESI. One hit condition 309, joint or separate object masks 336/325,
 // final kill result 309, request bit or whole flags 490/497. Direct initial flag 310, cleared direction
 // with separate or chained absent indices 368/369, conditional indices and primary direction only 368.
+// M3 lane GD r99 (14 untried compiled fast trials + 1 repro checking all 12 matched peers 0xd5b60, 0xd6800, 0xd6a70,
+// 0xd82e0, 0xd8cb0, 0xd9110, 0xd9490, 0xd9640, 0xd9b60, 0xdb210, 0xdc230 and 0x15cd90 MATCH unless noted, 0 caveats
+// on 0xd7b80; control 309 at 1885/1880 B, +0x21; repro of held 229 lead 229 at 1881/1880 B, +0x32; body unchanged):
+// on HEAD (8), `s_damage_info` bitfield union for loop bits 0/1/7/8, nested `damage == 0.0f`, and reordering
+// `function_d9b60` to `(data, definition, &friendly, object_index)` all tie 309 (`1885 B`, same code), while
+// `(object_index, data, definition, &friendly)` ties 309 and breaks `0xd82e0`; swapped `MAX(unknown24, unknown28)` 308
+// (`1885 B`, -1 under bar); `long node = node_index` 360 (`1881 B`); `s_damage_object_flags` copy local 383 (`1903 B`,
+// `+0x2`); `short owner_team` local 404 (`1894 B`). On the rebuilt 229 lead (6), `s_damage_info` bitfields, reordered
+// `(data, definition, &friendly, object_index)` `function_d9b60`, and combined split body-`if` + swapped `MAX` + nested
+// `damage == 0.0f` all tie 229 (`1881 B`, same code); `long node = node_index` 283 (`1881 B`); `s_damage_object_flags`
+// copy local 309 (`1902 B`, `+0x2`); `short owner_team` local 340 (`1890 B`). Body unchanged at 309.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)

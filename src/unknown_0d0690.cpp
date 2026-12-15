@@ -3665,6 +3665,25 @@ real function_30bf0(vector3f *vector);
 // vector3f_assign on the limited copy, clipped products or blend 209/424/380, directly from base 422.
 // With the copied input, vector3f_assign plus the file's pinned_real 204. The quarter bounds still
 // use double comparisons, now blue first. Retail starts with red and keeps the square in XMM5.
+// M3 lane GA r160 (35 untried compiled fast trials + 1 repro across 2 batches with 0xd37f0 414 and all 11 matched peers
+// 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70, 0x209520, 0x13b390, 0x146320, 0x224550 and 0x1ecf50 MATCH
+// every run, 0 caveats; control 204 at 1870/1870 B, +0x1c, fr=0x40, al=192, mk=40; body unchanged): on the 204 base
+// (vector3f_assign + pinned_real): rotate_direction, interpolate_linear, both together, named mobile factor alone, and
+// real_point3d_set on limited all tie 204 (1870 B, mk=40); rotate_vector_146320 alone / with interpolate_linear 208
+// (1871 B, mk=31), with named mobile factor 197 (1870 B, mk=29, NOT kept: under bar and one-use factor local);
+// pinned_real final pins 205 (with rotate_vector_146320 206); reused final color pointer 203 (1871 B); named
+// inverse-square alone / with rotate_vector_146320 213/206 (1871 B); function_x84d9e8 252; pin_real on final pins 340
+// (1817 B), on color2 413 (1888 B); named length delta alone / with rotate_vector_146320 370/370; vector3f_assign on
+// color2 floors alone / with rotate_vector_146320 402/402; per-channel lighting_pin final pins 189 (1870 B, ins=494/493
+// with trailing pad, mk=26) and paired with rotate_vector_146320 190 (1870 B, ins=493/493, mk=27; NOT kept: expands
+// lighting_pin_color). On the held split-factor blend-and-turn match-pursuit base with staged i/k rows in a file-local
+// axis-rotation helper (repro 2 at 1870/1870 B, +0x3dd, mk=0, held as a patch; NOT kept: match-only forms and twin
+// rotation helper): vector-pointer alias on dot j only, swapped blend-and-turn parameter order, and direction2 pointer
+// passed first into blend-and-turn tie 2 (+0x3dd, mk=0); vector-pointer alias across all rotation uses 26 (1871 B,
+// mk=6: flips the j dot product to retail's vector-first order while lifting vector j above cosine and axis i);
+// axis-pointer alias on dot j only or scalar j pointer in dot 27 (1871 B, mk=10); axis-pointer alias across all uses 31;
+// direction2 pointer passed third 34; vector3f_assign on limited 86; pinned_real on color2 165 (both together 218);
+// vector-pointer alias on dot and row j 211; five-pointer blend-and-turn 300. Body unchanged at 204.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
