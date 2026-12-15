@@ -30,6 +30,8 @@
 #include "unknown_0494b0.h"
 #include "normalize3d.h"
 #include "vector_products.h"
+#include "axis_rotation.h"
+#include "unknown_124f90.h"
 #include "unknown_033a0b.h"
 #include "bit_vector.h"
 #include "object_tag_definitions.h"
@@ -1321,6 +1323,8 @@ void function_4baf0(long object_index, real distance, byte *first, byte *second)
 #include <math.h>
 #include "vector_angles.h"
 #include "vector_products.h"
+#include "axis_rotation.h"
+#include "unknown_124f90.h"
 
 extern transform4x3f *g_4687d0;
 void function_146de0(void);
@@ -3352,7 +3356,12 @@ real magnitude3d(vector3f const *v);
 // clamp tests, where this build leaves it on the x87 stack and lets the clamped value take its place. Note for the
 // next round: with this function alone in the reduced image the length drops to 997 bytes and the score to 315,
 // because magnitude3d stays out of line there, so measure it with the rest of the file's functions present.
-// score 170 (was 170): The 0x38 frame and 1045-byte extent agree. First +0x30 is the x87 rounding store for the
+// score 19 (was 170): GC r99 replaced the hand-written normalisations, axis cross product, in-place rotation, length
+// clamp and fallback loop with the existing helpers (`vector3f_scale`, `cross3f`, `function_x84d9e8`, `approach_126660`)
+// and `(real)acos(dot) * step`. Plain confirmed 19 at 1045/1045 B, exact 0x38 frame, first diff +0x3db (first 987 B
+// through the fallback's i component and the k component's add+epilogue match verbatim; only the fallback's j add folds
+// `addss xmm1, [esi+4]` where retail loads `[esi+4]` into `xmm3` first). Earlier at 170: The 0x38 frame and 1045-byte
+// extent agree. First +0x30 is the x87 rounding store for the
 // raw current length, at +4 in this build and +0xc in retail. Retail reuses its transfer slot for the real dot
 // and angle. This build keeps a separate promoted dot for inverse cosine. The trials alter the overlap of
 // inverse cosine, angle multiplication and cross-product production to test whether the earlier slot exchange
@@ -3841,50 +3850,48 @@ real magnitude3d(vector3f const *v);
 // dot3f for the projection, are the same code); the same locals with the rows into `rotated` 170 (the control's
 // code), with both copies 166 (the code of the copies alone). On the 155 form the raw length is still at +4 and the
 // vector's and the axis's homes are exchanged. Body unchanged.
+// M3 lane GC r99 (100+ untried compiled fast trials across 7 batches; plain check confirmed 170 -> 19 at 1045/1045 B,
+// +0x3db, 0x38 frame, all peers 0x24590, 0x30bf0, 0x3e4e0, 0x31910, 0x4a7c0, 0x3dfe0 and layout flippers 0x1c4590,
+// 0x24cf66, 0x214ac0, 0x214b80 MATCH): removing the fallback `for` loop immediately eliminates both the widened double
+// copy of `dot` and `fld st(0)` on `angle` without one-use float copies, and combining the existing shared helpers
+// (`vector3f_scale` for `first`, `second` and `current`, `cross3f` for `axis`, `function_x84d9e8` for the in-place
+// rotation, `approach_126660` for the length step and all three fallback components) plus `(real)acos(dot) * step`
+// matches the 0x38 frame, the separated raw-length slot at +0xc, the cosine reloads and the first 987 bytes verbatim,
+// leaving only the fallback j component folding `addss xmm1, [esi+4]` against retail's `movss xmm3, [esi+4]; addss`.
+// Other trials on the way to 19: unrolled fallback alone 166 (`if/else if`, frame 0x34) / 182 (`PIN`), with `cross3f` +
+// `function_x84d9e8` 163 (`if/else if`) / 149 (`color_delta(..., -step, step)`), with `vector3f_scale` + `color_delta`
+// 91 (`+0x181`), with `(real)acos(dot) * step` 82, with inline `PIN` size + `PIN` fallback 34 (`+0x1d5`) / 25 (`+0x378`
+// with `(real)acos(dot) * step`), with `approach_126660` for `a` and all three fallback components 19 (`+0x3db`, kept).
+// Tried on the 19 base to unfold only the j add: `rotate_vector_170d70` 27 (`+0x378`), `color_delta` fallback 27,
+// `dot3f(&first, &second)` / `step * (real)acos(dot)` / `n[0..2]` / `PIN_126660` / named `delta` or `size` locals /
+// separate `a, b` declaration / an explicit `value = value + clamped` variant of the step helper all tie 19; a two-step
+// clamped-delta helper unfolds all three adds (`i`, `j`, `k`) at 32 (`1049 B, +0x3b7`); a value-returning step helper
+// scores 32..56; `vector3d_from_points3d` fallback 47; in-place `vector3f_scale(&first, a, &first)` 74; named `sine`/
+// `cosine`, named inverses, or named per-component deltas 154..158. Kept the 19 helper form.
 // @retail 0x3e5a0
 void function_3e5a0(vector3f *current, vector3f const *target, real step)
 {
     real a = PIN(magnitude3d(current), 0.0001f, 10.0f);
     real b = PIN(magnitude3d(target), 0.0001f, 10.0f);
     vector3f first, second;
-    real inverse = 1.0f / a;
-    first.i = current->i * inverse;
-    first.j = current->j * inverse;
-    first.k = current->k * inverse;
-    inverse = 1.0f / b;
-    second.i = target->i * inverse;
-    second.j = target->j * inverse;
-    second.k = target->k * inverse;
+    vector3f_scale(current, 1.0f / a, &first);
+    vector3f_scale(target, 1.0f / b, &second);
     real dot = dot3f(&second, &first);
     if (fabs(dot) < 0.9999f && a > 0.0001f && b > 0.0001f)
     {
-        real angle = (real)(acos(dot) * step);
+        real angle = (real)acos(dot) * step;
         vector3f axis;
-        axis.i = second.k * first.j - second.j * first.k;
-        axis.j = first.k * second.i - second.k * first.i;
-        axis.k = second.j * first.i - first.j * second.i;
+        cross3f(&first, &second, &axis);
         function_30bf0(&axis);
-        real sine = (real)sin(angle), cosine = (real)cos(angle);
-        real projection = dot3f(&axis, &first) * (1.0f - cosine);
-        vector3f rotated;
-        rotated.i = projection * axis.i + cosine * first.i - (axis.k * first.j - axis.j * first.k) * sine;
-        rotated.j = projection * axis.j + cosine * first.j - (first.k * axis.i - axis.k * first.i) * sine;
-        rotated.k = projection * axis.k + cosine * first.k - (axis.j * first.i - first.j * axis.i) * sine;
-        real delta = b - a;
-        real size = a + (delta < -step ? -step : delta > step ? step : delta);
-        current->i = size * rotated.i;
-        current->j = size * rotated.j;
-        current->k = size * rotated.k;
+        function_x84d9e8(&first, &axis, (real)sin(angle), (real)cos(angle));
+        approach_126660(&a, b - a, step);
+        vector3f_scale(&first, a, current);
     }
     else
     {
-        for (long component = 0; component < 3; ++component)
-        {
-            real delta = target->n[component] - current->n[component];
-            if (delta < -step) delta = -step;
-            else if (delta > step) delta = step;
-            current->n[component] += delta;
-        }
+        approach_126660(&current->i, target->i - current->i, step);
+        approach_126660(&current->j, target->j - current->j, step);
+        approach_126660(&current->k, target->k - current->k, step);
     }
 }
 

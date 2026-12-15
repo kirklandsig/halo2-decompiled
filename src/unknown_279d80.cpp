@@ -2810,6 +2810,12 @@ void function_27dd10(void)
 // interpolate_real 2 / 2 (0x285750 17); method 2's scale named first 2 / 2; the interpolation fraction bound by const
 // reference for the rotation arm 2 / 2. An annealing rewrite search over the shared helpers (over 1,300 distinct
 // variants) found none below 2 / 2. Body unchanged.
+// M3 lane 5 r328 (fast screen with 0x281b60 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x27f530 and 0x2898b0, all MATCH unless noted; control 2 / 2; scores here / 0x281b60): component_interpolate's
+// translation arm with the blend fraction named once for its three interpolate_real calls 2 / 2 (0x288570 120); its
+// scale arm with the fraction named for orientation_scale_blend 2 / 2 (0x288570 120); both 2 / 2 (0x288570 120);
+// root_offset_scale with the inherited offset named ahead of the product 2 / 62; the saved frame index typed `long`
+// 2 / 2 (same code). Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3576,6 +3582,12 @@ void function_2818e0(void)
 // interpolate_real 2 / 2 (0x285750 17); method 2's scale named first 2 / 2; the interpolation fraction bound by const
 // reference for the rotation arm 2 / 2. An annealing rewrite search over the shared helpers (over 1,300 distinct
 // variants) found none below 2 / 2. Body unchanged.
+// M3 lane 5 r328 (fast screen with 0x27dff0 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x27f530 and 0x2898b0, all MATCH unless noted; control 2 / 2; scores here / 0x27dff0): component_interpolate's
+// translation arm with the blend fraction named once for its three interpolate_real calls 2 / 2 (0x288570 120); its
+// scale arm with the fraction named for orientation_scale_blend 2 / 2 (0x288570 120); both 2 / 2 (0x288570 120);
+// root_offset_scale with the inherited offset named ahead of the product 62 / 2; the saved frame index typed `long`
+// 2 / 2 (same code). Body unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {
