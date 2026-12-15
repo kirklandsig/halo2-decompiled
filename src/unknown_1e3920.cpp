@@ -1841,6 +1841,9 @@ void function_1e3b60(long actor_index);
 // at preparation, observation or the following call 185 each (both behavior calls expand).
 // Internal linkage, callee cleanup or caller cleanup on 0x1e34e0 itself 25/25/25.
 // 0x262ba0 stays at 404 with a stack argument and ret 4 throughout.
+// M3 lane 13 r237 (fast screen with 0x262ba0, control 404, and 0x263210 and 0x265680, MATCH each run): five forms of
+// 0x262ba0's loop flags, prior state and case 2 (listed in its note, 0x262ba0 402 to 433) 25 here in every form; the
+// index is still pushed for 0x262ba0. Body unchanged; still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
