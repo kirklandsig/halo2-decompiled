@@ -371,6 +371,12 @@ void port_eye_counts(unsigned long counts[2]);
 /* round 347: the draws and clears counted under a swizzled target's
    shape, for the tests (graphics_target.c) */
 void port_swizzled_shape_counts(DWORD width, DWORD height, unsigned long counts[2]);
+/* round 348: the swizzled targets' counts, for the tests: primitives drawn
+   and clears done by the drawing backend on its image of one, by the
+   software path in its copy in rows; and with the check, the backend's
+   images of them compared with the memory at a presented frame, those
+   that differed, and those one step apart in a byte at most */
+void port_swizzled_counts(unsigned long counts[7]);
 /* round 345: the triangles cut at the depth range on z, the window z
    from 0 to largest (D3DRS_DEPTHCLIPCONTROL's bit 0 with the depth test
    on z): the cut is made before the division, so every part at or behind
@@ -769,6 +775,11 @@ struct port_target
 	DWORD pitch;       /* bytes from one row to the next */
 	DWORD format;      /* the device format */
 	int depth;         /* 1 for the depth and stencil buffer */
+	/* round 348: a swizzled colour target (graphics_target.c): its memory
+	   holds the pixels in function_358d0's order, and everything else
+	   (the drawing backend's image, its buffer and its kept copy, the
+	   software path's copy) holds them in rows of pitch (width * 4) */
+	int swizzled;
 };
 
 /* the depth and stencil format the device works on: 0x2a, the one
@@ -860,6 +871,13 @@ struct port_target_counts
 	   target (graphics_target.c: through a copy in rows, by the software
 	   path) */
 	unsigned long swizzled_draws, swizzled_clears;
+	/* round 348: of them, those the drawing backend did on its image of
+	   the target (the rest by the software path); with the check, the
+	   backend's images of swizzled targets compared with the memory at a
+	   presented frame, those that differed, and those one step apart in a
+	   byte at most (port_vulkan_check_swizzled) */
+	unsigned long swizzled_backend_draws, swizzled_backend_clears;
+	unsigned long swizzled_checked, swizzled_different, swizzled_near;
 	/* round 347: the swizzled targets drawn or cleared, by their shape (the
 	   first eight shapes met: the width and height, the draws, the clears),
 	   so a run's notes say which of the game's swizzled targets it used */
@@ -947,6 +965,10 @@ int port_vulkan_sync(struct port_target const *target);
 /* the image's pixels as the backend holds them (width * 4 bytes a row);
    0 when there is no image */
 int port_vulkan_read(struct port_target const *target, unsigned char *pixels);
+/* round 348: with the check, every image the backend keeps of a swizzled
+   target is brought up to date with the memory and compared with it
+   (unswizzled), at a presented frame */
+void port_vulkan_check_swizzled(void);
 /* drops the image over this physical address, or every image */
 void port_vulkan_forget(DWORD physical);
 void port_vulkan_forget_all(void);

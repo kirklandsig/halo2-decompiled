@@ -90,6 +90,7 @@ Kinds of first error:
 """
 
 import argparse
+import bisect
 import collections
 import concurrent.futures
 import decimal
@@ -2657,16 +2658,20 @@ def undecorated_type(text):
 
 
 def run_call_types(args):
-    """--call-types: the log of a run built with HALO2_PORT_TYPE_CHECKS, its
-    call reports named from the image's symbols and reduced to the ones that
-    can matter: another number of parameters, another calling convention, or
-    a parameter or result that is narrow on one side only."""
+    """--call-types: the log of a run built with HALO2_PORT_TYPE_CHECKS (or
+    several logs of one program, such as a host's and a client's, joined by
+    commas), its call reports named from the image's symbols and reduced to
+    the ones that can matter: another number of parameters, another calling
+    convention, or a parameter or result that is narrow on one side only.
+    With --list every place of such a call is listed too, with all its
+    functions. Then the bools, the places where __assume(0) was reached, and
+    the stack check's report, its function named from the image."""
     if not args.image:
         sys.exit("--call-types goes with --image IMAGE (the program the log is from)")
     und, nm = find_tool("llvm-undname", "llvm-undname-18"), nm_tool()
     if not und or not nm:
         sys.exit("--call-types needs nm and llvm-undname")
-    log = Path(args.call_types).read_text(errors="replace").replace("\r", "")
+    log = "\n".join(Path(f).read_text(errors="replace") for f in args.call_types.split(",")).replace("\r", "")
     calls = sorted(set((m.group(1), int(m.group(2)), int(m.group(3), 16), m.group(4))
                        for m in CALL_TYPE_RE.finditer(log)))
     names = {}
@@ -2676,7 +2681,18 @@ def run_call_types(args):
             # port/link.py writes a Microsoft name's "@" as "~" in its images
             name = parts[2].replace("~", "@") if parts[2].startswith("?") else parts[2]
             names.setdefault(int(parts[0], 16), name)
-    microsoft = sorted(set(names[c[2]] for c in calls if names.get(c[2], "").startswith("?")))
+    # a stack check report gives an address inside the function: the nearest name at or below it
+    starts = sorted(names)
+    stacks = []
+    for m in STACK_RE.finditer(log):
+        if not m.group(1):
+            stacks.append(None)   # the host library's own report, without an address
+            continue
+        address = int(m.group(1), 16)
+        i = bisect.bisect_right(starts, address) - 1
+        stacks.append((address, starts[i] if i >= 0 else None))
+    microsoft = sorted(set([names[c[2]] for c in calls if names.get(c[2], "").startswith("?")] +
+                           [names[s[1]] for s in stacks if s and s[1] is not None and names[s[1]].startswith("?")]))
     out = subprocess.run([und], input="\n".join(microsoft) + "\n", capture_output=True, text=True).stdout
     plain = dict(b.split("\n")[:2] for b in out.split("\n\n") if "\n" in b.strip("\n"))
     rows, harmless, unnamed = {}, 0, 0
@@ -2706,11 +2722,31 @@ def run_call_types(args):
     for (where, line, what), functions in sorted(rows.items()):
         lines.append("  %s:%d %s: %s%s" % (where, line, what, functions[0],
                                            " and %d more" % (len(functions) - 1) if len(functions) > 1 else ""))
+    if args.list:
+        every = {}
+        for where, line, address, through in calls:
+            name = names.get(address, "0x%08x" % address)
+            every.setdefault((where, line, through), set()).add(plain.get(name, name))
+        lines.append("every place of such a call (--list): %d" % len(every))
+        for (where, line, through), functions in sorted(every.items()):
+            lines.append("  %s:%d through %s: %s" % (where, line, through, "; ".join(sorted(functions))))
     reads = sorted(set((m.group(1), int(m.group(2)), m.group(3), bool(m.group(4))) for m in BOOL_READ_RE.finditer(log)))
     lines.append("bools read that hold neither 0 nor 1: %d places" % len(reads))
     for where, line, value, false in reads:
         lines.append("  %s:%d holds 0x%s: %s" % (where, line, value, "true on the console, false here" if false
                                                  else "true in both"))
+    assumes = sorted(set((m.group(1), int(m.group(2)), m.group(3)) for m in ASSUME_RE.finditer(log)))
+    lines.append("__assume(0) reached: %d places" % len(assumes))
+    for where, line, function in assumes:
+        lines.append("  %s:%d in %s" % (where, line, function))
+    lines.append("writes past a function's variables (the stack check, which ends the program): %d" % len(stacks))
+    for s in stacks:
+        if s is None:
+            lines.append("  the host library's report, without an address")
+        elif s[1] is None:
+            lines.append("  at 0x%08x, outside the image's named code" % s[0])
+        else:
+            lines.append("  in %s (+0x%x)" % (plain.get(names[s[1]], names[s[1]]), s[0] - s[1]))
     print("\n".join(lines))
     return 0
 
@@ -3031,7 +3067,8 @@ def main():
     ap.add_argument("--keep-ii", action="store_true", help="with --strip-asm, keep the stripped files")
     ap.add_argument("--compare", metavar="TAG",
                     help="list files that passed in an earlier run's results but fail now")
-    ap.add_argument("--list", action="store_true", help="list every failing file with its first error")
+    ap.add_argument("--list", action="store_true", help="list every failing file with its first error "
+                    "(with --call-types: every place of a call through a pointer of another type)")
     ap.add_argument("--objects", action="store_true",
                     help="compile to object code (at --opt) in build/port/<tag>/obj instead of "
                          "a syntax check, and list the external names the objects need that no "
@@ -3109,10 +3146,12 @@ def main():
                          "that read plain memory, which clang's optimiser reads once, ahead of the "
                          "loop; exit 1 for one that is not listed in msvc.h (with --compiler clang; "
                          "needs LLVM's opt)")
-    ap.add_argument("--call-types", metavar="LOG",
+    ap.add_argument("--call-types", metavar="LOG[,LOG...]",
                     help="instead of the probe: the reports of a run whose program was built with "
-                         "HALO2_PORT_TYPE_CHECKS=1 (LOG, its standard error), the functions named "
-                         "from --image, the calls whose widths, conventions or parameter counts differ")
+                         "HALO2_PORT_TYPE_CHECKS (LOG, its standard error, or several logs of one program "
+                         "joined by commas), the functions named from --image: the calls whose widths, "
+                         "conventions or parameter counts differ (with --list every place of a call), the "
+                         "bools, the places where __assume(0) was reached and the stack check's report")
     ap.add_argument("--image", help="with --call-types: the program the log is from (an ELF image)")
     args = ap.parse_args()
 

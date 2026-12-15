@@ -1,0 +1,25 @@
+# port/link/reach_known.tsv: the variables port/link.py --reach listed (port/link/reach.py, the port's compiler) when
+# the list was last read through, each with why it is or is not a fault (port/link/README.md, "Variables shorter than
+# their use"). --reach marks each row of reach.tsv against it, and port/link/link_test.py's default run fails when the
+# game's files have a variable this list lacks, or one reached farther than it says.
+# A row: kind (local, parameter, global); the file (a global's: the one that defines it); the function (bare name;
+# '-' for a global, which any function may reach past); the variable (as reach.py names it; a global's bare name);
+# its size and the farthest byte reached (the byte after the last), in bytes; why.
+# When the game's source corrects one, delete its row; add a row only for a variable read through and explained.
+kind	file	function	variable	size	reached	why
+global	src/online_tasks.cpp	-	g_4771c8	9600	9608	fault: function_8bf70 takes it and the two words after it as one record; g_479748 is not placed after it
+global	src/unknown_1932c0.cpp	-	g_47d8f4	12	44	fault: used as a pending message request; the request code reaches the variables the image places after it
+global	src/online_result_cache.cpp	-	g_510580	1	616	not a fault: written on into the next variables on purpose; the image keeps the game's own neighbours there
+global	src/user_interface_text_parser.cpp	-	g_55c4e4	512	1024	not a fault: written on into the next variables on purpose; the image keeps the game's own neighbours there
+local	src/unit_object_type.cpp	function_cfec0	actor_vector	8	12	fault: function_1e3370 writes three floats; the third lands on the local unit, which the next statement uses
+local	src/unknown_01cf50.cpp	function_37a60	configuration	52	108	not a fault: read past its end only in a mode this caller does not ask for
+local	src/unknown_023540.cpp	function_26e50	configuration	24	108	not a fault: read past its end only in a mode this caller does not ask for
+local	src/unknown_07f720.cpp	function_7f790	team_index.addr	2	4	not a fault: a short parameter read as a whole word, the reader keeps the low part
+local	src/unknown_0cafc0.cpp	function_cafc0	collision	76	92	fault: the record is 0x4c bytes here and 0x5c in the other files; function_1697c0 fills it all, over the local offset
+local	src/unknown_1a58b0.cpp	function_1a79e0	active.addr	1	4	not a fault: a bool parameter passed on as a word; the handlers take a bool or a slot pointer, which a bool is in no build
+local	src/unknown_1b5a20.cpp	function_1b5e00	active.addr	1	4	not a fault: a bool parameter passed on as a word; the handlers take a bool or a slot pointer, which a bool is in no build
+local	src/unknown_211600.cpp	function_211600	arg_1.addr	2	4	not a fault: a short parameter read as a whole word, the reader keeps the low part
+local	src/unknown_218ac0.cpp	function_218f50	previous.addr	2	4	not a fault: a short parameter read as a whole word, the reader keeps the low part
+local	src/unknown_03d380.cpp	function_16eff0	result	6	8	fault: function_11bed0 writes 8 bytes; padding at -O0, the return address with --game-opt 2
+local	src/unknown_136490.cpp	function_136140	result	4	64	not a fault: written past its end only for a null block, which this caller never passes
+parameter	src/unknown_187ec0.cpp	function_188690	index	2	4	not a fault: a short parameter read as a whole word, the reader keeps the low part

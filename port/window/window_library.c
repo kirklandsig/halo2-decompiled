@@ -1,0 +1,372 @@
+/* port/window/window_library.c: the window through the host's window
+   library, the open-source SDL library's version 2, loaded at run time by
+   its file name (libSDL2-2.0.so.0 on Linux, SDL2.dll on Windows;
+   HALO2_PORT_WINDOW_LIBRARY names another), the way port/sound/pulse.c
+   loads the sound server's library. No header of the library is needed:
+   the few calls, structures and numbers used are declared below in the
+   port's own words, from the library's public documentation of its
+   version 2 programming interface (its calls are C calls on both hosts).
+
+   What it does: one window of the frame's size (centred, not resizable by
+   the player), the library's own off-screen pixel surface of the window
+   written with each frame and handed to the window system; the library's
+   event queue read for the keys (by position), the mouse's buttons,
+   wheel and relative motion, the focus and the close. The library's own
+   handlers for the interrupt and termination signals are turned off
+   before it starts (its "no signal handlers" setting), so Ctrl+C and the
+   port's own signals keep their meaning. Only the video part of the
+   library is started: its joystick and game controller parts stay off,
+   since the runtime reads gamepads itself (port/runtime/gamepad_evdev.c,
+   gamepad_windows.c). HALO2_PORT_WINDOW_DRIVER picks the library's video
+   driver (its "video driver" setting); the tests use its off-screen and
+   dummy drivers, which open nothing on any display. */
+
+#include <dlfcn.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "window_backend.h"
+
+#ifdef _WIN32
+#define PORT_WINDOW_LIBRARY_FILE "SDL2.dll"
+#else
+#define PORT_WINDOW_LIBRARY_FILE "libSDL2-2.0.so.0"
+#endif
+
+/* ---- the library's interface, in the port's words ---- */
+
+/* the video part of the library, for its start call */
+#define PORT_LIBRARY_VIDEO 0x20u
+/* a window's position: centred on the display */
+#define PORT_LIBRARY_CENTRED 0x2fff0000
+/* window flags: shown; and, as the window's flags call reports it, the
+   keyboard's focus */
+#define PORT_LIBRARY_SHOWN 0x4u
+#define PORT_LIBRARY_INPUT_FOCUS 0x200u
+/* pixel formats: 32-bit pixels whose bytes in memory are blue, green, red
+   and an unused byte (the first) or alpha (the second), the device's own
+   order */
+#define PORT_LIBRARY_XRGB32 0x16161804u
+#define PORT_LIBRARY_ARGB32 0x16362004u
+/* event kinds, and a window event's own kinds */
+#define PORT_LIBRARY_QUIT 0x100u
+#define PORT_LIBRARY_WINDOW_EVENT 0x200u
+#define PORT_LIBRARY_KEY_DOWN 0x300u
+#define PORT_LIBRARY_KEY_UP 0x301u
+#define PORT_LIBRARY_MOUSE_MOTION 0x400u
+#define PORT_LIBRARY_BUTTON_DOWN 0x401u
+#define PORT_LIBRARY_BUTTON_UP 0x402u
+#define PORT_LIBRARY_WHEEL 0x403u
+#define PORT_LIBRARY_FOCUS_GAINED 12
+#define PORT_LIBRARY_FOCUS_LOST 13
+#define PORT_LIBRARY_CLOSE 14
+/* a wheel event's direction: 1 when the system turns the wheel round */
+#define PORT_LIBRARY_WHEEL_FLIPPED 1u
+
+/* the start of the library's pixel format record */
+struct port_library_format
+{
+	uint32_t format;
+	void *palette;
+	uint8_t bits_per_pixel;
+	uint8_t bytes_per_pixel;
+};
+
+/* the start of the library's pixel surface record */
+struct port_library_surface
+{
+	uint32_t flags;
+	struct port_library_format *format;
+	int width, height;
+	int pitch;
+	void *pixels;
+};
+
+/* the library's event: a union of 56 bytes, its kind first */
+union port_library_event
+{
+	uint32_t kind;
+	struct
+	{
+		uint32_t kind, time, window;
+		uint8_t what, unused1, unused2, unused3;
+		int32_t data1, data2;
+	} window;
+	struct
+	{
+		uint32_t kind, time, window;
+		uint8_t pressed, repeat, unused1, unused2;
+		int32_t position; /* the key's place on the keyboard: its USB HID usage */
+		int32_t symbol;
+		uint16_t modifiers;
+		uint32_t unused3;
+	} key;
+	struct
+	{
+		uint32_t kind, time, window, which, buttons;
+		int32_t x, y, dx, dy;
+	} motion;
+	struct
+	{
+		uint32_t kind, time, window, which;
+		uint8_t button, pressed, clicks, unused;
+		int32_t x, y;
+	} button;
+	struct
+	{
+		uint32_t kind, time, window, which;
+		int32_t x, y;
+		uint32_t direction;
+	} wheel;
+	uint8_t bytes[56];
+};
+
+struct port_library_version
+{
+	uint8_t major, minor, patch;
+};
+
+static void *port_library;
+static void *port_library_window;
+static const char *port_library_file;
+
+static int (*port_library_start)(uint32_t parts);
+static void (*port_library_stop)(void);
+static const char *(*port_library_error)(void);
+static int (*port_library_set)(const char *name, const char *value);
+static void *(*port_library_create_window)(const char *title, int x, int y, int width, int height, uint32_t flags);
+static void (*port_library_set_size)(void *window, int width, int height);
+static struct port_library_surface *(*port_library_window_surface)(void *window);
+static int (*port_library_update_surface)(void *window);
+static int (*port_library_next_event)(union port_library_event *event);
+static int (*port_library_relative_mouse)(int on);
+static uint32_t (*port_library_window_flags)(void *window);
+static uint32_t (*port_library_window_number)(void *window);
+static const char *(*port_library_driver)(void);
+static int (*port_library_convert)(int width, int height, uint32_t from_format, const void *from, int from_pitch,
+	uint32_t to_format, void *to, int to_pitch);
+static void (*port_library_version)(struct port_library_version *version);
+static void (*port_library_stop_text)(void); /* optional */
+
+static unsigned char *port_library_scratch;
+static size_t port_library_scratch_size;
+
+static void port_library_let_go(void)
+{
+	if (port_library_window)
+		port_library_window = NULL;
+	if (port_library)
+		dlclose(port_library);
+	port_library = NULL;
+}
+
+static int port_library_open(unsigned width, unsigned height, char *why, size_t room)
+{
+	const char *driver = port_window_setting("HALO2_PORT_WINDOW_DRIVER");
+	port_library_file = port_window_setting("HALO2_PORT_WINDOW_LIBRARY");
+	if (!port_library_file)
+		port_library_file = PORT_WINDOW_LIBRARY_FILE;
+	port_library = dlopen(port_library_file, RTLD_NOW | RTLD_LOCAL);
+	if (!port_library)
+	{
+		snprintf(why, room, "the window library %s is not there", port_library_file);
+		return 0;
+	}
+#define PORT_LIBRARY_CALL(pointer, name) (*(void **)&(pointer) = dlsym(port_library, name)) != NULL
+	if (!(PORT_LIBRARY_CALL(port_library_start, "SDL_Init") && PORT_LIBRARY_CALL(port_library_stop, "SDL_Quit") &&
+			PORT_LIBRARY_CALL(port_library_error, "SDL_GetError") &&
+			PORT_LIBRARY_CALL(port_library_set, "SDL_SetHint") &&
+			PORT_LIBRARY_CALL(port_library_create_window, "SDL_CreateWindow") &&
+			PORT_LIBRARY_CALL(port_library_set_size, "SDL_SetWindowSize") &&
+			PORT_LIBRARY_CALL(port_library_window_surface, "SDL_GetWindowSurface") &&
+			PORT_LIBRARY_CALL(port_library_update_surface, "SDL_UpdateWindowSurface") &&
+			PORT_LIBRARY_CALL(port_library_next_event, "SDL_PollEvent") &&
+			PORT_LIBRARY_CALL(port_library_relative_mouse, "SDL_SetRelativeMouseMode") &&
+			PORT_LIBRARY_CALL(port_library_window_flags, "SDL_GetWindowFlags") &&
+			PORT_LIBRARY_CALL(port_library_window_number, "SDL_GetWindowID") &&
+			PORT_LIBRARY_CALL(port_library_driver, "SDL_GetCurrentVideoDriver") &&
+			PORT_LIBRARY_CALL(port_library_convert, "SDL_ConvertPixels") &&
+			PORT_LIBRARY_CALL(port_library_version, "SDL_GetVersion")))
+	{
+		snprintf(why, room, "the window library %s lacks a call the window needs", port_library_file);
+		port_library_let_go();
+		return 0;
+	}
+#undef PORT_LIBRARY_CALL
+	/* before the start: the library's handlers of the interrupt and
+	   termination signals stay off, and a driver asked for is the one */
+	port_library_set("SDL_NO_SIGNAL_HANDLERS", "1");
+	if (driver)
+		port_library_set("SDL_VIDEODRIVER", driver);
+	if (port_library_start(PORT_LIBRARY_VIDEO) != 0)
+	{
+		snprintf(why, room, "no display: the window library could not start its video (%s)", port_library_error());
+		port_library_stop();
+		port_library_let_go();
+		return 0;
+	}
+	/* keys only: the library's text input (on by default on a desktop,
+	   where it may open the system's input method window) is turned off */
+	*(void **)&port_library_stop_text = dlsym(port_library, "SDL_StopTextInput");
+	if (port_library_stop_text)
+		port_library_stop_text();
+	port_library_window = port_library_create_window("Halo 2 (native port)", PORT_LIBRARY_CENTRED,
+		PORT_LIBRARY_CENTRED, (int)width, (int)height, PORT_LIBRARY_SHOWN);
+	if (!port_library_window)
+	{
+		snprintf(why, room, "the window library could not open a window (%s)", port_library_error());
+		port_library_stop();
+		port_library_let_go();
+		return 0;
+	}
+	return 1;
+}
+
+static void port_library_resize(unsigned width, unsigned height)
+{
+	port_library_set_size(port_library_window, (int)width, (int)height);
+}
+
+/* one row of the frame, each pixel repeated scale times, with its fourth
+   byte opaque */
+static void port_library_row(uint32_t *to, const unsigned char *from, unsigned width, unsigned scale, unsigned room)
+{
+	unsigned x, k, at = 0;
+	for (x = 0; x < width && at < room; x++)
+	{
+		uint32_t pixel = (uint32_t)from[4 * x] | (uint32_t)from[4 * x + 1] << 8 | (uint32_t)from[4 * x + 2] << 16 |
+			0xff000000u;
+		for (k = 0; k < scale && at < room; k++)
+			to[at++] = pixel;
+	}
+}
+
+static int port_library_show(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
+	unsigned scale)
+{
+	struct port_library_surface *surface = port_library_window_surface(port_library_window);
+	unsigned out_width = width * scale, out_height = height * scale, y;
+	uint32_t format;
+	unsigned char *target;
+	size_t target_pitch;
+	int direct;
+	if (!surface || !surface->pixels || !surface->format || surface->width <= 0 || surface->height <= 0)
+		return 0;
+	if (out_width > (unsigned)surface->width)
+		out_width = (unsigned)surface->width;
+	if (out_height > (unsigned)surface->height)
+		out_height = (unsigned)surface->height;
+	format = surface->format->format;
+	direct = format == PORT_LIBRARY_XRGB32 || format == PORT_LIBRARY_ARGB32;
+	if (direct)
+	{
+		target = (unsigned char *)surface->pixels;
+		target_pitch = (size_t)surface->pitch;
+	}
+	else
+	{
+		/* another surface format: the frame made in the device's order,
+		   then converted by the library */
+		size_t bytes = (size_t)out_width * out_height * 4;
+		if (bytes > port_library_scratch_size)
+		{
+			unsigned char *more = realloc(port_library_scratch, bytes);
+			if (!more)
+				return 0;
+			port_library_scratch = more;
+			port_library_scratch_size = bytes;
+		}
+		target = port_library_scratch;
+		target_pitch = (size_t)out_width * 4;
+	}
+	for (y = 0; y < out_height; y++)
+	{
+		unsigned char *row = target + y * target_pitch;
+		if (y % scale == 0)
+			port_library_row((uint32_t *)row, pixels + (size_t)(y / scale) * pitch, width, scale, out_width);
+		else
+			memcpy(row, row - target_pitch, (size_t)out_width * 4);
+	}
+	if (!direct && port_library_convert((int)out_width, (int)out_height, PORT_LIBRARY_XRGB32, target,
+			(int)target_pitch, format, surface->pixels, surface->pitch) != 0)
+		return 0;
+	return port_library_update_surface(port_library_window) == 0;
+}
+
+static void port_library_pump(void)
+{
+	union port_library_event event;
+	int taken;
+	/* at most this many a frame, so a flood cannot hold the game */
+	for (taken = 0; taken < 4096 && port_library_next_event(&event); taken++)
+	{
+		port_window_on_event();
+		switch (event.kind)
+		{
+		case PORT_LIBRARY_QUIT:
+			port_window_on_close();
+			break;
+		case PORT_LIBRARY_WINDOW_EVENT:
+			if (event.window.what == PORT_LIBRARY_FOCUS_GAINED)
+				port_window_on_focus(1);
+			else if (event.window.what == PORT_LIBRARY_FOCUS_LOST)
+				port_window_on_focus(0);
+			else if (event.window.what == PORT_LIBRARY_CLOSE)
+				port_window_on_close();
+			break;
+		case PORT_LIBRARY_KEY_DOWN:
+		case PORT_LIBRARY_KEY_UP:
+			if (!event.key.repeat && event.key.position >= 0)
+				port_window_on_key((unsigned)event.key.position, event.kind == PORT_LIBRARY_KEY_DOWN);
+			break;
+		case PORT_LIBRARY_MOUSE_MOTION:
+			port_window_on_motion(event.motion.dx, event.motion.dy);
+			break;
+		case PORT_LIBRARY_BUTTON_DOWN:
+		case PORT_LIBRARY_BUTTON_UP:
+			port_window_on_button(event.button.button, event.kind == PORT_LIBRARY_BUTTON_DOWN);
+			break;
+		case PORT_LIBRARY_WHEEL:
+		{
+			int steps = event.wheel.y;
+			if (event.wheel.direction == PORT_LIBRARY_WHEEL_FLIPPED)
+				steps = -steps;
+			if (steps)
+				port_window_on_wheel(steps);
+			break;
+		}
+		default:
+			break;
+		}
+	}
+}
+
+static int port_library_capture(int on)
+{
+	return port_library_relative_mouse(on ? 1 : 0) == 0;
+}
+
+static int port_library_has_focus(void)
+{
+	return (port_library_window_flags(port_library_window) & PORT_LIBRARY_INPUT_FOCUS) != 0;
+}
+
+static void port_library_describe(char *text, size_t room)
+{
+	struct port_library_version version = {0, 0, 0};
+	const char *driver = port_library_driver();
+	port_library_version(&version);
+	snprintf(text, room, "window library %s %u.%u.%u, video driver %s", port_library_file, version.major,
+		version.minor, version.patch, driver ? driver : "(none)");
+}
+
+static unsigned port_library_window_id(void)
+{
+	return port_library_window ? (unsigned)port_library_window_number(port_library_window) : 0;
+}
+
+const struct port_window_backend port_window_library_backend = {
+	"window library", port_library_open, port_library_resize, port_library_show, port_library_pump,
+	port_library_capture, port_library_has_focus, port_library_describe, port_library_window_id};
