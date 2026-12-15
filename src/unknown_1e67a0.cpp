@@ -2009,6 +2009,14 @@ struct s_physics_initial_state
 // through publication 198. Direct s_source_a fields or all typed inputs 75.
 // Named source with animation read from state 129, with vector3f_scale
 // on stored scale 133, also with component and channel accessors 133.
+// M3 lane 8 r321 (H2M_FAST with 0x1e5af0, 0x1e6360, 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0 MATCH each run; control 75
+// at 1385/1382 B, +0x1f3, 72 rows marked differing). Forms: the moved_away dot alone through dot3f_kij 75 (identical
+// code); the alignment dot alone through dot3f_kij 122 (retail's 1382 B, but the alignment sum takes k first and the
+// cross loads swap sides); the alignment dot alone through basis_dot_xzy 146 (1364 B); the rotation as an axis, sine and
+// cosine matrix (rotation_from_axis_sine_cosine) applied to the stored forward with vector3f_rotate_into_axes 416 (1186 B,
+// first +0x2: both helpers stay out of line and the frame grows to 0x3c); the old side dot alone through dot3f_kij 74 (only
+// the side-dot tail reorders, 71 rows marked; a one-point gain, not kept); the new side dot alone through dot3f_kij 76.
+// The rotation's j and k products still load the axis first at +0x1f3. Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

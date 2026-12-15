@@ -10056,6 +10056,24 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // for stun, delay and stun, shake and stun or all settings gave 62 each, with direct reads 383 each.
 // Separate high bits 145, byte range 162, conditional category in the case 89. An override flag from the masked
 // or full byte switch 210/173. Direct reads with full byte override 392, with either flag 189/173.
+// M3 lane GD r101 (18 untried compiled real fast trials across 2 batches + 1 compiler-setting diagnostic, with 0xc98a0,
+// 0xc42e0, 0xca700, 0x15cbf0, 0xcaa60, 0x1c9e10, 0x1e28b0, 0xd0e60 and 0xc86e0 all MATCH and 0 caveats every run;
+// control 62 at 1602/1602 B, +0xc6, fr=0xb8, al=59, mk=26; body unchanged): on main, typing `s_type_1e6529::unknown84`
+// as `byte`, naming `owner_player` for `0x15cbf0` alone, and nesting the stun guard (`unit->unknown13c != NONE`) all
+// tie 62 (same code; nested stun guard also ties 50 on the held 50 lead); naming both `ratio` and `span` or naming the
+// `range - report->distance` numerator alone both fix stun's `movaps/mulss` multiply (`al=58, mk=24`) at 64 (1602 B,
+// jump-table padding shift); a 32-bit flag wrapper member on `s_damage_report::flags` 241 (`1594 B, +0x7`). On the
+// retail-backed `0xc98a0` `(unit_index, type, value, direction)` order: file-local inline clamp helpers on stun
+// `add`/`cap` 119 (`1606 B`), and `ratio`/`span` with `victim_player` 130 (`1598 B, mk=20`). On the held 50 lead with
+// 5-read direct shake: negative indexing from `+0x5c` (`bounds[-1]`..`bounds[1]`), a block-local `definition + 0x58`
+// byte pointer, two distinct offset-0 struct views for test vs computation, a `+0x5c`-first accumulated shake with a
+// local direction pointer, and a `report->distance` const reference with a local unit index all fold back into
+// `definition`, promote it to EBX and reuse `xmm0` across `jbe` at 386 (`1602 B, +0x7`); negative indexing from `+0x60`
+// gives 391 (`1606 B, +0x7`, re-associates division ahead of subtraction so `+0x58` reloads only after `xmm0` is
+// overwritten); two separate plain-inline test/eval methods on a `+0x58` sub-struct 393 (`1598 B, +0x7`, still EBX);
+// keeping `range` named with negative `+0x5c` divisor or a `+0x5c` sub-struct interpolation method keeps `definition`
+// uncoloured at 112 (`mk=12`) and 111 (`mk=9`, `1598 B, +0x417`). Diagnostic (not kept): `#pragma optimize("a", on)`
+// on the 50 lead with 5-read direct shake 386 (`1602 B, +0x7`, still EBX and `xmm0` reuse). Body unchanged at 62.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {
