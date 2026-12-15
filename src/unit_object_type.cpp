@@ -8020,6 +8020,20 @@ public:
 // with function_101240 alone 456; the two-level getters with them 5; the named masked index with them 426. Nothing
 // natural reaches seven blocks. Body unchanged; the lead stays held (its inline twins and the argument-only local in
 // 0x106030 are match-only).
+// M3 lane GD r95 (14 untried compiled clean single-file fast trials with all 15 matched peers 0xcd6a0, 0xcd0c0,
+// 0xa3420, 0xe9000, 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40
+// and 0x1060a0 MATCH every run, 0 caveats; control 495 at 1815/1785 B, +0x2, fr=0x40; body unchanged): existing
+// `unit_at_masked_index` on only the entry `unit` and `weapon` lookups reaches the same 490 as using it everywhere
+// (`1785/1785 B`, -5 under keep bar, aligned 471 -> 450); chained false mode-clear assignments 490 (`1815 B`, -5 under
+// bar, aligned worsens 471 -> 483); `1.0f ==` age check ahead of `function_101d20` 502 (`1815 B`); combined `held[0]
+// == NONE || !dual_flags` without `else` 510 (`1799 B`); `for`-loop AI mode clear 511 (`1802 B`); direct
+// `g_55e4d0[g_4e9ae8->engine_index]` without `engine` local 514 (`1824 B`); `short hand` in all four hand loops 519
+// (`1823 B`); swapped `modes[hand + 2] || modes[hand]` with direct `unit->unknown13c` in the pickup loop 520 (`1811 B,
+// fr=0x38`); `short` counters in the first pass and both magazine loops 541 (`1841 B, +0x1e`, recovers `fr=0x3c`);
+// hoisting `!has_rounds` out of the `weapon_empty` hand loop 569 (`1847 B`); swapped `<` age compare, `state >= 1 &&
+// state <= 2`, stepping `state += 8` in the first-pass body, and `>= 1` magazine/rounds tests all tie 495 (`1815 B`).
+// Still BLOCKED-BY 0x106030 (expanded at the slot loop) and held-pair escape / symbol-count residuals. Body unchanged
+// at 495.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
