@@ -188,6 +188,14 @@ call, and links it with port/link.py's generated stand-ins three times:
   output   run.log keeps the last part of a long standard output; the
            whole of it goes to run-stdout.txt byte for byte, and a later
            run whose output fits deletes that file
+  tools    the tools a link needs (round 320): on this host --check-tools
+           finds every one the link's options need (exit 0); with a PATH
+           that lacks the game files' compiler (or, for the port's compiler,
+           llvm-undname, without which the keep units were left out
+           silently), port/link.py stops within
+           seconds, before it makes its folder, with a few plain lines
+           naming that tool and its package and no traceback (exit 1), and
+           --check-tools names it MISSING (exit 1)
 
 Run from the repository root, with Python 3, the compilers and no Wine:
 
@@ -3013,6 +3021,88 @@ def check_portopt(link, out):
     return 0
 
 
+def path_without(out, names):
+    """A folder of links to every program on the PATH but the names given
+    and their versioned forms (name-18 and so on): a PATH that lacks them.
+    The folder's path."""
+    folder = out / "tools-path"
+    if folder.exists():
+        shutil.rmtree(folder)
+    folder.mkdir(parents=True)
+    for d in os.environ.get("PATH", "").split(os.pathsep):
+        if not os.path.isdir(d):
+            continue
+        for n in sorted(os.listdir(d)):
+            if n in names or any(re.fullmatch(re.escape(x) + r"-\d+", n) for x in names):
+                continue
+            p = os.path.join(d, n)
+            if not os.path.lexists(folder / n) and os.path.isfile(p) and os.access(p, os.X_OK):
+                os.symlink(p, folder / n)
+    return folder
+
+
+def check_tools(link, probe, out, args):
+    """The tools a link needs (link_tools, tool_report): on this host the
+    link's options find every needed tool and --check-tools says so with
+    status 0; port/link.py run with a PATH that lacks the game files'
+    compiler (and, with Microsoft names, one that lacks llvm-undname)
+    stops at once, before it makes its folder, with a few plain lines
+    naming that tool and its package and no traceback (status 1);
+    --check-tools then names it MISSING (status 1). The number of failures
+    (0 or 1)."""
+    if not hasattr(link, "tool_report"):
+        print("FAIL tools: port/link.py has no tool check (tool_report)")
+        return 1
+    opts = ["--compiler", args.compiler] + (["--target", args.target] if args.compiler == "clang" else [])
+    ns = argparse.Namespace(compiler=args.compiler, target=args.target, no_host_link=False, loops=False,
+                            game_opt=None, reach=False, trace_files=False, windows=False, windows_run=None,
+                            windows_dlls=None, no_types=False)
+    lines, missing = link.tool_report(ns, probe)
+    if missing:
+        print("FAIL tools: this host lacks what the link needs: %s" % "; ".join(m.strip() for m in missing))
+        return 1
+    script = str(ROOT / "port" / "link.py")
+    p = subprocess.run([sys.executable, script, "--check-tools"] + opts, capture_output=True, text=True,
+                       cwd=str(ROOT), timeout=120)
+    if p.returncode != 0 or "MISSING" in "".join(l for l in p.stdout.splitlines(True) if "(optional)" not in l):
+        print("FAIL tools: --check-tools %s: exit %d: %s" % (" ".join(opts), p.returncode, p.stdout[-500:]))
+        return 1
+    game = "clang++" if args.compiler == "clang" else "g++"
+    # the game files' compiler; with Microsoft names also llvm-undname, whose
+    # absence once left the keep units out without a word (round 320)
+    gone = [game] + (["llvm-undname"] if args.compiler == "clang" and "msvc" in args.target else [])
+    tag = "link-test-tools"
+    tdir = ROOT / "build" / "port" / tag
+    said_ok = []
+    for tool in gone:
+        if tdir.exists():
+            shutil.rmtree(tdir)
+        env = dict(os.environ, PATH=str(path_without(out, [tool])))
+        t0 = time.time()
+        q = subprocess.run([sys.executable, script, "--tag", tag, "--files", "src/actors.cpp"] + opts,
+                           capture_output=True, text=True, cwd=str(ROOT), env=env, timeout=300)
+        took = time.time() - t0
+        said = (q.stdout + q.stderr).strip().splitlines()
+        c = subprocess.run([sys.executable, script, "--check-tools"] + opts, capture_output=True, text=True,
+                           cwd=str(ROOT), env=env, timeout=120)
+        shutil.rmtree(out / "tools-path")
+        named = [l for l in said if l.strip().startswith(tool + ":")]
+        if q.returncode != 1 or "Traceback" in q.stderr or not named or "package" not in named[0] \
+                or len(said) > 8 or tdir.exists() or took > 60 \
+                or c.returncode != 1 or not re.search(r"^\s*%s\s+MISSING" % re.escape(tool), c.stdout, re.M):
+            print("FAIL tools: without %s: exit %d in %.1f s, %d lines, folder made %s: %s; --check-tools exit %d: %s"
+                  % (tool, q.returncode, took, len(said), tdir.exists(), "\n".join(said[-10:]), c.returncode,
+                     c.stdout[-400:]))
+            if tdir.exists():
+                shutil.rmtree(tdir)
+            return 1
+        said_ok.append("without %s it stops in %.1f s with %d lines" % (tool, took, len(said)))
+    print("ok   tools: %d tools found for %s (--check-tools exit 0); %s, each naming the tool and its package, "
+          "before making its folder, and --check-tools names it missing" % (
+              len(lines) - 1, " ".join(opts), "; ".join(said_ok)))
+    return 0
+
+
 def check_windows(link, out):
     """The Windows mode's own parts, without a Windows program run:
     windows_elf_name (a COFF object's name as the ELF objects spell it),
@@ -3579,6 +3669,8 @@ def main():
     failures += check_output(link, out)
     # cleanup: the run's generated files deleted once read, and the frame's numbers
     failures += check_cleanup(link, out)
+    # tools: a missing tool stops port/link.py at once with a plain line (--check-tools)
+    failures += check_tools(link, probe, out, args)
     print("%d failures" % failures)
     return 1 if failures else 0
 

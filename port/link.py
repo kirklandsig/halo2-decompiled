@@ -182,9 +182,20 @@ defined, never by a list of library names:
                         or start-up objects, or by the linker itself
 
 It needs Python 3 with its standard library, the compiler (g++, or
-clang++ with --compiler clang), ld.lld (or ld), nm, readelf and c++filt.
-The gcc type check uses llvm-dwarfdump and Microsoft names use
-llvm-undname, when they are installed. No Wine is needed.
+clang++ with --compiler clang) and the C compilers the port's folders
+name (clang, gcc), g++ with the host's 32-bit C and C++ libraries (which
+it finds), GNU ld (ld.bfd) for Microsoft names or ld.lld (or ld)
+otherwise, nm, readelf, objcopy and c++filt, and with Microsoft names
+llvm-undname (the keep units below are found by the demangled names);
+--windows also lld-link, llvm-readobj, llvm-dlltool, llvm-nm (or nm)
+and a folder of 32-bit Windows DLLs. The gcc type check uses
+llvm-dwarfdump when it is installed. No Wine is needed (but for
+--windows-run). Before it builds anything link.py checks that what the
+options need is installed, and stops with one line for each missing tool
+(and its Debian and Ubuntu package) instead of a long error;
+--check-tools lists every tool it would use and stops
+(port/link/README.md, "Building and running the port", has a player's
+steps).
 
 The probe's command comes from port/probe.py when the worktree has it: its
 command() builder when it has one (with the probe's own defaults for the
@@ -198,6 +209,7 @@ is the port's compiler, msvc-elf, when port/probe.py defines it. Examples:
   python3 port/link.py --tag linux --compiler clang --target linux
   python3 port/link.py --tag one --files src/actors.cpp src/ai.cpp
   python3 port/link.py --tag run --compiler clang --run    # and run the image
+  python3 port/link.py --compiler clang --windows --check-tools   # what it needs
 
 The run: the host's start-up code runs every file's static constructors
 and calls main (port/link/start.cpp), which calls the game's own main
@@ -1117,6 +1129,167 @@ class Classifier:
                 if re.search(r"[A-Z]", ident) and self.name_kind(ident) == "platform layer":
                     return "platform layer", ident, msg, where
         return "other", "", msg, where
+
+
+# ------------------------------------------------------------- the tools
+
+# The package that has each tool on Debian and Ubuntu, named in the message
+# when one is missing (port/link/README.md, "Building and running the port",
+# has the whole list and the steps).
+TOOL_PACKAGES = {
+    "clang": "clang", "clang++": "clang", "gcc": "gcc", "g++": "g++",
+    "ld.bfd": "binutils", "ld.lld": "lld", "nm": "binutils", "readelf": "binutils",
+    "objcopy": "binutils", "objdump": "binutils", "c++filt": "binutils",
+    "lld-link": "lld", "llvm-readobj": "llvm", "llvm-dlltool": "llvm", "llvm-nm": "llvm",
+    "llvm-undname": "llvm", "llvm-dwarfdump": "llvm", "opt": "llvm", "strace": "strace",
+    "wine": "wine",
+}
+
+# The host's 32-bit files a host link needs, looked for the way Host looks
+# for its files (g++ -m32 -print-file-name): the C library's start-up
+# object and the compiler's, and the C, math, C++ and compiler support
+# libraries. On Debian and Ubuntu all of them come with g++-multilib.
+HOST_LINK_FILES = ("crt1.o", "crtbegin.o", "libc.so.6", "libm.so.6", "libstdc++.so.6", "libgcc_s.so.1")
+HOST_LINK_PACKAGE = "g++-multilib"
+
+
+def gnu_ld():
+    """GNU ld, the linker Microsoft-named objects need (ld.lld reads their
+    '@' as a symbol version: "Microsoft names and the linkers" in
+    port/link/README.md): ld.bfd, or ld when it is not lld; None without."""
+    ld = shutil.which("ld")
+    return shutil.which("ld.bfd") or (ld if ld and not os.path.realpath(ld).endswith("lld") else None)
+
+
+def port_c_compilers(args):
+    """The compilers of the port's own C files, as build_port_sources
+    picks their commands: {compiler: [the folders whose files it builds]}."""
+    seen = {}
+    for pat in PORT_SOURCE_GLOBS:
+        for h in sorted(glob.glob(str(ROOT / pat))):
+            rel = os.path.relpath(h, ROOT)
+            if rel.endswith(".c") and not is_port_test(rel):
+                folder = os.path.dirname(rel)
+                cc = (folder_c_command(folder) or ["gcc" if args.compiler == "gcc" else "clang"])[0]
+                if folder not in seen.setdefault(cc, []):
+                    seen[cc].append(folder)
+    return seen
+
+
+def link_tools(args, probe):
+    """The tools this link uses, from its options: [(name, its path or
+    None, what it does here, needed)]. A tool that is not needed only
+    leaves something out (each such case says so where it happens, as
+    before). A tool is looked for by the name link.py runs it by: LLVM's
+    own (lld-link, llvm-*) also by their versioned names, as link.py and
+    the probe find them (find_tool: llvm-nm-18 and so on); the compilers
+    and binutils by their plain names only, which is how they are run."""
+    rows = []
+
+    def add(name, what, needed=True, path=None):
+        if all(r[0] != name for r in rows):
+            if path is None:
+                path = find_tool(name) if name.startswith(("llvm-", "lld-link")) else shutil.which(name)
+            rows.append((name, path, what, needed))
+
+    game = "clang++" if args.compiler == "clang" else "g++"
+    add(game, "compiles the game's files" + (" (the port's compiler)" if microsoft_names(args) else ""))
+    add("g++", "finds the host's 32-bit libraries (g++ -m32)")
+    for cc, folders in sorted(port_c_compilers(args).items()):
+        add(cc, "compiles the port's C files (%s)" % ", ".join(folders[:4] + (["..."] if len(folders) > 4 else [])))
+    add("gcc" if args.compiler == "gcc" else "clang", "assembles the run image's stand-ins")
+    if microsoft_names(args):
+        add("ld.bfd", "links the objects: GNU ld (ld itself when it is GNU ld), as the objects carry "
+            "Microsoft names, which ld.lld cannot link", path=gnu_ld() or "")
+    else:
+        add("ld.lld", "links the objects (ld.lld, or ld)", path=shutil.which("ld.lld") or shutil.which("ld") or "")
+    add("nm", "reads the objects' names")
+    add("readelf", "reads the objects' groups and the image")
+    add("objcopy", "makes the link's copies of the objects (names renamed)")
+    add("c++filt", "writes the names in the lists readably")
+    loops = bool(getattr(args, "loops", False) or getattr(args, "game_opt", None))
+    add("objdump", "reads the objects' loops (--loops, --game-opt)" if loops else
+        "names the instruction a run stopped at", needed=loops)
+    if getattr(args, "reach", False):
+        opt = ""
+        if shutil.which(game):
+            p = subprocess.run([game, "-print-prog-name=opt"], capture_output=True, text=True, env=ENV)
+            opt = p.stdout.strip()
+        add("opt", "LLVM's optimiser: --reach reads the objects' text form with it",
+            path=(opt if os.path.isabs(opt) and os.path.exists(opt) else find_tool(opt or "opt")) or "")
+    if getattr(args, "windows", False) or getattr(args, "windows_run", None) is not None:
+        for name in ("lld-link", "llvm-readobj", "llvm-dlltool"):
+            add(name, "the Windows link (--windows)")
+        # the probe's own choice of the tool that reads COFF objects' names
+        nm = probe_attr(probe, "nm_tool", None)
+        nm = nm() if nm else find_tool("llvm-nm")
+        add("llvm-nm", "the Windows link (--windows): reads the COFF objects' names (llvm-nm, or nm)",
+            path=(shutil.which(nm) or nm if nm else "") or "")
+        dlls = probe_attr(probe, "windows_dll_dir", None)
+        folder = dlls(args) if dlls else None
+        rows.append(("Windows DLLs", folder or "", "a folder of 32-bit Windows DLLs, whose export lists make the "
+                     "Windows link's import libraries (--windows-dlls DIR; the default is Wine's, which on "
+                     "Debian and Ubuntu the package libwine:i386 has)", True))
+    if getattr(args, "windows_run", None) is not None:
+        add("wine", "runs the Windows image (--windows-run)")
+    if getattr(args, "trace_files", False):
+        add("strace", "records the files a run opens (--trace-files; without it the run goes untraced)",
+            needed=False)
+    if microsoft_names(args):
+        # not only for the lists: keep_inline finds the inline-only
+        # functions other files call by their demangled names, so without
+        # it no keep unit is made, the image lacks every such function (63
+        # on main, round 320's fresh copy) and a run stops at the first
+        add("llvm-undname", "reads the Microsoft names: the keep units of inline-only functions are found by "
+            "them, and the lists write them readably")
+    if args.compiler == "gcc" and not getattr(args, "no_types", False):
+        add("llvm-dwarfdump", "the GCC link's type check (type-clashes.tsv)", needed=False)
+    return rows
+
+
+def host_link_files(args):
+    """The host's 32-bit files a host link needs that g++ -m32 does not
+    find: none when all are there, or when no host link is made (or g++
+    itself is missing, which link_tools reports)."""
+    if getattr(args, "no_host_link", False) or not shutil.which("g++"):
+        return []
+    return [name for name in HOST_LINK_FILES if not host_file(name)]
+
+
+def tool_report(args, probe):
+    """(every line of --check-tools, the lines of what is missing): one
+    line a tool, with where it was found, then the host's 32-bit files."""
+    rows = link_tools(args, probe)
+    width = max(len(r[0]) for r in rows + [("32-bit libraries",)])
+    lines, missing = [], []
+    for name, path, what, needed in rows:
+        lines.append("  %-*s  %s: %s%s" % (width, name, path or "MISSING", what, "" if needed else " (optional)"))
+        if needed and not path:
+            package = TOOL_PACKAGES.get(name)
+            missing.append("  %s: %s%s" % (name, what, "; on Debian and Ubuntu the package %s" % package
+                                           if package else ""))
+    files = host_link_files(args)
+    lines.append("  %-*s  %s" % (width, "32-bit libraries", "MISSING: g++ -m32 does not find " + ", ".join(files)
+                                 if files else "found: " + ", ".join(HOST_LINK_FILES)))
+    if files:
+        missing.append("  the host's 32-bit C and C++ libraries: g++ -m32 does not find %s; on Debian and "
+                       "Ubuntu the package %s" % (", ".join(files), HOST_LINK_PACKAGE))
+    return lines, missing
+
+
+def link_options_text(args):
+    """This link's options as --check-tools names them."""
+    text = "--compiler %s" % args.compiler
+    if args.compiler == "clang":
+        text += " --target %s" % args.target
+    for flag in ("windows", "loops", "reach", "trace_files"):
+        if getattr(args, flag, False):
+            text += " --" + flag.replace("_", "-")
+    if getattr(args, "game_opt", None):
+        text += " --game-opt " + args.game_opt
+    if getattr(args, "windows_run", None) is not None:
+        text += " --windows-run"
+    return text
 
 
 # ------------------------------------------------------------ host side
@@ -6610,6 +6783,10 @@ def main():
                     help="put a counting entry in front of every C runtime call of the game's objects "
                          "(the names no object defines: runtime-calls.tsv); with --run the run's "
                          "counts of each, and the second of its first call, go to runtime-calls.tsv")
+    ap.add_argument("--check-tools", action="store_true",
+                    help="only list the tools the other options need, each with where it was found or "
+                         "MISSING, and the host's 32-bit libraries; exit 0 when nothing needed is missing, "
+                         "else 1 (every link makes the same check first and stops there when one is missing)")
     ap.add_argument("--keep-run-files", action="store_true",
                     help="with --run: keep what the run wrote (by default the console drives' "
                          "folders the run made, its cache partitions, saved games and preferences, "
@@ -6627,6 +6804,21 @@ def main():
     if args.target is None:
         args.target = "msvc-elf" if "msvc-elf" in probe_attr(probe, "CLANG_TARGETS", {}) \
             else "i686-linux-gnu"
+    # the tools this link's options need, before anything is built or any
+    # folder made: a missing one is named in one line, with its package,
+    # where it would otherwise end the run later in a long error
+    tool_lines, tools_missing = tool_report(args, probe)
+    if args.check_tools:
+        print("port/link.py --check-tools (%s): the tools this link uses" % link_options_text(args))
+        print("\n".join(tool_lines))
+        print("missing: %d (each MISSING line above that is not optional)" % len(tools_missing)
+              if tools_missing else "every tool this link needs is installed")
+        return 1 if tools_missing else 0
+    if tools_missing:
+        sys.exit("port/link.py: stopped before building anything: this link (%s) needs what is not "
+                 "installed:\n%s\nport/link/README.md (\"Building and running the port\") lists what each step "
+                 "needs; --check-tools with the same options lists every tool." % (
+                     link_options_text(args), "\n".join(tools_missing)))
     ensure_shims(probe)
     if args.game_build and args.no_game_build:
         sys.exit("--game-build and --no-game-build exclude each other")
@@ -6831,8 +7023,7 @@ def main():
         # Microsoft-named operator delete, which only clang's build of
         # port/compat defines): ld.lld stops at an unresolved name with '@'.
         if ms_names:
-            linker = shutil.which("ld.bfd") or (shutil.which("ld") if not os.path.realpath(
-                shutil.which("ld") or "").endswith("lld") else None)
+            linker = gnu_ld()
         else:
             linker = shutil.which("ld.lld") or shutil.which("ld")
         link_names, unlink = link_name_map(tables) if not args.no_rename else ({}, {})
@@ -8130,4 +8321,13 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except FileNotFoundError as e:
+        # a program the tool check above does not know of: one plain line
+        # instead of the traceback (a missing file of another kind is
+        # still an error to read whole)
+        if e.filename and os.sep not in str(e.filename) and not os.path.exists(str(e.filename)):
+            sys.exit("port/link.py: stopped: the program %s is not installed (or not on the PATH); "
+                     "--check-tools with the same options lists what this link needs" % e.filename)
+        raise
