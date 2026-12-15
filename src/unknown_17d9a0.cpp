@@ -625,6 +625,14 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // (`1799 B, +0x4a, 439/432 insns`); swapped symmetric `function_11cf50` args `405`; `(iteration & 1) ? g_55ec10[1] :
 // g_55ec10[0]` `427` (with mixed normal ptr + next-edge-first latch `411`, + valid-flag clip block `445`);
 // `polygon_points` after `if (iteration == 0)` `430`. Body unchanged at 296.
+// AC778. Sharing the far vertex number, position, both indices or the far index first through clipping
+// 443/430/444/444. The number frees EDX for the edge table and puts the pass at +0x18 but grows the frame to 0x60.
+// Selecting the buffer only for valid lines and emitting the current span or the separate output 328/415,
+// advancing on use or saving the clip input 359/426, choosing after the normal or its length 429/432.
+// Normalizing separately, building only valid planes, a conditional plane or a planar point 430/406/439/417.
+// Emptying the polygon before the clip test 384/386 with success or failure first. Both restore the pass
+// slot but the point count takes EDX. The far index, both indices, position pair or vertex pair for
+// projection only 296/296/405/418. The original still carries the pass in EDX across the latch.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
