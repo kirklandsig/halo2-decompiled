@@ -4638,11 +4638,11 @@ static void clamp_cached_input(s_cached_input_entry *entry)
 
 // MiniMax G (11-20): no new form, no lower score (317): the body is retail's 1324 bytes and only the register plan differs - retail keeps the state pointer in ebp and the swap counter in edx (homes [esp + 0x10] and [esp + 0x14]) while this build takes ebp for the counter and edx for the state, with the two homes swapped.
 // MiniMax A (11-20): no new form, no lower score (317): the prefix and state registers and the ordinal homes
-// score 317 (was 317): The 0x30 frame and 1324-byte extent agree. The exit span first differs at +0x15. Retail
-// holds the retained prefix in EDX and the list in EBP after the limit gate, with the creation ordinal in EBP
-// later. This build exchanges the early register roles and the prefix and ordinal homes. The swap expansions
-// consume ECX, ESI and EDI and influence which values interfere across the copy. The trials test their real
-// copy operands and the point where the creation ordinal becomes live.
+// score 266 (was 317): The 0x30 frame agrees. The exit span first differs at +0x15, with
+// 1326 bytes against 1324. Prefix and list still exchange EDX and EBP and the two index
+// slots differ. The creation scan now keeps the accepted count in EBX across the swaps
+// and compares the two record pointers. Retail compares the indices with the scan in EBP.
+// The first unrolled decay copy and the elapsed reloads in growth still differ.
 // Earlier at 317 (was 317): EBP and EDX hold the prefix and state in reverse order, with swapped ordinal homes.
 // MiniMax E (11-16): no new form, no lower score (317): our body is exactly retail's 1324 bytes and the whole difference is the register allocation - retail keeps the state pointer in ebp and the swap counter in edx with their homes at [esp + 0x10] and [esp + 0x14], this build takes ebp for the counter and edx for the state with the homes swapped.
 // MiniMax S (11-14): no new form, no lower score (317): the permuter's search over this body (29 tries, 304 s, reduced image and full image) found nothing below the baseline's 317; retail zeroes edx and keeps the block's base in ebp where this build zeroes ebp and keeps it in edx, and the two read the stack slots in the other order, so the frame's shape and the register plan have to change together.
@@ -5145,6 +5145,16 @@ static void clamp_cached_input(s_cached_input_entry *entry)
 // 345. Bounding promotions by a backward search scored 478, classifying both selections backward
 // 357, and handling the qualifying front record separately 396. The prefix and list still trade
 // EDX and EBP in the opening body.
+// AC764. Typed suppression field 317, array view for both sorts 317, its keys as well 368.
+// Advancing while fetching a created record scored 301. NOT kept: order, the increment
+// precedes the swap. Held as a patch. Pre-increment creation, duplicate or fallback search
+// 317 each. Strict paired range 387, duplicate range from the first valid predecessor 365,
+// left pair index 369. Shared real_pin through the record clamp, on both stored values or
+// on both sums 383/383/435. A moving end for rejected records with the final index giving
+// the accepted count scored 266 in both comparison orders. Advancing only on retention
+// scored 348, growing the last accepted index with an exclusive or inclusive pending bound
+// 375/360. An integer end with the final index as count scored 316. Taking the end from
+// the earlier last index scored 396.
 // @retail 0x4ac30
 long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output, long limit, real step)
 {
@@ -5180,16 +5190,18 @@ long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output
 		}
 		if (state->count > requested)
 		{
-			for (i = first; last >= i; ++i)
+			s_cached_input_entry *end = state->entries + state->count;
+			for (i = first; end > &state->entries[i]; ++i)
 			{
 				s_cached_input_entry *entry = &state->entries[i];
 				if (((byte *)&entry->input.data[0])[2] && entry->created == g_4ba034)
 				{
 					entry->initial = 0.0f;
-					swap_cached_input(entry, &state->entries[last--]);
+					swap_cached_input(entry, --end);
 					--i;
 				}
 			}
+			last = i - 1;
 		}
 		function_4b160(first, (s_4b160_entry *)state->entries, 1, last);
 		for (i = first; i <= last; ++i)

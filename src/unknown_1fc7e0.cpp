@@ -771,6 +771,19 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // mk=351`, `0x1e2f50` still `MATCH`, NOT kept: grows frame away from retail's `0xa4`, spills scaled `direction`
 // components where retail fuses `fmul`/`fadd`, and worsens `al`/`mk`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its
 // file's /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 lane GD r95 (14 untried compiled clean single-file fast trials with all 7 matched peers 0x1c8df0, 0x200110,
+// 0x1fe0e0, 0x1e4220, 0x113da0, 0x1fdbf0 and 0x1e2f50 MATCH every run, 1 reduced-image global caveat; control 1101
+// at 5112/5128 B, +0x2, fr=0xac; body unchanged): `short period` scores 1066 (`5116 B, fr=0xac`, NOT kept: retail
+// divides directly by a 32-bit slot `idiv dword ptr [esp + 0x18]`, whereas `short` emits `movsx ecx, word ptr` and
+// shifts later rows into positional alignment); factoring `actor->special_pending` across `primary_clear ||
+// secondary_clear` scores 1094 (`5120 B, fr=0xac`, -7 under keep bar and restructures retail's `primary_clear` /
+// `secondary_clear` arms); existing `vector3d_from_points3d` + `dot3f` for min-range `distance_squared` 1108
+// (`5104 B`); 2-use `short barrel_index` in State 2 1111 (`5108 B`); 2-use `short special_type` inside `if (allowed)`
+// 1120 (`5108 B`); `long ticks` in `shot_delay` 1124 (`5092 B`); caching `g_510c54` or `g_4e6948` across their three
+// uses 1209 / 1213 (`5112 / 5144 B, fr=0xb0`); existing `function_2ac270_get(13)`, upper-bound-first blend clamp,
+// typed `s_unit_definition` seat + barrel/projectile/velocity views, `long max_blocked`, shift-and-mask `entry->flags`
+// bit 1, and existing `function_x82e52f` for `chance` all tie 1101 (`5112 B, fr=0xac`). Still BLOCKED-BY 0x1fe0e0,
+// 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at 1101.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {
