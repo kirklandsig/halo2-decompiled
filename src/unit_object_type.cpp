@@ -9945,6 +9945,33 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // file-local inline range predicate with direct shake 386. Diagnostics (not kept): a 4-byte float wrapper with
 // operator> on +0x58 383 (folded), a conditional pointer inside the shake arm 386 (folded), and #pragma optimize("p",
 // on) with direct shake 341 (1606 B, still colours definition to EBX and reuses xmm0 across jbe). Body unchanged at 62.
+// M3 lane GC r91 (42 compiled untried real fast trials across 4 batches + 1 compiler-setting diagnostic, with all 9
+// matched peers 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0, 0xcaa60, 0x1c9e10, 0x1e28b0, 0xd0e60 and 0xc86e0 MATCH and 0
+// caveats every run; control 62 at 1602/1602 B, +0xc6, fr=0xb8, al=141, mk=23; body unchanged): on clean main, separate
+// controller initialized to NONE with its own if, file-local inline campaign-flag/globals/tag-block getters, file-local
+// inline max/pin helpers for shield and stun, bitfield views on the four shifted-bit call arguments, void const *
+// definition cast at each use, and an early return when not hard all tie 62 (1602 B, identical code); an actor-block
+// if-chain in place of the switch 186 (1586 B); a 12-byte shake struct passed by value inside the range test 183 (1634
+// B, fr=0xb8, definition uncoloured). With 5-read direct shake on clean main: separate controller-NONE if, file-local
+// inline globals/tag-block getters, named remaining numerator, nested 3-level stun ifs, file-local inline max/pin
+// helpers, and bitfield views on the four shifted-bit call arguments all give 383 (1610 B); a file-local bool/out-float
+// shake helper 383 (1614 B); a bool local for the actor test 383 (1614 B); nested 0x15cbf0 and 0x1147e0 ifs 385 (1602
+// B); distance named ahead of the shake guard 387 (1602 B); actor if-chain 391 (1584 B); grenade if/else without ternary
+// and nested campaign guard 426 (1606 B). On the held 50 lead: damage scale stored ahead of the byte and owner 53 (1602
+// B, +0x14b; with 5-read direct shake 384); 4-read branch-scoped range combined with both 0x15cbf0 players and a local
+// g_510c54 pointer, or with a single 4-condition shake if, tie 109 each (1598 B, +0x417, mk=4), and split into two
+// statements 136 (1594 B, mk=6); 5-read direct shake with UNIT_GET(unit_index) on flags_134 360 (1606 B), with all three
+// tag definitions typed, min-first shake sum, commuted min-first sum, 3-step compound shake, file-local void tag-member
+// shake helpers (with or without the range test), const-reference report helper, void const * definition, or plain
+// inline seconds-to-ticks all 386 (1602 B, +0x7), with distance named inside the guard, bool/out-float helper, or the
+// combined shape bundle 390 each (1606 B), and with a file-local inline stun helper 575 (1330 B, left out of line). Two
+// structural splits isolated: (1) a 12-byte shake struct copied by value (inline helper or local copy) inside the range
+// test gives 172 (1634 B, +0x55, definition uncoloured via lea eax, [edx + 0x58]) and drops definition's late piece
+// below g_510c54 so the entire stun and 0xcaa60 tail rotates into retail's exact EDX/ECX/EAX registers; (2) re-reading
+// definition from g_4e3b44 for the stun block with 5-read direct shake gives 414 (1626 B, mk=12, definition uncoloured)
+// and puts the shake computation in EAX, matching all 9 instructions from subss through call 0x1c9e10 verbatim.
+// Diagnostic (not kept): #pragma optimize("w", on) on the 50 lead with 5-read direct shake 386 (1602 B, still EBX). Body
+// unchanged at 62.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {

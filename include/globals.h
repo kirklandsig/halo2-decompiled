@@ -783,7 +783,6 @@ struct s_input_device_view
 	short axis;
 };
 
-extern byte g_510ca0;
 /* g_511bf4: the input counters, 0x4040 bytes. The record of one tick
    (unknown_1967d0.cpp) copies it whole. g_511c4e and g_511c90 are the
    counters at +0x5a and +0x9c of its first group; g_515294 is the pair block
