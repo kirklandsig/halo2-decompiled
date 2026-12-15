@@ -2027,6 +2027,13 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // the fade scan's silent flag set through the iterated sound 555 (3290 B); the new target's floor as `s_decibels(-64.0f)`
 // 593 (3263 B, +0x2); the level approach in a block of its own 302 (same code: the target source and listener loads
 // still follow the gain store, where retail loads them ahead of it). Body unchanged.
+// M3 lane 2 r232 (fast screen with 0x18bb80, 0x188f90, 0x18a5a0 and 0x2197b0, MATCH each run; control 302 at 3327 B):
+// retail bumps the existing list's count before it stores the element (ours stores the element and reads the count
+// again) and sets the used bit as a load, `or` and store (ours an `or` into memory). Forms: the slot taken as
+// `long slot = existing.count++;` ahead of the element store 506 (3334 B); the used bit written in place as
+// `used[j >> 5] |= 1 << (j & 31)` 305; `existing.count = 0` ahead of the used words' initialiser 302 (same code); the
+// count bumped first and the element stored at `count - 1` 509 (3334 B); the first and third together 506 (3334 B).
+// Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

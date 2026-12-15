@@ -527,9 +527,6 @@ inline byte *global_material_get(short index)
 /* g_4687a4: a default vector, read by the camera (2-10) and animation code */
 extern vector3f *g_4687a4;
 
-/* the rasterizer state flags, shared by 030290 and 0494b0 */
-extern dword g_4ba014;
-
 /* the animation sampling state, shared by the samplers and the codecs' channel
    decoders (src/animation_channel_decoders.cpp, src/animation_keyframe_decoders.cpp; the
    data layouts are in animation_channel_decoders.h): g_5044b4, g_5044b8 and g_5044bc
