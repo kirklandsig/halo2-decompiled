@@ -2288,6 +2288,13 @@ struct s_actor_looking_structure_view
 // the height product 18 (EDI follows j, both cross orders still differ), adding height to the planar dot 145.
 // actor_moving_get and actor_get with their own record views 4/4 (same code), with both direct traces 20/20.
 // The movement view with dot3f for ranking 127.
+// M3 lane 13 r236 (fast screen with 0x296e60 and 0x146320, MATCH each run; control 4): the selected test's dot named
+// `alignment` and tested `alignment < 0.7f` 123 (928 B, first +0x55; every rotation leaf of the last sort rises two
+// steps but the axis i); the clamped score named ahead of the fraction product 14 (the rotation's ranks unchanged, the
+// score's turn); the direction loop's counter renamed 4 (same code). On the direction-pointer form (pointer formed after
+// the rotation, used by the loop's trace and a flat score; re-read: vector i, j, k at 4, 4, 6 and axis 1, 4, 2, so both
+// cross terms come out as retail's while the dot's i product now leads): the flat score in each of its six orders 127
+// (928 B, same code each); the angle ahead of the copy 127. Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
