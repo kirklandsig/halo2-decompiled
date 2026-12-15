@@ -946,6 +946,12 @@ static inline long bungienet_user_voice_setting(short kind)
 // local typed `long` 32 (95 B); the selector taking the kind by `short const &`, called with the field itself, 32 (95 B);
 // the selector as one `kind == 1 && available` if/else 32 (95 B); the controller declared bare ahead of the selector
 // and assigned after it 32 (95 B). The compare folds into memory in each. Body unchanged.
+// With a direct result word / two-byte copy, resolving the controller on committed delivery, on
+// receipt before cache validation or on reset, then sharing the store, scored 47/48, 47/50, 47/48.
+// Passing a receive bool through validation 32/35, a pending reset 57/61. Reading the controller
+// in each arm before resolving the bool 32/11, after it 46/47 (ECX and AX through +0xc at 47,
+// but a branch before the index load). Invalidating the proposed value on cache failure 13/35,
+// or only on a missing commit bit after selecting from an active block 14/33.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
