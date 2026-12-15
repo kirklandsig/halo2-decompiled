@@ -2995,6 +2995,12 @@ struct s_actor_looking_turn_request
 // flag cleared ahead of the reference copy 443; the looking case 0-1 result as `if (function_2980d0(...))
 // looking_valid = idle = true;` 560 (2052 B); case 0's two stores as `valid = forced = true;` 442. Still BLOCKED-BY
 // 0x1fdd90. Body unchanged.
+// F620: copy_vector for both initial directions 549, marker and combat inputs 531, aiming result 529,
+// looking result 527, reference updates 518, the three outputs 470, all copies 596. Marker projection
+// via vector3f_assign 530. Select the looking record before a shared decode 554, by priority before
+// idle 534, or with a direct state-6 copy 541. Select by override in the looking, aiming or both calls
+// 552/561/536. The 0xc8 frames take the actor on the stack. Compare the requested pose by name 494,
+// keep both pose tests through the yaw 499, use the request's short side 481. 0x1fdd90 still expands.
 // M3 lane 5 r326 (H2M_FAST with 0x1fdd90, 0x297600, 0x2973f0, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60 and 0x297560, MATCH
 // each run; control 442). The turn side as `if (first == A || first == B) { bool current_side = first != B; ...` 487
 // (2016 B: the second constant is compared again inside, not threaded into retail's two side stores); the side
@@ -3008,6 +3014,18 @@ struct s_actor_looking_turn_request
 // idle 534, or with a direct state-6 copy 541. Select by override in the looking, aiming or both calls
 // 552/561/536. The 0xc8 frames take the actor on the stack. Compare the requested pose by name 494,
 // keep both pose tests through the yaw 499, use the request's short side 481. 0x1fdd90 still expands.
+// andrewnakas lanes FN/FO/FP/FT (reduced image, no flag change; inliner trace via c2): 0x1fdd90 expands here because the
+// site is one halving too hot (cost 46, freq 0.25, final (46/0.25 + 6*46)/7 = 65 < 71; calls at freq <= 0.208). Retail's
+// test chain before the call equals ours; a flag local alone does not cool it (the join sums both flows). Re-testing
+// after the marker arm (`if (animation_state == 6 && function_b8d30(..) > 0) {..} else if (animation_state != 6) {..}`)
+// gives freq 0.1875, final 74: 0x1fdd90 becomes a call, frame 0xc8 as retail, no extra branch in the binary (the
+// marker-fail path jumps to the invalid block as in retail); alone 591. Best body on it 475 (`long valid`, per-arm looking
+// stores; bool 479; 3-arm aiming end 528). Blocker: one colouring pick: actor_index (prio 28) takes EDI because ESI scores
+// 5600 (animation_state and the &forward/&field_xe66477/&field_x6f2625 temps have only ESI left) against EDI -2 (copy
+// preference for 0x2980d0's edi argument). Moving that pick to ESI by hand gives retail's allocation (lea recomputed at each use,
+// state in DI) at 507; then the override-looking 0x2967b0 call is still not cross-jumped (post-allocation merge) and the
+// aiming end stays 2-step. Read-at-use spellings are copy-propagated (same code). /Ob1 on src/unknown_1fdbf0.cpp also
+// restores the call (591, nothing lost) but is match-only.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

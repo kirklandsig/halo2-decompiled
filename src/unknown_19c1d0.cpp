@@ -1148,6 +1148,17 @@ struct s_flagged_keys
 // `for (;;)` over `data_next_absolute_index_inlined` (with `iterator` fields or an outer `start < data->high_water_index`
 // guard) scores 137 each (`382 B`, breaking `0x19c190` to 6); peeled `while` over `data_iterator_next_inlined` scores
 // 242 (`476 B`, breaking `0x19c190` to 6). Body unchanged at 65.
+// M3 lane GB r153 (12 compiled untried fast trials with all 8 matched peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580,
+// 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH every run, 0 caveats; control 65 at 400/393 B, +0x91; body
+// unchanged): on clean 65 base (7 trials): `memcpy` into `flagged.elements[index]`, a 2-use `long const &` binding
+// for `entry->key`, inline `s_entry_c` member getters, and Loop-2 pre-increment `++i` with a `s_level_datum *slot`
+// local all tie 65 (`400 B`, same code); `&flagged.elements[flagged.count++]` or `long &slot` bound before
+// `flagged.count++` scores 66 each (`400 B, +0x90`); zero-initializing `flagged.count` in a default constructor on
+// `s_flagged_keys` scores 134 (`393 B, +0x0`, moving `data` out of `ebx` into `esi`). On the match-only key-before-
+// count 51 base (+0x11d, 5 trials): default constructor on `s_flagged_keys` scores 135 (`393 B, +0x0`); a `const`
+// pool scan helper with reversed `high_water_index > index`, a guarded `do-while` scan with captured `bitmap` pointer,
+// a `bool *flag = &datum->flag` local in Loop 3, and `s_record_pool *const data` parameter all tie 51 (`400 B, +0x11d`,
+// still hoisting `data->high_water_index` into `edi`). Body unchanged at 65.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {
