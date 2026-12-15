@@ -2693,6 +2693,24 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // length + in-place luminance `if/else if` clamp 303 (`2189 B, ad=112`, `0xd4080` unchanged; with `copy_vector` 366,
 // `pinned_real` in `lighting_function` 318, color1 pointer 318, k-j-i rotation diagnostic 383 at `ad=109`, hoisted
 // `type_mask` 568).
+// M3 lane 2 r234 (reduced-image screens with 0xd4080 226, 0x3db00, 0x3dfe0, 0x117c80, 0x13b390, 0x170d70 and 0x30bf0
+// MATCH unless given; control 390, 573 rows against retail's 566 with 220 that do not pair when the two listings are
+// aligned). All on retail's statement order, so match-only, none matched: lane 8 r320's natural text rebuilt on this
+// tree 370 (79 rows unpaired); with one pin local shared by the first pin and the lightmap pin 149 (2189 B, first
+// difference +0x2b, 64 unpaired); on that: main's ordered normalize on the normal, grouped 404 / ungrouped 479, on the
+// unshared text 368; the scan's element named once 171; the three aggregate copies through the shared copy helper 569
+// (2175 B: the record changes register and 0x3db00 8, 0x3dfe0 14, 0xd4080 491), without the normal's copy 571; a
+// pointer local for the first direction (call, negate, copy) 183; the base pins as three scalar locals 280 (2191 B);
+// main's in-place negate helper on both directions 358 (2196 B); a pointer local for colour 1 used for its copy and
+// its scaling 139 (2189 B, 47 unpaired: 521 of 566 rows pair). On the 139: the scan's element named 369; scalar base
+// pins 136 (48 unpaired); the first-direction pointer 362; colour 1 read through the pointer in the blend 397; the
+// blend products lightmap-first 144 (2194 B); the base-times-lightmap product parenthesised 350; the base pin record
+// declared first 139 (same code). Left on the 139: the scan's `test` operands, the two pin groups' registers exchanged
+// (retail keeps the base pins in XMM1/XMM3/XMM2 and leaves the lightmap green and blue in their stack cells), the
+// first component's operand order in the colour-1 and colour-2 scalings and in direction 0's normalize, three
+// rotation rows and the second curve's result store. The one added pointer local moved the normal's store order, the
+// first normalize's square order and part of the rotation together: those rows follow symbol numbering, not the text.
+// Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
