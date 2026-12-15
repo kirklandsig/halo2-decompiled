@@ -1890,6 +1890,47 @@ void swarm_leader_detach(long actor_index);
 // byte-offset call arg, `s_actor_view &owner`, `for (short i = 0; i < 3; ++i)` counts loop, and `char_index` ahead of
 // `function_1e4990` all tie `297` (`996/980 B, fr=0x24`). On the 4-form, loop-local `table = g_46eeb8` and `long type`
 // both tie `4` (`980/980 B, +0x40, fr=0x20`). Body unchanged at 59.
+// M3 lane GD r89 (18 untried compiled fast trials + 2 repros across 2 batches with all 9 matched peers 0xf0fd0,
+// 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 MATCH every run, 0 caveats;
+// control 59 at 974/980 B, +0x40; 4-form rebuilt 4 at 980 B, fr=0x20; handler-named H rebuilt 297 at 996 B, fr=0x24;
+// body unchanged): on the 4-form (5 trials), direct table lookup without a `stop` local plus a ternary slot-arg local
+// inside `if` and `stop` local plus the ternary slot-arg local inside `if (stop)` both tie 4 (`980 B, fr=0x20`);
+// guarded `do...while` slot loop 269 (`980 B, fr=0x20, +0x23`); a file-local inline stop-dispatch helper taking
+// `s_slot_handler *` and an inline stop-dispatch member method on a derived `s_slot_handler` view both snap to H-form's
+// 297 (`996 B, fr=0x24`). On handler-named H (13 trials): existing `data_datum_iterator_next_inlined` (using
+// `prop_iterator.datum` directly or through a `prop` local), `data_iterator_next_inlined` with `prop_iterator.data =
+// g_50241c` inside the `while` condition, a file-local two-argument pool-iterator step in 0x1fb760's shape taking
+// `g_50241c` or `prop_iterator.data`, an indexed `s_slot_memory_entry *` in the memory loop (with `!= NONE` or early
+// `continue`), `actor != iterator.actor` without `other`, reading `g_502424->data` ahead of `actor_get` in the memory
+// loop, typed `s_clump_prop`/`s_ai_object` pointers, and inlining 0x1e1250's body all tie 297 (`996 B, fr=0x24`);
+// existing `data_datum_iterator_next_called` 324 (`916 B, fr=0x24`); catching `function_26be30`'s return with direct
+// `prop_node_get` at both uses 295 (`996 B, fr=0x24`). Body unchanged at 59.
+// M3 lane GD r91 (28 untried compiled fast trials + 1 H repro across 2 batches with all 9 matched peers 0xf0fd0,
+// 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 MATCH every run, 0 caveats;
+// control 59 at 974/980 B, +0x40; handler-named H rebuilt 297 at 996 B, fr=0x24; body unchanged): on main, existing
+// `bit_vector_test` on definition bit 3 scores 54 (`976 B, al=112, mk=41`, -5 under keep bar), and existing
+// `s_object_position_view` for `unit->type == 0` ties 59. On handler-named H (26 trials): wrapping the slot loop in
+// `if (actor->current >= 0)` (`272`, `980 B, +0x23, fr=0x20`; diagnostic guarded `do...while` `270`, `980 B`) or using
+// `(word)actor_index` in a file-local actor lookup (`230`, `980 B, +0x14, fr=0x20`) stops `offset` from stealing `EBX`
+// and shrink-wrapping `EDI` past the slot loop, matching all 265 instructions from the slot loop body (`test ecx, ecx;
+// lea eax, [edx+ebp+0x90]; je`) through the epilogue verbatim including unmodified `data_iterator_next_inlined`;
+// `handler` + `stop` local snaps back to the 4-form (`4` at `980 B, +0x40, fr=0x20`); a file-local iterator step
+// reading `iterator->data` directly without a `data` local ties 297 (`fr=0x24`, with early return 297, with
+// `s_data_datum_iterator` 298), while initializing `byte *result = 0;` at its top hits 196 (`964 B, +0x19a, fr=0x20`);
+// dropping the `memory` pointer local 281 (`964 B, fr=0x20`); `long do...while` memory loop 236 (`964 B, fr=0x1c`);
+// `long slot_index` 294 (`964 B, fr=0x20`); `if/else` stop call 282 (`964 B, fr=0x20`); `if (actor->current != NONE)`
+// 322 (`1012 B`); `slot_index < actor->current + 1` 295; `actor->current >= slot_index` and swapped `!actor->unknown007`
+// 298 each; file-local `static inline` memory release, `for`-init `prop_iterator`, scoped iterator blocks, `while` slot
+// loop, `slot_index++`, `slot_index` declared before `for`, `slot_index >= 4 ? NULL : ...`, direct `g_5047f4`,
+// `bit_vector_test`, and `s_object_position_view` all tie 297 (`996 B, fr=0x24`). Body unchanged at 59.
+// M3 lane 2 r232 (fast screen with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150 and 0x1e23c0, MATCH each run; control 59;
+// the 4 form rebuilt 4 at 980 B). On the 4 form the actor totals 14 (+184 where referenced, -170 live and unused over
+// 31 blocks; the -1 blocks are the 0x203fb0 call, the prop walk's entry, the prop scan's entry and the actor scan's
+// exit) against the memory walk pointer's 15. Forms on the 4 form: the prop scan's iterator index set before its data
+// 4 (same code); `first_prop_index = NONE` stored after the prop scan, ahead of the actor scan, 191 (964 B); the actor
+// scan as `if (actor == other) continue;` 4 (same code); the leader index at +0x7c named for its test and the
+// 0x2694d0 call 4 (same code); the node's view index read through `prop_node_get` at both uses 295 (996 B). Body
+// unchanged at 59.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

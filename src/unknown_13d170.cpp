@@ -2006,6 +2006,58 @@ struct s_physical_block_iterator
 // `byte` 201 (both the same code: case 0 is still threaded and laid out past the loop); the end-of-pool arm advancing
 // the offset by its segment pages 307 (+0xcc); the gap arm advancing the offset by its segment pages 295 (+0xcc); the
 // oldest-time test with its operands swapped 203 (+0x185). Body unchanged at 201.
+// M3 lane GD r87 (38 compiled untried fast trials + 2 repros across 2 batches with 0x13d320 and all 6 file peers
+// 0x13d170/0x13d230/0x13d2b0/0x13d830/0x13d8b0/0x13d950 MATCH every run, 0 caveats; control 201 at 1214/1213 B,
+// +0x1cc; body unchanged): on clean HEAD (7), `for (long offset = 0; ...)` after `oldest_time` and `0x182020`-style
+// `limit_index` clamp tie `201` (`1214 B`); `candidate->time < segment_time` `203`; 3-way `if (best.previous == NONE
+// && physical->first == NONE) ... else if (best.previous == NONE) ... else` insertion `212` (`1227 B`); `if/else if`
+// state dispatch `240` (`1178 B`); combined `while (index >= 0 && index < data->high_water_index)` bit-scan iterator
+// `247` (`1152 B, resEDI=1, ret 0xc`); `candidate->time = MAX(candidate->time, segment_time)` `361` (`1190 B,
+// scEDI=1`). On the held `35` lead (repro `35` at `1213/1213 B, +0x338, scEDI=0, resEDI=0, ret 0xc`; 31):
+// `if (head != tail)` around `for` or `do...while` inner loop `33` (`1213 B, +0xcc, scEDI=1, resEDI=0`); split
+// `if/else if` or nested-pages inside the file-local case-0 helper, a member method on `s_block_candidate`, late
+// `for (long offset = 0; ...)`, `0x182020`-style `limit_index` clamp, `case 0`/`1`/`2`/`default: __assume(0)`, and
+// bit-scan variants (double `if`, `while` + `else index++`, `do...while` direct return, commuted `&`, `index == NONE`
+// first) all fold to `35` (`1213 B, +0x338`); `candidate->time < segment_time`, `<=` guard in the case-0 helper, and
+// unsigned `for` bit-scan under `if (index >= 0)` `37`; 3-way insertion `56` (`1213 B, +0x338`); `if/else if` state
+// dispatch `80` (`1213 B`); unsigned `while ((dword)index < (dword)data->high_water_index)` bit-scan drops the `if
+// (index >= 0)` branch and snaps both `scEDI=1` and `resEDI=1` simultaneously at `1213 B, ret 0xc` (`104` at
+// `+0x334`); combined `while (index >= 0 && index < data->high_water_index)` bit-scan snaps `resEDI=1` at `1213 B,
+// ret 0xc` matching all 20 eviction, 25 overlap-walk (`add ebx, edi`) and 68 insertion-tail instructions verbatim
+// (`130` at `+0x336`; `183` at `1161 B` with `do...while` inner loop), `for (; index < high_water && result == NONE; )`
+// `145` (`1221 B, resEDI=1`; `183` with `do...while`), `for (;;)` bit-scan `179` (`1163 B, resEDI=1`, out of line),
+// single-level iterator helper `211` (`1165 B`), `dword *bitmap` local `373` (`1213 B`), inner `if (index < 0) break`
+// `377` (`resEDI=1`), `MAX`/ternary `candidate->time` `378` (`1213 B`), and `while (... && !(bitmap...))` `386`
+// (`1213 B`, same with `do...while`). Body unchanged at 201.
+// M3 lane GC r86 (20 untried compiled fast trials + 1 repro across 2 batches with 0x13d320 and all 6 file peers
+// 0x13d170/0x13d230/0x13d2b0/0x13d830/0x13d8b0/0x13d950 MATCH every run, 0 caveats; control 201 at 1214/1213 B,
+// +0x1cc; body unchanged): on clean HEAD (7), `if (type == limit_index && result == NONE)`, De Morgan admission
+// `!(pages >= limit && limit_index > 0)`, nested `if (result == NONE) { if (type == limit_index) ... }`, and
+// in-loop `start`/`end` walk locals all tie `201` (`1214 B`); signed `age_diff`/`best_diff` clamp `212` (`1229 B`);
+// nested `if/else if` `case 0` setting `better = candidate->pages < best.pages` `235` (`1178 B`); nested
+// `if (type == limit_index) { if (result == NONE) ... }` `366` (`1235 B`). On the held two-stage `35` lead (repro
+// `35` at `1213/1213 B, +0x338, scEDI=0, resEDI=0, ret 0xc`; 13): `if (type == limit_index && result == NONE)`,
+// nested `if (result == NONE) { if (type == limit_index) ... }`, De Morgan admission, in-loop `start`/`end` walk
+// locals, block-scoped `bool older` in `case 0` (eliminating the case-0 helper while staying at `35` / `+0x338`),
+// `<=` closing limit ternary, `dword limit_index`, and a `prev = best.previous` insertion local all fold to `35`
+// (`1213 B, +0x338, scEDI=0, resEDI=0`); on the `if (head != tail)` `33` base (`scEDI=1, resEDI=0`), `if (type ==
+// limit_index && result == NONE)` ties `33`, nested `oldest` gives `59` (`1213 B, +0x48, scEDI=1, resEDI=0`), and
+// guarded outer `do...while` gives `395` (`1184 B, scEDI=1, resEDI=0`); on `35`, nested `if (type == limit_index)`
+// gives `370` (`1235 B`) and guarded outer `do...while` gives `394` (`1182 B, scEDI=1, resEDI=0`). Body unchanged at
+// 201.
+// M3 lane GD r92 (32 untried compiled fast trials + 4 repros across 2 batches with 0x13d320 and all 6 file peers
+// 0x13d170/0x13d230/0x13d2b0/0x13d830/0x13d8b0/0x13d950 MATCH every run, 0 caveats; control 201 at 1214/1213 B,
+// +0x1cc; body unchanged): on clean HEAD (4), nested `case 0` + nested overlap `if`, existing `function_13d8b1`, and
+// inline ternary page count all tie `201` (`1214 B`); plain `s_record_pool_iterator` + `s_physical_block *` `212`
+// (`1214 B, +0x1`). On the held two-stage `1213 B` lead (and `if (head != tail)` `scEDI=1` base; 28): a file-local
+// ternary page-count helper snaps both `scEDI=1` and `resEDI=1` simultaneously at `1213 B` (`355`/`356` at `+0xa`,
+// losing `ret 0xc` to `ret 8`); inline `+= (mask != 0)` snaps `resEDI=1` while keeping `ret 0xc` (`383` at `1213 B,
+// +0x22`, `scEDI=0`); rounded-up shift `(size + page_size - 1) >> shift` `403` (`1192 B, resEDI=1, ret 8`); split
+// `if/else if` and nested `case 0` `bool older`, nested overlap `if`, direct-return `for` bit-scan, nested eviction,
+// nested busy/oldest, renamed `pages`, `case 2`/`default: __assume(0)`, inline ternary page count, `shift` local, and
+// existing `function_13d8b1` all fold to their base (`67`/`63` on the 1215 B form, `100` on the 1213 B form); plain
+// iterator (+/- `function_13d8b1`) `114` (`1213 B, +0x1`); `!=` `case 0` `179`/`180`; reversed admission `||` `233`;
+// `pages` declared after `limit_index` `406` (`1238 B`). Body unchanged at 201.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

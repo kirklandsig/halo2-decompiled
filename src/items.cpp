@@ -1926,6 +1926,29 @@ struct s_item_flags_view_10b850
 // clean combo (scoped ray + typed collision + early `settled`/`unknown24` + settle-first + `word_flags_set` +
 // `cross3f`/`dot3f`/SSE `abs` flow) 913 (`4038 B, fr=0x130`). Still BLOCKED-BY `0x16a040` (`0x1c8df0`), entry
 // dead-byte stores, and switch #2 unreachable default. Body unchanged at 748.
+// M3 lane 16 r271 (fast with 0x10b4d0, 0x10b360, 0x10c880, 0x10d5f0 and 0x10d710, MATCH each run; control 748 at
+// 4096/4096 B): `bool surface = false;` ahead of the 0x10c880 call 855 (4102 B); the bit-29 setter as a nested test
+// 748 (same code); the two entry tests through one bool local 797 (4098 B; the bool folds, no byte store); early
+// `settled` and `collision.unknown24` ahead of 0x109a00 747 (re-measured, under the bar); the bit-29 test and setter
+// as file-local inline getter/setter helpers taking the object index (diagnostic, a second copy of a helper) 870
+// (4111 B): retail's flag re-read (`mov ecx, [ebp + 4]`) and memory `or dword [ebp + 4], 0x20000000` then match, so the
+// entry is an inlined getter and setter pair; the setter exists only file-local in src/bipeds.cpp (lead: share it from
+// a header with a getter when that file is open). Frame reading: ours holds three 12-byte vectors around the
+// collision record where retail holds one (the by-value cross product's temporary, `side`/`flow` apart from the ray,
+// and the ray kept live to the block's end because its address is taken) plus an x87 cell for `fabs(along_side)`.
+// Body unchanged at 748.
+// M3 lane GB r150 (16 compiled untried real fast trials across 2 batches on the 748 base with all 14 matched peers
+// 0x10b190, 0x10b360, 0x10b4d0, 0x10c880, 0x10ca80, 0x10d5f0, 0x10d710, 0x109a00, 0x146320, 0x168f40, 0x1697c0,
+// 0x181db0, 0x170d70 and 0x1ecf50 MATCH every run, 0 caveats; control 748 at 4096/4096 B, +0x2, fr=0x14c, 878/877
+// insns, al=622, mk=399; body unchanged): typed `s_item_definition *definition` with `TEST_FIELD_BIT(definition->flag2)`,
+// `vector3f_add` for carrier velocity, nested `if (correction > 15.0f)` bounce clamp, and commuted `dot * normal`
+// settle angular scaling all tie 748 (`4096 B`, identical code); two-sided range `along_side < 3.25f && along_side >
+// -3.25f` ties 748 (`4099 B, fr=0x148, mk=347`); `fabsf(along_side)` 764 (`4113 B, al=563, mk=356`), flow `dt * 12.0f`
+// 783 (`4096 B`), typed `s_collision_result_1697c0` keeping `normal`/`point` refs 789 (`4105 B`), bounce nudge `+=`
+// 805 (`4097 B`), `cross3f` on all four orientation crosses / tail both / tail forward only 810 / 816 / 818, flow
+// without `materials` local 844 (`4138 B, fr=0x158`), SSE ternary `abs` `< 0.0f` / `>= 0.0f` 872 / 871 (`fr=0x148`),
+// flow ternary `lift` 881 (`4118 B, fr=0x154`). Still BLOCKED-BY `0x16a040` (`0x1c8df0`), entry dead-byte stores, and
+// switch #2 unreachable default. Body unchanged at 748.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

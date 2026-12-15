@@ -38,7 +38,24 @@ of the port's start-up. Then:
    crouch, turn and fire on foot, then the host puts each player beside
    a vehicle, if the map has one, each gamepad takes a seat with its X
    button, drives and leaves again; every copy's own player must then
-   have sat in a vehicle (give it --map-seconds 60 or more).
+   have sat in a vehicle (give it --map-seconds 60 or more); --actions 4
+   is the vehicle fire (thirty seconds of game time a turn): the players
+   take turns as the shooter, each put beside a vehicle with a weapon
+   until its X button gives it a gunner's seat, the host puts the others
+   8 from that vehicle on a clear line, and the shooter aims at the nearest and holds
+   the right trigger; on a map with vehicles some shooter must hurt
+   another player from its seat, and every client must see each hurt the
+   host saw (give it --map-seconds 100 or more for three turns).
+
+   With --voice every copy gets the scripted headset on its first port
+   (PORT_ONLINE_HEADSET 0; it carries numbered frames, no sound): once
+   every member is in the lobby all copies talk for four seconds and each
+   must hear every other; in the map the gamepads rest after the walk
+   and the players take turns of eight seconds to talk, while the host
+   puts the others just inside and just outside the distance a talker's
+   voice goes in a game; a copy must hear a talker inside it and nothing
+   of one outside (give it --map-seconds 62 or more: a round as they
+   stand, one inside, one outside).
 
 6. The host ends the game as its pause menu does; both copies run frames
    until the session's states have left the game and the main menu's map
@@ -186,14 +203,20 @@ def main():
     ap.add_argument("--variant", type=int, default=0,
                     help="the type of the default game variant the host chooses: 0 slayer (the default), "
                     "1 oddball, 2 juggernaut, 3 king of the hill, 4 capture the flag, 5 assault, 6 territories")
-    ap.add_argument("--actions", type=int, choices=(0, 1, 2, 3), default=0,
+    ap.add_argument("--actions", type=int, choices=(0, 1, 2, 3, 4), default=0,
                     help="after ten seconds in the map: 1, both gamepads press their buttons and triggers "
                     "in a cycle; 2, both players walk one way without end; 3, the gamepads strafe, crouch, "
                     "turn and fire, then each player is put beside a vehicle (if the map has one), takes a "
-                    "seat with its X button, drives and leaves again, in a cycle of forty seconds "
-                    "(default: 0, the walk alone)")
+                    "seat with its X button, drives and leaves again, in a cycle of forty seconds; 4, the "
+                    "players take turns to fire from a vehicle's gunner seat at the others, put in front "
+                    "of it, in a cycle of thirty seconds (default: 0, the walk alone)")
     ap.add_argument("--clients", type=int, choices=(1, 2, 3), default=1,
                     help="how many clients join the host (default: 1); every one walks its own player")
+    ap.add_argument("--voice", action="store_true",
+                    help="every copy gets the scripted headset on its first port: the copies talk at once in "
+                    "the lobby, and in the map the players take turns of eight seconds to talk; each copy "
+                    "counts the frames it hears through the game's own voice code (give it --map-seconds 30 "
+                    "or more for a turn each)")
     ap.add_argument("--no-client-stick", action="store_true",
                     help="the client plugs no gamepad in (as before round 233)")
     ap.add_argument("--no-end", action="store_true",
@@ -283,6 +306,11 @@ def main():
         run_env["PORT_TEST_END_GAME"] = "0" if args.no_end else "1"
         run_env["PORT_TEST_SECOND_GAME"] = "0" if args.no_end or args.one_game else "1"
         run_env["PORT_TEST_SSE_FIXUP"] = "0" if args.no_sse_fixup else "1"
+        run_env["PORT_TEST_VOICE"] = "1" if args.voice else "0"
+        run_env.pop("PORT_ONLINE_HEADSET", None)
+        run_env.pop("PORT_ONLINE_HEADSET_TALK", None)
+        if args.voice and name != "menu":
+            run_env["PORT_ONLINE_HEADSET"] = "0"
         run_env["PORT_TEST_MEMBERS"] = str(1 + args.clients)
         run_env["PORT_TEST_CLIENT"] = name[6:] or "1" if name.startswith("client") else "0"
         if others:

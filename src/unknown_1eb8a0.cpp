@@ -1264,6 +1264,28 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // move and impulse 684, adding the impulse in place 648, both 682, with basis_dot_xzy 745
 // or with scale and addition through the output 712. Mode first on the paired form 725,
 // with basis_dot_xzy 690, splitting the half ramps too 656 (+0x1d, mode stays in CL).
+// GD88 (567 unchanged, 21 trials): on the paired point_offset_along_vector + vector3d_from_points3d
+// form (564, 2883 B, all peers including 0x1eb6f0 MATCH), vector3f_scale on delta alone 564, live
+// steps only 564, MAX floors on rem/rem2/lo 564, magnitude3d on activation lengths or all three 736,
+// with vector3f_add on delta 706, dot3f on both remaining dots 679, vector3f_add_scaled on early
+// ramp 678, vector3f_scale on qr 676, on impulse alone 684, inline settle locals 592, existing
+// component_time_step 723, combined dot3f/add_scaled/settle cleanup 675, activation step only 675,
+// unfolded lo/hi 661, direct s->limit 680, target pointer 677; on 567 base, component_time_step 726,
+// dot3f + early vector3f_add_scaled 681, compound assignments on delta and qr 567. Body unchanged.
+// M3 lane GD r90 (18 compiled untried fast trials across 2 batches with 0x1eb6f0, 0x1ed4a0, 0x30bf0 and 0x1eb640
+// all MATCH every run, 0 caveats except member method; control 567 at 2877/2881 B, +0x9, al=727, mk=408):
+// reordering parameters to (s, out, update, dt, a, b, d, q, pos) with 0x1eb6f0 updated ties 567 identically;
+// a member method on s_ease_state 668 (2880/2881 B, +0x5); dropping the position pointer local everywhere for
+// direct out->position 653 (2887 B, al=673, mk=393; same with k-j-i settle sqrt or reordered parameters);
+// vector3f_add on delta + impulse (now already in this file) 678 on HEAD, 648 on the 564 paired base (649
+// dropping position local, 660 both); pure shared helpers + reordered parameters 743 (2859 B, al=638, mk=316).
+// On the 3-call step + 2-call ramp + basis_dot_xzy + vector3f_add structural lead (all three entry homes
+// q=EBX, pos=EBP, g_510c54=EDI with 0x1eb6f0 MATCH): dropping the position local everywhere drops the coalesced
+// step form to 552 (2871/2881 B, +0x5, 733/734 insns, al=423, mk=165; identical with reordered parameters; NOT
+// kept: 1-caller helpers and match-only forms); ternary cap kills hoisted xorps at exact 2881/2881 B and +0x1d
+// (645, al=419; same with reordered parameters); early-return step 712 (2882 B, +0x1d, al=414, mk=167); inline
+// ternary clamps without helpers 719 dropping position local (same with reordered parameters) / 715 keeping it.
+// Body unchanged at 567.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,
@@ -2032,7 +2054,21 @@ static __forceinline long function_1ec690_clear_probe(byte const *input, s_state
   return selected;
 }
 
-// score 83 (was 110): planar_scale in place on the two-point delta keeps XMM0 live through the
+// score 62 (was 83): plain-confirmed 83 -> 62 (2140/2140 B, frame 0xd8, +0x58, all 17 matched file peers
+// and callees MATCH, 0x1e55d0 262): unified output access through the file's existing s_ease_output (dropping
+// the mixed velocity pointer local and raw output +0x10/+0x14 casts), existing vector3d_from_points3d for the
+// disabled subtraction, and existing vector3f_add for both closing additions. Clears all 8 disabled-arm store,
+// 3 planar-target store, and 10 closing-add diffs. Left: entry change-byte order (+0x58, 3 diffs) and EAX/ECX/EDX
+// register rotation in the support lookup, sample copies, and probe loop (59 diffs). GD88 fast trials: on 83,
+// double havok_component_main_rigid_body_index_get, index-first or raw support component, separate support index
+// local, reversed closing vector3f_add, probe taking field_13, and vector3d_from_points3d on velocity tie 83;
+// physics_gravity_get + component_time_step 89; s_ease_output parameter with velocity local 317 (314 with early
+// changed/change, 331/328 with output local); direct s_ease_output without vector3d_from_points3d 369. On 62,
+// havok_component_get + havok_object_get, vector3f_scale in place, length_sq3f on target (with or without target
+// local), physics_gravity_get, and double havok_component_main_rigid_body_index_get tie 62; reversed closing
+// vector3f_add 64; vector3f_assign + vector3f_scale 66; component_time_step 70; direct vector3f_scale 83; early
+// changed flag 59 at +0x113 (NOT kept: declaration order, held as a patch).
+// Earlier at 83 (was 110): planar_scale in place on the two-point delta keeps XMM0 live through the
 // acceleration choice and zero in XMM4. Plain 2140/2140 B, frame 0xd8. Left at +0x58 is the change
 // byte after both pointer saves, then the first velocity store, the support component in EAX for EDX,
 // the sample copy and probe registers, planar store order and closing add operands.
@@ -2178,13 +2214,55 @@ static __forceinline long function_1ec690_clear_probe(byte const *input, s_state
 // The support handle resolved at both uses 103. Scaled surface loop 92, indexed capture then scale
 // or indexed scaling alone 81. With both sums, an inline support sample and delta test 359, returning
 // false on no body 450, with a previous-sample pointer 446. The support component still needs EDX.
+// M3 lane GD r90 (23 untried source fast trials + 1 diag across 3 batches with 0x1ed340, 0x1c5210, 0x1d0a20 and
+// 0x1ed4a0 MATCH, 0 caveats; control 62 at 2140/2140 B, +0x58): typed s_havok_component + havok_object_get throughout,
+// chaining havok_object_get inside havok_component_get (alone or with double havok_component_main_rigid_body_index_get),
+// probe identity diagonal with swapped probe arguments, retail caller parameter order (state, output, input) with
+// byte *, s_ease_output *, or __stdcall, a typed input struct, raw byte-pointer support lookup (either addend order),
+// and a member-method definition all tie 62; retail parameter order (byte *, s_ease_output *, __stdcall, or all-typed)
+// with early changed = false gives 59 at +0x113 (NOT kept: declaration order); typed component + early changed after
+// position copy 61; separate support-index locals or small file-local inline getters/converters 64 each; dropping the
+// post-probe current local 76 (78 also dropping object and contact); moving the post-probe store/call or full probe
+// branch into the probe helper 64 (breaks 0x1ed340 at 45); keeping the probe loop in the body with only a matrix-build
+// helper 296 (2165 B); diagnostic inlining the probe loop directly into the body 64 (breaks 0x1ed340 at 45). The 59
+// cyclic EAX/ECX/EDX register-rotation diffs from +0x113 onward remain unchanged. Body unchanged at 62.
+// With the match-only entry clear, a checked object lookup returning the component and
+// widening the body index only on success gives retail's EDX push after movsx eax, ax. It fixes the
+// sample and probe registers but folds the second slowdown load and changes the rotation products,
+// target add and closing add (139 at +0x23b). Component or object handle input, checked slot alone,
+// native component records or target throughout 139 each. A single validity result 442. Returning
+// the short, widening unconditionally or at the call, or using the ease input fields 59 each.
+// Returning both indices 363, both lookups at each use 79. Checked point query 194, sample update
+// returning the change test 424 or writing it 59. Checked lookup with planar_scale on slowdown 286,
+// direct surface vector3f_scale 505. NOT kept: order and one-caller helpers.
+// M3 lane GB r153 (31 untried compiled fast trials + 1 cross-file diagnostic across 4 batches with 0x1ed340, 0x1c5210,
+// 0x1d0a20, 0x1ed4a0 and all four matched callers of 0x1d0a20 [0x182020, 0x1a68a0, 0x1f1ee0, 0x228770] checked, 0
+// caveats; control 62 at 2140/2140 B, +0x58; body unchanged): SOLVED (held as a patch, blocked by cross-range body rule
+// on 0x1d0a20 in src/unknown_1cec30.cpp). Retail's 0x1ec690 call setup at 0x1ec7fd..0x1ec80b evaluates rigid_body_index
+// into EAX and point into ECX ahead of pushing other_component from EDX, matching sibling functions 0x1d09d0 and
+// 0x1d0ad0's (component, rigid_body_index, velocity) parameter order rather than main's (velocity, rigid_body_index,
+// component, point). Reordering 0x1d0a20 to (component, rigid_body_index, velocity, point) (or (velocity, component,
+// rigid_body_index, point), or __stdcall) across all five callers eliminates all 59 cyclic EAX/ECX/EDX diffs on
+// 0x1ec690 (62 -> 3 on HEAD, and 0 MATCH at 2140/2140 B with `bool changed = false;` ahead of `component`) while
+// keeping all four matched callers MATCH; without editing 0x1d0a20's body, 0x1d0a20 drops by 1 SIB byte
+// (`[edx+eax+0x40]` vs `[eax+edx+0x40]`, unchanged by __stdcall, header `s_havok_array60` pointer, or `*(i + data)` in
+// `operator[]`; __cdecl breaks 5 peers; all rigid_body_index-before-component orders leave 0x1ec690 at 62/59). A
+// restored diagnostic applying 0x1d09d0/0x1d0ad0's `s_havok_array60 const *rigid_bodies = &local_1->rigid_bodies;`
+// idiom to 0x1d0a20 alongside the `(component, rigid_body_index, velocity, point)` order and early `changed = false`
+// gives 9/9 MATCH (0x1ec690 MATCH, 0x1d0a20 MATCH, and all 4 matched callers + peers MATCH); NOT kept under the
+// cross-range body rule. Single-file trials on HEAD (62): typed `s_havok_component` with `rigid_bodies[0]` and
+// `unknown88`, probe identity diagonal read from `transform.m_rotation`, `hkVector4` `unknown30` read, `s_havok_component_element48`
+// contact loop, double `havok_component_main_rigid_body_index_get` with inner `long rigid_body_index` (61 with early
+// `changed`), and `short` -> inner `long` copy all tie 62; combined `PIN` `if` 64; direct `0.4f` disabled scale 81;
+// `magnitude2d` in slowdown 198; `_mm_setr_ps` translation 260; uniform `velocity` pointer 307 (304 with early
+// `changed`); `long rigid_body_index` in support lookup 434 (fixes all 59 register-rotation diffs but widens the `!=
+// NONE` test by 2 insns). Body unchanged at 62.
 // @retail 0x1ec690
 void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
 {
  byte *component = g_51e9b8->data + (*(long *)(input + 0x18) & 0xffff) * 0xa0;
  bool disabled = *(byte *)(*(byte **)(component + 0x70) + 0x44) != 0;
- vector3f *velocity = (vector3f *)(output + 0xc);
- *velocity = *(vector3f *)(input + 0x124);
+ ((s_ease_output *)output)->position = *(vector3f *)(input + 0x124);
  bool changed = false;
  vector3f change;
  vector3f inherited;
@@ -2197,9 +2275,7 @@ void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
   inherited.i *= 0.4f;
   inherited.j *= 0.4f;
   inherited.k *= 0.4f;
-  velocity->i -= inherited.i;
-  velocity->j -= inherited.j;
-  velocity->k -= inherited.k;
+  vector3d_from_points3d((point3f const *)&inherited, (point3f const *)&((s_ease_output *)output)->position, &((s_ease_output *)output)->position);
  }
  if (state->field_14 != NONE)
  {
@@ -2221,25 +2297,25 @@ void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
   }
  }
  else state->field_50 = *g_4687a4;
- if (state->field_0c && (0.01f > *(real *)(output + 0x14) || 0.01f > *(real *)(input + 0x12c)))
+ if (state->field_0c && (0.01f > ((s_ease_output *)output)->position.k || 0.01f > *(real *)(input + 0x12c)))
  {
-  real a = *(real *)(output + 0x10);
-  real b = velocity->i;
+  real a = ((s_ease_output *)output)->position.j;
+  real b = ((s_ease_output *)output)->position.i;
   real magnitude = (real)sqrt(b * b + a * a);
   real decrement = g_510c54->rate * 2.0f;
   if (magnitude > decrement)
   {
    real scale = 1.0f - decrement / magnitude;
-   velocity->i *= scale;
-   *(real *)(output + 0x10) *= scale;
+   ((s_ease_output *)output)->position.i *= scale;
+   ((s_ease_output *)output)->position.j *= scale;
   }
-  else { velocity->i = 0.0f; *(real *)(output + 0x10) = 0.0f; }
+  else { ((s_ease_output *)output)->position.i = 0.0f; ((s_ease_output *)output)->position.j = 0.0f; }
  }
  vector3f const *target = (vector3f *)(input + 0x138);
  if (target->i * target->i + target->j * target->j + target->k * target->k > 9.99999905e-9f)
  {
-  if (*(dword *)output & 1) *(dword *)output |= 1;
-  else *(dword *)output &= ~1;
+  if (((s_ease_output *)output)->flags & 1) ((s_ease_output *)output)->flags |= 1;
+  else ((s_ease_output *)output)->flags &= ~1;
   point2f desired;
   desired.x = *(real *)(input + 0xf4) * *(real *)(input + 0x138) - *(real *)(input + 0xf8) * *(real *)(input + 0x13c);
   desired.y = *(real *)(input + 0x138) * *(real *)(input + 0xf8) + *(real *)(input + 0xf4) * *(real *)(input + 0x13c);
@@ -2250,10 +2326,10 @@ void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
   real maximum = g_510c54->rate * acceleration;
   if (length > maximum)
    planar_scale(&delta, maximum / length, &delta);
-  velocity->i += delta.i;
-  *(real *)(output + 0x10) += delta.j;
+  ((s_ease_output *)output)->position.i += delta.i;
+  ((s_ease_output *)output)->position.j += delta.j;
  }
- if (!(input[0x14] & 2) && !(2.25f > length_sq3f((vector3f const *)(output + 0xc))))
+ if (!(input[0x14] & 2) && !(2.25f > length_sq3f(&((s_ease_output *)output)->position)))
  {
   state->field_0e = 0;
   state->field_0f = movement_counter_increment(state->field_0f);
@@ -2290,15 +2366,15 @@ void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
   }
   if (valid && rigid_body_index != NONE)
   {
-   real x = PIN(velocity->i, -0.05f, 0.05f);
-   if (x == velocity->i)
+   real x = PIN(((s_ease_output *)output)->position.i, -0.05f, 0.05f);
+   if (x == ((s_ease_output *)output)->position.i)
    {
-    real y = PIN(*(real *)(output + 0x10), -0.05f, 0.05f);
-    if (y == *(real *)(output + 0x10))
+    real y = PIN(((s_ease_output *)output)->position.j, -0.05f, 0.05f);
+    if (y == ((s_ease_output *)output)->position.j)
     {
      real minimum = 0.0f - g_51e9c4->unknown0 - 0.05f;
-     real z = PIN(*(real *)(output + 0x14), minimum, 0.05f);
-     if (z == *(real *)(output + 0x14)) state->field_10 = movement_counter_increment(state->field_10);
+     real z = PIN(((s_ease_output *)output)->position.k, minimum, 0.05f);
+     if (z == ((s_ease_output *)output)->position.k) state->field_10 = movement_counter_increment(state->field_10);
     }
    }
   }
@@ -2306,16 +2382,8 @@ void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
  }
  else state->field_10 = 0;
  if (changed)
- {
-  velocity->i += change.i;
-  velocity->j += change.j;
-  velocity->k += change.k;
- }
+  vector3f_add(&((s_ease_output *)output)->position, &change, &((s_ease_output *)output)->position);
  if (disabled)
- {
-  velocity->i += inherited.i;
-  velocity->j += inherited.j;
-  velocity->k += inherited.k;
- }
+  vector3f_add(&((s_ease_output *)output)->position, &inherited, &((s_ease_output *)output)->position);
 }
 

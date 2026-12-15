@@ -54,7 +54,7 @@ long g_47988c;
 long g_479890;
 c_havok_abstract_allocator *g_479894;
 c_havok_abstract_allocator *g_479898;
-/* the reference count of the game's Havok allocator g_4798b0 (src/unknown_1470f0.cpp): its field at +4, after its
+/* the reference count of the game's Havok allocator g_4798b0 (defined in src/unknown_2d6fc0.cpp): its field at +4, after its
    table pointer (verified at 0x4798b0: 0x45378c, then 1), which 0x146a20 increments at 0x146a97 */
 class c_game_havok_memory;
 extern c_game_havok_memory g_4798b0;
@@ -1003,6 +1003,25 @@ bool g_47f05b;
 // so lost); `i != 3 ? 0 : NONE` 34 (same code); `i < 3 ? 0 : NONE` 34 (same code); `i != 4` as the loop test 54 (131
 // B; 0x146b80 49, 0x146bf0 151, 0x22c3e0 231); `this->` on the word writes 34 (same code). The 0x453760 store stays
 // elided in all five. Body unchanged at 34.
+// M3 lane GB r151 (22 compiled untried source trials across 2 fast batches with all 12 matched peers 0x146ac0, 0x146b30,
+// 0x146b80, 0x146bf0, 0x146da0, 0x146de0, 0x146fd0, 0x147090, 0x1470f0, 0x147110, 0x22c0a0 and 0x22c3e0 MATCH unless noted,
+// 0x146e30 120 unless noted, 0 caveats on 0x146a20; control 34 at 141/146 B, +0x25; header, src/unknown_22c0a0.cpp,
+// src/unknown_1470f0.cpp and body restored). Clean forms on a `0x15040`-byte storage subclass all score 35 (`140/146 B`,
+// 38/39 retail insns exact, `0x453760` elided): `if (i == 3)` / `if (i < 3)` in `c_havok_abstract_allocator()`,
+// pointer-to-member data init in a `novtable` 1-arg base ctor, sibling `novtable` base whose storage member ctor takes `this`,
+// out-of-line class placement `operator new` in src/unknown_22c0a0.cpp, out-of-line `c_havok_fixed_memory_base` ctor in
+// src/unknown_1470f0.cpp, out-of-line helper called from `c_havok_abstract_allocator()` in src/unknown_22c0a0.cpp, split
+// out-of-line `c_havok_abstract_allocator()` in src/unknown_1470f0.cpp with `c_havok_fixed_memory_base` ctor and creator in
+// src/unknown_22c0a0.cpp, null-guarded class placement `operator new`, file-local globals-reset helper, pointer-difference
+// buffer size from tail member, `static const long` size defined in src/unknown_22c0a0.cpp, inline empty virtual destructor +
+// `method6`/`method7` overrides, 3-level `novtable` hierarchy, `void *const &` creator, non-trivial empty-ctor `0x15010`-byte
+// buffer member in a `novtable` base, and output-reference placement helpers. Other forms: `do ... while (i <= 3)` in
+// `c_havok_abstract_allocator()` 54 (`131 B`, breaks `0x146b80`/`0x146bf0`/`0x22c3e0`, `0x146e30` 169); `__forceinline`
+// template storage subclass 62 (`123 B`, outlines) and `__forceinline` CRTP `novtable` base 53 (`130 B`, outlines); custom
+// reference-taking placement `operator new` for a 3-field struct at `m_buffer` 43 (`152 B`, keeps both `0x453760` and
+// `0x4576a4` alongside its null check); non-virtual helper dispatching `method6(0)` through the base pointer in a `novtable`
+// 1-arg base ctor 65 (`163 B`, keeps both `0x453760` and `0x4576a4` alongside the non-devirtualized indirect call). Body
+// unchanged at 34.
 // @retail 0x146a20
 void function_146a20(void)
 {
@@ -1294,6 +1313,21 @@ void function_146de0(void)
 // with final rounding 140 (size EBP and block EDI, extra sign correction). Round past the preceding
 // byte after the loop or on success 146/137. Count complete groups plus the tail from the block or
 // handle 150/150, deduct only the missing bytes of a partial tail 145. The update remains a call.
+// F612. Type 2 via function_12d400 inlines the retry but leaves the update call and stores
+// 5 and 2 in the pump slot. It scores 123 at 411 B, or 139 with post-loop rounding (size EBP,
+// block EDI). Typed placement in the second fixed slot 120. Long/word page counts 155/145,
+// page-relative alignment 144, 64-bit bounds 140. First 16-byte unit by unsigned/signed
+// division 144/135, signed remainder 138. On success, signed quotient 129, remainder applied
+// to capacity by sign 126, double remainder 123, positive offset 129. Short signed remainder
+// 116 puts the block in EDI but still spills size. NOT kept: four better, 388/411 B.
+// AC755. The complete allocator arena scored 120. A grant in usable bytes from one request or
+// the loop scored 126/126. Returning the block with raw or usable capacity scored 133/133.
+// Bounds relative to the first 16-byte unit after retry or on success scored 136/140, a signed
+// relative limit 143/129. The 136 and 129 put size in EBP, block in EDI and the high tick
+// word at ESP+0x18. Wide bounds on success scored 139, a signed offset to the lower bound
+// on success or after retry 135/143. Rounding a signed offset as in 0x22c330 scored 127.
+// With type 2 via function_12d400, the signed window scored 124, first-unit bounds 140 and
+// signed limit on success 124. The two pump-slot stores remain and 0x12c600 stays a call.
 // @retail 0x146e30
 c_havok_abstract_allocator *function_146e30(void)
 {

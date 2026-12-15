@@ -34,7 +34,6 @@ namespace D3D
 	dword volatile *WINAPI MakeRequestedSpace(dword fallback_size, dword requested_size);
 }
 
-extern bool g_4ba019;
 bool function_143c0(long tag, short index, short stage, real priority);
 
 /* Rounds toward negative infinity: truncates, then subtracts one when the
@@ -2391,6 +2390,42 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // `second` / early `opposite` all tie `398`; reused `closest_distance` + early `fraction` gives `399`). Typed BSP
 // pointer on HEAD ties `418`; pointer-returning file-local point-difference helper on `offset` or `delta` gives `548`;
 // `vector3f_add_scaled(-1.0f)` for `delta` ties `402` (`ox=5`). Body unchanged at 418.
+// M3 lane 16 r271 (fast with 0x22750, 0x22c30, 0x24550, 0x146020 and the caller 0x23690, MATCH each run; control
+// 418 at 2094/2122 B): the 398 form (scan 2 and the tail on `source->entries`, a second difference vector summed by
+// length_sq3f, `if (second) ... else` tail, `inline` on 0x22c30) re-measured 398 (2124 B, frame 0x2c, scan 2 walks
+// two sample pointers as retail does); on it, the best-update assignments swapped in both scans 399, `nearest != i`
+// 398, one `distance` local shared by both scans 398, both vectors declared together 398, scan 2 skipping the nearest
+// sample with `continue` 398; the one-vector form on `source->entries` 635 (2051 B, frame 0x20). The 399 form (samples
+// local, second vector, add_scaled delta) re-measured 399 at 2108 B. Reading: the two-pointer scan is what costs
+// `nearest` its register (in memory on every `source->entries` form): the allocator ranks it -15 in its first pass
+// (+122 referenced, -137 live but unreferenced over 25 blocks), where this body's one-pointer scan leaves it at 24 with
+// EDI (its loop-end reload counts +9 where the two-pointer loop end counts -14); a forced-ranking search on the 398
+// form (16 single decisions) found nothing better than 397. Body unchanged at 418.
+// M3 lane 1 r245 (fast screen with 0x22750, 0x22c30, 0x24550, 0x146020 and the caller 0x23690, MATCH each run; control
+// 418 at 2094/2122 B, +0x2, frame 0x1c, aligned 273, masked 262; body unchanged). On the earlier direct-field offset
+// form (`offset.i = position->x - samples[i].position.x;` and so on, re-measured 433 at 2122 B, frame 0x28): the
+// fields read from `source->entries[i]` with the distance from it too 859 (2366 B, frame 0x30: the entries pointer is
+// read again for each component); that with the tail's two samples from `source->entries` 859 (same code); the fields
+// from `samples[i]` with the distance from `source->entries[i]` 662 (2210 B, frame 0x20); the fields from
+// `source->entries[i]` with the distance from `samples[i]` 857 (2366 B, frame 0x2c); a per-pass `sample` pointer to
+// `source->entries[i]` for the fields and the distance 593 (2146 B, frame 0x2c, first difference +0x9, aligned 225:
+// retail's two walked pointers and a stored offset field, but the stored field is j at +0x28 where retail stores i at
+// +0x24, the i product is still offset-first, and scan 1's nearest index sits in memory where retail has EDI). Retail's
+// projection forms the j and k products offset-first and the i product delta-first after the first add, which is how a
+// product reads when the offset's i is the one field kept in memory; no form here gives that with the nearest index
+// in EDI.
+// M3 lane GD r92 (14 untried compiled fast trials + 1 repro with all 5 matched peers/caller 0x22750, 0x22c30, 0x24550,
+// 0x146020 and 0x23690 MATCH every run, 0 caveats; control 418 at 2094/2122 B, +0x2, fr=0x1c; body unchanged): on HEAD,
+// `scaled_difference3f` + `vector3f_add` direction lerp scores `389` (`2122/2122 B, fr=0x1c`, NOT kept: splits retail's
+// fused `subss; mulss; addss; movss` lerp into store+reload padding); `copy_vector` in `copy_light_sample` `571`
+// (`2101 B`), `dot_product2d` + `.k` or `dot_product2d_stepwise` + `.k` `593`/`593` (`2076 B`), and `inline 0x22c30`
+// with `offset.k * delta.k + dot_product2d` `562` (`2095 B`). With `inline 0x22c30` on `source->entries` forms:
+// `dot_product2d` + `length_sq3f(&offset)` `635` (`2051 B`); `scaled_difference3f(..., 1.0f)` `delta` `582` (`2140 B`);
+// `vector3d_from_points3d` + `vector3f_negate_ab` `delta` `572` (`2134 B`); on the `398` lead (`source->entries` + late
+// `first` + 2nd-diff `length_sq3f` + `if (second) ... else`), `offset.k * delta.k + dot_product2d` `585` (`2142 B`),
+// `copy_vector` in `copy_light_sample` `544` (`2131 B`), `scaled_difference3f` + `vector3f_add` lerp `589` (`2156 B`),
+// and `sample` local ahead of `if (i != nearest)` `559` (`2109 B`); on the `402` lead (repro `402` at `2124 B, +0x9`),
+// `if (count > 1) ... else` `551` (`2126 B`) and `if (g_5093f4)` first `578` (`2122 B`). Body unchanged at 418.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

@@ -70,7 +70,10 @@ that includes it and takes their addresses, so the compiler emits them, as
 lane 7's link does for the whole game.
 
 test.py runs every test with `HALO2_PORT_INPUT_DIR` set to an empty folder,
-so the gamepad backend never picks up a gamepad of the machine's own. It
+so the gamepad backend never picks up a gamepad of the machine's own, and
+without the variables the backend reads gamepad maps and device lists
+from ("Maps for pads with another layout"), so the user's own settings
+change no test. It
 runs `memory_test.cpp` on Linux with the host's address randomisation off
 (`personality`, as `setarch -R` does): the test maps the twin views at
 0xf3145000 (below), and with randomisation on the loader puts a library
@@ -90,7 +93,11 @@ backend a pipe (`gamepad_test.cpp`, `game_input_test.cpp`); and two
 programs only Windows has a use for, the Windows gamepad backend's test
 (`gamepad_windows_test.cpp`) and the host layer's
 (`windows/host_layer_test.c`, which also runs on Linux as a family of
-its own, against the host's own C library). Where a test
+its own, against the host's own C library). The fix-up of aligned SSE
+moves' test (`sse_fixup_test.cpp`) runs on both, with a second Windows
+run in which a fault the fix-up leaves ends in the start-up's crash
+report (on Linux a child process of the test ends by SIGSEGV instead);
+test.py also reads its standard error (below, "Aligned SSE moves"). Where a test
 looks at the host itself it says how on each host: `test.h`'s `setenv` is
 the C library's `_putenv` on Windows; `files_test.cpp` and
 `gamepad_script_test.cpp` use `_open`, `_access` and `_errno` there, with
@@ -134,7 +141,7 @@ port's other host code (below).
 
 ## C calls for the port's host code
 
-Three headers hold the runtime's calls for host code outside it. All are
+Four headers hold the runtime's calls for host code outside it. All are
 plain C with the C calling convention marked on each call (a game object's
 default is fast call), and use no platform type, so the compiler layer and
 a game object can include them alike. test.py checks that each is defined
@@ -152,6 +159,8 @@ and counts its tests ("C calls for the port's host code").
 | `host_input.h` | `port_gamepad_script_check(path)` | reads a gamepad script without running it: its steps, or -1; each line it cannot read reported |
 | `host_memory.h` | `port_host_map_twin(first, second, length)` | one block of memory seen at two fixed addresses, for the graphics memory (below, "One block at two addresses"): 0 when both views are in place, `PORT_HOST_TWIN_TAKEN` when something sits in either range (nothing mapped), -1 with `errno` otherwise; `second` NULL for one view |
 | `host_memory.h` | `port_host_unmap_twin(first, second, length)` | takes the views away; on Windows refuses (`EBUSY`) while the game's physical memory is allocated in the block's first 64 KB unit |
+| `host_faults.h` | `port_sse_fixup_install()` | (2026-12-15) puts the fix-up of aligned SSE moves (below, "Aligned SSE moves at addresses that are not aligned") in front of whatever handles faults now, or takes it away when `HALO2_PORT_SSE_FIXUP` is `0` (read at each call): 1 when it is in place, 0 when off. The runtime calls it itself when the program starts; host code that sets a SIGSEGV action of its own later (the online lane's test host) calls it after, so what the fix-up does not make goes on to that action |
+| `host_faults.h` | `port_sse_fixup_moves(places)` | the moves the fix-up has made since the program started, and the places (instructions) it made them for, the first 64 kept |
 | `host_memory.h` | `port_host_physical_protect_call(call)` | (2026-12-14, for stop 13, lane 7's round 309 request) host code that keeps a copy of the game's memory of its own, such as the graphics backend's images of render targets, gives the runtime a call to hear when part of the game's physical memory has a new user, so it can drop those copies: the memory's new user writes it next, and a copy written back later would overwrite that (stop 13, `port/link/README.md`). The game calls the platform's page-protection call right after it hands memory on (the texture cache's lend and taking back, a render surface made in lent memory, a map's block, the game state's memory, the movie player's; the header lists each caller and its protection), so once the pages' protection has changed the runtime's page-protection call makes the call with the pages (the game's addresses, rounded out to whole pages) and the game's `PAGE_` word as it passed it; not for a change the runtime refused or the host could not make. On the game's thread, with no runtime lock held. One call at a time (each replaces the one before; NULL, the start, is none); the same code on Windows. A registration call rather than a name the runtime would call weakly: a weak name left undefined counts as a platform name to implement in `port/link.py`'s groups. `memory_test.cpp` gives a call and checks what it gets, on both hosts |
 
 
@@ -226,6 +235,124 @@ free and the allocation again (zero-filled to its last byte), the unmap
 refused on Windows while the game's memory is in the block, both views
 gone after the unmap, the range held again, one view alone, and the
 arguments refused (17 checks under Wine, of the test's 39, and 14 on Linux, of 36).
+
+## Aligned SSE moves at addresses that are not aligned (the fix-up)
+
+`sse_fixup.c` (since 2026-12-15; the online lane's request of its rounds
+236 and 238) makes an SSE move that needs a 16-byte boundary, and faults
+because its address has none, unaligned, and lets the thread go on: in
+every program that links the runtime, on Linux and on Windows, the game
+run of `port/link.py` and the Windows link among them.
+
+Why. The console's compiler happens to put some of the game's stack
+buffers on a 16-byte boundary, and the game's code reads the objects it
+builds there with moves that need one. The port's compiler owes a char
+array no alignment (on the 32-bit x86 targets a local array of any size
+is aligned to 1), so such a move faults: a general protection fault, with
+no address. The online lane found the first one, its stop 10
+(`port/online/README.md`): `function_3009e0` builds a leaf's shape in
+`char buffer[0x100]`, and the leaf's code reads it with `movaps`, on the
+vehicles' ray tests in a multiplayer game. No compile option answers it,
+and the game source's own answer (the buffer aligned) is its owner's.
+Until then the online lane's game test made the moves itself, in its own
+test host only; the port's own runs still faulted there.
+
+What it makes: `movaps` and `movapd` (0f 28, 0f 29), `movntps` and
+`movntpd` (0f 2b), `movdqa` (66 0f 6f, 66 0f 7f) and `movntdq`
+(66 0f e7), with any 32-bit memory operand. The move is made on the XMM
+register in the thread's saved state (Linux: the signal frame's FXSAVE
+image; Windows: the CONTEXT's), and the thread goes on after the
+instruction. Only moves: the port builds the game at -O0, where the
+compiler reads memory into a register with a move before it computes, so
+the moves are the whole of this fault there. The other SSE instructions
+that read memory in `port/link.py`'s -O0 run image (counted on
+2026-12-15: 2,122) read the compiler layer's own copies or constants:
+381 are in the compiler layer's `_mm_add_ps`, `_mm_sub_ps` and
+`_mm_mul_ps`, through the pointer to the copy the caller makes of a
+value it passes; 1,316 read the stack frame (slots the compiler aligns),
+400 a fixed address (constants) and 25 are in the port's own code; none
+of the game's reads through a pointer. An optimised build folds reads
+into arithmetic, which faults as before.
+
+Memory: the 16 bytes are read or written only when the host says they
+can be (Linux: `process_vm_readv` and `process_vm_writev` on the process
+itself; Windows: `VirtualQuery` for every page, committed and readable,
+or writable for a store); a store the host takes only in part has that
+part put back. What cannot be made so goes on as below; a host that
+refuses those two calls (a container's system call filter can) leaves
+every move to fault as before.
+
+The fault: on Linux a SIGSEGV whose code is `SI_KERNEL` (a general
+protection fault, no address); on Windows the exception code 0xc0000005
+(Wine gives that code too, as the test notes) or 0xc0000096. Whatever the
+code, the fix-up makes nothing but the moves above.
+
+What goes on: any other fault, and a move that cannot be made, goes to
+what handled faults before. On Linux that is the SIGSEGV action in place
+when the fix-up was put in (`port/link.py`'s report of the run image, a
+test host's own), called as the kernel calls it; with the default action,
+that action is put back and the instruction runs again, so the process
+ends by SIGSEGV as it did without the fix-up. On Windows the fix-up is
+the first vectored exception handler, and every exception it does not
+make goes on to the rest (the start-up's crash report at the end).
+
+Where it is put in: a constructor calls `port_sse_fixup_install`
+(`host_faults.h`) when the program starts. On Linux it has no priority,
+so it runs after the constructors with one and, among the rest, in the
+link's order: `port/link.py`'s run image installs its fault report from
+the first object of its link, so the fix-up keeps that report as the
+next handler (checked on the run image's constructor list, below). Host
+code that sets its own SIGSEGV action later replaces the fix-up; it calls
+`port_sse_fixup_install` again after it to put the fix-up in front (each
+call reads the switch again; a second call while in front changes
+nothing). On Windows the order does not matter: a vectored handler comes
+before any other.
+
+Reports: each new place (the instruction's address) once on the standard
+error, with the move, its address, the register and the callers on the
+frame pointer chain inside the program's image, as `port runtime: sse
+fix-up: 0x... movaps, a load from 0x... (xmm0), made unaligned; move N;
+callers 0x... 0x...`; and the count at 1000 moves and each power of ten
+after. The first 64 places are kept (`port_sse_fixup_moves`). The text
+is made without the C library's print.
+
+The switch: `HALO2_PORT_SSE_FIXUP=0` turns it off (the moves fault as
+before); any other value, or none, leaves it on.
+
+`sse_fixup_test.cpp` (built as a game object; on Linux and as a Windows
+program) runs each move at addresses 1 to 15 past a boundary, with each
+form of operand (a base, displacements of 8 and 32 bits, an index with
+scales 2, 4 and 8, an address alone, an index with no base, the stack
+pointer and the frame pointer as base), checks the bytes moved and those
+around them, the other XMM and general registers and the flags, the
+count; the game's own shape (an object in a char buffer at 4 past a
+boundary, read through the compiler layer's `__m128` at -O0: two moves);
+a move on another thread; a handler set later and the fix-up put in front
+again; and with a catcher of its own as the next handler, what it must
+leave: an SSE computation on an unaligned operand, a load from an
+address with nothing there, a store to a read-only page and one whose last
+8 bytes are on it (nothing written), a load whose end is on an
+inaccessible page, and the switch. On Linux a plain handler (no
+`SA_SIGINFO`) next hears of an access fault and opens the page, and the
+fix-up then makes the move, and a child process with the default action
+next ends by SIGSEGV; on Windows a second run (the "crash" way) ends in
+the start-up's crash report, status 3. test.py also reads the test's
+standard error: each place's line whole, each place once, and a line for
+every place counted. 16 faults put into scratch copies of `sse_fixup.c`
+(2026-12-15: the decoding of each operand form, the register, a load
+for a store, a store or load the host takes in part, the switch, a
+second install, the next handler of each kind, each move reported, the
+XMM registers' place in the saved state) each fail the Linux run.
+
+Checked on 2026-12-15 (none of it kept as a test, it needs a scratch
+copy or a game data folder):
+
+| check | result |
+|---|---|
+| `port/link.py`'s run image: its constructor list | 84 entries; the link's fault report is the 4th, the fix-up the 84th (after `port/link.py`'s pad script) |
+| `port/link.py`'s fault report object first in a link with an object whose `movaps` reads 3 past a boundary and then `mulps` does | the load made (one report line), then the fault report at the `mulps`, exit 99; with `HALO2_PORT_SSE_FIXUP=0` the report is at the `movaps` |
+| the online lane's system-link game test (`system_link_game_test.py`, two machines, map A, 60 s, `--actions 3`, its own fix-up off), its test host calling `port_sse_fixup_install` after it sets its own handler (a scratch copy of that file; the game source's stops 5 and 6 patched in the scratch copy as that lane does) | passes: menu 3 of 3, host 45 of 45, client 50 of 50, the client's player in a vehicle; on each machine 14 places, all stop 10's (8 in `function_2deb20`, 6 in `rotate_2da450`, from `function_3009e0`), every address 11 past a boundary, past 10000 moves (under 100000) by the end |
+| the same with `HALO2_PORT_SSE_FIXUP=0` | fails as before: host and client end at `function_2deb20`'s first `movaps` (stop 10), exit 99 |
 
 ## On Windows: the runtime's own names
 
@@ -363,28 +490,30 @@ differs (console paths under `HALO2_PORT_ROOT`, a search closed by
 `CloseHandle`, ticks from the runtime's start, the counter at 1 GHz, the
 offline socket start-up): 102 checks, which pass on Linux (where the
 address check reads the ELF image's range) and under Wine (2026-12-12).
-With the nine other families, the gamepad backend's seven runs and the
-host layer's test, 12 Windows programs make 518 checks in 18 runs (503
+With the ten other families, the gamepad backend's seven runs and the
+host layer's test, 13 Windows programs make 580 checks in 20 runs (522
+in 18 before the fix-up of aligned SSE moves and its test's two runs,
+2026-12-15; 518 before the four of the memory call for host code; 503
 before round 268's two runs of the motor stop on the start-up's ways out
 and five checks of one file through two handles, 2026-12-14; 496 before
 round 267's six checks of the run-time library
 calls and its check that the motors stay stopped), all of
 which pass under Wine, and every one of the 76 calls the runtime exports
 passes all its checks there, as do the twin calls (2026-12-13). With the
-start-up's test (4 programs, 68 runs, all as they must be) that is 16
-programs and 86 runs. A run whose checks all pass but which ends with the
+start-up's test (4 programs, 68 runs, all as they must be) that is 17
+programs and 88 runs. A run whose checks all pass but which ends with the
 wrong status, or before its last line ("done ok"), is a failure with a
-line of its own, and the summary line counts the wrong runs ("86 runs, 2
+line of its own, and the summary line counts the wrong runs ("88 runs, 2
 of them wrong"): a check a run never reached lowers the number of checks
 rather than the number passing (2026-12-14). `--windows-library
 ucrtbase` runs the same programs linked against `ucrtbase.dll` (with
 the compiler layer's runtime in each, as in the game's image: the host
 layer's `snprintf` is made over
 `_vsnprintf`, which that DLL does not export), in
-`build/port/runtime/windows-ucrtbase`: 518 of 518 checks pass there too
-(2026-12-14). The runtime's Windows objects and the start-up
-import 39 host calls (33 of them the runtime's), none of them a game
-name.
+`build/port/runtime/windows-ucrtbase`: 580 of 580 checks pass there too
+(2026-12-15). The runtime's Windows objects and the start-up
+import 42 host calls (36 of them the runtime's; the fix-up's three since
+2026-12-15), none of them a game name.
 
 ### The program's start on Windows
 
@@ -865,9 +994,10 @@ the C library's file calls through `port_host_path` (above).
 | memory | memory.c | VirtualAlloc, VirtualFree, XPhysicalAlloc, XPhysicalProtect, MmFreeContiguousMemory, GlobalMemoryStatus, XMemAllocDefault, XMemFreeDefault |
 | console | console.c | XGetLanguage, XGetVideoStandard, XGetVideoFlags, XGetGameRegion, XGetAutoLogonFlag, XGetLaunchInfo, XLaunchNewImage, XLoadSection, XFreeSection, XSaveFloatingPointStateForDpc, XRestoreFloatingPointStateForDpc, XCreateSaveGame, XDeleteSaveGame, XFindFirstSaveGame, XFindNextSaveGame, XFindClose, XFindFirstContent, XFindNextContent, XCalculateSignatureBegin, XCalculateSignatureUpdate, XCalculateSignatureEnd |
 | input | input.c | XInitDevices, XGetDeviceChanges, XInputOpen, XInputClose, XInputGetCapabilities, XInputGetState, XInputSetState |
-| gamepads | gamepad_evdev.c | the host's event devices behind the input calls (no game name of its own) |
+| gamepads | gamepad_evdev.c | the host's event devices behind the input calls, with maps for pads of other layouts (no game name of its own) |
 | Windows gamepads | gamepad_windows.c | the system's gamepad library behind the input calls, on Windows (no game name of its own) |
 | scripted gamepad | gamepad_script.c | a file of timed presses replayed into the first port (`HALO2_PORT_GAMEPAD_SCRIPT`; no game name of its own) |
+| aligned SSE moves | sse_fixup.c, host_faults.h | the fix-up of the aligned moves that fault on an address that is not aligned, on both hosts (no game name of its own) |
 | Windows host | host_windows.h, host_windows.c | the POSIX calls the runtime's files make, on Windows, without any of the game's names (no game name of its own) |
 
 ## Gamepads
@@ -957,6 +1087,118 @@ left speed strong and the right weak, nothing more while the game asks
 the same speeds every frame, and the stop when the game sends zeros.
 Eleven faults put into scratch copies of the backend and the memory call
 were each caught (lane 12's round 269 report).
+
+### Maps for pads with another layout
+
+(2026-12-14.) A pad whose driver does not follow the kernel's layout (a
+plain HID pad reports `BTN_TRIGGER`, `BTN_THUMB` and so on, and axes of
+its own) is read through a map: a line in the format of the game
+controller mappings of SDL, the open-source input library. Its
+community's database has lines for most pads, so a pad's Linux line from
+there works as it is:
+
+    GUID,name,a:b2,b:b1,x:b3,y:b0,leftx:a0,lefty:a1,dpup:h0.1,...,platform:Linux,
+
+| Where the lines come from (read once, when the backend starts) | |
+| --- | --- |
+| `SDL_GAMECONTROLLERCONFIG_FILE` | a file of lines (the library's own variable) |
+| `SDL_GAMECONTROLLERCONFIG` | lines (the library's own variable, which a program that offers a virtual pad sets) |
+| `HALO2_PORT_GAMEPAD_MAP_FILE` | a file of lines, such as the database's file |
+| `HALO2_PORT_GAMEPAD_MAP` | lines |
+
+A later line for the same pad wins, so the port's own variables come
+last. Lines for another platform, comments (`#`) and lines whose
+condition does not hold (`hint:[!]NAME:=DEFAULT`: the environment's
+`NAME` read as yes or no, `DEFAULT` when it is not set) are left out. A
+device with a line is a gamepad even without `BTN_A`, and a line rules a
+pad that follows the kernel's layout too (the line says where its
+buttons are). `SDL_GAMECONTROLLER_IGNORE_DEVICES` (vendor/product pairs,
+`0x045e/0x028e,...`) leaves those devices out of the search, and
+`SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT` every device it does not list,
+as the library does: a program that offers a virtual pad in place of a
+real one sets them, so the real one is not plugged in twice. A stream
+host code hands to `port_evdev_attach` is not checked against them. Each
+pad that follows a line says so on the standard error, with the line's
+name and the number of elements bound.
+
+What a line's numbers mean is the library's numbering of a Linux event
+device, and the GUID is the library's:
+
+| In a line | On the device |
+| --- | --- |
+| button `bN` | the N-th key code the device reports, counting from `BTN_JOYSTICK` up, then from code 0 up to `BTN_JOYSTICK` |
+| axis `aN` | the N-th axis code it reports, the four hats' codes (`ABS_HAT0X` to `ABS_HAT3Y`) not counted |
+| hat `hN.M` | the N-th hat it reports (either of its two axes), direction M: 1 up, 2 right, 4 down, 8 left |
+| GUID | 16 bytes: the bus, the CRC-16 of the device's name, the vendor, the product and the version as 16-bit little-endian words, a zero word after each of the last three (or, when the vendor or the product is 0, the name's first 11 bytes after the check) |
+
+A line fits a device when the bus and the vendor and product (or the
+name) agree and its last two bytes are 0 (other values are the library's
+other drivers). Of the lines that fit, one whose version agrees ranks
+first, then one whose name check is 0 or the device name's; of equals,
+the last read. The library's own name check is of a name it may tidy
+first, so a line with a check of another name still fits, ranked lower.
+
+| Element | What it does |
+| --- | --- |
+| an axis | scaled from the device's range to -32768 to 32767; `+aN` and `-aN` are its halves (0 to either end), `aN~` reverses it |
+| an axis bound to a button | down past the middle of its range or half |
+| a button bound to an axis | the output's end when down, its other end when up |
+| `+leftx`, `-leftx` | the halves of an output |
+| an axis that moves from one binding's range to another's | the first output put back at rest (a combined trigger axis: `lefttrigger:-a2,righttrigger:+a2`) |
+| `a`, `b`, `x`, `y` | the game's A, B, X, Y (the library names them by place on an Xbox pad) |
+| `leftshoulder`, `rightshoulder` | white, black (as the kernel's layout: the port's choice) |
+| `lefttrigger`, `righttrigger` | the triggers, 0 to 255 |
+| `dpup` and the rest, `start`, `back`, `leftstick`, `rightstick` | the pad's bits, start, back, the thumbs |
+| `leftx`, `lefty`, `rightx`, `righty` | the sticks (y positive down in the line, as on the device; up for the game) |
+| `guide`, `misc1`, `paddle1` to `paddle4`, `touchpad` | nothing: the console's pad has none |
+
+`HALO2_PORT_GAMEPAD_SWAP_XY` does not apply to a mapped pad: its line says
+where `x` and `y` are. After `SYN_DROPPED` a mapped pad reads its keys and
+axes again through its line.
+
+`gamepad_map_test.cpp` tests them with stand-ins whose ioctl calls the
+test answers (the linker's `--wrap`, as the rumble test): for the device
+search, links in the search's folder to character devices any user may
+open (a pty master, which gives no events, stays plugged in; `/dev/null`,
+`/dev/fuse` and `/dev/net/tun`, whose reads end at once, would be
+plugged out again at once if plugged in by mistake), each known to the
+test by the file its descriptor names; for `port_evdev_attach`, a socket
+pair. Its 39 checks: the search takes a pad with no `BTN_A` that has a
+line and none of the three others (one the ignore list names, one the
+except list does not, one with neither `BTN_A` nor a line); a plain HID
+pad's buttons, triggers as buttons, the pad as a hat, the sticks from a
+0 to 255 range, codes the line does not bind, the read after
+`SYN_DROPPED`; a kernel-layout pad with a line, a key below
+`BTN_JOYSTICK`, an axis past the hats' codes, the second hat as `h0`,
+halves, reversal, a combined trigger axis, an axis as buttons and buttons
+as an axis; which line a pad gets (the version, the order of the four
+places, the name check, the platform, conditions, a line without a
+platform, a GUID of 31 digits, a name's GUID, the bus); a pad with no
+line on the kernel's layout; and, last, a stream that never runs dry
+(`/dev/zero`) beside another pad: the other plugs in and is read, and
+the stop of the motors returns. 22 faults put into scratch copies of the
+backend (the numbering of buttons, axes and hats, each rank, each
+filter, the device lists, the resets, the thresholds, the reversal, the
+re-read, the search, the y, the halves, the cap on reads) were each
+caught, with no compiler warning; the last by the test's own alarm (two
+minutes; the test takes seconds), as the test would otherwise wait for
+good (lane 12's round 270 report). test.py takes the seven variables
+above out of every test's environment, so the user's own settings
+change no test.
+
+**A stream that never runs dry.** The backend's thread reads at most 16
+buffers (1,024 events) of a stream each time it wakes, then lets go of
+its lock and polls again, which comes back to the stream at once. A
+device's kernel buffer runs dry long before that; a pipe whose writer
+never waits would not, and before this cap (2026-12-14) it kept the lock
+for good: no other pad could be plugged in, and the stop of the motors
+at the program's end waited for ever.
+
+Not tried: a real pad with a line (this host has none), and the
+library's own numbering of the same device (the library is not on this
+host to compare with): the numbering here follows the library's Linux
+driver as published, and a line from its database on a real pad is the
+check that counts.
 
 ### Gamepads on Windows
 
@@ -1136,8 +1378,11 @@ by position need the swap.
   off (Wine's trace: the second view refused as an address in use, the
   range free again two seconds later). A Windows program cannot turn the
   host's randomisation off, so the probe starts Wine so.
-- **Gamepads:** the backend reads the kernel's gamepad layout. Pads whose
-  driver reports another layout need a map of their own (none yet). The
+- **Gamepads:** the backend reads the kernel's gamepad layout, and pads
+  whose driver reports another layout through a line in SDL's mapping
+  format (since 2026-12-14, "Maps for pads with another layout"; no line
+  ships with the port: the user gives them, from the library's community
+  database or their own, and no real pad was tried with one). The
   rumble the game asks for goes to the device's force feedback since
   2026-12-14 ("Rumble" under "Gamepads"), tested against a stand-in device
   only. No device could be tested here: the tests feed the backend a pipe

@@ -5,6 +5,7 @@
 #include "unknown_11cc90.h"
 #include "path.h"
 #include "normalize3d.h"
+#include "vector2f_products.h"
 #include <math.h>
 // @flags /O2 /arch:SSE /Gr
 
@@ -141,7 +142,12 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 	return normalize3d(arg_0);
 }
 
-// score 162 (was 352; m3 lane 5 r319, its line just above the marker). Earlier 352 (was 378; m3 lane 13 r225: frame 0x5b4 as retail). Earlier 378 (was 378; m3 lane 2 r141 unchanged): earlier 393; the extra frame word (0x5b8 against 0x5b4) is the side test's `local_9.i * local_13.i`
+// score 136 (was 146): the second normalization squares j before i (first difference +0x18f). The left stores
+// follow the forward copy and the +0x44 load follows the projection. Both rotations and the path setup differ.
+// The side test subtracts the forward j product where retail adds the stored left i product. The tail keeps
+// the actor offset in EBX instead of reloading it at each setter.
+// At 146 (was 162) the left and avoidance vectors swapped +0x78 and +0x84, shortening the branch at +0xab by six bytes.
+// Earlier 162 (was 352, m3 lane 5 r319). Earlier 352 (was 378; m3 lane 13 r225: frame 0x5b4 as retail). Earlier 378 (was 378; m3 lane 2 r141 unchanged): earlier 393; the extra frame word (0x5b8 against 0x5b4) is the side test's `local_9.i * local_13.i`
 // CSE'd with the 0.9 block's `local_9.i * left_i`: the left vector's store is forwarded to the side test (likely because LTCG
 // sees our 0x299460 leave its sixth parameter alone; round 148's no-LTCG probe gives retail's frame), where retail reads the
 // left vector's home (+0x84) and keeps only
@@ -574,6 +580,40 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 // function scope too 159. Diagnostic: unused initialised locals at the top 352/353. Left: the tail keeps the actor
 // offset in EBX where retail reloads it from its home at both setters, local_13 and local_14 swap their 12-byte
 // slots, the left vector's stores against the local_11 copy, the early 0x44 load and the second normalize's j product.
+// F609 (plain 146, 2825 bytes, frame 0x5b4): use dot_product2d_stepwise on the requested and left vectors at the
+// side test. The left vector's j is local_8.i. The product still uses +0x24 and survives 0x299460 at +0x60. The second
+// normalization now loads j at +0x4c and multiplies by the inverse in XMM0, as retail does.
+// From 162, vector_normalize_in_place, item_axis_normalize, actor_looking_normalize3d, contact_normalize,
+// z_relevance_normalize, direction_normalize_c0840 and projectile_normalize 162 each, normalize_decoded_direction
+// 174, sound_vector_normalize 651 (excluded, returns a tiny length unchanged). Typed settings, vehicle, actor with
+// s_actor_point_entry or s_actor_path_point, paired turn and speed fields 162 each, +0x5d1 as byte converted to bool
+// 462 (SETNE). The +0x5d1 projection through dot_product2d_stepwise 162. The three output limits through
+// function_29bab2 or PIN_126660 162, the speed bounds through function_29bab2 205.
+// real_pin on the components or speed 162/205 with its definition linked (unresolved previews 555/545).
+// The second rotation and normalization through 0x1f8510 698 (out of line).
+// On 146, dot_product2d_components in both rotations 142 (164 alone), for the +0x5d1 test 140 (162 alone), for the
+// side test with the original scalar inputs 146. The +0x5d1 test through unit_dot_product2d 148, dot_product2d_j_first
+// 142. Both rotations through cross_product2d with dot_product2d or dot_product2d_stepwise 479/478. Both rows through
+// dot_product2d_stepwise into vector3f_assign 346 (353 alone), naming both projections first 137 (held as a patch,
+// match only for the two one-use locals). The left vector through horizontal_left_set 578, function_244de0_perpendicular
+// 175, the latter in the rotations 146. The requested vector through vector3f_assign 598. Setting the valid bit from
+// the normalized length 465, carrying a non-null direction on success into both path calls 497.
+// F616 from 146. Native +0x5d1 byte, s_actor_view, word mode, s_slot_object_view fields and the +0x50c path
+// record 146 each. Long mode 159, byte mode 515. The combined facing condition 470, assigning the projection
+// test result 465, taking the selected facing without the second +0x4d5 test 431. Side through dot3f 354.
+// For both rotations, scalar rows through vector3f_assign or point2f_set 140, dot_product2d through either
+// setter 345, dot_product2d_stepwise through point2f_set 346. With cross_product2d, vector3f_assign 136.
+// The component dot from 0x29ab90 in the rotations alone, with vector3f_assign or with the +0x5d1 projection
+// 142 each, in the projection alone 140. The +0x5d1 dot through dot_product2d 148, with cross_product2d 138.
+// F616 kept cross_product2d(forward, requested) for the side test, 136 alone or with the component dot at +0x5d1.
+// The left vector is (-forward.j, forward.i), so the sign is the same. Avoidance now occupies +0x78 and left
+// +0x84. The +0xab displacement is 0x1f8 as in retail. The 2825 bytes include seven bytes of trailing fill.
+// copy_vector on the requested input 602, on both normalization inputs 658, on all requested copies 602,
+// on the forward copy 136 or both outputs 198. Fixed-size memcpy for both normalization inputs 136.
+// Component limit loop 259, scaling in the loop 261, vector3f_scale before the loop 259, vector3f_assign
+// on the limited products 220. Descending velocity loop 210, explicit path modes 136, s_actor_moving path
+// and s_ai_object status 136 each. Copying the input only for an in-place rotation gave 484 with scalar
+// rows, 484 with dot_product2d and 486 with dot_product2d_stepwise. The scalar copy grew the frame to 0x5c4.
 // @retail 0x29cbb0
 void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
 	short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
@@ -708,8 +748,7 @@ void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *ar
 				if (*(bool *)(local_0 + 0x278) && *(long *)(local_0 + 0x28c) != NONE)
 				{
 					real local_angle = function_11cd20((vector2f *)&local_8, (vector2f *)&local_9);
-					real local_25 = local_9.j * local_8.i;
-					local_24.field_0 = local_9.i * local_13.i + local_25 > 0.0f;
+					local_24.field_0 = cross_product2d((vector2f const *)&local_8, (vector2f const *)&local_9) > 0.0f;
 					local_24.field_4 = local_angle;
 					local_24.field_1 = false;
 					local_24.field_8 = 1.0f;

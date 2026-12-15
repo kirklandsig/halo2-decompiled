@@ -2692,6 +2692,25 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // open test) 7 (same code); the validity array by an initializer list 250 (917 B); the file record and the handle
 // pointer declared `* const` 7 (same code); the open test read through the file record 7 (same code). Allocator view:
 // the write's flags temporary is still the coloured candidate in its block (priority 40, every register free, EAX).
+// M3 lane 8 r319 (fast screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7 at 930 B):
+// `resized` initialised false at its declaration 216 (917 B, first +0x1); the open call given `&file->handle` and the
+// handle pointer declared after the open's wait 161 (917 B, first +0x41); the cache-file pointer as `files + index` 7
+// (same code); the close's two tests in the other order (open test first) 165 (946 B); `remove_later` declared ahead of
+// the validity array 7 (same code). Body unchanged.
+// M3 lane 11 r242 (fast screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7 at
+// 930 B). The file operations through file-local inline wrappers taking the handle by value: a size query taking the
+// size pointer second (handle, size, category, priority, done), a write building its flags inside (handle, buffer,
+// size, offset, category, priority, count, done) and a close, 118 (917 B); the query wrapper alone 122 (917 B); the
+// write wrapper taking the handle by `s_file_handle const &` 7 (main's code); open, query, resize, write and close
+// all through wrappers 118 (917 B); the by-value write wrapper with the close's test reading the cache file's own
+// handle member 114 (917 B). Any by-value handle parameter ahead of the close (query or write) gives retail's write
+// block but the close then pushes the compare's register itself (no `mov ecx, eax`). Body unchanged.
+// M3 lane 13 r236 (fast screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7 at
+// 930 B): the expected size computed inside the open-handle test 282 (902 B, first +0x1); computed after the size query's
+// wait, ahead of its compare, 281 (902 B); the write's flags passed as a plain `0` through the converting constructor 133
+// (930 B, first +0x1e0); one named handle copy declared at the top of the size-mismatch block and passed to the resize,
+// the write and the close 158 (914 B, first +0x146); that copy passed to the write and the close only 159 (914 B). Body
+// unchanged.
 // @retail 0x213970
 void function_213970(void)
 {

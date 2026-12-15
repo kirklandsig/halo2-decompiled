@@ -1166,6 +1166,42 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // helper, `vector3f *vel` + point-offset helper, a file-local velocity-apply helper + point-offset helper, and `byte
 // mode = *state` all tie `34` (`1164 B, +0x175`), and computing `position` inside the move helper scores `38`. Still
 // BLOCKED-BY 0xb7430. Body unchanged at 262.
+// M3 lane GC r84 (15 untried compiled single-file fast trials with all 14 matched peers 0x1e5b50, 0x1fc4b0, 0x1eb6f0,
+// 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450, 0x1fa810, 0xa9f70 and 0xdc370 MATCH
+// every run, 0 caveats; control 262 at 1192/1164 B, +0xbb; body unchanged): on clean HEAD (9), an inlined
+// `0xb7430`-exact tail (`bool result` + `long component` re-fetch), two-use `vector3f const *zero = g_4687a4` +
+// `length_sq3f` + input-first position add, `zero` + direct case-6 store + `state[1]--`, and `zero` + double-eval
+// `MAX` capsule clamp all tie 262 (`1192 B`); typed move/output structs (with or without `zero`) 267 (`1196 B`);
+// `zero` + retail ternary shape 275 (`1220 B`); `zero` + plain `(bool)((flags >> 5) & 1)` + store-before-bind
+// `velocity` (or `vel` pointer inside the `0x20` block) 278 (`1204 B`). On the held `1164 B` patch (6 untried, held
+// as a patch): combining the real two-use `vector3f const *zero = g_4687a4` local, plain `(bool)((flags >> 5) & 1)`,
+// store-before-bind `velocity`, a file-local shape-update helper with double-eval `MAX` capsule clamp, and a
+// file-local 2-level move wrapper over `0xb7430`'s exact 9-argument body (re-fetching `object` in the position arm)
+// reaches 0 (`MATCH 1164/1164 B`, all 14 peers `MATCH`, same 0 with a file-local velocity-apply helper; without
+// store-before-bind `velocity` 189 at `1164 B`, 1-level exact copy 98 at `1168 B`, without shape-update helper 235 at
+// `1152 B`, minimal 2-level move helper 214 at `1224 B`), eliminating both the reverted `&physics` temporary and the
+// reverted 1-bit bitfield view from the held match so only the file-local copy of disabled `0xb7430` remains. Still
+// BLOCKED-BY 0xb7430. Body unchanged at 262.
+// M3 lane GC r86 (14 untried compiled fast trials with all 14 matched peers 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80,
+// 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450, 0x1fa810, 0xa9f70 and 0xdc370 MATCH every run;
+// control 262 at 1192/1164 B, +0xbb, ins 346/341, al 168, mk 153; body unchanged): `vector3f const &zero = *g_4687a4`,
+// `dword` zero stores with `const` `g_468788`, dropping the `(real)` cast in case 6, `case 5` before `case 4`, a
+// single `min_radius = g_47f05c` local inside `capsule_update_1e55d0` (alone or with ternary radius and `0.5f *
+// margin`, `al 160, mk 152`), and a 3-use `byte *` shape pointer inside `capsule_update_1e55d0` all tie 262
+// (`1192 B`); `fabsf` world bounds 250 (`1180 B, al 168, mk 153`, NOT kept: emits x87 `fabs` where retail uses six
+// scalar SSE signed-limit comparisons); two-use `vector3f const *zero = g_4687a4` + store-before-bind `velocity` +
+// plain `(bool)((flags >> 5) & 1)` + file-local shape-update helper with double-eval `MAX` capsule clamp (GC r84's
+// match pieces without the file-local copy of disabled `0xb7430`) 257 (`1220 B, al 47, mk 27`, -5 under bar and
+// +56 B from expanded `0x1c4a80`, one-caller helper); two-stage `move_ok` bounds 269 (`1196 B, +0x5b`); `c_z_shape_view
+// **` body-shape slot pointer 270 (`1196 B`); testing `v5() == 0x15` ahead of `== 4` 270 (`1196 B`); unconditional
+// `in_bounds` local 274 (`1200 B`); `if (state[1] >= 1) --state[1];` 284 (`1192 B, +0xab`). Still BLOCKED-BY 0xb7430.
+// M3 lane 2 r232 (fast screen with 0x1e5b50 and 0x118700, MATCH each run; control 262 at 1192/1164 B): the compound
+// test through a named body-shape type (`long body_type = ...->v5()`, no second `current` read) 266 (1192 B); the
+// +0xd4 component index named once for its test and the 0xb58c0 call 262 (same code); `point3f position` declared at
+// the top of the 0x20 block 262 (same code); the tick rate read from the globals at each of the three position rows
+// 266 (1196 B); the world-bounds test ahead of the parent test in the move condition 262 (same code). The 28 extra
+// bytes are the expanded 0x1c4a80, which retail calls from inside the inlined 0xb7430. Still BLOCKED-BY 0xb7430.
+// Body unchanged at 262.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

@@ -1497,6 +1497,24 @@ extern "C" void _ReadWriteBarrier(void);
 // default and set to the slot under the busy test, then the barrier, then tested 57 (215 B); the state from the slot and
 // cleared under `busy != NONE`, then the barrier, then tested 59 (216 B); that without the barrier 50 (212 B). Each adds
 // the null test of the state. Body unchanged.
+// M3 lane 8 r319 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH each run; control 6), aimed at a slot read pinned in
+// the entry block: the state read once through the parameter's own address (`s_slot *const *` bound to `&slot`), first
+// or after the lookup, with the barrier, 6/6 (same code: the address folds away before the load is placed), first with
+// no barrier 44 (208 B); the state through a volatile read of the parameter, first 29 (205 B: the slot loads ahead of
+// the mask but the pool's data folds into the add and ESI is pushed at entry), after the lookup and ahead of the
+// barrier 31 (207 B: retail's load order, pool ECX, data load, slot ECX, but the data takes ESI and the mask and
+// multiply go first), after the barrier 29; the after-lookup read with no barrier 49 (210 B). A forced-ranking search
+// on the 31 form (24 single decisions) gives nothing below 16. Body unchanged.
+// M3 lane 13 r235 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH each run; control 6): the final 0x450 store
+// through a `dword *` to the field formed after the lookup, with/without the barrier 17 (209 B)/46 (212 B); the index
+// parameter typed `dword` (the table entry cast), with/without the barrier 6 (same code)/44 (208 B); a second barrier at
+// the top of the flags arm 9. Body unchanged.
+// AC755. Returning a point after the actor fallbacks scored 49, reporting the need for fallback 44.
+// copy_vector from the slot or its direction payload scored 33/43, with the owner byte and ordinary
+// lookup 43/47. Gating on the writable point or vector scored 40/43. An embedded s_seat_selection
+// and direction scored 29 through the payload and 6 through the whole record. Returning permission to
+// install the direction scored 45, passing selection and direction separately 44/50 through record
+// and payload. The whole record still loads after the branch. The payload folds the data load into the add.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -3233,6 +3251,19 @@ void function_1f86a0(long actor_index);
 // fields through the slot-state record in one place each (0x1ba5c0's spelling): the 0x1ba990 call's two radii 176 (873
 // B, first +0x51); its bit-6 argument 116 (868 B); the post-join object-index test 32 (861 B, +0x51); the waiting arm's
 // 0x26c compare 3 (same code); the 0x1b8c80 argument 3 (same code). Body unchanged.
+// M3 lane 2 r231 (reduced-image screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3, the
+// release-result lead rebuilt at 2). Reading on main: the slot byte, the table's data pointer, both 0x20 tests and the
+// default arm's `|= 0x29` get their registers in the later pass that loads memory operands, after the rotating
+// registers are handed out, so none of them moves the rotation; the default arm's object-index load is that arm's only
+// rotating temporary and comes straight after the seat short. Forms, each the same code as its base (3 on main, 2 on
+// the lead): a vehicle local shared by the default arm's copy and the join's object-index test and 0x1ba990 argument,
+// declared in the joint block 3 (2 on the lead) or at function scope 3, the copy as one chained assignment 3; that
+// local at the join only 3; the default arm's copy through `result` 3 (2 on the lead); the copy through a file-local
+// inline setter taking the slot 3, the same as `__forceinline` 3, with a file-local inline getter for the element's
+// index as well 3; the store through a pointer local to the slot-state field 3; both sides indexed `[0]` 3. The
+// store's address written from the selection pointer less 0x1c 141 (first +0x51, the flags byte no longer re-read).
+// A named copy with one use is always forwarded, so the load does not become a colouring candidate this way. Body
+// unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

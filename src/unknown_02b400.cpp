@@ -10,6 +10,7 @@
 #include "unknown_0259d0.h"
 #include <math.h>
 #include "globals.h"
+#include "render_view_storage.h"
 #include "vector_products.h"
 #include "matrix_transform.h"
 
@@ -76,8 +77,6 @@ struct s_2f970_view
 	byte unknown69[3];
 	real offset_x, offset_y;
 };
-
-bool g_4ba019;
 
 struct s_short_bounds_3f660
 {
@@ -1841,6 +1840,33 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // and helper bases reaches `750` (`3466 B, +0x9`) and `773` (`3468 B, +0x9`), held as patches. NOT kept: match-only
 // repeated volume guard or `while` loop, file-local helpers, moved declarations, wrapped `0x12de70` block, swapped
 // `!wrapped` arms, and post-gravity lifetime store. Body unchanged at 822.
+// M3 lane GA r146 (28 untried compiled fast trials across 3 batches with 0x38390, 0x391f0, 0x28580, 0x12de70 and
+// 0x259d0 all MATCH throughout, 0x36b50 242 on ret-8 / 249 on ret-4, 0 caveats; control 822 at 3483/3483 B, +0x17,
+// fr=0xd0, c=2, ret 8; body unchanged): on clean HEAD (`c=2, ret 8`): inline `PIN` player divisor ties 822 (`3483 B`,
+// same code); `nearby_count < 32` gather bound 865 (`3500 B`); direct two-cursor `for` 871 (`3499 B`); double-precision
+// unfolded `(r + r) - 1.0f` random draws 870 (`3510 B, fr=0xd4`; combos 905/918, confirming retail uses float random
+// constants); existing cross-TU `function_259d0` for signed and `0.1f..0.8f` draws 874 (`3511 B`; full clean `for`
+// `function_259d0` bundles 934/972, still expanding `0x38390`). On the `if (volume_count > 0)` two-cursor gather
+// match-pursuit lead (`c=3, ret 4, fr=0xd0, 0x36b50 249`): calling existing `function_259d0` reproduces retail's exact
+// unfolded `fmul 1/65535; fmul 0.7f; fadd 0.1f` lifetime draw and all 9 `fadd st(0), st(0); fsub 1.0f` draws (`768` at
+// `3484/3483 B, +0x26, al=767, mk=636` with or without pre-radius `structure`; `785` with `function_259d0` spawn
+// velocities; `813..849` direct T1/T2 / inline jitter / `vector3f_assign` / in-place arm-2; `799` on guard-free
+// `while`); adding a pointer `real_bounds` + `0..1` `function_259d0` draw helper reproduces all 15 retail random draws
+// instruction-for-instruction (`774` / `771` fade-first at `3470 B`, `829` direct T1/T2, `755` at `3468 B, mk=578` on
+// guard-free `while`), held as patches. Double-precision draws on the lead score `902..934` (`fr=0xd4`, `z_limit` rename
+// ties `906`, inline `1.0f /` and in-place force tie `905`). NOT kept: match-only repeated volume guard or `while` loop,
+// file-local helpers, wrapped `0x12de70` block, swapped `!wrapped` arms, and post-gravity lifetime store. Body unchanged
+// at 822.
+// M3 lane 1 r245 (fast screen with 0x38390, 0x391f0, 0x28580, 0x12de70, 0x36b50 and 0x142570, MATCH each run but
+// 0x36b50 at 242; control 822 at 3483/3483 B, +0x17; 0x38390 still expanded in every form). Both point transforms as
+// calls to the existing transform4x3f_apply_point (0x142570), with `inline` on its definition so that its /Ob1 file
+// lets it expand here (0x142570 still MATCH): 827 at retail's 3483 B (two more expansions ahead of the scan do not
+// keep the 0x38390 call out of line, so no inline budget runs out there); the first transform alone through it 827
+// (3483 B); the second alone 846 (3467 B); both with the plain `j < start + count` particle loop 851 (3467 B); both
+// with `if (volume_count > 0)` around the gather 850 (3483 B); both with that guard and the plain loop 844 (3483 B).
+// The guard alone, screened in this image (0x142570's file added), 845 at 3483 B with the call still expanded, where
+// earlier rounds read 951 with the call out of line: the reduced image's inline limit moves with the files in it, so
+// a form that turns on that call needs the plain check. BLOCKED-BY 0x38390 (the link's inline limit). Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

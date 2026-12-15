@@ -42,7 +42,6 @@ transform4x3f const g_440b60 = { 1.0f, { { { -1.0f, 0.0f, 0.0f }, { 0.0f, -1.0f,
 point3f *g_468788 = (point3f *)g_440af4;
 s_tag_header_globals *g_4e034c;
 vector3f *g_4687a4 = (vector3f *)g_440af4;
-dword g_4ba014;
 long g_5044b4;
 long g_5044b8;
 long g_5044bc;
@@ -98,7 +97,6 @@ vector3f *g_4687ac = (vector3f *)&g_440b2c.left;
 vector3f *g_4687b0 = (vector3f *)&g_440b2c.up;
 extern const void *g_479864;
 c_data_allocator *g_46875c = (c_data_allocator *)&g_479864;
-real g_5476c4;
 s_record_pool *g_4cf78c;
 s_record_pool *g_4e8c24;
 s_mp_globals *g_4e9ae8;

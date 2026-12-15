@@ -17,17 +17,6 @@ struct s_33a0b_default
 	vector3f vector;
 };
 
-struct s_dwords3 { dword a, b, c; };
-
-inline PRIVATE void copy_vector(vector3f *dest, vector3f const *src)
-{
-	s_dwords3 *d = (s_dwords3 *)dest;
-	s_dwords3 const *s = (s_dwords3 const *)src;
-	d->a = s->a;
-	d->b = s->b;
-	d->c = s->c;
-}
-
 /* two vectors of the view result block g_48597c (include/reset_storage.h), which 0x4a1e0 passes to 0x497a0 to fill:
    its reals 24 to 26 and 28 to 30 (0x4859dc and 0x4859ec, verified at 0x33a0d and 0x33a27, inside 0x48597c's 36) */
 #define g_4859dc (*(vector3f *)&g_48597c[24])

@@ -1675,6 +1675,69 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // All forward dots through function_29ffb1 with vector3f_scale or function_11c471
 // at all three projections 520/520, also nesting the two limit magnitudes
 // 508/508. Body unchanged at 381.
+// F607 still loads the options into ECX at +0x197. Marker array, response
+// array or typed contact header 381 each. function_227812 for the transverse term,
+// displacement, velocity or capped corrections 379/379/679/618. From its original file for both
+// in-place projections, three wide terms, whole transverse response or in-place
+// terms with caps 379/860/679/618. basis_dot3f for all forward dots 379.
+// NOT kept: two points at +0xd26 and +0xd2b. The product at +0xb4f also
+// uses the retail operands but still starts one instruction early.
+// Subtracting the projection in the caller with function_227812 and dot3f,
+// planar dot plus height or dot_product2d_components plus height 607/617/569.
+// Also removing the transverse term with dot3f for displacement 607 (4258 B
+// plus INT3). Planar components for both projections or all three 568/566.
+// function_29ffb1 for displacement, both or all three 551/552/552. The copies at
+// +0x771 and +0x778 and add at +0xaaa agree. The separate step load remains.
+// shape_scale3d on the last or all forward scales 623/623, last with the three
+// component sums 558. function_206096 for the last scale or velocity 684/705.
+// M3 lane GC r86 (45 untried compiled fast trials + 1 repro across 5 batches with 0xbadc0, 0x1d2280, 0x1d2070,
+// 0x142eb0, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x1eb550 all MATCH every run, 0 caveats; control 381 at 4262/4259 B,
+// +0x14, fr 0x1d4, ins 982/982; body unchanged): on clean 381 HEAD (12), `basis_dot_xzy` at `function_1d24a7`,
+// Block 3, or both 379 (`4262 B`, -2 under bar; at Block 2 velocity or all 3 602 at `4259 B, +0x198, al=100..104,
+// mk=43`); separate Block-4 `function_142eb0` and dropping `local_42` alone tie 381; `k,j,i` `function_1d24a1` 385;
+// `real_truncate` in tail 481 (`4272 B`); Block 4 `vector3f_add_scaled(-1.0f)` 548 (`4242 B`); Block 2 shared `dt`
+// local 619 (`4250 B`); 2-site `dot_product2d` + `.k` axis-removal helper 622 (`4250 B`). Held match-pursuit leads
+// (held as a patch, NOT kept: one-caller helpers, combination of regressing parts, bit-1 order, one-use owner local,
+// and repeated shift): on AC740's 267 repro (file-local 6-scalar dot + file-local scalar-abs directly in both limit
+// factors, `4259 B, ins 983, al 89, mk 22`), `double function_1d24a1` drops 267 -> 235 (`4259 B, al 86, mk 19`,
+// matching all 268 tail instructions `714..981` verbatim); + bit-1 order + file-local 4-arg marker wrapper 209 (207
+// with `j,i,k` order; same with `vector3f_scale`/`vector3f_add`, alone on 267 241, Block 3 `vector3f_scale` 508).
+// Using a file-local 2D component dot helper (`a->i*bi + a->j*bj`) + `fwd.k * v.k` on all 3 forward dots + direct
+// inline `>= 0.0f` abs (no `local_42`/`local_55`, fixing `subss xmm0, [ebp+0x28]`) + `double function_1d24a1` hits
+// 193 without bit-1/marker/owner (`4259/4259 B, +0x198, ins 982/982, al 83, mk 17`; with scalar-abs helper 263 / 231
+// with double), 167 with bit-1 + 4-arg marker wrapper (`4259/4259 B, +0x22b, ins 982/982, al 66, mk 11`, zero int3;
+// same with reversed Block-2 `vector3f_add`, 168 with 2-stmt `function_1d24a7` or `k`-first, 205 with scalar-abs
+// helper / `j`-first / all-4 abs / `vector3f_scale`+`vector3f_add`, 211 with component-taking marker wrapper, 473/493
+// with Block-3 `vector3f_scale`, 585 with 2-stmt helper at all 3), and **157** with a one-use owner local at the first
+// marker (`4259/4259 B, +0x2a7`, first 187 instructions verbatim, `ins 982/982, al 59, mk 9`; same with second owner
+// local, 162 with `long` type `movzx`, `al 57, mk 8`). Switching to free `havok_component_rigid_body_mass_get` (all 4
+// or Block 2 alone) eliminates the `+0xaaa` `movss` and, with bit-1 + 4-arg marker + owner + `long` type, hits
+// **al=34, mk=7** (`369` at `4256/4259 B, ins 981/982`: first 443 and last 268 instructions byte-exact; same with
+// `dot_product2d` in Block 3, `al 27 / mk 13` at `498` with inline 2-stmt dots at all 3, `al 30 / mk 17` at `509` with
+// `planar_scale` at all 3, `597` passing `&forward` as pointer, `684` by-value `vector2f`); keeping `dot_product2d` +
+// `dot3f` in Block 2 with the 2D component dot in Block 3 alone reaches **131** (`4265/4259 B, ins 982/982, al 41,
+// mk 9`; `140` without `long` type/direct second marker, `400..415` on other subsets). Only `forward.k` operand side
+// (left vs right at 3 sites, missing 1 insn / 3 B in Block 3) and second marker setup remain on the `mk=7` lead.
+// M3 lane GD r92 (71 untried compiled fast trials + 1 repro across 7 batches with 0xbadc0, 0x1d2280, 0x1d2070,
+// 0x142eb0, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x1eb550 all MATCH every run, 0 caveats; control 381 at 4262/4259 B,
+// +0x14, ins 982/982; body unchanged): on clean 381 HEAD (10), forward-first `dot3f` at all 3 sites `379` (`4262 B`,
+// -2 under bar); Block 3 `planar_scale` + `vector3f_add` and direct `long` type index tie `381`; `double
+// function_1d24a1` `606` (`4259 B`); free `havok_component_rigid_body_mass_get` `613` (`4259 B`); Block 3
+// `vector3f_add_scaled` and `point_offset_along_vector` `623` (`4259 B`); inline `(1 << type) & 1` / `0x1000` (raw,
+// typed header, or + forward-first `dot3f`) `667` (`4261 B`); combining only the real pieces (free mass + `double
+// function_1d24a1` + inline abs + inline `(1 << type)` + forward-first `dot3f` + Block 3 `vector3f_scale`/`vector3f_add`)
+// `698` (`4251 B`). Held match-pursuit leads (`61` untried + `1` repro; held as a patch, NOT kept: bit-1 order,
+// one-use owner local, one-caller marker wrapper, and scalar-split `i,j` + pointer-`k` helper parameters): adding inline
+// `(1 << type)` on a `long` type local fixes `movzx ecx, byte ptr [edx+ecx*4+3]` (`406 -> 375`); passing `forward.i,j`
+// by value with `&forward` by pointer for `.k` across all 3 forward dots and Block 3 scale + `vector3f_add` matches all
+// 6 forward ops and hits `14` (`4259/4259 B, +0x756, ins 982/982, al 14, mk 6`; same w/ direct 5-arg second marker or
+// `j,i,k` `function_1d24a1`, `22` w/ `i,k,j`) and **10** with 3-stmt `j` then `i` then `k` (`4259/4259 B, +0xc3d,
+// ins 982/982, al 10, mk 4`: first 710 and last 213 instructions byte-exact; same `10` w/ non-inline static 4-arg,
+// `__cdecl`, or 3-arg marker wrapper, pre-`if` owner, direct `function_b8d30` w/ owner, non-inline `double
+// function_1d24a1`, or object-index getter; `33..47` w/ grouped/stepped Block 4 x87 dot or `real` return). Plain
+// `vector3f const *` forms (`580..593`), by-value `vector3f` (`808`), and 6-scalar `function_29ffb1`-style pairs
+// (`374..501`) lose the `i,j`-right/`k`-left split. Only `+0xc3d` (second marker `ecx` load before `push 1`) and
+// `+0xd06` (Block 4 `(i+k)+j` x87 dot) remain on the held `10` lead. Body unchanged at 381.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

@@ -3108,6 +3108,21 @@ static __forceinline long player_round_ticks(real value)
 // 707 (`2731 B`); reusing entry `player` instead of re-calling `player_get` at the 6 flag sites 871 (`2575 B, fr=0x70`).
 // Still BLOCKED-BY contributor `0xccd20` expanding here (into `0xb8540`) and `0xe68c0`'s file flags. Body unchanged
 // at 649.
+// M3 lane 6 r322 (H2M_FAST with 0x14e970, 0x14d3a0, 0x151940, 0x151aa0, 0x151b80, 0x151c10, 0x151c90, 0xccd20,
+// 0xcbd50, 0x10f690, 0x1520f0, 0x101240 and 0xcd660, all MATCH each run; control 649 at 2740/2740 B, +0x2). Forms: the
+// seat-exit result as `bool accepted;` set true in the mode-4 arm 649; the target latch's age step in its own `if`
+// under `target != NONE` 649; the no-parent idle clear as two statements in 0x17c, 0x17e order 649; the 0x10000000
+// button set after the 0xa8dd0 call 643 (2741 B, NOT kept: retail stores the buttons word before that call, so the
+// order is against retail and the gain is under the bar); the grenade-throw test as nested ifs 649; the seat-exit
+// tests as one `if` 649; the melee `allowed` flag declared ahead of `lunge` 649; the target references declared
+// ahead of the two weapon lookups 649; the dual-weapon test nested under `actions & 4` 649 (each tie the same code).
+// Body unchanged; still BLOCKED-BY contributor `0xccd20` expanding here and `0xe68c0`'s file flags.
+// M3 lane 2 r232 (fast screen with 0x14e970, 0x151940, 0x151aa0, 0x151b80, 0x151c10, 0x151c90 and 0xccd20, MATCH
+// each run; control 649 at 2740 B): the armed-weapon flag renamed to `weapon_flagged` 649 (same code: the byte homes
+// do not move); the held-item test nested under `buttons & 0x10` with the +0x238 index named for its test and the
+// 0x151ea0 call 649 (same code); the attack target as one conditional on the 0xbae20 test 654; the 0x80 action
+// cleared through `actions &= ~0x80` 649 (same code); the moving test written threshold-first 649 (same code). Body
+// unchanged; still BLOCKED-BY contributor `0xccd20` expanding here and `0xe68c0`'s file flags.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

@@ -364,12 +364,124 @@ unsigned port_clip_guard(struct port_triangle const *triangles, unsigned count, 
 	return made;
 }
 
+/* A line from a to b, as two triangles: the parallelogram whose two long
+   sides run beside the line, half the width either way across its major
+   axis (up and down for a line more across the window than down it,
+   left and right for one more down it), and whose two ends are on its
+   ends, square to that axis. Each end's two corners carry that end's
+   vertex (its place in the depth, colours, coordinates and fog), so a
+   value changes along the line alone. The rasteriser's rules then decide
+   its pixels as for any triangle (a centre on the start's end is drawn,
+   one on the far end not, as a left or top edge is): a line one pixel
+   wide gets one pixel in each column it crosses (each row, for a line
+   more down than across), from its start up to its end. Both paths draw
+   the same triangles, so the drawing backend and the software path give
+   a line the same pixels. The width is the line width state's float
+   (D3DRS_LINEWIDTH: function_1ee60 sets 1.0 for its lines and
+   function_1ef70 puts the size it kept back; the weather's streaks,
+   function_39780's callers in unknown_02b400.cpp, set their tag's width);
+   a width not above 0 or not a number (a state never set) draws one
+   pixel wide, a working device's start. A choice: the game's code shows
+   no rule for the pixels of a line. A line with its ends at one place
+   makes none. */
+static unsigned port_line_triangles(struct port_triangle *out, struct port_vertex_out const *a,
+	struct port_vertex_out const *b, float width)
+{
+	struct port_vertex_out corner[4];
+	float half = (width > 0.0f && width < 4096.0f ? width : 1.0f) * 0.5f;
+	float dx = b->x - a->x, dy = b->y - a->y;
+	int across = fabsf(dx) >= fabsf(dy);
+	if (dx == 0.0f && dy == 0.0f)
+		return 0;
+	corner[0] = *a;
+	corner[1] = *b;
+	corner[2] = *b;
+	corner[3] = *a;
+	if (across)
+	{
+		corner[0].y -= half;
+		corner[1].y -= half;
+		corner[2].y += half;
+		corner[3].y += half;
+	}
+	else
+	{
+		corner[0].x += half;
+		corner[1].x += half;
+		corner[2].x -= half;
+		corner[3].x -= half;
+	}
+	port_triangle_of(&out[0], &corner[0], &corner[1], &corner[2]);
+	port_triangle_of(&out[1], &corner[0], &corner[2], &corner[3]);
+	return 2;
+}
+
+/* A point as a square of two triangles, its sides the point's size
+   (port_vertex_out's point_size: the vertex program's point size output,
+   else one pixel) and its centre the point's place, every corner the
+   point's vertex; the rasteriser's rules decide its pixels (a point one
+   pixel square gets the one pixel whose centre it holds). With point
+   sprites on (D3DRS_POINTSPRITEENABLE: the weather's points,
+   unknown_02b400.cpp, turn them on), stage 3's texture coordinates run
+   across the square from 0, 0 at its top left corner to 1, 1 at its
+   bottom right (and 0, 1 in the last two parts): the weather's pixel
+   program reads its texture on stage 3 alone for points
+   (function_39780: stage 3's mode the flat texture's, its texel times the
+   colour), so that stage is the sprite's. A size not above 0 or not a
+   number draws nothing. Choices: the game's code shows no rule for a
+   point's pixels, and the point scale states (A, B and C,
+   unknown_02b400.cpp) are left to the vertex program, which works out the
+   size. */
+static unsigned port_point_triangles(struct port_triangle *out, struct port_vertex_out const *point, int sprites)
+{
+	static float const across[4] = { 0.0f, 1.0f, 1.0f, 0.0f }, down[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
+	struct port_vertex_out corner[4];
+	float half = point->point_size * 0.5f;
+	int i;
+	if (!(point->point_size > 0.0f && point->point_size < 4096.0f))
+		return 0;
+	for (i = 0; i < 4; i++)
+	{
+		corner[i] = *point;
+		corner[i].x += across[i] ? half : -half;
+		corner[i].y += down[i] ? half : -half;
+		if (sprites)
+		{
+			corner[i].texture[3][0] = across[i];
+			corner[i].texture[3][1] = down[i];
+			corner[i].texture[3][2] = 0.0f;
+			corner[i].texture[3][3] = 1.0f;
+		}
+	}
+	port_triangle_of(&out[0], &corner[0], &corner[1], &corner[2]);
+	port_triangle_of(&out[1], &corner[0], &corner[2], &corner[3]);
+	return 2;
+}
+
+int port_primitive_culled(D3DPRIMITIVETYPE primitive)
+{
+	return primitive == D3DPT_TRIANGLELIST || primitive == D3DPT_TRIANGLESTRIP || primitive == D3DPT_TRIANGLEFAN ||
+		primitive == D3DPT_QUADLIST;
+}
+
 unsigned port_assemble(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count,
-	struct port_triangle *out, unsigned room)
+	struct port_triangle *out, unsigned room, float stroke_width, int sprites)
 {
 	unsigned made = 0, i;
 	switch ((int)primitive)
 	{
+	case D3DPT_POINTLIST:
+		for (i = 0; i < count && made + 1 < room; i++)
+			made += port_point_triangles(&out[made], &vertices[i], sprites);
+		break;
+	case D3DPT_LINELIST:
+		for (i = 0; i + 1 < count && made + 1 < room; i += 2)
+			made += port_line_triangles(&out[made], &vertices[i], &vertices[i + 1], stroke_width);
+		break;
+	case D3DPT_LINESTRIP:
+		for (i = 0; i + 1 < count && made + 1 < room; i++)
+			made += port_line_triangles(&out[made], &vertices[i], &vertices[i + 1], stroke_width);
+		break;
 	case D3DPT_TRIANGLELIST:
 		for (i = 0; i + 2 < count && made < room; i += 3)
 			port_triangle_of(&out[made++], &vertices[i], &vertices[i + 1], &vertices[i + 2]);

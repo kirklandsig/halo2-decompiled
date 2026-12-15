@@ -2266,6 +2266,35 @@ struct s_actor_looking_structure_view
 // the trig arguments as `(double)angle` 52 (first +0x15b); forward declared ahead of the sector test 15 (first +0x76);
 // a direction pointer formed after the copy, used by the rotation, the loop's trace and the score, 67 (first +0x55);
 // the angle declared `double` 80 (first +0x55). Body unchanged.
+// M3 lane 2 r231 (reduced-image screen with 0x296e60, 0x146320, 0x2980d0 and 0x297660, all MATCH each run; control 4).
+// A grid of three choices taken together, 36 builds: the score as main's grouped sum, as dot3f(direction, &forward) or
+// as dot3f(&forward, direction); the first trace and the loop's trace each through the nine-argument declaration or
+// the eight-argument one; the direction as `directions[i]` everywhere, as a pointer formed after the rotation for the
+// trace and the score, or as a pointer formed first for the copy, the rotation, the trace and the score. The loop
+// trace's spelling never changes the code. Grouped sum: no pointer 4, 20 (first +0x13b) with the first trace
+// eight-argument; late pointer 146 (928 B, first +0x55), 135 with the first trace eight-argument; full pointer 145
+// (928 B) either way. dot3f, the same scores both ways round: no pointer and late pointer 127 (928 B, first +0x55), 139
+// with the first trace eight-argument; full pointer 73 (924 B), 126 with the first trace eight-argument. Also: both
+// traces through a file-local seven-argument inline forwarding to the eight-argument declaration 9 (first +0x1ee),
+// the first only 9, the loop's only 4; the pathfinding pointer read through a file-local inline getter 126 (927 B,
+// first +0x55), with the seven-argument inline on both traces 127, on the first 127, on the loop's 126, with dot3f 35
+// (924 B), with both 38; the seven-argument inline with dot3f 128 (928 B). The loop optimiser's view on main: six
+// reduced pointer values for the direction's components, one pair merged, so one walking pointer serves k and j and
+// the pointer for i is derived from it each pass. Body unchanged.
+// copy_vector for the rotating input, horizontal input, winner, both inputs or all three 155/214/130/227/222.
+// With function_29962f, dot3f or basis_dot_xzy for ranking 35/145, both eight-argument traces with the
+// grouped score, dot3f or basis_dot_xzy 138/38/145. The getter with dot3f fixes cross k but loads axis k early.
+// dot_product2d_stepwise plus height for ranking, acceptance or both 145/143/54. Adding the planar dot to
+// the height product 18 (EDI follows j, both cross orders still differ), adding height to the planar dot 145.
+// actor_moving_get and actor_get with their own record views 4/4 (same code), with both direct traces 20/20.
+// The movement view with dot3f for ranking 127.
+// M3 lane 13 r236 (fast screen with 0x296e60 and 0x146320, MATCH each run; control 4): the selected test's dot named
+// `alignment` and tested `alignment < 0.7f` 123 (928 B, first +0x55; every rotation leaf of the last sort rises two
+// steps but the axis i); the clamped score named ahead of the fraction product 14 (the rotation's ranks unchanged, the
+// score's turn); the direction loop's counter renamed 4 (same code). On the direction-pointer form (pointer formed after
+// the rotation, used by the loop's trace and a flat score; re-read: vector i, j, k at 4, 4, 6 and axis 1, 4, 2, so both
+// cross terms come out as retail's while the dot's i product now leads): the flat score in each of its six orders 127
+// (928 B, same code each); the angle ahead of the copy 127. Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -2963,6 +2992,47 @@ struct s_actor_looking_turn_request
 // (`2016 B`); `byte looking_valid` 527 (`2012 B, fr=0xcc`); `movement = { 0 }` 535 (`2032 B`); `byte valid` 543
 // (`2000 B, fr=0xd0`); and both `byte valid`/`looking_valid` 547 (`1996 B, fr=0xd0`). `0x1fdd90` stayed expanded in all
 // 15 forms. Still BLOCKED-BY 0x1fdd90. Body unchanged at 442.
+// M3 lane 13 r234 (fast screens with 0x1fdd90, 0x297600, 0x2973f0, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60 and 0x297560,
+// MATCH each run; control 442 at 2016/2020 B, +0x2). Reading: retail's aiming arms all end in jumps straight into the
+// valid-true path (0x2984b2) or the valid-false path (0x298555), so the shared `test bl, bl` is reached only from the
+// marker arm, which falls into it; ours lets the case 2-4 state-7 arm fall into the shared test, and the join is laid
+// out after the last arm. A noinline declaration of 0x1fdd90 in this file only (diagnostic, reverted) leaves it
+// expanded (442, same code); in its own file (diagnostic, reverted) 591 at 1952 B, as before. Forms: case 1's two
+// stores as `valid = idle = true;` 442; case 2-4's cosine stored ahead of allow_turn 442; the unrestricted block's
+// flag cleared ahead of the reference copy 443; the looking case 0-1 result as `if (function_2980d0(...))
+// looking_valid = idle = true;` 560 (2052 B); case 0's two stores as `valid = forced = true;` 442. Still BLOCKED-BY
+// 0x1fdd90. Body unchanged.
+// F620: copy_vector for both initial directions 549, marker and combat inputs 531, aiming result 529,
+// looking result 527, reference updates 518, the three outputs 470, all copies 596. Marker projection
+// via vector3f_assign 530. Select the looking record before a shared decode 554, by priority before
+// idle 534, or with a direct state-6 copy 541. Select by override in the looking, aiming or both calls
+// 552/561/536. The 0xc8 frames take the actor on the stack. Compare the requested pose by name 494,
+// keep both pose tests through the yaw 499, use the request's short side 481. 0x1fdd90 still expands.
+// M3 lane 5 r326 (H2M_FAST with 0x1fdd90, 0x297600, 0x2973f0, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60 and 0x297560, MATCH
+// each run; control 442). The turn side as `if (first == A || first == B) { bool current_side = first != B; ...` 487
+// (2016 B: the second constant is compared again inside, not threaded into retail's two side stores); the side
+// assigned inside the test (`(current_side = first == A) || first == B`) 442 (same code); the looking guard's last
+// term as `!(idle && alert_state >= 3)` 442 (same code); the animation record bound through a const reference before
+// the state read 442 (same code); the marker arm's cosine set between the k clear and the normalize 572 (1960 B).
+// Still BLOCKED-BY 0x1fdd90. Body unchanged.
+// F620: copy_vector for both initial directions 549, marker and combat inputs 531, aiming result 529,
+// looking result 527, reference updates 518, the three outputs 470, all copies 596. Marker projection
+// via vector3f_assign 530. Select the looking record before a shared decode 554, by priority before
+// idle 534, or with a direct state-6 copy 541. Select by override in the looking, aiming or both calls
+// 552/561/536. The 0xc8 frames take the actor on the stack. Compare the requested pose by name 494,
+// keep both pose tests through the yaw 499, use the request's short side 481. 0x1fdd90 still expands.
+// andrewnakas lanes FN/FO/FP/FT (reduced image, no flag change; inliner trace via c2): 0x1fdd90 expands here because the
+// site is one halving too hot (cost 46, freq 0.25, final (46/0.25 + 6*46)/7 = 65 < 71; calls at freq <= 0.208). Retail's
+// test chain before the call equals ours; a flag local alone does not cool it (the join sums both flows). Re-testing
+// after the marker arm (`if (animation_state == 6 && function_b8d30(..) > 0) {..} else if (animation_state != 6) {..}`)
+// gives freq 0.1875, final 74: 0x1fdd90 becomes a call, frame 0xc8 as retail, no extra branch in the binary (the
+// marker-fail path jumps to the invalid block as in retail); alone 591. Best body on it 475 (`long valid`, per-arm looking
+// stores; bool 479; 3-arm aiming end 528). Blocker: one colouring pick: actor_index (prio 28) takes EDI because ESI scores
+// 5600 (animation_state and the &forward/&field_xe66477/&field_x6f2625 temps have only ESI left) against EDI -2 (copy
+// preference for 0x2980d0's edi argument). Moving that pick to ESI by hand gives retail's allocation (lea recomputed at each use,
+// state in DI) at 507; then the override-looking 0x2967b0 call is still not cross-jumped (post-allocation merge) and the
+// aiming end stays 2-step. Read-at-use spellings are copy-propagated (same code). /Ob1 on src/unknown_1fdbf0.cpp also
+// restores the call (591, nothing lost) but is match-only.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

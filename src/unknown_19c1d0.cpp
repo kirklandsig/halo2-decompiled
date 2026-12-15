@@ -1107,6 +1107,58 @@ struct s_flagged_keys
 // hits 49 (`393 B, +0x115`, `index++`) and 34 (`393 B, +0x115`, `index + 1`), while in-place start/advance with a
 // local index reference, a no-copy bounds helper with `do-while`, and a scoped Loop-3 pool local all tie 51 (`gcmp=0`),
 // and peeling the first bit check scores 178 (`429 B, +0x0`). Body unchanged at 65.
+// M3 lane GC r84 (18 valid untried compiled fast trials with all 8 matched peers 0x19c6d0, 0x19c190, 0x19c5f0,
+// 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH every run, 0 caveats; control 65 at 400/393 B, +0x91;
+// body unchanged): on clean 65 base (9), a value-taking `operator+=` member on `s_flagged_keys` reaches 51 (`400 B,
+// +0x11d`, NOT kept: one-caller member helper, same prefix as the value-taking push); a value-first 2-argument setter
+// (`__forceinline` or `inline`), a `const` pool pointer across Loops 2-3, and hoisting `entry` outside Loop 1 all tie
+// 65 (same code); a `bool` search-result local `>= 0` scores 64 (`399 B, +0x91`, -1 under bar); `dword` count/index
+// in Loops 1-2 scores 67 (`400 B`); a slot-proxy struct with `operator=` (`__forceinline` or `inline`) scores 99
+// (`401 B, +0x35`). On the one-use key-before-count 51 base (9, all `gcmp=0` still hoisting `[ebx+0x38]` into `edi`):
+// calling existing `data_next_absolute_index_inlined` or `data_find_index` on a local iterator copy after a file-local
+// start helper scores 57 each (`404 B`), calling existing `data_iterator_next_inlined` on a local iterator copy (inline
+// or via a copy helper) scores 64 each (`409 B`), and a local copy without a separate start helper, a two-path no-copy
+// scan, a cursor constructor + validity method, a late non-inline static start helper, and reading `cur->data->high_water_index`
+// in both the start helper and the `for` loop all tie 51 (`400 B`), proving the local-copy reload requires a separate
+// `__forceinline` start helper reading the bound via its pool parameter while the loop reads through the local copy.
+// Body unchanged at 65.
+// M3 lane GB r149 (14 compiled untried fast trials with all 8 matched peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580,
+// 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at 400/393 B, +0x91, al=17,
+// mk=9; body unchanged): on clean 65 base (8), declaring `index` inside `if (entry->key != NONE)`, `flagged.count += 1`
+// with `*(flagged.elements + index)`, `sizeof(*keys)` with a late `flagged.elements` pointer for sort/search, Loop-3
+// `do ... while (datum)` with NULL break, and a Loop-3 iterator pointer local all tie 65 (`400 B`, same code); a
+// 2-caller counted-key struct template shared with `0x19c6d0` ties 65 while breaking `0x19c6d0`; Loop-2 `i != count`
+// scores 67 (`400 B, al=19, mk=11`); `memset(&flagged, 0, sizeof(flagged))` scores 142 (`401 B, +0x0`). On the
+// match-only one-use key-before-count 51 base (+0x11d, 6 trials, all `gcmp=0` still hoisting `[ebx+0x38]` into `edi`):
+// two separate `if` bounds guards before the `for` scan, a constructor-initialized 2-field cursor struct with a plain
+// `for` loop, a `__forceinline` bool-returning start helper (`s_record_pool *` or `s_record_pool *const &`) storing
+// into a local iterator copy before checking `start < pool->high_water_index` with a plain `for` loop, an iterator-
+// guarded `do-while` with only an advance helper on a local copy, and a Loop-3 inline search-and-flag helper all tie
+// 51 (`400 B, +0x11d`). Body unchanged at 65.
+// M3 lane GA r149 (15 compiled untried fast trials with all 8 matched peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580,
+// 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at 400/393 B, +0x91; body
+// unchanged): on clean 65 base (10), nested `__forceinline` add-inside-set member or free `__cdecl` helpers,
+// split `index` + `long &slot` before count increment, Loop-1 `++i` with `keys[count] = entry->key; ++count;`, and
+// Loop-2 `== NONE` `continue` with a `datum` pointer all tie 65 (`400 B`, same code); out-of-line `datum_get_absolute`
+// in Loop 2 scores 77 (`401 B`); a 2-caller pointer-count store-before-inc helper shared with `0x19c6d0` keeps
+// `0x19c6d0` MATCH and scores 97 (`393 B, +0x11`); `if/else` splitting `keys[count++]` on `entry->flags & 1` scores
+// 104 (`400 B, +0x35`); a 2-use `flagged_count` local across `sort_4byte` and `binary_search_4byte` scores 135 (`393
+// B, +0x0`); pointer-difference count update scores 154 (`417 B`). On the match-only one-use key-before-count 51 base
+// (+0x11d, 5 trials): omitting `iterator.datum_index = NONE` (with `data` or `index` first) ties 51 (`400 B`);
+// `for (;;)` over `data_next_absolute_index_inlined` (with `iterator` fields or an outer `start < data->high_water_index`
+// guard) scores 137 each (`382 B`, breaking `0x19c190` to 6); peeled `while` over `data_iterator_next_inlined` scores
+// 242 (`476 B`, breaking `0x19c190` to 6). Body unchanged at 65.
+// M3 lane GB r153 (12 compiled untried fast trials with all 8 matched peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580,
+// 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH every run, 0 caveats; control 65 at 400/393 B, +0x91; body
+// unchanged): on clean 65 base (7 trials): `memcpy` into `flagged.elements[index]`, a 2-use `long const &` binding
+// for `entry->key`, inline `s_entry_c` member getters, and Loop-2 pre-increment `++i` with a `s_level_datum *slot`
+// local all tie 65 (`400 B`, same code); `&flagged.elements[flagged.count++]` or `long &slot` bound before
+// `flagged.count++` scores 66 each (`400 B, +0x90`); zero-initializing `flagged.count` in a default constructor on
+// `s_flagged_keys` scores 134 (`393 B, +0x0`, moving `data` out of `ebx` into `esi`). On the match-only key-before-
+// count 51 base (+0x11d, 5 trials): default constructor on `s_flagged_keys` scores 135 (`393 B, +0x0`); a `const`
+// pool scan helper with reversed `high_water_index > index`, a guarded `do-while` scan with captured `bitmap` pointer,
+// a `bool *flag = &datum->flag` local in Loop 3, and `s_record_pool *const data` parameter all tie 51 (`400 B, +0x11d`,
+// still hoisting `data->high_water_index` into `edi`). Body unchanged at 65.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {

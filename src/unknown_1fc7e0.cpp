@@ -706,6 +706,61 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // `aim_point_base` + `aim_offset` pointers in State 2 1108 (`5104 B, al=420, mk=340`); `long next_state` 1112 (`5108
 // B`); flat `if/else if` target `type` selection 1119 (`5116 B`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's
 // /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 F610 (body unchanged at 1101): every timed transition written as a state or NONE scored 1088 (5128 B), NOT kept
+// at review: next_state is already NONE there, so each NONE arm is a dead store that only shapes the code, and
+// cases 2 and 4 then use SETE/LEA and NEG/SBB where retail branches and stores constants. Other trials from 1101:
+// One target_type read 1039 (NOT kept: AX replaces two memory compares), evaluated point pointer 1068 (NOT kept:
+// replaces a byte flag, frame 0xb4), real_pin on both weights 1087 (NOT kept: third compare, frame 0xb4).
+// State 4/2 test results for may_advance 1094, once after proximity 1117, from range 1122, eligibility 1113,
+// proximity result 1221, allowed by default 1270. evaluated from positive type 1237, from 0x1ffbd0 1164,
+// direct reset on failure 1099, changed from type inequality 1176. Both clear results 1105, fire from pending
+// 1096, from rate 1099, second barrel from pending 1104, unit_flags_set 1102. real_pin on ramp 1111, positive
+// weights alone 1131. ai_distance_squared3d, shape_dot or shape_dot_reverse on separation, and carrying the
+// 0x210850 base result each 1108. Both facing dot helpers, vector3f_assign on aim, game_seconds_to_ticks_round,
+// shared grenade settings, actor_get, named parent tag, dword object flags, byte entry mask, one gate state read,
+// typed prop state, typed 0x1fe0e0 result and bool first on 0x1e4220 each 1101.
+// M3 lane 6 r322 (H2M_FAST with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0, all MATCH each run;
+// control 1101 at 5112/5128 B, +0x2). Forms: the third-kind cooldown store after the pending-flag switch 1101 (same
+// code); the cluster index read once into a local ahead of the 0x739 store 1120 (5108 B); the 0x73a clear after the
+// 0x73b store 1102; the 0x73c store ahead of the 0x739 store 1101 (same code); the projectile radius read through a
+// pointer to the field at both uses 1093 (5116 B, NOT kept: retail's radius block is the control's code row for row,
+// and the pointer adds an `add eax, 0xd0` retail does not have, so the gain is from the length alone); the point
+// arm's 0x739/0x73c clears as one chained assignment 1101 (same code). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its
+// file's /Ob1) and 0x200110. Body unchanged.
+// M3 lane 16 r272 (H2M_FAST with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0, all MATCH each run;
+// control 1101 at 5112/5128 B, +0x2; body unchanged). An empty statement standing for one the release build compiles
+// out, the form that matched 0x5e7f0, does nothing here: ahead of the special-mode block, under an
+// `if (actor->state != 0)` at the transition, as the default arm of the state switch, after the countdown decrement,
+// and ahead of the weapon test or of the 0x1fe0e0 call (which still expands) 1101 each (same code); one in its own
+// block at each of the eleven failure tests after the target block 1110 (5116 B). A `short` failure code set at those
+// tests and never read 1101: only the first aim-offset sum swaps its operands, to the order retail does not have. No
+// `__stdcall`, here and at the caller's declaration, 1101 (same code: the argument stays on the stack). On lane 12
+// r242's held lead (948 again, 5120 B; 218 aligned differences with stack offsets and addresses masked), diagnostics
+// only: the tail's two flags and the scale declared at their first use with `scale = 1.0f` in the three fire arms 981
+// (5136 B, 181 aligned), with the cluster index read at both uses as well 976 (175 aligned). The tail from the 0x1c8d20
+// result on then differs only in the scratch register at three loads, so judge this lead by aligned rows: its
+// positional count rises while the code gets closer. On that form the plain convention and one to three pairs of
+// parentheses on the first float test are the same code; the unread failure code 976 (173 aligned: there the swapped
+// sum is retail's); the empty blocks 975 (185 aligned); one to eight unused locals 972 to 976 (170 to 175 aligned, the
+// best at two to four), so the symbol count is not what is left. Allocation reading: the piece of actor_index that
+// reaches the transition counts only the 0x1fe120, 0x255d60, 0x1fe1e0, 0x1fee20 and 0x1fe620 argument reads and costs
+// -2, so it gets no register; the 0x1ffbd0, 0x1f50e0, 0x298b60 and 0x298bc0 reads, which retail serves from the same
+// ESI, fall outside it. What is missing is where the range is cut, not more reads. Still BLOCKED-BY 0x1fe0e0, 0x1e4220
+// (its file's /Ob1) and 0x200110.
+// M3 lane GB r155 (16 genuinely untried compiled clean single-file fast trials with all 7 matched peers 0x1c8df0,
+// 0x200110, 0x1fe0e0, 0x1e4220, 0x113da0, 0x1fdbf0 and 0x1e2f50 MATCH every run, 1 reduced-image global caveat;
+// control 1101 at 5112/5128 B, +0x2, fr=0xac, ins=1277/1284, al=456, mk=330; body unchanged): `dword` bitfield at
+// weapon `+0x16c`, `!(actor->alert_state >= 6)`, `-= 1`/`+= 1` timers, `0.25f < function_210a30(...)`,
+// `!function_cdff0` with `unknown7c4 -= 1`, nested `special_mode` entry guard, nested `chance < special_chance`,
+// nested `switch (state)` `case 1/3`, and State 2 locals declared at first use all tie `1101` (`5112 B, fr=0xac`,
+// identical code); `!actor->unknown48c` first `1107` (`5112 B`); 3-use `prop_index` local in target selection `1119`
+// (`5116 B, fr=0xb0`); cluster shift-right mask `1124` (`5104 B`); 2-use `distance` local in facing threshold `1105`
+// (`5108 B`); existing `vector3f_add_scaled` on min-range adjust without `adjust` local `1113` (`5100 B, al=452,
+// mk=326`); `first_scale`/`second_scale` stored after `second_barrel` updates `1116` (`5100 B`); existing
+// `scale_vector_by_double` + `vector3f_add` on min-range adjust `1079` (`5116 B, fr=0xb0, ins=1281/1284, al=465,
+// mk=351`, `0x1e2f50` still `MATCH`, NOT kept: grows frame away from retail's `0xa4`, spills scaled `direction`
+// components where retail fuses `fmul`/`fadd`, and worsens `al`/`mk`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its
+// file's /Ob1) and 0x200110. Body unchanged at 1101.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {

@@ -1663,6 +1663,49 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // declared ahead of `sample` 402 (1620 B, under the bar); the tracked-prop test named once and used twice 437 (1620 B,
 // frame 0xa0, still `ret 4`); case 1 as an early break 404; case 2 without the else after its goto 404; the tail as one
 // exit storing the maximum once 404 (the last three the same code). Body unchanged.
+// M3 lane GB r148 (12 untried compiled single-file fast trials with all 12 matched peers 0x263210, 0x264330,
+// 0x265680, 0x264b50, 0x264940, 0x265050, 0x265290, 0x265550, 0x264210, 0x2641c0, 0x25c820 and 0x25d700 MATCH,
+// 0x1e34e0 25, and 0 caveats every run; control 404 at 1624/1616 B, +0x2, fr=0xa4, ret 4; body unchanged): case 0
+// `kind` test ahead of `prop_get`, case 3 `g_510c54->rate` first, case 3 `!(... < limit)`, loop-tail
+// `function_25d690(prop_ref_get(index))`, and positive `if (function_25da40(node))` in cases 2 and 3 all tie 404
+// (`1624 B, fr=0xa4`); counter reset ahead of three separate flag stores in the sampling arm 405 (`1624 B`);
+// case 2 `if/else` without `break` 422 (`1632 B, +0x6, fr=0xa0`); cases 0 and 4 `!(*progress < 1.0f)` 432
+// (`1632 B`); case 3 `short decrement = view[0x69] ? 3 : 1` minus 1 on target 435 (`1616 B, +0x6, fr=0xa0`);
+// case 0 `(char)p[0x26] <= 0` first 436 (`1636 B`); case 1 existing `function_1469f0(0.33f)` 448 (`1588 B,
+// fr=0x9c`, called out of line); and `datum_get_inlined(g_4f55f0, actor_index)` 571 (`1720 B`). Every form keeps
+// `ret 4`; blockers (`0x2641c0` noinline, release-site `0x25c820` expansion, stacked `actor_index`) unchanged.
+// Body unchanged at 404.
+// M3 lane GB r150 (12 untried compiled single-file fast trials with all 12 matched peers 0x263210, 0x264330,
+// 0x265680, 0x264b50, 0x264940, 0x265050, 0x265290, 0x265550, 0x264210, 0x2641c0, 0x25c820 and 0x25d700 MATCH,
+// 0x1e34e0 25, and 0 caveats every run; control 404 at 1624/1616 B, +0x2, fr=0xa4, ret 4, ins=435/443, al=306,
+// mk=321; body unchanged): typed `s_prop_datum`/`s_type_f95cd3`/`s_type_5cfb45` fields across the loop, explicit
+// `progress = progress + function_2683f0(...)` in cases 0 and 4, `if/else` case 3 `decrement`, case 1 reusing `view`
+// (dropping `tracking`), and `actor_prop_view_get` at entry and `next` all tie 404 (`1624 B`, identical code); case 3
+// flipped `< 2` check ties 404 (`al=311, mk=326`); switch case order `0/4/2/1/3` on HEAD 412 (`1628 B, al=233,
+// mk=173`); case 2 `&function_25d690(node)->position` pointer 416 (`1624 B`); `MAX` macro for `maximum` 421 (`1628 B`);
+// post-switch `tracking_get` null check before `&t->view` 427 (`1628 B`); reading `next` from the entry `actor`
+// pointer 442 (`1616 B`); and inlining the release calls without `goto` 488 (`1680 B`). Every form keeps `ret 4`;
+// blockers (`0x2641c0` noinline, release-site `0x25c820` expansion, stacked `actor_index`) unchanged. Body unchanged
+// at 404.
+// M3 lane 2 r231 (reduced-image screens with 0x1e34e0 and 0x263210, 0x264330, 0x265680, 0x264210, 0x2641c0, 0x25c820 and
+// 0x264b50, MATCH each run; control 404 at 1624 B, 0x1e34e0 25). LEAD, held as a patch, not kept (this body's count
+// rises and the helper is not in retail): the release pair (0x1e2150 then 0x25c820) in a file-local inline helper
+// called in each releasing arm, the two gotos and the label gone. Our link leaves that helper out of line (three
+// sites), so 0x25c820's expansion and its inner 0x25c780 call, which wants the prop index in EBX, leave this body: the
+// actor index then holds EBX from entry to exit and arrives in EAX (`push ebx; mov ebx, eax`, plain `ret`), the three
+// flags sit in stack bytes set with immediates as retail's, and 0x1e34e0 MATCHES (fast check too); this body 548 at
+// 1508 B. The same with case 1's own 0x25c820 call through a one-call inline 548; with the cases in retail's block
+// order 0/4/2/1/3 560 (1496 B); with the walk through 0x26be00/0x26be30 550 (1504 B, first difference +0x7), with a
+// `short` prior state as well 546 (1508 B); the `short` prior state alone 544 (1512 B); walk, short state and
+// retail's case order 558 (1496 B): 0x1e34e0 MATCHES in each. Forms that keep the actor index a stack argument
+// (0x1e34e0 25): the pair helper at the release label only 404, the same as `__forceinline` 404, a file-local inline
+// holding only the 0x25c820 call at the release label 404, at the label and in case 1 404 (the four the same code:
+// the callee is expanded inside the helper first); the pair helper as `__forceinline` in each arm 457 (1656 B); the
+// pair written out in each arm 488 (1680 B), with case 1 first in the switch 491; main's body with case 1 first 406;
+// the one 0x25c820 call under a label inside case 1's else arm, the release label jumping to it after 0x1e2150, 456
+// (1596 B: retail's 0xa0 frame and its three flag bytes, but the prop index takes EBX), the same with case 1 first
+// 456. So the release site's 0x25c820 expansion is what takes EBX from the actor index, and the prop index is next in
+// line for it. Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

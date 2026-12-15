@@ -1252,6 +1252,41 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // them 296/279/279, 296/284/284, 293/286/286. Short format last, preceding field long / native
 // 229/291, 245/288, 277/295. The two entry zeros still miss status +0x18.
 // NOT kept: 229 held as a patch. SSE, order, grouped format result, one-caller helper and skip flag.
+// M3 lane GB r149 (21 compiled untried fast trials across 2 batches: 18 in place on the 245 base, 3 screened in
+// `/arch:SSE` `src/unknown_1564e0.cpp` and restored; all 16 non-caveat matched peers MATCH on every in-place run, 0
+// caveats on 0x156090; control 245 at 1098/1098 B, +0x2, fr=0x3c; body and flags unchanged): in place on the 245 base
+// (`function_163870()` + `direct_sound` local): positive final texture `if/else` (alone or with all four checks nested
+// positively) 231 (`1104 B`, `al=125, mk=78`, NOT kept: swapped `if/else` and moves length away from retail's `1098 B`),
+// interleaved surround arrays + `(real)` timeout cast + `g_55ece8.texture` before `unknown54` 243 (`1098 B`, -2 under
+// bar and store order), `(real)` timeout cast alone, interleaved surround alone, 3-use `long format = 10` with
+// `g_55ece8` dimensions, reused `short` width/height locals, and `goto done` single exit all tie 245 (`1098 B`);
+// late `block = NULL` after `bink_read_tsc()` 257 (`1098 B`, + positive tail 244 at `1104 B`), dropping `large` +
+// positive tail 265 (`1104 B`), `if`-raised `size` + positive tail 267 (`1107 B, fr=0x44`), reading back
+// `permanent_memory_size` 274 (`1098 B`), per-arm movie open + positive tail 276 (`1112 B, fr=0x44, al=75, mk=55`, +
+// late `block = NULL` 294 at `al=69, mk=51`), `do-while` single-call retry 313 (`1062 B, fr=0x3c`); existing
+// `function_80e14` + direct `flags & 0x100` + per-arm movie open + positive tail 295 (`1086 B, +0x15, fr=0x40,
+// al=34, mk=34`, matching shrink-wrapped prologue/epilogues, `function_80e14`, movie open and surround/stereo verbatim;
+// + `long format = 10` + `copy_flags` first + `g_55ece8.texture` first 294 at `1086 B, al=34, mk=34`). Screened in
+// `/arch:SSE` `src/unknown_1564e0.cpp` (restored): that `function_80e14` + `function_163870()` form bare / with `long
+// format = 10` / with `short format = 10` and `copy_flags` first scores 303 / 303 / 304 (`1081 B, fr=0x48, al=33..34,
+// mk=29..30`, breaking cross-TU callbacks `0x1566c0`/`0x156620`). Still blocked by `/arch:SSE`, the two entry `ebx`
+// stores at `status + 0x18`, and `0xa` in `ebp` at `fr=0x40`. Body unchanged at 245.
+// M3 lane GA r150 (18 compiled untried fast trials: 13 in place on the 245 base, 5 screened with `/arch:SSE` on this
+// file and restored; all 16 non-caveat matched peers MATCH every run, 0 caveats on 0x156090; control 245 at
+// 1098/1098 B, +0x2, fr=0x3c; body and flags unchanged): in place on 245: ternary `unknown03` and positive outer
+// admission `if` tie `245` (`1098 B`); per-arm movie open alone `249` (`1101 B`); `function_80e13` TSC reads `253`
+// (`1104 B`); `block = NULL` before `bink_read_tsc` `257` (`1098 B`); `dword large` with `(large | 0x40) << 16` or
+// direct `(flags & 0x100)` ternary without positive tail `260` each (`1098 B`); `dword large` ternary `275` (`1102 B`);
+// `if`-raised size + direct ternary open without positive tail `275` (`1099 B, fr=0x44`); short-circuit `&&`
+// `unknown03` `281` (`1098 B`); `function_80e14` alone (passing `size` or `permanent_memory_size`) `298` each
+// (`1084 B, fr=0x3c`); `function_163870()` + `function_80e14(permanent_memory_size, ...)` + interleaved surround +
+// per-arm open + positive tail + `texture` before `unknown54` `293` (`1088 B, +0x15, fr=0x40, mk=43`). Screened with
+// `/arch:SSE` on this file (restored): 245 body unchanged `246` (`1098 B`); clean `function_163870()` +
+// `function_80e14(permanent_memory_size, ...)` + interleaved surround + per-arm open + positive tail + `texture`
+// before `unknown54` `294` (`1087 B, +0x15, fr=0x40, mk=34`; ternary `unknown03` ties `294`, `&&` `unknown03` `306` at
+// `1074 B, fr=0x3c`), and with a file-local format/copy-flags pair helper `294` (`1087 B, +0x15, fr=0x40, mk=15`,
+// leaving only the two entry `status+0x18` `ebx` stores, `test al, al` vs `cmp al, bl` on `function_163870()`, the
+// 3-byte loop pad, and `esi/di` vs `ebp/si` for `0xa/height`). Body and flags unchanged at 245.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

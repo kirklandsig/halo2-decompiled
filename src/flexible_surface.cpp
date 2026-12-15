@@ -1699,6 +1699,64 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // `dot` local 139); `vk+vj` / `vj+vk` + `dot3f` + inline `cross_i` 136 (`893 B`), `vk` after `projected` + `vj` after
 // `cross_i` 158 (`fr=0x24`); two-statement `dot_jk` clean `cross_j/k/i` 103 (with late `ai` 108); by-value `axis`
 // clean / `vj` top / `75` 145 / 145 / 133. Body unchanged at 114.
+// M3 lane GA r147 (61 untried compiled fast trials + 2 repros across 4 batches with all 8 matched peers 0x118140,
+// 0x117c80, 0x30bf0, 0x1462e0, 0x146320, 0x146650, 0x1ecf50 and 0x1eb640 MATCH throughout, 0 caveats; control 114 at
+// 884/880 B, +0x2, fr=0x1c, 209/209 insns; body unchanged): clean HEAD opening/wave forms (17 trials): `double
+// oscillation` ahead of inline `function_x82e52f` with `function_146650()`, `short rate`, or direct `game_time *
+// field_2_3` 142 each (`880 B, 209/209, mk=48`), before `fraction` or cast before `0.15f` or `scale_vector_by_double`
+// or rate-first 187 (`880 B`), `fraction` cast before `0.15f` 196, `real oscillation` inline `function_x82e52f` with
+// `function_146650()` or `short rate` 191 (`+` both `random_unit_vector` or `rotate_vector_146320` 217 at `853 B,
+// fr=0x18`; `+ function_x84d9e8` 205; `+ vk` after `cross_i` 193 at `fr=0x20`), `(double)time` wave casts 136 (`880 B`),
+// and file-local `0x23d260`-shaped / `0x177d10`-shaped helpers without `axis_k` 149 / 140. On the held `103` verbatim
+// opening (`function_146650() * field_2_3` ahead of `fraction` + duplicated `cos`, 44 untried trials + 2 repros of
+// `75`/`106`): file-local `rotate_direction` copy, retail multiply orders (`sine * cross_j/k`), `cross_j/k/i`,
+// axis-first `dot`, angle-taking helper, and `(sine, cosine, vector, axis)` all tie 103 (`884 B, fr=0x1c, mk=30`;
+// cosine-first angle helper 111, `(vector, axis, cosine, sine)` 163 at `fr=0x18`, direct table `axis` 129); existing
+// cross-TU `rotate_vector_146320` (repro 108 at `887 B, 209/209, mk=25`, same for angle-taking helper; direct table
+// `axis` 153) reproduces retail's `axis.j/k/i` dot and `axis.j*v.i` spill but keeps `axis.i` in `xmm6` and reloads
+// `v.j`; file-local `vj`-at-top helper with retail multiply orders, `cross_j/k/i`, plain `inline`, two-statement
+// `dot_jk`, angle-taking helper, or `(sine, cosine, vector, axis)` all tie 106 (`880/880 B, +0x118, fr=0x20, mk=30`,
+// matching lines 1..115 except `v.j`/`v.k` swap `xmm4`/`xmm5`, `axis.i` ranks above `vj`/`projected` and `cross_j/k`
+// above `sine`; staged first cross-k product 136 at `mk=27`, direct `dot3f` 103 at `881 B, +0x4d, fr=0x20, mk=27`, inline `cross_i` 138,
+// `(vector, axis, cosine, sine)` 151); `vk`-late with retail multiply orders ties 75 (`884 B, +0x118, fr=0x20`; `j,k,i`
+// dot 134, `146320` `versine` 95); `vk`+`vj` top 136 (`mk=27`), `aj`+`ak` top 135; `dot3f`+`cross3f`+`vector3f_scale`+
+// `vector3f_add_scaled` 172 (`a x v` 153), `dot3f`+`cross3f` linear/staged 124 (`a x v` 139); `0x23d260` compound
+// assignment (`axis_k` / none / `vj` / `vk`) 138 / 138 / 127 / 134; `0x177d10` inline rotation keeping
+// `random_unit_vector`: `s`/`c` after draw with `axis_k` (named or inline `cross_i`) 71 (`880/880 B, fr=0x1c, 209/209,
+// mk=42`, NOT kept: expands existing `rotate_direction` by hand + match-only opening), without `axis_k` (before or
+// after) 129, with `vj` 140 / 144, as a file-local helper 144 (`fr=0x18`). Body unchanged at 114.
+// M3 lane GC r87 (26 untried compiled fast trials across 2 batches with all 8 matched peers 0x118140, 0x117c80,
+// 0x30bf0, 0x1462e0, 0x146320, 0x146650, 0x1ecf50 and 0x1eb640 MATCH every run, 0 caveats; control 114 at 884/880 B,
+// +0x2, fr=0x1c; body unchanged): on HEAD (6): inline tick-rate getter + `function_146650()` 119 (`887 B`), two-step
+// `record`/`definition` alone 119 or with inline tick-rate and seed getters + time-first 126 (`887 B`), `double`
+// `sin`/`cos` locals before or after draw 127 each (`887 B`), renamed time/angle/axis locals tie 114. On held `103`
+// verbatim opening (20): existing `rotate_vector_146320` with 2-use direction pointer (alone or + both
+// `random_unit_vector`), pre-draw `sine`/`cosine`, or returned axis pointer 135 each (`880 B, fr=0x1c`); existing
+// `function_x84d9e8` + 2-use direction pointer 108 (`887 B, fr=0x1c`); existing `rotate_vector_170d70` + 2-use
+// direction pointer 144 (`880 B, fr=0x18`); existing `rotate_direction` + pre-draw `sine`/`cosine` 151 (`863 B,
+// fr=0x18`); file-local `vj`-at-top helper with `axis`-first pointer locals 122 (`892 B, +0x118, fr=0x20`, puts
+// `axis.i` in `xmm2` and `v.i` in memory), reference parameters or `n[0..2]` indexing 106 each (`880 B, +0x118,
+// fr=0x20`), un-named CSE projection 105 (`882 B, fr=0x1c`, + late `s` 176, no `dot` local 161), late `s = sine` 114
+// (`888 B, fr=0x24`), angle-taking helper computing `cos`/`sin` after `cross_k` 137 (`880 B, +0x118, fr=0x20`); no-`vj`
+// CSE projection + late `s` 139 (`883 B, +0x4d, fr=0x20`); `vk`-after-`cross_i` helper with `vj` after `cross_j` 161
+// (`903 B, fr=0x24`), CSE projection 132 (`880 B, +0x118, fr=0x20`, + late `s` 147), or late `sin`/`cos` angle helper
+// 135 (`880 B, fr=0x24`). Body unchanged at 114.
+// M3 lane GA r151 (30 untried compiled fast trials across 4 batches with all 8 matched peers 0x118140, 0x117c80,
+// 0x30bf0, 0x1462e0, 0x146320, 0x146650, 0x1ecf50 and 0x1eb640 MATCH every run, 0 caveats; control 114 at 884/880 B,
+// +0x2, fr=0x1c; body unchanged): on HEAD (12 trials): commuted `strength * g_55ecd4` ties 114 (same code); existing
+// `normalize3d(&g_55ecd4)` (`880/880 B`) and `double oscillation` in HEAD order 115 each; `random_unit_vector` for the
+// first draw alone, commuted `strength`, and upper-first `g_55ecd0` clamp 119 each; `function_146650()` + `double
+// oscillation` in HEAD order 120; time-first `double` square helper 122; inline and `double wave` with exact `0.001`/
+// `(real)cos(time * 0.0001f)` casts 135/137 (`880 B`); `normalize3d` + `function_x84d9e8` 139; `> 0.0001f` 162. On the
+// held `103` verbatim opening (18 rotation trials): file-local `vj`/`vk` helper with `j,k,i` dot, inline `cross_i`,
+// staged `a.j*v.i`/`v.i*c` and `p*a + v*c` rows hits 104 (`880/880 B, +0x118, fr=0x20`, keeping `axis.i` in `[esp+0x1c]`
+// at all 4 uses with zero `g_55ecd4` reloads; `vk` before `vj` 108); adding `aj, ak, ai` locals with named `ci/cj/ck` or
+// `cj/ck/ci` hits 119 (`892 B, +0x118, fr=0x20`, 91 opening+dot instructions verbatim with `v.j=xmm5, v.k=xmm4,
+// sine=[esp+0x14]` and the two-step cross spill, mirrored on `a.i` in `xmm3` vs `v.i` in memory; inline `ci` 136);
+// mirroring with `vi` copied (`vkvjvi` with or without `ak/aj`, or all 6) reorders `v->i` ahead of `cj/ck` at 155..156
+// (`880 B, fr=0x1c`); `j,k,i` dot + `cj/ck/ci` clean 103 (`129` inline `ci`, `108` late `vk`); `dot3f` or `j,k,i` dot +
+// `vk` after `cross_i` + `p*a+v*c` 75 (`884 B, +0x118, fr=0x20`, + `vj` after `ci` / top 161/141 at `fr=0x24`). Body
+// unchanged at 114.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

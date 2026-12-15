@@ -912,6 +912,59 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // (77); the status failure or a NULL palette tested in one condition with a NULL store 83 at 46 B (77). The creation
 // stays out of line in each (the shorter scores are status-code padding); BLOCKED by the link-wide inlining threshold.
 // Body unchanged at 99.
+// M3 lane GD r87 (12 untried compiled straight-line fast trials with 0x1d3f0 and all 8 matched peers 0x12280, 0x122c0,
+// 0x158f0, 0x159b0, 0x15a60, 0x15b70, 0x15c90 and 0x15cd0 MATCH throughout, 0 caveats; control 99 at 30/95 B, 0x1d3f0
+// 77; body unchanged): either spelling of the platform's palette-create call followed by an empty failure-status test
+// and the 2-arm NULL tail, a local device pointer making the same call with the 2-arm NULL tail, late-defined static
+// non-inline 3-arg void and 1-arg pointer-returning helpers after `0x15b10`, a local struct pairing a static creator
+// method with `operator()`, a file-local inline commit helper taking a ternary pointer argument, a comma expression in
+// the `if` condition, and an out-of-memory status compare with the 2-arm tail all stay `99` (`30/95 B`, `0x1d3f0` `77`;
+// direct `out` with an empty failure-status test `99` at `0x1d3f0` `96`); a local device pointer making the call with
+// a failure-status-or-NULL test, and a `bool` success-status local with `!ok || palette == NULL`, both score `83`
+// (`46/95 B`, `0x1d3f0` `77`, status-code padding with creation still out of line, NOT kept).
+// Still BLOCKED by the link-wide inlining threshold. Body unchanged at 99.
+// M3 lane GA r148 (12 untried compiled straight-line fast trials with 0x1d3f0 and all 8 matched peers 0x12280, 0x122c0,
+// 0x158f0, 0x159b0, 0x15a60, 0x15b70, 0x15c90 and 0x15cd0 MATCH every run, 0 caveats; control 99 at 30/95 B, 0x1d3f0
+// 77; body unchanged): `(unsigned int)` subscript on a `long const *` base pointer with Yoda `NULL == palette`
+// flag-first arms, a file-local inline dual-output-pointer helper, a local class with a private palette member and
+// `const` commit method, a file-local struct holding a 6-entry table reference member with a `const` create method, a
+// local `D3DPalette *`/`void *` union testing `raw == NULL`, an inline early-return commit helper taking the create call
+// inline in its argument list, a paired inline pointer-offset size getter and two-arm commit helper, a local wrapper
+// struct with `get()`/`valid()` methods, and the device-pointer C palette call with `hr != S_OK` flag-first arms all
+// stay `99` (`30/95 B`, `0x1d3f0` `77`); two inline result/flag selector helpers `99` (`30/95 B`, `0x1d3f0` `96`); a
+// single-caller template two-arm commit helper `103` (`26/95 B`, `0x1d3f0` `96`); a local `{ D3DPalette *; unsigned int
+// ok : 1; }` bitfield pair struct `66` (`63/95 B`, `0x1d3f0` `96`, bitfield padding with creation still out of line, NOT
+// kept). Still BLOCKED by the link-wide inlining threshold. Body unchanged at 99.
+// M3 lane GA r150 (12 untried compiled straight-line fast trials with 0x1d3f0 and all 8 matched peers 0x12280, 0x122c0,
+// 0x158f0, 0x159b0, 0x15a60, 0x15b70, 0x15c90 and 0x15cd0 MATCH every run, 0 caveats; control 99 at 30/95 B, 0x1d3f0 77;
+// body unchanged): reading the table via an end pointer offset by `-6`, paired file-local inline size-lookup and
+// null-test helpers, a typedef pointer declared in a success-first `if` calling an inline allocator helper with per-arm
+// returns, a file-local __forceinline 3-arg `(palette, out, bool *)` commit helper, the platform result type with an
+// early success return on success with a non-null palette, the platform's palette-create call with a null device
+// pointer and success-first per-arm returns, and an anonymous-namespace struct with two `static inline` create/commit methods
+// all stay `99` (`30/95 B`, `0x1d3f0` `77`); a slot reference with preset `created = false` and per-arm stores `97`
+// (`32/95 B`, `0x1d3f0` `77`); a file-local inline reference-slot early-return helper and comma-assigned size argument
+// with per-arm returns `103`/`103` (`26/95 B`, `0x1d3f0` `77`); an `operator,` local sink struct `103` (`26/95 B`,
+// `0x1d3f0` `68`); a local constructor-plus-flush-method holder struct `86` (`42/95 B`, `0x1d3f0` `67`, outlined
+// constructor padding with creation still out of line, NOT kept). Still BLOCKED by the link-wide inlining threshold.
+// Body unchanged at 99.
+// F622: The palette creator still stays out of line. Selecting the pointer by the status code's severity bit 70,
+// by a success conditional feeding the two-arm tail 76, clearing the caller slot on error severity 77,
+// selecting by the zero success code 99. Bitwise success and non-null tests on local / caller output 83 / 75,
+// bitwise failure or null 70, exact completion and non-null before publication 93, severity exits 81.
+// NOT kept: all 34 rows still differ. Both 70s add 29 bytes of status handling.
+// M3 lane GD r92 (10 untried compiled straight-line fast trials with 0x1d3f0 and all 8 matched peers 0x12280, 0x122c0,
+// 0x158f0, 0x159b0, 0x15a60, 0x15b70, 0x15c90 and 0x15cd0 MATCH every run, 0 caveats; control 99 at 30/95 B, 0x1d3f0
+// 77; body unchanged): a file-local non-inline static full helper, a two-level non-inline static chain, a late-defined
+// non-inline static 2-arg bool helper, and `((D3DDevice *)g_407488)->CreatePalette` with an `hr == S_OK` early success
+// return all stay `99` (`30/95 B`, `0x1d3f0` `77`); a pre-cleared slot local calling `D3DDevice_CreatePalette` ignoring
+// `HRESULT` (`0x1d3f0` `77`), `D3DDevice_CreatePalette` into `out` ignoring `HRESULT` with a flag-only tail (`96`), and
+// `if ((*out = D3DDevice_CreatePalette2(...)) != NULL) return true; return false;` (`96`) all score `103` (`26/95 B`);
+// pre-cleared `*out` + preset `created = false` + `if (D3DPalette *palette = ...)` single exit `94` (`35/95 B`, `77`,
+// branch padding, NOT kept); `D3DDevice_CreatePalette` with `SUCCEEDED(hr)` setting `created = (palette != NULL)` `84`
+// (`45/95 B`, `77`) and 3-branch `FAILED(hr)` / `palette == NULL` / success storing `palette` into single-exit
+// `result`/`created` `85` (`44/95 B`, `77`, both status-code padding with creation still out of line, NOT kept). Still
+// BLOCKED by the link-wide inlining threshold. Body unchanged at 99.
 // @retail 0x15b10
 bool function_015b10(
 	long index,
