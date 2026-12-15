@@ -1359,6 +1359,11 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // patch, NOT kept: one-caller helper and match-only forms): unfolded `3.f`/`0.5f` + `vector3f_scale(&out->position)`
 // 598 (`2827 B, +0x1d`); folded `3.f * 0.5f` + `scale_particle_vector_2b` + `point_offset_along_vector` 690
 // (`2832 B, +0x1d`). Body unchanged at 567.
+// M3 lane 16 r274 (fast screens with 0x1eb6f0, 0x1eb640, 0x1ed4a0 and 0x30bf0, MATCH each run; control 567 at
+// 2877/2881 B, +0x9): the first-settle stores with the minimum ahead of the distance 634 (2869 B); the settled flag set
+// after both stores 577; the refresh's target rows as `pos + direction * dt` 567, the activation's target rows as `pos +
+// delta * r` 567 and the refresh's weight rows as `target + direction * w` 567 (the same count each). Body unchanged at
+// 567.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,

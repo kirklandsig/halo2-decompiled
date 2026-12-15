@@ -2887,6 +2887,21 @@ void function_0222d0(D3DRENDERSTATETYPE state, dword value);
 // `0.0f == angle` `255`/`502`; `sine = 0.0f; cosine = 1.0f; if (angle != 0.0f)` `324`/`484`; `atan2` on `dot3f` sums
 // `477`; `word flags` local `521`/`524`; direct `selected` multiply `538`; `function_x86aaf2` CRC init `550`/`545`.
 // Body unchanged at 281.
+// M3 lane 13 r238 (fast screen with 0x2f2d0 133, 0x20d80 1, 0x2e3f0, 0x222d0 and 0x2df00 MATCH; control 281 at
+// 2286 B; body unchanged). Lane 11 r244's own-file form rebuilt on today's source: 13 at 2285 B (+0xed), as
+// recorded. Left on it: the expanded 0x20d80's clamp (its own file), the saved count's store order (the block
+// shared with 0x2df00's file) and the 0.0 / 1.0 reloads after the vertex call. Reading of that pair with the split
+// numbers in hand: when the two constants split, the free numbers come off as 69, 24, 46, 27, 28, 68, 67, ...; 0.0
+// has the lower id, splits first and takes 69, 24, 46, and 1.0 takes 27, 28, 68. Each one's first piece covers the
+// block after the vertex call, and reloads placed in one block run in ascending piece number, so 1.0 (27) leads.
+// Retail's order needs the number on top to be below the fourth: with 69 gone from the top 0.0 would take 24 and
+// 1.0 28. Tried on the 13 for that (pair unchanged unless noted): the unoccluded alpha built in two statements 13
+// (same code); its product's operands swapped 13 (same code); the opacity and size tests as nested ifs 13 (same
+// code); sine and cosine as if/else statements 13 (same code); the tint set member by member 13 (same code); the
+// visible weight named ahead of the unoccluded one 33; the 1.0 attenuation declared ahead of the tint 17; the
+// distance clamp assigned straight to the attenuation 481 (2301 B; the pair turns, the delta and both dots move);
+// the first entry's scales as two reals 386 (2295 B; the pair turns, the frame grows). Nothing kept: the 13 rests
+// on match-only forms and on two files of other lanes. Next: what leaves 69 on top of the free numbers.
 // @retail 0x2e9e0
 long __stdcall function_2e9e0(byte const *context, s_2e3f0_record const *record)
 {
@@ -4557,6 +4572,46 @@ static void clamp_cached_input(s_cached_input_entry *entry)
 // pass 3 while-end 348 (341 with field clamp); typed s_cached_input fields on 266 320, on 245 301; on 245:
 // value/direct max in clamp 354/301, pass 3 or pass 4 without entry pointer alone 298/272, pass 1 without flags
 // pointer 301, integer pass 3 (with pointer or index-based swap) 374/374.
+// M3 lane 13 r238 (fast screen with 0x4b160 and 0x13cb40, MATCH each run; control 245 at 1324 B, +0x33; body
+// unchanged). New lead: the gate is the existing 0x13cb40 (null test, flag byte, result local), which retail
+// expands here and main writes out by hand. As a call (`!function_13cb40()`, declared beside the pointer) on
+// this body alone it scores 298 (1324 B), so it is not kept by itself, but it is the base of the nearest form:
+// gate call + pass 3 as an index loop whose body repeats `last >= i` ahead of the flag test (swap target
+// `&state->entries[last--]`, no moving end) + decay with an `initial` pointer for the sum (`*initial = elapsed
+// + *initial`) and the PIN macro + growth as on main: 14 at 1324 B. Left there: (1) the two reloads after pass
+// 4's swap come out first-then-state where retail has state-then-first; (2) growth's sum is forwarded (initial
+// loaded ahead of the elapsed store, sum in xmm3) where retail stores elapsed and adds it back from memory.
+// Held as a patch. The same recipe with the hand-written gate and r172's growth (entry pointer for the sum)
+// rebuilds at 2 on today's body (only the reload pair; held as a patch); with the gate call r172's growth is
+// 100 (1327 B). Both forms need the repeated loop test, which is kept only with a byte match.
+// Reload pair: reloads placed in one block come out in ascending piece number. Piece numbers come off a
+// last-in-first-out free list: first the numbers of candidates left out at the first colouring pass (five low
+// numbers with the gate call, the expanded gate's result being one; four without), then descending high
+// numbers. Candidates split in ascending id, `output` (four pieces) ahead of the state (three) and `first`
+// (two), so the state's second piece, the one live across pass 4's swap, gets a high number above `first`'s.
+// Retail's order needs a low one: one more early-dropped candidate with the gate call (two with the hand
+// gate), or one piece fewer for `output`. Tried for that, pair unchanged in each (14 base / 2 base): return
+// through a `count` local 41; output loop on the function's `i` 14; pass 1 without its flags pointer 41 / 2;
+// `last` declared ahead of `first` 16 / 4; a `count` local for the limit clamp 14 / 2; a one-use output
+// pointer on the 2 base 2. An inline entry accessor `cached_input_entry(state, index)` (inline, static or
+// __forceinline, returning the address) on the 2 base: in pass 2, 3, 4, decay or the output loop, alone or
+// together, 2 (same code, only the high numbers move); in pass 1 416; in growth 222 (1338 B); everywhere 428
+// (1335 B). The accessor with a result local on the 14 base: pass 2 14, pass 4 or the output loop 10 at
+// 1327 B (decay's sum then forwarded as well), all but pass 1 and growth 19 (1339 B).
+// Other forms on the gate-call base (decay as above unless named): growth `initial + elapsed` 14, PIN 80
+// (1305 B), entry pointer 659 (1678 B); pass 3's repeat as `i <= last &&` 18, pass 3 indexed without its entry
+// pointer 106 (1327 B), without the repeat 372 (1339 B) / 378; decay as on main or `elapsed + initial` 168,
+// entry pointer 284 / 277, PIN 271 (1257 B), initial pointer + helper 227 / 232; the sum moved into the clamp
+// helper 292 (1244 B) in both operand orders and with either gate; the gate called twice 435 (diagnostic).
+// Without the repeat (pass 3 main / plain index / indexed plain x decay main / `elapsed + initial` / entry
+// pointer x growth main / `initial + elapsed` / entry pointer, 27 rows): best 298 (main with the gate call),
+// the rest 374-844. Accessor grid on the gate-call base with the repeat (accessor in all but pass 1, decay +
+// growth, growth, or decay x five decay x five growth spellings, 100 rows): best 45 (accessor in growth, decay
+// as above, growth PIN or r172; 1324 B), 65 five times, the rest 80-285. On main's body: pass 3 as a plain
+// index loop 374 (1340 B), with the repeat 214 (1324 B, first +0x205). Next: a second expanded callee or
+// source local that leaves one more early-dropped candidate ahead of the state's split, with growth's sum
+// read back from memory under the gate call. The function as a __stdcall member of the list type (both callers
+// through the object) on the 14 base: 14, same code, so `this` does not split ahead of `output` either.
 // @retail 0x4ac30
 long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output, long limit, real step)
 {
@@ -5176,6 +5231,32 @@ PRIVATE __forceinline point2f motion_project_point(point3f const *point)
 // fr=0x3c/0x30/0x40, 0x36b50 250) and with single-multiply view and motion_random_step 568 (1945 B, fr=0x30) / 603
 // (1919 B, main's phase order). NOT kept: best forms gain only 1 (485 at 2035 B), and every form reaching retail's 0x38
 // frame shortens to 1919-1965 B against retail's 2035 B. Body unchanged at 486.
+// M3 lane 13 r238 (fast screen with 0x36b50, 0x259d0 and 0x142570; control 486 at 2036 B, frame 0x60; A = aligned
+// unmatched rows with addresses / stack offsets masked, 485 / 412 for the control; body unchanged). Cause tested:
+// retail expands the existing 0x142570 three times here (the element position from a local {0, 0, 0 - distance}
+// on the transform at g_48568c + 13, then the moved point and the element position on the one at g_48568c, each
+// result's y negated after both), and no build of this tree expands it here alone. Three calls with a declaration
+// of it in this file marked __forceinline or inline: the calls stay (953 at 1565 B). `inline` on its definition:
+// expanded here (497 at 2019 B, frame 0x48) but also in 0xc2d00, 0x10b4d0, 0x1396c7, 0x24e59f and 0x2907d0, which
+// retail calls. Its definition moved into this file (diagnostic only): expanded here, still called by ten of the
+// eleven other callers screened, expanded in 0x2907d0 (347 there). On that diagnostic base: three calls on main's
+// body 518 (2003 B, frame 0x44), with the y's negated in place 497 / 500 (2019 / 2016 B, 0x48); with retail's
+// visible statements as well (cycle bit from the flags' low byte, delta from the stored view position, phase
+// stored ahead of the fade with the strength read at its use and the distance in each arm, divisor read at both
+// uses, size store as if/else) 484 at 2039 B (0x48, A 353 / 313); with the offsets as `+=` after negating a then
+// b 480 at 2036 B (A 319 / 277); the delta through a pointer to the stored position 481 at retail's 2035 B
+// (A 388 / 347); old kept in `previous` 484 (same length); the negations between the calls or in a two-call
+// helper 489 (2028 B, 0x44); the distance from the stored phase 493 (2047 B); the distance after the join 481
+// (2037 B); velocity sums through indexed addresses 518 (1994 B, 0x3c); main's flag reads 488 (2027 B); the
+// element pointer formed after the call 494 (2048 B); a static three-pointer random-step helper stays a call
+// (812 at 1710 B), `inline` 788 (1727 B). Held as a patch (diagnostic: it moves 0x142570's definition).
+// The same statements on the real base (hand-written transforms, 21 rows): all of them 492 (2025 B); that with
+// one part back as on main 494-513, the distance from the stored phase 486 (2031 B); one part alone on main:
+// phase order with the distance in each arm 491 (2041 B), after the join 511, from the stored phase 493, divisor
+// read twice 490 (2030 B), size if/else 495 (2044 B), byte cycle read 490 (2039 B), stored delta 513 (2004 B),
+// through a pointer 524, old in `previous` 535 (0x58). None lowers 486, so none is kept. Next: what lets the link
+// expand 0x142570 here and not in 0x2907d0 (its file's inline setting stops it today), then retail's 0x38 frame
+// (view, range and the count in homes) on that base.
 // @retail 0x37260
 bool __stdcall function_37260(byte *state, real step, byte const *parameters)
 {

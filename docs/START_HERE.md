@@ -110,7 +110,7 @@ First read docs/START_HERE.md, README.md (Build and check), CONTRIBUTING.md, PRO
 Setup check. Stop and tell me if any step fails:
 1. `orig/default.xbe` exists (or `RETAIL_XBE` points to it) and its SHA-256 is 03215919bb7163259257d361f4c7bf802a7ab12aa85e2689436369b5c427935d.
 2. `sdk/xbox/bin/vc71/cl.exe` exists (or `XDK_DIR` points to the `xbox` folder).
-3. `python tools/check.py` runs to the end. Record its "matched N of M game functions" line and copy `config/functions.csv` to `build/baseline.csv`.
+3. If `build/report.json` exists, move it to an unused backup name. Run `python tools/check.py` with no addresses. Confirm this run printed its final `address targets in ...` summary and created a new `build/report.json`. Record its "matched N of M game functions" line, copy `config/functions.csv` to `build/baseline.csv`, and copy the new report to `build/baseline-report.json`.
 
 Finding work, if my claim above is "none yet":
 1. Save issue #9 with `gh issue view 9 -R kirklandsig/halo2-decompiled --json body -q .body > build/claims.md`. If the GitHub CLI isn't available, ask me to paste the issue's text into that file.
@@ -137,14 +137,38 @@ Rules:
 - Never commit anything from `orig/`, `sdk/` or `build/`, or any game or SDK file. Commit with my GitHub no-reply email address.
 
 Finish:
-1. Run the full `python tools/check.py` again.
+1. Move any existing `build/report.json` to an unused backup name and run the full `python tools/check.py` again. Confirm this run printed its final `address targets in ...` summary and created a new `build/report.json` before comparing it.
 2. Compare `config/functions.csv` with `build/baseline.csv`. List every function that went from `matched` to anything else (there must be none) and every new match.
+   Immediately after the unfiltered full check, run `python tools/check.py --compare-reports build/baseline-report.json build/report.json --exit-on-loss` for the per-address changes.
 3. Write a summary for my pull request: what matches, what is near, and every change outside my claim.
 ```
 
 Read what the agent did before you push. A function's bytes matching is
 checked automatically, but whether the code reads like the original, and
 follows the provenance rules, is up to you.
+
+The comparison reads two saved reports offline. With `--exit-on-loss`, exit 1
+means a previously matched address differs or disappeared, even if another
+address gained a match. Exit 0 means comparison succeeded (and, with the
+flag, there were no losses). Invalid arguments or input give exit 2.
+`ours` and `size` are compiled and retail lengths in bytes. `null` is a
+saved value, `unrecorded` means the report omitted a field, and `absent`
+means the address has no row in that snapshot.
+
+A failed or interrupted full check can leave an older `build/report.json`
+in place. Moving the old file aside lets you verify that this invocation
+created the report. Its final `address targets in ...` summary confirms
+the checker reached the end of the comparison and wrote the file. A
+completed full check can exit 1 when it finds a difference.
+
+Save both snapshots immediately after those unfiltered full checks. An addressed
+check merges rows into an existing report or creates a report with just the
+requested addresses. The file records neither coverage nor run identity, so
+a partial or mixed-age snapshot can look complete. A reduced-image report
+(`report-fast.json`) carries caveats and is rejected. Target counts describe
+individual rows. For whole-run verification and demotion totals, keep the
+full check's stdout. The report omits the list of byte-equal functions
+demoted for a differing address field.
 
 ## 4. Open the pull request
 
