@@ -7540,6 +7540,11 @@ void function_47ea0(short stage, byte flags);
 // or scalars 20/20/65. Size from point 20, height first 133 or 142.
 // Height output in one draw or both 139/142, width floor 41/24. Query
 // on depth or point 213. Reference result and scalar inputs cost 0x4f010.
+// M3 lane 16 r274 (fast screens with 0x480a0, 0x484b0, 0x4fe20 and 0x501e0, MATCH each run; control 317 at 1592 B,
+// +0x7f): loop 2's depth sum written j, k, i 317 (1592 B); the draw test with the depth first 317; both depth bounds as
+// two plain ifs 318 (1595 B); the shift from the reversed difference `(adjusted_depth - depth) * radius` 322 (1584 B);
+// both bounds with the upper limit tested first 317. The per-iteration perspective test still shifts every row after
+// loop 1. Body unchanged at 317.
 // @retail 0x4f7e0
 bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, long bitmap,
     real cosine, real sine, bool segments, bool perspective, bool filtered)
