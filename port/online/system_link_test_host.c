@@ -10,21 +10,37 @@
    plain C call with the cdecl convention written out, since the test is
    built as a game file is, with the fastcall default.
 
+   On Windows (_WIN32: the tests' --windows mode, which links the test with
+   the port's Windows image) the file is built as the Windows image builds
+   a port C file, over the runtime's stand-in headers (port/runtime/windows,
+   whose C and POSIX names come from the runtime's host layer), so the
+   pause, the clock, the files and the environment are the same code. The
+   rest has a Windows part of its own (below): the end, the fault report
+   (an unhandled exception filter in place of the signal handlers) and the
+   fix-up's count, which comes from the runtime's own fix-up
+   (port/runtime/sse_fixup.c), in every Windows image. Like the rest of the
+   host side (README.md, "On Windows: the host side"), it imports no
+   system call the game's objects also define.
+
    Built only when PORT_ONLINE_NATIVE is defined, as the test is. */
 
 #ifdef PORT_ONLINE_NATIVE
 
+#ifndef _WIN32
 #define _GNU_SOURCE
+#endif
 #include <errno.h>
 #include <fcntl.h>
-#include <signal.h>
-#include <ucontext.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/uio.h>
 #include <time.h>
 #include <unistd.h>
+#ifndef _WIN32
+#include <signal.h>
+#include <ucontext.h>
+#include <sys/uio.h>
+#endif
 
 #define PORT_LINK_TEST_CALL __attribute__((cdecl))
 
@@ -42,6 +58,42 @@ unsigned int PORT_LINK_TEST_CALL port_link_test_milliseconds(void)
 	struct timespec now;
 	clock_gettime(CLOCK_MONOTONIC, &now);
 	return (unsigned int)now.tv_sec * 1000u + (unsigned int)(now.tv_nsec / 1000000);
+}
+
+/* the machine's own clock in milliseconds: the wall clock, cut to 32 bits,
+   for times that copies on one machine compare (the game test's late
+   client). Every copy reads the same one, POSIX and Windows programs
+   alike; the steady clock above is not shared so: under Wine a Windows
+   program's steady clock is the host's raw monotonic clock, which drifts
+   from the POSIX programs' (by 67 s on a machine up 64 days, round 244).
+   A step of the wall clock during a run would move such times; the steady
+   clock stays the one for waits. */
+unsigned int PORT_LINK_TEST_CALL port_link_test_shared_milliseconds(void)
+{
+	struct timespec now;
+	clock_gettime(CLOCK_REALTIME, &now);
+	return (unsigned int)((unsigned long long)now.tv_sec * 1000u + (unsigned long long)(now.tv_nsec / 1000000));
+}
+
+/* the file from put in the place of to, replacing it; 1 when done. On
+   Windows a file another copy has open for reading at that moment cannot
+   be replaced (the C library opens files without the sharing that would
+   allow it), so the rename is tried again for up to 2 s: a reader keeps a
+   file open only for one read. */
+static int rename_whole(const char *from, const char *to)
+{
+#ifdef _WIN32
+	int tries;
+	for (tries = 0; tries < 200; tries++)
+	{
+		if (rename(from, to) == 0)
+			return 1;
+		port_link_test_sleep(10);
+	}
+	return 0;
+#else
+	return rename(from, to) == 0;
+#endif
 }
 
 /* writes size bytes to path whole: to a file beside it first, then
@@ -70,7 +122,7 @@ int PORT_LINK_TEST_CALL port_link_test_write(const char *path, const void *data,
 		bytes += written;
 		size -= (int)written;
 	}
-	if (close(file) || rename(temporary, path))
+	if (close(file) || !rename_whole(temporary, path))
 	{
 		unlink(temporary);
 		return -1;
@@ -120,6 +172,115 @@ int PORT_LINK_TEST_CALL port_link_test_setting_number(const char *name, int fall
 	value = strtol(text, &end, 10);
 	return end == text ? fallback : (int)value;
 }
+
+#ifdef _WIN32
+
+/* ---- on Windows: the end, the fault report and the fix-up's count ----
+
+   The system's calls here are ones the port's start-up calls too
+   (port/runtime/windows/start.c), none a name the game's objects define;
+   the C library's two are in both C library DLLs. */
+
+#include "../runtime/host_faults.h"
+
+__declspec(dllimport) __declspec(noreturn) void __stdcall ExitProcess(unsigned int status);
+__declspec(dllimport) void *__stdcall SetUnhandledExceptionFilter(long (__stdcall *filter)(void *information));
+int __cdecl _flushall(void);
+int __cdecl _putenv(const char *setting);
+
+/* the image's own first byte, its PE header behind it (the linker's) */
+extern char __ImageBase[];
+
+/* the fix-up's last line, when it made any moves: the runtime's fix-up
+   reports each place itself, as it makes the first move there */
+static void sse_fixup_summary(void)
+{
+	char line[160];
+	unsigned long places = 0, moves = port_sse_fixup_moves(&places);
+	if (moves == 0)
+		return;
+	snprintf(line, sizeof(line), "sse fix-up: %lu aligned moves made unaligned, at %lu places\n", moves, places);
+	_flushall();
+	_write(2, line, (unsigned int)strlen(line));
+}
+
+/* ends the process with the status once the output is out, without the
+   exit-time functions (the game's static destructors never run on the
+   console) */
+void PORT_LINK_TEST_CALL port_link_test_exit(int status)
+{
+	sse_fixup_summary();
+	_flushall();
+	ExitProcess((unsigned int)status);
+}
+
+/* the filter in place before the test's: the start-up's crash report */
+static long (__stdcall *next_filter)(void *information);
+
+/* The fault report: the exception, the registers, and every word on the
+   faulting thread's stack, up to its top, that is an address in the
+   image's code, each on a line of its own (the POSIX part's lines, with the
+   exception's code where that part has the signal). Then the start-up's
+   crash report, which says it in its own words, stops the gamepads'
+   motors and ends the program with its status (3). An unhandled exception
+   filter, so an exception the game's own code handles never comes here,
+   and the runtime's fix-up (a vectored handler) has had every aligned move
+   first. */
+static long __stdcall fault_report(void *information)
+{
+	/* EXCEPTION_POINTERS: the record (its code at offset 0, its address at
+	   12, its word count at 16, for an access violation the address it
+	   reached for at 24) and the context (x86: edi at 0x9c, then esi, ebx,
+	   edx, ecx, eax, ebp, eip, cs, eflags and esp at 0xc4) */
+	unsigned long *record = ((unsigned long **)information)[0];
+	unsigned long *r = (unsigned long *)(((unsigned char **)information)[1] + 0x9c);
+	/* the image's code, from its PE header: the optional header 24 bytes
+	   past the signature, with SizeOfCode at 4 and BaseOfCode at 20 */
+	unsigned long base = (unsigned long)__ImageBase;
+	const char *optional = __ImageBase + *(unsigned long *)(__ImageBase + 0x3c) + 24;
+	unsigned long low = base + *(const unsigned long *)(optional + 20);
+	unsigned long high = low + *(const unsigned long *)(optional + 4);
+	unsigned long *word = (unsigned long *)r[10], upper, limit;
+	int i;
+	/* the thread's stack, from its thread information block (StackBase at
+	   4, StackLimit at 8): the scan stays inside it */
+	__asm__ volatile("movl %%fs:4, %0" : "=r"(upper));
+	__asm__ volatile("movl %%fs:8, %0" : "=r"(limit));
+	fprintf(stderr, "fault: exception 0x%08lx at 0x%08lx, address 0x%08lx\n", record[0], record[3],
+		record[0] == 0xc0000005ul && record[4] >= 2 ? record[6] : 0ul);
+	fprintf(stderr, "fault: eax %08lx ebx %08lx ecx %08lx edx %08lx esi %08lx edi %08lx ebp %08lx esp %08lx\n",
+		r[5], r[2], r[4], r[3], r[1], r[0], r[6], r[10]);
+	/* where the image was loaded, so a script can name the addresses from
+	   the link's map */
+	fprintf(stderr, "fault: image base 0x%08lx\n", base);
+	if ((unsigned long)word < limit || (unsigned long)word >= upper)
+		word = 0;
+	for (i = 0; word && i < 65536 && (unsigned long)&word[i] + 4 <= upper; i++)
+	{
+		if (word[i] >= low && word[i] < high)
+			fprintf(stderr, "fault: stack +0x%05x 0x%08lx\n", i * 4, word[i]);
+	}
+	sse_fixup_summary();
+	_flushall();
+	if (next_filter)
+		return next_filter(information);
+	ExitProcess(99);
+}
+
+void PORT_LINK_TEST_CALL port_link_test_report_faults(void)
+{
+	/* the test's switch for the fix-up (PORT_TEST_SSE_FIXUP=0: off) is
+	   the runtime's own here: set, and the fix-up taken away */
+	const char *fixup = getenv("PORT_TEST_SSE_FIXUP");
+	if (fixup && strcmp(fixup, "0") == 0)
+	{
+		_putenv("HALO2_PORT_SSE_FIXUP=0");
+		port_sse_fixup_install();
+	}
+	next_filter = (long (__stdcall *)(void *))SetUnhandledExceptionFilter(fault_report);
+}
+
+#else
 
 /* the aligned moves' fix-up's last line, when it did any (below) */
 static void sse_fixup_summary(void);
@@ -398,6 +559,8 @@ void PORT_LINK_TEST_CALL port_link_test_report_faults(void)
 	sigaction(SIGFPE, &action, NULL);
 	sigaction(SIGBUS, &action, NULL);
 }
+
+#endif /* _WIN32 */
 
 #else
 
