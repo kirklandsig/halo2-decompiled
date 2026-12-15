@@ -2854,6 +2854,22 @@ static inline long ratings_party_spread(s_surface_description *variant)
 // 969, on full `0x63220` base 847 (`2908 B, fr=0xb4, +0x7, al=723, mk=551`), separate `if (result && type == 5)` 950,
 // `result` declared first or after `memset` on 5-way `else if` base 932 each (`fr=0xb4`). Remaining blocker: top
 // `0x192e60` cross-TU expansion vs out-of-line `0x193300`/`0x631f0`.
+// M3 lane GC r98 (26 untried compiled fast trials across 2 batches on the 830 base with all 18 matched peers 0x6d4c0,
+// 0x73530, 0x63220, 0x631f0, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0,
+// 0x1934d0, 0x1933a0, 0x1933d0, 0x91e30 and 0x91f00 MATCH unless noted, 0 caveats on 0x7e210; control 830 at 2812/2828
+// B, +0x2, fr=0xd0, ret 4; body unchanged): calling existing matched `function_1934b0(variant)` in place of `type == 3
+// || type == 4` inside `add_mask` ties 830 at `2816/2828 B` and reproduces retail's `0x7eadc..0x7eb35` head (`cmp edx,
+// edx`) and tail placement of `else if (available > 0) out->add_mask = 1;`; opening `{ result = false; return result;
+// }`, 5-case `switch (variant->type)` minimum, nested `else { if (available > 0) ... }`, positive-first player average,
+// early `return result;` in `available > 0`, and nested `if (variant->type != 5)` all tie 830 (`2812`/`2816 B`);
+// `function_1934b0` + `>` or `if`-form excess 834 / 836, + result-first spread 849, + existing `function_193490` 853, +
+// `for`-loop word histogram clears 910 (`2892 B`), + scoped `machine_ids` & `long histogram[16] = {0}` 874 (`2768 B,
+// fr=0xb0, mk=239`); excess early return 843 (with opening `{ result = false; return result; }` + `function_1934b0` 852,
+// + result-first spread 859); scoped `machine_ids` + `word`/`long` `memset` 851 / 877 (`fr=0xd0`/`0xb0`); 5 opening
+// `if`s or `else if`s with `{ result = false; return result; }` 852 each; `player_count` local 894 (`2756 B, fr=0xd4`);
+// calling existing `session_summary_get_player_value` on 830 1023 (`2596 B`, and 885 at `2924 B, exact fr=0xb4, +0x7,
+// ret 8` with 5-way `else if` + scoped `long histogram` + `function_1934b0`, breaking callers `0x6d4c0` 242 and `0x73530`
+// 8). Still BLOCKED on top `0x192e60` cross-TU expansion. Body unchanged at 830.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
