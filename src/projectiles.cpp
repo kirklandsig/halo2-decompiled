@@ -2726,6 +2726,30 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // (4703 B); loop-head speed via `sqrt(dot3f(...))` 1037 (4663 B); all `projectile->flags` via `bit_vector_test` 1049
 // (4718 B); spin in-place `incoming` scalars with `axis` pointer / direct `rotation_axis` 1119 / 1133 (4567 / 4554 B,
 // fr 0x108). Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 976.
+// AC770. Still frame 0x114 against 0x118, index EBX against EDI. With vector3f_assign
+// on spin, guidance, roll or all turns 1086/1021/1035/1124. Speed step 976, mean 1001,
+// real_point3d_set on the endpoint 1010. Aim difference 976, turn axis 1052 (frame 0x118),
+// movement basis 1004. Bit 5 saved 1039, set before timer test 999, transition flag 1010.
+// Break on cap, stop or both 1031/1028/1074 (both 0x24590 calls restored, frame 0x110,
+// either break alone saves the displacement at +0x7c). Skip disabled or unqueried steps 976.
+// In-place cross3f_staged pairs for guidance 1014, movement 1008, both 1073.
+// The latter two restore frame 0x118. All six 0xfaa30 calls remain against four in retail.
+// fr 0x108). Still BLOCKED-BY 0xfaa30 (file /Ob1).
+// M3 lane GC r96 (20 untried compiled /Ob1 fast trials across 2 batches with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0,
+// 0xfa100, 0x1ca690, 0xfc330, 0xf87f0, 0xf86f0, 0xf8db0, 0xfc030 and 0xb9c60 all MATCH every run, 0xfaa60 1112, 0
+// caveats; control 976 at 4682/4682 B, +0x2, fr 0x114; body unchanged): speed-curve `forward` ahead of `PIN`,
+// speed-curve `+=` with commuted average velocity/speed, flipped `== 0.0f || == 0.0f` speed-curve arm with chained
+// velocity copy, commuted range sum + `remaining * fraction` + `average_velocity * step`, and `remaining *= (1.0f - t)`
+// all tie `976` (`4682 B`); manual `difference` + `vector3f_add_scaled` `964` (`4682 B`, `-12`, NOT kept: writes out
+// existing `vector3d_from_points3d` by hand and loses retail's `[esi+4]`/`[esi+8]` addressing while shifting
+// `remaining`/`velocity` stack slots); `if/else` tail action dispatch `983` (`4682 B`); `vector3d_from_points3d` +
+// manual velocity blend `996` (`4682 B`); named `distance` local `1011` (`4691 B`); manual `movement` subtraction
+// `1014` (`4682 B`); negated `!(v == 0)` + separate `function_11d000`/`function_30bf0` `1017` (`4661 B, fr 0x110`);
+// combined `collision_count == 10 || action == 2` `1019` (`4690 B, fr 0x110`); cached roll `cosine`/`sine` `1020`
+// (`4669 B`); speed-curve `forward` before two-branch `if/else if` clamp `1021` (`4690 B`); staged-cross in-place
+// rotations: guidance+roll `1027` (`4693 B`), roll only `1043` (`4708 B`), guidance only `1050` (`4715 B`); grouped
+// `(k + j) + i` guidance dot (`to_aim` or `current` first) `1042` (`4709 B`); contrail `bit_vector_test` + two-return
+// `projectile_armed` `1054` (`4718 B`). Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 976.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {
@@ -3542,6 +3566,16 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // (`4836 B, fr=0x220`); bounce velocity update via `vector3d_from_points3d` + `vector3f_add` 1170 (`4792 B`);
 // `response_flags` via `bit_vector_test` 1198 (`4812 B`); unary `-dot3f(velocity, &collision->normal)` 1202 (`4840 B`).
 // Still BLOCKED-BY `0xfaa30` (`/Ob1`) and `projectile_effect_parameters_initialize` `flags = 0` (`0xfcbc0`).
+// M3 lane GD r98 (14 untried compiled /Ob1 fast trials on the 1112 base with all 10 matched peers 0xfaa30, 0xfbfd0,
+// 0xfd4c0, 0xfd7d0, 0xfd560, 0xf8200, 0xfa580, 0xfbd40, 0xfcbc0 and 0xfc330 MATCH and 0xf8eb0 unchanged at 976 every
+// run, 0 caveats; control 1112 at 4812/4828 B, +0x2, fr=0x21c; body unchanged): uncast double sqrt inside PIN falloff,
+// response->velocity_noise on the left of impact_cosine noise (alone, with function_259d0/function_259a0, or with
+// point_offset_along_vector on water end_point), bounce dot3f + += velocity update, and speed_squared via dot3f all
+// tie 1112 (4812 B); 2-statement distance3d falloff 1115 (4792 B, with else arm 1209 at 4844 B); 2-statement double
+// sqrt falloff 1117 (4792 B, with else arm 1205 at 4840 B); re-reading vitality directly from object+0xf0 1119 (4812
+// B); bounce parallel via vector3f_add_scaled 1133 (4828 B); vector3f_scale initial friction without friction local
+// 1142 (4808 B); normalize3d on direction 1209 (4796 B). Still BLOCKED-BY 0xfaa30 (/Ob1) and
+// projectile_effect_parameters_initialize flags = 0 (0xfcbc0). Body unchanged at 1112.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)

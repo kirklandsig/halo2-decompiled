@@ -16,8 +16,11 @@ typedef int port_v4si __attribute__((vector_size(16)));
 
 /* The vector type: 16 bytes, 16-byte aligned, its four floats readable and
    writable as m128_f32[0..3]. The float array comes first, so a brace list
-   of four floats sets the four elements. */
-union __attribute__((aligned(16))) __m128
+   of four floats sets the four elements. The alignment comes from the vector
+   in it and is not written out: the port's -fmax-type-align (port/probe.py)
+   has clang read a vector through a pointer wherever it lies, and leaves out
+   the types that state an alignment of their own. */
+union __m128
 {
 	float m128_f32[4];
 	port_v4sf v;

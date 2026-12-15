@@ -1956,6 +1956,22 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // (`1255 B`); `radius` local + `k, j, i` normal `275` (`1243 B`); direct `z, y, x` union `origin` (plain or `__m128
 // const *`) + `plane_distance_to_point` `304`/`304` (`1243 B, fr=0x40`); `excl` + `z, y, x` `origin` + `y, x, z` `hit`
 // `345` (`1249 B`). Body unchanged at 238.
+// M3 lane GC r96 (23 untried compiled fast trials + 1 repro across 2 batches with all 12 matched peers 0x1829b0,
+// 0x1821d0, 0x182800, 0x183670, 0x182020, 0x182b90, 0x181db0, 0x183da0, 0x14a300, 0x1cf280, 0x1cf300 and 0x1ee410
+// MATCH every run, 0 caveats on 0x1822f0; body unchanged). On the exact-length 232 base (0x182020-style direct-data
+// clamp + node parent/shape accessors + direct kind-24 second->shape->data, repro 232 at 1243/1243 B, -6 under bar):
+// dot3f plane-side tests, typed BSP/instance/mesh/face structs, typed transform position, 0 > key if/else clamp,
+// nested tail if (valid), and get_shape() on first->shape all tie 232 (1243 B); 1 > data / 16 < data ternary and
+// if/else clamps tie 232 (1244 B); plane.n written ahead of scale*d + dot3f 233 (1243 B); direct k, j, i normal
+// stores 270 (1243 B); chaining bsp3d_get_plane's return pointer in the world arm 289 (1243 B, +0x1e, fr=0x44);
+// direct y, x, z hit copy with aggregate publish 301 (1244 B); single-exit exclusion helper 305 (1245 B); component
+// kind-24 normal stores 307 (1243 B); exclusion shape local 317 (1243 B); preset direct-data clamp 323 (1243 B, with
+// single-exit exclusion helper 320 at 1243 B emitting mov ecx, 1 / cmp / mov ecx, 16 / cmp / mov ecx, eax and
+// setne/test at both sites); vector3f normal local 324 (1260 B). Combined single-exit exclusion + preset clamp +
+// kind-24 shape local + switch (data >> 29) 337 (1243 B; with direct-data preset clamp and switch (root->type) 323 at
+// 1243 B; with function-scope material, switch (root->type), y, x, z hit and aggregate publish: scalar z, y, x origin
+// 328 at 1258 B, point3f z, y, x origin 326 at 1258 B, non-union z, y, x origin + i, k, j normal 346 at 1222 B).
+// Body unchanged at 238.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

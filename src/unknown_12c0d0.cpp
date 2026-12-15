@@ -2114,6 +2114,31 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // true` tail 169 (`679 B`); `0x12c960` `E1` 177 (+ direct `switch` 180, + `failed` tail 198); early return on `loaded`
 // 181 (`682 B`); `if (!unscaled)` `level` 184; nested bit-7 192; `if (wait)` / logical `&&` wait assign 204 / 209;
 // `result = NULL` after `0x200` return 208.
+// F634. Shared availability for wait and early return 222, through the scan 220. Permission
+// or suppression at priority and submission 232 each. Mask wait on each probe 193, separate
+// default cause 179, common failure exit 233, notify on request failure first 165, default
+// inside notification 174. Ordinary wait before the restriction by clear or mask 218/214,
+// install and mask on a shared hit 226, suppress past shared return 219. Resolve ordinary wait
+// with priority 174 (first +0x97, bitmap EBP and result ESI), both policies there 208, choose
+// policy after shared return 211 or 176 with unscaled excluded from restriction. In the normal
+// priority arm, mask 213, mask on hit 231, logical wait or permission first 169 each, clear
+// with common failure flag 164 (658 bytes, +0x97), both policies with mask 204. The getter
+// still clears ECX instead of EDI on the 164 form and the block time takes EBX.
+// M3 lane GC r95 (28 untried compiled fast trials across 2 batches with all 9 matched peers 0x12c960, 0x12ccf0,
+// 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and 0x12d5a0 MATCH every run, 0 caveats; control 153
+// at 661/658 B, +0x16; body unchanged): on the 153 base: early `0x200` return + structured shared-return wrapping the
+// load block (`652 B`), miss-first `if (!loaded)` (`656 B`), `0x12c960` `E1` + delayed `result = shared` after the
+// throttle (`655 B, +0x97`), reusing `loaded` in the fallback loop, a file-local 3-return default-texture helper with
+// direct `g_4e647a = true; return result;`, `waited = false` beside `failed`, De Morgan `wait &= !(result && !(flags
+// & 0x80))`, nested `if (result) return result;`, `!result && wait`, init-in-`if` `candidate`, and ternary scale
+// overrides all tie 153; `g_4e647a |= failed` 154; per-case return switch (with or without `result` store) and
+// `g_4e647a = true` ahead of the switch 159 (`647 B`); `if/else if` default type 161 (`647 B`); structured shared
+// return + `failed = true` 162 (`670 B`); `0x12c960` `E1` + both-arm `result = shared` 163 (`663 B, +0x38`); full
+// single-exit with `if (failed)` inside the load block and the 3-return helper + `failed = true` 169 each (`679 B`);
+// nested throttle `wait &=` in both elses 178; shift-bool flags 179 (`664 B`); `else if (result) wait &= bit 7` 192
+// (`653 B`); `wait && result && !bit 7` / `result && !bit 7 && wait` 196 / 199; `0x12c960` `E1` + full single-exit
+// 198 (`679 B`, with retail `else if` wait 220 at `669 B`); full single-exit keeping early default return 205. Body
+// unchanged at 153.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

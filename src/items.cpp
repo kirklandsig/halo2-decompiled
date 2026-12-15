@@ -2002,6 +2002,30 @@ struct s_item_flags_view_10b850
 // rows reached per part are opening 2, bounce dot 0, settle 9, clamp 0, flow 5, velocity add 0, marker spin 109, marker
 // crosses 24, item spin 38, tail 19. So no layout gives the settle, flow, spin or tail parts in full, and those still
 // differ in source form. Still BLOCKED-BY 0x16a040. Body unchanged at 748.
+// M3 lane GB r159 (16 compiled untried real fast trials on the 748 base with all 14 matched peers 0x10b190, 0x10b360,
+// 0x10b4d0, 0x10c880, 0x10ca80, 0x10d5f0, 0x10d710, 0x109a00, 0x146320, 0x168f40, 0x1697c0, 0x181db0, 0x170d70 and
+// 0x1ecf50 MATCH every run, 0 caveats; control 748 at 4096/4096 B, +0x2; body unchanged): existing
+// `point_offset_along_vector` on the first nudge alone or on both nudges 747 (`4096 B`, under the 8-point keep bar), on
+// the second nudge alone 748 (`4096 B`), and on position integration 834 (`4130 B`); typed attachment fields on `s_item`
+// replacing raw `+0x13b`/`+0x13c`/`+0x140` offsets tie 748 (`4096 B`); `spin_axis` pointer local across the four spin
+// calls 786 (`4115 B`); `vector3f_scale` with `dot3f` or `item_dot` inlined inside for settle angular scaling 792
+// (`4145 B`, also 792 paired with `dot3f` at slow/bounce and `point_offset_along_vector` on both nudges); asymmetric
+// `cross3f` on marker crosses + `cross3f` on tail `side` + `cross3f_staged` on tail `forward` 808 (`4102 B`; with settle
+// `vector3f_scale`/`dot3f` + both `point_offset_along_vector` nudges 794 at `4143 B`); `cross3f` on marker crosses alone
+// 808 (`4102 B`); `cross3f` on tail `side` alone 815 (`4110 B`); `if/else if` for switch #1 855 (`4098 B`); flow `side`
+// with `flow` on the left of each product 913 (`4041 B`); flow `cross3f` + `dot3f` + `vector3f_add_scaled` 938
+// (`4018 B`). Still BLOCKED-BY 0x16a040. Body unchanged at 748.
+// M3 lane GD r98 (15 untried compiled fast trials on the 748 base with all 14 matched peers 0x10b190, 0x10b360,
+// 0x10b4d0, 0x10c880, 0x10ca80, 0x10d5f0, 0x10d710, 0x109a00, 0x146320, 0x168f40, 0x1697c0, 0x181db0, 0x170d70 and
+// 0x1ecf50 MATCH every run, 0 caveats; control 748 at 4096/4096 B, +0x2, fr=0x14c; body unchanged): existing dot3f at
+// all five dot sites and vector3f_add_scaled at all four scaled-add sites tie 748 (4096 B); basis_dot_xzy on settle
+// and flow 760 (4113 B) and at all five dot sites 797 (4097 B); dot3f_kij at all five dot sites 785 (4108 B);
+// vector3f_scale on settle angular velocity 792 (4145 B, fr=0x158); existing rotate_vector_170d70 at all four spin
+// sites 813 (4112 B); existing function_x84d9e8 at all four spin sites 854 (4136 B); vector3d_from_points3d on ray
+// displacement 859 (4151 B, fr=0x158); single-expression bounce count cap 877 (4151 B, fr=0x158); flow cross3f +
+// basis_dot_xzy 884 (4070 B, fr=0x13c; with SSE abs 921 at 4033 B); copy_vector on velocity copies 897 (4131 B); flow
+// cross3f_staged 927 (4029 B, fr=0x13c); flow cross3f alone 938 (4018 B, fr=0x13c). Dropping item_cross in flow cuts
+// the frame by 0x10 bytes (0x14c -> 0x13c). Still BLOCKED-BY 0x16a040. Body unchanged at 748.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {
