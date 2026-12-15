@@ -1879,6 +1879,17 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // `return`, plain-inline list accessors; `+0x62, 6133 B`, matching prologue and `local_3`/`local_4`/`local_5` stack
 // homes verbatim): base 1496, + all four arithmetic orders 1496, + typed impact methods 1495, + all plus closing
 // decomposition 1497 (`6133 B` each). Body unchanged at 1291.
+// M3 lane GD r100 (12 untried compiled fast trials with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0 all MATCH
+// every run; control 1291 at 6238/6238 B, +0x2, fr=0x5cc; body unchanged): on HEAD (0 caveats unless noted),
+// `c_type_47f957::operator==` (direct or constructor-wrapped) in the impact loop, existing `function_146650()` in wheel
+// oscillation, a file-local inline 16.0f mass-ratio getter (`field_6c / r` and `field_6c * r`), a file-local inline
+// tag-block element accessor at both loops, and a file-local inline float absolute-value helper at all four sites all
+// tie 1291 (`6238 B`, same code); free `havok_component_rigid_body_keyframed` + `havok_component_rigid_body_mass_get`
+// (dropping outer `MAX`) 1406 (`6185 B`, out of line); `function_146650()` + `physics_gravity_get()` +
+// `component_time_step()` 1343 (`6265 B`); full helper-layer stack on HEAD 1472 (`6185 B`). On the rebuilt exact-
+// `fr=0x58c` (`+0x62`) shared-helpers base: `c_type_47f957` constructor `operator==` 1379 (`6216 B`, 0 caveats); full
+// helper-layer stack 1561 (`6104 B`, keyframed/mass out of line); + paired `function_2079f0(..., true)` +
+// `scale_vector_by_double` static friction + `c_type_47f957` `operator==` 1582 (`6085 B`). Body unchanged at 1291.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
