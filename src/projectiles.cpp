@@ -3483,6 +3483,14 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // `impact_cosine` 1198 (`4840 B, al=536, mk=181`); tail switch as `if/else if` 1206 (`4752 B`); direct `function_30bf0` on
 // `direction` 1293 (`4716 B`); loop-initialized `effects`/`sounds` arrays 1464 (`5048 B`). Still BLOCKED-BY `0xfaa30` (`/Ob1`)
 // and `projectile_effect_parameters_initialize` `flags = 0` (`0xfcbc0`). Body unchanged at 1125.
+// F622: Frame 0x21c vs 0x218. Speed spills at +0x1c then +0x10. Damage at +0xd8 and effect
+// parameters at +0x78 vs a shared +0x60. copy_vector on input and fallback 1147, both damage
+// directions 1126, marker 1125, both zero paths 1165, reflected displacement 1125, sound velocity 1269.
+// scaled_difference3f for parallel 1164, reflection 1177, falloff offset 1256. projectile_pin_real for
+// damage 1170, effect scales 1125. memset on both arrays 1177. Shared response 0 or 3 test 1164.
+// s_object_header_datum type tests 1125, second damage material as c_type_47f957 1125, effect
+// material equality 1125. Model s_tag_array 1125, three s_tag_reference fields 1125, s_projectile_target
+// contact and typed material and normal 1125, with copy_vector for that normal 1189 (4828 bytes).
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)
