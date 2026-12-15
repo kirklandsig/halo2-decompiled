@@ -2325,6 +2325,22 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // Arm-2 `direction`-before-`step` with high-normal `point2f rotated` replacing `facing`): both `length` locals +
 // explicit 2D dot + `shape_dot` `d2` 236 (`3048 B, +0x2c0`), Arm-3 `length` only 322 (`3052 B`) / 305 (explicit 2D dot
 // or + `shape_dot` `d2`), no `length` 417 / 413, Arm-2 `length` only 478 / 477. Body unchanged at 110.
+// M3 lane GC r97 (24 untried compiled fast trials + 1 repro across 2 batches with all 10 matched peers 0x1f0450,
+// 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 MATCH and 0x1f2250 410
+// unchanged every run, 0 caveats; control 110 at 3047/3047 B, +0xd; body unchanged): on HEAD (110, 15 trials):
+// dropping high-normal `facing` with a one-use `dot` or `projected` local 95 each (`3048/3047 B`, NOT kept: +1 B
+// longer and one-use local is match-only); existing `dot3f_kij` on `d2` alone 102 (`3049/3047 B`, NOT kept: +2 B
+// longer and regresses held `23` to `50`) and on both `d1`/`d2` 116 (`3049 B`); branch-assigned `limited_step` ties
+// 110 (`3047 B`); `j`-before-`i` damping 122 (`3047 B`); existing `basis_dot_xzy` on `d2` alone 126 (`3049 B`); 2-use
+// history previous-input pointer 296 (`3051 B`); a file-local bit-test helper at all 5 flag sites 338 (`3047 B`);
+// Arm-3 push via `vector3f_scale` + `vector3d_from_points3d` 418 (`3047 B`); in-place `vector3f_scale` +
+// `vector3f_add` `desired` in flying / low-normal / both 432 / 434 / 516 (`3033-3047 B`); Arm-3 `delta` via
+// `vector3f_negate_ab` + `vector3f_add_scaled` 463 (`3077 B`); Arm-1 `scaled` via `scale_particle_vector_2b` 625
+// (`3074 B`). On held `23` lead (repro 23 at `3047 B, +0x65`, 9 trials): `j`-before-`i` damping 35 (`3047 B`);
+// dropping `facing` with `dot3f_kij` on `d2` 50 (`3047 B`, hoisting `normal.j` to `xmm6`), with `dot` local 58
+// (`3047 B`), with explicit 2D dot + `dot3f_kij` on `d2`/`d1` 64 / 73 (`3047 B`), or with 2-use history previous-input
+// pointer 209 (`3047 B`); `dot3f_kij` on both `d1`/`d2` 239 (`3049 B`); a file-local bit-test helper on entry flags 267
+// (`3050 B`); low-normal in-place `vector3f_scale` + `vector3f_add` `desired` 328 (`3038 B`). Body unchanged at 110.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

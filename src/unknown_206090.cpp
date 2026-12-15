@@ -1865,6 +1865,20 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // order of the three counters and the moving-surface flag 1222 to 1387; the flag as a long 1380; separate counters for
 // the two loops 1338 (fewer rows at the second loop's head and at the end); radius and length scaled in place 1284 on
 // the field-by-field record. Body unchanged at 1291.
+// M3 lane GC r97 (12 untried compiled fast trials with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0 all MATCH
+// every run, 0 caveats; control 1291 at 6238/6238 B, +0x2, fr=0x5cc, imul=0, wf=0; body unchanged): on HEAD, exact
+// retail friction multiply orders (`cdef+8 * field_88 * local_68 * local_67` and `rate * local_69 * cdef+8 * field_88
+// * local_67`) and rate-first wheel oscillation both tie 1291 (`6238 B`); `(*g_51e9c4 * (field_84 / len) - local_47 *
+// damp) * mass` 1338 (`6238 B`); `/ 16.0f` and unary-negated push-down velocity 1353 (`6238 B`); all four arithmetic
+// orders combined 1366 (`6249 B`); a file-local inline two-output vector decomposition helper with float magnitude and
+// `dot3f(&local_42, local_76)` in closing powered friction 1395 (`6249 B`); a typed impact view with inline active,
+// kind, by-value material and ref-count methods plus plain-inline list accessors and `if (found) { ...; continue; }`
+// ahead of release 1416 (`6263 B, wf=1`); all six combined 1458 (`6295 B, wf=1`). On a rebuilt `fr=0x58c, imul=3, wf=1`
+// shared-helpers base (in-place magnitude, `contact` pointer, in-place `field_4c`, both-inputs-copied `local_58`,
+// `use_planar_velocity` before three `field_82` ternaries, early kinetic `sqrt`, field-by-field `local_72`, direct
+// `return`, plain-inline list accessors; `+0x62, 6133 B`, matching prologue and `local_3`/`local_4`/`local_5` stack
+// homes verbatim): base 1496, + all four arithmetic orders 1496, + typed impact methods 1495, + all plus closing
+// decomposition 1497 (`6133 B` each). Body unchanged at 1291.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

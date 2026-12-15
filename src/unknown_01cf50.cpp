@@ -294,133 +294,21 @@ void __stdcall function_15ec0(long index)
 
 __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 const long g_43e8e8[4] = { 32, 64, 128, 256 };
-// score 77 (was 58): 0x15b10 takes its output in ESI here and EBX in retail, so the index rides in EDI
-// and the frame starts one push deeper. Retail delays the EDI save until the lock.
-// MiniMax R (11-17): no new form, no lower score (77): retail's palette pointer still arrives in ebx where this build takes it in esi, and 0x15b10's body is in src/unknown_0158f0.cpp, which this lane may not edit: BLOCKED-BY 0x15b10.
-// MiniMax E (11-16): no new form tried this round, no lower score (58): the allocation callee 0x15b10 still takes its out pointer in
-// esi where retail takes it in ebx, so the frame stays one push deeper and the copy count rides in edi, and the copy still ends in
-// a bare rep movsd where retail ends it with a rep movsb tail; that callee's body is in src/unknown_0158f0.cpp, which this lane may
-// not edit. BLOCKED-BY 0x15b10.
-// MiniMax D (11-14): no new form, no lower score (58): the allocation callee 0x15b10 still takes its out pointer in esi where retail takes it in ebx, and that callee's body is in src/unknown_0158f0.cpp, which this lane may not edit, so the frame stays one push deeper and the copy count rides in edi. BLOCKED-BY 0x15b10.
-// MiniMax A (11-12): no new form, no lower score (58): the allocation callee 0x15b10 still takes its out pointer in esi here and in ebx in retail, so the frame stays one push deeper and the copy count rides in edi; that callee lives in src/unknown_0158f0.cpp, which this lane may not edit. BLOCKED-BY 0x15b10.
-
-// MiniMax C (11-15): no new form, no lower score (58): the allocation callee 0x15b10 still takes its out pointer in esi where retail takes it in ebx, so the frame stays one push deeper and the copy count rides in edi, and the copy still ends in a bare rep movsd where retail ends it with a rep movsb tail; that callee lives in src/unknown_0158f0.cpp, which this lane may not edit. BLOCKED-BY 0x15b10.
-// MiniMax B (11-13): no new form, no lower score (58): the copy's tail is still this build's rep movsd where retail ends the copy with a rep movsb, and the callee this function calls is still not inlined here although retail inlines it; the permuter cannot search this function with --fast (the reduced image scores it 62 against 58).
-// MiniMax H (11-12): no new form, no lower score (58); the allocation callee 0x15b10 still takes its out pointer in
-// ESI here and in EBX in retail, so the frame stays one push deeper and the copy count rides in EDI; that callee
-// lives in src/unknown_0158f0.cpp, which this lane may not edit, so the body stands. BLOCKED-BY 0x15b10.
-// MiniMax G (11-11): no new form, no lower score (58); the allocation callee 0x15b10 still takes its out pointer
-// in ESI here and in EBX in retail, and that callee lives in src/unknown_0158f0.cpp, which this lane may not edit,
-// so the frame stays one push deeper and the copy count rides in EDI; this round re-read the diff and the pairs
-// that are left are that convention and the copy's trailing byte, so the body stands. Reading the count at the
-// copy site instead of at the top of the body reproduces retail's copy shape (the table read, shl ecx,2, shr ecx,2,
-// rep movsd, and ecx,3, rep movsb) but the frame stays one push deeper and the score rises to 76, so it is reverted.
-// MiniMax H (11-11): no new form, no lower score (58); the allocation callee still takes its out pointer in ESI where retail takes it in EBX, so the frame stays one push deeper and the copy count rides in EDI, and 0x15b10 lives in src/unknown_0158f0.cpp, which this lane may not edit. BLOCKED-BY 0x15b10.
-// MiniMax C (11-11): no new form, no lower score (58); the allocation callee still takes its out pointer in esi where retail takes it in ebx, and 0x15b10 is in src/unknown_0158f0.cpp.
-// MiniMax R (11-10): no new form, no lower score (58); the allocation callee still takes its out pointer in ESI where retail takes it in EBX, and that callee is in another file.
-// MiniMax A (11-11): no new form, no lower score (58); the entry block still differs in the callee's convention:
-// retail takes the allocation callee's out pointer in EBX and zeroes the result slot before the call, ours takes it
-// in ESI, keeps the table lookup in EDI and pushes EDI one deeper. The callee 0x15b10 is in
-// src/unknown_0158f0.cpp, which this lane may not edit, so the convention cannot be moved from here.
-// BLOCKED-BY 0x15b10.
-// MiniMax I (11-10): no new form, no lower score (58); the allocation callee still takes its out pointer in ESI where retail takes it in EBX, and that callee is in another file.
-// MiniMax E (11-09): no new form, no lower score; the allocation callee still takes its out
-// pointer in esi where retail takes it in ebx, and 0x15b10 lives in src/unknown_0158f0.cpp.
-// MiniMax R (11-09): no new form, no lower score; the copy count read at the copy site, named there, declared before the allocation or spelled in bytes all give 76 against 58, and retail's copy ends in a byte tail, which only a size the compiler cannot see produces.
-// MiniMax R (11-09): no new form, no lower score; the copy count still rides in edi and the allocation
-// callee's out pointer is still in esi, and that callee is in another file.
-// MiniMax H (11-05): no new form, no lower score; the allocation callee takes its out pointer in
-// ESI here and in EBX in retail and 0x15b10 is in src/unknown_0158f0.cpp, so the frame stays one
-// push deeper and the copy count rides in EDI; retail keeps the size in ebp across the copy and
-// reads the callback from its stack slot late, which the callee's register choice fixes here.
-// MiniMax E (11-01): the copy count read at the copy site instead of before the allocation
-// gave 76 (was 62).
-// MiniMax G (11-06): no new form, no lower score: the allocation callee takes its out pointer in ESI here and
-// in EBX in retail, and 0x15b10 is in src/unknown_0158f0.cpp, so the frame stays one push deeper and the
-// copy count rides in EDI; the convention cannot be changed from this file.
-// MiniMax I (11-15): no new form, no lower score (58): the allocation callee still takes its out pointer in esi where retail takes it in ebx, so the frame stays one push deeper and the copy count rides in edi, and the copy still ends in a bare rep movsd where retail ends it with a rep movsb tail; that callee lives in another file, which this lane may not edit.
-// MiniMax E (11-01): the copy count read before the allocation reaches retail's 178 bytes;
-// the earlier round dropped this form on the difference count alone (62 against 58).
-// MiniMax C (11-08): no new form, no lower score.
-// MiniMax S (11-14): no new form, no lower score (58): the allocation callee 0x15b10 still takes its out pointer in ESI where retail takes it in EBX, so the frame is one push deeper and the copy count rides in EDI, and the copy still ends in a bare rep movsd where retail ends it with a rep movsb tail; that callee's own body is in src/unknown_0158f0.cpp, which this lane may not edit.
-// MiniMax D (11-15): no new form, no lower score (58): the allocation callee 0x15b10 still takes its out pointer in
-// esi where retail takes it in ebx, so the frame stays one push deeper and the copy count rides in edi, and that
-// callee's body is in another file.
-// MiniMax R (11-16): no new form, no lower score (58): the allocation callee 0x15b10 still takes its out pointer in esi where retail takes it in ebx, so the frame stays one push deeper and the copy count rides in edi, and the copy still ends in a bare rep movsd where retail ends it with a rep movsb tail; that callee's body is in another file. BLOCKED-BY 0x15b10.
-// MiniMax S (11-16): no new form, no lower score (58): the allocation callee 0x15b10 still takes its out pointer in esi where retail takes it in ebx,
-// so the frame stays one push deeper and the copy count rides in edi, and the copy still ends in a bare rep movsd where retail ends it with a rep
-// movsb tail; that callee's body is in src/unknown_0158f0.cpp, which this lane may not edit: BLOCKED-BY 0x15b10.
-// MiniMax B (11-13): no new form, no lower score (58): retail reads the palette count at the memcpy site, which needs the index live across the call to 0x15b10; that callee takes its out pointer in esi where retail takes it in ebx, and its body is in another file.
-// MiniMax G (11-13): no new form, no lower score (58): the allocation callee takes its out pointer in esi here
-// and in ebx in retail, and that callee's body is in another file, so the frame stays one push deeper and the
-// copy count rides in edi. BLOCKED-BY 0x15b10.
-// MiniMax D (11-17): no new form, no lower score (58): the allocation callee 0x15b10 still takes its out pointer in esi
-// where retail takes it in ebx, so the frame stays a push deeper and the copy ends in a bare rep movsd; that callee's body
-// is in src/unknown_0158f0.cpp: BLOCKED-BY 0x15b10.
-// MiniMax C (11-17): no new form, no lower score (58): the allocation callee 0x15b10 takes its out pointer in esi where retail takes it in ebx, so the frame stays a push deeper and the copy ends in a bare rep movsd where retail ends with a rep movsb tail; the callee's body is in src/unknown_0158f0.cpp, which this lane may not edit, and the earlier rounds' spellings of the copy reproduce retail's shape only with the frame still a push deeper (76).
-// b12H (11-17) walk against retail, fast build on r846: logic matches retail statement by statement - palette slot
-// zeroed before the call (0x1d3f9), result false stores the callee's NULL (0x1d490), colors NULL skips (0x1d414),
-// the inlined D3DPalette_Lock2 (device 0x407488, flags 0x780000 -> push 2 / palette+8 -> push 0x10, wait 0x3fa970,
-// data|0x80000000 tested, 0x1d418-0x1d450), memcpy of table[index]*4 bytes, Unlock empty, *out = palette on every
-// path. One change: retail reads the palette count at the copy site (0x1d452, index kept live in esi from 0x1d3f7),
-// after the lock and the destination test, so the read moved from the top of the body to the memcpy (retail's
-// evaluation order; fast 62 -> 76, the copy now has retail's table read, shl 2, shr 2, rep movsd, and 3, rep movsb).
-// With 0x15b10 as built here the frame stays a push deeper (out in esi, index in edi). To see what is left I
-// temporarily gave this file a noinline copy of the callee shaped like retail's 0x15b10 (CreatePalette2 inlined:
-// XMemAllocDefault 0xc/0x64800000, data 0xb6800000, free 0x24800000; out in ebx): the prologue, call setup and copy
-// then match, 65 left (incl. the relocated addresses), and these still differ: push edi sits after the lock (retail
-// 0x1d425, before it), the saved size goes in eax not edx (0x1d460), and the dest-null exit is not shared with the
-// copy exit (retail jumps to 0x1d46e). Caller spellings with no effect there: nested ifs, a size local, *4, Unlock
-// after the test, an early return. Retail needs the callee fixed first (0x15b10 is in src/unknown_0158f0.cpp, not
-// touched): BLOCKED-BY 0x15b10.
-// b13A (11-17): with 0x15b10's CreatePalette2 written out (out in ebx, as retail), not kept, this is 64 (fast, was 76).
-// Choosing the source on success 73, clearing it on failure 77, colors first 84, a typed source 77,
-// selecting the palette for the copy by success or by colors 96/75, the member lock 77. Count just
-// before locking 73 at 178 bytes, keeping the count pointer through allocation or lock 77/77.
-// NOT kept: testing the palette 59 saves EBP at entry and tests the pointer where retail tests BL.
-// Choosing colors by the palette 74, carrying the successful palette to the output 72 at 178 bytes.
-// C lock with output argument 77. Success after optional fill 75, assigned in both arms 89,
-// preserving the allocation byte only on the no-copy path 92. Common publication via one exit
-// 77, conditional NULL output 89, separate allocated and published objects 72 (150 bytes).
-// Inline size, fill or guarded copy 77 each. Count passed into the fill 73 at 178 bytes, but
-// read before the lock. NOT kept: one-caller helpers and order.
-// Publishing the palette on success and NULL on failure 71 at 162 bytes. The allocator
-// still needs ESI for the output. NOT kept: six points and a different failure path.
-// Selecting a nonzero entry or byte count for locking 113/99, by success alone
-// 113, by colors after or before creation 73/81. Choosing the copy index after
-// or before creation 93/111. Snapshot for the lock pair or through publication
-// 77/77, returning palette presence 103, keeping failure 91. Available bytes
-// or entries from the destination 89/107. A conditional lock and separate
-// unlock by request, source, status or active palette 93/93/95/96. All four
-// lose 0x12560. The request form delays the EDI save but pops 12 bytes.
-// Letting the allocator clear the slot 76, returning palette presence then 108.
-// NOT kept: early count read at 73, output still in ESI and index in EDI.
-// The extra EDI save at +3 still leaves the locked address in EAX and a separate
-// null-destination exit. Color array parameter, unsigned index or unsigned count,
-// lock declared in the destination test 77 each. Short index 99 (movsx from AX).
-// Byte / long creation status 91/90, default success cleared on failure 88.
-// Allocate into the caller slot 102, publish before locking 97, use the caller
-// slot only without colors 90. All three output forms and all three status forms
-// lose 0x12560 in preview. BLOCKED-BY 0x15b10.
-// The index still occupies EDI across allocation. Word / byte index 99/101,
-// __stdcall 77, byte return 77 (caller 162). Unlock on a successful lock 77,
-// conditional lock by both tests, input or allocation with unlock inside the
-// copy 89/93/95 (RET 12). The SDK size getter for the table index or count
-// 102/97 moves colors into EDI and loses 0x12560. Destination / source byte
-// spans 77/77, word entries / bytes 78/88, failed lock to the sole exit 77.
-// The null destination still has its own return. BLOCKED-BY 0x15b10.
 // @retail 0x1d3f0
 bool function_1d3f0(long index, void const *colors, D3DPalette **out)
 {
 	D3DPalette *palette = NULL;
-	bool result = function_015b10(index, &palette);
-	if (result && colors)
+	bool result;
+	do
 	{
+		result = function_015b10(index, &palette);
+		if (!result || !colors)
+			break;
 		D3DCOLOR *destination = D3DPalette_Lock2(palette, 0);
 		if (destination)
 			memcpy(destination, colors, g_43e8e8[index] * sizeof(D3DCOLOR));
 		D3DPalette_Unlock(palette);
-	}
+	} while (false);
 	*out = palette;
 	return result;
 }
