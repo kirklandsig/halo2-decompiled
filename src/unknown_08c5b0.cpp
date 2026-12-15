@@ -958,6 +958,12 @@ static inline long bungienet_user_voice_setting(short kind)
 // to 1 first and the payload under the nested tests 15; the handler seeding `long setting = 1;` and the selector only
 // writing the payload 15. Allocator view unchanged: request and kind both 20 in the entry block, request first on its
 // stamp (8 against 6). Body unchanged.
+// M3 lane 6 r325 (fast screen with 0x8c5b0 and 0x8c660, MATCH each run; control 4): a {kind, index} local returned by a
+// file-local inline, kind first 49 (113 B), index first 49, read back into named locals 49; its kind member typed
+// `long` 32 (100 B); filled in place by a constructor with plain reads 4 (the same code as the volatile read; not kept:
+// a one-caller constructor and a new two-member type in place of the volatile); two such locals, one copied to the
+// other, 49; the by-value local with the existing volatile read 49. An annealing rewrite search (547 distinct variants)
+// found none below 4. Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
