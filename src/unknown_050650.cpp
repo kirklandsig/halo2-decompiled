@@ -2281,6 +2281,13 @@ struct s_actor_looking_structure_view
 // (924 B), with both 38; the seven-argument inline with dot3f 128 (928 B). The loop optimiser's view on main: six
 // reduced pointer values for the direction's components, one pair merged, so one walking pointer serves k and j and
 // the pointer for i is derived from it each pass. Body unchanged.
+// copy_vector for the rotating input, horizontal input, winner, both inputs or all three 155/214/130/227/222.
+// With function_29962f, dot3f or basis_dot_xzy for ranking 35/145, both eight-argument traces with the
+// grouped score, dot3f or basis_dot_xzy 138/38/145. The getter with dot3f fixes cross k but loads axis k early.
+// dot_product2d_stepwise plus height for ranking, acceptance or both 145/143/54. Adding the planar dot to
+// the height product 18 (EDI follows j, both cross orders still differ), adding height to the planar dot 145.
+// actor_moving_get and actor_get with their own record views 4/4 (same code), with both direct traces 20/20.
+// The movement view with dot3f for ranking 127.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
