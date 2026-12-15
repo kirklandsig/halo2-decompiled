@@ -764,10 +764,22 @@ int __stdcall port_select(int ignored, fd_set *read_set, fd_set *write_set, fd_s
    identifier's top four bits itself; transport_security_register_key
    0x7a920 registers it, or a peer's, and keeps it only on 0;
    online_result_register 0xb3a70 does the same. No caller reads
-   XNetUnregisterKey's result. */
+   XNetUnregisterKey's result. The three go to the online service trace
+   (online_host.h, PORT_ONLINE_TRACE): a key created is a session this
+   copy hosts, so a run through the menus tells a game made from a game
+   joined. */
+
+namespace
+{
+unsigned long port_keys_created;
+unsigned long port_keys_registered;
+unsigned long port_keys_unregistered;
+unsigned long port_peer_addresses;
+}
 
 int __stdcall XNetCreateKey(XNKID *kid, XNKEY *key)
 {
+	port_net_trace("XNetCreateKey", __builtin_frame_address(0), ++port_keys_created);
 	if (!kid || !key)
 		return 1;
 	if (port_net_random(kid, sizeof(*kid)) == 0 && port_net_random(key, sizeof(*key)) == 0)
@@ -779,6 +791,7 @@ int __stdcall XNetCreateKey(XNKID *kid, XNKEY *key)
 
 int __stdcall XNetRegisterKey(const XNKID *kid, const XNKEY *key)
 {
+	port_net_trace("XNetRegisterKey", __builtin_frame_address(0), ++port_keys_registered);
 	if (!kid || !key)
 		return 1;
 	port_key *entry = port_find_key(kid);
@@ -806,6 +819,7 @@ int __stdcall XNetRegisterKey(const XNKID *kid, const XNKEY *key)
 /* the last release of a key also drops the associations made under it */
 int __stdcall XNetUnregisterKey(const XNKID *kid)
 {
+	port_net_trace("XNetUnregisterKey", __builtin_frame_address(0), ++port_keys_unregistered);
 	port_key *entry = kid ? port_find_key(kid) : NULL;
 	if (!entry)
 		return 1;
@@ -1323,9 +1337,27 @@ DWORD __stdcall XNetGetEthernetLinkStatus(void)
    nothing to start natively, so XOnlineStartup returns S_OK and
    function_8d840 can start the transport. Every call past it still
    answers offline (online_offline.cpp): sign-in fails, and the game frees
-   the sign-in task (function_6c8b0 0x6c8b0). */
-HRESULT __stdcall XOnlineStartup(const XONLINE_STARTUP_PARAMS *parameters) { (void)parameters; return S_OK; }
-HRESULT __stdcall XOnlineCleanup(void) { return S_OK; }
+   the sign-in task (function_6c8b0 0x6c8b0). Both go to the online
+   service trace (online_host.h, PORT_ONLINE_TRACE) as the stand-ins'
+   recorded calls do. */
+namespace
+{
+unsigned long port_online_startups;
+unsigned long port_online_cleanups;
+}
+
+HRESULT __stdcall XOnlineStartup(const XONLINE_STARTUP_PARAMS *parameters)
+{
+	(void)parameters;
+	port_net_trace("XOnlineStartup", __builtin_frame_address(0), ++port_online_startups);
+	return S_OK;
+}
+
+HRESULT __stdcall XOnlineCleanup(void)
+{
+	port_net_trace("XOnlineCleanup", __builtin_frame_address(0), ++port_online_cleanups);
+	return S_OK;
+}
 
 /* ---- addresses ----------------------------------------------------------
    - function_07a9b0 0x7a9b0 asks for the title address until it gets one
@@ -1370,6 +1402,9 @@ int __stdcall XNetXnAddrToInAddr(const XNADDR *address, const XNKID *kid, IN_ADD
 	}
 	if (!address->ina.s_addr)
 		return 1;
+	/* only another console's address goes to the trace (a peer's, as a
+	   joined game's host is) */
+	port_net_trace("XNetXnAddrToInAddr", __builtin_frame_address(0), ++port_peer_addresses);
 	port_association *entry = port_associate(address, kid);
 	if (!entry)
 		return 1;

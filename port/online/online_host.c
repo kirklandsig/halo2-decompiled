@@ -50,6 +50,7 @@
 #include <unistd.h>
 #endif
 #include <pthread.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -1106,6 +1107,45 @@ unsigned int PORT_NET_CALL port_net_milliseconds(void)
 	struct timespec now;
 	clock_gettime(CLOCK_MONOTONIC, &now);
 	return (unsigned int)now.tv_sec * 1000u + (unsigned int)(now.tv_nsec / 1000000);
+}
+
+/* ---- the online service trace (PORT_ONLINE_TRACE, online_host.h) ---- */
+
+static int port_net_trace_state;          /* 0: not read yet, 1: off, 2: on */
+static unsigned int port_net_trace_start;
+
+#define PORT_NET_TRACE_DEPTH 4
+#define PORT_NET_TRACE_SPAN 0x10000u   /* how far above a frame the next one may lie */
+
+void PORT_NET_CALL port_net_trace(const char *name, const void *frame, unsigned long count)
+{
+	const unsigned char *link = (const unsigned char *)frame;
+	char chain[PORT_NET_TRACE_DEPTH * 16 + 1];
+	size_t used = 0;
+	int depth;
+	if (port_net_trace_state == 0)
+	{
+		const char *text = getenv("PORT_ONLINE_TRACE");
+		port_net_trace_state = text && *text && strcmp(text, "0") != 0 ? 2 : 1;
+		port_net_trace_start = port_net_milliseconds();
+	}
+	if (port_net_trace_state != 2 || (count > 16 && (count & (count - 1)) != 0))
+		return;
+	chain[0] = 0;
+	/* each frame: the caller's frame pointer, then the return address */
+	for (depth = 0; link && depth < PORT_NET_TRACE_DEPTH; depth++)
+	{
+		const unsigned char *next = *(const unsigned char *const *)link;
+		const void *back = *(const void *const *)(link + sizeof(void *));
+		used += (size_t)snprintf(chain + used, sizeof(chain) - used, "%s0x%08lx", depth ? " <- " : "",
+			(unsigned long)(size_t)back);
+		if (used >= sizeof(chain) || next <= link || (size_t)(next - link) >= PORT_NET_TRACE_SPAN)
+			break;
+		link = next;
+	}
+	fprintf(stderr, "port online: call %s from %s, call %lu, at %u ms\n", name ? name : "?",
+		chain[0] ? chain : "?", count, port_net_milliseconds() - port_net_trace_start);
+	fflush(stderr);
 }
 
 #else

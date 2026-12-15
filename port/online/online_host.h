@@ -197,6 +197,28 @@ void PORT_NET_CALL port_net_lag_counts(struct port_net_lag *counts);
 /* the host's steady clock, in milliseconds (it wraps) */
 unsigned int PORT_NET_CALL port_net_milliseconds(void);
 
+/* The online service trace, for a run of the whole game through its menus
+   (round 245). With PORT_ONLINE_TRACE set (to anything but empty or "0"),
+   each online service call the stand-ins record (online_offline.cpp's
+   PORT_CALLED) and the native start-up and clean-up of the online service
+   (online_native.cpp) write one line on the standard error:
+
+       port online: call NAME from 0xA <- 0xB <- 0xC <- 0xD, call COUNT, at MS ms
+
+   NAME is the console call; A is the return address in the game's code of
+   the call itself, and B, C and D those of the calls that led to it, as
+   far as the frame pointer chain goes (at most four); the run's image map
+   names the game functions. FRAME is the stand-in's own frame
+   (__builtin_frame_address(0)): the game's files are built without
+   optimisation, so every function keeps a frame pointer, and each link is
+   taken only when it lies above the one before and less than 64 KB from
+   it. COUNT is this call's number for that function, and MS the time since
+   the first line. A function's first 16 calls each write a line, and after
+   them every call whose number is a power of two, so a call the game makes
+   every frame does not flood the output. Without the setting nothing is
+   written and the chain is never read. */
+void PORT_NET_CALL port_net_trace(const char *name, const void *frame, unsigned long count);
+
 /* ---- the headset (voice) ----
 
    The voice engine (online_native.cpp) keeps the talkers and makes the

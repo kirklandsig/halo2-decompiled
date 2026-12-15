@@ -16,7 +16,7 @@ source.
 | `online_offline.cpp` | The stand-ins: one definition for every function of the three libraries that the game's objects call. There are 148 with the console's socket set and 147 when the compiler layer gives the host's. With `PORT_ONLINE_NATIVE` defined, it leaves out the families that `online_native.cpp` does. |
 | `online_native.cpp` | Native networking, built only with `PORT_ONLINE_NATIVE`: start-up and the link, the title address, the socket calls, the secure network layer's keys, addresses and connections, the quality-of-service probes between machines, the online service's start-up, and the voice engine (54 names with the console's socket set, 53 with the host's; 21 of them are the voice engine's), plus `port_voice_order_of`, the engine's counts of a talker's frame order for the tests. Built as a game file is built, so each definition has the game's declaration and decorated name. |
 | `online_host.h` | The boundary between the two sides of the native code: plain C calls, with the convention written out, and structures with the same layout in both ABIs (an address, the header in front of each datagram, what a headset heard from a talker, and the engine's counts of a talker's frame order). |
-| `online_host.c` | The host side: the same calls carried out on the host's sockets, the port's network settings (see below), the host's random source, the worse link a test can ask for, and the headset the voice engine talks and listens through (the scripted one, or the sound one below). It has two parts: the shared part, the same on every host, and the host's part for a POSIX host. Built as host code (`RUNTIME_CC` in `build_test.py`). It is empty without `PORT_ONLINE_NATIVE`. |
+| `online_host.c` | The host side: the same calls carried out on the host's sockets, the port's network settings (see below), the host's random source, the worse link a test can ask for, the online service trace (round 245), and the headset the voice engine talks and listens through (the scripted one, or the sound one below). It has two parts: the shared part, the same on every host, and the host's part for a POSIX host. Built as host code (`RUNTIME_CC` in `build_test.py`). It is empty without `PORT_ONLINE_NATIVE`. |
 | `online_host_system.h` | What the shared part of `online_host.c` asks of each host's part: the socket calls themselves, each thread's last failure, the interfaces, the process's number and a pause. |
 | `online_host_windows.c` | The host's part for a Windows host (round 243), on the system's socket library, which it loads at run time and calls through pointers (see "On Windows" below). Empty on any other host and without `PORT_ONLINE_NATIVE`. |
 | `voice_sound.h`, `voice_sound.c` | The sound headset: a microphone and an earpiece, each the host's own sound or a sound file, for `online_host.c`'s headset calls. The host's sound is four calls (`port_voice_device_open`, `_read`, `_write`, `_close`); this file has them for a POSIX host, on the sound server's client library. Host code, and empty without `PORT_ONLINE_NATIVE`. |
@@ -28,6 +28,8 @@ source.
 | `online_native_test.cpp`, `online_native_test_host.c`, `online_native_test_server.c` | The native test: 250 checks on the loopback interface, making the calls the way the game's callers do, including a session's host and a client in two processes, the system link broadcasts, and the voice engine driven as the game's voice code drives it (90 checks: the frames, their order when they come shuffled, voice mail as the voice message screen records and plays it, and the sound headset with sound files and with a sound server) and the worse link (10). The host file plays the far end of a TCP connection, which the game never does itself, sets the port's settings, makes and reads the sound files and starts the second process (a fork on a POSIX host; on Windows the program is started again, with what the client needs in its environment). The server file is a stand-in for the host's sound library, built as a library the test names: the sound server's client library on a POSIX host, the wave devices' on Windows. So the test never opens a real microphone. |
 | `system_link_test.cpp`, `system_link_test_host.c`, `system_link_test.py` | The system link test: copies of the whole game (`port/link.py --online-native`) find each other on the loopback network through the game's own code, a host's session answering a client's system link search. In join mode the client then joins the session as the network squad browser does, with stand-ins for two pieces the port build lacks (named in the test and below). The script links the game, builds the test in place of the port's start-up (its `build_program`, which the online service and game tests use too), and runs five copies. With `--windows` the copies are Windows programs under Wine (its `build_windows_program`, which the other two tests use too), and with `--mixed` some are and some are not (see "The whole game as a Windows program"). `system_link_test_host.c` is the whole-game tests' host side (sleeping, the clock, files, and a fault report that names every code address on the stack, which the game test uses, with a fix-up of aligned SSE moves at addresses not on a 16-byte boundary: stop 10). It has a Windows part, where the fix-up is the runtime's own. |
 | `system_link_game_test.cpp`, `system_link_game_test.py` | A system link game played through the game's own code, with the game's maps on each copy's `d:` drive (the user's own copy, read only): a host and one to three clients, each a copy of the whole game that runs the game's whole start-up and its main loop's pass without the drawing; one more copy loads the main menu as the game does first. In the map every copy walks its own player with a scripted gamepad; the host checks that every player walks on the ground, and each client that it has the players where the host has them and that the host has its own player's walk. The host then ends the game, takes the session back to the lobby and starts a second game. Each copy prints the steps it reaches and a `stop:` line where it stops (below). |
+| `menu_run.py` | Copies of the whole game with the port's own start-up (`port/link.py`'s run image), driven through the game's menus on the loopback network (round 245; "The online service from the menus" below). Each copy follows a plan of presses made when it shows the screen a press is for: the runner reads the screens from the copy's memory (the window manager's screen objects, named by their classes' tables in the image) and tells `menu_pad.c` what to press. It keeps each copy's output with times, its frames as pictures, and a summary: the screens, the presses, the online service calls in order with the game functions that made them, and where the copy stopped. |
+| `menu_pad.c` | The gamepad for `menu_run.py`: with `PORT_ONLINE_MENU_PAD` naming a file, a thread plugs one gamepad in and makes each press a line added to the file asks for, through the runtime's backend calls: a hold of some seconds, or a tap that is down for exactly one of the game's reads of the gamepad (the menus repeat a dpad direction held 250 ms). Host code; without the variable it does nothing. |
 | `build_test.py` | Builds the code and the tests: game files with `port/probe.py`'s command, host files with `RUNTIME_CC`. It links them with the host's C library, runs the tests, and lists the names defined. With `--windows` it builds both tests as Windows programs instead, the way the port's Windows build builds this folder, and with `--wine` it runs them under Wine. |
 
 The declarations are in `port/platform/xtl_net.h`, `xonline.h` and `xhv.h`.
@@ -275,6 +277,125 @@ time it is called and counts every call. `port_online_offline_calls` (a C
 function, the host's convention) copies the record out and can empty it;
 `online_service_calls.h` names the addresses. It adds no name to the
 objects but that function.
+
+## The online service from the menus (round 245)
+
+`menu_run.py` runs copies of the whole game as `port/link.py --run` does,
+with the port's own start-up and the game's maps on `d:`, and drives each
+one through the game's own screens. With `PORT_ONLINE_TRACE` set (the
+runner sets it), every online service call the stand-ins record, the
+native start-up and clean-up of the service, and the native key calls and
+the turning of another console's address into a peer's (a game made or
+joined: `XNetCreateKey`, `XNetRegisterKey`, `XNetUnregisterKey`,
+`XNetXnAddrToInAddr`) write a line on the
+standard error: the call, the return addresses of the call and of the
+three calls that led to it (the game's files keep a frame pointer in
+every function), the call's count and the time (`port_net_trace`,
+`online_host.h`). The runner names the addresses from the image's
+symbols.
+
+**The presses come from what each copy shows.** Fixed press times
+(`--press`, the runtime's gamepad script) did not hold with two or three
+copies at once: a copy that the host's load slows reaches a screen up to
+60 s after another, and a press that comes too early is lost or lands on
+the screen before. So the runner reads each copy's screens once a second
+from its memory (it is the copies' parent, so it may read `/proc/PID/mem`):
+every screen object the window manager (`g_54d598`) points at, named by
+its class's table of virtual functions (`c_press_start_screen`,
+`c_profile_mode_screen`, `c_virtual_keyboard_screen`,
+`c_gamertag_select_screen`, `c_main_menu_screen`, `c_4way_signin_screen`,
+`c_network_squad_browser_screen`, `c_session_lobby_screen` and the rest).
+A plan step presses when its screen is there and the screens have not
+changed for 8 s, and presses again after 30 s when nothing changed (a
+screen can take no button for up to 90 s while three copies start
+together). The main menu's choice reads the screen that follows to tell
+which item was chosen, goes back with B and chooses again when it is
+another one. `menu_pad.c` makes the presses. Plans: `system-link-host`,
+`system-link-host-start` (the same, and the host starts the game 30 s
+after the client has joined), `system-link-join` and `xbox-live`.
+
+**Moves in a list are taps.** The menus take a dpad direction again once
+it has been down 250 ms (`function_1907bf`: a direction counts on its
+first frame down and on every frame from 250 ms on, at most once in
+250 ms, `function_190a3d`). A copy draws a menu frame in one to two
+seconds, so a hold of 0.8 s was two or three moves, and the main menu's
+five items wrap round: runs m5 and m6 ended on split screen and Xbox Live
+in place of system link, which looked like moves not taken. A tap
+(`menu_pad.c`) is down for exactly one of the game's reads of the
+gamepad, counted through the runtime's before-read call; from run m7 on
+every main menu choice was right the first time (three taps, then A).
+
+**What the game calls, in order** (runs m1 to m6 of round 245; every copy
+with the link up on 127.0.0.1, `--online-native`; the online service
+answers offline, "How the stand-ins answer" above). From the title to a
+lobby the game makes three online service calls, and one more when the
+main menu's Xbox Live item is chosen. No other online service call came
+in any run: the main menu, the campaign options, the 4-way sign-in, the
+lobby and the frames in between make none.
+
+| # | When (first seen) | Call | From (the calls that led to it) | The answer and what the game does | What the port needs to go one screen further |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 0.1 s, once | XOnlineStartup | `function_8d840` (the transport's start, 0x8d840) <- `function_8d690` <- `function_137c20` <- the main loop `function_12b690` | native: S_OK, the transport starts (the link is up) | nothing: it is native already |
+| 2 | 9 to 15 s, at the title's start press, once | XOnlineFriendsGetAcceptedGameInvite | `online_get_accepted_game_invite` (0x6d210) <- `c_press_start_screen::handle_start` (0x22f3b5) <- `c_press_start_handler::invoke` | E_FAIL: no invitation, so the first user signs in with a profile: the choose profile screen | an invitation accepted outside the game in the last 15 minutes (S_OK, the inviting friend and the accept time) would ask whether to join that friend's game (dialog 0x7d) and then need the friends service of a signed-in user; offline there is none to give |
+| 3 | 42 to 165 s, as the new profile is saved, once | XOnlineGetUsers | `online_get_users` (0x6c800) <- `c_gamertag_select_list::v1` (0x24af1a) <- `c_class_1a2c81::v1` <- `c_screen_with_menu::v18` | S_OK, 0 accounts: the "sign in to Xbox Live" screen lists "Don't Sign In" and a dimmed "Register New Account"; A on the first goes to the main menu | at least one account (`XONLINE_USER`: a valid xuid, the gamertag at +0xc, the passcode option): the list shows it, and A on it signs the profile in with it (`s_player_slot_profile::sign_in`, 0x24b664), which reaches call 5 |
+| 4 | when the main menu's Xbox Live item is chosen (run m3), call 2 | XOnlineGetUsers | the same chain | the same screen again (`main_menu_list_choose_xbox_live`, 0x2308e0: the link is up and the slot has a profile) | the same |
+| 5 | not reached in a menu run | XOnlineLogon | `function_6c8b0` <- `s_player_slot_profile::sign_in_live` (0x24b824) | (online_service_test.py drives it: E_FAIL and no task, the profile's "sign-in failed" path) | a task handle and S_OK; then the online task screen polls the task (XOnlineTaskContinue until it is done, XOnlineLogonTaskGetResults, `online_task_get_logon_status` 0x6cd50) and reads XOnlineGetLogonUsers (each user's result and services); only then does the Xbox Live menu follow, with presence, friends and messages behind the sign-in test |
+
+So the first online service screen a menu run reaches is the gamertag
+list, and it is empty because the port has no account to give. The next
+step is an account record and a sign-in task that completes: the native
+family for accounts and sign-in, with no service behind it.
+
+**System link from the menus.** With the link up, the main menu's
+system link item opens the 4-way sign-in screen (mode 2,
+`function_252433`), and A there opens the network squad browser
+(`function_253185`), whose first item creates a game and whose other
+items are the games the system link search found. The main menu's split
+screen item opens the same 4-way screen (mode 1), but A there opens a
+split screen lobby at once (runs m5 and m6, before the taps). Runs m7 to
+m11 of round 245 (two copies, host and client, the link up on
+127.0.0.1):
+
+| Run | What the copies did | Where it stopped |
+| --- | --- | --- |
+| m7 | the host made a game (A on "Create New Game"): "System Link: Custom Game" pregame lobby, its profile alone in the party; the client's browser listed it ("Pregame (open)") and a tap moved onto it, but A came 6 s later, on "Create New Game": the client made a game of its own | the browser's focus went back to the first item (below) |
+| m8 | the tap and A together: the client joined (`XNetRegisterKey` with the host's key, `XNetXnAddrToInAddr` with the host's address, no key made); the host made the client's address (`network_observer_channel_find_address`) | the client, 3 s into the join: a fault in `function_095580` (the unreliable stream's send) from `link_connection_send_acknowledge` <- `link_connection_establish` <- `function_0785d0` <- the gateway's `read_packet` <- `network_link_receive`: the stream's message types are at retail's address 0x528588, where the port has nothing |
+| m9 | the same with `--stand-in-stream-types` (the runner puts the port's `g_528000.collection` in place of that address, the stand-in `system_link_test.cpp` makes): **both copies in one pregame lobby**, "2 player(s) in party"; the client shows "Halo0001 is the party leader" and "Waiting for Halo0001 to start the game" | no stop (the plans ended at 305 s) |
+| m10 | the same, and the host started the game: both copies "Waiting for everyone to load the map...", the countdown cancellable (X) | still waiting at 487 s, no fault (the host's plan gave up on a screen change and the run ended) |
+| m11 | the same, with the cache copy's state read from each copy (`--watch g_55b4f0+0x800:0x20`) | see below |
+
+The stop of a join from the menus is the stream's message types:
+`network_stream_allocate` (0x82150, `src/link_connection.cpp`) stores
+retail's address, 0x528588, in every unreliable stream it hands out, and
+the first message on a link connection's stream, the acknowledgement of
+the host's answer, reads the message types from there. It is the game
+source's (the game-build lanes'); `system_link_test.cpp` stands in for it,
+and so does `menu_run.py --stand-in-stream-types` for a measurement.
+
+The browser's focus: the browser refills its list on every update
+(`function_252ed8`) and, whenever the number of games found changed,
+puts the focus back on the item it was on, which a refill that dropped a
+game cannot do, so the focus goes to "Create New Game". The system link
+search (`function_b2ea0`) asks every 1.5 s and drops a game it has not
+heard from for 2 s; at one to two seconds a frame the host's answer is
+sometimes more than 2 s old when the client reads it, so the host's game
+leaves the list for an update and comes back. On a console's frame rate
+the answers come in milliseconds and the game stays. The runner's join
+step makes the move and the choice together and checks the trace for a
+key made (`XNetCreateKey`: a game of its own), and then goes back and
+joins again.
+
+The map load: from the title on, the game copies the maps a game needs
+into the cache drive (`map_load_request_update` every frame,
+`map_copy_request`, the copy's states in `function_2141f0`, one step a
+frame once the step before is done). In m11 each copy copied the main
+menu's map (map F) and, from 4 s on, the map every multiplayer map draws
+on (map G, 175 MB), 1 MB at a time (priority 3) at about 0.2 MB/s, one
+chunk every two frames. The lobby's "load the map" waits for that and
+then for the game's own map; at this pace that is 12 to 15 minutes from
+the title, where a console takes seconds. Each step of the copy is done
+when the frame after it finds the task done, so the copy goes at the
+frame rate of the software pixel stage (port/graphics, lane 4).
 
 ## A system link game, as far as it goes
 
@@ -1252,6 +1373,21 @@ time the secure layer starts up:
   all the time, and a microphone that is a file speak. Without it they
   talk only while a test's `port_voice_talk` says so. The host's own
   microphone needs neither.
+- `PORT_ONLINE_TRACE`: anything but empty or `0` writes a line on the
+  standard error for each online service call the stand-ins record, for
+  the native start-up and clean-up of the service, and for the native
+  key calls (`XNetCreateKey`, `XNetRegisterKey`, `XNetUnregisterKey`)
+  and `XNetXnAddrToInAddr` with another console's address: the call, the
+  return addresses of it and of the calls that led to it, its count and
+  the time (a function's first 16 calls, then each power of two;
+  `online_host.h`). `menu_run.py` sets it.
+- `PORT_ONLINE_MENU_PAD`: a file whose added lines `menu_pad.c` presses
+  on a gamepad of its own (`press BUTTON HOLD`, or `tap BUTTON`: down
+  for one of the game's reads of the gamepad, two for an analog button);
+  `menu_run.py` sets it. Taps count the game's reads through the
+  runtime's before-read call, so they are taken only with
+  `HALO2_PORT_GAMEPADS=0` (no device backend); otherwise a tap is a
+  0.1 s press.
 - `PORT_ONLINE_LAG`: a worse link than the host's own, for tests:
   `DELAY,JITTER,LOSS`. The copy gets each datagram DELAY milliseconds and
   a random part of JITTER milliseconds late, so one can overtake
@@ -1473,6 +1609,28 @@ Output goes to the tag's `windows` folder.
     python3 port/online/system_link_game_test.py --drive-d DIR --windows   # every copy a Windows program, under Wine
     python3 port/online/system_link_game_test.py --drive-d DIR --mixed host   # a Windows host with POSIX clients (client: the other way)
 
+    python3 port/online/menu_run.py --tag T --drive-d DIR --copy host=system-link-host \
+        --copy client=system-link-join                        # two copies from the title into a system link lobby
+    python3 port/online/menu_run.py --tag T --drive-d DIR --copy host=system-link-host \
+        --copy client=system-link-join --stand-in-stream-types   # the same past the streams' message types (a measure)
+    python3 port/online/menu_run.py --tag T --drive-d DIR --copy live=xbox-live   # the main menu's Xbox Live item
+    python3 port/online/menu_run.py --tag T --link --link-arg=--port-opt --link-arg=3 ...   # link first
+
+`menu_run.py` needs a run image with the native networking (`port/link.py
+--compiler clang --online-native`, or `--link`); with `--port-opt 3` the
+software pixel stage draws a menu frame in about a second with three
+copies running. Each copy's folder (`build/port/T/menu-run/NAME/COPY/`)
+keeps `stderr.txt` (every line with its time), `plan.txt` (the screens
+and presses), `pad.txt` (the presses asked for) and `frames/` (a PNG
+picture every 5 s when the frame changed); its drives are deleted after
+the run (`--keep` keeps them). `summary.txt` beside them has each copy's
+screens, presses, online service calls and stop. `--stand-in-stream-types`
+is for a measurement only: in each copy, once it runs, the runner puts the
+port's `g_528000.collection` in place of the retail address (0x528588) in
+`network_stream_allocate`'s code, the stand-in `system_link_test.cpp`
+makes in C, so that a join from the menus goes past its first stream
+message ("System link from the menus" above).
+
 The three whole-game scripts take `--windows` (and `--windows-library
 ucrtbase`), and pass `--link-arg ARG` on to `port/link.py`. With
 `--reuse` a Windows run needs the tag's Windows image from an earlier
@@ -1503,8 +1661,9 @@ names the game-side objects define (`native-defined.txt`: the native ones).
 add `-DPORT_ONLINE_NATIVE` to every file here, build `online_native.cpp` as
 a game file and `online_host.c`, `online_host_windows.c`, `voice_sound.c`,
 `voice_sound_windows.c` and `voice_codec.c` as host code (they need the
-host's threads, mathematics and run-time loading libraries), and link
-them all: each host's part is empty on the other host. Leave the test files out (`*_test.*`,
+host's threads, mathematics and run-time loading libraries), and
+`menu_pad.c` as host code too (it needs the runtime's gamepad calls), and
+link them all: each host's part is empty on the other host. Leave the test files out (`*_test.*`,
 `*_test_host.c`, `*_test_server.c`). `port/link.py` does all of this: it
 collects this folder, and its `--online-native` turns the native families
 on.

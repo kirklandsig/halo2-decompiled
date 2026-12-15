@@ -28,6 +28,9 @@
 
 #include "xhv.h"   /* xonline.h, xtl_net.h and xtl.h come with it */
 #include <time.h>
+#ifdef PORT_ONLINE_NATIVE
+#include "online_host.h"   /* the online service trace, port_net_trace */
+#endif
 
 /* ---- private helpers -------------------------------------------------- */
 
@@ -318,7 +321,15 @@ int __stdcall XNetQosServiceLookup(DWORD zero0, DWORD zero1, XNQOS **result)
    (online_service_test.cpp). It keeps each function's address, which the
    test compares with the addresses of the functions it knows, so no name
    is added to the objects. port_online_offline_calls copies the record
-   out; it is a C name, called with the host's convention. */
+   out; it is a C name, called with the host's convention.
+
+   With the switch on, each recorded call also goes to the online service
+   trace (port_net_trace, online_host.h): with PORT_ONLINE_TRACE set, a
+   whole-game run writes the call's name, the return addresses in the
+   game's code of the call and of the calls that led to it, and its count
+   on the standard error, so a run through the menus shows which calls
+   the game makes, from where and in what order (README.md, "The online
+   service from the menus"). */
 
 namespace
 {
@@ -331,26 +342,35 @@ const int port_call_record_size = 128;
 port_call_record port_call_records[port_call_record_size];
 int port_call_record_count;
 
-void port_note_call(const void *function)
+void port_note_call(const void *function, const char *name, const void *frame)
 {
-	for (int i = 0; i < port_call_record_count; i++)
+	unsigned long count = 1;
+	int i;
+	for (i = 0; i < port_call_record_count; i++)
 	{
 		if (port_call_records[i].function == function)
 		{
-			port_call_records[i].count++;
-			return;
+			count = ++port_call_records[i].count;
+			break;
 		}
 	}
-	if (port_call_record_count < port_call_record_size)
+	if (i == port_call_record_count && port_call_record_count < port_call_record_size)
 	{
 		port_call_records[port_call_record_count].function = function;
 		port_call_records[port_call_record_count].count = 1;
 		port_call_record_count++;
 	}
+#ifdef PORT_ONLINE_NATIVE
+	port_net_trace(name, frame, count);
+#else
+	(void)name; (void)frame; (void)count;
+#endif
 }
 }
 
-#define PORT_CALLED(function) port_note_call((const void *)&function)
+/* in the stand-in's own body, so the trace's frame chain starts with its
+   caller's place in the game's code */
+#define PORT_CALLED(function) port_note_call((const void *)&function, #function, __builtin_frame_address(0))
 
 /* copies up to maximum entries of the record (the functions and their
    counts), in the order of the first calls, and returns how many there
