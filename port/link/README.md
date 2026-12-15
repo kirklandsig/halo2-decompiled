@@ -267,7 +267,9 @@ too; the same as `--define PORT_ONLINE_NATIVE`), `--run [SECONDS]`,
 `--trace-files` (the run under strace: every file it opens, by drive,
 `files.tsv`), `--stack-words N` (how many stack words a fault report lists,
 default 64), `--press`, `--pad-script`, `--sample`, `--watch` and `--frame` (above),
-`--keep-run-files`, `--port-opt LEVEL` (the port's own C files, the
+`--keep-run-files`, `--count-calls` (a counting entry in front of each C
+runtime call of the game's objects; with `--run`, how often the game made
+each: below, "The game's C runtime calls"), `--port-opt LEVEL` (the port's own C files, the
 graphics device's software pixel stage among them, at `-O<LEVEL>` in place
 of the `-O1` their folders' commands name; the game's files keep the
 probe's command; for long data runs, below),
@@ -301,6 +303,7 @@ What it writes under `build/port/<tag>/`:
 | `shadows.tsv` | names a game object or the port's code defines that the host's runtime also defines |
 | `linux-names.tsv`, `linux-names/` | in a Linux-named link: every name the game calls that the port defines under a Microsoft name only, what it was checked against, and whether it was bridged (below, "Linux names (the bridge)"); the units that checked them and the jumps |
 | `replaced.tsv` | in a Linux-named link: each game global a port object replaces, the port file that does, the game objects whose own definition was made weak, and whose definition the image points at (below) |
+| `runtime-calls.tsv`, `count/` | the C runtime functions the game's objects call that no game object defines: where each one's definition for the game comes from (`port/link/game_runtime.c`, or the host's library), the game and port objects that name it, and with `--count-calls --run` the game's calls of it in the run and the second of the first; then the runtime and helper names only the port's own code calls; `count/` the counting entries (below, "The game's C runtime calls") |
 | `image.elf`, `link.log` | the image, objects only |
 | `image-host.elf`, `host-link.log`, `host-check.tsv` | the second link, with the host's start-up code and libraries, and where it disagrees with the groups |
 | `stand-ins.s`, `image-run.elf`, `run-link.log` | the third link (the second plus a stand-in for every missing function and global) |
@@ -1376,6 +1379,71 @@ declarations, class by class, and not a link step. GCC's link stops
 earlier, at `function_12190`, whose file GCC cannot read yet (inline
 assembly).
 
+## The game's C runtime calls
+
+The game's objects call C runtime functions no game file defines: the
+console linked its C library into the game. `port/compat` declares the
+names the game uses (each a C call), and the port's compat runtime
+(`port/compat/msvc_runtime.c`, lane 12's) defines those whose host
+behaviour differs in a way the game relies on (`rand`, `memcpy` of
+overlapping blocks, `fopen`, `qsort` and the wide text calls, under
+`port_` names). Every other one was left to the host's libraries: with the
+port's compiler, 45 of the 159 names the link leaves undefined are named
+by game objects (the other 114 only by the port's own code, which calls
+its host library as any host program does).
+
+`--count-calls` says which of the 45 the game calls: link.py puts a
+counting entry in front of each (`count/count-calls.s`: the game's objects
+call `port_count_<name>`, which adds one to the name's counter and jumps
+on to the definition, so arguments, result and stack are the definition's
+own), and the run's reader takes the counters while the run goes, as it
+takes the devices' progress. `runtime-calls.tsv` then gives each name's
+calls by the game and the second of the first. Round 314 counted two runs
+with the game's data: the title screen (map A) for 120 s, and the menus
+into the first campaign level (map B) to stop 9:
+
+| Run | Names the game called | Not called |
+| --- | --- | --- |
+| 120 s, the title screen (the Start's data run) | 26: `memset`, `memcpy`, `memmove`, `memcmp`, `strcmp`, `strlen`, `strncpy`, `strrchr`, `strspn`, `strpbrk`, `sqrt`, `sin`, `cos`, `tan`, `acos`, `atan`, `atan2`, `exp`, `log`, `log10`, `pow`, `fmod`, `floor`, `ceil`, `time`, `atexit` | 19 |
+| the menu presses into the first level, to stop 9 (Vulkan, `--port-opt 3`, `--stand-in g_484b38`, round 310's press script; 213 to 287 s in round 314's four runs) | the same 26 and `strstr` | 18: `asin`, `atoi`, `calloc`, `free`, `fclose`, `fflush`, `fgets`, `fread`, `fscanf`, `fseek`, `ftell`, `fwrite`, `printf`, `sprintf`, `vsprintf`, `strchr`, `strcpy`, `strncmp` |
+
+**The called 27 have definitions of the port's own:**
+`port/link/game_runtime.c` defines `port_game_<name>` for each, and
+link.py's plan (`game_runtime_plan`) points the link's copies of the game
+objects at them (an object-copy rename, as the `@` names are renamed: the
+game's source and objects are unchanged), so the game calls the port's
+definition and the port's own code keeps the host's. Each is the host C
+library's function: every call site of each (the arguments the game
+passes and what it does with the result) finds the meaning the C standard
+gives it, which the host's library has (`memcmp` and `strcmp` are tested
+for zero only, the one wrapper's caller included; `strncpy` pads with
+zeros; `fmod` keeps the first argument's sign; `time` is a 32-bit long; the
+destructors `atexit` registers keep their order, which
+`port/link/start.cpp` relies on). A name whose host meaning differed would
+get a body of the port's own there, written from the game's usage; none of
+the 27 needs one, and none of the 18 not called reads differently in its
+call sites either (the four print and scan formats are `%s`, `%02x%c`,
+`0x%x` and `%*s`; a line `fgets` reads keeps its carriage return, which
+the game's reader strips itself: `port/runtime/README.md`). Each definition also realigns the stack before it calls
+the host: the game's code keeps 4 bytes, as Microsoft's ABI does, and the
+host's 32-bit library is built for 16 (the port's runtime is built with
+`-mstackrealign` for the same reason).
+
+`port/link/link_test.py`'s `runtime` check calls each of the 27 from a
+game file built as the game's are, through the plan's link, and checks the
+meaning above and the stack pointer around each call, that the game
+object's copy names none of them plainly, and (with the counting entries)
+that the reader's count of each is the program's own. A Linux-named build
+names two of them only where its compiler calls them by itself: GCC copies
+the test's aggregate inline (no `memcpy`), and both Linux targets register
+a static object's destructor through `__cxa_atexit` (no `atexit`).
+
+What the counts change: the 159 names the port compiler's link leaves
+undefined are still 159, since the port's own code (now
+`port/link/game_runtime.c` among it) names each one, and the host link
+resolves them all; but the game's objects name 18 of them now, none of
+which a run reaches, where they named 45.
+
 ## Data alignment
 
 Every global keeps the alignment its object gives it: the compiler puts
@@ -1461,7 +1529,15 @@ every game file compiles with the port's compiler. No fix root is needed
 for a run without data, and with the data and a scripted gamepad the run
 reaches the first level's first physics step on main and, with stops 8
 and 9 answered (stop 8 by `--stand-in g_484b38`, stop 9 in a scratch
-root), the second level (above). Round 313 measured the rows marked (313)
+root), the second level (above). Round 314 measured the rows marked (314)
+at its start and end: port/link/game_runtime.c gives the 27 C runtime
+functions the game calls in its data runs definitions of the port's own
+("The game's C runtime calls", above), so the port compiler's game objects
+name 18 of its 159 undefined names where they named 45 (the 159 are the
+same, all the host's: the port's own code names each); GCC's link lacks 4
+runtime names more (`atan`, `atan2`, `fmod`, `log`), which only that file
+names there, since the game files that call them are among those GCC
+cannot read; clang linux is unchanged. Round 313 measured the rows marked (313)
 at its start and end: the bridge of members, data and tables and the
 replaced tables ("Linux names (the bridge)" above) take the last 5 names
 off the clang linux link's "other signature" and 1 off GCC's; GCC
@@ -1489,15 +1565,15 @@ library's newer name) and its scripted gamepad file
 
 | Tree, compiler | Objects | Undefined | not compiled | other signature | not emitted | no source | platform | runtime | helper | Duplicates (strong; weak a strong overrides) | The run (`--run`) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| main, clang msvc-elf (the port's compiler) (313) | 1,828 | 159 | 0 | 0 | 0 | 0 | 0 | 153 | 6 | 0; 1 | the frame loop, 60 frames a second |
+| main, clang msvc-elf (the port's compiler) (314) | 1,828 | 159 (18 named by game objects; 45 before) | 0 | 0 | 0 | 0 | 0 | 153 | 6 | 0; 1 | the frame loop, 60 frames a second; with the game's data the title screen at 120 s; with the menu presses, Vulkan, `--port-opt 3` and `--stand-in g_484b38`, stop 9 in the first level's first physics step, 213 to 287 s |
 | the same with `--no-game-build` | 1,825 | 147 | 0 | 0 | 3 | 0 | 0 | 138 | 6 | 0; 1 | 2 missing, then a null read in the AI start-up |
 | the same with `--online-native` | 1,825 | 160 | 0 | 0 | 0 | 0 | 0 | 154 | 6 | 0; 1 | the frame loop |
 | the same at -O1 (`--flag=-O1`) | 1,825 | 146 | 0 | 0 | 0 | 0 | 0 | 140 | 6 | 0; 1 (and 3 weak, sizes differ) | the frame loop |
-| main, clang linux, with the bridge (313) | 1,824 | 196 | 28 | 0 | 0 | 0 | 0 | 161 | 7 | 0; 1 | passes the allocator (stop 1 of a Linux-named run); stops 0.7 s in at `window_manager_has_listed_dialog`, in a file whose size checks fail (stop 2) |
+| main, clang linux, with the bridge (314) | 1,824 | 196 | 28 | 0 | 0 | 0 | 0 | 161 | 7 | 0; 1 | passes the allocator (stop 1 of a Linux-named run); stops 0.7 s in at `window_manager_has_listed_dialog`, in a file whose size checks fail (stop 2) |
 | the same, a scratch copy of the source with stop 2's five checks changed (313) | 1,828 | 168 | 0 | 0 | 0 | 0 | 0 | 161 | 7 | 0; 1 | the frame loop without data; with the game's data stop 4, 5.2 s in |
 | main, clang linux, round 312's bridge (312) | 1,824 | 201 | 28 | 5 | 0 | 0 | 0 | 161 | 7 | 0; 0 | stops 0.6 s in at a table of standard-call functions called as virtual members (stop 1) |
 | the same with `--no-linux-names` (312) | 1,824 | 433 | 28 | 23 | 3 | 0 | 211 | 161 | 7 | 0; 0 | stops at an inline constructor, from a static constructor |
-| main, GCC (the probe's command), with the bridge (313) | 339 | 412 | 248 | 1 | 0 | 2 | 0 | 152 | 9 | 0; 0 | stops at `function_12190` (not compiled) |
+| main, GCC (the probe's command), with the bridge (314) | 339 | 416 | 248 | 1 | 0 | 2 | 0 | 156 | 9 | 0; 0 | stops at `function_12190` (not compiled) |
 | the same before the bridge (round 312's start) | 339 | 464 | 249 | 4 | 0 | 2 | 48 | 152 | 9 | 0; 0 | the same |
 
 Every file the probe accepts compiles to an object (no code generation
@@ -1737,7 +1813,15 @@ In order of what each brings in (the port's compiler):
    Linux-named build should run the game is the maintainers' question: the
    link and its lists need no more for it. GCC's link still stops at the
    1,488 files GCC cannot read (inline assembly).
-5. The Windows image's run. Both images link on main with no name
+5. The game's C runtime calls (round 314, "The game's C runtime calls"
+   above): of the 45 the game's objects name, the data runs reach 27, and
+   each has a definition in `port/link/game_runtime.c` (the host C
+   library's function: none reads differently where the game calls it).
+   The other 18 (the file, print and scan calls, `asin`, `atoi`, `calloc`,
+   `free`, `strchr`, `strcpy`, `strncmp`) go to the host's library
+   directly until a run reaches one: `--count-calls` on a run past stop 9
+   (the second level, the tutorial) says whether any does.
+6. The Windows image's run. Both images link on main with no name
    missing (round 310, "The Windows image" above); `--windows-run` under
    Wine, in a prefix that needs no update, says how far the game gets
    there.
