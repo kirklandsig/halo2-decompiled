@@ -7990,6 +7990,19 @@ public:
 // `magazine_count`) / 481 (dropping `magazine_count`, both `1804/1785 B` — NOT kept: moves length away from retail's
 // `1785 B` and combines parts that regress alone, `505`/`497`). Still BLOCKED-BY 0x106030 and held-pair escape /
 // symbol-count residuals. Body unchanged at 495.
+// F624. Frame 0x40 vs 0x3c. The slot query expands, and the held loop loads CL after testing
+// +0x13c in memory. Four slots via unit_weapon_in_slot 550, function_cbd50 570, the former for
+// slots and hands 569. Typed live items 498, typed tag and limits 509, both 509, both reserve
+// reads via function_1008f0 on those records 589. Share compatibility for first slot and reserve
+// count and for hand heat and modes 525, with guarded while scan 545, plus both reserve queries
+// 510 or both records 555, all four 434. Repeat the hand comparisons as retail does 430. Without
+// the outer count guard 434/430, direct slot indexing on the latter 431. The guarded 430 without
+// records or queries 512, without records 536, without queries 517, with the first for loop 589,
+// with the original slot condition 589. Resolve the held index and object once 505, with the
+// held reserve query 551, on guarded 430 still 430. Both unit rows via unit_at_masked_index on
+// guarded 430 give 486. NOT kept: combined forms only, held as a patch. The while scan and split
+// slot decisions are match-only here. The 430 forms call 0x106030 at +0x1be and agree from
+// +0x1a0 through +0x20a, then reload the tag from a different stack slot.
 // M3 lane 6 r323 (fast screens with the fifteen peers, all MATCH each run; control 495). The 4 lead rebuilt on today's
 // tree with 0x106030's argument-only local (its file was free): 4 at 1785 B. The four sums read with the compiler's
 // operand ranks: a temporary's rank is its symbol record's position modulo 0x10000, records come in blocks that move
