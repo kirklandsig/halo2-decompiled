@@ -2651,6 +2651,25 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // in after the call 321 (2193 B, no duplicated tail); the falloff as the product's left operand in place 396 (2212 B,
 // same code as the first); the first form with the lightmap copy and the bias read ahead of the normal copy 521 (2201
 // B); the second with that early copy 510 (2189 B). Body unchanged.
+// M3 lane 8 r320 (reduced-image diff with 0xd4080, 0x3db00, 0x3dfe0, 0x117c80, 0x13b390, 0x30bf0, 0x170d70 and
+// 0x224550; control 414). Earlier held lead rebuilt 74 (pad scan, diagnostic, 300 / 74 / 79). Natural text in retail's
+// statement order (lightmap copy and bias first, lightmap pinned before base, square ahead of the pins, scale1 and
+// scale2 both ahead of the two scalings, the falloff `1 - (0.1 * length + 0.6)` before the last call), the normal copied
+// by assignment, normalize3d on both vectors, vector3f_negate_ab on the two directions and colour 2 as one expression
+// per channel: 220 (pad scan, diagnostic, 213 to 387). On that, one change each: normal / direction0 through the
+// ordered normalize 385 / 316; rotation through a wrapper 383; lightmap factor first 392; main's three-line scale0 146;
+// falloff named 158; function value first 220; falloff accumulated (`scale0 = 1 - ...; scale0 *= ...; scale0 *= 1.4f`)
+// 146, the same with a luminance local 146. On the accumulated 146: entry pointer in the scan 379; ordered normalize on
+// normal / direction0 294 / 236; weight local 198; luminance clamped in the call 167; lighting_negate 297; rotation
+// wrapper 364; copy_vector on the normal 507. The fast check of the 146: 2189 B, 0xd4080 239, 0x3db00 and 0x3dfe0
+// MATCH. Main's statement order with the natural spellings 390; with any of the three scale0 spellings 385; + copy_vector
+// 527; + the reflected record 519; + lighting_negate 443; + the luminance clamped in the call 387 (main's scale0 too:
+// 387); + main's normalize spelling on normal / direction0 / both 458 / 525 / 532. The fast check of that 387: 2194 B
+// and 0xd4080 239 -> 414. One change at a time on main (fast check, 0xd37f0 / 0xd4080): the normal copied by assignment
+// 440 / 414; normalize3d 520 / 239; vector3f_negate_ab 517 / 239; colour 2 as one expression 521 / 239; the three
+// without the copy 521 / 239; three with the copy 473, 522, 419 / 414 each. The copy is what moves 0xd4080, and
+// nothing gains without it. Not kept: the 146 rests on four statement moves, the 387 costs 0xd4080; both held as
+// patches. Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
