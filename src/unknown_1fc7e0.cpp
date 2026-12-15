@@ -784,6 +784,22 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // typed `s_unit_definition` seat + barrel/projectile/velocity views, `long max_blocked`, shift-and-mask `entry->flags`
 // bit 1, and existing `function_x82e52f` for `chance` all tie 1101 (`5112 B, fr=0xac`). Still BLOCKED-BY 0x1fe0e0,
 // 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at 1101.
+// F635. Frame 0xac against 0xa4, ESI still holds zero instead of the actor offset. object_get and
+// unit.seats.address 1101, a tie (restored at review; a typed lead only). Folding the last two or three alert cases
+// into the computed call 1280 each. Countdown with evaluation in the else arm 1254, fourth byte
+// at +0x1b against +0x13. Shared timer result 1114, separate timed states 1128, readiness before
+// dispatch 1104, current state as the default destination 1321.
+// scale_vector_by_double on the velocity 1093 at 5116 B, held as a patch. NOT kept: x87 in place
+// of SSE and a larger 0xb0 frame. The vector3f_scale result passed to vector3f_add_scaled 1105.
+// real_point3d_set at minimum range 1100, direction from the three differences 1146, one vector
+// for shape_dot and normalization 1152. Primary clearance from state 4 1096. Pending before
+// secondary clearance 1105, both other outputs from one pending read 1120, delay result 1101,
+// rate limit shared with delay renewal 1096. Both outputs set on every path with one pending
+// read 1080, secondary admission before the primary rate test 1088. Both 5128 B, held as
+// patches. NOT kept: frames 0xb4 and 0xb0. The first restores two initial clearance bytes.
+// Explicit results in the original clearance arms 1107, primary alone 1090, secondary
+// alone 1088. All three grow the frame to 0xb0. Both gains held as patches.
+// Choosing both results by the pending test 1111.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {
