@@ -3115,6 +3115,15 @@ struct s_actor_looking_turn_request
 // gives 483. The same code as their plain forms: the looking calls through a file-local inline wrapper, the per-path
 // stores through by-value copy helpers, the type pointers in locals. The existing copy_vector for the per-path looking
 // stores 573 (for the state-6 copies too 429 at 2020 B, positional only). Still BLOCKED-BY 0x1fdd90. Body unchanged.
+// AC769: The actor index is in ESI, but the expanded combat test keeps the displacement in EDI.
+// Admit ordinary selection or a successful marker query 577, use marker success as initial validity
+// 572, split acquisition from publication 584. All three restore the call and 0xc8 frame but move
+// the index to EDI. Dispatch by query and state 540, choose combat before dispatch 524, test combat
+// first on non-marker states 449, defer the marker vector 534, decode both state flags at entry 535.
+// With a direct state check at marker admission 591, byte validity 599, success-only decoder stores
+// 596, separate turn success 578. Then a looking branch with long or byte validity 555 each, per-path
+// stores 556 (state in DI but saved as a dword, 29 calls), follow-aim flag 603, three sources 566.
+// Three sources or a follow-aim flag on the original aiming code 533/570.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

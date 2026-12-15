@@ -4830,6 +4830,13 @@ enum
 // Default region then entry override 386, byte count 535, signed byte pass index 547. Whole tag for flags
 // or all effect reads 385 each (saves the tag base). Typed material via s_tag_array 309, delaying the
 // accumulator store to use the selected entry for the region 442.
+// Child slots and count register still differ. Report after the active block 273 or after the model block 487,
+// with the accumulated material 264 or 488. Held 273 and 264 as patches for moving the test onto inactive
+// paths, also a mixed info read at 264. Status from thresholds before or after the call 319/318.
+// Separate hit and request through the multiplier 452, merge before it 476. Both recover the first index
+// with lea but still count in ESI. One hit condition 309, joint or separate object masks 336/325,
+// final kill result 309, request bit or whole flags 490/497. Direct initial flag 310, cleared direction
+// with separate or chained absent indices 368/369, conditional indices and primary direction only 368.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
