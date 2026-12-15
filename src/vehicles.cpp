@@ -4774,6 +4774,19 @@ PRIVATE inline real vehicle_angle_fraction(real angle)
 // 1121 (4730 B), the airborne left vector through cross3f(&up, &forward, &left) 1087 (4714 B), the grip block's left
 // vector through cross3f(&up, &forward, &left) 1024 at retail's 4666 B. Still BLOCKED-BY 0x142640 and 0x1427f0 (the
 // call/inline split). Body unchanged.
+// F625. Frame 0x78 against 0x74. Still expands 0xa75d0 and calls 0x142640. copy_vector for
+// force and torque, working velocity, all zero vectors 1148/1096/1148. cross3f_staged at the air,
+// grip and push crosses, both lateral axes, all three 1088/1022/1077/1042/1040. vehicle_cross at all three 1040.
+// Typed 0x4c point, signed choice byte in an eight-byte record, both, both with s_tag_array 1000 each.
+// VEHICLE_WORD_BITS on drive flags 1023 at 4666 bytes, on damping 1147. vector2f_assign on input 1137.
+// Target speeds by planar_scale as point or vector 1071/1071. Planar difference and scale 1106
+// (mass at retail's offset but velocity slots reversed). planar_normalize for heading with dot
+// and cross 1214, for the airborne axes 1033 (0x74 frame and 4666 bytes, first +0x70 at force,
+// both calls gone). With normalize2d kept, memcpy of both planar axes 1082 (integer transfers
+// as in retail, 11 instructions late), vector2f_assign for the error 1000, vector2d_from_points2d
+// for tilt alone or with the scaled rate 1113/1105.
+// Separate output of 0x142640 with both helpers unchanged 1093. vector3f_scale feeding the
+// transform in place or damping into a separate vector 1000/1113.
 // @retail 0xf3010
 void __stdcall function_f3010(long vehicle_index, s_vehicle_physics_state *state, real steering)
 {

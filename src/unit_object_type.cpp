@@ -7990,6 +7990,19 @@ public:
 // `magazine_count`) / 481 (dropping `magazine_count`, both `1804/1785 B` — NOT kept: moves length away from retail's
 // `1785 B` and combines parts that regress alone, `505`/`497`). Still BLOCKED-BY 0x106030 and held-pair escape /
 // symbol-count residuals. Body unchanged at 495.
+// F624. Frame 0x40 vs 0x3c. The slot query expands, and the held loop loads CL after testing
+// +0x13c in memory. Four slots via unit_weapon_in_slot 550, function_cbd50 570, the former for
+// slots and hands 569. Typed live items 498, typed tag and limits 509, both 509, both reserve
+// reads via function_1008f0 on those records 589. Share compatibility for first slot and reserve
+// count and for hand heat and modes 525, with guarded while scan 545, plus both reserve queries
+// 510 or both records 555, all four 434. Repeat the hand comparisons as retail does 430. Without
+// the outer count guard 434/430, direct slot indexing on the latter 431. The guarded 430 without
+// records or queries 512, without records 536, without queries 517, with the first for loop 589,
+// with the original slot condition 589. Resolve the held index and object once 505, with the
+// held reserve query 551, on guarded 430 still 430. Both unit rows via unit_at_masked_index on
+// guarded 430 give 486. NOT kept: combined forms only, held as a patch. The while scan and split
+// slot decisions are match-only here. The 430 forms call 0x106030 at +0x1be and agree from
+// +0x1a0 through +0x20a, then reload the tag from a different stack slot.
 // M3 lane 6 r323 (fast screens with the fifteen peers, all MATCH each run; control 495). The 4 lead rebuilt on today's
 // tree with 0x106030's argument-only local (its file was free): 4 at 1785 B. The four sums read with the compiler's
 // operand ranks: a temporary's rank is its symbol record's position modulo 0x10000, records come in blocks that move
@@ -9945,6 +9958,13 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // file-local inline range predicate with direct shake 386. Diagnostics (not kept): a 4-byte float wrapper with
 // operator> on +0x58 383 (folded), a conditional pointer inside the shake arm 386 (folded), and #pragma optimize("p",
 // on) with direct shake 341 (1606 B, still colours definition to EBX and reuses xmm0 across jbe). Body unchanged at 62.
+// AC759. The +0xc4/+0xc8 loads and the direction setup at 0xc98a0 still differ. Event code as byte, typed item
+// with both tag links, event_player_get for the controller and planar/point direction members 62 each. Report tag
+// saved for both calls 422, total at the player threshold 259, source player through history 250, hard bit read
+// at each use 346, both hit components saved 430. Source byte through the switch 190, scale through stun 391,
+// owner object from the shield test 284. Signed category from shield through actor 336, with direct shake fields
+// 349 (divisor and both minimum reads from memory, still no range reload after jbe). Whole flag record with
+// bitfields 64, multiplayer_mode_23d970 at the stun guard 62. Body unchanged.
 // M3 lane GC r91 (42 compiled untried real fast trials across 4 batches + 1 compiler-setting diagnostic, with all 9
 // matched peers 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0, 0xcaa60, 0x1c9e10, 0x1e28b0, 0xd0e60 and 0xc86e0 MATCH and 0
 // caveats every run; control 62 at 1602/1602 B, +0xc6, fr=0xb8, al=141, mk=23; body unchanged): on clean main, separate

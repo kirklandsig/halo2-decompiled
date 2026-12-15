@@ -2698,9 +2698,10 @@ static inline real basis_determinant(matrix3x3 const *basis)
     return determinant;
 }
 
+// The last parameter (the point the batch is drawn at) is never read.
 // @retail 0x23690
 bool __stdcall function_23690(s_coefficient_layout const *layout, long order, long object_index,
-    s_137801 const *vertices, long count, byte const *indices, long tag)
+    s_137801 const *vertices, long count, byte const *indices, long tag, point3f const *center)
 {
     bool result = true;
     {

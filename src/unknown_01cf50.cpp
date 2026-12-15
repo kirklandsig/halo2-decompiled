@@ -4801,6 +4801,13 @@ void function_48010(real const *color);
 // +0x13b (mode in EBP from the prologue): 233 (1396 B); case 0 alone 230 (1392 B); case 1 written first 233;
 // plus the non-zero mode arm first 235. Left there: the zero arm laid out first, and the expansion choices.
 // Body unchanged.
+// F625. Format still compares the stack argument with one at +0x135. Outer resource record with
+// typed slots 207, function_1cbb0 on the tags 251. Cache flush through function_1cd90 204 (NOT kept,
+// only three better and the call stays out of line), with function_1cc30 at both slots 241, also
+// using function_0222d0 throughout 259. Paired RGB and alpha assignments 207. Texture modes from the
+// completed stage count 314 (two returns), per program 256, PS_TEXTUREMODES with one shared test 274.
+// PS_COMBINEROUTPUTS for both scales 329. Blend enable from the destination factor 268, common blend
+// calls with textures from the count 361 or per program 312. No inline device updates in these forms.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -6932,6 +6939,14 @@ extern dword g_4e6494;
 // 129/126 each (same code). Separate buffer and first index locals 169 (884 B).
 // Two ranking searches on the 3 form (28 single decisions: scheduling heights and ready times, alias sets,
 // twelve colouring picks) found no match.
+// F626 (129). Absolute pass in s_lookup_16610 with nested record, both blocks
+// or record at setup 62/3/48. Index the pass array in the lookup 36/37/39,
+// through the definition alone 77. Keep the range start instead of the sum
+// 49/34/35 (extra LEA). At 3 the header still takes EAX at +0x266. NOT kept:
+// grouping and strip order, held as a patch. Original order, ten-byte rows,
+// packed range, word start, typed shader group or direct row tag 129 each.
+// Word slot 142 (right three loads but MOVZX after ADD), short or byte pass
+// 230/241, stage mask bitfield 154.
 // @retail 0x4c690
 void function_4c690(long tag, transform4x3f const *nodes)
 {
@@ -7898,6 +7913,20 @@ void function_47ea0(short stage, byte flags);
 // second field load), shift through point_offset_along_vector 20, direct bounds then
 // PIN 230, a point pointer local 20; on 24 the radius read first 206. The same forms
 // without `&& true` 316 (1592 B). Body unchanged.
+// F626 (317). The two projection arms with lighting_normalize_ordered,
+// basis_dot_xzy, vector3d_from_points3d, position before depth and one PIN
+// radius give 20 at 1592 B. Only the +0xc base at +0x278 and 19 displacements
+// differ. NOT kept: flag, copied helper and order, held as a patch. Default
+// off 314, with depth and bounds 113, position first 109. On 20, clamp_callback
+// on fields, radius or endpoints 76/20/56, interval helper 20. Ordinary size
+// pair 60, planar_scale 174, both final pairs 194. Late heights, products
+// or widths in the calls 20. Both inputs named 139, scalar maximum 65/128,
+// standard maximum 230 (all cost 0x4f010). Limit initial width 61 (+0x10,
+// JA for JBE/JMP). Draw helpers singly 20, both 39. Input radius 248, either
+// side of the copy 207. Subtract from copy with either correction 51.
+// Projection with position, bounds or query 39/20/213. Original loops with
+// function_1cd90, function_1cc30 or both 316/334/339 (both on 20 cost 0x4f010
+// at 177). Shared camera products and PIN with either correction 331.
 // @retail 0x4f7e0
 bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, long bitmap,
     real cosine, real sine, bool segments, bool perspective, bool filtered)
