@@ -2402,6 +2402,19 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // (+122 referenced, -137 live but unreferenced over 25 blocks), where this body's one-pointer scan leaves it at 24 with
 // EDI (its loop-end reload counts +9 where the two-pointer loop end counts -14); a forced-ranking search on the 398
 // form (16 single decisions) found nothing better than 397. Body unchanged at 418.
+// M3 lane 1 r245 (fast screen with 0x22750, 0x22c30, 0x24550, 0x146020 and the caller 0x23690, MATCH each run; control
+// 418 at 2094/2122 B, +0x2, frame 0x1c, aligned 273, masked 262; body unchanged). On the earlier direct-field offset
+// form (`offset.i = position->x - samples[i].position.x;` and so on, re-measured 433 at 2122 B, frame 0x28): the
+// fields read from `source->entries[i]` with the distance from it too 859 (2366 B, frame 0x30: the entries pointer is
+// read again for each component); that with the tail's two samples from `source->entries` 859 (same code); the fields
+// from `samples[i]` with the distance from `source->entries[i]` 662 (2210 B, frame 0x20); the fields from
+// `source->entries[i]` with the distance from `samples[i]` 857 (2366 B, frame 0x2c); a per-pass `sample` pointer to
+// `source->entries[i]` for the fields and the distance 593 (2146 B, frame 0x2c, first difference +0x9, aligned 225:
+// retail's two walked pointers and a stored offset field, but the stored field is j at +0x28 where retail stores i at
+// +0x24, the i product is still offset-first, and scan 1's nearest index sits in memory where retail has EDI). Retail's
+// projection forms the j and k products offset-first and the i product delta-first after the first add, which is how a
+// product reads when the offset's i is the one field kept in memory; no form here gives that with the nearest index
+// in EDI.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
