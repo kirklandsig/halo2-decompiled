@@ -1718,6 +1718,43 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // `dot3f` in Block 2 with the 2D component dot in Block 3 alone reaches **131** (`4265/4259 B, ins 982/982, al 41,
 // mk 9`; `140` without `long` type/direct second marker, `400..415` on other subsets). Only `forward.k` operand side
 // (left vs right at 3 sites, missing 1 insn / 3 B in Block 3) and second marker setup remain on the `mk=7` lead.
+// M3 lane GD r92 (71 untried compiled fast trials + 1 repro across 7 batches with 0xbadc0, 0x1d2280, 0x1d2070,
+// 0x142eb0, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x1eb550 all MATCH every run, 0 caveats; control 381 at 4262/4259 B,
+// +0x14, ins 982/982; body unchanged): on clean 381 HEAD (10), forward-first `dot3f` at all 3 sites `379` (`4262 B`,
+// -2 under bar); Block 3 `planar_scale` + `vector3f_add` and direct `long` type index tie `381`; `double
+// function_1d24a1` `606` (`4259 B`); free `havok_component_rigid_body_mass_get` `613` (`4259 B`); Block 3
+// `vector3f_add_scaled` and `point_offset_along_vector` `623` (`4259 B`); inline `(1 << type) & 1` / `0x1000` (raw,
+// typed header, or + forward-first `dot3f`) `667` (`4261 B`); combining only the real pieces (free mass + `double
+// function_1d24a1` + inline abs + inline `(1 << type)` + forward-first `dot3f` + Block 3 `vector3f_scale`/`vector3f_add`)
+// `698` (`4251 B`). Held match-pursuit leads (`61` untried + `1` repro; held as a patch, NOT kept: bit-1 order,
+// one-use owner local, one-caller marker wrapper, and scalar-split `i,j` + pointer-`k` helper parameters): adding inline
+// `(1 << type)` on a `long` type local fixes `movzx ecx, byte ptr [edx+ecx*4+3]` (`406 -> 375`); passing `forward.i,j`
+// by value with `&forward` by pointer for `.k` across all 3 forward dots and Block 3 scale + `vector3f_add` matches all
+// 6 forward ops and hits `14` (`4259/4259 B, +0x756, ins 982/982, al 14, mk 6`; same w/ direct 5-arg second marker or
+// `j,i,k` `function_1d24a1`, `22` w/ `i,k,j`) and **10** with 3-stmt `j` then `i` then `k` (`4259/4259 B, +0xc3d,
+// ins 982/982, al 10, mk 4`: first 710 and last 213 instructions byte-exact; same `10` w/ non-inline static 4-arg,
+// `__cdecl`, or 3-arg marker wrapper, pre-`if` owner, direct `function_b8d30` w/ owner, non-inline `double
+// function_1d24a1`, or object-index getter; `33..47` w/ grouped/stepped Block 4 x87 dot or `real` return). Plain
+// `vector3f const *` forms (`580..593`), by-value `vector3f` (`808`), and 6-scalar `function_29ffb1`-style pairs
+// (`374..501`) lose the `i,j`-right/`k`-left split. Only `+0xc3d` (second marker `ecx` load before `push 1`) and
+// `+0xd06` (Block 4 `(i+k)+j` x87 dot) remain on the held `10` lead. Body unchanged at 381.
+// M3 lane GB r156 (26 untried compiled fast trials + 2 repros across 3 batches with all 7 matched peers 0xbadc0,
+// 0x142eb0, 0x1cf9f0, 0x1d2280, 0x1d2070, 0x1d1e40 and 0x1d1260 MATCH every run, 0 caveats; control 381 at
+// 4262/4259 B, +0x14, fr=0x1d4, ins=982/982; body unchanged): dropping `local_75` (`vector3d_from_points3d` directly
+// into `local_31`) loses 6 instructions and jumps `381 -> 837` (`4220 B`; + aggregate `local_28` `862`; + real pieces
+// and 4-site `owner` `995` or 3-site `dot_product2d`/`planar_scale` `934`; on intermediate base `863`), confirming the
+// `local_75` copy is real. A `double` accumulator local in `function_1d24a1` inflates the frame by 8 B (`fr=0x1dc`,
+// `648`, `4276 B`, same with inline owner/helper/Block-4 3-stmt probes, `689` with Block-4 expr, `789` reusing loop
+// `owner`), whereas single-expression `double` `k,j,i` return keeps `fr=0x1d4` (`225`, `4262 B, 982/982`). On the
+// rebuilt match-pursuit `10` lead (`4259/4259 B, +0xc3d, fr=0x1d4, 982/982, al=10`; single-expr `double`
+// `function_1d24a1`, 4-arg marker wrapper, 3-stmt `j,i,k` split forward dot): targeting `+0xc3d` with an inner-`if`
+// owner local, a file-local component-taking marker wrapper (plain or `__fastcall`), or a named `second_marker` local
+// all tie `10`; targeting `+0xd06` with swapped `function_1d24a1(&local_29, &local_63)` or declaring `local_63` ahead
+// of `local_29` ties `10`, while a file-local `(i+k)+j` `double` dot helper scores `35` (groups `(i+k)+j` with
+// `local_29` still on the left, same with `local_63` declared first) and inline `(real)`-cast Block-4 `double` dots
+// score `202`/`216` (`4256 B, 981/982`). Replacing the scalar-split forward helpers on that base with existing
+// `dot_product2d`/`planar_scale` (`569`, `4241 B`), `local_24.matrix.rotation.forward` (`580`, `4253 B`), or a 6-use
+// `vector3f forward` local (`885`, `4287 B, fr=0x1e0`) loses the `i,j`-right/`k`-left split. Body unchanged at 381.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

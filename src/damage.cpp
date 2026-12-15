@@ -4792,6 +4792,18 @@ enum
 // can_kill` ahead of kill `if`, and `i--` at body end all tie 229 (`1881 B`, same code); `dword object_count` 230
 // (`1881 B`); 2-use `model_tag` local 241 (`1880 B`); `while (i > 0) { --i; }` 482 (`1883 B`); function-wide `flags`
 // local 562 (`1916 B`). Body unchanged at 309.
+// M3 lane 13 r235 (fast screen with the twelve matched peers, all MATCH each run; control 309 at 1885 B): the two
+// child flags left uninitialised and set true in an else arm of the info test 352 (1889 B, +0x1c); `reported` typed
+// dword 330 (1888 B); the child flags in one declaration 309 (same code); the d9b60 result named `damage` first and
+// copied to `amount` 484 (1880 B, the same code as the chained form); the info test nested around the model test 309
+// (same code). Body unchanged.
+// The child flag slots and count register still differ. bit_vector_set on single accumulator bits 309,
+// setting bit 9 directly from the pass test 478. Shared tests on effect/region flags 318/436, report
+// clear and notification test 316, both header reads via object_header_get 309. Four Boolean results via
+// bit_vector_test 309, two byte_flags_set calls on the hit byte 362, pass amount via the accumulator 309.
+// Default region then entry override 386, byte count 535, signed byte pass index 547. Whole tag for flags
+// or all effect reads 385 each (saves the tag base). Typed material via s_tag_array 309, delaying the
+// accumulator store to use the selected entry for the region 442.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)

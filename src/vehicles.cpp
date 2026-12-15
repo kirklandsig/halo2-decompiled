@@ -4799,6 +4799,19 @@ PRIVATE inline real vehicle_angle_fraction(real angle)
 // 1121 (4730 B), the airborne left vector through cross3f(&up, &forward, &left) 1087 (4714 B), the grip block's left
 // vector through cross3f(&up, &forward, &left) 1024 at retail's 4666 B. Still BLOCKED-BY 0x142640 and 0x1427f0 (the
 // call/inline split). Body unchanged.
+// F625. Frame 0x78 against 0x74. Still expands 0xa75d0 and calls 0x142640. copy_vector for
+// force and torque, working velocity, all zero vectors 1148/1096/1148. cross3f_staged at the air,
+// grip and push crosses, both lateral axes, all three 1088/1022/1077/1042/1040. vehicle_cross at all three 1040.
+// Typed 0x4c point, signed choice byte in an eight-byte record, both, both with s_tag_array 1000 each.
+// VEHICLE_WORD_BITS on drive flags 1023 at 4666 bytes, on damping 1147. vector2f_assign on input 1137.
+// Target speeds by planar_scale as point or vector 1071/1071. Planar difference and scale 1106
+// (mass at retail's offset but velocity slots reversed). planar_normalize for heading with dot
+// and cross 1214, for the airborne axes 1033 (0x74 frame and 4666 bytes, first +0x70 at force,
+// both calls gone). With normalize2d kept, memcpy of both planar axes 1082 (integer transfers
+// as in retail, 11 instructions late), vector2f_assign for the error 1000, vector2d_from_points2d
+// for tilt alone or with the scaled rate 1113/1105.
+// Separate output of 0x142640 with both helpers unchanged 1093. vector3f_scale feeding the
+// transform in place or damping into a separate vector 1000/1113.
 // @retail 0xf3010
 void __stdcall function_f3010(long vehicle_index, s_vehicle_physics_state *state, real steering)
 {
@@ -8238,6 +8251,16 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // cosine (no x87 duplicate), multiplies the negated i by the sine ahead of fcos, and loads both trig values from their
 // homes again once the new up.i is formed; its bank is likewise loaded from its home twice (cosine, cross, sine). This
 // build keeps one load in every form, helper or hand-written, so the second load is not a statement order.
+// M3 lane GA r151 (12 valid untried compiled fast trials with 10 matched peers 0xf4360, 0xf42f0, 0xf4250, 0xf1380,
+// 0x2056e0, 0x30bf0, 0xba1d0, 0xd1210, 0x141f60 and 0x142eb0 MATCH and 0xf44a0 118 every run, 0 caveats; control 948
+// at 5094/5094 B, +0x2, fr=0xf8, 1182/1179 insns; body unchanged): existing physics_gravity_get() and pointer-returning
+// vehicle_transpose chained at the second or both calls all tie 948 (5094 B); MIN/MAX slip_bank without biased local
+// 959 (5094 B); spin update in both arms without change local 991 (5107 B); spin delta local 1010 (5075 B); split
+// angular velocity difference before rotation_matrix copy with vector3f_scale after 1015 (5094 B); flat bank merge
+// if/else if/else 1031 (5094 B); double-precision driver forward rows 1043 (5094 B); clean anchor bundle on fr=0xf8
+// (no relative or bool boosting: short bool/if or bool/ternary reversal loop + MAX/MIN lift + normalize_inline +
+// normalize3d) 1050 / 1048 (5123 / 5127 B, cuts masked diffs nearly in half); driver new_up ahead of desired.forward
+// 1062 (5123 B). Body unchanged at 948.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {
