@@ -6081,6 +6081,17 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // `0x11dbb0` and mode-6 entry at delta 0 while swapping `yaw`/`sin(yaw)` slots and adding +1 insn in `biped_rotate`
 // and +1 `fxch` in pitch); `clamp` `cross3f` + `turned_j` first + planar clamp order 592; `wall1` `cross3f` + `cross3f`
 // `k,j,i` sine + `j,k,i` wall cosine 574 (`2722 B`). Body unchanged at 408.
+// M3 lane GD r97 (21 untried compiled fast trials across 2 batches with all 7 matched peers 0xdd360, 0xe1c40,
+// 0x107ed0, 0x1197b0, 0x11dbb0, 0x1faf80 and 0x27a100 MATCH throughout, 0 caveats on 0xe01d0; control 408 at
+// 2722/2712 B, +0x4e; body unchanged): uncast `sin`/`cos` on all three angles or on `yaw` alone, `heading`-first pitch
+// rows, retail `wall1` `side` operand order, `biped_rotate` `v`-first `k,j,i` inline cross, unary `-limit`, and unary
+// `-turn_sine` all tie 408 (`2722 B`); `biped_rotate` `(cosine, sine)` parameter order 412 (`2722 B`); `sinf`/`cosf`
+// on `pitch` alone 463 (`2724 B`), on `yaw` alone 502 (`2712/2712 B`), on `angle`+`yaw` 564 (`2714 B`), on all three
+// 567 (`2716 B`), on `angle` alone 573 (`2704 B`), + `bool special` 604 (`2701 B`); `copy_vector` on the 4 tail copies
+// 464 (`2732 B`) / all vector copies 619 (`2741 B`); `double` `sine`/`cosine` with `heading`-first pitch 481 (`2729
+// B`); explicit unsigned `>> 5` node count 530 (`2721 B`, same combined with `heading`-first pitch + uncast `yaw` +
+// inline cross); named `yaw_sine`/`yaw_cosine` locals 570 (`2718 B`); equivalent `cross3f(facing_goal, up)` +
+// `cross3f(up, side)` wall1 projection 582 (`2703 B`). Body unchanged at 408.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
@@ -8967,6 +8978,20 @@ void __stdcall function_b8600(long object_index, long unknown);
 // `(mode - 4) <= 1` check 590 (2230 B); clean subset of the held match pieces using `function_0bfe20` without any
 // always-false argument or new helper 554 (2245 B, +0x65; 0x1c4a80 still expands). Still BLOCKED-BY 0xb7430. Body
 // unchanged at 474.
+// andrewnakas lane GX (full checks, nothing lost): the r327 form, with `bool no_position = false;` (0xb7430's own
+// local, the position known non-NULL) in place of `&position == NULL` and the pool copy `s_record_pool *pool =
+// g_4e0300;` read just after `current` for the +0xd4 lookup (`((s_biped_header *)pool->data)[arg_159e6d &
+// 0xffff].biped`), is a byte match in the full check (474 -> 0). HELD: the copy only shapes that lookup. Rule: with
+// function_b87b0's call tree visible (its leaf lights_engine_enabled is in unknown_241620.cpp) the optimiser keeps
+// g_4e0300's data load in one temp across the `if (sleeping)` call, and that temp sorts below the scaled index in the
+// address, so both lookups come out [ecx+eax+8] where retail has [eax+ecx+8] (2); through the copy the second lookup is
+// ranked through the variable, the temp goes, and the copy is rematerialised as retail's reload of g_4e0300. With b87b0
+// opaque (the reduced image without unknown_241620.cpp) the forms without the copy match and the copy gives 401.
+// Without the copy (full): +0xd4 as `long component = BIPED_GET(arg_159e6d)->unknown0d4` after the store, as 0xb7430
+// writes it, 41 (the same swap, and the component in another register a byte shorter); as two BIPED_GET reads 41; with
+// 0xb7430's own `placed` and negated bounds test 41; through `moved` or `current` looked up again 2. A plain
+// function_b7430 call reaches only the stub here; with 0xb7430's draft enabled it expands in this function but gives 65
+// with the same swap.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {

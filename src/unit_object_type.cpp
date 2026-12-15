@@ -10025,6 +10025,14 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // and puts the shake computation in EAX, matching all 9 instructions from subss through call 0x1c9e10 verbatim.
 // Diagnostic (not kept): #pragma optimize("w", on) on the 50 lead with 5-read direct shake 386 (1602 B, still EBX). Body
 // unchanged at 62.
+// AC768. The two owner loads still trade places. Copying the index pair from the unit 139,
+// team first 62 (first difference +0xd7), aggregate owner 380, two event copies 62. Selecting the actor index 62,
+// guarding the response before the category 188, tag as switch default 187, full byte override 181
+// (EDX through stun but 12 bytes short), full byte with tag default 173, high bits first 97.
+// Direct shake reads with the early guard or either tag default 398/177/173. A response record at +0x30
+// for stun, delay and stun, shake and stun or all settings gave 62 each, with direct reads 383 each.
+// Separate high bits 145, byte range 162, conditional category in the case 89. An override flag from the masked
+// or full byte switch 210/173. Direct reads with full byte override 392, with either flag 189/173.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {
