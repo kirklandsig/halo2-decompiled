@@ -2,6 +2,36 @@
 
 The newest entry comes first.
 
+## 2026-12-15: 11228 functions match
+
+```
+matched 11228 of 11326 game functions (2579088 of 2786206 bytes, 92.57%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 662 (#2142): `0x13d370` match.
+
+## 2026-12-15: 11227 functions match
+
+```
+matched 11227 of 11326 game functions (2577875 of 2786206 bytes, 92.52%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+4 new matches, none lost:
+- Machine 3's batch 661 (#2141): `0x4b5d0`, `0x112070`, `0x17ef10` and `0x185be0` match.
+
+## 2026-12-15: 11224 functions match
+
+```
+matched 11224 of 11326 game functions (2567684 of 2786206 bytes, 92.16%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @andrewnakas's #2140: Notes on 0x260670 (the bound it reaches when three of the compiler's decisions are fixed, and what blocks each) and 0x21fa80 (its file flag); no body changed.
+
 ## 2026-12-15: 11224 functions match
 
 ```

@@ -1759,6 +1759,20 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // 750 (`2970 B`); and `byte value04` on `s_avoidance_search`/`0x2c3900`/`0x2c4030` combined with a local `output_count`
 // in the `for` or combined `while` copy-out loop 772 (`3012 B`) and 795 (`3026 B`). Still BLOCKED-BY 0x2c0d60 and
 // 0x2c0d00. Body unchanged at 625.
+// M3 lane GA r161 (15 untried compiled single-file fast trials + 1 re-measure with all 12 matched peers 0x270930,
+// 0x26ccb0, 0x29a190, 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030
+// MATCH, 0x2c0d60 702, and 0 caveats on 0x2c41b0 every run; control 625 at 2986/2986 B, +0xa, fr=0x1f88; body
+// unchanged): file-local always-inline cache helpers, three-site always-inline search wrapper, `point2f` assignment
+// in the node walk alone, and file-local always-inline ignored-group copy and failure-scan helpers all tie 625
+// (`2986 B`, identical code); `if (found) { ... } else { ... break; }` 627 (`2986 B`); dropping the `input` pointer
+// local to index `steps[step]` directly 689 (`2986 B, +0x1, fr=0x1f8c`); `if (truncated) { *complete = false; return
+// result; }` 704 (`2986 B`); `for` node walk stepping `node_index = search->nodes[node_index].parent` in the loop
+// increment 708 (`2986 B`); file-local always-inline flag-to-type helper 715 (`2945 B`); `point2f` assignment in both
+// the `else` previous-point fallback and node walk 717 (`2986 B`); file-local always-inline radius-max helper 746
+// (`2986 B`); two-site always-inline obstacle-add helper for the state point and ignored group 765 (`2930 B, +0x1,
+// fr=0x1f84`); and two-site whole-list obstacle transform loop helper 845 (`2851 B, +0x1, fr=0x1f84`, always-inline)
+// and 1094 (`2611 B, +0x1, fr=0x1f6c`, plain inline, stays out of line). Still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
+// Body unchanged at 625.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

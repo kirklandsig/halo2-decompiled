@@ -1538,6 +1538,15 @@ extern "C" void _ReadWriteBarrier(void);
 // copy weighs 24 (14 + 4 + 6), so one more slot reference in the point arm would flip it; the component copy adds two
 // (36) and fixes the entry but is not retail's whole-point copy. Two annealing rewrite searches from these forms (about
 // 3,400 distinct variants) found nothing below the index, slot, data form. Body unchanged.
+// M3 lane 5 r328 (fast screen with 0x1ba3f0 and 0x1ba5c0, MATCH each run; control 6 at 205 B). On the capture record
+// from a file-local inline, no barrier, re-measured: filled index/slot/data 2, slot/index/data 2, slot/data/index 4,
+// data/slot/index 18, index/data/slot 15; the {actor, state} record actor first 49 (210 B), state first 50. New: on
+// index/slot/data the barrier added 2, the members declared slot, index, data 2 (both the same code); on index/data/slot
+// the members declared in each of the five other orders 15 (same code), the flags test and the point copy both read
+// through the record with no state local 15; the {actor, state} record with its members declared state, actor 49. A
+// forced-ranking search on index/data/slot again finds one decision: the data one step lower (or on EDX) is a byte
+// match; the data and the slot's copy tie at 28 and the data's later stamp (14 against 13) wins, whatever the members'
+// declared order. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {

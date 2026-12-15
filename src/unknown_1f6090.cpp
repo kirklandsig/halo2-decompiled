@@ -1006,6 +1006,18 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // + `moved` outside switch `1539`); direct `basis_dot_xzy` + `cross3f` weave + the 5 existing helpers reaches `1478`
 // (`7136/7132 B, +0x13, fr=0x1b0`, + `handled`/`!210770`/pending-jump `1482`; NOT kept: expands existing `function_x84d9e8`
 // by hand and +4 B over retail, held as a patch). Body unchanged at 1509.
+// M3 lane GD r100 (10 genuinely untried compiled fast trials plus 4 re-measurements across 2 batches checking all 10
+// matched peers 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590, 0x26d100, 0x1f8660, 0x1f50e0, 0x146650, 0x1fa600 and 0xe70b0
+// MATCH every run; control 1509 at 7132/7132 B, +0x2, fr=0x1ac, 79/77 calls; body unchanged): making the existing
+// 4-argument `actor_path_jump_pending` `__forceinline` restores 77/77 calls at 1492 (`7208/7132 B, +0x2`, NOT kept:
+// grows +76 B away from retail's 7132 B and force-inlines a one-caller helper); existing `vector3d_from_points3d` +
+// `vector3f_add` + `point_offset_along_vector` + `vector3f_scale` combined and named `sine`/`cosine` locals with
+// `function_x84d9e8` both tie 1509 (`7132 B`); existing `dot3f_kij` at the turning dot only 1510 (`7132 B`) and at both
+// 3D dot sites 1591 (`7120 B`); case 1/6 dropping `lined_up` via `if (actor->unknown5d0)` / `else if (e70b0 != 5)`
+// 1571 (`7132 B`); `vector3f_assign` on `turned` (recovering `fr=0x1b0` and `+0x13`) + `function_1f50e0` veto +
+// `function_e70b0` at both `0x346` sites + `vector3f_scale` + `vector3f_add` 1584 (`7120 B, +0x13`); existing
+// `copy_vector` on `*facing_out`/`*movement_out` 1587 (`7108 B`); existing `rotate_vector_146320` with named
+// `sine`/`cosine` locals 1596 (`7116 B`); full clean bundle 1664 (`7216 B`). Body unchanged at 1509.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

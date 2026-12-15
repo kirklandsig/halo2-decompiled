@@ -2477,6 +2477,20 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // `s_dwords3` direction copy in `copy_light_sample` (`418` HEAD, `398` on `398`) and component-initialized `fallback`
 // (`418` HEAD) produce identical code; `offset.n[0..2]` + `inline 0x22c30` gives `562` (`2103 B`) on `source->entries` +
 // `length_sq3f` and `433` (`2128 B`) on HEAD + `if (second) ... else`. Body unchanged at 418.
+// M3 lane GA r161 (24 untried compiled fast trials + 2 repros across 2 batches checking all 5 matched peers/caller
+// 0x22750, 0x22c30, 0x24550, 0x146020 and 0x23690 MATCH unless noted, 0 caveats; control 418 at 2094/2122 B, +0x2,
+// fr=0x1c; body unchanged): on HEAD (10 trials): reusing `closest_distance` in scan 2, `real fraction = 0.0f` before
+// scan 1, both together, `direction->n[c]` lerp loop, `vector3f_assign` direction lerp, and `copy_light_sample` without
+// a `bytes` local all tie 418 (`2094 B`); dropping `first` local 439 (`2088 B`); `if (opposite != NONE && (second =
+// &samples[opposite]) != NULL)` 440 (`2088 B`); inverted `samples` in scan 1 with `source->entries` in scan 2 760
+// (`2286 B, fr=0x2c`); `do...while` scan 2 1092 (`1455 B, fr=0x14`, stops 4x unrolling). On rebuilt `402` + `inline
+// 0x22c30` (`2124 B, +0x9, fr=0x2c, 580/580 insns, al=112, mk=32`; 9 trials): reusing `closest_distance`, early
+// `fraction`, `if (i == nearest) continue`, outer `i` + reused `closest_distance`, early `opposite`, `copy_light_sample`
+// without `bytes`, and `opposite != NONE && (second = ...) != NULL` all tie 402; dropping `first` local gives 661
+// (`2008 B, fr=0x24`) or 753 with `if/else` tail (`2323 B`, breaks `0x23690`). On rebuilt `398` + `inline 0x22c30`
+// (`2124 B, +0x9, fr=0x2c, al=153, mk=51`; 5 trials): reusing `closest_distance` and `opposite != NONE && (second =
+// ...) != NULL` tie 398; dropping `first` (or both `first` and `second`) gives 766/550 (both break `0x23690`);
+// `do...while` scan 2 1117 (`1431 B`). Body unchanged at 418.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

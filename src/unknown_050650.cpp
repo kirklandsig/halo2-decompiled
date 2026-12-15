@@ -2345,6 +2345,12 @@ struct s_actor_looking_structure_view
 // first 139 (927 B), 77 with two statements (93 without the pointer). Annealing rewrite searches from main's body
 // (about 100 variants, best 4), the dot3f form (about 40, none below 15) and the 16 form (about 160 variants, none
 // below 16). Body unchanged.
+// M3 lane 5 r328 (fast screen with 0x296e60 and 0x146320, MATCH each run; control 4). Re-measured lane 6 r325's lead
+// (a `const` direction pointer after the rotation for the loop's trace and a flat score, the clamp and the product as two
+// statements) 25 at 924 B: with registers masked only the loop score's order (ours k, j, i; retail i, k, j) and the
+// selected test's last product differ. Forward built member by member on that lead, i then j then the k clear 200 (927
+// B, first +0x55), j then i 200, the k clear first 195 (924 B, first +0x85), through the existing vector3f_assign 196
+// (924 B, first +0x82); on main, j then i then the k clear 205 (928 B). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
