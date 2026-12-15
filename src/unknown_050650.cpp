@@ -2295,6 +2295,56 @@ struct s_actor_looking_structure_view
 // the rotation, used by the loop's trace and a flat score; re-read: vector i, j, k at 4, 4, 6 and axis 1, 4, 2, so both
 // cross terms come out as retail's while the dot's i product now leads): the flat score in each of its six orders 127
 // (928 B, same code each); the angle ahead of the copy 127. Body unchanged.
+// M3 lane 6 r325 (fast screen with 0x296e60 and 0x146320, MATCH each run; control 4). Re-measured: a `const` direction
+// pointer formed after the rotation, used by the loop's trace and a flat score, 127 (928 B, first +0x55). LEAD, not
+// kept: that form with the clamp and the fraction product as two statements, `score = 0.6f > score ? 0.6f : score;
+// score *= fraction;`, 25 at 924 B, first +0x287: every rotation product, the frame and the size are retail's; left the
+// loop score's order (ours k, j, i, retail i, k, j) with the fraction and the product temporaries in each other's XMM
+// registers, and the selected test's dot (XMM0 and XMM1 swapped, its last product loading forward first). A grid of 64
+// (pointer after the rotation or none; up axis direct, named ahead of the loop, named in the loop or bound by
+// reference; angle named or written in both trig arguments; clamp in one or two statements; fraction declared before or
+// after the copy): late pointer with the angle in the calls 54 (one statement) / 63 (two); late pointer with a named or
+// referenced axis 39 (named angle, one statement), else 136-169; no pointer, two statements 63; no pointer with the
+// angle in the calls 144/145; the fraction's place never changes the code. On the 25 form: the score grouped `(a + b) +
+// c` in its six orders 127 or 141 (928 B), `a + (b + c)` likewise; the score as dot3f(direction, &forward) 15 (924 B,
+// first +0x287), dot3f(&forward, direction) 15 (same code); the score through `directions[i]` flat 143 (928 B), grouped
+// 72; the selected test with dot3f's arguments swapped 25, written `dot3f(...) < 0.7f` 25, hand-written j, k, i 25,
+// grouped 127; the clamp as an if statement 25, `score = score * fraction` 25, `score = fraction * score` 25; the score
+// written forward first 25; the pointer formed just ahead of the score 25; the flat score in all six orders 25 (the 25s
+// the same code). On the dot3f form (15): the clamp as an if statement 15, as `score < 0.6f` 15, as `score >= 0.6f ?
+// score : 0.6f` 127 (928 B), as `0.6f <= score ? score : 0.6f` 127, in one statement 127; the product written fraction
+// first 15; the product moved to the best-score test 15; dot3f(&directions[i], &forward) 15, also at the trace 15; the
+// pointer non-const 15; the counter `long` 215 (902 B, first +0x2); a file-local inline dot in each of the six flat
+// orders 15 each (same code: the sum is sorted), in `a + (b + c)` form 127 or 141; the clamped score named (`clamped`,
+// or the dot named and the score clamped from it) 127; the ternary written with the dot3f call in both arms 75.
+// Diagnostic: dead longs at the top, K = 1..32, 15, or 25 at K = 3, 11, 19, 27, 28. Rank reading of the last sort on
+// the dot3f form: forward's k (numbered at its clear) ranks far under its j and i, the candidate's k load above its j
+// and i; the six dot orders leave every rank where it was. A grid of 40 on the score through basis_dot_xzy, three `+=`
+// statements, an i + k subtotal then `+=` j, or grouped (clamp one or two statements, first trace through the eight- or
+// nine-argument declaration, late pointer or none): basis_dot_xzy with a two-statement clamp 38 (first +0x123), 41 with
+// the eight-argument trace, one statement 55, its arguments swapped 57-60; three statements 144-147 (927 B) with the
+// pointer, 42 or 53 without; the subtotal or the grouped sum without the pointer, one statement 4 (main's code), 20
+// with the eight-argument trace, else 61-146. Dead longs on the basis_dot_xzy two-statement form: 38, 41 or 48. A grid
+// of 70 adding the angle named or written in both trig arguments and the up axis direct, named ahead of the loop or
+// named in it: best basis_dot_xzy(direction, &forward) with a one-statement clamp, the late pointer, the angle in the
+// trig arguments and the axis direct, 16 (924 B, first +0x123: the score is retail's i, k, j, but the loop's walked
+// pointer sits on the j component where retail's sits on k, and cross k's `axis.j * v.i` loads v.i first); three
+// statements without the pointer, angle in the calls, 17 (first +0x13b); the rest 57-176. On the 16 form: no pointer
+// 16; the dot's arguments swapped 29; the fraction ahead of the copy 16; declared at the hit test 134 (first +0x2);
+// after the rotation 131 (927 B); as a ternary 101; the first trace through the eight-argument declaration 31; the
+// product fraction first 16; the selected test through basis_dot_xzy 135 (929 B); `directions + best_index` 16; `score
+// > 0.6f ? score : 0.6f` 18; the dot named `alignment` 16; the dot, the clamp and the product as three statements on a
+// named alignment 146; the angle constant first 16; `directions + i` 16; named sine and cosine 20; the pointer formed
+// after the copy 16; forward declared bare and then assigned 16; 41 pairs of these 16-147; a non-const pointer formed
+// ahead of the copy for the copy and the rotation 139 (927 B), formed after the copy 145 (928 B); the up axis in a
+// pointer local 143 (926 B); the selected copy as `directions[best_index]` 16, the tail with no `best` pointer 16; the
+// best score declared ahead of the best index 18 (first +0x112); `best_score < score` 16; the clamp in two statements
+// 146 (926 B), as an if 146. The score staged by hand in the body instead of through basis_dot_xzy (its body written
+// out, its j copy moved first, or the j copy interleaved with the k product) 26 with a one-statement clamp (first
+// +0x123; 52 without the pointer), 135-146 with two statements; a named j product, or a named k product, added last or
+// first 139 (927 B), 77 with two statements (93 without the pointer). Annealing rewrite searches from main's body
+// (about 100 variants, best 4), the dot3f form (about 40, none below 15) and the 16 form (about 160 variants, none
+// below 16). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -3065,6 +3115,15 @@ struct s_actor_looking_turn_request
 // gives 483. The same code as their plain forms: the looking calls through a file-local inline wrapper, the per-path
 // stores through by-value copy helpers, the type pointers in locals. The existing copy_vector for the per-path looking
 // stores 573 (for the state-6 copies too 429 at 2020 B, positional only). Still BLOCKED-BY 0x1fdd90. Body unchanged.
+// AC769: The actor index is in ESI, but the expanded combat test keeps the displacement in EDI.
+// Admit ordinary selection or a successful marker query 577, use marker success as initial validity
+// 572, split acquisition from publication 584. All three restore the call and 0xc8 frame but move
+// the index to EDI. Dispatch by query and state 540, choose combat before dispatch 524, test combat
+// first on non-marker states 449, defer the marker vector 534, decode both state flags at entry 535.
+// With a direct state check at marker admission 591, byte validity 599, success-only decoder stores
+// 596, separate turn success 578. Then a looking branch with long or byte validity 555 each, per-path
+// stores 556 (state in DI but saved as a dword, 29 calls), follow-aim flag 603, three sources 566.
+// Three sources or a follow-aim flag on the original aiming code 533/570.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

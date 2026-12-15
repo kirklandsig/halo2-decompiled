@@ -1186,6 +1186,32 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // al=294, mk=57`, expanding both `session_state_is_live` sites); a two-site file-local `__forceinline` balance helper
 // 1384 (`2320 B, 31 calls`, expanding the surface getters). Still BLOCKED-BY 0x5b080's expansion at this site and
 // 0x75890's `/Ob1` boundary. Body unchanged at 317.
+// M3 lane GA r156 (13 untried compiled single-file fast trials with all 12 matched peers 0x5b080, 0x5b040, 0x5b060,
+// 0x58d20, 0x706f0, 0x71e00, 0x71ff0, 0x72140, 0x71480, 0x6d380, 0x6d4c0 and 0x75890 MATCH every run; control 317 at
+// 1597/1589 B, +0x7, fr=0x3e4, 463/463 insns, 53/52 calls, al=346, mk=96; body unchanged): outer-scope loop counters
+// `local_20`/`local_26`, `local_19` ahead of `local_18`, chained `local_12 = transition = false;` (`al=343`), and
+// explicit `local_25 = true`/`else local_25 = false` in `balance_teams` all tie 317 (`1597 B, 53 calls`); outer-scope
+// loops + inlined `local_27` 314 (`1597 B, al=343, mk=94`, -3 under keep bar); direct `else` of `!members_ready`
+// without `transition = players_match` or `transition = true` (keeping `transition = false` in all 7 failure arms +
+// unconditional `session_state_is_live` after the chain) 422 (`1581 B, 53 calls`), + `bool ok` early-exit chain 402
+// (`1589/1589 B, 52/52 calls`); separate `bool ready` local for the readiness chain (from `players_match` or `true`)
+// both 495 (`1529 B, fr=0x3e0`); `local_19 < local_18` 461 (`1562 B, fr=0x3e0`); file-local `static inline` or ternary
+// `__forceinline` elapsed-time helpers both 431 (`1601 B, +0x32, mk=84`); joined `!function_7e210 || (...)` 437
+// (`1563 B, +0x32`). Still BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary. Body unchanged at 317.
+// M3 lane GA r158 (14 untried compiled single-file fast trials with all 12 matched peers 0x5b080, 0x5b040, 0x5b060,
+// 0x58d20, 0x706f0, 0x71e00, 0x71ff0, 0x72140, 0x71480, 0x6d380, 0x6d4c0 and 0x75890 MATCH every run; control 317 at
+// 1597/1589 B, +0x7, fr=0x3e4, 463/463 insns, 53/52 calls; body unchanged): guarding the player scan with `local_18 >
+// 0`, splitting the first `time_now()` / `-=` alone, naming both opening `function_058d20` bools, tail-merging
+// `function_71ff0` into both success arms without the post-branch `if (transition)`, and `byte` flags for `local_12`/
+// `transition` all tie 317 (`1597 B, 53 calls`, identical code); tail-merged `function_71ff0` + inlined `local_27` 315
+// (`1597 B`, -2 under keep bar); `memset(&local_14)` ahead of `local_7`/`local_8`/`local_9` 320; splitting the second
+// `time_now()` / `-=` alone 324; positive `members_ready` arm + `bool ok` replacing `goto local_28` 382 (`1595 B,
+// +0x32, 463/463 insns, 52/52 calls`, recovering `arg_0=EBP`/`owner=EBX` entry while expanding only one live-state
+// test); scan loop bound from `local_2->player_count` 405 (`1589/1589 B`); hybrid `valid` bool (`else if` missing
+// inputs + nested positive `function_7e210`) 432 (`1605 B, 51 calls`); `local_11` read through `arg_0->owner` 463
+// (`1610 B`); flat `if/else if` readiness chain jumping to a not-ready label without redundant `transition = false`
+// stores 477 (`1543 B, fr=0x3e0`), + `bool ok` 448 (`1553 B, +0x27, 52 calls`). Still BLOCKED-BY 0x5b080's expansion
+// at this site and 0x75890's `/Ob1` boundary. Body unchanged at 317.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

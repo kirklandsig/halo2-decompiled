@@ -46,6 +46,16 @@ static __forceinline real basis_dot_xzy(vector3f const *a, vector3f const *b)
 	return result;
 }
 
+/* the dot product a . b summed k, then i, then j (the order 0x41490 and 0x46ea0 sum a depth along the camera's
+   forward axis in) */
+static __forceinline real dot3f_kij(vector3f const *a, vector3f const *b)
+{
+	real result = a->k * b->k;
+	result += b->i * a->i;
+	result += b->j * a->j;
+	return result;
+}
+
 /* input scaled by a double factor, each component rounded back to real;
    input and output may be the same vector */
 static inline vector3f *scale_vector_by_double(vector3f const *input, double scale, vector3f *output)
