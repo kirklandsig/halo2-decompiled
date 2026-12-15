@@ -970,6 +970,20 @@ void function_22fba9(c_class_1473c9 *screen)
 // loop's test `pane->text_count > i` 25 (re-measured); `long i = 0;` above the pane lookup with the text loop on its own
 // counter zeroed in the pane block 140 (421 B); the model loop's test `i != pane->model_count` 23 (416 B); the text
 // loop's so 25; `long i = 0;` above the pane lookup with the model loop's `!=` test 25. Body unchanged.
+// M3 lane 13 r236 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23). On `long i = 0;` above
+// the pane lookup (25, re-measured): the block-18 inner counter declared ahead of the element pointer 25; the model's
+// index named as a `short` in its `if (model)` block 25; the text loop's tests nested 25; the text and model loops each
+// on their own `for` counter together 25 (the 25s the same code). On main's body: a redundant `if (0 <
+// pane->bitmap_count)` around the bitmap loop 23 (same code). A forced-ranking search over 16 single decisions (pane
+// priority, zero range cuts, reload flags, model/widget/block register picks) found none below 23. Body unchanged.
+// M3 lane 6 r325 (fast screen with 0x22facd, 0x22fa5b, 0x22f9bf and 0x230427, all MATCH each run; control 23 at 416 B;
+// also a one-object link screen exact for this function): the model loop's bound tested in its body (`for (i = 0;; i++)
+// { if (i >= pane->model_count) break;`) 23; the text loop's so 23; both 23; the flag declared `long` 140 (419 B); as
+// `byte` 23; 0x22fa5b's definition parameter as an `s_model_block &`, every caller passing the element, 23; the model
+// loop's start as `if (!animating) { store; continue; }` then the start and the store 23; the text test as `text ?
+// animating : false` 65 (421 B); the model's index held in a `long` named ahead of the start 23; the model's animation
+// type through a `long const *` taken ahead of the loops 23 (the 23s the same code). An annealing rewrite search (about
+// 1,300 distinct variants) found none below 23. Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

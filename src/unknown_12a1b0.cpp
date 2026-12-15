@@ -1011,6 +1011,22 @@ void function_11bed0(s_location *location, point3f const *point);
 // the current record. Carrying that record and handle between searches 92, starting via the bool iterator 107.
 // Bool entry then the packed walk 146, bool steps indexing by handle or slot 124/92, called steps by handle 105.
 // All expand 0x11bed0. The 77 form packs once per pass and still saves EBP after the first scan.
+// Ending the packed walk on the resolved record gave 163/134 with the inline/called salt check,
+// 178/155 with the low slot. Signed and unsigned byte slots both gave 80 on the record walk and
+// 91 on the index walk. A byte slot for lookup and advance from a packed handle gave 116.
+// Updating and advancing in one step gave 148/100 for handle/slot, 211/93 for iterator success
+// or record, 82 with the success step expanded, 213/81 returning packed success or the next slot.
+// The two short bodies call the whole step. All other forms still expand 0x11bed0.
+// Boolean selection of both spatial fields by sound or handle 135/135, the block 136, the record 148.
+// Boolean step by handle or slot 148/145, separate begin and advance 148, returning the sound or
+// spatial block 168/160. Three typed visitors 286 each, walking from a supplied handle 243.
+// Native advance primed with a handle or slot 128/109, choosing the scan by iterator slot 144.
+// A first slot guard, data_datum_iterator_set_current and boolean advance give 135 by record,
+// 133 by handle. A packed advance or a common slot pack then gives 79 at 217 bytes with the
+// call at +0x66, but the empty slot exits before the handle test and EDI holds the handle.
+// A direct boolean advance with that guard or data_datum_index, a validity result alone or
+// with a spatial result, and a boolean step primed by handle, slot, empty handle or filtered
+// record all give 148. The query expands again in all eight.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -4635,6 +4651,36 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // 618 (`2518 B`); `for`-loop transition walk 631 (`2506 B`); default-first stop arm keeping `end_flags` 675 (`2483 B`);
 // `if (minimum < 0.001f)` 723 (`2488 B`); default-false `combine_sources`/`lookup_identifier` 779 (`2487 B`, breaks 2
 // peers). Body unchanged at 495.
+// M3 lane 16 r273 (about 85 fast trials, the matched peers in the same file MATCH unless noted; control 495 at 2504 B,
+// 269 rows differing once lined up, 129 with registers and stack offsets masked): retail keeps the track in EBP, the
+// state in EBX, the definition in no saved register (a frame home) and NONE in ESI at the loop top. Forms, score
+// (bytes, aligned / masked): `alternate` read inside the definition guard 656 (2488 B, 257 / 116); with one shared
+// predicate helper for the two stop tests 690 (250 / 108); with the state held as a byte 692 (234 / 101); with no
+// end-flags local 683 (2481 B, 290 / 98); with a tail distance helper, a walk reference helper, a next-state helper
+// and the playback state copied once 676 (2497 B, 305 / 108); the impulse bits spelled as a mask, a shift or a field
+// 668 to 683; the gains cleared by a loop 717 (328 / 105); the track reset in both arms 741 (2488 B); the creation
+// guards nested, inverted or joined 717 to 735; the current state cleared in each start arm 743 (2484 B: the track
+// takes EBP but the definition then takes ESI and the frame grows to 0x40); current and next state set in each arm
+// 711 (2521 B); a next-sound helper 716. Two guard spellings, two helper spellings and a state alias give the same
+// code. Body unchanged at 495.
+// M3 lane GC r97 (22 untried compiled fast trials across 2 batches with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070,
+// 0x21cf80, 0x21a050, 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 all MATCH every run, 0 caveats; control 495 at
+// 2504/2518 B, +0x4, fr=0x3c; body unchanged): on HEAD, shared `replacement` across crossfade and playback, a
+// file-local inline next-sound-index getter, a 2-long tag-reference struct in the walk, a file-local inline block-
+// element indexing helper, unsigned `i * sizeof(...)` track-definition indexing, a separate byte-offset local with
+// subscripted track indexing, a file-local inline seed getter, and separate `for` loops in the energy pass all tie 495
+// (same code); separate `for` loops with `normalize3d` 494 (2504 B, -1 from `normalize3d`, under keep bar);
+// re-indexing the stop arm alone spills `track_definition` to a stack home and puts `track` in EBP (`fr=0x3c`) at 573
+// (2530 B, matching start-arm and playback registers while shifting `sound` into EBX; + post-walk active re-index 722
+// at `fr=0x40`; start-arm re-index alone 661); seed ternary with a local bit-flag record for `impulse_states` 603 (2520 B,
+// `fr=0x40`, `track` EBP / `track_definition` EDI; without `end_flags` 609 at `fr=0x3c`; + track-first with inline
+// alternate/state helpers 646; + guard-scoped `alternate` and shared `replacement` 675 at `+0x1c`), with shared
+// `replacement` and no `end_flags` 608, or with a file-local inline track-alternate predicate 658 (2526 B, `fr=0x3c`,
+// `track` EBP and `track_definition` spilled across start, crossfade and playback); track-first with the block-element
+// helper 615 (2503 B); inline flag-test method on `looping_sound_track_definition` 616 (2507 B); retail-ordered
+// `impulse_states` through a file-local inline dword bit-setting helper puts `impulse_states` in EDI at `fr=0x3c` with
+// `track_definition` still EBP at 629 (2507 B; + guard-scoped `alternate`, no `end_flags` and inline alternate test
+// 679 at 2494 B, `+0x1c`). Body unchanged at 495.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
