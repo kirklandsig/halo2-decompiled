@@ -1834,6 +1834,13 @@ void function_1e3b60(long actor_index);
 // Guarded preparation returning a bool or the admitted row before or after observation 25 each.
 // A row output with a bool 76, through all common updates 253 (left a call and lost 0x1e2f50).
 // The handler view on the initial actor 25, actor_perception_index at dispatch 62 (can change rows).
+// The actor still goes on the stack at +0x3e. Read the published handle at each use 183,
+// or once for all remaining calls before 0x262ba0, after it or after 0x204ca0 25/95/101.
+// Read it in a helper for the observation pair or the common update 25/227
+// (the latter loses 0x1e2f50). Return the swarm test from the common update starting
+// at preparation, observation or the following call 185 each (both behavior calls expand).
+// Internal linkage, callee cleanup or caller cleanup on 0x1e34e0 itself 25/25/25.
+// 0x262ba0 stays at 404 with a stack argument and ret 4 throughout.
 // M3 lane 13 r237 (fast screen with 0x262ba0, control 404, and 0x263210 and 0x265680, MATCH each run): five forms of
 // 0x262ba0's loop flags, prior state and case 2 (listed in its note, 0x262ba0 402 to 433) 25 here in every form; the
 // index is still pushed for 0x262ba0. Body unchanged; still BLOCKED-BY 0x262ba0.

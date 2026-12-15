@@ -3727,6 +3727,20 @@ real function_30bf0(vector3f *vector);
 // axis-pointer alias on dot j only or scalar j pointer in dot 27 (1871 B, mk=10); axis-pointer alias across all uses 31;
 // direction2 pointer passed third 34; vector3f_assign on limited 86; pinned_real on color2 165 (both together 218);
 // vector-pointer alias on dot and row j 211; five-pointer blend-and-turn 300. Body unchanged at 204.
+// M3 lane 13 r238 (fast screen with 0xd37f0 390 and the 11 matched peers MATCH each run; control 204 at 1870 B;
+// body unchanged). The held blend-and-turn base rebuilt: 2 at 1870 B (+0x3dd, the dot's j product alone). Rank
+// view of its rotation, last pass: the six loads carry five ranks, and each product's pair fits two readings
+// (vector i/j/k at levels 0/5/6 with axis 2/2/4, or axis 0/5/6 with vector 2/2/4). In both, two products with the
+// same rank pair pick different register operands (axis.j is the memory operand against vector.i and vector.k
+// but the loaded one against vector.j), so the rank sort alone does not set which operand is loaded: the next
+// thing to read is what follows the sort for a pair of +4 loads. Numbering does not turn it: one to eight unused
+// initialised longs in the caller (diagnostic) 6, 15, 15, 13, 13, 41, 13, 8; with one, the dot's i and k products
+// trade places and the j pair stays. The existing rotate_vector_170d70 on that base in five call spellings:
+// through the direction local 34, on &record->direction2 with the angle named 25, with the angle written in both
+// calls 166, sine then cosine named 27, cosine then sine named 38; each of the first, second and fourth with one
+// to eight unused longs 24-41 (best 24: the second with eight). So with the shared helper no symbol count
+// reaches the 2 either; its rows and three cross products sort differently from retail's in this caller.
+// Next: the code selection after the rank sort for the dot's j product, on the 2 base.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {

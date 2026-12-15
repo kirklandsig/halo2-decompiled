@@ -4713,6 +4713,19 @@ void function_48010(real const *color);
 // Running stage index with one count store 254, with the count field as index 303,
 // publishing per program 210. The last two with cached comparisons and member submission
 // 318/244. One device update in each, against five.
+// M3 lane 15 r230 (207; fast screens with 0x4fe20 matching). Base: `switch (format)` with case 0 and 2 on the 0x54
+// arm, case 1 and `default: __assume(0)`, the mode tests as an if/else-if chain with `||`, both flag outputs as
+// chains, and the program bind written in each of the five arms. Bind through the C device call: mode zero first 222
+// (1392 B), non-zero first 241 (1370 B), the mode as `switch` with case 0, cases 1-8 and an unreachable default 226
+// (1392 B); with the six head states through function_0222d0 240 (1405 B) and 241 (switch). Bind through
+// function_1ccf0: 249, 241, 243; with the head states through function_0222d0 245 zero first and 244 switch
+// (function_15180 the same). Bind through the device member: head through function_0222d0 270 zero first, 255
+// non-zero first, 268 switch. The format arms through function_1cc30(10) and (4): 232 (C, 1392 B), 296 (member); it
+// stays out of line. Every one differs first at +0x13b: retail pushes the load call's zero and sets the cache
+// address before its zero and one tests, and the three arms share one call; ours tests first and sends zero and two
+// to one arm with its own call. Expansions on the zero-first form with the head through function_0222d0: thirteen
+// state setters (retail twelve; ours adds the 4/5 arm's blend op) and one program bind (retail five); with
+// function_1ccf0 none; the member form expands all five but merges the tails whole. Body unchanged.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -6002,6 +6015,17 @@ dword g_4b8430;
 // test then maximum 8, corrected initial alpha 189, branched minimum 2.
 // Lower test and minimum alone 127, with split bounds 125, with lookup
 // alone 4. NOT kept: lookup grouping and sign-test order. Held as patches.
+// M3 lane 15 r230 (127; fast screens). The model entry through a file-local accessor taking the element size as an
+// argument (`(byte const *)elements + index * size`, called with sizeof the tag reference) 127 (same code: the size
+// folds before the address does, so the +4 load stays fused), with the split sign test 125; the geometry pointer
+// read inside the bounds test and again at the vertex (no geometry local) 125 (the sign test then comes first, as
+// retail has it; the fused model read is unchanged); the bounds test as one negated `&&` 127; the block computed
+// ahead of the model read 135 (first difference +0x99). On the reference form (2, match-only) the pair left after
+// the second grow call is two after-call reloads: the forward.j piece (XMM3, [esp+0x54]) and the spilled up.i * size
+// product's piece (XMM2, [esp+0xd8]); ours emits them in ascending piece number (forward.k 77, forward.j 78, product
+// 111, size 113), so retail's order needs the product's piece numbered between forward.k's and forward.j's. One
+// forced decision at a time (scheduler heights, ready times, alias ids, colour picks) found nothing below 2 (the
+// picks give 17 to 112; the reload decisions do not compile). Body unchanged.
 // @retail 0x4e260
 void __stdcall function_4e260(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
@@ -6806,6 +6830,16 @@ extern dword g_4e6494;
 // or all-positive result 44, indexed counts for tests or also setup 149 each.
 // Leading count or count array with section table 2/149. NOT kept: grouped
 // lookups, pointer binding, nonpositive tests and strip order. Held as patches.
+// M3 lane 15 r230 (129). The colouring ranks the material pointer above the tables pointer for EDI by 8 (296
+// against 288; the tables win a tie) and the section index above the section pointer for EBX (124 against 100).
+// With those two as forced decisions the body is at 7, and those 7 are the `<= 0` word tests and the strip count read
+// first. One more candidate referenced in the pass-loop block turns the first (tables +16, material -8); two more
+// turn the second. Plain forms: `<= 0` tests with the count first 126, the support test or the setup call nested
+// or as a continue 126 each, the section index unsigned 126, no index local (the permutation byte read twice) 204
+// (862 B). Grouped lookup (the 3 form) with the record read in the setup call (retail's order: records, geometry,
+// record) 48, with the lookup's pass member as the counter or a named selection 48 each, pass definition and record
+// only or records and record only 62 each. Matched 0x16610 loads the records into the pass definition's register;
+// retail here does not (records ECX, geometry EAX), so retail's pass block is the plain form's scratch rotation.
 // @retail 0x4c690
 void function_4c690(long tag, transform4x3f const *nodes)
 {
