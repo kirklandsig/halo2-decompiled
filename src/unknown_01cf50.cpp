@@ -395,6 +395,13 @@ const long g_43e8e8[4] = { 32, 64, 128, 256 };
 // lose 0x12560. The request form delays the EDI save but pops 12 bytes.
 // Letting the allocator clear the slot 76, returning palette presence then 108.
 // NOT kept: early count read at 73, output still in ESI and index in EDI.
+// The extra EDI save at +3 still leaves the locked address in EAX and a separate
+// null-destination exit. Color array parameter, unsigned index or unsigned count,
+// lock declared in the destination test 77 each. Short index 99 (movsx from AX).
+// Byte / long creation status 91/90, default success cleared on failure 88.
+// Allocate into the caller slot 102, publish before locking 97, use the caller
+// slot only without colors 90. All three output forms and all three status forms
+// lose 0x12560 in preview. BLOCKED-BY 0x15b10.
 // @retail 0x1d3f0
 bool function_1d3f0(long index, void const *colors, D3DPalette **out)
 {
@@ -4787,6 +4794,13 @@ void function_48010(real const *color);
 // arms) with duplicated format switch 190/214/199 (C/member/function_1ccf0 or function_15180;
 // 209/236 on single-test format). Moved to /O2 without /Ob1 (flag diagnostic, NOT kept): 174-201
 // (expands 16/18 state calls, still 1/5 program binds); with /Op 248-255 (regresses at +0x105).
+// M3 lane 13 r235 (fast screen with 0x4fe20 MATCH; control 207): `switch (format)` with case 0 and 2 on the
+// 0x54 arm, case 1 and `default: __assume(0)` gives retail's format dispatch without written-out copies (zero
+// test, one test, the other copy jumping into the shared load call) but loses EBP for the mode: 280 (1400 B,
+// +0xa); case 0 alone 273. With the mode switch as an if/else-if compare chain the head is retail's through
+// +0x13b (mode in EBP from the prologue): 233 (1396 B); case 0 alone 230 (1392 B); case 1 written first 233;
+// plus the non-zero mode arm first 235. Left there: the zero arm laid out first, and the expansion choices.
+// Body unchanged.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -6148,6 +6162,13 @@ dword g_4b8430;
 // 44, manual cross product (either sign order) 204, left before forward 159, translation after clamp 187,
 // component translation 68, offset before light 20, reordered or interleaved rotation rows 168-174, 3-row
 // loop 766, byte-masked fraction 390. NOT kept: reference binding and order. Body unchanged.
+// M3 lane 13 r235 (fast screen; control 127): the entry as a `s_tag_reference const *` by pointer arithmetic
+// (`references + index`) 127 (same code); the entry filled through a pointer-to-pointer out argument of an inline
+// routine 127 (same code: the address still folds into the load). On the reference form (2, match-only; the pair
+// left is retail's reload of the spilled up.i * size product ahead of the forward.j load after the second grow call,
+// the order set by the split pieces' numbers): rows 12-14 with the position local's members in place of the basis
+// position 21; the draw's two word reads moved ahead of the row uploads 139; the light products moved down to row 15's
+// upload 272. Body unchanged.
 // @retail 0x4e260
 void __stdcall function_4e260(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
@@ -6889,6 +6910,28 @@ extern dword g_4e6494;
 // base before the part, its index or NONE test, or offset before NONE 3/126 each
 // with grouped / plain lookup. Long material subscript 137/182 (extends before
 // comparing). NOT kept: grouping and order.
+// M3 lane 2 r231 (129, body unchanged). Rebuilt: grouped lookup with the strip count first and `<= 0` counts 3
+// (877 B, first +0x266); without the counts 6, without the count order 7, lookup alone 10; counts alone 129,
+// count order alone 126, both 126.
+// Cause of the 129, read from the colouring priorities: the tables pointer and the material pointer compete for
+// EDI in the same pass, 288 against 296, and both figures scale with the number of register candidates referenced
+// in a block. The pass-loop block (lookup and setup call) references 13, the draw block 21. One more in the
+// pass-loop block or one fewer in the draw block puts the tables first (304/288 or 288/280); the section pointer
+// overtakes the section index (index made in EBX, no extra move at +0x62) only with two more in the pass-loop
+// block. The grouped lookup supplies exactly those two (pass definition and header become candidates), which is
+// why it reaches 3, and they are also its last error: the header, now a candidate, reuses EAX where retail's takes
+// ECX (retail: EAX, ECX, EDX with the geometry reload into EAX between header and record). With plain pointers
+// the three loads and the geometry reload come out in retail's order and registers as soon as the tables hold
+// EDI: strip count read in the draw call 51, first index and buffer in the call 53, both 57 (877 B, first +0xd2;
+// the draw block then reads them after function_1cf50, the section index still goes through EAX and the latch
+// reloads the pass list into EDX). NOT kept: those move reads across a call against retail's order. So retail's
+// pass-loop block references two more candidates than the plain form, and they are not the pass definition and
+// header; which values they are is open (inline helper parameters are propagated and add none).
+// Plain chain forms, each also with the count order and `<= 0`: header and record locals, header local with the
+// record read in the call, header through an s_tag_array at +0x1c, pass tag local, whole chain in the call:
+// 129/126 each (same code). Separate buffer and first index locals 169 (884 B).
+// Two ranking searches on the 3 form (28 single decisions: scheduling heights and ready times, alias sets,
+// twelve colouring picks) found no match.
 // @retail 0x4c690
 void function_4c690(long tag, transform4x3f const *nodes)
 {
@@ -7840,6 +7883,21 @@ void function_47ea0(short stage, byte flags);
 // by aggregate, setter or in-place copy 189/195/339. Forward aggregate alone with
 // basis_dot_xzy either way 197/197, camera first on J and K 182. K still stays in
 // ST(0) at 0x4f8e0. NOT kept: flag, field pointer and combined changes.
+// M3 lane 13 r235 (fast screen; control 317): retail reloads the perspective byte and
+// normalizes it (setne) every iteration of the first loop; `perspective != false`,
+// `? true : false` or `!!perspective` 328 each (hoisted to a stack byte), `perspective
+// && true` 299 (an always-true term, not keepable). On that: the length summed I, K, J
+// through basis_dot_xzy 157; the existing ordered normalize of 0xd4080 for the length
+// (loop 1 then retail's exactly) 225; + the depth as basis_dot_xzy(&delta, &g_4b9dac)
+// 221; + delta through vector3d_from_points3d 202; + the bounds as PIN(depth -/+
+// radius) with a radius local 24 (1592 B); + the position copy ahead of the depth or
+// the delta 20 (held as a patch). Left at 20: loop 2's induction pointer is points +
+// 0xc where retail's is points + 0x10, so every loop-2 displacement differs. Base
+// probes on 20: either width operand order 20, width/scale through the radius 218/212,
+// high's PIN on the field read 194 and no radius local 195 (both base +0x10 but a
+// second field load), shift through point_offset_along_vector 20, direct bounds then
+// PIN 230, a point pointer local 20; on 24 the radius read first 206. The same forms
+// without `&& true` 316 (1592 B). Body unchanged.
 // @retail 0x4f7e0
 bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, short bitmap,
     real cosine, real sine, bool segments, bool perspective, bool filtered)
@@ -9099,6 +9157,37 @@ PRIVATE inline void glyph_remove_first_1f5c0(bool *removed)
 // or promoted span 332/311, short absolute X from the first word 165. Signed
 // coordinates from right by column or end pointer 118/118, bottom 133, both 286.
 // Relative to the glyph in X, Y or both 318/321/320. NOT kept: combined changes.
+// M3 lane 2 r231 (213 on this set, was 328; full build 1133/1133 bytes, first difference +0xf). Not kept: the removal helper
+// __forceinline (a steering form; with the plain inline helper the rest of this set measures 362), the header as a plain local, the four clip edges in a
+// short_rectangle2d (retail stores the left edge as a word at +0x1e inside one 8-byte block and reuses +0x1c for
+// the row counter) and the bitmap limits read through the typed bitmap inside the clamps. Measured on that set:
+// four shorts 262, named limits 222, a named row start for both ends 213 (same, left out), the ring compare as a
+// short 251 (worse here), that with a word buffer or the lead's fill text 251.
+// Lead at 2 (1133 bytes, also 2 in the full build; held as a patch): the kept set plus the header declared before
+// the offset, `x = 1` before `y += h` in the wrap block, the ring compare as a short and
+// `long wait = 0; if (removed) wait = 1;`. Without each piece: header order 4, wrap order 287 (1149 bytes: the
+// constant 1 is then made after the add and again on the skip path, where retail makes it once before the
+// branch), short compare 27 (a short local or a cast give the same code), wait by if 251, plain inline helper 358
+// (1071 bytes), volatile header 366 (1188 bytes), four shorts 54, named limits 19, no row start 3. Chained reset,
+// either sum order, word or byte buffer and three fill spellings change nothing (2 each). NOT kept: statement and
+// declaration order, and the wait value set by a test.
+// The last two bytes (+0x352: retail `lea edi,[ecx+ebx*2]; add edi,edx`, ours `lea edi,[edx+ebx*2]; add edi,ecx`)
+// are the operand sort of the fill address. Twice x, the row offset's induction temporary and the buffer sort in
+// falling rank, and the temporary (numbered late, after some 1700 other values) outranks the buffer (an early
+// local), so it becomes the LEA base. That rank wraps every 2048 numbers: with 160 or 310 unused
+// initialised locals at the top (diagnostic, not kept) the temporary wraps below the buffer and the function
+// MATCHES in the reduced build. So retail's body numbers some 300 or more further values before the fill (modulo
+// 2048) than ours does; nothing in the fill's own text can move it. A file-local inline entry accessor at all 14
+// table uses leaves both ranks as they are; unused locals in another function of this file or unused externs do
+// not move them either. A row offset kept in a named local that is first referenced before the buffer also puts
+// the buffer in the LEA base, but then the product is made before the row guard (283 declared late or early, 111
+// with its own guard).
+// Also on the lead: the buffer through a reference, through a pointer to the pointer, a fill helper taking it by
+// reference or by address, the buffer as an integer, 32 unused locals 2 each; y, or x and y, first referenced early
+// 5; the offset assigned inside the row loop, or the character offset reused for it, 2; a do-while with its own
+// guard 308 (1171 bytes); row pointer local 310 (1171 bytes); x and y declared at the top 2. Two ranking searches
+// over the lead (30 single decisions) found no match. On the kept set, the wait argument as the flag itself or
+// cast to long 307 (1119 bytes), as `removed != false` 213 (same code).
 // @retail 0x1f5c0
 void __stdcall function_1f5c0(long character_index)
 {

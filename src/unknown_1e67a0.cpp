@@ -1927,6 +1927,18 @@ struct s_physics_initial_state
 // `basis_dot_xzy` on `moved_away` 75 (`al=52`), swapped side dots 75 (`al=54`), `vector3f_assign` velocity 75
 // (`al=54`), and a file-local result-first cross helper 75 (`al=58`); on the 75 base, a file-local reference-taking
 // rotation helper ties 75 (`al=58`). Rotation j/k products remain axis-first. Body unchanged at 75.
+// M3 lane GD r91 (18 untried compiled fast trials with 0x1e5af0, 0x1e6360, 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0,
+// plus 0x146320 when calling `rotate_vector_146320`, all MATCH and 0 caveats on 0x1e5bb0 every run; control 75 at
+// 1385/1382 B, +0x1f3; body unchanged): cross-TU `rotate_vector_146320` (from `src/unknown_146240.cpp`) and cross-TU
+// `rotate_direction` (from `src/unknown_1eb8a0.cpp`) on the 75 base both tie 75 (`1385 B, al=90, mk=54`), with preset
+// `moved_away` 103 (`1383 B`), with `cross3f_staged` on `old_cross` + preset 103 (with early return 102), and with
+// dropped `animation` cast local + `sine`/`cosine` ahead of `state_up` 133 (`1382 B`), proving link-time inlining of
+// both cross-TU rotation helpers keeps `rotated.{j,k}` ranked below `[ebp+4]/[ebp+8]`. Also on the 75 base: existing
+// `bit_vector_test` on component bit 1 and named `old_side`/`new_side` locals both tie 75 (with `cross3f_staged` +
+// preset 103); `state_forward` pointer inside `if (c && turning)` 81 (`1385 B`); inline `angle * g_510c54->rate`
+// dropping `rotation` local 122 (`1383 B`, same with cross-TU `rotate_direction`); inline `moved_away` expression in
+// side test 123 (`1375 B`); existing `vector3f_scale(&movement, scale, &state->velocity)` 133 (`1382 B`); existing
+// `copy_vector` on `rotated` (alone or with snap/final stores) 190 (`1372 B`). Body unchanged at 75.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

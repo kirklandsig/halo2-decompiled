@@ -1815,6 +1815,34 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // `if (local_7[0x81])` 1426 (`6249 B`); `contact` pointer declared ahead of `if (!contact->field_b3)` 1438 (`6201 B,
 // fr=0x5c8, mk=788`); in-place magnitude (no input copy) only at the three non-normalizer sites 1472 (`6108 B,
 // fr=0x5a8, mk=788`). Body unchanged at 1291.
+// M3 lane GD r90 (22 valid untried compiled fast trials across 3 batches with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0
+// and 0x2277b0 all MATCH every run, 0 caveats; control 1291 at 6238/6238 B, +0x2, fr=0x5cc, 1452/1455 insns, imul=0,
+// wf=0; body unchanged): standalone on HEAD (10 trials): existing s_vehicle_ray + s_unknown_1eb550 headers and early
+// s_impact_data ahead of normalize_inline + `/ 16.0f` mass bound both tie 1291 (same code); inline abs inside `||`
+// keeping ternaries 1292 (6238 B); defining s_vehicle_physics_state directly without local_0 cast 1327 (6238 B);
+// gravity/length stiffness local 1339 (6238 B); inline abs + `<=`/`>=` tilt-ramp arms 1362 (6238 B); wheel force
+// through vector3f_add_scaled 1369 (6238 B); split wheel sign square + push-down step 1390 (6249 B); typed impact-list
+// lookup without local_81 1405 (6252 B); dropping local_20 1420 (6249 B). On a shared-helpers rebuild with plain-inline
+// impact-list count/element accessors (`wf=1` without any extra function_2079f0 calls), both-inputs-copied local_58
+// (`normal_copy` at retail [esp+0xd0]) and real vector3f_scale static friction (held as a patch; uses match-only
+// use_planar_velocity ahead of three field_82 ternaries and early kinetic sqrt): with direct local_56, normalize3d,
+// component-subtract local_58, no local_46 and local_1 first hits 1321 at exact 6238/6238 B, exact fr=0x58c, +0x11,
+// 1453/1455 insns, imul=3/3, wf=1 (local_3/+0xcc, local_5/+0xc0, local_4/+0xb4, local_55/+0x110, local_35/+0x15c and
+// the epilogue all at retail offsets; keeping local_46 gives fr=0x590 at 1361 / 1429 with copied local_56;
+// scale_vector_by_double + vector3f_add_scaled 1383 at fr=0x590; esi-before-ebp + vector3f_add_scaled 1375 at exact
+// 6238 B / fr=0x58c, + inline mass clamp/tilt/wheel add_scaled/early s_impact_data 1394 at 6248 B / fr=0x58c); file-local
+// plane-projection helper 1377 (6197 B, fr=0x588, + inline mass clamp 1426). Pure real-forms variants on that base
+// (no match-only forms): original-order field_82 choices + late kinetic sqrt 1380 (6224 B, fr=0x590, imul=3/3, wf=1)
+// and 1443 (6176 B, fr=0x590); HEAD if/else + late kinetic sqrt 1505 / 1558 (fr=0x598/0x594, imul=0, wf=1). Body unchanged.
+// M3 lane GA r151 (11 untried compiled fast trials with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0 all MATCH
+// every run, 0 caveats; control 1291 at 6238/6238 B, +0x2, fr=0x5cc; body unchanged): wheel oscillation commuted
+// operands, `local_18 + local_17` ray length order, and nested `if (local_7[0x81]) { if (local_20 != NONE) ... }` all
+// tie 1291 (same code); `long sign` local in `local_13` 1297 (`6238 B`); `local_71` without outer unary negation 1356
+// (`6238 B`); 2-use `is_sliding` bool across both `function_2078f0` calls 1357 (`6238 B, fr=0x5d0`); `if`-clamped
+// push-down `local_54` 1361 (`6249 B`); direct `*(short *)(local_81 + 2)` inner `local_87` bound 1363 (`6249 B`);
+// `slope` local ahead of `PIN` for `local_67` 1372 (`6185 B`); inverted `>=` `local_25` ternaries keeping
+// `local_97`/`local_98` 1376 (`6249 B`); `(local_21->unknown04 & 0x20)` mask replacing `TEST_FIELD_BIT(local_21->flag5)`
+// 1415 (`6265 B`). Body unchanged at 1291.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

@@ -719,6 +719,34 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // 0x210850 base result each 1108. Both facing dot helpers, vector3f_assign on aim, game_seconds_to_ticks_round,
 // shared grenade settings, actor_get, named parent tag, dword object flags, byte entry mask, one gate state read,
 // typed prop state, typed 0x1fe0e0 result and bool first on 0x1e4220 each 1101.
+// M3 lane 6 r322 (H2M_FAST with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0, all MATCH each run;
+// control 1101 at 5112/5128 B, +0x2). Forms: the third-kind cooldown store after the pending-flag switch 1101 (same
+// code); the cluster index read once into a local ahead of the 0x739 store 1120 (5108 B); the 0x73a clear after the
+// 0x73b store 1102; the 0x73c store ahead of the 0x739 store 1101 (same code); the projectile radius read through a
+// pointer to the field at both uses 1093 (5116 B, NOT kept: retail's radius block is the control's code row for row,
+// and the pointer adds an `add eax, 0xd0` retail does not have, so the gain is from the length alone); the point
+// arm's 0x739/0x73c clears as one chained assignment 1101 (same code). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its
+// file's /Ob1) and 0x200110. Body unchanged.
+// M3 lane 16 r272 (H2M_FAST with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0, all MATCH each run;
+// control 1101 at 5112/5128 B, +0x2; body unchanged). An empty statement standing for one the release build compiles
+// out, the form that matched 0x5e7f0, does nothing here: ahead of the special-mode block, under an
+// `if (actor->state != 0)` at the transition, as the default arm of the state switch, after the countdown decrement,
+// and ahead of the weapon test or of the 0x1fe0e0 call (which still expands) 1101 each (same code); one in its own
+// block at each of the eleven failure tests after the target block 1110 (5116 B). A `short` failure code set at those
+// tests and never read 1101: only the first aim-offset sum swaps its operands, to the order retail does not have. No
+// `__stdcall`, here and at the caller's declaration, 1101 (same code: the argument stays on the stack). On lane 12
+// r242's held lead (948 again, 5120 B; 218 aligned differences with stack offsets and addresses masked), diagnostics
+// only: the tail's two flags and the scale declared at their first use with `scale = 1.0f` in the three fire arms 981
+// (5136 B, 181 aligned), with the cluster index read at both uses as well 976 (175 aligned). The tail from the 0x1c8d20
+// result on then differs only in the scratch register at three loads, so judge this lead by aligned rows: its
+// positional count rises while the code gets closer. On that form the plain convention and one to three pairs of
+// parentheses on the first float test are the same code; the unread failure code 976 (173 aligned: there the swapped
+// sum is retail's); the empty blocks 975 (185 aligned); one to eight unused locals 972 to 976 (170 to 175 aligned, the
+// best at two to four), so the symbol count is not what is left. Allocation reading: the piece of actor_index that
+// reaches the transition counts only the 0x1fe120, 0x255d60, 0x1fe1e0, 0x1fee20 and 0x1fe620 argument reads and costs
+// -2, so it gets no register; the 0x1ffbd0, 0x1f50e0, 0x298b60 and 0x298bc0 reads, which retail serves from the same
+// ESI, fall outside it. What is missing is where the range is cut, not more reads. Still BLOCKED-BY 0x1fe0e0, 0x1e4220
+// (its file's /Ob1) and 0x200110.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {

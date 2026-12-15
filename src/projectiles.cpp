@@ -2680,6 +2680,19 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // phys+contrail 0, spin 48, tail 65) and with to_aim vector3d_from_points3d recovers exact fr 0x118 and +0x2d first diff
 // (918, al 577, mk 263, entry+loop 0; 0xfaa60 moves 1125 -> 1138 under /Ob2); file-local in-place rotation helpers
 // (staged j/k cross terms, dot+cross3f/cross3f_staged, and copy-based) 930..1952, 0xfaa60 long collision_count 943 (0xfaa60 1166).
+// M3 lane GC r86 (18 untried compiled fast trials across 2 batches on 976 under /Ob1 with 0xfaa30, 0x24590, 0x30bf0,
+// 0xf8de0, 0xfa100, 0x1ca690, 0xfc330, 0xf87f0, 0xf86f0, 0xf8db0 and 0xfc030, plus 0xb77d0/0xb9c60 in batch 2, all
+// MATCH every run, 0 caveats; control 976 at 4682/4682 B, +0x2, fr 0x114, 0xfaa60 1125; body unchanged): nested
+// `collision_count != 10` / `action != 2` and `vector3f_add_scaled` on `end_point` tie 976 (`4682 B`, same code);
+// `s_projectile_target const *` + `vector3d_from_points3d` on `to_aim` 976 (`4683 B`, target pointer alone 1025 at
+// `4663 B`); `collision_count > 0` in contrail check 977 (`4682 B`); single-return `projectile_object_predicted`
+// (alone or with `function_b9c60`) 993 (`4693 B`, moves `0xfaa60` `1125 -> 1165`); pre-initialized `fraction = 1.0f`
+// 1027 (`4663 B`); collision lerp via `scaled_difference3f` + `vector3f_add` 1031 (`4708 B`); `function_x84d9e8` on
+// guidance / spin / all 4 rotations 1034 / 1085 / 1091 (`4712 / 4599 / 4581 B`, stays out of line under /Ob1);
+// `cross3f` on `axis` 1052 (`4718 B, +0x6, fr 0x118`); ternary action condition in `while` 1057 (`4713 B`); separate
+// guidance/movement `forward`/`up` scopes 1075 (`4738 B, fr 0x128`, + `cross3f_staged` movement basis 1116 at `4780 B`);
+// speed curve reading `projectile->forward` directly 1083 (`4616 B, fr 0x108`); calling `function_b77d0` 1176 (`4528 B`,
+// stays a call under /Ob1). Still BLOCKED-BY 0xfaa30 (file /Ob1).
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {
@@ -3447,6 +3460,22 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // multi-use falloff `fraction` inside `PIN` 1233 (`4776 B`); existing `function_1895f0` in sound loop 1250 (`4692 B`,
 // stays out of line under `/Ob1`). Still BLOCKED-BY `0xfaa30` (`/Ob1`) and `projectile_effect_parameters_initialize`
 // `flags = 0` (`0xfcbc0`). Body unchanged at 1125.
+// M3 lane GB r151 (24 compiled untried fast trials across 2 batches with all 10 matched peers 0xfaa30, 0xfbfd0, 0xfd4c0,
+// 0xfd7d0, 0xfd560, 0xf8200, 0xfa580, 0xfbd40, 0xfcbc0 and 0xfc330 MATCH unless noted, 0xf8eb0 976, 0 caveats on 0xfaa60;
+// control 1125 at 4808/4828 B, +0x2, fr=0x21c, al=547, mk=187; body unchanged): byte bitfield at +0x10a on `s_projectile`,
+// direct `vector3f_scale` velocity-noise scaling without storing `length`, initial friction via `vector3f_scale` keeping
+// `friction` or `*=`, `s_effect_parameters` bitfields (`flag2`/`attached`) in `projectile_impact_effect_parameters`, `TAG_GET`
+// in vitality lookup, `short response_flags`, chained `damage.position = damage.origin = collision->point`, nested
+// `normal.k > 0.3f` settle guard, and normal-first `impact_cosine` all tie 1125 (`4808 B`, identical bytes); existing
+// `basis_dot_xzy` bounce dot 1125 (`al=546, mk=186`); `owner.unknown4` before `owner.unknown0` in
+// `projectile_impact_effect_parameters` 1125 (`al=548`); existing `function_259d0` for angular/velocity noise 1125 (`mk=190`);
+// `scale_effects_by` as `if/else if` 1125 (`al=556, mk=202`). Regressions: 2-byte enum wrapper on `response`/`potential_response`
+// 1131 (`4808 B`); water bitfield toggle 1136 (`4808 B`); `vector3f_add_scaled` bounce reflected 1141 (`4828 B, fr=0x228,
+// al=531`); `basis_dot_xzy` `speed_squared` 1169 (`4792 B`); `long response_type` 1181 (`4792 B`); 6-bit bitfields on
+// `s_type_1e6529::unknown84` and `s_projectile_definition` +0x128 1191 (`4840 B`, breaks `0xfc330`); `basis_dot_xzy`
+// `impact_cosine` 1198 (`4840 B, al=536, mk=181`); tail switch as `if/else if` 1206 (`4752 B`); direct `function_30bf0` on
+// `direction` 1293 (`4716 B`); loop-initialized `effects`/`sounds` arrays 1464 (`5048 B`). Still BLOCKED-BY `0xfaa30` (`/Ob1`)
+// and `projectile_effect_parameters_initialize` `flags = 0` (`0xfcbc0`). Body unchanged at 1125.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)
