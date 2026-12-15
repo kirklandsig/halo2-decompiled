@@ -2341,6 +2341,19 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // (`3047 B`), with explicit 2D dot + `dot3f_kij` on `d2`/`d1` 64 / 73 (`3047 B`), or with 2-use history previous-input
 // pointer 209 (`3047 B`); `dot3f_kij` on both `d1`/`d2` 239 (`3049 B`); a file-local bit-test helper on entry flags 267
 // (`3050 B`); low-normal in-place `vector3f_scale` + `vector3f_add` `desired` 328 (`3038 B`). Body unchanged at 110.
+// M3 lane GC r99 (19 untried compiled fast trials + 1 repro with all 10 matched peers 0x1f0450, 0x24590, 0x1f03e0,
+// 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 MATCH and 0x1f2250 410 unchanged every run, 0
+// caveats; control 110 at 3047/3047 B, +0xd; body unchanged): on HEAD (110, 11 trials): typed `s_biped_movement` field
+// reads for `state->settings` tie 110 (`3047 B`, same code); explicit `j,i,k` low-normal `left` projection 103
+// (`3049/3047 B`, -7 under keep bar and +2 B longer, NOT kept); `function_146650() - prev == 1` 113 (`3050 B`);
+// explicit `k,j,i` Arm-3 push 114 (`3047 B`); swapped history guard `!(state->flags & 4) && ...` 116 (`3047 B`);
+// explicit `j,k,i` low-normal `d2` 130 (`3049 B`); masked exit bit store `(*(dword *)out & ~1) | (dword)gravity` 262
+// (`3029 B`); `cross3f_staged` on flying cross #4 alone 287 (`3050 B`); `gravity = gravity && limited_step && !flying`
+// 397 (`3067 B`); dropping `limited` in Arm 3 / Arm 2 465 / 500 (`3081 / 3035 B`). On held `23` lead (repro 23 at
+// `3047 B, +0x65`, 8 trials): typed `s_biped_movement` fields tie 23 (`3047 B`); explicit `j,k,i` `d2` + `j,i,k`
+// `left` projection 59 (`3047 B`; `j,i,k` projection alone 70, `j,k,i` `d2` alone 77, without high-normal `facing` 81);
+// `function_146650() - prev == 1` 68 (`3047 B`); `cross3f_staged` on flying #4 alone 243 (`3052 B`); dropping Arm-3
+// `limited` 496 (`3063 B`). Body unchanged at 110.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
