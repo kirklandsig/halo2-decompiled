@@ -47,6 +47,7 @@ FAMILIES = [
     ("the game's input layer", "game_input_test.cpp"),
     ("the game's task queue and file tasks", "game_async_test.cpp"),
     ("the names Windows's system libraries also export", "namesakes_test.cpp"),
+    ("the fix-up of aligned SSE moves", "sse_fixup_test.cpp"),
     ("the host layer's C and POSIX calls, on Linux's own library", "windows/host_layer_test.c"),
 ]
 
@@ -89,10 +90,13 @@ RANKED = [
 # is checked by the Windows run), and from host_memory.h the block seen at
 # two addresses (the graphics memory's), mapped and taken away, and the
 # call host code gives the runtime to hear of memory with a new user (the
-# graphics backend's copies; XPhysicalProtect makes it)
+# graphics backend's copies; XPhysicalProtect makes it), and from
+# host_faults.h the fix-up of aligned SSE moves put in front of a fault
+# handler set later, and its count
 HOST_CALLS = ["port_host_path", "port_evdev_attach", "port_gamepad_script_check",
               "port_gamepad_backend_calls", "port_gamepad_stop_rumble",
-              "port_host_map_twin", "port_host_unmap_twin", "port_host_physical_protect_call"]
+              "port_host_map_twin", "port_host_unmap_twin", "port_host_physical_protect_call",
+              "port_sse_fixup_install", "port_sse_fixup_moves"]
 
 # the runtime: host code for the host's own 32-bit ABI. -mstackrealign:
 # the game's code keeps the stack 4-byte aligned, as Microsoft's ABI does,
@@ -324,6 +328,41 @@ def no_randomisation():
         libc.personality(persona | ADDR_NO_RANDOMIZE)
 
 
+# a test whose standard error is checked too: a call that takes the
+# output, the standard error and the run's mode (None on Linux) and gives
+# (PASS or FAIL, the call, what) for each check
+# a line of the fix-up's report of a place (sse_fixup.c)
+FIXUP_LINE_RE = re.compile(r"^port runtime: sse fix-up: (0x[0-9a-f]{8}) (movaps|movapd|movdqa|movntps|movntpd|movntdq), "
+                           r"a (?:load from|store to) 0x[0-9a-f]{8} \(xmm[0-7]\), made unaligned; move \d+; callers"
+                           r"(?: 0x[0-9a-f]{8})*(?: \(none found\))?$")
+
+
+def fixup_report_checks(output, errors, mode):
+    """The fix-up's report on the test's standard error: every line of it
+    whole, and a line for each place the test counted (its NOTE line; the
+    Linux run's child adds one of its own); in the crash way, the
+    start-up's crash report of the fault the fix-up left."""
+    lines = [line for line in errors.replace("\r", "").splitlines() if line.startswith("port runtime: sse fix-up: 0x")]
+    matched = [FIXUP_LINE_RE.match(line) for line in lines]
+    places = set(m.group(1) for m in matched if m)
+    checks = [("PASS" if lines and all(matched) else "FAIL", "port_sse_fixup_install",
+               "each place's report on the standard error is whole (%d lines)" % len(lines)),
+              ("PASS" if lines and len(places) == len(lines) else "FAIL", "port_sse_fixup_install",
+               "each place is reported once (%d lines, %d places)" % (len(lines), len(places)))]
+    counted = re.search(r"^NOTE moves made: (\d+), at (\d+) places$", output, re.M)
+    if counted:
+        checks.append(("PASS" if len(places) >= int(counted.group(2)) else "FAIL", "port_sse_fixup_moves",
+                       "the standard error names every place counted (%d named, %s counted)"
+                       % (len(places), counted.group(2))))
+    if mode == "crash":
+        checks.append(("PASS" if "port windows: crash: exception 0xc0000005 at " in errors else "FAIL",
+                       "port_sse_fixup_install", "the fault it left is the crash report's"))
+    return checks
+
+
+ERROR_CHECKS = {"sse_fixup_test.cpp": fixup_report_checks}
+
+
 def run_family(name, test, objs, log):
     src = RUNTIME / test
     if not src.exists():
@@ -393,10 +432,11 @@ def run_family(name, test, objs, log):
     env.pop("HALO2_PORT_GAMEPAD_SCRIPT", None)
     for variable in GAMEPAD_MAP_VARIABLES:
         env.pop(variable, None)
+    errors = ""
     try:
         p = run([str(exe)], log, env=env, timeout=600,
                 preexec_fn=no_randomisation if test in FIXED_LAYOUT else None)
-        output, status = p.stdout, p.returncode
+        output, status, errors = p.stdout, p.returncode, p.stderr
     except subprocess.TimeoutExpired as e:
         output, status = (e.stdout or b"").decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or ""), "timeout"
     calls = {}
@@ -404,6 +444,9 @@ def run_family(name, test, objs, log):
         m = re.match(r"^(PASS|FAIL) (\S+) (.*)$", line)
         if m:
             calls.setdefault(m.group(2), []).append((m.group(1), m.group(3)))
+    if test in ERROR_CHECKS:
+        for state, call, what in ERROR_CHECKS[test](output, errors, None):
+            calls.setdefault(call, []).append((state, what))
     (OUT / (stem + ".out")).write_text(output)
     return {"built": True, "calls": calls, "status": status, "done": "\ndone " in "\n" + output}
 
@@ -418,7 +461,7 @@ def run_family(name, test, objs, log):
 # Windows gamepad backend in its place (gamepad_windows.c). port/probe.py
 # --windows-link takes this list for the whole game's Windows link.
 WINDOWS_RUNTIME = ["clock_threads.c", "errors.c", "handles.c", "files.c", "paths.c", "times.c", "memory.c",
-                   "console.c", "input.c", "gamepad_script.c", "gamepad_windows.c", "host_windows.c"]
+                   "console.c", "input.c", "gamepad_script.c", "gamepad_windows.c", "host_windows.c", "sse_fixup.c"]
 WINDOWS_CC = ["clang", "--target=i686-pc-windows-msvc", "-std=c99", "-O1", "-Wall", "-Wextra",
               "-Wno-unused-parameter", "-Iport/platform"]
 WINDOWS_TEST = "namesakes_test.cpp"
@@ -428,7 +471,8 @@ WINDOWS_MORE_TESTS = [("the scripted gamepad", "gamepad_script_test.cpp"), ("inp
                       ("console", "console_test.cpp"), ("files", "files_test.cpp"),
                       ("memory", "memory_test.cpp"), ("the game's file layer", "game_files_test.cpp"),
                       ("the game's task queue and file tasks", "game_async_test.cpp"),
-                      ("gamepads (the system's gamepad library)", "gamepad_windows_test.cpp")]
+                      ("gamepads (the system's gamepad library)", "gamepad_windows_test.cpp"),
+                      ("the fix-up of aligned SSE moves", "sse_fixup_test.cpp")]
 # a library a Windows test needs beside it: the test's own source built
 # again with a define, linked as a DLL with no C library and no entry
 # point, its calls exported under other names (export name: the object's
@@ -460,6 +504,12 @@ WINDOWS_TEST_RUNS = {
                                             "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
         ("the time limit's motor stop", {"HALO2_PORT_TEST_MODE": "timed", "HALO2_PORT_WINDOWS_SECONDS": "5",
                                           "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
+    ],
+    # the fix-up's test, and its way out: a fault the fix-up leaves, with
+    # no handler of the test's, ends in the start-up's crash report
+    "sse_fixup_test.cpp": [
+        (None, {}),
+        ("a fault it leaves ends in the crash report", {"HALO2_PORT_TEST_MODE": "crash"}),
     ],
 }
 # a run that must end with another status than 0, by its mode: the
@@ -1109,6 +1159,11 @@ def run_windows(args):
                 m = re.match(r"^(PASS|FAIL) (\S+) (.*)$", line)
                 if m:
                     results.setdefault(m.group(2), []).append((m.group(1), m.group(3)))
+            if test in ERROR_CHECKS:
+                err_path = pathlib.Path(str(out / (stem + (".%s" % mode if mode else "") + ".out")) + ".err")
+                errors = err_path.read_text(errors="replace") if err_path.exists() else ""
+                for state, call, what in ERROR_CHECKS[test](output, errors, mode):
+                    results.setdefault(call, []).append((state, what))
             good = sorted(n for n, checks in results.items() if all(s == "PASS" for s, _ in checks))
             bad = sorted(n for n, checks in results.items() if any(s == "FAIL" for s, _ in checks))
             checks = sum(len(v) for v in results.values())
