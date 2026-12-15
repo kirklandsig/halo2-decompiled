@@ -1834,6 +1834,15 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // plane-projection helper 1377 (6197 B, fr=0x588, + inline mass clamp 1426). Pure real-forms variants on that base
 // (no match-only forms): original-order field_82 choices + late kinetic sqrt 1380 (6224 B, fr=0x590, imul=3/3, wf=1)
 // and 1443 (6176 B, fr=0x590); HEAD if/else + late kinetic sqrt 1505 / 1558 (fr=0x598/0x594, imul=0, wf=1). Body unchanged.
+// M3 lane GA r151 (11 untried compiled fast trials with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0 all MATCH
+// every run, 0 caveats; control 1291 at 6238/6238 B, +0x2, fr=0x5cc; body unchanged): wheel oscillation commuted
+// operands, `local_18 + local_17` ray length order, and nested `if (local_7[0x81]) { if (local_20 != NONE) ... }` all
+// tie 1291 (same code); `long sign` local in `local_13` 1297 (`6238 B`); `local_71` without outer unary negation 1356
+// (`6238 B`); 2-use `is_sliding` bool across both `function_2078f0` calls 1357 (`6238 B, fr=0x5d0`); `if`-clamped
+// push-down `local_54` 1361 (`6249 B`); direct `*(short *)(local_81 + 2)` inner `local_87` bound 1363 (`6249 B`);
+// `slope` local ahead of `PIN` for `local_67` 1372 (`6185 B`); inverted `>=` `local_25` ternaries keeping
+// `local_97`/`local_98` 1376 (`6249 B`); `(local_21->unknown04 & 0x20)` mask replacing `TEST_FIELD_BIT(local_21->flag5)`
+// 1415 (`6265 B`). Body unchanged at 1291.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

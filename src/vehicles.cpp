@@ -9091,6 +9091,16 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // cosine (no x87 duplicate), multiplies the negated i by the sine ahead of fcos, and loads both trig values from their
 // homes again once the new up.i is formed; its bank is likewise loaded from its home twice (cosine, cross, sine). This
 // build keeps one load in every form, helper or hand-written, so the second load is not a statement order.
+// M3 lane GA r151 (12 valid untried compiled fast trials with 10 matched peers 0xf4360, 0xf42f0, 0xf4250, 0xf1380,
+// 0x2056e0, 0x30bf0, 0xba1d0, 0xd1210, 0x141f60 and 0x142eb0 MATCH and 0xf44a0 118 every run, 0 caveats; control 948
+// at 5094/5094 B, +0x2, fr=0xf8, 1182/1179 insns; body unchanged): existing physics_gravity_get() and pointer-returning
+// vehicle_transpose chained at the second or both calls all tie 948 (5094 B); MIN/MAX slip_bank without biased local
+// 959 (5094 B); spin update in both arms without change local 991 (5107 B); spin delta local 1010 (5075 B); split
+// angular velocity difference before rotation_matrix copy with vector3f_scale after 1015 (5094 B); flat bank merge
+// if/else if/else 1031 (5094 B); double-precision driver forward rows 1043 (5094 B); clean anchor bundle on fr=0xf8
+// (no relative or bool boosting: short bool/if or bool/ternary reversal loop + MAX/MIN lift + normalize_inline +
+// normalize3d) 1050 / 1048 (5123 / 5127 B, cuts masked diffs nearly in half); driver new_up ahead of desired.forward
+// 1062 (5123 B). Body unchanged at 948.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {
