@@ -10,6 +10,7 @@
 #include "unknown_0259d0.h"
 #include <math.h>
 #include "globals.h"
+#include "render_view_storage.h"
 #include "vector_products.h"
 #include "matrix_transform.h"
 
@@ -76,8 +77,6 @@ struct s_2f970_view
 	byte unknown69[3];
 	real offset_x, offset_y;
 };
-
-bool g_4ba019;
 
 struct s_short_bounds_3f660
 {
@@ -1868,6 +1867,18 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // The guard alone, screened in this image (0x142570's file added), 845 at 3483 B with the call still expanded, where
 // earlier rounds read 951 with the call out of line: the reduced image's inline limit moves with the files in it, so
 // a form that turns on that call needs the plain check. BLOCKED-BY 0x38390 (the link's inline limit). Body unchanged.
+// M3 lane 1 r246 (fast screen with 0x38390, 0x391f0, 0x28580 and 0x12de70, MATCH each run; 0x36b50 242; control 822 at
+// 3483/3483 B, +0x17, aligned 741, masked 374; 0x38390 expands in every form). The extent read through a const
+// reference for the copy and the radius (retail forms `lea esi, [ebx + 8]` once for both) 822 (masked 380); the camera
+// position through a const reference in the copy, the volume loop and the exclusion test 845 (3467 B); the volume scan
+// walking a pointer up to the end of the list 869 (3511 B, frame 0xd4); the scan counting down 839 (3483 B); the live
+// test as `active > limit || inside` with the cull first 822 (same code); the exclusion radius read from the state at
+// each use 849 (3499 B); the player count read at each use in one divisor expression 822 (aligned 735, masked 381); the
+// first transform's input as a whole point copy 865 (3509 B, frame 0xdc); extent reference, camera reference and direct
+// exclusion radius together 822 (aligned 753, masked 415); extent reference, camera reference, one divisor expression
+// and the cull first 845 (3467 B). None goes below 822 while the 0x38390 call expands. Still BLOCKED-BY 0x38390 (the
+// link's inline limit). The same limit shows in 0x262ba0, where retail calls 0x25d700 and 0x25c820 and this link
+// expands them. Body unchanged at 822.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

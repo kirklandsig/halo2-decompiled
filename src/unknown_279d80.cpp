@@ -2793,6 +2793,13 @@ void function_27dd10(void)
 // the node index parameter as `long *` (the wrapper passing its local's address) 2 / 2; the node index and the bit-flags
 // cursor both as pointers 2 / 2; `if (arg_0 == 0) __assume(0);` ahead of the interpolation arm's apply, as the matched
 // 0x2898b0 walk has it, 2 / 2; the four together 2 / 2 (all the same code everywhere). Body unchanged.
+// M3 lane 13 r236 (fast screen with 0x281b60 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x27f530 and 0x2898b0, all MATCH unless noted; control 2 / 2; scores here / 0x281b60): node_destination_get's mapped
+// index typed `short` 382 / 367 (1753 B; every walk user but 0x288570 and 0x289580 regresses); the mapped output
+// pointer formed in two steps (the output base, then `+= local_4`) 2 / 2 (same code); the output-cursor start read
+// from the settings field instead of the local copy 2 / 2 (0x288570 120); node_flags_test's bit as `(flags[index >>
+// 5] >> (index & 31)) & 1` 385 / 388 (every walk user regresses); the bit-flags cursor chosen in function_288571 ahead
+// of each pass instead of inside the walk 2 / 2 (same code). Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3540,6 +3547,15 @@ void function_2818e0(void)
 // unchanged.
 // M3 lane 11 r242: the five shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 2, 2, 2. Body
 // unchanged.
+// AC753: the rotation counter still reloads ECX before EBX. A common overlay
+// using vector3f_add_scaled or selecting the plain sum for full weight scored
+// 4 each. Frame displacement via vector3f_assign and a scaled add or separate
+// scale and add 135 each. Scalar SSE overlay by axis with a destination load
+// or value 365/360, named axes with lane stores or lane adds 389/415. Shared
+// packet end for empty and occupied groups 380, clipped for both 87, shortened
+// in place 384. Typed short map, dword flags or both on s_graph_inheritance 2 each.
+// Moving a transform position with point_offset_along_vector at unit distance,
+// in both overlay arms or with one selected distance scored 4/61/4.
 // @retail 0x281b60
 void function_281b60(void)
 {
