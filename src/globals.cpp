@@ -98,7 +98,6 @@ vector3f *g_4687ac = (vector3f *)&g_440b2c.left;
 vector3f *g_4687b0 = (vector3f *)&g_440b2c.up;
 extern const void *g_479864;
 c_data_allocator *g_46875c = (c_data_allocator *)&g_479864;
-real g_5476c4;
 s_record_pool *g_4cf78c;
 s_record_pool *g_4e8c24;
 s_mp_globals *g_4e9ae8;
