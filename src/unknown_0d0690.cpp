@@ -1098,7 +1098,8 @@ PRIVATE __forceinline real lighting_function(s_tag_data const *function, real in
 	{
 		real lower = *(real *)(header + 4);
 		real upper = *(real *)(header + 8);
-		return (upper - lower) * lighting_pin(value, 0.0f, 1.0f) + lower;
+		value = lighting_pin(value, 0.0f, 1.0f);
+		value = (upper - lower) * value + lower;
 	}
 	return value;
 }
@@ -1124,7 +1125,10 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
     return 0.0f;
 }
 
-// score 450 (was 501): 2189/2189 B, frame 0x28. TEST operands at +0x2b, lightmap vs normal
+// score 390 (was 414): single-return lighting_function clamping value in place (as function_13bb90) removes the
+// duplicated fourth-call tail and recovers 2189/2189 B at frame 0x28; TEST operands at +0x2b, lightmap vs normal
+// loads, length slot, pins, rotation and scale scheduling remain.
+// Earlier 450 (was 501): 2189/2189 B, frame 0x28. TEST operands at +0x2b, lightmap vs normal
 // loads at +0x49, length slot, pins, rotation and scale scheduling differ. A square-weighted
 // reflected color doubled in place by vector3f_scale restores the RGB store order.
 // Earlier work recovered the 0x28 frame and entry/scan (0..28, +0x2b) at 2189/2189 B (aligned 527 ->
@@ -2670,6 +2674,25 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // without the copy 521 / 239; three with the copy 473, 522, 419 / 414 each. The copy is what moves 0xd4080, and
 // nothing gains without it. Not kept: the 146 rests on four statement moves, the 387 costs 0xd4080; both held as
 // patches. Body unchanged.
+// M3 lane GB r161 (35 compiled untried fast trials across 4 batches with all 12 matched peers 0x3db00, 0x3dfe0,
+// 0x117c80, 0x13b390, 0x30bf0, 0x170d70, 0x224550, 0xd1a30, 0xd1850, 0xd3630, 0xd47d0 and 0xd1e10 MATCH unless noted;
+// plain confirmed 414 -> 390 at 2189/2189 B with all 27 matched peers in this file, callers, callees, 0x1c4590 and
+// 0x24cf66 MATCH and 0xd4080 unchanged at 204): kept single-return `lighting_function` assigning `value =
+// lighting_pin(value, 0.0f, 1.0f); value = (upper - lower) * value + lower;` (same single-exit form as matched
+// `function_13bb90`, 414 -> 390, -24, exact 2189/2189 B; `if/else if` single-return and `0.0f > value` ternary tie
+// 390; two-return `if/else if` 393; local `t` as `function_13bb40` ties 414). Other clean main-order trials (0xd4080
+// 226 fast unless noted): `mask & flags` and shared 2-caller luminance helper with 0xd4080 tie 414; `pinned_real` on
+// luminance ties 414, on direction0.k 409, on both 408, with `pinned_real` in `lighting_function` 407 (`2194 B`), and
+// `lighting_function` + luminance `if/else if` + `pinned_real` direction0.k 389 (NOT kept: mixed subset, luminance
+// `if/else if` alone regresses to 513 and with two-return `lighting_function` to 516); all three scalar clamps as
+// `if/else if` 406; `normalize_inline` on both vectors 450; 3-use `inv_square` local 515; `function_x84d9e8` 542;
+// in-place `*=` color scales 557 and `pinned_real` in `lighting_pin_color` 600 (both regress 0xd4080 and lose 0x3db00/
+// 0x3dfe0). Match-pursuit trials on retail statement order (held as a patch, NOT kept: statement moves): rebuilt lead
+// with `normalize3d` and accumulated `scale0` 432 (`ad=128`; `mask & flags` 432, `func`-LHS falloff 433, `x84d9e8`
+// 486, `normalize_inline` on normal 517, in-place `*=` scales 566 losing callers); moving plain normal copy ahead of
+// length + in-place luminance `if/else if` clamp 303 (`2189 B, ad=112`, `0xd4080` unchanged; with `copy_vector` 366,
+// `pinned_real` in `lighting_function` 318, color1 pointer 318, k-j-i rotation diagnostic 383 at `ad=109`, hoisted
+// `type_mask` 568).
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)

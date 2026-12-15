@@ -4156,6 +4156,14 @@ real g_47ff30 = 2.5f;
 // j and k in registers), bank's home (retail 0x10, ours 0x30 with one more store), the turn and both transforms' setup
 // (retail copies the current up from the vehicle base and the forward through a pointer, inside the cosine's
 // latency), and the order of the two end scales. Body unchanged.
+// M3 lane GD r98 (14 untried compiled fast trials with all 13 matched peers 0x30bf0, 0xba1d0, 0xd1210, 0x11d790,
+// 0x141590, 0x141f60, 0x142a60, 0x2053c0, 0x2056e0, 0xeec90, 0xef070, 0xef4f0 and 0xf44a0 MATCH every run, 0 caveats;
+// control 672 at 3244/3244 B, +0x2, fr=0x100; body unchanged): uncast sin/cos, sinf/cosf, existing vehicle_cross on all
+// three cross sites, vector3f_scale on force and torque keeping the mass local, vector3f_scale + vector3d_from_points3d
+// on torque (3245 B), and bit_vector_test on flags_134 bit 23 all tie 672; existing vehicle_turn_about (real or
+// sinf/cosf) 673 (3244 B), with long double angle 677 (3244 B); existing vehicle_dot on all three speeds 709 (3244 B,
+// fr=0x104); basis_dot_xzy on all three speeds 722 (3254 B, fr=0x104); cross3f_staged on transforms or all three cross
+// sites 727 (3255 B); dot3f_kij on up_speed and left_speed 732 (3217 B). Body unchanged at 672.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -8292,6 +8300,14 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // (no relative or bool boosting: short bool/if or bool/ternary reversal loop + MAX/MIN lift + normalize_inline +
 // normalize3d) 1050 / 1048 (5123 / 5127 B, cuts masked diffs nearly in half); driver new_up ahead of desired.forward
 // 1062 (5123 B). Body unchanged at 948.
+// M3 lane GD r98 (14 untried compiled fast trials with all 11 matched peers 0xf44a0, 0xf4360, 0xf42f0, 0xf4250,
+// 0xf1380, 0x2056e0, 0x30bf0, 0xba1d0, 0xd1210, 0x141f60 and 0x142eb0 MATCH every run, 0 caveats; control 948 at
+// 5094/5094 B, +0x2, fr=0xf8; body unchanged): uncast sin/cos, direct sinf/cosf, cross3f_staged on both current.left
+// and desired.left, and PIN on brake and spin step all tie 948 (5094 B); vector3d_from_points3d on velocity adjust 966
+// (5094 B); direct vehicle->forward in pitch 967 (5094 B); vehicle_dot on drift/side/along 1004 (5094 B); existing
+// vehicle_turn_about (real, long double, or sinf/cosf) 1054 (5075 B); existing vehicle_turn_toward 1055 (5075 B); both
+// turns together (with or without cross3f_staged) 1076 (5043 B); uniform vehicle_magnitude across all twelve SSE abs
+// sites 1079 (5094 B). Body unchanged at 948.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

@@ -1950,6 +1950,16 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // of the enable branch); scale_particle_vector_2b, point_offset_along_vector with length*i and right-hand j/k, and
 // adjacent declared before the neighbour loop (with or without point3f * output) all tie 245 (1787 B, +0x21);
 // reusing direction as the axes ray 296 (1767 B). Body unchanged at 363.
+// F637. Separate seed restore and search arms 428. Indexed section at the primary or both
+// instance submissions 431/437, with a Boolean input at the primary 410 (0x1170, mode in CL).
+// Copy on source identity 369, select world probes by the excluded index 390, effect source
+// position and cluster 363. Updating the source on a trace 364, retaining admission for the
+// copy 395, copying an instance on admission 394. Both callers lost at 369 and 395.
+// On the scoped Boolean form with early indices, updating the source 361 gets the entry
+// registers and immediate pushes but omits the second source test. Recheck at success 385,
+// with admission tested first 350, inside trace success 350, on the selected placement 355.
+// NOT kept: type, order and repeated tests, held as patches. Both 350s put -1 in EBP,
+// the vector in EBX and the mode in CL. The original frame is still 0x1178 against 0x1170.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)

@@ -2975,6 +2975,17 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // centred test in a predicate helper or in a bool 608 each; the id read at each use 680. An inlined helper's pointer
 // parameter becomes the local's address again before the call is rated, so it does not act as the alias does. Body
 // unchanged at 677.
+// M3 lane GD r98 (19 untried compiled non-alias fast trials across 2 batches on the held match-pursuit base without
+// the channel alias, plus repro controls; all 7 matched peers 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760, 0xcd660
+// and 0x111650 MATCH every run, 0 caveats; HEAD control 677 at 3405/3403 B, +0x24; body unchanged): clean non-alias
+// base 607/608 (3413 B, +0x2b4, fr=0xd4, 41 calls, 2 fpatan, overlay-loop channel_play still expanded inline); nested
+// outer graph guard, nested outer+fabs guards, ternary PIN clamp, nested else-if clamp, two sequential ternary clamps,
+// short/dword/pre-increment loop counters, typed unit overlay array, 3-statement ratio, nested 104/108/outer guards,
+// and bool play result all tie 607/608 (3413 B, loop channel_play still expanded); fabs >= 0.0001f with nested outer
+// guard 617 (3415 B); id.index != NONE with nested outer guard 623 (3424 B); UNIT_ANIMATION_STATE(unit) / full
+// UNIT_ANIMATION_OBJECT lookup as the loop's state receiver 667 / 651 (3437 / 3434 B); direct control->overlays[i] 676
+// (3403 B, fr=0xd0); separate c_animation_channel inside the overlay guard 677 (3435 B, 42 calls). Every non-alias
+// C++ spelling keeps the loop's channel_play expanded inline. Body unchanged at 677.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)

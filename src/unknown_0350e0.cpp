@@ -6303,6 +6303,17 @@ typedef char assert_clip_4a1e0[(offsetof(s_clip_context_4a1e0, view.clip) == 0xa
 // span 198, both corner offsets 218, offsets and clip span 200, clip points shared from
 // the overlap test 408 (loses 0x31170). A real viewport for all paths 237, with depth
 // and whole copies 264.
+// AC770. Screen result record 182 held as a patch (one transfer, frame 0x30), direct stores 233.
+// Both with clipped edges 211/229, or with y inverted in its own members 211/232. Top pixel
+// saved or vertical pixels exchanged after mapping 234/231. Corner loop with PIN in each
+// expression 196, both clamps per corner 177 held as a patch (array, frame 0x28), clipped
+// inputs 207, two passes 201. With vector2d_from_points2d inside the loop 194, preclipped 198.
+// Separate points 191, scalar edges 201, clipped point initializers 194. In-place offsets
+// through vector2d_from_points2d 175 held as a patch (y0 before x1, earlier vertical screen
+// reads and mixed origin reads, match only). Original output order 219, one origin throughout
+// 288, both endpoints throughout 430 (loses 0x31170), one origin in corner order 245.
+// A one-caller corner helper 176, with the screen passed by value 213 (frame 0x20, held as
+// patches). The latter restores four integer spans but neither default moves past the return.
 // @retail 0x4a1e0
 void function_4a1e0(s_view_source *source, s_view_camera *camera, long resource_index,
     s_view_flags *flags, real unused_scale, bool enabled, real scale)
@@ -7819,6 +7830,20 @@ void function_4a780();
 // through scale_particle_vector_2b, point2f size and dot3f radius 261 each. Separate
 // translation through vector3f_scale 339. Distance pair as real_bounds 323 and k,i sum
 // then j 328 give the retail dot order. Double accumulator 356, caller 0x335e0 loses.
+// AC771. Choosing setup or continuation once before the state writes gives 459,
+// or 420 with one return. Testing that choice at the draw gives 468 or 462,
+// rejecting it early 447. All five move the index to EAX and lose 0x335e0 (15).
+// Rejecting both idle bytes first 289. dot3f_kij restores k,i,j at 329.
+// real_point3d_set for the displaced center, the difference in the matrix
+// or center, both point operations, and the radius in the call each 261.
+// Separate dimensions scaled into the radii 265, double scale 268.
+// Adding the selected magnitude into the diameter 275, selecting it in the
+// depth sum 261. Advancing depth 330, shared negative offset 364, interval
+// before translation 307 (XMM1 and both plane stores agree). Separate endpoints
+// 330, also translated together. Cone loop 415, pass masks 353, two pass tests 316.
+// Seeding both extents in the clamp arms 328. Axial first fixes the slots at
+// 258, extents before the matrix bring the width load forward at 256, scale
+// last 261. NOT kept: order and small gains. Both gains held as patches.
 // @retail 0x32350
 bool __stdcall function_32350(long index, real input_alpha)
 {

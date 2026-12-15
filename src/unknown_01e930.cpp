@@ -1315,6 +1315,18 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // open on `function_80e14` + `function_163870()` base `280` (`1100 B, +0x15`; `short format = 10` before surround and
 // a non-volatile 4-byte entry struct zeroed twice and passed to an empty inline helper both DSE'd/tie `280`; `open_flags`
 // local `281` at `1098 B`). Body and flags unchanged at 245.
+// M3 lane GB r161 (14 untried compiled fast trials: 10 in place on the 245 base, 4 screened with `/arch:SSE` on this
+// file and restored; all 19 matched peers MATCH unless noted, 0 caveats on 0x156090; control 245 at 1098/1098 B, +0x2,
+// fr=0x3c; body and flags unchanged): in place on 245 (10): 4-stage positive return-on-success with one failure cleanup
+// at the bottom scores `231` (`1104 B`, NOT kept: swapped `if/else` arms and longer than retail; + `if`-raised
+// `open_flags` `243` at `1106 B`, + `size += 0x1000000` `253` at `1099 B`); ternary `open_flags`, `for`-loop retry
+// header, and double `0.1` timeout all tie `245` (`1098 B`); `attempts >= 30` `if/else` `270` (`1098 B`); `size +=
+// 0x1000000` `273` (`1098 B`); brace-initialized memory-status struct `285` (`1098 B`, breaks `0x155e50`/`0x156710`/
+// `0x156810`); shared 4-element audio arrays with ternary count `286` (`1055 B`). Screened with `/arch:SSE` on this
+// file (4, restored): 4-stage return-on-success on 245 `235` (`1103 B`); on `function_80e14` base, `format = 10` passed
+// to all three sites `295` (`1077 B, +0x15`), aggregate-zeroed memory-status struct plus duplicate field zero `300`
+// (`1077 B`, breaks `0x155e50`/`0x156710`/`0x156810`), and `texture` before `unknown54` `302` (`1079 B, +0x15`). Body
+// and flags unchanged at 245.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {
