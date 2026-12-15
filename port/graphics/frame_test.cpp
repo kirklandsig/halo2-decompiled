@@ -517,19 +517,42 @@ int main()
 			depth_holds_expected() && depth_memory_holds_expected());
 
 		/* a 64 x 64 texture's level as the target (function_14850's render
-		   textures): not a linear 32-bit surface, so the clear is counted */
+		   textures, function_14bc0's targets 16, 29 and 17; round 344's
+		   scratch print found the title drawing into one: the format word
+		   0x06610629). Since round 346 the device works on it: swizzled,
+		   in function_358d0's order (the column's bits on the even bits of
+		   the offset, the row's on the odd ones, for a square level), so
+		   a whole clear fills every word and a clear of the viewport's
+		   rectangle the words the rectangle's pixels have in that order */
 		D3DTexture *texture = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
 		D3DSurface *level = texture ? D3DTexture_GetSurfaceLevel2(texture, 0) : NULL;
 		counts before = read_counts();
+		bool swizzled = level != NULL;
 		if (level)
 		{
 			D3DDevice_SetRenderTarget(level, NULL);
 			set_viewport(0, 0, 64, 64);
-			D3DDevice_Clear(0, NULL, 0xf0, 0xffffffff, 1.0f, 0);
+			D3DDevice_Clear(0, NULL, 0xf0, 0xff406080, 1.0f, 0);
+			set_viewport(8, 4, 16, 8);
+			D3DDevice_Clear(0, NULL, 0xf0, 0xffa0b0c0, 1.0f, 0);
+			set_viewport(0, 0, 64, 64);
+			D3DLOCKED_RECT locked;
+			D3DTexture_LockRect(texture, 0, &locked, NULL, 0);
+			for (DWORD y = 0; y < 64 && swizzled; y++)
+				for (DWORD x = 0; x < 64 && swizzled; x++)
+				{
+					DWORD at = 0;
+					for (DWORD bit = 0; bit < 6; bit++)
+						at |= (((x >> bit) & 1u) << (2 * bit)) | (((y >> bit) & 1u) << (2 * bit + 1));
+					bool inside = x >= 8 && x < 24 && y >= 4 && y < 12;
+					swizzled = ((DWORD const *)locked.pBits)[at] == (inside ? 0xffa0b0c0u : 0xff406080u);
+				}
+			D3DTexture_UnlockRect(texture, 0);
 		}
 		counts after = read_counts();
-		TEST_CHECK("frame", "a clear of a target the device does not work on yet is counted",
-			level && after.uncleared == before.uncleared + 1);
+		TEST_CHECK("frame", "a clear of a swizzled render texture's level (function_14850's) fills it in the swizzled "
+			"order, a viewport's rectangle the rectangle's own words, none of it counted as not cleared",
+			level && swizzled && after.uncleared == before.uncleared && after.software_clears == before.software_clears + 2);
 		/* function_014a60 releases a render texture's surface and the
 		   texture while the surface may still be the target: a clear
 		   after that must not read the surface that went */

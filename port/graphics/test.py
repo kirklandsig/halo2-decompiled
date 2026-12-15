@@ -417,6 +417,7 @@ def run_frame_tests(objs, log, report, require_vulkan):
         files = {}
         drawn = {}
         apart = {}
+        depth_words = {}
         for mode in ("headless", "headless-one-thread", "vulkan", "vulkan-check", "vulkan-host-blend", "headless-newest",
                      "vulkan-refused"):
             frame_file = OUT / ("%s-%s.bmp" % (stem, mode))
@@ -509,6 +510,9 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 result["calls"].get("draw", []) + result["calls"].get("pixel", [])
             depth_checks = result["calls"].get("depth", [])
             drawn[mode] = [line for line in result["output"].splitlines() if line.startswith("drawn ")]
+            # round 346: the checksums of depth words the test prints
+            # (pixel_test.cpp's light passes): the same in every way
+            depth_words[mode] = [line for line in result["output"].splitlines() if line.startswith("depth words ")]
             apart[mode] = [line for line in result["output"].splitlines() if line.startswith("apart ")]
             good = sum(1 for state, _ in checks if state == "PASS")
             frames = {}
@@ -567,6 +571,15 @@ def run_frame_tests(objs, log, report, require_vulkan):
             report.append("frame notes (%s): with four drawing threads and with one, %s" % (
                 test, "the same counts (%d lines)" % len(threaded) if agree else "DIFFERENT counts"))
             if not agree:
+                status = 1
+        if any(depth_words.values()):
+            first = depth_words.get("headless", [])
+            same = bool(first) and all(lines == first for lines in depth_words.values())
+            report.append("depth words (%s): %s in %s: %s" % (
+                test, "the same" if same else "DIFFERENT", ", ".join(depth_words),
+                "; ".join(line[12:] for line in first) if same else "; ".join(
+                    "%s: %s" % (mode, " ".join(line[12:] for line in lines)) for mode, lines in depth_words.items())))
+            if not same:
                 status = 1
         if any(drawn.values()):
             # the frames with no copy of their own: the same in every run
