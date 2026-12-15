@@ -6992,7 +6992,56 @@ void function_32ce0(long object_index, real opacity)
     }
 }
 
-// score 323: 1366 bytes against retail's 1438. Still differs: (1) retail copies the second colour vector
+struct s_frame_4a1e0
+{
+    point3f position;
+    point3f endpoint;
+    real clip_distance;
+    point3f field_1c;
+    vector3f forward;
+    vector3f up;
+    real radius;
+    byte unknown44[0xc];
+    vector3f first;
+    vector3f second;
+    real intensity;
+    real field_6c;
+    real field_70;
+    real field_74;
+    real field_78;
+    real fade;
+    real limit;
+    real field_84;
+};
+
+typedef char assert_frame_4a1e0[(sizeof(s_frame_4a1e0) == 0x88) ? 1 : -1];
+
+struct s_clip_view_4a1e0
+{
+    byte unknown00[4];
+    transform4x3f matrix;
+    byte unknown38[0x70 - 0x38];
+    real depth_70;
+    byte unknown74[0x88 - 0x74];
+    real depth_88;
+    byte unknown8c[0xa0 - 0x8c];
+    box2f clip;
+};
+
+struct s_clip_context_4a1e0
+{
+    short group_count;
+    byte unknown02[2];
+    s_clip_view_4a1e0 view;
+};
+
+typedef char assert_clip_4a1e0[(offsetof(s_clip_context_4a1e0, view.clip) == 0xa4) ? 1 : -1];
+
+// score 196 (was 323): 1415 of 1438 bytes. First difference +0x1fb, the branch to the no-resource
+// bounds. Both defaults still precede the return. Retail clamps all four edges before mapping,
+// widens the screen shorts at each use and shares the clip spans. Here the clamps are interleaved
+// with mapping, the screen spans are shared and the clip spans are recomputed.
+// Earlier, 1366 bytes against retail's 1438. Still differs: (1) retail copies the second colour vector
 // with three direct word moves (`mov edx, [eax+0x5c]` ... ) and reloads its components for the scale, where the
 // aggregate copy here forms the address once (and the frame ranks below the resource index); (2) retail stores the else arm's four 1.0
 // values and the minimum in place, this build sinks the fourth store to the join; (3) retail clamps left and right,
@@ -7127,6 +7176,23 @@ void function_32ce0(long object_index, real opacity)
 // movzx in the lookup or lose the EBX save. Unsigned slot at +0x54 346, second colour with intensity 337,
 // reading the fade or its cap once 348 each. The 286 clamp_4a1e0 form was not kept at review:
 // a helper with one caller is kept only inside a byte match.
+// AC750 opened at 303. The first vector as an aggregate and the second through copy_vector 228
+// with offsets or a typed frame. Retail consumes the LEA base on word three, then loads the next
+// three words directly from EAX. This also puts the index in EDX. Both through copy_vector 327,
+// dropping the scale reference 304 (ret 0xc), resource byte from the pointer at the join 352.
+// Typed context 303, four clip limits read once 356. PIN on all four bounds in place 306, clipped
+// offsets in place 291 (both also with typed limits), offsets with the frame transfers 213.
+// PIN in the conversions with clip and depth members 272, with the frame transfers 196, the same
+// with the view embedded at +4. The four default 1.0 stores run in descending address order.
+// AC751. With both x members and both inverted y locals clipped first, 230 (direct screen
+// fields 238). That shares each clip span, but still forms each integer difference just once.
+// PIN with shared denominators 204 (two reciprocal products per axis), clip origins 259,
+// short screen origins and direct far edges 203, each coordinate made relative in place 202.
+// Storing the products or pixel offsets in bounds 196 each, embedded frame at +0x84 in the
+// pool entry 196. Saving y0 to invert in PIN before mapping 217 or during mapping 199
+// (match-only copy). Clip and map one interval at a time 234, limits read per axis 287.
+// One projected bounds transfer 208, one for all paths 318. Both defaults through the
+// bounds record 192 held as a patch, only four gained and extra stack copies in both paths.
 // @retail 0x4a1e0
 void function_4a1e0(s_view_source *source, s_view_camera *camera, long resource_index,
     s_view_flags *flags, real unused_scale, bool enabled, real scale)
@@ -7138,26 +7204,27 @@ void function_4a1e0(s_view_source *source, s_view_camera *camera, long resource_
         resource = 0;
     else
         resource = g_4e030c->data + (resource_index & 0xffff) * 0x110;
-    byte *context = (byte *)g_547f88.context;
+    s_clip_context_4a1e0 const *context = (s_clip_context_4a1e0 const *)g_547f88.context;
     g_4858bc = true;
     g_4858c4 = (byte *)flags;
     if (resource && *(short *)(resource + 0x54) != NONE)
         g_4858cc = *(long *)(resource + 0x4c);
     else
         g_4858cc = NONE;
-    byte *input = (byte *)source;
-    g_485944_pair = *(s_vector_pair_485944 *)(input + 0x50);
-    g_48595c = *(real *)(input + 0x68);
+    s_frame_4a1e0 const *input = (s_frame_4a1e0 const *)source;
+    g_485944 = input->first;
+    copy_vector(&g_485950, &input->second);
+    g_48595c = input->intensity;
     g_485960 = 0.0f;
     g_4858c8 = *(short *)camera;
     if (resource)
     {
-        g_485a30 = *(real *)(input + 0x74);
-        g_485a38 = *(real *)(input + 0x7c) * scale;
-        g_485a3c = *(real *)(input + 0x80) > *(real *)(input + 0x7c)
-            ? *(real *)(input + 0x7c) : *(real *)(input + 0x80);
-        g_485a34 = *(real *)(input + 0x78);
-        g_485a40 = *(real *)(input + 0x84);
+        g_485a30 = input->field_74;
+        g_485a38 = input->fade * scale;
+        g_485a3c = input->limit > input->fade
+            ? input->fade : input->limit;
+        g_485a34 = input->field_78;
+        g_485a40 = input->field_84;
         g_485944.i *= g_485a38; g_485944.j *= g_485a38; g_485944.k *= g_485a38;
         g_485950.i *= g_485a3c; g_485950.j *= g_485a3c; g_485950.k *= g_485a3c;
     }
@@ -7175,25 +7242,27 @@ void function_4a1e0(s_view_source *source, s_view_camera *camera, long resource_
     s_bounds3d bounds;
     if (resource)
     {
-        real const *clip_rect = (real const *)(context + 0xa4);
-        if (function_1650a0((s_view const *)(context + 4),
+        if (function_1650a0((s_view const *)&context->view,
                 (point3f const *)(resource + 0x28), &bounds, *(real *)(resource + 0x34))
-            && clip_rect[1] != clip_rect[0] && clip_rect[3] != clip_rect[2]
-            && clip_rect[1] >= bounds.x0 && bounds.x1 >= clip_rect[0]
-            && clip_rect[3] >= bounds.y0 && bounds.y1 >= clip_rect[2])
+            && context->view.clip.x1 != context->view.clip.x0 && context->view.clip.y1 != context->view.clip.y0
+            && context->view.clip.x1 >= bounds.x0 && bounds.x1 >= context->view.clip.x0
+            && context->view.clip.y1 >= bounds.y0 && bounds.y1 >= context->view.clip.y0)
         {
-            real left = bounds.x0, right = bounds.x1;
             real top = 0.0f - bounds.y1, bottom = 0.0f - bounds.y0;
-            if (clip_rect[0] > left) left = clip_rect[0]; else if (left > clip_rect[1]) left = clip_rect[1];
-            if (clip_rect[0] > right) right = clip_rect[0]; else if (right > clip_rect[1]) right = clip_rect[1];
-            if (clip_rect[2] > top) top = clip_rect[2]; else if (top > clip_rect[3]) top = clip_rect[3];
-            if (clip_rect[2] > bottom) bottom = clip_rect[2]; else if (bottom > clip_rect[3]) bottom = clip_rect[3];
             short screen_left = g_485a8a.a.v1, screen_right = g_485a8a.a.v3;
-            bounds.x0 = (screen_right - screen_left) * (left - clip_rect[0]) / (clip_rect[1] - clip_rect[0]) + screen_left;
-            bounds.x1 = (screen_right - screen_left) * (right - clip_rect[0]) / (clip_rect[1] - clip_rect[0]) + screen_left;
+            bounds.x0 = (screen_right - screen_left) *
+                (PIN(bounds.x0, context->view.clip.x0, context->view.clip.x1) - context->view.clip.x0) /
+                (context->view.clip.x1 - context->view.clip.x0) + screen_left;
+            bounds.x1 = (screen_right - screen_left) *
+                (PIN(bounds.x1, context->view.clip.x0, context->view.clip.x1) - context->view.clip.x0) /
+                (context->view.clip.x1 - context->view.clip.x0) + screen_left;
             short screen_top = g_485a8a.a.v0, screen_bottom = g_485a8a.a.v2;
-            bounds.y0 = (screen_bottom - screen_top) * (top - clip_rect[2]) / (clip_rect[3] - clip_rect[2]) + screen_top;
-            bounds.y1 = (screen_bottom - screen_top) * (bottom - clip_rect[2]) / (clip_rect[3] - clip_rect[2]) + screen_top;
+            bounds.y0 = (screen_bottom - screen_top) *
+                (PIN(top, context->view.clip.y0, context->view.clip.y1) - context->view.clip.y0) /
+                (context->view.clip.y1 - context->view.clip.y0) + screen_top;
+            bounds.y1 = (screen_bottom - screen_top) *
+                (PIN(bottom, context->view.clip.y0, context->view.clip.y1) - context->view.clip.y0) /
+                (context->view.clip.y1 - context->view.clip.y0) + screen_top;
             memcpy(g_485964, &bounds, sizeof(g_485964));
         }
         else
@@ -7202,8 +7271,8 @@ void function_4a1e0(s_view_source *source, s_view_camera *camera, long resource_
             g_485964[1] = g_485a8a.a.v3;
             g_485964[2] = g_485a8a.a.v0;
             g_485964[3] = g_485a8a.a.v2;
-            g_485964[4] = 0.0f - *(real *)(context + 0x8c);
-            g_485964[5] = 0.0f - *(real *)(context + 0x74);
+            g_485964[4] = 0.0f - context->view.depth_88;
+            g_485964[5] = 0.0f - context->view.depth_70;
         }
         g_4858d0 = true;
         g_485934 = *(point3f *)(resource + 0x18);
@@ -7215,8 +7284,8 @@ void function_4a1e0(s_view_source *source, s_view_camera *camera, long resource_
         g_485964[1] = g_485a8a.a.v3;
         g_485964[2] = g_485a8a.a.v0;
         g_485964[3] = g_485a8a.a.v2;
-        g_485964[4] = 0.0f - *(real *)(context + 0x8c);
-        g_485964[5] = 0.0f - *(real *)(context + 0x74);
+        g_485964[4] = 0.0f - context->view.depth_88;
+        g_485964[5] = 0.0f - context->view.depth_70;
         g_4858d0 = false;
     }
     g_485a44 = enabled;
@@ -8637,8 +8706,8 @@ void function_4a780();
 
 // score 315 (was 370): frame 0xb40 and both query slots now match. First +0x5d is a branch displacement.
 // The two extent slots are reversed at 0x32454, the dot still sums k,j,i, and the box loads differ.
-// The frame and resource registers at 0x4a1e0 still differ. The ordinary exits merge, and the other
-// failures return zero directly instead of loading the result byte.
+// The 0x4a1e0 argument registers now agree, with EDX set early. The ordinary exits merge,
+// and four other exits return zero directly instead of reading the result byte.
 // MiniMax I (11-20): no new form, no lower score (429): this round only re-measured the body; the constant 1 that retail holds in ebx through the inlined pass and the result byte that shares that pass's enabled slot both come from 0x44370 being inlined with its mode table folded, and that is blocked by 0x44370 (src/unknown_01cf50.cpp); what still differs is retail's smaller frame, its five epilogue copies and its ja/jbe diamond for |x| > |y|.
 // MiniMax B (11-19): no new form tried this round, no lower score (437): the constant 1 that retail holds in ebx
 // through the inlined pass and the result byte that shares that pass's enabled slot both come from 0x44370 being
@@ -8755,6 +8824,16 @@ void function_4a780();
 // second guard), 389 with the ordinary return separate. Direct axis globals 332, also with dot3f, or 331
 // with one completion return. Direct axes with cross3f_staged 330, storing j and k in each arm and i at
 // the join. With the separate ordinary return 315 at 1863/1896, retaining both calls to 0x32ce0.
+// AC751. Renamed the two extent outputs 315. A chained radius assignment fixes both slots,
+// 312 held as a patch (assignment order, only three gained). Shared 0x88 frame 405,
+// lighting direction from its record 376, typed header with center used directly 364.
+// copy_vector for both box axes 359, for the light direction 384. The latter and a running
+// dot 361 give k,i,j. basis_dot_xzy 366 fixes the absolute-value registers but sums i,k,j.
+// dot3f with staged arms 315, staged box cross 315, magnitude3d 383 (extra call),
+// vector3f_scale on all three half-extents 315. Two component loops 415, one with a
+// scalar center 441, vector3d_from_points3d for the center offset 315. Common return
+// after two guards 453, inside the second query with a common return 333 or separate
+// ordinary return 315. Using the box test as the result with the current pass 373.
 // @retail 0x32350
 bool __stdcall function_32350(long index, real input_alpha)
 {

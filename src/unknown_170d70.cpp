@@ -1851,6 +1851,21 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // Body-only on `199`: a file-local two-site `sinf`/`cosf` out-pointer helper `327` (`1474 B`), `atan2(..., 1.0f) *
 // 2.0f` `327` (`1471 B`), and `copy_vector` for `original` (before or after `view->ratio`) `358`/`356` (`1474`/`1475
 // B`). Body and header unchanged at 199.
+// M3 lane GC r89 (16 genuinely untried compiled fast trials across shared-header and single-file batches checking 12
+// matched peers 0x1726d0, 0x170fd0, 0x3ea30, 0x24590, 0x1c3770, 0x16ebf0, 0x1701f0..0x170630 MATCH every run plus
+// 0x22850, 0 caveats on 0x171d90; control 199 at 1468/1464 B, +0x2a, fr=0x50, 359/359 insns, al=187, mk=141, 0x22850=126;
+// body and header unchanged): shared `rotation_from_axis_sine_cosine` (`include/vector_products.h`, restored): `tk`
+// before `left.j` + `tkj` right after `tki` 281 (`1464/1464 B, fr=0x50, 361/359, 0x22850=188`). Single-file
+// rotation-helper variants (restored): `tk` right after `tij` + `tkj` right after `tki` 287 (`1465 B, mk=146`), with
+// early `t` before `forward.i` 333 (`1479 B`); `tk` before `left.j` dropping `tki`/`tkj` 222 (`1474 B, mk=119`), also
+// dropping `tij` 319 (`1471 B, +0x26`), with unparenthesized `t * axis->j * axis->i` or `t * axis->i * axis->j` 324 each
+// (`1470 B, 357/359`); all `t`/`tij`/`tk`/`tki`/`tkj` right after `forward.i` 327 (`1464 B, +0x26, 366/359`);
+// interleaved per-diagonal scalar squares 352 (`1435 B, 353/359`); `sine_axis` in `j,k,i` order 230 (`1474 B, fr=0x5c`)
+// and with early `tk` 251 (`1476 B, fr=0x5c, mk=124`); `t` before `sine_axis` + early `tk` 331 (`1469 B, fr=0x5c`);
+// early `tk` + file-local `i,k,j` transform helper 179 (`1470 B, al=175, mk=117`; NOT kept: match-only declaration move,
+// one-caller helpers and +6 B over retail, held as a patch). Body-only on 199: `real angles[2]` array 275 (`1465 B,
+// 359/359`), file-local `i,k,j` transform helper ties 199 (same code), and parenthesized `(j + k) + i` dot with `k,j,i`
+// `inv * original.i` diff 303 (`1466 B, 358/359`). Body and header unchanged at 199.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

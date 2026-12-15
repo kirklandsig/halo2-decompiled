@@ -1741,6 +1741,22 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // CSE projection + late `s` 139 (`883 B, +0x4d, fr=0x20`); `vk`-after-`cross_i` helper with `vj` after `cross_j` 161
 // (`903 B, fr=0x24`), CSE projection 132 (`880 B, +0x118, fr=0x20`, + late `s` 147), or late `sin`/`cos` angle helper
 // 135 (`880 B, fr=0x24`). Body unchanged at 114.
+// M3 lane GA r151 (30 untried compiled fast trials across 4 batches with all 8 matched peers 0x118140, 0x117c80,
+// 0x30bf0, 0x1462e0, 0x146320, 0x146650, 0x1ecf50 and 0x1eb640 MATCH every run, 0 caveats; control 114 at 884/880 B,
+// +0x2, fr=0x1c; body unchanged): on HEAD (12 trials): commuted `strength * g_55ecd4` ties 114 (same code); existing
+// `normalize3d(&g_55ecd4)` (`880/880 B`) and `double oscillation` in HEAD order 115 each; `random_unit_vector` for the
+// first draw alone, commuted `strength`, and upper-first `g_55ecd0` clamp 119 each; `function_146650()` + `double
+// oscillation` in HEAD order 120; time-first `double` square helper 122; inline and `double wave` with exact `0.001`/
+// `(real)cos(time * 0.0001f)` casts 135/137 (`880 B`); `normalize3d` + `function_x84d9e8` 139; `> 0.0001f` 162. On the
+// held `103` verbatim opening (18 rotation trials): file-local `vj`/`vk` helper with `j,k,i` dot, inline `cross_i`,
+// staged `a.j*v.i`/`v.i*c` and `p*a + v*c` rows hits 104 (`880/880 B, +0x118, fr=0x20`, keeping `axis.i` in `[esp+0x1c]`
+// at all 4 uses with zero `g_55ecd4` reloads; `vk` before `vj` 108); adding `aj, ak, ai` locals with named `ci/cj/ck` or
+// `cj/ck/ci` hits 119 (`892 B, +0x118, fr=0x20`, 91 opening+dot instructions verbatim with `v.j=xmm5, v.k=xmm4,
+// sine=[esp+0x14]` and the two-step cross spill, mirrored on `a.i` in `xmm3` vs `v.i` in memory; inline `ci` 136);
+// mirroring with `vi` copied (`vkvjvi` with or without `ak/aj`, or all 6) reorders `v->i` ahead of `cj/ck` at 155..156
+// (`880 B, fr=0x1c`); `j,k,i` dot + `cj/ck/ci` clean 103 (`129` inline `ci`, `108` late `vk`); `dot3f` or `j,k,i` dot +
+// `vk` after `cross_i` + `p*a+v*c` 75 (`884 B, +0x118, fr=0x20`, + `vj` after `ci` / top 161/141 at `fr=0x24`). Body
+// unchanged at 114.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {
