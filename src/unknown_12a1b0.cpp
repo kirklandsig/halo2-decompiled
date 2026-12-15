@@ -4733,6 +4733,10 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // nested-creation stacks 752 / 706 (guard `alternate`) / 712 (cached `impulse_flags`, `fr=0x40, track=EBP`). Diagnostic
 // (not kept): `#pragma auto_inline(on)` + `#pragma inline_depth(255)` calling `function_126df0` for old-end fade 776
 // (`2407 B`, stays out of line under `/Ob1`). Body unchanged at 495.
+// M3 lane 6 r327 (fast, one function of each callee file listed, all MATCH): `alternate` as TEST_FIELD_BIT(flags & 1),
+// the two final flag bits as TEST_FIELD_BIT(flags & 2) and (flags & 4), a const track definition pointer and
+// `start_with_fade` through TEST_FIELD_BIT 495 each (same code); the lookup identifier preset to `identifier` and
+// replaced under `if (combine_sources)` 567. Body unchanged at 495.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

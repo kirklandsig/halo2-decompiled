@@ -3412,6 +3412,10 @@ struct s_unit_event
 // `function_e6900` + `function_138860`/`function_138880` `442` (`1868 B, +0xc`, same with uniform `*(word *)` vehicle
 // bits + `function_a7a30` + `function_e6900` + typed structs); `for`-header child increment `710` (`2032 B, +0x5a`). Body
 // unchanged at 420.
+// M3 lane 6 r327 (fast with 0xdaaa0, 0xdae60, 0xdb760, 0xd5de0 and one function of each callee file, all MATCH):
+// `seat_ejects`, `at_marker` and `already_set` through TEST_FIELD_BIT 420 each (same code); the section kind local as
+// `word` 425; the child-name test written `child_name && child_name != NONE` as the section and seat tests are 421.
+// Body unchanged at 420.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
