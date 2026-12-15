@@ -356,7 +356,8 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // `collision_damage_recent_inlined`, `MAX`, typed object/model/contact views, and direct `other_immovable` assignment) stop
 // all three main-loop strength reductions (`imul=2`), recover both retail `jae` bounds, and fix the prologue zero register (`ebx`).
 // Remaining diffs: frame `0xc58` vs `0xc5c` and declaration-order / `local_21` spill (`[esp+0x13]` vs `bl`).
-// score 822 (was 849): Added retail point3f const *position parameter to 0x1da6d0 (sole caller here; 0x1da6d0 stays MATCH;
+// score 684 (was 822): copy_vector for the force direction, 3675/3691 bytes.
+// Added retail point3f const *position parameter to 0x1da6d0 (sole caller here; 0x1da6d0 stays MATCH;
 // reproduces retail 0x1da487..0x1da48d best_object_contact_index transfer and uses force_entries[i].position); remaining diffs:
 // frame 0xc58 vs 0xc5c, other_immovable in bl vs [esp+0x13], effective_impulse in xmm4 vs xmm3 (1.0f in xmm3 vs xmm4),
 // addss operand order at Sites 2/4, and top declaration order.
@@ -875,6 +876,30 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // or dot3f 1093, second via particle_direction_squared_2b 827.
 // Const contact references with pointer or reference impulse input 822 each, clamped mass
 // through s_havok_component_rigid_body records 1081.
+// The two motion tests as one mobility predicate 1079, or a conditional result 924.
+// object_header_get alone or with object_get 822/822. Clamp on the motion state 846.
+// Pass the body or its mass with the contact 822/918. Both position copies through
+// real_point3d_set 883, with vector3f_assign 868. The direction alone through
+// vector3f_assign ties copy_vector at 684. The model materials as s_tag_array 822,
+// byte entry counts 965. One search for both walks returning the matching index and
+// optionally the overall index or contact 2553/2558. The damage bound still loads EAX
+// before the compare and EBX holds the object handle across the inner search.
+// collision_damage_contact_get for the walks, selected positions or both 684 each. Both speeds via
+// component_surface_length 684, late time tests via function_1cf528 or the shared comparison 684 each.
+// copy_point_28f8d0 for the force position, impact or both 684/688/688. Skip ineligible forces or objects
+// 684/684, fixed and movable maxima in one branch 827. A checked array slot for damage, force or both
+// 927/982/955 stays a call. Return the damage count by value 805. Nullable destinations at the inline bound
+// 801/897/881 keep the early register load and add a null test. Share the current or winning object test
+// or both 886/866/969. Select both speeds before the scan by branch or two conditionals 814/692. Shared
+// winner predicate 2205. With copy_vector the earlier count, speed and mass order plus the fixed flag,
+// byte complement, peak test and two adjusted speeds give 714 (3691 bytes, 0xc5c frame, first +0x2f1).
+// EBX walks contacts and all four field adds fold, but XMM3 and XMM4 swap, the bound still uses EAX
+// and +0x53c copies XMM1. Branch or conditional speed selection there 786/555.
+// The 555 form (held as a patch) needs match-only changes. With the original order and fixed assignment,
+// the guarded peak, byte predicate or both with those speeds 692/830/830. Restore just the fixed assignment
+// and damageable declaration 763, just the opening order 628 (also held as a patch, still needs the
+// moved damageable declaration and fixed flag).
+// NOT kept: order, flag set inside a test, one-caller helpers and pointer bindings.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {
@@ -957,7 +982,7 @@ void function_1d96d0(long havok_component_index)
    }
    force_entries[force_entry_count].position = component->unknown88.data[best_contact_index].position;
    force_entries[force_entry_count].target_object_index = other_object_index;
-   force_entries[force_entry_count].direction = *g_4687a4;
+   copy_vector(&force_entries[force_entry_count].direction, g_4687a4);
    force_entries[force_entry_count].impulse = 0.0f;
    force_entries[force_entry_count].source_object_index = object_index;
    force_entries[force_entry_count].speed_b = effective_impulse;

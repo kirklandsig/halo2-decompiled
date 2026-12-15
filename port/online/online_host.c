@@ -3,9 +3,11 @@
    the port's header in front of each datagram; the port's network
    settings (the host address, from the environment or the host's
    interfaces, the port base, and where a broadcast goes: the broadcast
-   address and the other copies' bases); the host's random source for
+   address and the other copies' bases); a worse link than the host's own,
+   for tests (PORT_ONLINE_LAG); the host's random source for
    keys; and the headset the voice engine talks and listens through (the
-   scripted one: frames with numbers in them, no sound yet).
+   scripted one: frames with numbers in them; voice_sound.c is the one
+   with sound).
    Host code, built for the host's own 32-bit ABI (build_test.py's
    RUNTIME_CC); online_native.cpp is its only caller, but for the headset's
    push to talk and what was heard, which the tests call too.
@@ -33,6 +35,7 @@
 #include <net/if.h>
 #include <netinet/in.h>
 #include <poll.h>
+#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
@@ -42,6 +45,7 @@
 #include <unistd.h>
 
 #include "online_host.h"
+#include "voice_sound.h"
 
 /* ---- the last failure, per thread ---- */
 
@@ -169,8 +173,11 @@ int PORT_NET_CALL port_net_socket(int family, int kind)
 	return s < 0 ? port_net_failed() : s;
 }
 
+static void port_net_lag_forget(int s);
+
 int PORT_NET_CALL port_net_close(int s)
 {
+	port_net_lag_forget(s);
 	return close(s) ? port_net_failed() : 0;
 }
 
@@ -237,8 +244,8 @@ int PORT_NET_CALL port_net_send_frame(int s, const struct port_net_frame *frame,
 	return sent < PORT_NET_FRAME_SIZE ? 0 : (int)(sent - PORT_NET_FRAME_SIZE);
 }
 
-int PORT_NET_CALL port_net_receive_frame(int s, struct port_net_frame *frame, void *buffer,
-	int length, struct port_net_address *from)
+static int port_net_read_frame(int s, struct port_net_frame *frame, void *buffer,
+	int length, struct port_net_address *from, int flags)
 {
 	union port_net_host_address host;
 	struct iovec parts[2];
@@ -256,7 +263,7 @@ int PORT_NET_CALL port_net_receive_frame(int s, struct port_net_frame *frame, vo
 	message.msg_namelen = sizeof(host);
 	message.msg_iov = parts;
 	message.msg_iovlen = 2;
-	read = recvmsg(s, &message, 0);
+	read = recvmsg(s, &message, flags);
 	if (read < 0)
 		return port_net_failed();
 	if (from && port_net_from_host(&host, from))
@@ -268,6 +275,193 @@ int PORT_NET_CALL port_net_receive_frame(int s, struct port_net_frame *frame, vo
 	}
 	read -= PORT_NET_FRAME_SIZE;
 	return read > length ? length : (int)read;
+}
+
+/* ---- a worse link than the host's own, for tests (PORT_ONLINE_LAG, online_host.h) ----
+
+   Every datagram is taken from the host's socket as soon as the game
+   looks, and kept until its time has come: the delay and a random part of
+   the jitter, so a datagram can overtake an earlier one. Some are dropped.
+   The far end's copy does the same with what this one sends, so the way
+   there and back takes twice the delay. */
+
+struct port_net_lag_item
+{
+	struct port_net_lag_item *next;   /* the one due after it */
+	int s;
+	int length;
+	unsigned int due;
+	struct port_net_frame frame;
+	struct port_net_address from;
+	unsigned char data[1];
+};
+
+static pthread_mutex_t port_net_lag_lock = PTHREAD_MUTEX_INITIALIZER;
+static struct port_net_lag_item *port_net_lag_first;
+static unsigned int port_net_lag_delay, port_net_lag_jitter, port_net_lag_loss;
+static unsigned int port_net_lag_seed;
+static struct port_net_lag port_net_lag_seen;
+
+/* "DELAY,JITTER,LOSS"; a value that does not read whole leaves the link as it is */
+static void port_net_read_lag_settings(void)
+{
+	static const unsigned int most[3] = { 10000, 10000, 1000 };
+	const char *text = getenv("PORT_ONLINE_LAG");
+	unsigned int value[3] = { 0, 0, 0 };
+	int i = 0;
+	while (text && *text)
+	{
+		char *end;
+		unsigned long number = strtoul(text, &end, 10);
+		if (i == 3 || end == text || number > most[i] || (*end && *end != ',') || (*end == ',' && !end[1]))
+		{
+			memset(value, 0, sizeof(value));
+			break;
+		}
+		value[i++] = (unsigned int)number;
+		text = *end ? end + 1 : end;
+	}
+	pthread_mutex_lock(&port_net_lag_lock);
+	port_net_lag_delay = value[0];
+	port_net_lag_jitter = value[1];
+	port_net_lag_loss = value[2];
+	if (!port_net_lag_seed)
+		port_net_lag_seed = ((unsigned int)getpid() * 2654435761u ^ port_net_milliseconds()) | 1;
+	pthread_mutex_unlock(&port_net_lag_lock);
+}
+
+/* also while something kept under an earlier setting still waits */
+static int port_net_lag_on(void)
+{
+	return port_net_lag_delay || port_net_lag_jitter || port_net_lag_loss || port_net_lag_first;
+}
+
+static unsigned int port_net_lag_random(unsigned int range)
+{
+	port_net_lag_seed ^= port_net_lag_seed << 13;
+	port_net_lag_seed ^= port_net_lag_seed >> 17;
+	port_net_lag_seed ^= port_net_lag_seed << 5;
+	return port_net_lag_seed % range;
+}
+
+/* everything the host has for a socket is kept, or dropped */
+static void port_net_lag_take(int s, unsigned int now)
+{
+	static unsigned char data[0x10000];
+	struct port_net_frame frame;
+	struct port_net_address from;
+	for (;;)
+	{
+		struct port_net_lag_item *item, **at;
+		int length = port_net_read_frame(s, &frame, data, sizeof(data), &from, MSG_DONTWAIT);
+		if (length < 0)
+			return;
+		port_net_lag_seen.read++;
+		if (port_net_lag_loss && port_net_lag_random(1000) < port_net_lag_loss)
+		{
+			port_net_lag_seen.dropped++;
+			continue;
+		}
+		item = (struct port_net_lag_item *)malloc(sizeof(*item) + (size_t)length);
+		if (!item)
+		{
+			port_net_lag_seen.dropped++;
+			continue;
+		}
+		item->s = s;
+		item->length = length;
+		item->due = now + port_net_lag_delay + port_net_lag_random(port_net_lag_jitter + 1);
+		item->frame = frame;
+		item->from = from;
+		memcpy(item->data, data, (size_t)length);
+		for (at = &port_net_lag_first; *at && (int)((*at)->due - item->due) <= 0; at = &(*at)->next)
+			;
+		item->next = *at;
+		*at = item;
+		for (item = item->next; item && item->s != s; item = item->next)
+			;
+		if (item)
+			port_net_lag_seen.overtaken++;
+	}
+}
+
+/* the place in the list of a socket's first datagram, if its time has come */
+static struct port_net_lag_item **port_net_lag_due(int s, unsigned int now)
+{
+	struct port_net_lag_item **at;
+	for (at = &port_net_lag_first; *at && (int)(now - (*at)->due) >= 0; at = &(*at)->next)
+	{
+		if ((*at)->s == s)
+			return at;
+	}
+	return NULL;
+}
+
+static void port_net_lag_forget(int s)
+{
+	struct port_net_lag_item **at = &port_net_lag_first;
+	pthread_mutex_lock(&port_net_lag_lock);
+	while (*at)
+	{
+		struct port_net_lag_item *item = *at;
+		if (item->s == s)
+		{
+			*at = item->next;
+			free(item);
+		}
+		else
+			at = &item->next;
+	}
+	pthread_mutex_unlock(&port_net_lag_lock);
+}
+
+void PORT_NET_CALL port_net_lag_counts(struct port_net_lag *counts)
+{
+	pthread_mutex_lock(&port_net_lag_lock);
+	*counts = port_net_lag_seen;
+	pthread_mutex_unlock(&port_net_lag_lock);
+}
+
+int PORT_NET_CALL port_net_receive_frame(int s, struct port_net_frame *frame, void *buffer,
+	int length, struct port_net_address *from)
+{
+	if (!port_net_lag_on())
+		return port_net_read_frame(s, frame, buffer, length, from, 0);
+	if (!frame || length < 0 || (length && !buffer))
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	for (;;)
+	{
+		struct port_net_lag_item **at, *item = NULL;
+		int flags;
+		pthread_mutex_lock(&port_net_lag_lock);
+		port_net_lag_take(s, port_net_milliseconds());
+		at = port_net_lag_due(s, port_net_milliseconds());
+		if (at)
+		{
+			item = *at;
+			*at = item->next;
+		}
+		pthread_mutex_unlock(&port_net_lag_lock);
+		if (item)
+		{
+			int read = item->length > length ? length : item->length;
+			*frame = item->frame;
+			if (read)
+				memcpy(buffer, item->data, (size_t)read);
+			if (from)
+				*from = item->from;
+			free(item);
+			return read;
+		}
+		/* what the last look at the host's socket found: nothing more, or
+		   the socket's own failure */
+		if (port_net_reason != PORT_NET_ERROR_WOULD_BLOCK)
+			return -1;
+		flags = fcntl(s, F_GETFL, 0);
+		if (flags < 0 || (flags & O_NONBLOCK))
+			return port_net_record(PORT_NET_ERROR_WOULD_BLOCK, EAGAIN);
+		poll(NULL, 0, 1);
+	}
 }
 
 static int port_net_host_option(int option)
@@ -319,7 +513,7 @@ int PORT_NET_CALL port_net_set_nonblocking(int s, int on)
 /* the most sockets one wait takes: three sets of 64 (xtl_net.h) */
 #define PORT_NET_WAIT_MAX (3 * 64)
 
-int PORT_NET_CALL port_net_wait(int count, const int *sockets, const unsigned char *wanted,
+static int port_net_wait_host(int count, const int *sockets, const unsigned char *wanted,
 	unsigned char *ready, int milliseconds)
 {
 	struct pollfd polls[PORT_NET_WAIT_MAX];
@@ -361,6 +555,46 @@ int PORT_NET_CALL port_net_wait(int count, const int *sockets, const unsigned ch
 		found += ready[i] != 0;
 	}
 	return found;
+}
+
+static int port_net_is_datagram(int s)
+{
+	int type = 0;
+	socklen_t length = sizeof(type);
+	return getsockopt(s, SOL_SOCKET, SO_TYPE, &type, &length) == 0 && type == SOCK_DGRAM;
+}
+
+int PORT_NET_CALL port_net_wait(int count, const int *sockets, const unsigned char *wanted,
+	unsigned char *ready, int milliseconds)
+{
+	unsigned int start = port_net_milliseconds();
+	if (!port_net_lag_on())
+		return port_net_wait_host(count, sockets, wanted, ready, milliseconds);
+	/* on the worse link a datagram socket is readable when one of the
+	   datagrams kept for it has waited its time */
+	for (;;)
+	{
+		unsigned int now = port_net_milliseconds();
+		int i, found = port_net_wait_host(count, sockets, wanted, ready, 0);
+		if (found < 0)
+			return found;
+		for (i = 0, found = 0; i < count; i++)
+		{
+			if ((wanted[i] & PORT_NET_READ) && port_net_is_datagram(sockets[i]))
+			{
+				pthread_mutex_lock(&port_net_lag_lock);
+				port_net_lag_take(sockets[i], now);
+				ready[i] &= (unsigned char)~PORT_NET_READ;
+				if (port_net_lag_due(sockets[i], now))
+					ready[i] |= PORT_NET_READ;
+				pthread_mutex_unlock(&port_net_lag_lock);
+			}
+			found += ready[i] != 0;
+		}
+		if (found || (milliseconds >= 0 && now - start >= (unsigned int)milliseconds))
+			return found;
+		poll(NULL, 0, 1);
+	}
 }
 
 /* ---- the port's network settings ---- */
@@ -447,11 +681,17 @@ static void port_net_interface_broadcast_of(const unsigned char *address, unsign
 	freeifaddrs(list);
 }
 
-/* ---- the headset: the scripted backend (online_host.h says what it is) ---- */
+/* ---- the headset (online_host.h): the scripted one is here, the one with
+   sound is voice_sound.c ---- */
 
-#define PORT_VOICE_TALKERS 16
+/* the game's talkers 0 to 15, then the ears of the ports' voice mail */
+#define PORT_VOICE_TALKERS (PORT_VOICE_MAIL_EAR + PORT_VOICE_PORTS)
+/* a scripted frame's first byte: this marker and the port */
+#define PORT_VOICE_MARKER 0xa4
 
 static int port_voice_ports[PORT_VOICE_PORTS];        /* the port has a headset */
+static int port_voice_sounds;                         /* the headsets are sound ones */
+static int port_voice_sound_port;                     /* and this port has the microphone */
 static int port_voice_talk_always;                    /* PORT_ONLINE_HEADSET_TALK is "on" */
 static int port_voice_talking[PORT_VOICE_PORTS];      /* port_voice_talk's last word */
 static int port_voice_running[PORT_VOICE_PORTS];      /* frames are being counted */
@@ -460,6 +700,7 @@ static unsigned int port_voice_number[PORT_VOICE_PORTS];
 static unsigned int port_voice_given[PORT_VOICE_PORTS];
 static struct port_voice_heard port_voice_ears[PORT_VOICE_TALKERS];
 static int port_voice_ears_used[PORT_VOICE_TALKERS];
+static unsigned int port_voice_ears_time[PORT_VOICE_TALKERS]; /* when the last number came */
 
 static void port_voice_read_settings(void)
 {
@@ -477,6 +718,16 @@ static void port_voice_read_settings(void)
 			list++;
 	}
 	port_voice_talk_always = talk && !strcmp(talk, "on");
+	/* one microphone: the first port's that has a headset, the first port
+	   of all when the list names none */
+	port_voice_sounds = port_voice_sound_settings();
+	for (port_voice_sound_port = 0; port_voice_sound_port < PORT_VOICE_PORTS && !port_voice_ports[port_voice_sound_port];)
+		port_voice_sound_port++;
+	if (port_voice_sounds && port_voice_sound_port == PORT_VOICE_PORTS)
+	{
+		port_voice_sound_port = 0;
+		port_voice_ports[0] = 1;
+	}
 }
 
 /* the check word of a scripted frame: a mix of its port and number */
@@ -519,6 +770,14 @@ int PORT_NET_CALL port_voice_capture(int port, unsigned char *frame)
 	unsigned int now, behind;
 	if (!port_voice_headset(port))
 		return 0;
+	if (port_voice_sounds)
+	{
+		if (port != port_voice_sound_port ||
+			!port_voice_sound_capture(port_voice_talk_always || port_voice_talking[port], frame))
+			return 0;
+		port_voice_given[port]++;
+		return 1;
+	}
 	if (!port_voice_talk_always && !port_voice_talking[port])
 	{
 		port_voice_running[port] = 0;
@@ -543,10 +802,11 @@ int PORT_NET_CALL port_voice_capture(int port, unsigned char *frame)
 		port_voice_number[port] += dropped;
 		port_voice_due[port] += dropped * PORT_VOICE_FRAME_MILLISECONDS;
 	}
-	frame[0] = 'v';
-	frame[1] = (unsigned char)port;
-	port_voice_put(frame + 2, port_voice_number[port]);
-	port_voice_put(frame + 6, port_voice_check((unsigned int)port, port_voice_number[port]));
+	/* PORT_VOICE_HEADSET_SIZE bytes: the marker with the port, the number,
+	   the check word */
+	frame[0] = (unsigned char)(PORT_VOICE_MARKER | port);
+	port_voice_put(frame + 1, port_voice_number[port]);
+	port_voice_put(frame + 5, port_voice_check((unsigned int)port, port_voice_number[port]));
 	port_voice_number[port]++;
 	port_voice_given[port]++;
 	port_voice_due[port] += PORT_VOICE_FRAME_MILLISECONDS;
@@ -558,16 +818,25 @@ unsigned int PORT_NET_CALL port_voice_captured(int port)
 	return port >= 0 && port < PORT_VOICE_PORTS ? port_voice_given[port] : 0;
 }
 
-void PORT_NET_CALL port_voice_play(unsigned int talker, const unsigned char *frame)
+/* a frame heard: counted on the talker's ear */
+static void port_voice_hear(unsigned int talker, const unsigned char *frame)
 {
-	struct port_voice_heard *ear;
+	struct port_voice_heard *ear = &port_voice_ears[talker];
 	unsigned int port, number;
-	if (talker >= PORT_VOICE_TALKERS)
+	if (port_voice_sounds)
+	{
+		port_voice_sound_play(talker, frame);
+		if (frame)
+			ear->frames++;
+		else
+			ear->lost++;
 		return;
-	ear = &port_voice_ears[talker];
-	port = frame[1];
-	number = port_voice_get(frame + 2);
-	if (frame[0] != 'v' || port >= PORT_VOICE_PORTS || port_voice_get(frame + 6) != port_voice_check(port, number))
+	}
+	if (!frame)
+		return;   /* the numbers tell */
+	port = frame[0] & 3;
+	number = port_voice_get(frame + 1);
+	if ((frame[0] & ~3) != PORT_VOICE_MARKER || port_voice_get(frame + 5) != port_voice_check(port, number))
 	{
 		ear->unknown++;
 		return;
@@ -578,16 +847,45 @@ void PORT_NET_CALL port_voice_play(unsigned int talker, const unsigned char *fra
 		port_voice_ears_used[talker] = 1;
 		ear->first = number;
 		ear->last = number;
+		port_voice_ears_time[talker] = port_net_milliseconds();
 	}
 	else if (number > ear->last)
 	{
 		ear->lost += number - ear->last - 1;
 		ear->last = number;
+		port_voice_ears_time[talker] = port_net_milliseconds();
 	}
 	else
+	{
+		unsigned int late = port_net_milliseconds() - port_voice_ears_time[talker];
 		ear->out_of_order++;
+		if (ear->last - number > ear->behind)
+			ear->behind = ear->last - number;
+		if (late > ear->late)
+			ear->late = late;
+	}
 	ear->port = port;
 	ear->frames++;
+}
+
+void PORT_NET_CALL port_voice_play(unsigned int talker, const unsigned char *frame)
+{
+	if (talker < PORT_VOICE_MAIL_EAR)
+		port_voice_hear(talker, frame);
+}
+
+int PORT_NET_CALL port_voice_left(unsigned int talker)
+{
+	return port_voice_sounds && talker < PORT_VOICE_MAIL_EAR ? port_voice_sound_left(talker) : -1;
+}
+
+void PORT_NET_CALL port_voice_play_mail(int port, int speakers, const unsigned char *frame)
+{
+	if (port < 0 || port >= PORT_VOICE_PORTS)
+		return;
+	if (speakers)
+		port_voice_ears[PORT_VOICE_MAIL_EAR + port].speakers++;
+	port_voice_hear((unsigned int)(PORT_VOICE_MAIL_EAR + port), frame);
 }
 
 void PORT_NET_CALL port_voice_heard_anew(unsigned int talker)
@@ -617,6 +915,7 @@ static void port_net_read_settings(void)
 			port_net_base = (unsigned int)value;
 	}
 	port_net_read_broadcast_settings();
+	port_net_read_lag_settings();
 	port_voice_read_settings();
 	port_net_address_given = text && *text;
 	port_net_address_found = 0;
