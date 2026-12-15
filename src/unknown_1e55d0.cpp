@@ -1213,6 +1213,16 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // directly `299` (`1100 B, +0xe`, breaks `0x118700`); existing `real_truncate` in case 6 `304` (`1188 B, +0xa6`);
 // `default: break;` `340` (`1200 B, +0xa6`); existing `copy_vector` on all five entry vector copies `366` (`1192 B,
 // +0x1a`). Still BLOCKED-BY 0xb7430. Body unchanged at 262.
+// M3 F631: 262 at 1192/1164 B. The +0xbb table displacement follows the extra code. The first shape
+// difference at +0x137 is ESI holding the body instead of the request. With the two-use zero, shifted bit,
+// velocity bound after its store and whole shape helper, the first product, reloads after 0xb87b0 and
+// expanded 0x1c4a80 remain. Parent and bounds predicate, separate point store, split three-call finish,
+// guarded step with bounds predicate, setter result, and full step with required origin or input all 223.
+// Ordinary inline finish 180, position update 388, write with notification 322, two-call refresh 172
+// (1144 B, both 0x1c4a80 and 0xb8600 left inside the helper). Scoped finish 184, map only 179, map with
+// requested point 184. Optional origin through integration 338, with velocity 394, with the input bit 295
+// (direct 0x1c4a80 but a run-time null test, last two lose 0x118700). NOT kept: one-caller helpers, order
+// and grouping need a match. The 172 form is held as a patch.
 // M3 lane GC r94 (11 compiled untried fast trials on clean HEAD with all 14 matched peers 0x1e5b50, 0x1fc4b0,
 // 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450, 0x1fa810, 0xa9f70 and
 // 0xdc370 MATCH every run; control 262 at 1192/1164 B, +0xbb; body unchanged): typed `*(point3f *)(out + 0x58) =
