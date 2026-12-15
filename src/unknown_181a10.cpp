@@ -1940,6 +1940,22 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // method all tie `232` (`1243 B`), named `plane.d` retail-association step `233` (`1243 B`), `0x168b40`-style `x, y, z`
 // locals (stepwise or single-expr `plane.d`) `304`/`304` (`1245 B`), and conditional `entity_node` guard `345`
 // (`1250 B`). Body unchanged at 238.
+// M3 lane GB r158 (20 untried compiled fast trials across 2 batches with all 12 matched peers 0x1829b0, 0x1821d0,
+// 0x182800, 0x183670, 0x182020, 0x182b90, 0x181db0, 0x183da0, 0x14a300, 0x1cf280, 0x1cf300 and 0x1ee410 MATCH every
+// run, 0 caveats on 0x1822f0; control 238 at 1247/1243 B, +0x2, fr=0x40; body unchanged). Single-exit exclusion lead:
+// a single-exit `__forceinline` exclusion helper (`bool result = false; if (shape->data && batch_shape_pointer(shape))
+// result = ((byte *)shape->data)[0x1e] != 0xff; return result;`) or its inline `bool excluded = false;` equivalent
+// reproduces retail's exact `cmp byte ptr [eax + 0x1e], 0xff; setne al; test al, al; jne` tail (`311`/`328` on HEAD,
+// `305`/`323` on the exact-length `232` base; `309` at `1243 B` with `switch (data >> 29)`; `306` at `+0x1a, 1243 B,
+// fr=0x44` adding function-scope `short material`; `302` at `1243 B, fr=0x44` also adding `z, y, x` `origin`, `y, x, z`
+// `hit` with aggregate publish, and `switch (root->type)`). Other trials on HEAD: local `lo = 1`/`hi = 16` bounds tie
+// `238`; named `radius` local `248`; `real_point3d_set` `origin` with direct plane reads `251` (`1260 B`); direct
+// `k, j, i` published normal `299` (`1243 B`); direct `z, y, x` union `point3f` `origin` (plain or `__m128 const *`
+// read) + `plane_distance_to_point` `311`/`311` (`1247 B, fr=0x40`); `z, y, x` `origin` + `y, x, z` `hit` + aggregate
+// publish (plain or `__m128 const *`) `346`/`346` (`1247 B, fr=0x40`). On `232`: `real_point3d_set` `origin` `243`
+// (`1255 B`); `radius` local + `k, j, i` normal `275` (`1243 B`); direct `z, y, x` union `origin` (plain or `__m128
+// const *`) + `plane_distance_to_point` `304`/`304` (`1243 B, fr=0x40`); `excl` + `z, y, x` `origin` + `y, x, z` `hit`
+// `345` (`1249 B`). Body unchanged at 238.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {
