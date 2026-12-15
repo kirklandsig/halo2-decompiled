@@ -1,0 +1,78 @@
+/* port: what the host side of the native networking (online_host.c) asks
+   of the host's system, one part for each kind of host: POSIX's is in
+   online_host.c itself, Windows's in online_host_windows.c. The shared
+   part keeps the port's settings, the worse link and the headset; a
+   host's part carries the socket calls out and knows the host's error
+   numbers, its interfaces and its random source. Host code; nothing but
+   those two files includes this.
+
+   Every socket call of online_host.h that is not named here is defined
+   by the host's part directly (open, bind, connect, send and receive on a
+   stream, the options, shutdown, blocking or not, random bytes). */
+#ifndef PORT_ONLINE_HOST_SYSTEM_H
+#define PORT_ONLINE_HOST_SYSTEM_H
+
+#ifdef PORT_ONLINE_NATIVE
+
+#include "online_host.h"
+
+/* ---- the shared part, for the host's ---- */
+
+/* records the calling thread's failure and returns -1; a detail of 0
+   becomes the host's number for a wrong argument */
+int port_net_record(int reason, int detail);
+
+/* ---- the host's part, for the shared one ---- */
+
+/* the calling thread's last failure, kept for each thread */
+void port_net_host_set_last(int reason, int detail);
+int port_net_host_last_reason(void);
+int port_net_host_last_detail(void);
+
+/* the host's error numbers for a wrong argument and for a call that
+   would have to wait */
+int port_net_host_invalid(void);
+int port_net_host_would_wait(void);
+
+/* closes the host's socket: 0, or -1 with the failure recorded */
+int port_net_host_close(int s);
+
+/* a datagram with the port's header in front (online_host.h's
+   port_net_send_frame and port_net_receive_frame, the arguments already
+   checked but for the address). With no_wait the read never waits,
+   whatever the socket's own way: nothing there is a failure with the
+   reason WOULD_BLOCK. */
+int port_net_host_send_frame(int s, const struct port_net_frame *frame, const void *buffer,
+	int length, const struct port_net_address *to);
+int port_net_host_read_frame(int s, struct port_net_frame *frame, void *buffer,
+	int length, struct port_net_address *from, int no_wait);
+
+/* online_host.h's port_net_wait on the host's sockets alone */
+int port_net_host_wait(int count, const int *sockets, const unsigned char *wanted,
+	unsigned char *ready, int milliseconds);
+
+/* 1 for a datagram socket, 0 for any other; 1 for a socket that does not
+   wait, 0 for one that does */
+int port_net_host_is_datagram(int s);
+int port_net_host_is_nonblocking(int s);
+
+/* the first IPv4 interface that is up and is not the loopback one (on a
+   POSIX host also running): 0 with its address (4 bytes, network order),
+   -1 with none */
+int port_net_host_scan(unsigned char *address);
+/* the broadcast address of the interface that holds address, or
+   255.255.255.255 when no interface does or it has none */
+void port_net_host_broadcast_of(const unsigned char *address, unsigned char *broadcast);
+
+/* an IPv4 address in dotted form: 1 with the 4 bytes (network order)
+   when the text is one, whole; 0 when not */
+int port_net_host_ipv4(const char *text, unsigned char *address);
+
+/* a number of this process, for the seed of the worse link's dice */
+unsigned int port_net_host_process(void);
+/* a pause of about a millisecond */
+void port_net_host_pause(void);
+
+#endif /* PORT_ONLINE_NATIVE */
+
+#endif

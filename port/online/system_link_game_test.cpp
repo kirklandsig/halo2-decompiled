@@ -228,6 +228,7 @@ extern c_class_93590 *g_510560;
 extern "C" {
 void __attribute__((cdecl)) port_link_test_sleep(int milliseconds);
 unsigned int __attribute__((cdecl)) port_link_test_milliseconds(void);
+unsigned int __attribute__((cdecl)) port_link_test_shared_milliseconds(void);
 int __attribute__((cdecl)) port_link_test_write(const char *path, const void *data, int size);
 int __attribute__((cdecl)) port_link_test_read(const char *path, void *data, int size);
 void __attribute__((cdecl)) port_link_test_exit(int status);
@@ -562,7 +563,10 @@ static long vanish_asked;
 static bool late_asked;
 /* the samples' times are the machine's clock in 30ths of a second, not the
    game's ticks: a client that joins a game under way counts its ticks and
-   its world's blocks from 0, and the copies share the machine */
+   its world's blocks from 0, and the copies share the machine. The clock is
+   the one every copy shares, Windows programs under Wine too
+   (port_link_test_shared_milliseconds: the steady clocks of the two kinds
+   of program drift apart) */
 static bool samples_by_clock;
 static const char *numbered(const char *name)
 {
@@ -811,7 +815,7 @@ static void sample_players(void)
 	sample->game_time = g_510c54 ? g_510c54->game_time : NONE;
 	if (samples_by_clock)
 	{
-		unsigned int now = port_link_test_milliseconds();
+		unsigned int now = port_link_test_shared_milliseconds();
 		sample->game_time = (long)(now / 100 * 3 + now % 100 * 3 / 100);
 	}
 	for (long i = 0; i < SAMPLED_PLAYERS; i++)
