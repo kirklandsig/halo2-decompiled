@@ -7821,7 +7821,12 @@ s_frame_storage g_frame_storage;
 
 s_light_frame_storage g_light_frame_storage;
 
-s_light_definition_storage g_light_definition_storage;
+s_light_definition_storage g_light_definition_storage = {{{
+    0x1000a, 2, {0}, {2.0f, 1.0f, 1.0f / 180.0f, 1.5f, 2.0f}, {0},
+    {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f},
+    NONE, NONE, 1, 1.0f, {0}, 1, {NONE, NONE}, 0.0f, {NONE, NONE},
+    {0}, 1.0f, {0}
+}}};
 
 s_filter_buffer_storage g_filter_buffer_storage;
 
