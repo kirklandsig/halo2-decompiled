@@ -3974,6 +3974,15 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // `local_2` and nested `case 2`); keeping `case 2` `vector3f_assign` + `case 4` `facing` copy on the `command`-pointer
 // base `609` (`2404 B, EDI`); zero-`goto` `result = 1` `655` (`2352 B, EDI`, + nested `case 2` + `arg_2` `661`); `arg_2`
 // + no-`local_9` + nested flag-8 `640` (`2372 B, EDI`). Body unchanged at 399.
+// The inactive case 20 byte selected against true or the incoming result in either arm 399,
+// both scan outcomes selected or the blocker tested on completion 399, idle break first 497.
+// Testing the published speeds before or after the direction copy, pair 428/422, members 428/432.
+// With split requests and the updated flags byte those give 329/333 and 329/389. Building the
+// speed pair from components or publishing a copied pair by member 403. With a flags local the
+// turn dot agrees but case 4 changes. Whole pair, vector or byte copy 340, also 340 testing
+// the old flags. Member stores 322 keep the speeds in float registers instead of reloading them.
+// NOT kept: order, one-caller request helpers, direct distance terms and the case 20 exit.
+// Held as patches. The original dispatch span and the +0x102 pair registers still differ.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
