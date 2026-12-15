@@ -20,6 +20,10 @@
      and with every C library version.
    - What the game's __assume(0) becomes (msvc.h): port_assume_reached,
      which reports the place once and returns. Every host.
+   - What clang's checks of a bool's value, of a call's type and of a
+     function's stack frame call in a build that has them
+     (HALO2_PORT_TYPE_CHECKS, port/probe.py): a place of the first two is
+     reported once, the third ends the program. Every host.
    - What clang's code for the msvc targets calls by itself: _chkstk (the
      stack probe of a frame over 4 KB), _alldiv, _aulldiv, _allrem and
      _aullrem (64-bit division and remainder), ELF host only; _purecall (a
@@ -1349,6 +1353,164 @@ void port_assume_reached(const char *file, int line, const char *function)
 int port_assume_places(void)
 {
 	return port_assume_count;
+}
+
+/* The reports of a build with clang's checks of two things Microsoft's
+   compiler and clang do differently (port/probe.py adds them when
+   HALO2_PORT_TYPE_CHECKS is set). clang's code calls the two functions below
+   by the names its checks give them, with the place (file, line, column and
+   the type, kept in the object's data), and then goes on as it does without
+   the check. A build without the checks never calls them.
+
+   A bool that holds neither 0 nor 1 where it is read: Microsoft's compiler
+   tests a bool's whole byte, clang only its lowest bit, so an even value
+   that is not 0 is true on the console and false here. Each place is
+   reported once for an even value, which is the one that matters, and once
+   for an odd one before it: an even value sets the place's column to all
+   ones, so the next call returns at once, an odd one its highest bit.
+
+   A function called through a pointer of another type than its own: a
+   parameter the pointer calls bool is handed on as one byte here and as its
+   whole 4-byte slot on the console, so a function that takes a pointer or a
+   long there gets what the console gives it only from Microsoft's compiler.
+   Each pair of place and function is reported once (the first
+   PORT_CALL_PAIRS / 2). Most such calls are harmless (two names for one
+   structure): port/probe.py --call-types reads the reports and lists the
+   ones whose widths differ. */
+struct port_type_place {
+	const char *file;
+	unsigned int line;
+	volatile unsigned int column;
+	const struct {
+		unsigned short kind, info;
+		char name[1];
+	} *type;
+};
+
+#define PORT_BOOL_ODD 0x80000000u
+#define PORT_CALL_PAIRS 16384
+
+static volatile int port_bool_count, port_call_count, port_call_lock;
+static struct {
+	const struct port_type_place *place;
+	unsigned long function;
+} port_call_pairs[PORT_CALL_PAIRS];
+
+void __ubsan_handle_load_invalid_value(struct port_type_place *place, unsigned long value);
+void __ubsan_handle_function_type_mismatch(struct port_type_place *place, unsigned long function);
+
+/* "port runtime: WHAT at FILE:LINE" into message (at least 300 bytes) */
+static void port_place_text(char *message, const char *what, const struct port_type_place *place)
+{
+	char digits[12], *p = digits + sizeof(digits) - 1;
+	unsigned int line = place->line;
+	*p = 0;
+	do
+		*--p = (char)('0' + line % 10);
+	while (line /= 10);
+	strcpy(message, "port runtime: ");
+	strcat(message, what);
+	strcat(message, " at ");
+	strncat(message, place->file ? place->file : "?", 200);
+	strcat(message, ":");
+	strcat(message, p);
+}
+
+static void port_hex_text(char *message, unsigned long value, int digits)
+{
+	char *p = message + strlen(message);
+	*p++ = '0';
+	*p++ = 'x';
+	while (digits--)
+		*p++ = "0123456789abcdef"[(value >> (4 * digits)) & 15];
+	*p = 0;
+}
+
+void __ubsan_handle_load_invalid_value(struct port_type_place *place, unsigned long value)
+{
+	char message[400];
+	if (place->column == ~0u || (value & 1 && place->column & PORT_BOOL_ODD))
+		return;
+	if (value & 1 ? __sync_fetch_and_or(&place->column, PORT_BOOL_ODD) & PORT_BOOL_ODD
+	              : __sync_lock_test_and_set(&place->column, ~0u) == ~0u)
+		return;
+	__sync_fetch_and_add(&port_bool_count, 1);
+	port_place_text(message, "bool read", place);
+	strcat(message, " holds ");
+	port_hex_text(message, value & 255, 2);
+	strcat(message, value & 1 ? ": true on the console and here\n"
+	                          : ": true on the console, false here (clang reads the lowest bit)\n");
+	port_tell(message);
+}
+
+void __ubsan_handle_function_type_mismatch(struct port_type_place *place, unsigned long function)
+{
+	char message[900];
+	unsigned int slot = (unsigned int)((((unsigned long)place >> 4) * 31 + (function >> 4)) % PORT_CALL_PAIRS);
+	int known = 0;
+	while (__sync_lock_test_and_set(&port_call_lock, 1))
+		while (port_call_lock)
+			__asm__ __volatile__("pause");
+	while (port_call_pairs[slot].place && !known) {
+		known = port_call_pairs[slot].place == place && port_call_pairs[slot].function == function;
+		slot = (slot + 1) % PORT_CALL_PAIRS;
+	}
+	if (!known && port_call_count >= PORT_CALL_PAIRS / 2)
+		known = 1; /* the table is full: not reported */
+	if (!known) {
+		port_call_pairs[slot].place = place;
+		port_call_pairs[slot].function = function;
+		port_call_count++;
+	}
+	__sync_lock_release(&port_call_lock);
+	if (known)
+		return;
+	port_place_text(message, "call", place);
+	strcat(message, " of ");
+	port_hex_text(message, function, 8);
+	strcat(message, " through ");
+	strncat(message, place->type ? place->type->name : "?", 500);
+	strcat(message, "\n");
+	port_tell(message);
+}
+
+/* how many reports of bools and of calls have been made. Not game names: for
+   the runtime's own test. */
+int port_bool_places(void)
+{
+	return port_bool_count;
+}
+
+int port_call_types(void)
+{
+	return port_call_count;
+}
+
+/* The third check, of a function's stack frame. clang's code for the msvc
+   targets keeps a copy of the first name, mixed with the stack pointer, just
+   above the function's own variables and hands it to the second, in ECX,
+   before the function returns. Where another value comes back, something
+   wrote past the function's variables: a callee that stores 4 bytes through
+   the address of a 2-byte variable, for one, which on the console still lies
+   inside the variable's own stack slot. What lies above (saved registers and
+   the return address) may be gone, so the program ends here; the report
+   gives an address inside the function. */
+unsigned long __security_cookie = 0x9d2c5681ul;
+void __attribute__((fastcall)) __security_check_cookie(unsigned long value);
+
+void __attribute__((fastcall)) __security_check_cookie(unsigned long value)
+{
+	char message[200];
+	if (value == __security_cookie)
+		return;
+	strcpy(message, "port runtime: a write past the variables of the function at ");
+	port_hex_text(message, (unsigned long)__builtin_return_address(0), 8);
+	strcat(message, ": its stack frame held ");
+	port_hex_text(message, value, 8);
+	strcat(message, " in place of ");
+	port_hex_text(message, __security_cookie, 8);
+	strcat(message, "\n");
+	port_stop(message);
 }
 
 /* _purecall: a pure virtual function's slot; reaching it is a bug in the
