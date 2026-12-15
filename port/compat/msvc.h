@@ -11,10 +11,12 @@
 
 /* clang, told -fms-extensions and -fms-compatibility, knows every Microsoft
    form the game uses by itself: __declspec, __forceinline, __int64, the
-   calling conventions, __assume, __single_inheritance, __debugbreak,
+   calling conventions, __single_inheritance, __debugbreak,
    _ReadWriteBarrier and the ui64 literal suffix. On the msvc target it also
    lays out a pointer to a member function as Microsoft's compiler does.
-   Nothing is defined for those, so the keywords keep their meaning.
+   Nothing is defined for those, so the keywords keep their meaning. It
+   knows __assume too, but its meaning of it does not fit the game: see the
+   end of this file.
 
    wchar_t: Microsoft's compiler of the console's era treats wchar_t as a
    name for unsigned short (its /Zc:wchar_t- default), and the game relies
@@ -56,11 +58,6 @@ typedef __WCHAR_TYPE__ wchar_t;
    representation (two words) for every class, so they mean nothing to it;
    see port/README.md for the size this costs. */
 #define __single_inheritance
-
-/* __assume(e) tells the compiler e holds; __assume(0) marks a place that is
-   never reached. The condition is not evaluated: the game only passes 0 or a
-   pointer test without side effects. */
-#define __assume(e) ((e) ? (void)0 : __builtin_unreachable())
 
 /* __declspec(form): each form the game uses becomes GCC's attribute.
    __declspec(x) pastes its argument onto a prefix, so __declspec(align(16))
@@ -114,5 +111,44 @@ inline unsigned long long operator"" ui64(unsigned long long value) { return val
    accepted under -fpermissive. */
 
 #endif /* GCC */
+
+/* __assume(e): the program's promise that e holds, and __assume(0) its
+   promise that a place is never reached. The game has __assume(0) in 171
+   places, nearly all a switch's default. Microsoft's compiler then leaves
+   out the test for "none of the cases", so on the console a value outside
+   the cases runs one of them, and the game does reach such a place: the
+   mode of the light views (src/unknown_0497a0.cpp) is 0, neither of its
+   two cases, when the first level gives way to the second, and a dispatch
+   that tests for 1 alone, as that file's notes describe the console's,
+   runs the other case. To another
+   compiler the promise is undefined behaviour: clang's own __assume(0) goes
+   on with whatever statement follows when it does not optimise, and may
+   drop the whole path when it does.
+
+   So the port gives the place one meaning, the same with every compiler and
+   at every optimisation level: __assume(0) calls the port's runtime
+   (msvc_runtime.c), which reports the place on the standard error, once,
+   and the program goes on with the statement after it. A switch's default
+   then does nothing, or falls into the next case when the source has one
+   after it, which need not be the case the console runs: the report names
+   the place to look at. With HALO2_PORT_ASSUME_STOP=1 the first place
+   reached ends the program instead (abort), for its call chain.
+
+   __assume of anything the compiler cannot tell at once (a pointer that is
+   not null) only helps Microsoft's optimiser; here it does nothing, and its
+   argument is not evaluated, as with Microsoft's compiler. */
+#ifdef __cplusplus
+#define PORT_ASSUME_TEXT(x) #x
+#define PORT_ASSUME_PREFIX(x) PORT_ASSUME_TEXT(x)
+#if defined(__USER_LABEL_PREFIX__)
+#define PORT_ASSUME_LABEL __asm__(PORT_ASSUME_PREFIX(__USER_LABEL_PREFIX__) "port_assume_reached")
+#else
+#define PORT_ASSUME_LABEL __asm__("port_assume_reached")
+#endif
+extern "C" void __cdecl port_assume_reached(const char *file, int line, const char *function)
+	PORT_ASSUME_LABEL;
+#define __assume(e) \
+	(__builtin_constant_p(e) && !(e) ? port_assume_reached(__FILE__, __LINE__, __FUNCTION__) : (void)0)
+#endif
 
 #endif /* PORT_MSVC_H */
