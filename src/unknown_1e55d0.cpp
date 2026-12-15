@@ -1276,6 +1276,19 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // with `shape` local + `if/else` compound check 275 (`1220 B`); `same = current == shape` ahead of `v5() == 0x17` 287
 // (`1220 B, +0x5b`, or 293 with reloaded `current` and `INPUT_SHAPE(input)`). Still BLOCKED-BY 0xb7430. Body unchanged
 // at 262.
+// M3 lane 1 r249 (plain checks with the 14 matched peers, 0xb7430 and its six callers; control 262): 0xb7430 is live
+// now, in an /Ob1 file, so a call to it stays a call: the move as `function_b7430(index, &position, NULL, NULL, NULL,
+// false, true, false, false)` 439 (948 B); with `inline` on 0xb7430's definition 267 (1120 B; 0x275380 then expands it
+// too and loses its match, where retail keeps that deeply nested call out of line); the velocity block as a 0xb77d0
+// call with `inline` on it as well 263 (1124 B, loses 0x118700 and 0x2056e0). HELD lead, as a patch (it needs `inline`
+// on 0xb7430, an inliner calibration question): `inline` on 0xb7430 with the move as its call, the index read again
+// for the move after the position, a two-use zero local, the velocity stored before its reference is bound, the
+// shifted 0x20 bit, and the shape block through a bool shape-test helper with the radius as a double-evaluated maximum:
+// 5 at 1164/1164 B in the plain check (0 in the reduced image), 0xb7430 and every peer still MATCH, 0x275380 lost.
+// Left on it: one object lookup's SIB operand order, the object's register before 0xb58c0 and the 0xb8600 argument
+// register. 0xb7430's position branch re-fetching the object like its forward branch fixes the last two in the caller
+// (2) but changes 0xb7430's own code (81). On the lead: the index read at each move call 95 (1168 B), declared ahead of
+// the position 64, the radius maximum without the shape-test helper 3. Body unchanged at 262.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {
