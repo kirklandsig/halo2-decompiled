@@ -1244,6 +1244,24 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // (`1196 B`), with `if/else` on `v5() == 0x17` 313 (`1232 B`); named `input_flags` pointer with `(bool)((*input_flags
 // >> 5) & 1)` 277 (`1204 B`); bool-returning `c_z_capsule_temp const *` `capsule_update_1e55d0` with double-eval max
 // and scalar component/filter args 292 (`1212 B, +0x8`). Still BLOCKED-BY 0xb7430. Body unchanged at 262.
+// F641: 262 at 1192/1164 B. The aligned frame and input registers agree now. The jump table moves at
+// +0xbb. At +0x137 retail holds the requested shape across the type query, then reads the body again.
+// With that shape check, shifted movement bit and two-use zero, sharing the wake and placement finish,
+// the reconnect, the two force settings or just their last calls gives 223. Notifications alone 234.
+// One operation taking either the mode output or a point, reading the state index at each call and
+// sharing the final update, restores the call to 0x1c4a80 at 34 (1164 B, +0x175). Fixed force settings,
+// typed move or object, point_offset_along_vector, direct defaults, grouped setup or dispatch, whole
+// step with or without the flag, aggregate point, root and bounds predicates, state receiver, three
+// deltas, setter result and separate point write all 34. Component local 38, vector3f_scale 180,
+// separate placement 223. Binding velocity just after initialization gives the rate copy and memory
+// multiply at +0x237 and reaches 2 (+0x29c). Only the first and last coordinate reloads after 0xb87b0
+// trade places. Constructor bound, separate write or membership, typed records, positive wake test,
+// state receiver, typed origin and point_offset_along_vector still 2. Keeping capsule_update_1e55d0
+// gives 57, with typed endpoints and the double radius expression 48.
+// On the 2 form, object point setter 136, per-axis bounds and separate detach 2, integrated placement
+// 63, placement arm first 2, bounds ahead of parent 174, detachment conditioned on a point 163, optional
+// detach and write together 2, shared force option 2.
+// NOT kept: one-caller helpers and binding order require a match. The 2 form is held as a patch.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {
