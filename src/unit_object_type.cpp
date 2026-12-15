@@ -10062,6 +10062,14 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // keeping `range` named with negative `+0x5c` divisor or a `+0x5c` sub-struct interpolation method keeps `definition`
 // uncoloured at 112 (`mk=12`) and 111 (`mk=9`, `1598 B, +0x417`). Diagnostic (not kept): `#pragma optimize("a", on)`
 // on the 50 lead with 5-read direct shake 386 (`1602 B, +0x7`, still EBX and `xmm0` reuse). Body unchanged at 62.
+// AC781. Object before player and event byte before owner, with the planar direction at function_c98a0,
+// named reaction and low word, or both 56 each. One direction for the later calls 57. The 56s first differ at
+// +0x2e2 with ECX taking the word instead of EDX. NOT kept: order and bindings, short of a match.
+// Scalar SSE comparison with range and minimum named, range only or direct fields 444/447/449.
+// Scalar fraction 436, full interpolation 435, comparison and interpolation 436. All align the frame.
+// Stun products through planar_scale 125, compound products 139, real_bounds 138, clamp before cap 114.
+// Fixed-size copies of range and minimum 152, range and bounds 212. Copying the test input only 377
+// reads the radius three times but puts the definition in EBX. Copying range and bounds after the test 230.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {
