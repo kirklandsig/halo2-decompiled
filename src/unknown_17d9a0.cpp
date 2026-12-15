@@ -1323,6 +1323,24 @@ PRIVATE __forceinline void decal_vector_17ef10(transform4x3f const *m,
 // `g_468cac`/`g_468cc0` pair with `real angle` + indexed `orientation_bounds` 820 (`3597 B`), with `vector3f_add` +
 // typed bitmaps 821 (`3598 B`), and with read-back `preparation->field_104_2` 842 (`3597 B`; NOT kept: extra word
 // moves lengthen the body past retail's 3591 B and shift tail alignment). Still BLOCKED-BY 0x142570.
+// M3 lane GC r88 (25 untried compiled fast trials across 2 batches with all 10 matched peers 0x17e490, 0x17d9a0,
+// 0x17d900, 0x17ed70, 0x17fd20, 0x17ee20, 0x22bbca, 0x17cb00, 0x142390 and 0x12ccf0 MATCH every run, 0 caveats on
+// 0x17ef10; control 837 at 3592/3591 B, +0x0, fr=0x90, al=838, mk=381; body unchanged): on HEAD, existing
+// `dot_product2d_stepwise` and staged basis `x`/`y` dots tie 837; `bool sprite` flag on the type-3 branch 836 (`3591 B`,
+// -1 under bar; + `real angle` + `dword j` + `preparation->sequence` stored first 837); `dword j` + `real angle` +
+// `preparation->sequence` stored first 837 (`3591 B`); existing `vector3d_from_points3d` + `basis_dot_xzy` in loop 1
+// 850 (`3591 B, al=812, mk=362`); staged facing dot 901 (`3553 B, mk=370`); all-staged clean combo 892 (`3562 B,
+// al=809, mk=362`); `result = texture != NULL` 867 (`3602 B`); `short` sequence clamp 870 (`3609 B`); pointer `basis`
+// local 876 (`3572 B`); `preparation->field_104_2` read-back + `real angle` + `dword j` 839 (`3591 B, al=742, mk=366`).
+// Clean helper-only frame reduction (using existing `vector3f_scale` + `decal_rotate_vector_17fd20`, no hand-written
+// transform bodies): `decal_vector_17ef10` scaling directly into `out` (`v = out`, dropping `scaled`) 863 (`3577 B,
+// fr=0x84, mk=374`; ternary form 859; + `preparation->field_104_2`/direct matrix/`up` bounds 899 at `fr=0x84, al=746,
+// mk=349`); combining that with in-place `position` + in-place `tangent`/`perpendicular` 885 (`3562 B, fr=0x68`;
+// in-place from `position` 890; original helper with both in-place 932 at `fr=0x84`; scoped `position`..`nearby_limit`
+// ties 885); adding `preparation->field_104_2` read-back reaches 896 (`fr=0x64, mk=353`), and also dropping `matrix`
+// with `up` orientation bounds reaches 919 (`3650 B, fr=0x64, al=755, mk=339`, recovering `preparation` in `EBP` from
+// entry and `result` in its dead argument home; scoped `position` or `basis` `local` ties 919, + staged `dist_sq` +
+// random pointer 919 at `mk=331`, + `short unknown1` + `angle` + `dword j` 913). Still BLOCKED-BY 0x142570.
 // @retail 0x17ef10
 bool function_17ef10(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,
@@ -1754,6 +1772,24 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // axes `vector3f_scale` recovers retail's `lea esi, [esp+0x74]` at 245 (`1787 B, al=61, mk=39`; same 245 with `word
 // unknown24 = 0xffff` or member copy taking `out` keeping 0x17ed70 MATCH; member copy taking `in` 160 at `al=59, mk=36`
 // while breaking 0x17ed70 at 42). Body unchanged at 363.
+// M3 lane GC r88 (25 untried compiled fast trials across 3 batches with all 9 matched peers 0x17e490, 0x17d9a0,
+// 0x17d900, 0x17ed70, 0x17fd20, 0x17ee20, 0x22bbca, 0x17a8a0 and 0x23aad0 MATCH every run, 0 caveats on 0x17e670;
+// control 363 at 1787/1787 B, +0x1, fr=0x1178, al=319, mk=100; body unchanged): on HEAD (7), `switch (placement->unknown00)`
+// 382 (`1776 B`, + existing `c_type_47f957` 382), inline `vector3f_scale` passed directly in `function_1697c0` 357
+// (`1787 B`, -6 under bar; + existing `point_offset_along_vector` + `dword j` 357 at `mk=86`; + inline `real_point3d_set`
+// 376), `do...while (false)` head 777 (`2095 B`), and diagnostic `decal_placement_copy(out, in)` returning `out` 363
+// (`0x17ed70` MATCH). On r156's held 245 lead (`fr=0x1170`, `mk=27`, callers MATCH): `switch (placement->unknown00)` 201
+// (`mk=91`), inline `vector3f_scale` in `function_1697c0` 245 (recovers `lea esi, [esp+0x74]` with `mulss xmm1, xmm0`
+// on `i`/`j`), `do...while (false)` head with pre-seed `-1` 768 (`2074 B`; + `c_type_47f957` 768; post-seed 735; stops
+// `-1` from stealing `EBP`, yielding `or ecx, -1`), `goto` pre-seed 412 (`1796 B`), axes `point_offset_along_vector` /
+// manual origin / `length * i, length * j, k * length` all 245, neighbour `length * i, j * length, k * length` / inline
+// `vector3f_scale` / `0.01f * dir` / `vector3f_assign` all tie 245 (`191` on the copy-return base), and a 3-iteration
+// component loop 625 (`2087 B`). Held diagnostic lead (NOT kept: edits `0x17ed70`'s body and uses the match-only 245
+// base): changing `0x17ed70` to `(out, in)` returning `out` (or a member copy method returning `this`) keeps `0x17ed70`
+// MATCH (`in` in `ECX`, `out` in `EAX`) and fixes the `mov ecx, esi; lea eax, [esp+0x6c]` copy call setup, dropping the
+// 245 lead to 191 (`1787/1787 B, +0x4e, al=129, mk=24`, 203 consecutive instructions byte-exact), and with axes
+// `vector3f_scale` (or a file-local right-hand-scale helper) to 158 (`1787/1787 B, +0x21`, all 9 peers MATCH). Body
+// unchanged at 363.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)
