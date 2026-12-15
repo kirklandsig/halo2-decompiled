@@ -12,7 +12,10 @@
    kernel library's, "dry" from the others, with how long the device had
    been dry in microseconds and the frames it took before). SOUND_STAND_IN_REFUSE=alsa,
    pulse or wave refuses the device; SOUND_STAND_IN_FAIL_AFTER=N fails
-   every write after the first N. */
+   every write after the first N. The wave device's own thread, like a
+   system library's, stays after the device is closed: it is started with
+   the first device and runs this library's code every millisecond until
+   the process ends. */
 #ifndef _WIN32
 #define _GNU_SOURCE
 #endif
@@ -316,18 +319,21 @@ static uint64_t due[64];
 static unsigned held_count;
 static int running;
 static pthread_t player;
+static int player_started;
 static int token;
 
 /* The device's own thread marks each block done when its time has come,
    and lists it ("late", microseconds and the frames taken by then) when
-   it was held up 20 ms or more past that time. */
+   it was held up 20 ms or more past that time. It never ends: so a
+   program that unloads this library while it runs (as the output did
+   before it kept its library) loses the code from under it at once. */
 static void *play(void *unused)
 {
     (void)unused;
     pthread_mutex_lock(&lock);
-    while (running) {
+    for (;;) {
         uint64_t now = now_us();
-        while (held_count && !paused && now >= due[0]) {
+        while (running && held_count && !paused && now >= due[0]) {
             if (now - due[0] >= 20000) {
                 char line[64];
                 snprintf(line, sizeof(line), "late %lu %lu", (unsigned long)(now - due[0]), taken);
@@ -342,7 +348,6 @@ static void *play(void *unused)
         pause_ms();
         pthread_mutex_lock(&lock);
     }
-    pthread_mutex_unlock(&lock);
     return NULL;
 }
 
@@ -359,11 +364,17 @@ unsigned __stdcall stand_in_open(void **device, unsigned which, const struct sta
         finish("refused");
         return 1;
     }
+    if (!player_started && !pthread_create(&player, NULL, play, NULL)) {
+        pthread_detach(player);
+        player_started = 1;
+    }
+    if (!player_started)
+        return 1;
+    pthread_mutex_lock(&lock);
     held_count = 0;
     paused = 0;
     running = 1;
-    if (pthread_create(&player, NULL, play, NULL))
-        return 1;
+    pthread_mutex_unlock(&lock);
     *device = &token;
     return 0;
 }
@@ -463,10 +474,10 @@ unsigned __stdcall stand_in_restart(void *device)
 unsigned __stdcall stand_in_close(void *device)
 {
     (void)device;
+    /* the device's thread stays, and marks nothing more */
     pthread_mutex_lock(&lock);
     running = 0;
     pthread_mutex_unlock(&lock);
-    pthread_join(player, NULL);
     finish("close");
     return 0;
 }

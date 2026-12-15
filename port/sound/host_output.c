@@ -1,6 +1,11 @@
 /* The bounded queue between the mixer and a host sound output, and the
    thread that feeds the host from it, so the mixer never waits for a host
-   device and the game's sound clock stays the host clock. */
+   device and the game's sound clock stays the host clock. The thread is
+   started with the first output and stays for the rest of the process,
+   waiting between outputs: under Wine a process that ends while one of
+   its threads is ending is now and then ended with a fault of Wine's own
+   (2 runs in 1,200 of the sound test's Windows burst on a busy host, when
+   the thread ended at each close), and a thread that waits does not. */
 #define _POSIX_C_SOURCE 200809L
 #include "host_output.h"
 #include <errno.h>
@@ -28,10 +33,12 @@ enum { idle_margin_us = 10000 };
 enum { close_grace_ms = 2000 };
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t wake = PTHREAD_COND_INITIALIZER;   /* frames or the close, for the thread */
-static pthread_cond_t ended = PTHREAD_COND_INITIALIZER;  /* the thread is done */
+static pthread_cond_t wake = PTHREAD_COND_INITIALIZER;   /* frames, the close or an output, for the thread */
+static pthread_cond_t ended = PTHREAD_COND_INITIALIZER;  /* the thread is done with its output */
 static const struct sound_host *host;
 static pthread_t thread;
+static int thread_started;
+static unsigned outputs; /* outputs started; the thread serves each in turn */
 static int16_t *ring;
 static unsigned capacity, first, count;
 static unsigned lead;      /* frames the host plays behind the mixer */
@@ -98,19 +105,18 @@ void sound_host_underrun(void)
     pthread_mutex_unlock(&lock);
 }
 
-/* The thread: whatever is queued goes to the host in writes of at most
-   ten milliseconds, oldest first, once the oldest frame is the lead old.
-   The lock is never held while the host is called. After the close it
-   plays what is left at once, then ends. */
-static void *feed(void *unused)
+/* One output (under the lock, which it gives up while it calls the host):
+   whatever is queued goes to the host in writes of at most ten
+   milliseconds, oldest first, once the oldest frame is the lead old.
+   After the close it plays what is left at once, then says it is done. */
+static void serve(void)
 {
     int16_t chunk[2 * sound_host_period];
     unsigned long streamed = 0; /* frames since the host's reserve last ran out */
     unsigned long dry_us = frames_us(host->reserve) + idle_margin_us;
     unsigned long lead_us = frames_us(lead);
     int holding = 1; /* the host is dry: the next frames wait for the lead */
-    (void)unused;
-    pthread_mutex_lock(&lock);
+    const struct sound_host *output = host; /* the same until the close is done */
     for (;;) {
         uint64_t idle = count ? 0 : monotonic_us();
         while (!count && !closing) {
@@ -123,7 +129,7 @@ static void *feed(void *unused)
         if (idle && monotonic_us() - idle > dry_us) {
             /* The host has played all it held. An output whose host does
                not tell has the queue count the underrun. */
-            if (host->held && streamed >= host->held)
+            if (output->held && streamed >= output->held)
                 add(&underruns, 1);
             streamed = 0;
             holding = 1;
@@ -146,7 +152,7 @@ static void *feed(void *unused)
         first = (first + frames) % capacity;
         count -= frames;
         pthread_mutex_unlock(&lock);
-        int ok = host->play(chunk, frames);
+        int ok = output->play(chunk, frames);
         pthread_mutex_lock(&lock);
         if (!ok) {
             failed = 1;
@@ -156,7 +162,20 @@ static void *feed(void *unused)
     }
     finished = 1;
     pthread_cond_broadcast(&ended);
-    pthread_mutex_unlock(&lock);
+}
+
+/* The thread: each output in turn, waiting in between. It never ends. */
+static void *feed(void *unused)
+{
+    unsigned served = 0;
+    (void)unused;
+    pthread_mutex_lock(&lock);
+    for (;;) {
+        while (served == outputs)
+            pthread_cond_wait(&wake, &lock);
+        served = outputs;
+        serve();
+    }
     return NULL;
 }
 
@@ -190,36 +209,37 @@ static int queue_write(const int16_t *stereo, unsigned frames)
     return ok;
 }
 
-/* The end of a run: the thread plays what is queued, the host plays what
-   it holds and is released, and the counts are reported if any is not
-   zero. A thread stuck in its host is left behind after the grace time. */
+/* The end of a run: the thread plays what is queued and goes back to
+   waiting, the host plays what it holds and is released, and the counts
+   are reported if any is not zero. A thread stuck in its host is left
+   behind after the grace time, and no later output starts. */
 static void queue_close(void)
 {
     pthread_mutex_lock(&lock);
     closing = 1;
-    pthread_cond_signal(&wake);
+    pthread_cond_broadcast(&wake);
     struct timespec deadline = after_us(close_grace_ms * 1000ul + frames_us(count));
     while (!finished && pthread_cond_timedwait(&ended, &lock, &deadline) != ETIMEDOUT)
         ;
     int done = finished, played = !failed;
     unsigned long lost = underruns, gone = dropped;
     const struct sound_host *output = host;
-    pthread_mutex_unlock(&lock);
+    int16_t *queued = ring;
     if (done) {
-        pthread_join(thread, NULL);
-        output->finish(played);
-        free(ring);
+        ring = NULL;
+        host = NULL;
     } else {
         abandoned = 1;
-        pthread_detach(thread);
+    }
+    pthread_mutex_unlock(&lock);
+    if (done) {
+        output->finish(played);
+        free(queued);
+    } else {
         fprintf(stderr, "sound: %s output did not finish, left behind\n", output->name);
     }
     if (lost || gone)
         fprintf(stderr, "sound: %s output: %lu underruns, %lu frames dropped\n", output->name, lost, gone);
-    if (done) {
-        ring = NULL;
-        host = NULL;
-    }
 }
 
 const struct sound_sink *sound_host_start(const struct sound_host *output)
@@ -229,21 +249,32 @@ const struct sound_sink *sound_host_start(const struct sound_host *output)
     long ms = setting && *setting ? strtol(setting, NULL, 10) : default_queue_ms;
     if (ms < least_queue_ms) ms = least_queue_ms;
     if (ms > most_queue_ms) ms = most_queue_ms;
-    if (!abandoned) {
-        capacity = (unsigned)(ms * sound_output_rate / 1000);
-        lead = capacity / 2;
-        ring = malloc((size_t)capacity * 2 * sizeof(*ring));
-        host = output;
-        first = count = 0;
-        newest_us = 0;
-        closing = failed = finished = starved = 0;
-        underruns = dropped = 0;
-        if (ring && !pthread_create(&thread, NULL, feed, NULL))
-            return &sink;
-        free(ring);
-        ring = NULL;
-        host = NULL;
+    int16_t *queue = malloc((size_t)(ms * sound_output_rate / 1000) * 2 * sizeof(*ring));
+    pthread_mutex_lock(&lock);
+    int started = 0;
+    if (queue && !abandoned && !host) {
+        if (!thread_started && !pthread_create(&thread, NULL, feed, NULL)) {
+            pthread_detach(thread);
+            thread_started = 1;
+        }
+        if (thread_started) {
+            capacity = (unsigned)(ms * sound_output_rate / 1000);
+            lead = capacity / 2;
+            ring = queue;
+            host = output;
+            first = count = 0;
+            newest_us = 0;
+            closing = failed = finished = starved = 0;
+            underruns = dropped = 0;
+            ++outputs;
+            pthread_cond_broadcast(&wake);
+            started = 1;
+        }
     }
+    pthread_mutex_unlock(&lock);
+    if (started)
+        return &sink;
+    free(queue);
     output->finish(0);
     return NULL;
 }

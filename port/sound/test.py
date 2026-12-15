@@ -517,7 +517,7 @@ def output_checks(env, log):
 # library (outputs_test_library.c) that records what it is given, driven by
 # the mixer's own fixtures on Linux and by outputs_test.c on both hosts. No
 # check needs a sound card or a sound server.
-OUTPUT_FILES = ("output.c", "host_output.c", "pulse.c", "alsa.c", "output_windows.c")
+OUTPUT_FILES = ("output.c", "host_output.c", "pulse.c", "alsa.c", "output_windows.c", "wave_calls.c")
 OUTPUT_VARIABLES = ("HALO2_PORT_SOUND_PULSE_LIBRARY", "HALO2_PORT_SOUND_ALSA_LIBRARY", "HALO2_PORT_SOUND_ALSA_DEVICE",
                     "HALO2_PORT_SOUND_WINDOWS_LIBRARY", "HALO2_PORT_SOUND_QUEUE_MS", "SOUND_STAND_IN_RECORD",
                     "SOUND_STAND_IN_SLOW", "SOUND_STAND_IN_REFUSE", "SOUND_STAND_IN_FAIL_AFTER")
@@ -567,6 +567,27 @@ WINE_NO_SOUND = {"WINEDLLOVERRIDES": "winepulse.drv,winealsa.drv,wineoss.drv,win
 WINE_NULL_DEVICE = {"WINEDLLOVERRIDES": "winepulse.drv,wineoss.drv,winecoreaudio.drv=d",
                     "PULSE_SERVER": "unix:/nonexistent/port-sound-test"}
 NULL_DEVICE_CONFIG = "pcm.!default {\n    type null\n}\n"
+# The Windows burst that ended with signal 11 once in three test runs
+# (round 248). Under Wine on a busy host a program is now and then ended
+# with a fault of Wine's own when it ends while one of its threads is
+# starting or ending: the start-up's time limit's thread starts just before
+# main (98 runs in 1,200 of a program that ends at once), and the queue's
+# thread and the wave stand-in's device thread used to end at each close
+# (2 in 1,200). And the output unloaded its library at the close, while the
+# stand-in's device thread could still be in the library's code (the
+# runtime's threads run their last instructions after the join has
+# returned): never more than 3 in 1,200, but every time once that thread's
+# end was held up. Now the two threads start once and stay, the output
+# keeps its library loaded, and outputs_test.exe keeps its own time limit
+# (WINDOWS_LIMIT, a thread that runs before anything else starts) in place
+# of the start-up's. Checked: the stand-in's device thread stays in its
+# code after the close (it always does now) while the program waits
+# LINGER_WAIT_MS more, and the burst itself REPEAT_RUNS times,
+# REPEAT_AT_ONCE at a time.
+WINDOWS_LIMIT = ["limit", "300"]
+LINGER_WAIT_MS = "300"
+REPEAT_RUNS = 48
+REPEAT_AT_ONCE = 12
 
 
 def numbered(first, count):
@@ -925,7 +946,7 @@ def windows_outputs(host_env, log):
                                                                  "-Wno-unused-parameter",
                                                                  "-I" + probe.WINDOWS_HOST_HEADERS]
     built = {}
-    for name in ("output.c", "host_output.c", "output_windows.c", "outputs_test.c"):
+    for name in ("output.c", "host_output.c", "output_windows.c", "wave_calls.c", "outputs_test.c"):
         built[name] = out / (name[:-2] + ".obj")
         quiet(port_cc + ["-c", "port/sound/" + name, "-o", built[name]])
     built["stand-in"] = out / "stand_in_wave.obj"
@@ -961,7 +982,8 @@ def windows_outputs(host_env, log):
                                                    for name in probe.WINDOWS_DECORATED_LIBRARIES]
     exe = out / "outputs_test.exe"
     quiet([tools["lld"]] + probe.WINDOWS_LINK_FLAGS + ["/ENTRY:" + probe.WINDOWS_ENTRY, "/OUT:" + str(exe)] +
-          [built[k] for k in ("outputs_test.c", "output.c", "host_output.c", "output_windows.c", "host layer",
+          [built[k] for k in ("outputs_test.c", "output.c", "host_output.c", "output_windows.c", "wave_calls.c",
+                              "host layer",
                               "start", "start library")] + libraries)
     quiet([tools["lld"], "/NOLOGO", "/MACHINE:X86", "/DLL", "/NOENTRY", "/NODEFAULTLIB", "/SAFESEH:NO",
            "/OUT:" + str(out / WINDOWS_STAND_IN)] +
@@ -974,7 +996,8 @@ def windows_outputs(host_env, log):
     base = {k: v for k, v in host_env.items() if k not in OUTPUT_VARIABLES and not k.startswith("HALO2_PORT_")
             and k not in WINE_NO_SOUND and k != "ALSA_CONFIG_PATH"}
     base.update(WINE_NO_SOUND, WINEDEBUG="-all", LC_ALL="C", HALO2_PORT_GAMEPADS="0",
-                HALO2_PORT_WINDOWS_SECONDS="300", HALO2_PORT_SOUND_WINDOWS_LIBRARY=WINDOWS_STAND_IN)
+                HALO2_PORT_SOUND_WINDOWS_LIBRARY=WINDOWS_STAND_IN)
+    base.pop("HALO2_PORT_WINDOWS_SECONDS", None)
     counter = [0]
 
     def settings_for(record, output, extra):
@@ -986,7 +1009,7 @@ def windows_outputs(host_env, log):
     def begin(arguments, output, **extra):
         counter[0] += 1
         record = out / f"run{counter[0]}.pcm"
-        return BackgroundRun([wine, exe, *arguments], out, settings_for(record, output, extra),
+        return BackgroundRun([wine, exe, *WINDOWS_LIMIT, *arguments], out, settings_for(record, output, extra),
                              out / f"run{counter[0]}", record, f"wine outputs_test.exe {' '.join(arguments)} {extra}")
 
     slow = (begin(["passes", str(MINUTE_FRAMES), SLOW_PASSES_MS], "windows", HALO2_PORT_SOUND_QUEUE_MS=SLOW_QUEUE_MS),
@@ -998,7 +1021,8 @@ def windows_outputs(host_env, log):
         settings = settings_for(record, output, extra)
         paths = [out / f"run{counter[0]}.out", out / f"run{counter[0]}.err"]
         with open(paths[0], "wb") as stdout, open(paths[1], "wb") as stderr:
-            code = subprocess.run([wine, str(exe), *arguments], cwd=out, env=settings, stdin=subprocess.DEVNULL,
+            code = subprocess.run([wine, str(exe), *WINDOWS_LIMIT, *arguments], cwd=out, env=settings,
+                                  stdin=subprocess.DEVNULL,
                                   stdout=stdout, stderr=stderr, timeout=300).returncode
         texts = [p.read_text(errors="replace") for p in paths]
         log.write(f"$ wine outputs_test.exe {' '.join(arguments)} ({output}, {extra}): exit {code}\n" + "".join(texts))
@@ -1053,6 +1077,44 @@ def windows_outputs(host_env, log):
     check("auto falls to silence", [] if result.stderr == ["sound: auto output: silence"] and
           result.value("ACTIVE") == ["0"] else ["got " + " | ".join(result.stderr)])
 
+    # The library's own thread still in its code after its close: the
+    # output keeps the library loaded, so the program ends cleanly.
+    try:
+        result = attempt(["wait", LINGER_WAIT_MS, "burst", "4800"], "windows")
+        problems = [] if result.frames == numbered(0, 4800) and result.calls[-1:] == ["close 4800"] and \
+            all(re.fullmatch(r"sound: windows output: \d+ underruns, 0 frames dropped", l) for l in result.stderr) \
+            else [f"{len(result.frames)} frames taken, calls {result.calls[-1:]}, messages " + " | ".join(result.stderr)]
+    except RuntimeError as error:
+        problems = [str(error)[-600:]]
+    check(f"the library's own thread in its code after the close, the program {LINGER_WAIT_MS} ms more: "
+          "the library stays loaded, the program ends cleanly", problems)
+
+    # The burst repeated, several runs at once (a run that does not end is
+    # waited for, never stopped).
+    def repeated(arguments, output, runs, at_once):
+        bad = []
+        for start in range(0, runs, at_once):
+            waiting = []
+            for _ in range(min(at_once, runs - start)):
+                counter[0] += 1
+                record = out / f"run{counter[0]}.pcm"
+                paths = [out / f"run{counter[0]}.out", out / f"run{counter[0]}.err"]
+                with open(paths[0], "wb") as stdout, open(paths[1], "wb") as stderr:
+                    waiting.append((subprocess.Popen([wine, str(exe), *WINDOWS_LIMIT, *arguments], cwd=out,
+                                                     env=settings_for(record, output, {}), stdin=subprocess.DEVNULL,
+                                                     stdout=stdout, stderr=stderr), record, paths))
+            for process, record, paths in waiting:
+                code = process.wait()
+                texts = [p.read_text(errors="replace").replace("\r", "") for p in paths]
+                frames = recorded(record)
+                if code or "DONE" not in texts[0].splitlines() or frames != numbered(0, 4800):
+                    bad.append(f"exit {code}, {len(frames)} frames: " + " / ".join("".join(texts).splitlines())[-300:])
+                for f in (record, Path(str(record) + ".calls")):
+                    f.unlink(missing_ok=True)
+        log.write(f"$ wine outputs_test.exe {' '.join(arguments)} ({output}) {runs} times, {at_once} at once: "
+                  f"{runs - len(bad)} clean\n" + "".join(b + "\n" for b in bad))
+        return bad
+
     # Wine's own wave calls, with no sound driver: each choice's one line
     for output, line in (("windows", "sound: Windows wave output unavailable, using silence"),
                          ("auto", "sound: auto output: silence")):
@@ -1099,6 +1161,11 @@ def windows_outputs(host_env, log):
                 check(label, problems)
         except (OSError, RuntimeError) as error:
             failures.append(f"slow passes: {str(error)[-2000:]}")
+        # after the minute-long runs: the burst's runs at once would hold
+        # their threads up
+        bad = repeated(["burst", "4800"], "auto", REPEAT_RUNS, REPEAT_AT_ONCE)
+        check(f"the burst that once ended with signal 11, {REPEAT_RUNS} times, {REPEAT_AT_ONCE} at once "
+              f"({REPEAT_RUNS - len(bad)} clean)", bad[:3])
     return (passed, failures), None, finish
 
 
@@ -1135,6 +1202,78 @@ def host_output_checks(host, env, log):
         count += len(passed)
         ok = ok and not failures
     return lines, count, ok
+
+
+# ---- The speakers' voice (voice_source.c): its device checks, by
+# voice_source_test.c. "unit" drives the source's mix directly on the
+# device's own routing. "device" runs the whole device on the test clock
+# with a wave capture, linked with a copy of mixer.c that makes the one
+# call the source needs (VOICE_MIXER_CALL, after the streams and before the
+# input buffers' mix): the change requested of the device's owner, made
+# here in the copy only until mixer.c makes the call itself.
+VOICE_MIXER_ANCHOR = ("    for (LPDIRECTSOUNDSTREAM s = sound_device.streams; s; s = s->next)\n"
+                      "        sound_stream_mix(s, mix, count);\n")
+VOICE_MIXER_CALL = "    sound_voice_mix(mix, count);\n"
+
+
+def voice_mixer(log):
+    """The mixer the device check links: mixer.c itself once it calls the
+    source, else a copy with the call; None when the copy cannot be made."""
+    source = (SOUND / "mixer.c").read_text()
+    if "sound_voice_mix(" in strip_comments(source):
+        return SOUND / "mixer.c", "the device's own mixer.c, which makes the call"
+    if source.count(VOICE_MIXER_ANCHOR) != 1 or source.count('#include "state.h"\n') != 1:
+        return None, "mixer.c's render step changed: the copy with the call cannot be made"
+    directory = OUT / "voice"
+    directory.mkdir(parents=True, exist_ok=True)
+    copy = directory / "mixer.c"
+    copy.write_text(source.replace('#include "state.h"\n', '#include "state.h"\n#include "voice_source.h"\n')
+                    .replace(VOICE_MIXER_ANCHOR, VOICE_MIXER_ANCHOR + VOICE_MIXER_CALL))
+    log.write(f"voice: mixer.c copied to {copy} with the call after the streams\n")
+    return copy, "a copy of mixer.c with the one call added (requested of the device's owner)"
+
+
+def voice_checks(host, nm, objects, device_objects, env, log):
+    """Report lines, the number of checks passed, and whether all passed."""
+    try:
+        test = compile_one(host, SOUND / "voice_source_test.c", "voice_", log)
+        mixer, how = voice_mixer(log)
+        extra = [test]
+        if mixer is not None and mixer != SOUND / "mixer.c":
+            patched = compile_one(host + ["-I" + str(SOUND)], mixer, "voice_", log)
+            extra.append(patched)
+        renamed = link_objects(extra, nm, log)
+        linked = [objects[o] for o in device_objects]
+        binaries = {"unit": linked}
+        if mixer is not None:
+            if mixer == SOUND / "mixer.c":
+                binaries["device"] = linked
+            else:
+                binaries["device"] = [renamed[patched] if o.name == "sound_mixer.o" else objects[o]
+                                      for o in device_objects]
+        passed, failed, lines = 0, [], []
+        for mode, inputs in binaries.items():
+            binary = OUT / ("voice_" + mode + "_test")
+            run(LINK + ["-Wl,--wrap=sound_now", "-Wl,--wrap=free", "-Wl,--wrap=dlopen", "-o", binary, renamed[test]] +
+                inputs + ["-lpthread", "-lm", "-ldl"], log)
+            capture = OUT / "voice" / "device.wav"
+            capture.parent.mkdir(parents=True, exist_ok=True)
+            run_env = dict(env, HALO2_PORT_SOUND_WAV=str(capture)) if mode == "device" else env
+            p = subprocess.run([binary, mode] + ([str(capture)] if mode == "device" else []), cwd=OUT, env=run_env,
+                               capture_output=True, text=True, timeout=60)
+            log.write(f"$ {binary} {mode}: exit {p.returncode}\n" + p.stdout + p.stderr)
+            capture.unlink(missing_ok=True)
+            results = [l.split(" ", 2) for l in p.stdout.splitlines() if l.startswith(("PASS ", "FAIL "))]
+            passed += sum(1 for r in results if r[0] == "PASS")
+            failed += [" ".join(r) for r in results if r[0] == "FAIL"]
+            if "DONE" not in p.stdout.splitlines() or (p.returncode and not failed):
+                failed.append(f"{mode}: stopped with exit {p.returncode}")
+            lines.append(f"{mode} {sum(1 for r in results if r[0] == 'PASS')} of {len(results)}")
+        summary = (f"voice source: {passed} of {passed + len(failed)} passed ({'; '.join(lines)}; device through "
+                   + (how if mixer is not None else "nothing: " + how) + ")")
+        return [summary] + ["FAIL voice source: " + f for f in failed], passed, not failed and mixer is not None
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+        return ["FAIL voice source: " + str(error)[-2000:]], 0, False
 
 
 def check_diffusion(name, samples):
@@ -1292,6 +1431,10 @@ def measure(args, log):
         report.extend(lines)
         total += count
         ok = ok and outputs_ok
+        lines, count, voice_ok = voice_checks(host, nm, objects, [*native, *runtime, observe], env, log)
+        report.extend(lines)
+        total += count
+        ok = ok and voice_ok
         if "processing" in tests:
             count, frames = processing_checks(env, log)
             report.append(f"processing: {count} of {count} stereo spans match ({frames} frames)")

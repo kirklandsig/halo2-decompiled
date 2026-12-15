@@ -1,40 +1,12 @@
 /* Optional stereo playback on a Windows host through the wave calls of the
-   system's multimedia library, loaded at run time. Windows only. */
+   system's multimedia library, loaded at run time (wave_calls.c). Windows
+   only. */
 #ifdef _WIN32
 #include "host_output.h"
-#include <dlfcn.h>
+#include "wave_calls.h"
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-
-/* The library's calls are standard calls that answer 0 when they worked. */
-#define WAVE_CALL __stdcall
-
-/* A block of samples as the calls take it (32 bytes): the samples and
-   their size, a recorded size and a word of the caller's (both unused
-   here), the state the system sets, a repeat count, and two links of the
-   system's own. */
-struct wave_block {
-    char *samples;
-    uint32_t size, recorded;
-    uintptr_t caller;
-    uint32_t state, repeats;
-    struct wave_block *link;
-    uintptr_t system;
-};
-/* Plain samples, as the open call reads them: their kind, channels, rate,
-   bytes a second, bytes a frame, bits a sample and a trailing size that
-   plain samples leave at zero. */
-struct wave_shape {
-    uint16_t kind, channels;
-    uint32_t rate, bytes_per_second;
-    uint16_t frame_bytes, bits, trailing;
-};
-/* Plain samples are kind 1; the state's lowest bit says the system is done
-   with a block; the device number of all ones takes the system's default
-   device; no notice is kind 0. */
-enum { wave_plain = 1, wave_done = 1, wave_no_notice = 0 };
-#define WAVE_DEFAULT_DEVICE 0xffffffffu
 
 /* Ten blocks of ten milliseconds go round, so the system holds at most
    100 ms ahead and a write waits at most that long. (Five, 50 ms, ran dry
@@ -43,19 +15,12 @@ enum { wave_plain = 1, wave_done = 1, wave_no_notice = 0 };
    back two seconds later means the device has stopped. */
 enum { wave_blocks = 10, wave_patience_ms = 2000 };
 
-static void *library;
+/* The library stays loaded once loaded (wave_calls.h says why), so the
+   output keeps only its calls and its device. */
+static const struct sound_wave_calls *wave;
 static void *device;
-static unsigned (WAVE_CALL *open_device)(void **, unsigned, const struct wave_shape *, uintptr_t, uintptr_t,
-                                         uint32_t);
-static unsigned (WAVE_CALL *prepare)(void *, struct wave_block *, unsigned);
-static unsigned (WAVE_CALL *unprepare)(void *, struct wave_block *, unsigned);
-static unsigned (WAVE_CALL *submit)(void *, struct wave_block *, unsigned);
-static unsigned (WAVE_CALL *stop_device)(void *);
-static unsigned (WAVE_CALL *close_device)(void *);
-static unsigned (WAVE_CALL *pause_device)(void *);
-static unsigned (WAVE_CALL *restart_device)(void *);
 
-static struct wave_block blocks[wave_blocks];
+static struct sound_wave_block blocks[wave_blocks];
 static int16_t samples[wave_blocks][2 * sound_host_period];
 static int handed[wave_blocks]; /* with the system and not yet taken back */
 static unsigned next;
@@ -66,9 +31,9 @@ static int started;
 static int paused;
 
 /* The system writes the state from a thread of its own. */
-static int finished(const struct wave_block *block)
+static int finished(const struct sound_wave_block *block)
 {
-    return (*(const volatile uint32_t *)&block->state & wave_done) != 0;
+    return (*(const volatile uint32_t *)&block->state & sound_wave_done) != 0;
 }
 
 /* Takes a block back once the system is done with it, looking every
@@ -82,7 +47,7 @@ static int take_back(unsigned index)
         nanosleep(&pause, NULL);
     }
     if (handed[index]) {
-        unprepare(device, &blocks[index], sizeof(blocks[index]));
+        wave->out_unprepare(device, &blocks[index], sizeof(blocks[index]));
         handed[index] = 0;
     }
     return 1;
@@ -90,7 +55,7 @@ static int take_back(unsigned index)
 
 static int wave_play(const int16_t *stereo, unsigned frames)
 {
-    struct wave_block *block = &blocks[next];
+    struct sound_wave_block *block = &blocks[next];
     if (!take_back(next))
         return 0;
     /* Every block handed over has played: the device ran dry before this one. */
@@ -100,17 +65,17 @@ static int wave_play(const int16_t *stereo, unsigned frames)
             playing |= handed[i] && !finished(&blocks[i]);
         if (!playing) {
             sound_host_underrun();
-            paused = !pause_device(device);
+            paused = !wave->out_pause(device);
         }
     }
     memcpy(samples[next], stereo, frames * 2 * sizeof(*stereo));
     memset(block, 0, sizeof(*block));
     block->samples = (char *)samples[next];
     block->size = frames * 2 * sizeof(*stereo);
-    if (prepare(device, block, sizeof(*block)))
+    if (wave->out_prepare(device, block, sizeof(*block)))
         return 0;
-    if (submit(device, block, sizeof(*block))) {
-        unprepare(device, block, sizeof(*block));
+    if (wave->out_write(device, block, sizeof(*block))) {
+        wave->out_unprepare(device, block, sizeof(*block));
         return 0;
     }
     handed[next] = 1;
@@ -121,7 +86,7 @@ static int wave_play(const int16_t *stereo, unsigned frames)
         unsigned out = 0;
         for (unsigned i = 0; i < wave_blocks; ++i)
             out += handed[i] && !finished(&blocks[i]);
-        if (out == wave_blocks && restart_device(device))
+        if (out == wave_blocks && wave->out_restart(device))
             return 0;
         paused = out < wave_blocks;
     }
@@ -129,24 +94,23 @@ static int wave_play(const int16_t *stereo, unsigned frames)
 }
 
 /* After a run that played, the blocks still out are waited for in their
-   order; then the device gives back whatever it holds and is closed. */
+   order; then the device gives back whatever it holds and is closed. The
+   library stays loaded. */
 static void wave_finish(int played)
 {
-    if (played && paused && restart_device(device))
+    if (played && paused && wave->out_restart(device))
         played = 0;
     paused = 0;
     for (unsigned i = 0; played && i < wave_blocks; ++i)
         played = take_back((next + i) % wave_blocks);
-    stop_device(device);
+    wave->out_reset(device);
     for (unsigned i = 0; i < wave_blocks; ++i)
         if (handed[i]) {
-            unprepare(device, &blocks[i], sizeof(blocks[i]));
+            wave->out_unprepare(device, &blocks[i], sizeof(blocks[i]));
             handed[i] = 0;
         }
-    close_device(device);
+    wave->out_close(device);
     device = NULL;
-    dlclose(library);
-    library = NULL;
 }
 
 /* HALO2_PORT_SOUND_WINDOWS_LIBRARY names another library with the same
@@ -154,34 +118,22 @@ static void wave_finish(int played)
 const struct sound_sink *sound_windows_open(void)
 {
     static const struct sound_host host = {"windows", wave_play, wave_finish, 0, wave_blocks * sound_host_period};
-    const char *path = getenv("HALO2_PORT_SOUND_WINDOWS_LIBRARY");
-    library = dlopen(path && *path ? path : "winmm.dll", RTLD_NOW | RTLD_LOCAL);
-    if (!library)
-        return NULL;
-    open_device = dlsym(library, "waveOutOpen");
-    prepare = dlsym(library, "waveOutPrepareHeader");
-    unprepare = dlsym(library, "waveOutUnprepareHeader");
-    submit = dlsym(library, "waveOutWrite");
-    stop_device = dlsym(library, "waveOutReset");
-    close_device = dlsym(library, "waveOutClose");
-    pause_device = dlsym(library, "waveOutPause");
-    restart_device = dlsym(library, "waveOutRestart");
-    const struct wave_shape shape = {wave_plain, 2, sound_output_rate, sound_output_rate * 4, 4, 16, 0};
+    const struct sound_wave_shape shape = {sound_wave_plain, 2, sound_output_rate, sound_output_rate * 4, 4, 16, 0};
+    wave = sound_wave_calls(getenv("HALO2_PORT_SOUND_WINDOWS_LIBRARY"));
     device = NULL;
-    if (open_device && prepare && unprepare && submit && stop_device && close_device && pause_device &&
-        restart_device && !open_device(&device, WAVE_DEFAULT_DEVICE, &shape, 0, 0, wave_no_notice) && device) {
-        memset(handed, 0, sizeof(handed));
-        next = 0;
-        started = 0;
-        if (!pause_device(device)) {
-            paused = 1;
-            return sound_host_start(&host);
-        }
-        close_device(device);
-        device = NULL;
+    if (!wave || !wave->out_open || !wave->out_prepare || !wave->out_unprepare || !wave->out_write ||
+        !wave->out_reset || !wave->out_close || !wave->out_pause || !wave->out_restart ||
+        wave->out_open(&device, SOUND_WAVE_DEFAULT_DEVICE, &shape, 0, 0, sound_wave_no_notice) || !device)
+        return NULL;
+    memset(handed, 0, sizeof(handed));
+    next = 0;
+    started = 0;
+    if (!wave->out_pause(device)) {
+        paused = 1;
+        return sound_host_start(&host);
     }
-    dlclose(library);
-    library = NULL;
+    wave->out_close(device);
+    device = NULL;
     return NULL;
 }
 
