@@ -106,12 +106,22 @@
    the distance a talker's voice goes (the comment at the voice code
    below says how, and what each copy must hear).
 
+   With PORT_TEST_SPEAK (round 242; how long, in milliseconds) the copies
+   have the sound headset instead, and the host speaks a sound file in the
+   lobby, which the script compares with what the clients wrote. With
+   PORT_TEST_LATE 1 the last client joins when the others are in the game
+   (late_comer_arrives below). With PORT_TEST_VANISH 1
+   the last client's program just ends after its frames in the map, and
+   with 2 the host's: the others' game must go on without it, and one of
+   the clients become the host, before the game is ended (vanish below).
+
    Settings (system_link_game_test.py sets them from its options):
    PORT_TEST_MAP_SECONDS, PORT_TEST_VARIANT (the default variant's type,
    0 to 6), PORT_TEST_ACTIONS, PORT_TEST_CLIENT_STICK, PORT_TEST_END_GAME,
-   PORT_TEST_SECOND_GAME, PORT_TEST_VOICE, PORT_TEST_MEMBERS (how many
-   machines the session has, 2 to 4) and PORT_TEST_CLIENT (which client a
-   copy is, 1 to 3: its name is "client", "client2" or "client3").
+   PORT_TEST_SECOND_GAME, PORT_TEST_VOICE, PORT_TEST_SPEAK,
+   PORT_TEST_LATE, PORT_TEST_VANISH, PORT_TEST_MEMBERS (how many machines the session has,
+   2 to 4) and PORT_TEST_CLIENT (which client a copy is, 1 to 3: its name
+   is "client", "client2" or "client3").
 
    Usage (system_link_game_test.py runs it): system_link_game_test menu DIR,
    or system_link_game_test host DIR MAP_ID PATH|tables [direct], or
@@ -121,8 +131,12 @@
    "ending" when it ends a game, and its samples; a client writes "joined"
    once it has joined and "NAME-done" at its end; and each writes
    "host-loaded" or "NAME-loaded" when its map loads (the second game's
-   files end in "-2"); with the voice, the host writes "voice-lobby" when
-   every copy is to talk. */
+   files end in "-2"); with the voice, a client writes "NAME-voice-ready"
+   once its game has every member's player, and the host "voice-lobby"
+   when every copy is to talk; a machine that goes writes "vanished"; and
+   for a client that comes late the others write "NAME-late-ready", the
+   host "late-now" and its samples "late-samples", and the client itself
+   "late-in-map" and "late-walked". */
 
 #ifdef PORT_ONLINE_NATIVE
 
@@ -538,6 +552,18 @@ static bool file_there(const char *directory, const char *name)
 /* which game of the run this is (the second one's files in the shared
    folder end in -2) */
 static int game_number = 1;
+
+/* the machine that goes without a word in the middle of the game
+   (PORT_TEST_VANISH; vanish below): 0 none */
+enum { VANISH_CLIENT = 1, VANISH_HOST = 2 };
+static long vanish_asked;
+/* the last client joins when the others are in the game already
+   (PORT_TEST_LATE; late_comer_arrives below) */
+static bool late_asked;
+/* the samples' times are the machine's clock in 30ths of a second, not the
+   game's ticks: a client that joins a game under way counts its ticks and
+   its world's blocks from 0, and the copies share the machine */
+static bool samples_by_clock;
 static const char *numbered(const char *name)
 {
 	static char buffer[4][64];
@@ -783,6 +809,11 @@ static void sample_players(void)
 	s_player_sample *sample = &own_samples.samples[own_samples.count++];
 	memset(sample, 0, sizeof(*sample));
 	sample->game_time = g_510c54 ? g_510c54->game_time : NONE;
+	if (samples_by_clock)
+	{
+		unsigned int now = port_link_test_milliseconds();
+		sample->game_time = (long)(now / 100 * 3 + now % 100 * 3 / 100);
+	}
 	for (long i = 0; i < SAMPLED_PLAYERS; i++)
 	{
 		long unit_index = NONE;
@@ -2064,7 +2095,10 @@ static void fire_report(long k, const s_fire_cycle *cycle)
 
    In the lobby, once every member is in and the host's game counts them
    all as connected, every copy talks at once for VOICE_LOBBY_TALK and
-   listens VOICE_LOBBY_LISTEN more. In the map the
+   listens VOICE_LOBBY_LISTEN more; every frame must play in its talker's
+   order (the engine puts relayed frames back in order). The host then
+   records and plays a voice message through the game's own voice mail
+   calls (voice_mail_on_the_host). In the map the
    players take turns of VOICE_TURN of game time, in the order of their
    slots (the same on every copy, by the game's tick count): the turn's
    player talks from VOICE_TALK_FROM to VOICE_TALK_TO and is quiet for the
@@ -2138,6 +2172,8 @@ struct s_voice_heard
 	unsigned int changed;	/* frames that are not the headset's */
 	unsigned int first;	/* the first and the last number, when there is a frame */
 	unsigned int last;
+	unsigned int behind;	/* the most numbers and milliseconds a frame out of order came */
+	unsigned int late;	/* behind the last one (since the copy began) */
 };
 
 static void voice_since(const s_voice_mark *mark, long talker, s_voice_heard *heard)
@@ -2152,24 +2188,65 @@ static void voice_since(const s_voice_mark *mark, long talker, s_voice_heard *he
 	heard->changed = now.unknown - then->unknown;
 	heard->first = now.first;
 	heard->last = now.last;
+	heard->behind = now.behind;
+	heard->late = now.late;
 	/* a frame that came after a later one was counted as missing when the
 	   later one came */
 	if (heard->lost >= heard->swapped)
 		heard->lost -= heard->swapped;
 }
 
-/* the lobby: every copy talks at once (the host says when, with the file
-   "voice-lobby") and must hear every other member */
-static void voice_in_the_lobby(const char *directory)
+/* the lobby's copies wait for each other before they talk: each client
+   says it is ready with the file "NAME-voice-ready", and the host says
+   when, with the file "voice-lobby" */
+static void voice_wait_in_the_lobby(const char *directory)
 {
-	if (!voice_asked)
-		return;
 	bool hosting = who[1] == 'h';
+	/* every copy first waits until its own game has every member's player
+	   among the voice players, its own among them, and counts every member
+	   as connected (the mask the routing sends by, function_565c0 0x565c0;
+	   on a slow or lossy link a client's game gets the session's
+	   updates later, and talks to nobody until then), and says so; the
+	   host waits for them all */
+	dword everyone = (1 << members_expected) - 1;
+	unsigned int waited = port_link_test_milliseconds();
+	while (((voice_get_player_mask() & everyone) != everyone || !voice_get_local_player_mask() ||
+		(voice_get_current_member_value() & everyone) != everyone) &&
+		port_link_test_milliseconds() - waited < 10000)
+	{
+		frame();
+		stand_in_streams();
+		pace();
+	}
+	printf("%svoice: this copy's game has players %04lx, its own %04lx, and members %04lx connected, %u ms after the lobby's wait began\n", who,
+		(unsigned long)voice_get_player_mask(), (unsigned long)voice_get_local_player_mask(),
+		(unsigned long)voice_get_current_member_value(), port_link_test_milliseconds() - waited);
+	check((voice_get_player_mask() & everyone) == everyone && voice_get_local_player_mask() != 0,
+		"voice: this copy's game has every member's player before the talk (voice_get_player_mask 0x54b10)");
+	check((voice_get_current_member_value() & everyone) == everyone,
+		"voice: and counts every member as connected (voice_get_current_member_value 0x54ac0)");
 	if (hosting)
+	{
+		for (long k = 1; k < members_expected; k++)
+		{
+			char name[32];
+			if (k == 1)
+				strcpy(name, "client-voice-ready");
+			else
+				sprintf(name, "client%ld-voice-ready", k);
+			while (!file_there(directory, numbered(name)) && port_link_test_milliseconds() - waited < 30000)
+			{
+				frame();
+				stand_in_streams();
+				pace();
+			}
+		}
+		printf("%svoice: every copy is ready to talk, %u ms after the lobby's wait began\n", who, port_link_test_milliseconds() - waited);
 		tell(directory, numbered("voice-lobby"));
+	}
 	else
 	{
-		unsigned int waited = port_link_test_milliseconds();
+		tell(directory, numbered(client_file("voice-ready")));
 		while (!file_there(directory, numbered("voice-lobby")) && port_link_test_milliseconds() - waited < 30000)
 		{
 			frame();
@@ -2177,6 +2254,68 @@ static void voice_in_the_lobby(const char *directory)
 			pace();
 		}
 	}
+}
+
+/* the sound headset in the lobby (PORT_TEST_SPEAK, milliseconds): the
+   host's microphone is a sound file, which it speaks for that long; every
+   other copy must hear it through its own game. What its earpiece wrote
+   is compared with the file by system_link_game_test.py */
+static long speak_milliseconds;
+
+static void speak_in_the_lobby(const char *directory)
+{
+	if (!speak_milliseconds)
+		return;
+	bool hosting = who[1] == 'h';
+	voice_wait_in_the_lobby(directory);
+	step("voice: the host speaks in the lobby");
+	check(g_476fc8.initialized && g_476fc8.communicator_present[0],
+		"voice: the game has this copy's headset (voice_xhv_create 0x55810 reads it from the engine)");
+	dword all = voice_get_player_mask(), local = voice_get_local_player_mask();
+	long talker = NONE, marked = 0, count = 0;
+	s_voice_mark mark;
+	voice_mark(&mark);
+	unsigned int start = port_link_test_milliseconds(), now = start;
+	if (hosting)
+		port_voice_talk(0, 1);
+	for (; now - start < (unsigned int)speak_milliseconds + VOICE_LOBBY_LISTEN; now = port_link_test_milliseconds())
+	{
+		if (now - start >= (unsigned int)speak_milliseconds)
+			port_voice_talk(0, 0);
+		frame();
+		stand_in_streams();
+		pace();
+		count++;
+		for (long i = 0; !hosting && i < SAMPLED_PLAYERS; i++)
+		{
+			if ((all & (1 << i)) && !(local & (1 << i)) && function_53750(i))
+			{
+				marked++;
+				talker = i;
+			}
+		}
+	}
+	if (hosting)
+	{
+		printf("%svoice: the microphone gave %u frames in %ld ms of talk\n", who, port_voice_captured(0) - mark.given, speak_milliseconds);
+		check(port_voice_captured(0) > mark.given, "voice: the host's microphone has something to say");
+		return;
+	}
+	port_voice_heard heard;
+	memset(&heard, 0, sizeof(heard));
+	if (talker != NONE)
+		port_voice_heard_from((unsigned int)talker, &heard);
+	printf("%svoice: the earpiece got %u frames from player %ld (%u given up); the game took it as talking in %ld of %ld frames\n", who,
+		heard.frames, talker, heard.lost, marked, count);
+	check(talker != NONE && heard.frames > 0, "voice: this copy hears the host speak, and its game takes it as talking");
+}
+
+/* the lobby: every copy talks at once and must hear every other member */
+static void voice_in_the_lobby(const char *directory)
+{
+	if (!voice_asked)
+		return;
+	voice_wait_in_the_lobby(directory);
 	step("voice: every copy talks in the lobby");
 	dword local = voice_get_local_player_mask(), all = voice_get_player_mask();
 	printf("%svoice in the lobby: the game's voice mode %ld, players %04lx, this copy's %04lx, headset %d\n", who,
@@ -2213,7 +2352,7 @@ static void voice_in_the_lobby(const char *directory)
 	all = voice_get_player_mask();
 	unsigned int given = port_voice_captured(0) - mark.given;
 	long others = 0, heard_from = 0, shown = 0, still = 0;
-	unsigned int changed = 0;
+	unsigned int changed = 0, swapped = 0, held = 0;
 	printf("%svoice in the lobby: %ld frames of the game, players %04lx, this copy's %04lx; its headset gave %u frames\n", who, count,
 		(unsigned long)all, (unsigned long)local, given);
 	for (long i = 0; i < SAMPLED_PLAYERS; i++)
@@ -2232,8 +2371,17 @@ static void voice_in_the_lobby(const char *directory)
 		voice_since(&mark, i, &heard);
 		printf("%s  player %ld: heard %u frames, numbers %u to %u (%u missing between them, %u after a later one, %u changed); the game took it as talking in %ld of %ld frames, and in %ld of %ld a second after\n",
 			who, i, heard.frames, heard.first, heard.last, heard.lost, heard.swapped, heard.changed, marked[i], count, late[i], late_count);
+		if (heard.swapped)
+			printf("%s  player %ld: a frame out of order came at most %u numbers and %u ms after a later one\n", who, i, heard.behind, heard.late);
+		port_voice_order order;
+		memset(&order, 0, sizeof(order));
+		port_voice_order_of((unsigned int)i, &order);
+		printf("%s  player %ld: the engine held %u frames for an earlier one, dropped %u, gave up %u numbers, in %u runs\n",
+			who, i, order.held, order.late, order.given_up, order.runs);
+		held += order.held;
 		others++;
 		changed += heard.changed;
+		swapped += heard.swapped;
 		if (heard.frames * 10 > (unsigned int)(VOICE_LOBBY_TALK / PORT_VOICE_FRAME_MILLISECONDS) * 9)
 			heard_from++;
 		if (marked[i] * 2 > count)
@@ -2246,8 +2394,107 @@ static void voice_in_the_lobby(const char *directory)
 	check(others == members_expected - 1 && heard_from == others,
 		"voice: this copy hears every other member in the lobby (more than nine in ten of each one's frames)");
 	check(changed == 0, "voice: no frame comes changed");
+	if (held)
+		printf("%svoice in the lobby: the engine put %u frames back in their talker's order\n", who, held);
+	check(swapped == 0, "voice: every frame plays in its talker's order (the engine's order, online_native.cpp)");
 	check(shown == others, "voice: the game takes every other member as talking while it talks (the engine's IsTalking, 0x551c0)");
 	check(still == 0, "voice: a second after the talk the game takes nobody as talking");
+}
+
+/* voice mail on the host after the lobby's talk, through the game's own
+   calls in the order the voice message screen makes them
+   (c_voice_message_record_screen, unknown_2c8f36.cpp: v18 0x2c9285 gives
+   the port the voice mail mode, record 0x2c9532, stop_recording 0x2c95ac,
+   play 0x2c961d, stop_playing 0x2c9677, v2 0x2c93a7 gives the mode back)
+   and the send list's test of the message (voice_data_is_wave 0x53db0,
+   c_xbox_live_message_send_list::send 0x2b7e69). The screen itself needs
+   Xbox Live; its calls do not. */
+void voice_set_port_mode(long port, long mode);
+long voice_get_port_mode(long port);
+bool __stdcall voice_mail_is_active(long port);
+void voice_record_voice_mail(long port, dword maximum_time, dword buffer_size, byte *buffer, dword *size, dword *duration);
+void voice_mail_stop_if_present(long port);
+void voice_play_voice_mail(long port, const long *data, long size);
+void voice_mail_stop(long port);
+bool voice_data_is_wave(const long *data, long size);
+void voice_do_work(void);
+
+enum
+{
+	VOICE_MAIL_TALK = 1500,
+	VOICE_MAIL_STOP_AFTER = 300
+};
+
+static void voice_frames_for(unsigned int milliseconds, bool while_active)
+{
+	unsigned int start = port_link_test_milliseconds();
+	while (port_link_test_milliseconds() - start < milliseconds && (!while_active || voice_mail_is_active(0)))
+	{
+		frame();
+		stand_in_streams();
+		pace();
+	}
+}
+
+static void voice_mail_on_the_host(void)
+{
+	if (!voice_asked)
+		return;
+	step("voice mail: the voice message screen's calls on port 0");
+	static byte message[0x499a];   /* the size of the message's buffer, g_voice_message_data */
+	dword size = 0, duration = 0;
+	long mode = voice_get_port_mode(0);
+	voice_set_port_mode(0, 3);
+	check(voice_get_port_mode(0) == 3, "voice mail: the port takes the voice mail mode 3 (voice_set_port_mode 0x537b0)");
+	memset(message, 0, sizeof(message));
+	voice_record_voice_mail(0, 15000, sizeof(message), message, &size, &duration);
+	check(voice_mail_is_active(0), "voice mail: the game records (voice_xhv_record_voice_mail 0x55520 marks the port)");
+	unsigned int captured = port_voice_captured(0);
+	port_voice_talk(0, 1);
+	voice_frames_for(VOICE_MAIL_TALK, false);
+	port_voice_talk(0, 0);
+	unsigned int recorded = port_voice_captured(0) - captured;
+	/* stop_recording 0x2c95ac: the stop, then its wait */
+	voice_mail_stop_if_present(0);
+	unsigned int waited = port_link_test_milliseconds();
+	while (voice_mail_is_active(0) && port_link_test_milliseconds() - waited < 1000)
+		voice_do_work();
+	printf("%svoice mail: %u frames recorded; the game has %lu ms and %lu bytes, the message %s\n", who, recorded,
+		(unsigned long)duration, (unsigned long)size, voice_data_is_wave((const long *)message, (long)size) ? "a RIFF file" : "not a RIFF file");
+	check(!voice_mail_is_active(0) && recorded * 10 > (unsigned int)(VOICE_MAIL_TALK / PORT_VOICE_FRAME_MILLISECONDS) * 9 &&
+		duration == recorded * PORT_VOICE_FRAME_MILLISECONDS && size == 44 + recorded * PORT_VOICE_HEADSET_SIZE,
+		"voice mail: the stop ends the recording at once, and the game has its time and size (VoiceMailDataReady 0x55640)");
+	check(voice_data_is_wave((const long *)message, (long)size), "voice mail: the message is one the send list takes (voice_data_is_wave 0x53db0)");
+	/* play 0x2c961d, to the end */
+	port_voice_heard before, after;
+	port_voice_heard_anew(PORT_VOICE_MAIL_EAR);
+	memset(&before, 0, sizeof(before));
+	port_voice_heard_from(PORT_VOICE_MAIL_EAR, &before);
+	unsigned int start = port_link_test_milliseconds();
+	voice_play_voice_mail(0, (const long *)message, (long)size);
+	check(voice_mail_is_active(0), "voice mail: the game plays it (voice_xhv_play_voice_mail 0x554c0 marks the port)");
+	voice_frames_for(duration + 2000, true);
+	unsigned int took = port_link_test_milliseconds() - start;
+	memset(&after, 0, sizeof(after));
+	port_voice_heard_from(PORT_VOICE_MAIL_EAR, &after);
+	printf("%svoice mail: the headset played %u frames (%u missing, %u out of order, %u changed, %u on the speakers) in %u ms\n", who,
+		after.frames - before.frames, after.lost - before.lost, after.out_of_order - before.out_of_order, after.unknown - before.unknown,
+		after.speakers - before.speakers, took);
+	check(!voice_mail_is_active(0) && after.frames - before.frames == recorded && after.lost == before.lost &&
+		after.out_of_order == before.out_of_order && after.unknown == before.unknown && after.speakers == before.speakers,
+		"voice mail: port 0's headset plays every frame in order, and the game sees the play end (VoiceMailStopped 0x55680)");
+	/* stop_playing 0x2c9677, part of the way */
+	before = after;
+	voice_play_voice_mail(0, (const long *)message, (long)size);
+	voice_frames_for(VOICE_MAIL_STOP_AFTER, false);
+	voice_mail_stop(0);
+	voice_frames_for(200, false);
+	memset(&after, 0, sizeof(after));
+	port_voice_heard_from(PORT_VOICE_MAIL_EAR, &after);
+	check(!voice_mail_is_active(0) && after.frames > before.frames && after.frames - before.frames < recorded,
+		"voice mail: a play stopped part of the way stops (voice_mail_stop 0x53940)");
+	voice_set_port_mode(0, mode);
+	check(voice_get_port_mode(0) == mode, "voice mail: the port has its mode back (v2 0x2c93a7)");
 }
 
 /* a turn in the map, as one copy saw it */
@@ -2523,6 +2770,7 @@ static void voice_report(long own, bool placed)
 	if (swapped)
 		printf("%svoice in the map: %u frames came after a later one\n", who, swapped);
 	check(changed == 0, "voice: no frame comes changed");
+	check(swapped == 0, "voice: every frame plays in its talker's order");
 	check(still == 0, "voice: a second after a talk the game takes its talker as quiet again");
 	if (inside_heard != inside || inside_shown != inside)
 		printf("%sstop: voice in the map: a talker inside its reach was not heard (%ld of %ld turns heard)\n", who, inside_heard, inside);
@@ -3020,8 +3268,12 @@ static bool to_the_lobby(void)
    the game and the main menu's map is loaded again, 90 s at most */
 static void end_of_game(const char *directory)
 {
-	bool hosting = who[1] == 'h';
-	if (hosting)
+	/* after the host has gone, the member the session made its host */
+	c_class_58d20 *own_session = session();
+	bool hosting = vanish_asked == VANISH_HOST ? own_session && own_session->state == 5 : who[1] == 'h';
+	if (g_527330.state != 3)
+		step("the game has ended by itself");
+	else if (hosting)
 	{
 		step("the host ends the game");
 		bool asked = function_19a1bd();
@@ -3083,6 +3335,339 @@ static void end_of_game(const char *directory)
 	fflush(NULL);
 }
 
+/* a machine that goes without a word in the middle of the game (round
+   242; PORT_TEST_VANISH: 1 the last client, 2 the host): after the frames
+   in the map its program just ends, as when a console is switched off.
+   The others run frames until their game has noticed, then a while more.
+   Their session has timeouts of its own for that, and when the host is
+   the one that went, the session chooses a new host among the members
+   left (function_61e00 0x61e00 and the states around it: session state 5
+   is the host's, 3 a client's). */
+enum
+{
+	VANISH_LIMIT = 90000,
+	VANISH_AFTER = 8000,
+	VANISH_TICKS = 90	/* of the 240 in VANISH_AFTER: the new host's world may take seconds to join */
+};
+
+/* this copy is the one that goes */
+static bool vanishing(void)
+{
+	if (vanish_asked == VANISH_HOST)
+		return who[1] == 'h';
+	return vanish_asked == VANISH_CLIENT && port_link_test_setting_number("PORT_TEST_CLIENT", 1) == members_expected - 1;
+}
+
+static void vanish(const char *directory)
+{
+	step("this machine goes without a word");
+	if (who[1] != 'h')
+		tell(directory, client_file("done"));
+	tell(directory, "vanished");
+	printf("%s%d of %d checks pass\n", who, checks - failures, checks);
+	fflush(NULL);
+	port_link_test_exit(failures != 0);
+}
+
+/* the others: true when the game they were in goes on, or, with only one
+   player left, when the game has ended it by itself (its finish countdown,
+   game_finish 0x1388e0, 210 ticks) */
+static bool after_a_vanish(const char *directory)
+{
+	unsigned int start = port_link_test_milliseconds(), gone = 0, noticed = 0, shown = 0;
+	long last_state = -1, last_owner = -1, last_count = -1, longest = 0;
+	long time_before = g_510c54 ? g_510c54->game_time : -1, time_noticed = -1;
+	/* the ticks the clock ran after the session noticed, and how often it
+	   went back to 0: a client that joins the new host's world begins its
+	   game anew (0x18e700, called by the world's code: every system's map
+	   begin, the clock's 0x1465b0 among them), so its clock starts over
+	   while the world's block numbers go on */
+	long time_last = -1, ran_on = 0, restarts = 0;
+	step("a machine goes: frames until the game notices");
+	while (port_link_test_milliseconds() - start < VANISH_LIMIT)
+	{
+		unsigned int before = port_link_test_milliseconds();
+		frame();
+		long took = (long)(port_link_test_milliseconds() - before);
+		if (took > longest)
+			longest = took;
+		pace();
+		unsigned int now = port_link_test_milliseconds();
+		if (!gone && file_there(directory, "vanished"))
+			gone = now;
+		c_class_58d20 *s = session();
+		if (s && (s->state != last_state || g_527330.state != last_owner || s->member_count != last_count || now - shown >= 5000))
+		{
+			last_state = s->state;
+			last_owner = g_527330.state;
+			last_count = s->member_count;
+			shown = now;
+			printf("%safter the machine went (%u ms): session state %ld, members %ld, this one %ld, owner state %ld, game time %ld, map '%.48s'\n",
+				who, gone ? now - gone : 0, s->state, s->member_count, s->current_member, g_527330.state,
+				g_510c54 ? g_510c54->game_time : -1L, g_4e6948 ? g_4e6948->name : "");
+			world_status("after the machine went");
+		}
+		if (!noticed && gone && s && s->member_count == members_expected - 1 && (s->state == 5 || s->state == 3))
+		{
+			noticed = now;
+			time_noticed = g_510c54 ? g_510c54->game_time : -1;
+			step("the session has one member less");
+		}
+		if (noticed && g_510c54)
+		{
+			long time = g_510c54->game_time;
+			if (time_last >= 0 && time < time_last)
+				restarts++;
+			else if (time_last >= 0)
+				ran_on += time - time_last;
+			time_last = time;
+		}
+		if ((noticed && now - noticed >= VANISH_AFTER) || (g_527330.state != 3 && now - start > 1000))
+			break;
+	}
+	c_class_58d20 *s = session();
+	long time_after = g_510c54 ? g_510c54->game_time : -1;
+	session_status("after the machine went, at the end");
+	status("after the machine went, at the end");
+	printf("%sthe machine that went: noticed after %u ms; game time %ld when it went, %ld when noticed, %ld at the end (%ld ticks run since, the clock started over %ld times); the longest frame %ld ms\n", who,
+		noticed && gone ? noticed - gone : 0, time_before, time_noticed, time_after, ran_on, restarts, longest);
+	if (!noticed)
+		printf("%sstop: the session does not leave out the machine that went (members %ld, session state %ld, owner state %ld)\n", who,
+			s ? s->member_count : -1L, s ? s->state : -1L, g_527330.state);
+	check(noticed != 0, "the session leaves out the machine that went (one member less, this one its host or a client)");
+	bool alone = members_expected == 2;
+	if (alone)
+		printf("%sone player is left: the game %s by itself\n", who, g_527330.state == 4 ? "ended" : "did not end");
+	check(g_527330.state == (alone ? 4 : 3) && ran_on >= VANISH_TICKS,
+		"the game goes on without it (the game time advances), and ends by itself when one player is left");
+	check(restarts == 0 || (vanish_asked == VANISH_HOST && restarts == 1 && s && s->state == 3), "the clock starts over only on a client that joins the new host's world");
+	if (s && s->state == 5 && who[1] != 'h')
+		printf("%sthis machine is the session's host now\n", who);
+	members_expected--;
+	return g_527330.state == 3 || (alone && g_527330.state == 4);
+}
+
+/* every copy, before the first game's end: the machine that is to go goes,
+   and the others play on; true when there is a game to end */
+static bool without_the_vanished(const char *directory)
+{
+	if (!vanish_asked || game_number != 1)
+		return true;
+	if (vanishing())
+		vanish(directory);
+	return after_a_vanish(directory);
+}
+
+/* a machine that comes when the game is on (round 242; PORT_TEST_LATE):
+   the last client waits at its main menu until the others have had their
+   frames in the map. It then searches and joins as before, loads the map
+   and gets the world as it is from the host, which the game sends it whole
+   before it goes on with the blocks (0x862e0). The host walks its player
+   once more and the late one its own, and the two compare their samples as
+   after any walk, by the machine's clock. */
+enum
+{
+	LATE_LIMIT = 120000,
+	LATE_WALK = 10000
+};
+
+static bool late_one(void)
+{
+	return late_asked && who[1] != 'h' && port_link_test_setting_number("PORT_TEST_CLIENT", 1) == port_link_test_setting_number("PORT_TEST_MEMBERS", 2) - 1;
+}
+
+/* the players with a unit in the last sample */
+static long players_with_units(void)
+{
+	long count = 0;
+	if (own_samples.count)
+		for (long i = 0; i < SAMPLED_PLAYERS; i++)
+			count += (own_samples.samples[own_samples.count - 1].unit_mask >> i) & 1;
+	return count;
+}
+
+/* the copies that were there before */
+static void late_comer_arrives(const char *directory)
+{
+	bool hosting = who[1] == 'h', in_map = false;
+	unsigned int start = port_link_test_milliseconds(), shown = 0, walking = 0;
+	long last_count = -1, least = -1;
+	long before = session() ? session()->member_count : -1;
+	if (hosting)
+	{
+		/* not before every copy has counted the members it has now */
+		unsigned int wait = port_link_test_milliseconds();
+		for (long k = 1; k < members_expected; k++)
+		{
+			char name[32];
+			sprintf(name, k == 1 ? "client-late-ready" : "client%ld-late-ready", k);
+			while (!file_there(directory, name) && port_link_test_milliseconds() - wait < 30000)
+				frames(100, NULL);
+		}
+		step("a machine may join the game now");
+		tell(directory, "late-now");
+	}
+	else
+		tell(directory, client_file("late-ready"));
+	samples_by_clock = true;
+	own_samples.count = 0;
+	members_expected++;
+	if (hosting)
+		port_gamepad_connect(0);
+	while (port_link_test_milliseconds() - start < LATE_LIMIT && !file_there(directory, "late-walked") && g_527330.state == 3)
+	{
+		unsigned int now = port_link_test_milliseconds();
+		if (!in_map && file_there(directory, "late-in-map"))
+		{
+			in_map = true;
+			walking = now;
+			own_samples.count = 0;
+			step("the late client is in the map");
+		}
+		if (in_map && hosting)
+			pad_frame(now - walking < 9000 ? now - walking : 0, true, 0);
+		frame();
+		sample_players();
+		pace();
+		if (in_map && (least < 0 || players_with_units() < least))
+			least = players_with_units();
+		if (!in_map && own_samples.count > MAXIMUM_SAMPLES / 2)
+			own_samples.count = 0;
+		c_class_58d20 *s = session();
+		if (s && (s->member_count != last_count || now - shown >= 5000))
+		{
+			last_count = s->member_count;
+			shown = now;
+			printf("%sa late client (%u ms): session state %ld, members %ld, owner state %ld\n", who, now - start, s->state,
+				s->member_count, g_527330.state);
+			world_status("a late client");
+		}
+	}
+	if (hosting)
+		pad_release();
+	c_class_58d20 *s = session();
+	session_status("with the late client");
+	world_status("with the late client");
+	printf("%sthe late client: members %ld before and %ld now; players with a unit %ld\n", who, before, s ? s->member_count : -1L,
+		players_with_units());
+	check(s && before == members_expected - 1 && s->member_count == members_expected, "the late client joins the session while its game is on");
+	check(g_527330.state == 3 && file_there(directory, "late-walked"), "the game goes on while the late client joins and walks");
+	check(players_with_units() == members_expected, "the late client's player has a unit here, beside everyone else's");
+	if (hosting)
+	{
+		long own = own_player();
+		own_samples.walker = own;
+		own_samples.walker_on_ground = own != NONE && own < SAMPLED_PLAYERS ? (long)(walked(&own_samples, own, true) * 100.0f) : 0;
+		char file[1024];
+		path(file, directory, "late-samples");
+		int size = (int)(sizeof(own_samples) - sizeof(own_samples.samples) + own_samples.count * sizeof(own_samples.samples[0]));
+		check(port_link_test_write(file, &own_samples, size) == 0, "the host's samples are written for the late client");
+	}
+	samples_by_clock = false;
+}
+
+/* the late client itself, from its join to its walk: true when it is in
+   the game */
+static bool arrive_late(const char *directory)
+{
+	unsigned int start = port_link_test_milliseconds(), shown = 0, in_map = 0;
+	long last_state = -1, last_owner = -1, own = NONE;
+	samples_by_clock = true;
+	own_samples.count = 0;
+	step("the late client: frames until it is in the map with a unit");
+	while (port_link_test_milliseconds() - start < LATE_LIMIT - 30000)
+	{
+		frame();
+		stand_in_streams();
+		pace();
+		unsigned int now = port_link_test_milliseconds();
+		c_class_58d20 *s = session();
+		if (s && (s->state != last_state || g_527330.state != last_owner || now - shown >= 5000))
+		{
+			last_state = s->state;
+			last_owner = g_527330.state;
+			shown = now;
+			session_status("joining late");
+			status("joining late");
+			world_status("joining late");
+		}
+		if (g_527330.state != 3 || !g_4e6948 || !g_4e6948->flag1120 || strstr(g_4e6948->name, "mainmenu"))
+			continue;
+		if (!in_map)
+		{
+			in_map = now;
+			step("the map is loaded");
+			/* the gamepad now, as the others' when their map is loaded:
+			   a signed-in player without one gets the game's message,
+			   which then takes the gamepad's presses */
+			port_gamepad_connect(0);
+		}
+		real place[3];
+		own = own_player();
+		if (own != NONE && own < SAMPLED_PLAYERS && player_unit_position(own, place))
+			break;
+	}
+	bool here = own != NONE && own < SAMPLED_PLAYERS;
+	printf("%sthe late client: the map after %u ms, its player %ld with a unit after %u ms\n", who, in_map ? in_map - start : 0, own,
+		port_link_test_milliseconds() - start);
+	check(in_map != 0, "the late client reaches the game (owner state 3) with the map loaded");
+	check(here, "the late client's own player has a unit");
+	if (!here)
+		return in_map != 0;
+	tell(directory, "late-in-map");
+	start = port_link_test_milliseconds();
+	while (port_link_test_milliseconds() - start < LATE_WALK)
+	{
+		pad_frame(port_link_test_milliseconds() - start, false, 0);
+		frame();
+		sample_players();
+		pace();
+	}
+	pad_release();
+	world_status("the late client, after its walk");
+	tell(directory, "late-walked");
+	unsigned int wait = port_link_test_milliseconds();
+	while (!file_there(directory, "late-samples") && port_link_test_milliseconds() - wait < 30000)
+		frames(200, NULL);
+	char file[1024];
+	path(file, directory, "late-samples");
+	int size = port_link_test_read(file, &host_samples, sizeof(host_samples));
+	int head = (int)(sizeof(host_samples) - sizeof(host_samples.samples));
+	bool have = size >= head && host_samples.count >= 0 && host_samples.count <= MAXIMUM_SAMPLES &&
+		size >= (int)(head + host_samples.count * sizeof(host_samples.samples[0]));
+	check(have, "the host's samples arrive (late-samples)");
+	long all_common = 0, all_near = 0, together = 0;
+	for (long i = 0; have && i < SAMPLED_PLAYERS; i++)
+	{
+		long common = 0, near = 0;
+		real worst = 0.0f;
+		compare_with_host(i, &common, &near, &worst);
+		if (common)
+		{
+			together++;
+			printf("%splayer %ld against the host: %ld samples with a unit on both, %ld within 0.25 of the host's path, the farthest %.3f\n",
+				who, i, common, near, worst);
+		}
+		all_common += common;
+		all_near += near;
+	}
+	check(together == members_expected, "the late client has a unit for every player the host has one for");
+	check(all_common > 0 && all_near * 10 >= all_common * 9,
+		"the late client has the players where the host has them (within 0.25 of the host's path, a quarter second either side, at nine in ten samples)");
+	long walker = have ? host_samples.walker : NONE;
+	if (walker != NONE && walker < SAMPLED_PLAYERS)
+	{
+		real seen = walked(&own_samples, walker, true);
+		printf("%sthe host's player %ld walked %.3f on the ground here, %.2f on the host; this one's own %ld %.3f here, %.3f on the host\n", who,
+			walker, seen, host_samples.walker_on_ground / 100.0f, own, walked(&own_samples, own, true), walked(&host_samples, own, true));
+		check(seen > 2.0f, "the late client sees the host's player walk (more than 2 across on the ground)");
+	}
+	check(have && walked(&own_samples, own, true) > 1.0f && walked(&host_samples, own, true) > 1.0f,
+		"the late client's player walks with its stick, here and on the host (more than 1 across on the ground)");
+	samples_by_clock = false;
+	return true;
+}
+
 /* both copies: from the start of the countdown to the map, as far as the
    game goes */
 static void to_the_map(const char *directory, unsigned int limit)
@@ -3132,7 +3717,9 @@ static void to_the_map(const char *directory, unsigned int limit)
 	check(g_527330.state == 3, "the session states reach the game (the in-game state, 3)");
 	check(g_4e6948 && g_4e6948->flag1120 && !strstr(g_4e6948->name, "mainmenu"), "the map is loaded");
 	fflush(NULL);
-	if (ending)
+	if (ending && late_asked && game_number == 1)
+		late_comer_arrives(directory);
+	if (ending && without_the_vanished(directory))
 		end_of_game(directory);
 }
 
@@ -3177,7 +3764,7 @@ static int host(const char *directory, long map_id)
 	if (hosted->member_count < members_expected)
 		return 1;
 	frames(500, NULL);
-	if (voice_asked)
+	if (voice_asked || speak_milliseconds)
 	{
 		/* a second for every member's headset to reach the others with its
 		   player's properties. Then the host's game sends voice to the
@@ -3200,6 +3787,8 @@ static int host(const char *directory, long map_id)
 		check((voice_get_current_member_value() & everyone) == everyone,
 			"voice: the host's game counts every member as connected (the members its voice goes to)");
 		voice_in_the_lobby(directory);
+		voice_mail_on_the_host();
+		speak_in_the_lobby(directory);
 	}
 	/* the map, as the lobby's map choice does (function_19a6f2 0x19a6f2):
 	   its path from the level tables (function_19c970 0x19c970) */
@@ -3281,6 +3870,14 @@ static int client(const char *directory)
 	while (!file_there(directory, "hosting") && port_link_test_milliseconds() - start < 60000)
 		frames(100, NULL);
 	check(file_there(directory, "hosting"), "the host hosts within 60 s");
+	if (late_one())
+	{
+		step("the late client: waits until the others' game is on");
+		start = port_link_test_milliseconds();
+		while (!file_there(directory, "late-now") && port_link_test_milliseconds() - start < 180000)
+			frames(100, NULL);
+		check(file_there(directory, "late-now"), "the others are in the game within 180 s");
+	}
 	function_199b33(false);
 	long index = NONE;
 	start = port_link_test_milliseconds();
@@ -3308,8 +3905,17 @@ static int client(const char *directory)
 	check(joining->unknown104 == 2, "the join succeeds (2)");
 	session_status("joined");
 	tell(directory, "joined");
-	voice_in_the_lobby(directory);
-	to_the_map(directory, 30000);
+	if (late_one())
+	{
+		if (arrive_late(directory) && port_link_test_setting_number("PORT_TEST_END_GAME", 1) != 0 && without_the_vanished(directory))
+			end_of_game(directory);
+	}
+	else
+	{
+		voice_in_the_lobby(directory);
+		speak_in_the_lobby(directory);
+		to_the_map(directory, 30000);
+	}
 	if (port_link_test_setting_number("PORT_TEST_SECOND_GAME", 1) != 0 && back_in_the_menu && to_the_lobby())
 	{
 		game_number = 2;
@@ -3334,12 +3940,18 @@ extern "C" int __cdecl system_link_game_test_main(int argc, char **argv)
 	if (members_expected < 2 || members_expected > 4)
 		members_expected = 2;
 	voice_asked = port_link_test_setting_number("PORT_TEST_VOICE", 0) != 0;
+	speak_milliseconds = voice_asked ? 0 : port_link_test_setting_number("PORT_TEST_SPEAK", 0);
+	vanish_asked = port_link_test_setting_number("PORT_TEST_VANISH", 0);
+	late_asked = port_link_test_setting_number("PORT_TEST_LATE", 0) != 0;
 	long client_number = port_link_test_setting_number("PORT_TEST_CLIENT", 1);
 	if (client_number >= 2 && client_number <= 3)
 	{
 		sprintf(client_name_buffer, "client%ld", client_number);
 		client_name = client_name_buffer;
 	}
+	/* the copies that are there first expect one member less until it comes */
+	if (late_asked && !(strcmp(argv[1], "client") == 0 && client_number == members_expected - 1))
+		members_expected--;
 	if (strcmp(argv[1], "menu") == 0)
 		menu(argv[2]);
 	else if (strcmp(argv[1], "host") == 0 && argc > 4)
@@ -3359,6 +3971,11 @@ extern "C" int __cdecl system_link_game_test_main(int argc, char **argv)
 		printf("%s", usage);
 		return 2;
 	}
+	port_net_lag lag;
+	port_net_lag_counts(&lag);
+	if (lag.read)
+		printf("%sthe worse link (PORT_ONLINE_LAG): %u datagrams came, %u of them dropped, %u overtook an earlier one\n", who,
+			lag.read, lag.dropped, lag.overtaken);
 	printf("%s%d of %d checks pass\n", who, checks - failures, checks);
 	fflush(NULL);
 	port_link_test_exit(failures != 0);

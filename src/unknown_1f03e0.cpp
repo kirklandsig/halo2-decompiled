@@ -2307,6 +2307,24 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // 434 / 434 / 438 (`3053-3057 B`); Arm 1 `up` row via `vector3f_scale` + `vector3f_add` 592 (`3061 B`). On the held
 // `23` lead (repro 23 at `3047 B, +0x65`; 3 trials): `cross3f` on flying #4 ties 23 (`3047 B`); ternary gravity bit
 // store scores 60 (`3047 B`); `copy_vector` on `basis` scores 493 (`3065 B`). Body unchanged at 110.
+// M3 lane GC r95 (30 untried compiled fast trials + 1 repro across 2 batches with all 10 matched peers 0x1f0450,
+// 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 MATCH and 0x1f2250 410
+// unchanged every run, 0 caveats; control 110 at 3047/3047 B, +0xd; body unchanged): on HEAD (110, 14 trials): entry
+// flag tests without `!= 0` score 97 (`3048/3047 B`, NOT kept: length 3048 B moves away from retail `3047 B` and
+// regresses held `23` to `60`); high-normal `vector2f const *facing`, Arm-3 push nested `if`, and outer/inner history
+// nested `if`s all tie 110 (`3047 B`, same code); inverted `if (!gravity)` bit store 112 (`3047 B`); damping
+// `limited -= limited * state->damping` 200 (`3049 B`); high-normal `point2f rotated` keeping `facing` 330 (`3048 B`)
+// or replacing `facing` 438 (`3055 B`); Arm-3 separate `scaled` + componentwise subtract 436 (`3053 B`); damping
+// without `fraction` 440 (`3053 B`); flying `<= 0.0f` fallback tests 473 (`3035 B`); flying cross #1 directly on
+// `&state->basis` 510 (`3028 B`); low-normal `d1` on `&state->basis` 599 (`3047 B`). On held `23` lead (repro 23 at
+// `3047 B, +0x65`, 8 trials): nested history `if`s tie 23 (`3047 B`); inverted `if (!gravity)` 26 (`3047 B`); entry
+// flags without `!= 0` 60 (`3047 B`); high-normal `point2f rotated` replacing `facing` 139 (`3047 B, +0x2c0`, clearing
+// entry, Arm 1, Arm 2 and input magnitude to 0 diffs); damping `limited -= limited * state->damping` 299 (`3047 B`);
+// Arm-3 separate `scaled` + subtract 414 (`3047 B, +0x3d`); flying cross #1 on `&state->basis` 489 (`3036 B`); low-
+// normal `d1` on `&state->basis` 544 (`3047 B, +0x26`). Follow-up batch (8 trials on `direct`-before-`damping` +
+// Arm-2 `direction`-before-`step` with high-normal `point2f rotated` replacing `facing`): both `length` locals +
+// explicit 2D dot + `shape_dot` `d2` 236 (`3048 B, +0x2c0`), Arm-3 `length` only 322 (`3052 B`) / 305 (explicit 2D dot
+// or + `shape_dot` `d2`), no `length` 417 / 413, Arm-2 `length` only 478 / 477. Body unchanged at 110.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

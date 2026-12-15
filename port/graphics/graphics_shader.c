@@ -371,8 +371,10 @@ static void port_spirv_head(struct port_spirv *s, uint32_t model, uint32_t funct
    (the same at its three corners, and passed on flat), input 10 the fog
    factor in its first part, inputs 11 to 22 its planes of each coordinate
    over w on the four stages (flat; port_lod_planes's numbers in order),
-   passed on as outputs 0 to 21 */
-#define PORT_CORNER_VECTORS 23
+   input 23 (round 346) the window z's plane with the depth on z (flat:
+   port_triangle_z_plane's first three numbers), passed on as outputs 0 to
+   22 */
+#define PORT_CORNER_VECTORS 24
 /* what the fragment shader takes of them: all but the place */
 #define PORT_FRAGMENT_INPUTS (PORT_CORNER_VECTORS - 1)
 uint32_t *port_shader_vertex(size_t *count)
@@ -1497,7 +1499,7 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 	   plane in two vectors (flat: one corner's, all three being the
 	   same), the fog factor, the planes of each coordinate over w (flat),
 	   the colour output, the fragment's place (its pixel), and with the
-	   depth on w its depth */
+	   depth on w (or since round 346 on z from the plane) its depth */
 	for (i = 0; i < PORT_FRAGMENT_INPUTS; i++)
 	{
 		inputs[i] = port_variable(s, s->p_in_vec4, 1);
@@ -1512,7 +1514,7 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 	frag_coord = port_variable(s, s->p_in_vec4, 1);
 	PORT_OP(s, &s->notes, OP_DECORATE, frag_coord, 11, 15);                /* BuiltIn FragCoord */
 	interface[n++] = frag_coord;
-	if (key->depth == 2)
+	if (key->depth)
 	{
 		depth_output = port_variable(s, s->p_out_float, 3);
 		PORT_OP(s, &s->notes, OP_DECORATE, depth_output, 11, 22);          /* BuiltIn FragDepth */
@@ -1614,7 +1616,7 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 	function = port_id(s);
 	port_spirv_head(s, 4, function, interface, n);
 	PORT_OP(s, &s->head, OP_MODE, function, 7);                            /* OriginUpperLeft */
-	if (key->depth == 2)
+	if (key->depth)
 		PORT_OP(s, &s->head, OP_MODE, function, 12);                       /* DepthReplacing */
 
 	PORT_OP(s, &s->code, OP_FUNCTION, s->t_void, function, 0, s->t_function);
@@ -1921,6 +1923,26 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 			PORT_OP(s, &s->code, OP_STORE, depth_output, port_xdiv(s, whole, port_f(s, 16777215.0f)));
 		}
 	}
+	/* round 346: the depth on z from the triangle's plane
+	   (port_triangle_z_plane: the window z, with the depth offset where it
+	   is on; input 22, the place less a half from the planes' 7 and 8), at
+	   the pixel's column and row, summed as the software rasteriser sums
+	   it, then held at 0 and the largest and made the depth word's 24 bits
+	   as on w; no clip planes (the light passes' cut at the depth range
+	   was made on the triangles, graphics_target.c) */
+	if (key->depth == 1)
+	{
+		uint32_t place = port_load(s, s->t_vec4, frag_coord);
+		uint32_t column = port_sub(s, port_extract(s, place, 0), port_f(s, 0.5f));
+		uint32_t row = port_sub(s, port_extract(s, place, 1), port_f(s, 0.5f));
+		uint32_t across = port_exact(s, port_mul(s, loaded[22][1], port_exact(s, port_sub(s, column, loaded[7][3]))));
+		uint32_t down = port_exact(s, port_mul(s, loaded[22][2], port_exact(s, port_sub(s, row, loaded[8][0]))));
+		uint32_t d = port_exact(s, port_add(s, port_exact(s, port_add(s, loaded[22][0], across)), down));
+		uint32_t whole = port_ext1(s, GLSL_FLOOR, port_xadd(s, d, port_f(s, 0.5f)));
+		whole = port_select(s, port_cmp(s, OP_FGREATEREQUAL, d, port_f(s, 16777215.0f)), port_f(s, 16777215.0f), whole);
+		whole = port_select(s, port_cmp(s, OP_FLESSEQUAL, d, zero), zero, whole);
+		PORT_OP(s, &s->code, OP_STORE, depth_output, port_xdiv(s, whole, port_f(s, 16777215.0f)));
+	}
 	/* the blend, with key->blend (after the alpha test, as
 	   port_pixel_finish) */
 	if (key->blend)
@@ -1946,7 +1968,12 @@ void port_shader_key_of(struct port_pixel_state const *state, struct port_shader
 	memset(key, 0, sizeof(*key));
 	key->program = state->program;
 	key->fog = state->program && state->fog;
-	key->depth = state->depth == 2 ? 2 : 0;
+	/* the depth on w, worked out in the shader; since round 346 the depth
+	   on z too, from port_triangle_z_plane's plane (with the depth offset
+	   where it is on): held at 0 and the largest as the software path
+	   holds it, where the host device's own weighing of z cut the pixels
+	   outside the range away, and the same 24 bits */
+	key->depth = state->depth == 2 ? 2 : state->depth == 1 ? 1 : 0;
 	key->alpha_function = state->alpha_test ? (state->alpha_function ? state->alpha_function : 0x207) : 0;
 	if (state->alpha_test && key->alpha_function == 0x207)
 		key->alpha_function = 0;

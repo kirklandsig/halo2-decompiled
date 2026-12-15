@@ -1300,6 +1300,21 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // DSE'd); format/copy-flags pair helper before surround `266` (`1088 B, +0x15`); pair helper with tail `short` w/h
 // locals `295` (`1086 B, +0x15`); top `texture_data = NULL` on `function_80e14` base `286` (`1098 B, +0x2`). Body and
 // flags unchanged at 245.
+// M3 lane GC r95 (24 untried compiled fast trials across 2 batches: 20 in place on the 245 base, 4 screened with
+// `/arch:SSE` on this file and restored; all 13 non-caveat matched peers MATCH every run, 0 caveats on 0x156090;
+// control 245 at 1098/1098 B, +0x2, fr=0x3c; body and flags unchanged): in place on 245 (20): `dword open_flags = 0;
+// if (large) open_flags = 0x8002000;` drops `245 -> 240` (`1098/1098 B`, -5 under keep bar, NOT kept; same `240` with
+// interleaved surround; + positive final texture `if/else` `243` at `1106 B`; + `movie` local from open `249` at `1101
+// B`; uninit `if/else` `open_flags` `245`; + `size` `if` `269`; testing `flags & 0x100` for `open_flags` `271`);
+// `movie` local from open alone `244` (`1099 B`, -1 under keep bar); function-scope uninit `attempts`, `attempts = 0`
+// ahead of `if (size > 0)`, top uninit `start`, nested `page_count` guard, `if/else` retry without `continue`, `while
+// (true)` single-call retry, 3-use `short format = 10`, and a texture-result local all tie `245` (`1098 B`); dropping
+// the sound-interface local `252` (`1106 B`); `block = NULL` after `bink_read_tsc` `257` (`1098 B`); top `attempts = 0`
+// `261` (`1098 B`); dropping `large` with ternary `size` + per-arm movie open `278` (`1104 B`). Screened with
+// `/arch:SSE` on this file (4, restored): `dword large_mask = flags & 0x100;` + `(large_mask | 0x40) << 16` + per-arm
+// open on `function_80e14` + `function_163870()` base `280` (`1100 B, +0x15`; `short format = 10` before surround and
+// a non-volatile 4-byte entry struct zeroed twice and passed to an empty inline helper both DSE'd/tie `280`; `open_flags`
+// local `281` at `1098 B`). Body and flags unchanged at 245.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

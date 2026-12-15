@@ -104,6 +104,12 @@ extern "C" unsigned long __cdecl port_vulkan_images_dropped(void);
    as flat, a flat texture read as a volume; pixels read from a volume (in
    memory) */
 extern "C" void __cdecl port_pixel_kind_counts(unsigned long counts[7]);
+/* round 346: with no depth test, the triangles cut at the eye's plane,
+   and those left out with a corner of no finite place */
+extern "C" void __cdecl port_eye_counts(unsigned long counts[2]);
+/* round 347: the draws and clears on a swizzled target the notes count
+   under its shape (0 and 0 for a shape not met) */
+extern "C" void __cdecl port_swizzled_shape_counts(DWORD width, DWORD height, unsigned long counts[2]);
 /* the pixel stage shapes the drawing backend's host device took as
    shaders, refused, and those past its room (graphics.h) */
 extern "C" void __cdecl port_vulkan_shader_counts(unsigned long counts[3]);
@@ -117,7 +123,7 @@ extern "C" unsigned long __cdecl port_vulkan_blending_shapes(void);
 /* the backend's pixel stage: its draws, those it left to the software
    path (by reason), its textures, samplers and pipelines, and the check's
    pixels and frames by how far apart (graphics.h; the same count) */
-#define PORT_VULKAN_PIXEL_COUNTS 30
+#define PORT_VULKAN_PIXEL_COUNTS 31
 extern "C" void __cdecl port_vulkan_pixel_counts(unsigned long counts[PORT_VULKAN_PIXEL_COUNTS]);
 /* the visibility tests: ended, read, read with the check's two counts
    apart, the largest difference, the backend's queries made, read and
