@@ -91,7 +91,7 @@ void function_1d56f0(s_havok_component *component)
    0x1d0cf0 in src/unknown_1cec30.cpp). */
 // @retail 0x1d5120
 bool s_havok_component::function_1d5120(long arg_1, long arg_2, long arg_3,
- real arg_4, long arg_6, long *arg_5)
+ real arg_4, long *arg_5, long arg_6)
 {
  bool local_0 = false;
  _control87(0x9001f, 0x8001f);
