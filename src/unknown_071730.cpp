@@ -1159,6 +1159,16 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // tail and removing the identity-loop alignment pad): 271 (`1589/1589 B, +0x27, fr=0x3e4`, cached or live count, with or
 // without `continue`), and 268 with inlined `local_27` (held as a patch). Still BLOCKED-BY 0x5b080's expansion at this
 // site and 0x75890's `/Ob1` boundary. Body unchanged at 317.
+// M3 lane 6 r323 (H2M_FAST with 0x58d20, 0x5b080, 0x706f0, 0x71e00, 0x71ff0 and 0x72140, all MATCH each run unless noted;
+// control 317 at 1597/1589 B, aligned 185). Aim: whether the spelling of 0x58d20, whose two expansions enclose the data
+// getter's site, cools that site. Its test inverted with the arms swapped 317, as two pairs under `else if` 317 (the same
+// code here, 0x58d20 MATCH both times); as four `else if` arms 317 (0x58d20 11), with early returns 317 (0x58d20 11),
+// as a named bool tested after 317 (0x58d20 10); as a switch 416 (1556 B; 0x58d20 23, 0x706f0 168, 0x71ff0 137). So the
+// site does not follow that spelling either. Forms here: one named host test read ahead of both arms 415 (1570 B,
+// aligned 190); the two host tests through an inline query with an optional out pointer 432 (1605 B, both expand,
+// aligned 174); the member scan through an inline bool query 317, the stage writes through one inline setter at all
+// three places 317, the index and the surface declared `const` 317 (the same code each). Body unchanged; still
+// BLOCKED-BY 0x5b080's expansion at this site.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {
