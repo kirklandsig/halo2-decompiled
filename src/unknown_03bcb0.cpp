@@ -19,6 +19,7 @@
 #include "geometry_cache.h"
 #include "unknown_044e90.h"
 #include "unknown_0259d0.h"
+#include "vector_products.h"
 
 void function_3c650(byte const *state);
 void function_3d000(real const *state);
@@ -691,7 +692,6 @@ void function_44550(void)
     g_4858b0 = NONE;
 }
 
-extern bool g_4ba019;
 extern real g_485b28[7];
 
 // @retail 0x1bf50
@@ -879,15 +879,6 @@ PRIVATE __forceinline long record_definition_sort_type(byte const *definition)
     bool first = (*(word const *)(definition + 0x16) & 1) != 0;
     bool second = ((*(word const *)(definition + 0x16) >> 1) & 1) != 0;
     return function_40e10(first, second);
-}
-
-/* the dot product a . b summed k, then i, then j (the order 0x41490 sums its depth in) */
-PRIVATE __forceinline real dot3f_kij(vector3f const *a, vector3f const *b)
-{
-    real result = a->k * b->k;
-    result += b->i * a->i;
-    result += b->j * a->j;
-    return result;
 }
 
 /* queues a material's render records for one group and, for a group-0 pass with flag 0x8000, a depth-sorted

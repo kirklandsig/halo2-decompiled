@@ -1509,6 +1509,35 @@ extern "C" void _ReadWriteBarrier(void);
 // through a `dword *` to the field formed after the lookup, with/without the barrier 17 (209 B)/46 (212 B); the index
 // parameter typed `dword` (the table entry cast), with/without the barrier 6 (same code)/44 (208 B); a second barrier at
 // the top of the flags arm 9. Body unchanged.
+// F624. The slot still loads after the +0x26c branch. One fallback update with rank choosing
+// both fields 49 through the payload, 33 through the slot. Optional point or rank selects active
+// mode 46, payload without the barrier 55. Separate point and rank decisions before the writes
+// 77, payload without the barrier 57. Without the barrier, a four-way priority query 46 through
+// the slot, 50 through the payload. The payload with function_1bca20 for the last arm 55, the
+// joint fallback with function_1f8640 74. Both calls stay. The payload loads the slot early
+// but puts the pool in EDX and saves ESI before the branch.
+// AC755. Returning a point after the actor fallbacks scored 49, reporting the need for fallback 44.
+// copy_vector from the slot or its direction payload scored 33/43, with the owner byte and ordinary
+// lookup 43/47. Gating on the writable point or vector scored 40/43. An embedded s_seat_selection
+// and direction scored 29 through the payload and 6 through the whole record. Returning permission to
+// install the direction scored 45, passing selection and direction separately 44/50 through record
+// and payload. The whole record still loads after the branch. The payload folds the data load into the add.
+// M3 lane 6 r325 (fast screen with 0x1ba3f0 and 0x1ba5c0, MATCH each run; control 6). A file-local inline filling an
+// {index, data base, slot} local returned by value, no barrier: filled index, slot, data 2 (first +0x5, the pool
+// pointer in EDX; not kept: a one-caller helper returning copies of pointers), filled index, data, slot 15 (first
+// +0xb). On the index, data, slot form: the point copied component by component 27 (205 B, first +0x3c: the entry is
+// retail's), with a named destination pointer for the point 17; the local also holding the pool pointer 49 (210 B); the
+// point through a by-value accessor 36 (209 B); the flag test through a predicate 15; the actor lookup taking the local
+// by value 15; the state through a by-value accessor at each use 15; the flag test and its arm in inlines taking the
+// local by value 15; a constructor-built local returned 10. A {data, slot} local with the index read directly 46 (206
+// B); {index, data} with a plain state 7 (first +0xb); a whole copy of the local made inside the function, the flags
+// read from the copy and the point from the original, 15. Without the local: the point through a by-value setter 50
+// (212 B); the state as `busy == NONE ? slot : NULL` 63 (221 B). Compile-only screen of 372 combinations of which copy
+// each use reads: best 2 differing instructions (the index, slot, data form). Allocator view on the index, data, slot
+// form: the data's and the slot's first copies tie at weight 28 and the data, defined first, wins; the slot's second
+// copy weighs 24 (14 + 4 + 6), so one more slot reference in the point arm would flip it; the component copy adds two
+// (36) and fixes the entry but is not retail's whole-point copy. Two annealing rewrite searches from these forms (about
+// 3,400 distinct variants) found nothing below the index, slot, data form. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -2230,12 +2259,11 @@ bool __stdcall function_f5d10(long vehicle_index, long bit, bool set);
 void function_26ee40(s_joint_behavior_state *behavior);
 void function_1f86a0(long actor_index);
 
-// score 3 (was 123): the 0x20 mask is compared against 0x20 at both uses, so the masked byte keeps the
-// magnitude retail's spill holds instead of being normalised to 0/1, and the build is now retail's exact 861 bytes.
-// Left: the frame is still 0x10 against retail's 0x14 (retail spills the 0x20 mask byte to frame+0x03 and keeps the
-// loop entry in EBX, saved after the early return; ours keeps the mask in BL and the entry in memory), so the tail's
-// frame offsets stay four bytes low, and in the head retail takes the actor index in EDX and reads the object table's
-// data ahead of the actor's index arithmetic.
+// score 3 (was 123): 861 bytes and the 0x14 frame now agree. The default object copy uses EDX
+// instead of EAX at +0x1cb and +0x1d9. At +0x345 the failure branch skips the shared result move.
+// Earlier at 123 the 0x20 mask was compared against 0x20 at both uses. The masked byte kept its
+// magnitude and the length reached 861, but the frame was 0x10 against 0x14. BL held the mask,
+// the loop entry stayed in memory and the actor index came in ECX instead of EDX.
 // M3 lane 8 r261: the allocator ranks the mask byte (88) far above the loop entry, whose pieces rank 28 and 8, so the
 // mask takes EBX; a forced-ranking search (40 links) found no single decision that moves it. Retail's loop lays the
 // decline call out right after the 0x40 test and reaches one shared `same` test from both arms. Measured: the decline
@@ -3258,6 +3286,21 @@ void function_1f86a0(long actor_index);
 // store's address written from the selection pointer less 0x1c 141 (first +0x51, the flags byte no longer re-read).
 // A named copy with one use is always forwarded, so the load does not become a colouring candidate this way. Body
 // unchanged.
+// M3 lane 15 r228 (reduced-image screen; control 3). Reading: the default arm's object-index load takes EDX where retail
+// takes EAX, one step of the rotating registers short after the seat block, and the failed path's jump is laid out
+// differently. Retail-style compiled-out checks (an empty `do {} while (false);`, no code of its own) were tried as the
+// missing step: one in the else arm of the waiting arm's 0x20 test 3; two of them 3. On the release-result lead (2
+// again): one in the else arm 2; that plus one ahead of the 0x1f86a0 call 2; only the one ahead of the call 2; in the
+// else arm of the 0x26c compare 2; in the final else of the two arms 2; after the arms 2; at the top of the default arm
+// 2; after the seat store 2; else arm and final else together 2; under a clear 0x40 flag 2; under an object index of
+// NONE 2. None moves the rotation. Body unchanged.
+// AC774 (3, all eight peers match). With the result set before release, slot payload and a common
+// waiting and target agreement test 34, separate transfer decisions 240, eligibility by ownership 216,
+// missing waiting target straight to failure 3 (+0x174), carrying the specified bit to validation 152.
+// One conditional seat write 16, one seat index through both writes and the later search 2. Element
+// presence after the seat write or from the inherited index 143 (EAX copy but CL updates the flags),
+// the index itself 128, a saved index only on inheritance 128, selected object validity per arm 136.
+// NOT kept: the one point at 2 comes from the result order alone.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

@@ -16,7 +16,6 @@ struct s_196d20_sample
 extern dword g_510ca4;
 #define g_515c34 (*(s_196d20_sample (*)[1000])g_game_results.samples)
 
-byte g_510ca1;
 dword g_510ca4;
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))

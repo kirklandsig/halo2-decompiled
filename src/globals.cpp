@@ -42,7 +42,6 @@ transform4x3f const g_440b60 = { 1.0f, { { { -1.0f, 0.0f, 0.0f }, { 0.0f, -1.0f,
 point3f *g_468788 = (point3f *)g_440af4;
 s_tag_header_globals *g_4e034c;
 vector3f *g_4687a4 = (vector3f *)g_440af4;
-dword g_4ba014;
 long g_5044b4;
 long g_5044b8;
 long g_5044bc;
@@ -130,7 +129,6 @@ s_palette_source_globals *g_4e0350;
 s_match_globals *g_4e0348;
 s_range g_485ad4;
 s_player_4e9bd4 g_4e9bd4[4];
-byte g_510ca0;
 /* the game results object as one global; the names of its pieces are macros (include/game_results_object.h); g_511000 is
    its `input` field in the game build and its own symbol in the check build */
 s_game_results g_game_results;

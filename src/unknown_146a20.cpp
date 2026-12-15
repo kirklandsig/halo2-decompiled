@@ -1022,6 +1022,52 @@ bool g_47f05b;
 // `0x4576a4` alongside its null check); non-virtual helper dispatching `method6(0)` through the base pointer in a `novtable`
 // 1-arg base ctor 65 (`163 B`, keeps both `0x453760` and `0x4576a4` alongside the non-devirtualized indirect call). Body
 // unchanged at 34.
+// M3 lane 1 r246 (fast screen with 0x146ac0, 0x146b30, 0x146b80, 0x146bf0, 0x146da0, 0x146de0, 0x146fd0, 0x147090,
+// 0x1470f0, 0x147110, 0x22c0a0 and 0x22c3e0 MATCH unless noted, 0x146e30 120 unless noted; control 34 at 141/146 B,
+// +0x25; header and body restored). The fixed base's size mask is 0x0ffffffc, the low 28 bits less the last two, so its
+// fields as bit fields (a bit field's store reads its word first), each with the plain word kept beside it for the
+// readers: size in 28 bits with a 4-bit flags field, size stored first 34, flags first 34; a 2-bit flags, 26-bit word
+// count and 4-bit spare split 34 (0x146b80 24, 0x146e30 125); the count in 31 bits with a lock bit 34. On the form with
+// a storage subclass that owns the 0x15000-byte buffer: the 28/4 split 35 (140 B), the 2/26/4 split 35 (0x146b80 24),
+// the 31/1 count 35. The three fields set by a member that returns `*this` 34; the size clamped at zero before the mask
+// 34 (0x146b80 27, 0x146e30 127), on the subclass 35; the size through `((dword)(size >> 2) << 6) >> 4` 34; the size as
+// the buffer's end less its start 36 (146 B), on the subclass 38 (144 B). The 0x453760 store is still dropped in all
+// thirteen, so a bit field's read of its own word does not keep it. With the subclass that one store is the only
+// difference left (38 of retail's 39 instructions, aligned difference 2). Body unchanged at 34.
+// M3 lane GB r159 (15 untried compiled fast trials with all 12 matched peers 0x146ac0, 0x146b30, 0x146b80, 0x146bf0,
+// 0x146da0, 0x146de0, 0x146fd0, 0x147090, 0x1470f0, 0x147110, 0x22c0a0 and 0x22c3e0 MATCH unless noted, 0x146e30 120
+// unless noted, 0 target caveats; control 34 at 141/146 B, +0x25; header, src/unknown_22c0a0.cpp, src/unknown_1470f0.cpp
+// and body restored). Clean forms on a `0x15040`-byte storage subclass all score 35 (`140/146 B`, 38/39 retail insns
+// exact, `0x453760` elided): inside a `novtable` 1-arg base constructor, member-read `m_size` mask guard, member-read
+// `m_size` non-negative clamp ternary (0x126ec0-style) or `if`, user-defined assignment operator on a fixed-fields
+// struct, and a padding-member constructor taking the upcast abstract-allocator pointer; compiler-synthesized default
+// constructor on the storage subclass (both default-init and value-init); storage member with a user-defined
+// non-virtual destructor; cross-TU `__stdcall` creators in src/unknown_22c0a0.cpp; cross-TU out-of-line fixed
+// constructors and creator in src/unknown_1470f0.cpp; inline refcount-init method in `s_havok_refcount_header`; and
+// direct `g_4798b0.m_unknown04++` via include/game_havok_memory.h. Also eliding `0x453760`: masking `m_size` in the
+// derived 1-arg constructor body 34 (`140 B`, moves the size store past `m_count`); non-polymorphic fixed-fields struct
+// as first base ahead of `c_havok_abstract_allocator` 39 (`148 B`, breaks `0x146b80` 9, `0x146e30` 126); and
+// `__forceinline` template placement helper for both allocators 118 (`67 B`, outlines). Body unchanged at 34.
+// M3 lane GB r162 (20 compiled untried fast trials across 2 batches with all 15 matched peers 0x146ac0, 0x146b30,
+// 0x146b80, 0x146bf0, 0x146da0, 0x146de0, 0x146fd0, 0x147090, 0x1470f0, 0x147110, 0x22c0a0, 0x22c3e0, 0x22c390,
+// 0x22cbd0 and 0x2d6fc0 MATCH unless noted, 0x146e30 120, and 0 caveats on 0x146a20 every run; control 34 at 141/146 B,
+// +0x25; header, src/unknown_22c0a0.cpp and body restored). Clean forms on a `0x15040`-byte storage subclass all score
+// 35 (`140/146 B`, `0x453760` elided): inside a `novtable` 1-arg `c_havok_fixed_memory_base` constructor, a 3-element
+// array copy loop over `m_buffer`/`m_size`/`m_count`, a non-negative `size` ternary clamp, and rounded `sizeof` header
+// offset; cross-TU `__fastcall` creators and cross-TU `__thiscall` arena-builder methods in src/unknown_22c0a0.cpp; a
+// header-shared storage subclass used by both 0x146a20 and 0x22c390 (breaks `0x22c390`); private inheritance with an
+// upcast helper; a file-local non-const `void *&` reference creator; caller-side `if (s)` publish after placement; and
+// overriding `allocate` on the storage subclass (proving even a distinct derived vtable still elides intermediate vtable
+// stores). File-only main forms also eliding `0x453760`: raw-byte fixed/pool arena struct 34 (`141 B`) and caller-side
+// `if (fixed)` publish 34 (`141 B`). Other storage-subclass forms: member subobject constructor taking
+// `c_havok_fixed_memory_base &` 32 (`140 B`, moves `0x4576a4` ahead of field stores, `0x453760` elided); `g_479888`
+// fixed placement with `block` pool placement 41 (`142 B, +0x5`); fixed placement ahead of the three global stores 42
+// (`142 B, +0x6`); and a file-local inline reference-increment helper through `g_4798b0` via include/game_havok_memory.h
+// 70 (`172 B`). Inside a `novtable` 1-arg base constructor: 1-trip loop reading `m_unknown08[i]` (directly or via a
+// pointer) into `m_count` with no prior `m_count = 0` store 25 (`149 B`, keeps `0x453760` alongside a 3-byte read of
+// `m_unknown08[0]`, lengthening past retail; NOT kept: synthetic 1-trip loop and +3 B); `m_size = (size & 0x0ffffffc) +
+// m_unknown08[0]` 31 (`146 B`, non-retail read, -3 under bar); and a `const` function pointer to a static field-init
+// method 47 (`151 B`, emits call). Body unchanged at 34.
 // @retail 0x146a20
 void function_146a20(void)
 {
@@ -1320,6 +1366,22 @@ void function_146de0(void)
 // division 144/135, signed remainder 138. On success, signed quotient 129, remainder applied
 // to capacity by sign 126, double remainder 123, positive offset 129. Short signed remainder
 // 116 puts the block in EDI but still spills size. NOT kept: four better, 388/411 B.
+// AC755. The complete allocator arena scored 120. A grant in usable bytes from one request or
+// the loop scored 126/126. Returning the block with raw or usable capacity scored 133/133.
+// Bounds relative to the first 16-byte unit after retry or on success scored 136/140, a signed
+// relative limit 143/129. The 136 and 129 put size in EBP, block in EDI and the high tick
+// word at ESP+0x18. Wide bounds on success scored 139, a signed offset to the lower bound
+// on success or after retry 135/143. Rounding a signed offset as in 0x22c330 scored 127.
+// With type 2 via function_12d400, the signed window scored 124, first-unit bounds 140 and
+// signed limit on success 124. The two pump-slot stores remain and 0x12c600 stays a call.
+// AC764. Requests in dwords scored 152, final whole dwords 144, reserving prefix words
+// from a dword request 146. On success, whole words after the short gap scored 120,
+// whole intervals plus trailing words 123, reserved prefix words 127, words between
+// endpoints 130. Signed byte gap on success or after rounding 142/146, signed byte
+// displacement from the remainder on success or at construction 136/146. Signed page
+// offset with a gap or span on success 125/125, gap after retry 131, short endpoints
+// on success 123. The 131 recovers size in EBP and block in EDI through the pump test.
+// The update remains a call even on the two 411-byte forms (120 and 123).
 // @retail 0x146e30
 c_havok_abstract_allocator *function_146e30(void)
 {
