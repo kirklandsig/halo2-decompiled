@@ -4554,6 +4554,13 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // scalar velocity locals 526 (`2299 B, fr=0xe8`, + retail `local_32` order 526): recovers `test bx, bx`, both `cmovne`s,
 // `or esi, -1`, and `+0x10/+0x1c/+0x28` vector homes, but emits 3 extra loop-top `local_11` init insns that shift the
 // body. Still BLOCKED-BY `local_4` spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0. Body unchanged at 336.
+// M3 lane 5 r325 (H2M_FAST with 0x125920, 0x125b40, 0x220790 and 0x11bed0, all MATCH each run; control 336 at
+// 2297/2290 B). Allocator reading re-taken: the 0x155760 result scores -6 (+28 at its call block, +8 at its test,
+// -42 over the five blocks between, -22 of it in the block after the shift test) and the NONE constant takes EBX
+// from the loop head to the inactive arm. Forms: the result tested first in the vehicle condition 526 (2300 B); the
+// object index, the vehicle object pointer and the result renamed for their roles 336 each (same code: these homes do
+// not follow the names); the in-use test negated with the inactive arm first 448 (2292 B). Body unchanged; still
+// BLOCKED-BY the result's spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

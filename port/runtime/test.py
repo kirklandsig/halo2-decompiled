@@ -41,6 +41,7 @@ FAMILIES = [
     ("console", "console_test.cpp"),
     ("input", "input_test.cpp"),
     ("gamepads (Linux event devices)", "gamepad_test.cpp"),
+    ("gamepad maps (Linux event devices)", "gamepad_map_test.cpp"),
     ("the scripted gamepad", "gamepad_script_test.cpp"),
     ("the game's file layer", "game_files_test.cpp"),
     ("the game's input layer", "game_input_test.cpp"),
@@ -116,8 +117,17 @@ LINK = ["clang", "--target=i686-linux-gnu", "-no-pie"]
 # a test whose stand-in device answers a runtime object's ioctl calls: the
 # test is linked with the linker's --wrap for the ioctl name that object
 # calls (ioctl, or the C library's name for it with 64-bit times), and is
-# told the name as HOST_IOCTL (test_rumble.h's stand-in rumble device)
-WRAP_IOCTL = {"gamepad_test.cpp": "gamepad_evdev.o", "game_input_test.cpp": "gamepad_evdev.o"}
+# told the name as HOST_IOCTL (test_rumble.h's stand-in rumble device, and
+# gamepad_map_test.cpp's stand-in pads)
+WRAP_IOCTL = {"gamepad_test.cpp": "gamepad_evdev.o", "game_input_test.cpp": "gamepad_evdev.o",
+              "gamepad_map_test.cpp": "gamepad_evdev.o"}
+
+# the variables the Linux gamepad backend reads its maps and device lists
+# from (gamepad_evdev.c): taken out of every test's environment, so the
+# user's own settings change no result (gamepad_map_test.cpp sets its own)
+GAMEPAD_MAP_VARIABLES = ("SDL_GAMECONTROLLERCONFIG", "SDL_GAMECONTROLLERCONFIG_FILE", "HALO2_PORT_GAMEPAD_MAP",
+                         "HALO2_PORT_GAMEPAD_MAP_FILE", "SDL_GAMECONTROLLER_IGNORE_DEVICES",
+                         "SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT", "SDL_GAMECONTROLLER_USE_BUTTON_LABELS")
 IOCTL_NAMES = ("ioctl", "__ioctl_time64")
 
 
@@ -381,6 +391,8 @@ def run_family(name, test, objs, log):
     env = dict(os.environ, HALO2_PORT_ROOT=str(data), HALO2_PORT_INPUT_DIR=str(data / "input"), LC_ALL="C")
     env.pop("HALO2_PORT_GAMEPAD_SWAP_XY", None)
     env.pop("HALO2_PORT_GAMEPAD_SCRIPT", None)
+    for variable in GAMEPAD_MAP_VARIABLES:
+        env.pop(variable, None)
     try:
         p = run([str(exe)], log, env=env, timeout=600,
                 preexec_fn=no_randomisation if test in FIXED_LAYOUT else None)

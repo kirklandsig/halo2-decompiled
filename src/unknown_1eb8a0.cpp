@@ -1264,6 +1264,14 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // move and impulse 684, adding the impulse in place 648, both 682, with basis_dot_xzy 745
 // or with scale and addition through the output 712. Mode first on the paired form 725,
 // with basis_dot_xzy 690, splitting the half ramps too 656 (+0x1d, mode stays in CL).
+// GD88 (567 unchanged, 21 trials): on the paired point_offset_along_vector + vector3d_from_points3d
+// form (564, 2883 B, all peers including 0x1eb6f0 MATCH), vector3f_scale on delta alone 564, live
+// steps only 564, MAX floors on rem/rem2/lo 564, magnitude3d on activation lengths or all three 736,
+// with vector3f_add on delta 706, dot3f on both remaining dots 679, vector3f_add_scaled on early
+// ramp 678, vector3f_scale on qr 676, on impulse alone 684, inline settle locals 592, existing
+// component_time_step 723, combined dot3f/add_scaled/settle cleanup 675, activation step only 675,
+// unfolded lo/hi 661, direct s->limit 680, target pointer 677; on 567 base, component_time_step 726,
+// dot3f + early vector3f_add_scaled 681, compound assignments on delta and qr 567. Body unchanged.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,
@@ -2032,7 +2040,21 @@ static __forceinline long function_1ec690_clear_probe(byte const *input, s_state
   return selected;
 }
 
-// score 83 (was 110): planar_scale in place on the two-point delta keeps XMM0 live through the
+// score 62 (was 83): plain-confirmed 83 -> 62 (2140/2140 B, frame 0xd8, +0x58, all 17 matched file peers
+// and callees MATCH, 0x1e55d0 262): unified output access through the file's existing s_ease_output (dropping
+// the mixed velocity pointer local and raw output +0x10/+0x14 casts), existing vector3d_from_points3d for the
+// disabled subtraction, and existing vector3f_add for both closing additions. Clears all 8 disabled-arm store,
+// 3 planar-target store, and 10 closing-add diffs. Left: entry change-byte order (+0x58, 3 diffs) and EAX/ECX/EDX
+// register rotation in the support lookup, sample copies, and probe loop (59 diffs). GD88 fast trials: on 83,
+// double havok_component_main_rigid_body_index_get, index-first or raw support component, separate support index
+// local, reversed closing vector3f_add, probe taking field_13, and vector3d_from_points3d on velocity tie 83;
+// physics_gravity_get + component_time_step 89; s_ease_output parameter with velocity local 317 (314 with early
+// changed/change, 331/328 with output local); direct s_ease_output without vector3d_from_points3d 369. On 62,
+// havok_component_get + havok_object_get, vector3f_scale in place, length_sq3f on target (with or without target
+// local), physics_gravity_get, and double havok_component_main_rigid_body_index_get tie 62; reversed closing
+// vector3f_add 64; vector3f_assign + vector3f_scale 66; component_time_step 70; direct vector3f_scale 83; early
+// changed flag 59 at +0x113 (NOT kept: declaration order, held as a patch).
+// Earlier at 83 (was 110): planar_scale in place on the two-point delta keeps XMM0 live through the
 // acceleration choice and zero in XMM4. Plain 2140/2140 B, frame 0xd8. Left at +0x58 is the change
 // byte after both pointer saves, then the first velocity store, the support component in EAX for EDX,
 // the sample copy and probe registers, planar store order and closing add operands.
@@ -2183,8 +2205,7 @@ void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
 {
  byte *component = g_51e9b8->data + (*(long *)(input + 0x18) & 0xffff) * 0xa0;
  bool disabled = *(byte *)(*(byte **)(component + 0x70) + 0x44) != 0;
- vector3f *velocity = (vector3f *)(output + 0xc);
- *velocity = *(vector3f *)(input + 0x124);
+ ((s_ease_output *)output)->position = *(vector3f *)(input + 0x124);
  bool changed = false;
  vector3f change;
  vector3f inherited;
@@ -2197,9 +2218,7 @@ void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
   inherited.i *= 0.4f;
   inherited.j *= 0.4f;
   inherited.k *= 0.4f;
-  velocity->i -= inherited.i;
-  velocity->j -= inherited.j;
-  velocity->k -= inherited.k;
+  vector3d_from_points3d((point3f const *)&inherited, (point3f const *)&((s_ease_output *)output)->position, &((s_ease_output *)output)->position);
  }
  if (state->field_14 != NONE)
  {
@@ -2221,25 +2240,25 @@ void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
   }
  }
  else state->field_50 = *g_4687a4;
- if (state->field_0c && (0.01f > *(real *)(output + 0x14) || 0.01f > *(real *)(input + 0x12c)))
+ if (state->field_0c && (0.01f > ((s_ease_output *)output)->position.k || 0.01f > *(real *)(input + 0x12c)))
  {
-  real a = *(real *)(output + 0x10);
-  real b = velocity->i;
+  real a = ((s_ease_output *)output)->position.j;
+  real b = ((s_ease_output *)output)->position.i;
   real magnitude = (real)sqrt(b * b + a * a);
   real decrement = g_510c54->rate * 2.0f;
   if (magnitude > decrement)
   {
    real scale = 1.0f - decrement / magnitude;
-   velocity->i *= scale;
-   *(real *)(output + 0x10) *= scale;
+   ((s_ease_output *)output)->position.i *= scale;
+   ((s_ease_output *)output)->position.j *= scale;
   }
-  else { velocity->i = 0.0f; *(real *)(output + 0x10) = 0.0f; }
+  else { ((s_ease_output *)output)->position.i = 0.0f; ((s_ease_output *)output)->position.j = 0.0f; }
  }
  vector3f const *target = (vector3f *)(input + 0x138);
  if (target->i * target->i + target->j * target->j + target->k * target->k > 9.99999905e-9f)
  {
-  if (*(dword *)output & 1) *(dword *)output |= 1;
-  else *(dword *)output &= ~1;
+  if (((s_ease_output *)output)->flags & 1) ((s_ease_output *)output)->flags |= 1;
+  else ((s_ease_output *)output)->flags &= ~1;
   point2f desired;
   desired.x = *(real *)(input + 0xf4) * *(real *)(input + 0x138) - *(real *)(input + 0xf8) * *(real *)(input + 0x13c);
   desired.y = *(real *)(input + 0x138) * *(real *)(input + 0xf8) + *(real *)(input + 0xf4) * *(real *)(input + 0x13c);
@@ -2250,10 +2269,10 @@ void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
   real maximum = g_510c54->rate * acceleration;
   if (length > maximum)
    planar_scale(&delta, maximum / length, &delta);
-  velocity->i += delta.i;
-  *(real *)(output + 0x10) += delta.j;
+  ((s_ease_output *)output)->position.i += delta.i;
+  ((s_ease_output *)output)->position.j += delta.j;
  }
- if (!(input[0x14] & 2) && !(2.25f > length_sq3f((vector3f const *)(output + 0xc))))
+ if (!(input[0x14] & 2) && !(2.25f > length_sq3f(&((s_ease_output *)output)->position)))
  {
   state->field_0e = 0;
   state->field_0f = movement_counter_increment(state->field_0f);
@@ -2290,15 +2309,15 @@ void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
   }
   if (valid && rigid_body_index != NONE)
   {
-   real x = PIN(velocity->i, -0.05f, 0.05f);
-   if (x == velocity->i)
+   real x = PIN(((s_ease_output *)output)->position.i, -0.05f, 0.05f);
+   if (x == ((s_ease_output *)output)->position.i)
    {
-    real y = PIN(*(real *)(output + 0x10), -0.05f, 0.05f);
-    if (y == *(real *)(output + 0x10))
+    real y = PIN(((s_ease_output *)output)->position.j, -0.05f, 0.05f);
+    if (y == ((s_ease_output *)output)->position.j)
     {
      real minimum = 0.0f - g_51e9c4->unknown0 - 0.05f;
-     real z = PIN(*(real *)(output + 0x14), minimum, 0.05f);
-     if (z == *(real *)(output + 0x14)) state->field_10 = movement_counter_increment(state->field_10);
+     real z = PIN(((s_ease_output *)output)->position.k, minimum, 0.05f);
+     if (z == ((s_ease_output *)output)->position.k) state->field_10 = movement_counter_increment(state->field_10);
     }
    }
   }
@@ -2306,16 +2325,8 @@ void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
  }
  else state->field_10 = 0;
  if (changed)
- {
-  velocity->i += change.i;
-  velocity->j += change.j;
-  velocity->k += change.k;
- }
+  vector3f_add(&((s_ease_output *)output)->position, &change, &((s_ease_output *)output)->position);
  if (disabled)
- {
-  velocity->i += inherited.i;
-  velocity->j += inherited.j;
-  velocity->k += inherited.k;
- }
+  vector3f_add(&((s_ease_output *)output)->position, &inherited, &((s_ease_output *)output)->position);
 }
 
