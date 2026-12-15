@@ -2027,6 +2027,27 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // the fade scan's silent flag set through the iterated sound 555 (3290 B); the new target's floor as `s_decibels(-64.0f)`
 // 593 (3263 B, +0x2); the level approach in a block of its own 302 (same code: the target source and listener loads
 // still follow the gain store, where retail loads them ahead of it). Body unchanged.
+// M3 lane 2 r232 (fast screen with 0x18bb80, 0x188f90, 0x18a5a0 and 0x2197b0, MATCH each run; control 302 at 3327 B):
+// retail bumps the existing list's count before it stores the element (ours stores the element and reads the count
+// again) and sets the used bit as a load, `or` and store (ours an `or` into memory). Forms: the slot taken as
+// `long slot = existing.count++;` ahead of the element store 506 (3334 B); the used bit written in place as
+// `used[j >> 5] |= 1 << (j & 31)` 305; `existing.count = 0` ahead of the used words' initialiser 302 (same code); the
+// count bumped first and the element stored at `count - 1` 509 (3334 B); the first and third together 506 (3334 B).
+// Body unchanged.
+// M3 lane GA r154 (20 compiled untried fast trials across 2 batches with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840,
+// 0x2195f0, 0x2197b0, 0x2197f0, 0x219650 and 0x14b240 all MATCH every run, 0 caveats on 0x18ae80; control 302 at
+// 3327/3327 B, +0x2a6; body unchanged): `loop_path_pin(raw, g_44a0b4.value, 0.0f)`, single lower-first ternary for raw
+// log clamping, fade `0.0001f > fabs(gain)`, pointer-taking `loop_path_fade_time(s_loop_path_sound const *)`, and
+// `g_4e3b44[override_tag & 0xffff].bytes` all tie 302 (`3327 B`); shared `s_loop_path_datum *sound` across both scans
+// with `&= 0xfdff` 305 (`3327 B`); `fabs(definition->fade_time) >= 0.0001f` 365 (`+0x27`); `fabs(-range) >= 0.0001f`
+// 440 (`+0x27`); ternary `detail = primary != NONE ? ... : NONE` alone or with pointer `loop_path_fade_time` 449
+// (`3311 B`); `decibels > g_44f70c` in `loop_path_decibels` 521 (`3335 B`); fade `(((word)sound->flags >> 9) & 1) == 0`
+// 522 (`3312 B`); `data_datum_iterator_next_inlined` on the first scan only 527 (`3305 B`); override
+// `&targets.elements[targets.count++]` with `.bytes` 543 (`3327 B`); new-target `decibels = g_44f710` 602 (`3246 B`,
+// `+0x259`, drops `g_44a0b4` `const &` reloads); `loop_path_decibels` assigning `g_44f710`/`g_44f70c` 609 (`3327 B`);
+// `!(fabs(range) < 0.0001f)` without unary minus 717 (`+0x27`); `loop_path_logarithmic` early
+// `return loop_path_decibels(g_44a0b4)` alone / with `s_decibels(0xc2800000ul)` / with `g_44f710` at new-target init
+// 778/776/782 (`3461-3464 B`). Still BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged at 302.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

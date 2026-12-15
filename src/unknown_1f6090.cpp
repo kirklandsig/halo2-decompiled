@@ -950,6 +950,24 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // 1591 (`7136 B, fr=0x1b4, c=77, al=1168, mk=337`), without staged weave 1625 (`7092 B, fr=0x1ac, c=77, mk=333`), and
 // + unit-action state pointer + no-`jumped` 16-byte tail copy 1584 (`7136 B, +0x13, exact fr=0x1b0, c=78, al=1166,
 // mk=340`). Body unchanged at 1509.
+// The frame still differs at +0x2. The cosine takes the angle slot at +0x10 and loads twice instead of
+// once at +0x90. Seventeen argument reads use +0x1c0 instead of +0x1c4. With copy_vector on the initial
+// facing and throttle 1665, input and fallback 1685, turn and acceptance 1510, path case outputs 1607, typed collision
+// normal and converted result 1581. Typed 0x4c character record 1509, unit_weapon_view_get 1509, both turn
+// limits as selections 1596, vector3f_assign for the second trace axes 1510, dot_product2d in both path cases
+// 1596. Both active bytes through function_1f8640 1676 (EDX base and LEA, two extra calls), shared signed
+// path index 1510, radius read once then clamped 1510. Angle from signed amplitude 1592, scaled or full
+// amplitude 1595, second trace testing only the additional limit 1621. Facing after a move or a non-crossing
+// path without changing the move result 1596.
+// M3 lane GB r156 (12 untried compiled fast trials with all 10 peers MATCH every run; control 1509 at 7132/7132 B,
+// +0x2, fr=0x1ac, 79/77 calls; body unchanged): a file-local 7-argument trace wrapper passing NULL location at both
+// `function_26c590` sites hits 1493 (`-16`, exact 7132/7132 B, 1695/1698 insns; NOT kept: one-caller helper); a
+// file-local staged xzy-dot weave helper alone 1587 (`7120 B, fr=0x1ac`), + `normalize3d` 1571 (`7116 B`), + case 1/6
+// boolean `||` lined-up and `moved` declared outside switch 1568 (`7136 B`), + `normalize3d` and `handled` reuse 1551
+// (`7132 B`), + direct inline jump stores (`77/77` calls) 1629 (`7208 B`); standalone on HEAD: `moved` declared
+// outside switch (keeping `if (moved && ...)` in case 1/6) 1509 (same code), nested `if (moved)` 1509 (same code),
+// negated ternary lined-up 1511 (`7132 B`), boolean `||` lined-up (alone or + `moved` outside switch) 1579 (`7132 B`),
+// a file-local typed unit-action reader at both `0x346` sites 1510 (`7132 B`, still folds `[edx+eax+0x36]`).
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
