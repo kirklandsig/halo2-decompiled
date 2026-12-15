@@ -1272,6 +1272,20 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // component_time_step 723, combined dot3f/add_scaled/settle cleanup 675, activation step only 675,
 // unfolded lo/hi 661, direct s->limit 680, target pointer 677; on 567 base, component_time_step 726,
 // dot3f + early vector3f_add_scaled 681, compound assignments on delta and qr 567. Body unchanged.
+// M3 lane GD r90 (18 compiled untried fast trials across 2 batches with 0x1eb6f0, 0x1ed4a0, 0x30bf0 and 0x1eb640
+// all MATCH every run, 0 caveats except member method; control 567 at 2877/2881 B, +0x9, al=727, mk=408):
+// reordering parameters to (s, out, update, dt, a, b, d, q, pos) with 0x1eb6f0 updated ties 567 identically;
+// a member method on s_ease_state 668 (2880/2881 B, +0x5); dropping the position pointer local everywhere for
+// direct out->position 653 (2887 B, al=673, mk=393; same with k-j-i settle sqrt or reordered parameters);
+// vector3f_add on delta + impulse (now already in this file) 678 on HEAD, 648 on the 564 paired base (649
+// dropping position local, 660 both); pure shared helpers + reordered parameters 743 (2859 B, al=638, mk=316).
+// On the 3-call step + 2-call ramp + basis_dot_xzy + vector3f_add structural lead (all three entry homes
+// q=EBX, pos=EBP, g_510c54=EDI with 0x1eb6f0 MATCH): dropping the position local everywhere drops the coalesced
+// step form to 552 (2871/2881 B, +0x5, 733/734 insns, al=423, mk=165; identical with reordered parameters; NOT
+// kept: 1-caller helpers and match-only forms); ternary cap kills hoisted xorps at exact 2881/2881 B and +0x1d
+// (645, al=419; same with reordered parameters); early-return step 712 (2882 B, +0x1d, al=414, mk=167); inline
+// ternary clamps without helpers 719 dropping position local (same with reordered parameters) / 715 keeping it.
+// Body unchanged at 567.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,
@@ -2200,6 +2214,18 @@ static __forceinline long function_1ec690_clear_probe(byte const *input, s_state
 // The support handle resolved at both uses 103. Scaled surface loop 92, indexed capture then scale
 // or indexed scaling alone 81. With both sums, an inline support sample and delta test 359, returning
 // false on no body 450, with a previous-sample pointer 446. The support component still needs EDX.
+// M3 lane GD r90 (23 untried source fast trials + 1 diag across 3 batches with 0x1ed340, 0x1c5210, 0x1d0a20 and
+// 0x1ed4a0 MATCH, 0 caveats; control 62 at 2140/2140 B, +0x58): typed s_havok_component + havok_object_get throughout,
+// chaining havok_object_get inside havok_component_get (alone or with double havok_component_main_rigid_body_index_get),
+// probe identity diagonal with swapped probe arguments, retail caller parameter order (state, output, input) with
+// byte *, s_ease_output *, or __stdcall, a typed input struct, raw byte-pointer support lookup (either addend order),
+// and a member-method definition all tie 62; retail parameter order (byte *, s_ease_output *, __stdcall, or all-typed)
+// with early changed = false gives 59 at +0x113 (NOT kept: declaration order); typed component + early changed after
+// position copy 61; separate support-index locals or small file-local inline getters/converters 64 each; dropping the
+// post-probe current local 76 (78 also dropping object and contact); moving the post-probe store/call or full probe
+// branch into the probe helper 64 (breaks 0x1ed340 at 45); keeping the probe loop in the body with only a matrix-build
+// helper 296 (2165 B); diagnostic inlining the probe loop directly into the body 64 (breaks 0x1ed340 at 45). The 59
+// cyclic EAX/ECX/EDX register-rotation diffs from +0x113 onward remain unchanged. Body unchanged at 62.
 // @retail 0x1ec690
 void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
 {
