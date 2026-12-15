@@ -25,10 +25,14 @@ and the native port replaces them (see [Native port](#native-port)).
 
 ## Latest whole-game build (2026-12-14)
 
-`python tools/game_build.py` on `main` at `39a1cb5f8` (batch r1494, batch
-631, #2095). The 2026-12-14 column is this measurement. It reads the same as
-the 2026-12-13 column, measured at batch r1485 (batch 622, #2085): the
-batches since then add matches but change nothing the build reaches. On
+`python tools/game_build.py` on `main` at `b95f1ec3a` (batch r1501, batch
+638, #2106). The 2026-12-14 column is this measurement. Since the 2026-12-13
+column, measured at batch r1485 (batch 622, #2085), one more object
+compiles: Codex lane P round 744 (batch 637, #2105) adds
+`src/view_limits.cpp`, where one startup object stores the four view limits
+as retail's startup code does, so they no longer differ (see
+[The globals](#the-globals)). At batch r1494 (batch 631, #2095) the column
+still read as the 2026-12-13 one. On
 2026-12-13, since batch r1474 (batch 612, #2071, and the port merge #2072),
 one more object compiles:
 #2063 by DigitalEpidemic moves 0x25dc0 unchanged into its own file, built
@@ -48,12 +52,12 @@ strings and tables their own named globals at retail's addresses:
 
 | Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 | 2026-12-11 | 2026-12-12 | 2026-12-13 | 2026-12-14 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile | all 1886 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1888 objects compile | all 1889 objects compile | all 1889 objects compile |
+| Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile | all 1886 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1888 objects compile | all 1889 objects compile | all 1890 objects compile |
 | Link with the stub files | links | links | links | links | links | links | links | links | links | links | links |
 | Symbols left unresolved without the stub files | 36 | 25 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 |
 | Game functions with source that the build cannot reach | 2357 | 994 | 104 | 50 | 35 | 31 | 31 | 17 | 11 | 8 | 8 |
-| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2770 | 3 of 2783 | 3 of 2774 | 3 of 2732 | 7 of 2740 | 7 of 2738 | 7 of 2738 |
-| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2770 | 7 of 2783 | 7 of 2774 | 7 of 2732 | 7 of 2740 | 7 of 2738 | 7 of 2738 |
+| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2770 | 3 of 2783 | 3 of 2774 | 3 of 2732 | 7 of 2740 | 7 of 2738 | 3 of 2739 |
+| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2770 | 7 of 2783 | 7 of 2774 | 7 of 2732 | 7 of 2740 | 7 of 2738 | 7 of 2739 |
 
 From 2026-12-07 the globals rows leave out 13 globals that are references to
 another object's fields, and each global is compared only up to the end of its
@@ -90,10 +94,11 @@ functions have source, but nothing in the build points at them yet:
 
 ### The globals
 
-Of the 2738 named `g_` globals in the game image, 2635 hold retail's starting
-value, 89 match except for a pointer value that is not verified yet, 7
-differ, and 7 are zero where retail's value is not (2026-12-14, batch r1494;
-the same since batch r1485).
+Of the 2739 named `g_` globals in the game image, 2640 hold retail's starting
+value, 89 match except for a pointer value that is not verified yet, 3
+differ, and 7 are zero where retail's value is not (2026-12-14, batch r1501).
+At batch r1494 (the same since batch r1485) the counts were 2635, 89, 7 and
+7 of 2738.
 The two named globals fewer than at batch r1474 (2740, 2637 at retail's
 value) are the texture table entry's two fields that batch 622 (#2085) reads
 through the table.
@@ -105,6 +110,13 @@ default field of view of 70 degrees, its range of 1 to 110 degrees, and the
 largest scale. Retail's image holds zero there and its startup code stores
 the values; the game build stores them when it is built, so these four count
 as differing although the game sees the same values from its first frame.
+Since batch 637 (#2105) they no longer differ: Codex lane P round 744 moves
+them to `src/view_limits.cpp`, where one startup object stores the values
+when the game starts, as retail does, so the image holds zero there like
+retail's. The three that still differ, `g_55e5bc`, `g_55e5c8` and
+`g_55e5cc`, are angle limits of 10, 10 and 5 degrees of the same kind:
+retail's startup code stores them and the game build stores them when it is
+built.
 After batch r1446 the counts were 2642, 89, 3 and 7 of 2741.
 Codex lane P's rounds 738 to 740 (batch 587) give the matchmaking tables and
 shared strings their own named globals at retail's addresses, so the named
@@ -460,6 +472,18 @@ Roughly in order of how much of the game each item brings into the image:
 
 Library code is not on this list: the 17 unresolved symbols are all library
 code, which the console build takes from the SDK and the native port replaces.
+
+### Where a shared object's fields disagree
+
+`python tools/address_fields.py g_frame_storage` reads the last full build and
+prints the retail base that the fields pointing into an object imply, how many
+agree on it, and the matching functions whose fields do not. It writes nothing.
+A disagreement in a matching function means the object's layout, or the order
+of the references, differs from retail's; those in unmatched functions are
+only counted, as their fields need not line up. Without a name it lists every
+such symbol that is not named for its address (`check.py` already verifies
+those). Check a line against retail first: the map gives no sizes, so a
+reference to unnamed data after a symbol also shows as a disagreement.
 
 ### Taking on game-build work
 

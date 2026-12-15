@@ -848,6 +848,33 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // early `component->object_index` 844; force-entry stores ahead of the search loop 864 (`fr=0xc58, mk=87`); a file-
 // local flipped `>= 16` bound helper on `damage_entry_count` only 887 (`fr=0xc68, im=0, cmp10=2`); plain-`inline` two-
 // loop `inv_total_mass` outlines at 1437. Body unchanged at 822.
+// M3 lane GD r86 (27 untried compiled single-file fast trials + 2 repros across 2 batches with all 12 matched peers
+// 0x20670, 0xd66d0, 0xe58e0, 0x184060, 0x1c58a0, 0x1cfdf0, 0x1d1c10, 0x1da540, 0x1da550, 0x1da6d0, 0x1da9e0 and
+// 0xbc5e0 MATCH and 0 caveats every run; control 822 at 3659/3691 B, +0x2, fr=0xc58, ins=1071/1073, al=382, mk=118;
+// body unchanged): on clean 822 (12 trials), explicit `sqrt` with `k*k+j*j+i*i`, `i*i+k*k+j*j`, or `j*j+i*i+k*k` for
+// `other_speed`, `k*k+j*j+i*i` for both speeds, `while` loops on Loops 1, 2, or 3, and `!(effective_impulse < 0.001f)`
+// (`mk=425`) all tie 822 (`3659 B, fr=0xc58`); `!(best_contact_impulse >= search_impulse)` 824 (`3659 B`);
+// `!(other_speed <= object_speed)` 847 (`3675 B`); `1.0f < getMass()` ternary 1145 (`3579 B`); `while` on Loop 0 2378
+// (`2379 B`, `ins=679/1073`). On the held `735` lead (`3691/3691 B, +0x2f1, fr=0xc5c, ins=1074/1073, al=227, mk=27`,
+// repro verified; 8 trials): `k*k+j*j+i*i` and `i*i+k*k+j*j` `other_speed`, `impulse * scaled` inside
+// `contact_effective_impulse`, outer `real effective_impulse`, `!(effective_impulse < 0.001f)` (`mk=31`), and `real
+// min_mass = 1.0f` inside `havok_rigid_body_clamped_mass` all tie 735 (`3691 B, +0x2f1, fr=0xc5c`); double-call `if`
+// `havok_rigid_body_clamped_mass` 832 (`3723 B`); single precomputed `inv_total_mass` 1109 (`3631 B, fr=0xc58`). On a
+// 1-return damageable variant of the `0xc5c` lead (`929`, `3723 B, fr=0xc6c`; 7 trials): `k*k+j*j+i*i`/`i*i+k*k+j*j`,
+// `impulse * scaled`, and outer `effective_impulse` tie 929; `!(effective_impulse < 0.001f)` 949; double-call `if`
+// clamped mass 971; single `inv_total_mass` 1055. Body unchanged at 822.
+// The nested search still needs EBX for the first contact and EBP for the bound. A saved contact
+// array base in that search 707, in the last scan 970, both 784. NOT kept: hoisted base. The 707
+// and 784 forms (held as patches) give EBP the bound but EBX the winning index, losing the separate
+// +0x45 pointer and shrinking the frame to 0xc54. s_havok_array48 pointer 823, final winners by
+// pointer 935, nullable rigid-body record 999, tag instance 953, game_seconds_to_ticks_round 823.
+// OBJECT_DATUM_GET, signed header type, flags by word, unsigned object handles with or without
+// unsigned force fields 822 each. Signed or unsigned short counts 832 (both memory compares but
+// word loads), unsigned counts and walks 822 (jbe for jle). Body and scalar impulse arguments 881,
+// mass * (impulse / total_mass) 899, mass * impulse / total_mass 822. Both speeds via basis_dot_xzy
+// or dot3f 1093, second via particle_direction_squared_2b 827.
+// Const contact references with pointer or reference impulse input 822 each, clamped mass
+// through s_havok_component_rigid_body records 1081.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {

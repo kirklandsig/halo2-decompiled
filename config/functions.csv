@@ -3379,7 +3379,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 000fbd40,290,game,speed,a16 pad,,,,src/projectiles.cpp,matched
 000fbe70,341,game,speed,a16 pad,,,,src/projectiles.cpp,matched
 000fbfd0,87,game,speed,a16 pad,,,,src/projectiles.cpp,matched
-000fc030,756,game,speed,a16 pad,,,00030bf0 001697c0,src/projectiles.cpp,todo
+000fc030,756,game,speed,a16 pad,,,00030bf0 001697c0,src/projectiles.cpp,matched
 000fc330,2190,game,speed,a16 pad,,,000259a0 000a84e0 000b75a0 000b9a90 000b9dd0 000b9fc0 000ba300 000bc190 000bc1d0 000d4900 000d6660 000d6c80 000d7b80 000fcbc0 000fcea0 000fd410 001697c0 0017bbd0 00188dd0 001895f0 001ca690,src/projectiles.cpp,matched
 000fcbc0,518,game,speed,a16 pad,,,00175fa0,src/projectiles.cpp,matched
 000fcdd0,198,game,speed,a16 pad,,,0011bed0 00188dd0 001895f0,src/projectiles.cpp,matched
@@ -14511,7 +14511,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00372200,244,other:library,speed,a16 pad,,,002d9160 003720c0 00372180,src/unknown_3720a0.cpp,matched
 00372300,137,third:havok,speed,a16 pad,,,,src/unknown_372300.cpp,matched
 00372390,284,other:library,speed,a16 pad,,,002d9160,src/unknown_3720a0.cpp,matched
-003724b0,54,other:library,speed,a16 pad,,,,,todo
+003724b0,54,other:library,speed,a16 pad,,,,src/unknown_3724b0.cpp,matched
 003724f0,11,other:library,speed,a16 pad,,,00321aae,src/unknown_3724f0.cpp,matched
 00372500,223,other:library,speed,a16 pad,,,,src/unknown_372500.cpp,matched
 003725e0,146,other:library,speed,a16 pad,,,,src/unknown_3725e0.cpp,matched

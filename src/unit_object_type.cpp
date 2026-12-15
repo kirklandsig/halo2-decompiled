@@ -9863,6 +9863,32 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // `*(real *)(definition + 0x58)` at the divisor while keeping `range`/`minimum` 110 (`1602 B, al=131, mk=17`); named
 // `range` + `maximum` with direct `minimum` 119 (`1598 B, al=132, mk=9`); `short controller` 323 (`1606 B`). Body
 // unchanged at 62.
+// M3 lane GA r146 (20 untried compiled fast trials across 2 batches checking all 9 matched peers 0xc98a0, 0xc42e0,
+// 0xca700, 0x15cbf0, 0xcaa60, 0x1c9e10, 0x1e28b0, 0xd0e60 and 0xc86e0 MATCH every run, 0 caveats; control 62 at
+// 1602/1602 B, +0xc6, fr=0xb8, al=62, mk=16; body unchanged): on clean main, a local pointer to `g_510c54` in the stun
+// block 62 (same code; 56 with `0xc98a0` reordered `(unit_index, type, value, direction)`, and 56 with `unit->unknown13c`
+// named once for `0x15cbf0` as well, `mk=13`); inlining `unit_get_player_index(unit_index)` directly into `0x153d10`'s
+// lookup 62 (same code); `((unit->flags_10a >> 2) & 1)` 151 (`1598 B`); `MIN`/ternary `unit->unknown2e4`/`unknown2e8`
+// clamps 94 (`1590 B`); top-level `g_4e034c` pointer shared by grenade and stun 425 (`1614 B, fr=0xbc`; 407 on the 50
+// lead with direct shake); casting `definition` to a local offset-0 struct pointer inside the shake arm (with direct
+// range test or named `range`) 383 each (`1614 B, +0x7`; 386 each on the 50 lead, still folded into `definition` and
+// taking `EBX`); named `range` for the test and subtraction with direct divisor/min/max (4 reads in the shake body) 119
+// (`1598 B`) with `0xc98a0` reordered. On the held 50 lead (`50` at `1602 B, +0x478, mk=13` with the stun `g_510c54`
+// pointer): an inner `*(real *)(definition + 0x58) > 0.0f` guard 390 (`1606 B, +0x7`); named `ratio` and `span` with 5
+// direct reads 386 (`1602 B, +0x7`), with 4 reads (`range` in test/sub) 138 (`1594 B`); `1.0f - distance / range` with
+// named locals 115 (`1610 B`) and with 4 direct reads 59 (`1610 B, al=51, mk=12`); and 4-read named `range` in test/sub
+// with direct divisor/min/max 111 (`1598 B, +0x417`), confirming that 4 reads keep `definition` uncoloured at `[esp+0x10]`
+// and match all 8 shake math instructions verbatim while MSVC still keeps one `ECX` piece and reuses `xmm0` across `jbe`
+// (missing only retail's `mov eax, edx` + `movss xmm0, [eax + 0x58]`). Body unchanged at 62.
+// F613. Through s_tag_instance::bytes at each use, direct shake fields 398 (1638 B). Nine rows match
+// from the second range load through the direction setup, but EAX serves both sides of jbe
+// and the tag pointer reloads across calls. With interpolate_real 402, with range and minimum 394.
+// On the original base, interpolate_real with range 62, direct fields 146. Typed response at 0xc9e70's
+// +0x10 base with range and minimum 341, direct fields 378. game_seconds_to_ticks_round 62,
+// function_184443 for the cap 63. Implicit short argument to 0xc98a0 and unsigned category 62 each.
+// Tag-first 0x176780 alone, with s_effect_owner aggregate or field assignments all 62. bit_vector_set
+// for bit 27 and bit_vector_test for call arguments 62 each, also testing the guards 420.
+// Source kind and modifier split as at 0x15ce70 163. Owner load order and shake base still differ.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {
