@@ -817,6 +817,8 @@ From any checkout, with GCC and clang:
     python port/probe.py --waits --compiler clang --target msvc-elf           # loops that wait on plain memory
     HALO2_PORT_TYPE_CHECKS=1 python port/link.py --compiler clang --run 60    # the whole game with clang's type checks
     python port/probe.py --call-types <the run's log> --image <its program>   # that run's reports, named and reduced
+    HALO2_PORT_TYPE_CHECKS=1,stack python port/link.py --compiler clang --game-opt 2 --run 60   # optimised, every check
+    python port/probe.py --call-types <log>,<log> --image <their program> --list   # two copies' logs, every call place
 
 With the platform lanes' headers before they are merged (each branch's
 `port/platform` is read with `git show` into `build/port/<tag>/platform`;
@@ -904,9 +906,12 @@ a parameter carries more than its type says, in `narrow-params.txt`: a
 value, a 4-byte one read as a narrow value, and, with `--compiler clang`,
 each cast between function types in which a parameter or the result is
 narrow on one side only), `--call-types LOG` with `--image IMAGE` (the
-reports in the log of a run built with `HALO2_PORT_TYPE_CHECKS`, the
-functions named from the program, reduced to the calls that hand over
-something else than the function takes); for both see "Parameters that
+reports in the log of a run built with `HALO2_PORT_TYPE_CHECKS`, or in
+several logs of one program joined by commas, the functions named from
+the program: the calls reduced to those that hand over something else
+than the function takes, with `--list` every place of a call, then the
+bools, the places where `__assume(0)` was reached and the stack check's
+report with its function named); for both see "Parameters that
 carry more than their type"; `--waits` (with `--compiler clang`, needs
 LLVM's `opt`: the loops that only another thread can end and that read
 plain memory, in `waits.txt`; exit 1 for one that `msvc.h` does not list;
@@ -1350,6 +1355,50 @@ compiler" were in each; two pairs of runs without the five optimiser flags
 stopped the same way as the runs with them, so the runs do not show what
 each of those flags is worth in play (the runtime test and the objects
 they change do).
+
+### The optimised game with every check (2026-12-15, round 275)
+
+`port/link.py --game-opt 2` (port/link/README.md, "An optimised game
+build") builds the game's files at -O2 with the flags that keep the
+console compiler's habits. Built so with `HALO2_PORT_TYPE_CHECKS=1,stack`,
+all three checks, and with the held changes of this section and of
+"Parameters that carry more than their type" in a scratch copy of the
+source:
+
+| Run | What it played | Result |
+| --- | --- | --- |
+| campaign, each level finished after 1,800 ticks, 2,700 s | all 15 levels, then the main menu for about 800 s with the gamepad still pressing | no stop |
+| campaign, 3,600 ticks a level, 3,400 s | 11 levels and into the 12th | no stop |
+| system link game (`port/online/system_link_game_test.py`), host and client | every multiplayer map once, each as two games of 60 to 100 s, the seven game types and the actions in turn | 12 of 12 pass, every check of each copy |
+
+Every report is from the game's source; none names a port file.
+
+- The stack check and `__assume(0)`: none.
+- Bools: one place, `src/unknown_18c250.cpp:556` (0xff, true in both; the
+  harmless one in the table above).
+- Calls through a pointer of another type: 89 places, 230 and 257 pairs in
+  the two campaign runs, 147 over the multiplayer games. At 80 places the
+  types differ in names only (another structure's name, `void *` for a
+  pointer, a `float` handed over as its bits in a `long`, a convention on a
+  function without parameters), and both compilers make the same call. The
+  9 others hand over another width, in the three kinds above, and none does
+  harm:
+  - 5 places call a function that returns `long` as one that returns
+    `bool` (`src/array_sort.cpp:234`, `:286` and `:291`,
+    `src/fixed_hash_table.cpp:114`, `src/unknown_13d170.cpp:2155`). Each
+    function returns 0 or 1 alone.
+  - 2 places hand a `long` to callbacks that take `bool active`
+    (`src/unknown_1a58b0.cpp:395`, `src/actor_behavior_x87.cpp:66`). None of
+    the 24 callbacks reached reads it.
+  - 2 places hand a `short` to callbacks that take a `long`
+    (`src/unknown_0d4830.cpp:415`, `src/unknown_163cd0.cpp:27`). One callback
+    is empty, and the other does not read that parameter.
+- The multiplayer copies end normally, and their SSE fix-up made no move
+  unaligned (round 274's unoptimised games: 14 places).
+
+`probe.py --call-types LOG,LOG --image IMAGE --list` gives these lists for
+the runs of one program (the two campaign runs' images, linked from the
+same objects, have the same symbols).
 
 ## Waits on plain memory
 

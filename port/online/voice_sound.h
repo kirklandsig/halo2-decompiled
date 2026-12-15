@@ -1,6 +1,7 @@
 /* port: the sound headset (voice_sound.c), the one that captures and plays
    sound, behind online_host.c's headset calls; online_host.h says which
-   settings turn it on. Host code; only online_host.c uses it. */
+   settings turn it on. Host code; only online_host.c uses it, and the
+   file with a host's sound devices defines the last four calls. */
 #ifndef PORT_ONLINE_VOICE_SOUND_H
 #define PORT_ONLINE_VOICE_SOUND_H
 
@@ -24,6 +25,26 @@ void port_voice_sound_play(unsigned int ear, const unsigned char *frame);
 /* the milliseconds of sound the earpiece still has to play from an ear's
    talk, or -1 when no talk of it is playing */
 int port_voice_sound_left(unsigned int ear);
+
+/* ---- the host's own sound, for voice_sound.c: a device of 16-bit
+   samples, one channel, 8,000 a second. Each kind of host has its own:
+   the sound server of a POSIX desktop (in voice_sound.c), the wave
+   devices of Windows (voice_sound_windows.c) ---- */
+
+struct port_voice_device;
+
+/* the host's default microphone (record 1) or its default output (0),
+   under a name for the host's own lists; NULL when the host has none.
+   The setting PORT_ONLINE_HEADSET_LIBRARY names the library to reach
+   them through, in place of the host's usual one (for tests) */
+struct port_voice_device *port_voice_device_open(int record, const char *what);
+/* the next count samples of the microphone (a block: 160); waits for
+   them. 0, or -1 when the device gives no more */
+int port_voice_device_read(struct port_voice_device *device, short *samples, int count);
+/* count samples to play (a block); waits while the device still has
+   about 60 ms to play. 0, or -1 when the device takes no more */
+int port_voice_device_write(struct port_voice_device *device, const short *samples, int count);
+void port_voice_device_close(struct port_voice_device *device);
 
 #endif
 

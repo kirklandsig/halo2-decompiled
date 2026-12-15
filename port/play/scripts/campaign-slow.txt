@@ -1,0 +1,19 @@
+# port/play/scripts/campaign-slow.txt: the same presses as campaign.txt,
+# 45 s apart, for a slower run: the software pixel stage (a menu frame takes
+# about a second there) or a run under the file trace (strace makes the
+# title come about 50 s after the start and each screen 15 to 30 s after its
+# press). Times are seconds after the game's input start-up; each line's
+# comment names the screen the press is meant for. Start and A both move a
+# screen on here (the name keyboard opens with its finishing key focused),
+# so when the first press comes before the title it is lost and every later
+# press lands one screen early: the spares at the end finish the menus then.
+10    press start-button 4    # title screen: start
+55    press a-button 3        # choose profile: A on the new profile (the first entry)
+100   press start-button 3    # profile name keyboard: start (ends it with the offered name)
+145   press a-button 3        # main menu: A on its first entry (campaign)
+190   press a-button 3        # campaign options: A on the first entry (a new campaign)
+235   press a-button 3        # select level: A on the only level offered (the first)
+280   press a-button 3        # choose difficulty: A on the entry offered (the second of four)
+325   press a-button 3        # spare: moves on a screen that came late (the load ignores it)
+370   press a-button 3        # spare: as above
+415   press a-button 3        # spare: as above
