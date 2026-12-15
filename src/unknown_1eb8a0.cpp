@@ -2300,6 +2300,19 @@ static __forceinline long function_1ec690_clear_probe(byte const *input, s_state
 // `magnitude2d` in slowdown 198; `_mm_setr_ps` translation 260; uniform `velocity` pointer 307 (304 with early
 // `changed`); `long rigid_body_index` in support lookup 434 (fixes all 59 register-rotation diffs but widens the `!=
 // NONE` test by 2 insns). Body unchanged at 62.
+// M3 lane GD r94 (24 compiled untried fast trials across 2 batches checking 0x1d0a20, 0x1ed340, 0x1c5210, 0x1ed4a0,
+// and all 4 matched callers 0x182020, 0x1a68a0, 0x1f1ee0, 0x228770, plus 0x1d09d0/0x1d0ad0/0x1d0b20/0x1d0bb0/0x1d0c00
+// on header trials, 0 caveats; control 62 at 2140/2140 B, +0x58; body and headers unchanged): finished all remaining
+// component-before-index parameter orders on 0x1d0a20 (with early `changed = false`): `(C,V,P,R)` and `(V,C,P,R)` give
+// `0x1ec690` `MATCH` (`2140/2140 B`) and keep all 4 callers `MATCH`, `(C,P,R,V)` and `(C,P,V,R)` give `0x1ec690` `MATCH`
+// (break 2 callers), `(P,C,R,V)`/`(P,C,V,R)`/`(P,V,C,R)` give `75` (break 3 callers), and `(C,R,V,P)` with `dword`,
+// `int`, or `__stdcall dword` index gives `0x1ec690` `MATCH` + all 4 callers `MATCH`; every one leaves `0x1d0a20` at
+// score 1 (`+0x17` SIB byte). Under `(C,R,V,P)`, all 7 shared-header `havok_component_rigid_body_get` rewrites (direct
+// `.data[]`, `data` local, `i + data`, `const &` component or index, `__forceinline`, byte-offset pointer) still leave
+// `0x1d0a20` at score 1 while siblings `0x1d0b20`/`0x1d0bb0`/`0x1d0c00` stay `MATCH`. Single-file on HEAD (62): `origin`
+// pointer local and flipped `input[0x14] & 2` branch tie 62; `s_ease_output *out` local 68; `rigid_body_index >= 0` 78;
+// direct `* 0.4f` in disabled arm 81; double `havok_component_get` 82; `state->field_50` pointer local 211. Still blocked
+// on coordinated `0x1d0a20` body/member conversion (`s_havok_component::` or `s_havok_array60 const *`). Body unchanged.
 // @retail 0x1ec690
 void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
 {

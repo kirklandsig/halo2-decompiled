@@ -3945,6 +3945,19 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // retail-shaped case base (4): negated-`&&` `local_21` `626` (`2372 B, EDI`), + case 20 `goto`/`||` `519` (`2384 B,
 // EDI, mk=62`), and with `local_0->unknown018` in cases 5/9/11 `639`/`605` (`2360`/`2380 B, EDI`). Body unchanged at
 // 399.
+// M3 lane GD r94 (16 compiled untried fast trials checking 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and
+// 0x259d90 MATCH every run, 0 caveats; control 399 at 2416/2396 B, +0x51, act=ebx; body unchanged): on HEAD (9): early
+// `goto local_31` on `*((byte *)local_0 + 7)` ties 399 (`2416 B, EBX`); `0x465` 32-bit ternary `? 1 : 0` 399 (`2420 B,
+// EBX`, matches `mov eax, 1; jmp; xor eax, eax` verbatim), + `unknown456` before `unknown458` + cases 9/11
+// `local_0->unknown018 == arg_1` + case 20 `index` first 396 (`2420 B, EBX`, -3 under keep bar, NOT kept); early
+// `return 0` on dead actor + direct returns 480 (`2400 B, EBX`); dropping `case 13` + case 20 direct `return 1` 484
+// (`2412 B, EBX`); `case 7/8 -> case 0` fallthrough + drop `case 13` + case 18/21 two-use refs + `0x465 ? 1 : 0` holds
+// `act=ebx` at 486 (`2404 B`); direct-return jump without `local_21` 549 (`2404 B, EBX`); case 18 two-use refs alone
+// 635 (`2416 B, EDI`) and + case 21 ref + `0x465 ? 1 : 0` 639 (`2420 B, EDI`). On the clean retail-shaped case base
+// (7): early returns on dead actor, `!(field_3 & 4)`, jump setup, and direct `arg_2->flags3`/`unknown8` tail timers
+// all stay `act=edi` at 636 (`2376 B`); flipped `!(field_3 & 8)` + early return 613 (`2396/2396 B, EDI`); case 20
+// `local_0->position` direct `dx/dy/dz` + early dead return 614 (`2384 B, EDI`); direct-return jump without `local_21`
+// 643 (`2368 B, EDI`). Body unchanged at 399.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

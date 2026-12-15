@@ -6067,6 +6067,20 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // Retail's six side products want the first vector's j above both other goal terms and its i and k below them; the
 // cross3f forms give four or five of the six, never all (goal pointer first leaves products 2 and 5 and the facing rows'
 // up.j, no pointers leave products 2 and 6). Body unchanged at 408.
+// M3 lane GD r94 (12 untried compiled fast trials with all 7 matched peers 0xdd360, 0xe1c40, 0x107ed0, 0x1197b0,
+// 0x11dbb0, 0x1faf80 and 0x27a100 MATCH throughout, 0 caveats on 0xe01d0; control 408 at 2722/2712 B, +0x4e,
+// 650/650 insns; body unchanged): nesting `physics_mode != 6` inside `physics_mode != 3` with `switch (*(long *)(state
+// + 0x70))` (`bool special = false; case 0x6000084: break; case 0x7000039: special = true; default:`) keeping the
+// separate `return true` epilogue 405 (`2726 B, 650/650`, -3 under keep bar); both wall triple products through
+// `cross3f` + `up.k * cross.k + up.j * cross.j + up.i * cross.i` 646 (`2753 B, 660/650`, +9 shift before mode 6), +
+// `clamp` `cross3f` + unsigned `node_count` with hoisted `a`/`b` 648, + `wall1` `cross3f` + `limit = 0.99f` override
+// 641, + `switch` anim + single-exit `changed = true` + inline `wall` bit-test 621 (`+0x52`), + `turned_j` first +
+// planar clamp `turned` before `biped->up` 626, + `rotate_vector_170d70` + `j,k,i` wall cosine 617; `overshoot`-only
+// `cross3f` + `k,j,i` dot + `clamp` `cross3f` + unsigned `node_count` 586 (`+ limit` override 628); direct `k,j,i`
+// wall sine + `clamp` `cross3f` + unsigned `node_count` + `turned_j` first 513 (`2725 B, 652/650`, aligns `0xbf5d0`,
+// `0x11dbb0` and mode-6 entry at delta 0 while swapping `yaw`/`sin(yaw)` slots and adding +1 insn in `biped_rotate`
+// and +1 `fxch` in pitch); `clamp` `cross3f` + `turned_j` first + planar clamp order 592; `wall1` `cross3f` + `cross3f`
+// `k,j,i` sine + `j,k,i` wall cosine 574 (`2722 B`). Body unchanged at 408.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {

@@ -977,6 +977,17 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // `0x1d3f0` `96`, branch padding, NOT kept); assigning a two-argument temporary `{palette, created}` constructor per arm
 // `77` (`52 B`, `0x1d3f0` `77`, pair-constructor padding with creation still out of line, NOT kept). Still BLOCKED by
 // the link-wide inlining threshold. Body unchanged at 99.
+// M3 lane GB r158 (10 untried compiled straight-line fast trials with 0x1d3f0 and all 8 matched peers 0x12280, 0x122c0,
+// 0x158f0, 0x159b0, 0x15a60, 0x15b70, 0x15c90 and 0x15cd0 MATCH every run, 0 caveats; control 99 at 30/95 B, 0x1d3f0
+// 77; body unchanged): reversed subscript `index[g_43e8d8]`, a file-local inline size-lookup helper feeding the create
+// call directly, a local device reference from `g_407488` ignoring `HRESULT` with the two-arm tail, a file-local inline
+// helper taking `&g_43e8d8[index]`, a local class with a `static __forceinline` runner taking `(index, out)`, early
+// `result`/`created` declarations with `palette = NULL` reassigned before a success-first two-arm tail, failure-first
+// `goto` to a single exit with preset `NULL`/`false`, `const` palette with C++ casts and
+// success-first per-arm returns, and an anonymous-namespace inline helper taking a `const` reference to the palette
+// size all stay `99` (`30/95 B`, `0x1d3f0` `77`); preset `result = palette` cleared under `if (!created)` scores `101`
+// (`28/95 B`, `0x1d3f0` `77`). The palette creation stays out of line in every straight-line form; still BLOCKED by the
+// link-wide inlining threshold. Body unchanged at 99.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

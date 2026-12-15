@@ -2835,6 +2835,23 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // NONE` 841 (`2808 B, al=1322, mk=1142`, NOT kept: moves the NONE test ahead of the player copies where retail at
 // `0x7e3ea` tests the value after copying `second[i]`, gaining only via +12 B padding). Still BLOCKED on top `0x192e60`
 // cross-TU inlining. Body unchanged at 855.
+// M3 lane GD r94 (22 compiled real fast trials + 1 diag across 3 clean batches with all 18 matched peers 0x6d4c0,
+// 0x73530, 0x63220, 0x631f0, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470,
+// 0x1934b0, 0x1934d0, 0x1933a0, 0x1933d0, 0x91e30 and 0x91f00 MATCH unless noted, 0 caveats on 0x7e210; control 855
+// at 2796/2828 B, +0x2, fr=0xd0, ret 4; body unchanged): five-way `else if` opening + `session_summary_get_player_value`
+// + all five matched `0x193xxx` accessors (`193440`/`1933d0`/`1933a0`/`1934b0`/`1934d0`) + scoped `machine_ids` +
+// `memset` `long histogram[16]` + retail tail (`if (!balance_teams_by_count)`, early excess `{ result = false; return
+// result; }`, `function_1934d0` max) drops to 832 (`2912 B, exact fr=0xb4, +0x7`, held as a patch; without matched
+// accessors 860, HEAD tail 925, `word histogram` 909 at `fr=0xd4`, wrapped in `if (result)` 888, + `bool valid` 1057,
+// + `for` histogram 1044; without `0x63220` 971; `bool valid` on HEAD 1081), NOT kept: all move `session` off `EAX`
+// (`ret 8`) and break matched callers `0x6d4c0` (242) and `0x73530` (8) because top `0x192e60` still expands (diag
+// summary-guarded top `0x192e60` gives 967 at `ret 4` in `ECX`, `0x6d4c0` 30, `0x73530` 1). Clean `ret 4` trials (all
+// 18 peers MATCH): positive `if (...) { ... } else return false;` or `else result = false;` with `0x63220` + matched
+// accessors + scoped `long histogram` + retail tail 1026 / 1002 (`fr=0xa4`, `0x63220` stays a call); matched accessors
+// on HEAD 866 (+ positive averages + `function_1934d0` max 857, + retail tail 869, + two-stage opening 866); `add_mask`
+// `if` minimum 859; `word histogram` `memset` + `function_1934d0`/`1933d0` max 877; five opening `if`s 869; two-stage
+// opening + retail tail 875; scoped `machine_ids` + `word histogram` and two-stage openings tie 855. Still BLOCKED on
+// top `0x192e60` cross-TU inlining. Body unchanged at 855.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
