@@ -177,6 +177,70 @@ int PORT_NET_CALL port_net_broadcast(unsigned char *address, unsigned int *bases
 /* the host's steady clock, in milliseconds (it wraps) */
 unsigned int PORT_NET_CALL port_net_milliseconds(void);
 
+/* ---- the headset (voice) ----
+
+   The voice engine (online_native.cpp) keeps the talkers and makes the
+   game's callbacks; the host side is the headset: whether a controller
+   port has one, the frames its microphone gives, and where a remote
+   talker's frames go. A frame is PORT_VOICE_FRAME_SIZE bytes, the one
+   size the game queues and sends (voice_channels_add_packet 0x56130 takes
+   10 bytes and nothing else; function_55e10 0x55e10 hands the engine 10
+   bytes for each frame it reads).
+
+   The one backend so far is the scripted headset, the voice's counterpart
+   of the runtime's scripted gamepad: it captures no sound. While a port
+   talks, a frame is due every PORT_VOICE_FRAME_MILLISECONDS; each carries
+   a marker, the port, a running number and a check word, so the far end
+   can tell how many arrived, how many were lost and whether any came
+   changed or out of order. Settings, read with the network's:
+   - PORT_ONLINE_HEADSET: the controller ports with a headset, a list of
+     numbers 0 to 3 separated by commas. Without it no port has one, and
+     the game stays as silent as it is offline.
+   - PORT_ONLINE_HEADSET_TALK: "on" makes every headset talk all the
+     time. Without it a headset talks only while port_voice_talk says so
+     (a test's push of the button). */
+#define PORT_VOICE_PORTS 4
+#define PORT_VOICE_FRAME_SIZE 10
+#define PORT_VOICE_FRAME_MILLISECONDS 20
+/* frames older than this many intervals are dropped, not handed over in
+   a burst, when nobody asked for them in time */
+#define PORT_VOICE_BACKLOG 4
+
+/* what a copy heard from one remote talker (the scripted frames only;
+   others count as unknown) */
+struct port_voice_heard
+{
+	unsigned int frames;       /* scripted frames with a good check word */
+	unsigned int unknown;      /* frames that are not the scripted headset's */
+	unsigned int lost;         /* numbers skipped between two frames */
+	unsigned int out_of_order; /* frames whose number is not above the last one's */
+	unsigned int first;        /* the first number of the run and the last number heard */
+	unsigned int last;
+	unsigned int port;         /* the sender's controller port, from the last frame */
+};
+
+/* 1 when the settings give the port a headset, 0 when not */
+int PORT_NET_CALL port_voice_headset(int port);
+/* a headset's push to talk: on (1) or off (0); each time it goes on the
+   frames' numbers go on from where they stopped */
+void PORT_NET_CALL port_voice_talk(int port, int on);
+/* the next frame of a port that talks, if one is due: 1 with the frame
+   filled, 0 with none */
+int PORT_NET_CALL port_voice_capture(int port, unsigned char *frame);
+/* how many frames port_voice_capture has handed over for the port */
+unsigned int PORT_NET_CALL port_voice_captured(int port);
+/* a remote talker's frame, to be played: the talker is the low dword of
+   the id the game registered it under (a player's index) */
+void PORT_NET_CALL port_voice_play(unsigned int talker, const unsigned char *frame);
+/* what was heard from a talker so far (0 to 15); 0, or -1 for a talker
+   out of range */
+int PORT_NET_CALL port_voice_heard_from(unsigned int talker, struct port_voice_heard *heard);
+/* the talker's next frame begins a new run: the numbers between it and
+   the last one heard are not counted as lost (the talker's game sends a
+   listener only the frames meant for it, and none while it is out of
+   reach), and "first" is that frame's number */
+void PORT_NET_CALL port_voice_heard_anew(unsigned int talker);
+
 #ifdef __cplusplus
 }
 #endif
