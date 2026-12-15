@@ -1773,6 +1773,19 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // fr=0x1f84`); and two-site whole-list obstacle transform loop helper 845 (`2851 B, +0x1, fr=0x1f84`, always-inline)
 // and 1094 (`2611 B, +0x1, fr=0x1f6c`, plain inline, stays out of line). Still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
 // Body unchanged at 625.
+// At +0xa the constant still loads ahead of state. State takes EDI and count takes BP before the
+// actor checks. Against the shared last-input test at 748, one remaining input 754, successor at the
+// end pointer 764, inclusive final index 747, successor available 748. Walking the input range by
+// address 805 also costs 0x270930 its match in preview. Both output paths using the admission count
+// 824, one common write 778. With that write, read at emission 769 or after list setup 844. Carry
+// the count through tracing from admission 802 or emission 836. All six grow the frame.
+// Advance first_output in the trace 625, walk records within that step 725, consume an index when
+// selecting the record 706, consume a fixed interval 717. The slot through avoidance_bit_test 625.
+// Two search attempts in one loop 748, only one call site. Scan the failing list after the step loop
+// on a false result 645 or a failure flag 710. Both capacity exits successful with a comparison of
+// stopped index to input count 802, separate exhaustion return 738, result assigned after scan 705.
+// Skip the final scan on success and return false after it 750. The 710 and 802 delay count to AX
+// but take state in EBX and ESI respectively.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,
