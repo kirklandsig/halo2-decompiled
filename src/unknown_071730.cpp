@@ -1224,6 +1224,18 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // Rating as transition 424, explicit rating pass 317, separate final member test 424, restriction
 // and limit apart 317, common rejection by reason or short-circuit readiness 405 each, rating after
 // wait expiry with a shared member gate 446. All seven still place the wait setter after kind four.
+// M3 lane GA r161 (16 untried compiled single-file fast trials with all 12 matched peers 0x5b080, 0x5b040, 0x5b060,
+// 0x58d20, 0x706f0, 0x71e00, 0x71ff0, 0x72140, 0x71480, 0x6d380, 0x6d4c0 and 0x75890 MATCH every run; control 317 at
+// 1597/1589 B, +0x7, fr=0x3e4, 463/463 insns, 53/52 calls; body unchanged): inline member timeout getter on the surface
+// view without `local_27` scores 314 (`1597 B, al=258`, -3 under keep bar); inline progress-state member setter (alone
+// or with state/count member getters), `kind = 4` ahead of payload `memset` and `transition = false`, file-local
+// always-inline property clear and kind-4 helpers, nested `if (balance_teams(...)) local_25 = true;`, reversed
+// `local_16.field_c > local_26` identity loop, high-water `prev_max` local (alone or with `cur_count`), state-0
+// `wait_ms` local, two-site always-inline remaining-seconds helper, and `else if (!local_9)` alone all tie 317 (`1597 B`,
+// identical code); putting `function_71ff0` plus `goto local_31` inside `if (local_25)` and the identity arm 328
+// (`1596 B`); guarded `if (local_16.field_c > 0)` identity `for` loop 334 (`1597 B, 465/463 insns`); positive `!field_360`
+// and `player_count ==` (alone or with `local_19 == local_18`) `if/else` readiness arms 424 each (`1581 B`). Still
+// BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary. Body unchanged at 317.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {
