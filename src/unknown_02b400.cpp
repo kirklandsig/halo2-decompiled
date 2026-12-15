@@ -1858,6 +1858,16 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // ties `906`, inline `1.0f /` and in-place force tie `905`). NOT kept: match-only repeated volume guard or `while` loop,
 // file-local helpers, wrapped `0x12de70` block, swapped `!wrapped` arms, and post-gravity lifetime store. Body unchanged
 // at 822.
+// M3 lane 1 r245 (fast screen with 0x38390, 0x391f0, 0x28580, 0x12de70, 0x36b50 and 0x142570, MATCH each run but
+// 0x36b50 at 242; control 822 at 3483/3483 B, +0x17; 0x38390 still expanded in every form). Both point transforms as
+// calls to the existing transform4x3f_apply_point (0x142570), with `inline` on its definition so that its /Ob1 file
+// lets it expand here (0x142570 still MATCH): 827 at retail's 3483 B (two more expansions ahead of the scan do not
+// keep the 0x38390 call out of line, so no inline budget runs out there); the first transform alone through it 827
+// (3483 B); the second alone 846 (3467 B); both with the plain `j < start + count` particle loop 851 (3467 B); both
+// with `if (volume_count > 0)` around the gather 850 (3483 B); both with that guard and the plain loop 844 (3483 B).
+// The guard alone, screened in this image (0x142570's file added), 845 at 3483 B with the call still expanded, where
+// earlier rounds read 951 with the call out of line: the reduced image's inline limit moves with the files in it, so
+// a form that turns on that call needs the plain check. BLOCKED-BY 0x38390 (the link's inline limit). Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

@@ -2680,6 +2680,19 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // phys+contrail 0, spin 48, tail 65) and with to_aim vector3d_from_points3d recovers exact fr 0x118 and +0x2d first diff
 // (918, al 577, mk 263, entry+loop 0; 0xfaa60 moves 1125 -> 1138 under /Ob2); file-local in-place rotation helpers
 // (staged j/k cross terms, dot+cross3f/cross3f_staged, and copy-based) 930..1952, 0xfaa60 long collision_count 943 (0xfaa60 1166).
+// M3 lane GC r86 (18 untried compiled fast trials across 2 batches on 976 under /Ob1 with 0xfaa30, 0x24590, 0x30bf0,
+// 0xf8de0, 0xfa100, 0x1ca690, 0xfc330, 0xf87f0, 0xf86f0, 0xf8db0 and 0xfc030, plus 0xb77d0/0xb9c60 in batch 2, all
+// MATCH every run, 0 caveats; control 976 at 4682/4682 B, +0x2, fr 0x114, 0xfaa60 1125; body unchanged): nested
+// `collision_count != 10` / `action != 2` and `vector3f_add_scaled` on `end_point` tie 976 (`4682 B`, same code);
+// `s_projectile_target const *` + `vector3d_from_points3d` on `to_aim` 976 (`4683 B`, target pointer alone 1025 at
+// `4663 B`); `collision_count > 0` in contrail check 977 (`4682 B`); single-return `projectile_object_predicted`
+// (alone or with `function_b9c60`) 993 (`4693 B`, moves `0xfaa60` `1125 -> 1165`); pre-initialized `fraction = 1.0f`
+// 1027 (`4663 B`); collision lerp via `scaled_difference3f` + `vector3f_add` 1031 (`4708 B`); `function_x84d9e8` on
+// guidance / spin / all 4 rotations 1034 / 1085 / 1091 (`4712 / 4599 / 4581 B`, stays out of line under /Ob1);
+// `cross3f` on `axis` 1052 (`4718 B, +0x6, fr 0x118`); ternary action condition in `while` 1057 (`4713 B`); separate
+// guidance/movement `forward`/`up` scopes 1075 (`4738 B, fr 0x128`, + `cross3f_staged` movement basis 1116 at `4780 B`);
+// speed curve reading `projectile->forward` directly 1083 (`4616 B, fr 0x108`); calling `function_b77d0` 1176 (`4528 B`,
+// stays a call under /Ob1). Still BLOCKED-BY 0xfaa30 (file /Ob1).
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {

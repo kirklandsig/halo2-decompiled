@@ -4118,6 +4118,19 @@ real g_47ff30 = 2.5f;
 // `vector3f_scale`/`vector3f_add_scaled` force 840, same with `vector3f_scale`+`vector3f_add_scaled` rotation and
 // late-scale transform at `mk=403`; + up-after-cross transform order + `PIN`/reciprocal fractions 723 at `al=589,
 // mk=362`, all keeping `rt=ebx`). Body unchanged at 672.
+// M3 lane 1 r245 (fast screen with twelve matched peers each run; control 672 at 3244/3244 B, +0x2, aligned 720,
+// registers and stack masked 479; body unchanged). Retail emits the current transform's forward copy, two of its up
+// words and the three zero position stores between fcos and the cosine's store, ahead of the second bank load and
+// fsin. Forms: the current transform's scale, copies, clear and left cross moved ahead of the bank turn 683 (3251 B);
+// the same with the left cross left in place 683 (3251 B); cosine and axis cross, then the scale, copies and clear,
+// then the sine and the rows 675 (3247 B, aligned 706, masked 462); the first of these with three zero position
+// stores 704 (3255 B). The bank turn through a file-local helper with the trig in the arguments (the helpers screened
+// with 0xf44a0 and 0xf4800): scale the cross by the sine, add the up scaled by the cosine 679 (sine taken first, where
+// retail takes the cosine first); cross, scale the up by the cosine, add the cross scaled by the sine 683 (3244 B,
+// aligned 722, masked 405); that with named trig locals passed, with `(cosine, sine)`, or written out in place 682
+// (masked 404, the round 21x scale-and-add form); the scale ahead of the cross 730 (3256 B); direct rows in the helper
+// 673 (3244 B, aligned 723, masked 472). The scale-then-add shape is the closest in masked rows but no form lowers
+// the count.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -6109,6 +6122,29 @@ PRIVATE inline void vehicle_cross(vector3f const *a, vector3f const *b, vector3f
 // without `goto` 201 `double`, 266 `real`, 230 `long double`). Direct `i, j, k` `result->up` rows on `rotate_up:` with
 // `bool flipping` + `vector3d_from_points3d` score 136 (`long double`, `cross3f_staged`), 130 (`long double`,
 // `cross3f`), and 129 (`double`, `cross3f`, `794 B`). Body unchanged at 118.
+// M3 lane 1 r245 (fast screen with 0xf4250 and 0x30bf0 MATCH and 0xf4800 948 each run; control 118 at 797/806 B,
+// +0x99; body unchanged). Direct `result->up.i/.j/.k = ...` rows at `rotate_up:` on this head (either operand
+// spelling) 119 at 800 B. Frame order, read from a frame-order listing: sine and cosine tie in reference count (6 each
+// in this body, 5 each per expansion in the round 80 helper lead) and the one whose last reference comes first takes
+// the result argument's home (+0x1c); in every form here the cosine's SSE load comes ahead of the sine's, so the cosine
+// lands at +0x1c, and retail's homes need the sine's last reference first with the cosine product still computed
+// first. On that lead (repro 51 at 806 B): the pair helper's three x87 forward rows come out in one fixed order however
+// they are spelled (reversed spelling 51, same code) and that order is the mirror of retail's in all three rows
+// (retail: cosine * a.i first in row i, sine * b first in rows j and k); `(cosine, sine)` on the pair 53 (fcos first in
+// the default arm, cosine still at +0x1c); pointer copies in the pair helper: a then b 56 (rows i and j as retail's,
+// k not), b then a 108 (815 B), b alone 51 (same code as the lead), a alone 108 (815 B); 1 to 6 unused longs at entry
+// 51 each (same code). The perpendicular helper alone (scale by cosine, add scaled by sine) with the default arm
+// written out through `vector3f_scale` + `vector3f_add_scaled` and a jump to the final cross: 244 (880 B); with `bool`,
+// `long double` and `vector3d_from_points3d` 233 (874 B); direct rows in that helper and in the default arm 258
+// (892 B) and 235 (874 B): without the second helper the two arms no longer merge at 0xf4713. The same two turns are
+// expanded at 0xe01d0, 0xf2360 and 0xf4800; retail's trig order per site is sine first for the pair turn at all three
+// (0xe01d0, here, 0xf4800), sine first for the perpendicular turn at 0xe01d0 and cosine first for it here, at 0xf2360
+// and at 0xf4800. Measured at those callers with file-local helpers (nothing kept): 0xe01d0's pitch block as a pair
+// turn 565 (rows through `vector3f_assign` 591, `(cosine, sine)` 564, named trig locals 570; control 408), 0xf2360's
+// bank block through a scale-the-cross-by-sine helper 679 (control 672), 0xf4800's bank block through it 1060, its
+// driver block through the matching pair helper 1054, both 1060 (control 948). No one helper body lowers every caller,
+// so the helper lead stays a one-caller form here. On this head: the roll cross through `cross3f` 118 (797 B, no
+// change in the count), the axis negation through `vector3f_negate_ab` 128 (790 B).
 // @retail 0xf44a0
 bool __stdcall function_f44a0(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)
@@ -9043,6 +9079,18 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // 1025 at `5095 B, mk=284`; reusing `target` for `drift` 1040 at `5094 B, mk=286`; + `for (short)` `bool`/`long`
 // ternary reversal 1060 at `5094 B, 1177/1179 insns, idx=edi`, same with `vector3f_scale` on `strafe_target` or late
 // `bool boosting`; `for (long)` ternary 1158 at `5158 B`). Body unchanged at 948.
+// M3 lane 1 r245 (fast screen with 0xf44a0 118, 0xf2360 672 and ten matched peers each run; control 948 at 5094/5094
+// B, +0x2; body unchanged). The two turns as file-local helpers shared with 0xf44a0 and 0xf2360 (nothing kept): the
+// bank block through a perpendicular helper that scales the cross by the sine and adds the up scaled by the cosine
+// 1060 (5072 B); the driver block through the matching pair helper (negate, forward rows, scale by the sine, add the
+// up scaled by the cosine) 1054 (5075 B); both 1060 (5072 B); the bank block through a helper that scales the up by
+// the cosine first, takes the cross, then adds the cross scaled by the sine 1005 (5110 B); the driver block through a
+// pair helper that scales the negated forward by the sine ahead of the forward rows, the definition field read in each
+// trig argument, 1054 (5075 B: still one field load duplicated on the x87 stack, the same code as with the angle
+// local); those two together 1004 (5110 B). Retail's driver block takes the sine first, loads the field again for the
+// cosine (no x87 duplicate), multiplies the negated i by the sine ahead of fcos, and loads both trig values from their
+// homes again once the new up.i is formed; its bank is likewise loaded from its home twice (cosine, cross, sine). This
+// build keeps one load in every form, helper or hand-written, so the second load is not a statement order.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

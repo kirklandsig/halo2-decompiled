@@ -1837,6 +1837,20 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // with `tk` 355 (`1427 B`); a file-local force-inline angle wrapper calling `rotation_from_axis_sine_cosine` 323
 // (`1470 B, +0x21`); swapped off-diagonal `+` operands and `vector3f const &axis` tie 199 (`1468 B`). Body and header
 // unchanged at 199.
+// M3 lane GA r150 (17 valid compiled untried fast trials checking 13 matched peers 0x1726d0, 0x170fd0, 0x3ea30,
+// 0x24590, 0x1c3770, 0x1701f0..0x171d00 MATCH every run plus 0x22850, 0 caveats on 0x171d90; control 199 at
+// 1468/1464 B, +0x2a, fr=0x50, 359/359 insns; body and header unchanged): in shared `rotation_from_axis_sine_cosine`
+// (`include/vector_products.h`, restored): compound `tij *= axis->j` ties `199` (`0x22850` `126`), compound
+// `tki *= axis->i` or `tkj *= axis->j` `339` each (`1443 B, 0x22850` `126`), `(axis->j * axis->i) * t` `210` (`1470 B,
+// 0x22850` `144`), early `t` before `forward.i` + early `tk` before `left.j` `186` (`1469 B, 0x22850` `129`), early
+// `tk` + `(t * axis->j) * axis->i` `183` (`1471 B, 0x22850` `144`), and early `tk` + commuted `axis->i/j * tk` or
+// compound `tij *= axis->j` tie `179` (`1470 B, al=164, mk=137, 0x22850` `126`). On the held early-`tk` (`179`) base:
+// a file-local `j,k,i` cross helper `177` (`1471 B, al=162, mk=138, 0x22850` `126`; NOT kept: match-only declaration
+// move, one-caller helper and +7 B over retail, held as a patch), a file-local retail-operand-order cross helper ties
+// `179`, `cross3f_staged` `187` (`1474 B`), `vector3f_assign` diff `276` (`1466 B`), and `dot3f` `298` (`1464 B`).
+// Body-only on `199`: a file-local two-site `sinf`/`cosf` out-pointer helper `327` (`1474 B`), `atan2(..., 1.0f) *
+// 2.0f` `327` (`1471 B`), and `copy_vector` for `original` (before or after `view->ratio`) `358`/`356` (`1474`/`1475
+// B`). Body and header unchanged at 199.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {
