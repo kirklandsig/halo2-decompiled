@@ -164,4 +164,15 @@ extern "C" void __cdecl port_assume_reached(const char *file, int line, const ch
 void __stdcall cache_copy_buffer_reclaim(long address, long user_data) PORT_WAITS; /* g_55b4f0.done */
 #endif
 
+/* The console's headers give every game file the two-argument min and max
+   macros, and the game source calls them (min in src/unknown_01cf50.cpp).
+   The host's headers have no such macros, so the port gives them here, in the
+   same form: each argument is evaluated again in the result, as there. */
+#ifndef min
+#define min(a, b) (((a) < (b)) ? (a) : (b))
+#endif
+#ifndef max
+#define max(a, b) (((a) > (b)) ? (a) : (b))
+#endif
+
 #endif /* PORT_MSVC_H */
