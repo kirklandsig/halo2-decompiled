@@ -395,6 +395,13 @@ const long g_43e8e8[4] = { 32, 64, 128, 256 };
 // lose 0x12560. The request form delays the EDI save but pops 12 bytes.
 // Letting the allocator clear the slot 76, returning palette presence then 108.
 // NOT kept: early count read at 73, output still in ESI and index in EDI.
+// The extra EDI save at +3 still leaves the locked address in EAX and a separate
+// null-destination exit. Color array parameter, unsigned index or unsigned count,
+// lock declared in the destination test 77 each. Short index 99 (movsx from AX).
+// Byte / long creation status 91/90, default success cleared on failure 88.
+// Allocate into the caller slot 102, publish before locking 97, use the caller
+// slot only without colors 90. All three output forms and all three status forms
+// lose 0x12560 in preview. BLOCKED-BY 0x15b10.
 // @retail 0x1d3f0
 bool function_1d3f0(long index, void const *colors, D3DPalette **out)
 {
