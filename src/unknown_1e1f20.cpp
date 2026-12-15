@@ -1931,6 +1931,20 @@ void swarm_leader_detach(long actor_index);
 // scan as `if (actor == other) continue;` 4 (same code); the leader index at +0x7c named for its test and the
 // 0x2694d0 call 4 (same code); the node's view index read through `prop_node_get` at both uses 295 (996 B). Body
 // unchanged at 59.
+// M3 lane GC r92 (14 untried compiled single-file fast trials + 2 repros with all 9 matched peers 0xf0fd0, 0x1fb360,
+// 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 MATCH every run, 0 caveats on 0x1e1a00;
+// control 59 at 974/980 B, +0x40; 4-form rebuilt 4 at 980/980 B, +0x40, fr=0x20; handler-named H rebuilt 297 at
+// 996/980 B, +0x2, fr=0x24; body unchanged): on handler-named H (12 trials), mixing `memory` and `owner->memory`
+// across `unknown4` and the participant index folds the stepped walk pointer into `[edx+ebp+0x194]` at 281/278
+// (`964 B, +0x3, fr=0x20`); guarded `while` slot loop under `if (actor->current >= 0)` hits 272 (`980/980 B, +0x23,
+// fr=0x20, mk=11`, matching all instructions after the slot head); nested `bool counted` inside `if (definition != NULL)`
+// 292 (`992 B, fr=0x24`); a typed actor/unit view struct, file-local `__forceinline` prop-release and prop-walk helpers
+// taking `(node, prop_index)` or `(actor_index, &prop_walk)`, `s_actor_view &actor` reference for the whole body,
+// nesting `function_1e1250` under `actor->unknown018 != NONE`, a scoped `while` memory loop, guarding the whole actor
+// scan under `g_4f55d0->active`, and inlining `prop_walk.next = actor_get(actor_index)->first_prop_index` all tie 297
+// (`996 B, fr=0x24`). On the 4-form, an outer `g_46eeb8` table pointer ahead of the slot loop ties 4 (`980 B, +0x40`).
+// On main, a typed actor/unit view + bitfield `TEST_FIELD_BIT` + `for` counts loop scores 54 (`976 B`, -5 under keep
+// bar). Body unchanged at 59.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
