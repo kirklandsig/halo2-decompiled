@@ -3726,6 +3726,14 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // header's main rigid body getter 99 (266 B); the select reading the char field at each use (no body local) 67 (248
 // B); the body local as a char 67 (248 B); the body count named in a long local for the bound test 63 (same code).
 // Body unchanged.
+// M3 lane 5 r326 (H2M_FAST with 0x1d5120, 0x1c3770, 0xe0d70, 0xe0e00 and 0xe1a80, all MATCH each run; control 63; lane 4
+// r290's lead rebuilt at 2, 245 B, +0x66). On the lead: a plain long set by a comma `(wide = index, true)` between the
+// sign test and the bound compare 52 (249 B, the size in a borrowed EBP); that long set through an inline bool helper
+// that returns true 52 (the always-true test folds away before code generation, so it leaves no block between the
+// extension and the compare, and the single-use long is merged into the compare); the reference bound inside the sign
+// test with the compare written size first 52; the index, reference and select in a `{}` scope that closes before the
+// call 2 (same code); the select into a long from `(short)index`, then widened through `(short)`, 51 (239 B). Body
+// unchanged.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {

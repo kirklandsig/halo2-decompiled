@@ -2973,6 +2973,13 @@ struct s_actor_looking_turn_request
 // flag cleared ahead of the reference copy 443; the looking case 0-1 result as `if (function_2980d0(...))
 // looking_valid = idle = true;` 560 (2052 B); case 0's two stores as `valid = forced = true;` 442. Still BLOCKED-BY
 // 0x1fdd90. Body unchanged.
+// M3 lane 5 r326 (H2M_FAST with 0x1fdd90, 0x297600, 0x2973f0, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60 and 0x297560, MATCH
+// each run; control 442). The turn side as `if (first == A || first == B) { bool current_side = first != B; ...` 487
+// (2016 B: the second constant is compared again inside, not threaded into retail's two side stores); the side
+// assigned inside the test (`(current_side = first == A) || first == B`) 442 (same code); the looking guard's last
+// term as `!(idle && alert_state >= 3)` 442 (same code); the animation record bound through a const reference before
+// the state read 442 (same code); the marker arm's cosine set between the k clear and the normalize 572 (1960 B).
+// Still BLOCKED-BY 0x1fdd90. Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {
