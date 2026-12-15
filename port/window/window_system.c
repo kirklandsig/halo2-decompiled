@@ -1,0 +1,467 @@
+/* port/window/window_system.c: the window through Windows's own window
+   calls, for a Windows build with no window library DLL beside it (or
+   with HALO2_PORT_WINDOW_LIBRARY=system). The calls are loaded at run time
+   from the system's user and graphics libraries by name (the runtime's
+   host layer gives dlopen and dlsym over the loader), so the program
+   imports none of them; their structures and numbers are declared below
+   in the port's own words, from Windows's public documentation. On Linux
+   this file is empty.
+
+   What it does: one window class and window of the frame's size, each
+   frame stretched into it by the graphics library's device-independent
+   bitmap call (each pixel scale x scale), the window's messages taken on
+   the presenting thread: the keys by their scan codes (turned into the
+   USB HID usages the map uses), the mouse's buttons and wheel, its
+   motion from the system's raw input (relative, unaffected by the
+   pointer's speed settings), the focus and the close. The capture holds
+   the pointer inside the window and hides it. Built and compiled by
+   test.py for Windows; not run here (the tests run on Linux, with the
+   window library's off-screen driver). */
+
+#ifdef _WIN32
+
+#include <dlfcn.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "window_backend.h"
+
+#define PORT_SYSTEM_CALL __attribute__((stdcall))
+
+/* ---- the system's structures and numbers, in the port's words ---- */
+
+struct port_system_class
+{
+	uint32_t size, style;
+	intptr_t (PORT_SYSTEM_CALL *procedure)(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam);
+	int class_extra, window_extra;
+	void *instance, *icon, *cursor, *background;
+	const char *menu, *name;
+	void *small_icon;
+};
+
+struct port_system_message
+{
+	void *window;
+	uint32_t message;
+	uintptr_t wparam;
+	intptr_t lparam;
+	uint32_t time;
+	int32_t x, y;
+	uint32_t reserved;
+};
+
+struct port_system_rect
+{
+	int32_t left, top, right, bottom;
+};
+
+struct port_system_point
+{
+	int32_t x, y;
+};
+
+/* a device-independent bitmap's header; a negative height is rows top first */
+struct port_system_bitmap
+{
+	uint32_t size;
+	int32_t width, height;
+	uint16_t planes, bits;
+	uint32_t compression, image_size;
+	int32_t x_per_metre, y_per_metre;
+	uint32_t colours_used, colours_important;
+	uint32_t colours[4];
+};
+
+/* raw input: a device asked for, and a mouse's report after its header */
+struct port_system_raw_device
+{
+	uint16_t usage_page, usage;
+	uint32_t flags;
+	void *target;
+};
+
+struct port_system_raw_input
+{
+	uint32_t type, size;
+	void *device;
+	uintptr_t wparam;
+	uint16_t flags, unused;
+	uint16_t button_flags, button_data;
+	uint32_t raw_buttons;
+	int32_t dx, dy;
+	uint32_t extra;
+};
+
+#define PORT_SYSTEM_STYLE 0x00ca0000u           /* overlapped: a caption, the system menu, minimise */
+#define PORT_SYSTEM_VISIBLE 0x10000000u
+#define PORT_SYSTEM_DEFAULT_PLACE ((int)0x80000000u)
+#define PORT_SYSTEM_SHOW 5
+#define PORT_SYSTEM_REMOVE 1                   /* take a message off the queue */
+#define PORT_SYSTEM_ARROW ((const char *)(uintptr_t)32512)
+#define PORT_SYSTEM_SIZE_ONLY 0x16u              /* keep the place, the order and the activation */
+#define PORT_SYSTEM_RAW_INPUT_DATA 0x10000003u
+#define PORT_SYSTEM_RAW_MOUSE 0u
+#define PORT_SYSTEM_ABSOLUTE 1u
+#define PORT_SYSTEM_COPY 0x00cc0020u
+#define PORT_SYSTEM_COLOUR_ON_COLOUR 3
+
+enum
+{
+	PORT_SYSTEM_MOVE = 0x3, PORT_SYSTEM_SET_FOCUS = 0x7, PORT_SYSTEM_KILL_FOCUS = 0x8, PORT_SYSTEM_CLOSE = 0x10,
+	PORT_SYSTEM_INPUT = 0xff, PORT_SYSTEM_KEY_DOWN = 0x100, PORT_SYSTEM_KEY_UP = 0x101,
+	PORT_SYSTEM_ALT_KEY_DOWN = 0x104, PORT_SYSTEM_ALT_KEY_UP = 0x105, PORT_SYSTEM_LEFT_DOWN = 0x201,
+	PORT_SYSTEM_LEFT_UP = 0x202, PORT_SYSTEM_RIGHT_DOWN = 0x204, PORT_SYSTEM_RIGHT_UP = 0x205,
+	PORT_SYSTEM_MIDDLE_DOWN = 0x207, PORT_SYSTEM_MIDDLE_UP = 0x208, PORT_SYSTEM_WHEEL = 0x20a,
+	PORT_SYSTEM_SIDE_DOWN = 0x20b, PORT_SYSTEM_SIDE_UP = 0x20c
+};
+
+/* ---- the calls ---- */
+
+static void *port_system_user, *port_system_graphics, *port_system_kernel;
+static void *port_system_window;
+static int port_system_hidden;
+
+static void *(PORT_SYSTEM_CALL *port_system_module)(const char *name);
+static uint16_t (PORT_SYSTEM_CALL *port_system_register)(const struct port_system_class *window_class);
+static void *(PORT_SYSTEM_CALL *port_system_create)(uint32_t extended, const char *class_name, const char *title,
+	uint32_t style, int x, int y, int width, int height, void *parent, void *menu, void *instance, void *parameter);
+static int (PORT_SYSTEM_CALL *port_system_show_window)(void *window, int how);
+static int (PORT_SYSTEM_CALL *port_system_peek)(struct port_system_message *message, void *window, uint32_t first,
+	uint32_t last, uint32_t remove);
+static intptr_t (PORT_SYSTEM_CALL *port_system_dispatch)(const struct port_system_message *message);
+static intptr_t (PORT_SYSTEM_CALL *port_system_default)(void *window, uint32_t message, uintptr_t wparam,
+	intptr_t lparam);
+static int (PORT_SYSTEM_CALL *port_system_adjust)(struct port_system_rect *rect, uint32_t style, int menu,
+	uint32_t extended);
+static int (PORT_SYSTEM_CALL *port_system_place)(void *window, void *after, int x, int y, int width, int height,
+	uint32_t flags);
+static void *(PORT_SYSTEM_CALL *port_system_get_dc)(void *window);
+static int (PORT_SYSTEM_CALL *port_system_release_dc)(void *window, void *dc);
+static void *(PORT_SYSTEM_CALL *port_system_load_cursor)(void *instance, const char *name);
+static int (PORT_SYSTEM_CALL *port_system_clip)(const struct port_system_rect *rect);
+static int (PORT_SYSTEM_CALL *port_system_client)(void *window, struct port_system_rect *rect);
+static int (PORT_SYSTEM_CALL *port_system_to_screen)(void *window, struct port_system_point *point);
+static int (PORT_SYSTEM_CALL *port_system_show_cursor)(int show);
+static void *(PORT_SYSTEM_CALL *port_system_focus)(void);
+static int (PORT_SYSTEM_CALL *port_system_register_raw)(const struct port_system_raw_device *devices, uint32_t count,
+	uint32_t size);
+static uint32_t (PORT_SYSTEM_CALL *port_system_raw_data)(void *input, uint32_t command, void *data, uint32_t *size,
+	uint32_t header_size);
+static int (PORT_SYSTEM_CALL *port_system_stretch)(void *dc, int x, int y, int width, int height, int from_x,
+	int from_y, int from_width, int from_height, const void *bits, const struct port_system_bitmap *header,
+	uint32_t usage, uint32_t operation);
+static int (PORT_SYSTEM_CALL *port_system_stretch_mode)(void *dc, int mode);
+
+/* a key's scan code (set 1, as the key messages give it) to its USB HID
+   usage; extended codes (the extended bit set) in the second table */
+static const unsigned char port_system_keys[0x59] = {
+	0, 41, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 45, 46, 42, 43,      /* 0x00: escape, 1-0, minus, equals, backspace, tab */
+	20, 26, 8, 21, 23, 28, 24, 12, 18, 19, 47, 48, 40, 224, 4, 22,      /* 0x10: q-p, brackets, enter, left control, a, s */
+	7, 9, 10, 11, 13, 14, 15, 51, 52, 53, 225, 49, 29, 27, 6, 25,       /* 0x20: d-l, semicolon, apostrophe, grave, left shift, backslash, z-v */
+	5, 17, 16, 54, 55, 56, 229, 85, 226, 44, 57, 58, 59, 60, 61, 62,    /* 0x30: b, n, m, comma, period, slash, right shift, keypad *, left alt, space, caps lock, f1-f5 */
+	63, 64, 65, 66, 67, 83, 71, 95, 96, 97, 86, 92, 93, 94, 87, 89,     /* 0x40: f6-f10, num lock, scroll lock, keypad 7-9, -, 4-6, +, 1 */
+	90, 91, 98, 99, 0, 0, 0, 68, 69};                                   /* 0x50: keypad 2, 3, 0, period, f11, f12 */
+
+static unsigned port_system_extended_key(unsigned code)
+{
+	switch (code)
+	{
+	case 0x1c: return 88;  /* keypad enter */
+	case 0x1d: return 228; /* right control */
+	case 0x35: return 84;  /* keypad divide */
+	case 0x38: return 230; /* right alt */
+	case 0x47: return 74;  /* home */
+	case 0x48: return 82;  /* up */
+	case 0x49: return 75;  /* page up */
+	case 0x4b: return 80;  /* left */
+	case 0x4d: return 79;  /* right */
+	case 0x4f: return 77;  /* end */
+	case 0x50: return 81;  /* down */
+	case 0x51: return 78;  /* page down */
+	case 0x52: return 73;  /* insert */
+	case 0x53: return 76;  /* delete */
+	case 0x5b: return 227; /* left system key */
+	case 0x5c: return 231; /* right system key */
+	default: return 0;
+	}
+}
+
+static void port_system_key(intptr_t lparam, int down)
+{
+	unsigned code = (unsigned)(lparam >> 16) & 0xff, key;
+	if (down && (lparam & (1 << 30)))
+		return; /* held: a repeat */
+	key = (lparam & (1 << 24)) ? port_system_extended_key(code) : code < sizeof(port_system_keys) ? port_system_keys[code] : 0;
+	if (key)
+		port_window_on_key(key, down);
+}
+
+static void port_system_clip_to_window(void)
+{
+	struct port_system_rect rect;
+	struct port_system_point corner[2];
+	if (!port_system_client(port_system_window, &rect))
+		return;
+	corner[0].x = rect.left;
+	corner[0].y = rect.top;
+	corner[1].x = rect.right;
+	corner[1].y = rect.bottom;
+	port_system_to_screen(port_system_window, &corner[0]);
+	port_system_to_screen(port_system_window, &corner[1]);
+	rect.left = corner[0].x;
+	rect.top = corner[0].y;
+	rect.right = corner[1].x;
+	rect.bottom = corner[1].y;
+	port_system_clip(&rect);
+}
+
+static intptr_t PORT_SYSTEM_CALL port_system_procedure(void *window, uint32_t message, uintptr_t wparam,
+	intptr_t lparam)
+{
+	switch (message)
+	{
+	case PORT_SYSTEM_CLOSE:
+		port_window_on_event();
+		port_window_on_close();
+		return 0;
+	case PORT_SYSTEM_SET_FOCUS:
+	case PORT_SYSTEM_KILL_FOCUS:
+		port_window_on_event();
+		port_window_on_focus(message == PORT_SYSTEM_SET_FOCUS);
+		return 0;
+	case PORT_SYSTEM_MOVE:
+		if (port_system_hidden)
+			port_system_clip_to_window();
+		break;
+	case PORT_SYSTEM_KEY_DOWN:
+	case PORT_SYSTEM_KEY_UP:
+		port_window_on_event();
+		port_system_key(lparam, message == PORT_SYSTEM_KEY_DOWN);
+		return 0;
+	case PORT_SYSTEM_ALT_KEY_DOWN:
+	case PORT_SYSTEM_ALT_KEY_UP:
+		/* the key, then the system's own use of it (Alt+F4 closes) */
+		port_window_on_event();
+		port_system_key(lparam, message == PORT_SYSTEM_ALT_KEY_DOWN);
+		break;
+	case PORT_SYSTEM_INPUT:
+	{
+		struct port_system_raw_input input;
+		uint32_t size = sizeof(input);
+		if (port_system_raw_data((void *)lparam, PORT_SYSTEM_RAW_INPUT_DATA, &input, &size, 16) != (uint32_t)-1 &&
+			input.type == PORT_SYSTEM_RAW_MOUSE && !(input.flags & PORT_SYSTEM_ABSOLUTE) && (input.dx || input.dy))
+		{
+			port_window_on_event();
+			port_window_on_motion(input.dx, input.dy);
+		}
+		break;
+	}
+	case PORT_SYSTEM_LEFT_DOWN:
+	case PORT_SYSTEM_LEFT_UP:
+		port_window_on_event();
+		port_window_on_button(1, message == PORT_SYSTEM_LEFT_DOWN);
+		return 0;
+	case PORT_SYSTEM_MIDDLE_DOWN:
+	case PORT_SYSTEM_MIDDLE_UP:
+		port_window_on_event();
+		port_window_on_button(2, message == PORT_SYSTEM_MIDDLE_DOWN);
+		return 0;
+	case PORT_SYSTEM_RIGHT_DOWN:
+	case PORT_SYSTEM_RIGHT_UP:
+		port_window_on_event();
+		port_window_on_button(3, message == PORT_SYSTEM_RIGHT_DOWN);
+		return 0;
+	case PORT_SYSTEM_SIDE_DOWN:
+	case PORT_SYSTEM_SIDE_UP:
+		port_window_on_event();
+		port_window_on_button(((wparam >> 16) & 0xffff) == 2 ? 5 : 4, message == PORT_SYSTEM_SIDE_DOWN);
+		return 1;
+	case PORT_SYSTEM_WHEEL:
+	{
+		int steps = (int16_t)((wparam >> 16) & 0xffff) / 120;
+		port_window_on_event();
+		if (steps)
+			port_window_on_wheel(steps);
+		return 0;
+	}
+	default:
+		break;
+	}
+	return port_system_default(window, message, wparam, lparam);
+}
+
+static void port_system_let_go(void)
+{
+	if (port_system_user)
+		dlclose(port_system_user);
+	if (port_system_graphics)
+		dlclose(port_system_graphics);
+	if (port_system_kernel)
+		dlclose(port_system_kernel);
+	port_system_user = port_system_graphics = port_system_kernel = NULL;
+}
+
+static int port_system_open(unsigned width, unsigned height, char *why, size_t room)
+{
+	struct port_system_class window_class;
+	struct port_system_rect rect;
+	struct port_system_raw_device mouse;
+	void *instance;
+	port_system_user = dlopen("user32.dll", RTLD_NOW);
+	port_system_graphics = dlopen("gdi32.dll", RTLD_NOW);
+	port_system_kernel = dlopen("kernel32.dll", RTLD_NOW);
+	if (!port_system_user || !port_system_graphics || !port_system_kernel)
+	{
+		snprintf(why, room, "the system's window libraries could not be loaded");
+		port_system_let_go();
+		return 0;
+	}
+#define PORT_SYSTEM_FIND(library, pointer, name) (*(void **)&(pointer) = dlsym(library, name)) != NULL
+	if (!(PORT_SYSTEM_FIND(port_system_kernel, port_system_module, "GetModuleHandleA") &&
+			PORT_SYSTEM_FIND(port_system_user, port_system_register, "RegisterClassExA") &&
+			PORT_SYSTEM_FIND(port_system_user, port_system_create, "CreateWindowExA") &&
+			PORT_SYSTEM_FIND(port_system_user, port_system_show_window, "ShowWindow") &&
+			PORT_SYSTEM_FIND(port_system_user, port_system_peek, "PeekMessageA") &&
+			PORT_SYSTEM_FIND(port_system_user, port_system_dispatch, "DispatchMessageA") &&
+			PORT_SYSTEM_FIND(port_system_user, port_system_default, "DefWindowProcA") &&
+			PORT_SYSTEM_FIND(port_system_user, port_system_adjust, "AdjustWindowRectEx") &&
+			PORT_SYSTEM_FIND(port_system_user, port_system_place, "SetWindowPos") &&
+			PORT_SYSTEM_FIND(port_system_user, port_system_get_dc, "GetDC") &&
+			PORT_SYSTEM_FIND(port_system_user, port_system_release_dc, "ReleaseDC") &&
+			PORT_SYSTEM_FIND(port_system_user, port_system_load_cursor, "LoadCursorA") &&
+			PORT_SYSTEM_FIND(port_system_user, port_system_clip, "ClipCursor") &&
+			PORT_SYSTEM_FIND(port_system_user, port_system_client, "GetClientRect") &&
+			PORT_SYSTEM_FIND(port_system_user, port_system_to_screen, "ClientToScreen") &&
+			PORT_SYSTEM_FIND(port_system_user, port_system_show_cursor, "ShowCursor") &&
+			PORT_SYSTEM_FIND(port_system_user, port_system_focus, "GetFocus") &&
+			PORT_SYSTEM_FIND(port_system_user, port_system_register_raw, "RegisterRawInputDevices") &&
+			PORT_SYSTEM_FIND(port_system_user, port_system_raw_data, "GetRawInputData") &&
+			PORT_SYSTEM_FIND(port_system_graphics, port_system_stretch, "StretchDIBits") &&
+			PORT_SYSTEM_FIND(port_system_graphics, port_system_stretch_mode, "SetStretchBltMode")))
+	{
+		snprintf(why, room, "the system's window libraries lack a call the window needs");
+		port_system_let_go();
+		return 0;
+	}
+#undef PORT_SYSTEM_FIND
+	instance = port_system_module(NULL);
+	memset(&window_class, 0, sizeof(window_class));
+	window_class.size = sizeof(window_class);
+	window_class.procedure = port_system_procedure;
+	window_class.instance = instance;
+	window_class.cursor = port_system_load_cursor(NULL, PORT_SYSTEM_ARROW);
+	window_class.name = "port window";
+	if (!port_system_register(&window_class))
+	{
+		snprintf(why, room, "the system refused the window's class");
+		port_system_let_go();
+		return 0;
+	}
+	rect.left = rect.top = 0;
+	rect.right = (int32_t)width;
+	rect.bottom = (int32_t)height;
+	port_system_adjust(&rect, PORT_SYSTEM_STYLE, 0, 0);
+	port_system_window = port_system_create(0, "port window", "Halo 2 (native port)",
+		PORT_SYSTEM_STYLE | PORT_SYSTEM_VISIBLE, PORT_SYSTEM_DEFAULT_PLACE, PORT_SYSTEM_DEFAULT_PLACE,
+		rect.right - rect.left, rect.bottom - rect.top, NULL, NULL, instance, NULL);
+	if (!port_system_window)
+	{
+		snprintf(why, room, "no display: the system could not open a window");
+		port_system_let_go();
+		return 0;
+	}
+	port_system_show_window(port_system_window, PORT_SYSTEM_SHOW);
+	/* the mouse's motion as raw input, to this window */
+	mouse.usage_page = 1;
+	mouse.usage = 2;
+	mouse.flags = 0;
+	mouse.target = port_system_window;
+	if (!port_system_register_raw(&mouse, 1, sizeof(mouse)))
+		port_window_note("the system gives no raw mouse input; the mouse's motion does not reach the game");
+	return 1;
+}
+
+static void port_system_resize(unsigned width, unsigned height)
+{
+	struct port_system_rect rect;
+	rect.left = rect.top = 0;
+	rect.right = (int32_t)width;
+	rect.bottom = (int32_t)height;
+	port_system_adjust(&rect, PORT_SYSTEM_STYLE, 0, 0);
+	port_system_place(port_system_window, NULL, 0, 0, rect.right - rect.left, rect.bottom - rect.top,
+		PORT_SYSTEM_SIZE_ONLY);
+}
+
+static int port_system_show(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
+	unsigned scale)
+{
+	struct port_system_bitmap header;
+	void *dc;
+	int drawn;
+	if (pitch % 4)
+		return 0;
+	memset(&header, 0, sizeof(header));
+	header.size = 40;
+	header.width = (int32_t)(pitch / 4); /* the rows' room counts as pixels; the source rectangle leaves it out */
+	header.height = -(int32_t)height;
+	header.planes = 1;
+	header.bits = 32;
+	dc = port_system_get_dc(port_system_window);
+	if (!dc)
+		return 0;
+	port_system_stretch_mode(dc, PORT_SYSTEM_COLOUR_ON_COLOUR);
+	drawn = port_system_stretch(dc, 0, 0, (int)(width * scale), (int)(height * scale), 0, 0, (int)width, (int)height,
+		pixels, &header, 0, PORT_SYSTEM_COPY) != 0;
+	port_system_release_dc(port_system_window, dc);
+	return drawn;
+}
+
+static void port_system_pump(void)
+{
+	struct port_system_message message;
+	int taken;
+	for (taken = 0; taken < 4096 && port_system_peek(&message, NULL, 0, 0, PORT_SYSTEM_REMOVE); taken++)
+		port_system_dispatch(&message);
+}
+
+static int port_system_capture(int on)
+{
+	if (on)
+	{
+		port_system_clip_to_window();
+		if (!port_system_hidden)
+			port_system_show_cursor(0);
+		port_system_hidden = 1;
+	}
+	else
+	{
+		port_system_clip(NULL);
+		if (port_system_hidden)
+			port_system_show_cursor(1);
+		port_system_hidden = 0;
+	}
+	return 1;
+}
+
+static int port_system_has_focus(void)
+{
+	return port_system_focus() == port_system_window;
+}
+
+static void port_system_describe(char *text, size_t room)
+{
+	snprintf(text, room, "the system's own window calls");
+}
+
+static unsigned port_system_window_id(void)
+{
+	return 0;
+}
+
+const struct port_window_backend port_window_system_backend = {
+	"system", port_system_open, port_system_resize, port_system_show, port_system_pump, port_system_capture,
+	port_system_has_focus, port_system_describe, port_system_window_id};
+
+#endif
