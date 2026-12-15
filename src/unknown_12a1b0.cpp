@@ -4663,6 +4663,24 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // takes EBP but the definition then takes ESI and the frame grows to 0x40); current and next state set in each arm
 // 711 (2521 B); a next-sound helper 716. Two guard spellings, two helper spellings and a state alias give the same
 // code. Body unchanged at 495.
+// M3 lane GC r97 (22 untried compiled fast trials across 2 batches with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070,
+// 0x21cf80, 0x21a050, 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 all MATCH every run, 0 caveats; control 495 at
+// 2504/2518 B, +0x4, fr=0x3c; body unchanged): on HEAD, shared `replacement` across crossfade and playback, a
+// file-local inline next-sound-index getter, a 2-long tag-reference struct in the walk, a file-local inline block-
+// element indexing helper, unsigned `i * sizeof(...)` track-definition indexing, a separate byte-offset local with
+// subscripted track indexing, a file-local inline seed getter, and separate `for` loops in the energy pass all tie 495
+// (same code); separate `for` loops with `normalize3d` 494 (2504 B, -1 from `normalize3d`, under keep bar);
+// re-indexing the stop arm alone spills `track_definition` to a stack home and puts `track` in EBP (`fr=0x3c`) at 573
+// (2530 B, matching start-arm and playback registers while shifting `sound` into EBX; + post-walk active re-index 722
+// at `fr=0x40`; start-arm re-index alone 661); seed ternary with a local bit-flag record for `impulse_states` 603 (2520 B,
+// `fr=0x40`, `track` EBP / `track_definition` EDI; without `end_flags` 609 at `fr=0x3c`; + track-first with inline
+// alternate/state helpers 646; + guard-scoped `alternate` and shared `replacement` 675 at `+0x1c`), with shared
+// `replacement` and no `end_flags` 608, or with a file-local inline track-alternate predicate 658 (2526 B, `fr=0x3c`,
+// `track` EBP and `track_definition` spilled across start, crossfade and playback); track-first with the block-element
+// helper 615 (2503 B); inline flag-test method on `looping_sound_track_definition` 616 (2507 B); retail-ordered
+// `impulse_states` through a file-local inline dword bit-setting helper puts `impulse_states` in EDI at `fr=0x3c` with
+// `track_definition` still EBP at 629 (2507 B; + guard-scoped `alternate`, no `end_flags` and inline alternate test
+// 679 at 2494 B, `+0x1c`). Body unchanged at 495.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
