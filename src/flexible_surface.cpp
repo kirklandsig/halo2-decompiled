@@ -1725,6 +1725,22 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // `random_unit_vector`: `s`/`c` after draw with `axis_k` (named or inline `cross_i`) 71 (`880/880 B, fr=0x1c, 209/209,
 // mk=42`, NOT kept: expands existing `rotate_direction` by hand + match-only opening), without `axis_k` (before or
 // after) 129, with `vj` 140 / 144, as a file-local helper 144 (`fr=0x18`). Body unchanged at 114.
+// M3 lane GC r87 (26 untried compiled fast trials across 2 batches with all 8 matched peers 0x118140, 0x117c80,
+// 0x30bf0, 0x1462e0, 0x146320, 0x146650, 0x1ecf50 and 0x1eb640 MATCH every run, 0 caveats; control 114 at 884/880 B,
+// +0x2, fr=0x1c; body unchanged): on HEAD (6): inline tick-rate getter + `function_146650()` 119 (`887 B`), two-step
+// `record`/`definition` alone 119 or with inline tick-rate and seed getters + time-first 126 (`887 B`), `double`
+// `sin`/`cos` locals before or after draw 127 each (`887 B`), renamed time/angle/axis locals tie 114. On held `103`
+// verbatim opening (20): existing `rotate_vector_146320` with 2-use direction pointer (alone or + both
+// `random_unit_vector`), pre-draw `sine`/`cosine`, or returned axis pointer 135 each (`880 B, fr=0x1c`); existing
+// `function_x84d9e8` + 2-use direction pointer 108 (`887 B, fr=0x1c`); existing `rotate_vector_170d70` + 2-use
+// direction pointer 144 (`880 B, fr=0x18`); existing `rotate_direction` + pre-draw `sine`/`cosine` 151 (`863 B,
+// fr=0x18`); file-local `vj`-at-top helper with `axis`-first pointer locals 122 (`892 B, +0x118, fr=0x20`, puts
+// `axis.i` in `xmm2` and `v.i` in memory), reference parameters or `n[0..2]` indexing 106 each (`880 B, +0x118,
+// fr=0x20`), un-named CSE projection 105 (`882 B, fr=0x1c`, + late `s` 176, no `dot` local 161), late `s = sine` 114
+// (`888 B, fr=0x24`), angle-taking helper computing `cos`/`sin` after `cross_k` 137 (`880 B, +0x118, fr=0x20`); no-`vj`
+// CSE projection + late `s` 139 (`883 B, +0x4d, fr=0x20`); `vk`-after-`cross_i` helper with `vj` after `cross_j` 161
+// (`903 B, fr=0x24`), CSE projection 132 (`880 B, +0x118, fr=0x20`, + late `s` 147), or late `sin`/`cos` angle helper
+// 135 (`880 B, fr=0x24`). Body unchanged at 114.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {
