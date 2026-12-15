@@ -386,7 +386,7 @@ details). A run can be read and driven while it goes (lane 7's options,
   game source's question, and stop 9 stays a scratch change
   (`link/README.md`, "Stand-ins a run asks for").
 
-Three things about a run that touch this layer:
+Four things about a run that touch this layer:
 
 - **The files a run opens.** With `--trace-files` the run goes under
   strace, and `files.tsv` lists every file it opened by name in a console
@@ -425,6 +425,26 @@ Three things about a run that touch this layer:
   scratch root). The call is registered rather than named weakly so that
   no link counts an undefined name: `link.py`'s groups count a weak name
   left undefined as a platform name to implement.
+- **Aligned SSE moves at addresses that are not aligned (stop 10).** The
+  console's compiler happens to put some of the game's stack buffers on a
+  16-byte boundary, and the game reads the objects it builds there with
+  moves that need one; the port's compiler owes a char array no
+  alignment, so such a move faults (the online lane's stop 10,
+  `online/README.md`: `function_3009e0`'s shape buffer, read with
+  `movaps` on the vehicles' ray tests in a multiplayer game). Since
+  2026-12-15 (lane 12's round 271) the runtime makes such a move
+  unaligned and lets the thread go on, in every program that links it,
+  `link.py`'s run image and the Windows link among them
+  (`runtime/sse_fixup.c`; on Linux from a SIGSEGV handler that passes
+  every other fault to the one before it, `link.py`'s report; on Windows
+  as the first vectored exception handler). Each place is reported once
+  on the standard error with its callers; `HALO2_PORT_SSE_FIXUP=0` turns
+  it off. Host code that sets its own SIGSEGV action after start-up calls
+  `port_sse_fixup_install` (`runtime/host_faults.h`) after it. Only
+  moves are made: at -O0 the game's code reads through a pointer only
+  with moves (counted, `runtime/README.md`). The game source's answer
+  (the buffer aligned) costs nothing at run time and is still its
+  owner's to take.
 
 A Windows link must keep the order of objects and libraries:
 
@@ -894,7 +914,7 @@ same include path, and for the linux target `-fshort-wchar -malign-double`.
 it follows these defaults; a script that passes its own settings turns the
 whole game's build off with `no_game_build`.
 
-## Current numbers (2026-12-14, 1,827 files)
+## Current numbers (2026-12-15, 1,828 files)
 
 With `port/platform` as merged (system services, sound, graphics, Xbox
 Live, voice and networking):
@@ -902,13 +922,16 @@ Live, voice and networking):
 | Compiler | Game source files that compile |
 | --- | --- |
 | GCC 13, the probe's command | 339 |
-| GCC 13, Microsoft asm blocks removed first (`--strip-asm`) | 1,818 |
-| clang 18, `i686-pc-windows-msvc`, the port's flags | **1,827**: every file, all to COFF object code |
-| clang 18, `i686-pc-windows-msvc-elf`, the port's flags | **1,827**: every file, all to object code |
-| clang 18, `i686-linux-gnu` (the host's layout) | 1,823 |
+| GCC 13, Microsoft asm blocks removed first (`--strip-asm`) | 1,819 |
+| clang 18, `i686-pc-windows-msvc`, the port's flags | **1,828**: every file, all to COFF object code |
+| clang 18, `i686-pc-windows-msvc-elf`, the port's flags | **1,828**: every file, all to object code |
+| clang 18, `i686-linux-gnu` (the host's layout) | 1,824 |
 
 (Main's `src/view_limits.cpp`, new on 2026-12-14, is the 1,827th; it
-compiles in every mode. The failing files are the same as before it.)
+compiles in every mode. Main's `src/unknown_3724b0.cpp`, new on
+2026-12-15, is the 1,828th; it compiles in every mode but GCC's own,
+where an `__asm` block stops it. The failing files are the same as
+before them.)
 
 The platform layer now declares the member form of the graphics call that
 `src/unknown_01cf50.cpp` (the file with the game's main function) uses
@@ -919,7 +942,7 @@ the game's main function.
 The clang rows are with the whole game's build (`GAME_BUILD=1`, the
 default). The compiler layer needs nothing but the port's ordinary flags,
 with no answer for a single file (see "The two files clang used to
-reject"). GCC has its own failures: the asm blocks (1,487 files fail on
+reject"). GCC has its own failures: the asm blocks (1,488 files fail on
 them first), the explicit constructor calls, `wchar_t`, `ui64` and the
 member-pointer size (see the next section), and clang's linux target the
 member-pointer size (4 files).
@@ -931,7 +954,7 @@ in all, 46 names from the host's C library at -O1 (45 at -O0, where clang
 does not turn `pow(2, x)` into `exp2`), 331 console library calls, and no
 console library function called under two conventions. Its last group,
 C++ names that no game object defines, has 119 names at -O0 and 156 at
--O1 (2026-12-14, 1,827 files): those that the port's own code defines (in
+-O1 (2026-12-15, 1,828 files): those that the port's own code defines (in
 `port/online`, `port/library` and `port/graphics`; see "Linking") and game
 inline functions that no object keeps a copy of (more at -O1, where clang
 expands more calls; `port/link.py` keeps them through generated units). The COFF survey
@@ -964,15 +987,17 @@ system library also exports (41 in `kernel32.dll`, 5 in `ws2_32.dll`, the
 last from the online lane's offline file): the link map shows each defined
 by the port's own object and none imported,
 and the test's 102 checks of them pass under Wine (see "On Windows: the
-runtime's own names" in [runtime/README.md](runtime/README.md)). Twelve
-test programs run as Windows programs: ten of the runtime's Linux tests
+runtime's own names" in [runtime/README.md](runtime/README.md)). Thirteen
+test programs run as Windows programs: eleven of the runtime's Linux tests
 (all but the three that feed the Linux event-device backend), the test of
 the Windows gamepad backend (seven runs: against a stand-in for the
 system's gamepad library, switched off, with no library, under a script,
 with the system's own library, and two that end the program by a crash
 and by the start-up's time limit with a gamepad's motors running) and
-the host layer's test. Under Wine their 522 checks pass (518 before the
-four of the memory call for host code, 2026-12-14), against
+the host layer's test. Under Wine their 580 checks pass (522 before the
+fix-up of aligned SSE moves and its test, 2026-12-15, which also runs a
+second time to end in the start-up's crash report; 518 before the four
+of the memory call for host code, 2026-12-14), against
 `msvcrt.dll` and against `ucrtbase.dll` (`--windows-library ucrtbase`),
 and the Windows start-up's own test, four more programs in 68 runs, runs
 as it must ("Linking"; 28 of the runs are round 267's: one thread ending
@@ -985,7 +1010,8 @@ runtime exports, with the console's settings and saved games, input and
 the scripted gamepad among them, and of the plain C calls the runtime
 gives the port's other host code (all but the Linux event-device
 backend's), the graphics memory's twin views and the call that hears of
-memory with a new user among them (`runtime/host_memory.h`). On Linux
+memory with a new user among them (`runtime/host_memory.h`), and the
+fix-up of aligned SSE moves (`runtime/host_faults.h`). On Linux
 the event-device backend sends the game's rumble to a device that takes
 it since 2026-12-14, tested against a stand-in device, the game's own
 input layer's request included (`runtime/README.md`, "Gamepads"), and
@@ -996,8 +1022,9 @@ library's community database works as it is (`HALO2_PORT_GAMEPAD_MAP`,
 device lists included; `runtime/README.md`, "Maps for pads with another
 layout"; 42 checks against stand-in devices, 2026-12-14).
 
-The whole game's Windows link (see "Linking"; lane 12's round 269 Start,
-2026-12-14), with the port's code that builds for Windows (53 files, 33
+The whole game's Windows link (see "Linking"; lane 12's round 271 End,
+2026-12-15), with the port's code that builds for Windows (54 files, 53
+before the runtime's fix-up of aligned SSE moves; 33
 of them the other folders' host files over the runtime's host layer, the
 whole graphics device among them since lane 4's Windows forms of its last
 two files landed) and `port/link.py`'s keep units, leaves **no name
@@ -1121,7 +1148,7 @@ console build stays the judge of what the game's source may contain.
   third, the order of equal elements in a sort, is answered: "The sort".
 - A Windows build: the compiler layer and the runtime are ready for it
   (every file compiles to COFF objects, and the compiler layer's runtime
-  test and twelve of the runtime's test programs run as Windows programs).
+  test and thirteen of the runtime's test programs run as Windows programs).
   Every runtime file but the Linux event-device backend builds for
   Windows from the same source as on Linux, with a small host layer
   (`runtime/host_windows.c`) under it, and the 46 console library calls
