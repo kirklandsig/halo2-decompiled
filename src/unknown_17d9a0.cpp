@@ -1418,6 +1418,38 @@ PRIVATE __forceinline void decal_vector_17ef10(transform4x3f const *m,
 // Other forms: a `matrix` pointer local 846, for the matrix rows only 837; a `bounds` pointer local 12; the orientation
 // block, the sequence choice, the bounds or the texture test each as a helper: no match alone or combined (13 to 274
 // rows).
+// M3 lane GD r96 (121 compiled fast trials across 12 batches on the 13-VA fast list with all 12 matched peers 0x17e490,
+// 0x17d9a0, 0x17d900, 0x17ed70, 0x17fd20, 0x17ee20, 0x22bbca, 0x17cb00, 0x142390, 0x12ccf0, 0x11d000 and 0x146630 MATCH
+// every run unless noted, 0 caveats on 0x17ef10; control 837 at 3592/3591 B, +0x0, fr=0x90; body unchanged):
+// - Real forms on HEAD (none lowers 837): replacing decal_time_17ef10 with existing game_time_get_seconds (0x146630,
+//   non-/Ob1, expands cleanly here; 0x146630 stays MATCH) 837 (`3592 B`; + `short unknown1` 838 at `3593 B`; + `cross3f`
+//   837; + `dot3f` facing 895); existing `normalize2d_fast` + `dot_product2d` 844 (`fr=0x8c`); existing
+//   `vector3d_from_points3d` + 0x17e490-style staged squared distance (`i`, `k`, `j`) 867; direct typed
+//   `preparation->sequence` and `preparation->frame` stores 837 (aligned 838 -> 836); texture pointer local initialized
+//   to NULL 837; combined real-form bundle on HEAD 859 (`3595 B`, `fr=0x8c`).
+// - Clean held lead (score 14 at retail's 3591/3591 B, +0x2f3, `fr=0x60`, 5 retail calls, aligned 132, masked 8; plain
+//   full-image check confirmed 14 with all 12 matched peers plus 0x1c4590, 0x24cf66, 0x214ac0 and 0x214b80 all MATCH; held
+//   as a patch): uses existing `game_time_get_seconds` (`0x146630`), `vector3d_from_points3d` + staged squared distance,
+//   `normalize2d_fast` + `dot_product2d`, plain `cross3f` at all three sites, direct `preparation->sequence`/`frame`
+//   stores, `short unknown1`, `preparation->field_104_2` read-back, direct `preparation->projection.matrix`, texture
+//   pointer local initialized to NULL, and removes dead `decal_vector_17ef10` and `decal_time_17ef10` — eliminating the
+//   earlier held patch's lifetime pointer, named time local, `cross3f_staged` padding, hand-written 8-direction
+//   normalization, address-taken `g_485aa0`, and dead helper (recovering flipper `0x24cf66`).
+//   Match-only parts in the held patch (why HEAD stays at 837): file-local `inline` copies of `0x142570` (with a local
+//   `scale` before `x`/`y`/`z`, without which score rises to 864), `0x142640` and `0x1427f0` (their file is `/Ob1` and
+//   outside this queue), a one-caller two-site `__forceinline` recent-slot fill helper (plain `inline` stays out of line
+//   at 909; adding a separate record helper breaks `0x11d000` expansion, 837..873 with 6 calls or 1180 with 7), and
+//   statement orders (`result` after `position`, `matrix.up` before `forward`, `bounds` as `x0, y0, x1, y1`, reverting
+//   each alone gives 18, 28, 16; `now` before `scale` 864).
+//   Remaining 14 differing lines on the held patch: 12 lines from the two `g_485aa0` loads (0x17f214, 0x17f2a8) hoisted
+//   above `entry->expires = 0.0f` because `g_485aa0` is declared separately from the address-taken `0x485a88..0x485ae0`
+//   global block (explicit `long` cast, implicit cast, inline getter, or `expires` before `unknown20` all tie 14), plus 2
+//   lines at 0x17f624 (`mov edx, [esp+0x94]` / `mov edi, [g_4e7408]` swap; 2..3 `cross3f_staged` with stepwise vector
+//   rows fix 0x17f624 to 0 but flip 3 loop-1 tail lines at +0x233 for score 15; dropping both stepwise vector rows and
+//   the texture pointer local gives 862 at +0xd; `planar_normalize`, `bitmap_predict_inline` texture shape, named time
+//   in fill, and 3x `cross3f_staged` without stepwise rows tie 14; `dot_product2d_stepwise` 19, `0.0f ==` loop-1 test
+//   20, `angle` inlined 35, local `scale` in vector/inverse transforms 538/539/45, random-state/seed/recent pointers
+//   449/91/561, minimum-radius/max-sequence locals 147/133).
 // @retail 0x17ef10
 bool function_17ef10(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,

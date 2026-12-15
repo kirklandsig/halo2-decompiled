@@ -1740,6 +1740,17 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // those units; retail calls 0x25d700 under one test here and calls 0x2641c0 from 0x264210, so for these callees its
 // limit was lower. BLOCKED-BY 0x2641c0 (expanded here, called from 0x264210) and 0x25c820 (called here, expanded in its
 // four other callers). Body unchanged at 404.
+// M3 lane GB r159 (15 untried compiled fast trials across 2 batches with all 12 matched peers 0x263210, 0x264330,
+// 0x265680, 0x264b50, 0x264940, 0x265050, 0x265290, 0x265550, 0x264210, 0x2641c0, 0x25c820 and 0x25d700 MATCH,
+// 0x1e34e0 25, and 0 caveats every run; control 404 at 1624/1616 B, +0x2; body unchanged): motion/context at function
+// scope, separate `sample`/`update` stores, case 2 `x` before `y` with `x * x + y * y`, case 2 reversed position
+// subtraction, case 0 `char awareness` local, 7-use `state` pointer, 5-use `age` pointer, and nested loop-tail
+// `0x25d670` guard all tie 404 (`1624 B`, identical code); 2-exit tail duplicating the maximum store 421 (`1644 B`);
+// case 0 `1.0f` clamp ahead of `0x25c860` 422 (`1632 B, +0x6`); named `change` with `+=` on `0x2683f0` 432 (`1632 B`);
+// case 1 plain cast in place of `real_to_long` 436 (`1600 B`); case 3 subtracted target bonus 436 (`1616 B, +0x6`);
+// 2-use loop-wide `prop_type` local 455 (`1636 B`); and combined `short` volatile max + `short` prior state + named
+// `change` + post-switch `0x25d740` + 2-exit tail 460 (`1656 B`). Every form keeps `ret 4`; blockers (`0x2641c0`
+// noinline, release-site `0x25c820` expansion, stacked actor index) unchanged. Body unchanged at 404.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
