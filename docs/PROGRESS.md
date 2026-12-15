@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-15: 11224 functions match
+
+```
+matched 11224 of 11326 game functions (2567684 of 2786206 bytes, 92.16%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @DigitalEpidemic's #2109: 0xb7430 matched in its own /Ob1 file (retail calls it out of line at six sites); 0x1d3fc0's component rebuild now goes through begin and end helpers and still matches; tools/build.py walks 0x1d1260 before 0xdbc80 so the calling-convention cycle closes where retail's does.
+
 ## 2026-12-15: 11223 functions match
 
 ```

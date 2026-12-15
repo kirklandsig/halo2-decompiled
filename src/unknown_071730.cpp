@@ -1212,6 +1212,18 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // (`1610 B`); flat `if/else if` readiness chain jumping to a not-ready label without redundant `transition = false`
 // stores 477 (`1543 B, fr=0x3e0`), + `bool ok` 448 (`1553 B, +0x27, 52 calls`). Still BLOCKED-BY 0x5b080's expansion
 // at this site and 0x75890's `/Ob1` boundary. Body unchanged at 317.
+// AC774 (317, nine peers unchanged). At +0x7 the state and owner trade EBP and EBX. Both frames
+// are 0x3e4. Take the transition from the completed scan 370, population test 433, both 416.
+// Clear on each miss 435, count misses and test the final position 439, hits for the deadline 418.
+// Advance at lookup with raw or typed rows 331 each, positive count and exact end 447, signed
+// distance from the first row 475. Session bound and roster total 339. Roster bound and session
+// total with or without typed rows 279. NOT kept: changed operand, held as a patch. Retail compares
+// hits with the roster count at +0x2a9 and reloads the session count for the deadline.
+// Hold the session count across the scan 400, both counts 317, session count after ratings or
+// nested population test with separate reads 317 each, conditional scan and shared rejection 424.
+// Rating as transition 424, explicit rating pass 317, separate final member test 424, restriction
+// and limit apart 317, common rejection by reason or short-circuit readiness 405 each, rating after
+// wait expiry with a shared member gate 446. All seven still place the wait setter after kind four.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

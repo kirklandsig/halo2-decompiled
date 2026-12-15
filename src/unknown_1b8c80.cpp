@@ -2268,12 +2268,11 @@ bool __stdcall function_f5d10(long vehicle_index, long bit, bool set);
 void function_26ee40(s_joint_behavior_state *behavior);
 void function_1f86a0(long actor_index);
 
-// score 3 (was 123): the 0x20 mask is compared against 0x20 at both uses, so the masked byte keeps the
-// magnitude retail's spill holds instead of being normalised to 0/1, and the build is now retail's exact 861 bytes.
-// Left: the frame is still 0x10 against retail's 0x14 (retail spills the 0x20 mask byte to frame+0x03 and keeps the
-// loop entry in EBX, saved after the early return; ours keeps the mask in BL and the entry in memory), so the tail's
-// frame offsets stay four bytes low, and in the head retail takes the actor index in EDX and reads the object table's
-// data ahead of the actor's index arithmetic.
+// score 3 (was 123): 861 bytes and the 0x14 frame now agree. The default object copy uses EDX
+// instead of EAX at +0x1cb and +0x1d9. At +0x345 the failure branch skips the shared result move.
+// Earlier at 123 the 0x20 mask was compared against 0x20 at both uses. The masked byte kept its
+// magnitude and the length reached 861, but the frame was 0x10 against 0x14. BL held the mask,
+// the loop entry stayed in memory and the actor index came in ECX instead of EDX.
 // M3 lane 8 r261: the allocator ranks the mask byte (88) far above the loop entry, whose pieces rank 28 and 8, so the
 // mask takes EBX; a forced-ranking search (40 links) found no single decision that moves it. Retail's loop lays the
 // decline call out right after the 0x40 test and reaches one shared `same` test from both arms. Measured: the decline
@@ -3304,6 +3303,13 @@ void function_1f86a0(long actor_index);
 // else arm of the 0x26c compare 2; in the final else of the two arms 2; after the arms 2; at the top of the default arm
 // 2; after the seat store 2; else arm and final else together 2; under a clear 0x40 flag 2; under an object index of
 // NONE 2. None moves the rotation. Body unchanged.
+// AC774 (3, all eight peers match). With the result set before release, slot payload and a common
+// waiting and target agreement test 34, separate transfer decisions 240, eligibility by ownership 216,
+// missing waiting target straight to failure 3 (+0x174), carrying the specified bit to validation 152.
+// One conditional seat write 16, one seat index through both writes and the later search 2. Element
+// presence after the seat write or from the inherited index 143 (EAX copy but CL updates the flags),
+// the index itself 128, a saved index only on inheritance 128, selected object validity per arm 136.
+// NOT kept: the one point at 2 comes from the result order alone.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
