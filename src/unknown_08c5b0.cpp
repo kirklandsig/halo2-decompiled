@@ -969,6 +969,13 @@ static inline long bungienet_user_voice_setting(short kind)
 // 4; the selector's test written `kind == 1L` 4 (the three the same code); the selector replaced in the handler by a
 // named bool (`kind == 1 && available`) and a conditional on it 11 (the setting in EDX and the change flag in CL); the
 // old setting and the store through a pointer to the controller's setting field 15 (90 B). Body unchanged.
+// F643: direct word / two-byte copy. Controller first on receipt and last on reset
+// 32/4, the reverse 32/11, the reverse with receipt and availability tested together
+// 32/11. Constructing the controller index and selected value together 32/4, returning
+// the pair 32/24, filling it per arm 31/24. Changing success to missing separately for
+// an inactive block and a missing commit 11/11, with the index between tests 40/40.
+// Reading the payload on commit and defaulting on final failure 11/11, with the index
+// between tests 40/40. The 40s get ECX and AX but branch at +0xc and compare AX twice.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

@@ -4863,6 +4863,13 @@ enum
 // `(data, definition, &friendly, object_index)` `function_d9b60`, and combined split body-`if` + swapped `MAX` + nested
 // `damage == 0.0f` all tie 229 (`1881 B`, same code); `long node = node_index` 283 (`1881 B`); `s_damage_object_flags`
 // copy local 309 (`1902 B`, `+0x2`); `short owner_team` local 340 (`1890 B`). Body unchanged at 309.
+// The first child flag still lands at +0xf instead of +0xb. Using the accumulator as the sole info lookup result
+// before or after the tag gave 454/490. Initializing it with info, with the node too, with both amounts as well
+// or with the node after the tag gave 460/486/572/461. Reading the primary bit instead of testing the index gave
+// 430/513/497 by mask, bit_vector_test or one model-scope result. Active tests only 414, before the first handoff 418,
+// the last three decisions 329, both child checks 323, a shared result after depletion 324. Carrying damage in the
+// accumulator across passes gave 342/360/342 at the clear, at entry or using the field throughout. Carrying both
+// amounts gave 367/384. Separate info with the node or both amounts in the initializer gave 478/538.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
