@@ -8750,6 +8750,18 @@ void function_4a780();
 // lighting strength 315, object location cluster 315. The object_get header redefines s_slot.
 // Both magnitudes once 417, fabsf 315, named dot terms 364, particle_direction_squared_2b
 // for the radius 362, vector3f_assign for both axes 390, box forward in the cross 384.
+// AC761. Clamping the radial output in place 395, sharing the raw radius 335. Both
+// leave the output slots reversed. With one draw, common completion except inactive
+// special paths 370 (also with explicit false), one rejection test 333, shared draw
+// and ordinary completion 308, draw joined with both query failures 333 or the second
+// alone 261. Using the transition result for the store and guard 339.
+// Single return with the continuation byte controlling the draw 236. All four missing
+// result loads return, with two fill bytes and EAX for both alpha pushes instead of ECX.
+// NOT kept: held as a patch because it tests a flag after setting it inside a branch.
+// In-place box position, memcpy of both axes or of the lighting direction, half extents
+// through scale_particle_vector_2b, point2f size and dot3f radius 261 each. Separate
+// translation through vector3f_scale 339. Distance pair as real_bounds 323 and k,i sum
+// then j 328 give the retail dot order. Double accumulator 356, caller 0x335e0 loses.
 // @retail 0x32350
 bool __stdcall function_32350(long index, real input_alpha)
 {
