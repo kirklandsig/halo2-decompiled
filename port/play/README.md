@@ -12,10 +12,13 @@ changes no game file.
 
 | File | What it is for |
 | --- | --- |
-| `run.py` | the run harness: builds the port with port/link.py (or reuses its objects), runs it on the user's own copy of the game's data with a gamepad script, keeps the frames asked for, and writes a short run report under `build/play/NAME/` |
+| `run.py` | the run harness: builds the port with port/link.py (or reuses its objects), runs it on the user's own copy of the game's data with a gamepad script (with a time limit, or none until it is stopped), keeps the frames asked for, and writes a short run report under `build/play/NAME/`: with link.py's sampler, the time per frame by game call, and from the kept frames' notes the graphics device's work per frame |
 | `scripts/campaign.txt` | the scripted gamepad that presses through the menus to the first campaign level (Vulkan, `--port-opt 3`, no file trace) |
 | `scripts/campaign-slow.txt` | the same presses farther apart, for the software pixel stage or a run under the file trace |
 | `scripts/title.txt` | start-up to the title screen and the profile choice only (a short run that checks the data and the first press) |
+| `scripts/main-menu.txt` | start-up to the main menu, which the game then shows for as long as the run goes (a supervised run with no time limit, or a run that measures the menu) |
+| `scripts/split-screen.txt` | start-up through the main menu's split-screen entry to its pregame lobby, and the start of a game there (offline build) |
+| `scripts/system-link.txt` | the same through the system-link entry, for the build with port/online's native families on a loopback address |
 | `test.py` | checks the harness and the scripts with no game data present |
 
 Nothing of the game's data is in this folder or written by it into the
@@ -36,6 +39,9 @@ no Wine):
     python3 port/play/run.py --script campaign --seconds 480 --every 10 --png \
         --stand-in g_484b38 --name first        # the menus to the first level
     python3 port/play/run.py --script title --seconds 90 --at 20,40,60 --png
+    python3 port/play/run.py --script main-menu --seconds 0 --no-trace --name demo  # the main menu until Ctrl-C
+    python3 port/play/run.py --script main-menu --seconds 300 --sample 0.25 --no-trace \
+        --name pace                                      # the main menu's time per frame
     python3 port/play/run.py --no-data --seconds 20     # start-up and the frame loop only
     python3 port/play/run.py --script campaign --dry-run # the command and settings, no run
     python3 port/play/run.py --clean                     # delete every kept frame and scratch root
@@ -88,6 +94,19 @@ describe them in words, and delete them (`--clean`); never keep one.
   caller;
 - each gamepad step with the run second it reached the game and the
   comment of its script line (the screen it is meant for);
+- with `--sample` (link.py's sampler), **the time per frame**: the frames
+  the game presented between two run seconds (`--profile-from`, by
+  default 10 s after the gamepad's last step, and `--profile-to`, by
+  default the last sample) and, for the main thread's samples in that
+  window, the share and the milliseconds per frame of each game function
+  they were in or under, of each call the game made into the port (the
+  innermost game function and its offset, and the port function it led
+  to), of the innermost port function, and of running against waiting;
+- with frames kept in that window, **the graphics device's work per
+  frame**: each counter of the device's frame notes that moved between
+  the first and the last kept frame, divided by the frames between them
+  (draws, vertices through the vertex stage, triangles, copies between
+  the backend's images and the memory, and so on);
 - the kept frames;
 - every file the game opened, by its game path (`d:\maps\[map A]`), with
   its result (opened, failed and why, opened for writing).
@@ -97,7 +116,42 @@ link.py's own files of the run (`run.txt`, `progress.tsv`, `files.tsv`,
 `watch.tsv`) are copied beside the report, so a later run of the same tag
 does not overwrite them. The map letters' key is
 `build/play/map-letters.tsv`; letters are given in the order runs first
-open the maps and stay the same from run to run.
+open the maps and stay the same from run to run. `frames.tsv` lists the
+kept frames' run seconds, so `--report-only` can write the report again
+with them.
+
+## A supervised run on the main menu
+
+For a demonstration that someone watches, `main-menu.txt` takes the game
+to the main menu and leaves it there, and `--seconds 0` gives the run no
+time limit:
+
+    python3 port/play/run.py --script main-menu --seconds 0 --no-trace --name demo \
+        --define 'min(a,b)=(((a)<(b))?(a):(b))' [--every 5 --png]
+
+The game shows the main menu about 100 s into the run (the presses come
+at 20, 55 and 90 s) and then waits there with the gamepad plugged in and
+no button down; the menus' 3D scene behind it keeps moving. The run goes
+until run.py is stopped: Ctrl-C in its terminal (or SIGTERM) stops
+port/link.py and the game's run with it, deletes the scratch root (the
+cache partitions, saves and profile the run made) and the frame file,
+and run.py says how long the run went; link.py writes no report then.
+`--every 5 --png` keeps the newest frame every 5 s as a picture to look
+at (from the user's data: delete them afterwards with `--clean`). The
+`--define` is the stand-in for stop A below, needed until the port's
+headers declare `min`.
+
+The port opens no window today (the graphics device draws off screen),
+and run.py takes `DISPLAY` and `WAYLAND_DISPLAY` out of the run's
+environment, so nothing the run loads can open one; `--keep-display`
+leaves them in, for the day the port has a window to show
+(port/play's own runs never use it). The menus draw at about one frame a
+second on a machine with no graphics processor (the Vulkan backend then
+runs on the host's software Vulkan device; see "The time per frame"
+below), so a viewer sees the menu move in steps. Round 389 checked the
+whole cycle: a run with `--seconds 0` stopped with SIGTERM 226 s in (the
+main menu from about 100 s) left no process of the run, no scratch root
+and no frame file.
 
 ## The scripts
 
@@ -114,6 +168,9 @@ reached the game.
 | `campaign.txt` | the Vulkan backend, `--port-opt 3`, no file trace | start, A, start, A, A, A, A at 8, 33, 58, 83, 108, 133 and 158 s (25 s apart), then two spare A presses |
 | `campaign-slow.txt` | the software pixel stage, or a run under the file trace | the same seven, 45 s apart, from 10 s, then three spare A presses |
 | `title.txt` | a short run: the title screen and the profile choice | start at 8 s |
+| `main-menu.txt` | start-up to the main menu, then nothing (a supervised run, or a measure of the menu) | start, A, start at 20, 55 and 90 s (35 s apart), each held 5 s |
+| `split-screen.txt` | the main menu's third entry to a split-screen game's lobby (offline build; a long limit) | main-menu.txt's three, two d-pad downs held 3 s at 130 and 165 s, then A at 200, 240 and 280 s |
+| `system-link.txt` | the fourth entry to a new system-link game's lobby (native families on a loopback address) | main-menu.txt's three, A on the sign-in offer at 130 s, three d-pad downs held 4 s at 170, 210 and 250 s, then A at 290, 330, 370 and 410 s |
 
 Start and A both move a screen on in these menus (on the profile list
 start selects too, and the name keyboard opens with its finishing key
@@ -128,6 +185,30 @@ after the start, so the slow script's first press is lost there: round
 and the next one, with two spares, reached the level on the second
 spare (the difficulty screen at about 351 s, the load from 381 s). The
 slow script has three spares since.
+
+**How long to hold a press** (round 389). The game reads the gamepad
+once each pass of its main loop, that is once a frame (`function_124950`
+calls `function_124c00` with the milliseconds since the last read, at
+most 100), and the menus act on what each read sees
+(`function_1907d6`). In the menus a frame takes 0.5 to 4 s here, more
+on a busy machine, so a press held shorter than the time between two
+frames can come and go between two reads, and the game never sees it.
+Round 389's watch of the game's own gamepad state (`--watch` on
+`g_4e61b8` and `g_55e758`) showed every press that a read caught reach
+the menus, and a left-stick step held 2.5 s that no read caught. Start
+and A act only on the first read that sees them down (frames down equal
+to 1), so holding them longer is safe, and `main-menu.txt` holds them
+5 s. The d-pad is different: the menus take it on its first read down,
+and again as a repeat once its time down reaches 250 ms, which at 100 ms
+a read is the third read; so a d-pad press that spans one or two reads
+moves the focus once and one that spans three or more moves it again.
+No fixed hold is safe at every frame pace: with the d-pad held 3 to 4 s
+every move landed in round 389's offline runs (7 of 7 in three runs), and
+held 1 s or 2.5 s one move in two was lost; the moves that seemed lost in
+the two native-family runs were taken by the online sign-in dialog that
+build shows first (below). A step that holds a button for a number of
+the game's reads, not seconds, would make menu moves exact (a request
+for port/runtime's scripted gamepad).
 
 **The screens on the way** (round 388, `campaign.txt` with the Vulkan
 backend and `--port-opt 3`, no file trace; the run seconds are those of
@@ -194,13 +275,154 @@ Two things the frames show on the way (lane 4's to judge):
   console's flip exchanges the two every frame; the port's Swap keeps the
   back buffer in the same memory and never writes the front one, so on
   every other frame the game samples black (lane 4's to change).
-- **The menus draw at one or two frames a second** with either backend
-  (frames 148 to 237 in 72 s). With link.py's sampler every 2 s through
-  the menus (72 samples), 81% of the main thread's samples were in the
-  Vulkan backend's flush (`port_vk_flush`), and 40% of all of them a flush
-  under a text widget's draw (`c_text_widget_45a5e0::v4`, from
-  `c_window_channel::render`); the level's loading screen draws at 16 to
-  23 frames a second.
+- **The menus draw at about one frame a second** with either backend
+  (frames 148 to 237 in 72 s here; "The time per frame" below has where
+  the time goes); the level's loading screen draws at 16 to 23 frames a
+  second.
+
+## The other menu paths (round 389)
+
+Measured with exploration scripts (kept under `build/`, not here) on the
+same settings as `main-menu.txt`'s runs: the Vulkan backend,
+`--port-opt 3`, no file trace, the presses of `main-menu.txt` to the main
+menu, d-pad presses held 3 to 4 s, A held 5 s, 35 to 40 s apart.
+Described by kind and count only.
+
+**The main menu** has five entries under the logo, the first focused:
+the campaign, the online service, split screen, system link and the
+settings. One d-pad press moves the focus one entry (the focused entry
+gets a light band behind it).
+
+- **The second entry (the online service)**, offline build: a
+  network-problem dialog over the dimmed main menu (a title, two lines,
+  two options with the second focused, two button hints); A on the
+  focused option goes back to the main menu.
+- **The third entry (split screen)**, offline build: A gives the split
+  screen's profile choice by about 7 s (four quarters: the first with the
+  player's model, the profile's emblem and name and a prompt for A, the
+  other three asking for a controller to be plugged in), and A there the
+  **pregame lobby** by about 9 s: two tabs (the first, to start the game,
+  focused), a party list with one player, a status line, a panel with the
+  game's type, map and the map's picture and five quick options, and two
+  button hints. A on the first tab starts the game: the status line turns
+  to a wait for every player to load the map and the hints to cancelling
+  the countdown and going back. **The lobby then waits**: 75 s to the end
+  of one run and 415 s (from 285 s to the limit at 700 s) in another, at
+  about one frame a second. Stop S1 below says why.
+- **The fourth entry (system link)**, offline build: a network-problem
+  dialog (a title, three lines saying no network connection was found,
+  one button hint to go on): port/online's offline answers are those of a
+  console with no network cable, so this is the expected end there.
+  With port/online's native families (`--link-arg=--online-native`, and
+  `--env PORT_ONLINE_ADDRESS=127.0.0.1` so that nothing leaves the
+  machine) the game first offers an online sign-in once the profile is
+  made: a dialog over the main menu (a title, a notice, two options, the
+  first, not signing in, focused, two button hints), which takes the
+  next press before the main menu does. Past it (`system-link.txt`, a
+  600 s run): A on the fourth entry gives the same four-quarter profile
+  choice by 295 s; A there the list of games found by 336 s (one entry,
+  to make a new game, focused, a map panel at the right with no game
+  chosen, two button hints); A on that entry the pregame lobby of a
+  system-link custom game by 377 s (the split-screen lobby's layout); and
+  A on its first tab the same wait for every player to load the map, from
+  about 411 s to the limit at 600 s.
+
+**Stop S1: the lobby's wait is the game's map copies at the menus' frame
+pace** (the port's pace, lane 4's; no fault in the game). Before a game
+starts, the game copies the maps it needs from `d:` into its cache
+partition on `z:` and `n:`: the copier (`function_2141f0`,
+`src/unknown_2141f0.cpp`, stepped by the main loop `function_12b450`
+once a pass when its last asynchronous step is done) moves one step a
+pass, and its copy loop is two steps for each 1 MB (states 11 and 12, a
+chunk of `g_448ff0[priority]` bytes). `map_load_request_get`
+(`src/loading.cpp`) asks for four maps the game keeps in the cache, at
+priorities 6, 5, 4 and 3, as long as one is not there yet, and for the
+lobby's map (priority 0) only after them, since the copier copies one
+map at a time and a request at priority 0 takes only a free slot. Round
+389's watch of the copier's state (`--watch g_55b4f0+0x808:4` and on, a
+main-menu run of 200 s): the map at priority 6 (59.7 MB) was done 5 s
+in, while the start-up still drew fast; the one at priority 5 (183.4 MB)
+began at 14 s and had 49 MB copied at 199 s, 1 MB every two frames, 0.28
+MB a second, with the request at priority 3 queued behind it (the traced
+run below opened maps A and B from `d:` and no other, so these two are
+maps A and B). A copy of 1 MB a frame pair at many frames a second takes
+seconds; here it takes many minutes. Here the lobby's map cannot
+be copied before map B's copy and the next shared map's are done: in a
+1,800 s split-screen run (`split-screen.txt`, the same watch) the map at
+priority 5 was done at about 449 s, the shared map at priority 3 (428.0 MB) copied from
+450 s to about 1,712 s (0.34 MB a second, the lobby drawing 0.68 frames a
+second), and a 46.1 MB map at priority 1, the next, had 30 MB at the
+limit. **A 2,400 s run waited it out**: the map at priority 5 done at
+about 532 s, the one at priority 3 from 545 s to 1,605 s (0.40 MB a
+second), the 46.1 MB map from 1,610 s (41 MB at 1,678 s); the frame kept
+at 1,684.5 s was still the lobby, and at 1,686.4 s (frame 1452) the run
+stopped in the multiplayer level's first game tick, at stop 9 (below),
+the campaign's stop. A traced split-screen run (720 s, the file
+trace slows the menus to 0.12 frames a second) opened no map but the
+menus' and map B in that time.
+
+## The time per frame (round 389)
+
+Measured on the main menu (`main-menu.txt`, `--port-opt 3`, no file
+trace, the machine shared with other lanes' runs at a load of 60 to 80),
+from 105 s, after the last press, to 300 s. Read-only: from link.py's
+sampler and the device's frame notes, with no change to any game file.
+
+| Run | Backend | Sampler | Frames a second | ms a frame |
+| --- | --- | --- | --- | --- |
+| p1 | Vulkan (the host's software Vulkan device) | none | 0.78 (0.82 from 150 s) | 1,283 |
+| p2 | software pixel stage | none | 0.65 (0.67 from 150 s) | 1,532 |
+| p3 | Vulkan | every 0.25 s, 633 samples | 0.50 | 2,009 |
+| p4 | software pixel stage | every 0.25 s, 658 samples | 0.58 | 1,725 |
+
+The sampler stops the run for each sample, so it slows it (0.78 to 0.50
+frames a second with Vulkan); its shares hold, its milliseconds are of
+the slower run. Where the main thread's time goes, as a share of the
+samples and milliseconds a frame:
+
+- **Every sample is in the game's frame**: `function_12190` ->
+  `function_12b690` -> `function_12b450` (the main loop's pass) ->
+  `function_223240` -> `function_2234e0` -> `function_2b5d0` (the frame's
+  draw).
+- **The menus' 3D scene behind the menu takes most of it**:
+  `function_2bcd0` (under `function_2b790` -> `function_2ba10` ->
+  `function_13680`) is in 78% of the Vulkan samples (1,571 ms a frame)
+  and 88% of the software ones (1,515 ms); the user interface's draw
+  (`function_2c790` -> `c_window_channel::render`) in 17% (343 ms) and 11%
+  (194 ms).
+- **The game's calls into the port that the time is under**:
+  `function_4daa0`+0x2cd and +0x79 -> the port's indexed draw call 55%
+  with Vulkan (1,105 ms) and 59% with the software stage (1,022 ms);
+  `function_34420`+0x416 -> the port's call that ends a draw block 19% (390 and 322 ms); a text
+  widget's draw (`c_text_widget_45a5e0::v4`+0x1a8, a stale return
+  address: the chain under it is not sure) -> the Vulkan flush 17%. The
+  samples in the game's own code, outside the port, are 1% or fewer.
+- **With Vulkan the main thread waits**: 80% of its samples (1,609 ms a
+  frame) wait in the Vulkan backend's flush (`port_vk_flush`, which
+  submits and waits for the device to finish), 19% run (the vertex
+  stage, `port_program_run`, 9%: 175 ms). With the software stage it runs
+  59% and waits 40%: the rasteriser `port_raster` 41% (708 ms), texture
+  sampling (`port_sample_lod`, `port_texel` and the rest) about 25%,
+  `port_program_run` 7% (126 ms).
+- **The work a frame** (the device's notes, 91 and 84 frames apart):
+  232 to 293 draws from vertex streams and 460 to 584 draws in all;
+  119,000 to 140,000 vertices through the port's vertex stage; 31,000 to
+  38,000 triangles, 18,000 to 23,000 of them dropped by the cull mode
+  and 5,700 to 10,500 cut by the near plane; 107 to 135 draws with the
+  stencil test; 34 render targets read as textures (Vulkan's count).
+  The software stage
+  counts 2.8 million pixels drawn a frame (9.2 times the 640 x 480
+  screen), 3.0 million through a pixel program, 1.9 million blended, 1.3
+  million kept out by the depth test and 0.7 million cube-map reads.
+
+So the menus are slow because the port draws the menus' 3D scene on the
+processor: its own vertex stage, then a software rasteriser (the Vulkan
+backend's device here is itself a software one, and the backend waits
+for it at every flush). A sampler run with `--sample 0.1`
+in round 389's first measure (71 frames, 918 samples) put more of it
+under the text widget (40%) and less under the scene (54%): the flush
+waits for every draw submitted before it, so the call that happens to
+fill the buffer or read an image is charged for the work queued ahead.
 
 ## Tests
 
@@ -213,13 +435,21 @@ setting first:
 - the campaign script's presses: start first, then only start and A
   (nothing that goes back), the keyboard's start right after the profile's
   A, at least 20 s apart;
+- the main-menu script: start, A, start only, the first at 15 s or later,
+  each held 4 s or more, 30 s apart or more, nothing after the main menu;
+- the split-screen and system-link scripts: main-menu.txt's three presses
+  at its times, then only d-pad downs (held 3 s or more, two and three of
+  them) and A, 30 s apart or more, A on the lobby last, and the native
+  build's sign-in answered first in the system-link one;
 - the runtime's own reader (`port/runtime/gamepad_script.c`, built for the
   32-bit host with the gamepad calls it never makes left empty) makes as
   many steps of each script as run.py counts, and refuses the same lines
   of a bad script (skipped when clang or the runtime's file is missing);
 - run.py's reader on a script with every action and five bad lines;
 - the dry run's command and environment (no `d:` unless asked, the scratch
-  root under the run's folder, the script, stand-ins and defines passed on);
+  root under the run's folder, the script, stand-ins and defines passed on,
+  `DISPLAY` and `WAYLAND_DISPLAY` taken out unless `--keep-display`,
+  `--seconds 0` as a limit of years and a negative one refused);
 - a whole harness run against a stand-in for port/link.py that writes the
   files a run writes: frames kept at the numbers and second asked, the
   stop's function, offset, source file and chain, the gamepad steps with
@@ -228,8 +458,27 @@ setting first:
   written again from the kept files, and `--clean`;
 - run.py stopped from outside (SIGTERM) while a stand-in link and its
   child run: both are gone and the scratch root with them;
+- the time per frame from made-up samples (the frames and milliseconds
+  of the window, the functions in every sample outermost first, the
+  shares under each game function, of each call into the port and of the
+  innermost port function, a stale sample left out) and the work per
+  frame from made-up frame notes;
 - the frame counts and the PNG copy (top row first), and the map letters
   (stable from run to run, past Z).
+
+## How far a run gets (round 389, 2026-12-15)
+
+The same as round 388's (below): on this branch (round 388's with main
+merged at 950aac1d6) `campaign.txt` with stop A's `--define` and
+`--stand-in g_484b38` reaches the first level's load and its first game
+tick, and stops at stop 9, the physics library's start-up values: 194.8
+s, frame 766, at a 420 s limit beside other runs. The loader for those
+values (Codex lane B's, `port/library/`) is not on main yet, so the
+player's path goes no further this round. `split-screen.txt` with a
+2,400 s limit goes through its lobby's wait (Stop S1, about 1,400 s at
+the menus' pace) to the multiplayer level's first game tick and the same
+stop 9: 1,686.4 s, frame 1452. `system-link.txt` reaches the same wait
+in its lobby (600 s run).
 
 ## How far a run gets (round 388, 2026-12-15)
 
@@ -247,7 +496,8 @@ none changes a file of the game or of another lane:
 The stops, in the order a run meets them:
 
 - **Stop A** (new on 2026-12-15; the port's platform layer).
-  `src/unknown_01cf50.cpp:8934` and `:8936` (the function at 0x1f5c0)
+  `src/unknown_01cf50.cpp:8955` and `:8957` on round 389's branch
+  (`:8934` and `:8936` on round 388's; the function at 0x1f5c0)
   call `min` of two `long` values, which the console's own headers give
   and the port's headers do not declare. The port's compiler then
   refuses the file ("platform layer", `use of undeclared identifier
