@@ -948,6 +948,11 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // `0x1d3f0` `68`); a local constructor-plus-flush-method holder struct `86` (`42/95 B`, `0x1d3f0` `67`, outlined
 // constructor padding with creation still out of line, NOT kept). Still BLOCKED by the link-wide inlining threshold.
 // Body unchanged at 99.
+// F622: The palette creator still stays out of line. Selecting the pointer by the status code's severity bit 70,
+// by a success conditional feeding the two-arm tail 76, clearing the caller slot on error severity 77,
+// selecting by the zero success code 99. Bitwise success and non-null tests on local / caller output 83 / 75,
+// bitwise failure or null 70, exact completion and non-null before publication 93, severity exits 81.
+// NOT kept: all 34 rows still differ. Both 70s add 29 bytes of status handling.
 // @retail 0x15b10
 bool function_015b10(
 	long index,
