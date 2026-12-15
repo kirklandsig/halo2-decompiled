@@ -1529,7 +1529,9 @@ static long own_player(long *local_index = NULL)
 
      0 to 9 s     the seat: ten tries of 0.9 s, the shooter only
      9 s          the host puts the others 8 from the shooter's
-                  vehicle on a clear line, 2 apart, facing it (a long
+                  vehicle on a clear line (the pair moved 2 to a side
+                  when that clears it; 12 or 16 away when nothing at 8
+                  does), 2 apart, facing it (a long
                   move: the host's moves of a client's player within 2
                   of where that client has it do not hold, README.md)
      10 to 16 s   the shooter aims at the nearest other player and fires
@@ -1553,7 +1555,12 @@ enum
 	FIRE_CYCLES = 16
 };
 
-static const real FIRE_AHEAD = 8.0f;	/* how far ahead of the vehicle the others stand */
+/* how far from the vehicle the others stand: 8, or when no way out is
+   clear at 8, the first of 12 and 16 that has one (round 238 on map E:
+   at 8 a turret on a platform and a vehicle its driver fires had none;
+   round 239: both hurt from 12) */
+static const real FIRE_AHEAD[] = {8.0f, 12.0f, 16.0f};
+enum { FIRE_DISTANCES = sizeof(FIRE_AHEAD) / sizeof(FIRE_AHEAD[0]) };
 static const real FIRE_APART = 2.0f;	/* and how far apart */
 /* how far above a vehicle's origin its shots begin: round 238 saw them
    start 0.26 to 0.43 above a gunner's-seat-only vehicle's origin, and 0.03
@@ -1623,17 +1630,35 @@ static bool fire_hurt(const s_fire_cycle *cycle, long i)
    flags pass through (round 238: a turret's platform edge, hit type 3) */
 static const long FOOTSTEP_RAY = 0x84000d;
 static const long SHOT_RAY = 0x2480000f;
-static bool collision_ray(long flags, const point3f *from, const vector3f *along, long ignore_object, long ignore_unit, real *hit_z)
+/* what a ray hit: the kind of hit (1 the level, 4 an object, as the
+   projectile's impact code reads them), how far along the vector (0 to 1),
+   where, and the object (NONE for the level) */
+struct s_ray_hit
+{
+	long type;
+	real t;
+	real point[3];
+	long object_index;
+};
+static bool collision_ray(long flags, const point3f *from, const vector3f *along, long ignore_object, long ignore_unit, real *hit_z,
+	s_ray_hit *what = NULL)
 {
 	union
 	{
 		byte bytes[0x100];
-		struct { long type; real t; real point[3]; } hit;
+		struct { long type; real t; real point[3]; byte unknown14[0x40 - 0x14]; long object_index; } hit;
 	} result;
 	memset(&result, 0, sizeof(result));
 	bool hit = function_1697c0(flags, from, along, ignore_object, ignore_unit, (s_collision_result_1697c0 *)&result);
 	if (hit && hit_z)
 		*hit_z = result.hit.point[2];
+	if (hit && what)
+	{
+		what->type = result.hit.type;
+		what->t = result.hit.t;
+		memcpy(what->point, result.hit.point, sizeof(what->point));
+		what->object_index = result.hit.type == 4 ? result.hit.object_index : NONE;
+	}
 	return hit;
 }
 
@@ -1653,7 +1678,7 @@ static bool ground_at(real x, real y, real z, real *ground_z)
 }
 
 /* the host, once a cycle, when the shooter sits: every other player whose
-   unit rides in nothing is put FIRE_AHEAD from the shooter's vehicle,
+   unit rides in nothing is put FIRE_AHEAD[0] from the shooter's vehicle,
    FIRE_APART from each other, facing it, with the calls the seat tries
    use. The way out from the vehicle is the first of its forward and then
    each eighth of a turn either side of it, then behind it, that has the
@@ -1664,12 +1689,19 @@ static bool ground_at(real x, real y, real z, real *ground_z)
    shots (round 237 on map E); so does the edge of the platform a turret
    stands on (round 238 on map E: a line from 1.2 up passed over it, and
    so did one to the middle between the two places, while the shots at
-   the farther of them hit the edge 3 from the turret) */
-static bool shot_line_clear(long shooter, long vehicle, const point3f *centre, real x, real y, real across, real ground_z)
+   the farther of them hit the edge 3 from the turret). Each way is tried
+   with the others side by side across it, then moved FIRE_APART to its
+   left and then to its right (round 239 on map E: the level 6.5 ahead of
+   a vehicle stopped the line to the right-hand place, and the left-hand
+   one was clear). When no way out is clear at that distance, the same ways are
+   tried at each farther one of FIRE_AHEAD; when none is clear at any, the
+   others stand at the first distance in the vehicle's forward */
+static bool shot_line_clear(long shooter, long vehicle, const point3f *centre, real distance, real x, real y, real across,
+	real ground_z, s_ray_hit *what = NULL)
 {
 	point3f from;
 	vector3f along;
-	real px = centre->x + x * FIRE_AHEAD - y * across, py = centre->y + y * FIRE_AHEAD + x * across, z = ground_z;
+	real px = centre->x + x * distance - y * across, py = centre->y + y * distance + x * across, z = ground_z;
 	if (!ground_at(px, py, ground_z, &z))
 		z = ground_z;
 	from.x = centre->x;
@@ -1678,7 +1710,7 @@ static bool shot_line_clear(long shooter, long vehicle, const point3f *centre, r
 	along.i = px - from.x;
 	along.j = py - from.y;
 	along.k = z + FIRE_AIM - from.z;
-	return !collision_ray(SHOT_RAY, &from, &along, vehicle, player_unit(shooter, NULL), NULL);
+	return !collision_ray(SHOT_RAY, &from, &along, vehicle, player_unit(shooter, NULL), NULL, what);
 }
 
 static long place_before_vehicle(long shooter, long vehicle)
@@ -1691,7 +1723,8 @@ static long place_before_vehicle(long shooter, long vehicle)
 	function_b9dd0(vehicle, &centre);
 	const real *vehicle_forward = (const real *)(object + 0x70);
 	double heading = atan2((double)vehicle_forward[1], (double)vehicle_forward[0]);
-	real fx = 1.0f, fy = 0.0f, ground_z = centre.z;
+	static const real shifts[3] = {0.0f, FIRE_APART, -FIRE_APART};
+	real fx = 1.0f, fy = 0.0f, ground_z = centre.z, distance = FIRE_AHEAD[0], shift = 0.0f;
 	int chosen = -1;
 	long others[SAMPLED_PLAYERS], count = 0;
 	for (long i = 0; i < SAMPLED_PLAYERS; i++)
@@ -1700,38 +1733,81 @@ static long place_before_vehicle(long shooter, long vehicle)
 		if (i != shooter && player_unit(i, &parent) != NONE && parent == NONE)
 			others[count++] = i;
 	}
-	for (int d = 0; d < 8 && chosen < 0; d++)
+	for (int a = 0; a < FIRE_DISTANCES && chosen < 0; a++)
 	{
-		double angle = heading + (double)turns[d] * 0.7853982;
-		real x = (real)cos(angle), y = (real)sin(angle), z = 0.0f;
-		if (!ground_at(centre.x + x * FIRE_AHEAD, centre.y + y * FIRE_AHEAD, centre.z, &z))
-			continue;
-		bool clear = true;
-		for (long t = 0; clear && t < count; t++)
-			clear = shot_line_clear(shooter, vehicle, &centre, x, y, ((real)t - (real)(count - 1) * 0.5f) * FIRE_APART, z);
-		if (!clear)
-			continue;
-		chosen = d;
-		fx = x;
-		fy = y;
-		ground_z = z;
+		for (int d = 0; d < 8 && chosen < 0; d++)
+		{
+			double angle = heading + (double)turns[d] * 0.7853982;
+			real x = (real)cos(angle), y = (real)sin(angle);
+			for (int m = 0; m < 3 && chosen < 0; m++)
+			{
+				real z = 0.0f;
+				if (!ground_at(centre.x + x * FIRE_AHEAD[a] - y * shifts[m], centre.y + y * FIRE_AHEAD[a] + x * shifts[m], centre.z, &z))
+					continue;
+				bool clear = true;
+				for (long t = 0; clear && t < count; t++)
+					clear = shot_line_clear(shooter, vehicle, &centre, FIRE_AHEAD[a], x, y,
+						shifts[m] + ((real)t - (real)(count - 1) * 0.5f) * FIRE_APART, z);
+				if (!clear)
+					continue;
+				chosen = d;
+				fx = x;
+				fy = y;
+				ground_z = z;
+				distance = FIRE_AHEAD[a];
+				shift = shifts[m];
+			}
+		}
 	}
 	if (chosen < 0)
 	{
 		fx = (real)cos(heading);
 		fy = (real)sin(heading);
 	}
-	printf("%sthe way out from vehicle 0x%lx: %s\n", who, (unsigned long)vehicle,
-		chosen < 0 ? "none is clear, its forward" : chosen == 0 ? "its forward, clear" : "an eighth of a turn or more off its forward, clear");
+	/* the vehicle's nose up (or down, below 0) in degrees: a weapon its
+	   driver fires points where the vehicle points (round 238) */
+	double nose = asin(vehicle_forward[2] < -1.0f ? -1.0 : vehicle_forward[2] > 1.0f ? 1.0 : (double)vehicle_forward[2]) * 57.29578;
+	printf("%sthe way out from vehicle 0x%lx: %s, at %.0f, %.0f to the side (its nose %.1f degrees up)\n", who, (unsigned long)vehicle,
+		chosen < 0 ? "none is clear, its forward" : chosen == 0 ? "its forward, clear" : "an eighth of a turn or more off its forward, clear",
+		distance, shift, nose);
+	for (int a = 0; chosen < 0 && a < FIRE_DISTANCES; a++)
+	{
+		/* what stops the forward lines, at each distance: the level, or an
+		   object (a body or a weapon a killed player left there is one) */
+		real z = centre.z;
+		if (!ground_at(centre.x + fx * FIRE_AHEAD[a], centre.y + fy * FIRE_AHEAD[a], centre.z, &z))
+		{
+			printf("%s  at %.0f ahead: no ground\n", who, FIRE_AHEAD[a]);
+			continue;
+		}
+		for (long t = 0; t < count; t++)
+		{
+			s_ray_hit what;
+			memset(&what, 0, sizeof(what));
+			real across = ((real)t - (real)(count - 1) * 0.5f) * FIRE_APART;
+			if (shot_line_clear(shooter, vehicle, &centre, FIRE_AHEAD[a], fx, fy, across, z, &what))
+				printf("%s  at %.0f ahead, %.1f to the side: clear\n", who, FIRE_AHEAD[a], across);
+			else if (what.object_index != NONE)
+			{
+				byte *object = object_data(what.object_index);
+				printf("%s  at %.0f ahead, %.1f to the side: object 0x%lx (type %d) %.0f%% of the way, at %.2f %.2f %.2f\n", who,
+					FIRE_AHEAD[a], across, (unsigned long)what.object_index, object ? (int)object[0xaa] : -1, what.t * 100.0f,
+					what.point[0], what.point[1], what.point[2]);
+			}
+			else
+				printf("%s  at %.0f ahead, %.1f to the side: the level (hit %ld) %.0f%% of the way, at %.2f %.2f %.2f\n", who,
+					FIRE_AHEAD[a], across, what.type, what.t * 100.0f, what.point[0], what.point[1], what.point[2]);
+		}
+	}
 	for (long t = 0; t < count; t++)
 	{
 		long unit_index = player_unit(others[t], NULL);
-		real across = ((real)t - (real)(count - 1) * 0.5f) * FIRE_APART;
+		real across = shift + ((real)t - (real)(count - 1) * 0.5f) * FIRE_APART;
 		point3f place;
 		vector3f forward;
 		real z = ground_z;
-		place.x = centre.x + fx * FIRE_AHEAD - fy * across;
-		place.y = centre.y + fy * FIRE_AHEAD + fx * across;
+		place.x = centre.x + fx * distance - fy * across;
+		place.y = centre.y + fy * distance + fx * across;
 		if (!ground_at(place.x, place.y, ground_z, &z))
 			z = ground_z;
 		place.z = z + 0.3f;
@@ -1741,7 +1817,7 @@ static long place_before_vehicle(long shooter, long vehicle)
 		function_b9a50(unit_index);
 		function_b75a0(unit_index, &place, &forward, g_4687b0, NULL, false);
 		printf("%splayer %ld is put %.1f from vehicle 0x%lx (at %.3f %.3f %.3f), %.1f to the side, at %.3f %.3f %.3f, at game time %ld\n",
-			who, others[t], FIRE_AHEAD, (unsigned long)vehicle, centre.x, centre.y, centre.z, across, place.x, place.y,
+			who, others[t], distance, (unsigned long)vehicle, centre.x, centre.y, centre.z, across, place.x, place.y,
 			place.z, g_510c54 ? g_510c54->game_time : -1L);
 	}
 	return count;

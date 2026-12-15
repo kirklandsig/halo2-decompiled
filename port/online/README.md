@@ -271,9 +271,19 @@ under the place and, to each of the others' places, a clear line for
 the game's collision ray (0x1697c0, with the flags of the projectile's
 path test, 0x2480000f) from 0.4 above the vehicle's origin (where its
 shots begin, below) to 0.5 above the ground there (the point the
-shooter aims at). On map E nobody was hurt before the line was
+shooter aims at). Each way is tried with the others side by side
+across it, then with the pair moved 2 to its left and then 2 to its
+right. When no way out is clear at 8, the same ways are tried at 12 and
+then at 16 (round 239), and the first clear one is taken; when none is
+clear at any of the three, the others stand 8 in the vehicle's forward,
+and the host prints what stops each forward line (the level, or an
+object, with where). The line that says which way was taken gives the
+vehicle's nose pitch too: a weapon its driver fires points where the
+vehicle points. On map E nobody was hurt before the line was
 tested; with the test, the ray found the line ahead of the vehicle
-blocked in 3 of 4 cycles. For six seconds the shooter's copy turns its
+blocked in 3 of 4 cycles. At 8 alone the platform turret on map E and
+a vehicle there that its driver fires had no clear way out (round 238);
+at 12 both have one, and both hurt from there (round 239, below). For six seconds the shooter's copy turns its
 player to its target and holds the right trigger, then X takes it out
 again. The target is the nearest other player at the fire's first
 frame, held for the whole fire (round 238: picked anew each frame, the
@@ -366,7 +376,8 @@ of the seat facing clamp, 0x187510; not kept in the test):
   (`unit_object_type.cpp`) and 0x161cd0's approach test; not measured.
   The fix belongs to the game source (set the two at start-up, as
   `unknown_0bfd20.cpp` sets `g_547638` and `g_547634`) and is not made
-  here.
+  here. It is on main since round 239's base: `unknown_11d180.cpp` sets
+  both at start-up, as retail does (0x376f54 and 0x376f74).
 - The 5-seat vehicles on map E are ones their driver fires: the driver's
   seat has the gunner's flag too, so 0x248 and 0x24c hold the same unit,
   and the other four seats ride along. Their weapon points where the
@@ -397,6 +408,46 @@ out after theirs). Every client saw every hurt the host saw, and no
 fire run made an SSE fix-up. On a second scratch copy with `g_5476c4`
 set to pi, map D's turrets aim where they are told, and with the first
 of them left out from the start, map D gave 4 hurt in 4.
+Round 239's runs, the scratch copy with stops 5 and 6 (main now sets pi
+and 2 pi at start-up), 100 to 160 s in the map, one game. With the
+farther places alone: map D 4 hurt in 4 (twice; the leaning turret that
+hurt nobody in round 238 killed from 12) and map E with three machines
+4 in 5 (four runs; the platform turret hurt from 12 in each, and the
+vehicle its driver fires hurt from 12 in its first cycle and found no
+clear way in its second). With the pair moved sideways too, the final
+test: map E 5 in 5 (three runs, the same each time: every vehicle hurt
+someone and none was left out), map D 4 in 4 (twice), map A 3 in 3
+(three times), map B 3 in 3 and map C 3 in 3. Every client saw every hurt the host saw.
+
+What round 239 found (scratch prints, not kept in the test):
+
+- **The vehicle its driver fires on map E** (5 seats). In the cycle with
+  no clear way, its shots (9 degrees up, its nose 4 degrees down) all hit
+  the level at one place 6.5 ahead of it, a little to the right of its
+  forward. The line test found the same place stopping the line to the
+  right-hand target (at 12 and at 16), and the left-hand one clear. With
+  the pair moved 2 to the side, the test finds a clear way at 8 for
+  every vehicle on map E, and each of them kills.
+- **Projectile impacts with and without pi.** A print in
+  `function_faa60` (0xfaa60) on two copies, one as main has it and one
+  without the start-up values of `g_5476c4` and `g_5476c8`, over map D
+  and map E (`--actions 4`) and map A (`--actions 4`, and `--actions 3`
+  with its shots and grenades): 1,892 impacts on the hosts of the four
+  pairs, of 7 projectile kinds.
+  With pi, the angle helper (0x11ce20) gives 1.58 to 3.08 radians for
+  every impact (the path meets the surface's normal at an obtuse angle),
+  and the impact angle the response test reads (that less pi/2) is 0.01
+  to 1.51. Without pi the helper gives -1.54 to -0.08 and the impact
+  angle -3.12 to -1.65, for every impact. None of the material
+  responses these impacts met has angle bounds (both 0, which the test
+  skips), and none scales its effects by the angle (all by damage), so
+  the response taken and the effects' scale do not depend on it here;
+  paired runs differ only in where the shots land. A response with an
+  angle window (a ricochet range) would never open without pi, and one
+  that scales its effects by the angle would scale them to 0. The
+  measured difference pi makes is the aim: map D's leaning turret,
+  placed at 12, put 61 shots into the level without it, and 8 into its
+  target (a kill) with it.
 
 Where they stop, in order (rounds 228 to 235). The game source's fixes
 for stops 2, 7 and 8 are on main (as game-build changes, or changes the
