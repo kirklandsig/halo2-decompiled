@@ -556,6 +556,18 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // dropping decal_project_point_17d9a0 in 0x17dd80 only (point2f_set 365, direct x/y 364, direct y/x 366 at 1799 B,
 // 436/432 insns; NOT kept: collapses retail's by-value bool zero-extend and worsens mk 68 -> 71..73). Still differs:
 // iteration in EDX across the back-edge and XMM hoisting across 0x120790. Body unchanged at 381.
+// M3 lane GD r90 (22 valid untried compiled fast trials across 2 batches with 0x22bbca, 0x120790, 0x17d900, 0x17d9a0,
+// 0x17e490, 0x17ed70, 0x14a300 and 0x11cf50 all MATCH every run, 0 caveats; control 381 at 1799/1799 B, +0x4a,
+// fr=0x5c; body unchanged): static __stdcall or static without __stdcall (still emits retail's ret 0x2c under /Gr),
+// static g_444a38/g_55ec10, non-const g_444a38, struct-wrapped g_55ec10[2], decal_project_point_17d9a0 taking
+// point3f const * and returning point2f *, separate polygon_count++ with unsigned 1U << i, local count in
+// decal_add_adjacent_17dd80, while (point_count > 0) with closed-ring break, angle <= on both angle tests, byte flags
+// field in s_decal_mesh_face, and nested tag-block structs in s_decal_mesh_view all tie 381 (same code); length !=
+// g_45dbd8 with 1.0f / 256.0f 379 (1799 B, -2 under keep bar); !((point_mask >> i) & 1) 381 (1799 B, +0x12); direct
+// inline UV without u/v locals 381 (1799 B, +0x12) and inline x/y/u/v 382 (1800 B); stepped point2f const * in output
+// loop 381 (1799 B); 0x239b80 valid-flag clip block (normal->i/j) + static + direct UV 395 (1815 B), and with inline
+// function_17d900 + next-edge-first latch 397 (1815 B); long first_edge = face->first_edge in clipping / both walks
+// 410 / 404 (1805 / 1801 B, fr=0x60); ternary count/other_count init 419 (1799 B). Body unchanged at 381.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
