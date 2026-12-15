@@ -2816,6 +2816,13 @@ void function_27dd10(void)
 // scale arm with the fraction named for orientation_scale_blend 2 / 2 (0x288570 120); both 2 / 2 (0x288570 120);
 // root_offset_scale with the inherited offset named ahead of the product 2 / 62; the saved frame index typed `long`
 // 2 / 2 (same code). Body unchanged.
+// F645. Restoring the current frame, next frame or next with fraction after decode
+// 116/403/403, after interpolation 83/83/91. Using compute_component_orientations
+// only for rotation, translation or scale 4/2/2, for both later passes 2, for rotation
+// with either later pass 4. The common rotation walk also reverses the translation
+// reloads. Applying a negative weight to the current error in scale, destination
+// translation or decoded translation 54/166/49, both translations 185, all 194.
+// Giving rotation its own index, flag cursor or both across the count clamp 20/37/41.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
