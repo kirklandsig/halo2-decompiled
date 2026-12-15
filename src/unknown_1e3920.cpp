@@ -1823,6 +1823,12 @@ void function_1e3b60(long actor_index);
 // and takes it in EAX, and this function MATCHES (reduced-image screen and fast check; six more forms on that base
 // match it too). Ten other forms of that body leave the argument on the stack and this function at 25 (all listed in
 // 0x262ba0's note). Still BLOCKED-BY 0x262ba0. Body unchanged.
+// AC753: still push EBX for 0x262ba0 where retail copies it to EAX. The
+// other 85 instructions agree after resolving targets. The periodic view's
+// admission and swarm fields, direction sentinels in the reset view, or one
+// control view for both lookups scored 25 each. Splitting the clear at the
+// jump, focus or prop selection fields scored 74/102/72. The current slot via
+// data_datum_iterator_set_current at entry, reset or both scored 82/57/89.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {

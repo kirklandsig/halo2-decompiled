@@ -3547,6 +3547,15 @@ void function_2818e0(void)
 // unchanged.
 // M3 lane 11 r242: the five shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 2, 2, 2. Body
 // unchanged.
+// AC753: the rotation counter still reloads ECX before EBX. A common overlay
+// using vector3f_add_scaled or selecting the plain sum for full weight scored
+// 4 each. Frame displacement via vector3f_assign and a scaled add or separate
+// scale and add 135 each. Scalar SSE overlay by axis with a destination load
+// or value 365/360, named axes with lane stores or lane adds 389/415. Shared
+// packet end for empty and occupied groups 380, clipped for both 87, shortened
+// in place 384. Typed short map, dword flags or both on s_graph_inheritance 2 each.
+// Moving a transform position with point_offset_along_vector at unit distance,
+// in both overlay arms or with one selected distance scored 4/61/4.
 // @retail 0x281b60
 void function_281b60(void)
 {
