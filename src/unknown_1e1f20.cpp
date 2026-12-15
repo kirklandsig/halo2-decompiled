@@ -1923,6 +1923,14 @@ void swarm_leader_detach(long actor_index);
 // 298 each; file-local `static inline` memory release, `for`-init `prop_iterator`, scoped iterator blocks, `while` slot
 // loop, `slot_index++`, `slot_index` declared before `for`, `slot_index >= 4 ? NULL : ...`, direct `g_5047f4`,
 // `bit_vector_test`, and `s_object_position_view` all tie 297 (`996 B, fr=0x24`). Body unchanged at 59.
+// M3 lane 2 r232 (fast screen with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150 and 0x1e23c0, MATCH each run; control 59;
+// the 4 form rebuilt 4 at 980 B). On the 4 form the actor totals 14 (+184 where referenced, -170 live and unused over
+// 31 blocks; the -1 blocks are the 0x203fb0 call, the prop walk's entry, the prop scan's entry and the actor scan's
+// exit) against the memory walk pointer's 15. Forms on the 4 form: the prop scan's iterator index set before its data
+// 4 (same code); `first_prop_index = NONE` stored after the prop scan, ahead of the actor scan, 191 (964 B); the actor
+// scan as `if (actor == other) continue;` 4 (same code); the leader index at +0x7c named for its test and the
+// 0x2694d0 call 4 (same code); the node's view index read through `prop_node_get` at both uses 295 (996 B). Body
+// unchanged at 59.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

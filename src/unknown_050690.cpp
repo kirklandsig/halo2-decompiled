@@ -511,6 +511,12 @@ long __stdcall function_516d0(bool reduced, dword seed,
 // draw defaulted to the shared draw and overridden under the liquid test 608; the facing products with the point's
 // component first 560 (same code); the kind-1 length test as `0.0f < arc->length` 560 (same code). Body unchanged;
 // still BLOCKED-BY 0x131bb0's expansion at the colour-curve site.
+// M3 lane 2 r232 (fast screen with 0x50690, 0x507e0, 0x516d0, 0x13be80 and 0x131bb0, MATCH each run; control 560 at
+// 3694/3578 B): every form keeps 0x131bb0 expanded at the colour-curve site. The point-count skip as `if (count < 2)
+// continue;` 561; the point time as `step * (real)k` 560 (same code); `colour.alpha = alpha;` stored ahead of the
+// colour-curve call 570; the width and amount curves evaluated ahead of the colour 761 (3677 B); the index and
+// facing factors as `alpha *= ...` 560 (same code). Body unchanged; still BLOCKED-BY 0x131bb0's expansion at the
+// colour-curve site.
 // @retail 0x508d0
 void __stdcall function_508d0(void *payload_data)
 {
