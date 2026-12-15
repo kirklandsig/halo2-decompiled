@@ -6947,6 +6947,28 @@ extern dword g_4e6494;
 // packed range, word start, typed shader group or direct row tag 129 each.
 // Word slot 142 (right three loads but MOVZX after ADD), short or byte pass
 // 230/241, stage mask bitfield 154.
+// F627 (129). Absolute pass with the original counts and draw 10. Keep
+// the selected row too 105 (extra LEA), use five-word rows 3. Absolute
+// and masked tag indices alone 126, with data 90, program 36, both blocks
+// 37. Word offset and pass data 44, loads ECX, EAX, EDX at +0x265
+// but still EAX for the section. With program 18, header 4 (EAX and
+// ECX exchanged), both blocks 3, first index 26, table 33, tag slot 52
+// or 44 without data. Direct descriptor and program 18, descriptor only
+// 48, with slot or table 37/34. Unsigned or word section, section rows,
+// mesh counts or count helpers 44 each. Packed range with data or without
+// 168/182, promoted 44/126. Full tag or instance 44, reference copy 119,
+// byte offset 145, stream selection 18. Original order, word offset or
+// array descriptors 129/129. Offset with data only 44.
+// With that pass lookup, section index and table 2, also 2 with the
+// typed mesh or the transform. At +0xe1 and +0xe7 the load and add use
+// EAX for the table instead of ECX. Section byte or word offset 44,
+// resolved section 64, block 44, base and displacement 254. Full row
+// tag with data, slot, both or instance 52. Transform with index 44,
+// geometry with index 72, bounds count or values with flags 44, count
+// set 187. Table before sentinel 45, region and section 44, region loop
+// 68. Both stage indices 87, range table with either index 150.
+// NOT kept: grouping, nonpositive tests and strip order. The closest
+// forms are held as patches.
 // @retail 0x4c690
 void function_4c690(long tag, transform4x3f const *nodes)
 {
@@ -7927,6 +7949,28 @@ void function_47ea0(short stage, byte flags);
 // Projection with position, bounds or query 39/20/213. Original loops with
 // function_1cd90, function_1cc30 or both 316/334/339 (both on 20 cost 0x4f010
 // at 177). Shared camera products and PIN with either correction 331.
+// F627 (317). Byte match at 1592 B, held as a patch. NOT kept: the
+// full check loses 0x185be0 (0 to 2, XORPS and MOVSS swapped at +0x21c).
+// Review (machine 3): the reason it is held is steering, not 0x185be0 (an accepted
+// flip): the projection flag copied through two arms and file-local __forceinline
+// helpers. A match must come from real forms alone.
+// Use both projection arms, a segment length from basis_dot_xzy and
+// scale_particle_vector_2b in a normalization helper, then the position
+// before depth and PIN with one radius. This gets 20, draw base +0xc.
+// In both draws take span and radius by const reference, return the
+// greater width and write the radius to the height output. Base +0x10,
+// height loaded before scaling, 0 in preview, plain and full checks.
+// Writing both outputs only for the ordinary draw also gave 0 in preview.
+// Both outputs on both draws, reversed factors or height returned 20
+// (MOVAPS instead of MOVSS), value inputs 128, square branch 164.
+// Direct scale or inverse 238, original loops 319, unit segment from
+// endpoints 238. Separate comparison, maximum on fields or output 20,
+// maximum by reference 220. Bounds pair 146/165, correction 39/42/143.
+// Filtered size pair 80, scaled pair or planar_scale 163. Height for
+// ordinary or filtered maximum 127/44. Width at calls from point, fields
+// or scalars 20/20/65. Size from point 20, height first 133 or 142.
+// Height output in one draw or both 139/142, width floor 41/24. Query
+// on depth or point 213. Reference result and scalar inputs cost 0x4f010.
 // @retail 0x4f7e0
 bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, long bitmap,
     real cosine, real sine, bool segments, bool perspective, bool filtered)
