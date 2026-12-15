@@ -136,8 +136,6 @@ struct s_flagged_value
 #define g_511020 (*(s_flagged_value *)(g_511000.unknown00 + 0x20))
 #define g_511028 (*(s_flagged_value *)(g_511000.unknown00 + 0x28))
 
-extern byte g_510ca1;
-
 #include "game_results_object.h"
 
 #endif
