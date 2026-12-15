@@ -2286,6 +2286,19 @@ static __forceinline long function_1ec690_clear_probe(byte const *input, s_state
 // `magnitude2d` in slowdown 198; `_mm_setr_ps` translation 260; uniform `velocity` pointer 307 (304 with early
 // `changed`); `long rigid_body_index` in support lookup 434 (fixes all 59 register-rotation diffs but widens the `!=
 // NONE` test by 2 insns). Body unchanged at 62.
+// With the entry clear first, checked short-to-long conversion from the getter 137, sharing the index
+// with the contact check 137, checking both indices 254. Squared target length, in-place surface scale
+// or typed support chain with the conversion 137 each, typed velocity and acceleration fields 501.
+// The checked slot inside a point sampler gives 8 at +0x31f. The call at +0x17b and probe agree.
+// Checked component, typed owner lookup or direct target length 8 each, target vector throughout 10,
+// facing vector 8. Whole update 661 or inlined 497, object or ease input sampler 571/573 or inlined
+// 8 each. Full typed input 8. With both ticks through component_time_step the rotation agrees, 2 at
+// +0x7f3. At +0x7f0 retail loads the change from ESP+0x34 before adding [EDX], here the reverse.
+// Change first in one or both sums, physics_gravity_get, typed contacts or components, change declared
+// at entry, vector3f_scale with or without vector3f_assign or returning the sample pointer all give 2.
+// copy_vector for both saved samples, output or all 484/514/516, reset or successful sample 392/469.
+// Inline velocity restoration 6, typed contact predicate 24. NOT kept: entry order and one-caller
+// helpers. Checked sampler with component_time_step held as a patch.
 // @retail 0x1ec690
 void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
 {
