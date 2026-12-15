@@ -1782,6 +1782,25 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // with two-field `vector3f` cross 108 (`887 B, fr=0x28`); 0x29c860-shaped helpers (5-arg, angle, in-place) 123 each
 // (`882 B`); three-field `vector3f` cross struct 124 (`880 B`); 0x1055b0-shaped helper 129 (`884 B`). Body unchanged
 // at 114.
+// F639. The axis copy through copy_vector gets XMM5 at +0x133 but loads K there instead
+// of J and still shares +0x14 between sample and sine. Initial draw, axis, both through
+// copy_vector 141/125/166. Axis matrix and vector3f_rotate_into_axes 331. Forming the
+// cosine and projection sum before reusing the axis for a staged cross 123, subtracting
+// by component 156, scaling the cross before vector3f_add 147 or 136 from the projected
+// axis. Separate cross and sum 144 at 880 bytes reads J, K, I once each but spills the
+// scaled J and K at +0x28 and +0x2c. In-place indexed rows on the global without an input
+// copy 157 with cross3f, 144 staged.
+// First weight through function_259d0 187. Two-step weighting loop with cosine or phase
+// outside 232/267, clock first with cosine inside or outside 245/239. Cosine accumulator
+// 114, clock first 121 or 122 in double precision. One real phase for both cosine calls
+// after or before the draw 188/189, with the first call as range bound 197.
+// Three separate scales with vector3f_add 149. Projecting in the axis with a separate
+// scaled tangent 150 or 138 staged. Original cross sign and vector3f_assign on the
+// differences 155, adding projection to the scaled direction 182, scaling the axis 136.
+// Double phase for the first cosine 119. Clock first with phase before or after the
+// sample 108 each, two cosines of that phase 103. Only frame and sample offsets differ
+// through +0x115. NOT kept: earlier clock read and one-use phase at 108, earlier clock
+// read and repeated cosine at 103. Held as patches.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

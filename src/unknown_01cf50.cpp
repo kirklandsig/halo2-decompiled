@@ -4703,6 +4703,16 @@ void function_48010(real const *color);
 // completed stage count 314 (two returns), per program 256, PS_TEXTUREMODES with one shared test 274.
 // PS_COMBINEROUTPUTS for both scales 329. Blend enable from the destination factor 268, common blend
 // calls with textures from the count 361 or per program 312. No inline device updates in these forms.
+// F639. Grouping formats zero and two with the fallback restores the load at +0x135 but
+// decrements at +0x139 without the zero test. With cached mode comparisons 241, selecting
+// the descriptor after the slot calls 238, paired final inputs 271. Selecting the slot
+// first 272. Slot or descriptor as key for both calls and upload 277/272, slot through
+// function_1cc30 282. Those three change to RET 4 and lose 0x4fe20. Separate upload test
+// 207. Value initialization 342, flag expressions at the state calls 223. Paired final
+// inputs in an inline routine 246, with value initialization 322 or direct call 218.
+// Running stage index with one count store 254, with the count field as index 303,
+// publishing per program 210. The last two with cached comparisons and member submission
+// 318/244. One device update in each, against five.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -8677,9 +8687,10 @@ PRIVATE inline void glyph_remove_first_1f5c0(bool *removed)
     }
     g_4b62a2 = (g_4b62a2 + 1) & 0x1ff;
 }
-// score 328 (was 342): 1108/1133 bytes. Probe 0x201c for 0x2020, pixels at +0x2c for +0x30.
-// The index/sentinel use ESI/EBX for EBX/EBP and the pool EDI for EAX. Only the third removal
-// remains a call. The clipped fill still writes its rows in a different order.
+// score 296 (was 328): 1108/1133 bytes. The 0x2020 probe and pixels at +0x30 agree.
+// At +0xa we save EBX before loading the pool into EDI. Retail loads EAX first.
+// Index and sentinel use ESI/EBX for EBX/EBP. The third removal remains a call.
+// The right clamp branches, and the fill adds the buffer after the row offset.
 // MiniMax I (11-11): the scaled character offset used for the pointer and the later slot store added
 // the dword home (1092 -> 1108 bytes). Plain header 365. Rechecks found the two word slots missing
 // and the parameter and pool registers unchanged. Retail stores the flag at +0xf before pushing EDI,
@@ -8846,6 +8857,25 @@ PRIVATE inline void glyph_remove_first_1f5c0(bool *removed)
 // accessor at the slot uses 2 / 1880; the lock argument as a flag word 4 / 2010, four other flag spellings 251. Random
 // draws over these spellings (407 samples): none below 2, the number between 14 and 28 or 1880 and 2010, never in the
 // band. Not kept: the 2 forms rest on a one-use bitmap local and one-caller accessors; held as a patch. Body unchanged.
+// AC775. Nullable record at admission and eviction 344, both links 369, retain
+// or renew the pending record 355/382. Separate unlink 369, nullable scans 387,
+// one entry 357, indexed entries 536. Residency test, header member or whole
+// clip 310 each. Overlap, prior row or both as predicates 322/338/305. Shared
+// signed band with residency or slot result 317/314.
+// Slot query with separate wrap, growth, space check, extent tests, lock or
+// upload 4 each. Eviction result 6, dimensions 310. NOT kept: one-caller helpers,
+// order and conditional wait. Held as patches. At 4 the stores at +0x4f and
+// +0x53 trade places and the fill still adds the buffer last at +0x353.
+// Typed slot with displacement 328, indexed pool 342, ordinary header 379.
+// Typed upper limits written twice in either selection 296, all edges repeated
+// 320. Relative row against heights 327, ordinary header 347. Standard minimum,
+// both bounds or direct bounds 317/352/371. The existing minimum macro on both
+// typed bitmap limits gives 296 with each limit written once.
+// Shared far edge or padded size 4, signed end helper 21, cursor step 4,
+// height by value 333, clear bounds by slot 4. Direct header readiness with
+// shared far edge or padded size 2. Both still add the buffer last at +0x353.
+// NOT kept: order, clip grouping, conditional wait and one-caller helpers.
+// Held as patches.
 // @retail 0x1f5c0
 void __stdcall function_1f5c0(long character_index)
 {
@@ -8901,11 +8931,9 @@ void __stdcall function_1f5c0(long character_index)
         long top = (long)g_4b62b0[slot].position.y - 1;
         short first_y = (short)(top > 0 ? top : 0);
         long right = (long)g_4b62b0[slot].position.x + header->width + 1;
-        long width = (long)*(short *)((byte *)g_4b62ac + 4) - 1;
-        short end_x = (short)(right <= width ? right : width);
+        short end_x = (short)min(right, ((s_type_7ba8e9 *)g_4b62ac)->width - 1);
         long bottom = (long)g_4b62b0[slot].position.y + header->height + 1;
-        long height = (long)*(short *)((byte *)g_4b62ac + 6) - 1;
-        short end_y = (short)(bottom <= height ? bottom : height);
+        short end_y = (short)min(bottom, ((s_type_7ba8e9 *)g_4b62ac)->height - 1);
         for (long y = first_y; y < end_y; y++)
             for (long x = first_x; x < end_x; x++)
                 *(word *)(destination + y * pitch + x * 2) = 0x0fff;

@@ -4425,7 +4425,7 @@ PRIVATE inline real vehicle_angle_fraction(real angle)
 // 0x74, with the two parameter loads and the first local four bytes higher here, and the velocity and force homes stay
 // where they are because retail inlines 0x142640 and 0x1427f0 while this file calls them in another file, so those
 // helpers' inlining cannot be reached from here.
-// score 976 (was 1000): Statement-by-statement walk against retail (2026-11-06, v1B) found no behaviour difference
+// score 942 (was 976): Statement-by-statement walk against retail (2026-11-06, v1B) found no behaviour difference
 // MiniMax R (11-06): no new form, no lower score (1000); the frame is 0x78 against retail's 0x74 and the homes
 // between them are not one uniform shift (the parameter reloads sit 4 apart, the pair at esp+0x64 0x10 apart and the
 // first float home 8 the other way), so it is not a single missing local; the column alignment of this round
@@ -4833,6 +4833,20 @@ PRIVATE inline real vehicle_angle_fraction(real angle)
 // Stepwise glide speed 1120, global up at each use 1104, turn the lateral axis in place
 // with cross3f_staged 1026, both crosses 1087. Scaled pitch and lift vectors 1082, staged
 // forward push or both pushes 1000 each. Common yaw projection 1045 or stepwise 1097.
+// M3 lane GA r160 (26 untried compiled fast trials across 3 batches + plain full-LTCG verified with 0xefde0 561,
+// 0xf6d10 569, all 10 matched peers 0xa75d0, 0x142640, 0x1427f0, 0xba690, 0xf6670, 0x2b400, 0x30bf0, 0xba1d0, 0xd1210
+// and 0x2056e0 MATCH, and watch 0x1c4590/0x24cf66/0x214ac0/0x214b80 MATCH, 0 caveats; control 976 at 4698/4666 B,
+// +0x2, fr=0x78, al=790, mk=272, ins=1092/1092): KEPT 942 (-34, plain-verified at 4698/4666 B, +0x2, fr=0x78, al=784,
+// mk=263, ins=1092/1092) using existing cross3f(&left, up, &direction) and two vector3f_add_scaled calls on the glide
+// forward/up push (aligning the glide push schedule, mass scaling and wobble-loop header with retail). Independent
+// ablations both gain: vector3f_add_scaled push alone 968 (mk=270; recomputed scale 968 at mk=276; with forward_push/
+// up_push locals 976; with vector3f_scale mass 968), cross3f alone 953 (cross3f_staged alone 953; combined with
+// cross3f_staged 942, with vector3f_scale mass 942, with recomputed scale 942). Other trials on 976/968: dot3f yaw
+// both arms + push 974; yaw vector3f_add_scaled 1020 (4666 B); cross3f glide left + push 1040; dot3f + single-eval PIN
+// in yaw 1043 (4666 B); dot3f planar speeds + push 1053; glide pitch/lift vector3f_add_scaled 1103 (with push 1103);
+// airborne torque 3x vector3f_add_scaled 1122 (late damping 1107, zero-init error 1122, with glide 1146, all 8 sites
+// 1200); dot3f glide speed + push 1123; direct g_4687b0 + push 1123; airborne cross3f + aggregate 2d copies 1145;
+// glide dot3f + cross3f + all 4 add_scaled 1184. Frame 0x78 vs 0x74 and 0x142640/0x1427f0/0xa75d0 call split remain.
 // @retail 0xf3010
 void __stdcall function_f3010(long vehicle_index, s_vehicle_physics_state *state, real steering)
 {
@@ -5110,19 +5124,14 @@ void __stdcall function_f3010(long vehicle_index, s_vehicle_physics_state *state
 			{
 				vector3f direction;
 
-				direction.i = left.j * up->k - left.k * up->j;
-				direction.j = left.k * up->i - left.i * up->k;
-				direction.k = up->j * left.i - left.j * up->i;
+				cross3f(&left, up, &direction);
 				if (function_30bf0(&direction) > 0.0f)
 				{
 					real fade = PIN(1.0f - vehicle->unknown34c * dt, 0.0f, 1.0f);
 					real push = (1.0f - vehicle->unknown370) * state->unknown6c * fade;
-					real forward_push = push * 1.8000001f;
-					real up_push = push * 0.90000004f;
 
-					force.i = up_push * up->i + (direction.i * forward_push + force.i);
-					force.j = up->j * up_push + (direction.j * forward_push + force.j);
-					force.k = up_push * up->k + (direction.k * forward_push + force.k);
+					vector3f_add_scaled(&force, &direction, push * 1.8000001f, &force);
+					vector3f_add_scaled(&force, up, push * 0.90000004f, &force);
 				}
 			}
 		}
@@ -6093,8 +6102,8 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // allocation (this build zeroes xmm4 and takes the 1.0 into xmm5 before the frame is set up where retail zeroes xmm2 and
 // copies it with movaps), then the push order and the case-dispatch chain; the frame and the length agree, so it stands.
 // MiniMax D (11-19): no new form, no lower score (749): the frame and the length agree, but the entry's zero and result take different SSE registers (this build zeroes xmm4 and takes the 1.0 into xmm5 before the frame is set up where retail zeroes xmm2 and copies it with movaps), the push order and the case-dispatch chain differ, and retail keeps one copy of the definition pointer in a callee-saved register where this build re-derives it at each use.
-// score 569 (was 751): Frame 0x18 and retail's four-push prologue with the definition in EBP agree; the body is
-// three bytes longer than retail. The zero and result SSE registers and the blend arm still differ (M3 lane 1 r224).
+// score 534 (was 569): Frame 0x18 and retail's four-push prologue with the definition in EBP agree; the body is
+// at retail's 2974 bytes. The zero and result SSE registers and the blend arm still differ (M3 lane 1 r224).
 // Earlier at 759 (was 749): The 0x18 frame agrees, and the body is two bytes longer than retail. Entry definition
 // and zero/result SSE allocation still differ. This build loads unity at individual sites (earlier score 765).
 // MiniMax S (11-10): no new form, no lower score (749); the definition pointer is re-derived from the tag table at each use while retail keeps one copy in a callee-saved register (used at seven of its sites) and re-derives it at nine others; the zero and the result take different SSE registers and the 1.0 is loaded once per site here.
@@ -6810,6 +6819,22 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // `real ratio = 0.0f;` set under the limit test and copied to `result` 565 at retail's 2974 B (the zero is copied into
 // the result ahead of the test as retail, and our extra `jmp; fstp st(0)` block goes); on it each of the four forms
 // above 565. Still BLOCKED-BY 0xf8070 for the zero and result registers. Body unchanged.
+// M3 lane GA r160 (26 untried compiled fast trials across 2 batches + plain full-LTCG verified with 0xf3010 942,
+// 0xefde0 561, all 8 matched peers 0xf78e0, 0xf78b0, 0xf8070, 0x24590, 0xf5d70, 0xe6fe0, 0xd1210 and 0x11d580 MATCH,
+// and watch 0x1c4590/0x24cf66/0x214ac0/0x214b80 MATCH, 0 caveats; control 569 at 2977/2974 B, +0xf, fr=0x18, al=247,
+// mk=20, ins=760/764): KEPT 534 (-35, plain-verified at 2974/2974 B, +0xf, fr=0x18, al=231, mk=20 with 4 trailing pad
+// bytes, 16 non-pad) using boolean `1.0f : 0.0f` ternaries on cases 0x4000580 and 0x800061e (matching retail's shared
+// 0xf6dec zero fall-through, 0xf6e25 unity store and short `je 0xf6dec` branch, moving result to xmm1 and aligning
+// branch targets across the first 300 instructions). Ablations on 569: 0x4000580 ternary alone 547 (2974 B, 0 pads,
+// al=229, mk=18; with 0xe000583/0xf000584 ternaries 547); 0x800061e, 0xe000583 (plain or TEST_FIELD_BIT) or 0xf000584
+// ternary alone tie 569; 0xe00057c ternary alone 571 (2979 B); 0xe000583 via VEHICLE_DWORD_BITS bit2||bit3 595 (3000 B).
+// On 534: adding 0xe000583 and 0xf000584 ternaries ties 534 (same code); adding 0xe00057c ternary 556 (all 5: 555, with
+// 0x5000581 ternary or TEST_FIELD_BIT 555); with 0xe00057c `result = 0.0f` before `if` 537 (2974 B, mk=17); uninitialized
+// top `result` with all cases writing result 814/803 (2917/2926 B); 0x5000581 ternary, 0x1300057e MAX, 0xc0005a5 else
+// arm, 0xd000586 cross3f+dot3f, and all four dot3f+cross3f sites tie 534 (all four dots+cross3f lowers al=225, mk=14);
+// 0xd00057b MAX 537; 0xe00057c inline reverse 535, calling function_f78b0 570 (2940 B); function-scope bool local in
+// 0xe000583 513 (2975 B, ins=764/764, mk=16, restores `setne cl; test cl, cl`; NOT kept: one-use local). Still
+// BLOCKED-BY 0xf8070 (contributor) for the remaining XMM zero/result numbering.
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {
@@ -6832,11 +6857,8 @@ bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *
 		}
 		break;
 	case 0x4000580:
-		if (function_f5d70(vehicle_index) || (vehicle->control_flags & 2) ||
-			TEST_FIELD_BIT(VEHICLE_WORD_BITS(vehicle->flags348)->bit5))
-		{
-			result = 1.0f;
-		}
+		result = (function_f5d70(vehicle_index) || (vehicle->control_flags & 2) ||
+			TEST_FIELD_BIT(VEHICLE_WORD_BITS(vehicle->flags348)->bit5)) ? 1.0f : 0.0f;
 		break;
 	case 0x5000596:
 		result = vehicle->unknown370;
@@ -6845,10 +6867,7 @@ bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *
 		result = vehicle->unknown374;
 		break;
 	case 0x800061e:
-		if (unit_action_active(vehicle_index, 0x32))
-		{
-			result = 1.0f;
-		}
+		result = unit_action_active(vehicle_index, 0x32) ? 1.0f : 0.0f;
 		break;
 	case 0x900000e:
 		result = function_f78b0((real)fabs(vehicle->steering_angle),
