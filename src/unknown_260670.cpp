@@ -901,6 +901,20 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // does not renumber the expanded 0x11e000's operands); `selected` declared just ahead of the random/sorted test 795
 // (3022 B, first +0x2); `result` declared ahead of the actor 261 (first +0xd). Body unchanged; still BLOCKED-BY
 // 0x262a30 and the sorted-loop 0x2600a0 site.
+// andrewnakas lanes HC-HF (reduced image with r299's peers 0x2605d0, 0x2613d0, 0x2600e0, 0x261280, 0x25f7b0, 0x11e000
+// and 0x140b80; without 0x25f7b0 the sorted loop passes `context` in EAX and the same source reads 44): every inline
+// decision is retail's with both loops as `while` (the sorted-loop 0x2600a0 site final 71, a call; the first-pass site
+// 70, expanded), `inline` on 0x262a30 (final 56) and `#pragma auto_inline(off)/(on)` around 0x13e2d0 alone (retail
+// calls 0x13e2d0 at all six sites; interchangeable with r299's /Ob1 plus inline 0x13e270), with the eight peers
+// matching; with the const-reference range test and two early `return result;` this is 28 (first difference +0x27).
+// Forcing three decisions on that form gives a byte MATCH (frame + rank alone 2): (1) frame homes: result needs a
+// seventh reference that emits no code, a fourth `return result;` merged into the shared load at +0xbf4 on the
+// 0x260160-failure edge, which retail lays out as a branch to the shared return (`je 0xbf4; jmp 0xa49`); written as `if
+// (!function_260160(..)) return result;` the frame homes are retail's but the return is laid out as the fall-through
+// with its own epilogue (230); (2) rank: the v.i*delta.i product must rank below the other two so the expanded 0x11e000
+// dot sorts k, j, i (respelling the sum j, k, i gives that order but moves the colouring, 394); (3) schedule: the 0x680
+// store, the inlined `mov al, 1` and `mov edi` tie at priority 3 and code order puts the store first. No natural form
+// found yet for any of the three.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, s_261d20_entry *reported_entry, long *reported_owner, byte *scratch, bool *has_path)

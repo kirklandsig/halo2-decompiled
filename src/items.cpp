@@ -2026,6 +2026,16 @@ struct s_item_flags_view_10b850
 // basis_dot_xzy 884 (4070 B, fr=0x13c; with SSE abs 921 at 4033 B); copy_vector on velocity copies 897 (4131 B); flow
 // cross3f_staged 927 (4029 B, fr=0x13c); flow cross3f alone 938 (4018 B, fr=0x13c). Dropping item_cross in flow cuts
 // the frame by 0x10 bytes (0x14c -> 0x13c). Still BLOCKED-BY 0x16a040. Body unchanged at 748.
+// M3 lane GD r100 (12 untried compiled fast trials on the 748 base with all 15 matched peers 0x10b190, 0x10b360,
+// 0x10b4d0, 0x10c880, 0x10ca80, 0x10d5f0, 0x10d710, 0x109a00, 0x146320, 0x168f40, 0x1697c0, 0x181db0, 0x170d70,
+// 0x1ecf50 and 0x1eb550 MATCH every run, 0 caveats; control 748 at 4096/4096 B, +0x2, fr=0x14c; body unchanged):
+// combining existing `object_header_get`, `point_offset_along_vector` on both nudges, `dot3f`, `vector3f_add_scaled`,
+// `vector3f_add` on carrier and `function_b8d30(...) > 0` 747 (`4096 B`, -1 under bar); named `gravity_step` local,
+// existing `object_header_get` in case 4, `b`-first subtracted terms inside `item_cross`, single-expression byte RMW
+// for settle `flag5`/`flag6`, and typed `s_item` bitfield for `flags_c1` bit 0 all tie 748 (`4096 B`); existing
+// `dot3f_kij` on slow+bounce 762 (`4117 B`) and on settle+flow 776 (`4114 B`); named `gravity` local 865 (`4157 B`);
+// `if`/`else` sign branches for flow `item_add_scaled` 911 (`4139 B`); existing `item_vector_scale` on settle angular
+// velocity (alone or with the shared-helper bundle) 930 (`4166 B`). Still BLOCKED-BY 0x16a040. Body unchanged at 748.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {
