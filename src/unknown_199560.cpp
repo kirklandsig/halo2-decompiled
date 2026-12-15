@@ -117,6 +117,11 @@ bool __stdcall function_199740(byte *buffer, long size, byte *destination, long 
 // the written size 157, also for available space 166. NOT kept: 0x2cb510 __fastcall
 // with size in ECX and destination in EDX 49 (held as a patch). Source still
 // pushed instead of EAX, six stack arguments instead of five. BLOCKED-BY 0x2cb510.
+// Unsigned compressor input or both counts 51/51. Capacity as the in-out count,
+// crediting the header there or in the caller 50/84, with size in ECX and
+// destination in EDX 72/80 (six pushes). Success from room or pool 100/152,
+// assigned per outcome 156, preset true 151. NOT kept: 50 merges the releases
+// and moves the call to +0x14b. The source still goes on the stack at 0x2cb510.
 // @retail 0x1995a0
 bool function_1995a0(byte const *source, dword source_size, byte *destination, long *compressed_size, dword capacity, long level)
 {

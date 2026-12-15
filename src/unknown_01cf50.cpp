@@ -402,6 +402,13 @@ const long g_43e8e8[4] = { 32, 64, 128, 256 };
 // Allocate into the caller slot 102, publish before locking 97, use the caller
 // slot only without colors 90. All three output forms and all three status forms
 // lose 0x12560 in preview. BLOCKED-BY 0x15b10.
+// The index still occupies EDI across allocation. Word / byte index 99/101,
+// __stdcall 77, byte return 77 (caller 162). Unlock on a successful lock 77,
+// conditional lock by both tests, input or allocation with unlock inside the
+// copy 89/93/95 (RET 12). The SDK size getter for the table index or count
+// 102/97 moves colors into EDI and loses 0x12560. Destination / source byte
+// spans 77/77, word entries / bytes 78/88, failed lock to the sole exit 77.
+// The null destination still has its own return. BLOCKED-BY 0x15b10.
 // @retail 0x1d3f0
 bool function_1d3f0(long index, void const *colors, D3DPalette **out)
 {
