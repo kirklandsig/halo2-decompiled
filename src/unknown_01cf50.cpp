@@ -4787,6 +4787,13 @@ void function_48010(real const *color);
 // arms) with duplicated format switch 190/214/199 (C/member/function_1ccf0 or function_15180;
 // 209/236 on single-test format). Moved to /O2 without /Ob1 (flag diagnostic, NOT kept): 174-201
 // (expands 16/18 state calls, still 1/5 program binds); with /Op 248-255 (regresses at +0x105).
+// M3 lane 13 r235 (fast screen with 0x4fe20 MATCH; control 207): `switch (format)` with case 0 and 2 on the
+// 0x54 arm, case 1 and `default: __assume(0)` gives retail's format dispatch without written-out copies (zero
+// test, one test, the other copy jumping into the shared load call) but loses EBP for the mode: 280 (1400 B,
+// +0xa); case 0 alone 273. With the mode switch as an if/else-if compare chain the head is retail's through
+// +0x13b (mode in EBP from the prologue): 233 (1396 B); case 0 alone 230 (1392 B); case 1 written first 233;
+// plus the non-zero mode arm first 235. Left there: the zero arm laid out first, and the expansion choices.
+// Body unchanged.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -6148,6 +6155,13 @@ dword g_4b8430;
 // 44, manual cross product (either sign order) 204, left before forward 159, translation after clamp 187,
 // component translation 68, offset before light 20, reordered or interleaved rotation rows 168-174, 3-row
 // loop 766, byte-masked fraction 390. NOT kept: reference binding and order. Body unchanged.
+// M3 lane 13 r235 (fast screen; control 127): the entry as a `s_tag_reference const *` by pointer arithmetic
+// (`references + index`) 127 (same code); the entry filled through a pointer-to-pointer out argument of an inline
+// routine 127 (same code: the address still folds into the load). On the reference form (2, match-only; the pair
+// left is retail's reload of the spilled up.i * size product ahead of the forward.j load after the second grow call,
+// the order set by the split pieces' numbers): rows 12-14 with the position local's members in place of the basis
+// position 21; the draw's two word reads moved ahead of the row uploads 139; the light products moved down to row 15's
+// upload 272. Body unchanged.
 // @retail 0x4e260
 void __stdcall function_4e260(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
@@ -7840,6 +7854,21 @@ void function_47ea0(short stage, byte flags);
 // by aggregate, setter or in-place copy 189/195/339. Forward aggregate alone with
 // basis_dot_xzy either way 197/197, camera first on J and K 182. K still stays in
 // ST(0) at 0x4f8e0. NOT kept: flag, field pointer and combined changes.
+// M3 lane 13 r235 (fast screen; control 317): retail reloads the perspective byte and
+// normalizes it (setne) every iteration of the first loop; `perspective != false`,
+// `? true : false` or `!!perspective` 328 each (hoisted to a stack byte), `perspective
+// && true` 299 (an always-true term, not keepable). On that: the length summed I, K, J
+// through basis_dot_xzy 157; the existing ordered normalize of 0xd4080 for the length
+// (loop 1 then retail's exactly) 225; + the depth as basis_dot_xzy(&delta, &g_4b9dac)
+// 221; + delta through vector3d_from_points3d 202; + the bounds as PIN(depth -/+
+// radius) with a radius local 24 (1592 B); + the position copy ahead of the depth or
+// the delta 20 (held as a patch). Left at 20: loop 2's induction pointer is points +
+// 0xc where retail's is points + 0x10, so every loop-2 displacement differs. Base
+// probes on 20: either width operand order 20, width/scale through the radius 218/212,
+// high's PIN on the field read 194 and no radius local 195 (both base +0x10 but a
+// second field load), shift through point_offset_along_vector 20, direct bounds then
+// PIN 230, a point pointer local 20; on 24 the radius read first 206. The same forms
+// without `&& true` 316 (1592 B). Body unchanged.
 // @retail 0x4f7e0
 bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, short bitmap,
     real cosine, real sine, bool segments, bool perspective, bool filtered)

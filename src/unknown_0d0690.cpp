@@ -3596,6 +3596,14 @@ real function_30bf0(vector3f *vector);
 // copy 131 (copying through it 136); the rotation on &record->direction2 with no local 18. The existing
 // rotate_vector_170d70 in that caller scores 34 (25 with no direction local; 34 with the angle first). The 2-point form
 // needs its own copy of the rotation (the held twin form), so the body stays at 215.
+// M3 lane 13 r235 (fast screen with 0xd37f0 414 and the 11 matched peers MATCH each run; control 215 at 1870 B):
+// `real square = length * length;` declared at the top of the fallback block 114 (1870 B, aligned 47; a moved
+// declaration, match-only: the square is then formed about twelve instructions ahead of retail's, ahead of the
+// limited pins, where the known form behind the direction1 negate lands on retail's row); `length * length` written
+// at each blend use with no square local 407 (1884 B); the fallback test as `!(block && function_d37f0(...))` or
+// with `== NULL` / `== false` 215 each (same code); the limited pins' bounds as float literals 490 (1775 B); the
+// base and lightmap colours declared apart 215 (same code); the final pins' bound colours declared at the top 212
+// (1871 B, a moved declaration). Body unchanged.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
