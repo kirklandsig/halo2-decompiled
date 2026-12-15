@@ -1547,6 +1547,12 @@ extern "C" void _ReadWriteBarrier(void);
 // forced-ranking search on index/data/slot again finds one decision: the data one step lower (or on EDX) is a byte
 // match; the data and the slot's copy tie at 28 and the data's later stamp (14 against 13) wins, whatever the members'
 // declared order. Body unchanged.
+// AC780. The slot still loads after the actor test. Returning both ends of the point copy
+// scored 43 with the slot payload or whole slot, 61 for optional ends, 54 with admission
+// separate. Returning the backing array with the handle or ordinal apart from the payload
+// scored 15 with the payload before indexing, 46 after, 39 with an optional point. At 15
+// the load is in place but ECX and EDX swap. With that lookup, copy_vector scored 34,
+// real_point3d_set 44, a saved kind 40, the mask at both uses 39, the whole target 15.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -3310,6 +3316,19 @@ void function_1f86a0(long actor_index);
 // presence after the seat write or from the inherited index 143 (EAX copy but CL updates the flags),
 // the index itself 128, a saved index only on inheritance 128, selected object validity per arm 136.
 // NOT kept: the one point at 2 comes from the result order alone.
+// M3 lane 2 r235 (reduced-image screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3, the
+// release-result lead rebuilt at 2). Reading: the default arm's object-index load is a rotating temporary taken at
+// the cursor (EDX) with nothing busy, straight after the waiting arm's seat short (ECX); with the flags byte in a
+// local the slot-pointer temporary finds EAX busy (the local holds AL), skips to ECX and moves every later step one
+// register on, which is why that form has EAX in the default arm but the waiting arm one register late. Retail so
+// needs one more step after the seat short, or EDX busy over the load and store, and nothing in its default arm
+// holds EDX. Forms: the waiting arm's 0x20 test given an else arm with a compiled-out report (`__noop` with a
+// priority and a text) 3, the same code; that else arm calling an empty file-local inline report 3, the same code;
+// the flags byte read into a local ahead of the slot test and used only by the default arm's test 20 (first +0x153),
+// only by the waiting arm's test 3 (the same code), by both 20; the slot byte in a named bool ahead of that local
+// 20; the default arm written as `else { byte flags = ...; if (!(flags & 0x20)) { ...; flags | 0x29 stored } }` 141
+// (first +0x51: AL stays busy over the load, EDX again); `__assume` of a valid joint index ahead of the 0x1f86a0
+// call, as a diagnostic only, 228 (first +0x11). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
