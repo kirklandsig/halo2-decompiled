@@ -4508,11 +4508,12 @@ def game_command(args, probe):
 
 # ------------------------------------------------------------ the Windows image
 
-# lld-link's flags for the port's Windows image: copied from port/README.md,
-# "What a Windows build of the port needs", as lane 12's round 266 wrote it
-# (commit b031f437f; port/probe.py's windows_link() has the same flags inside
-# its own link call and exposes no list of them). The entry point's name
-# comes from port/runtime/test.py (WINDOWS_ENTRY).
+# lld-link's flags for the port's Windows image. port/probe.py keeps the
+# list (its WINDOWS_LINK_FLAGS, on main since lane 12's round 266), and the
+# Windows mode reads it from there (windows_link_flags); this copy, made from
+# port/README.md's "What a Windows build of the port needs" at commit
+# b031f437f, is used only by a tree whose probe has no list yet. The entry
+# point's name comes from port/runtime/test.py (WINDOWS_ENTRY).
 WINDOWS_LINK_FLAGS = ["/NOLOGO", "/MACHINE:X86", "/SUBSYSTEM:CONSOLE", "/NODEFAULTLIB", "/SAFESEH:NO",
                       "/LARGEADDRESSAWARE", "/STACK:8388608", "/DEMANGLE:NO"]
 # What the Windows mode takes from its owners, so that it follows them when
@@ -4582,6 +4583,15 @@ WINDOWS_MISSING_RE = re.compile(r"port link: missing ([\w-]+): (.*) \[(.*)\]\npo
                                 r"0x([0-9a-f]{8}) \(image base 0x([0-9a-f]{8})\)")
 WINDOWS_CRASH_RE = re.compile(r"port windows: crash: exception 0x([0-9a-f]+) at 0x([0-9a-f]+) \(image base "
                               r"0x([0-9a-f]+)\)(?:; (reading|writing) 0x([0-9a-f]+))?(?:; stack: ([0-9a-fx ]+))?")
+
+
+def windows_link_flags(probe):
+    """(lld-link's flags, where they come from): port/probe.py's
+    WINDOWS_LINK_FLAGS when it has the list, else this file's copy."""
+    flags = getattr(probe, "WINDOWS_LINK_FLAGS", None)
+    if isinstance(flags, (list, tuple)) and flags and all(isinstance(f, str) for f in flags):
+        return list(flags), "port/probe.py's WINDOWS_LINK_FLAGS"
+    return list(WINDOWS_LINK_FLAGS), "port/link.py's copy (the probe has no WINDOWS_LINK_FLAGS)"
 
 
 def windows_owners(probe):
@@ -4683,12 +4693,13 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
     - import libraries from the export lists of a folder of 32-bit Windows
       DLLs (the probe's windows_import_libraries and
       windows_decorated_libraries; only export tables are read);
-    - lld-link with WINDOWS_LINK_FLAGS, the port's objects first, then the
-      game's, then the start-up's two, then the libraries; missing names
-      allowed and listed. A name one port file and one game file both
-      define (the library folder's method table) is linked with the first
-      definition kept, the port's, as the Linux link keeps the strong one;
-      any other pair is listed as a duplicate.
+    - lld-link with the probe's WINDOWS_LINK_FLAGS (windows_link_flags),
+      the port's objects first, then the game's, then the start-up's two,
+      then the libraries; missing names allowed and listed. A name one
+      port file and one game file both define (the library folder's method
+      table) is linked with the first definition kept, the port's, as the
+      Linux link keeps the strong one; any other pair is listed as a
+      duplicate.
 
     It writes under out/windows/: image-<library>.exe and .map, link-
     <library>.log, undefined.tsv (every name an image lacks, grouped as the
@@ -4877,12 +4888,14 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
 
     # 5. the link, once for each C library
     force = []
+    link_flags, link_flags_from = windows_link_flags(probe)
+    log.append("# lld-link's flags: %s (%s)" % (" ".join(link_flags), link_flags_from))
 
     def link(library, image, extra=(), more=()):
         rsp = win / (image.stem + ".rsp")
         rsp.write_text("\n".join('"%s"' % o for o in pobjs + game_objects + [start["start"], start[library]] +
                                  list(more)) + "\n")
-        return wrun([tools["lld"]] + WINDOWS_LINK_FLAGS + ["/ENTRY:" + rt.WINDOWS_ENTRY,
+        return wrun([tools["lld"]] + link_flags + ["/ENTRY:" + rt.WINDOWS_ENTRY,
                                                            "/MAP:" + str(image.with_suffix(".map")),
                                                            "/OUT:" + str(image)] + force + list(extra) +
                     ["@" + str(rsp), str(c_libraries[library][0])] + [str(l) for l in system])
@@ -4971,9 +4984,9 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
                                                  source_of.get(keeper, keeper), library))
 
     kinds = collections.Counter(k.split(" (")[0] for k in port_kind.values())
-    lines = ["windows link (lld-link, %s; import libraries from the DLLs in %s): %d game objects (COFF; %d keep "
-             "units in place of their files' objects%s%s)" % (
-                 wsource, dll_dir, len(game_objects), sum(1 for u, o, w in kept if o is not None),
+    lines = ["windows link (lld-link, %s; flags: %s; import libraries from the DLLs in %s): %d game objects (COFF; "
+             "%d keep units in place of their files' objects%s%s)" % (
+                 wsource, link_flags_from, dll_dir, len(game_objects), sum(1 for u, o, w in kept if o is not None),
                  "; not used: " + ", ".join(keep_refused) if keep_refused else "",
                  "; %d game files do not compile for it (windows/codegen-fail.txt)" % len(game_failed)
                  if game_failed else "")]

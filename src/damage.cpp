@@ -4772,6 +4772,18 @@ enum
 // (HEAD), two-step `jpt` definition lookup (`229`), split `accumulator.flags |= 1; |= 0x40;` (`229`), `drop_shield`
 // local (`229`), top-scope `i` `while` loop (`229`), and `real zero = 0.0f` in the kill block (`229`) all tie
 // 309/229 (same code); `if/else` body-vitality clamp (`229`) 251 (`1895 B`). Body unchanged at 309.
+// M3 lane GB r149 (16 compiled untried fast trials + 1 repro with all 12 matched peers 0xd5b60, 0xd6800, 0xd6a70,
+// 0xd82e0, 0xd8cb0, 0xd9110, 0xd9490, 0xd9640, 0xd9b60, 0xdb210, 0xdc230 and 0x15cd90 MATCH every run, 0 caveats on
+// 0xd7b80; control 309 at 1885/1880 B, +0x21, al=69, mk=21; body unchanged): on HEAD 309 (9 trials), 2-use `model_tag`
+// local 305 (`1883 B`, -4 under bar, `al=89, mk=27`), `for (long i = object_count - 1; i >= 0; )` with `i--` at body
+// end, a 3-site inline unit-type test helper, and `region` pointer inside `if` all tie 309 (`1885 B`, same code);
+// `dword object_count` 310 (`1885 B`); inverted `region_entry_index != NONE` 455 (`1890 B`); `while (i > 0) { --i; }`
+// 499 (`1890 B`); parent walk bounded by `object_count < k_maximum_damage_parents` 526 (`1892 B, al=62, mk=18`, emits
+// `lea eax, [esi - 1]; test eax, eax; jl` at +7 B); function-wide `dword flags = data->flags` 559 (`1912 B`). On
+// rebuilt `229` held lead (repro 229 at `1881/1880 B, +0x32, al=36, mk=9`; 7 trials): 3-site unit-type helper, `bool
+// can_kill` ahead of kill `if`, and `i--` at body end all tie 229 (`1881 B`, same code); `dword object_count` 230
+// (`1881 B`); 2-use `model_tag` local 241 (`1880 B`); `while (i > 0) { --i; }` 482 (`1883 B`); function-wide `flags`
+// local 562 (`1916 B`). Body unchanged at 309.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)

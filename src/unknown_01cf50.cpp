@@ -4780,6 +4780,13 @@ void function_48010(real const *color);
 // With nonzero first, inline zero arm 181, textured arm 260, blend through alpha 222, clear
 // through textured submission 181. Blend group with destination 205/195 or both disables via
 // function_142f0(10) 295/239. NOT kept: one-caller helpers and order.
+// GD88 (31 fast trials, 0x4fe20 MATCH): the C device-pointer program call single 228, 5-arm
+// zero/nonzero first 262/246 (194 with duplicated format switch); if/else-if format 276;
+// switch(format) case 0/2 287; range mode 1..3 221; alpha local on 207 214; 5-arm function_1ccf0
+// or C program bind on 207 210/214 (230 with 18 state calls); early-return mode 0 (alone or all
+// arms) with duplicated format switch 190/214/199 (C/member/function_1ccf0 or function_15180;
+// 209/236 on single-test format). Moved to /O2 without /Ob1 (flag diagnostic, NOT kept): 174-201
+// (expands 16/18 state calls, still 1/5 program binds); with /Op 248-255 (regresses at +0x105).
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -6132,6 +6139,15 @@ dword g_4b8430;
 // dwords, words or bytes 481/478/478. Paired trig outputs from the code or a real
 // or double angle 369/26/34, round both after cosine 8/12/16. NOT kept: grouped
 // lookup, order and one-caller helpers.
+// GD88 (127 unchanged, 41 trials): on the reference-bound s_tag_reference lookup with split signed-index
+// check (2 at +0x736, still XMM3 before XMM2), size first in row products, dropping geometry/group/variant/
+// stream locals, table before node, extra tag local, rotation union member, assigned constants, renamed or
+// hoisted basis, file-local inline stipple helper, commuted rotation/size/alpha/angle/fraction/light/offset
+// terms, vector3f_add for offset, s_tag_array blocks with s_geometry_block_info, hoisted rotation vectors,
+// loop-top declarations and pair-pointer reference all give 2; inline draw args (with or without inline PIN)
+// 44, manual cross product (either sign order) 204, left before forward 159, translation after clamp 187,
+// component translation 68, offset before light 20, reordered or interleaved rotation rows 168-174, 3-row
+// loop 766, byte-masked fraction 390. NOT kept: reference binding and order. Body unchanged.
 // @retail 0x4e260
 void __stdcall function_4e260(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
@@ -7310,6 +7326,15 @@ void function_0224f0(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
 // call 543. Facing products grouped 544, K and I subtotal with or without product groups
 // 542, I and J subtotal 544. K and I together put the three directions in XMM3, XMM4 and
 // XMM2 but both MOVAPS remain. NOT kept: grouping, order and counter width.
+// GD88 (243 unchanged, 19 trials): on the baseline body, basis_dot_xzy 243, with PIN assignment 243,
+// point_offset_along_vector 243, screen depth elements set before the draw calls 243, camera pointer
+// local 243, short or long do-while with named fraction 316/254, long for with fraction 306. On PIN
+// with the short pass counter and named fraction (matches all 525 instructions from the clamp through
+// return, leaving only the dot product and two scale copies in the projection at 2510 B / 542-544):
+// basis_dot_xzy 544, with point_offset_along_vector 544, K and I subtotal with J second 542, plain
+// non-union direction and projected structs 542, tag read before vector3d_from_points3d 544, component
+// array indexing 542, projected copy with add-assign 580, three-real projected array 542, K-J-I dot
+// order 544; size-optimization diagnostic 910 (2180 B). Body unchanged.
 // @retail 0x46ea0
 void function_46ea0(long tag, point3f const *position)
 {
