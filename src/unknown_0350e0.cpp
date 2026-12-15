@@ -8172,6 +8172,18 @@ extern dword g_4b843c;
 // channel by index scored 145, all three Boolean tests 247, peak intensity 232 and a separate clear-path result 223.
 // A staged vector scored 277, setting the bit on the first bright channel 240, stopping on a Boolean 224.
 // NOT kept: the 145 form rolls three direct comparisons and shortens the body to 916 bytes. The early mask store is still missing.
+// The flags and both following bytes as direct render view members in every file, with no getter or separate
+// globals, give 3 at 939 bytes from 210 at 925. The store at 0x3124c, the low-byte copy and the two mode-13 reads
+// match. Only the 0x4a1e0 setup differs at +0x44 (retail frame in EAX, resource in EDX, ours reversed).
+// On that storage, bit_vector_test for bit zero or for all tests, the group bit shifted by ten, s_view_flags for
+// the tag, the low shape member and function_13cb40 at both display tests all give 3. A combined enable test or
+// a separate predicate gives 256, a result initialized to false 260 and clearing a disabled request 229.
+// Held as a patch because 0x24cf66 loses its match (two loads reversed at +0x3bd, score 2).
+// Direct members at every use without macros give 3 at 939 bytes. Only the 0x4a1e0 setup at +0x44 differs.
+// The 0x31170 inputs as s_view_source for the shape and s_view_camera for the frame, shape before tag, unsigned
+// resource, named tag halfwords, test_bit or a bitfield for group bit 10, RGB views of the stored pair and a
+// bool active field each give 3. A byte enable gives 119 (ret 0xc), a word tag 95 (movzx). Held as a patch
+// because 0x24cf66 again loses its match at +0x3bd (2).
 // @retail 0x31170
 void function_31170(long tag, s_view_camera *camera, long resource, s_view_source *source, bool enabled, real scale)
 {
