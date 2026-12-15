@@ -633,6 +633,16 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // Emptying the polygon before the clip test 384/386 with success or failure first. Both restore the pass
 // slot but the point count takes EDX. The far index, both indices, position pair or vertex pair for
 // projection only 296/296/405/418. The original still carries the pass in EDX across the latch.
+// M3 lane 1 r249 (fast screens with 0x22bbca, 0x120790 and 0x16a8e0; control 296). Retail expands 0x120790 inside
+// 0x16a8e0 and calls it here, reloading the plane normal, 1/256 and the zero after each call, as callers of an inline
+// function kept out of line do. `inline` on 0x120790 with the plane lookup as its own statement and `&plane.n` passed to
+// 0x11cf50 (retail's head) 295 (1783 B): the head through 0x11cf50 and the loop head's jump and pad then match retail;
+// the counter still rides EDX across the back-edge (its late loop piece ranks 128 and finds EDX free; the head's edge
+// base ranks 216 and takes EAX). On that form: the latch as next edge, counter, previous point, buffer 295 (closer by
+// aligned rows); the capacity test at both call sites of the adjacent add 385 (1782 B); a forced-ranking search of 16
+// single decisions found nothing below 294 (the edge base in EDX as retail's: 295). `inline` on 0x120790 with the
+// chained head 403. 0x120790's parameters as (point, plane, axis, side, out) with every call updated: 0x120790 still
+// matches, 296 here, 0x16a8e0 343 -> 520. Body unchanged at 296.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,

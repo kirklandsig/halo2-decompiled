@@ -1801,6 +1801,13 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // sample 108 each, two cosines of that phase 103. Only frame and sample offsets differ
 // through +0x115. NOT kept: earlier clock read and one-use phase at 108, earlier clock
 // read and repeated cosine at 103. Held as patches.
+// M3 lane 6 r326 (H2M_FAST with 0x118140, 0x117c80 and 0x1eb640 MATCH each run; control 114 at 884/880 B, fr=0x1c):
+// a forced-ranking search over this body finds no single decision that moves the first difference (the opening's
+// scheduling, the seed step ahead of the time product); in the rotation this build reloads the direction's k from
+// memory twice once the cross-j product takes its register, where retail keeps k in XMM4 and spills cross j and k
+// (its fourth frame cell). Forms: the length named before its test 162 (863 B); the random fraction as a double 119;
+// the fraction drawn before the rate is read 185 (881 B); the definition lookup after the time product 212 (889 B);
+// the turn's sine named before the axis draw 114 (same code). Body unchanged at 114.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

@@ -2162,6 +2162,12 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // Masking that hit by restriction or permission 182, only ordinary hits 180. With the
 // immediate result those three policies score 185/188/186, one mask including misses
 // 188. The 145 form puts the bitmap in EBP but gives EBP to the time and masks once.
+// M3 lane 16 r274 (fast screens with 0x12c960, 0x12c990 and 0x12ccf0, MATCH each run; control 153 at 661/658 B,
+// +0x16): `unscaled` declared ahead of `wait` and `request` 153; `request` declared after `unscaled` 153 (both the same
+// code); `scale` ahead of `result` 154; `priority` ahead of `level` 187; `waited` beside `restricted` and `failed` 153
+// (same code). A forced-ranking search of 30 single decisions gives 149-159 (the texture in EBP 149), none near: the
+// bitmap still colours last with only ESI free, and the result's getter-region piece takes EBP ahead of it. Body
+// unchanged at 153.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

@@ -3595,6 +3595,15 @@ void function_2818e0(void)
 // scale arm with the fraction named for orientation_scale_blend 2 / 2 (0x288570 120); both 2 / 2 (0x288570 120);
 // root_offset_scale with the inherited offset named ahead of the product 62 / 2; the saved frame index typed `long`
 // 2 / 2 (same code). Body unchanged.
+// AC780. Count still reloads before the rotation bits. Low-lane weights for rotation
+// direct or stored scored 318/326, translation or all channels 171/351, setting the
+// second fraction or saving the first 357/328. Returning the first fraction after
+// decoding, with key outputs or after interpolation scored 2 each but lost 0x288570.
+// Key pairs initialized, returned, exchanged or returned after decoding scored
+// 48/345/360/394. Unit height scale selected or overridden scored 149/153. A saved
+// height, optional factor output or corrected height output with either input scored
+// 62 each. A factor pointer fixed the rotation loads but added a test at the height
+// store, scoring 137 and losing 27 matches.
 // @retail 0x281b60
 void function_281b60(void)
 {
