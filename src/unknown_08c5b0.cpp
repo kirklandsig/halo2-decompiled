@@ -941,6 +941,11 @@ static inline long bungienet_user_voice_setting(short kind)
 // and the notify both under `if (setting != old_setting)` with no change flag 30 (86 B); the selector as `if (kind ==
 // 1 && available) return payload; return 1;` 11; the controller index read after the selector call 23; the
 // availability helper with one exit through a `result` local 4 (same code). Body unchanged.
+// M3 lane 11 r242 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4), all with plain reads (no
+// volatile): both fields read through the parameter's own address (`*const *reference = &request`) 32 (95 B); the kind
+// local typed `long` 32 (95 B); the selector taking the kind by `short const &`, called with the field itself, 32 (95 B);
+// the selector as one `kind == 1 && available` if/else 32 (95 B); the controller declared bare ahead of the selector
+// and assigned after it 32 (95 B). The compare folds into memory in each. Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
