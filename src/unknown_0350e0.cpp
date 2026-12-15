@@ -640,11 +640,10 @@ PRIVATE __forceinline vector3f rotate_axis_vector(matrix3x3 const *matrix, vecto
 // temporaries in the second sine's dead home where retail parks them in forward.j and forward.k's cells, and five
 // schedule differences in the passes. Body unchanged.
 // M3 lane 15 r166 (h2m fast with 0x137ed0, MATCH throughout; control 334, aligned 321 / 305 with stack offsets masked /
-// 209 with registers masked too; lane 11 r183's 132 lead rebuilt: 132 at 1771 B, aligned 42/35/32). Reading from the
-// CC0 Halo CE matrix source: its axis-and-angle builder for a scaled transform has exactly the statements retail's
-// second matrix shows (the three squares, the three sine products, the scale, forward.i, then the complement, then
+// 209 with registers masked too; lane 11 r183's 132 lead rebuilt: 132 at 1771 B, aligned 42/35/32). Retail's second
+// matrix is an axis-and-angle builder for a scaled transform, in this order (the three squares, the three sine products, the scale, forward.i, then the complement, then
 // each cross term stored into its first entry, the opposite entry formed from that entry, and the first entry
-// adjusted in place, and the position cleared z, y, x). Forms: that builder (member names, the complement declared
+// adjusted in place, and the position cleared z, y, x). Forms: a builder in that order (the complement declared
 // bare and assigned after forward.i, `sine * axis->i`, `axis->j * axis->i * complement`) with the rows through an
 // in-place transform that tests the scale as 0x142640 does: sine and cosine taken at the calls, (sine, cosine)
 // parameters 340 (1783 B, frame differs, aligned 234/195/92), (cosine, sine) 339 (aligned 227/194/94); with the four
@@ -731,6 +730,11 @@ PRIVATE __forceinline vector3f rotate_axis_vector(matrix3x3 const *matrix, vecto
 // the builders' axis load order (retail i, j, k; ours j, k, i). Own forms: the second pass's rows in their own named
 // locals 334 (same code); the second pass stored straight to g_467104 334; that with each angle in its own block 333
 // (1779 B). Not kept: one point.
+// M3 lane 11 r244: MATCH (1779 B, 0 lost) with both builders writing a whole transform (scale 1, rotation, position
+// cleared z, y, x), the trig values as four floats taken ahead of the builders, the rows rotated in place as running
+// sums, and the last cross pair's complement product built in its cell; it needs the builder to write its rows
+// through a local pointer to the parameter's own rotation member (rows through the parameter itself: 315), so it is
+// held as steering, body unchanged. Next: a real form that gives the same addressing without that pointer.
 // @retail 0x39e50
 void __stdcall function_39e50(real step)
 {
@@ -3455,6 +3459,48 @@ void function_0222d0(D3DRENDERSTATETYPE state, dword value);
 // camera sums put the global first only in the j term); opacity, size and loop head 0x2edaf-0x2ef31 about 15; loop
 // colour, point and vertex data 0x2ef31-0x2f174 about 10; draw call and saved-record tail about 6. The first block's
 // operand ranks stay the lead; nothing plain moves them.
+// M3 lane 11 r244 (linked fast screens, leads confirmed by plain checks; control 281 at 2286 B; body unchanged). Two
+// forms HELD as patches, nothing lost with either: 2 at retail's 2285 B (+0x7b8), which needs edits in 0x2df00's and
+// 0x20d80's files, held by other lanes this round; and 13 at 2285 B (+0xed) with this file alone. Both stand on lane 3
+// r327's 43 form (rebuilt, 43), so on the 1.0 default moved up beside the tint, match-only by the earlier ruling (with
+// that declaration in main's place the new form is 510). Steps, each on top of the last: the saved records and their
+// count as one aggregate 39; 0x20d80's clamp as one statement 52; the entry read through typed fields 32 (the typed
+// definition alone leaves 52; either or both on main's own body 281, same code); the opacity built as `real opacity =
+// 1.0f; opacity *= <range macro>;`, as the attenuation is, 2. The 13 is the same form without the first two steps.
+// Why the last step works: in the first pass the size ranks 28 against 60 for each colour, and its defining block
+// counts three values (size, amount, scale). The multiply keeps the clamp's result apart from the opacity, so its copy
+// is a fourth value counted there (+32), and the size then takes xmm1 and everything after it retail's register. The
+// same through a reference or a pointer to the opacity 22, or 2 with the visibility clamp written without its local.
+// Left on the 2: after the vertex call 0.0 is to load ahead of 1.0. The two reloads run in the order of the numbers
+// their split pieces take over from dropped values (0.0 takes 69, 1.0 takes 27; retail needs the lower one on 0.0).
+// Three or more extra symbols turn that pair, but also the camera-axis k products in three sums (6), or the delta
+// loads (27); none does one without the other. Ten, 12, 14, 16, 20 and 24 of them: 502, 502, 501, 498, 500 and 502
+// (2288 B). Same 2: the interpolation bounds helper at the size, or at the opacity with the visibility local gone; a
+// three-colour multiply helper; float-entry sine, cosine and arctangent; the fade, the size's scale or the packed
+// colour named; sine and cosine in the call; the near distance or the projection unnamed; the context alpha weighted
+// in place; the attenuation's clamps as `attenuation *=`; the angles declared first; the two dots' arguments
+// swapped; the hash added in two steps; 32 of 35 combinations of these (the other three 6). Empty helpers expanded
+// ahead of this function (1, 2, 3, 4, 6, 8, 12, 16, 24, 32) 2 each. Higher: the bounds helper at both reads 6; the
+// first entry's angle ahead of its scales 4; the sine and cosine tests as `!=` with the arms swapped 14; the hash in
+// one `+=` 18; the angle scale, its mode, the opacity curve, the angle curve or its result named 22 each; the draw
+// sizes named 27 (reference form); the camera angle first 29; the tint curve unnamed 38 (2286 B); the entry offset
+// named with the sums turned 47 (2286 B), alone 57 (2286 B, reference form); the two dots named 57 (2286 B);
+// `!(attenuation <= 0.0f)` 66; sine and cosine behind `if`s 92; the fade clamped in a second statement 156 (2291 B);
+// the near angle unnamed 314; the sampled colour copied whole 342 (2265 B); the tint level named 381 (2301 B); the
+// angle's attenuation unnamed 456 (2286 B); the saved position member by member 529 (2311 B); the distance
+// attenuation as one `*=` 577 (2365 B). The 13 with the context alpha weighted in place 316.
+// On the 32, with one size local: three-argument interpolation helper at the size 267 (2288 B), the opacity 303
+// (2294 B), both 308 (2297 B); bounds helper at the size 32, the opacity or both 36; entry or scaling helpers,
+// staged sums, real casts, a `continue` guard, the visibility scale clamped in place 32 each; a double part in the
+// size 317; the opacity clamped in a second statement 317 (2245 B); the size's lower bound bound by reference 65,
+// 65, 297 and 297 (2288 B). With a second size local (not retail's shape: its store and register copy after the
+// visibility factor is a reload of one split variable), 42 forms: the bounds helper at both reads and the two
+// updates respelled eight ways 36 each; 45; 46; 46 (2288 B); 61 four times; 61 four times at 2288 B; 62 eight times;
+// 66; 67; 101 eight times; 242; 311; 321 (2268 B); 343 (2294 B); 533 (2314 B). On the 43: the size as an array, a
+// one-member record, through a pointer or a reference 43 each, as a point's member 193 (2294 B), ahead of the
+// opacity 86 (2287 B); a second size local taking both factors 51 (2288 B), updated after each change 92; the
+// entry's fraction, scale or the outer locals declared apart 43 each; the angle ahead of the tests 68; the rotation
+// or the offset named early 267 (2291 B) and 282 (2289 B).
 // @retail 0x2e9e0
 long __stdcall function_2e9e0(byte const *context, s_2e3f0_record const *record)
 {
