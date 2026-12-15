@@ -628,6 +628,16 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 // through vector3f_assign 538, output through scale_particle_vector_2b 195.
 // Both rows through vector3f_assign with the forward components read once and the
 // moving vector read directly 332, with all four components read once 130.
+// F636. Both planar inputs through dot_product2d in both rows 131, first +0x25f. Held as a patch,
+// five below the starting score. Scaled columns 365, cosine and perpendicular parts 288, scaled axes 392.
+// Including the facing projection 133, stepwise 132, direct forward reads 133. With the left axis for
+// the side test too, ordinary dots 143 and stepwise dots 142. Shared stationary path 538, arrival
+// result 553, combined contact or tilt 650, velocity validity from the stored flag 513 or length 516,
+// nested path permission 136. Shared path mode 365, selected entry 265, mode from both conditions 161,
+// heading eligibility 449, terminal setter return 136. The offset still survives the facing call in EBX.
+// Both projections with left stores first and the speed threshold before the facing dot 111, first
+// +0x2a3. Selecting the path entry on that form 246, the node directly 120. Held as patches, NOT kept:
+// order and one-use reads. The rotation products, side test and both offset loads still differ.
 // @retail 0x29cbb0
 void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
 	short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

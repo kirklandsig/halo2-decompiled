@@ -2151,10 +2151,15 @@ def check_loops(link, compile_cmd, out, compiler):
             set(got["game"]) & {"last", "sum"}:
         bad.append("with --game-opt 2's flags: %s" % got["game"])
     # what plain -O2 does is the compiler's own choice; the port's compiler
-    # (clang) folds the wait and drops the endless loop, GCC may do neither
-    if compiler == "clang" and (got["o2"].get("waits") != "endless" or "endless" in got["o2"]):
+    # (clang) folds the wait, and drops the endless loop unless the command
+    # says -fno-finite-loops (port/probe.py's CLANG_COMMON does); GCC may do
+    # neither
+    keeps_endless = "-fno-finite-loops" in compile_cmd
+    if compiler == "clang" and (got["o2"].get("waits") != "endless" or
+                                ("endless" in got["o2"]) != keeps_endless):
         bad.append("at -O2: %s" % got["o2"])
-    if compiler == "clang" and not {("endless loop gone", "endless"), ("wait now endless", "waits")} <= set(said):
+    want = {("wait now endless", "waits")} | (set() if keeps_endless else {("endless loop gone", "endless")})
+    if compiler == "clang" and not want <= set(said):
         bad.append("compared: %s" % said)
     if bad:
         print("FAIL loops: " + "; ".join(bad))

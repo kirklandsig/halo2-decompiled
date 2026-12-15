@@ -2048,6 +2048,27 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // `!(fabs(range) < 0.0001f)` without unary minus 717 (`+0x27`); `loop_path_logarithmic` early
 // `return loop_path_decibels(g_44a0b4)` alone / with `s_decibels(0xc2800000ul)` / with `g_44f710` at new-target init
 // 778/776/782 (`3461-3464 B`). Still BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged at 302.
+// M3 lane GC r94 (14 compiled untried fast trials on clean HEAD with all 9 matched peers 0x18bb80, 0x188f90, 0x18a5a0,
+// 0x16b840, 0x2195f0, 0x2197b0, 0x2197f0, 0x219650 and 0x14b240 MATCH every run; control 302 at 3327/3327 B, +0x2a6,
+// fr=0x4e0; body unchanged): inline `0x12aff0`-exact branch (`!(0.0001f > fabs(-range))` / `0.0f > fraction` /
+// `if/else if` clamp) alone or paired with `sq` + `if/else if` blend clamp, fade-scan `bool active`, detail-tail single
+// `loop_path_get` pointer, and `20.0f * log10f(value)` in `loop_path_logarithmic` all tie 302 (`3327 B`); `expf` in
+// `loop_path_linear` 305 (`3327 B`); override `target_count` local 378 (`3327 B`); `bool audible` local 536 (`3327 B,
+// +0x27`); single-ternary `sound_inside_gain` 679 (`3327 B`); existing `bit_vector_test` on repair bits 2/1 689
+// (`3327 B, +0x27`); preset `choice->muted = false` ahead of `if (flags & 8)` 812 (`3327 B, +0x27`); `choice->distance`
+// ternary 846 (`3327 B, +0x6f`); existing `bit_vector_test` on choice flags 0/3 854 (`3334 B, +0x27`); `has_levels`
+// ternary for choice levels 881 (`3335 B, +0x27`). Still BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged at 302.
+// M3 lane GB r160 (12 compiled untried single-file fast trials with all 9 matched peers 0x18bb80, 0x188f90, 0x18a5a0,
+// 0x16b840, 0x2195f0, 0x2197b0, 0x2197f0, 0x219650 and 0x14b240 MATCH every run, 0 caveats; control 302 at 3327/3327 B,
+// +0x2a6, fr=0x4e0; body unchanged): naming `real level = inside ? choice->inside : choice->outside;` ahead of `portal`
+// scores 296 (`3327 B, +0x2a6`, recovers retail's `portal` load at `0x18b263` verbatim; NOT kept: -6 under keep bar and
+// one-use local); `log10(value) * 20.0f` in `loop_path_logarithmic` and 2-arg `loop_path_start` reading `g_4ed28c` inside
+// both tie 302 (`3327 B`, identical code); dropping `portal` while keeping `level` 371 (`3327 B, +0x27`); unnegated
+// `if (fabs(-range) < 0.0001f)` with swapped arms 445 (`3327 B, +0x27`); `byte_flags_set` on the high byte of
+// `sound->flags` for bit 9 510 (`3327 B`); pointer-walking `targets.elements` 535 (`3350 B`); override reference target
+// with `operator+` 543 (`3327 B`); `(1.0f - blend) * portal + blend * (...)` lerp 674 (`3327 B, +0x27`); restructured
+// `if/else if` detail tail 675 (`3455 B`); passing `bsp` into `loop_path_fade_time` 776 (`3292 B, +0x27`); dropping
+// `count = choices.count` 790 (`3302 B, +0x27`). Still BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged at 302.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

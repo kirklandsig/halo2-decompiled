@@ -1879,6 +1879,14 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // and the cull first 845 (3467 B). None goes below 822 while the 0x38390 call expands. Still BLOCKED-BY 0x38390 (the
 // link's inline limit). The same limit shows in 0x262ba0, where retail calls 0x25d700 and 0x25c820 and this link
 // expands them. Body unchanged at 822.
+// State still on stack, containment call expanded. Absolute or relative particle while 831/822,
+// distance from start 883, end equal to start for nonpositive counts 875. Named quotients or negative depth 822.
+// Horizontal magnitude or outside-range tests 878/877, two-axis loop by fraction, index or magnitude 866/886/872.
+// Skip gather or zero its count for an empty partition 845/851. Gather and particle while loops 989/986
+// (absolute/relative), with a break on first hit 933/975. Particle while alone with break 831.
+// Stop on exclusion with one or both outer while loops 848. Three while loops with break 933.
+// Both outer while loops and first-hit break recover the direct call, EBX and ret 4 but raise the caller
+// from 242 to 249, also with a horizontal loop by fraction or index 914/905.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

@@ -2109,6 +2109,35 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // `type == 0` inflation 861 (`3711 B`); direct `object + 4` flag cast without local 865 (`3711 B`); `bool straight =
 // false;` with dual `else straight = true;` 874 (`3727 B, +0x3c`); both `straight` and `aligned` initialized `false`
 // with dual `else` 917 (`3743 B, +0x3c`). Body unchanged at 702.
+// M3 lane GC r95 (24 untried compiled fast trials across 2 batches on the 702 base with all 10 non-caveat matched
+// peers 0x2c0d00, 0x2c1c00, 0x2c1c70, 0x2c1e70, 0x2c1fb0, 0x2c2910, 0x2c2740, 0x2c3030, 0x2c2a70 and 0x2c2060 MATCH
+// every run; control 702 at 3727/3731 B, +0x4a; body unchanged): hoisted `bool enabled = true;` alone 701 (`3727 B`,
+// -1 under keep bar, NOT kept); nested `if (squared <= combined_radius * combined_radius)`, `!(squared <= r*r)` alone,
+// strict `<` on both radius gates, reversed `object_index != settings->unknown18`, reversed priority comparisons,
+// `blocking && blocking_obstacles` / `else if (!blocking)`, manual `k*k+j*j+i*i` object distance, `unit_index == NONE`
+// first, dropping `other_direction` in `type == 0`, and reversed `actor->unknown024 == team` all tie 702 (`3727 B`);
+// nested sphere gate + entry `dot3f(previous_direction, direction)` + hoisted `enabled` 703; entry
+// `dot3f(previous_direction, direction)` alone 704; `type == 0` `vector3d_from_points3d` 706; `combined_flags` local
+// inside `else` 734 (`3725 B`); `bool moving` 740 (`3736 B`); `switch (type)` 822 (`3760 B`); `priority >= 1` 845;
+// `bool enemy = false; if (actor) ...` 848 (`+0x38`); reusing `type` only at priority range check 862 (`3742 B, +0x1`);
+// combined `&&` sphere moving check and dropping `component_index` in `type == 11` or priority fallback all hit `3711
+// B` at 865 each; `function_1df560(actor->unknown024, 1)` in place of `team_is_enemy` 1006 (`3584 B`). Body unchanged
+// at 702.
+// M3 lane GB r161 (18 untried compiled fast trials across 2 batches on the 702 base with all 12 matched peers 0x25d810,
+// 0x29a190, 0x2c0d00, 0x2c1c00, 0x2c1c70, 0x2c1e70, 0x2c1fb0, 0x2c2060, 0x2c2740, 0x2c2910, 0x2c2a70 and 0x2c3030 MATCH
+// every run, 0x29cbb0 136 and 0x2c41b0 625 throughout; control 702 at 3727/3731 B, +0x4a; body unchanged): 1-expr sphere
+// `k*k*4+j*j+i*i` + `!(squared <= combined_radius * combined_radius)` + `direction->j * difference.j + difference.k *
+// direction->k + direction->i * difference.i` scores 699 (`3727 B`, -3 under keep bar, also fixing the velocity dot
+// order; with grouped `moving | (sphere_flags | obstacle_flags)` 699; combined with `distance_squared`-first `!(d2 <=
+// r*r)` and hoisted `bool enabled = true` 698, -4 under keep bar); 1-expr sphere `k*k*4+j*j+i*i` with `!(<=)`, strict
+// `>`, or positive `<=` wrap 701 each; split nested sphere Z-guards, swapped `local_a47c5e`/`center` declarations, and
+// inverted `ai_properties` branch all tie 702; 1-expr `z,x,y` vehicle dot with `direction->j` LHS 703; `if
+// (!blocking_obstacles) continue;` 734 (`3725 B`; with sphere combo 731); scalar sphere `dz,dy,dx` + `j,k,i` dot 859
+// (`3715 B`), scalar object `dx,dy,dz` + `dz*dz+dy*dy+dx*dx` 860 (`3715 B`), 1-expr `z,x,y` vehicle dot + direct
+// `*(long *)(object + 0x248)` 862 (`3710 B`), and dropping sphere `real dot` local (with `dot3f` or `j,k,i` dot) 864
+// each (`3711 B`, flipping marker-loop parity); computing `local_a47c5e` before `transform4x3f_apply_point` 922
+// (`3669 B, +0xb`). All 18 trials still reload `position` at the sphere deltas and keep `local_a47c5e` in `xmm4`. Body
+// unchanged at 702.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

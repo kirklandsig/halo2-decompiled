@@ -1522,6 +1522,22 @@ extern "C" void _ReadWriteBarrier(void);
 // and direction scored 29 through the payload and 6 through the whole record. Returning permission to
 // install the direction scored 45, passing selection and direction separately 44/50 through record
 // and payload. The whole record still loads after the branch. The payload folds the data load into the add.
+// M3 lane 6 r325 (fast screen with 0x1ba3f0 and 0x1ba5c0, MATCH each run; control 6). A file-local inline filling an
+// {index, data base, slot} local returned by value, no barrier: filled index, slot, data 2 (first +0x5, the pool
+// pointer in EDX; not kept: a one-caller helper returning copies of pointers), filled index, data, slot 15 (first
+// +0xb). On the index, data, slot form: the point copied component by component 27 (205 B, first +0x3c: the entry is
+// retail's), with a named destination pointer for the point 17; the local also holding the pool pointer 49 (210 B); the
+// point through a by-value accessor 36 (209 B); the flag test through a predicate 15; the actor lookup taking the local
+// by value 15; the state through a by-value accessor at each use 15; the flag test and its arm in inlines taking the
+// local by value 15; a constructor-built local returned 10. A {data, slot} local with the index read directly 46 (206
+// B); {index, data} with a plain state 7 (first +0xb); a whole copy of the local made inside the function, the flags
+// read from the copy and the point from the original, 15. Without the local: the point through a by-value setter 50
+// (212 B); the state as `busy == NONE ? slot : NULL` 63 (221 B). Compile-only screen of 372 combinations of which copy
+// each use reads: best 2 differing instructions (the index, slot, data form). Allocator view on the index, data, slot
+// form: the data's and the slot's first copies tie at weight 28 and the data, defined first, wins; the slot's second
+// copy weighs 24 (14 + 4 + 6), so one more slot reference in the point arm would flip it; the component copy adds two
+// (36) and fixes the entry but is not retail's whole-point copy. Two annealing rewrite searches from these forms (about
+// 3,400 distinct variants) found nothing below the index, slot, data form. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {

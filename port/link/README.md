@@ -1601,7 +1601,12 @@ the 1,828 objects each flag changes at -O2; together they change 877.
 | `-fno-strict-float-cast-overflow` | float to integer conversions out of range | 73 |
 
 Only the first is needed to reach the title screen (-O2 with it alone gets
-there); the others are precautions, and no run so far needs them. With GCC
+there); the others are precautions, and no run so far needs them. Five of
+them (all but the first and the last) are now in the port's own clang
+command as well (`CLANG_COMMON` in port/probe.py, port/README.md), so every
+build has those; the counts above were measured before that, against a
+command without them, and at plain -O2 an endless loop written on purpose
+now stays. With GCC
 `--game-opt` gives the four of these it has (`-fno-finite-loops`,
 `-fno-strict-aliasing`, `-fwrapv`, `-fno-delete-null-pointer-checks`), and
 none of the 11 sets of GCC flags tried keeps the wait's read: an optimised

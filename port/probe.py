@@ -52,7 +52,14 @@ imported). --windows-run SECONDS then runs it under Wine with a stand-in for
 every missing name and reports where it stops; with --windows-interrupt
 SECONDS the run has a terminal of its own and Ctrl+C is typed at it that
 long after main began, and the report says whether the start-up's console
-handler ended the program through exit.
+handler ended the program through exit. --narrow-params lists the places
+where a parameter carries more than its type says, which only Microsoft's
+compiler keeps (it uses the caller's whole stack slot): a bool, char or
+short parameter read through its address as a 4-byte value, a 4-byte one
+read as a narrow value, and, with --compiler clang, each cast between
+function types that differ in such a parameter or in the result. --waits
+lists the loops that only another thread can end and that read plain memory,
+which clang's optimiser reads once, ahead of the loop.
 
 With clang, the port's compiler, every file is compiled with GAME_BUILD=1,
 as the whole game's build has it (--no-game-build leaves it out); GCC's
@@ -121,7 +128,20 @@ GCC_FLAGS = ["-m32", "-msse", "-msse2", "-std=gnu++98", "-fsyntax-only",
 # constant accepted as C++98 accepts it (-Wno-c++11-narrowing: the game
 # switches on an HRESULT with cases written as 0x8007000e, which clang's
 # C++11 rejects as narrowing by default and Microsoft's compiler, of C++98's
-# time, converts; unknown_0b3d30.cpp). By default clang also gets the
+# time, converts; unknown_0b3d30.cpp). Five more flags take back what
+# clang's optimiser assumes and Microsoft's compiler does not: that memory
+# is only read by the type it was written with (-fno-strict-aliasing: the
+# game reads a float as a long everywhere), that signed arithmetic never
+# wraps (-fwrapv), that a pointer that is used, "this" among them, is never
+# null (-fno-delete-null-pointer-checks: the game tests "this"), that a
+# function's end is never reached without a return (-fno-strict-return: 15
+# functions end in "default: __assume(0);", which the port goes on from), and
+# that every loop ends (-fno-finite-loops: C++11's rule, by which a loop that
+# waits for another thread may be dropped; C++98 has no such rule). The last
+# of the line, -fmax-type-align=4, has an SSE vector read through a pointer
+# with an instruction that takes any address: the game builds some in stack
+# buffers that only the console's frames happen to align.
+# By default clang also gets the
 # console build's fastcall default (--cc) and C++11 (--std); see main().
 # "msvc" follows Microsoft's object layout: a pointer to a member function
 # of a single-inheritance class is 4 bytes, as the game's size checks
@@ -135,6 +155,8 @@ CLANG_COMMON = ["-msse", "-msse2", "-std=gnu++98", "-fsyntax-only",
                 "-Xclang", "-fno-wchar", "-Wno-error=address-of-temporary",
                 "-Wno-c++11-narrowing",
                 "-fno-exceptions", "-fno-rtti", "-fcheck-new",
+                "-fno-strict-aliasing", "-fwrapv", "-fno-delete-null-pointer-checks",
+                "-fno-strict-return", "-fno-finite-loops", "-fmax-type-align=4",
                 "-w", "-ferror-limit=50",
                 "-fno-color-diagnostics"]
 CLANG_TARGETS = {
@@ -535,6 +557,27 @@ def game_build(args):
     return args.compiler == "clang" and not getattr(args, "no_game_build", False)
 
 
+def type_check_flags():
+    """HALO2_PORT_TYPE_CHECKS in the environment (1 for the first two, or a
+    list of "bool", "call" and "stack"): clang's checks of things it does
+    otherwise than Microsoft's compiler, a bool that holds neither 0 nor 1
+    where it is read, a function called through a pointer of another type,
+    and a write past a function's variables, whose stack slots are narrower
+    here. The port's runtime (port/compat/msvc_runtime.c) reports each place
+    of the first two once and the program goes on; the third ends it. An
+    environment variable, so port/link.py, which takes its command from here,
+    builds the whole game with them too. The first two are given to the
+    compiler itself, so that no library of clang's own is asked for."""
+    wanted = [w for w in re.split(r"[,\s]+", os.environ.get("HALO2_PORT_TYPE_CHECKS", "")) if w and w != "0"]
+    names = {"bool": "bool", "call": "function"}
+    unknown = [w for w in wanted if w not in names and w not in ("1", "stack")]
+    if unknown:
+        sys.exit("HALO2_PORT_TYPE_CHECKS: 1, or a list of bool, call and stack, not %s" % " ".join(unknown))
+    chosen = [names[n] for n in ("bool", "call") if n in wanted or "1" in wanted]
+    flags = [f for n in chosen for f in ("-Xclang", "-fsanitize=" + n, "-Xclang", "-fsanitize-recover=" + n)]
+    return flags + (["-fstack-protector-all"] if "stack" in wanted else [])
+
+
 def command(args, src, out_dir):
     defines = ["-DGAME_BUILD=1"] if game_build(args) else []
     if args.compiler == "gcc":
@@ -544,6 +587,7 @@ def command(args, src, out_dir):
         # the console build's /Gr: functions without a calling convention of
         # their own are __fastcall (clang applies it only with SSE2 on)
         extra += ["-Xclang", "-fdefault-calling-conv=fastcall"]
+    extra += type_check_flags()
     if args.target.startswith("msvc"):
         for d in args.host_dirs:
             extra += ["-idirafter", d]
@@ -1149,6 +1193,58 @@ def assume_stop_check(returncode, stdout, stderr):
     return False, "FAIL __assume(0) with HALO2_PORT_ASSUME_STOP: %s (exit %d)" % (why, returncode)
 
 
+# The runtime test's fourth and fifth modes, in a second build of the test
+# with clang's checks (type_check_flags): bools that hold 2 and 3 are read and
+# functions are called through a pointer of another type; a function's frame
+# is written past its variables.
+TYPE_MODE = {"PORT_RUNTIME_TEST": "type-checks"}
+STACK_MODE = {"PORT_RUNTIME_TEST": "stack-check"}
+STACK_RE = re.compile(r"port runtime: a write past the variables of the function at 0x([0-9a-f]{8}): its stack frame "
+                      r"held 0x([0-9a-f]{8}) in place of 0x([0-9a-f]{8})|\*\*\* stack smashing detected \*\*\*")
+BOOL_READ_RE = re.compile(r"port runtime: bool read at (\S+):(\d+) holds 0x([0-9a-f]{2}): true on the console(, false)?")
+CALL_TYPE_RE = re.compile(r"port runtime: call at (\S+):(\d+) of 0x([0-9a-f]{8}) through '?([^\r\n]*?)'?\r?$", re.M)
+
+
+def type_test_command(args, test_src, out_dir):
+    """The test's compile command with every check, whatever the caller's
+    environment asks for."""
+    before = os.environ.get("HALO2_PORT_TYPE_CHECKS")
+    os.environ["HALO2_PORT_TYPE_CHECKS"] = "1,stack"
+    try:
+        return command(args, test_src, out_dir)
+    finally:
+        if before is None:
+            del os.environ["HALO2_PORT_TYPE_CHECKS"]
+        else:
+            os.environ["HALO2_PORT_TYPE_CHECKS"] = before
+
+
+def type_report_check(returncode, stdout, stderr):
+    """The fourth mode: each bool place reported once with what it holds (the
+    one that holds 5 and then 4 once for each), the two functions of another
+    type once each (and the one of the pointer's own type not), and the reads
+    and calls give what they give without the checks: (passed, a line to
+    print)."""
+    reads = [(m.group(3), bool(m.group(4))) for m in BOOL_READ_RE.finditer(stderr)]
+    calls = [(m.group(1), m.group(2), m.group(3)) for m in CALL_TYPE_RE.finditer(stderr)]
+    said = "type checks: reads 0110111010, sum 21, bool reports 4, call reports 2" in stdout
+    if returncode == 0 and said and sorted(reads) == [("02", True), ("03", False), ("04", True), ("05", False)] and \
+            len(calls) == len(set(calls)) == 2 and len({c[:2] for c in calls}) == 1:
+        return True, ("type checks: bools that hold 2, 3, and 5 and then 4 reported once each, two functions "
+                      "called through another type (line %s) once each, and the program goes on" % calls[0][1])
+    return False, ("FAIL type checks: %d bool reads and %d calls reported (exit %d): %s"
+                   % (len(reads), len(calls), returncode, stdout.strip()[-200:]))
+
+
+def stack_report_check(returncode, stdout, stderr):
+    """The fifth mode: the write inside the variables goes unreported, the one
+    past them ends the program with the runtime's message (the C library's
+    own for the linux target): (passed, a line to print)."""
+    if returncode and "stack check: inside 0" in stdout and "returned" not in stdout and STACK_RE.search(stderr):
+        return True, "stack check: a write past a function's variables is reported and ends the program there"
+    return False, "FAIL stack check (exit %d): %s" % (returncode, (stdout + stderr).strip()[-200:])
+
+
 def run_runtime_test(args):
     """--runtime: build port/compat/msvc_runtime_test.cpp as a game file is
     built in this mode (object code, not syntax only), the port's runtime
@@ -1217,6 +1313,30 @@ def run_runtime_test(args):
                 passed, line = refusal_check(q.returncode, q.stdout, q.stderr)
                 print(line)
                 status = status or (0 if passed else 1)
+            if args.compiler == "clang":
+                # the fourth mode: the test again, built with clang's checks
+                checked = exe + "_checks"
+                build = type_test_command(args, test_src, out_dir)
+                build = [c for c in build if c != "-fsyntax-only" and not c.startswith("-ferror-limit")]
+                build = build[:-1] + ["-O" + args.opt, "-c", build[-1], "-o", checked + ".o"]
+                for cmd, more in ((build, {}), (link_cmd + [checked + ".o", runtime_obj, "-o", checked], {}),
+                                  ([checked], TYPE_MODE)):
+                    q = subprocess.run(cmd, cwd=ROOT, env=dict(env, **more), capture_output=True, text=True,
+                                       errors="replace")
+                    log.append("$ " + " ".join(cmd) + "\n" + q.stdout + q.stderr)
+                    if q.returncode:
+                        break
+                built_checks = q.args == [checked]
+                passed, line = type_report_check(q.returncode, q.stdout, q.stderr)
+                print(line)
+                status = status or (0 if passed else 1)
+                if built_checks:
+                    q = subprocess.run([checked], cwd=ROOT, env=dict(env, **STACK_MODE), capture_output=True,
+                                       text=True, errors="replace")
+                    log.append("$ PORT_RUNTIME_TEST=stack-check " + checked + "\n" + q.stdout + q.stderr)
+                    passed, line = stack_report_check(q.returncode, q.stdout, q.stderr)
+                    print(line)
+                    status = status or (0 if passed else 1)
     # the print check needs only the runtime, so it runs whatever the test did
     if built and args.print_cases > 0:
         status = run_print_check(args, out_dir, runtime_cmd[:runtime_cmd.index("-c")],
@@ -2332,6 +2452,24 @@ def run_windows_runtime_test(args):
         passed, line = refusal_check(q.returncode, q.stdout, q.stderr)
         print("  %-9s under Wine: %s" % (library, line))
         status = status or (0 if passed else 1)
+        # the fourth mode: the test again, built with clang's checks
+        checked = win / "msvc_runtime_test_checks.obj"
+        build = [c for c in type_test_command(args, args.compat + "/msvc_runtime_test.cpp", out_dir)
+                 if c != "-fsyntax-only" and not c.startswith("-ferror-limit")]
+        p = run(build[:-1] + ["-O" + args.opt, "-c", build[-1], "-o", str(checked)])
+        image = win / ("msvc_runtime_test_checks_%s.exe" % library)
+        if p.returncode != 0 or not link([checked, runtime], image, library)[0]:
+            print("  %-9s the test with clang's checks does not build" % library)
+            status = 1
+            continue
+        q = run([wine, str(image)], env=dict(wine_env, **TYPE_MODE))
+        passed, line = type_report_check(q.returncode, q.stdout, q.stderr)
+        print("  %-9s under Wine: %s" % (library, line))
+        status = status or (0 if passed else 1)
+        q = run([wine, str(image)], env=dict(wine_env, **STACK_MODE))
+        passed, line = stack_report_check(q.returncode, q.stdout, q.stderr)
+        print("  %-9s under Wine: %s" % (library, line))
+        status = status or (0 if passed else 1)
     if not wine:
         print("  (not run: %s)" % why_not)
         return done(status if linked else 1)
@@ -2390,6 +2528,445 @@ def run_windows_runtime_test(args):
                 print(line)
             status = status or (1 if wrong_f or wrong_i or p.returncode else 0)
     return done(status)
+
+
+# --narrow-params: places where a parameter carries more than its type says. On the console every parameter
+# has a 4-byte stack slot and Microsoft's compiler uses that slot for it, so a bool parameter's address, or a
+# call that hands the parameter on, gives all four bytes the caller pushed; clang and GCC keep a copy of the
+# narrow value, and the other bytes are whatever lies beside it (README, "Parameters that carry more than
+# their type"). Two text scans of each function whose body opens with a line of its own that is only "{": a
+# narrow parameter (bool, char, short) read through its address as 4 bytes, and a 4-byte parameter read
+# through its address as a narrow value. With --compiler clang also clang's own warning of a cast between
+# function types: the casts where a parameter or the result is narrow on one side and 4 bytes on the other,
+# so that a call through the pointer hands on fewer bytes than the function reads, or the other way round.
+NARROW_TYPES = {"bool": 1, "char": 1, "signed char": 1, "unsigned char": 1, "byte": 1,
+                "short": 2, "unsigned short": 2, "word": 2, "wchar_t": 2}
+NARROW_ALTERNATIVES = "|".join(re.escape(t) for t in sorted(NARROW_TYPES, key=len, reverse=True))
+NARROW_PARAM_RE = re.compile(r"^(?:const\s+)?(%s)\s+(\w+)$" % NARROW_ALTERNATIVES)
+WIDE_PARAM_RE = re.compile(r"^(?:const\s+)?((?:unsigned\s+)?(?:long|int)|dword|[\w ]+?\s*(?:const\s*)?\*+)"
+                           r"\s*(?:const\s+)?(\w+)$")
+WIDE_READ_RE = re.compile(r"\*\s*\(\s*(?:(?:const|volatile)\s+)*(?:(?:unsigned\s+)?(?:long|int)|dword|real|float|\w+\s*\*)"
+                          r"\s*(?:(?:const|volatile)\s*)*\*\s*\)\s*&\s*(\w+)\b(?!\s*(?:\[|\.|->))")
+NARROW_READ_RE = re.compile(r"\*\s*\(\s*(?:(?:const|volatile)\s+)*(?:%s)\s*(?:(?:const|volatile)\s*)*\*\s*\)\s*&\s*(\w+)\b"
+                            r"(?!\s*(?:\[|\.|->))" % NARROW_ALTERNATIVES)
+SIGNATURE_RE = re.compile(r"([~\w:]+)\s*\(([^()]*(?:\([^()]*\)[^()]*)*)\)\s*(?:const\s*)?$")
+
+
+def parameter_reads(path):
+    """(narrow parameters read as 4 bytes, 4-byte parameters read narrow)
+    through their address in path, each [(line, function, type, parameter,
+    text)]."""
+    lines = (ROOT / path).read_text(errors="replace").split("\n")
+    as_wide, as_narrow = [], []
+    i = 0
+    while i < len(lines):
+        if lines[i].rstrip() != "{":
+            i += 1
+            continue
+        j, sig = i - 1, []
+        while j >= 0 and lines[j].strip() and not lines[j].rstrip().endswith((";", "}")) \
+                and not lines[j].lstrip().startswith(("//", "/*", "*", "#")):
+            sig.insert(0, lines[j].strip())
+            j -= 1
+        k = i + 1
+        while k < len(lines) and lines[k].rstrip() != "}":
+            k += 1
+        m = SIGNATURE_RE.search(" ".join(sig))
+        narrow, wide = {}, {}
+        for p in m.group(2).split(",") if m else []:
+            for pattern, found in ((NARROW_PARAM_RE, narrow), (WIDE_PARAM_RE, wide)):
+                pm = pattern.match(p.strip())
+                if pm:
+                    found[pm.group(2)] = pm.group(1).strip()
+        for n in range(i + 1, k):
+            code = re.sub(r"//.*", "", lines[n])
+            for pattern, params, hits in ((WIDE_READ_RE, narrow, as_wide), (NARROW_READ_RE, wide, as_narrow)):
+                for rm in pattern.finditer(code):
+                    if rm.group(1) in params:
+                        hits.append((n + 1, m.group(1), params[rm.group(1)], rm.group(1), lines[n].strip()))
+        i = k + 1
+    return as_wide, as_narrow
+
+
+CAST_RE = re.compile(r"^(\S+?:\d+):\d+: warning: cast from '([^']*)'(?: \(aka '([^']*)'\))? to '([^']*)'"
+                     r"(?: \(aka '([^']*)'\))? converts to incompatible function type", re.M)
+
+
+def function_type(text):
+    """(result, [parameters]) of a function pointer type as clang prints it
+    ("short (*)(long, bool) __attribute__((stdcall))"), or None."""
+    text = re.sub(r"\s*__attribute__\(\(\w+\)\)\s*$", "", text)
+    m = re.match(r"^(.*?)\s*\((?:\w+::)?\*(?:const)?\)\((.*)\)\s*(?:const)?$", text)
+    if not m:
+        return None
+    params, depth, cur = [], 0, ""
+    for c in m.group(2):
+        depth += (c == "(") - (c == ")")
+        if c == "," and depth == 0:
+            params.append(cur.strip())
+            cur = ""
+        else:
+            cur += c
+    if cur.strip() and cur.strip() != "void":
+        params.append(cur.strip())
+    return m.group(1).strip(), params
+
+
+def narrow_width(kind):
+    """A type's size when it is a narrow one (1 or 2), 0 for void, else 4:
+    anything else passed in one stack slot or in EAX."""
+    kind = re.sub(r"\b(?:const|volatile)\b", "", kind).strip()
+    return 0 if kind == "void" else NARROW_TYPES.get(kind, 4)
+
+
+def cast_differences(old, new):
+    """What differs in width between two function types, as text; None when
+    they take another number of parameters (a pointer kept in a field of
+    another type, cast back before the call)."""
+    if len(old[1]) != len(new[1]):
+        return None
+    diffs = ["parameter %d %s as %s" % (n + 1, a, b) for n, (a, b) in enumerate(zip(old[1], new[1]))
+             if narrow_width(a) != narrow_width(b)]
+    # a result nobody reads (void on the new side) does no harm
+    if narrow_width(new[0]) and narrow_width(old[0]) != narrow_width(new[0]):
+        diffs.append("result %s as %s" % (old[0], new[0]))
+    return diffs
+
+
+def undecorated_type(text):
+    """(convention, result, [parameters]) of a function as llvm-undname
+    prints it ("short __stdcall name(long, struct s *)"), or None. A member
+    function's object is its first parameter."""
+    m = re.match(r"^(?:(?:public|protected|private): )?(static |virtual )?(.*?)\s*(__\w+) ([^(]*?)\((.*)\)"
+                 r"(?:const)?\s*$", text.strip())
+    if not m:
+        return None
+    params, depth, cur = [], 0, ""
+    for c in m.group(5):
+        depth += (c in "(<") - (c in ")>")
+        if c == "," and depth == 0:
+            params.append(cur.strip())
+            cur = ""
+        else:
+            cur += c
+    if cur.strip() and cur.strip() != "void":
+        params.append(cur.strip())
+    if re.match(r"^\w+: ", text.strip()) and (m.group(1) or "").strip() != "static":
+        params.insert(0, "the object")
+    return m.group(3).strip("_"), m.group(2).strip(), params
+
+
+def run_call_types(args):
+    """--call-types: the log of a run built with HALO2_PORT_TYPE_CHECKS, its
+    call reports named from the image's symbols and reduced to the ones that
+    can matter: another number of parameters, another calling convention, or
+    a parameter or result that is narrow on one side only."""
+    if not args.image:
+        sys.exit("--call-types goes with --image IMAGE (the program the log is from)")
+    und, nm = find_tool("llvm-undname", "llvm-undname-18"), nm_tool()
+    if not und or not nm:
+        sys.exit("--call-types needs nm and llvm-undname")
+    log = Path(args.call_types).read_text(errors="replace").replace("\r", "")
+    calls = sorted(set((m.group(1), int(m.group(2)), int(m.group(3), 16), m.group(4))
+                       for m in CALL_TYPE_RE.finditer(log)))
+    names = {}
+    for line in subprocess.run([nm, args.image], capture_output=True, text=True).stdout.splitlines():
+        parts = line.split()
+        if len(parts) == 3 and parts[1] in "tTwW":
+            # port/link.py writes a Microsoft name's "@" as "~" in its images
+            name = parts[2].replace("~", "@") if parts[2].startswith("?") else parts[2]
+            names.setdefault(int(parts[0], 16), name)
+    microsoft = sorted(set(names[c[2]] for c in calls if names.get(c[2], "").startswith("?")))
+    out = subprocess.run([und], input="\n".join(microsoft) + "\n", capture_output=True, text=True).stdout
+    plain = dict(b.split("\n")[:2] for b in out.split("\n\n") if "\n" in b.strip("\n"))
+    rows, harmless, unnamed = {}, 0, 0
+    for where, line, address, through in calls:
+        own = undecorated_type(plain.get(names.get(address, ""), ""))
+        pointer = function_type(through)
+        if not own or not pointer:
+            unnamed += 1
+            continue
+        conv = re.search(r"__attribute__\(\((\w+)\)\)\s*$", through)
+        conv = conv.group(1) if conv else "cdecl"
+        diffs = []
+        if conv != own[0] and (own[2] or pointer[1]):
+            # with no parameter at all every convention makes the same call
+            diffs.append("%s called as %s" % (own[0], conv))
+        widths = cast_differences((own[1], own[2]), pointer)
+        if widths is None:
+            diffs.append("%d parameters called with %d" % (len(own[2]), len(pointer[1])))
+        diffs += widths or []
+        if diffs:
+            rows.setdefault((where, line, "; ".join(diffs)), []).append(plain[names[address]])
+        else:
+            harmless += 1
+    lines = ["calls through a pointer of another type: %d pairs of place and function; %d differ in names "
+             "only, %d not named, %d differ in what is handed over (%d rows):"
+             % (len(calls), harmless, unnamed, sum(len(v) for v in rows.values()), len(rows))]
+    for (where, line, what), functions in sorted(rows.items()):
+        lines.append("  %s:%d %s: %s%s" % (where, line, what, functions[0],
+                                           " and %d more" % (len(functions) - 1) if len(functions) > 1 else ""))
+    reads = sorted(set((m.group(1), int(m.group(2)), m.group(3), bool(m.group(4))) for m in BOOL_READ_RE.finditer(log)))
+    lines.append("bools read that hold neither 0 nor 1: %d places" % len(reads))
+    for where, line, value, false in reads:
+        lines.append("  %s:%d holds 0x%s: %s" % (where, line, value, "true on the console, false here" if false
+                                                 else "true in both"))
+    print("\n".join(lines))
+    return 0
+
+
+def run_narrow_params(args):
+    files = expand_files(args.files)
+    if not files:
+        sys.exit("no files match %s" % " ".join(args.files))
+    out_dir = ROOT / "build" / "port" / args.tag
+    out_dir.mkdir(parents=True, exist_ok=True)
+    lines = []
+    reads = [(f, parameter_reads(f)) for f in files]
+    for side, title in ((0, "narrow parameters read through their address as 4 bytes"),
+                        (1, "4-byte parameters read through their address as a narrow value")):
+        found = [(f,) + h for f, r in reads for h in r[side]]
+        lines.append("%s: %d place%s in %d of %d files" % (title, len(found), "" if len(found) == 1 else "s",
+                                                           len(set(h[0] for h in found)), len(files)))
+        for f, line, func, kind, name, text in found:
+            lines.append("  %s:%d %s, %s %s: %s" % (f, line, func, kind, name, text[:120]))
+    failed = 0
+    if args.compiler == "clang":
+        env = dict(os.environ, LC_ALL="C", LANG="C")
+
+        def casts(src):
+            cmd = [c for c in command(args, src, out_dir) if c != "-w"]
+            p = subprocess.run(cmd[:-1] + ["-Wno-everything", "-Wcast-function-type-strict", cmd[-1]], cwd=ROOT,
+                               env=env, capture_output=True, text=True, errors="replace")
+            return p.returncode, CAST_RE.findall(p.stderr)
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
+            results = list(pool.map(casts, files))
+        failed = sum(1 for rc, _ in results if rc)
+        seen = sorted(set(c for _, found in results for c in found),
+                      key=lambda c: (c[0].rsplit(":", 1)[0], int(c[0].rsplit(":", 1)[1]), c))
+        rows, other, unread = [], 0, 0
+        for where, old, old_aka, new, new_aka in seen:
+            a, b = function_type(old_aka or old), function_type(new_aka or new)
+            diffs = cast_differences(a, b) if a and b else None
+            if not (a and b):
+                unread += 1
+            elif diffs is None:
+                other += 1
+            elif diffs:
+                rows.append("  %s %s" % (where, "; ".join(diffs)))
+        lines.append("casts between function types: %d (%d to or from a type with another number of parameters%s); "
+                     "a parameter or the result narrow on one side only: %d"
+                     % (len(seen), other, ", %d not read" % unread if unread else "", len(rows)))
+        lines += rows
+        if failed:
+            lines.append("%d of %d files do not compile: their casts are not listed" % (failed, len(files)))
+    text = "\n".join(lines)
+    print(text)
+    (out_dir / "narrow-params.txt").write_text(text + "\n")
+    return 1 if failed else 0
+
+
+# --waits: loops that only another thread can end and that wait by reading plain memory. clang's optimiser reads
+# such memory once, ahead of the loop, and the loop never ends; Microsoft's compiler reads it on every turn. Found
+# in clang's own intermediate code before its optimiser runs (locals in registers and small functions expanded by
+# LLVM's opt): a cycle without a call that may write memory, without a volatile access or an atomic one, whose exits
+# depend on loads alone, not on a value the cycle changes, and that writes nothing its loads could read. msvc.h
+# declares the ones that are real with PORT_WAITS, which keeps clang from optimising the function.
+WAITS_READ = {
+    "function_68e20": "an empty last view leaves the count as it is, so the console's loop would not end either",
+}
+IR_NAME = r'%(?:"[^"]+"|[-\w$.]+)'
+IR_GLOBAL_RE = re.compile(r'^(?:getelementptr inbounds \(.*)?@(?:"[^"]+"|[\w$.?@]+)')
+IR_HARMLESS_CALL_RE = re.compile(r"@llvm\.(?:dbg|lifetime|assume|fabs|sqrt|ctpop|umin|umax|smin|smax|abs)")
+
+
+def strong_components(nodes, succ):
+    """The sets of nodes that lie on a common cycle."""
+    index, low, stack, on, found = {}, {}, [], set(), []
+    for root in nodes:
+        if root in index:
+            continue
+        index[root] = low[root] = len(index)
+        stack.append(root)
+        on.add(root)
+        work = [(root, iter(succ[root]))]
+        while work:
+            v, rest = work[-1]
+            for w in rest:
+                if w not in nodes:
+                    continue
+                if w not in index:
+                    index[w] = low[w] = len(index)
+                    stack.append(w)
+                    on.add(w)
+                    work.append((w, iter(succ[w])))
+                    break
+                if w in on:
+                    low[v] = min(low[v], index[w])
+            else:
+                work.pop()
+                if work:
+                    low[work[-1][0]] = min(low[work[-1][0]], low[v])
+                if low[v] == index[v]:
+                    part = set()
+                    while v not in part:
+                        part.add(stack.pop())
+                    on -= part
+                    if len(part) > 1 or v in succ[v]:
+                        found.append(part)
+    return found
+
+
+def waits_in_function(lines, readers):
+    """The waits of one function (its lines of intermediate code): for each
+    the instructions its exits read memory with. readers: the functions that
+    write no memory, so a call of one does not end a cycle."""
+    blocks, name = {"": []}, ""
+    for line in lines[1:-1]:
+        m = re.match(r'^("[^"]+"|[-\w$.]+):', line)
+        if m:
+            name = m.group(1)
+            blocks[name] = []
+        elif blocks[name] and blocks[name][-1].startswith("switch ") and "]" not in blocks[name][-1]:
+            blocks[name][-1] += " " + line.strip()
+        elif line.strip():
+            blocks[name].append(line.strip())
+
+    def ends_cycle(text):
+        if re.search(r"\b(?:volatile|atomicrmw|cmpxchg|fence)\b|\b(?:load|store) atomic\b", text):
+            return True
+        m = re.search(r'\bcall\b[^@]*?(@(?:"[^"]+"|[\w$.?@]+))?\(', text)
+        return bool(m) and not IR_HARMLESS_CALL_RE.search(text) and (m.group(1) or "") not in readers
+
+    succ = {b: re.findall(r'label %("[^"]+"|[-\w$.]+)', code[-1]) if code else [] for b, code in blocks.items()}
+    defs = {}
+    for b, code in blocks.items():
+        for text in code:
+            m = re.match(r"(%s) = (.*)" % IR_NAME, text)
+            if m:
+                defs[m.group(1)] = (b, m.group(2))
+    found = []
+
+    def visit(nodes):
+        for part in strong_components(nodes, succ):
+            # what a loop keeps from turn to turn enters at its head; a value put together elsewhere in it (an
+            # inner loop's count) starts anew
+            heads = [b for b in part if any(b in succ[o] for o in blocks if o not in part)]
+            loads, changed, leaves, pending, seen = [], False, False, [], set()
+            for b in part:
+                if any(s not in part for s in succ[b]):
+                    leaves = True
+                    m = re.match(r"(?:br i1|switch i\d+) (%s)" % IR_NAME, blocks[b][-1])
+                    pending += [m.group(1)] if m else []
+            while pending:
+                v = pending.pop()
+                if v in seen or v not in defs or defs[v][0] not in part:
+                    continue
+                seen.add(v)
+                text = defs[v][1]
+                changed = changed or text.startswith("phi") and defs[v][0] in heads
+                called = re.search(r'\bcall\b[^@]*(@(?:"[^"]+"|[\w$.?@]+))\(', text)
+                if text.startswith("load") or called and called.group(1) in readers:
+                    loads.append(text)
+                pending += re.findall(IR_NAME, text)
+            at = [re.search(r"ptr (.*?), align", t).group(1) if t.startswith("load") else "" for t in loads]
+            for b in part:
+                for text in blocks[b]:
+                    m = re.match(r"store .*?, ptr (.*?), align", text) if text.startswith("store") else None
+                    if m and defs.get(m.group(1), ("", ""))[1].startswith("alloca") and m.group(1) not in at:
+                        continue # a local of its own
+                    if m and not (IR_GLOBAL_RE.match(m.group(1)) and m.group(1) not in at
+                                  and all(IR_GLOBAL_RE.match(a) for a in at)):
+                        changed = True
+            if leaves and loads and not changed:
+                found.append(loads)
+                continue
+            # a wait may lie inside a loop that does other work
+            if len(part) > 1 and heads:
+                visit(part - {heads[0]})
+
+    visit({b for b, code in blocks.items() if not any(ends_cycle(t) for t in code)})
+    return found
+
+
+def file_waits(args, src, out_dir, opt):
+    """(error or "", [(function, line, unoptimised)], the functions msvc.h
+    keeps unoptimised) of one file."""
+    env = dict(os.environ, LC_ALL="C", LANG="C")
+    cmd = [c for c in command(args, src, out_dir) if c != "-fsyntax-only"]
+    p = subprocess.run(cmd[:-1] + ["-O1", "-Xclang", "-disable-llvm-passes", "-gline-tables-only", "-S",
+                                   "-emit-llvm", cmd[-1], "-o", "-"],
+                       cwd=ROOT, env=env, capture_output=True, text=True, errors="replace")
+    if p.returncode:
+        return "does not compile", [], []
+
+    def attributes(text):
+        groups = dict(re.findall(r"^attributes (#\d+) = \{(.*)\}", text, re.M))
+        heads = re.findall(r'^define .*?(@(?:"[^"]+"|[\w$.?@]+))\(.*?\) .*?(#\d+)', text, re.M)
+        return {name: groups.get(group, "") for name, group in heads}
+
+    kept = {n for n, a in attributes(p.stdout).items() if "optnone" in a}
+    # opt leaves a function with the attribute alone, so it is taken off here
+    plain = re.sub(r"^(attributes .*?)\boptnone\b", r"\1", p.stdout, flags=re.M)
+    plain = re.sub(r"^(attributes .*?)\bnoinline\b", r"\1", plain, flags=re.M)
+    p = subprocess.run([opt, "-S", "-passes=function(sroa,simplifycfg),cgscc(inline,function-attrs),"
+                        "function(sroa,simplifycfg,instsimplify)"],
+                       cwd=ROOT, env=env, input=plain, capture_output=True, text=True, errors="replace")
+    if p.returncode:
+        return "opt: " + p.stderr.strip()[:200], [], []
+    readers = {n for n, a in attributes(p.stdout).items()
+               if "memory(" in a and "write" not in re.search(r"memory\(([^)]*)", a).group(1)}
+    places = dict(re.findall(r"^(!\d+) = (?:distinct )?!DILocation\(line: (\d+)", p.stdout, re.M))
+    found, current = [], None
+    for line in p.stdout.split("\n"):
+        if line.startswith("define "):
+            current = [line]
+        elif current is not None:
+            current.append(line)
+            if line == "}":
+                name = re.search(r'(@(?:"[^"]+"|[\w$.?@]+))\(', current[0]).group(1)
+                for loads in waits_in_function(current, readers):
+                    at = sorted(int(places[m]) for t in loads for m in re.findall(r"!dbg (!\d+)", t)
+                                if int(places.get(m, "0")))
+                    found.append((name, at[0] if at else 0, name in kept))
+                current = None
+    return "", found, sorted(kept)
+
+
+def run_waits(args):
+    """--waits: 0 when every wait on plain memory is one msvc.h declares with
+    PORT_WAITS or one read and found harmless (WAITS_READ)."""
+    opt = find_tool("opt", "opt-18")
+    if args.compiler != "clang" or not opt:
+        sys.exit("--waits needs --compiler clang and LLVM's opt")
+    files = expand_files(args.files)
+    if not files:
+        sys.exit("no files match %s" % " ".join(args.files))
+    out_dir = ROOT / "build" / "port" / args.tag
+    out_dir.mkdir(parents=True, exist_ok=True)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
+        results = list(zip(files, pool.map(lambda f: file_waits(args, f, out_dir, opt), files)))
+    rows, open_waits = [], 0
+    for f, (_, found, _) in results:
+        for name, line, kept in found:
+            short = re.sub(r'^@"?\??|@@.*|"$', "", name)
+            m = re.match(r"_Z(\d+)", short)
+            short = short[m.end():m.end() + int(m.group(1))] if m else short
+            why = "kept unoptimised (msvc.h)" if kept else WAITS_READ.get(short)
+            open_waits += why is None
+            rows.append("  %s:%d %s: %s" % (f, line, short, why or "NOT LISTED: an optimised build may never leave it"))
+    waiting = {name for _, (_, found, _) in results for name, _, _ in found}
+    idle = sorted({n for _, (_, _, kept) in results for n in kept} - waiting)
+    errors = [(f, r[0]) for f, r in results if r[0]]
+    lines = ["loops that wait on plain memory: %d in %d files, %d not listed; %d files not read"
+             % (len(rows), len(files), open_waits, len(errors))] + rows
+    lines += ["  kept unoptimised without such a loop: %s" % n for n in idle]
+    lines += ["  %s: %s" % e for e in errors]
+    text = "\n".join(lines)
+    print(text)
+    (out_dir / "waits.txt").write_text(text + "\n")
+    return 1 if open_waits or errors else 0
 
 
 def expand_files(patterns):
@@ -2521,6 +3098,22 @@ def main():
                     help="with --runtime: random floats and integers printed through the "
                          "runtime and compared with the model and the host's snprintf "
                          "(default: 20000 each; 0 skips the checks)")
+    ap.add_argument("--narrow-params", action="store_true",
+                    help="instead of the probe: list the places where a parameter carries more than "
+                         "its type says (read through its address in another width; with --compiler "
+                         "clang also cast between function types that differ in width), in "
+                         "build/port/<tag>/narrow-params.txt; without --compiler clang no compiler "
+                         "is run")
+    ap.add_argument("--waits", action="store_true",
+                    help="instead of the probe: list the loops that only another thread can end and "
+                         "that read plain memory, which clang's optimiser reads once, ahead of the "
+                         "loop; exit 1 for one that is not listed in msvc.h (with --compiler clang; "
+                         "needs LLVM's opt)")
+    ap.add_argument("--call-types", metavar="LOG",
+                    help="instead of the probe: the reports of a run whose program was built with "
+                         "HALO2_PORT_TYPE_CHECKS=1 (LOG, its standard error), the functions named "
+                         "from --image, the calls whose widths, conventions or parameter counts differ")
+    ap.add_argument("--image", help="with --call-types: the program the log is from (an ELF image)")
     args = ap.parse_args()
 
     if args.std is None and args.compiler == "clang":
@@ -2534,6 +3127,12 @@ def main():
                  "__fastcall the default")
     ensure_shims()
     args.host_dirs = host_include_dirs() if args.compiler == "clang" and args.host_headers else []
+    if args.narrow_params:
+        sys.exit(run_narrow_params(args))
+    if args.call_types:
+        sys.exit(run_call_types(args))
+    if args.waits:
+        sys.exit(run_waits(args))
     if args.runtime:
         sys.exit(run_runtime_test(args))
     if args.host_differences:
