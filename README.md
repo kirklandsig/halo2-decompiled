@@ -91,13 +91,15 @@ Every function is checked automatically on every build, so a match stays a
 match. Refer to [docs/PROGRESS.md](docs/PROGRESS.md), which is updated as work
 lands.
 
-The whole-game build is tracked too. On 2026-12-14, after batch 638, every
+The whole-game build is tracked too. On 2026-12-15, after batch 645, every
 object compiles and the game links with the stub files; 8 functions with
-source are not reachable yet, and 10 of 2739 named globals are not at
+source are not reachable yet, and 11 of 2740 named globals are not at
 retail's starting value yet. Seven of them are the physics library's license
-data, left out on purpose. The other three are angle limits: retail's image
-leaves them at zero and its startup code sets them, while the source gives
-them the same values when the game is built. The table is under
+data, left out on purpose. Three are angle limits: retail's image leaves
+them at zero and its startup code sets them, while the source gives them the
+same values when the game is built. The last is the physics library's
+allocator object, new in batch 644, whose pointer to its table of virtual
+functions differs. The table is under
 [Recompiling](#recompiling).
 
 ## Recompiling
@@ -143,6 +145,7 @@ compiles every file and links the game. Its progress, measured on `main`:
 | 2026-12-13, after batch 623 (#2086, r1486) | all 1889 | yes | 17 | 8 | 14 of 2738 |
 | 2026-12-14, after batch 631 (#2095, r1494) | all 1889 | yes | 17 | 8 | 14 of 2738 |
 | 2026-12-14, after batches 637 and 638 (#2105, #2106, r1501) | all 1890 | yes | 17 | 8 | 10 of 2739 |
+| 2026-12-15, after batch 645 (#2117, r1509) | all 1890 | yes | 17 | 8 | 11 of 2740 |
 
 The goal is 0 in the last three columns, apart from library code: the 17
 symbols still unresolved are all library code, which the console build takes
