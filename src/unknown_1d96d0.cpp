@@ -884,6 +884,22 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // byte entry counts 965. One search for both walks returning the matching index and
 // optionally the overall index or contact 2553/2558. The damage bound still loads EAX
 // before the compare and EBX holds the object handle across the inner search.
+// collision_damage_contact_get for the walks, selected positions or both 684 each. Both speeds via
+// component_surface_length 684, late time tests via function_1cf528 or the shared comparison 684 each.
+// copy_point_28f8d0 for the force position, impact or both 684/688/688. Skip ineligible forces or objects
+// 684/684, fixed and movable maxima in one branch 827. A checked array slot for damage, force or both
+// 927/982/955 stays a call. Return the damage count by value 805. Nullable destinations at the inline bound
+// 801/897/881 keep the early register load and add a null test. Share the current or winning object test
+// or both 886/866/969. Select both speeds before the scan by branch or two conditionals 814/692. Shared
+// winner predicate 2205. With copy_vector the earlier count, speed and mass order plus the fixed flag,
+// byte complement, peak test and two adjusted speeds give 714 (3691 bytes, 0xc5c frame, first +0x2f1).
+// EBX walks contacts and all four field adds fold, but XMM3 and XMM4 swap, the bound still uses EAX
+// and +0x53c copies XMM1. Branch or conditional speed selection there 786/555.
+// The 555 form (held as a patch) needs match-only changes. With the original order and fixed assignment,
+// the guarded peak, byte predicate or both with those speeds 692/830/830. Restore just the fixed assignment
+// and damageable declaration 763, just the opening order 628 (also held as a patch, still needs the
+// moved damageable declaration and fixed flag).
+// NOT kept: order, flag set inside a test, one-caller helpers and pointer bindings.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {

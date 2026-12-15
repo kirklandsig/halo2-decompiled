@@ -1926,6 +1926,52 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // + `hit.n[]` + aggregate `347`); 3-arg inline plane-transform helper `316` (`1230 B`); preset both-left `if` clamp
 // `322` (`1243 B`); `0x1c5400`-style exclusion helper `323` (`1247 B`). Frame stayed `0x40` across all trials. Body
 // unchanged at 238.
+// M3 lane GB r156 (15 untried compiled fast trials + repros across 2 batches with all 12 matched peers 0x1829b0,
+// 0x1821d0, 0x182800, 0x183670, 0x182020, 0x182b90, 0x181db0, 0x183da0, 0x14a300, 0x1cf280, 0x1cf300 and 0x1ee410
+// MATCH every run, 0 caveats on 0x1822f0; control 238 at 1247/1243 B, +0x2, fr=0x40; body unchanged): on HEAD,
+// `0x168b40`-style `x, y, z` locals writing `plane.n` directly (stepwise or single-expr `plane.d`) `312`/`312`
+// (`1250 B`), ascending 3-element loop copy for both `origin` and `hit` + aggregate publish `334` (`1260 B`); on
+// the `322` (`limited != value`) base, `0x168b40`-style stepwise `plane.d` `321` (`1243 B, 349/349`), 1-case `switch
+// (root->type)` `318` (`1243 B`, emits `mov ecx, [eax+0x18]`), 3-element loop `origin` + `plane_distance_to_point`
+// `326` (`1249 B`), and `vector3f_rotate_into_axes` `341` (`1262 B, fr=0x4c`); on the exact-length `232` base
+// (`0x182020`-style direct-data clamp + node parent/shape accessors + direct kind-24 `second->shape->data`, repro
+// `232` at `1243/1243 B`): writing `plane.n` ahead of `plane.d` `231` (`1243 B`, `-7` under keep bar and match-only
+// statement order), mirrored `16`-first direct-data clamp, `short material` at kind-24 top, and `shape_data()` inline
+// method all tie `232` (`1243 B`), named `plane.d` retail-association step `233` (`1243 B`), `0x168b40`-style `x, y, z`
+// locals (stepwise or single-expr `plane.d`) `304`/`304` (`1245 B`), and conditional `entity_node` guard `345`
+// (`1250 B`). Body unchanged at 238.
+// M3 lane GB r158 (20 untried compiled fast trials across 2 batches with all 12 matched peers 0x1829b0, 0x1821d0,
+// 0x182800, 0x183670, 0x182020, 0x182b90, 0x181db0, 0x183da0, 0x14a300, 0x1cf280, 0x1cf300 and 0x1ee410 MATCH every
+// run, 0 caveats on 0x1822f0; control 238 at 1247/1243 B, +0x2, fr=0x40; body unchanged). Single-exit exclusion lead:
+// a single-exit `__forceinline` exclusion helper (`bool result = false; if (shape->data && batch_shape_pointer(shape))
+// result = ((byte *)shape->data)[0x1e] != 0xff; return result;`) or its inline `bool excluded = false;` equivalent
+// reproduces retail's exact `cmp byte ptr [eax + 0x1e], 0xff; setne al; test al, al; jne` tail (`311`/`328` on HEAD,
+// `305`/`323` on the exact-length `232` base; `309` at `1243 B` with `switch (data >> 29)`; `306` at `+0x1a, 1243 B,
+// fr=0x44` adding function-scope `short material`; `302` at `1243 B, fr=0x44` also adding `z, y, x` `origin`, `y, x, z`
+// `hit` with aggregate publish, and `switch (root->type)`). Other trials on HEAD: local `lo = 1`/`hi = 16` bounds tie
+// `238`; named `radius` local `248`; `real_point3d_set` `origin` with direct plane reads `251` (`1260 B`); direct
+// `k, j, i` published normal `299` (`1243 B`); direct `z, y, x` union `point3f` `origin` (plain or `__m128 const *`
+// read) + `plane_distance_to_point` `311`/`311` (`1247 B, fr=0x40`); `z, y, x` `origin` + `y, x, z` `hit` + aggregate
+// publish (plain or `__m128 const *`) `346`/`346` (`1247 B, fr=0x40`). On `232`: `real_point3d_set` `origin` `243`
+// (`1255 B`); `radius` local + `k, j, i` normal `275` (`1243 B`); direct `z, y, x` union `origin` (plain or `__m128
+// const *`) + `plane_distance_to_point` `304`/`304` (`1243 B, fr=0x40`); `excl` + `z, y, x` `origin` + `y, x, z` `hit`
+// `345` (`1249 B`). Body unchanged at 238.
+// M3 lane GC r96 (23 untried compiled fast trials + 1 repro across 2 batches with all 12 matched peers 0x1829b0,
+// 0x1821d0, 0x182800, 0x183670, 0x182020, 0x182b90, 0x181db0, 0x183da0, 0x14a300, 0x1cf280, 0x1cf300 and 0x1ee410
+// MATCH every run, 0 caveats on 0x1822f0; body unchanged). On the exact-length 232 base (0x182020-style direct-data
+// clamp + node parent/shape accessors + direct kind-24 second->shape->data, repro 232 at 1243/1243 B, -6 under bar):
+// dot3f plane-side tests, typed BSP/instance/mesh/face structs, typed transform position, 0 > key if/else clamp,
+// nested tail if (valid), and get_shape() on first->shape all tie 232 (1243 B); 1 > data / 16 < data ternary and
+// if/else clamps tie 232 (1244 B); plane.n written ahead of scale*d + dot3f 233 (1243 B); direct k, j, i normal
+// stores 270 (1243 B); chaining bsp3d_get_plane's return pointer in the world arm 289 (1243 B, +0x1e, fr=0x44);
+// direct y, x, z hit copy with aggregate publish 301 (1244 B); single-exit exclusion helper 305 (1245 B); component
+// kind-24 normal stores 307 (1243 B); exclusion shape local 317 (1243 B); preset direct-data clamp 323 (1243 B, with
+// single-exit exclusion helper 320 at 1243 B emitting mov ecx, 1 / cmp / mov ecx, 16 / cmp / mov ecx, eax and
+// setne/test at both sites); vector3f normal local 324 (1260 B). Combined single-exit exclusion + preset clamp +
+// kind-24 shape local + switch (data >> 29) 337 (1243 B; with direct-data preset clamp and switch (root->type) 323 at
+// 1243 B; with function-scope material, switch (root->type), y, x, z hit and aggregate publish: scalar z, y, x origin
+// 328 at 1258 B, point3f z, y, x origin 326 at 1258 B, non-union z, y, x origin + i, k, j normal 346 at 1222 B).
+// Body unchanged at 238.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {
