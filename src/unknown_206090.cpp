@@ -1843,6 +1843,42 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // `slope` local ahead of `PIN` for `local_67` 1372 (`6185 B`); inverted `>=` `local_25` ternaries keeping
 // `local_97`/`local_98` 1376 (`6249 B`); `(local_21->unknown04 & 0x20)` mask replacing `TEST_FIELD_BIT(local_21->flag5)`
 // 1415 (`6265 B`). Body unchanged at 1291.
+// M3 lane 16 r273 (about 420 fast trials of a rewrite from retail's block order, with 0x2056e0, 0x2078f0, 0x2079f0 and
+// 0x207ab0 MATCH every run; control 1291 at 6238 B, 1313 rows differing once lined up, 877 with registers and stack
+// offsets masked). The rewrite: a typed wheel-point record, named locals, the existing vector helpers and
+// impact_data_set, the ray test, ramp and index collection in place. Forms, score (bytes, frame, masked rows): that
+// rewrite with the throttle square and the push factor in extra parentheses 1124 (6256 B, 0x590, 306); the same without
+// either pair 1372 (6272 B, 304), without one 1397 / 1370, so the gain comes from the parentheses' node count and is not
+// kept; plus the impact list read in the impact loop's condition and reused for the inner bound, both slip arms
+// sharing one rolling vector, the material getters returning by value and the impact record written field by field
+// 1251 (6254 B, 0x58c, 263; 1309 without the parentheses); the same through impact_data_set 1442 (6283 B, 0x590, 252).
+// Causes found: (1) the frame: the record set through impact_data_set adds nine register candidates to its block, so
+// the contact definition (priority 250 after its split) takes ESI ahead of the pushed component (242) and the frame is
+// 0x590; written field by field it keeps 0x58c. (2) The sum order: retail's function numbers about 185 more symbols
+// ahead of `forward` than ours (more inlined helper layers), so the later vector members wrap past 2048 and rank low;
+// that puts the forward, planar and rolling sums in k, j, i order; 184 padding locals (diagnostic only) give that order
+// and 118 masked rows (1387, 6238 B), with the ray normal's members then wrapped too (they must stay unwrapped).
+// (3) 0x207ab0's real parameter order is (state, index, result) and it matches either way; on this body that order
+// changes nothing (1291), on the rewrite it lines up the call. On the padded form: the shared rolling vector 1307 (406
+// aligned) against a separate drive vector 1338 (525); a one-use rolling-speed local, the material lookup before the
+// slide direction and the impact record declared ahead of the excess help there but are match-only; each declaration
+// order of the three counters and the moving-surface flag 1222 to 1387; the flag as a long 1380; separate counters for
+// the two loops 1338 (fewer rows at the second loop's head and at the end); radius and length scaled in place 1284 on
+// the field-by-field record. Body unchanged at 1291.
+// M3 lane GC r97 (12 untried compiled fast trials with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0 all MATCH
+// every run, 0 caveats; control 1291 at 6238/6238 B, +0x2, fr=0x5cc, imul=0, wf=0; body unchanged): on HEAD, exact
+// retail friction multiply orders (`cdef+8 * field_88 * local_68 * local_67` and `rate * local_69 * cdef+8 * field_88
+// * local_67`) and rate-first wheel oscillation both tie 1291 (`6238 B`); `(*g_51e9c4 * (field_84 / len) - local_47 *
+// damp) * mass` 1338 (`6238 B`); `/ 16.0f` and unary-negated push-down velocity 1353 (`6238 B`); all four arithmetic
+// orders combined 1366 (`6249 B`); a file-local inline two-output vector decomposition helper with float magnitude and
+// `dot3f(&local_42, local_76)` in closing powered friction 1395 (`6249 B`); a typed impact view with inline active,
+// kind, by-value material and ref-count methods plus plain-inline list accessors and `if (found) { ...; continue; }`
+// ahead of release 1416 (`6263 B, wf=1`); all six combined 1458 (`6295 B, wf=1`). On a rebuilt `fr=0x58c, imul=3, wf=1`
+// shared-helpers base (in-place magnitude, `contact` pointer, in-place `field_4c`, both-inputs-copied `local_58`,
+// `use_planar_velocity` before three `field_82` ternaries, early kinetic `sqrt`, field-by-field `local_72`, direct
+// `return`, plain-inline list accessors; `+0x62, 6133 B`, matching prologue and `local_3`/`local_4`/`local_5` stack
+// homes verbatim): base 1496, + all four arithmetic orders 1496, + typed impact methods 1495, + all plus closing
+// decomposition 1497 (`6133 B` each). Body unchanged at 1291.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

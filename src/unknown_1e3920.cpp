@@ -1829,6 +1829,11 @@ void function_1e3b60(long actor_index);
 // control view for both lookups scored 25 each. Splitting the clear at the
 // jump, focus or prop selection fields scored 74/102/72. The current slot via
 // data_datum_iterator_set_current at entry, reset or both scored 82/57/89.
+// AC768. The call to 0x262ba0 still pushes EBX instead of copying it to EAX.
+// Second lookup with a generation check inline or by call 141/76, occupied slot 96/84.
+// Guarded preparation returning a bool or the admitted row before or after observation 25 each.
+// A row output with a bool 76, through all common updates 253 (left a call and lost 0x1e2f50).
+// The handler view on the initial actor 25, actor_perception_index at dispatch 62 (can change rows).
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
