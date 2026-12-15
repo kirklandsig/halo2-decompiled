@@ -473,6 +473,18 @@ Roughly in order of how much of the game each item brings into the image:
 Library code is not on this list: the 17 unresolved symbols are all library
 code, which the console build takes from the SDK and the native port replaces.
 
+### Where a shared object's fields disagree
+
+`python tools/address_fields.py g_frame_storage` reads the last full build and
+prints the retail base that the fields pointing into an object imply, how many
+agree on it, and the matching functions whose fields do not. It writes nothing.
+A disagreement in a matching function means the object's layout, or the order
+of the references, differs from retail's; those in unmatched functions are
+only counted, as their fields need not line up. Without a name it lists every
+such symbol that is not named for its address (`check.py` already verifies
+those). Check a line against retail first: the map gives no sizes, so a
+reference to unnamed data after a symbol also shows as a disagreement.
+
 ### Taking on game-build work
 
 Claim it in [#9](https://github.com/kirklandsig/halo2-decompiled/issues/9)

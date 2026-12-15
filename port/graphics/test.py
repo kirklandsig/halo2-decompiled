@@ -25,7 +25,9 @@ stage (textures, the game's pixel program words, the alpha test, the
 blend, the cull mode, drawn as the game draws its loading text): once on the headless device and once with the Vulkan drawing
 backend on (HALO2_PORT_GRAPHICS=vulkan, on the host's software Vulkan
 device unless HALO2_PORT_VULKAN_DEVICE names another; a third run adds
-the backend's own check, HALO2_PORT_GRAPHICS_CHECK), each run writing
+the backend's own check, HALO2_PORT_GRAPHICS_CHECK, and a fourth the
+check with the host device's blend, HALO2_PORT_VULKAN_HOST_BLEND, as a
+host without ordered reads of its colour attachment has it), each run writing
 one frame to a file; the files must be byte-identical and hold the
 frame the test computed itself (draw_test.cpp also prints a checksum of
 a frame of triangles with corners anywhere, which must be the same in
@@ -415,12 +417,14 @@ def run_frame_tests(objs, log, report, require_vulkan):
         files = {}
         drawn = {}
         apart = {}
-        for mode in ("headless", "headless-one-thread", "vulkan", "vulkan-check", "headless-newest", "vulkan-refused"):
+        for mode in ("headless", "headless-one-thread", "vulkan", "vulkan-check", "vulkan-host-blend", "headless-newest",
+                     "vulkan-refused"):
             frame_file = OUT / ("%s-%s.bmp" % (stem, mode))
             if frame_file.exists():
                 frame_file.unlink()
             env = dict(os.environ, HALO2_PORT_FRAME_FILE=str(frame_file))
-            for name in ("HALO2_PORT_GRAPHICS", "HALO2_PORT_GRAPHICS_CHECK", "HALO2_PORT_FRAME_NUMBER"):
+            for name in ("HALO2_PORT_GRAPHICS", "HALO2_PORT_GRAPHICS_CHECK", "HALO2_PORT_FRAME_NUMBER",
+                         "HALO2_PORT_VULKAN_HOST_BLEND", "HALO2_PORT_VULKAN_HOST_WEIGHING"):
                 env.pop(name, None)
             # the software rasteriser's drawing threads: four (shared draws
             # whatever the host's processors), or the drawing thread alone,
@@ -431,10 +435,17 @@ def run_frame_tests(objs, log, report, require_vulkan):
             if mode.startswith("vulkan"):
                 env["HALO2_PORT_GRAPHICS"] = "vulkan"
                 env.setdefault("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
-            if mode == "vulkan-check":
+            if mode in ("vulkan-check", "vulkan-host-blend"):
                 # the image and the headless device's memory side by side,
                 # compared at every presented frame
                 env["HALO2_PORT_GRAPHICS_CHECK"] = "1"
+            if mode == "vulkan-host-blend":
+                # a host device without ordered reads of its colour
+                # attachment (the rasterization order attachment access
+                # extension): the shaders leave the blend to the host
+                # device's blend unit, which rounds in its own steps; the
+                # checks allow that (a step or a few apart, where blended)
+                env["HALO2_PORT_VULKAN_HOST_BLEND"] = "1"
             if mode == "vulkan-refused":
                 # the switch on and no host device to be had: one note, and
                 # the headless device's own paths go on
@@ -521,7 +532,9 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 checksum(picture[2]) == wanted[2]
             report.append("frame (%s, %s): %d checks pass (%d of them the depth buffer's, %d the draws', "
                           "%d the pixel stage's), %d fail; frame file: frame %d %s" % (
-                test, backend + (", one drawing thread" if mode == "headless-one-thread" else ""), good, sum(1 for state, _ in depth_checks if state == "PASS"),
+                test, backend + (", one drawing thread" if mode == "headless-one-thread" else "") +
+                (", the host device's blend (as on a host without ordered attachment reads)"
+                 if mode == "vulkan-host-blend" else ""), good, sum(1 for state, _ in depth_checks if state == "PASS"),
                 sum(1 for state, _ in result["calls"].get("draw", []) if state == "PASS"),
                 sum(1 for state, _ in result["calls"].get("pixel", []) if state == "PASS"), len(checks) - good,
                 FRAME_FILE_NUMBER,
@@ -558,7 +571,7 @@ def run_frame_tests(objs, log, report, require_vulkan):
         if any(drawn.values()):
             # the frames with no copy of their own: the same in every run
             first = drawn.get("headless", [])
-            others = [mode for mode in drawn if mode.startswith("vulkan") and mode in files]
+            others = [mode for mode in drawn if mode in ("vulkan", "vulkan-check") and mode in files]
             same = bool(first) and all(drawn[mode] == first for mode in others)
             # equal checksums are the whole frame byte for byte; else the run
             # with the check has counted the pixels apart (its own checks)
@@ -571,6 +584,13 @@ def run_frame_tests(objs, log, report, require_vulkan):
                     line[6:] for line in apart.get("vulkan-check", [])) or "?"))
             if not first:
                 status = 1
+            if "vulkan-host-blend" in files and drawn.get("vulkan-host-blend"):
+                # the host device's blend: what its checks allowed, in pixels
+                report.append("drawn frames (%s), the host device's blend (as on a host without ordered attachment "
+                              "reads): %s %s" % (
+                    test, "the same checksums" if drawn["vulkan-host-blend"] == first else "pixels apart, with the check:",
+                    "" if drawn["vulkan-host-blend"] == first else
+                    "; ".join(line[6:] for line in apart.get("vulkan-host-blend", [])) or "?"))
             if "headless-one-thread" in files:
                 one = drawn.get("headless-one-thread", [])
                 report.append("drawn frames (%s): with one drawing thread the headless device's checksum%s %s" % (
@@ -584,7 +604,9 @@ def run_frame_tests(objs, log, report, require_vulkan):
 
 def run_names(modes):
     """The other runs a frame is compared with, in words."""
-    vulkan = ["with the check" if mode == "vulkan-check" else "plain" for mode in modes if mode.startswith("vulkan")]
+    vulkan = ["with the check" if mode == "vulkan-check" else
+              "with the check and the host device's blend" if mode == "vulkan-host-blend" else "plain"
+              for mode in modes if mode.startswith("vulkan")]
     names = ["the Vulkan backend's (%s)" % " and ".join(vulkan)] if vulkan else []
     if "headless-one-thread" in modes:
         names.append("the headless device's with one drawing thread")

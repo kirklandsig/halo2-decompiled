@@ -545,6 +545,17 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // on the first projection 324/379/400/419. Select the prior output before taking the next bank 440.
 // NOT kept: order. The 324 moves the four past the loop head and still tests DX. Retail sets four
 // before the loop and tests the pass at +0x18, where the original still saves the secondary count.
+// M3 lane GC r85 (14 untried compiled fast trials with 0x22bbca, 0x120790, 0x17d900, 0x17d9a0, 0x17e490, 0x17ed70,
+// 0x14a300 and 0x11cf50 all MATCH every run, 0 caveats; control 381 at 1799/1799 B, +0x4a, 437/432 insns, al=115,
+// mk=68; body unchanged): expanding decal_add_adjacent_17dd80 directly in both walks, a file-local block-element
+// accessor over face/edge/vertex blocks, passing the opposite side explicitly (or via ternary) to
+// decal_add_adjacent_17dd80, 1-D pointer arithmetic on g_55ec10, and testing `iteration == 0` into a flag ahead of
+// polygon_points all tie 381 (same code); `do { ... break; } while (true)` 381 (al=114, mk=65); 0x239b80 valid-flag
+// clip block + next-edge-first latch 397 (1815 B, al=91, mk=45, identical with inline adjacent add or block-element
+// accessor); diagnostic separate parity counter 419 (1821 B, spills iteration to stack while parity takes EDX);
+// dropping decal_project_point_17d9a0 in 0x17dd80 only (point2f_set 365, direct x/y 364, direct y/x 366 at 1799 B,
+// 436/432 insns; NOT kept: collapses retail's by-value bool zero-extend and worsens mk 68 -> 71..73). Still differs:
+// iteration in EDX across the back-edge and XMM hoisting across 0x120790. Body unchanged at 381.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
@@ -1288,6 +1299,18 @@ PRIVATE __forceinline void decal_vector_17ef10(transform4x3f const *m,
 // bitmap group 909, both 869 (frame 0x64). With bounds from the up axis 875, original placement input 887,
 // both 893. On 869 vector3f_assign on the normal load 871, up store 887, both 867, store with up bounds 893.
 // Moving the normal out of EBX leaves the random state there. The definition still spills at +0x10.
+// M3 lane GD r89 (18 untried compiled fast trials across 2 batches with 0x17e490, 0x17d9a0, 0x17d900, 0x17ed70,
+// 0x17fd20, 0x17ee20 and 0x22bbca MATCH every run and 0 caveats on 0x17ef10; control 837 at 3592/3591 B, fr=0x90;
+// body unchanged): typed sprite frame, sequence and bitmap entry structs, `vector3f_add` on transformed position,
+// unary-minus projection bounds, nested `nearby_limit > 0` before loop 2, staged texture pointer in the residency
+// block, `point3f *unknown2` (0x17ee20 MATCH), `dword flags`, `long frame`/`oldest`, and a combined typed decal globals
+// + sprite/bitmap + `vector3f_add` + residency + `point3f *unknown2` form all tie 837 (`3592 B`; `dword flags` `3593 B`);
+// `short sequence_choice` in `s_decal_chain_state_17ee20` 840 (`3591 B`); `vector3f_scale` + `vector3f_add_scaled` on
+// `matrix->forward` 858 (`3591 B`) and both `forward`/`left` 866 (`3599 B`); `vector3f_rotate_into_axes` in
+// `decal_vector_17ef10` 929 (`3642 B, fr=0x9c`); loop 2 pointer walk alone 835 (`3591 B`, -2 under bar); cached signed
+// `g_468cac`/`g_468cc0` pair with `real angle` + indexed `orientation_bounds` 820 (`3597 B`), with `vector3f_add` +
+// typed bitmaps 821 (`3598 B`), and with read-back `preparation->field_104_2` 842 (`3597 B`; NOT kept: extra word
+// moves lengthen the body past retail's 3591 B and shift tail alignment). Still BLOCKED-BY 0x142570.
 // @retail 0x17ef10
 bool function_17ef10(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,
@@ -1704,6 +1727,21 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // words with memcpy 420, save the seed only in deterministic mode 313, separate query directions
 // 350. NOT kept: type, order and repeated test. The 313 frame is 0x1170 but EBP still carries -1
 // through the query instead of the input vector. The original frame remains 0x1178.
+// M3 lane GD r89 (19 untried compiled fast trials across 3 batches on faithful 12-VA/9-VA fast lists, all matched
+// peers MATCH unless noted; control 363 at 1787/1787 B, +0x1, fr=0x1178, al=176, mk=139; body unchanged): retail's
+// caller parameter order `(tag_index, point, vector, radius, unknown0, unknown1, unknown2, source)` (updating both
+// callers) ties 363 (`1787 B`, callers MATCH), with `bool deterministic` 385 (`1776 B, fr=0x1174`, callers MATCH),
+// with `short unknown1` + `point3f *unknown2` 387 (`1772 B`, callers MATCH), with typed `0xc8`-byte mesh record 396
+// (`bool`) / 384 (`long`); on HEAD, typed `s_decal_bound_17e490` (`matrix` + `mesh_index`) and inline seed accessors
+// tie 363, scoped head block alone 397 (`1776 B`), scoped ternary query 399 (`1775 B`), `word unknown24 = 0xffff` with
+// `vector3f_add_scaled` + `vector3f_scale` + `dword j` 357 (`1787 B, al=152, mk=115`, -6 under bar), `vector3f_add_scaled`
+// on `start`/neighbour/axes + `vector3f_scale` 357 (`al=153, mk=116`), and member copy method taking `in` 377 (breaks
+// 0x17ed70 at 42). On r156's held 245 lead (`fr=0x1170`, callers MATCH): retail parameter order ties 245 (`al=69,
+// mk=58`), + `short unknown1` + `point3f *unknown2` 150 (`1788 B, al=72, mk=62`: positional shift from `movsx`, not
+// retail), + all three defaults pre-seed 388 (`1796 B`, `-1` still takes EBP, and 412 with `word unknown24 = 0xffff`);
+// axes `vector3f_scale` recovers retail's `lea esi, [esp+0x74]` at 245 (`1787 B, al=61, mk=39`; same 245 with `word
+// unknown24 = 0xffff` or member copy taking `out` keeping 0x17ed70 MATCH; member copy taking `in` 160 at `al=59, mk=36`
+// while breaking 0x17ed70 at 42). Body unchanged at 363.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)

@@ -2692,6 +2692,11 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // open test) 7 (same code); the validity array by an initializer list 250 (917 B); the file record and the handle
 // pointer declared `* const` 7 (same code); the open test read through the file record 7 (same code). Allocator view:
 // the write's flags temporary is still the coloured candidate in its block (priority 40, every register free, EAX).
+// M3 lane 8 r319 (fast screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7 at 930 B):
+// `resized` initialised false at its declaration 216 (917 B, first +0x1); the open call given `&file->handle` and the
+// handle pointer declared after the open's wait 161 (917 B, first +0x41); the cache-file pointer as `files + index` 7
+// (same code); the close's two tests in the other order (open test first) 165 (946 B); `remove_later` declared ahead of
+// the validity array 7 (same code). Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {

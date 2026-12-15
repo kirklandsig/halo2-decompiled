@@ -3878,6 +3878,37 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // 4/7/8/0/5, and nested `0x20` + micro-bundle (`mk=94`) 530 each (`2372 B, +0x9, EDI`); case 20 `actor_get(arg_0)`
 // 627 (`2416 B, EDI`); separate tail `(s_258cf0 *)arg_2` pointer 643 (`2368 B, EDI`); case 4 direct `(k+j)+i` 644
 // (`2368 B, EDI`). Body unchanged at 399.
+// M3 lane GC r84 (31 valid untried compiled fast trials + 2 repros across 2 batches with 0x110ab0, 0x258a00,
+// 0x258cf0, 0x25a130, 0x259ec0 and 0x259d90 all MATCH every run, 0 caveats; control 399 at 2416/2396 B, +0x51,
+// actor in EBX; body unchanged): on HEAD (12), tail `if (!((local_2->field_3 |= 8) & 0x10))` ties 399 (`2416 B, EBX`),
+// + micro-bundle and `long` case 18 value store 396 (`2420 B, EBX`, -3 under keep bar); case 2 `0x41c`/`0x420`/`0x44d`
+// before `vector3f_assign` 401 (`EBX`); case 7/8 ternary + case 5 `!e70e0`/`arg_2` + micro-bundle + `|= 8 & 0x10` 477
+// (`2408 B, EBX`); case 2 direct scalar `+0x4d8` copy 481 (`EBX`); case 20 `return 1` + `else (b0 == NONE || d1)` 505
+// (`EBX`), `if`-clear + `else` 514 (`EBX`); case 1 `goto local_31` 624 (`EBX`); case 4 `dot3f(&local_2->field_c,
+// &displacement)` 611 (`2400 B, EDI`), case 12 `case 2 goto` 631 (`EDI`), micro-bundle + case 18/21 held refs 639
+// (`EDI`), and tail jump retail store order (`0x46c`, `0x466`, `0x468`, scalar `0x470`/`0x474`, `|= 8 & 0x10`) 651
+// (`EDI`). On the retail-shaped `2396 B` bases (19 untried + 2 repros): on the force-inline slot + `case 7/8 -> case 0`
+// base (repros 604 `EDI`, 393 `EBX` with jump-velocity + jump-flag locals), replacing the jump-flag local with
+// `if (!((local_2->field_3 |= 8) & 0x10))` keeps `actor` in `EBX` and reaches 391 (`2396/2396 B, +0x51`; held as a
+// patch, match-only jump-velocity locals and one-caller slot helpers), while adding `case 5` `if/else` + `case 20`
+// `else ||` flips it to `EDI` at 567 (same with `0x41c`/`0x420` first; 422 `EBX` with jump-flag local; 435 `EBX` with
+// 2-use `point2f` velocity copy + `|= 8 & 0x10`; 579 `EDI` without jump-velocity locals); clean without slot helpers +
+// `|= 8 & 0x10` + 2-use `point2f` velocity copy keeps `EBX` at 430 (`2384 B`); all other clean/force-inline variants
+// without jump-velocity locals (`case 21 arg_2` only, `case 1`/`case 12 goto`, retail jump stores, second publish
+// `vector3f_assign`, case 2 direct scalar `+0x4d8`, in-loop `actor->position` ptr, `local_2` scoped to tail only, tail
+// flags local, `case 5` `if/else` + `case 20` `else ||`) stay `EDI` at 577..631. Body unchanged at 399.
+// M3 lane GA r148 (15 untried compiled fast trials + 1 repro with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0
+// and 0x259d90 all MATCH every run; control 399 at 2416/2396 B, +0x51, actor in EBX; body unchanged): on main:
+// file-local force-inline tail-jump helper taking `point2f const *` + scalar velocities 430 (`2424 B, +0x51, EBX`),
+// normalizing `unknown290` inside the helper 485 (`2448 B, +0x51, EBX`), dropping `case 13` alone 471 (`2400 B, EBX`),
+// `case 7/8` ternary fallthrough into `case 0` alone 477 (`2404 B, EBX`), both together 469 (`2396/2396 B, +0x51,
+// EBX`), case 20 `goto` exit alone 468 (`2432 B, EBX`), case 5 `!function_e70e0` `if/else` + `arg_2` alone 608
+// (`2416 B, +0x9, EDI`), and file-local force-inline slot-0x4c/0x7e helpers on main 629 (`2420 B, +0x9, EDI`). On the
+// exact-size `2396/2396 B` retail-shaped case bundle with force-inline slot helpers (repro 612 at `+0x9, EDI`):
+// file-local force-inline jump helpers taking `point2f const *` or `point2f` by value + scalar velocities, two-use
+// scalar horizontal/vertical velocity locals (with or without `if (!((local_2->field_3 |= 8) & 0x10))`), and the
+// by-value jump helper + `|= 8 & 0x10` all stay `612` (`2396/2396 B, +0x9, EDI`), and the normalize-inside jump helper
+// (with or without `|= 8 & 0x10`) gives `632` (`2416 B, +0x9, EDI`). Body unchanged at 399.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
