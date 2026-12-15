@@ -3734,6 +3734,19 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // test with the compare written size first 52; the index, reference and select in a `{}` scope that closes before the
 // call 2 (same code); the select into a long from `(short)index`, then widened through `(short)`, 51 (239 B). Body
 // unchanged.
+// M3 lane GA r156 (14 untried compiled fast trials + 1 repro with 0x1d5120, 0x1c3770, 0xe0d70, 0xe0e00, 0xe1a80 and
+// 0xdd0d0 all MATCH every run, 0 caveats; control 63 at 245/245 B, +0x1a; body unchanged): on clean HEAD (6 trials):
+// separate `&= ~0x2000; &= ~0x4000;` at clear 1 or all 3 clears and reordering 0x1d5120 alone to `(..., rate, value,
+// result)` all tie 63 (`245 B`, same code); `short rigid_body = havok_component_main_rigid_body_index_get(component)`
+// 75 (`254 B`); `word_flags_set` clear 1 + `bit_vector_set` (without or with reordered 0x1d5120) 78 each (`231 B,
+// al=29, mk=21`). On reordered 0x1d5120 + second lookup + `biped_tick_length()` + `word_flags_set` clear 1 +
+// `bit_vector_set` (repro 52 at `249 B, +0x38, al=4, mk=4`, 8 untried selection forms): `short selected = NONE; if
+// (index >= 0 && index < size) selected = index;` 46 (`245 B, +0x64, al=9, mk=5`, `or edx, -1` + borrowed `ebp` for
+// `movsx ebp, al; cmp ebp, [ecx+0x74]`); `bool valid = (index >= 0) ? (index < size) : false;` ternary select 48 (`246
+// B, +0x38, al=6, mk=5`); `(index < 0 || index >= size) ? NONE : (short)index`, nested ternary, `(short)(... ? index :
+// NONE)` cast, and `long const &size` ahead of the ternary all 49 (`245 B, +0x38, al=9, mk=9`); inline ternary-bool
+// condition 90 (`258 B`); `long const &wide = component->unknown18;` inside `if (index >= 0)` 94 (`262 B`). Body
+// unchanged at 63.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {
@@ -8932,6 +8945,18 @@ void __stdcall function_b8600(long object_index, long unknown);
 // animation flags 2. Readings: the in-place animation id gives its slot the references that keep `resting` out of it
 // (the cycled homes of the older notes), and the helper's unused angular arm turns the scratch registers to retail's.
 // Nothing smaller is keepable: the allowed pieces together, without `&position == NULL`, are 547, above main's 474.
+// M3 lane GA r156 (12 untried compiled single-file fast trials with all 14 matched peers 0xdd300, 0xdd7d0, 0xddfb0,
+// 0xe2e90, 0xe6f90, 0xe0dc0, 0xe4050, 0xe5930, 0x1427f0, 0x1c4b00, 0x1c3770, 0x1c4a80, 0x1cd8a0 and 0x1e67a0 MATCH
+// every run, 0xe0c70 63, 0 caveats; control 474 at 2254/2190 B, +0x3a, al=173, mk=83; body unchanged): combined
+// `still && (+0xc1 & 1)`, `biped_tick_length()` at the 3 non-lean rate sites, `dot3f(push, push) > 0.0f`, and
+// `++biped->unknown3a8[0]` with `biped_tick_length()` all tie 474 (identical code); existing `function_0bfe20` for
+// crouch bit 23 on clean 474 575 (`2238 B, +0x5e, al=182, mk=79`; + single `BIPED_GET` for `+0xd4` 576 at `2239 B`;
+// + `(!crouched && crouching) || (crouched && !crouching && released)` 579 at `2241 B, al=170, mk=67`; also +
+// `bit_vector_test` on all 3 bit-23 reads 579 same code; + `word_flags_set` 13/14 587 at `2248 B, al=169, mk=66`);
+// inlining `resting` into `function_1c4b00` 508 (`2252 B, al=184, mk=98`); `biped->flags_c0 & 0x100` at the first
+// `+0xc1` test only 556 (`2238 B, mk=92`) and at the second test only 454 (`2237 B, al=172, mk=88`, NOT kept: mixes
+// word/byte `+0xc1` reads, hoists `g_510c54` across lean arms where retail reloads it, and raises `mk`). Still
+// BLOCKED-BY 0xb7430. Body unchanged at 474.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {

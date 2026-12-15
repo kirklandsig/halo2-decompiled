@@ -594,6 +594,15 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // Separate clip output count 408, clip operation returning count 404 or status 403, optional clip
 // notification 393. Adjacent span scan 413, newest first 411. Both cross products through planar_scale
 // 403, scale then add the displacement 397, point_offset_along_vector on the 0x120790 result 414.
+// AC763. Typed twelve-point row and capacity 296. Share axis and side per edge 329, axis alone
+// 393, side alone 336. The side alone restores the secondary count at +0x1c, pass at +0x18 and
+// edge base in EDX, but takes DL from the orientation. One side per face through output 434,
+// both inputs per face 461. Wide secondary, adjacent or both insertion counts 376/409/397.
+// point2f_set or vector2f_assign for the normal 296 each, vector2d_from_points2d followed by
+// vector2f_perpendicular 417, dot_product2d_components for the distance 295, bit_vector_test on
+// the output mask 399. Unsigned word output ordinal 427.
+// Check total output size 302. Skip the unused distance store on an empty edge 386. The original
+// still carries the pass in EDX and holds the displacement scale across the projection call.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
@@ -1885,6 +1894,16 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // On the scoped bool form with indices before/after seeding, copy_vector 291/318 (both callers lost),
 // native results 350/245. Early defaults still take EBP on 350, late stores still differ at +0x4e on 245.
 // NOT kept: order and repeated source test, held as patches. Original frame 0x1178 against 0x1170.
+// AC762: Typed section table and signed index held separately to both mesh calls 409 (frame 0x117c).
+// Point output with the full selection dword 363, plus bool mode 385, plus section and bound matrix
+// instead 400, all three 402. One maximum radius in the search arm with separate seed restore 397
+// (0x116c), at the original guard 391 (extra float spill), named diameter 363. Const axes, aggregate
+// ray or all three point aggregates 363 each. In-place scale_particle_vector_2b 363, both rays via
+// vector3f_assign with vector3d_from_points3d 398. Both center copies via memcpy 363, continue on
+// missed or wrong probe hits 363, first miss to shared seed cleanup 373 (EBP holds -1).
+// Typed output, bool and section with scoped collision 403 (section saved at +0x38), with direct
+// miss to cleanup 387 (1787 B, +0x11). The latter gets frame 0x1170 and hits at +0x6c/0xc8/0x124
+// without retesting the source, but EBP holds -1, EBX the vector and CL the mode. Restored.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)

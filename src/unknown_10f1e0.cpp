@@ -2963,6 +2963,18 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // main; full check 12680, 0 lost), but it stays held: the overlay channel pointer bound to `channel` only shapes the
 // code. Untried: a one-caller helper taking the channel pointer as its parameter in place of the alias. Body unchanged
 // at 677.
+// M3 lane 16 r273 (31 fast trials): the held form with its channel alias replaced, control MATCH at 3403 B. Every form
+// expands the play call inside the overlay loop, which retail calls; with the channel used directly that is the only
+// difference left (608 at 3413 B, 12 rows once lined up). One-caller helpers taking the channel pointer: the whole loop,
+// forced inline 647 (the same with a reference parameter or with the alias passed in), `inline` or plain static 904; one
+// overlay played and sampled, forced inline 624, `inline` or plain static 671, with the id test repeated inside 608, with
+// its own copy of the pointer 614, with the alias passed in 624, as a member of the channel 624; one overlay with its
+// ratio formed inside, forced inline 608, `inline` or plain static 758, with the id test repeated 608, with the id test
+// only inside 608 (770 not forced); the whole graph block 608, its body alone 754, the state block 790, its body alone
+// 946. Loop body with the channel used directly: nested tests, `continue` on the id, `continue` on both tests, the
+// centred test in a predicate helper or in a bool 608 each; the id read at each use 680. An inlined helper's pointer
+// parameter becomes the local's address again before the call is rated, so it does not act as the alias does. Body
+// unchanged at 677.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -4189,6 +4201,19 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // `active_flags` ahead of `local_14` then `local_13` 602 (`2575 B`), `channel_9c` pre-extracted `bool` loop bit 611
 // (`2582 B`), `byte local_8` alone 623 (`2589 B`); diagnostic `if (local_6) local_30 = true; else if (!local_28)
 // local_30 = true;` after `local_29` 555 (`2577 B, fr=0x7c`). Still BLOCKED-BY contributor `0xe6a20`. Body unchanged at 548.
+// M3 lane 16 r273 (about 120 fast trials; plain listed check of the full form): byte MATCH, HELD (needs the owner's OK)
+// because it retypes contributor 0xe6a20's two bool parameters (and its const bool pointer) as long, so the three call
+// sites here pass the `word` flags and `(word)channel->unknown16` with no byte conversion. With that, in this body: an
+// inline frozen-state predicate for the three tail guards and an inline running-channel predicate (flag bit 0 set, bits
+// 0 and 3 of unknown11 clear) for its four users, a header pointer local, `local_28` first and then `local_29` and
+// `local_30` cleared, the two change tests, `if (local_6 || !local_28) local_30 = true;`, the clear test grouped as
+// `(local_5 == 0x7000101 && unknown7c == 0x400000c) || local_5 == 0x400000c` in place of the ternary, and the 0x9c
+// block reading the channel flags once into a long with its re-test inside the valid guard: 0 at 2577 B; 0xe6a20,
+// 0xe6b00, 0x111590, 0x113910, 0x1cd070, 0xdd360, 0x10f890, 0x1103a0, 0x10ff40 and the flippers 0x24cf66 and 0x1c4590
+// stay MATCH. Each piece dropped from the match: the flags read once 126, the re-test outside the guard 126, the clear
+// test as the ternary 251, the frozen-state predicate 202, the running-channel predicate 670, the header pointer 2, the
+// clears in the old order 610, `word` parameters in place of long 592; everything without the 0xe6a20 change 639.
+// Body unchanged at 548.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {
