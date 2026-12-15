@@ -1547,6 +1547,12 @@ extern "C" void _ReadWriteBarrier(void);
 // forced-ranking search on index/data/slot again finds one decision: the data one step lower (or on EDX) is a byte
 // match; the data and the slot's copy tie at 28 and the data's later stamp (14 against 13) wins, whatever the members'
 // declared order. Body unchanged.
+// AC780. The slot still loads after the actor test. Returning both ends of the point copy
+// scored 43 with the slot payload or whole slot, 61 for optional ends, 54 with admission
+// separate. Returning the backing array with the handle or ordinal apart from the payload
+// scored 15 with the payload before indexing, 46 after, 39 with an optional point. At 15
+// the load is in place but ECX and EDX swap. With that lookup, copy_vector scored 34,
+// real_point3d_set 44, a saved kind 40, the mask at both uses 39, the whole target 15.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
