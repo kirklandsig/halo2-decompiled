@@ -1287,6 +1287,19 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // `1074 B, fr=0x3c`), and with a file-local format/copy-flags pair helper `294` (`1087 B, +0x15, fr=0x40, mk=15`,
 // leaving only the two entry `status+0x18` `ebx` stores, `test al, al` vs `cmp al, bl` on `function_163870()`, the
 // 3-byte loop pad, and `esi/di` vs `ebp/si` for `0xa/height`). Body and flags unchanged at 245.
+// M3 lane GA r155 (20 compiled untried fast trials: 16 in place on the 245 base, 4 screened with `/arch:SSE` on this
+// file and restored; all 13 non-caveat matched peers MATCH every run, control 245 at 1098/1098 B, +0x2, fr=0x3c;
+// body and flags unchanged): in place on 245: positive `if (block)` or `if (g_4e9188.movie)` wrapping the tail `231`
+// each (`1104 B`, NOT kept: swapped `if/else` and longer than retail); single combined outer guard, dropping `movie`
+// local, uninitialized top `texture_size`/`texture_data`, `g_55ece8` dims in size, `>= 0.1f` timeout, and typed
+// material struct all tie `245` (`1098 B`); `XPhysicalProtect` passing `size` local `249` (`1098 B`); dropping `size`
+// local `276` (`1106 B`), dropping both `large` and `size` `274` (`1098 B`, + top `texture_data = NULL` `282` at
+// `1098 B, +0x1a`); swapped `!(flags & 0x200)` `284` (`1107 B`); top `texture_data = NULL` or `texture_size = 0` alone
+// `291` each (`1107 B, +0x1a`, recovering `fr=0x40`); both zeroed at top `299` (`1107 B`). Screened with `/arch:SSE`
+// on this file (restored): pre-`memset` `dwAvailVirtual = 0` twice on `function_80e14` base `294` (`1087 B, +0x15`,
+// DSE'd); format/copy-flags pair helper before surround `266` (`1088 B, +0x15`); pair helper with tail `short` w/h
+// locals `295` (`1086 B, +0x15`); top `texture_data = NULL` on `function_80e14` base `286` (`1098 B, +0x2`). Body and
+// flags unchanged at 245.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

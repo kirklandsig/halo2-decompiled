@@ -2554,6 +2554,14 @@ PRIVATE inline void direction_perpendicular_to_up(vector3f const *direction, vec
 // both with vector3d_from_points3d 143. Second cross alone via cross3f_staged 184 (no Y spill, extra
 // up read). Cases 1/3 stepwise Y 143. NOT kept: dot3f for X, Y or both 142/174/175, one-expression
 // Y or negative X 140/142. These change the first rounded pair.
+// AC762: Default alone to the single exit 185 (both branches reach the load, zero moves to XMM6),
+// implicit default with an inactive return 142, zero ordinate return before the angle 282. Cases 1/3
+// j,k pair via dot_product2d_stepwise for Y 141, dot_product2d for X 133, both 134. Completing each
+// pair and i in one expression 135 rounds X with k,i first. Interleaved accumulations 134.
+// cross_product2d for perpendicular k 133, vector3f_assign for the first or second cross 133/184,
+// first cross aggregate 133. Second setter removes the spill but computes offsets z,y,x (788 B).
+// Cases 1/3 descending reductions for X, Y or both 180/169/167. The joint loop restores the
+// separate case 1 X store but spills perpendicular k in case 3. The default still skips the result load.
 // @retail 0x2f2d0
 real function_2f2d0(vector3f const *direction, point3f const *position, long mode, real scale)
 {
@@ -4630,11 +4638,11 @@ static void clamp_cached_input(s_cached_input_entry *entry)
 
 // MiniMax G (11-20): no new form, no lower score (317): the body is retail's 1324 bytes and only the register plan differs - retail keeps the state pointer in ebp and the swap counter in edx (homes [esp + 0x10] and [esp + 0x14]) while this build takes ebp for the counter and edx for the state, with the two homes swapped.
 // MiniMax A (11-20): no new form, no lower score (317): the prefix and state registers and the ordinal homes
-// score 317 (was 317): The 0x30 frame and 1324-byte extent agree. The exit span first differs at +0x15. Retail
-// holds the retained prefix in EDX and the list in EBP after the limit gate, with the creation ordinal in EBP
-// later. This build exchanges the early register roles and the prefix and ordinal homes. The swap expansions
-// consume ECX, ESI and EDI and influence which values interfere across the copy. The trials test their real
-// copy operands and the point where the creation ordinal becomes live.
+// score 266 (was 317): The 0x30 frame agrees. The exit span first differs at +0x15, with
+// 1326 bytes against 1324. Prefix and list still exchange EDX and EBP and the two index
+// slots differ. The creation scan now keeps the accepted count in EBX across the swaps
+// and compares the two record pointers. Retail compares the indices with the scan in EBP.
+// The first unrolled decay copy and the elapsed reloads in growth still differ.
 // Earlier at 317 (was 317): EBP and EDX hold the prefix and state in reverse order, with swapped ordinal homes.
 // MiniMax E (11-16): no new form, no lower score (317): our body is exactly retail's 1324 bytes and the whole difference is the register allocation - retail keeps the state pointer in ebp and the swap counter in edx with their homes at [esp + 0x10] and [esp + 0x14], this build takes ebp for the counter and edx for the state with the homes swapped.
 // MiniMax S (11-14): no new form, no lower score (317): the permuter's search over this body (29 tries, 304 s, reduced image and full image) found nothing below the baseline's 317; retail zeroes edx and keeps the block's base in ebp where this build zeroes ebp and keeps it in edx, and the two read the stack slots in the other order, so the frame's shape and the register plan have to change together.
@@ -5137,6 +5145,16 @@ static void clamp_cached_input(s_cached_input_entry *entry)
 // 345. Bounding promotions by a backward search scored 478, classifying both selections backward
 // 357, and handling the qualifying front record separately 396. The prefix and list still trade
 // EDX and EBP in the opening body.
+// AC764. Typed suppression field 317, array view for both sorts 317, its keys as well 368.
+// Advancing while fetching a created record scored 301. NOT kept: order, the increment
+// precedes the swap. Held as a patch. Pre-increment creation, duplicate or fallback search
+// 317 each. Strict paired range 387, duplicate range from the first valid predecessor 365,
+// left pair index 369. Shared real_pin through the record clamp, on both stored values or
+// on both sums 383/383/435. A moving end for rejected records with the final index giving
+// the accepted count scored 266 in both comparison orders. Advancing only on retention
+// scored 348, growing the last accepted index with an exclusive or inclusive pending bound
+// 375/360. An integer end with the final index as count scored 316. Taking the end from
+// the earlier last index scored 396.
 // @retail 0x4ac30
 long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output, long limit, real step)
 {
@@ -5172,16 +5190,18 @@ long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output
 		}
 		if (state->count > requested)
 		{
-			for (i = first; last >= i; ++i)
+			s_cached_input_entry *end = state->entries + state->count;
+			for (i = first; end > &state->entries[i]; ++i)
 			{
 				s_cached_input_entry *entry = &state->entries[i];
 				if (((byte *)&entry->input.data[0])[2] && entry->created == g_4ba034)
 				{
 					entry->initial = 0.0f;
-					swap_cached_input(entry, &state->entries[last--]);
+					swap_cached_input(entry, --end);
 					--i;
 				}
 			}
+			last = i - 1;
 		}
 		function_4b160(first, (s_4b160_entry *)state->entries, 1, last);
 		for (i = first; i <= last; ++i)
@@ -7238,6 +7258,14 @@ typedef char assert_clip_4a1e0[(offsetof(s_clip_context_4a1e0, view.clip) == 0xa
 // (match-only copy). Clip and map one interval at a time 234, limits read per axis 287.
 // One projected bounds transfer 208, one for all paths 318. Both defaults through the
 // bounds record 192 held as a patch, only four gained and extra stack copies in both paths.
+// AC760. Screen shorts shared across all paths 313, after projection 219, long edges 205,
+// real edges 200. Clip limits from the overlap test 448 (loses 0x31170), direct context reads
+// 302. Clamps through color_delta 210, a clipped box through PIN 231 or color_delta 239.
+// vector2d_from_points2d for the clip span 184 held as a patch (1438 bytes, one-use
+// endpoint copies, frame 0x20 and two reciprocal multiplies per axis). For the screen
+// span 198, both corner offsets 218, offsets and clip span 200, clip points shared from
+// the overlap test 408 (loses 0x31170). A real viewport for all paths 237, with depth
+// and whole copies 264.
 // @retail 0x4a1e0
 void function_4a1e0(s_view_source *source, s_view_camera *camera, long resource_index,
     s_view_flags *flags, real unused_scale, bool enabled, real scale)
@@ -8603,10 +8631,11 @@ void function_4a780();
 // retail evaluates the sign test again in each place it uses the magnitude (four diamonds for |x| and |y|)
 #define ABSOLUTE_32350(value) ((value) >= 0.0f ? (value) : 0.0f - (value))
 
-// score 315 (was 370): frame 0xb40 and both query slots now match. First +0x5d is a branch displacement.
-// The two extent slots are reversed at 0x32454, the dot still sums k,j,i, and the box loads differ.
-// The 0x4a1e0 argument registers now agree, with EDX set early. The ordinary exits merge,
-// and four other exits return zero directly instead of reading the result byte.
+// score 261 (was 315): 1886 of 1896 bytes. Frame 0xb40 and both query slots match.
+// First +0x5d is a branch displacement. The two extent slots are reversed at 0x32454,
+// the dot still sums k,j,i, and the box loads differ. The 0x4a1e0 argument registers
+// agree, with EDX set early. All six exits are present, but four still return zero
+// directly instead of reading the result byte.
 // MiniMax I (11-20): no new form, no lower score (429): this round only re-measured the body; the constant 1 that retail holds in ebx through the inlined pass and the result byte that shares that pass's enabled slot both come from 0x44370 being inlined with its mode table folded, and that is blocked by 0x44370 (src/unknown_01cf50.cpp); what still differs is retail's smaller frame, its five epilogue copies and its ja/jbe diamond for |x| > |y|.
 // MiniMax B (11-19): no new form tried this round, no lower score (437): the constant 1 that retail holds in ebx
 // through the inlined pass and the result byte that shares that pass's enabled slot both come from 0x44370 being
@@ -8733,6 +8762,26 @@ void function_4a780();
 // scalar center 441, vector3d_from_points3d for the center offset 315. Common return
 // after two guards 453, inside the second query with a common return 333 or separate
 // ordinary return 315. Using the box test as the result with the current pass 373.
+// AC760. One shared call to function_32ce0 after the transition and continuation guards
+// 261. The compiler emits both calls and separates the ordinary success and failure exits.
+// On the opening body, byte result 404, one positive gate with both queries 325 or the
+// first query alone 325. One radius for both initial extents 359 (both slots correct),
+// defaults.cone fields 443, separate weighted alpha 339 or light alpha 315, nullable
+// lighting strength 315, object location cluster 315. The object_get header redefines s_slot.
+// Both magnitudes once 417, fabsf 315, named dot terms 364, particle_direction_squared_2b
+// for the radius 362, vector3f_assign for both axes 390, box forward in the cross 384.
+// AC761. Clamping the radial output in place 395, sharing the raw radius 335. Both
+// leave the output slots reversed. With one draw, common completion except inactive
+// special paths 370 (also with explicit false), one rejection test 333, shared draw
+// and ordinary completion 308, draw joined with both query failures 333 or the second
+// alone 261. Using the transition result for the store and guard 339.
+// Single return with the continuation byte controlling the draw 236. All four missing
+// result loads return, with two fill bytes and EAX for both alpha pushes instead of ECX.
+// NOT kept: held as a patch because it tests a flag after setting it inside a branch.
+// In-place box position, memcpy of both axes or of the lighting direction, half extents
+// through scale_particle_vector_2b, point2f size and dot3f radius 261 each. Separate
+// translation through vector3f_scale 339. Distance pair as real_bounds 323 and k,i sum
+// then j 328 give the retail dot order. Double accumulator 356, caller 0x335e0 loses.
 // @retail 0x32350
 bool __stdcall function_32350(long index, real input_alpha)
 {
@@ -8844,10 +8893,14 @@ bool __stdcall function_32350(long index, real input_alpha)
         {
             g_509414 = 1;
             g_509413 = 0;
-            function_32ce0(index, alpha);
         }
-        else g_509414 = 0;
+        else
+        {
+            g_509414 = 0;
+            return result;
+        }
     }
-    else if (g_509414) function_32ce0(index, alpha);
+    else if (!g_509414) return result;
+    function_32ce0(index, alpha);
     return result;
 }
