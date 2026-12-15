@@ -8968,6 +8968,30 @@ void __stdcall function_b8600(long object_index, long unknown);
 // `+0xc1` test only 556 (`2238 B, mk=92`) and at the second test only 454 (`2237 B, al=172, mk=88`, NOT kept: mixes
 // word/byte `+0xc1` reads, hoists `g_510c54` across lean arms where retail reloads it, and raises `mk`). Still
 // BLOCKED-BY 0xb7430. Body unchanged at 474.
+// M3 lane GA r159 (12 untried compiled clean single-file fast trials with all 14 matched peers 0xdd300, 0xdd7d0,
+// 0xddfb0, 0xe2e90, 0xe6f90, 0xe0dc0, 0xe4050, 0xe5930, 0x1427f0, 0x1c4b00, 0x1c3770, 0x1c4a80, 0x1cd8a0 and 0x1e67a0
+// MATCH every run, 0xe0c70 63, 0x1e55d0 262; control 474 at 2254/2190 B, +0x3a, fr=0xd0; body unchanged): ternary
+// crouch bit-23 assign and `field_2_3` first in height velocity `k` both tie 474 (identical code); decay-first lean
+// guard 476 (2256 B); `valid` bool splitting parent and bounds 478 (2253 B); `resting` via `if` instead of `||` 492
+// (2250 B); `current->position` in unparented integration 516 (2272 B, +0x5e); `flags_348_bits` bitfields for bits
+// 11/1, bit 14 test, or all three 542/552/543 (2258/2247/2251 B); `0.5f - ...` settle ticks 548 (2251 B); unsigned
+// `(mode - 4) <= 1` check 590 (2230 B); clean subset of the held match pieces using `function_0bfe20` without any
+// always-false argument or new helper 554 (2245 B, +0x65; 0x1c4a80 still expands). Still BLOCKED-BY 0xb7430. Body
+// unchanged at 474.
+// andrewnakas lane GX (full checks, nothing lost): the r327 form, with `bool no_position = false;` (0xb7430's own
+// local, the position known non-NULL) in place of `&position == NULL` and the pool copy `s_record_pool *pool =
+// g_4e0300;` read just after `current` for the +0xd4 lookup (`((s_biped_header *)pool->data)[arg_159e6d &
+// 0xffff].biped`), is a byte match in the full check (474 -> 0). HELD: the copy only shapes that lookup. Rule: with
+// function_b87b0's call tree visible (its leaf lights_engine_enabled is in unknown_241620.cpp) the optimiser keeps
+// g_4e0300's data load in one temp across the `if (sleeping)` call, and that temp sorts below the scaled index in the
+// address, so both lookups come out [ecx+eax+8] where retail has [eax+ecx+8] (2); through the copy the second lookup is
+// ranked through the variable, the temp goes, and the copy is rematerialised as retail's reload of g_4e0300. With b87b0
+// opaque (the reduced image without unknown_241620.cpp) the forms without the copy match and the copy gives 401.
+// Without the copy (full): +0xd4 as `long component = BIPED_GET(arg_159e6d)->unknown0d4` after the store, as 0xb7430
+// writes it, 41 (the same swap, and the component in another register a byte shorter); as two BIPED_GET reads 41; with
+// 0xb7430's own `placed` and negated bounds test 41; through `moved` or `current` looked up again 2. A plain
+// function_b7430 call reaches only the stub here; with 0xb7430's draft enabled it expands in this function but gives 65
+// with the same swap.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {

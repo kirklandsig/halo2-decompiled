@@ -3163,6 +3163,18 @@ static __forceinline long player_round_ticks(real value)
 // uncast `double angle = atan2(...)` scores 675 (`2725 B`); `long user` in `player_clear_weapon_view` scores 690
 // (`2729 B`). Still BLOCKED-BY contributor `0xccd20` expanding here (into `0xb8540`) and `0xe68c0`'s file flags. Body
 // unchanged at 649.
+// F638 (fast, 649 at 2740 B). First +0x2, frame 0x6c for 0x74. ESI holds the candidate here and
+// the 0xfffd mask in retail. Here 0xccd20 expands to a call to 0xb8540. Selected held index,
+// single-pass held action or inline held operation 649 each. Two-hand dispatch with break 1207,
+// scan before dispatch 666, short-circuit occupancy loop 924, paired fetch loop 716. Shared
+// success for action 2 at 722. Request type from distance 671, three-way choice 707 (frame 0x74).
+// Absolute angle 688, bitwise angle pair or all three movement tests 668 each. Pool hand getter
+// at paired sites 659, current getter at single-hand sites 653, both 662. Candidate member on the
+// 12-byte target 659, on the full action 656. Independent action-2 guards with direct candidates
+// 623 (2741 B) even with both requests at function scope, or with the named candidate member 623
+// (identical code). EBX then holds the unit offset from +0x40. NOT kept: the guards and per-call
+// candidates only gain together (649 and 656 separately). Both forms held as patches.
+// The direct form with the three-way request choice 673 (frame 0x74, first +0x3).
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

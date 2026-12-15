@@ -2015,6 +2015,17 @@ struct s_item_flags_view_10b850
 // 808 (`4102 B`); `cross3f` on tail `side` alone 815 (`4110 B`); `if/else if` for switch #1 855 (`4098 B`); flow `side`
 // with `flow` on the left of each product 913 (`4041 B`); flow `cross3f` + `dot3f` + `vector3f_add_scaled` 938
 // (`4018 B`). Still BLOCKED-BY 0x16a040. Body unchanged at 748.
+// M3 lane GD r98 (15 untried compiled fast trials on the 748 base with all 14 matched peers 0x10b190, 0x10b360,
+// 0x10b4d0, 0x10c880, 0x10ca80, 0x10d5f0, 0x10d710, 0x109a00, 0x146320, 0x168f40, 0x1697c0, 0x181db0, 0x170d70 and
+// 0x1ecf50 MATCH every run, 0 caveats; control 748 at 4096/4096 B, +0x2, fr=0x14c; body unchanged): existing dot3f at
+// all five dot sites and vector3f_add_scaled at all four scaled-add sites tie 748 (4096 B); basis_dot_xzy on settle
+// and flow 760 (4113 B) and at all five dot sites 797 (4097 B); dot3f_kij at all five dot sites 785 (4108 B);
+// vector3f_scale on settle angular velocity 792 (4145 B, fr=0x158); existing rotate_vector_170d70 at all four spin
+// sites 813 (4112 B); existing function_x84d9e8 at all four spin sites 854 (4136 B); vector3d_from_points3d on ray
+// displacement 859 (4151 B, fr=0x158); single-expression bounce count cap 877 (4151 B, fr=0x158); flow cross3f +
+// basis_dot_xzy 884 (4070 B, fr=0x13c; with SSE abs 921 at 4033 B); copy_vector on velocity copies 897 (4131 B); flow
+// cross3f_staged 927 (4029 B, fr=0x13c); flow cross3f alone 938 (4018 B, fr=0x13c). Dropping item_cross in flow cuts
+// the frame by 0x10 bytes (0x14c -> 0x13c). Still BLOCKED-BY 0x16a040. Body unchanged at 748.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {
