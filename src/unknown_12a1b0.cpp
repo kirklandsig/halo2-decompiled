@@ -4629,6 +4629,18 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // 618 (`2518 B`); `for`-loop transition walk 631 (`2506 B`); default-first stop arm keeping `end_flags` 675 (`2483 B`);
 // `if (minimum < 0.001f)` 723 (`2488 B`); default-false `combine_sources`/`lookup_identifier` 779 (`2487 B`, breaks 2
 // peers). Body unchanged at 495.
+// M3 lane 16 r273 (about 85 fast trials, the matched peers in the same file MATCH unless noted; control 495 at 2504 B,
+// 269 rows differing once lined up, 129 with registers and stack offsets masked): retail keeps the track in EBP, the
+// state in EBX, the definition in no saved register (a frame home) and NONE in ESI at the loop top. Forms, score
+// (bytes, aligned / masked): `alternate` read inside the definition guard 656 (2488 B, 257 / 116); with one shared
+// predicate helper for the two stop tests 690 (250 / 108); with the state held as a byte 692 (234 / 101); with no
+// end-flags local 683 (2481 B, 290 / 98); with a tail distance helper, a walk reference helper, a next-state helper
+// and the playback state copied once 676 (2497 B, 305 / 108); the impulse bits spelled as a mask, a shift or a field
+// 668 to 683; the gains cleared by a loop 717 (328 / 105); the track reset in both arms 741 (2488 B); the creation
+// guards nested, inverted or joined 717 to 735; the current state cleared in each start arm 743 (2484 B: the track
+// takes EBP but the definition then takes ESI and the frame grows to 0x40); current and next state set in each arm
+// 711 (2521 B); a next-sound helper 716. Two guard spellings, two helper spellings and a state alias give the same
+// code. Body unchanged at 495.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
