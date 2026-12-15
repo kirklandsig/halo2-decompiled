@@ -2750,6 +2750,14 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // rotations: guidance+roll `1027` (`4693 B`), roll only `1043` (`4708 B`), guidance only `1050` (`4715 B`); grouped
 // `(k + j) + i` guidance dot (`to_aim` or `current` first) `1042` (`4709 B`); contrail `bit_vector_test` + two-return
 // `projectile_armed` `1054` (`4718 B`). Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 976.
+// M3 lane GD r100 (10 untried compiled /Ob1 fast trials with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690,
+// 0xfc330, 0xf87f0, 0xf86f0, 0xf8db0, 0xfc030, 0xb9c60, 0x1ecf50, 0x146320 and 0x1eb550 all MATCH every run, 0xfaa60
+// 1112, 0 caveats; control 976 at 4682/4682 B, +0x2, fr 0x114; body unchanged): existing `dot3f_kij` on the wake dot
+// ties 976 (`4682 B`), on guidance 1023 (`4690 B`), and on all four rotation `along` dots 1024 (`4693 B`); existing
+// `vector3f_add` + `*= 0.5f` on `average_velocity` 1024 (`4697 B`); existing `physics_gravity_get` 1042 (`4709 B`);
+// cross-TU `rotate_direction` at roll / guidance / all four / spin 1021 / 1034 / 1091 / 1097 (`4689 / 4712 / 4588 /
+// 4586 B`); existing `rotate_vector_146320` at all four rotations 1091 (`4588 B`). Still BLOCKED-BY 0xfaa30 (file /Ob1).
+// Body unchanged at 976.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {

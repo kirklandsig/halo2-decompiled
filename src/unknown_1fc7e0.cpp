@@ -813,6 +813,11 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // (`5104 B`); ternary `flags810` bit updates in the tail 1124 (`5092 B`); reusing `unit->flags_134.bit25` instead of
 // re-calling `combat_unit_get` in the seat check 1263 (`5088 B`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's
 // /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 lane 13 r237 (fast screen with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220, 0x113da0, 0x1fdbf0 and 0x1e2f50, all MATCH
+// each run; control 1101 at 5112/5128 B): the range flag declared where 0x1e2030's result is stored 1101; `old_type`
+// declared at its read 1101; `origin` declared just ahead of 0x1fc710's call 1101; the target ticks' test on the field
+// instead of `old_type` 1101; the unit pointer declared just ahead of its lookup 1101 (all the same code). Body
+// unchanged; still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {
