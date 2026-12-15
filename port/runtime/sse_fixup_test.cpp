@@ -11,8 +11,12 @@
    as base. The test checks the 16 bytes moved, the bytes around them, the
    other registers, the flags, and the count. Then the game's own shape of
    the fault: an object built in a char buffer at an address 4 past a
-   16-byte boundary and read through the compiler layer's __m128 at -O0,
-   as function_3009e0's leaf buffer is (the online lane's stop 10). Then
+   16-byte boundary and read at -O0, as function_3009e0's leaf buffer is
+   (the online lane's stop 10): through the compiler layer's __m128, which
+   since -fmax-type-align (port/probe.py) is read with moves that take any
+   address and needs no fix-up, and through a structure whose declaration
+   states its alignment, as the game's own aligned types do, which keeps
+   the aligned moves the fix-up makes. Then
    what the fix-up must leave alone, with a catcher of the test's own as
    the next handler: an SSE computation on an unaligned operand, a move to
    or from a page that is not there or not writable, the 16 bytes of a
@@ -539,20 +543,37 @@ struct test_columns
 	__m128 second;
 };
 
-/* An object built in a char buffer at 4 past a 16-byte boundary and read
-   through __m128 at -O0 (optnone: as port/link.py builds the game): each
-   column read is an aligned move from an address that is not aligned. */
+/* the same with the alignment its declaration states, as the game's
+   __declspec(align(16)) types do: -fmax-type-align leaves such a type's
+   aligned moves as they are */
+struct __attribute__((aligned(16))) test_declared_columns
+{
+	__m128 first;
+	__m128 second;
+};
+
+/* An object built in a char buffer at 4 past a 16-byte boundary and read at
+   -O0 (optnone: as port/link.py builds the game), through the columns'
+   type: COLUMNS is test_columns or test_declared_columns. */
+#define TEST_SHAPE_BODY(COLUMNS) \
+	char buffer[0x100]; \
+	char *at = buffer; \
+	while (((unsigned long)at & 15) != 4) \
+		at++; \
+	for (int i = 0; i < 8; i++) \
+		((float *)at)[i] = values[i]; \
+	COLUMNS *columns = (COLUMNS *)at; \
+	__m128 sum = _mm_add_ps(columns->first, columns->second); \
+	return sum.m128_f32[0] + sum.m128_f32[1] * 10.0f + sum.m128_f32[2] * 100.0f + sum.m128_f32[3] * 1000.0f;
+
 __attribute__((noinline, optnone)) static float test_game_shape(const float *values)
 {
-	char buffer[0x100];
-	char *at = buffer;
-	while (((unsigned long)at & 15) != 4)
-		at++;
-	for (int i = 0; i < 8; i++)
-		((float *)at)[i] = values[i];
-	test_columns *columns = (test_columns *)at;
-	__m128 sum = _mm_add_ps(columns->first, columns->second);
-	return sum.m128_f32[0] + sum.m128_f32[1] * 10.0f + sum.m128_f32[2] * 100.0f + sum.m128_f32[3] * 1000.0f;
+	TEST_SHAPE_BODY(test_columns)
+}
+
+__attribute__((noinline, optnone)) static float test_declared_shape(const float *values)
+{
+	TEST_SHAPE_BODY(test_declared_columns)
 }
 
 /* ---- another thread ---- */
@@ -676,15 +697,25 @@ int main()
 	/* the game's shape */
 	{
 		static const float values[8] = {1, 2, 3, 4, 10, 20, 30, 40};
+		const float expected = 11 + 22 * 10 + 33 * 100 + 44 * 1000;
 		moves = test_moves();
 		places = test_places();
-		float first = test_game_shape(values);
-		unsigned long moved = test_moves() - moves, placed = test_places() - places;
-		float second = test_game_shape(values);
+		float plain = test_game_shape(values);
+		unsigned long plain_moved = test_moves() - moves;
 		TEST_CHECK("port_sse_fixup_install", "an object in a char buffer read through __m128 at -O0 (stop 10's shape)",
-			first == 11 + 22 * 10 + 33 * 100 + 44 * 1000 && second == first);
-		printf("NOTE the game's shape: %lu moves made, at %lu places, each time\n", moved, placed);
-		TEST_CHECK("port_sse_fixup_moves", "the shape's reads are moves the fix-up makes", moved >= 2 && placed == moved);
+			plain == expected);
+		TEST_CHECK("port_sse_fixup_moves", "read through __m128, which states no alignment, it needs no move made "
+			"(-fmax-type-align)", plain_moved == 0);
+		moves = test_moves();
+		places = test_places();
+		float first = test_declared_shape(values);
+		unsigned long moved = test_moves() - moves, placed = test_places() - places;
+		float second = test_declared_shape(values);
+		TEST_CHECK("port_sse_fixup_install", "the same through a type that states its alignment",
+			first == expected && second == first);
+		printf("NOTE the game's shape: %lu moves made through __m128, %lu at %lu places through a declared "
+			"alignment, each time\n", plain_moved, moved, placed);
+		TEST_CHECK("port_sse_fixup_moves", "the declared type's reads are moves the fix-up makes", moved >= 2 && placed == moved);
 		TEST_CHECK("port_sse_fixup_moves", "a place made again is counted as a move, not as a place",
 			test_moves() - moves == 2 * moved && test_places() - places == placed);
 	}

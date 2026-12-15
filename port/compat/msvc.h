@@ -151,4 +151,17 @@ extern "C" void __cdecl port_assume_reached(const char *file, int line, const ch
 	(__builtin_constant_p(e) && !(e) ? port_assume_reached(__FILE__, __LINE__, __FUNCTION__) : (void)0)
 #endif
 
+/* Functions that wait for another thread by reading plain memory again and
+   again. The console's code reads it on every turn; clang's optimiser, which
+   may take memory that is not volatile to stay as it is where the loop
+   itself does not change it, reads it once ahead of the loop, and the loop
+   then never ends. A declaration here, ahead of the game's own, gives the
+   function the attribute that keeps clang from optimising it, and the
+   definition takes it over. port/probe.py --waits looks for such loops in
+   the whole game and says which of them are not listed here. */
+#if defined(__cplusplus) && defined(__clang__)
+#define PORT_WAITS __attribute__((optnone, noinline))
+void __stdcall cache_copy_buffer_reclaim(long address, long user_data) PORT_WAITS; /* g_55b4f0.done */
+#endif
+
 #endif /* PORT_MSVC_H */
