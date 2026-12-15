@@ -1017,6 +1017,16 @@ void function_11bed0(s_location *location, point3f const *point);
 // Updating and advancing in one step gave 148/100 for handle/slot, 211/93 for iterator success
 // or record, 82 with the success step expanded, 213/81 returning packed success or the next slot.
 // The two short bodies call the whole step. All other forms still expand 0x11bed0.
+// Boolean selection of both spatial fields by sound or handle 135/135, the block 136, the record 148.
+// Boolean step by handle or slot 148/145, separate begin and advance 148, returning the sound or
+// spatial block 168/160. Three typed visitors 286 each, walking from a supplied handle 243.
+// Native advance primed with a handle or slot 128/109, choosing the scan by iterator slot 144.
+// A first slot guard, data_datum_iterator_set_current and boolean advance give 135 by record,
+// 133 by handle. A packed advance or a common slot pack then gives 79 at 217 bytes with the
+// call at +0x66, but the empty slot exits before the handle test and EDI holds the handle.
+// A direct boolean advance with that guard or data_datum_index, a validity result alone or
+// with a spatial result, and a boolean step primed by handle, slot, empty handle or filtered
+// record all give 148. The query expands again in all eight.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {

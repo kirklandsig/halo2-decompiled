@@ -1171,6 +1171,17 @@ struct s_flagged_keys
 // `data_find_index` or `data_next_absolute_index_inlined` via `iterator.data` + `data_datum_iterator_set_current`
 // scores 137 each (`382 B`, breaking `0x19c190`); `data_datum_iterator_next_called` scores 170 (`350 B`, breaking
 // `0x19c190`). Body unchanged at 65.
+// M3 lane GC r95 (14 untried compiled fast trials with all 18 matched peers in this file MATCH every run, 0 caveats;
+// control 65 at 400/393 B, +0x91; body unchanged): on clean 65 base (8), `dword` entry flags, omitting
+// `iterator.datum_index = NONE`, a file-local inline iterator initializer, and `byte` datum flag (`= 1` or `|= 1`) all
+// tie 65 (`400 B`, same code); temporary `c_array_sorter().sort_4byte(...)` scores 75 (`400 B, +0xd`); 2-use `long key`
+// inside `if (entry->key != NONE)` scores 97 (`393 B, +0x35`, dropping the alignment padding by shifting Loop-1
+// registers); `short` loop counters in Loops 1-2 score 138 (`402 B, +0x0`). On the match-only key-before-count 51 base
+// (+0x11d, 6): unsigned bit shift/index, the file-local inline iterator initializer, and `const` pool/start locals with
+// pre-increment `++idx` all tie 51 (`400 B, +0x11d`, still hoisting `high_water_index` into `edi`); temporary
+// `c_array_sorter().sort_4byte(...)` scores 66 (`400 B, +0xd`); `while (!(bit))` with an inner bound break scores 74
+// (`416 B, +0x11d`); right-shift bit test `(bitmap[i >> 5] >> (i & 0x1f)) & 1` scores 79 (`397 B, +0x19`). Body
+// unchanged at 65.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {
