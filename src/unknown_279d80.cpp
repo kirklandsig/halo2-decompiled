@@ -2793,6 +2793,29 @@ void function_27dd10(void)
 // the node index parameter as `long *` (the wrapper passing its local's address) 2 / 2; the node index and the bit-flags
 // cursor both as pointers 2 / 2; `if (arg_0 == 0) __assume(0);` ahead of the interpolation arm's apply, as the matched
 // 0x2898b0 walk has it, 2 / 2; the four together 2 / 2 (all the same code everywhere). Body unchanged.
+// M3 lane 13 r236 (fast screen with 0x281b60 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x27f530 and 0x2898b0, all MATCH unless noted; control 2 / 2; scores here / 0x281b60): node_destination_get's mapped
+// index typed `short` 382 / 367 (1753 B; every walk user but 0x288570 and 0x289580 regresses); the mapped output
+// pointer formed in two steps (the output base, then `+= local_4`) 2 / 2 (same code); the output-cursor start read
+// from the settings field instead of the local copy 2 / 2 (0x288570 120); node_flags_test's bit as `(flags[index >>
+// 5] >> (index & 31)) & 1` 385 / 388 (every walk user regresses); the bit-flags cursor chosen in function_288571 ahead
+// of each pass instead of inside the walk 2 / 2 (same code). Body unchanged.
+// M3 lane 6 r325 (one-object link screen, exact for both functions, with the six matched users of the shared helpers,
+// all MATCH unless noted; numbers are differing instructions here / in 0x281b60; control 2 / 2): the saved frame
+// fraction read through a file-local inline getter 2 / 2; the restores through an inline setter 2 / 2; the sets and the
+// restores through it 2 / 2; only the sets 2 / 2; that setter taking the fraction by const reference 2 / 2; the frame
+// state held in a constructor-built local with a restore member 55 / 59 (0x285750 63, 0x288570 8); the scale blend
+// returning its value 31 / 2; the blend weight defaulted to 1.0f for method 2 at the top of 0x288573 2 / 2 (0x289580
+// 64); the group end through an inline helper 124 / 161 (every user regresses); the interpolation's scale arm through
+// interpolate_real 2 / 2 (0x285750 17); method 2's scale named first 2 / 2; the interpolation fraction bound by const
+// reference for the rotation arm 2 / 2. An annealing rewrite search over the shared helpers (over 1,300 distinct
+// variants) found none below 2 / 2. Body unchanged.
+// M3 lane 5 r328 (fast screen with 0x281b60 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x27f530 and 0x2898b0, all MATCH unless noted; control 2 / 2; scores here / 0x281b60): component_interpolate's
+// translation arm with the blend fraction named once for its three interpolate_real calls 2 / 2 (0x288570 120); its
+// scale arm with the fraction named for orientation_scale_blend 2 / 2 (0x288570 120); both 2 / 2 (0x288570 120);
+// root_offset_scale with the inherited offset named ahead of the product 2 / 62; the saved frame index typed `long`
+// 2 / 2 (same code). Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3540,6 +3563,31 @@ void function_2818e0(void)
 // unchanged.
 // M3 lane 11 r242: the five shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 2, 2, 2. Body
 // unchanged.
+// AC753: the rotation counter still reloads ECX before EBX. A common overlay
+// using vector3f_add_scaled or selecting the plain sum for full weight scored
+// 4 each. Frame displacement via vector3f_assign and a scaled add or separate
+// scale and add 135 each. Scalar SSE overlay by axis with a destination load
+// or value 365/360, named axes with lane stores or lane adds 389/415. Shared
+// packet end for empty and occupied groups 380, clipped for both 87, shortened
+// in place 384. Typed short map, dword flags or both on s_graph_inheritance 2 each.
+// Moving a transform position with point_offset_along_vector at unit distance,
+// in both overlay arms or with one selected distance scored 4/61/4.
+// M3 lane 6 r325 (one-object link screen, exact for both functions, with the six matched users of the shared helpers,
+// all MATCH unless noted; numbers are differing instructions in 0x27dff0 / here; control 2 / 2): the saved frame
+// fraction read through a file-local inline getter 2 / 2; the restores through an inline setter 2 / 2; the sets and the
+// restores through it 2 / 2; only the sets 2 / 2; that setter taking the fraction by const reference 2 / 2; the frame
+// state held in a constructor-built local with a restore member 55 / 59 (0x285750 63, 0x288570 8); the scale blend
+// returning its value 31 / 2; the blend weight defaulted to 1.0f for method 2 at the top of 0x288573 2 / 2 (0x289580
+// 64); the group end through an inline helper 124 / 161 (every user regresses); the interpolation's scale arm through
+// interpolate_real 2 / 2 (0x285750 17); method 2's scale named first 2 / 2; the interpolation fraction bound by const
+// reference for the rotation arm 2 / 2. An annealing rewrite search over the shared helpers (over 1,300 distinct
+// variants) found none below 2 / 2. Body unchanged.
+// M3 lane 5 r328 (fast screen with 0x27dff0 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x27f530 and 0x2898b0, all MATCH unless noted; control 2 / 2; scores here / 0x27dff0): component_interpolate's
+// translation arm with the blend fraction named once for its three interpolate_real calls 2 / 2 (0x288570 120); its
+// scale arm with the fraction named for orientation_scale_blend 2 / 2 (0x288570 120); both 2 / 2 (0x288570 120);
+// root_offset_scale with the inherited offset named ahead of the product 62 / 2; the saved frame index typed `long`
+// 2 / 2 (same code). Body unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {

@@ -1718,6 +1718,109 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // `dot3f` in Block 2 with the 2D component dot in Block 3 alone reaches **131** (`4265/4259 B, ins 982/982, al 41,
 // mk 9`; `140` without `long` type/direct second marker, `400..415` on other subsets). Only `forward.k` operand side
 // (left vs right at 3 sites, missing 1 insn / 3 B in Block 3) and second marker setup remain on the `mk=7` lead.
+// M3 lane GD r92 (71 untried compiled fast trials + 1 repro across 7 batches with 0xbadc0, 0x1d2280, 0x1d2070,
+// 0x142eb0, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x1eb550 all MATCH every run, 0 caveats; control 381 at 4262/4259 B,
+// +0x14, ins 982/982; body unchanged): on clean 381 HEAD (10), forward-first `dot3f` at all 3 sites `379` (`4262 B`,
+// -2 under bar); Block 3 `planar_scale` + `vector3f_add` and direct `long` type index tie `381`; `double
+// function_1d24a1` `606` (`4259 B`); free `havok_component_rigid_body_mass_get` `613` (`4259 B`); Block 3
+// `vector3f_add_scaled` and `point_offset_along_vector` `623` (`4259 B`); inline `(1 << type) & 1` / `0x1000` (raw,
+// typed header, or + forward-first `dot3f`) `667` (`4261 B`); combining only the real pieces (free mass + `double
+// function_1d24a1` + inline abs + inline `(1 << type)` + forward-first `dot3f` + Block 3 `vector3f_scale`/`vector3f_add`)
+// `698` (`4251 B`). Held match-pursuit leads (`61` untried + `1` repro; held as a patch, NOT kept: bit-1 order,
+// one-use owner local, one-caller marker wrapper, and scalar-split `i,j` + pointer-`k` helper parameters): adding inline
+// `(1 << type)` on a `long` type local fixes `movzx ecx, byte ptr [edx+ecx*4+3]` (`406 -> 375`); passing `forward.i,j`
+// by value with `&forward` by pointer for `.k` across all 3 forward dots and Block 3 scale + `vector3f_add` matches all
+// 6 forward ops and hits `14` (`4259/4259 B, +0x756, ins 982/982, al 14, mk 6`; same w/ direct 5-arg second marker or
+// `j,i,k` `function_1d24a1`, `22` w/ `i,k,j`) and **10** with 3-stmt `j` then `i` then `k` (`4259/4259 B, +0xc3d,
+// ins 982/982, al 10, mk 4`: first 710 and last 213 instructions byte-exact; same `10` w/ non-inline static 4-arg,
+// `__cdecl`, or 3-arg marker wrapper, pre-`if` owner, direct `function_b8d30` w/ owner, non-inline `double
+// function_1d24a1`, or object-index getter; `33..47` w/ grouped/stepped Block 4 x87 dot or `real` return). Plain
+// `vector3f const *` forms (`580..593`), by-value `vector3f` (`808`), and 6-scalar `function_29ffb1`-style pairs
+// (`374..501`) lose the `i,j`-right/`k`-left split. Only `+0xc3d` (second marker `ecx` load before `push 1`) and
+// `+0xd06` (Block 4 `(i+k)+j` x87 dot) remain on the held `10` lead. Body unchanged at 381.
+// M3 lane GB r156 (26 untried compiled fast trials + 2 repros across 3 batches with all 7 matched peers 0xbadc0,
+// 0x142eb0, 0x1cf9f0, 0x1d2280, 0x1d2070, 0x1d1e40 and 0x1d1260 MATCH every run, 0 caveats; control 381 at
+// 4262/4259 B, +0x14, fr=0x1d4, ins=982/982; body unchanged): dropping `local_75` (`vector3d_from_points3d` directly
+// into `local_31`) loses 6 instructions and jumps `381 -> 837` (`4220 B`; + aggregate `local_28` `862`; + real pieces
+// and 4-site `owner` `995` or 3-site `dot_product2d`/`planar_scale` `934`; on intermediate base `863`), confirming the
+// `local_75` copy is real. A `double` accumulator local in `function_1d24a1` inflates the frame by 8 B (`fr=0x1dc`,
+// `648`, `4276 B`, same with inline owner/helper/Block-4 3-stmt probes, `689` with Block-4 expr, `789` reusing loop
+// `owner`), whereas single-expression `double` `k,j,i` return keeps `fr=0x1d4` (`225`, `4262 B, 982/982`). On the
+// rebuilt match-pursuit `10` lead (`4259/4259 B, +0xc3d, fr=0x1d4, 982/982, al=10`; single-expr `double`
+// `function_1d24a1`, 4-arg marker wrapper, 3-stmt `j,i,k` split forward dot): targeting `+0xc3d` with an inner-`if`
+// owner local, a file-local component-taking marker wrapper (plain or `__fastcall`), or a named `second_marker` local
+// all tie `10`; targeting `+0xd06` with swapped `function_1d24a1(&local_29, &local_63)` or declaring `local_63` ahead
+// of `local_29` ties `10`, while a file-local `(i+k)+j` `double` dot helper scores `35` (groups `(i+k)+j` with
+// `local_29` still on the left, same with `local_63` declared first) and inline `(real)`-cast Block-4 `double` dots
+// score `202`/`216` (`4256 B, 981/982`). Replacing the scalar-split forward helpers on that base with existing
+// `dot_product2d`/`planar_scale` (`569`, `4241 B`), `local_24.matrix.rotation.forward` (`580`, `4253 B`), or a 6-use
+// `vector3f forward` local (`885`, `4287 B, fr=0x1e0`) loses the `i,j`-right/`k`-left split. Body unchanged at 381.
+// M3 lane GC r94 (51 compiled untried fast trials + 1 repro across 3 batches with 0xbadc0, 0x1d2280, 0x1d2070,
+// 0x142eb0, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x1eb550 all MATCH every run, 0 caveats; control 381 at 4262/4259 B,
+// +0x14, fr=0x1d4, ins=982/982; body unchanged): on 381 HEAD, dropping `local_19` ties 381 (`4262 B`), dropping
+// `local_15` scores 898 (`4259 B`, snaps `+0xc3d` 2nd marker load to retail's `mov ecx, [esp+0x1e8]; mov ecx, [ecx+8]`
+// ahead of `push 1`), copying `local_24.matrix.position` after `local_25` scores 890 (`4304 B, fr=0x1e0`). On the clean
+// real-forms base (free `havok_component_rigid_body_mass_get`, `double function_1d24a1`, direct inline abs, plain
+// `dot3f`/`vector3f_scale`/`vector3f_add` in Blocks 2 and 3, inline `(1 << type)`): base / dropping `local_19` 672
+// (`4259/4259 B, 982/982`, hoists `mov edx, [esp+0x1e8]` at `+0xc3d`), a file-local body-position getter 671 (`4259 B`),
+// `forward`/`matrix` pointers 698/696 (`4251/4248 B`), dropping `local_15` 897, position copy 904 (`fr=0x1e0`), all three
+// 944. Adding bit-1 order + a file-local 4-arg marker wrapper + a file-local type getter scores 566 (`4259/4259 B,
+// +0x22b, ins=981`; natural `vector3f const *` Block-2 forward scale lands on `R,L,L` vs `HEAD` `L,L,R` and retail
+// `R,R,L`; same 566 with direct 2nd marker, no type getter, `local_24.matrix.rotation.forward`, dropping `local_19`,
+// dropping `local_38`/`local_39`, Block-1 `vector3f_scale`, option bitfields, swapped Block-1 `arg_1`/`dt`, or `hkVector4`
+// motion read); adding a 1st-marker owner local 551 (`4256 B`), Block-3 `vector3f_add_scaled` 578, `basis_dot_xzy` 592,
+// named Block-2 dots 590, keeping `function_1d24a7` with `dot3f` 590, `forward`/`matrix` pointers 590/576, a file-local
+// scalar-magnitude helper 575, a file-local value-returning point difference 574, Block-1 `vector3f_add` 586 (shifts
+// Block-2 forward scale to `L,L,L`), direct 5-arg `function_b8d30` at both sites 659 (`4259 B, 982/982`), shared
+// `response_fraction` 629, struct-copy `local_28` 655, position copy 865 (`fr=0x1e0`), dropping `local_15` 898 (`+0xc3d`
+// verbatim). On the rebuilt held `10` lead (`4259/4259 B, +0xc3d`, held as a patch): direct 2nd marker, named 2nd marker,
+// free `havok_component_rigid_body_matrix_get`, dropping `local_19`, separate `function_142eb0`, and declaring `local_63`
+// or `local_64` earlier all tie 10; binding a pointer to `local_63` before Block 4's dot ties 10 while flipping `local_63`
+// onto the left of `fld`; pairing that pointer with a file-local `(i+k)+j` double dot helper scores 37/33 (`4259 B`,
+// exact `(i+k)+j` with `local_63` on the left); binding a pointer to `local_29` scores 172 (`4271 B`); passing
+// `local_10->field_1` to `rigid_body_linear_velocity_change` snaps `+0xc3d` verbatim (338 at `4261 B`). Body unchanged at 381.
+// M3 lane GB r160 (20 compiled untried clean real-form fast trials across 2 batches with all 8 matched peers 0xbadc0,
+// 0x142eb0, 0x1cf9f0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1d1260 and 0x1eb550 MATCH every run, 0 caveats; control 381 at
+// 4262/4259 B, +0x14, fr=0x1d4, ins=982/982; body unchanged): on HEAD 381, `dot_product2d_stepwise` in `function_1d24a7`
+// scores 379 (`4262 B`, -2 under keep bar); `hkVector4` motion position read, typed `s_havok_object *` for `local_13`,
+// replacing `function_1d24a2` with `vector3f_scale` at all 10 sites, replacing `function_1d24a3` with `vector3f_add` at
+// all 5 sites, free `havok_component_rigid_body_matrix_get`, `object_header_get` keeping `local_27`, `MAX`/`PIN` macros
+// on `local_3` and tail clamps, `signed char local_15`, swapped `arg_1` multiply operand order in Blocks 1/3/4,
+// `planar_scale` + `.k` in `function_1d24a7`, and renaming `local_63`/`local_29` all tie 381 (`4262 B`, same code);
+// `dot_product2d` + `.k` in Block 3 alone scores 383 (`4261 B`); dropping one-use `local_55` alone or with `local_42`
+// hits retail length at 611 (`4259/4259 B`, 981/982 insns, fixing the Block-2 clamp `mulss`); `dot_product2d_stepwise` +
+// `.k` in Block 2 velocity and Block 3 scores 624 (`4251 B`); `planar_scale` + `.k` in Block 2 (with `dot3f`,
+// `dot_product2d` + `.k`, or `dot_product2d_stepwise` + `.k` across all 3 forward sites) scores 631/632/635
+// (`4251/4250/4247 B`); combining clean real forms (free `havok_component_rigid_body_mass_get`, `double function_1d24a1`,
+// dropped `local_42`/`local_55`, `object_header_get` `long` type, `dot_product2d` + `.k`, and `planar_scale` + `.k` at
+// all 3 forward sites) scores 625 (`4239 B`, still `L,L,R` on `forward` vs retail `R,R,L`). Body unchanged at 381.
+// M3 lane GD r100 (39 compiled fast trials across 3 batches checking all 8 matched peers 0xbadc0, 0x142eb0, 0x1cf9f0,
+// 0x1d2280, 0x1d2070, 0x1d1e40, 0x1d1260 and 0x1eb550 MATCH every run, 0 caveats; control 381 at 4262/4259 B, +0x14,
+// fr=0x1d4, ins=982/982; body unchanged): on HEAD 381 (13): writing `local_24.matrix.forward.i/j/k` directly in Block 2
+// velocity and Block 3 scores 326 (`4259/4259 B, +0x14`, Block 3 scale `R,R,R`, NOT kept: writes out existing `dot3f`
+// and `vector3f_scale` by hand); a file-local inline tag-block element accessor for `local_11`/`local_12`, a file-local
+// value-returning point difference helper for `local_31`, and existing `dot3f_kij` in Block 3 alone all tie 381
+// (`4262 B`); reusing one `bool local_20` without `local_19`/`local_21` 391 (`4265 B`); named `arg_0->unknown1a`/
+// `unknown1b` 421 (`4272 B`); existing `copy_vector` on the four vector copies 443 (`4260 B`); passing
+// `local_10->field_1` to `rigid_body_linear_velocity_change` 594 (`4264 B`); existing `dot3f_kij` at all 3 forward dots
+// 602 (`4259 B, +0x198`); `double` `k,j,i` `function_1d24a1` 610 (`4259 B`); `dot_product2d` + `.k` and `planar_scale`
+// + `.k` in Block 2 velocity 632 (`4250 B`, Block 3 `L,L,R`); `object_header_get(local_14->object_index)->type` inline
+// without `local_26`/`local_27` 667 (`4261 B`); `vector3f_add_scaled` for Block 1/2 residual subtractions 762 (`4245 B`).
+// On GC r94's rebuilt clean `vector3f const *` `566` base (repro 566 at `4259 B, +0x22b`; 25 trials): passing
+// `local_10->field_1` to `rigid_body_linear_velocity_change` snaps `+0xc3d` ahead of `push 1` at 376 (`4261 B`, NOT
+// kept: relies on match-only bit-1 order and a file-local 4-argument marker wrapper); reusing single `bool local_20`,
+// inline tag-block element accessors (alone or with single `bool`), `object_header_get`, Block 1 `vector3f_scale`,
+// typed model/physics-model tag-block structs, forward-first `dot3f`, and file-local `vector3f const &` helpers all tie
+// 566 (`4259 B, +0x22b`, Block 3 `L,L,L`); keeping `real function_1d24a1` 571 (`4259 B`); Block 3 direct multiply-add
+// 553 (`4271 B`); `dot_product2d` + `.k` at all 3 forward dots 569 (`4250 B`, Block 3 `L,L,R`; + `planar_scale` + `.k`
+// 592 at `4240 B`); Block 1 `vector3f_add` (alone or with all `vector3f_scale`/`vector3f_add`) 586 (`4256 B`); file-
+// local `transform4x3f const *` or `s_object_marker const *` forward helpers and an early `&local_24.matrix.forward`
+// pointer each 590 (`4253 B`, Block 3 `L,L,L`); Block 1 `vector3f_add_scaled` residual 729 (`4239 B`); a file-local
+// inline clamp helper for `local_16` 908 (`4254 B`). Direct `local_24.matrix.forward.i/j/k` across Blocks 2 and 3 gives
+// `581` (`4250 B`) with Block 3 scale `R,R,R` (and `582` still `R,R,R` even with `forward.k * local_57` written on the
+// left, while K=1..3 diagnostic expressions ahead of Block 2 on the pointer base stay `L,L,L` at `566/561/561`): direct
+// fields always rank strictly below `local_57` (`R,R,R`) and pointer/reference dereferences always rank strictly above
+// it (`L,L,L`), regardless of written operand order. Body unchanged at 381.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

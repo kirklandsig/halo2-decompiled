@@ -2,6 +2,176 @@
 
 The newest entry comes first.
 
+## 2026-12-15: 11227 functions match
+
+```
+matched 11227 of 11326 game functions (2577875 of 2786206 bytes, 92.52%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+4 new matches, none lost:
+- Machine 3's batch 661 (#2141): `0x4b5d0`, `0x112070`, `0x17ef10` and `0x185be0` match.
+
+## 2026-12-15: 11224 functions match
+
+```
+matched 11224 of 11326 game functions (2567684 of 2786206 bytes, 92.16%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @andrewnakas's #2140: Notes on 0x260670 (the bound it reaches when three of the compiler's decisions are fixed, and what blocks each) and 0x21fa80 (its file flag); no body changed.
+
+## 2026-12-15: 11224 functions match
+
+```
+matched 11224 of 11326 game functions (2567684 of 2786206 bytes, 92.16%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @DigitalEpidemic's #2109: 0xb7430 matched in its own /Ob1 file (retail calls it out of line at six sites); 0x1d3fc0's component rebuild now goes through begin and end helpers and still matches; tools/build.py walks 0x1d1260 before 0xdbc80 so the calling-convention cycle closes where retail's does.
+
+## 2026-12-15: 11223 functions match
+
+```
+matched 11223 of 11326 game functions (2567324 of 2786206 bytes, 92.14%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 659 (#2138): `0x32ce0` and `0x46ea0` match.
+
+## 2026-12-15: 11221 functions match
+
+```
+matched 11221 of 11326 game functions (2562998 of 2786206 bytes, 91.99%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 658 (#2137): `0x1d3f0` match.
+
+## 2026-12-15: 11220 functions match
+
+```
+matched 11220 of 11326 game functions (2562820 of 2786206 bytes, 91.98%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 657 (#2136): `0x39e50` match.
+
+## 2026-12-15: 11219 functions match
+
+```
+matched 11219 of 11326 game functions (2561041 of 2786206 bytes, 91.92%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 656 (#2134): `0x2d140` and `0x497a0` match.
+
+## 2026-12-15: 11217 functions match
+
+```
+matched 11217 of 11326 game functions (2555767 of 2786206 bytes, 91.73%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 655 (#2132): `0x15b10` and `0x111650` match.
+
+## 2026-12-15: 11215 functions match
+
+```
+matched 11215 of 11326 game functions (2553095 of 2786206 bytes, 91.63%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+3 new matches, none lost:
+- Machine 3's batch 654 (#2131): `0xf44a0`, `0x1ec690` and `0x24cf66` match.
+
+## 2026-12-15: 11212 functions match
+
+```
+matched 11212 of 11326 game functions (2548260 of 2786206 bytes, 91.46%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- Machine 3's batch 652 (#2129): no new matches.
+
+## 2026-12-15: 11214 functions match
+
+```
+matched 11214 of 11326 game functions (2553926 of 2786206 bytes, 91.66%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2128: `0x1ea5b0` match.
+
+## 2026-12-15: 11213 functions match
+
+```
+matched 11213 of 11326 game functions (2553492 of 2786206 bytes, 91.65%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2126: `0x195ed0` match.
+
+## 2026-12-15: 11212 functions match
+
+```
+matched 11212 of 11326 game functions (2552282 of 2786206 bytes, 91.60%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 650 (#2125): `0x31170` and `0x185be0` match.
+
+## 2026-12-15: 11210 functions match
+
+```
+matched 11210 of 11326 game functions (2547566 of 2786206 bytes, 91.43%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2124: `0x508d0` match.
+
+## 2026-12-15: 11209 functions match
+
+```
+matched 11209 of 11326 game functions (2543988 of 2786206 bytes, 91.31%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @andrewnakas's #2122: closer scores and notes, no new match.
+
+## 2026-12-14: 11209 functions match
+
+```
+matched 11209 of 11326 game functions (2543988 of 2786206 bytes, 91.31%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 648 (#2120): `0x5e7f0` match.
+
+## 2026-12-14: 11208 functions match
+
+```
+matched 11208 of 11326 game functions (2542724 of 2786206 bytes, 91.26%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @Scarlet-Noble's #2115: A follow-up to the read-only tool tools/address_fields.py: symbols that share a name are now kept apart (keyed by name, our address and object file), with two new tests and a clearer docs/RECOMPILING.md paragraph; no new match, nothing lost.
+
 ## 2026-12-14: 11208 functions match
 
 ```

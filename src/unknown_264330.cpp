@@ -1706,6 +1706,72 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // (1596 B: retail's 0xa0 frame and its three flag bytes, but the prop index takes EBX), the same with case 1 first
 // 456. So the release site's 0x25c820 expansion is what takes EBX from the actor index, and the prop index is next in
 // line for it. Body unchanged.
+// M3 lane 1 r246 (fast screen with 0x1e34e0, 0x263210, 0x264330, 0x265680, 0x264b50, 0x264210, 0x2641c0, 0x25c820 and
+// 0x25d700, MATCH unless noted; control 404 at 1624/1616 B, +0x2, 0x1e34e0 25). New base for the trials: the walk
+// through 0x26be00/0x26be30 with the iterator's own index, a plain `short` maximum and prior state, the three flags set
+// by separate statements, the cases in retail's block order 0/4/2/1/3, the release pair written out in each arm, and
+// the sampler test as `if (0x2641c0(...)) { update test } else sample = false;`.
+// Allowed shapes (0x2641c0's noinline kept; 0x1e34e0 25 each): the base 611 (1760 B); the walk as `do { node = next; if
+// (node) {...} } while (node)` 482 (1552 B); the release pair behind main's one label 502 (1672 B); label and do-while
+// 469 (1644 B); label and the volatile maximum 509 (1676 B); the volatile maximum alone 594 (1748 B). None is below
+// 404.
+// With 0x2641c0 free to expand, as retail has it here (0x264210 then loses its call and reads 114 at 139 B, so none of
+// these can be kept): the base 833 (1944 B, retail's 0xa0 frame); with main's inline-depth pragmas round 0x25d700 642
+// (1792 B); with one round the 0x25c820 calls too 340 (1588 B) and 0x1e34e0 MATCH: the actor index then holds EBX and
+// arrives in EAX; on that the context record declared first, `if (x > maximum)`, case 2's x before y and `a = a + f()`
+// 339; the count stored and returned in the increment arm, or one shared exit label, 313 (1616 B); both records at
+// function scope 313, either one alone 313, `+=` through the byte pointer 313, a named sum 313; a named `change` for
+// the 0x2683f0 result 55 at retail's 1616 B, which gives retail's load-then-add order; the only rows left there are the
+// stack homes of the two records, which are swapped. On the 55: 0x2641c0 copying the record by assignment 55, without
+// its point reference 55, with its result set in both arms 55, with its result set first 55 (0x2641c0 29, 0x265680 2);
+// 0x264210 through the existing 0x25d670 55 (0x264210 still 114). Both records have six references each; retail's order
+// needs one more on the context or one fewer on the motion. Held as a patch.
+// Without any pragma, 0x2641c0 free to expand: the walk as `while` 844, `for (;;)` 844, `while (true)` 844, `for
+// (first; (node = next) != NULL;)` 844 (1952 B each); the do-while above 326 (1668 B, the release calls stay calls,
+// 0x1e34e0 MATCH); node fetched ahead and at the loop's end 889; `for` with both fetches 568 and a guarded do-while 568
+// (0x1e34e0 MATCH in both); `for` with main's pragmas 680; 0x25d700 written as 0x25d740(0x25d690's reference) 461 with
+// the 0x25c820 pragma and 844 with `for` (0x25d700 14 in both). Readings only: the loop removed 511; `while
+// (iterator.next != NONE)` 852; the walk written out on the next link 820. On the do-while: case 2 with an early break
+// 326; an inline view getter 326; main's pragmas on all the 0x25d700 calls 422, on the last alone 422, with the view
+// getter 418; the sampler test inverted 422, the update test nested 422, the motion record's first member passed to
+// 0x2640c0 422 (0x1e34e0 25 in these).
+// Link readings (one-object links, the smallest inline limit that expands a call under 0, 1 and 2 tests): 0x25d740
+// 22/26/34, 0x25d700 about 40/48/64, and nine spellings of 0x25d700 cost the same. This build expands up to about 56 in
+// those units; retail calls 0x25d700 under one test here and calls 0x2641c0 from 0x264210, so for these callees its
+// limit was lower. BLOCKED-BY 0x2641c0 (expanded here, called from 0x264210) and 0x25c820 (called here, expanded in its
+// four other callers). Body unchanged at 404.
+// M3 lane GB r159 (15 untried compiled fast trials across 2 batches with all 12 matched peers 0x263210, 0x264330,
+// 0x265680, 0x264b50, 0x264940, 0x265050, 0x265290, 0x265550, 0x264210, 0x2641c0, 0x25c820 and 0x25d700 MATCH,
+// 0x1e34e0 25, and 0 caveats every run; control 404 at 1624/1616 B, +0x2; body unchanged): motion/context at function
+// scope, separate `sample`/`update` stores, case 2 `x` before `y` with `x * x + y * y`, case 2 reversed position
+// subtraction, case 0 `char awareness` local, 7-use `state` pointer, 5-use `age` pointer, and nested loop-tail
+// `0x25d670` guard all tie 404 (`1624 B`, identical code); 2-exit tail duplicating the maximum store 421 (`1644 B`);
+// case 0 `1.0f` clamp ahead of `0x25c860` 422 (`1632 B, +0x6`); named `change` with `+=` on `0x2683f0` 432 (`1632 B`);
+// case 1 plain cast in place of `real_to_long` 436 (`1600 B`); case 3 subtracted target bonus 436 (`1616 B, +0x6`);
+// 2-use loop-wide `prop_type` local 455 (`1636 B`); and combined `short` volatile max + `short` prior state + named
+// `change` + post-switch `0x25d740` + 2-exit tail 460 (`1656 B`). Every form keeps `ret 4`; blockers (`0x2641c0`
+// noinline, release-site `0x25c820` expansion, stacked actor index) unchanged. Body unchanged at 404.
+// F636. One three-way result for keep, reset and notify before reset 436, nested 436. Both have
+// the 0xa0 frame and 1616 bytes, but still expand the reset and load the actor from the stack.
+// Notify by dispatch state on reset 455 or failed validation 473. Three outcomes on the iterator 441.
+// State 0 before the switch 419, states 0 and 4 before it 419, state 1 before it 540. States 1, 2 and
+// 3 under one validation with a shared reset 435, on the iterator 440. Sample by target with timed
+// fallback 437, either request 432, success only 531, consuming the timed request after the query 414,
+// separate target bonus 450, both reasons from their tests 529. Closing levels through prop_view_fields_get
+// 404, changed view through prop_node_view 427, position through prop_node_state 404, typed walk
+// through prop_node_get with both helpers 427, timer through component_time_step 404.
+// M3 lane 2 r234 (reduced-image screen with 0x1e34e0 (25 throughout) and 0x263210, 0x264330, 0x265680, 0x264b50,
+// 0x264210, 0x2641c0, 0x25c820, 0x25d700, 0x25d740, 0x264940, 0x265050, 0x265290 and 0x265550, MATCH each run; control
+// 404 at 1624 B): the prop type's table entry named once at the loop top, for the timer step and case 0's kind test,
+// 443 (1632 B); case 0's prop record named 404; the timer through one `short *` at its six uses 404; case 2's tracking
+// view held in `tracking` 404; the changed view after the switch in its own block local 404, with case 2's as well 404
+// (the five the same code as main's). Body unchanged; the blockers are the ones above (retail expands 0x2641c0 here
+// and calls 0x25d700 and 0x25c820, which needs a lower inline limit than this build's at all five sites).
+// M3 lane 13 r237 (fast screen with 0x1e34e0 (25 in every form), 0x263210 and 0x265680, both MATCH; control 404 at
+// 1624 B): the sample and update flags declared bare and cleared by one chained `sample = update = false;` 402 (1620 B);
+// that with `update` declared and chained first 404; the prior state read after the 0x263670 call 433 (1620 B); case 2's
+// x difference named ahead of the y difference 404; the sampling test written `sample != false` 404 (same code). The
+// actor index is still pushed by 0x1e34e0. Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

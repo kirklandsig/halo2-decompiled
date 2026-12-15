@@ -110,6 +110,25 @@ bool __stdcall function_199740(byte *buffer, long size, byte *destination, long 
 // with or without pool setup, under either allocator 131 each (0x14 frame at 407 bytes).
 // Publish the count in separate success and failure paths under the original / shared
 // allocation 97/97. BLOCKED-BY 0x2cb510.
+// The displacement at +0x15 spans the extra byte from the call setup at +0x123.
+// One final length store before or after release 69/69, unsigned prefix size 51,
+// htonl 135, unsigned room underflow test 132. Success through both guards 173,
+// failure through release 155, result local to the attempt 162. Payload end for
+// the written size 157, also for available space 166. NOT kept: 0x2cb510 __fastcall
+// with size in ECX and destination in EDX 49 (held as a patch). Source still
+// pushed instead of EAX, six stack arguments instead of five. BLOCKED-BY 0x2cb510.
+// Unsigned compressor input or both counts 51/51. Capacity as the in-out count,
+// crediting the header there or in the caller 50/84, with size in ECX and
+// destination in EDX 72/80 (six pushes). Success from room or pool 100/152,
+// assigned per outcome 156, preset true 151. NOT kept: 50 merges the releases
+// and moves the call to +0x14b. The source still goes on the stack at 0x2cb510.
+// The first 92 instructions and all five exits agree after aligning the call. Encode the
+// length before allocation 144 or before pool setup 51, use the consumed prefix span for
+// both counts 146, reserve the prefix in the output slot 51, budget the payload at entry 73.
+// One return for both guards 48, with the status predicate 140 or a scoped callback slot 49.
+// Predicate across release 57, private count with status across release 159, credit in the
+// caller slot after release 123. NOT kept: 48 and 49 rely on exit order, held as patches.
+// The call at +0x147 still pushes eight arguments against five at +0x146. BLOCKED-BY 0x2cb510.
 // @retail 0x1995a0
 bool function_1995a0(byte const *source, dword source_size, byte *destination, long *compressed_size, dword capacity, long level)
 {

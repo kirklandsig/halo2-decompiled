@@ -1741,6 +1741,66 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // CSE projection + late `s` 139 (`883 B, +0x4d, fr=0x20`); `vk`-after-`cross_i` helper with `vj` after `cross_j` 161
 // (`903 B, fr=0x24`), CSE projection 132 (`880 B, +0x118, fr=0x20`, + late `s` 147), or late `sin`/`cos` angle helper
 // 135 (`880 B, fr=0x24`). Body unchanged at 114.
+// M3 lane GA r151 (30 untried compiled fast trials across 4 batches with all 8 matched peers 0x118140, 0x117c80,
+// 0x30bf0, 0x1462e0, 0x146320, 0x146650, 0x1ecf50 and 0x1eb640 MATCH every run, 0 caveats; control 114 at 884/880 B,
+// +0x2, fr=0x1c; body unchanged): on HEAD (12 trials): commuted `strength * g_55ecd4` ties 114 (same code); existing
+// `normalize3d(&g_55ecd4)` (`880/880 B`) and `double oscillation` in HEAD order 115 each; `random_unit_vector` for the
+// first draw alone, commuted `strength`, and upper-first `g_55ecd0` clamp 119 each; `function_146650()` + `double
+// oscillation` in HEAD order 120; time-first `double` square helper 122; inline and `double wave` with exact `0.001`/
+// `(real)cos(time * 0.0001f)` casts 135/137 (`880 B`); `normalize3d` + `function_x84d9e8` 139; `> 0.0001f` 162. On the
+// held `103` verbatim opening (18 rotation trials): file-local `vj`/`vk` helper with `j,k,i` dot, inline `cross_i`,
+// staged `a.j*v.i`/`v.i*c` and `p*a + v*c` rows hits 104 (`880/880 B, +0x118, fr=0x20`, keeping `axis.i` in `[esp+0x1c]`
+// at all 4 uses with zero `g_55ecd4` reloads; `vk` before `vj` 108); adding `aj, ak, ai` locals with named `ci/cj/ck` or
+// `cj/ck/ci` hits 119 (`892 B, +0x118, fr=0x20`, 91 opening+dot instructions verbatim with `v.j=xmm5, v.k=xmm4,
+// sine=[esp+0x14]` and the two-step cross spill, mirrored on `a.i` in `xmm3` vs `v.i` in memory; inline `ci` 136);
+// mirroring with `vi` copied (`vkvjvi` with or without `ak/aj`, or all 6) reorders `v->i` ahead of `cj/ck` at 155..156
+// (`880 B, fr=0x1c`); `j,k,i` dot + `cj/ck/ci` clean 103 (`129` inline `ci`, `108` late `vk`); `dot3f` or `j,k,i` dot +
+// `vk` after `cross_i` + `p*a+v*c` 75 (`884 B, +0x118, fr=0x20`, + `vj` after `ci` / top 161/141 at `fr=0x24`). Body
+// unchanged at 114.
+// M3 lane 16 r273 (838 fast trials in three searches over the rotation, each with 0x1eb640 listed and MATCH; control
+// 114 at 884 B): a file-local rotation written out as scalars, varying the dot's term order and grouping, how the
+// projection is formed, the cross products' order and operand order, two-step cross terms, the row form, and where
+// one-use copies of the old direction's and the axis's members are declared. Best 51 (880 B, retail's length, 21 rows
+// with registers and stack offsets masked): dot summed j, i, k with the axis first, the projection named with the dot
+// inline as `(1 - c) * dot`, cross order i, k, j with j and k in two steps, copies of v.j after the first cross and v.k
+// after the third, a.i after the first, a.j after the projection, a.k after the dot. Next 71 (the same with a.k after
+// the second cross and the dot in right-grouped j, k, i) and 75 (884 B: i, j, k dot, v.k after the first cross). All
+// need the helper's body written out and one-use copies, so they are match-only leads. Body unchanged at 114.
+// M3 lane GC r97 (26 untried compiled fast trials across 2 batches with all 8 matched peers 0x118140, 0x117c80,
+// 0x30bf0, 0x1462e0, 0x146320, 0x146650, 0x1ecf50 and 0x1eb640 MATCH every run, 0 caveats; control 114 at 884/880 B,
+// +0x2, fr=0x1c; body unchanged): on HEAD (12 trials): 5-arg `(in, axis, sine, cosine, out)` standard rotation helper
+// and swapped parameter order `(wind, index)` with 0x118140 updated both tie 114 (`884 B, fr=0x1c`); existing
+// `function_x84d9e8` 118 (`888 B`), `rotate_vector_146320` 119 (`887 B`), `rotate_vector_170d70` 140 (`884 B`);
+// file-local inline two-field `vector3f` cross helper (0x29c860's shape, 5-arg, angle-taking, or in-place) 134 each
+// (`882 B, fr=0x1c`); three-field `vector3f` cross struct 135 (`880 B`); `(real)cos(time * 0.0001f)` wave cast 136
+// (`880 B`); 0x1055b0-shaped helper 140 (`884 B`); passing `random_unit_vector`'s returned pointer at both sites 146
+// (`880 B`). On the held `103` verbatim opening (14 trials): 5-arg standard helper 103 (`884 B`); `random_unit_vector`
+// at both draws with `rotate_direction`, `function_x84d9e8`, or swapped `(wind, index)` 108 each (`887 B, fr=0x1c`:
+// matches retail's `axis.j, axis.k, axis.i` store order and keeps `g_55ecd4.k` in a register with 1 load while `axis.i`
+// still takes `xmm6`), with `rotate_vector_146320` or inline rate/seed getters 135 (`880 B`), with
+// `rotate_vector_170d70` 144 (`880 B, fr=0x18`), or passing returned pointers at both sites 135 (`880 B`); k,j,i dot
+// with two-field `vector3f` cross 108 (`887 B, fr=0x28`); 0x29c860-shaped helpers (5-arg, angle, in-place) 123 each
+// (`882 B`); three-field `vector3f` cross struct 124 (`880 B`); 0x1055b0-shaped helper 129 (`884 B`). Body unchanged
+// at 114.
+// F639. The axis copy through copy_vector gets XMM5 at +0x133 but loads K there instead
+// of J and still shares +0x14 between sample and sine. Initial draw, axis, both through
+// copy_vector 141/125/166. Axis matrix and vector3f_rotate_into_axes 331. Forming the
+// cosine and projection sum before reusing the axis for a staged cross 123, subtracting
+// by component 156, scaling the cross before vector3f_add 147 or 136 from the projected
+// axis. Separate cross and sum 144 at 880 bytes reads J, K, I once each but spills the
+// scaled J and K at +0x28 and +0x2c. In-place indexed rows on the global without an input
+// copy 157 with cross3f, 144 staged.
+// First weight through function_259d0 187. Two-step weighting loop with cosine or phase
+// outside 232/267, clock first with cosine inside or outside 245/239. Cosine accumulator
+// 114, clock first 121 or 122 in double precision. One real phase for both cosine calls
+// after or before the draw 188/189, with the first call as range bound 197.
+// Three separate scales with vector3f_add 149. Projecting in the axis with a separate
+// scaled tangent 150 or 138 staged. Original cross sign and vector3f_assign on the
+// differences 155, adding projection to the scaled direction 182, scaling the axis 136.
+// Double phase for the first cosine 119. Clock first with phase before or after the
+// sample 108 each, two cosines of that phase 103. Only frame and sample offsets differ
+// through +0x115. NOT kept: earlier clock read and one-use phase at 108, earlier clock
+// read and repeated cosine at 103. Held as patches.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

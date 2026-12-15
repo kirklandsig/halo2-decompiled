@@ -1098,7 +1098,8 @@ PRIVATE __forceinline real lighting_function(s_tag_data const *function, real in
 	{
 		real lower = *(real *)(header + 4);
 		real upper = *(real *)(header + 8);
-		return (upper - lower) * lighting_pin(value, 0.0f, 1.0f) + lower;
+		value = lighting_pin(value, 0.0f, 1.0f);
+		value = (upper - lower) * value + lower;
 	}
 	return value;
 }
@@ -1124,7 +1125,10 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
     return 0.0f;
 }
 
-// score 450 (was 501): 2189/2189 B, frame 0x28. TEST operands at +0x2b, lightmap vs normal
+// score 390 (was 414): single-return lighting_function clamping value in place (as function_13bb90) removes the
+// duplicated fourth-call tail and recovers 2189/2189 B at frame 0x28; TEST operands at +0x2b, lightmap vs normal
+// loads, length slot, pins, rotation and scale scheduling remain.
+// Earlier 450 (was 501): 2189/2189 B, frame 0x28. TEST operands at +0x2b, lightmap vs normal
 // loads at +0x49, length slot, pins, rotation and scale scheduling differ. A square-weighted
 // reflected color doubled in place by vector3f_scale restores the RGB store order.
 // Earlier work recovered the 0x28 frame and entry/scan (0..28, +0x2b) at 2189/2189 B (aligned 527 ->
@@ -2651,6 +2655,62 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // in after the call 321 (2193 B, no duplicated tail); the falloff as the product's left operand in place 396 (2212 B,
 // same code as the first); the first form with the lightmap copy and the bias read ahead of the normal copy 521 (2201
 // B); the second with that early copy 510 (2189 B). Body unchanged.
+// M3 lane 8 r320 (reduced-image diff with 0xd4080, 0x3db00, 0x3dfe0, 0x117c80, 0x13b390, 0x30bf0, 0x170d70 and
+// 0x224550; control 414). Earlier held lead rebuilt 74 (pad scan, diagnostic, 300 / 74 / 79). Natural text in retail's
+// statement order (lightmap copy and bias first, lightmap pinned before base, square ahead of the pins, scale1 and
+// scale2 both ahead of the two scalings, the falloff `1 - (0.1 * length + 0.6)` before the last call), the normal copied
+// by assignment, normalize3d on both vectors, vector3f_negate_ab on the two directions and colour 2 as one expression
+// per channel: 220 (pad scan, diagnostic, 213 to 387). On that, one change each: normal / direction0 through the
+// ordered normalize 385 / 316; rotation through a wrapper 383; lightmap factor first 392; main's three-line scale0 146;
+// falloff named 158; function value first 220; falloff accumulated (`scale0 = 1 - ...; scale0 *= ...; scale0 *= 1.4f`)
+// 146, the same with a luminance local 146. On the accumulated 146: entry pointer in the scan 379; ordered normalize on
+// normal / direction0 294 / 236; weight local 198; luminance clamped in the call 167; lighting_negate 297; rotation
+// wrapper 364; copy_vector on the normal 507. The fast check of the 146: 2189 B, 0xd4080 239, 0x3db00 and 0x3dfe0
+// MATCH. Main's statement order with the natural spellings 390; with any of the three scale0 spellings 385; + copy_vector
+// 527; + the reflected record 519; + lighting_negate 443; + the luminance clamped in the call 387 (main's scale0 too:
+// 387); + main's normalize spelling on normal / direction0 / both 458 / 525 / 532. The fast check of that 387: 2194 B
+// and 0xd4080 239 -> 414. One change at a time on main (fast check, 0xd37f0 / 0xd4080): the normal copied by assignment
+// 440 / 414; normalize3d 520 / 239; vector3f_negate_ab 517 / 239; colour 2 as one expression 521 / 239; the three
+// without the copy 521 / 239; three with the copy 473, 522, 419 / 414 each. The copy is what moves 0xd4080, and
+// nothing gains without it. Not kept: the 146 rests on four statement moves, the 387 costs 0xd4080; both held as
+// patches. Body unchanged.
+// M3 lane GB r161 (35 compiled untried fast trials across 4 batches with all 12 matched peers 0x3db00, 0x3dfe0,
+// 0x117c80, 0x13b390, 0x30bf0, 0x170d70, 0x224550, 0xd1a30, 0xd1850, 0xd3630, 0xd47d0 and 0xd1e10 MATCH unless noted;
+// plain confirmed 414 -> 390 at 2189/2189 B with all 27 matched peers in this file, callers, callees, 0x1c4590 and
+// 0x24cf66 MATCH and 0xd4080 unchanged at 204): kept single-return `lighting_function` assigning `value =
+// lighting_pin(value, 0.0f, 1.0f); value = (upper - lower) * value + lower;` (same single-exit form as matched
+// `function_13bb90`, 414 -> 390, -24, exact 2189/2189 B; `if/else if` single-return and `0.0f > value` ternary tie
+// 390; two-return `if/else if` 393; local `t` as `function_13bb40` ties 414). Other clean main-order trials (0xd4080
+// 226 fast unless noted): `mask & flags` and shared 2-caller luminance helper with 0xd4080 tie 414; `pinned_real` on
+// luminance ties 414, on direction0.k 409, on both 408, with `pinned_real` in `lighting_function` 407 (`2194 B`), and
+// `lighting_function` + luminance `if/else if` + `pinned_real` direction0.k 389 (NOT kept: mixed subset, luminance
+// `if/else if` alone regresses to 513 and with two-return `lighting_function` to 516); all three scalar clamps as
+// `if/else if` 406; `normalize_inline` on both vectors 450; 3-use `inv_square` local 515; `function_x84d9e8` 542;
+// in-place `*=` color scales 557 and `pinned_real` in `lighting_pin_color` 600 (both regress 0xd4080 and lose 0x3db00/
+// 0x3dfe0). Match-pursuit trials on retail statement order (held as a patch, NOT kept: statement moves): rebuilt lead
+// with `normalize3d` and accumulated `scale0` 432 (`ad=128`; `mask & flags` 432, `func`-LHS falloff 433, `x84d9e8`
+// 486, `normalize_inline` on normal 517, in-place `*=` scales 566 losing callers); moving plain normal copy ahead of
+// length + in-place luminance `if/else if` clamp 303 (`2189 B, ad=112`, `0xd4080` unchanged; with `copy_vector` 366,
+// `pinned_real` in `lighting_function` 318, color1 pointer 318, k-j-i rotation diagnostic 383 at `ad=109`, hoisted
+// `type_mask` 568).
+// M3 lane 2 r234 (reduced-image screens with 0xd4080 226, 0x3db00, 0x3dfe0, 0x117c80, 0x13b390, 0x170d70 and 0x30bf0
+// MATCH unless given; control 390, 573 rows against retail's 566 with 220 that do not pair when the two listings are
+// aligned). All on retail's statement order, so match-only, none matched: lane 8 r320's natural text rebuilt on this
+// tree 370 (79 rows unpaired); with one pin local shared by the first pin and the lightmap pin 149 (2189 B, first
+// difference +0x2b, 64 unpaired); on that: main's ordered normalize on the normal, grouped 404 / ungrouped 479, on the
+// unshared text 368; the scan's element named once 171; the three aggregate copies through the shared copy helper 569
+// (2175 B: the record changes register and 0x3db00 8, 0x3dfe0 14, 0xd4080 491), without the normal's copy 571; a
+// pointer local for the first direction (call, negate, copy) 183; the base pins as three scalar locals 280 (2191 B);
+// main's in-place negate helper on both directions 358 (2196 B); a pointer local for colour 1 used for its copy and
+// its scaling 139 (2189 B, 47 unpaired: 521 of 566 rows pair). On the 139: the scan's element named 369; scalar base
+// pins 136 (48 unpaired); the first-direction pointer 362; colour 1 read through the pointer in the blend 397; the
+// blend products lightmap-first 144 (2194 B); the base-times-lightmap product parenthesised 350; the base pin record
+// declared first 139 (same code). Left on the 139: the scan's `test` operands, the two pin groups' registers exchanged
+// (retail keeps the base pins in XMM1/XMM3/XMM2 and leaves the lightmap green and blue in their stack cells), the
+// first component's operand order in the colour-1 and colour-2 scalings and in direction 0's normalize, three
+// rotation rows and the second curve's result store. The one added pointer local moved the normal's store order, the
+// first normalize's square order and part of the rotation together: those rows follow symbol numbering, not the text.
+// Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
@@ -2726,7 +2786,10 @@ real g_467484 = 15.0f;
 real g_467494 = 5.0f;
 real function_30bf0(vector3f *vector);
 
-// score 215 (was 254): exact retail 1870/1870 B and frame 0x40 (aligned 174 -> 111, masked 70 -> 58; lines 29..113 verbatim) with existing lighting_normalize_ordered + basis_dot_xzy, retail 0xd37f0 call convention, and four one-use locals (k, scale0, scale1, scale2) removed; entry mobile clear, early square, rotation schedule and final pin compare interleave remain.
+// score 204 (was 215): vector3f_assign for the limited color and pinned_real on the doubled
+// products. 1870 bytes and a 0x40 frame. We miss the flag clear at +0x1c. The length is
+// squared after the pins, and the rotation products, scale registers and last pin stores differ.
+// Earlier 215 (was 254): exact retail 1870/1870 B and frame 0x40 (aligned 174 -> 111, masked 70 -> 58; lines 29..113 verbatim) with existing lighting_normalize_ordered + basis_dot_xzy, retail 0xd37f0 call convention, and four one-use locals (k, scale0, scale1, scale2) removed; entry mobile clear, early square, rotation schedule and final pin compare interleave remain.
 // MiniMax R (11-17): no new form, no lower score (378): the normalize's k product with the inverse first measures 372, the same as
 // the squared length summed as (k, i, j), both under the keep bar; the frame is still 0x4c against retail's 0x40 and retail still
 // clears the mobile flag byte in the entry block where this build clears it after the first branch, so the body is as it was.
@@ -3604,6 +3667,41 @@ real function_30bf0(vector3f *vector);
 // copy 131 (copying through it 136); the rotation on &record->direction2 with no local 18. The existing
 // rotate_vector_170d70 in that caller scores 34 (25 with no direction local; 34 with the angle first). The 2-point form
 // needs its own copy of the rotation (the held twin form), so the body stays at 215.
+// M3 lane 13 r235 (fast screen with 0xd37f0 414 and the 11 matched peers MATCH each run; control 215 at 1870 B):
+// `real square = length * length;` declared at the top of the fallback block 114 (1870 B, aligned 47; a moved
+// declaration, match-only: the square is then formed about twelve instructions ahead of retail's, ahead of the
+// limited pins, where the known form behind the direction1 negate lands on retail's row); `length * length` written
+// at each blend use with no square local 407 (1884 B); the fallback test as `!(block && function_d37f0(...))` or
+// with `== NULL` / `== false` 215 each (same code); the limited pins' bounds as float literals 490 (1775 B); the
+// base and lightmap colours declared apart 215 (same code); the final pins' bound colours declared at the top 212
+// (1871 B, a moved declaration). Body unchanged.
+// AC763. Byte type result and typed scenario and fallback tag references 215 each. copy_vector on
+// the normal or the direction copy 470/410. Doubled products through pin_unit or real_pin 408/210,
+// one evaluation per channel 210, surface_pin_color on the product 431. interpolate_real for the
+// light response 367, accumulated luminance 316. Scale then fog_color_add_scaled for the blend 435,
+// scale_particle_vector_2b for all gains 220, reflected product doubled with vector3f_scale 356.
+// vector3f_assign on the limited copy, clipped products or blend 209/424/380, directly from base 422.
+// With the copied input, vector3f_assign plus the file's pinned_real 204. The quarter bounds still
+// use double comparisons, now blue first. Retail starts with red and keeps the square in XMM5.
+// M3 lane GA r160 (35 untried compiled fast trials + 1 repro across 2 batches with 0xd37f0 414 and all 11 matched peers
+// 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70, 0x209520, 0x13b390, 0x146320, 0x224550 and 0x1ecf50 MATCH
+// every run, 0 caveats; control 204 at 1870/1870 B, +0x1c, fr=0x40, al=192, mk=40; body unchanged): on the 204 base
+// (vector3f_assign + pinned_real): rotate_direction, interpolate_linear, both together, named mobile factor alone, and
+// real_point3d_set on limited all tie 204 (1870 B, mk=40); rotate_vector_146320 alone / with interpolate_linear 208
+// (1871 B, mk=31), with named mobile factor 197 (1870 B, mk=29, NOT kept: under bar and one-use factor local);
+// pinned_real final pins 205 (with rotate_vector_146320 206); reused final color pointer 203 (1871 B); named
+// inverse-square alone / with rotate_vector_146320 213/206 (1871 B); function_x84d9e8 252; pin_real on final pins 340
+// (1817 B), on color2 413 (1888 B); named length delta alone / with rotate_vector_146320 370/370; vector3f_assign on
+// color2 floors alone / with rotate_vector_146320 402/402; per-channel lighting_pin final pins 189 (1870 B, ins=494/493
+// with trailing pad, mk=26) and paired with rotate_vector_146320 190 (1870 B, ins=493/493, mk=27; NOT kept: expands
+// lighting_pin_color). On the held split-factor blend-and-turn match-pursuit base with staged i/k rows in a file-local
+// axis-rotation helper (repro 2 at 1870/1870 B, +0x3dd, mk=0, held as a patch; NOT kept: match-only forms and twin
+// rotation helper): vector-pointer alias on dot j only, swapped blend-and-turn parameter order, and direction2 pointer
+// passed first into blend-and-turn tie 2 (+0x3dd, mk=0); vector-pointer alias across all rotation uses 26 (1871 B,
+// mk=6: flips the j dot product to retail's vector-first order while lifting vector j above cosine and axis i);
+// axis-pointer alias on dot j only or scalar j pointer in dot 27 (1871 B, mk=10); axis-pointer alias across all uses 31;
+// direction2 pointer passed third 34; vector3f_assign on limited 86; pinned_real on color2 165 (both together 218);
+// vector-pointer alias on dot and row j 211; five-pointer blend-and-turn 300. Body unchanged at 204.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
@@ -3631,12 +3729,13 @@ void function_d4080(long type, s_effect_color_query const *query, long flag, s_l
 		function_117c80(&normal, &record->direction1, g_467484);
 		lighting_negate(&record->direction1);
 		color3f limited = base;
-		limited.red = lighting_pin(limited.red, 0.25, 0.75);
-		limited.green = lighting_pin(limited.green, 0.25, 0.75);
-		limited.blue = lighting_pin(limited.blue, 0.25, 0.75);
-		record->color2.red = lighting_pin((lightmap.red * limited.red) * 2.0f, 0.0f, 1.0f);
-		record->color2.green = lighting_pin((lightmap.green * limited.green) * 2.0f, 0.0f, 1.0f);
-		record->color2.blue = lighting_pin((lightmap.blue * limited.blue) * 2.0f, 0.0f, 1.0f);
+		vector3f_assign((vector3f *)&limited,
+			lighting_pin(limited.red, 0.25, 0.75),
+			lighting_pin(limited.green, 0.25, 0.75),
+			lighting_pin(limited.blue, 0.25, 0.75));
+		record->color2.red = pinned_real((lightmap.red * limited.red) * 2.0f, 0.0f, 1.0f);
+		record->color2.green = pinned_real((lightmap.green * limited.green) * 2.0f, 0.0f, 1.0f);
+		record->color2.blue = pinned_real((lightmap.blue * limited.blue) * 2.0f, 0.0f, 1.0f);
 		record->color2.red = record->color2.red > 0.0f ? record->color2.red : 0.0f;
 		record->color2.green = record->color2.green > 0.0f ? record->color2.green : 0.0f;
 		record->color2.blue = record->color2.blue > 0.0f ? record->color2.blue : 0.0f;

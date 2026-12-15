@@ -47,6 +47,40 @@ of the port's start-up. Then:
    another player from its seat, and every client must see each hurt the
    host saw (give it --map-seconds 100 or more for three turns).
 
+   With --voice every copy gets the scripted headset on its first port
+   (PORT_ONLINE_HEADSET 0; it carries numbered frames, no sound): once
+   every member is in the lobby all copies talk for four seconds and each
+   must hear every other; in the map the gamepads rest after the walk
+   and the players take turns of eight seconds to talk, while the host
+   puts the others just inside and just outside the distance a talker's
+   voice goes in a game; a copy must hear a talker inside it and nothing
+   of one outside (give it --map-seconds 62 or more: a round as they
+   stand, one inside, one outside).
+
+   With --speak FILE the copies get the sound headset instead
+   (online_host.h): in the lobby the host speaks the sound file (16-bit
+   samples, one channel, 8,000 a second), and each client's earpiece
+   writes what it plays to heard.wav in the client's folder. The script
+   compares the two: how loud each 20 ms is must follow the file's, later
+   by the time the voice takes.
+
+   With --vanish client the last client's program just ends after its
+   frames in the map, as when a console is switched off, and with --vanish
+   host the host's does: the others must notice (the session's own
+   timeouts), leave it out and play on; without the host the session makes
+   one of them its host, which then ends the game as the host did. When
+   only one player is left, the game ends itself.
+
+   With --late the last client joins when the others' game is on: it must
+   find the session, load the map, get a unit and walk, and have every
+   player where the host has it (by this machine's clock, which the copies
+   share, since a late client counts its ticks from 0).
+
+   With --lag DELAY,JITTER,LOSS every copy gets the network's datagrams
+   later than they came, some overtaking others, and loses some
+   (PORT_ONLINE_LAG, online_host.h): the same game over a link worse than
+   this machine's own. The way there and back takes twice the delay.
+
 6. The host ends the game as its pause menu does; both copies run frames
    until the session's states have left the game and the main menu's map
    is loaded again (--no-end leaves this and step 7 out).
@@ -86,6 +120,7 @@ import bisect
 import importlib.util
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import time
@@ -113,6 +148,43 @@ def first_multiplayer_map(folder):
         if extension.lower() == ".map" and stem.lower() not in own and stem[:1].isalpha():
             return stem
     return None
+
+
+SPEECH_RATE = 8000
+SPEECH_BLOCK = 160
+SPEECH_ALIKE = 0.85
+
+
+def speech_levels(path, header=44):
+    """How loud each 20 ms of a sound file is (16-bit samples, one channel,
+    after a 44-byte header), on a scale near the ear's: the cube root of
+    the mean size."""
+    with open(path, "rb") as f:
+        data = f.read()[header:]
+    count = len(data) // 2
+    samples = struct.unpack("<%dh" % count, data[:2 * count])
+    return [(sum(abs(v) for v in samples[i:i + SPEECH_BLOCK]) / SPEECH_BLOCK) ** (1 / 3)
+            for i in range(0, count - SPEECH_BLOCK + 1, SPEECH_BLOCK)]
+
+
+def speech_heard(spoken, heard):
+    """Where the spoken levels are found in the heard ones: the best
+    correlation (1 the same) over every place, and that place in
+    milliseconds from the start of the heard file."""
+    best, place = 0.0, 0
+    n = len(spoken)
+    mean_s = sum(spoken) / n
+    own = sum((v - mean_s) ** 2 for v in spoken) or 1.0
+    for at in range(0, len(heard) - n + 1):
+        part = heard[at:at + n]
+        mean_h = sum(part) / n
+        other = sum((v - mean_h) ** 2 for v in part)
+        if other <= 0:
+            continue
+        across = sum((a - mean_s) * (b - mean_h) for a, b in zip(spoken, part))
+        if across / (own * other) ** 0.5 > best:
+            best, place = across / (own * other) ** 0.5, at * 20
+    return best, place
 
 
 def namer(exe):
@@ -202,6 +274,23 @@ def main():
                     "of it, in a cycle of thirty seconds (default: 0, the walk alone)")
     ap.add_argument("--clients", type=int, choices=(1, 2, 3), default=1,
                     help="how many clients join the host (default: 1); every one walks its own player")
+    ap.add_argument("--voice", action="store_true",
+                    help="every copy gets the scripted headset on its first port: the copies talk at once in "
+                    "the lobby, and in the map the players take turns of eight seconds to talk; each copy "
+                    "counts the frames it hears through the game's own voice code (give it --map-seconds 30 "
+                    "or more for a turn each)")
+    ap.add_argument("--speak", default=None, metavar="FILE",
+                    help="the sound headset: the host speaks this sound file (16-bit samples, one channel, "
+                    "8,000 a second, at most 20 seconds) in the lobby, and every client must hear it")
+    ap.add_argument("--late", action="store_true",
+                    help="the last client joins when the others are in the game already (needs --clients 2 or 3)")
+    ap.add_argument("--vanish", choices=("client", "host"), default=None,
+                    help="after the frames in the map this machine (the last client, or the host) ends without "
+                    "a word, and the others must play on without it")
+    ap.add_argument("--lag", default=None, metavar="DELAY,JITTER,LOSS",
+                    help="a worse link between the copies: every datagram is kept DELAY milliseconds and a "
+                    "random part of JITTER more, and LOSS in a thousand are dropped, on every copy "
+                    "(default: the host's own link)")
     ap.add_argument("--no-client-stick", action="store_true",
                     help="the client plugs no gamepad in (as before round 233)")
     ap.add_argument("--no-end", action="store_true",
@@ -219,9 +308,26 @@ def main():
     args = ap.parse_args()
     if args.map_seconds < 1:
         sys.exit("--map-seconds must be 1 or more")
+    spoken = None
+    if args.speak:
+        if args.voice:
+            sys.exit("--speak and --voice use different headsets; give one of them")
+        spoken = speech_levels(args.speak)
+        if not 10 <= len(spoken) <= 1000:
+            sys.exit("--speak needs a sound file of 0.2 to 20 seconds at 8,000 samples a second")
+    if args.late:
+        if args.clients < 2 or args.voice or args.speak or args.no_end:
+            sys.exit("--late needs --clients 2 or 3, and neither --voice, --speak nor --no-end")
+    if args.vanish:
+        # one game: its end is the end of the test
+        args.one_game = True
     if args.seconds is None:
         games = 1 if args.no_end or args.one_game else 2
         args.seconds = RUN_SECONDS + games * max(0, args.map_seconds - MAP_SECONDS) + (games - 1) * 60
+        if args.vanish:
+            args.seconds += 120
+        if args.late:
+            args.seconds += 180
     if not args.drive_d or not os.path.isdir(os.path.join(args.drive_d, "maps")):
         sys.exit("--drive-d (or HALO2_PORT_DRIVE_D) must name a folder with the game's maps/")
     if args.map is None:
@@ -291,6 +397,25 @@ def main():
         run_env["PORT_TEST_END_GAME"] = "0" if args.no_end else "1"
         run_env["PORT_TEST_SECOND_GAME"] = "0" if args.no_end or args.one_game else "1"
         run_env["PORT_TEST_SSE_FIXUP"] = "0" if args.no_sse_fixup else "1"
+        run_env["PORT_TEST_VOICE"] = "1" if args.voice else "0"
+        run_env.pop("PORT_ONLINE_HEADSET", None)
+        run_env.pop("PORT_ONLINE_HEADSET_TALK", None)
+        run_env.pop("PORT_ONLINE_LAG", None)
+        if args.lag:
+            run_env["PORT_ONLINE_LAG"] = args.lag
+        if args.voice and name != "menu":
+            run_env["PORT_ONLINE_HEADSET"] = "0"
+        run_env.pop("PORT_ONLINE_HEADSET_MICROPHONE", None)
+        run_env.pop("PORT_ONLINE_HEADSET_EARPIECE", None)
+        run_env["PORT_TEST_VANISH"] = {None: "0", "client": "1", "host": "2"}[args.vanish]
+        run_env["PORT_TEST_LATE"] = "1" if args.late else "0"
+        run_env["PORT_TEST_SPEAK"] = "0"
+        if args.speak and name != "menu":
+            run_env["PORT_TEST_SPEAK"] = str(20 * len(spoken) + 100)
+            if name == "host":
+                run_env["PORT_ONLINE_HEADSET_MICROPHONE"] = os.path.abspath(args.speak)
+            else:
+                run_env["PORT_ONLINE_HEADSET_EARPIECE"] = os.path.join(folder, "heard.wav")
         run_env["PORT_TEST_MEMBERS"] = str(1 + args.clients)
         run_env["PORT_TEST_CLIENT"] = name[6:] or "1" if name.startswith("client") else "0"
         if others:
@@ -332,6 +457,13 @@ def main():
                 name, len(places), "".join("\n  " + l[:160] for l in places[:8])))
         if code != 0:
             status = 1
+        heard = os.path.join(folder, "heard.wav")
+        if args.speak and name.startswith("client"):
+            alike, place = speech_heard(spoken, speech_levels(heard)) if os.path.exists(heard) else (0.0, 0)
+            print("%s: heard.wav follows the spoken file at %.2f of 1, from %d ms on%s" % (
+                name, alike, place, "" if alike >= SPEECH_ALIKE else ": FAIL"))
+            if alike < SPEECH_ALIKE:
+                status = 1
         # the copy's caches, saves, preferences and fonts: not kept
         if not args.keep_drives:
             shutil.rmtree(os.path.join(folder, "root"), ignore_errors=True)

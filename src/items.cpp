@@ -1949,6 +1949,93 @@ struct s_item_flags_view_10b850
 // without `materials` local 844 (`4138 B, fr=0x158`), SSE ternary `abs` `< 0.0f` / `>= 0.0f` 872 / 871 (`fr=0x148`),
 // flow ternary `lift` 881 (`4118 B, fr=0x154`). Still BLOCKED-BY `0x16a040` (`0x1c8df0`), entry dead-byte stores, and
 // switch #2 unreachable default. Body unchanged at 748.
+// M3 lane 1 r246 (fast screen with 0x10b4d0, 0x10c880, 0x10b360, 0x10d5f0, 0x10ca80, 0x10d710 and 0x10b190, MATCH each
+// run; control 748 at 4096/4096 B, +0x2, frame 0x14c). Base: a bit test on the flags dword through a bool helper with a
+// named result, the bit-29 setter in a one-caller helper, the contact record typed to +0x5b, `settled` assigned before
+// the nudge, gravity read twice through its getter, the ray in its own block, the slow test read in both settle
+// alternatives, the bounce count stored once, the correction as if/else, cross3f and dot3f with an SSE absolute value
+// in the flow arm, and `case 4:` with an unreachable default: 686 (retail's 0x12c frame).
+// On it, one at a time: the position and ray through the shared point helpers 706; the surface flag declared before the
+// nudge 682; the bounce count cleared first 686; the two flag bits through word_flags_set 712; vector3f_scale for the
+// settle spin 710; vector3f_add_scaled everywhere 686; dot3f everywhere 686; the spin through rotate_direction 686,
+// through 0x170d70 691, through its other twin 712; word_flags_set with rotate_direction 711, the same bits as bytes
+// 692, with 0x170d70 713; all but the two everywhere-helpers 711.
+// On those six together (B, 711): the unreachable default through an empty inline helper that holds it 705, through an
+// empty helper ahead of it 705, `default: break;` 886, the default sharing case 4's body 896; the ignored object in a
+// local before the ray 692; the whole query through a file-local helper with 0x16a040's signature 705; the target item
+// through a `const &` pointer 696, through the item getter macro 711, through an inline item getter 697, its definition
+// bit through the bool helper 700; `settled`/`update_position` set just before the velocity clears 708, split round the
+// spin axis 711, swapped 711; the position stored before the correction 711. The helper default, the query helper, the
+// bool helper on the definition bit and the late flags together 613, with the flags left in place 616.
+// On the 613: the correction added by components 702, through vector3f_add_scaled 613, `correction` declared first in
+// its block 613, declared in the enclosing block 613, the normal through a const reference 641, a scaled vector then
+// vector3f_add 708, the correction as one ternary 604, through point_offset_along_vector 613, `correction` declared
+// beside the time step 613, declared before the dot 613; one, two and three unread locals at the top (layout readings)
+// 611, 696, 693; one, two and three extra parenthesis levels 613, 685, 685.
+// With `settled` set before the velocity clear and the position flag after it 616; an inline definition getter 741,
+// with a named object 741. Without the bool helper on the definition bit, and: the item through an inline getter 608,
+// the same getter at all three item reads 693, no header local 610, a header-type getter 610, with the normal reference
+// 635, the three-read getter with three unread locals 676; the bit tested by the macro 604, a named definition 693, a
+// `const &` byte pointer 428 (a lucky alignment: its masked rows are no better), a named item 608, a tag-bytes getter
+// 693.
+// On the named definition (693), the orientation crosses in the tail and in the marker arm alike: cross3f then the
+// staged cross 691, by-value then staged 691, cross3f twice 665, by-value twice 665, cross3f then by-value 665, staged
+// then by-value 675; both nudges through point_offset_along_vector 585, with vector3f_add_scaled and dot3f everywhere
+// 585, only the first nudge and up/forward pointers in the tail 622, both nudges with the forward row in named parts
+// 675, with those parts stored by member 655, with the scaled vector and vector3f_add 672. The 622 form with the
+// existing 0x146320 for the spin 618 (first difference +0x4d, held as a patch).
+// On the 622 form: vector3f_add_scaled everywhere 622, dot3f everywhere 622, both 622, dot3f for the flow dot alone
+// 622, the flow's side vector through the by-value cross 622, through the staged cross 601 (4100 B); the settle spin's
+// dot through dot3f 622, written inside the vector3f_scale call as dot3f 573 or with its operands swapped 573 or as the
+// by-value dot 573, through a by-reference scale helper with the dot inside 573, with the dot named 622, through a
+// file-local projection helper (by components, by vector3f_scale with the dot inside, or with the dot named) 573 each;
+// the slow test's dot through dot3f 622, with the bounce dot too 622, with the operands of the slow, side and flow dots
+// swapped 622. On the 618 form the spin through 0x170d70 627, through its other twin 653 (4107 B, first difference
+// +0x4a).
+// Clean versions (no one-caller helper, no unreachable default, no copy of 0x16a040): the base without the bit-29
+// helper 853; without the default 890; without either 883, and then without the bool bit helper 882; the surface flag
+// before the nudge on the form without either 883, on the form without the default 890, with the point helpers on the
+// form without the bit-29 helper 878; without either and with the shared helpers, the first nudge's helper and the late
+// flags 857, that without the bool bit helper 866. Nothing that may be kept is below 748.
+// Layout readings: 64 builds with unread locals or extra parentheses on the forms above, 558 to 699; then 71 builds
+// with unread locals, parenthesis levels and expression sizes drawn at random on the held form; the fewest differing
+// rows reached per part are opening 2, bounce dot 0, settle 9, clamp 0, flow 5, velocity add 0, marker spin 109, marker
+// crosses 24, item spin 38, tail 19. So no layout gives the settle, flow, spin or tail parts in full, and those still
+// differ in source form. Still BLOCKED-BY 0x16a040. Body unchanged at 748.
+// M3 lane GB r159 (16 compiled untried real fast trials on the 748 base with all 14 matched peers 0x10b190, 0x10b360,
+// 0x10b4d0, 0x10c880, 0x10ca80, 0x10d5f0, 0x10d710, 0x109a00, 0x146320, 0x168f40, 0x1697c0, 0x181db0, 0x170d70 and
+// 0x1ecf50 MATCH every run, 0 caveats; control 748 at 4096/4096 B, +0x2; body unchanged): existing
+// `point_offset_along_vector` on the first nudge alone or on both nudges 747 (`4096 B`, under the 8-point keep bar), on
+// the second nudge alone 748 (`4096 B`), and on position integration 834 (`4130 B`); typed attachment fields on `s_item`
+// replacing raw `+0x13b`/`+0x13c`/`+0x140` offsets tie 748 (`4096 B`); `spin_axis` pointer local across the four spin
+// calls 786 (`4115 B`); `vector3f_scale` with `dot3f` or `item_dot` inlined inside for settle angular scaling 792
+// (`4145 B`, also 792 paired with `dot3f` at slow/bounce and `point_offset_along_vector` on both nudges); asymmetric
+// `cross3f` on marker crosses + `cross3f` on tail `side` + `cross3f_staged` on tail `forward` 808 (`4102 B`; with settle
+// `vector3f_scale`/`dot3f` + both `point_offset_along_vector` nudges 794 at `4143 B`); `cross3f` on marker crosses alone
+// 808 (`4102 B`); `cross3f` on tail `side` alone 815 (`4110 B`); `if/else if` for switch #1 855 (`4098 B`); flow `side`
+// with `flow` on the left of each product 913 (`4041 B`); flow `cross3f` + `dot3f` + `vector3f_add_scaled` 938
+// (`4018 B`). Still BLOCKED-BY 0x16a040. Body unchanged at 748.
+// M3 lane GD r98 (15 untried compiled fast trials on the 748 base with all 14 matched peers 0x10b190, 0x10b360,
+// 0x10b4d0, 0x10c880, 0x10ca80, 0x10d5f0, 0x10d710, 0x109a00, 0x146320, 0x168f40, 0x1697c0, 0x181db0, 0x170d70 and
+// 0x1ecf50 MATCH every run, 0 caveats; control 748 at 4096/4096 B, +0x2, fr=0x14c; body unchanged): existing dot3f at
+// all five dot sites and vector3f_add_scaled at all four scaled-add sites tie 748 (4096 B); basis_dot_xzy on settle
+// and flow 760 (4113 B) and at all five dot sites 797 (4097 B); dot3f_kij at all five dot sites 785 (4108 B);
+// vector3f_scale on settle angular velocity 792 (4145 B, fr=0x158); existing rotate_vector_170d70 at all four spin
+// sites 813 (4112 B); existing function_x84d9e8 at all four spin sites 854 (4136 B); vector3d_from_points3d on ray
+// displacement 859 (4151 B, fr=0x158); single-expression bounce count cap 877 (4151 B, fr=0x158); flow cross3f +
+// basis_dot_xzy 884 (4070 B, fr=0x13c; with SSE abs 921 at 4033 B); copy_vector on velocity copies 897 (4131 B); flow
+// cross3f_staged 927 (4029 B, fr=0x13c); flow cross3f alone 938 (4018 B, fr=0x13c). Dropping item_cross in flow cuts
+// the frame by 0x10 bytes (0x14c -> 0x13c). Still BLOCKED-BY 0x16a040. Body unchanged at 748.
+// M3 lane GD r100 (12 untried compiled fast trials on the 748 base with all 15 matched peers 0x10b190, 0x10b360,
+// 0x10b4d0, 0x10c880, 0x10ca80, 0x10d5f0, 0x10d710, 0x109a00, 0x146320, 0x168f40, 0x1697c0, 0x181db0, 0x170d70,
+// 0x1ecf50 and 0x1eb550 MATCH every run, 0 caveats; control 748 at 4096/4096 B, +0x2, fr=0x14c; body unchanged):
+// combining existing `object_header_get`, `point_offset_along_vector` on both nudges, `dot3f`, `vector3f_add_scaled`,
+// `vector3f_add` on carrier and `function_b8d30(...) > 0` 747 (`4096 B`, -1 under bar); named `gravity_step` local,
+// existing `object_header_get` in case 4, `b`-first subtracted terms inside `item_cross`, single-expression byte RMW
+// for settle `flag5`/`flag6`, and typed `s_item` bitfield for `flags_c1` bit 0 all tie 748 (`4096 B`); existing
+// `dot3f_kij` on slow+bounce 762 (`4117 B`) and on settle+flow 776 (`4114 B`); named `gravity` local 865 (`4157 B`);
+// `if`/`else` sign branches for flow `item_add_scaled` 911 (`4139 B`); existing `item_vector_scale` on settle angular
+// velocity (alone or with the shared-helper bundle) 930 (`4166 B`). Still BLOCKED-BY 0x16a040. Body unchanged at 748.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

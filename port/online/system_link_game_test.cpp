@@ -99,12 +99,29 @@
    map status and the map copy's state (function_2141f0 0x2141f0) as it
    goes, and a "stop:" line where it stops.
 
+   With PORT_TEST_VOICE 1 (round 240) every copy has the scripted headset
+   on its first port and the copies talk through the game's own voice
+   code: all at once in the lobby, before the host sets the map, and in
+   turns in the map, where the host puts the others inside and outside
+   the distance a talker's voice goes (the comment at the voice code
+   below says how, and what each copy must hear).
+
+   With PORT_TEST_SPEAK (round 242; how long, in milliseconds) the copies
+   have the sound headset instead, and the host speaks a sound file in the
+   lobby, which the script compares with what the clients wrote. With
+   PORT_TEST_LATE 1 the last client joins when the others are in the game
+   (late_comer_arrives below). With PORT_TEST_VANISH 1
+   the last client's program just ends after its frames in the map, and
+   with 2 the host's: the others' game must go on without it, and one of
+   the clients become the host, before the game is ended (vanish below).
+
    Settings (system_link_game_test.py sets them from its options):
    PORT_TEST_MAP_SECONDS, PORT_TEST_VARIANT (the default variant's type,
    0 to 6), PORT_TEST_ACTIONS, PORT_TEST_CLIENT_STICK, PORT_TEST_END_GAME,
-   PORT_TEST_SECOND_GAME, PORT_TEST_MEMBERS (how many machines the session
-   has, 2 to 4) and PORT_TEST_CLIENT (which client a copy is, 1 to 3: its
-   name is "client", "client2" or "client3").
+   PORT_TEST_SECOND_GAME, PORT_TEST_VOICE, PORT_TEST_SPEAK,
+   PORT_TEST_LATE, PORT_TEST_VANISH, PORT_TEST_MEMBERS (how many machines the session has,
+   2 to 4) and PORT_TEST_CLIENT (which client a copy is, 1 to 3: its name
+   is "client", "client2" or "client3").
 
    Usage (system_link_game_test.py runs it): system_link_game_test menu DIR,
    or system_link_game_test host DIR MAP_ID PATH|tables [direct], or
@@ -114,7 +131,12 @@
    "ending" when it ends a game, and its samples; a client writes "joined"
    once it has joined and "NAME-done" at its end; and each writes
    "host-loaded" or "NAME-loaded" when its map loads (the second game's
-   files end in "-2"). */
+   files end in "-2"); with the voice, a client writes "NAME-voice-ready"
+   once its game has every member's player, and the host "voice-lobby"
+   when every copy is to talk; a machine that goes writes "vanished"; and
+   for a client that comes late the others write "NAME-late-ready", the
+   host "late-now" and its samples "late-samples", and the client itself
+   "late-in-map" and "late-walked". */
 
 #ifdef PORT_ONLINE_NATIVE
 
@@ -138,6 +160,8 @@
 #include "counters_storage.h"
 #include "player_queries.h"
 #include "data_array.h"
+#include "network_voice.h"
+#include "online_host.h"   /* the scripted headset's push to talk and what was heard */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -528,6 +552,18 @@ static bool file_there(const char *directory, const char *name)
 /* which game of the run this is (the second one's files in the shared
    folder end in -2) */
 static int game_number = 1;
+
+/* the machine that goes without a word in the middle of the game
+   (PORT_TEST_VANISH; vanish below): 0 none */
+enum { VANISH_CLIENT = 1, VANISH_HOST = 2 };
+static long vanish_asked;
+/* the last client joins when the others are in the game already
+   (PORT_TEST_LATE; late_comer_arrives below) */
+static bool late_asked;
+/* the samples' times are the machine's clock in 30ths of a second, not the
+   game's ticks: a client that joins a game under way counts its ticks and
+   its world's blocks from 0, and the copies share the machine */
+static bool samples_by_clock;
 static const char *numbered(const char *name)
 {
 	static char buffer[4][64];
@@ -773,6 +809,11 @@ static void sample_players(void)
 	s_player_sample *sample = &own_samples.samples[own_samples.count++];
 	memset(sample, 0, sizeof(*sample));
 	sample->game_time = g_510c54 ? g_510c54->game_time : NONE;
+	if (samples_by_clock)
+	{
+		unsigned int now = port_link_test_milliseconds();
+		sample->game_time = (long)(now / 100 * 3 + now % 100 * 3 / 100);
+	}
 	for (long i = 0; i < SAMPLED_PLAYERS; i++)
 	{
 		long unit_index = NONE;
@@ -1529,7 +1570,9 @@ static long own_player(long *local_index = NULL)
 
      0 to 9 s     the seat: ten tries of 0.9 s, the shooter only
      9 s          the host puts the others 8 from the shooter's
-                  vehicle on a clear line, 2 apart, facing it (a long
+                  vehicle on a clear line (the pair moved 2 to a side
+                  when that clears it; 12 or 16 away when nothing at 8
+                  does), 2 apart, facing it (a long
                   move: the host's moves of a client's player within 2
                   of where that client has it do not hold, README.md)
      10 to 16 s   the shooter aims at the nearest other player and fires
@@ -1553,7 +1596,12 @@ enum
 	FIRE_CYCLES = 16
 };
 
-static const real FIRE_AHEAD = 8.0f;	/* how far ahead of the vehicle the others stand */
+/* how far from the vehicle the others stand: 8, or when no way out is
+   clear at 8, the first of 12 and 16 that has one (round 238 on map E:
+   at 8 a turret on a platform and a vehicle its driver fires had none;
+   round 239: both hurt from 12) */
+static const real FIRE_AHEAD[] = {8.0f, 12.0f, 16.0f};
+enum { FIRE_DISTANCES = sizeof(FIRE_AHEAD) / sizeof(FIRE_AHEAD[0]) };
 static const real FIRE_APART = 2.0f;	/* and how far apart */
 /* how far above a vehicle's origin its shots begin: round 238 saw them
    start 0.26 to 0.43 above a gunner's-seat-only vehicle's origin, and 0.03
@@ -1623,17 +1671,35 @@ static bool fire_hurt(const s_fire_cycle *cycle, long i)
    flags pass through (round 238: a turret's platform edge, hit type 3) */
 static const long FOOTSTEP_RAY = 0x84000d;
 static const long SHOT_RAY = 0x2480000f;
-static bool collision_ray(long flags, const point3f *from, const vector3f *along, long ignore_object, long ignore_unit, real *hit_z)
+/* what a ray hit: the kind of hit (1 the level, 4 an object, as the
+   projectile's impact code reads them), how far along the vector (0 to 1),
+   where, and the object (NONE for the level) */
+struct s_ray_hit
+{
+	long type;
+	real t;
+	real point[3];
+	long object_index;
+};
+static bool collision_ray(long flags, const point3f *from, const vector3f *along, long ignore_object, long ignore_unit, real *hit_z,
+	s_ray_hit *what = NULL)
 {
 	union
 	{
 		byte bytes[0x100];
-		struct { long type; real t; real point[3]; } hit;
+		struct { long type; real t; real point[3]; byte unknown14[0x40 - 0x14]; long object_index; } hit;
 	} result;
 	memset(&result, 0, sizeof(result));
 	bool hit = function_1697c0(flags, from, along, ignore_object, ignore_unit, (s_collision_result_1697c0 *)&result);
 	if (hit && hit_z)
 		*hit_z = result.hit.point[2];
+	if (hit && what)
+	{
+		what->type = result.hit.type;
+		what->t = result.hit.t;
+		memcpy(what->point, result.hit.point, sizeof(what->point));
+		what->object_index = result.hit.type == 4 ? result.hit.object_index : NONE;
+	}
 	return hit;
 }
 
@@ -1653,7 +1719,7 @@ static bool ground_at(real x, real y, real z, real *ground_z)
 }
 
 /* the host, once a cycle, when the shooter sits: every other player whose
-   unit rides in nothing is put FIRE_AHEAD from the shooter's vehicle,
+   unit rides in nothing is put FIRE_AHEAD[0] from the shooter's vehicle,
    FIRE_APART from each other, facing it, with the calls the seat tries
    use. The way out from the vehicle is the first of its forward and then
    each eighth of a turn either side of it, then behind it, that has the
@@ -1664,12 +1730,19 @@ static bool ground_at(real x, real y, real z, real *ground_z)
    shots (round 237 on map E); so does the edge of the platform a turret
    stands on (round 238 on map E: a line from 1.2 up passed over it, and
    so did one to the middle between the two places, while the shots at
-   the farther of them hit the edge 3 from the turret) */
-static bool shot_line_clear(long shooter, long vehicle, const point3f *centre, real x, real y, real across, real ground_z)
+   the farther of them hit the edge 3 from the turret). Each way is tried
+   with the others side by side across it, then moved FIRE_APART to its
+   left and then to its right (round 239 on map E: the level 6.5 ahead of
+   a vehicle stopped the line to the right-hand place, and the left-hand
+   one was clear). When no way out is clear at that distance, the same ways are
+   tried at each farther one of FIRE_AHEAD; when none is clear at any, the
+   others stand at the first distance in the vehicle's forward */
+static bool shot_line_clear(long shooter, long vehicle, const point3f *centre, real distance, real x, real y, real across,
+	real ground_z, s_ray_hit *what = NULL)
 {
 	point3f from;
 	vector3f along;
-	real px = centre->x + x * FIRE_AHEAD - y * across, py = centre->y + y * FIRE_AHEAD + x * across, z = ground_z;
+	real px = centre->x + x * distance - y * across, py = centre->y + y * distance + x * across, z = ground_z;
 	if (!ground_at(px, py, ground_z, &z))
 		z = ground_z;
 	from.x = centre->x;
@@ -1678,7 +1751,7 @@ static bool shot_line_clear(long shooter, long vehicle, const point3f *centre, r
 	along.i = px - from.x;
 	along.j = py - from.y;
 	along.k = z + FIRE_AIM - from.z;
-	return !collision_ray(SHOT_RAY, &from, &along, vehicle, player_unit(shooter, NULL), NULL);
+	return !collision_ray(SHOT_RAY, &from, &along, vehicle, player_unit(shooter, NULL), NULL, what);
 }
 
 static long place_before_vehicle(long shooter, long vehicle)
@@ -1691,7 +1764,8 @@ static long place_before_vehicle(long shooter, long vehicle)
 	function_b9dd0(vehicle, &centre);
 	const real *vehicle_forward = (const real *)(object + 0x70);
 	double heading = atan2((double)vehicle_forward[1], (double)vehicle_forward[0]);
-	real fx = 1.0f, fy = 0.0f, ground_z = centre.z;
+	static const real shifts[3] = {0.0f, FIRE_APART, -FIRE_APART};
+	real fx = 1.0f, fy = 0.0f, ground_z = centre.z, distance = FIRE_AHEAD[0], shift = 0.0f;
 	int chosen = -1;
 	long others[SAMPLED_PLAYERS], count = 0;
 	for (long i = 0; i < SAMPLED_PLAYERS; i++)
@@ -1700,38 +1774,81 @@ static long place_before_vehicle(long shooter, long vehicle)
 		if (i != shooter && player_unit(i, &parent) != NONE && parent == NONE)
 			others[count++] = i;
 	}
-	for (int d = 0; d < 8 && chosen < 0; d++)
+	for (int a = 0; a < FIRE_DISTANCES && chosen < 0; a++)
 	{
-		double angle = heading + (double)turns[d] * 0.7853982;
-		real x = (real)cos(angle), y = (real)sin(angle), z = 0.0f;
-		if (!ground_at(centre.x + x * FIRE_AHEAD, centre.y + y * FIRE_AHEAD, centre.z, &z))
-			continue;
-		bool clear = true;
-		for (long t = 0; clear && t < count; t++)
-			clear = shot_line_clear(shooter, vehicle, &centre, x, y, ((real)t - (real)(count - 1) * 0.5f) * FIRE_APART, z);
-		if (!clear)
-			continue;
-		chosen = d;
-		fx = x;
-		fy = y;
-		ground_z = z;
+		for (int d = 0; d < 8 && chosen < 0; d++)
+		{
+			double angle = heading + (double)turns[d] * 0.7853982;
+			real x = (real)cos(angle), y = (real)sin(angle);
+			for (int m = 0; m < 3 && chosen < 0; m++)
+			{
+				real z = 0.0f;
+				if (!ground_at(centre.x + x * FIRE_AHEAD[a] - y * shifts[m], centre.y + y * FIRE_AHEAD[a] + x * shifts[m], centre.z, &z))
+					continue;
+				bool clear = true;
+				for (long t = 0; clear && t < count; t++)
+					clear = shot_line_clear(shooter, vehicle, &centre, FIRE_AHEAD[a], x, y,
+						shifts[m] + ((real)t - (real)(count - 1) * 0.5f) * FIRE_APART, z);
+				if (!clear)
+					continue;
+				chosen = d;
+				fx = x;
+				fy = y;
+				ground_z = z;
+				distance = FIRE_AHEAD[a];
+				shift = shifts[m];
+			}
+		}
 	}
 	if (chosen < 0)
 	{
 		fx = (real)cos(heading);
 		fy = (real)sin(heading);
 	}
-	printf("%sthe way out from vehicle 0x%lx: %s\n", who, (unsigned long)vehicle,
-		chosen < 0 ? "none is clear, its forward" : chosen == 0 ? "its forward, clear" : "an eighth of a turn or more off its forward, clear");
+	/* the vehicle's nose up (or down, below 0) in degrees: a weapon its
+	   driver fires points where the vehicle points (round 238) */
+	double nose = asin(vehicle_forward[2] < -1.0f ? -1.0 : vehicle_forward[2] > 1.0f ? 1.0 : (double)vehicle_forward[2]) * 57.29578;
+	printf("%sthe way out from vehicle 0x%lx: %s, at %.0f, %.0f to the side (its nose %.1f degrees up)\n", who, (unsigned long)vehicle,
+		chosen < 0 ? "none is clear, its forward" : chosen == 0 ? "its forward, clear" : "an eighth of a turn or more off its forward, clear",
+		distance, shift, nose);
+	for (int a = 0; chosen < 0 && a < FIRE_DISTANCES; a++)
+	{
+		/* what stops the forward lines, at each distance: the level, or an
+		   object (a body or a weapon a killed player left there is one) */
+		real z = centre.z;
+		if (!ground_at(centre.x + fx * FIRE_AHEAD[a], centre.y + fy * FIRE_AHEAD[a], centre.z, &z))
+		{
+			printf("%s  at %.0f ahead: no ground\n", who, FIRE_AHEAD[a]);
+			continue;
+		}
+		for (long t = 0; t < count; t++)
+		{
+			s_ray_hit what;
+			memset(&what, 0, sizeof(what));
+			real across = ((real)t - (real)(count - 1) * 0.5f) * FIRE_APART;
+			if (shot_line_clear(shooter, vehicle, &centre, FIRE_AHEAD[a], fx, fy, across, z, &what))
+				printf("%s  at %.0f ahead, %.1f to the side: clear\n", who, FIRE_AHEAD[a], across);
+			else if (what.object_index != NONE)
+			{
+				byte *object = object_data(what.object_index);
+				printf("%s  at %.0f ahead, %.1f to the side: object 0x%lx (type %d) %.0f%% of the way, at %.2f %.2f %.2f\n", who,
+					FIRE_AHEAD[a], across, (unsigned long)what.object_index, object ? (int)object[0xaa] : -1, what.t * 100.0f,
+					what.point[0], what.point[1], what.point[2]);
+			}
+			else
+				printf("%s  at %.0f ahead, %.1f to the side: the level (hit %ld) %.0f%% of the way, at %.2f %.2f %.2f\n", who,
+					FIRE_AHEAD[a], across, what.type, what.t * 100.0f, what.point[0], what.point[1], what.point[2]);
+		}
+	}
 	for (long t = 0; t < count; t++)
 	{
 		long unit_index = player_unit(others[t], NULL);
-		real across = ((real)t - (real)(count - 1) * 0.5f) * FIRE_APART;
+		real across = shift + ((real)t - (real)(count - 1) * 0.5f) * FIRE_APART;
 		point3f place;
 		vector3f forward;
 		real z = ground_z;
-		place.x = centre.x + fx * FIRE_AHEAD - fy * across;
-		place.y = centre.y + fy * FIRE_AHEAD + fx * across;
+		place.x = centre.x + fx * distance - fy * across;
+		place.y = centre.y + fy * distance + fx * across;
 		if (!ground_at(place.x, place.y, ground_z, &z))
 			z = ground_z;
 		place.z = z + 0.3f;
@@ -1741,7 +1858,7 @@ static long place_before_vehicle(long shooter, long vehicle)
 		function_b9a50(unit_index);
 		function_b75a0(unit_index, &place, &forward, g_4687b0, NULL, false);
 		printf("%splayer %ld is put %.1f from vehicle 0x%lx (at %.3f %.3f %.3f), %.1f to the side, at %.3f %.3f %.3f, at game time %ld\n",
-			who, others[t], FIRE_AHEAD, (unsigned long)vehicle, centre.x, centre.y, centre.z, across, place.x, place.y,
+			who, others[t], distance, (unsigned long)vehicle, centre.x, centre.y, centre.z, across, place.x, place.y,
 			place.z, g_510c54 ? g_510c54->game_time : -1L);
 	}
 	return count;
@@ -1965,6 +2082,706 @@ static void fire_report(long k, const s_fire_cycle *cycle)
 	printf("\n");
 }
 
+/* ---- voice (round 240; PORT_TEST_VOICE 1): every copy has the scripted
+   headset on its first port (PORT_ONLINE_HEADSET 0, online_host.h), and
+   the copies talk through the game's own voice code: the engine hands
+   the game a talker's frames (LocalChatDataReady 0x555f0), the game
+   routes and queues them (function_53a20 0x53a20), its network carries
+   them with its packets (function_765c0 0x765c0, function_054810
+   0x54810), and the far end's game hands them to its engine for the
+   talker it registered (voice_update_remote_talker 0x54410,
+   voice_xhv_submit_packet 0x553b0). The frames carry numbers, so a copy
+   knows how many of a talker's frames it heard and how many were lost.
+
+   In the lobby, once every member is in and the host's game counts them
+   all as connected, every copy talks at once for VOICE_LOBBY_TALK and
+   listens VOICE_LOBBY_LISTEN more; every frame must play in its talker's
+   order (the engine puts relayed frames back in order). The host then
+   records and plays a voice message through the game's own voice mail
+   calls (voice_mail_on_the_host). In the map the
+   players take turns of VOICE_TURN of game time, in the order of their
+   slots (the same on every copy, by the game's tick count): the turn's
+   player talks from VOICE_TALK_FROM to VOICE_TALK_TO and is quiet for the
+   rest. For each turn a copy keeps what its headset gave or what it
+   heard, how far the talker's unit was from its own player's, and in how
+   many of its frames the game itself took the talker as talking
+   (function_53750 0x53750, the test behind the game's talker marks).
+
+   In a game the voice goes by distance: the talker's own copy sends its
+   frames to the players within the motion sensor's range and 1.5 more
+   (function_57080 0x57080; the range is the hud globals', g_510c94). So
+   the gamepads rest after the walk, and the host puts the other players
+   at a distance from each turn's talker when the turn begins: in the
+   first round (a turn each) they stay where they are, in the second they
+   stand VOICE_EDGE inside that distance, in the third VOICE_EDGE outside
+   it, and so on in turn (or 1.5 or 3 farther from it, where the level has
+   no level ground that near it). A copy must hear a talker that stays
+   inside and must hear nothing of one that stays outside. */
+
+bool function_53750(long player);
+dword voice_get_local_player_mask(void);
+dword voice_get_player_mask(void);
+long voice_get_current_member_value(void);
+
+enum
+{
+	VOICE_LOBBY_TALK = 4000,
+	VOICE_LOBBY_LISTEN = 1500,
+	VOICE_TURN = 8000,
+	VOICE_TALK_FROM = 1000,
+	VOICE_TALK_TO = 5000,
+	VOICE_TURNS = 24
+};
+static const real VOICE_EDGE = 1.0f;
+static const real VOICE_MARGIN = 0.25f;
+
+static bool voice_asked;
+
+/* how far a talker's voice goes in a game, as function_57080 0x57080 has
+   it: the motion sensor's range (8 without the hud globals) and 1.5 */
+static real voice_reach(void)
+{
+	return (g_510c94 ? g_510c94->motion_sensor_range : 8.0f) + 1.5f;
+}
+
+/* a mark: what the headset had given and heard when it was set */
+struct s_voice_mark
+{
+	unsigned int given;
+	port_voice_heard heard[SAMPLED_PLAYERS];
+};
+
+static void voice_mark(s_voice_mark *mark)
+{
+	mark->given = port_voice_captured(0);
+	for (long i = 0; i < SAMPLED_PLAYERS; i++)
+	{
+		/* the frames a talker's game did not send this copy since its last
+		   one here are not lost ones */
+		port_voice_heard_anew((unsigned int)i);
+		port_voice_heard_from((unsigned int)i, &mark->heard[i]);
+	}
+}
+
+/* what was heard from a talker since a mark */
+struct s_voice_heard
+{
+	unsigned int frames;	/* the talker's frames */
+	unsigned int lost;	/* numbers missing between them */
+	unsigned int swapped;	/* frames that came after a later one */
+	unsigned int changed;	/* frames that are not the headset's */
+	unsigned int first;	/* the first and the last number, when there is a frame */
+	unsigned int last;
+	unsigned int behind;	/* the most numbers and milliseconds a frame out of order came */
+	unsigned int late;	/* behind the last one (since the copy began) */
+};
+
+static void voice_since(const s_voice_mark *mark, long talker, s_voice_heard *heard)
+{
+	port_voice_heard now;
+	memset(&now, 0, sizeof(now));
+	port_voice_heard_from((unsigned int)talker, &now);
+	const port_voice_heard *then = &mark->heard[talker];
+	heard->frames = now.frames - then->frames;
+	heard->lost = now.lost - then->lost;
+	heard->swapped = now.out_of_order - then->out_of_order;
+	heard->changed = now.unknown - then->unknown;
+	heard->first = now.first;
+	heard->last = now.last;
+	heard->behind = now.behind;
+	heard->late = now.late;
+	/* a frame that came after a later one was counted as missing when the
+	   later one came */
+	if (heard->lost >= heard->swapped)
+		heard->lost -= heard->swapped;
+}
+
+/* the lobby's copies wait for each other before they talk: each client
+   says it is ready with the file "NAME-voice-ready", and the host says
+   when, with the file "voice-lobby" */
+static void voice_wait_in_the_lobby(const char *directory)
+{
+	bool hosting = who[1] == 'h';
+	/* every copy first waits until its own game has every member's player
+	   among the voice players, its own among them, and counts every member
+	   as connected (the mask the routing sends by, function_565c0 0x565c0;
+	   on a slow or lossy link a client's game gets the session's
+	   updates later, and talks to nobody until then), and says so; the
+	   host waits for them all */
+	dword everyone = (1 << members_expected) - 1;
+	unsigned int waited = port_link_test_milliseconds();
+	while (((voice_get_player_mask() & everyone) != everyone || !voice_get_local_player_mask() ||
+		(voice_get_current_member_value() & everyone) != everyone) &&
+		port_link_test_milliseconds() - waited < 10000)
+	{
+		frame();
+		stand_in_streams();
+		pace();
+	}
+	printf("%svoice: this copy's game has players %04lx, its own %04lx, and members %04lx connected, %u ms after the lobby's wait began\n", who,
+		(unsigned long)voice_get_player_mask(), (unsigned long)voice_get_local_player_mask(),
+		(unsigned long)voice_get_current_member_value(), port_link_test_milliseconds() - waited);
+	check((voice_get_player_mask() & everyone) == everyone && voice_get_local_player_mask() != 0,
+		"voice: this copy's game has every member's player before the talk (voice_get_player_mask 0x54b10)");
+	check((voice_get_current_member_value() & everyone) == everyone,
+		"voice: and counts every member as connected (voice_get_current_member_value 0x54ac0)");
+	if (hosting)
+	{
+		for (long k = 1; k < members_expected; k++)
+		{
+			char name[32];
+			if (k == 1)
+				strcpy(name, "client-voice-ready");
+			else
+				sprintf(name, "client%ld-voice-ready", k);
+			while (!file_there(directory, numbered(name)) && port_link_test_milliseconds() - waited < 30000)
+			{
+				frame();
+				stand_in_streams();
+				pace();
+			}
+		}
+		printf("%svoice: every copy is ready to talk, %u ms after the lobby's wait began\n", who, port_link_test_milliseconds() - waited);
+		tell(directory, numbered("voice-lobby"));
+	}
+	else
+	{
+		tell(directory, numbered(client_file("voice-ready")));
+		while (!file_there(directory, numbered("voice-lobby")) && port_link_test_milliseconds() - waited < 30000)
+		{
+			frame();
+			stand_in_streams();
+			pace();
+		}
+	}
+}
+
+/* the sound headset in the lobby (PORT_TEST_SPEAK, milliseconds): the
+   host's microphone is a sound file, which it speaks for that long; every
+   other copy must hear it through its own game. What its earpiece wrote
+   is compared with the file by system_link_game_test.py */
+static long speak_milliseconds;
+
+static void speak_in_the_lobby(const char *directory)
+{
+	if (!speak_milliseconds)
+		return;
+	bool hosting = who[1] == 'h';
+	voice_wait_in_the_lobby(directory);
+	step("voice: the host speaks in the lobby");
+	check(g_476fc8.initialized && g_476fc8.communicator_present[0],
+		"voice: the game has this copy's headset (voice_xhv_create 0x55810 reads it from the engine)");
+	dword all = voice_get_player_mask(), local = voice_get_local_player_mask();
+	long talker = NONE, marked = 0, count = 0;
+	s_voice_mark mark;
+	voice_mark(&mark);
+	unsigned int start = port_link_test_milliseconds(), now = start;
+	if (hosting)
+		port_voice_talk(0, 1);
+	for (; now - start < (unsigned int)speak_milliseconds + VOICE_LOBBY_LISTEN; now = port_link_test_milliseconds())
+	{
+		if (now - start >= (unsigned int)speak_milliseconds)
+			port_voice_talk(0, 0);
+		frame();
+		stand_in_streams();
+		pace();
+		count++;
+		for (long i = 0; !hosting && i < SAMPLED_PLAYERS; i++)
+		{
+			if ((all & (1 << i)) && !(local & (1 << i)) && function_53750(i))
+			{
+				marked++;
+				talker = i;
+			}
+		}
+	}
+	if (hosting)
+	{
+		printf("%svoice: the microphone gave %u frames in %ld ms of talk\n", who, port_voice_captured(0) - mark.given, speak_milliseconds);
+		check(port_voice_captured(0) > mark.given, "voice: the host's microphone has something to say");
+		return;
+	}
+	port_voice_heard heard;
+	memset(&heard, 0, sizeof(heard));
+	if (talker != NONE)
+		port_voice_heard_from((unsigned int)talker, &heard);
+	printf("%svoice: the earpiece got %u frames from player %ld (%u given up); the game took it as talking in %ld of %ld frames\n", who,
+		heard.frames, talker, heard.lost, marked, count);
+	check(talker != NONE && heard.frames > 0, "voice: this copy hears the host speak, and its game takes it as talking");
+}
+
+/* the lobby: every copy talks at once and must hear every other member */
+static void voice_in_the_lobby(const char *directory)
+{
+	if (!voice_asked)
+		return;
+	voice_wait_in_the_lobby(directory);
+	step("voice: every copy talks in the lobby");
+	dword local = voice_get_local_player_mask(), all = voice_get_player_mask();
+	printf("%svoice in the lobby: the game's voice mode %ld, players %04lx, this copy's %04lx, headset %d\n", who,
+		g_4c9878.mode, (unsigned long)all, (unsigned long)local, (int)g_476fc8.communicator_present[0]);
+	check(g_476fc8.initialized && g_476fc8.communicator_present[0],
+		"voice: the game has this copy's headset (voice_xhv_create 0x55810 reads it from the engine)");
+	s_voice_mark mark;
+	voice_mark(&mark);
+	long count = 0, marked[SAMPLED_PLAYERS] = {0, 0, 0, 0}, late[SAMPLED_PLAYERS] = {0, 0, 0, 0}, late_count = 0;
+	unsigned int start = port_link_test_milliseconds(), now = start;
+	port_voice_talk(0, 1);
+	for (; now - start < VOICE_LOBBY_TALK + VOICE_LOBBY_LISTEN; now = port_link_test_milliseconds())
+	{
+		if (now - start >= VOICE_LOBBY_TALK)
+			port_voice_talk(0, 0);
+		frame();
+		stand_in_streams();
+		pace();
+		if (now - start < VOICE_LOBBY_TALK)
+		{
+			count++;
+			for (long i = 0; i < SAMPLED_PLAYERS; i++)
+				marked[i] += function_53750(i);
+		}
+		else if (now - start >= VOICE_LOBBY_TALK + 1000)
+		{
+			late_count++;
+			for (long i = 0; i < SAMPLED_PLAYERS; i++)
+				late[i] += function_53750(i);
+		}
+	}
+	port_voice_talk(0, 0);
+	local = voice_get_local_player_mask();
+	all = voice_get_player_mask();
+	unsigned int given = port_voice_captured(0) - mark.given;
+	long others = 0, heard_from = 0, shown = 0, still = 0;
+	unsigned int changed = 0, swapped = 0, held = 0;
+	printf("%svoice in the lobby: %ld frames of the game, players %04lx, this copy's %04lx; its headset gave %u frames\n", who, count,
+		(unsigned long)all, (unsigned long)local, given);
+	for (long i = 0; i < SAMPLED_PLAYERS; i++)
+	{
+		if (!(all & (1 << i)))
+			continue;
+		still += late[i];
+		if (local & (1 << i))
+		{
+			printf("%s  player %ld (this copy's): the game took it as talking in %ld of %ld frames, and in %ld of %ld a second after\n",
+				who, i, marked[i], count, late[i], late_count);
+			check(marked[i] * 2 > count, "voice: the game takes this copy's own player as talking while its headset talks (function_53750 0x53750)");
+			continue;
+		}
+		s_voice_heard heard;
+		voice_since(&mark, i, &heard);
+		printf("%s  player %ld: heard %u frames, numbers %u to %u (%u missing between them, %u after a later one, %u changed); the game took it as talking in %ld of %ld frames, and in %ld of %ld a second after\n",
+			who, i, heard.frames, heard.first, heard.last, heard.lost, heard.swapped, heard.changed, marked[i], count, late[i], late_count);
+		if (heard.swapped)
+			printf("%s  player %ld: a frame out of order came at most %u numbers and %u ms after a later one\n", who, i, heard.behind, heard.late);
+		port_voice_order order;
+		memset(&order, 0, sizeof(order));
+		port_voice_order_of((unsigned int)i, &order);
+		printf("%s  player %ld: the engine held %u frames for an earlier one, dropped %u, gave up %u numbers, in %u runs\n",
+			who, i, order.held, order.late, order.given_up, order.runs);
+		held += order.held;
+		others++;
+		changed += heard.changed;
+		swapped += heard.swapped;
+		if (heard.frames * 10 > (unsigned int)(VOICE_LOBBY_TALK / PORT_VOICE_FRAME_MILLISECONDS) * 9)
+			heard_from++;
+		if (marked[i] * 2 > count)
+			shown++;
+	}
+	check(given * 10 > (unsigned int)(VOICE_LOBBY_TALK / PORT_VOICE_FRAME_MILLISECONDS) * 9,
+		"voice: the engine hands the game this copy's frames (more than nine in ten of a frame every 20 ms)");
+	if (others != members_expected - 1 || heard_from != others)
+		printf("%sstop: voice in the lobby: this copy heard %ld of %ld other members\n", who, heard_from, others);
+	check(others == members_expected - 1 && heard_from == others,
+		"voice: this copy hears every other member in the lobby (more than nine in ten of each one's frames)");
+	check(changed == 0, "voice: no frame comes changed");
+	if (held)
+		printf("%svoice in the lobby: the engine put %u frames back in their talker's order\n", who, held);
+	check(swapped == 0, "voice: every frame plays in its talker's order (the engine's order, online_native.cpp)");
+	check(shown == others, "voice: the game takes every other member as talking while it talks (the engine's IsTalking, 0x551c0)");
+	check(still == 0, "voice: a second after the talk the game takes nobody as talking");
+}
+
+/* voice mail on the host after the lobby's talk, through the game's own
+   calls in the order the voice message screen makes them
+   (c_voice_message_record_screen, unknown_2c8f36.cpp: v18 0x2c9285 gives
+   the port the voice mail mode, record 0x2c9532, stop_recording 0x2c95ac,
+   play 0x2c961d, stop_playing 0x2c9677, v2 0x2c93a7 gives the mode back)
+   and the send list's test of the message (voice_data_is_wave 0x53db0,
+   c_xbox_live_message_send_list::send 0x2b7e69). The screen itself needs
+   Xbox Live; its calls do not. */
+void voice_set_port_mode(long port, long mode);
+long voice_get_port_mode(long port);
+bool __stdcall voice_mail_is_active(long port);
+void voice_record_voice_mail(long port, dword maximum_time, dword buffer_size, byte *buffer, dword *size, dword *duration);
+void voice_mail_stop_if_present(long port);
+void voice_play_voice_mail(long port, const long *data, long size);
+void voice_mail_stop(long port);
+bool voice_data_is_wave(const long *data, long size);
+void voice_do_work(void);
+
+enum
+{
+	VOICE_MAIL_TALK = 1500,
+	VOICE_MAIL_STOP_AFTER = 300
+};
+
+static void voice_frames_for(unsigned int milliseconds, bool while_active)
+{
+	unsigned int start = port_link_test_milliseconds();
+	while (port_link_test_milliseconds() - start < milliseconds && (!while_active || voice_mail_is_active(0)))
+	{
+		frame();
+		stand_in_streams();
+		pace();
+	}
+}
+
+static void voice_mail_on_the_host(void)
+{
+	if (!voice_asked)
+		return;
+	step("voice mail: the voice message screen's calls on port 0");
+	static byte message[0x499a];   /* the size of the message's buffer, g_voice_message_data */
+	dword size = 0, duration = 0;
+	long mode = voice_get_port_mode(0);
+	voice_set_port_mode(0, 3);
+	check(voice_get_port_mode(0) == 3, "voice mail: the port takes the voice mail mode 3 (voice_set_port_mode 0x537b0)");
+	memset(message, 0, sizeof(message));
+	voice_record_voice_mail(0, 15000, sizeof(message), message, &size, &duration);
+	check(voice_mail_is_active(0), "voice mail: the game records (voice_xhv_record_voice_mail 0x55520 marks the port)");
+	unsigned int captured = port_voice_captured(0);
+	port_voice_talk(0, 1);
+	voice_frames_for(VOICE_MAIL_TALK, false);
+	port_voice_talk(0, 0);
+	unsigned int recorded = port_voice_captured(0) - captured;
+	/* stop_recording 0x2c95ac: the stop, then its wait */
+	voice_mail_stop_if_present(0);
+	unsigned int waited = port_link_test_milliseconds();
+	while (voice_mail_is_active(0) && port_link_test_milliseconds() - waited < 1000)
+		voice_do_work();
+	printf("%svoice mail: %u frames recorded; the game has %lu ms and %lu bytes, the message %s\n", who, recorded,
+		(unsigned long)duration, (unsigned long)size, voice_data_is_wave((const long *)message, (long)size) ? "a RIFF file" : "not a RIFF file");
+	check(!voice_mail_is_active(0) && recorded * 10 > (unsigned int)(VOICE_MAIL_TALK / PORT_VOICE_FRAME_MILLISECONDS) * 9 &&
+		duration == recorded * PORT_VOICE_FRAME_MILLISECONDS && size == 44 + recorded * PORT_VOICE_HEADSET_SIZE,
+		"voice mail: the stop ends the recording at once, and the game has its time and size (VoiceMailDataReady 0x55640)");
+	check(voice_data_is_wave((const long *)message, (long)size), "voice mail: the message is one the send list takes (voice_data_is_wave 0x53db0)");
+	/* play 0x2c961d, to the end */
+	port_voice_heard before, after;
+	port_voice_heard_anew(PORT_VOICE_MAIL_EAR);
+	memset(&before, 0, sizeof(before));
+	port_voice_heard_from(PORT_VOICE_MAIL_EAR, &before);
+	unsigned int start = port_link_test_milliseconds();
+	voice_play_voice_mail(0, (const long *)message, (long)size);
+	check(voice_mail_is_active(0), "voice mail: the game plays it (voice_xhv_play_voice_mail 0x554c0 marks the port)");
+	voice_frames_for(duration + 2000, true);
+	unsigned int took = port_link_test_milliseconds() - start;
+	memset(&after, 0, sizeof(after));
+	port_voice_heard_from(PORT_VOICE_MAIL_EAR, &after);
+	printf("%svoice mail: the headset played %u frames (%u missing, %u out of order, %u changed, %u on the speakers) in %u ms\n", who,
+		after.frames - before.frames, after.lost - before.lost, after.out_of_order - before.out_of_order, after.unknown - before.unknown,
+		after.speakers - before.speakers, took);
+	check(!voice_mail_is_active(0) && after.frames - before.frames == recorded && after.lost == before.lost &&
+		after.out_of_order == before.out_of_order && after.unknown == before.unknown && after.speakers == before.speakers,
+		"voice mail: port 0's headset plays every frame in order, and the game sees the play end (VoiceMailStopped 0x55680)");
+	/* stop_playing 0x2c9677, part of the way */
+	before = after;
+	voice_play_voice_mail(0, (const long *)message, (long)size);
+	voice_frames_for(VOICE_MAIL_STOP_AFTER, false);
+	voice_mail_stop(0);
+	voice_frames_for(200, false);
+	memset(&after, 0, sizeof(after));
+	port_voice_heard_from(PORT_VOICE_MAIL_EAR, &after);
+	check(!voice_mail_is_active(0) && after.frames > before.frames && after.frames - before.frames < recorded,
+		"voice mail: a play stopped part of the way stops (voice_mail_stop 0x53940)");
+	voice_set_port_mode(0, mode);
+	check(voice_get_port_mode(0) == mode, "voice mail: the port has its mode back (v2 0x2c93a7)");
+}
+
+/* a turn in the map, as one copy saw it */
+struct s_voice_turn
+{
+	bool begun;
+	long talker;
+	long frames;		/* this copy's frames while the talker talked */
+	long marked;		/* of them, those in which the game took the talker as talking */
+	long quiet;		/* its frames a second and more after the talk */
+	long marked_quiet;	/* of them, those in which the game still did */
+	unsigned int given;	/* the talker's own copy: frames its headset gave */
+	s_voice_heard heard;	/* any other copy: what it heard of the talker */
+	real nearest;		/* how far the talker's unit was from this copy's own player's */
+	real farthest;
+	long mode;		/* the game's voice mode in the talk's last frame */
+	s_voice_mark mark;
+};
+
+static s_voice_turn voice_turns[VOICE_TURNS];
+static long voice_turn_count;
+
+/* the host, when a turn of a placed round begins: every other player on
+   foot is put VOICE_EDGE inside the talker's reach or VOICE_EDGE outside
+   it, on the ground, unless it stands there already. The place is on the
+   far side of the talker from where the player is, or else a sixteenth
+   of a turn at a time round from there, the first with level ground at
+   that distance; when no direction has any, the same again 1.5 and then
+   3 farther from the reach's edge. A move of a client's player holds on
+   both copies only when it is longer than 3 (README.md), so a nearer
+   place is not taken */
+static void voice_place(long talker, bool inside)
+{
+	static const int turns[16] = {0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8};
+	real centre[3];
+	long parent = NONE;
+	if (player_unit(talker, &parent) == NONE || parent != NONE || !player_unit_position(talker, centre))
+	{
+		printf("%svoice: the talker, player %ld, has no unit on foot: nobody is moved\n", who, talker);
+		return;
+	}
+	for (long i = 0; i < SAMPLED_PLAYERS; i++)
+	{
+		real at[3];
+		long unit_index = i == talker ? NONE : player_unit(i, &parent);
+		if (unit_index == NONE || parent != NONE || !player_unit_position(i, at))
+			continue;
+		real now = separation(centre, at);
+		real edge = voice_reach() + (inside ? -VOICE_EDGE : VOICE_EDGE);
+		if (fabsf(now - edge) <= VOICE_MARGIN)
+		{
+			printf("%svoice: player %ld stands %.2f from the talker, player %ld, as wanted (%.2f)\n", who, i, now, talker, edge);
+			continue;
+		}
+		double heading = atan2((double)(centre[1] - at[1]), (double)(centre[0] - at[0])) + (double)i * 0.35;
+		bool placed = false;
+		for (int try_index = 0; try_index < 3 * 16 && !placed; try_index++)
+		{
+			real wanted = edge + (real)(try_index / 16) * (inside ? -1.5f : 1.5f);
+			double angle = heading + (double)turns[try_index % 16] * 0.3926991;
+			real across = wanted, z = centre[2];
+			point3f place;
+			/* the ground there may be higher or lower: twice, the distance
+			   across that makes the whole distance the wanted one */
+			for (int pass = 0; pass < 3; pass++)
+			{
+				place.x = centre[0] + (real)cos(angle) * across;
+				place.y = centre[1] + (real)sin(angle) * across;
+				if (!ground_at(place.x, place.y, centre[2] + 2.0f, &z) && !ground_at(place.x, place.y, centre[2] - 2.0f, &z))
+				{
+					across = -1.0f;
+					break;
+				}
+				real rise = z - centre[2];
+				if (fabsf(rise) >= wanted)
+				{
+					across = -1.0f;
+					break;
+				}
+				across = sqrtf(wanted * wanted - rise * rise);
+			}
+			if (across < 0.0f)
+				continue;
+			place.x = centre[0] + (real)cos(angle) * across;
+			place.y = centre[1] + (real)sin(angle) * across;
+			real ground = z;
+			if (!ground_at(place.x, place.y, z + 0.5f, &ground) || fabsf(ground - z) > 0.3f)
+				continue;
+			/* no edge beside it: a unit put at an edge stands with its
+			   middle over the drop (a slope of up to a third is taken) */
+			bool level = true;
+			for (int corner = 0; corner < 4 && level; corner++)
+			{
+				real beside = ground;
+				level = ground_at(place.x + ((corner & 1) ? 0.4f : -0.4f), place.y + ((corner & 2) ? 0.4f : -0.4f), ground + 0.5f,
+					&beside) && fabsf(beside - ground) <= 0.35f;
+			}
+			if (!level)
+				continue;
+			place.z = ground;
+			real target[3] = {place.x, place.y, place.z};
+			if (fabsf(separation(centre, target) - wanted) > VOICE_MARGIN || separation(at, target) < 3.5f)
+				continue;
+			vector3f forward;
+			forward.i = -(real)cos(angle);
+			forward.j = -(real)sin(angle);
+			forward.k = 0.0f;
+			place.z = ground + 0.3f;
+			function_b9a50(unit_index);
+			function_b75a0(unit_index, &place, &forward, g_4687b0, NULL, false);
+			printf("%svoice: player %ld is put %.2f from the talker, player %ld (it stood %.2f from it), at game time %ld\n", who, i,
+				wanted, talker, now, g_510c54 ? g_510c54->game_time : -1L);
+			placed = true;
+		}
+		if (!placed)
+			printf("%svoice: no level ground %s the reach of the talker, player %ld, for player %ld: it stays %.2f from it\n", who,
+				inside ? "inside" : "outside", talker, i, now);
+	}
+}
+
+/* where the game takes a player's voice from (voice_proximity_object in
+   network_voice.cpp): its unit, or the one it had before (its body, until
+   it has a new one; offset 0x30 of the player's datum); false when it has
+   neither */
+static bool voice_position(long player_index, real *position)
+{
+	long object = player_unit(player_index, NULL);
+	if (object == NONE && g_4e8c24)
+	{
+		byte *player = datum_get_absolute_inlined(g_4e8c24, player_index);
+		object = player ? *(long *)(player + 0x30) : NONE;
+	}
+	if (!object_data(object))
+		return false;
+	point3f world;
+	function_b9dd0(object, &world);
+	position[0] = world.x;
+	position[1] = world.y;
+	position[2] = world.z;
+	return true;
+}
+
+/* a frame of the turns: this copy's headset talks in its own player's
+   turn, the host places the others when a turn of a placed round begins,
+   and the turn's counts go on */
+static void voice_frame(long own, bool placing)
+{
+	long ticks = g_510c54 ? g_510c54->game_time : 0;
+	long players = members_expected;
+	if (ticks < 300 || own == NONE)
+	{
+		port_voice_talk(0, 0);
+		return;
+	}
+	long turn_ticks = VOICE_TURN * 30 / 1000;
+	long k = (ticks - 300) / turn_ticks;
+	unsigned int c = (unsigned int)((ticks - 300) % turn_ticks) * 1000 / 30;
+	long talker = k % players;
+	bool talking = c >= VOICE_TALK_FROM && c < VOICE_TALK_TO;
+	port_voice_talk(0, talker == own && talking);
+	if (k >= VOICE_TURNS)
+		return;
+	s_voice_turn *turn = &voice_turns[k];
+	if (!turn->begun)
+	{
+		memset(turn, 0, sizeof(*turn));
+		turn->begun = true;
+		turn->talker = talker;
+		turn->nearest = 1.0e9f;
+		turn->farthest = -1.0f;
+		voice_mark(&turn->mark);
+		if (k + 1 > voice_turn_count)
+			voice_turn_count = k + 1;
+		long round = k / players;
+		if (placing && round > 0)
+			voice_place(talker, (round & 1) != 0);
+	}
+	if (talking)
+	{
+		real a[3], b[3];
+		turn->frames++;
+		turn->marked += function_53750(talker);
+		turn->mode = g_4c9878.mode;
+		if (talker != own && voice_position(own, a) && voice_position(talker, b))
+		{
+			real d = separation(a, b);
+			if (d < turn->nearest)
+				turn->nearest = d;
+			if (d > turn->farthest)
+				turn->farthest = d;
+		}
+	}
+	else if (c >= VOICE_TALK_TO + 1000)
+	{
+		turn->quiet++;
+		turn->marked_quiet += function_53750(talker);
+	}
+	if (talker == own)
+		turn->given = port_voice_captured(0) - turn->mark.given;
+	else if (talker < SAMPLED_PLAYERS)
+		voice_since(&turn->mark, talker, &turn->heard);
+}
+
+/* the turns, one line each, and what they must show (with the gamepads'
+   actions nobody is placed, and the distances are what the play makes of
+   them) */
+static void voice_report(long own, bool placed)
+{
+	long own_turns = 0, own_given = 0, own_marked = 0, other_turns = 0, still = 0;
+	unsigned int changed = 0, swapped = 0;
+	long inside = 0, inside_heard = 0, inside_shown = 0, outside = 0, outside_silent = 0;
+	const unsigned int talk_frames = (VOICE_TALK_TO - VOICE_TALK_FROM) / PORT_VOICE_FRAME_MILLISECONDS;
+	real reach = voice_reach();
+	printf("%svoice in the map: a talker's voice goes %.2f (the motion sensor's range %.2f and 1.5, function_57080 0x57080)\n", who,
+		reach, reach - 1.5f);
+	for (long k = 0; k < voice_turn_count; k++)
+	{
+		const s_voice_turn *turn = &voice_turns[k];
+		/* a turn cut short by the end of the frames is not counted */
+		bool whole = turn->frames * 1000 >= (VOICE_TALK_TO - VOICE_TALK_FROM) * 20 && turn->quiet > 0;
+		if (!turn->begun)
+			continue;
+		if (turn->talker == own)
+		{
+			printf("%svoice turn %ld: this copy's player %ld talks: its headset gave %u frames; the game took it as talking in %ld of %ld frames, and in %ld of %ld a second after; voice mode %ld%s\n",
+				who, k, turn->talker, turn->given, turn->marked, turn->frames, turn->marked_quiet, turn->quiet, turn->mode,
+				whole ? "" : " (cut short)");
+			if (whole)
+			{
+				own_turns++;
+				own_given += turn->given * 10 > talk_frames * 9;
+				own_marked += turn->marked * 2 > turn->frames;
+			}
+		}
+		else
+		{
+			const char *where = turn->farthest < 0.0f ? "a unit missing" : turn->farthest <= reach - VOICE_MARGIN ? "inside" :
+				turn->nearest >= reach + VOICE_MARGIN ? "outside" : "at the edge";
+			char apart[64];
+			if (turn->farthest < 0.0f)
+				strcpy(apart, "no distance known");
+			else
+				sprintf(apart, "%.2f to %.2f from this copy's player", turn->nearest, turn->farthest);
+			printf("%svoice turn %ld: player %ld talks, %s (%s): heard %u frames (%u missing between them, %u after a later one, %u changed); the game took it as talking in %ld of %ld frames, and in %ld of %ld a second after; voice mode %ld%s\n",
+				who, k, turn->talker, apart, where, turn->heard.frames, turn->heard.lost, turn->heard.swapped, turn->heard.changed,
+				turn->marked, turn->frames, turn->marked_quiet, turn->quiet, turn->mode, whole ? "" : " (cut short)");
+			changed += turn->heard.changed;
+			swapped += turn->heard.swapped;
+			if (whole)
+			{
+				other_turns++;
+				if (where[0] == 'i')
+				{
+					inside++;
+					inside_heard += turn->heard.frames * 10 > talk_frames * 9;
+					inside_shown += turn->marked * 2 > turn->frames;
+				}
+				else if (where[0] == 'o')
+				{
+					outside++;
+					outside_silent += turn->heard.frames == 0 && turn->marked == 0;
+				}
+			}
+		}
+		if (whole)
+			still += turn->marked_quiet;
+	}
+	printf("%svoice in the map: %ld whole turns of this copy's player and %ld of the others: %ld with the talker inside its reach (heard in %ld, taken as talking in %ld) and %ld with it outside (silent in %ld)\n",
+		who, own_turns, other_turns, inside, inside_heard, inside_shown, outside, outside_silent);
+	check(own_turns > 0 && other_turns > 0, "voice: the map's frames hold a whole turn of this copy's player and one of another");
+	check(own_given == own_turns, "voice: in each of its turns the engine hands the game this copy's frames (more than nine in ten)");
+	check(own_marked == own_turns, "voice: and the game takes this copy's own player as talking (function_53750 0x53750)");
+	if (swapped)
+		printf("%svoice in the map: %u frames came after a later one\n", who, swapped);
+	check(changed == 0, "voice: no frame comes changed");
+	check(swapped == 0, "voice: every frame plays in its talker's order");
+	check(still == 0, "voice: a second after a talk the game takes its talker as quiet again");
+	if (inside_heard != inside || inside_shown != inside)
+		printf("%sstop: voice in the map: a talker inside its reach was not heard (%ld of %ld turns heard)\n", who, inside_heard, inside);
+	check(inside_heard == inside,
+		"voice: this copy hears a talker that stays inside its reach (more than nine in ten of its frames)");
+	check(inside_shown == inside, "voice: and the game takes that talker as talking (the engine's IsTalking, 0x551c0)");
+	check(outside_silent == outside, "voice: this copy hears nothing of a talker that stays outside its reach (function_57080 0x57080)");
+	if (placed && other_turns >= 3 * (members_expected - 1))
+		check(inside > 0 && outside > 0, "voice: the turns hold a talker inside its reach and one outside it");
+}
+
 /* this copy's gamepad for a frame that many milliseconds into the map: the
    walk, and after ten seconds the actions when they are asked for (the
    client's half a second behind the host's; the varied ones by the game
@@ -2004,6 +2821,8 @@ static void pad_frame(unsigned int milliseconds, bool hosting, long acting)
 	}
 	else if (acting && milliseconds >= 10000)
 		pad_actions(milliseconds - 10000 + (hosting ? 0 : 15500), &pad);
+	else if (voice_asked && milliseconds >= 10000)
+		;	/* the voice turns: the players stand where the host puts them */
 	else if (hosting)
 		host_stick(milliseconds, &pad);
 	else
@@ -2059,6 +2878,8 @@ static void in_the_map(const char *directory)
 	memset(placed_try, 0, sizeof(placed_try));
 	memset(placed_count, 0, sizeof(placed_count));
 	vehicles_seen = 0;
+	memset(voice_turns, 0, sizeof(voice_turns));
+	voice_turn_count = 0;
 	memset(&own_fire, 0, sizeof(own_fire));
 	fire_listed = false;
 	silent_count = 0;
@@ -2081,6 +2902,8 @@ static void in_the_map(const char *directory)
 		pace();
 		if (own == NONE)
 			own = own_player();
+		if (voice_asked)
+			voice_frame(own, hosting && !acting);
 		if (acting && g_4e0300 && port_link_test_milliseconds() - start >= 10000)
 		{
 			/* the objects when the actions begin, and the most at any
@@ -2098,12 +2921,16 @@ static void in_the_map(const char *directory)
 	}
 	if (has_pad)
 		pad_release();
+	if (voice_asked)
+		port_voice_talk(0, 0);
 	world_status("in the map, at the end");
 	long after = g_510c54 ? g_510c54->game_time : -1;
 	printf("%sin the map: game time %ld ticks, then %ld after %ld s of frames\n", who, before, after, seconds);
 	check(after > before, "the game runs in the map (the game time advances, g_510c54)");
 	none_hangs();
 	printf("%sthis copy's own player is %ld (g_4e8c20)\n", who, own);
+	if (voice_asked && seconds > 10 + 2 * VOICE_TURN / 1000)
+		voice_report(own, !acting);
 	if ((acting == 1 || acting == 3 || acting == 4) && has_pad && seconds > 13)
 	{
 		printf("%sthe actions: %ld objects when they began, %ld at most after\n", who, objects_before, objects_most);
@@ -2192,7 +3019,7 @@ static void in_the_map(const char *directory)
 					real other_ground = walked(&own_samples, i, true);
 					printf("%sa client's player %ld went %.3f across on the host (%.3f of it on the ground), %ld units, fell %.3f\n",
 						who, i, across, other_ground, other_units, other_fell);
-					if (across > 1.0f && other_ground > 1.0f && (other_units == 1 || acting))
+					if (across > 1.0f && other_ground > 1.0f && (other_units == 1 || acting || voice_asked))
 					{
 						++walking;
 						if (own_samples.second == NONE)
@@ -2369,7 +3196,7 @@ static void in_the_map(const char *directory)
 			real host_has = walked(&host_samples, mine, true);
 			printf("%sthe client's player %ld went %.3f across here (%.3f of it on the ground), %ld units, fell %.3f; the host has it %.3f on the ground\n",
 				who, mine, walked(&own_samples, mine, false), my_ground, my_units, my_fell, host_has);
-			check(my_ground > 1.0f && (my_units == 1 || acting),
+			check(my_ground > 1.0f && (my_units == 1 || acting || voice_asked),
 				"the client's player walks on the client's ground (more than 1 across on steps that do not fall, on its one unit)");
 			if (host_has <= 1.0f)
 				printf("%sstop: the host did not see the client's player walk (%.3f on the ground there)\n", who, host_has);
@@ -2441,8 +3268,12 @@ static bool to_the_lobby(void)
    the game and the main menu's map is loaded again, 90 s at most */
 static void end_of_game(const char *directory)
 {
-	bool hosting = who[1] == 'h';
-	if (hosting)
+	/* after the host has gone, the member the session made its host */
+	c_class_58d20 *own_session = session();
+	bool hosting = vanish_asked == VANISH_HOST ? own_session && own_session->state == 5 : who[1] == 'h';
+	if (g_527330.state != 3)
+		step("the game has ended by itself");
+	else if (hosting)
 	{
 		step("the host ends the game");
 		bool asked = function_19a1bd();
@@ -2504,6 +3335,339 @@ static void end_of_game(const char *directory)
 	fflush(NULL);
 }
 
+/* a machine that goes without a word in the middle of the game (round
+   242; PORT_TEST_VANISH: 1 the last client, 2 the host): after the frames
+   in the map its program just ends, as when a console is switched off.
+   The others run frames until their game has noticed, then a while more.
+   Their session has timeouts of its own for that, and when the host is
+   the one that went, the session chooses a new host among the members
+   left (function_61e00 0x61e00 and the states around it: session state 5
+   is the host's, 3 a client's). */
+enum
+{
+	VANISH_LIMIT = 90000,
+	VANISH_AFTER = 8000,
+	VANISH_TICKS = 90	/* of the 240 in VANISH_AFTER: the new host's world may take seconds to join */
+};
+
+/* this copy is the one that goes */
+static bool vanishing(void)
+{
+	if (vanish_asked == VANISH_HOST)
+		return who[1] == 'h';
+	return vanish_asked == VANISH_CLIENT && port_link_test_setting_number("PORT_TEST_CLIENT", 1) == members_expected - 1;
+}
+
+static void vanish(const char *directory)
+{
+	step("this machine goes without a word");
+	if (who[1] != 'h')
+		tell(directory, client_file("done"));
+	tell(directory, "vanished");
+	printf("%s%d of %d checks pass\n", who, checks - failures, checks);
+	fflush(NULL);
+	port_link_test_exit(failures != 0);
+}
+
+/* the others: true when the game they were in goes on, or, with only one
+   player left, when the game has ended it by itself (its finish countdown,
+   game_finish 0x1388e0, 210 ticks) */
+static bool after_a_vanish(const char *directory)
+{
+	unsigned int start = port_link_test_milliseconds(), gone = 0, noticed = 0, shown = 0;
+	long last_state = -1, last_owner = -1, last_count = -1, longest = 0;
+	long time_before = g_510c54 ? g_510c54->game_time : -1, time_noticed = -1;
+	/* the ticks the clock ran after the session noticed, and how often it
+	   went back to 0: a client that joins the new host's world begins its
+	   game anew (0x18e700, called by the world's code: every system's map
+	   begin, the clock's 0x1465b0 among them), so its clock starts over
+	   while the world's block numbers go on */
+	long time_last = -1, ran_on = 0, restarts = 0;
+	step("a machine goes: frames until the game notices");
+	while (port_link_test_milliseconds() - start < VANISH_LIMIT)
+	{
+		unsigned int before = port_link_test_milliseconds();
+		frame();
+		long took = (long)(port_link_test_milliseconds() - before);
+		if (took > longest)
+			longest = took;
+		pace();
+		unsigned int now = port_link_test_milliseconds();
+		if (!gone && file_there(directory, "vanished"))
+			gone = now;
+		c_class_58d20 *s = session();
+		if (s && (s->state != last_state || g_527330.state != last_owner || s->member_count != last_count || now - shown >= 5000))
+		{
+			last_state = s->state;
+			last_owner = g_527330.state;
+			last_count = s->member_count;
+			shown = now;
+			printf("%safter the machine went (%u ms): session state %ld, members %ld, this one %ld, owner state %ld, game time %ld, map '%.48s'\n",
+				who, gone ? now - gone : 0, s->state, s->member_count, s->current_member, g_527330.state,
+				g_510c54 ? g_510c54->game_time : -1L, g_4e6948 ? g_4e6948->name : "");
+			world_status("after the machine went");
+		}
+		if (!noticed && gone && s && s->member_count == members_expected - 1 && (s->state == 5 || s->state == 3))
+		{
+			noticed = now;
+			time_noticed = g_510c54 ? g_510c54->game_time : -1;
+			step("the session has one member less");
+		}
+		if (noticed && g_510c54)
+		{
+			long time = g_510c54->game_time;
+			if (time_last >= 0 && time < time_last)
+				restarts++;
+			else if (time_last >= 0)
+				ran_on += time - time_last;
+			time_last = time;
+		}
+		if ((noticed && now - noticed >= VANISH_AFTER) || (g_527330.state != 3 && now - start > 1000))
+			break;
+	}
+	c_class_58d20 *s = session();
+	long time_after = g_510c54 ? g_510c54->game_time : -1;
+	session_status("after the machine went, at the end");
+	status("after the machine went, at the end");
+	printf("%sthe machine that went: noticed after %u ms; game time %ld when it went, %ld when noticed, %ld at the end (%ld ticks run since, the clock started over %ld times); the longest frame %ld ms\n", who,
+		noticed && gone ? noticed - gone : 0, time_before, time_noticed, time_after, ran_on, restarts, longest);
+	if (!noticed)
+		printf("%sstop: the session does not leave out the machine that went (members %ld, session state %ld, owner state %ld)\n", who,
+			s ? s->member_count : -1L, s ? s->state : -1L, g_527330.state);
+	check(noticed != 0, "the session leaves out the machine that went (one member less, this one its host or a client)");
+	bool alone = members_expected == 2;
+	if (alone)
+		printf("%sone player is left: the game %s by itself\n", who, g_527330.state == 4 ? "ended" : "did not end");
+	check(g_527330.state == (alone ? 4 : 3) && ran_on >= VANISH_TICKS,
+		"the game goes on without it (the game time advances), and ends by itself when one player is left");
+	check(restarts == 0 || (vanish_asked == VANISH_HOST && restarts == 1 && s && s->state == 3), "the clock starts over only on a client that joins the new host's world");
+	if (s && s->state == 5 && who[1] != 'h')
+		printf("%sthis machine is the session's host now\n", who);
+	members_expected--;
+	return g_527330.state == 3 || (alone && g_527330.state == 4);
+}
+
+/* every copy, before the first game's end: the machine that is to go goes,
+   and the others play on; true when there is a game to end */
+static bool without_the_vanished(const char *directory)
+{
+	if (!vanish_asked || game_number != 1)
+		return true;
+	if (vanishing())
+		vanish(directory);
+	return after_a_vanish(directory);
+}
+
+/* a machine that comes when the game is on (round 242; PORT_TEST_LATE):
+   the last client waits at its main menu until the others have had their
+   frames in the map. It then searches and joins as before, loads the map
+   and gets the world as it is from the host, which the game sends it whole
+   before it goes on with the blocks (0x862e0). The host walks its player
+   once more and the late one its own, and the two compare their samples as
+   after any walk, by the machine's clock. */
+enum
+{
+	LATE_LIMIT = 120000,
+	LATE_WALK = 10000
+};
+
+static bool late_one(void)
+{
+	return late_asked && who[1] != 'h' && port_link_test_setting_number("PORT_TEST_CLIENT", 1) == port_link_test_setting_number("PORT_TEST_MEMBERS", 2) - 1;
+}
+
+/* the players with a unit in the last sample */
+static long players_with_units(void)
+{
+	long count = 0;
+	if (own_samples.count)
+		for (long i = 0; i < SAMPLED_PLAYERS; i++)
+			count += (own_samples.samples[own_samples.count - 1].unit_mask >> i) & 1;
+	return count;
+}
+
+/* the copies that were there before */
+static void late_comer_arrives(const char *directory)
+{
+	bool hosting = who[1] == 'h', in_map = false;
+	unsigned int start = port_link_test_milliseconds(), shown = 0, walking = 0;
+	long last_count = -1, least = -1;
+	long before = session() ? session()->member_count : -1;
+	if (hosting)
+	{
+		/* not before every copy has counted the members it has now */
+		unsigned int wait = port_link_test_milliseconds();
+		for (long k = 1; k < members_expected; k++)
+		{
+			char name[32];
+			sprintf(name, k == 1 ? "client-late-ready" : "client%ld-late-ready", k);
+			while (!file_there(directory, name) && port_link_test_milliseconds() - wait < 30000)
+				frames(100, NULL);
+		}
+		step("a machine may join the game now");
+		tell(directory, "late-now");
+	}
+	else
+		tell(directory, client_file("late-ready"));
+	samples_by_clock = true;
+	own_samples.count = 0;
+	members_expected++;
+	if (hosting)
+		port_gamepad_connect(0);
+	while (port_link_test_milliseconds() - start < LATE_LIMIT && !file_there(directory, "late-walked") && g_527330.state == 3)
+	{
+		unsigned int now = port_link_test_milliseconds();
+		if (!in_map && file_there(directory, "late-in-map"))
+		{
+			in_map = true;
+			walking = now;
+			own_samples.count = 0;
+			step("the late client is in the map");
+		}
+		if (in_map && hosting)
+			pad_frame(now - walking < 9000 ? now - walking : 0, true, 0);
+		frame();
+		sample_players();
+		pace();
+		if (in_map && (least < 0 || players_with_units() < least))
+			least = players_with_units();
+		if (!in_map && own_samples.count > MAXIMUM_SAMPLES / 2)
+			own_samples.count = 0;
+		c_class_58d20 *s = session();
+		if (s && (s->member_count != last_count || now - shown >= 5000))
+		{
+			last_count = s->member_count;
+			shown = now;
+			printf("%sa late client (%u ms): session state %ld, members %ld, owner state %ld\n", who, now - start, s->state,
+				s->member_count, g_527330.state);
+			world_status("a late client");
+		}
+	}
+	if (hosting)
+		pad_release();
+	c_class_58d20 *s = session();
+	session_status("with the late client");
+	world_status("with the late client");
+	printf("%sthe late client: members %ld before and %ld now; players with a unit %ld\n", who, before, s ? s->member_count : -1L,
+		players_with_units());
+	check(s && before == members_expected - 1 && s->member_count == members_expected, "the late client joins the session while its game is on");
+	check(g_527330.state == 3 && file_there(directory, "late-walked"), "the game goes on while the late client joins and walks");
+	check(players_with_units() == members_expected, "the late client's player has a unit here, beside everyone else's");
+	if (hosting)
+	{
+		long own = own_player();
+		own_samples.walker = own;
+		own_samples.walker_on_ground = own != NONE && own < SAMPLED_PLAYERS ? (long)(walked(&own_samples, own, true) * 100.0f) : 0;
+		char file[1024];
+		path(file, directory, "late-samples");
+		int size = (int)(sizeof(own_samples) - sizeof(own_samples.samples) + own_samples.count * sizeof(own_samples.samples[0]));
+		check(port_link_test_write(file, &own_samples, size) == 0, "the host's samples are written for the late client");
+	}
+	samples_by_clock = false;
+}
+
+/* the late client itself, from its join to its walk: true when it is in
+   the game */
+static bool arrive_late(const char *directory)
+{
+	unsigned int start = port_link_test_milliseconds(), shown = 0, in_map = 0;
+	long last_state = -1, last_owner = -1, own = NONE;
+	samples_by_clock = true;
+	own_samples.count = 0;
+	step("the late client: frames until it is in the map with a unit");
+	while (port_link_test_milliseconds() - start < LATE_LIMIT - 30000)
+	{
+		frame();
+		stand_in_streams();
+		pace();
+		unsigned int now = port_link_test_milliseconds();
+		c_class_58d20 *s = session();
+		if (s && (s->state != last_state || g_527330.state != last_owner || now - shown >= 5000))
+		{
+			last_state = s->state;
+			last_owner = g_527330.state;
+			shown = now;
+			session_status("joining late");
+			status("joining late");
+			world_status("joining late");
+		}
+		if (g_527330.state != 3 || !g_4e6948 || !g_4e6948->flag1120 || strstr(g_4e6948->name, "mainmenu"))
+			continue;
+		if (!in_map)
+		{
+			in_map = now;
+			step("the map is loaded");
+			/* the gamepad now, as the others' when their map is loaded:
+			   a signed-in player without one gets the game's message,
+			   which then takes the gamepad's presses */
+			port_gamepad_connect(0);
+		}
+		real place[3];
+		own = own_player();
+		if (own != NONE && own < SAMPLED_PLAYERS && player_unit_position(own, place))
+			break;
+	}
+	bool here = own != NONE && own < SAMPLED_PLAYERS;
+	printf("%sthe late client: the map after %u ms, its player %ld with a unit after %u ms\n", who, in_map ? in_map - start : 0, own,
+		port_link_test_milliseconds() - start);
+	check(in_map != 0, "the late client reaches the game (owner state 3) with the map loaded");
+	check(here, "the late client's own player has a unit");
+	if (!here)
+		return in_map != 0;
+	tell(directory, "late-in-map");
+	start = port_link_test_milliseconds();
+	while (port_link_test_milliseconds() - start < LATE_WALK)
+	{
+		pad_frame(port_link_test_milliseconds() - start, false, 0);
+		frame();
+		sample_players();
+		pace();
+	}
+	pad_release();
+	world_status("the late client, after its walk");
+	tell(directory, "late-walked");
+	unsigned int wait = port_link_test_milliseconds();
+	while (!file_there(directory, "late-samples") && port_link_test_milliseconds() - wait < 30000)
+		frames(200, NULL);
+	char file[1024];
+	path(file, directory, "late-samples");
+	int size = port_link_test_read(file, &host_samples, sizeof(host_samples));
+	int head = (int)(sizeof(host_samples) - sizeof(host_samples.samples));
+	bool have = size >= head && host_samples.count >= 0 && host_samples.count <= MAXIMUM_SAMPLES &&
+		size >= (int)(head + host_samples.count * sizeof(host_samples.samples[0]));
+	check(have, "the host's samples arrive (late-samples)");
+	long all_common = 0, all_near = 0, together = 0;
+	for (long i = 0; have && i < SAMPLED_PLAYERS; i++)
+	{
+		long common = 0, near = 0;
+		real worst = 0.0f;
+		compare_with_host(i, &common, &near, &worst);
+		if (common)
+		{
+			together++;
+			printf("%splayer %ld against the host: %ld samples with a unit on both, %ld within 0.25 of the host's path, the farthest %.3f\n",
+				who, i, common, near, worst);
+		}
+		all_common += common;
+		all_near += near;
+	}
+	check(together == members_expected, "the late client has a unit for every player the host has one for");
+	check(all_common > 0 && all_near * 10 >= all_common * 9,
+		"the late client has the players where the host has them (within 0.25 of the host's path, a quarter second either side, at nine in ten samples)");
+	long walker = have ? host_samples.walker : NONE;
+	if (walker != NONE && walker < SAMPLED_PLAYERS)
+	{
+		real seen = walked(&own_samples, walker, true);
+		printf("%sthe host's player %ld walked %.3f on the ground here, %.2f on the host; this one's own %ld %.3f here, %.3f on the host\n", who,
+			walker, seen, host_samples.walker_on_ground / 100.0f, own, walked(&own_samples, own, true), walked(&host_samples, own, true));
+		check(seen > 2.0f, "the late client sees the host's player walk (more than 2 across on the ground)");
+	}
+	check(have && walked(&own_samples, own, true) > 1.0f && walked(&host_samples, own, true) > 1.0f,
+		"the late client's player walks with its stick, here and on the host (more than 1 across on the ground)");
+	samples_by_clock = false;
+	return true;
+}
+
 /* both copies: from the start of the countdown to the map, as far as the
    game goes */
 static void to_the_map(const char *directory, unsigned int limit)
@@ -2553,7 +3717,9 @@ static void to_the_map(const char *directory, unsigned int limit)
 	check(g_527330.state == 3, "the session states reach the game (the in-game state, 3)");
 	check(g_4e6948 && g_4e6948->flag1120 && !strstr(g_4e6948->name, "mainmenu"), "the map is loaded");
 	fflush(NULL);
-	if (ending)
+	if (ending && late_asked && game_number == 1)
+		late_comer_arrives(directory);
+	if (ending && without_the_vanished(directory))
 		end_of_game(directory);
 }
 
@@ -2598,6 +3764,32 @@ static int host(const char *directory, long map_id)
 	if (hosted->member_count < members_expected)
 		return 1;
 	frames(500, NULL);
+	if (voice_asked || speak_milliseconds)
+	{
+		/* a second for every member's headset to reach the others with its
+		   player's properties. Then the host's game sends voice to the
+		   members its own member's record counts as connected (the mask
+		   voice_get_current_member_value reads, the routing's eligible
+		   members in function_565c0 0x565c0), which the session fills in
+		   about 1.8 s after the last join; what is said before goes to
+		   nobody, so the talk waits for it */
+		frames(1000, NULL);
+		long everyone = (1 << members_expected) - 1;
+		unsigned int waited = port_link_test_milliseconds();
+		while ((voice_get_current_member_value() & everyone) != everyone && port_link_test_milliseconds() - waited < 10000)
+		{
+			frame();
+			stand_in_streams();
+			pace();
+		}
+		printf("%svoice: the host's game counts members %04lx as connected, %u ms after its second of frames\n", who,
+			(unsigned long)voice_get_current_member_value(), port_link_test_milliseconds() - waited);
+		check((voice_get_current_member_value() & everyone) == everyone,
+			"voice: the host's game counts every member as connected (the members its voice goes to)");
+		voice_in_the_lobby(directory);
+		voice_mail_on_the_host();
+		speak_in_the_lobby(directory);
+	}
 	/* the map, as the lobby's map choice does (function_19a6f2 0x19a6f2):
 	   its path from the level tables (function_19c970 0x19c970) */
 	step("host: the map (function_19c970 0x19c970, network_session_interface_set_value4d08 0x63f60)");
@@ -2678,6 +3870,14 @@ static int client(const char *directory)
 	while (!file_there(directory, "hosting") && port_link_test_milliseconds() - start < 60000)
 		frames(100, NULL);
 	check(file_there(directory, "hosting"), "the host hosts within 60 s");
+	if (late_one())
+	{
+		step("the late client: waits until the others' game is on");
+		start = port_link_test_milliseconds();
+		while (!file_there(directory, "late-now") && port_link_test_milliseconds() - start < 180000)
+			frames(100, NULL);
+		check(file_there(directory, "late-now"), "the others are in the game within 180 s");
+	}
 	function_199b33(false);
 	long index = NONE;
 	start = port_link_test_milliseconds();
@@ -2705,7 +3905,17 @@ static int client(const char *directory)
 	check(joining->unknown104 == 2, "the join succeeds (2)");
 	session_status("joined");
 	tell(directory, "joined");
-	to_the_map(directory, 30000);
+	if (late_one())
+	{
+		if (arrive_late(directory) && port_link_test_setting_number("PORT_TEST_END_GAME", 1) != 0 && without_the_vanished(directory))
+			end_of_game(directory);
+	}
+	else
+	{
+		voice_in_the_lobby(directory);
+		speak_in_the_lobby(directory);
+		to_the_map(directory, 30000);
+	}
 	if (port_link_test_setting_number("PORT_TEST_SECOND_GAME", 1) != 0 && back_in_the_menu && to_the_lobby())
 	{
 		game_number = 2;
@@ -2729,12 +3939,19 @@ extern "C" int __cdecl system_link_game_test_main(int argc, char **argv)
 	members_expected = port_link_test_setting_number("PORT_TEST_MEMBERS", 2);
 	if (members_expected < 2 || members_expected > 4)
 		members_expected = 2;
+	voice_asked = port_link_test_setting_number("PORT_TEST_VOICE", 0) != 0;
+	speak_milliseconds = voice_asked ? 0 : port_link_test_setting_number("PORT_TEST_SPEAK", 0);
+	vanish_asked = port_link_test_setting_number("PORT_TEST_VANISH", 0);
+	late_asked = port_link_test_setting_number("PORT_TEST_LATE", 0) != 0;
 	long client_number = port_link_test_setting_number("PORT_TEST_CLIENT", 1);
 	if (client_number >= 2 && client_number <= 3)
 	{
 		sprintf(client_name_buffer, "client%ld", client_number);
 		client_name = client_name_buffer;
 	}
+	/* the copies that are there first expect one member less until it comes */
+	if (late_asked && !(strcmp(argv[1], "client") == 0 && client_number == members_expected - 1))
+		members_expected--;
 	if (strcmp(argv[1], "menu") == 0)
 		menu(argv[2]);
 	else if (strcmp(argv[1], "host") == 0 && argc > 4)
@@ -2754,6 +3971,11 @@ extern "C" int __cdecl system_link_game_test_main(int argc, char **argv)
 		printf("%s", usage);
 		return 2;
 	}
+	port_net_lag lag;
+	port_net_lag_counts(&lag);
+	if (lag.read)
+		printf("%sthe worse link (PORT_ONLINE_LAG): %u datagrams came, %u of them dropped, %u overtook an earlier one\n", who,
+			lag.read, lag.dropped, lag.overtaken);
 	printf("%s%d of %d checks pass\n", who, checks - failures, checks);
 	fflush(NULL);
 	port_link_test_exit(failures != 0);

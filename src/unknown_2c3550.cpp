@@ -1716,6 +1716,49 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // 720 (`2986 B, fr=0x1f90`); `avoid || *(short *)(actor + 0x86) >= 3` 733 (`2986 B`); and one shared `transformed`
 // point across all three `function_210690` sites 744 (`2961 B, fr=0x1f70`). Still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
 // Body unchanged at 625.
+// M3 lane 1 r246 (fast screen with 0x26ccb0, 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3680, 0x2c3900, 0x2c3cc0,
+// 0x2c3d40 and 0x2c4030, MATCH each run; 0x2c39f0 reads 175 in this image in the control too; control 625 at 2986/2986
+// B, +0xa, aligned 393, masked 182). The existing out-of-line normalize2d (not its fast or planar relatives) for the
+// traced direction 762 (2929 B, masked 206); the out-count exit as `break;`, a local output count written back once
+// after the copy-out loop and the existing obstacle_list_add for the state's point 855 (3055 B, masked 167, the closest
+// of these once registers are masked); those three with the search's flag as a byte parameter and field and the
+// out-of-line normalize2d 777 (2975 B, masked 176); the same with a search-node getter and an obstacle-list clear
+// helper 777 (same code); `break;`, the local output count, the byte flag, the out-of-line normalize2d and the failed
+// search returning false at once 828 (2924 B); the local output count, the byte flag, the out-of-line normalize2d and
+// the node getter 779 (2945 B); obstacle_list_add with the out-of-line normalize2d 740 (2961 B); the failed search
+// returning false at once with it 800 (2922 B). Retail's shape read again: the copy-out loop keeps its count in a
+// register and writes it back once, the search's flag is pushed as a zero-extended byte, and the state's point loads
+// the object and the radius ahead of the count test (what obstacle_list_add expands to), yet each of these costs rows
+// while 0x2c0d60 differs. Still BLOCKED-BY 0x2c0d60 and 0x2c0d00. Body unchanged at 625.
+// M3 lane GB r159 (14 compiled untried single-file fast trials with all 12 matched peers 0x270930, 0x26ccb0, 0x29a190,
+// 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 MATCH, 0x2c0d60 702, and
+// 0 caveats on 0x2c41b0 every run; control 625 at 2986/2986 B, +0xa; body unchanged): trace loop using `cur` and
+// `cur - 1`, existing `real_point3d_set` in both transform loops, typed actor and cache structs replacing raw offsets,
+// node-walk `output_index` stored ahead of `type`/`link_index`/`unknown02`, and `TEST_FIELD_BIT` on the slot-9 test all
+// tie 625 (`2986 B`); retry start via `input - 1` 626 (`2986 B`); swapped trace guard (`ignored != NONE ||
+// blocking.count > 0`) 686 (`2986 B`); `*out_count >= 4` using `break` alone 696 (`2970 B`, `+0x1`); passthrough copy
+// reading `previous_point`/`previous_node` from `input` without `dest` 696 (`2986 B`); `short first_output = 0` declared
+// ahead of the actor lookup 740 (`2986 B`); `radius = state->source.radius` floored at `0.2f` 746 (`2986 B`); `!found`
+// returning `false` directly 750 (`2970 B`); local output count in the copy-out loop alone 797 (`3029 B`); and `break` +
+// local output count + `input - 1` combined 818 (`3023 B`). Still BLOCKED-BY 0x2c0d60 and 0x2c0d00. Body unchanged at
+// 625.
+// M3 lane GB r162 (22 compiled untried single-file fast trials with all 12 matched peers 0x270930, 0x26ccb0, 0x29a190,
+// 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 MATCH, 0x2c0d60 702, and
+// 0 caveats on 0x2c41b0 every run; control 625 at 2986/2986 B, +0xa, fr=0x1f88; body unchanged): existing `s_dwords3`
+// copies, opposite alphabetical renames on the two transform-loop `point3f` locals, hoisting a separate `point3f` right
+// before each transform loop, nesting a block-scoped `found` and failure exit inside `if (!avoidance_search(...))`,
+// `while` trace loop, `while` retry and ignored-group loops, and a slot-9 bitfield view on `g_557c40` all tie 625
+// (`2986 B`, identical code); `vector3d_from_points3d` with `delta.k = 0.0f` before `avoidance_normalize2d` 634 (`2986
+// B`); `if (flag && step == count - 1)` outside the failure scan 641 (`2975 B`); existing `avoidance_length2d` +
+// `avoidance_scale2d` in the trace loop 665 (`2986 B`); `flag0_count > 0 || (flag3_count > 0 && result != NONE)` retry
+// guard 681 (`2986 B`); existing `normalize3d` (with `vector2d_from_points2d` or `vector3d_from_points3d`) 710 and
+// `normalize_inline` 711 (`2993 B` each: `0.0f * 0.0f` does not fold); combined `while (inserted_count > 0 && *out_count
+// < 4)` copy-out 712 (`2993 B`); one `point3f` shared across only the two transform loops 716 (`2962 B, +0x1, fr=0x1f7c`:
+// confirms retail keeps three distinct `point3f` slots); nested retry setting a local bool in each arm 730 (`2986 B`);
+// node-walk local struct copy into `inserted` 747 (`3027 B, +0x1, fr=0x1fa4`); nested retry returning `false` directly
+// 750 (`2970 B`); and `byte value04` on `s_avoidance_search`/`0x2c3900`/`0x2c4030` combined with a local `output_count`
+// in the `for` or combined `while` copy-out loop 772 (`3012 B`) and 795 (`3026 B`). Still BLOCKED-BY 0x2c0d60 and
+// 0x2c0d00. Body unchanged at 625.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

@@ -676,6 +676,30 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // Set total from wander length, use a separate wander output or flock_boundary_clip 590/765/5.
 // Start from zero and accumulate forward with function_294240, flock_add_direction or
 // vector3f_add_scaled (aggregate / vector3f_assign) 490/61/465/61/490/5.
+// F623. The 0xdc frame agrees. The first vector copy at +0x14c and the reloads at +0x43a still differ.
+// Typed creature flags or both tag blocks 164. Using copy_vector for the two accumulators 440,
+// both resets 509, the request 798, both default speeds 801. Sum positions with flock_move_point
+// 491, four unit-scale displacements with scaled_difference3f 222, unrestricted wander through
+// flock_add_direction 164. Use the returned neighbour point for the offset 791, the returned
+// scaled centre 164. On the held positive path query with function_294240, unrestricted wander
+// through that same add 5 or vector3f_add_scaled 387, four scaled differences 72, accumulator
+// copies 537. NOT kept: one-caller path helper and order of the opening and request stores, held
+// as a patch. At 5 the post-walk i load still trails k and j, and avoidance i precedes steering k.
+// F632. On the positive path form, limited wander returning weight or updating total 590/65,
+// both modes together 417, including the query 438. Start steering and speed from the member
+// or the forward axis 491/466. Measure all four offsets with one subtraction and normalization
+// helper 211 on the original, 60 on the path form. Include the neighbour lookup 484, use the
+// returned origin throughout 751. Return position change from the avoidance query and weighted
+// add 38, also update the position 488, include the resets 433. At 38 the post-update reloads
+// and both previous dots agree, but steering i reloads last after the walk and the first
+// current dot loads i separately. On the original / path form, sum with point_offset_along_vector
+// 491/387, seed both accumulators from the default velocity 164/5, direction_scale for forward
+// alone or both scales 164/5 each.
+// On the path form, cone test alone 60, including measurement 70, with member lookup 494.
+// Returning position change with the vector add or the query alone 459/461.
+// With function_293d31 on the original / path form, the walk alone 212/485, all dots
+// 483/487. At 5 the walk still reloads k, j, i and avoidance i still precedes steering k.
+// NOT kept: one-caller helpers and order of the initial and request stores, held as a patch.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {

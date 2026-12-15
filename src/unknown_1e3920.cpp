@@ -1823,6 +1823,20 @@ void function_1e3b60(long actor_index);
 // and takes it in EAX, and this function MATCHES (reduced-image screen and fast check; six more forms on that base
 // match it too). Ten other forms of that body leave the argument on the stack and this function at 25 (all listed in
 // 0x262ba0's note). Still BLOCKED-BY 0x262ba0. Body unchanged.
+// AC753: still push EBX for 0x262ba0 where retail copies it to EAX. The
+// other 85 instructions agree after resolving targets. The periodic view's
+// admission and swarm fields, direction sentinels in the reset view, or one
+// control view for both lookups scored 25 each. Splitting the clear at the
+// jump, focus or prop selection fields scored 74/102/72. The current slot via
+// data_datum_iterator_set_current at entry, reset or both scored 82/57/89.
+// AC768. The call to 0x262ba0 still pushes EBX instead of copying it to EAX.
+// Second lookup with a generation check inline or by call 141/76, occupied slot 96/84.
+// Guarded preparation returning a bool or the admitted row before or after observation 25 each.
+// A row output with a bool 76, through all common updates 253 (left a call and lost 0x1e2f50).
+// The handler view on the initial actor 25, actor_perception_index at dispatch 62 (can change rows).
+// M3 lane 13 r237 (fast screen with 0x262ba0, control 404, and 0x263210 and 0x265680, MATCH each run): five forms of
+// 0x262ba0's loop flags, prior state and case 2 (listed in its note, 0x262ba0 402 to 433) 25 here in every form; the
+// index is still pushed for 0x262ba0. Body unchanged; still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {

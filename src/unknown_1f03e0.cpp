@@ -2281,6 +2281,79 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // explicit `(k+j)+i` low-normal dots 79 (`3047 B`); history `settings & 4` 286 (`3039 B`); Arm 3 push `vector3f_scale`
 // 414 (`3047 B`); flying `0.0f == norm` 455 (`3047 B`); Arm 1 local `result` 648 (`3064 B`, breaking `0x1f0450` to
 // 41). Body unchanged at 110.
+// M3 lane GB r153 (21 compiled untried fast trials + 1 repro across 2 batches with 0x1f0450, 0x24590, 0x1f03e0,
+// 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 all MATCH unless noted, 0 caveats; control
+// 110 at 3047/3047 B, +0xd; body unchanged): on HEAD (110, 11 trials): `__stdcall`, `bool`-returning `function_1f1462`,
+// reversed `step < normalize2d/function_30bf0`, and `bool flag_a8` in `s_shape_carrier_contact` all tie 110 (`3047 B`,
+// same code); parameter orders `(current, history, state, out)` and `(state, current, history, out)` score 115 each
+// (`3047 B`, breaking caller `0x1f0450`); Arm 2 `bool limited_step = normalize2d(&direction) > step;` drops 110 -> 75
+// (`3047/3047 B, +0xd`, clearing flying cross #4, low-normal `basis` copy+cross, and both speed bands via a +1 symbol
+// shift; NOT kept: one-use local is match-only; + dropping high-normal `facing` ptr 422); removing history `(bool)`
+// cast 328 (`3040 B`), history `bit_vector_test` 327 (`3052 B`), and direct `g_510c54->rate` in place of
+// `component_time_step()` 565 (`3056 B`). On the held `23` lead (repro 23 at `3047 B, +0x65`; 10 trials): `__stdcall`,
+// `step < length`, and `vector2f const *facing` in high-normal all tie 23 (`3047 B, +0x65`); adding Arm 2
+// `limited_step` on `23` scores 338 (`3052 B`); `direct` before `damping` + Arm 2 `direction` before `step` + Arm 2
+// `limited_step` (no `length` locals) scores 41 (`3048 B, +0x65`; + Arm 3 `length` 60 at `3047 B`; + `31` ground
+// branch 394 at `+0x16d` / 64 with Arm 3 `length`); `23` + Arm 3 `vector3d_from_points3d` + inlined history
+// `difference` scores 53 (`3053 B, +0x65`; + `31` ground branch 256 at `3057 B`). Body unchanged at 110.
+// M3 lane GA r155 (15 untried compiled fast trials + 1 repro with all 10 matched peers 0x1f0450, 0x24590, 0x1f03e0,
+// 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 MATCH and 0x1f2250 410 unchanged every run, 0
+// caveats; control 110 at 3047/3047 B, +0xd; body unchanged): on HEAD (110, 12 trials): existing `cross3f` on flying
+// #4 or flying #1-#4, reversed `0 >= push_tick - game_time`, and explicit `limited.i = limited.i * fraction` all tie
+// 110 (`3047 B`, same code); manual Arm 3 output `i/j/k` and ternary gravity bit store `*(dword *)out = gravity ? ...`
+// score 99 each (`3048/3047 B`, NOT kept: moves length away from retail `3047 B`, regresses held `23` to `60`, and
+// Arm 3 manual output writes out `vector3f_add` by hand); Arm 2 output `vector3f_assign` 283 (`3047 B`); existing
+// `copy_vector` on flying and low-normal `basis` 407 (`3078 B`); manual history `final add`, `relative`, and `change`
+// 434 / 434 / 438 (`3053-3057 B`); Arm 1 `up` row via `vector3f_scale` + `vector3f_add` 592 (`3061 B`). On the held
+// `23` lead (repro 23 at `3047 B, +0x65`; 3 trials): `cross3f` on flying #4 ties 23 (`3047 B`); ternary gravity bit
+// store scores 60 (`3047 B`); `copy_vector` on `basis` scores 493 (`3065 B`). Body unchanged at 110.
+// M3 lane GC r95 (30 untried compiled fast trials + 1 repro across 2 batches with all 10 matched peers 0x1f0450,
+// 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 MATCH and 0x1f2250 410
+// unchanged every run, 0 caveats; control 110 at 3047/3047 B, +0xd; body unchanged): on HEAD (110, 14 trials): entry
+// flag tests without `!= 0` score 97 (`3048/3047 B`, NOT kept: length 3048 B moves away from retail `3047 B` and
+// regresses held `23` to `60`); high-normal `vector2f const *facing`, Arm-3 push nested `if`, and outer/inner history
+// nested `if`s all tie 110 (`3047 B`, same code); inverted `if (!gravity)` bit store 112 (`3047 B`); damping
+// `limited -= limited * state->damping` 200 (`3049 B`); high-normal `point2f rotated` keeping `facing` 330 (`3048 B`)
+// or replacing `facing` 438 (`3055 B`); Arm-3 separate `scaled` + componentwise subtract 436 (`3053 B`); damping
+// without `fraction` 440 (`3053 B`); flying `<= 0.0f` fallback tests 473 (`3035 B`); flying cross #1 directly on
+// `&state->basis` 510 (`3028 B`); low-normal `d1` on `&state->basis` 599 (`3047 B`). On held `23` lead (repro 23 at
+// `3047 B, +0x65`, 8 trials): nested history `if`s tie 23 (`3047 B`); inverted `if (!gravity)` 26 (`3047 B`); entry
+// flags without `!= 0` 60 (`3047 B`); high-normal `point2f rotated` replacing `facing` 139 (`3047 B, +0x2c0`, clearing
+// entry, Arm 1, Arm 2 and input magnitude to 0 diffs); damping `limited -= limited * state->damping` 299 (`3047 B`);
+// Arm-3 separate `scaled` + subtract 414 (`3047 B, +0x3d`); flying cross #1 on `&state->basis` 489 (`3036 B`); low-
+// normal `d1` on `&state->basis` 544 (`3047 B, +0x26`). Follow-up batch (8 trials on `direct`-before-`damping` +
+// Arm-2 `direction`-before-`step` with high-normal `point2f rotated` replacing `facing`): both `length` locals +
+// explicit 2D dot + `shape_dot` `d2` 236 (`3048 B, +0x2c0`), Arm-3 `length` only 322 (`3052 B`) / 305 (explicit 2D dot
+// or + `shape_dot` `d2`), no `length` 417 / 413, Arm-2 `length` only 478 / 477. Body unchanged at 110.
+// M3 lane GC r97 (24 untried compiled fast trials + 1 repro across 2 batches with all 10 matched peers 0x1f0450,
+// 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 MATCH and 0x1f2250 410
+// unchanged every run, 0 caveats; control 110 at 3047/3047 B, +0xd; body unchanged): on HEAD (110, 15 trials):
+// dropping high-normal `facing` with a one-use `dot` or `projected` local 95 each (`3048/3047 B`, NOT kept: +1 B
+// longer and one-use local is match-only); existing `dot3f_kij` on `d2` alone 102 (`3049/3047 B`, NOT kept: +2 B
+// longer and regresses held `23` to `50`) and on both `d1`/`d2` 116 (`3049 B`); branch-assigned `limited_step` ties
+// 110 (`3047 B`); `j`-before-`i` damping 122 (`3047 B`); existing `basis_dot_xzy` on `d2` alone 126 (`3049 B`); 2-use
+// history previous-input pointer 296 (`3051 B`); a file-local bit-test helper at all 5 flag sites 338 (`3047 B`);
+// Arm-3 push via `vector3f_scale` + `vector3d_from_points3d` 418 (`3047 B`); in-place `vector3f_scale` +
+// `vector3f_add` `desired` in flying / low-normal / both 432 / 434 / 516 (`3033-3047 B`); Arm-3 `delta` via
+// `vector3f_negate_ab` + `vector3f_add_scaled` 463 (`3077 B`); Arm-1 `scaled` via `scale_particle_vector_2b` 625
+// (`3074 B`). On held `23` lead (repro 23 at `3047 B, +0x65`, 9 trials): `j`-before-`i` damping 35 (`3047 B`);
+// dropping `facing` with `dot3f_kij` on `d2` 50 (`3047 B`, hoisting `normal.j` to `xmm6`), with `dot` local 58
+// (`3047 B`), with explicit 2D dot + `dot3f_kij` on `d2`/`d1` 64 / 73 (`3047 B`), or with 2-use history previous-input
+// pointer 209 (`3047 B`); `dot3f_kij` on both `d1`/`d2` 239 (`3049 B`); a file-local bit-test helper on entry flags 267
+// (`3050 B`); low-normal in-place `vector3f_scale` + `vector3f_add` `desired` 328 (`3038 B`). Body unchanged at 110.
+// M3 lane GC r99 (19 untried compiled fast trials + 1 repro with all 10 matched peers 0x1f0450, 0x24590, 0x1f03e0,
+// 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 MATCH and 0x1f2250 410 unchanged every run, 0
+// caveats; control 110 at 3047/3047 B, +0xd; body unchanged): on HEAD (110, 11 trials): typed `s_biped_movement` field
+// reads for `state->settings` tie 110 (`3047 B`, same code); explicit `j,i,k` low-normal `left` projection 103
+// (`3049/3047 B`, -7 under keep bar and +2 B longer, NOT kept); `function_146650() - prev == 1` 113 (`3050 B`);
+// explicit `k,j,i` Arm-3 push 114 (`3047 B`); swapped history guard `!(state->flags & 4) && ...` 116 (`3047 B`);
+// explicit `j,k,i` low-normal `d2` 130 (`3049 B`); masked exit bit store `(*(dword *)out & ~1) | (dword)gravity` 262
+// (`3029 B`); `cross3f_staged` on flying cross #4 alone 287 (`3050 B`); `gravity = gravity && limited_step && !flying`
+// 397 (`3067 B`); dropping `limited` in Arm 3 / Arm 2 465 / 500 (`3081 / 3035 B`). On held `23` lead (repro 23 at
+// `3047 B, +0x65`, 8 trials): typed `s_biped_movement` fields tie 23 (`3047 B`); explicit `j,k,i` `d2` + `j,i,k`
+// `left` projection 59 (`3047 B`; `j,i,k` projection alone 70, `j,k,i` `d2` alone 77, without high-normal `facing` 81);
+// `function_146650() - prev == 1` 68 (`3047 B`); `cross3f_staged` on flying #4 alone 243 (`3052 B`); dropping Arm-3
+// `limited` 496 (`3063 B`). Body unchanged at 110.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

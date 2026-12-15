@@ -4573,6 +4573,106 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // directly without `local_31` 477 (`2300 B, fr=0xe8`); storing `field_14` before `field_4` in the environment loop 367
 // (`2297 B, fr=0xe8`). Still BLOCKED-BY `local_4` spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0.
 // Body unchanged at 336.
+// AC759. The first 0x155760 result still spills at ESP+0x80. game_loop_running 518, SOUND_FLAG for the camera
+// mask 339, modes below two 472. Nullable player through the active test 493 or slot alone 568, nullable unit
+// via object_get 580. transform_vector_into_frame_205be0 384 (forward, up and position at retail slots,
+// velocity at +0x4c instead of +0x54). interpolate_real at each component 463, sharing one weight 530,
+// animation_vector_interpolate 497. copy_vector for fallback vectors 467, listener axes 353, defaults 463.
+// copy_point_28f8d0 for the default or all point copies 472 each. vector3f_add_scaled to finish the rotation
+// with direct or vector3f_assign partial sums 486 each. Scaling in place with vector3f_assign 335 at 2296 bytes.
+// NOT kept: one point, held as a patch. The projections change but the three velocity write-backs remain.
+// Typed occlusion field 336. unit_action_frame_build 434, with transform_vector_into_frame_205be0 422.
+// Both omit the three position clears and still spill the first mode. Body unchanged.
+// M3 lane GA r153 (99 compiled untried single-file fast trials across 8 batches with all 9 matched peers 0x125b40,
+// 0x220790, 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH and 0 caveats every run;
+// control 336 at 2297/2290 B, +0x12, fr=0xe8, ins=538/538, al=368, mk=153; body unchanged). On the 336 base: existing
+// `local_player_exists`, existing `local_camera_get`, open-coded in-use check, `local_player_exists` + `player_index`,
+// `local_camera_get` + `local_player_exists`, 2-site file-local inline object and tag getters, `k+j+i` dot order in
+// single-line `function_1275d8`, and typed unit/seat views all tie 336 (identical code); direct `g_4e8c20->entries`
+// read (with `local_player_exists` or `function_14ddc0`) 465 (`2311 B, fr=0xec`); cross-first two-step `+=` rotate +
+// `real_point3d_set` 432 (`2314 B, fr=0xe8`); `local_player_exists` + two-step `+=` rotate 486 (`2326 B, fr=0xec,
+// al=269, mk=76`); `(w*w)*2.0f - 1.0f` + `(dot)*2.0f` + `w*2.0f` two-step `+=` rotate alone 535 (`2347 B, fr=0xec`).
+// Two-key mechanism finding: guarding `local_3` with a second `function_14ddc0(local_0)` ternary (`function_14ddc0` ?
+// unit : NONE, using `g_4e8c20->entries` or `function_14de70`, `local_player_exists`, explicit `if/else`, typed player
+// view, `local_6` before `local_14`, `long local_4` + `(short)`, `local_0 != NONE` guard, `cross3f_staged`,
+// `s_sound_listener` transform union, `scale` after `forward`, `local_1` in `if` only, or `local_0 != 4` + direct env
+// index) all score 438 (`2303 B, fr=0xec, ins=538/538`), splitting loop-head `NONE` out of the player arm (0 loop-top
+// stores, immediate `-1` in all player-arm compares, retail stack slots for `local_7`/`local_8`/`local_13`/`local_21`),
+// while the state-array induction pointer takes `ESI` across `0x155760` (`cmovne` register operand) and keeps `local_4`
+// spilled; on that base: direct lerp without `local_19`/`local_26` 439 (`2308 B, fr=0xe8, al=327, mk=181`, + retail
+// tail order 430, + inline `local_14` and `local_6`-first 424, + 2-site object/tag, fallback-copy or listener inline
+// helpers 439 each, + two-step `2.0f`-last rotate 517), scalar velocity 432 (`2281 B, fr=0xec`), late `local_1` 444
+// (`fr=0xe8`), direct `SOUND_SYSTEM->listeners[local_0]` 442 (`fr=0xec`), direct env indexing without `local_31` 466
+// (`2290 B, fr=0xe8`), dropping `local_23` 466 (`2290 B, fr=0xe8`), inline `local_14` 465 (`2290 B, fr=0xe8`),
+// `cluster_index` before `leaf_index` 439, `(byte)` mask cast 437, `local_4` first 446, file-local inline state getter
+// 484, `s_player_state` cast 485, `real_point3d_set` 486, `listeners` local 484, fallback state order 499, two-step /
+// `2.0f`-last / three-step rotate 547/491/534, `s_location` query ternary 504, seat-by-parent 486, post-`if` location
+// 503/544, saved/restored `active` 497 (`mk=135`, dead load/store eliminated), file-local inline zone helpers (`signed
+// char` / `z_idx`) 433/474 (+ full bundle 413/419); forms that spill the state pointer back to memory without keeping
+// `NONE` split let `NONE` reclaim `EBX` (`0x1420f0` body 477, + `0x1427f0` 411, + two-step 505, + bundle 465; seat
+// before `local_6` 472; `active` after zone 413; `local_6` before `local_13` 434; staged `i,j,k` cross 487 at `fr=0xe8`
+// with `test bx, bx` and spilled `local_0`). Pairing the second `function_14ddc0` guard with any perturbation that
+// spills the state pointer while keeping `NONE` split (single-arm field-wise `local_11` in vehicle 462 / fb1 518 / fb2
+// 467, `cross3f` via `local_23->forward` 433, or velocity copy 459) recovers all five retail signatures simultaneously
+// (`push edi`, loop-head `or esi, -1`, `test bx, bx`, both memory `cmovne`s, immediate `-1` compares, and verbatim first
+// 110 insns); adding file-local inline `0x1420f0` + `0x1427f0` + retail tail + two-step `2.0f`-last rotate gives 470
+// (`fr=0xec, mk=166`, matching all 60 insns of rotate 1; uniform `v*q` or `k+j+i` dot 470; cross-first two-step 458 at
+// `fr=0xe8, 537/538` with all 85 tail insns verbatim); on the `local_11`-intact second-`0x14ddc0` + direct-lerp +
+// file-local inline `0x16f3a0`/`0x1420f0`/`0x1427f0` + `2.0f`-last rotate + retail tail bundle (508/502/504/492, `k+j+i`
+// with `local_26` 420), the dead `active` save/restore diagnostic reaches 496 (`2295 B, fr=0xec, al=275, mk=75`,
+// matching rotate 2, `1.0f` in `xmm7`, all three velocity rows and the 89-insn tail verbatim; with `local_26` restored
+// 524/518/508). Still BLOCKED-BY the state-pointer vs `local_4` spill competition on the second-`0x14ddc0` form,
+// 0x16f3a0, 0x1420f0 and 0x1427f0. Body unchanged at 336.
+// M3 lane GA r156 (16 untried compiled single-file fast trials with all 9 matched peers 0x125b40, 0x220790, 0x11c120,
+// 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH and 0 caveats every run; control 336 at
+// 2297/2290 B, +0x12, fr=0xe8, ins=538/538, al=368, mk=106; body unchanged). On the 336 base: `(byte)(1 << ...) & 3` +
+// `vector3f_assign` velocity rescale 334 (`2293 B, fr=0xe8, mk=107`, -2 under bar); commuted `vector3f_assign` rescale
+// and `vector3f_assign` rescale + `k,j,i` velocity rows both 335 (`2296 B`, -1 under bar); `vector3f_assign` inside
+// `function_1275d8` and outer-scope `local_0`/`local_30` loop counters both tie 336 (identical code); `vector3f_assign`
+// on `local_1->velocity` 424 (`2304 B, fr=0xe8, mk=96`), + `vector3f_assign` rescale 425 (`mk=95`), + all + `(byte)`
+// mask 453 (`2298 B, fr=0xe8`); vector-first `j,k,i` dot with `* 2.0f` on right in single-line `function_1275d8` (alone
+// or with `vector3f_assign`) 473 (`2306 B, fr=0xec`); 3-axis `.n[axis]` lerp loop 713 (`2474 B, fr=0xec`, stays a loop).
+// On the second-`0x14ddc0` ternary base (all keep loop-head `NONE` split with immediate `-1` compares, state pointer
+// still in `ESI` and `local_4` spilled): + `(byte)` mask + `vector3f_assign` rescale 436 (`2299 B, fr=0xec`); + single-
+// exit outer guard + `vector3f_assign` rescale 437 (`2302 B, fr=0xec`); + `vector3f_assign` rescale/velocity/rotate 429
+// (`2294 B, fr=0xe8`); + vector-first `j,k,i` dot + `vector3f_assign` rotate 445 (`2317 B, fr=0xe8, al=363, mk=143`);
+// + 3-axis `.n[axis]` lerp loop 750 (`2497 B, fr=0xec`). Still BLOCKED-BY `local_4` spill / state-pointer competition,
+// 0x16f3a0, 0x1420f0 and 0x1427f0. Body unchanged at 336.
+// M3 lane GA r158 (16 untried compiled single-file fast trials with all 9 matched peers 0x125b40, 0x220790, 0x11c120,
+// 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH and 0 caveats every run; control 336 at
+// 2297/2290 B, +0x12, fr=0xe8, 538/538 insns; body unchanged). On the 336 base: existing `vector3f_assign` rescale +
+// `dot3f` on all three velocity projection rows 434 (`2313 B, fr=0xe8`); existing `vector3f_scale` velocity rescale
+// 477 (`2299 B, fr=0xe8`); `dot3f` on the three velocity rows alone 485 (`2327 B, fr=0xec`), on `arg_0->vector` in
+// `function_1275d8` alone 531 (`2346 B, fr=0xf0`), and on both 532 (`2347 B, fr=0xf0`); existing `vector3d_from_points3d`
+// + `vector3f_add_scaled` position lerp 492 (`2296 B, fr=0xec`); `local_4 != 0` tested second before the seat check
+// 530 (`2300 B, fr=0xe8`); positive `g_4686c4 != NONE ? &state : NULL` ternary in both arms 555 (`2339 B, fr=0xe4`,
+// `test bx, bx` with branchless `sete`/`dec`/`and` in place of `cmovne`); fetching `local_6` separately in all three
+// leaf arms 583 (`2374 B, fr=0xec`). On the second-`0x14ddc0` ternary base (keeping loop-head `NONE` split with
+// immediate `-1` compares): `local_4 != 0` second 440 (`2303 B, fr=0xec`); `dot3f` on velocity rows and
+// `function_1275d8` 447 (`2312 B, fr=0xe8, +0xb`); `vector3f_scale` velocity rescale 479 (`2295 B, fr=0xe8, +0xb`);
+// `vector3d_from_points3d` + `vector3f_add_scaled` lerp 507 (`2308 B, fr=0xe8, +0xb`); early `continue` on
+// `!function_14ddc0(local_0)` 553 (`2312 B, fr=0xec`); `local_6` in all three leaf arms 572 (`2349 B, fr=0xec`);
+// positive ternary `local_6` 576 (`2343 B, fr=0xe8`, `or esi, -1` + `test bx, bx` without `cmovne`). Still BLOCKED-BY
+// `local_4` spill / state-pointer competition, 0x16f3a0, 0x1420f0 and 0x1427f0. Body unchanged at 336.
+// Pair mode with the seat or parent test 583 each. Separate seat test 414, carry seat
+// or parent and mode across state selection 572/590. At 572 BX and both conditional
+// moves return but NONE leaves the loop head. Two predicates 414, combine without
+// short circuit with or without locals 771/836.
+// Separate query result 535, seed both inactive indices before the player test or
+// in the inactive arm 566/591, only leaf or cluster early 528/523. Field copies
+// from all four sources 536, with common publication and early or late defaults 513/542.
+// Scale and translation loops 487/448, double factor 423. In-place scale through
+// scale_particle_vector_2b 335 still spills all three products. NOT kept for one
+// point, held as a patch. Snapshot projection to the listener or local 535/570,
+// in-place projection on the local or listener 497/503 with each helper inlined.
+// Finish each row on the destination in two or three steps 446/462, by axis 444/470.
+// vector3f_assign for the pairs, final sums or both 451/442/451. All seven recover
+// the left row's i + j pair before k but write six or nine components instead of three.
+// M3 lane 13 r237 (fast screen with 0x125b40, 0x220790, 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and
+// 0x11d950, all MATCH each run; control 336 at 2297/2290 B): `local_3` as `long const` 336; `local_6` declared once with
+// the vectors and assigned in each arm 472 (2283 B); the vector and location locals declared ahead of `local_3` and
+// `local_4` 336; the active-listener test held in a named bool 466 (2314 B); the velocity transform bound by
+// reference instead of a pointer 336 (the 336s the same code). Body unchanged.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

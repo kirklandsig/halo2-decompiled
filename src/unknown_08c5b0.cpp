@@ -946,6 +946,29 @@ static inline long bungienet_user_voice_setting(short kind)
 // local typed `long` 32 (95 B); the selector taking the kind by `short const &`, called with the field itself, 32 (95 B);
 // the selector as one `kind == 1 && available` if/else 32 (95 B); the controller declared bare ahead of the selector
 // and assigned after it 32 (95 B). The compare folds into memory in each. Body unchanged.
+// With a direct result word / two-byte copy, resolving the controller on committed delivery, on
+// receipt before cache validation or on reset, then sharing the store, scored 47/48, 47/50, 47/48.
+// Passing a receive bool through validation 32/35, a pending reset 57/61. Reading the controller
+// in each arm before resolving the bool 32/11, after it 46/47 (ECX and AX through +0xc at 47,
+// but a branch before the index load). Invalidating the proposed value on cache failure 13/35,
+// or only on a missing commit bit after selecting from an active block 14/33.
+// M3 lane 13 r236 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4), all with the existing read:
+// the read into a `long` kind local 4; the selector seeded `long setting = 1;` with the payload under the nested tests
+// 15; the selector writing an out-parameter (`long *`) in each arm 4 (the two 4s the same code); that out-parameter set
+// to 1 first and the payload under the nested tests 15; the handler seeding `long setting = 1;` and the selector only
+// writing the payload 15. Allocator view unchanged: request and kind both 20 in the entry block, request first on its
+// stamp (8 against 6). Body unchanged.
+// M3 lane 6 r325 (fast screen with 0x8c5b0 and 0x8c660, MATCH each run; control 4): a {kind, index} local returned by a
+// file-local inline, kind first 49 (113 B), index first 49, read back into named locals 49; its kind member typed
+// `long` 32 (100 B); filled in place by a constructor with plain reads 4 (the same code as the volatile read; not kept:
+// a one-caller constructor and a new two-member type in place of the volatile); two such locals, one copied to the
+// other, 49; the by-value local with the existing volatile read 49. An annealing rewrite search (547 distinct variants)
+// found none below 4. Body unchanged.
+// M3 lane 5 r328 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4), all with the existing read: the
+// kind local typed `unsigned short` 4; the controller index declared bare ahead of the kind read and assigned after it
+// 4; the selector's test written `kind == 1L` 4 (the three the same code); the selector replaced in the handler by a
+// named bool (`kind == 1 && available`) and a conditional on it 11 (the setting in EDX and the change flag in CL); the
+// old setting and the store through a pointer to the controller's setting field 15 (90 B). Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

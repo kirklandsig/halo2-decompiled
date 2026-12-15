@@ -1287,6 +1287,60 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // `1074 B, fr=0x3c`), and with a file-local format/copy-flags pair helper `294` (`1087 B, +0x15, fr=0x40, mk=15`,
 // leaving only the two entry `status+0x18` `ebx` stores, `test al, al` vs `cmp al, bl` on `function_163870()`, the
 // 3-byte loop pad, and `esi/di` vs `ebp/si` for `0xa/height`). Body and flags unchanged at 245.
+// M3 lane GA r155 (20 compiled untried fast trials: 16 in place on the 245 base, 4 screened with `/arch:SSE` on this
+// file and restored; all 13 non-caveat matched peers MATCH every run, control 245 at 1098/1098 B, +0x2, fr=0x3c;
+// body and flags unchanged): in place on 245: positive `if (block)` or `if (g_4e9188.movie)` wrapping the tail `231`
+// each (`1104 B`, NOT kept: swapped `if/else` and longer than retail); single combined outer guard, dropping `movie`
+// local, uninitialized top `texture_size`/`texture_data`, `g_55ece8` dims in size, `>= 0.1f` timeout, and typed
+// material struct all tie `245` (`1098 B`); `XPhysicalProtect` passing `size` local `249` (`1098 B`); dropping `size`
+// local `276` (`1106 B`), dropping both `large` and `size` `274` (`1098 B`, + top `texture_data = NULL` `282` at
+// `1098 B, +0x1a`); swapped `!(flags & 0x200)` `284` (`1107 B`); top `texture_data = NULL` or `texture_size = 0` alone
+// `291` each (`1107 B, +0x1a`, recovering `fr=0x40`); both zeroed at top `299` (`1107 B`). Screened with `/arch:SSE`
+// on this file (restored): pre-`memset` `dwAvailVirtual = 0` twice on `function_80e14` base `294` (`1087 B, +0x15`,
+// DSE'd); format/copy-flags pair helper before surround `266` (`1088 B, +0x15`); pair helper with tail `short` w/h
+// locals `295` (`1086 B, +0x15`); top `texture_data = NULL` on `function_80e14` base `286` (`1098 B, +0x2`). Body and
+// flags unchanged at 245.
+// M3 lane GC r95 (24 untried compiled fast trials across 2 batches: 20 in place on the 245 base, 4 screened with
+// `/arch:SSE` on this file and restored; all 13 non-caveat matched peers MATCH every run, 0 caveats on 0x156090;
+// control 245 at 1098/1098 B, +0x2, fr=0x3c; body and flags unchanged): in place on 245 (20): `dword open_flags = 0;
+// if (large) open_flags = 0x8002000;` drops `245 -> 240` (`1098/1098 B`, -5 under keep bar, NOT kept; same `240` with
+// interleaved surround; + positive final texture `if/else` `243` at `1106 B`; + `movie` local from open `249` at `1101
+// B`; uninit `if/else` `open_flags` `245`; + `size` `if` `269`; testing `flags & 0x100` for `open_flags` `271`);
+// `movie` local from open alone `244` (`1099 B`, -1 under keep bar); function-scope uninit `attempts`, `attempts = 0`
+// ahead of `if (size > 0)`, top uninit `start`, nested `page_count` guard, `if/else` retry without `continue`, `while
+// (true)` single-call retry, 3-use `short format = 10`, and a texture-result local all tie `245` (`1098 B`); dropping
+// the sound-interface local `252` (`1106 B`); `block = NULL` after `bink_read_tsc` `257` (`1098 B`); top `attempts = 0`
+// `261` (`1098 B`); dropping `large` with ternary `size` + per-arm movie open `278` (`1104 B`). Screened with
+// `/arch:SSE` on this file (4, restored): `dword large_mask = flags & 0x100;` + `(large_mask | 0x40) << 16` + per-arm
+// open on `function_80e14` + `function_163870()` base `280` (`1100 B, +0x15`; `short format = 10` before surround and
+// a non-volatile 4-byte entry struct zeroed twice and passed to an empty inline helper both DSE'd/tie `280`; `open_flags`
+// local `281` at `1098 B`). Body and flags unchanged at 245.
+// M3 lane GB r161 (14 untried compiled fast trials: 10 in place on the 245 base, 4 screened with `/arch:SSE` on this
+// file and restored; all 19 matched peers MATCH unless noted, 0 caveats on 0x156090; control 245 at 1098/1098 B, +0x2,
+// fr=0x3c; body and flags unchanged): in place on 245 (10): 4-stage positive return-on-success with one failure cleanup
+// at the bottom scores `231` (`1104 B`, NOT kept: swapped `if/else` arms and longer than retail; + `if`-raised
+// `open_flags` `243` at `1106 B`, + `size += 0x1000000` `253` at `1099 B`); ternary `open_flags`, `for`-loop retry
+// header, and double `0.1` timeout all tie `245` (`1098 B`); `attempts >= 30` `if/else` `270` (`1098 B`); `size +=
+// 0x1000000` `273` (`1098 B`); brace-initialized memory-status struct `285` (`1098 B`, breaks `0x155e50`/`0x156710`/
+// `0x156810`); shared 4-element audio arrays with ternary count `286` (`1055 B`). Screened with `/arch:SSE` on this
+// file (4, restored): 4-stage return-on-success on 245 `235` (`1103 B`); on `function_80e14` base, `format = 10` passed
+// to all three sites `295` (`1077 B, +0x15`), aggregate-zeroed memory-status struct plus duplicate field zero `300`
+// (`1077 B`, breaks `0x155e50`/`0x156710`/`0x156810`), and `texture` before `unknown54` `302` (`1079 B, +0x15`). Body
+// and flags unchanged at 245.
+// M3 lane GC r99 (19 untried compiled in-place fast trials + 1 restored `/arch:SSE` diagnostic across 2 batches; all 13
+// non-caveat matched peers MATCH every run, 0 caveats on 0x156090; control 245 at 1098/1098 B, +0x2, fr=0x3c; body and
+// flags unchanged): in place on 245 (19): `dword size`, ternary elapsed clamp inside `timing_ticks_to_seconds`,
+// element-wise surround/stereo array fills (bins first or volumes first), `width * height * function_1358c0(...) / 8`,
+// `s_bink_globals *` local, and testing `g_4e9188.flags & 4` all tie `245` (`1098 B`); shared `s_bink_sound_settings *`
+// pointer and reusing a texture pointer local through `g_55ece8.texture` both score `246` (`1098 B`); `s_bink_movie *`
+// local hoisted for the audio calls `253` (`1076 B`); reversed admission guard `!(flags & 0x100) && !function_163870()`
+// `254` (`1098 B`); `large` declared at admission `255` (`1098 B`); wrapping only the texture protection block in
+// `if (g_4e9188.texture)` ahead of the failure check `260` (`1083 B`); post-increment `if (attempts++ < 30)` `264`
+// (`1098 B`); `if (large) size = 0x1400000;` `273` (`1098 B`); 3-way `if/else if/else` for `unknown03` `279` (`1098 B`);
+// uninitialized `block` with `else block = NULL;` `285` (`1098 B`); allocating directly into `g_4e9188.permanent_memory`
+// `290` (`1109 B, fr=0x34`); combining protect-only `if`, post-increment attempts, and hoisted `movie` `299` (`1062 B`).
+// Restored `/arch:SSE` diagnostic with `function_80e14`, `function_163870()`, interleaved surround, and protect-only
+// texture `if` scores `293` (`1085 B, +0x15, fr=0x40`). Body and flags unchanged at 245.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {
