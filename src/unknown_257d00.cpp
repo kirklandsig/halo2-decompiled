@@ -3958,6 +3958,22 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // all stay `act=edi` at 636 (`2376 B`); flipped `!(field_3 & 8)` + early return 613 (`2396/2396 B, EDI`); case 20
 // `local_0->position` direct `dx/dy/dz` + early dead return 614 (`2384 B, EDI`); direct-return jump without `local_21`
 // 643 (`2368 B, EDI`). Body unchanged at 399.
+// M3 lane GA r157 (23 genuinely untried compiled fast trials across 2 batches checking 0x110ab0, 0x258a00, 0x258cf0,
+// 0x25a130, 0x259ec0 and 0x259d90 MATCH every run, 0 caveats; control 399 at 2416/2396 B, +0x51, act=ebx; body
+// unchanged): on HEAD (11): `bool local_3 = true`, `case 2` nested `bool local_5 = true` (zero `goto` in case 2), and
+// `local_3 = false` ahead of `g_502400` in cases 6/18/21/14 all tie `399` (`2416 B, act=ebx`); dropping `local_2` via
+// typed `s_cs_state` (`arg_2` directly everywhere) `401` (`2416 B, EBX`); `case 20` retail `(dy,dx,dz)` loop +
+// `(dz,dy,dx)` else `401` (`2416 B, EBX`); micro-bundle + `command` pointer `396` (`2420 B, EBX`, -3 under keep bar,
+// NOT kept), + `arg_2` + `bool local_3` `398` (`2420 B, EBX`); `case 7/8` inline test dropping `local_9` `463` (`2400 B,
+// EBX`); tail nested `flag & 8` `else if` (`local_21 = false`) `561` (`2416 B, EBX`); `case 12: case 2` `goto local_31`
+// `631` (`2416 B, EDI`); zero-`goto` `short result = 1; if (!local_3) { ... result = 0; }` dropping `case 13` `677`
+// (`2340 B, EDI`). On the clean retail-shaped base (12): adding `s_cs_order const *command = &local_1->command;` snaps
+// length from `2372 B` (`609`, `arg_2` alone or + `case 20` `jix/kji`) to exact `2396/2396 B` at `577` (`619/623, EDI`,
+// identical with `arg_2` directly or `case 2` nested `bool local_5`), and with force-inline slot-0x4c/0x7e helpers +
+// `case 0` after `case 20` + `case 20` `jix/kji` reaches `563` (`2396/2396 B, 621/623, EDI`, identical across `arg_2`,
+// `local_2` and nested `case 2`); keeping `case 2` `vector3f_assign` + `case 4` `facing` copy on the `command`-pointer
+// base `609` (`2404 B, EDI`); zero-`goto` `result = 1` `655` (`2352 B, EDI`, + nested `case 2` + `arg_2` `661`); `arg_2`
+// + no-`local_9` + nested flag-8 `640` (`2372 B, EDI`). Body unchanged at 399.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
