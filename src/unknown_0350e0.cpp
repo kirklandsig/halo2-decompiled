@@ -8175,6 +8175,20 @@ void function_4a780();
 // through scale_particle_vector_2b, point2f size and dot3f radius 261 each. Separate
 // translation through vector3f_scale 339. Distance pair as real_bounds 323 and k,i sum
 // then j 328 give the retail dot order. Double accumulator 356, caller 0x335e0 loses.
+// AC771. Choosing setup or continuation once before the state writes gives 459,
+// or 420 with one return. Testing that choice at the draw gives 468 or 462,
+// rejecting it early 447. All five move the index to EAX and lose 0x335e0 (15).
+// Rejecting both idle bytes first 289. dot3f_kij restores k,i,j at 329.
+// real_point3d_set for the displaced center, the difference in the matrix
+// or center, both point operations, and the radius in the call each 261.
+// Separate dimensions scaled into the radii 265, double scale 268.
+// Adding the selected magnitude into the diameter 275, selecting it in the
+// depth sum 261. Advancing depth 330, shared negative offset 364, interval
+// before translation 307 (XMM1 and both plane stores agree). Separate endpoints
+// 330, also translated together. Cone loop 415, pass masks 353, two pass tests 316.
+// Seeding both extents in the clamp arms 328. Axial first fixes the slots at
+// 258, extents before the matrix bring the width load forward at 256, scale
+// last 261. NOT kept: order and small gains. Both gains held as patches.
 // @retail 0x32350
 bool __stdcall function_32350(long index, real input_alpha)
 {
