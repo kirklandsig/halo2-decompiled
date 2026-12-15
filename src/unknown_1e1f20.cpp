@@ -1945,6 +1945,21 @@ void swarm_leader_detach(long actor_index);
 // (`996 B, fr=0x24`). On the 4-form, an outer `g_46eeb8` table pointer ahead of the slot loop ties 4 (`980 B, +0x40`).
 // On main, a typed actor/unit view + bitfield `TEST_FIELD_BIT` + `for` counts loop scores 54 (`976 B`, -5 under keep
 // bar). Body unchanged at 59.
+// With actor first in the comparison and a stored definition bit, releasing the node in the loop step
+// scores 4 (held as a patch, NOT kept: comparison order and flag, slot address still early). With the
+// handler named, the step after an optional view release or a continue scores 297 each. Starting the slot
+// or memory index at NONE 297 each. Taking the next ordinal at entry 239, consuming it in the type read
+// 257 (both pointers step too early), byte extent 264, postincrement against the last ordinal 271,
+// occupancy predicate 297. Clearing the head from the exhausted iterator or with the scan index 297 each,
+// actor_prop_view_get for both prop fields 275. Unit handle before the kind test 22 at 980 bytes (held as
+// a patch, NOT kept: early read, flag and comparison order), link before kind or character before unit 297.
+// Searching for owned props through the record or datum iterator 271 each, filtering out self in the actor
+// search 308. Selecting the link by kind 115 (extra load at +0x25c), sharing the link test 172, separating
+// unit cleanup 297, naming both unit inputs 297, character after lookup 297. Selecting link presence,
+// the applicable unit or both status and unit 310/80/310. Common presence guard 296, selecting
+// the link field 297, selecting the unit in the other arm before a separate update 297. The 80 compares
+// the field directly but moves the branch to the tail. Unit first in the conditional 80, guarded unit read
+// 80, leader only 297, selecting the unit before grouped cleanup 297, separate links 115.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
