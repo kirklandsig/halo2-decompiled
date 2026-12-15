@@ -2098,6 +2098,17 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // `!(squared <= r*r)` 859 (`3715 B`); object `vector3d_from_points3d` and vehicle `vector3d_from_points3d` +
 // `dot3f(&delta, direction)` 860 each (`3715 B`); inline sphere `combined_radius` 865 (`3711 B`); inline `(obs|sph)|mov`
 // in `else` 867 (`3709 B`). Body unchanged at 702.
+// M3 lane GA r155 (25 compiled fast trials across 2 batches on the 702 base with all 10 non-caveat matched peers
+// 0x2c0d00, 0x2c1c00, 0x2c1c70, 0x2c1e70, 0x2c1fb0, 0x2c2910, 0x2c2740, 0x2c3030, 0x2c2a70 and 0x2c2060 MATCH every
+// run; control 702 at 3727/3731 B, +0x4a; body unchanged): 2-use `actor_team` local in `type == 1` and vehicle check
+// scores 701 (`3727 B`, -1 under keep bar, NOT kept); `z,y,x` object offset, 1-expr `k*k*4+j*j+i*i` with `>=`, `0.2f >
+// direction->k` sphere Z-guard, `(word)sphere->node != 0xffff`, `0.0f >= health`, split `unit_index`/`ignore_index`
+// `if`s, reversed `self_unit` equality, `prop_ref_get->state <= 0`, split `priority > 0` ignore guard, and `type == 11`
+// `< 2` all tie 702 (`3727 B`); `dword` `moving` + `combined_flags` 704; `type == 7` `if/else if` 811 (`3758 B`);
+// `vehicle_actor` pointer guard 834 (`3728 B`); single-read `type == 7` `word` flags 844 (`3727 B`); nested `!enemy`
+// `type == 0` inflation 861 (`3711 B`); direct `object + 4` flag cast without local 865 (`3711 B`); `bool straight =
+// false;` with dual `else straight = true;` 874 (`3727 B, +0x3c`); both `straight` and `aligned` initialized `false`
+// with dual `else` 917 (`3743 B, +0x3c`). Body unchanged at 702.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

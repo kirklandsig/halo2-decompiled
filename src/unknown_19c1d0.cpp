@@ -1159,6 +1159,18 @@ struct s_flagged_keys
 // pool scan helper with reversed `high_water_index > index`, a guarded `do-while` scan with captured `bitmap` pointer,
 // a `bool *flag = &datum->flag` local in Loop 3, and `s_record_pool *const data` parameter all tie 51 (`400 B, +0x11d`,
 // still hoisting `data->high_water_index` into `edi`). Body unchanged at 65.
+// M3 lane GA r155 (14 untried compiled fast trials with all 18 matched peers in this file MATCH unless noted, 0
+// caveats; control 65 at 400/393 B, +0x91; body unchanged): on clean 65 base (8), `size_t index` in the flagged push
+// and Loop-2 `while` tie 65 (`400 B`, same code); `size_t count` scores 67 (`400 B`); Loop-3 out-of-line
+// `record_pool_iterator_step` scores 92 (`368 B, +0xd`); Loop-1 `if (entry && entry->key != NONE)` scores 112 (`401
+// B`); Loop-3 `datum_get_absolute_inlined` scores 118 (`440 B`); Loop-3 `data_iterator_next_calling` scores 169 (`350
+// B`, breaking `0x19c190`); Loop-2 `datum_get_inlined` scores 181 (`431 B`, breaking `0x19c190`). On the match-only
+// key-before-count 51 base (+0x11d, 6): an iterator pointer initialized before `record_pool_release_all` and a
+// `s_record_pool *pool = data;` local across Loops 2-3 tie 51 (`400 B, +0x11d`, still hoisting `high_water_index` into
+// `edi`); an outer `if (data->high_water_index > 0)` guard scores 56 (`401 B, +0x114`); `s_data_datum_iterator` calling
+// `data_find_index` or `data_next_absolute_index_inlined` via `iterator.data` + `data_datum_iterator_set_current`
+// scores 137 each (`382 B`, breaking `0x19c190`); `data_datum_iterator_next_called` scores 170 (`350 B`, breaking
+// `0x19c190`). Body unchanged at 65.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {

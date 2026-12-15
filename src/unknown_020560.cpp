@@ -2438,6 +2438,18 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // `[esp+0x28]` and leaving `nearest` in memory), shared `best_distance` + early `fraction` `399` (`2124 B`), `dot3f(&diff,
 // &diff)` `540` (`2122 B, fr=0x20`), `sample` before `if (i != nearest)` `559` (`2109 B, fr=0x20`; with 1-diff
 // `length_sq3f(&offset)` `641`), and `vector3f_assign` `offset` `802` (`2322 B, fr=0x30`). Body unchanged at 418.
+// M3 lane GB r158 (14 untried compiled fast trials with all 5 matched peers/caller 0x22750, 0x22c30, 0x24550, 0x146020
+// and 0x23690 MATCH every run, 0 caveats; control 418 at 2094/2122 B, +0x2, fr=0x1c; body unchanged): on the `402` +
+// `inline 0x22c30` lead (`fr=0x2c, m00=5, ox=5`, 8 trials): component-written `fallback` + `color3f`, `vector3f_assign`
+// `fallback` + named `zero`/`one` (both still emit entry `xor eax, eax; cmp ebx, eax`, confirming the zero-CSE comes
+// from spilled `nearest = 0` rather than the fallback pushes), `count == 1` `if/else`, and scan-1 swapped update order
+// all tie `402` (`2124 B`); `closest_distance` ahead of `nearest` `403` (`2124 B`); late `first` + `if (second) ... else`
+// `398` (`2124 B, ox=0`); nested `if (opposite != NONE)` `560` (`2122 B, ox=5`); `if (count <= 0)` fallback first `583`
+// (`2122 B, ox=5`). On `398` + `inline 0x22c30` (2 trials): direct `j, k, i` `offset` + 2nd-diff `length_sq3f` `832`
+// (`2351 B`); blend-first tail + `closest_distance` first `584` (`2158 B`). On HEAD + `inline 0x22c30` (4 trials):
+// `closest_distance` ahead of `nearest` `416` (`2094 B`, -2 under bar, decl order), component `fallback` + `color3f`
+// ties `418`, `samples` bound after `delta` `438`, and blend-first tail `378` (`2122 B`, NOT kept: arm swap against
+// retail's `<= 0` / `>= 1` / blend order). Body unchanged at 418.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
