@@ -54,6 +54,7 @@
 #include <time.h>
 
 #include "graphics.h"
+#include "../window/window.h"
 
 struct port_target_counts port_target_counts;
 
@@ -1037,6 +1038,15 @@ static void port_frame_notes(char const *path, struct port_target const *target)
 		"not copied back\t%lu, %lu\n", port_target_counts.memory_handed_on, port_target_counts.images_dropped);
 	fprintf(file, "of them, images whose pixels were newer than the memory (a write-back the drop kept out)\t%lu\n",
 		port_target_counts.images_dropped_newer);
+	/* round 350 */
+	{
+		unsigned long submits[3] = {0, 0, 0};
+		if (port_vulkan_on())
+			port_vulkan_submit_counts(submits);
+		fprintf(file, "presents whose commands went to the host device without a wait, command buffers waited for "
+			"before recording into them again or for the window's frame, frames the window got from their copies "
+			"(a frame behind while presents go without a wait)\t%lu, %lu, %lu\n", submits[0], submits[1], submits[2]);
+	}
 	fprintf(file, "frame files written\t%lu\n", port_target_counts.frames_written);
 	fprintf(file, "frames checked against the memory\t%lu\n", port_target_counts.frames_checked);
 	fprintf(file, "frames that differed\t%lu\n", port_target_counts.frames_different);
@@ -1271,10 +1281,108 @@ static void port_frame_file(struct port_target const *target)
 	free(pixels);
 }
 
+/* round 350: the frame the window was handed, written to a file
+   (HALO2_PORT_WINDOW_FRAME_FILE, the frame numbered HALO2_PORT_FRAME_NUMBER
+   alone), so a test can compare it with the frame file's frame */
+static void port_window_frame_file(unsigned char const *pixels, DWORD width, DWORD height, DWORD pitch,
+	unsigned long number)
+{
+	static int asked = -1;
+	static char const *path;
+	static unsigned long wanted;
+	unsigned char *rows;
+	DWORD row;
+	if (asked < 0)
+	{
+		char const *value = getenv("HALO2_PORT_FRAME_NUMBER");
+		path = getenv("HALO2_PORT_WINDOW_FRAME_FILE");
+		wanted = value ? strtoul(value, NULL, 10) : 0;
+		asked = path && *path && wanted;
+	}
+	if (!asked || number != wanted)
+		return;
+	rows = malloc((size_t)width * height * 4);
+	if (!rows)
+		return;
+	for (row = 0; row < height; row++)
+		memcpy(rows + (size_t)row * width * 4, pixels + (size_t)row * pitch, (size_t)width * 4);
+	if (!port_frame_write(path, rows, width, height))
+		port_graphics_note("graphics: the window's frame file could not be written");
+	free(rows);
+}
+
+/* round 350: whether this present's commands carry a copy of the back
+   buffer's image for the window (port_vulkan_present) */
+static int port_window_copied;
+
+/* round 350: the window (port/window), handed the frame as the frame file
+   has it, once per presented frame on the presenting thread (Swap's
+   thread), before the flip. The window is off unless HALO2_PORT_WINDOW
+   is 1; port_window_wanted() is then 0 and nothing else is done here (no
+   copy, no read-back, no library loaded). The headless path hands over
+   the back buffer's memory as it is (its rows pitch bytes apart). On the
+   Vulkan backend the present's own commands copied the image into a
+   buffer of host memory (port_vulkan_present), and the window gets the
+   frame before this one if it has not had it yet (its commands waited
+   for if need be), else this one when its commands were waited for at
+   the present (with the check, or a copy back the present needed); so
+   every presented frame reaches the window in order, a frame behind
+   while presents go without a wait, and the present does not wait for
+   the host device for it. Where there was no
+   copy (no image yet: nothing the backend drew), the frame is read back
+   as the frame file does. The window shows only the device's two linear
+   32-bit colour formats (the back buffer's) and never fails the
+   caller. */
+static void port_window_frame(struct port_target const *target)
+{
+	static unsigned char *pixels;
+	static size_t room;
+	static unsigned long shown;
+	unsigned long number = port_graphics.swaps + 1;
+	size_t bytes = (size_t)target->width * target->height * 4;
+	if (!port_window_wanted())
+		return;
+	if (!port_vulkan_on())
+	{
+		if (port_window_present(target->bits, target->width, target->height, target->pitch, target->format))
+			port_window_frame_file(target->bits, target->width, target->height, target->pitch, number);
+		shown = number;
+		return;
+	}
+	if (port_window_copied)
+	{
+		unsigned char const *copy;
+		DWORD width, height, format;
+		unsigned long frame;
+		if (port_vulkan_window_frame(number, shown, &copy, &width, &height, &format, &frame))
+		{
+			if (port_window_present(copy, width, height, width * 4, format))
+				port_window_frame_file(copy, width, height, width * 4, frame);
+			shown = frame;
+		}
+		return;
+	}
+	if (bytes > room)
+	{
+		unsigned char *more = realloc(pixels, bytes);
+		if (!more)
+			return;
+		pixels = more;
+		room = bytes;
+	}
+	if (port_backend_read_back_buffer(pixels, (unsigned)room) == bytes)
+	{
+		if (port_window_present(pixels, target->width, target->height, target->width * 4, target->format))
+			port_window_frame_file(pixels, target->width, target->height, target->width * 4, number);
+		shown = number;
+	}
+}
+
 static void port_target_present_timed(void);
 
 /* round 349: the present's time; the check's and the frame file's are
-   parts of their own */
+   parts of their own (round 350: the window's frame is in the frame
+   file's part, the frame going out) */
 void port_target_present(void)
 {
 	port_time_enter(PORT_TIME_PRESENT);
@@ -1293,7 +1401,9 @@ static void port_target_present_timed(void)
 	if (port_vulkan_on())
 	{
 		struct port_target depth;
-		port_vulkan_settle(&target);
+		/* round 350: with the window on, a copy of the image for it goes
+		   with the frame's commands (port_window_frame below) */
+		port_vulkan_present(&target, port_window_wanted(), port_graphics.swaps + 1, &port_window_copied);
 		/* with the check, the depth and stencil image is compared with
 		   the memory at every frame as well */
 		if (port_vulkan_checking() && port_depth_buffer_target(&depth))
@@ -1308,5 +1418,6 @@ static void port_target_present_timed(void)
 	}
 	port_time_enter(PORT_TIME_FILE);
 	port_frame_file(&target);
+	port_window_frame(&target);
 	port_time_leave();
 }

@@ -180,6 +180,20 @@ goes, below). The same round made Swap flip the back and front
 buffers' memory, as the game's code shows the console does (the
 choices, below).
 
+Since round 350 the device hands each presented frame to the port's
+window (`port/window`, lane 8's), which is off unless `HALO2_PORT_WINDOW`
+is 1: without the switch the call does nothing more than ask, and no
+window library is loaded. And on the Vulkan backend the present gives
+the frame's commands to the host device without waiting for them: the
+next frame is recorded into a second command buffer while the host
+device works on the first, and only what needs the device finished (a
+copy back to the memory, a read of the image for the frame file, a ring
+full, a visibility result) waits; with the window on, the present's own
+commands copy the frame into host memory for it, and the window gets
+every frame in order, a frame behind while presents go without a wait,
+never waiting for the frame just given (the section on the window and
+the present without a wait, below).
+
 The software rasteriser shares a large draw (a rectangle of 16,384 pixels
 or more) between threads by rows, since round 337 (`graphics_raster.c`):
 bands of four rows dealt round in turn, each thread going through every
@@ -308,7 +322,32 @@ files are byte-identical with 8 threads and with 1.
    Vulkan waits for the host device and render passes, headless none of
    either and the software rasteriser's time where there are draws. The
    notes' time lines (all starting `time:`) are left out of the notes'
-   comparison between four drawing threads and one.
+   comparison between four drawing threads and one;
+11. (round 350) the window: every run above has no window switch, and
+   each frame test prints the window's state at its end (`test.h`,
+   `test_window_line`): off, no frame shown, nothing said, the window
+   library not in the process's memory map. Two more runs of each frame
+   test (headless and Vulkan) turn the window on, on the window library's
+   dummy video driver, with `DISPLAY`, `WAYLAND_DISPLAY` and
+   `WAYLAND_SOCKET` taken out of the environment and an empty runtime
+   folder, so nothing can reach a screen (test.py refuses any other
+   driver): the window must have shown every presented frame (as many as
+   the frame times' file has rows; on Vulkan a frame behind, so all but
+   the last one or two), every check of the test must pass, and the
+   frame the window was handed as the fourth (`HALO2_PORT_WINDOW_FRAME_FILE`,
+   in place of the frame file, whose read-back would wait) must be the
+   test's own fourth frame and the headless device's file, byte for
+   byte. A host without the library gets a line saying those two runs
+   were not made. The window's C files and the runtime's other
+   files (the gamepad the window plugs in, and what that calls) are built
+   into one archive linked after the device, so each test program takes
+   only the files its calls need;
+12. (round 350) the present without a wait: the frame notes count the
+   presents whose commands went to the host device without a wait and
+   the command buffers waited for before they were recorded into again;
+   on the headless device and with the check none, and summed over the
+   three frame tests on Vulkan more than none (`draw_test.cpp` reads its
+   frame back before each present, so nothing is left to give then).
 
 The test follows the game's start-up in lane 7's run order (create, first
 frame, release, push buffer size, create again, palette, start-up states,
@@ -352,14 +391,14 @@ run: no Windows host ran the image this round.)
 | --- | --- |
 | `graphics.h` | what the device's files share: the export macro, the device's words, video memory, resources, the state |
 | `graphics_device.c` | 18 calls: create, reset and release, presenting a frame at the presentation interval's pace and flipping the back and front buffers' memory (round 349) and keeping the display (and the vertical blank thread and its callback), the display filters, back buffer scale, gamma ramp, back, front and depth buffers, render target, viewport and clear |
-| `graphics_target.c` | the pixels of the colour targets and the depth buffer (no game name of its own): which surfaces the device works on, the clears in memory, the draw's way to the rasteriser or the backend (a draw's lines and points made into triangles, round 343), keeping the backend's images and the memory in step, the frame file and its notes; since round 346 the cut at the eye's plane in the draws with no depth test, and the draws and clears of a swizzled 32-bit target (unswizzled into rows, drawn by the software path, swizzled back), which the notes list by the target's shape since round 347; since round 348 such a target's draws and clears go to the backend when it is on (`port_target_raster`: the software path's draws on a copy in rows), counted apart, and the check of its images at each frame |
+| `graphics_target.c` | the pixels of the colour targets and the depth buffer (no game name of its own): which surfaces the device works on, the clears in memory, the draw's way to the rasteriser or the backend (a draw's lines and points made into triangles, round 343), keeping the backend's images and the memory in step, the frame file and its notes, and (round 350) each presented frame handed to the window (`port_window_frame`); since round 346 the cut at the eye's plane in the draws with no depth test, and the draws and clears of a swizzled 32-bit target (unswizzled into rows, drawn by the software path, swizzled back), which the notes list by the target's shape since round 347; since round 348 such a target's draws and clears go to the backend when it is on (`port_target_raster`: the software path's draws on a copy in rows), counted apart, and the check of its images at each frame |
 | `graphics_program.c` | the vertex stage (no game name of its own): the program memory the game loads its vertex programs into, and a vertex run through the selected program, instruction by instruction, on the host's processor; the fog output and (round 343) the point size output it leaves for the pixel stage |
 | `graphics_raster.c` | the triangles (no game name of its own): a primitive's vertices to triangles (lines as parallelograms and points as squares since round 343, with the point sprite's coordinates), the near plane's cut, the cut at the depth range on z (round 345), the cut at the guard lines, the cull mode, and the software rasteriser (colours, texture coordinates and the fog factor weighed through 1/w; through the pixel stage and the depth and stencil tests when the draw needs them; a large draw shared between threads by rows); a triangle's texture coordinate planes, depth plane and planes of u/w and v/w for the level at each pixel, which the backend takes too; the window z's plane with the depth offset (round 346, `port_triangle_z_plane`, both paths' depth on z) and the cut at the eye's plane (`port_clip_eye`) |
 | `graphics_pixel.c` | the pixel stage (no game name of its own): texture formats and their texels (swizzled, linear, palette, compressed blocks), address modes and filters, the mip levels and the level of detail (a triangle's, or a pixel's where it goes into the depth, and always a pixel's for a cube map and the dot-product reads), cube maps, volumes and their swizzled order (round 343), the texture modes (2D, volume, cube, coordinates as colour, the dot-product modes), the pixel program's register combiners and final combiner, the fog register's factor, the alpha test, the depth and stencil tests' state and compares, the depth offset (round 345), the stencil operations, the blend; the texel decoder the backend's texture images are made with |
-| `graphics_vulkan.c` | the Vulkan drawing backend, off unless `HALO2_PORT_GRAPHICS=vulkan` (no game name of its own): the loader, the host device, an image per colour target and one for the depth and stencil buffer, the clears, the drawing pipeline and its SPIR-V shaders, the pixel stage's shaders made per shape and its draws (the textures as host images with their levels, samplers, a uniform buffer slot per draw, the blend, depth and stencil tests as pipeline state, a pass with the depth buffer), the copies to and from the memory, the images dropped when the game hands their memory on (round 343), a pass with the depth buffer's image alone for the draws that write no colour (round 346), an image of a swizzled target in rows, its pixels swizzled at the memory's side alone, and read as its own texture (round 348), the check; since round 349 a vertex ring of 32 MB and 4,096 uniform slots, the textures' hash in four lanes, a draw's render pass kept open for the next draw into the same target, and the counts of `graphics_time.c` |
+| `graphics_vulkan.c` | the Vulkan drawing backend, off unless `HALO2_PORT_GRAPHICS=vulkan` (no game name of its own): the loader, the host device, an image per colour target and one for the depth and stencil buffer, the clears, the drawing pipeline and its SPIR-V shaders, the pixel stage's shaders made per shape and its draws (the textures as host images with their levels, samplers, a uniform buffer slot per draw, the blend, depth and stencil tests as pipeline state, a pass with the depth buffer), the copies to and from the memory, the images dropped when the game hands their memory on (round 343), a pass with the depth buffer's image alone for the draws that write no colour (round 346), an image of a swizzled target in rows, its pixels swizzled at the memory's side alone, and read as its own texture (round 348), the check; since round 349 a vertex ring of 32 MB and 4,096 uniform slots, the textures' hash in four lanes, a draw's render pass kept open for the next draw into the same target, and the counts of `graphics_time.c`; since round 350 two command buffers with a fence each, the present's commands given without a wait (`port_vk_submit`) and every other wait through `port_vk_flush`, which waits for them too |
 | `graphics_lod.h` | a cube map's face and place, and the level of detail of the reads whose place is worked out at the pixel (a cube map at a direction, a flat texture or a cube map at dot products, a cube map at a reflection): written once and compiled twice, as C arithmetic in `graphics_pixel.c` and as SPIR-V instructions in `graphics_shader.c` |
 | `graphics_shader.c` | the backend's pixel stage shaders (no game name of its own): SPIR-V words made from a pixel program's shape, the texture modes, the textures read at an explicit level of detail with the shader's own filter, address modes and border colour (round 342), the pixel's colours and coordinates weighed from the triangle's corners (round 342; since round 343 on any host, the edges in pairs of 32-bit integers) (worked out at the pixel where the corners' w differ, inside a branch, and always for a cube map and the dot-product reads), a cube map as six layers with the face chosen in the shader, a volume as layers with its eight texels weighed in the shader (round 343), a depth texture through the shadow compare at each texel (round 344), the combiners, the final combiner, the fog factor, the alpha test and the depth on w from the triangle's plane (on z too since round 346, from the z plane), step for step as `graphics_pixel.c` works them |
-| `vulkan_api.h` | the part of the Vulkan interface the backend uses, declared from the public specification (the host needs no Vulkan development package) |
+| `vulkan_api.h` | the part of the Vulkan interface the backend uses, declared from the public specification (the host needs no Vulkan development package); the fence and its four calls since round 350 |
 | `graphics_push.c` | 13 names: the push buffer size and segment size, the space requests, the start and end of a push, fences, the lazy vertex state, the kick, the busy test, the vertex cache flush and callbacks |
 | `graphics_visibility.c` | 2 calls: ending a visibility test and reading its result; the pixel count the game's own push words clear and turn on, the draws' pixels added to it (the software path's, and the backend's occlusion queries'), the log of a run's tests |
 | `graphics_resources.c` | 22 calls: creating textures (2D, cube and volume; swizzled and linear) and palettes, the palette header, register and release, busy and block, the lock and unlock calls of textures, cubes, volumes, palettes and surfaces, surface levels, descriptions, and finding a surface within a texture |
@@ -368,7 +407,7 @@ run: no Windows host ran the image this round.)
 | `graphics_memory.c` | the video memory window (mapped at its two addresses through port/runtime's calls), format sizes, face and level layout, the headers the device creates (no game name of its own) |
 | `graphics_record.c` | the push recorder: off unless `HALO2_PORT_PUSH_RECORD` names a file (no game name of its own) |
 | `graphics_time.c` | where a frame's time goes (round 349; no game name of its own): the drawing thread's time split into the device's parts (the game's own code being the time in none), the waits for the host device by the part that asked, and what the backend recorded (render passes, framebuffer switches, barriers, copies); totals in the frame file's notes, a row per presented frame with `HALO2_PORT_GRAPHICS_TIMES` |
-| `device_test.cpp`, `test.h`, `test.py` | the test and its build (since round 346 `test.py` also wants `pixel_test.cpp`'s depth words, the checksums of the light passes' map after each of its checks, the same in every way) |
+| `device_test.cpp`, `test.h`, `test.py` | the test and its build (since round 346 `test.py` also wants `pixel_test.cpp`'s depth words, the checksums of the light passes' map after each of its checks, the same in every way; since round 350 the window's line at the end of each frame test, its runs on the dummy driver and the presents without a wait) |
 | `record_test.cpp` | the push recorder's test |
 | `frame_test.cpp` | the frame's pixels, run on the headless device and on the Vulkan backend; the backend's image dropped when the game hands its memory on; since round 349 the flip (the test keeps a copy of each buffer and compares the frame presented through a lock of the front buffer; `draw_test.cpp` the same) |
 | `draw_test.cpp` | the first geometry: immediate primitives (lines and points among them), push words and draws from vertex streams through the game's built-in vertex program, run as `frame_test.cpp` is |
@@ -2549,6 +2588,86 @@ targets' images, 0 different; the second level at 0.18 and 0.25 frames
 a second, the software rasteriser now 64% of the time with the pass
 kept open.
 
+### The window and the present without a wait (round 350)
+
+**The window's call.** `port_target_present` (`graphics_target.c`) hands
+each presented frame to the port's window (`port/window`, lane 8's:
+`port_window_frame`, right after the frame file), on Swap's thread and
+before the flip. The window is off unless `HALO2_PORT_WINDOW` is 1:
+`port_window_wanted()` is then 0 and nothing more is done (no copy, no
+read-back, no library loaded: the test checks the process's memory map).
+On the headless device the window gets the back buffer's memory as it
+is. The window opens at its first frame (the frame's size times
+`HALO2_PORT_WINDOW_SCALE`), shows the device's two linear 32-bit colour
+formats (the back buffer's), plugs the keyboard and mouse in as a
+gamepad, and closing it ends the run as Ctrl+C does (`port/window/README.md`).
+The window's time is in the frame file's part (`file`) of the frame
+times.
+
+**The present without a wait.** Before round 350 the backend gave a
+frame's commands to the host device at its present and waited until the
+device had finished them (`vkQueueWaitIdle`), so the game's next frame
+was only begun once the device was idle. Now the present gives them
+with a fence (`port_vk_submit`), and the next frame is recorded into the
+second of two command buffers; a command buffer is waited for (its
+fence) only before it is recorded into again, two presents later. Every
+other wait goes through `port_vk_flush` as before, and it waits for the
+present's commands too, so the rings (the corners, the uniform slots and
+their descriptor sets, the textures' staging, the images' staging) are
+only taken from their starts again once the device has finished
+everything given, and every resource let go (an image, a texture, a
+framebuffer) is let go after such a wait, as before. With the check the
+present still waits (the image is compared with the memory there);
+`HALO2_PORT_VULKAN_PRESENT_WAIT=1` has it wait as before round 350.
+
+**The window's frame on the backend.** With the window on, the present's
+own commands copy the back buffer's image into a buffer of host memory
+(three such buffers; each copy keeps the number of the submission that
+carries it, so it is known finished whichever command buffer it went
+in). At a present the window gets the frame before if it has not had it
+yet (that submission waited for if need be), and otherwise this
+present's own frame if that one was waited for at its present (with the
+check, a copy back the present needed, or a frame file's read-back); a
+frame just given without a wait is never waited for. So the window is a
+frame behind while presents go without a wait, at once while they wait,
+every presented frame reaches it in order, and the present does not
+wait for the device. A first version handed the window the newest
+finished frame instead: a waited present's frame then overtook the
+unwaited one before it, and in a whole-game run on the title menus the
+window got 1,319 frames of 2,167 presented (the count below is the
+present rule's). Where there is no image yet (nothing the backend drew)
+the frame is read back as the frame file is.
+
+**What the whole-game runs measured (llvmpipe, the only device on the
+round's host; runs of 1,200 s with the same gamepad script, in three
+batches; runs in one batch ran at once and compare with each other).**
+
+| Batch | Run | Frames presented | Frames the window got | Frames a second |
+| --- | --- | --- | --- | --- |
+| 1 (four runs) | window off, the present waiting (`HALO2_PORT_VULKAN_PRESENT_WAIT=1`) | 2,802 | - | 2.34 (title menus 3.61, second level 1.37) |
+| 1 | window off, the present without a wait | 2,851 | - | 2.38 (title menus 3.68, second level 1.44) |
+| 2 (three runs) | window on, the present waiting | 1,985 | 1,982 | 1.66 |
+| 2 | window on, the present without a wait, newest frame first (first version) | 2,169 | 1,319 | 1.81 (the window 1.10) |
+| 2 | window off, the present without a wait | 2,942 | - | 2.45 |
+| 3 (three runs) | window on, the present waiting | 1,870 | 1,868 | 1.56 |
+| 3 | window on, the present without a wait, every frame in order | 2,064 | 2,061 | **1.72** (the window the same) |
+| 3 | window off, the present without a wait | 3,055 | - | 2.55 (title menus 4.10, second level 1.63) |
+
+The window runs stay on the title menus: the window plugs its keyboard
+gamepad into the first port at the game's first present, before the
+gamepad script starts in that same port, and the window's state then
+hides the script's presses. Their frames are the title's 3D scene, so
+compare window runs with each other. Side by side the present without
+a wait gives 2 to 5% more frames with the window off (5% on the second
+level) and 9 to 10% with it on; on llvmpipe the device's threads and the
+game's share the host's processors, so a device on its own hardware
+should gain more. Handing the window its frame costs about 4 ms a frame
+(the frame file's part).
+`HALO2_PORT_WINDOW_FRAME_FILE` writes the frame the window was handed
+(the frame `HALO2_PORT_FRAME_NUMBER` names) as a picture, as the frame
+file does: the test compares it with the test's own frame and the
+headless device's file, byte for byte.
+
 ### Volumes and a flat texture read as a cube map (round 343)
 
 **What the game's code shows.** The game makes volume textures: its
@@ -2824,8 +2943,13 @@ game writes are counted, not read.
   drawing threads (8) close to a second (217 frames and 238 million
   pixels in the same 75 s).
   With the Vulkan backend every pixel stage draw is the host device's.
-- A window: frames go to a file (`HALO2_PORT_FRAME_FILE`); the window
-  waits for a yes, since it would open on the user's display.
+- A window of its own: since round 350 each presented frame goes to the
+  port's window (`port/window`) when `HALO2_PORT_WINDOW` is 1, as the
+  frame file has it (the back buffer's memory on the headless device; on
+  the Vulkan backend the image read back, a wait for the host device at
+  every frame while the window is on), and to a file
+  (`HALO2_PORT_FRAME_FILE`) when one is named. The backend draws into
+  images of its own and presents nothing to a display itself.
 - The `0xf0000000` view needs the addresses 0xf3145000 to 0xf4000000 free
   when the program starts. When randomisation took them, the program runs
   again without it (above); when even that fails (a host that refuses to

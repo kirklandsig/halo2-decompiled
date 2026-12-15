@@ -790,6 +790,7 @@ int main()
 		D3DDevice_Release();
 	}
 
+	test_window_line();
 	printf("done %d failures\n", test_failures);
 	return test_failures ? 1 : 0;
 }

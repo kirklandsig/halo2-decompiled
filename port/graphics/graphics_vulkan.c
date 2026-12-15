@@ -146,8 +146,37 @@ static VkQueue port_vk_queue;
 static uint32_t port_vk_queue_family;
 static VkPhysicalDeviceMemoryProperties port_vk_memory;
 static VkCommandPool port_vk_pool;
-static VkCommandBuffer port_vk_commands;
+static VkCommandBuffer port_vk_commands;  /* the buffer being recorded: one of the two below */
 static int port_vk_recording;            /* commands recorded and not yet given to the host device */
+/* round 350: the present gives the frame's commands to the host device
+   without waiting for them (port_vk_submit), and the next frame is
+   recorded into the other of two command buffers while the host device
+   works on the first. A buffer given so is waited for (its fence) only
+   when it is to be recorded into again; everything else that needs the
+   host device finished (a copy back to the memory, a read of the image,
+   a ring full, a query's result, a resource destroyed) goes through
+   port_vk_flush, which waits for every buffer given. So the rings (the
+   corners, the uniform slots and descriptor sets, the textures' staging,
+   the images' staging) are only taken again from their start after such
+   a wait, as before: a buffer still running never has its room written
+   over. HALO2_PORT_VULKAN_PRESENT_WAIT=1 has the present wait as before
+   round 350. */
+#define PORT_VULKAN_SUBMITS 2
+static VkCommandBuffer port_vk_command_buffers[PORT_VULKAN_SUBMITS];
+static VkFence port_vk_fences[PORT_VULKAN_SUBMITS];
+static int port_vk_pending[PORT_VULKAN_SUBMITS];  /* given with its fence and not waited for */
+static unsigned long port_vk_numbers[PORT_VULKAN_SUBMITS]; /* the number of each buffer's last submission */
+static unsigned long port_vk_submitted;           /* submissions numbered so far (1, 2, ...) */
+static unsigned long port_vk_finished;            /* every submission up to this number is finished
+                                                     (a queue's fence is signalled after everything
+                                                     given before it) */
+static int port_vk_current;                       /* the index of port_vk_commands */
+static int port_vk_in_flight;                     /* commands given and not waited for */
+static int port_vk_present_waits;                 /* HALO2_PORT_VULKAN_PRESENT_WAIT */
+static unsigned long port_vk_submits_unwaited;    /* presents given without a wait */
+static unsigned long port_vk_fence_waits;         /* buffers waited for before recording into them again
+                                                     (or, for the window, the frame before) */
+static unsigned long port_vk_window_frames;       /* frames handed to the window from its copies */
 /* round 349: the render pass the last draw left open, for the next draw
    into the same framebuffer through the same pass. The software Vulkan
    device loads and stores a pass's whole target at its start and end,
@@ -506,9 +535,23 @@ static int port_vulkan_start(void)
 	allocate_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
 	allocate_info.commandPool = port_vk_pool;
 	allocate_info.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-	allocate_info.commandBufferCount = 1;
-	if (vkAllocateCommandBuffers(port_vk_device, &allocate_info, &port_vk_commands) != VK_SUCCESS)
+	allocate_info.commandBufferCount = PORT_VULKAN_SUBMITS;
+	if (vkAllocateCommandBuffers(port_vk_device, &allocate_info, port_vk_command_buffers) != VK_SUCCESS)
 		return port_vulkan_fail("no command buffer");
+	port_vk_current = 0;
+	port_vk_commands = port_vk_command_buffers[0];
+	/* round 350: a fence for each, for the present's submission */
+	{
+		VkFenceCreateInfo fence_info;
+		int k;
+		char const *wait = getenv("HALO2_PORT_VULKAN_PRESENT_WAIT");
+		port_vk_present_waits = wait && *wait && strcmp(wait, "0") != 0;
+		memset(&fence_info, 0, sizeof(fence_info));
+		fence_info.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+		for (k = 0; k < PORT_VULKAN_SUBMITS; k++)
+			if (vkCreateFence(port_vk_device, &fence_info, NULL, &port_vk_fences[k]) != VK_SUCCESS)
+				return port_vulkan_fail("no fence");
+	}
 	/* one colour attachment that keeps what the image holds: the clear is
 	   a command inside the pass, over the rectangle asked for */
 	memset(&attachment, 0, sizeof(attachment));
@@ -644,6 +687,22 @@ static int port_vk_begin(void)
 	VkCommandBufferBeginInfo info;
 	if (port_vk_recording)
 		return 1;
+	/* round 350: the buffer may still be running from a present two
+	   submissions back: it is waited for before it is recorded again */
+	if (port_vk_pending[port_vk_current])
+	{
+		port_time_enter(PORT_TIME_WAIT);
+		if (vkWaitForFences(port_vk_device, 1, &port_vk_fences[port_vk_current], 1, UINT64_MAX) != VK_SUCCESS)
+		{
+			port_time_leave();
+			return port_vulkan_fail("the host device did not finish a frame's commands");
+		}
+		port_time_leave();
+		port_vk_pending[port_vk_current] = 0;
+		if (port_vk_finished < port_vk_numbers[port_vk_current])
+			port_vk_finished = port_vk_numbers[port_vk_current];
+		port_vk_fence_waits++;
+	}
 	memset(&info, 0, sizeof(info));
 	info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
 	info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
@@ -761,39 +820,90 @@ int port_vulkan_queries_precise(void)
 	return port_vulkan_state > 0 && port_vk_query_precise;
 }
 
-/* gives the recorded commands to the host device and waits for them */
+/* gives the recorded commands to the host device and waits for them, and
+   (round 350) for any the present gave without a wait; then every ring is
+   free again */
 static int port_vk_flush(void)
 {
 	VkSubmitInfo submit;
 	int i;
-	if (!port_vk_recording)
+	if (!port_vk_recording && !port_vk_in_flight)
 	{
 		port_vk_pixel_flushed();
 		port_vk_queries_read();
 		return 1;
 	}
-	port_vk_close_pass();
-	port_vk_recording = 0;
-	if (vkEndCommandBuffer(port_vk_commands) != VK_SUCCESS)
-		return port_vulkan_fail("a command buffer could not be ended");
-	memset(&submit, 0, sizeof(submit));
-	submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-	submit.commandBufferCount = 1;
-	submit.pCommandBuffers = &port_vk_commands;
 	/* round 349: the wait's time, by the part that asked (graphics_time.c) */
 	port_time_enter(PORT_TIME_WAIT);
-	if (vkQueueSubmit(port_vk_queue, 1, &submit, VK_NULL_HANDLE) != VK_SUCCESS ||
-		vkQueueWaitIdle(port_vk_queue) != VK_SUCCESS)
+	if (port_vk_recording)
+	{
+		port_vk_close_pass();
+		port_vk_recording = 0;
+		if (vkEndCommandBuffer(port_vk_commands) != VK_SUCCESS)
+		{
+			port_time_leave();
+			return port_vulkan_fail("a command buffer could not be ended");
+		}
+		memset(&submit, 0, sizeof(submit));
+		submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+		submit.commandBufferCount = 1;
+		submit.pCommandBuffers = &port_vk_commands;
+		if (vkQueueSubmit(port_vk_queue, 1, &submit, VK_NULL_HANDLE) != VK_SUCCESS)
+		{
+			port_time_leave();
+			return port_vulkan_fail("the host device did not take the commands");
+		}
+		port_vk_submitted++;
+	}
+	if (vkQueueWaitIdle(port_vk_queue) != VK_SUCCESS)
 	{
 		port_time_leave();
 		return port_vulkan_fail("the host device did not take the commands");
 	}
 	port_time_leave();
+	port_vk_finished = port_vk_submitted;
+	port_vk_in_flight = 0;
+	for (i = 0; i < PORT_VULKAN_SUBMITS; i++)
+		port_vk_pending[i] = 0;
 	for (i = 0; i < PORT_VULKAN_IMAGES; i++)
 		port_vulkan_images[i].staging_busy = 0;
 	port_vk_vertex_used = 0;
 	port_vk_pixel_flushed();
 	port_vk_queries_read();
+	return 1;
+}
+
+/* round 350: the present's submission: the recorded commands given to the
+   host device with their buffer's fence, without a wait; the next
+   commands go into the other buffer. Nothing is taken again from the
+   rings' starts (port_vk_flush does that, after its wait), so the host
+   device reads what it was given while the next frame is recorded. With
+   HALO2_PORT_VULKAN_PRESENT_WAIT it is port_vk_flush, as before. */
+static int port_vk_submit(void)
+{
+	VkSubmitInfo submit;
+	if (port_vk_present_waits)
+		return port_vk_flush();
+	if (!port_vk_recording)
+		return 1;
+	port_vk_close_pass();
+	port_vk_recording = 0;
+	if (vkEndCommandBuffer(port_vk_commands) != VK_SUCCESS)
+		return port_vulkan_fail("a command buffer could not be ended");
+	if (vkResetFences(port_vk_device, 1, &port_vk_fences[port_vk_current]) != VK_SUCCESS)
+		return port_vulkan_fail("a fence could not be reset");
+	memset(&submit, 0, sizeof(submit));
+	submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+	submit.commandBufferCount = 1;
+	submit.pCommandBuffers = &port_vk_commands;
+	if (vkQueueSubmit(port_vk_queue, 1, &submit, port_vk_fences[port_vk_current]) != VK_SUCCESS)
+		return port_vulkan_fail("the host device did not take the commands");
+	port_vk_pending[port_vk_current] = 1;
+	port_vk_numbers[port_vk_current] = ++port_vk_submitted;
+	port_vk_in_flight = 1;
+	port_vk_submits_unwaited++;
+	port_vk_current = (port_vk_current + 1) % PORT_VULKAN_SUBMITS;
+	port_vk_commands = port_vk_command_buffers[port_vk_current];
 	return 1;
 }
 
@@ -3834,7 +3944,11 @@ int port_vulkan_settle(struct port_target const *target)
 	image = port_vulkan_state > 0 ? port_vk_image_of(target, 0) : NULL;
 	if (image)
 	{
-		settled = port_vk_bring_memory(image) && port_vk_flush();
+		/* round 350: without the check nothing reads the image here, so
+		   the frame's commands go to the host device without a wait (a
+		   frame file or the window reads it through port_vulkan_sync,
+		   which waits) */
+		settled = port_vk_bring_memory(image) && (image->shadow ? port_vk_flush() : port_vk_submit());
 		if (settled && image->shadow)
 		{
 			/* round 349: the check's time (graphics_time.c) */
@@ -3845,6 +3959,208 @@ int port_vulkan_settle(struct port_target const *target)
 	}
 	pthread_mutex_unlock(&port_vulkan_lock);
 	return settled;
+}
+
+/* ---- the window's frame without a wait (round 350) ----
+
+   With the window on (port/window), the presented frame's image is copied
+   into a buffer of host memory by the present's own commands, and the
+   frame goes to the window once the host device has finished it. At a
+   present the window gets the frame before, if it has not had it yet
+   (its submission waited for if need be), and otherwise this present's
+   own frame if that one was waited for at its present (with the check,
+   a copy back the present asked for, or HALO2_PORT_VULKAN_PRESENT_WAIT);
+   a frame just given without a wait is never waited for. So the window
+   is a frame behind while presents go without a wait, at once while they
+   wait, and every presented frame reaches it in order. Each copy keeps
+   the number of the submission that carries it (port_vk_submitted), so it
+   is known finished once port_vk_finished reaches it, whichever command
+   buffer it went in. Before round 350 the window's frame was read back at
+   its present with a wait, as the frame file still is. */
+#define PORT_VULKAN_WINDOW_COPIES 3
+struct port_vk_window_copy
+{
+	VkBuffer buffer;
+	VkDeviceMemory memory;
+	unsigned char *bytes;
+	VkDeviceSize size;
+	int filled;              /* a frame copied here, not handed on yet */
+	unsigned long number;    /* the submission that carries the copy */
+	unsigned long frame;     /* the frame's number */
+	DWORD width, height, format;
+};
+static struct port_vk_window_copy port_vk_window_copies[PORT_VULKAN_WINDOW_COPIES];
+
+/* waits for the submission numbered NUMBER (and everything before it) if
+   it is not known finished; 1 when finished */
+static int port_vk_wait_number(unsigned long number)
+{
+	int k, wait = -1;
+	if (number <= port_vk_finished)
+		return 1;
+	/* the buffer given with its fence soonest at or after that submission */
+	for (k = 0; k < PORT_VULKAN_SUBMITS; k++)
+		if (port_vk_pending[k] && port_vk_numbers[k] >= number &&
+			(wait < 0 || port_vk_numbers[k] < port_vk_numbers[wait]))
+			wait = k;
+	if (wait < 0)
+		return 0;   /* not given yet (still being recorded) */
+	port_time_enter(PORT_TIME_WAIT);
+	if (vkWaitForFences(port_vk_device, 1, &port_vk_fences[wait], 1, UINT64_MAX) != VK_SUCCESS)
+	{
+		port_time_leave();
+		return 0;
+	}
+	port_time_leave();
+	port_vk_pending[wait] = 0;
+	if (port_vk_finished < port_vk_numbers[wait])
+		port_vk_finished = port_vk_numbers[wait];
+	port_vk_fence_waits++;
+	return 1;
+}
+
+/* the copy of a colour image into a free window buffer (made, or made
+   larger, when first needed), recorded into the current command buffer;
+   1 when recorded */
+static int port_vk_window_record(struct port_vulkan_image *image, struct port_target const *target, unsigned long frame)
+{
+	struct port_vk_window_copy *copy = NULL;
+	VkDeviceSize size = (VkDeviceSize)image->width * image->height * 4;
+	VkBufferImageCopy region;
+	int k;
+	if (image->depth || image->swizzled)
+		return 0;
+	/* a buffer the window has had its frame from, or never used (a copy
+	   handed on or passed over was finished, so nothing still writes it);
+	   with none, the oldest frame not handed on is let go, once finished */
+	for (k = 0; k < PORT_VULKAN_WINDOW_COPIES && !copy; k++)
+		if (!port_vk_window_copies[k].filled)
+			copy = &port_vk_window_copies[k];
+	if (!copy)
+		for (k = 0; k < PORT_VULKAN_WINDOW_COPIES; k++)
+			if (!copy || port_vk_window_copies[k].frame < copy->frame)
+				copy = &port_vk_window_copies[k];
+	if (copy->filled && !port_vk_wait_number(copy->number) && !port_vk_flush())
+		return 0;
+	copy->filled = 0;
+	if (copy->size < size)
+	{
+		if (copy->buffer)
+		{
+			/* the old buffer may still be read by commands given: they
+			   are waited for first, as for every resource let go */
+			if (!port_vk_flush())
+				return 0;
+			vkDestroyBuffer(port_vk_device, copy->buffer, NULL);
+			vkFreeMemory(port_vk_device, copy->memory, NULL);
+			memset(copy, 0, sizeof(*copy));
+		}
+		if (!port_vk_host_buffer(size, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &copy->buffer, &copy->memory, &copy->bytes))
+		{
+			port_graphics_note("graphics: no buffer for the window's frames: the window's frame is read back with a "
+				"wait");
+			memset(copy, 0, sizeof(*copy));
+			return 0;
+		}
+		copy->size = size;
+	}
+	if (!port_vk_begin())
+		return 0;
+	port_vk_layout(image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+	port_vk_copy_region(image, &region);
+	region.bufferRowLength = image->width;
+	port_time_count(PORT_COUNT_COPIES);
+	port_vk_close_pass();
+	vkCmdCopyImageToBuffer(port_vk_commands, image->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, copy->buffer, 1,
+		&region);
+	copy->filled = 1;
+	copy->number = port_vk_submitted + 1;   /* the submission the current commands go in */
+	copy->frame = frame;
+	copy->width = image->width;
+	copy->height = image->height;
+	copy->format = target->format;
+	return 1;
+}
+
+int port_vulkan_present(struct port_target const *target, int window, unsigned long frame, int *copied)
+{
+	struct port_vulkan_image *image;
+	int settled = 0;
+	*copied = 0;
+	pthread_mutex_lock(&port_vulkan_lock);
+	image = port_vulkan_state > 0 ? port_vk_image_of(target, 0) : NULL;
+	if (image)
+	{
+		settled = port_vk_bring_memory(image);
+		if (settled && window)
+			*copied = port_vk_window_record(image, target, frame);
+		/* without the check nothing reads the image here, so the frame's
+		   commands go to the host device without a wait (a frame file
+		   reads it through port_vulkan_sync, which waits) */
+		settled = settled && (image->shadow ? port_vk_flush() : port_vk_submit());
+		if (settled && image->shadow)
+		{
+			port_time_enter(PORT_TIME_CHECK);
+			port_vk_check_frame(image);
+			port_time_leave();
+		}
+	}
+	pthread_mutex_unlock(&port_vulkan_lock);
+	return settled;
+}
+
+int port_vulkan_window_frame(unsigned long now, unsigned long after, unsigned char const **pixels, DWORD *width,
+	DWORD *height, DWORD *format, unsigned long *frame)
+{
+	struct port_vk_window_copy *before = NULL, *own = NULL, *best = NULL;
+	int k;
+	pthread_mutex_lock(&port_vulkan_lock);
+	if (port_vulkan_state > 0)
+	{
+		/* the newest frame before this present's that the window has not
+		   had, and this present's own */
+		for (k = 0; k < PORT_VULKAN_WINDOW_COPIES; k++)
+		{
+			struct port_vk_window_copy *copy = &port_vk_window_copies[k];
+			if (copy->filled && copy->frame <= after && copy->number <= port_vk_finished)
+				copy->filled = 0;   /* overtaken by a frame read back for the window, and finished */
+			if (!copy->filled || copy->frame <= after)
+				continue;
+			if (copy->frame < now)
+			{
+				if (!before || copy->frame > before->frame)
+					before = copy;
+			}
+			else if (copy->frame == now)
+				own = copy;
+		}
+		if (before)
+		{
+			/* given at least a present ago: waited for if need be */
+			if (port_vk_wait_number(before->number))
+				best = before;
+		}
+		else if (own && own->number <= port_vk_finished)
+			best = own;   /* waited for at its own present */
+		/* else this present's frame is still on the host device: never
+		   waited for here; it goes at the next present */
+		if (best)
+		{
+			*pixels = best->bytes;
+			*width = best->width;
+			*height = best->height;
+			*format = best->format;
+			*frame = best->frame;
+			/* it and any older frame are let go (an older one is finished,
+			   being given before it) */
+			for (k = 0; k < PORT_VULKAN_WINDOW_COPIES; k++)
+				if (port_vk_window_copies[k].filled && port_vk_window_copies[k].frame <= best->frame)
+					port_vk_window_copies[k].filled = 0;
+			port_vk_window_frames++;
+		}
+	}
+	pthread_mutex_unlock(&port_vulkan_lock);
+	return best != NULL;
 }
 
 int port_vulkan_sync(struct port_target const *target)
@@ -3998,6 +4314,15 @@ unsigned long port_vulkan_images_dropped(void)
 	return port_target_counts.images_dropped;
 }
 
+void port_vulkan_submit_counts(unsigned long counts[3])
+{
+	pthread_mutex_lock(&port_vulkan_lock);
+	counts[0] = port_vk_submits_unwaited;
+	counts[1] = port_vk_fence_waits;
+	counts[2] = port_vk_window_frames;
+	pthread_mutex_unlock(&port_vulkan_lock);
+}
+
 void port_vulkan_forget_all(void)
 {
 	int i;
@@ -4080,6 +4405,17 @@ static void port_vulkan_stop(void)
 		vkDestroyRenderPass(port_vk_device, port_vk_render_pass, NULL);
 		if (port_vk_depth_pass)
 			vkDestroyRenderPass(port_vk_device, port_vk_depth_pass, NULL);
+		for (i = 0; i < PORT_VULKAN_SUBMITS; i++)
+			if (port_vk_fences[i])
+				vkDestroyFence(port_vk_device, port_vk_fences[i], NULL);
+		for (i = 0; i < PORT_VULKAN_WINDOW_COPIES; i++)
+		{
+			if (port_vk_window_copies[i].buffer)
+				vkDestroyBuffer(port_vk_device, port_vk_window_copies[i].buffer, NULL);
+			if (port_vk_window_copies[i].memory)
+				vkFreeMemory(port_vk_device, port_vk_window_copies[i].memory, NULL);
+			memset(&port_vk_window_copies[i], 0, sizeof(port_vk_window_copies[i]));
+		}
 		vkDestroyCommandPool(port_vk_device, port_vk_pool, NULL);
 		vkDestroyDevice(port_vk_device, NULL);
 		vkDestroyInstance(port_vk_instance, NULL);

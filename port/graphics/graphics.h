@@ -995,6 +995,28 @@ void port_vulkan_forget_all(void);
 unsigned port_vulkan_handed_on(DWORD physical, DWORD length);
 /* the images dropped that way since the program started */
 unsigned long port_vulkan_images_dropped(void);
+/* round 350: the presents whose commands went to the host device without
+   a wait, the command buffers waited for (their fence) before they were
+   recorded into again or for the window's frame, and the frames handed
+   to the window from its copies (graphics_vulkan.c, port_vk_submit); the
+   first none with HALO2_PORT_VULKAN_PRESENT_WAIT or with the check */
+void port_vulkan_submit_counts(unsigned long counts[3]);
+/* round 350: the present's part of the backend: the memory's newer pixels
+   to the back buffer's image, with window set a copy of the image into a
+   buffer of host memory for the window recorded with the frame's commands
+   (*copied 1 when it was), and the commands given to the host device
+   without a wait (with the check: waited for, and the image compared
+   with the memory, as port_vulkan_settle); 1 when there is an image */
+int port_vulkan_present(struct port_target const *target, int window, unsigned long frame, int *copied);
+/* round 350: the window's next frame among those copied after frame
+   `after`: the newest before frame `now` (this present's), its commands
+   waited for if need be; else this present's own if its commands were
+   waited for at the present (this present's is never waited for here).
+   1 with its pixels (width * 4 bytes a row, valid until the next
+   present), size, format and number; each frame is handed once, in
+   order, and any older one left is dropped */
+int port_vulkan_window_frame(unsigned long now, unsigned long after, unsigned char const **pixels, DWORD *width,
+	DWORD *height, DWORD *format, unsigned long *frame);
 
 /* ---- the drawing backend's shaders (graphics_shader.c) ---- */
 
