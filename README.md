@@ -20,6 +20,20 @@ Microsoft, Bungie or 343 Industries. **Read [LEGAL.md](LEGAL.md)** for the
 project's scope, what it does not contain, and its rules for contributions,
 and [PROVENANCE.md](PROVENANCE.md) for where its information comes from.
 
+**The recreated code already runs.** The project's native port builds the
+game from this repository's source for a PC and runs it on the game data from
+the player's own copy. These are its first frames: the game's own menus,
+drawn by the port on Linux through Vulkan (on a software device, off-screen).
+[Recompiling](#recompiling) has the progress.
+
+<p>
+<a href="https://github.com/kirklandsig/halo2-decompiled/releases/download/port-screenshots-2026-12-15/port-main-menu.png"><img src="https://github.com/kirklandsig/halo2-decompiled/releases/download/port-screenshots-2026-12-15/port-main-menu.png" width="400" alt="The game's main menu, drawn by the native port"></a>
+<a href="https://github.com/kirklandsig/halo2-decompiled/releases/download/port-screenshots-2026-12-15/port-campaign-options.png"><img src="https://github.com/kirklandsig/halo2-decompiled/releases/download/port-screenshots-2026-12-15/port-campaign-options.png" width="400" alt="The campaign options menu, drawn by the native port"></a>
+</p>
+
+<sub>The pictures are files of the <a href="https://github.com/kirklandsig/halo2-decompiled/releases/tag/port-screenshots-2026-12-15">port screenshots release</a>
+(four screens), not part of the repository.</sub>
+
 **This is a community-driven decompilation.** It is built in the open by many
 people: contributors who claim a range and send pull requests, and maintainers
 who review, merge and keep the build honest. Many of the people working on it,
