@@ -2870,6 +2870,11 @@ static inline long ratings_party_spread(s_surface_description *variant)
 // calling existing `session_summary_get_player_value` on 830 1023 (`2596 B`, and 885 at `2924 B, exact fr=0xb4, +0x7,
 // ret 8` with 5-way `else if` + scoped `long histogram` + `function_1934b0`, breaking callers `0x6d4c0` 242 and `0x73530`
 // 8). Still BLOCKED on top `0x192e60` cross-TU expansion. Body unchanged at 830.
+// M3 lane 16 r274 (fast screens with 0x6d4c0, 0x73530, 0x192e60 and 0x193300, MATCH each run; control 830 at
+// 2812/2828 B, +0x2): the clamp's compare written from the bound's side (`lower >= adjusted`) 830 (same code); the
+// group loop's rated test read from the summary's player copy 830 (2816 B); its membership test read from the summary's
+// groups 839 (2772 B); both 859; the excess test without its zero clamp (the remaining room is never negative after the
+// opening test) 940 (2692 B). Still BLOCKED on the link's inline choice for the top 0x192e60. Body unchanged.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

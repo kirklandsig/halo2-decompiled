@@ -1986,6 +1986,11 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // retail's `[esp+0x20]` slot); non-union `z, y, x` `origin` 304 (`1243 B`); single-exit exclusion helper 305 (`1245 B`);
 // kind-24 shape local 321 (`1246 B`); aggregate or `s_dwords3` `hit` publish 340 (`1226 B`); `hit`-before-`origin`
 // declaration + `z, y, x` `origin` + `y, x, z` `hit` + aggregate publish 347 (`1243 B`). Body unchanged at 238.
+// M3 lane 16 r274 (fast screens with 0x182020, 0x1821d0, 0x182800, 0x1829b0, 0x182b90 and 0x183670, MATCH each run;
+// control 238 at 1247/1243 B, +0x2): the record's flag as a shifted bit test `(record[4] >> 5) & 1` 238 (same code); the
+// surface masked before its shift `(data & 0x1fff0000) >> 16` 238 (same code); the entry as `(word)data` 304 (1243 B,
+// retail's length); the key adjust's shape-pointer test ahead of the kind test 242 (1248 B); the masked surface with the
+// word entry 304 (1243 B). Body unchanged at 238.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

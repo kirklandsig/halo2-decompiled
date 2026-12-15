@@ -1027,6 +1027,14 @@ void function_11bed0(s_location *location, point3f const *point);
 // A direct boolean advance with that guard or data_datum_index, a validity result alone or
 // with a spatial result, and a boolean step primed by handle, slot, empty handle or filtered
 // record all give 148. The query expands again in all eight.
+// The packed for loop with the full advance in its increment still expands the location query. Selecting a nullable
+// record, source or position, by a branch or a continue, gave 167/163/137 each way. A separate success return gave
+// 148/148/136, a single result and conditional output 167/167/148. Packing at the loop test gave 85 from the handle,
+// 85 without the restart, 94 advancing the slot and 85 with data_find_index. Typed and checked pointer tests 136/163.
+// Two range exits restored the call at 54 in either order, positive intervals and byte bounds 65 each way. Low nibble
+// bounds, excluding the outside ranges, separate low and upper bits or a low-bit test in range 57 each, two bit pairs
+// 89/71. NOT kept: split comparisons and changed branches. The 54 is held as a patch. It calls at +0x6c instead of +0x66.
+// It sign-extends the mode and jumps twice where retail masks and jumps once.
 // M3 lane GB r163 (45 untried compiled fast trials across 3 batches with all 12 matched peers 0x11bed0, 0x11be90,
 // 0x16bc00, 0x219cc0, 0x219d90, 0x21cf80, 0x21a1e0, 0x125920, 0x14a280, 0x1d48f0, 0x21dde0 and 0x21cc60 MATCH every
 // run, 0 caveats on 0x21a100; control 77 at 217/217 B, +0x1; body unchanged): putting the inline datum-advance
