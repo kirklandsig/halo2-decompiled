@@ -21,7 +21,7 @@ From any checkout, with Python 3 and the compilers (no Wine):
     python3 port/link.py --compiler clang --run 60 --run-through --fake-objects
                                                                   # run past missing functions, list them in order
     python3 port/link.py --compiler clang --no-game-build         # the checker's build, to compare
-    python3 port/link.py --compiler clang --target linux          # clang with the host's layout
+    python3 port/link.py --compiler clang --target linux          # clang with the host's layout (Linux names: the bridge below)
     python3 port/link.py                                          # GCC, the probe's own command
     python3 port/link.py --compiler clang --compare TAG           # what changed since an earlier run
     python3 port/link.py --tag one --files src/actors.cpp         # a few files while working
@@ -948,7 +948,8 @@ since a menu frame takes about 1 s):
     rounds 307 to 309, in about half the Vulkan runs to the second level
     on main since lane 4's rounds 340 to 342, round 310 below; lane 4's
     round 343 drops the image, and with it no run of round 311 had the
-    write-back or stopped, below):
+    write-back or stopped, below; on main since 2026-12-14, and no run of
+    round 312's hunt on main had it, below):
     in one of seven runs with the Vulkan backend, `--port-opt 3` and the
     25-s presses (round 307), a read at address 0 in `function_16b90`+0x37
     (`src/unknown_0167a0.cpp:179`, matched): `*(long const *)parameters`
@@ -1123,6 +1124,20 @@ since a menu frame takes about 1 s):
       the 3 with the surface at 0xaad000 had their write-back away from
       the block and played on. With round 343 on main, a Vulkan run to the
       second level needs no fix of its own; a hunt on main then shows it.
+    - **Round 312: gone on main.** Main has lane 4's round 343 (and its
+      round 344). The same hunt on main with no scratch graphics (round
+      311's settings and prints, one more print in the drop, 2 batches of
+      6 at once): 12 of 12 runs reached the second level and played on to
+      the time limit (720 s; 666 to 1,242 ticks there), 3 of them with
+      surface 18 over the second level's tag block's tail (at 0x6c1000
+      once and 0x6ac000 twice; the other 9 at 0xaad000, clear of it). In
+      every run the backend dropped the surface's image once, when the
+      cache took the memory back (the handed-on range exactly the
+      surface's, 362 to 435 s into the game's clock), no image was
+      written back into the game's memory after the second level's load,
+      and the cache file's copies and the loads' reads equal their
+      sources (30 copy ends and 18 loads a batch, 0 pieces differ). The
+      data folder's listing hashed the same before and after each batch.
 
 At the time limit the snapshot says where the time goes: the main thread
 waits in the host C library's condition wait under the graphics device's
@@ -1192,6 +1207,91 @@ first virtual function out of line (`src/unknown_2e8240.cpp`) emits its
 table strongly (36 bytes) over another file's weak one (16 bytes); the
 port's compiler emits it only where the console build does.
 
+## Linux names (the bridge)
+
+A Linux-named link (GCC, clang's linux target) asks for a platform call by
+its plain C name (`GetTickCount`) and for a C++ library function by its
+Itanium name (`_Z15function_3e2ff0Pv`), while the port's runtimes, devices
+and library calls are written for the port's compiler and define each one
+only under its Microsoft name (`_GetTickCount@0`,
+`?function_3e2ff0@@YGXPAX@Z`; port/runtime's `PORT_EXPORT` gives the
+function that name as its assembler name). Until round 312 every such name
+was listed missing (`platform-todo.tsv`: 211 with clang linux, 48 with
+GCC; 18 and 2 more grouped "other signature").
+
+Since round 312 link.py bridges them itself, with no change to the port's
+code: for each name a game object calls that no object defines and that the
+port defines under a Microsoft name (a C name `_Name@N` or `@Name@N` of the
+same identifier, or a C++ free function whose `llvm-undname` form has the
+same qualified name and parameters), it writes a jump from the Linux name to
+the Microsoft one (`linux-names/linux-names.s`, assembled into an object
+that joins the link with the port's own code). A jump changes nothing a
+call passes or returns, so it is right exactly when the caller and the
+definition agree on the calling convention and the bytes of arguments, and
+each name is checked first: a generated unit includes a game file that
+calls it (the declaration that caller saw) and classifies the name's type
+with templates, compiled with the link's own compiler: its convention
+(written out for all three, since the probe's clang command makes fastcall
+the default), the bytes of its arguments (each rounded up to 4, as both the
+decoration and the i386 stack count them) and whether it returns a class or
+union. A name is bridged only when the convention and the bytes are the
+definition's. Names the host's runtime defines (`operator new` and
+`delete`) are left to it. `linux-names.tsv` lists every candidate, the name
+it jumps to, the game file it was checked in, what the check found, and why
+it was or was not bridged; `--no-linux-names` leaves the bridge out.
+`port/link/link_test.py`'s `bridge` check links a game file that calls a
+standard call, a fast call and a C++ standard call by Linux names with port
+code that defines them under Microsoft names only, and runs it: each result
+and the stack pointer come out as the calls' own, and a name declared with
+4 bytes against the port's `@8` is not bridged.
+
+Not bridged, and listed: member functions (the port's take `this` in ECX,
+a Linux caller passes it on the stack, and the classes the port writes in C
+lay out their tables of virtual functions as Microsoft's compiler does) and
+data (a jump cannot stand for a variable). With clang linux these are 5:
+the graphics device's lazy vertex-state setter and its static push-segment size
+(port/graphics/graphics_push.c), and the constructors of `c_page_allocator`
+and `c_library_32a850` and the former's destructor (port/library/pages.c).
+They need the port's code built with Linux names and the Itanium layout.
+
+The bridge also joins a constructor's or destructor's two Itanium names.
+The Itanium ABI names a constructor twice (complete object `C1`, base
+object `C2`), and clang emits only one of them for an inline constructor
+(it calls the base-object one for a complete object), while a file that
+sees only the declaration calls `C1`. With no virtual base the two are one
+function, so the bridge jumps from the one called to the one emitted; it
+does so only while no class in the game's source has a virtual base
+(link.py reads src/, include/ and the port's headers for one; there is
+none), and keep_inline counts a constructor kept when its other name is
+emitted. That takes three constructors off the clang linux list
+(`kind_object_3192b0`, `listeners_30d1b0`,
+`c_user_interface_text_buffer_32`), and the first of them was where its run
+stopped, in a static constructor before the game's main.
+
+With the bridge (round 312) the clang linux link lacks no platform name and
+no inline function, and its run goes through the static constructors and
+into the game's start-up, through 33 of the bridged names (2,759 calls in
+round 312's measurement, an instrumented copy of the bridge: the threads
+and their waits, files, memory, the console's settings and video mode, the
+saved-game signatures, the graphics device's creation and its first swap),
+with no missing function before it stops 0.6 s in: `font_cache_initialize` (`src/unknown_1406b0.cpp:358`)
+calls `allocate` on `g_468758`, a `c_data_allocator` whose table pointer is
+`g_479860`, which points into `g_453300`, a table of standard-call
+functions (`src/unknown_11c9c0.cpp:62-78`; `function_11ca20` takes the
+size). Under Microsoft's convention a member call passes `this` in ECX and
+the callee pops its arguments, so a standard-call function with the same
+parameters can stand in a table slot, as it does on the console; under the
+Itanium convention a member call passes `this` on the stack and the caller
+pops, so the standard-call function takes `this` for the size and pops 4
+bytes the caller pops again, and the next return goes to the call's first
+stack argument (address 0x38). No compiler flag makes clang's linux target
+call members as Microsoft's does (its default convention flag covers free
+functions only). This is the first place a Linux-named build of the
+unchanged game source meets an ABI difference at run time; the port's
+compiler (msvc-elf), whose member calls are Microsoft's, does not meet it.
+GCC's link stops earlier, at `function_12190`, whose file GCC cannot read
+yet (inline assembly).
+
 ## Data alignment
 
 Every global keeps the alignment its object gives it: the compiler puts
@@ -1259,13 +1359,16 @@ are now compiled unoptimised and never expanded (clang's `optnone`, GCC's
 of 100 are kept at -O1 and at -O2 (the host link then leaves no name
 undefined), and the -O0 link is unchanged.
 
-On clang's linux target three inline constructors stay missing: the Linux
-ABI names a constructor twice (complete and base object), and clang emits
-an inline one's complete-object name as an alias it drops when nothing in
-the file uses it. The port's compiler (one name per constructor) does not
-meet this.
+On clang's linux target three inline constructors stayed missing until
+round 312: the Linux ABI names a constructor twice (complete and base
+object), and clang emits only the base-object name of an inline one, while
+other files call the complete-object name. Since round 312 a unit that
+emits the other name counts as keeping it, and the Linux-names bridge
+jumps from one name to the other ("Linux names (the bridge)", above); none
+is left. The port's compiler (one name per constructor) does not meet
+this.
 
-## Current numbers (2026-12-14, 1,827 game files)
+## Current numbers (2026-12-15, 1,828 game files)
 
 Main has every port lane's layer (lane 12's compiler layer and probe,
 lane 4's system services, graphics device and runtime, lane B's sound
@@ -1274,8 +1377,14 @@ every game file compiles with the port's compiler. No fix root is needed
 for a run without data, and with the data and a scripted gamepad the run
 reaches the first level's first physics step on main and, with stops 8
 and 9 answered (stop 8 by `--stand-in g_484b38`, stop 9 in a scratch
-root), the second level (above). Round 311 measured the rows marked
-(311) at its start and end: rounds 307 to 310's counts with one more game
+root), the second level (above). Round 312 measured the rows marked
+(312) at its start and end: one more game file on main
+(`src/unknown_3724b0.cpp`, which every compiler builds), two more runtime
+names in the port's link (`memchr`, `strndup`, host C library calls the
+host links resolve), and in the Linux-named links the bridge ("Linux
+names (the bridge)" above): the start's counts are the rows with
+`--no-linux-names`, the same as round 311's with the new file. Round 311
+measured the rows it marked at its start and end: rounds 307 to 310's counts with one more game
 file in each (`src/view_limits.cpp`, new on main, which every compiler
 builds), and the clang linux link's two strong duplicates gone with the
 declaration questions (answered on main, below). Rounds 307 to 310's were
@@ -1291,19 +1400,21 @@ library's newer name) and its scripted gamepad file
 
 | Tree, compiler | Objects | Undefined | not compiled | other signature | not emitted | no source | platform | runtime | helper | Duplicates (strong; weak a strong overrides) | The run (`--run`) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| main, clang msvc-elf (the port's compiler) (311) | 1,827 | 157 | 0 | 0 | 0 | 0 | 0 | 151 | 6 | 0; 1 | the frame loop, 60 frames a second |
+| main, clang msvc-elf (the port's compiler) (312) | 1,828 | 159 | 0 | 0 | 0 | 0 | 0 | 153 | 6 | 0; 1 | the frame loop, 60 frames a second |
 | the same with `--no-game-build` | 1,825 | 147 | 0 | 0 | 3 | 0 | 0 | 138 | 6 | 0; 1 | 2 missing, then a null read in the AI start-up |
 | the same with `--online-native` | 1,825 | 160 | 0 | 0 | 0 | 0 | 0 | 154 | 6 | 0; 1 | the frame loop |
 | the same at -O1 (`--flag=-O1`) | 1,825 | 146 | 0 | 0 | 0 | 0 | 0 | 140 | 6 | 0; 1 (and 3 weak, sizes differ) | the frame loop |
-| main, clang linux (311) | 1,823 | 431 | 28 | 23 | 3 | 0 | 211 | 159 | 7 | 0; 0 | stops at an inline constructor, from a static constructor |
-| main, GCC (the probe's command) (311) | 339 | 460 | 249 | 4 | 0 | 2 | 48 | 148 | 9 | 0; 0 | stops at `function_12190` (not compiled) |
+| main, clang linux, with the bridge (312) | 1,824 | 201 | 28 | 5 | 0 | 0 | 0 | 161 | 7 | 0; 0 | passes the static constructors and 33 bridged names; stops 0.6 s in at a table of standard-call functions called as virtual members (the Itanium member call) |
+| the same with `--no-linux-names` (312) | 1,824 | 433 | 28 | 23 | 3 | 0 | 211 | 161 | 7 | 0; 0 | stops at an inline constructor, from a static constructor |
+| main, GCC (the probe's command), with the bridge (312) | 339 | 414 | 249 | 2 | 0 | 2 | 0 | 152 | 9 | 0; 0 | stops at `function_12190` (not compiled) |
+| the same before the bridge (round 312's start) | 339 | 464 | 249 | 4 | 0 | 2 | 48 | 152 | 9 | 0; 0 | the same |
 
 Every file the probe accepts compiles to an object (no code generation
 failures in any row), every image links (the port's compiler: a 9.6 MB run
 image, 5.4 MB at -O1 in round 302), and in every run the host link agrees
 with the groups. The port's own code defines 419 names main's msvc-elf
 objects need. With the port's compiler the host link leaves no name
-undefined: the 157
+undefined: the 159
 are the host's C and C++ library names and the compiler's helpers, which
 the host's libraries supply. The weak name a strong one overrides is the
 network page allocator's table of virtual functions (lane 14's
@@ -1315,16 +1426,20 @@ forward to, and `src/unknown_2de890.cpp`, which defines that member and
 expands it): one source body, either copy is right.
 
 The same sources as a Windows program (`--windows`, rounds 310 and 311,
-on main): 1,827 COFF objects (round 311), both C library DLLs' images
+on main): 1,828 COFF objects (round 312), both C library DLLs' images
 link, and no name is missing ("The Windows image", above; round 308's preview tree lacked 31,
 from two graphics files that had no Windows build then).
 
 In the Linux-named links (clang linux, GCC) every platform name, and the
 library functions grouped "other signature", are names the port's own code
 already defines, under the Microsoft name the port's compiler gives them
-(`_Name@N`, `@Name@N`, `?Name@...`); `platform-todo.tsv` says which. Those
-links would need the runtimes built with the game's own conventions and
-names for a Linux target, not new platform code.
+(`_Name@N`, `@Name@N`, `?Name@...`). Since round 312 link.py's bridge
+reaches them from the Linux names, each checked against the calling file's
+declaration ("Linux names (the bridge)", above): `platform-todo.tsv` is
+empty for both, and "other signature" keeps only the member functions and
+the static datum the port's C code defines under Microsoft names (5 with
+clang linux, 1 with GCC, plus GCC's `operator delete` that only the port's
+own code calls).
 
 ## The platform layer's work
 
@@ -1399,7 +1514,12 @@ load meets them (above):
   one links 0x466dd8 is for retail's bytes to say). With them under
   `#if GAME_BUILD`, which the port's compiler builds with, the solver's
   block would exist before the first physics step and the stand-in could
-  go.
+  go. **Round 312:** the create function is on main now (lane B's round
+  629, `src/unknown_3724b0.cpp`, matched: `function_3724b0` returns a new
+  0x4020-byte workspace around a 16 KB buffer, `include/solver_workspace_3724b0.h`),
+  but no source calls it or names the record 0x466dd8, and nothing sets
+  `g_484b38`: the record and its initialiser are still missing, so runs
+  keep `--stand-in g_484b38`.
 - The data the physics solver reads at the level's first physics step
   (stop 9), which the source leaves out on purpose (docs/RECOMPILING.md).
   How the port's build passes that point is the maintainers' decision.
@@ -1488,10 +1608,12 @@ In order of what each brings in (the port's compiler):
    graphics side is lane 4's round 343 (a function the backend gives the
    runtime that drops its images over memory the game hands on), which
    passed every run of round 311 in game (23 to the second level, 13 of
-   them with the surface over the tag block). Until it lands
-   on main, a Vulkan run to the second level stops in about half the
-   runs, and the software backend is unaffected. Each new place a run
-   stops past that is listed with its owner as before.
+   them with the surface over the tag block) and is on main since
+   2026-12-14: round 312's hunt on main, with no scratch graphics, had
+   12 of 12 Vulkan runs reach the second level and play on to the time
+   limit, 3 of them with the surface over the tag block, with no
+   write-back after the load (item 15). Stop 13 is answered. Each new
+   place a run stops past that is listed with its owner as before.
 3. Speed. With round 304's presses and the software pixel stage a run
    reaches the second level at 570.9 s (round 307: the menus to 367.6 s,
    the first level's opening at real time, 5,732 ticks in 203 s) and
@@ -1512,8 +1634,21 @@ In order of what each brings in (the port's compiler):
    about 21 ticks a second (5,862 ticks in 274 s). A press during the
    opening (A) does not shorten it.
 4. A Linux-named link: the declaration questions are answered on main
-   (round 311, "Declaration questions" above), so what it still needs
-   is the runtimes' names for a Linux target (`platform-todo.tsv`).
+   (round 311), and since round 312 link.py's bridge gives every platform
+   name and the port's standard-call library functions their Linux names
+   ("Linux names (the bridge)" above): `platform-todo.tsv` is empty for
+   clang linux and GCC, and clang linux lacks no inline function. Left:
+   the port's member functions and one static datum (5 with clang linux:
+   port/graphics/graphics_push.c and port/library/pages.c, which would
+   need a Linux-named, Itanium-layout build of those files), and, at run
+   time, the first ABI difference of the unchanged game source: a table
+   of standard-call functions used as a class's virtual functions
+   (`g_453300` behind `g_468758`, `src/unknown_11c9c0.cpp:62-78`), which
+   only Microsoft's member call reaches; the clang linux run stops there
+   0.6 s in. Whether a Linux-named build is wanted past that is the
+   maintainers' question; the port's compiler (msvc-elf) does not meet it.
+   GCC's link still stops at the 1,488 files GCC cannot read (inline
+   assembly).
 5. The Windows image's run. Both images link on main with no name
    missing (round 310, "The Windows image" above); `--windows-run` under
    Wine, in a prefix that needs no update, says how far the game gets
