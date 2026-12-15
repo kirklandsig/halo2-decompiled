@@ -1223,6 +1223,16 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // requested point 184. Optional origin through integration 338, with velocity 394, with the input bit 295
 // (direct 0x1c4a80 but a run-time null test, last two lose 0x118700). NOT kept: one-caller helpers, order
 // and grouping need a match. The 172 form is held as a patch.
+// M3 lane GC r94 (11 compiled untried fast trials on clean HEAD with all 14 matched peers 0x1e5b50, 0x1fc4b0,
+// 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450, 0x1fa810, 0xa9f70 and
+// 0xdc370 MATCH every run; control 262 at 1192/1164 B, +0xbb; body unchanged): typed `*(point3f *)(out + 0x58) =
+// *g_468788`, existing `bit_vector_test` on active bit 8 only, `matrix.position.z = margin * 0.5f + matrix.position.z`
+// inside `capsule_update_1e55d0`, and `0.3f * (real)g_510c54->field_2_3` in case 6 all tie 262 (`1192 B`, same code);
+// `point3f const &` origin reference without `rate` local 266 (`1196 B`); existing `bit_vector_set` on the outer
+// blocked-flag writes only 267 (`1196 B`); `length_sq3f(&velocity)` without `&velocity &&` guard 267 (`1196 B`);
+// preset `g_47f05c` capsule radius with `candidate > radius` 268 (`1196 B`); inlining `margin` inside
+// `capsule_update_1e55d0` 275 (`1200 B`); existing `bit_vector_test` on the `0x20` flag only 277 (`1204 B`);
+// compound ternary without reloading `current` 286 (`1216 B`). Still BLOCKED-BY 0xb7430. Body unchanged at 262.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

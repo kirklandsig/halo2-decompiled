@@ -2714,6 +2714,18 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // file-local inline delete-tail helper `1067` (`4596 B`, stays out of line under `/Ob1`); non-fallthrough `case 1`/
 // `case 2` calling `function_b9c60` (either case order) `1151` (`4791 B`; with movement `cross3f_staged`/`cross3f`
 // `1173` at `4802 B`). Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 976.
+// M3 lane GC r94 (14 untried compiled /Ob1 fast trials with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690,
+// 0xfc330, 0xf87f0, 0xf86f0, 0xf8db0 and 0xfc030 all MATCH every run, 0xfaa60 1125, 0 caveats; control 976 at
+// 4682/4682 B, +0x2, fr 0x114; body unchanged): gravity via `bit_vector_test` 976 (4682 B, same code); speed-curve
+// update via `vector3f_scale` + `vector3f_add` 976 (4683 B); case 2 reusing `projectile` instead of fresh
+// `PROJECTILE_GET` 968 (4688 B, -8, NOT kept: omits retail's 0xfa006 fresh object lookup and moves length away from
+// retail's 4682 B); collision lerp via `vector3d_from_points3d` + `vector3f_scale` + `vector3f_add` 1005 (4682 B);
+// collision `collision_count != 10 && action != 2` / `< 10 && action != 2` 1019 / 1031 (4690 / 4696 B, fr 0x110);
+// spin reading `projectile->rotation_axis` directly 1025 (4663 B); guidance reading `projectile->linear_velocity`
+// directly 1025 (4697 B); per-arm `function_faa30` in range check 1026 (4666 B); spin rotating flag dword mask 1034
+// (4703 B); loop-head speed via `sqrt(dot3f(...))` 1037 (4663 B); all `projectile->flags` via `bit_vector_test` 1049
+// (4718 B); spin in-place `incoming` scalars with `axis` pointer / direct `rotation_axis` 1119 / 1133 (4567 / 4554 B,
+// fr 0x108). Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 976.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {
@@ -3132,7 +3144,8 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // so it is reverted.
 // MiniMax I (11-15): no new form, no lower score (1196): the frame is 0x220 against retail's 0x218, the velocity arrives on the stack where retail takes it in a register, and 0xfd7d0's register arguments still differ, which is the callee's own split.
 // MiniMax S (11-15): no new form, no lower score (1196): the frame is 0x220 against retail's 0x218, the velocity arrives on the stack where retail takes it in eax, and the callee 0xfd7d0 still takes its projectile index in eax and three of its six out-pointers in ecx, edx and edi; reordering that declaration trades 0xfd7d0's own score for this one's length.
-// score 1125 (was 1168): Bounce block parallel vector and existing vector3f_scale for perpendicular and parallel
+// score 1112 (was 1125): Velocity noise scaling via existing scale_vector_by_double (plain confirmed 1112 at 4812/4828 B,
+// matching retail 0xfb563..0xfb5c6 x87 random-range + fadd + triple fmul/fstp). Earlier 1125 (was 1168): Bounce block parallel vector and existing vector3f_scale for perpendicular and parallel
 // (plain confirmed 1125 at 4808/4828 B, aligned 920 -> 915, masked 497 -> 419; restores retail's xmm5 zero coloring).
 // Earlier 1115 (was 1146): Retail owner-store order and internal flag2 update in projectile_impact_effect_parameters,
 // two-statement scale_a clamp, settled testing response_type == 3, 2-arm bit_vector_set on object_flags bit 3,
@@ -3516,6 +3529,19 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // `request.location.spatial` writes without `position` copy 1155 (`4780 B`); `copy_vector` on both `end_point` and stored
 // normal 1187 (`4828 B`); `TEST_FIELD_BIT` on `response_flags` bits 1/0 1197 (`4808 B`). Still BLOCKED-BY `0xfaa30` (`/Ob1`)
 // and `projectile_effect_parameters_initialize` `flags = 0` (`0xfcbc0`). Body unchanged at 1125.
+// M3 lane GC r94 (16 compiled untried /Ob1 fast trials + plain full-LTCG confirmation across all 34 functions in
+// src/projectiles.cpp and flippers 0x0c2d00, 0x1c4590, 0x214ac0 and 0x214b80, 32/32 matched file peers + all 4
+// baseline-matched flippers MATCH, 0xf8eb0 unchanged at 976, 0 caveats; control 1125 at 4808/4828 B, +0x2, fr=0x21c):
+// KEPT existing `scale_vector_by_double` (`include/vector_products.h`) for impact velocity noise scaling -> 1112 (-13,
+// plain-confirmed, `4812/4828 B, fr=0x21c`, matching retail `0xfb563..0xfb5c6` x87 random-range + `fadd` + triple
+// `fmul`/`fstp`; same 1112 with `(double)` cast, with `function_259d0` with or without `(double)` cast, or with a
+// `double` local at `fr=0x220`). Other trials on 1125: bounce `parallel` via `vector3d_from_points3d` alone, falloff
+// `vector3d_from_points3d` + `magnitude3d`, water `end_point` via `vector3f_add_scaled`, and manual `i,j,k`
+// `speed_squared` all tie 1125 (`4808 B`); `bit_vector_set` on damage site 1 only 1131 (`4808 B`); falloff `magnitude3d`
+// alone 1142 (`4792 B`); settle velocity zero via `*g_4687a4` 1150 (`4808 B`); early-false `potential` `if` chains 1167
+// (`4836 B, fr=0x220`); bounce velocity update via `vector3d_from_points3d` + `vector3f_add` 1170 (`4792 B`);
+// `response_flags` via `bit_vector_test` 1198 (`4812 B`); unary `-dot3f(velocity, &collision->normal)` 1202 (`4840 B`).
+// Still BLOCKED-BY `0xfaa30` (`/Ob1`) and `projectile_effect_parameters_initialize` `flags = 0` (`0xfcbc0`).
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)
@@ -3798,10 +3824,9 @@ no_effects:
 
 		if (length != 0.0f)
 		{
-			length = projectile_random_range(-response->velocity_noise, response->velocity_noise) + length;
-			velocity->i = length * velocity->i;
-			velocity->j = length * velocity->j;
-			velocity->k = length * velocity->k;
+			scale_vector_by_double(velocity,
+				projectile_random_range(-response->velocity_noise, response->velocity_noise) + length,
+				velocity);
 		}
 	}
 

@@ -1315,6 +1315,20 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // clusters: ramp 1/2 computing third, up0, and down0 ahead of both subtractions, output 3.0f vs third3 XMM
 // priority without re-hoisting 0.0f, site-3 s->distance load ahead of 12/8, and settle fstp/nq interleaving.
 // Body unchanged at 567.
+// M3 lane GA r156 (23 untried compiled fast trials across 2 batches with 0x1eb6f0, 0x1eb640, 0x1ed4a0 and 0x30bf0 all
+// MATCH every run, 0 caveats; control 567 at 2877/2881 B, +0x9, 734/734 insns; body unchanged): on clean 567 (12 pure
+// real forms): `PIN(...) * g_510c54->rate` in settle, negated `||` closing flags test, and `6.f + rem / e` all tie 567
+// (identical code); ternary `step`/`len3` limit clamps 571 (`2877 B`); sequential `rem -= up * 0.5f; rem -= down *
+// 0.5f;` 579 (`2876 B, 734/734 insns`); inlined `PIN` weights `v` and `w` 667 (`2880 B, +0x5`); ternary `n`/`n2` 677
+// (`2879 B`); `MAX(0.f, step - up - down)` with `0.5f * (...)` halves 735 (`2869 B, +0x5, 727/734 insns`; same 735
+// with `n += rem / e`; 719 also with `MAX` `lo`/`hi`; 728 also with a `double` settle factor local; 728 on the 564
+// paired `point_offset_along_vector` + `vector3d_from_points3d` base). On a file-local 3-site step helper taking
+// `(bool, real)` + k-j-i length helper + existing vector helpers (11 match-pursuit trials, NOT kept: 1-caller helpers
+// and match-only forms): coalesced cap + `if (rem < 0.f)` 546 (`2871/2881 B, +0x1d, 733/734 insns`, held as a patch; +
+// `double` settle factor local 550 at `2877 B, 738/734`; + `MIN(third3, ...)` 575 at `2850 B`; + `MAX(0.f, ...)` ramp
+// 694/708); ternary cap 592 (`2828 B`), + `MAX` ramp 740, + `MIN(third3, ...)` 706, + `double` settle factor 731, +
+// all combined 695 (`2866 B, 734/734 insns`, identical to taking `s_ease_state const *` in the step helper). Body
+// unchanged at 567.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,
