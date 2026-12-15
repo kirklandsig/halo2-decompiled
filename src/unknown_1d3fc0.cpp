@@ -44,6 +44,21 @@ PRIVATE __forceinline vector3f *transform_forward_normalize_1d3fc0(transform4x3f
  return &matrix->forward;
 }
 
+static inline bool havok_component_begin_rebuild(s_havok_component *component)
+{
+ bool was_active = TEST_FIELD_BIT(component->flag5);
+ if (was_active)
+  function_1d1260(component);
+ function_1d01c0(component);
+ return was_active;
+}
+
+static inline void havok_component_end_rebuild(s_havok_component *component, bool was_active)
+{
+ if (was_active)
+  function_1d1540(component);
+}
+
 /* Matches retail byte for byte (plain check, m3 lane 10 round 115). Three forms below look odd and are what the match
    needs; VC 7.1 puts the younger of two fields first in every float product and sum here, and a field's age is set by
    how the code first reaches it (a field named directly is oldest, then the first component of a vector whose address
@@ -60,14 +75,10 @@ void __stdcall function_1d3fc0(long arg_0, s_havok_component *arg_1)
  transform4x3f local_1[6];
  if (TEST_FIELD_BIT(arg_1->flag10))
  {
-  bool local_7 = TEST_FIELD_BIT(arg_1->flag5);
-  if (local_7)
-   function_1d1260(arg_1);
-  function_1d01c0(arg_1);
+  bool was_active = havok_component_begin_rebuild(arg_1);
   function_bd020(arg_1->object_index);
   function_1cf120(arg_0);
-  if (local_7)
-   function_1d1540(arg_1);
+  havok_component_end_rebuild(arg_1, was_active);
  }
  else if (TEST_FIELD_BIT(arg_1->flag9))
  {
