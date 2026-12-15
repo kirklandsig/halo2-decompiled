@@ -2959,6 +2959,10 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // `0x10c` 695 (`3373 B`); single-expression `(real)(raw * 0.5f) + 0.5f` 656 (`3403/3403 B`, same unfactored ratio code
 // as split statements, NOT kept: steering cast) and with `for` loop 736 (`3346 B, fr=0xd0, 2 fpatan`). Body unchanged
 // at 677 (held byte match still blocked by layout flipper 0x185be0).
+// M3 lane 16 r272: the held byte match, re-applied unchanged, now costs nothing (0x185be0 is already unmatched on
+// main; full check 12680, 0 lost), but it stays held: the overlay channel pointer bound to `channel` only shapes the
+// code. Untried: a one-caller helper taking the channel pointer as its parameter in place of the alias. Body unchanged
+// at 677.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -4174,6 +4178,17 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // On the match-only `fr=0x80` decision-flag lead: renaming `local_8`/`local_9`/`local_15`/`local_16` ties 530 (`2582 B,
 // +0x28, mk=102`), and `active_flags` ahead of `unknown08` in `9c`/`bc` scores 571 (`2580 B, +0x28, mk=79`). Still
 // BLOCKED-BY contributor 0xe6a20. Body unchanged at 548.
+// M3 lane GB r150 (13 untried real fast trials + 1 diagnostic with all 15 matched peers 0x10ee70, 0x10eea0, 0x111590,
+// 0x113910, 0x10eef0, 0xe6a20, 0xe6b00, 0xe70b0, 0x10dc70, 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070, 0xb6760 and 0xdd360
+// MATCH every run; control 548 at 2577/2577 B, +0x0, fr=0x7c, 703/703 insns, al=114, mk=72; body unchanged): typed
+// `s_unit_definition *local_3` (`local_3->unit.flags`), `dword local_9` alone, `channel_9c` `if/else` looping guard
+// with `(dword)` shift 14, `channel_9c` `short` flags cast with `(dword)(word)` shift 14, `channel_9c` nested guard
+// without a local, nested inner `!(local_2->unknown6e & 1)` in the clear test, and `local_2->stored_names` throughout
+// on the 548 base all tie 548 (`2577 B`, identical code); `local_30 = local_6 ? true : !local_28` 549 (`2577 B`),
+// `!local_28 ? true : local_6` 613 (`2564 B`), single-expression OR tail return 559 (`2581 B`), `channel 0`
+// `active_flags` ahead of `local_14` then `local_13` 602 (`2575 B`), `channel_9c` pre-extracted `bool` loop bit 611
+// (`2582 B`), `byte local_8` alone 623 (`2589 B`); diagnostic `if (local_6) local_30 = true; else if (!local_28)
+// local_30 = true;` after `local_29` 555 (`2577 B, fr=0x7c`). Still BLOCKED-BY contributor `0xe6a20`. Body unchanged at 548.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {

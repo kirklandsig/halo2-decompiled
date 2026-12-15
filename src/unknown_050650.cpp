@@ -2281,6 +2281,13 @@ struct s_actor_looking_structure_view
 // (924 B), with both 38; the seven-argument inline with dot3f 128 (928 B). The loop optimiser's view on main: six
 // reduced pointer values for the direction's components, one pair merged, so one walking pointer serves k and j and
 // the pointer for i is derived from it each pass. Body unchanged.
+// copy_vector for the rotating input, horizontal input, winner, both inputs or all three 155/214/130/227/222.
+// With function_29962f, dot3f or basis_dot_xzy for ranking 35/145, both eight-argument traces with the
+// grouped score, dot3f or basis_dot_xzy 138/38/145. The getter with dot3f fixes cross k but loads axis k early.
+// dot_product2d_stepwise plus height for ranking, acceptance or both 145/143/54. Adding the planar dot to
+// the height product 18 (EDI follows j, both cross orders still differ), adding height to the planar dot 145.
+// actor_moving_get and actor_get with their own record views 4/4 (same code), with both direct traces 20/20.
+// The movement view with dot3f for ranking 127.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -2995,6 +3002,12 @@ struct s_actor_looking_turn_request
 // term as `!(idle && alert_state >= 3)` 442 (same code); the animation record bound through a const reference before
 // the state read 442 (same code); the marker arm's cosine set between the k clear and the normalize 572 (1960 B).
 // Still BLOCKED-BY 0x1fdd90. Body unchanged.
+// F620: copy_vector for both initial directions 549, marker and combat inputs 531, aiming result 529,
+// looking result 527, reference updates 518, the three outputs 470, all copies 596. Marker projection
+// via vector3f_assign 530. Select the looking record before a shared decode 554, by priority before
+// idle 534, or with a direct state-6 copy 541. Select by override in the looking, aiming or both calls
+// 552/561/536. The 0xc8 frames take the actor on the stack. Compare the requested pose by name 494,
+// keep both pose tests through the yaw 499, use the request's short side 481. 0x1fdd90 still expands.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

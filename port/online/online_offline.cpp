@@ -21,8 +21,8 @@
    With PORT_ONLINE_NATIVE defined, the families online_native.cpp does
    natively (start-up and the link, the title address, the socket calls,
    the secure layer's keys, addresses and connections, the QoS probes
-   between machines, and the online service's start-up and clean-up) are
-   left out here; the byte-order calls
+   between machines, the online service's start-up and clean-up, and the
+   voice engine) are left out here; the byte-order calls
    and XNetRandom stay, being the same either way. Every other call still
    answers offline. */
 
@@ -849,6 +849,8 @@ extern "C" HRESULT __stdcall XOnlineQuerySearchGetResults(void *task,
 
 /* ---- voice ------------------------------------------------------------- */
 
+#ifndef PORT_ONLINE_NATIVE   /* online_native.cpp has the engine */
+
 /* The engine the game drives: any non-NULL object (the game calls its
    methods directly and keeps only the pointer). No headset is ever
    reported, so the game sends and plays no voice. */
@@ -901,3 +903,5 @@ HRESULT __stdcall XHVEngine::VoiceMailRecord(DWORD port, DWORD maximum_time, DWO
 HRESULT __stdcall XHVEngine::VoiceMailStop(DWORD port) { (void)port; return S_OK; }
 HRESULT __stdcall XHVEngine::DoWork(void) { return S_OK; }
 unsigned long __stdcall XHVEngine::Release(void) { return 0; }
+
+#endif /* PORT_ONLINE_NATIVE */
