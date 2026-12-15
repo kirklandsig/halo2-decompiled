@@ -1034,6 +1034,20 @@ bool g_47f05b;
 // the buffer's end less its start 36 (146 B), on the subclass 38 (144 B). The 0x453760 store is still dropped in all
 // thirteen, so a bit field's read of its own word does not keep it. With the subclass that one store is the only
 // difference left (38 of retail's 39 instructions, aligned difference 2). Body unchanged at 34.
+// M3 lane GB r159 (15 untried compiled fast trials with all 12 matched peers 0x146ac0, 0x146b30, 0x146b80, 0x146bf0,
+// 0x146da0, 0x146de0, 0x146fd0, 0x147090, 0x1470f0, 0x147110, 0x22c0a0 and 0x22c3e0 MATCH unless noted, 0x146e30 120
+// unless noted, 0 target caveats; control 34 at 141/146 B, +0x25; header, src/unknown_22c0a0.cpp, src/unknown_1470f0.cpp
+// and body restored). Clean forms on a `0x15040`-byte storage subclass all score 35 (`140/146 B`, 38/39 retail insns
+// exact, `0x453760` elided): inside a `novtable` 1-arg base constructor, member-read `m_size` mask guard, member-read
+// `m_size` non-negative clamp ternary (0x126ec0-style) or `if`, user-defined assignment operator on a fixed-fields
+// struct, and a padding-member constructor taking the upcast abstract-allocator pointer; compiler-synthesized default
+// constructor on the storage subclass (both default-init and value-init); storage member with a user-defined
+// non-virtual destructor; cross-TU `__stdcall` creators in src/unknown_22c0a0.cpp; cross-TU out-of-line fixed
+// constructors and creator in src/unknown_1470f0.cpp; inline refcount-init method in `s_havok_refcount_header`; and
+// direct `g_4798b0.m_unknown04++` via include/game_havok_memory.h. Also eliding `0x453760`: masking `m_size` in the
+// derived 1-arg constructor body 34 (`140 B`, moves the size store past `m_count`); non-polymorphic fixed-fields struct
+// as first base ahead of `c_havok_abstract_allocator` 39 (`148 B`, breaks `0x146b80` 9, `0x146e30` 126); and
+// `__forceinline` template placement helper for both allocators 118 (`67 B`, outlines). Body unchanged at 34.
 // @retail 0x146a20
 void function_146a20(void)
 {
