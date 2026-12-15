@@ -31,7 +31,8 @@ int __attribute__((cdecl)) port_test_echo(int s);
 int __attribute__((cdecl)) port_test_close(int s);
 int __attribute__((cdecl)) port_test_send_raw(unsigned short port, const void *data, int length);
 int __attribute__((cdecl)) port_test_setenv(const char *name, const char *value);
-int __attribute__((cdecl)) port_test_fork(void);
+int __attribute__((cdecl)) port_test_second(const void *state, int size);
+int __attribute__((cdecl)) port_test_is_second(void *state, int size);
 int __attribute__((cdecl)) port_test_wait_child(int child, int milliseconds);
 void __attribute__((cdecl)) port_test_sleep(int milliseconds);
 int __attribute__((cdecl)) port_test_free_base(unsigned int *base);
@@ -187,6 +188,32 @@ static void datagrams(void)
 	test_socket_address to_b = test_ipv4(test_loopback, port_b);
 	check(sendto(a, message, 6, 0, (const sockaddr *)&to_b, 0x10) == 6 && wait_readable(b, 2000) &&
 		recvfrom(b, buffer, sizeof(buffer), 0, NULL, NULL) == 6, "sendto and recvfrom with no sender asked for");
+
+	/* a datagram longer than the room for it: the room is filled and the
+	   rest is gone, on every host (online_host.h) */
+	check(sendto(b, message, 11, 0, (const sockaddr *)&to_a, 0x10) == 11 && wait_readable(a, 2000), "a datagram of 11 bytes, for a room of 4");
+	memset(buffer, 0, sizeof(buffer));
+	memset(&from, 0xcc, sizeof(from));
+	from_length = sizeof(from);
+	read = recvfrom(a, buffer, 4, 0, (sockaddr *)&from, &from_length);
+	check(read == 4 && memcmp(buffer, message, 4) == 0 && buffer[4] == 0, "recvfrom: the first 4 bytes, and no more written");
+	check(from_length == 0x10 && from.address.port == htons(port_b) && from.address.ipv4_address == htonl(test_loopback),
+		"recvfrom: the sender of the datagram that was cut off");
+	check(recv(a, buffer, sizeof(buffer), 0) == -1 && WSAGetLastError() == WSAEWOULDBLOCK, "recv: the rest of it is gone");
+
+	/* a datagram to a port nobody holds: it is sent, and the socket's
+	   next read finds nothing (a Windows host would fail that read with a
+	   notice of its own, which the host side keeps from the game); a
+	   datagram after it arrives as ever */
+	unsigned short port_c = 0;
+	check(port_test_free_udp_port(&port_c) == 0 && port_c != port_a && port_c != port_b, "a port nobody holds");
+	test_socket_address to_nobody = test_ipv4(test_loopback, port_c);
+	check(sendto(a, message, 6, 0, (const sockaddr *)&to_nobody, 0x10) == 6, "sendto a port nobody holds: sent");
+	port_test_sleep(50);
+	check(recvfrom(a, buffer, sizeof(buffer), 0, (sockaddr *)&from, &from_length) == -1 &&
+		WSAGetLastError() == WSAEWOULDBLOCK, "the next read finds nothing, and fails no other way");
+	check(sendto(b, message, 11, 0, (const sockaddr *)&to_a, 0x10) == 11 && wait_readable(a, 2000) &&
+		recvfrom(a, buffer, sizeof(buffer), 0, NULL, NULL) == 11, "and the next datagram arrives");
 
 	check(sendto(b, message, 4, 1, (const sockaddr *)&to_a, 0x10) == -1 && other_reason(), "flags other than 0 are not taken");
 	check(sendto(b, message, 4, 0, (const sockaddr *)&to_a, 8) == -1 && other_reason(), "a short address is not taken");
@@ -632,6 +659,17 @@ static void set_base(unsigned base)
 	XNetStartup(&parameters);
 }
 
+/* what the client's process needs of the host's: all a host that splits a
+   process in two has to hand over is already there, and a host that
+   starts the program again hands this over (online_native_test_host.c) */
+struct test_second
+{
+	XNADDR host;
+	XNKID kid;
+	XNKEY key;
+	unsigned base;
+};
+
 /* the client: joins the host's session as function_59e50 0x59e50 does,
    once under a key the host never registered (dropped there), then
    under the session's; and reads the host's answer */
@@ -711,7 +749,13 @@ static void peers(void)
 		WSAGetLastError() == WSAEWOULDBLOCK;
 	check(dropped, "it is dropped: WSAEWOULDBLOCK");
 
-	int child = port_test_fork();
+	test_second second;
+	memset(&second, 0, sizeof(second));
+	second.host = host;
+	second.kid = kid;
+	second.key = key;
+	second.base = client_base;
+	int child = port_test_second(&second, sizeof(second));
 	if (child == 0)
 	{
 		closesocket(s);
@@ -1681,6 +1725,16 @@ static void link_down(void)
 
 int __cdecl main(void)
 {
+	test_second second;
+	if (port_test_is_second(&second, sizeof(second)))
+	{
+		/* the client's process, on a host that starts the program again
+		   for it: the start-up the first process had done, then its part
+		   (the settings came with the environment) */
+		who = "(client) ";
+		startup();
+		client(&second.host, &second.kid, &second.key, second.base);
+	}
 	port_test_setenv("PORT_ONLINE_ADDRESS", "127.0.0.1");
 	port_test_setenv("PORT_ONLINE_PORT_BASE", "0");
 	startup();

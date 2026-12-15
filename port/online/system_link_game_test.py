@@ -62,7 +62,9 @@ of the port's start-up. Then:
    samples, one channel, 8,000 a second), and each client's earpiece
    writes what it plays to heard.wav in the client's folder. The script
    compares the two: how loud each 20 ms is must follow the file's, later
-   by the time the voice takes.
+   by the time the voice takes. A file of 20 seconds or more is judged in
+   parts of ten seconds, each at its own place: the earpiece's queue may
+   make a pause a little longer or shorter.
 
    With --vanish client the last client's program just ends after its
    frames in the map, as when a console is switched off, and with --vanish
@@ -153,6 +155,9 @@ def first_multiplayer_map(folder):
 SPEECH_RATE = 8000
 SPEECH_BLOCK = 160
 SPEECH_ALIKE = 0.85
+SPEECH_BLOCKS_MOST = 15000              # five minutes of 20 ms blocks
+SPEECH_PART = 500                       # a long file is judged in parts of ten seconds,
+SPEECH_PART_SHIFT = 50                  # each up to a second from the whole's place
 
 
 def speech_levels(path, header=44):
@@ -185,6 +190,26 @@ def speech_heard(spoken, heard):
         if across / (own * other) ** 0.5 > best:
             best, place = across / (own * other) ** 0.5, at * 20
     return best, place
+
+
+def speech_heard_in_parts(spoken, heard, place):
+    """For a long file: each ten seconds of the spoken levels, found in
+    the heard ones near the whole's place (milliseconds). The earpiece's
+    queue may make a pause between words a little longer or shorter, which
+    moves all that follows, so one place for a whole long file fits no part
+    of it well. Returns, for each part with speech in it, its correlation
+    and how far it sits from the whole's place, in milliseconds."""
+    base = place // 20
+    found = []
+    for at in range(0, len(spoken) - SPEECH_PART + 1, SPEECH_PART):
+        part = spoken[at:at + SPEECH_PART]
+        if max(part) - min(part) < 2:
+            continue
+        low = max(0, base + at - SPEECH_PART_SHIFT)
+        high = min(len(heard), base + at + SPEECH_PART_SHIFT + SPEECH_PART)
+        alike, shift = speech_heard(part, heard[low:high])
+        found.append((alike, (low - base - at) * 20 + shift))
+    return found
 
 
 def namer(exe):
@@ -281,7 +306,7 @@ def main():
                     "or more for a turn each)")
     ap.add_argument("--speak", default=None, metavar="FILE",
                     help="the sound headset: the host speaks this sound file (16-bit samples, one channel, "
-                    "8,000 a second, at most 20 seconds) in the lobby, and every client must hear it")
+                    "8,000 a second, at most five minutes) in the lobby, and every client must hear it")
     ap.add_argument("--late", action="store_true",
                     help="the last client joins when the others are in the game already (needs --clients 2 or 3)")
     ap.add_argument("--vanish", choices=("client", "host"), default=None,
@@ -313,8 +338,9 @@ def main():
         if args.voice:
             sys.exit("--speak and --voice use different headsets; give one of them")
         spoken = speech_levels(args.speak)
-        if not 10 <= len(spoken) <= 1000:
-            sys.exit("--speak needs a sound file of 0.2 to 20 seconds at 8,000 samples a second")
+        if not 10 <= len(spoken) <= SPEECH_BLOCKS_MOST:
+            sys.exit("--speak needs a sound file of 0.2 to %d seconds at 8,000 samples a second"
+                     % (SPEECH_BLOCKS_MOST // 50))
     if args.late:
         if args.clients < 2 or args.voice or args.speak or args.no_end:
             sys.exit("--late needs --clients 2 or 3, and neither --voice, --speak nor --no-end")
@@ -328,6 +354,9 @@ def main():
             args.seconds += 120
         if args.late:
             args.seconds += 180
+        if spoken:
+            # the lobby lasts as long as the file
+            args.seconds += len(spoken) // 50
     if not args.drive_d or not os.path.isdir(os.path.join(args.drive_d, "maps")):
         sys.exit("--drive-d (or HALO2_PORT_DRIVE_D) must name a folder with the game's maps/")
     if args.map is None:
@@ -459,9 +488,19 @@ def main():
             status = 1
         heard = os.path.join(folder, "heard.wav")
         if args.speak and name.startswith("client"):
-            alike, place = speech_heard(spoken, speech_levels(heard)) if os.path.exists(heard) else (0.0, 0)
-            print("%s: heard.wav follows the spoken file at %.2f of 1, from %d ms on%s" % (
-                name, alike, place, "" if alike >= SPEECH_ALIKE else ": FAIL"))
+            levels = speech_levels(heard) if os.path.exists(heard) else []
+            alike, place = speech_heard(spoken, levels) if levels else (0.0, 0)
+            parts = speech_heard_in_parts(spoken, levels, place) if len(spoken) >= 2 * SPEECH_PART else []
+            if parts:
+                # a long file: the parts decide, and the whole is printed beside them
+                whole, alike = alike, sum(p[0] for p in parts) / len(parts)
+                print("%s: heard.wav follows the spoken file at %.2f of 1 in its %d parts of ten seconds (the worst "
+                      "at %.2f; they sit %+d to %+d ms from the whole's place), and at %.2f as a whole, from %d ms on%s"
+                      % (name, alike, len(parts), min(p[0] for p in parts), min(p[1] for p in parts),
+                         max(p[1] for p in parts), whole, place, "" if alike >= SPEECH_ALIKE else ": FAIL"))
+            else:
+                print("%s: heard.wav follows the spoken file at %.2f of 1, from %d ms on%s" % (
+                    name, alike, place, "" if alike >= SPEECH_ALIKE else ": FAIL"))
             if alike < SPEECH_ALIKE:
                 status = 1
         # the copy's caches, saves, preferences and fonts: not kept
