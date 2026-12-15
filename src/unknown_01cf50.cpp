@@ -4703,6 +4703,16 @@ void function_48010(real const *color);
 // completed stage count 314 (two returns), per program 256, PS_TEXTUREMODES with one shared test 274.
 // PS_COMBINEROUTPUTS for both scales 329. Blend enable from the destination factor 268, common blend
 // calls with textures from the count 361 or per program 312. No inline device updates in these forms.
+// F639. Grouping formats zero and two with the fallback restores the load at +0x135 but
+// decrements at +0x139 without the zero test. With cached mode comparisons 241, selecting
+// the descriptor after the slot calls 238, paired final inputs 271. Selecting the slot
+// first 272. Slot or descriptor as key for both calls and upload 277/272, slot through
+// function_1cc30 282. Those three change to RET 4 and lose 0x4fe20. Separate upload test
+// 207. Value initialization 342, flag expressions at the state calls 223. Paired final
+// inputs in an inline routine 246, with value initialization 322 or direct call 218.
+// Running stage index with one count store 254, with the count field as index 303,
+// publishing per program 210. The last two with cached comparisons and member submission
+// 318/244. One device update in each, against five.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -6981,264 +6991,6 @@ void function_12a50(s_frame_parameters_12a50 const *parameters)
 bool function_48b00(point3f const *point, real radius, real *screen, real *extent);
 real function_30bf0(vector3f *vector);
 void function_0224f0(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
-// score 167 (was 243): 2507 bytes, frame 0x44, first difference +0x89. The direction comes from vector3d_from_points3d
-// (placed where the j and k rows stood), the depth along the camera's forward axis from 0x41490's k, i, j dot product
-// (now shared in vector_products.h) and the fade is clamped with PIN; the projection rows and the pass loop are as before.
-// M3 lane 8 r320. Measured on that body: the call ahead of the definition read 225; main's if/else clamp 483; the loop
-// as `for` with a long counter 213, with the offset as `(i / 16.0f) * 80.0f - 4.0f` 269, and with the call ahead of
-// the definition read 256; the loop as `for` with a short counter 141 (the same with the camera through a local
-// pointer, three uses). Held lead 10 (held as a patch):
-// the same body with point_offset_along_vector for the projection rows (the scale then a one-use local), the passes
-// counted in a short by `for` (retail's counter is a 32-bit register) and the offset as `(i / 16.0f) * 80.0f - 4.0f`;
-// only the two commutative picks of the dot product's k and j terms are left (retail loads the direction's component
-// first, ours the camera axis's). Each piece left out of the 10: the point moved by hand 141, main's if/else clamp
-// 548, a long counter 155 (frame 4 bytes smaller), the offset as `(real)i / 16.0f * 80.0f - 4.0f` without the group 98,
-// the camera's fields read directly instead of through the pointer 224, the scale passed in place 531. Other dot
-// products on the 10: dot3f 12, basis_dot_xzy 16, a side term grouped with i or j 10 to 19, the forward axis through
-// its own pointer 10, copied to a local 573. The projection rows written i, k, j 10, k, i, j 12; the subtraction rows
-// i, k, j 12, k, i, j 16; the direction through a pointer 16 or 154; the scale as the call's argument 518 to 531; the
-// subtraction through a by-value helper 582. A 32-cell grid of symbol and node numbers (diagnostic) and 150 random
-// combinations of these spellings found nothing below 10.
-// Earlier 243 (was 552): 2507 bytes, frame 0x44. First difference +0x5b, XMM1 for the facing product where
-// retail uses XMM0. The clamp stores strength early, the projection copies its scale twice, and the pass loop
-// folds the multipliers and carries the next float instead of converting i each pass and counting down in memory.
-// The projection extent reuses the direction slot. The first draw edge at 0x4700a goes to ESP+0x2c,
-// copied to ESP+0x1c for clipping. After two pushes 0x471e6 draws from +0x34 and 0x47517 passes
-// +0x24 to the filter. The pass loop at 0x477af uses the original edges again.
-// MiniMax R (11-17): no new form, no lower score (576): retail's four screen bounds still come off the x87 stack through a temporary each and overlap the direction at +0x14, our body is still shorter than retail's 2507, and the second group of ten stage states and the three render-state calls stay inlined here where retail calls them.
-// MiniMax E (11-17): no new form, no lower score (576): the three direction components still sit four bytes higher in the frame than retail's (ours at frame+0x18 against retail's frame+0x14), the dot product's three products are still summed in the other order, and retail's four bound temporaries, copied into the slots that overlap the dead direction, are still missing; the four bounds computed on the x87 stack through double (558) only steers the code and is not kept.
-// MiniMax G (11-13): no new form, no lower score (576): the diff re-read this round shows retail summing the dot product's products in a rotated order and giving the two constants after the normalize call the other registers, with the call's result slot four bytes higher here than in retail, so the body stands.
-// MiniMax I (11-11): no new form, no lower score (576): the three direction components still sit four bytes higher in the frame than retail's (ours at frame+0x18, retail's at frame+0x14, so every slot above them is four bytes out) and the dot product's three products are still summed in a rotated order; retail keeps the second rounded screen coordinate on the x87 stack and narrows each bound through a temporary, and the double forms tried for that score 614, 586, 576, 614, 612 and 583; retail calls 0x224f0 out of line for the second group of ten stage states where our build inlines it, and the only lever for that (an in-body inline_depth pair) is not allowed.
-// MiniMax E (11-15): no new form, no lower score (576): our body is still shorter than retail's, retail's second group of ten stage states and its three render-state calls stay out of line where ours inlines them, and the dot3f adds still take i, j, k where retail takes k, i, j.
-// MiniMax H (11-13), NOT kept (coordinator: `(real)(double)(...)` round-trip casts change no value and only steer the
-// compiler; not a form the source would have; a natural double context, such as a double literal `32.0` or bounds
-// computed from double values, is the lead): the four screen bounds cast through double use retail's x87 form with
-// dword float constants (576 -> 558); retail still copies each bound through a float temporary into a bounds array
-// that overlaps the dead direction vector, where ours keeps the bounds in the temporary slots, and our direction
-// sits four bytes higher in the frame (the first difference is the store at [esp + 0x18] against retail's [esp +
-// 0x14]); casting the first operand of each bound instead of the whole difference measures 586, and the permuter's
-// 30 tries in 306 s found nothing below its own baseline of 516 differing instructions.
-// MiniMax B (11-11): no new form, no lower score (576); retail overlaps the direction and the bounds at
-// [esp + 0x14] where ours gives each of them a slot of its own, so every slot above them is four bytes out, the
-// dot product's three products are summed k, i, j in retail and i, j, k here, and our body is 71 bytes shorter
-// than retail's 2507.
-// MiniMax E (11-11, run 80): no new form, no lower score (576): retail computes left/top/right/bottom on the x87 stack with a
-// float constant and copies each through a temporary where we subtract and store the left and the right in SSE, retail overlaps
-// the direction and the bounds at [esp+0x14] where ours gives each of them slots of their own, and our body is 71 bytes shorter
-// than retail's 2507; the eight double and float forms of the bounds chain tried here and by earlier rounds score 576 to 614.
-// MiniMax E (11-10, run 73): no new form, no lower score (576); retail computes left/top/right/bottom on the x87 stack and copies each through a temporary where we subtract and store directly, its second group of ten stage states and the three render-state calls of that group stay out of line where we inline them, and its loop counts down in memory.
-// MiniMax D (11-11): no lower score (576): the four reference locals are gone (the bounds array is
-// indexed directly), which keeps the score and gives the frame retail's size; the three direction
-// components still sit four bytes higher in the frame than retail's, and the dot product's three
-// products are still summed in a rotated order; retail keeps the second rounded screen coordinate on
-// the x87 stack and narrows each bound through a temporary, and the double forms tried for that (a
-// double centre with a double constant, a float centre with double casts, the rounding written into
-// the screen array, a double centre with an implicit narrowing, a double centre with the rounding
-// written as floor((double)screen[1] + 0.5f), and a float centre with double casts on all four
-// bounds) score 614, 586, 576, 614, 612 and 583.
-// MiniMax G (11-11): no new form, no lower score (576): retail overlaps the direction and the bounds at [esp+0x14] where ours gives each of them slots of their own, so every slot above them is four bytes out; the dot3f adds run i, j, k in ours and k, i, j in retail, and our body is 71 bytes shorter than retail's 2507.
-// MiniMax S (11-10): no new form, no lower score (576): retail computes left/top/right/bottom on the x87 stack and copies each through a temporary where we subtract and store directly, its second group of ten stage states and the three render-state calls of the second group stay out of line where ours inlines them, and its loop counts down in memory.
-// MiniMax D (11-10): no new form, no lower score (576).
-// MiniMax B (11-12): no new form, no lower score (576): retail computes left/top/right/bottom on the x87 stack with
-// the dword constant and copies each through a temporary, so the bounds are doubles before they are narrowed; the
-// three ways of writing that here - double locals with float narrowing temporaries, double casts on the two
-// centres, and both of those interleaved with the array stores - all score 614, because the double context makes
-// our build push ebx and ebp at the entry and grow the frame to 0x4c while retail keeps 0x44 and shrink-wraps the
-// two saves to its own epilogue, so every slot offset differs; a 900-second permuter run found no lower score.
-// MiniMax B (11-13): no new form, no lower score (576): read against retail's listing, its four bounds are the two
-// floored values on the x87 stack (fld dword / fadd dword / fstp qword / floor / fstp dword) and its floor calls take
-// a double, so the values agree with ours and only the arithmetic differs: retail adds and subtracts dword constants
-// on the x87 stack where this build does the same in SSE with other constants; the double form of last round cannot
-// match because the double constants it needs are not in retail's data.
-// MiniMax I (11-14): no new form, no lower score (576): the three direction components still sit four bytes higher in the frame than retail's (ours at frame+0x18, retail's at frame+0x14, so every slot above them is four bytes out) and the dot product's three products are still summed in a rotated order; retail keeps the second rounded screen coordinate on the x87 stack and narrows each bound through a temporary.
-// MiniMax C (11-14): no new form, no lower score (576): the three direction components still sit four bytes
-// higher in the frame than retail's (ours at frame+0x18, retail's at frame+0x14, so every slot above them is
-// four bytes out); the dot product's three products are still formed in the other order and added with the
-// other operand first, and the bound test is retail's two compares with a conditional store against ours,
-// which branches to a shared tail for the lower bound.
-// MiniMax R (11-15): no new form, no lower score (576): the three direction components still sit four bytes
-// higher in the frame than retail's (ours at frame+0x18 against retail's frame+0x14, so every slot above
-// them is four bytes out) because our build keeps the rounded centre in a slot of its own where retail
-// keeps it on the x87 stack, and the dot product's three products are still summed in the other order;
-// writing the rounded centre back into the screen array instead of a named local measures 576 again with
-// the same code, so the original body stands.
-// MiniMax C (11-16): 576 unchanged: no new form, no lower score; the three direction components still
-// sit four bytes higher in the frame than retail's (ours at frame+0x18 against retail's frame+0x14) because
-// this build keeps the rounded centre in a slot of its own where retail keeps it on the x87 stack, and the
-// dot product's three products are still summed in the other order; this build also inlines the second ten
-// stage states and the three render-state calls that retail calls out of line.
-// MiniMax D (11-16): 558 (was 576), NOT kept (the last MiniMax D line): the four screen bounds are computed on the x87 stack with the float
-// 32.0 constant, as retail's bytes at 0x47001-0x47040 show. Still differs: the three direction components sit
-// four bytes higher in the frame than retail's (ours at frame+0x18, retail's at frame+0x14), retail's four
-// comparison temporaries are still missing (retail copies each bound through a temp into a slot that overlaps
-// the dead direction), the dot product's three products are still summed in the other order, and this build
-// still inlines the second ten stage states and the three render-state calls that retail calls out of line.
-// Earlier 576 (was 695), Round 1 of #1066: 2436 bytes against retail 2507. Fixed: the 2nd quad and the
-// loop begin with D3DDevice_Begin (retail calls it; ::Begin inlined it), the 1st quad uses the member
-// D3DDevice::SetVertexData4f (inlined, as retail), the first ten stage states go through
-// sampler_state_write (ten separate dirty-flag ORs), floor(screen[1] + 0.5f) stays unstored, bounds is a plain
-// array. Still differs: (1) our build also inlines function_0224f0 (the second ten stage states) and the
-// three function_0222d0 calls of the 2nd render-state group, which retail calls; an in-body inline_depth(0)
-// pair around the ten 0224f0 calls gives 540, not kept; file-scope inline_depth 0/1/2 changes nothing
-// or worsens (770); (2) retail computes left/top/right/bottom on the x87 stack with dword constants and copies
-// each through a temp (fstp, mov ecx, mov [bounds], ecx) into a bounds array that overlaps the dead direction,
-// where our bounds (with the not-kept double casts) go through the x87 stack too but keep the temporary slots and our direction sits four
-// bytes higher; double or float locals, an aggregate of the direction and casts tried; (3) retail's loop counts down
-// in memory (dec [esp+0x20])
-// or worsens (770); (2) retail computes left/top/right/bottom on the x87 stack and copies each through a
-// temp (fstp, mov ecx, mov [bounds], ecx) where we use subss and a direct store; double or float
-// locals, a union with direction and casts tried; (3) retail's loop counts down in memory (dec [esp+0x20])
-// and recomputes (real)i * 0.0625f * 80.0f - 4.0f, we keep a float induction variable and cmp esi, 16;
-// an extra "for (remaining = 16; remaining; --remaining)" counter gives 567 (not kept: artificial);
-// (4) the dot product now adds k, i, j as retail (0x46f25-0x46f34) but with xmm0/xmm1 swapped, and retail
-// multiplies direction.j by a memory operand; the j product's operand order changes nothing (576).
-// Earlier lane rounds also tried the camera forward vector copied into a local (748, not kept).
-// b4C walk (r722): every statement checked against retail, no logic difference found: field offsets, the
-// four bounds tests (0x4704a-0x470ac: left < g_48564e, top < g_48564c, g_48564a < right, g_485648 < bottom),
-// the three render-state/combiner groups, 0x14bc0/0x14f60/0x143c0/0x467c0 arguments, the 16-pass loop
-// (offset from i before the increment, strength / (i + 1) after it) and the XBE constants (0.70710677,
-// 3.4142134, 0.5, 32.0, 0.0625, 80.0, 4.0, 16777215.0). Forms tried, none kept: strength as a nested ternary
-// (retail stores 1.0 at 0x46f63 before the ja, as the ternary does) 601; left/top/right/bottom as float
-// locals copied into bounds[] (retail's temps at 0x2c-0x38 and the copies at 0x4700e-0x47062) 584, with
-// (double) casts on screen[0] and center_y 497 (x87 chain as retail, but qword constants and fst/fld st(1);
-// narrowing casts), center_x/center_y unrounded locals 585-592; direction and bounds in separate blocks
-// (retail overlaps both at esp+0x14; ours then grows the frame to 0x54) 584; all twenty stage states through
-// function_0224f0 (retail inlines the first ten, calls the second) 638; dot3f adds i, j, k, retail k, i, j.
-// MiniMax A (11-12): no new form, no lower score (576): retail computes the four screen bounds on the x87 stack through a
-// temporary each and overlaps the direction with them at [esp+0x14], our body is 71 bytes shorter than retail's 2507, and
-// its second group of ten stage states and its three render-state calls stay out of line where ours inlines them.
-// MiniMax D (11-15): no new form, no lower score (576): the four screen bounds are stored four bytes higher in our frame (+0x18 and +0x20 where retail has +0x14 and +0x1c) and our body is 71 bytes shorter than retail's.
-// MiniMax D (11-16), NOT kept: the four bounds as (real)(double)(screen[0] - 32.0f) etc. scored 558 (main 576),
-// but a float taken to double and straight back changes no value and only steers code generation; the source form
-// that computes them in double, a double constant ((real)(screen[0] - 32.0)), measures 586. Body back to main.
-// M3 lane 16 r214 (fast; control 576; body unchanged). Retail's second render-state group (three 0x222d0 calls) and
-// second ten stage states (0x224f0) stay calls, so their sites run at a lower estimated rate in retail. Forms: the
-// two early returns as nested ifs around the rest of the body (single exit) 576 (same code, both groups still
-// expanded); the rounded centre y as a double local 603 (first difference +0x2); the strength clamp in the
-// nested-ternary form the opacity clamp uses 576 (same code as the if/else); the direction through
-// vector3d_from_points3d (camera position to the point) 590; the 16-pass loop as a plain `for (i = 0; i < 16; i++)`
-// with `strength / (i + 1)` 595 (2422 B, still `cmp esi, 16` where retail counts a second copy down in memory).
-// M3 lane 13 r186 (fast; control 576). Kept: the thirteen hand-written shadow-store-and-state pairs as calls to
-// function_0222d0 (its body): 552 (2484 B). The link then calls 0x222d0 at retail's ten sites (the second group's
-// alpha-test, depth-function and depth-write states, all seven of the third group) and 0x224f0 at the ten second-group
-// stage states, and expands the rest, exactly as retail. Frame reading: retail's four x87 bound temporaries are one
-// 16-byte object at frame+0x24, laid out x0, x1, y0, y1, that shares the projected point's slot, so bounds takes the
-// direction's slot at frame+0x14; ours keeps four 4-byte temporaries and bounds in the projected slot. Tried: the pass
-// loop top-tested (`while (i < 16)`) 552 (same code); the pass offset as `(real)i / 16.0f * 80.0f - 4.0f` 552 (same
-// code: retail multiplies by 0.0625 and 80.0 separately, ours folds both forms into one multiply and carries
-// `(real)(i + 1)` into the next pass where retail converts `i` again and counts a second copy down); the loop as
-// `for (i = 0; i < 16; ++i)` with `strength / (i + 1)` 576 (2466 B); as `for (i = 1; i <= 16; ++i)` with the offset
-// from `i - 1` 575; the rounded centre y as a double local 575.
-// M3 lane 7 r262 (h2m fast with 0x467c0/0x142f0 MATCH, 0x46230 188; control 552 at 2484 B, aligned 161): the first
-// group's blend disable as the existing blend-mode setter 0x142f0 with mode 10 565 (2516 B), the second group's 565,
-// both 581 (2532 B: the link expands more of the later state calls, so one blend-mode expansion spends less of the
-// inline allowance than one state-setter site); the bounds as named left/top/right/bottom locals copied into the array
-// 552 (same code: they fold into the stores), copied in array order 553. Diagnostic, `/Op` on the file: 565 (each
-// float rounded through memory, including the floor arguments, which retail does not do, so retail is not built with
-// it). Retail's pass loop converts `i` each pass and multiplies by 0.0625 then 80.0 with a down-counter in memory;
-// ours carries `(real)(i + 1)` into the next pass and folds the two constants.
-// M3 lane 1 r202 (fast; control 552, 0x46230 188 throughout). Lead, not kept (new one-caller helper): the bounds
-// built by a static inline helper that takes x0, y0, x1, y1 and returns the existing four-real box record by value,
-// with 0x46230 taking a const pointer to that record, 284 (2507 B, aligned 93): the bounds block becomes retail's
-// x87 store into a temporary plus the ECX copy into a second record, instruction for instruction, but our copy and
-// temporary take each other's frame slots; with the helper args in x0, x1, y0, y1 order 286; plus the pass loop as
-// `for (i = 0; i < 16; i++)` with `strength / (i + 1)` 292 (2485 B, frame 0x44 as retail), and with the offset from
-// a named `(real)i / 16.0f` 283 (2493 B, aligned 55: retail's two separate multiplies); its counter as a short 286
-// (2507 B: retail's down-counter in memory, but the frame grows to 0x48), char/word 286, dword 309, `i != 16` 283;
-// do-while forms 295. Left in the 283 form: the dot product order, the strength clamp's early store of 1.0, the
-// slot swap and the down-counter. Other forms: named x0/y0/x1/y1 locals used twice 549 (2507 B); the record with
-// member stores 552 (same code); filled through a pointer helper 553.
-// A separate two-real projection extent 553 (frame 0x40). A scoped projection with or without the point-offset helper 553.
-// The point-offset helper alone 552, shared x-z-y basis dot 553. Array-initialized bounds 553, both centers rounded in a
-// loop 586, one rounded interval per axis 614, fixed intervals translated in a loop 583, four shared pass edges 560.
-// Two opposite corners packed before clipping or just after clipping 550 (2507 bytes). Packing at the filter, with
-// corners or packed limits used afterward, 510 (2532 bytes). NOT kept: frame 0x40 against 0x44 and length farther
-// from 2507. The early pack restores the length but still loses the four frame bytes.
-// w6b r1330 (fast; control 552 at 2484 B = 529 differing lines + 23 length; body unchanged, nothing plain lower).
-// Score mass: retail has 582 instructions to our 578. Its four bounds copies (fstp temp, mov ecx, mov [bounds], ecx,
-// 0x4700a-0x4705e) are the extra ones, so every line after them is a few positions out and ~420 of the 529 differing
-// lines (the three render-state groups and the loop) are that shift, not content. The aligned differences are about 20:
-// direction/bounds slots four bytes out (+0x18 against +0x14, ~12 lines), the strength clamp (retail stores 0.0, or
-// stores 1.0 before the ja and x after it, 0x46f4b-0x46f6d; ours stores x first), `mov al, 1` (0x47315) scheduled
-// differently, and the loop counter (retail `mov [esp+0x20], 0x10` 0x47734 and `dec` 0x47859, ours `cmp esi, 16`).
-// Lane 1's 292 form needs its one-caller bounds helper (not plain). Without it the plain loops measure: for (i = 0;
-// i < 16; i++) with `strength / (i + 1)` 576 (2466 B), the same with offset `(real)i / 16.0f * 80.0f - 4.0f` 576,
-// do-while with `++i` last 576, `long i;` before the for 576; the offset as `(real)i / 16.0f` in the do-while 552 (same
-// code). Strength clamp as a nested ternary, if/else ternary, `> 1` tested first, two plain ifs: 552, 552, 553, 552.
-// Declaring bounds, screen or projected first, or bounds after screen: 552 each. Dot product with direction first in
-// each product, or terms in i, j, k or k, j, i order: identical listing, 552.
-// The draw and filter arrays with memcpy 284 (frame 0x48), also with the draw array named bounds. Independent
-// screen and extent outputs with that copy 243. Using the copy for all draws 284. A local box copied as a box
-// or to an array 284 either way. Packing the four limits individually in either order or at each edge 549.
-// A returned box from the rounded center or screen pair 284, two-component center 280, rounding inside 645
-// or 284 forced. Copying a returned box again 539. Independent extent with the returned box 261, plus a short
-// or long pass counter and fraction 263/306. NOT kept: one-caller helpers.
-// On the initial body, PIN on a named or direct intensity, clamp_callback, three-way assignment and upper
-// default 568. Dot accumulated, planar term or partial sum 553, scalar or vector products 552, forward set by
-// components with basis_dot_xzy 549. Projected point setter or inline projection 552.
-// On the two arrays before the separate extent, bounded pass loop 274, named fraction 265 (short 286),
-// fraction in the do-while 295, strength PIN 563. With the extent, PIN 559, separate dot terms 241.
-// NOT kept: order, two points. Short pass counter and fraction 245 (countdown at ESP+0x20), with PIN 544,
-// plus separate facing terms 542, basis_dot_xzy 542 or dot3f 543. On the 542 form, real_point3d_set 542,
-// in-place point_offset_along_vector 566, direction scaled in place or separate displacement 561,
-// vector3f_scale 561, separate origin 566, each component translated after scaling 542, displacement then
-// translation 561, named coordinates 542, origin first 542, early radius 542, inline facing and projection
-// 560, inline scale and projection 542. NOT kept: counter width.
-// Normalized components shared across the clamp or projection in an axis loop 243. Normalized vector
-// copy 582, distance before strength 527 (first +0x73 but division too early), origin plus offsets 586.
-// On the short pass and PIN form, distance before clamp 550, early depth read 571, scaled components
-// in place or point initializer 542, projection through direction 544. Quotient in the coordinates or
-// depth divided in place 542. Facing and projection loops 570, product loop 543, horizontal and vertical
-// terms or basis_dot_xzy with forward first 542. Intensity in steps or axis loop starting from direction
-// or scale 542. Both scale copies remain where retail multiplies XMM3, XMM4 and XMM2 in place.
-// Pass the real_point3d_set result to function_48b00 243. vector3f_add_scaled separate or in place
-// 561/561, separate final opacity product with either clamp 246. With PIN and the short passes,
-// separate fade or point setter at call 542, vector3f_add_scaled 566 both ways. The vector forms
-// defer the stores, but load the origin early. Returning a point by value 580, also writing strength
-// 572, with PIN, named terms or basis_dot_xzy 572 each. Point offset and projection together 542.
-// NOT kept: one-caller helpers. Facing from the projected point 243 or 542 with PIN, paired vector and
-// point setters 561, reversed coordinates, scoped products or side term accumulated separately 542.
-// Even with the countdown at ESP+0x20 the two MOVAPS copies shift the code up to the loop padding.
-// Component multiply assignments in either direction or with all inputs first 243/544
-// (current clamp / PIN and short passes), product vector with K and I subtotal 243/543
-// (DIVSS now in XMM1). Mutable forward 584/582, working direction 563/589. Projection
-// by value 585 (0x40 frame and reloads), by pointer 544, distance inside or outside.
-// With strength output 607/588 (both cost 0x2df00), return strength and output facing
-// 587/562, return distance and output strength 589/544. NOT kept: one-caller helpers.
-// PIN after projection 465 or 552 with intensity first. Clamp between scaling and
-// translation 548, with intensity first 569. vector3f_scale in place or separate 548,
-// both phases before PIN 548 with or without vector3f_scale.
-// PIN on successful projection 584 (0x2df00 loses its match).
-// With the product vector, PIN and fractional passes, J after the subtotal
-// 548, aggregate or vector3f_assign 543. Component-initialized view axis
-// with dot3f 543, basis_dot_xzy 542 or subtotals 546/545. Successful projection
-// as the outer branch, nested visibility or scoped query 543. Quotient before
-// PIN 549 or before intensity 463, in-range branch first after the lower
-// limit 245, zero default 466. Three live scalar coordinates scaled before
-// translating as at 0x205be0 543, also with a setter or point initializer.
-// Using the projected point for the products and scale 560. Origin by
-// components for point_offset_along_vector before the products 543, over
-// PIN 569 in place or separate, after the quotient 564. Both MOVAPS remain.
-// NOT kept: copies, order and counter width.
-// F558 (243). At +0x5b K still starts in XMM1. On PIN and fractional short passes, direction
-// with scale 549, dot with scale 544 (component products 543), dot with strength 550, radius
-// with scale before division 562, strength with scale 550, projected point with radius 581.
-// Product vector with dot 546, dot with intensity 544. Scale first in all rows 544, with
-// component products 543.
-// Group the projection products 544 with either factor first, sums 544. With the component
-// products, group the projection products or both products and sums 543, point setter in the
-// call 543. Facing products grouped 544, K and I subtotal with or without product groups
-// 542, I and J subtotal 544. K and I together put the three directions in XMM3, XMM4 and
-// XMM2 but both MOVAPS remain. NOT kept: grouping, order and counter width.
-// GD88 (243 unchanged, 19 trials): on the baseline body, basis_dot_xzy 243, with PIN assignment 243,
-// point_offset_along_vector 243, screen depth elements set before the draw calls 243, camera pointer
-// local 243, short or long do-while with named fraction 316/254, long for with fraction 306. On PIN
-// with the short pass counter and named fraction (matches all 525 instructions from the clamp through
-// return, leaving only the dot product and two scale copies in the projection at 2510 B / 542-544):
-// basis_dot_xzy 544, with point_offset_along_vector 544, K and I subtotal with J second 542, plain
-// non-union direction and projected structs 542, tag read before vector3d_from_points3d 544, component
-// array indexing 542, projected copy with add-assign 580, three-real projected array 542, K-J-I dot
-// order 544; size-optimization diagnostic 910 (2180 B). Body unchanged.
 // @retail 0x46ea0
 void function_46ea0(long tag, point3f const *position)
 {
@@ -7250,8 +7002,8 @@ void function_46ea0(long tag, point3f const *position)
     real strength = PIN((dot - 0.7071067690849304f) * 3.4142134189605713f, 0.0f, 1.0f);
     real scale = g_48565c / dot;
     point3f projected;
-    projected.x = direction.i * scale + g_485618.position.x;
-    projected.y = direction.j * scale + g_485618.position.y;
+    for (long axis = 0; axis < 2; ++axis)
+        projected.n[axis] = direction.n[axis] * scale + g_485618.position.n[axis];
     projected.z = direction.k * scale + g_485618.position.z;
     real screen[4], extent[2];
     if (!function_48b00(&projected, *(real *)(definition + 0x10), screen, extent)) return;
@@ -7276,7 +7028,7 @@ void function_46ea0(long tag, point3f const *position)
     function_0222d0(D3DRS_ZBIAS, 0);
     memset(&g_484f68, 0, sizeof(g_484f68));
     g_484f68.PSCombinerCount = 1;
-    g_484f68.PSFinalCombinerConstant1 = 0;
+    g_484f68.PSFinalCombinerConstant0 = 0;
     g_484f68.PSFinalCombinerInputsEFG = 0x1100;
     function_1ccf0(&g_484f68);
     function_1cf50();
@@ -7368,14 +7120,12 @@ void function_46ea0(long tag, point3f const *position)
     real opacity = 1.0f - g_4857b4;
     opacity = opacity < 0.0f ? 0.0f : opacity > 1.0f ? 1.0f : opacity;
     strength *= opacity;
-    long i = 0;
-    do
+    for (short i = 0; i < 16; ++i)
     {
-        real offset = (real)i * 0.0625f * 80.0f - 4.0f;
+        real offset = (i / 16.0f) * 80.0f - 4.0f;
         function_1cf50();
         D3DDevice_Begin(D3DPT_TRIANGLEFAN);
-        ++i;
-        D3DDevice_SetVertexData4f(9, 0.0f, 0.0f, 0.0f, strength / i);
+        D3DDevice_SetVertexData4f(9, 0.0f, 0.0f, 0.0f, strength / (i + 1));
         D3DDevice_SetVertexData2s(3, 0, 0);
         D3DDevice_SetVertexData4f(0, bounds[0] - offset, bounds[2] - offset, 16777215.0f, 16777215.0f);
         D3DDevice_SetVertexData2s(3, 1, 0);
@@ -7385,7 +7135,7 @@ void function_46ea0(long tag, point3f const *position)
         D3DDevice_SetVertexData2s(3, 0, 1);
         D3DDevice_SetVertexData4f(0, bounds[0] - offset, bounds[3] + offset, 16777215.0f, 16777215.0f);
         D3DDevice::End();
-    } while (i < 16);
+    }
 }
 
 
@@ -8937,9 +8687,10 @@ PRIVATE inline void glyph_remove_first_1f5c0(bool *removed)
     }
     g_4b62a2 = (g_4b62a2 + 1) & 0x1ff;
 }
-// score 328 (was 342): 1108/1133 bytes. Probe 0x201c for 0x2020, pixels at +0x2c for +0x30.
-// The index/sentinel use ESI/EBX for EBX/EBP and the pool EDI for EAX. Only the third removal
-// remains a call. The clipped fill still writes its rows in a different order.
+// score 296 (was 328): 1108/1133 bytes. The 0x2020 probe and pixels at +0x30 agree.
+// At +0xa we save EBX before loading the pool into EDI. Retail loads EAX first.
+// Index and sentinel use ESI/EBX for EBX/EBP. The third removal remains a call.
+// The right clamp branches, and the fill adds the buffer after the row offset.
 // MiniMax I (11-11): the scaled character offset used for the pointer and the later slot store added
 // the dword home (1092 -> 1108 bytes). Plain header 365. Rechecks found the two word slots missing
 // and the parameter and pool registers unchanged. Retail stores the flag at +0xf before pushing EDI,
@@ -9106,6 +8857,25 @@ PRIVATE inline void glyph_remove_first_1f5c0(bool *removed)
 // accessor at the slot uses 2 / 1880; the lock argument as a flag word 4 / 2010, four other flag spellings 251. Random
 // draws over these spellings (407 samples): none below 2, the number between 14 and 28 or 1880 and 2010, never in the
 // band. Not kept: the 2 forms rest on a one-use bitmap local and one-caller accessors; held as a patch. Body unchanged.
+// AC775. Nullable record at admission and eviction 344, both links 369, retain
+// or renew the pending record 355/382. Separate unlink 369, nullable scans 387,
+// one entry 357, indexed entries 536. Residency test, header member or whole
+// clip 310 each. Overlap, prior row or both as predicates 322/338/305. Shared
+// signed band with residency or slot result 317/314.
+// Slot query with separate wrap, growth, space check, extent tests, lock or
+// upload 4 each. Eviction result 6, dimensions 310. NOT kept: one-caller helpers,
+// order and conditional wait. Held as patches. At 4 the stores at +0x4f and
+// +0x53 trade places and the fill still adds the buffer last at +0x353.
+// Typed slot with displacement 328, indexed pool 342, ordinary header 379.
+// Typed upper limits written twice in either selection 296, all edges repeated
+// 320. Relative row against heights 327, ordinary header 347. Standard minimum,
+// both bounds or direct bounds 317/352/371. The existing minimum macro on both
+// typed bitmap limits gives 296 with each limit written once.
+// Shared far edge or padded size 4, signed end helper 21, cursor step 4,
+// height by value 333, clear bounds by slot 4. Direct header readiness with
+// shared far edge or padded size 2. Both still add the buffer last at +0x353.
+// NOT kept: order, clip grouping, conditional wait and one-caller helpers.
+// Held as patches.
 // @retail 0x1f5c0
 void __stdcall function_1f5c0(long character_index)
 {
@@ -9161,11 +8931,9 @@ void __stdcall function_1f5c0(long character_index)
         long top = (long)g_4b62b0[slot].position.y - 1;
         short first_y = (short)(top > 0 ? top : 0);
         long right = (long)g_4b62b0[slot].position.x + header->width + 1;
-        long width = (long)*(short *)((byte *)g_4b62ac + 4) - 1;
-        short end_x = (short)(right <= width ? right : width);
+        short end_x = (short)min(right, ((s_type_7ba8e9 *)g_4b62ac)->width - 1);
         long bottom = (long)g_4b62b0[slot].position.y + header->height + 1;
-        long height = (long)*(short *)((byte *)g_4b62ac + 6) - 1;
-        short end_y = (short)(bottom <= height ? bottom : height);
+        short end_y = (short)min(bottom, ((s_type_7ba8e9 *)g_4b62ac)->height - 1);
         for (long y = first_y; y < end_y; y++)
             for (long x = first_x; x < end_x; x++)
                 *(word *)(destination + y * pitch + x * 2) = 0x0fff;

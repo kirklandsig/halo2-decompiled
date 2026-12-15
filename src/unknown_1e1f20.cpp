@@ -1977,6 +1977,21 @@ void swarm_leader_detach(long actor_index);
 // called with `(NONE, NONE, prop_walk.index)`, `memory[memory_index].type > NONE`, a file-local inline counts-decrement
 // helper, and all three inline helpers combined. On the 4-form, reading `g_46eeb8[type] + 0x1c` through a table pointer
 // local ties 4 (`980 B, +0x40`). Body unchanged at 59.
+// M3 lane GB r162 (19 untried compiled fast trials + 2 repros across 2 batches with all 9 matched peers 0xf0fd0,
+// 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 MATCH every run, 0 caveats on
+// 0x1e1a00; control 59 at 974/980 B, +0x40; 4-form rebuilt 4 at 980/980 B, +0x40, fr=0x20; handler-named H rebuilt 297
+// at 996/980 B, +0x2, fr=0x24; body unchanged): on main, a bit-testing member method on the definition flags and a
+// nested `if (definition)` with a bool-converted shift test each score 54 (`976 B`, -5 under bar, no dead-slot byte
+// store). On the 4-form, a pointer-to-member for `s_slot_handler::stop` ties 4 (`980 B, +0x40`). On handler-named H
+// (16 trials): `4 - memory_index > 0` stops strength reduction and drops `fr=0x20` (`277`, `980/980 B, +0x3`, still
+// keeping `actor_offset` in `EBX`); `for (short memory_index = -4; memory_index < 0; memory_index++)` indexing `+ 4`
+// scores 296 (`996 B, fr=0x24`); a function-wide `g_4f55f0` pool local 302 (`995 B, fr=0x28`); an entry `actor_slot`
+// masked local 341 (`1028 B, fr=0x28`); and a `{ prop; s_record_pool_iterator }` struct (assigning `prop` in the
+// `while` or re-indexing from the iterator), a shared pool-iterator initializer helper for both scans, `thiscall`
+// iterator wrapper structs for the prop walk and both pool scans, combined call-block locals inside `if
+// (handler->stop)`, an `actor_offset` local (0x1dfb90 idiom), a pointer-to-member for `handler->stop`, existing
+// `s_slot_target_list` in the memory walk, an unsigned `0xffffu` entry mask, a raw byte actor view for the tail
+// offsets, and a raw byte-cast memory array all tie 297 (`996 B, fr=0x24`). Body unchanged at 59.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
