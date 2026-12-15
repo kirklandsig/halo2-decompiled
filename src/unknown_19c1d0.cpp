@@ -1196,6 +1196,19 @@ struct s_flagged_keys
 // scan with an index out-parameter scores 41 (`393 B`, dropping `cmp eax, -1; je` and folding `add edi, [ebx+0x44]`);
 // direct `for (;;)` over `data_next_absolute_index_inlined(iterator.data, ...)` scores 137 (`382 B`, breaking
 // `0x19c190`). Body unchanged at 65.
+// M3 lane GC r99 (16 untried compiled fast trials with all 18 matched peers in this file MATCH unless noted, 0 caveats;
+// control 65 at 400/393 B, +0x91; body unchanged): on clean 65 base (9 trials): file-local free two-step slot-allocate
+// and slot-address helpers (fastcall or cdecl), Loop-1 `while`, and a 2-caller `__forceinline` sort-and-refill helper
+// shared with `0x19c6d0` all tie 65 (`400 B`, same code); Loop-1 `do-while` and Loop-2 `do-while` score 139 each (`393
+// B, +0x0`); declaring `table` inside `if (...)` scores 140 (`393 B, +0x0`); aggregate zero-initializing `flagged`
+// (`= { 0 }`) scores 144 (`401 B, +0x0`); caching `table->count` before Loop 1 scores 156 (`371 B, +0x0`). On the
+// match-only key-before-count 51 base (+0x11d, 7 trials, all still hoisting `data->high_water_index` into `edi`): a
+// plain-inline start helper, a plain-inline member start method on a local cursor struct, and a `__forceinline` start
+// helper with a plain `while` loop on a local `s_record_pool_iterator` copy score 47 each (`398 B`, folding
+// `add edi, [ebx+0x44]`); a two-pool-parameter `__forceinline` scan scores 50 (`398 B`); a `for` loop directly over
+// `data_next_absolute_index_inlined` without an iterator scores 122 (`449 B, +0x114`); inline `for` directly over
+// `iterator.data` scores 134 (`393 B`, breaking `0x19c190`); peeled `if` + `do-while` over `data_iterator_next_inlined`
+// scores 242 (`476 B`, breaking `0x19c190`). Body unchanged at 65.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {

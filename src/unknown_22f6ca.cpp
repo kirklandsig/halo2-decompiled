@@ -984,6 +984,10 @@ void function_22fba9(c_class_1473c9 *screen)
 // animating : false` 65 (421 B); the model's index held in a `long` named ahead of the start 23; the model's animation
 // type through a `long const *` taken ahead of the loops 23 (the 23s the same code). An annealing rewrite search (about
 // 1,300 distinct variants) found none below 23. Body unchanged.
+// M3 lane 13 r237 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23 at 416 B): one result
+// local shared by all five loops, declared at the pane block's top, 23; the pane pointer `const` 23; the flag `bool const`
+// 23 (the 23s the same code); every loop on its own `for`-scoped counter 73; the shared result local with `long i = 0;`
+// above the pane lookup 25. Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {
