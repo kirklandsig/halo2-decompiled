@@ -950,6 +950,15 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // 1591 (`7136 B, fr=0x1b4, c=77, al=1168, mk=337`), without staged weave 1625 (`7092 B, fr=0x1ac, c=77, mk=333`), and
 // + unit-action state pointer + no-`jumped` 16-byte tail copy 1584 (`7136 B, +0x13, exact fr=0x1b0, c=78, al=1166,
 // mk=340`). Body unchanged at 1509.
+// The frame still differs at +0x2. The cosine takes the angle slot at +0x10 and loads twice instead of
+// once at +0x90. Seventeen argument reads use +0x1c0 instead of +0x1c4. With copy_vector on the initial
+// facing and throttle 1665, input and fallback 1685, turn and acceptance 1510, path case outputs 1607, typed collision
+// normal and converted result 1581. Typed 0x4c character record 1509, unit_weapon_view_get 1509, both turn
+// limits as selections 1596, vector3f_assign for the second trace axes 1510, dot_product2d in both path cases
+// 1596. Both active bytes through function_1f8640 1676 (EDX base and LEA, two extra calls), shared signed
+// path index 1510, radius read once then clamped 1510. Angle from signed amplitude 1592, scaled or full
+// amplitude 1595, second trace testing only the additional limit 1621. Facing after a move or a non-crossing
+// path without changing the move result 1596.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
