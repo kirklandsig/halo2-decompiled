@@ -2069,6 +2069,17 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // with `operator+` 543 (`3327 B`); `(1.0f - blend) * portal + blend * (...)` lerp 674 (`3327 B, +0x27`); restructured
 // `if/else if` detail tail 675 (`3455 B`); passing `bsp` into `loop_path_fade_time` 776 (`3292 B, +0x27`); dropping
 // `count = choices.count` 790 (`3302 B, +0x27`). Still BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged at 302.
+// M3 lane GB r163 (12 compiled untried single-file fast trials with all 11 matched peers 0x18bb80, 0x188f90, 0x18a5a0,
+// 0x18a5e0, 0x16b840, 0x2195f0, 0x2197b0, 0x2197f0, 0x219650, 0x14b240 and 0x13cb40 MATCH every run, 0 caveats on
+// 0x18ae80; control 302 at 3327/3327 B, +0x2a6, fr=0x4e0; body unchanged): reading `sound->flags` directly in the choice
+// loop, combining existing `function_13cb40()` + `function_18a5e0` at both stops, and accessing the detail slot via a
+// two-long per-listener struct view all tie 302 (`3327 B, +0x2a6`); `choices.count < 2` 303 (`+0x94`); chained `1.0f`
+// choice defaults 304 (`+0x144`); `double` `20.0` in `loop_path_logarithmic` 304 (`+0x2a6`); `double scaled` in
+// `loop_path_linear` 416 (`+0x2`); direct `type == 0 && source != NONE` in the fade scan only 520 (`3327 B, +0x2a6`);
+// `s_decibels(0.0f)` upper clamp in `loop_path_decibels` 639 (`3331 B, +0x2e`); single-return ternary
+// `loop_path_decibels` 846 (`3463 B, +0x2`); inverted `!(flags & 1)` choice arms 859 (`3334 B, +0x27`); inner
+// `loop_path_decibels(s_decibels(raw)).value` in `loop_path_logarithmic` 871 (`3488 B, +0x2`). Still BLOCKED-BY
+// 0x12aff0 and 0x188f90. Body unchanged at 302.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
