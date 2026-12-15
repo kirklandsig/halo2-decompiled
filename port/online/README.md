@@ -28,7 +28,7 @@ source.
 | `online_native_test.cpp`, `online_native_test_host.c`, `online_native_test_server.c` | The native test: 250 checks on the loopback interface, making the calls the way the game's callers do, including a session's host and a client in two processes, the system link broadcasts, and the voice engine driven as the game's voice code drives it (90 checks: the frames, their order when they come shuffled, voice mail as the voice message screen records and plays it, and the sound headset with sound files and with a sound server) and the worse link (10). The host file plays the far end of a TCP connection, which the game never does itself, sets the port's settings, makes and reads the sound files and starts the second process (a fork on a POSIX host; on Windows the program is started again, with what the client needs in its environment). The server file is a stand-in for the host's sound library, built as a library the test names: the sound server's client library on a POSIX host, the wave devices' on Windows. So the test never opens a real microphone. |
 | `system_link_test.cpp`, `system_link_test_host.c`, `system_link_test.py` | The system link test: copies of the whole game (`port/link.py --online-native`) find each other on the loopback network through the game's own code, a host's session answering a client's system link search. In join mode the client then joins the session as the network squad browser does, with stand-ins for two pieces the port build lacks (named in the test and below). The script links the game, builds the test in place of the port's start-up (its `build_program`, which the online service and game tests use too), and runs five copies. With `--windows` the copies are Windows programs under Wine (its `build_windows_program`, which the other two tests use too), and with `--mixed` some are and some are not (see "The whole game as a Windows program"). `system_link_test_host.c` is the whole-game tests' host side (sleeping, the clock, files, and a fault report that names every code address on the stack, which the game test uses, with a fix-up of aligned SSE moves at addresses not on a 16-byte boundary: stop 10). It has a Windows part, where the fix-up is the runtime's own. |
 | `system_link_game_test.cpp`, `system_link_game_test.py` | A system link game played through the game's own code, with the game's maps on each copy's `d:` drive (the user's own copy, read only): a host and one to three clients, each a copy of the whole game that runs the game's whole start-up and its main loop's pass without the drawing; one more copy loads the main menu as the game does first. In the map every copy walks its own player with a scripted gamepad; the host checks that every player walks on the ground, and each client that it has the players where the host has them and that the host has its own player's walk. The host then ends the game, takes the session back to the lobby and starts a second game. Each copy prints the steps it reaches and a `stop:` line where it stops (below). |
-| `menu_run.py` | Copies of the whole game with the port's own start-up (`port/link.py`'s run image), driven through the game's menus on the loopback network (round 245; "The online service from the menus" below). Each copy follows a plan of presses made when it shows the screen a press is for: the runner reads the screens from the copy's memory (the window manager's screen objects, named by their classes' tables in the image) and tells `menu_pad.c` what to press. It keeps each copy's output with times, its frames as pictures, and a summary: the screens, the presses, the online service calls in order with the game functions that made them, and where the copy stopped. |
+| `menu_run.py` | Copies of the whole game with the port's own start-up (`port/link.py`'s run image), driven through the game's menus on the loopback network (round 245; "The online service from the menus" below). Each copy follows a plan of presses made when it shows the screen a press is for: the runner reads the screens from the copy's memory (the window manager's screen objects, named by their classes' tables in the image) and tells `menu_pad.c` what to press. It keeps each copy's output with times, its frames as pictures, and a summary: the screens, the presses, the online service calls in order with the game functions that made them, the maps each copy's cache holds (round 246), and where the copy stopped. A run can start each copy with another run's map cache (`--root-from RUN/COPY --root-files GLOB`) and end once given cache slots hold finished copies (`--until-cached`). |
 | `menu_pad.c` | The gamepad for `menu_run.py`: with `PORT_ONLINE_MENU_PAD` naming a file, a thread plugs one gamepad in and makes each press a line added to the file asks for, through the runtime's backend calls: a hold of some seconds, or a tap that is down for exactly one of the game's reads of the gamepad (the menus repeat a dpad direction held 250 ms). Host code; without the variable it does nothing. |
 | `build_test.py` | Builds the code and the tests: game files with `port/probe.py`'s command, host files with `RUNTIME_CC`. It links them with the host's C library, runs the tests, and lists the names defined. With `--windows` it builds both tests as Windows programs instead, the way the port's Windows build builds this folder, and with `--wine` it runs them under Wine. |
 
@@ -390,12 +390,97 @@ into the cache drive (`map_load_request_update` every frame,
 `map_copy_request`, the copy's states in `function_2141f0`, one step a
 frame once the step before is done). In m11 each copy copied the main
 menu's map (map F) and, from 4 s on, the map every multiplayer map draws
-on (map G, 175 MB), 1 MB at a time (priority 3) at about 0.2 MB/s, one
-chunk every two frames. The lobby's "load the map" waits for that and
-then for the game's own map; at this pace that is 12 to 15 minutes from
-the title, where a console takes seconds. Each step of the copy is done
+on (map G, 175 MB), 1 MB at a time (priority 5) at about 0.2 MB/s, one
+chunk every two frames, and then map H (429 MB). The lobby's "load the
+map" waits for both and then for the game's own map: the order is
+retail's (round 246, next section). Each step of the copy is done
 when the frame after it finds the task done, so the copy goes at the
 frame rate of the software pixel stage (port/graphics, lane 4).
+
+## The map cache before a system link game (round 246)
+
+Round 245 left a question: why is map H copied ahead of the lobby's
+map once a system link game is started? Read from the game's matched
+code, and measured in run s1 below, the answer is that this order is
+retail's. Map H is not asked for when the game starts. It is asked for
+from the title on, at a priority the lobby's map never reaches.
+
+**Who asks for which map, and at what priority.** One map copies and one
+map waits (`g_55b4f0.requests[0]` and `[1]`, `include/cache_copy_globals.h`).
+Each slot of the cache holds one kind of map (`cache_file_choose_slot`
+0x214b80): maps G and H, which other maps draw on, in slots 0 and 1 (on `z:`), the main menu's
+in 2, a multiplayer map in 3 and the campaign's in 4 and 5 (on `n:`,
+`cache_file_path_from_slot` 0x214cc0).
+
+| Priority | Map | Asked for by | When |
+| --- | --- | --- | --- |
+| 6 | map F, the main menu's (`g_468804`) | `map_load_request_get` (0x163680), every frame | its slot is empty |
+| 5 | map G (`g_4687fc`) | the same | after F |
+| 4 | map I, the campaign's first level (`g_468808`) | the same | only when `function_1910d9` gives 1 (the next campaign level of the first signed-in profile, or else the global preferences' one, 1 when that is NONE); while a session is in states 3 to 8 with a map (`get_values_4d08`), the request drops to 0 instead |
+| 3 | map H (`g_468800`) | the same | whenever its slot is empty, in every state and with or without a session |
+| 2 | the lobby's map | `function_18f100` -> `function_163890(map, 2)` | when the game starts; it waits there until the map is in the cache |
+| 1 | the lobby's map | `function_065340` -> `function_163890(map, 1)` | every frame of a session in states 3 to 8 whose map is not in the cache |
+| 0 | the profile's next campaign level (`function_191117`) | `map_load_request_get` | after H, on the main menu with no movie playing |
+
+**The rules of the queue** (`map_copy_request` 0x213d20). A map takes
+the waiting place only if the place is empty or its priority is at
+least the waiting map's. A waiting map stops the copy under way
+(`cache_copy_hurry` 0x214990) only if its priority is at least that
+copy's. So:
+
+- From the title, while map G copies (5), map H (3) takes the waiting
+  place and keeps it.
+- Once a lobby is live, the lobby's map asks at 1 every frame. Its
+  priority is lower than H's 3, so it never takes the waiting place.
+- When G is done, H starts. The lobby's map then waits behind it, and
+  at 1 (2 after the start) it cannot stop H's copy.
+
+The session test that round 245 suspected moves only map I. Retail's
+default preferences (`global_preferences_set_defaults` 0x121220) leave
+the campaign value at 0, so with a new profile `function_1910d9` gives
+0, and map I is never asked for. Every one of these functions matches
+retail, so a console makes the same requests in the same order. Only
+the pace differs. In the port every step of the copy waits for a frame
+of the software pixel stage. So from a new drive, the maps a system
+link game needs took 32 minutes (run s1).
+(`function_065340` runs from `network_session_interface_update`
+0x63d80, which `function_8df50` calls on every pass of the main loop and
+of the loading screen's wait.)
+
+**Measured: run s1.** One copy, a new drive folder, the plan
+`system-link-host` (the copy makes a system link game and stays in its
+lobby). The runner watched the copy's two requests (`--watch` on
+`g_55b4f0+0x934`, `+0xa34`, `+0xa38`, `+0xb38`) and ended the run with
+`--until-cached 0,1,2,3`.
+
+| Time | Copying (priority) | Waiting (priority) |
+| --- | --- | --- |
+| 1 s | map F (6) | map G (5) |
+| 5 s | map G (5) | map H (3); it keeps the place through the title, the profile, the main menu and the lobby (from 414 s on) |
+| 673 s | map H (3), G done at 668 s | map J, the lobby's map (1) |
+| 1810 s | map J (1), H done at 1802 s | none |
+| 1944 s | J done: the run ends | |
+
+Map I was never asked for. The copy went at 0.1 to 0.5 MB/s, one step a
+frame, with the frames 2 to 5 s apart on a machine whose load was 70 to
+100.
+
+**From the menus into the game.** In runs g1 to g5, two copies (host
+`system-link-host-start`, client `system-link-join`,
+`--stand-in-stream-types`, `--taps`) each started from s1's cache.
+
+| Run | Drives and image | What happened | Stop |
+| --- | --- | --- | --- |
+| g1 | the four slots only | at start-up the game deleted every slot (no preferences, so `function_2136c0`'s language and build test failed) and began copying from nothing; the runner was ended at 204 s (the client had joined at 169 s) | none (ended) |
+| g2 | the four slots and `z/preferences.dat` | all four maps in the cache from 1 s; the host's lobby was up at 148 s, the client joined at 197 s, and the host started the game at 229 s; both copies loaded map J (the scenario's type 1 at 250 s): **the first system link game reached from the title** | both copies at 250 s, on the first game tick: stop 5 (`function_31c100+0x80` writes through `g_484b38`, which is null) |
+| g3 | the same, with the image linked by `port/link.py --stand-in g_484b38` | the same, into map J at 246 s | both copies on the first tick: stop 6 (item 6 under "A system link game, as far as it goes") |
+| g4 | the same, on a scratch copy of the tree with stops 5 and 6 answered (not on main) | the client's join failed: it gave up the host's key 13 s after registering it, though the host had made the client's address, and the main menu came back with a message whose box drew no text; the plan waited, so the runner was ended at 244 s | none (ended) |
+| g5 | g4 again, with the runner's failed-join step | the client joined on the first try (191 s); the host started the game at 223 s; both copies were in map J from 240 s to the plans' end at 528 s, and the game time advanced the whole way (1136 ticks on the host, 998 on the client, about 4 a second at this frame rate); the frames show the map and the score | none: both still going at the end |
+
+Stops 5 and 6 are the game source's ("A system link game, as far as it
+goes" below: the solver's scratch area and its start-up values). Nothing
+of port/online's stops the menu path now. The join still needs the
+message types stand-in (the game source's `link_connection` address).
 
 ## A system link game, as far as it goes
 
@@ -1548,12 +1633,13 @@ clients. Under Wine (round 244):
 | the same, `--lag 50,20,10`, `--actions 1`, `--vanish host`, `--late` | all | pass; after the host goes, a client becomes the session's host and ends the game |
 | the same, `--late`, `--mixed client` and `--mixed host` | one side each | pass once the late samples are timed by the shared clock (below) |
 
-One game source file does not compile for the port today: a call of
-`min` that the compiler layer does not declare. Until it does, the
-Windows link lacks that file's 134 names. These runs used a link made
-with `--flag=-Dmin(a,b)=(((a)<(b))?(a):(b))` (`--link-arg` passes it on),
-a measurement-only flag; the whole-game runs also used the scratch fixes
-for stops 5 and 6, as in rounds 242 and 243.
+In round 244 one game source file did not compile for the port: a call
+of `min` that the compiler layer did not declare, so these runs used a
+link made with `--flag=-Dmin(a,b)=(((a)<(b))?(a):(b))`, a
+measurement-only flag. The compiler layer declares `min` and `max` now
+(`port/compat/msvc.h`), and from round 246 on no run uses the flag. The
+whole-game runs also used the scratch fixes for stops 5 and 6, as in
+rounds 242 and 243.
 
 The game test's late client compares its samples with the host's by the
 machine's clock. Under Wine a Windows program's steady clock is the
@@ -1615,6 +1701,12 @@ Output goes to the tag's `windows` folder.
         --copy client=system-link-join --stand-in-stream-types   # the same past the streams' message types (a measure)
     python3 port/online/menu_run.py --tag T --drive-d DIR --copy live=xbox-live   # the main menu's Xbox Live item
     python3 port/online/menu_run.py --tag T --link --link-arg=--port-opt --link-arg=3 ...   # link first
+    python3 port/online/menu_run.py --tag T --drive-d DIR --name seed --copy host=system-link-host \
+        --keep --until-cached 0,1,2,3 --seconds 5400       # fill one copy's map cache, keep its drives
+    python3 port/online/menu_run.py --tag T --drive-d DIR --root-from seed/host \
+        --root-files 'z/cache00[01].map' --root-files 'n/cache00[23].map' --root-files z/preferences.dat \
+        --copy host=system-link-host-start \
+        --copy client=system-link-join --stand-in-stream-types --taps --last-stay 900   # the game from the menus
 
 `menu_run.py` needs a run image with the native networking (`port/link.py
 --compiler clang --online-native`, or `--link`); with `--port-opt 3` the
@@ -1630,6 +1722,40 @@ port's `g_528000.collection` in place of the retail address (0x528588) in
 `network_stream_allocate`'s code, the stand-in `system_link_test.cpp`
 makes in C, so that a join from the menus goes past its first stream
 message ("System link from the menus" above).
+
+Since round 246:
+- The runner logs each copy's map cache to `cache.txt` and to the
+  summary: the map each slot's file holds once its copy has finished.
+  A copy writes the slot's header last, so a header that names a map
+  is a finished copy.
+- `--until-cached 0,1,2,3` ends the run once every copy holds those
+  slots.
+- `--root-from RUN/COPY` starts every copy with one copy's kept drives.
+  With `--root-files GLOB` only the matching files are copied. A system
+  link game needs the four slots `z/cache00[01].map` and
+  `n/cache00[23].map`, and the global preferences `z/preferences.dat`:
+  at start-up `function_2136c0` (0x2136c0) deletes every cache slot when
+  the preferences' language or build number (0x2651) differs from the
+  game's. Without the file, the defaults differ, and the copies start
+  again from nothing (round 246, run g1). The profile (`u/`) is left out,
+  so every copy still makes a profile of its own from the title. The
+  slot files are made at their full size, mostly holes, so the empty
+  slots are not worth copying.
+- `--taps` makes every press a tap. At two to five seconds a frame a 2 s
+  hold can fall between two reads of the gamepad and be lost; a tap
+  stays down until a read has seen it.
+- `--last-stay SECONDS` sets the plans' last wait.
+- A join that fails is made again. When the main menu comes back with a
+  message, the runner answers it with A, makes the main menu's choice
+  again, and joins again, at most five times. (In run g4 the client gave
+  up the host's key 13 s after it registered it; the message's box drew
+  with no text.)
+- `--watch NAME+OFF->OFF2:SIZE` follows one pointer. For example,
+  `g_4e0350->0x10:4` gives the scenario's type: 2 for the main menu, 1
+  for a multiplayer map.
+- A TERM or INT signal to the runner ends the run the way the time limit
+  does.
+- The copies get no display variables, so no window opens.
 
 The three whole-game scripts take `--windows` (and `--windows-library
 ucrtbase`), and pass `--link-arg ARG` on to `port/link.py`. With

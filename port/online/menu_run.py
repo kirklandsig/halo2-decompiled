@@ -49,12 +49,26 @@ With --link the run image is built first (port/link.py --compiler clang
 image-run.elf must be there. --graphics vulkan sets HALO2_PORT_GRAPHICS for
 the copies (no window is opened either way). --offline leaves the native
 networking's address out (PORT_ONLINE_ADDRESS=off: the link stays down).
---watch NAME[+OFFSET]:SIZE logs a global's bytes in each copy when they
-change (<copy>/watch.txt); --root-from RUN starts each copy with the drives
-a run kept with --keep left (its map cache copies done);
---stand-in-stream-types is for a measurement only (StreamTypesStandIn).
+--watch NAME[+OFFSET][->OFFSET2]:SIZE logs a global's bytes (or those it
+points at) in each copy when they change (<copy>/watch.txt); --root-from RUN starts each copy with the drives
+a run kept with --keep left (its map cache copies done), the copy of the
+same name's, or with RUN/COPY that one copy's for every copy; --root-files
+GLOB copies only the seed's files that match (for example the cache slots,
+z/cache*.map and n/cache*.map, without the profiles). --stand-in-stream-types
+is for a measurement only (StreamTypesStandIn).
+
+The runner also logs each copy's map cache slots (CacheSlots: the map a
+slot's file holds, once its copy has finished) to <copy>/cache.txt and the
+summary; --until-cached SLOTS ends the run once every copy holds a finished
+copy in each of those slots (0 and 1 on z:, 2 to 5 on n:). --last-stay
+SECONDS changes the last wait of every plan; --taps makes every press a
+tap (menu_pad.c), which the game's next read of the gamepad is sure to
+see. A TERM or INT signal to the
+runner ends the run as the time limit does (the copies report where they
+were, the summary is written and the drives deleted unless --keep).
 """
 import argparse
+import glob
 import importlib.util
 import os
 import re
@@ -241,7 +255,9 @@ class Screens:
 #       (function_b2ea0: an entry with no reply for 2 s goes). When the
 #       copy then reports a key made (XNetCreateKey in the trace: a game of
 #       its own), B goes back to the browser and the join is made again, at
-#       most JOIN_TRIES times.
+#       most JOIN_TRIES times. When the join fails (the main menu comes back
+#       with a message), A answers the message and the plan makes its main
+#       menu choice and the steps after it again, then joins again.
 #   ("stay", SECONDS): wait
 SETTLE = 8.0
 CHANGE_WAIT = 30.0
@@ -250,6 +266,7 @@ MOVE_WAIT = 6.0
 MENU_SETTLE = 20.0
 MENU_MOVE_WAIT = 6.0
 JOIN_TRIES = 5
+PRESS_TAPS = False                # --taps: every press a tap (a hold can fall between two slow frames)
 MENU_RESULTS = (("c_screen_458a00", 0), ("c_gamertag_select_screen", 1), ("c_4way_signin_screen", None),
                 ("c_settings_screen", 4))
 TO_MAIN_MENU = [
@@ -313,6 +330,8 @@ class Planner:
             f.write("%8.1f %s\n" % (t, text))
 
     def press(self, t, button, hold, why):
+        if PRESS_TAPS:
+            hold = None
         with open(self.pad_file, "a") as f:
             f.write("tap %s\n" % button if hold is None else "press %s %g\n" % (button, hold))
         self.note(t, "%s %s (%s)" % ("tap" if hold is None else "press", button, why))
@@ -455,6 +474,17 @@ class Planner:
                     self.join = None          # nothing came of it: again
                 return
             if lobby not in screens:
+                if "c_dialog_ok_screen" in screens and "c_main_menu_screen" in screens:
+                    # the join failed: the game went back to the main menu with a message (round 246,
+                    # g4: the key given up 13 s after the host had made the client's address)
+                    if self.join_tries >= JOIN_TRIES:
+                        self.note(t, "join %d failed (a message on the main menu) %d times: the plan stops"
+                                  % (self.join_tries, self.join_tries))
+                        self.index = len(self.steps)
+                        return
+                    self.note(t, "join %d failed: a message on the main menu" % self.join_tries)
+                    self.press(t, "a-button", 2, "the message: OK")
+                    self.join = ["failed", screens, t]
                 return
             created = [lt for lt, line in list(self.copy.lines)
                        if lt >= at - 1 and "port online: call XNetCreateKey " in line]
@@ -479,6 +509,18 @@ class Planner:
             elif t - at >= CHANGE_WAIT:
                 self.press(t, "b-button", 2, "back again (%s)" % (", ".join(screens) or "none"))
                 self.join = ["back", screens, t]
+        elif phase == "failed":
+            if "c_dialog_ok_screen" in screens:
+                if t - at >= CHANGE_WAIT:
+                    self.press(t, "a-button", 2, "the message: OK again")
+                    self.join = ["failed", screens, t]
+            elif "c_main_menu_screen" in screens and settled:
+                # the main menu's choice again (its focus stays on the item chosen last), then the
+                # plan's steps from there to the browser, and this join again
+                self.join = None
+                self.focus = 3
+                self.index = max(i for i in range(self.index) if self.steps[i][0] == "menu")
+                self.note(t, "the main menu again: system link, then join %d" % (self.join_tries + 1))
 
     def done(self):
         return self.index >= len(self.steps)
@@ -543,9 +585,11 @@ class StreamTypesStandIn:
 # ---------------------------------------------------------------- watch
 
 class Watch:
-    """--watch NAME[+OFFSET]:SIZE: the bytes of a global (a data symbol of
-    the image, by its plain name) in each copy, read with its screens and
-    written to <copy>/watch.txt each time they change, as 4-byte words."""
+    """--watch NAME[+OFFSET][->OFFSET2]:SIZE: the bytes of a global (a data
+    symbol of the image, by its plain name) in each copy, or with ->OFFSET2
+    the bytes at that offset from the pointer the global holds (nothing
+    while it is null), read with its screens and written to <copy>/watch.txt
+    each time they change, as 4-byte words."""
 
     def __init__(self, image, specs):
         out = subprocess.run(["nm", "-n", "--defined-only", image], capture_output=True, text=True).stdout
@@ -556,27 +600,82 @@ class Watch:
                 data.setdefault(Names.plain(parts[2]), int(parts[0], 16))
         self.items = []
         for spec in specs:
-            m = re.match(r"^(\w+)(?:\+(0x[0-9a-fA-F]+|\d+))?:(0x[0-9a-fA-F]+|\d+)$", spec)
+            m = re.match(r"^(\w+)(?:\+(0x[0-9a-fA-F]+|\d+))?(?:->(0x[0-9a-fA-F]+|\d+))?:(0x[0-9a-fA-F]+|\d+)$", spec)
             if not m or m.group(1) not in data:
-                sys.exit("menu_run: --watch %s: NAME[+OFFSET]:SIZE with a data symbol of the image" % spec)
+                sys.exit("menu_run: --watch %s: NAME[+OFFSET][->OFFSET2]:SIZE with a data symbol of the image" % spec)
             offset = int(m.group(2), 0) if m.group(2) else 0
-            self.items.append((spec, data[m.group(1)] + offset, int(m.group(3), 0)))
+            through = int(m.group(3), 0) if m.group(3) else None
+            self.items.append((spec, data[m.group(1)] + offset, through, int(m.group(4), 0)))
         self.last = {}
 
     def look(self, copy, t):
         try:
             with open("/proc/%d/mem" % copy.proc.pid, "rb", buffering=0) as mem:
-                for spec, address, size in self.items:
-                    mem.seek(address)
-                    data = mem.read(size)
+                for spec, address, through, size in self.items:
+                    if through is not None:
+                        mem.seek(address)
+                        (pointer,) = struct.unpack("<I", mem.read(4))
+                        if pointer < 0x10000:
+                            data = b""
+                        else:
+                            mem.seek(pointer + through)
+                            data = mem.read(size)
+                    else:
+                        mem.seek(address)
+                        data = mem.read(size)
                     if self.last.get((copy.name, spec)) == data:
                         continue
                     self.last[(copy.name, spec)] = data
-                    words = " ".join("%08x" % w for (w,) in struct.iter_unpack("<I", data[:len(data) // 4 * 4]))
+                    words = " ".join("%08x" % w for (w,) in struct.iter_unpack("<I", data[:len(data) // 4 * 4])) \
+                        if data else "(null)"
                     with open(os.path.join(copy.folder, "watch.txt"), "a") as f:
                         f.write("%8.1f %s %s\n" % (t, spec, words))
         except OSError:
             pass
+
+
+# ---------------------------------------------------------------- cache slots
+
+# The maps the game has copied into its cache (the cache copy's states,
+# function_2141f0 in src/unknown_2141f0.cpp): each slot is a file on a drive
+# (cache_file_path_from_slot 0x214cc0: slots 0 and 1 on z:, 2 to 5 on n:,
+# "cache%03d.map"), and its 0x800-byte header at the start. A copy clears the
+# slot's header first (state 7) and writes the map's header last (state 14),
+# so a header that names a map (its path at +0x20, 256 bytes) is a finished
+# copy. Slot by the map's type (cache_file_choose_slot 0x214b80): 0 and 1 the
+# maps of types 3 and 4 that other maps draw on, 2 the main menu, 3 a multiplayer
+# map, 4 and 5 the campaign's.
+CACHE_SLOTS = [("z", 0), ("z", 1), ("n", 2), ("n", 3), ("n", 4), ("n", 5)]
+CACHE_HEADER_PATH = 0x20
+
+
+class CacheSlots:
+    def __init__(self):
+        self.last = {}            # (copy, slot) -> the map its header names ("" for none)
+        self.log = {}             # copy -> [(seconds, slot, map)]
+
+    @staticmethod
+    def read(root, drive, slot):
+        try:
+            with open(os.path.join(root, drive, "cache%03d.map" % slot), "rb") as f:
+                f.seek(CACHE_HEADER_PATH)
+                data = f.read(0x100)
+        except OSError:
+            return ""
+        return data.split(b"\0")[0].decode("latin-1")
+
+    def look(self, copy, t):
+        root = os.path.join(copy.folder, "root")
+        for drive, slot in CACHE_SLOTS:
+            name = self.read(root, drive, slot)
+            if self.last.get((copy.name, slot), "") != name:
+                self.last[(copy.name, slot)] = name
+                self.log.setdefault(copy.name, []).append((t, slot, name))
+                with open(os.path.join(copy.folder, "cache.txt"), "a") as f:
+                    f.write("%8.1f slot %d: %s\n" % (t, slot, name or "(none)"))
+
+    def holds(self, copy, slots):
+        return all(self.last.get((copy.name, s)) for s in slots)
 
 
 # ---------------------------------------------------------------- copies
@@ -707,11 +806,24 @@ def main():
     ap.add_argument("--seconds", type=float, default=300, help="each copy's time limit")
     ap.add_argument("--frame-every", type=float, default=5, help="seconds between frame snapshots")
     ap.add_argument("--graphics", choices=("software", "vulkan"), default="software")
-    ap.add_argument("--root-from", metavar="RUN",
+    ap.add_argument("--root-from", metavar="RUN[/COPY]",
                     help="start each copy with the drives of the copy of the same name in run RUN of the tag "
-                         "(kept with --keep), so the maps it copied into the cache are there")
-    ap.add_argument("--watch", action="append", default=[], metavar="NAME[+OFFSET]:SIZE",
-                    help="log a global's bytes in each copy to <copy>/watch.txt when they change")
+                         "(kept with --keep), so the maps it copied into the cache are there; with /COPY, "
+                         "every copy starts with that copy's drives")
+    ap.add_argument("--root-files", action="append", default=[], metavar="GLOB",
+                    help="with --root-from, copy only the files that match GLOB (a path under the drives' "
+                         "folder, for example z/cache*.map; repeatable)")
+    ap.add_argument("--until-cached", metavar="SLOTS",
+                    help="end the run once every copy's cache holds a finished copy in each of these slots "
+                         "(for example 0,1,2,3; see CacheSlots)")
+    ap.add_argument("--taps", action="store_true",
+                    help="make every press of a plan a tap: down for one of the game's reads, which a hold "
+                         "shorter than a frame is not sure to be")
+    ap.add_argument("--last-stay", type=float, metavar="SECONDS",
+                    help="the last wait of every plan, in place of the plan's own")
+    ap.add_argument("--watch", action="append", default=[], metavar="NAME[+OFFSET][->OFFSET2]:SIZE",
+                    help="log a global's bytes (or, with ->OFFSET2, the bytes it points at) in each copy to "
+                         "<copy>/watch.txt when they change")
     ap.add_argument("--stand-in-stream-types", action="store_true",
                     help="for a measurement only: give each copy's network_stream_allocate the port's "
                          "message types in place of retail's address (see StreamTypesStandIn)")
@@ -721,6 +833,8 @@ def main():
     ap.add_argument("--keep", action="store_true", help="keep the copies' console drives")
     ap.add_argument("--env", action="append", default=[], metavar="NAME=VALUE", help="more environment for every copy")
     args = ap.parse_args()
+    global PRESS_TAPS
+    PRESS_TAPS = args.taps
 
     tagdir = os.path.join(ROOT, "build", "port", args.tag)
     image = os.path.join(tagdir, "image-run.elf")
@@ -734,11 +848,16 @@ def main():
     if not os.path.isdir(drive_d):
         sys.exit("--drive-d: no such folder")
     run_dir = os.path.abspath(args.out) if args.out else os.path.join(tagdir, "menu-run", args.name)
+    if args.root_from and os.path.normpath(os.path.join(run_dir, "..", args.root_from.partition("/")[0])) == run_dir:
+        sys.exit("--root-from names this run's own folder, which a run empties first")
     if os.path.exists(run_dir):
         shutil.rmtree(run_dir)
     os.makedirs(run_dir)
 
     sl = load("system_link_test", os.path.join(HERE, "system_link_test.py"))
+    until = [int(s, 0) for s in args.until_cached.split(",")] if args.until_cached else None
+    if until and not all(any(s == slot for _, slot in CACHE_SLOTS) for s in until):
+        sys.exit("--until-cached: slots 0 to 5")
     copies = []
     for spec in args.copy:
         name, _, script = spec.partition("=")
@@ -747,18 +866,38 @@ def main():
                      % (spec, ", ".join(sorted(PLANS))))
         folder = os.path.join(run_dir, name)
         os.makedirs(os.path.join(folder, "frames"))
-        seed = os.path.join(run_dir, "..", args.root_from, name, "root") if args.root_from else None
+        seed = None
+        if args.root_from:
+            run, _, one = args.root_from.partition("/")
+            seed = os.path.join(run_dir, "..", run, one or name, "root")
         if seed and os.path.isdir(seed):
             # the drives a kept run left (--keep): its cache copies are done
-            shutil.copytree(seed, os.path.join(folder, "root"), symlinks=True)
-            print("  %s: drives from run %s" % (name, args.root_from), flush=True)
+            target = os.path.join(folder, "root")
+            if args.root_files:
+                os.makedirs(target)
+                picked = sorted(set(p for g in args.root_files for p in glob.glob(os.path.join(seed, g))
+                                    if os.path.isfile(p)))
+                for p in picked:
+                    to = os.path.join(target, os.path.relpath(p, seed))
+                    os.makedirs(os.path.dirname(to), exist_ok=True)
+                    shutil.copy2(p, to)
+                print("  %s: %d files of %s's drives (%s)" % (name, len(picked), args.root_from,
+                                                            ", ".join(os.path.relpath(p, seed) for p in picked)),
+                      flush=True)
+            else:
+                shutil.copytree(seed, target, symlinks=True)
+                print("  %s: drives from run %s" % (name, args.root_from), flush=True)
         else:
             if seed:
                 sys.exit("--root-from %s: no %s (a run kept with --keep, with a copy of this name)" % (args.root_from, seed))
             os.makedirs(os.path.join(folder, "root"))
         if script in PLANS:
             c = Copy(name, None, folder)
-            c.planner = Planner(c, PLANS[script], os.path.join(folder, "pad.txt"))
+            plan = list(PLANS[script])
+            if args.last_stay is not None:
+                last = max(i for i, s in enumerate(plan) if s[0] == "stay")
+                plan[last] = ("stay", args.last_stay)
+            c.planner = Planner(c, plan, os.path.join(folder, "pad.txt"))
             open(c.planner.pad_file, "w").close()
         else:
             shutil.copy(script, os.path.join(folder, "gamepad-script.txt"))
@@ -767,6 +906,13 @@ def main():
     screens = Screens(image)
     stand_in = StreamTypesStandIn(image) if args.stand_in_stream_types else None
     watch = Watch(image, args.watch) if args.watch else None
+    cache = CacheSlots()
+    asked = []                    # a TERM or INT signal to the runner: end the run as the time limit does
+
+    def ask_end(signum, frame):
+        asked.append(signum)
+    signal.signal(signal.SIGTERM, ask_end)
+    signal.signal(signal.SIGINT, ask_end)
     if any(c.planner for c in copies) and screens.manager is None:
         sys.exit("the image has no %s: the plans cannot see the screens" % WINDOW_MANAGER)
     bases = []
@@ -782,6 +928,8 @@ def main():
                    PORT_ONLINE_ADDRESS="off" if args.offline else "127.0.0.1",
                    PORT_ONLINE_PORT_BASE=str(bases[i]))
         env.pop("PORT_ONLINE_BROADCAST", None)
+        for k in [k for k in env if k.startswith("HALO2_PORT_WINDOW") or k in ("DISPLAY", "WAYLAND_DISPLAY")]:
+            del env[k]                # never a window on a real display (port/window is off without these)
         env.pop("HALO2_PORT_FRAME_NUMBER", None)
         env.pop("HALO2_PORT_GAMEPAD_SCRIPT", None)
         env.pop("PORT_ONLINE_MENU_PAD", None)
@@ -812,6 +960,7 @@ def main():
               flush=True)
 
     next_frame = start + args.frame_every
+    ended_why = None
     next_note = start + 60
     next_look = start + 1
     history = {}                  # copy -> {screen: since when it has been shown}
@@ -828,6 +977,7 @@ def main():
                         print("  %s: %s" % (c.name, c.stand_in), flush=True)
                 if watch is not None:
                     watch.look(c, t)
+                cache.look(c, t)
                 shown = screens.read(c.proc.pid)
                 if shown is None:
                     continue
@@ -847,6 +997,14 @@ def main():
         if planned and len(planned) == len(copies) and all(c.planner.done() for c in planned) and \
                 all(now - start >= c.planner.wait_until for c in planned):
             print("  %.0f s: every plan is done" % (now - start), flush=True)
+            args.seconds = now - start
+        if until and not ended_why and all(cache.holds(c, until) for c in copies):
+            ended_why = "every copy's cache holds slots %s: the run ends at %.0f s" % (args.until_cached, now - start)
+            print("  " + ended_why, flush=True)
+            args.seconds = now - start
+        if asked and not ended_why:
+            ended_why = "the runner was asked to end (signal %d) at %.0f s" % (asked[0], now - start)
+            print("  " + ended_why, flush=True)
             args.seconds = now - start
         if now - start >= args.seconds:
             for c in copies:
@@ -880,8 +1038,18 @@ def main():
     lines = ["menu run %s: tag %s, %d copies, %s graphics, %s, limit %d s, %.1f s in all" % (
         os.path.basename(run_dir), args.tag, len(copies), args.graphics,
         "link down" if args.offline else "loopback network", args.seconds, time.time() - start)]
+    if args.root_from:
+        lines.append("drives from run %s%s" % (args.root_from, " (files %s)" % ", ".join(args.root_files)
+                                                if args.root_files else ""))
+    if ended_why:
+        lines.append(ended_why)
     for c in copies:
+        cache.look(c, time.time() - start)
         lines += summarise(c, names, args.seconds)
+        held = cache.log.get(c.name, [])
+        lines.append("  map cache slots (each change: the map its finished copy holds): %d" % len(held))
+        for t, slot, name in held:
+            lines.append("    %7.1f s  slot %d: %s" % (t, slot, name or "(none)"))
     for c in copies:
         frame = os.path.join(c.folder, "frame.bmp")
         for f in (frame, frame + ".txt"):
