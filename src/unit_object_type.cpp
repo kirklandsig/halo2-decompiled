@@ -9945,6 +9945,13 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // file-local inline range predicate with direct shake 386. Diagnostics (not kept): a 4-byte float wrapper with
 // operator> on +0x58 383 (folded), a conditional pointer inside the shake arm 386 (folded), and #pragma optimize("p",
 // on) with direct shake 341 (1606 B, still colours definition to EBX and reuses xmm0 across jbe). Body unchanged at 62.
+// AC759. The +0xc4/+0xc8 loads and the direction setup at 0xc98a0 still differ. Event code as byte, typed item
+// with both tag links, event_player_get for the controller and planar/point direction members 62 each. Report tag
+// saved for both calls 422, total at the player threshold 259, source player through history 250, hard bit read
+// at each use 346, both hit components saved 430. Source byte through the switch 190, scale through stun 391,
+// owner object from the shield test 284. Signed category from shield through actor 336, with direct shake fields
+// 349 (divisor and both minimum reads from memory, still no range reload after jbe). Whole flag record with
+// bitfields 64, multiplayer_mode_23d970 at the stun guard 62. Body unchanged.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {

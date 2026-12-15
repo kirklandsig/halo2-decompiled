@@ -4573,6 +4573,16 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // directly without `local_31` 477 (`2300 B, fr=0xe8`); storing `field_14` before `field_4` in the environment loop 367
 // (`2297 B, fr=0xe8`). Still BLOCKED-BY `local_4` spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0.
 // Body unchanged at 336.
+// AC759. The first 0x155760 result still spills at ESP+0x80. game_loop_running 518, SOUND_FLAG for the camera
+// mask 339, modes below two 472. Nullable player through the active test 493 or slot alone 568, nullable unit
+// via object_get 580. transform_vector_into_frame_205be0 384 (forward, up and position at retail slots,
+// velocity at +0x4c instead of +0x54). interpolate_real at each component 463, sharing one weight 530,
+// animation_vector_interpolate 497. copy_vector for fallback vectors 467, listener axes 353, defaults 463.
+// copy_point_28f8d0 for the default or all point copies 472 each. vector3f_add_scaled to finish the rotation
+// with direct or vector3f_assign partial sums 486 each. Scaling in place with vector3f_assign 335 at 2296 bytes.
+// NOT kept: one point, held as a patch. The projections change but the three velocity write-backs remain.
+// Typed occlusion field 336. unit_action_frame_build 434, with transform_vector_into_frame_205be0 422.
+// Both omit the three position clears and still spill the first mode. Body unchanged.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {
