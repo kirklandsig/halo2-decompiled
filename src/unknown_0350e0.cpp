@@ -2230,7 +2230,10 @@ PRIVATE inline void direction_perpendicular_to_up(vector3f const *direction, vec
     perpendicular->j = direction->i * cross.k - direction->k * cross.i;
     perpendicular->i = direction->k * cross.j - direction->j * cross.k;
 }
-// MiniMax I (11-20): score 142 (was 177): the three-term projection sums are written as a two-term statement plus
+// score 133 (was 142): Frame 0x18 and result at +8 agree. The default branch still skips the result load
+// (first +0x11). Case 1 shares its X store with 2/4, and case 3 spills the Y offset and clears XMM0 again.
+// The cross schedules still differ. 816 bytes against 812.
+// MiniMax I (11-20), 142 (was 177): the three-term projection sums are written as a two-term statement plus
 // `+=`, which keeps the source's sum tree (a three-term sum is reassociated by the compiler and would change the
 // value), the helper writes the perpendicular's components in retail's k, j, i order, the y sum's third term takes
 // the perpendicular first, and case 3 takes its position offsets in z, x, y order; the cases 2 and 4 now share
@@ -2244,7 +2247,6 @@ PRIVATE inline void direction_perpendicular_to_up(vector3f const *direction, vec
 // cross products (142, the same score and the same code).
 // M3 review (11-20, MiniMax R): the up vector read into three one-use locals before the cross products gave 140, under the
 // 8-point keep bar on a function above 30 (one-use locals are kept only on a byte match); code back to main (142).
-// score 142 (was 177): retail's length, frame 0x18 and result slot; the XMM register choices and case 3's late position offsets still differ (forms below).
 // MiniMax B (11-19): no new form, no lower score (193): the frame is still 0x14 against retail's 0x18 and the result still shares the scale argument's home instead of the slot at +8, the reference vector still starts at +8 where retail's starts at +0xc, and the four cases still differ in their float schedule; an else that writes the zero result, a literal zero in the early returns, a declared copy of the result, an angle local, a scaled local and the declaration orders all give byte-identical code, and the 177 form needs the XMM7 clobber that raises the caller 0x2e9e0 from 492 to 572.
 // MiniMax D (11-14): no new form, no lower score (193): retail's four cases still compute their cross products with
 // their own temporaries - its frame is 0x18 against this build's 0x14 and it stores the zero result to its slot before
@@ -2388,7 +2390,7 @@ PRIVATE inline void direction_perpendicular_to_up(vector3f const *direction, vec
 // are busy and the result gets a stack home (entry store, `fstp` into it, one load at the exit). Case 3's three
 // offset statements ahead of the perpendicular helper 177 at 812 bytes (plain 177: retail's length, frame 0x18,
 // entry store and exit; aligned 100, register-masked 56), NOT kept: the callee then clobbers xmm7 as retail's does
-// and the caller 0x2e9e0 goes 492 -> 573 (2232 bytes), a rise; diff in build/r73/lead-0x2f2d0-reference-first.patch.
+// and the caller 0x2e9e0 goes 492 -> 573 (2232 bytes), a rise. Held as a patch.
 // Next: re-measure 0x2e9e0's rejected forms on that callee. On it: only i, j or k ahead of the helper 182 each
 // (800 bytes; k alone has the lowest masked count, 44), two of them 182; case 1's reference copy ahead of the helper
 // too 177 (same code). With k ahead: y's terms written ijk/ikj/jik/jki/kij/kji 211/194/190/182/190/188 (768 to 800
@@ -2440,7 +2442,7 @@ PRIVATE inline void direction_perpendicular_to_up(vector3f const *direction, vec
 // M3 lane 13 r97 (fast with 0x2e9e0; on round 73's case-3-offsets-first lead, re-measured 177 with 0x2e9e0 573 each): first
 // cross written ikj/jik/jki/kij/kji 179/180/180/205/203; second cross ikj/jik/jki/kij/kji 163/174/175/185/160 (retail computes
 // the second cross k, j, i); first-cross orders with the second ikj 165/167/162/191/196, with kji 164/165/167/192/199. A /GL
-// link harness of this function alone (build/r97/h2) reproduces the real code exactly: by instruction position the lead and
+// link harness of this function alone reproduces the real code exactly: by instruction position the lead and
 // the k, j, i form are both 157-158 from retail, so their check scores differ mostly through the jump table's decode. Over
 // all 216 first-cross x second-cross x case-1 y orders (case 1's x order is inert) the best case-1 block is 32 lines from
 // retail with registers masked: no order fixes the schedule. Also `0.0f != y` 193 (lead 177) and the helper taking the up
@@ -2543,18 +2545,24 @@ PRIVATE inline void direction_perpendicular_to_up(vector3f const *direction, vec
 // modelled as retail lays it out. Cases 2 and 4 through dot3f and the offsets of 3 and 4 through vector3d_from_points3d
 // are in the notes above as same code. Left: the cross and perpendicular schedule of cases 1 and 3 (retail loads
 // up.k, up.j and then d.j, d.i first) and the case 3 y offset spill.
+// AC749: Initial Y zero and case 0 through the projection test 133. Its table entry now selects the
+// result load as in retail. Only that entry changes, with nine fewer rows decoded from table data.
+// Both zero and default through the test 178 (four entries). copy_vector 142, vector3f_negate_ab 142,
+// both with vector3d_from_points3d 143. Second cross alone via cross3f_staged 184 (no Y spill, extra
+// up read). Cases 1/3 stepwise Y 143. NOT kept: dot3f for X, Y or both 142/174/175, one-expression
+// Y or negative X 140/142. These change the first rounded pair.
 // @retail 0x2f2d0
 real function_2f2d0(vector3f const *direction, point3f const *position, long mode, real scale)
 {
     real result = 0.0f;
-    real y;
+    real y = 0.0f;
     real x;
     vector3f perpendicular;
     vector3f reference;
     switch (mode)
     {
     case 0:
-        return result;
+        break;
     case 1:
         direction_perpendicular_to_up(direction, &perpendicular);
         reference = g_4b9dac;
