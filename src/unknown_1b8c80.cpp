@@ -3271,6 +3271,14 @@ void function_1f86a0(long actor_index);
 // store's address written from the selection pointer less 0x1c 141 (first +0x51, the flags byte no longer re-read).
 // A named copy with one use is always forwarded, so the load does not become a colouring candidate this way. Body
 // unchanged.
+// M3 lane 15 r228 (reduced-image screen; control 3). Reading: the default arm's object-index load takes EDX where retail
+// takes EAX, one step of the rotating registers short after the seat block, and the failed path's jump is laid out
+// differently. Retail-style compiled-out checks (an empty `do {} while (false);`, no code of its own) were tried as the
+// missing step: one in the else arm of the waiting arm's 0x20 test 3; two of them 3. On the release-result lead (2
+// again): one in the else arm 2; that plus one ahead of the 0x1f86a0 call 2; only the one ahead of the call 2; in the
+// else arm of the 0x26c compare 2; in the final else of the two arms 2; after the arms 2; at the top of the default arm
+// 2; after the seat store 2; else arm and final else together 2; under a clear 0x40 flag 2; under an object index of
+// NONE 2. None moves the rotation. Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
