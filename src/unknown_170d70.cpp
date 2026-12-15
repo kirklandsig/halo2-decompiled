@@ -1928,6 +1928,17 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // `0x170fd0`). File-local rotation-helper variants on HEAD: `squares` in `i, k, j` order `203` (`1468 B`), all three
 // off-diagonal store pairs swapped `266` (`1469 B`), dropping `tij` with `(t * axis->j) * axis->i` `323` (`1483 B`),
 // and interleaved `squares`/`sine_axis` `335` (`1465 B`). Body and header unchanged at 199.
+// M3 lane 16 r274 (fast screens with 0x1726d0 and 0x170fd0, MATCH each run; control 199 at 1468/1464 B, +0x2a; the
+// shared helper's trials also with 0x22850, 84 on the control): the second axis through the staged cross product 205
+// (1472 B; `tk` still folds the spilled `t` into k's register), with `axis` declared beside the matrix 205; the closing
+// dot with `original` on the left 199 (same code); `1.0f / dot` with the deviation named before the store 206; the
+// difference assigned k, j, i 201. A dead zero initialiser on `axis` (the 0x1161f0 form) 315 (1470 B): the second axis
+// then colours i, j, k into XMM0/1/2 as retail and `tk` forms in t's register with `tki` from its copy (retail's), but
+// the three new member symbols renumber every expanded symbol, so the first rotation's squares move to XMM4/XMM6 and
+// `tij` stays `(t*i)*j` where retail has `(t*j)*i`; the same on `diff` 315, beside the matrix 315; `angles` zeroed 199
+// (same code). On that form the helper's `tij` as `(t * axis->j) * axis->i` 315, unparenthesised `t * axis->i *
+// axis->j` 316 (1456 B; 324 without the initialiser; 0x22850 114 on all three); dropping `limit`, `half` or `inv` (one,
+// two or all three) 308-349. Helper and body unchanged at 199.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

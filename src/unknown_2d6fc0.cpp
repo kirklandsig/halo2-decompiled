@@ -12,11 +12,3 @@ void c_havok_abstract_allocator::function_2d6fc0(void *buffer, long size)
 	m_unknown08[0] = (long)buffer;
 	m_unknown08[1] = size;
 }
-
-// The singleton installs its first stack page before the service walker runs.
-c_game_havok_memory::c_game_havok_memory()
-{
-	function_2d6fc0(stack_storage, sizeof(stack_storage));
-}
-
-c_game_havok_memory g_4798b0;
