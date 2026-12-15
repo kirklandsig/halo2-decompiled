@@ -330,13 +330,114 @@ int main()
 		quad(-50, -30, 20, 10, 0xff0000ff);
 		expect_rectangle(0, 0, 20, 10, 0xffffffffu, 0xff0000ff);
 		TEST_CHECK("draw", "the viewport and the target's edges cut a draw", backend_holds_expected());
+		/* lines (function_1ee60's debug lines, the weather's streaks):
+		   each two triangles the line width wide across the line's major
+		   axis, so one pixel in each column a line more across than down
+		   crosses (each row, for one more down), from its start up to its
+		   end, whichever way it goes and whatever the cull mode */
 		draw_counts before = read_draw_counts();
+		DWORD cull_mode;
+		D3DDevice_GetRenderState(D3DRS_CULLMODE, &cull_mode);
+		D3DDevice_SetRenderState(D3DRS_CULLMODE, 0x901);
+		float width = 1.0f;
+		D3DDevice_SetRenderState(D3DRS_LINEWIDTH, *(DWORD *)&width);
 		D3DDevice_Begin(D3DPT_LINELIST);
-		vertex(10, 300, 0xffffffff);
-		vertex(100, 300, 0xffffffff);
+		vertex(10, 300.25f, 0xff40c080);
+		vertex(100, 300.25f, 0xff40c080);
+		vertex(130.25f, 280, 0xff40c080);
+		vertex(130.25f, 330, 0xff40c080);
+		vertex(220, 290.25f, 0xffc04080);
+		vertex(160, 290.25f, 0xffc04080);
 		D3DDevice_End();
+		expect_rectangle(10, 300, 100, 301, 0xffffffffu, 0xff40c080);
+		expect_rectangle(130, 280, 131, 330, 0xffffffffu, 0xff40c080);
+		expect_rectangle(160, 290, 220, 291, 0xffffffffu, 0xffc04080);
+		TEST_CHECK("draw", "a list of lines one pixel wide: across, down and right to left (the cull mode leaves them), "
+			"from the start's pixel up to the end's", backend_holds_expected());
+		D3DDevice_Begin(D3DPT_LINESTRIP);
+		vertex(320, 300.25f, 0xff8080ff);
+		vertex(360, 300.25f, 0xff8080ff);
+		vertex(360, 340.25f, 0xff8080ff);
+		D3DDevice_End();
+		expect_rectangle(320, 300, 360, 301, 0xffffffffu, 0xff8080ff);
+		expect_rectangle(360, 301, 361, 341, 0xffffffffu, 0xff8080ff);
+		D3DDevice_Begin(D3DPT_LINELIST);
+		vertex(400, 300.25f, 0xff2050f0);
+		vertex(440, 320.25f, 0xff2050f0);
+		D3DDevice_End();
+		for (long k = 0; k < 40; k++)
+			expect_rectangle(400 + k, 300 + (k + 1) / 2, 401 + k, 301 + (k + 1) / 2, 0xffffffffu, 0xff2050f0);
+		TEST_CHECK("draw", "a strip of lines turning a corner, and a slanting line: one pixel a column", backend_holds_expected());
+		width = 4.0f;
+		D3DDevice_SetRenderState(D3DRS_LINEWIDTH, *(DWORD *)&width);
+		D3DDevice_Begin(D3DPT_LINELIST);
+		vertex(240, 320.25f, 0xffffff00);
+		vertex(300, 320.25f, 0xffffff00);
+		D3DDevice_End();
+		expect_rectangle(240, 319, 300, 323, 0xffffffffu, 0xffffff00);
+		TEST_CHECK("draw", "a line four pixels wide (function_1ef70's width state): four rows", backend_holds_expected());
+		width = 1.0f;
+		D3DDevice_SetRenderState(D3DRS_LINEWIDTH, *(DWORD *)&width);
+		D3DDevice_SetRenderState(D3DRS_CULLMODE, cull_mode);
 		draw_counts after = read_draw_counts();
-		TEST_CHECK("draw", "lines are counted, not drawn yet", after.undrawn == before.undrawn + 1 && backend_holds_expected());
+		TEST_CHECK("draw", "the four line draws drawn, none counted as not drawn (the drawing backend's, or the memory's)",
+			after.undrawn == before.undrawn && (drawing ? after.backend == before.backend + 4 :
+				after.software == before.software + 4));
+		/* points: each a square of its size around its place; the game's
+		   built-in program writes no point size, so one pixel each, the
+		   one whose centre the point holds */
+		before = read_draw_counts();
+		D3DDevice_SetRenderState(D3DRS_CULLMODE, 0x901);
+		D3DDevice_Begin(D3DPT_POINTLIST);
+		vertex(10, 400, 0xff10e0e0);
+		vertex(20, 401, 0xff10e0e0);
+		vertex(30.4f, 402.3f, 0xff10e0e0);
+		D3DDevice_End();
+		expect_rectangle(10, 400, 11, 401, 0xffffffffu, 0xff10e0e0);
+		expect_rectangle(20, 401, 21, 402, 0xffffffffu, 0xff10e0e0);
+		expect_rectangle(30, 402, 31, 403, 0xffffffffu, 0xff10e0e0);
+		TEST_CHECK("draw", "points with no point size from the program: one pixel each, the one whose centre the point "
+			"holds", backend_holds_expected());
+		/* a program of the test's own that writes the point size output
+		   (6) from input 3, the colour from input 9 and the position from
+		   input 0 as it is (already in the window, a pixel's centre at its
+		   half), in the fields graphics_program.c decodes */
+		{
+			static DWORD sized[1 + 3 * 4];
+			sized[0] = 3u << 16;
+			sized[1 + 0] = 0;
+			sized[1 + 1] = (1u << 21) | (9u << 9) | 0x1bu;
+			sized[1 + 2] = 2u << 26;
+			sized[1 + 3] = (0xfu << 12) | (1u << 11) | (3u << 3);
+			sized[5 + 0] = 0;
+			sized[5 + 1] = (1u << 21) | (3u << 9) | 0x1bu;
+			sized[5 + 2] = 2u << 26;
+			sized[5 + 3] = (0xfu << 12) | (1u << 11) | (6u << 3);
+			sized[9 + 0] = 0;
+			sized[9 + 1] = (1u << 21) | (0u << 9) | 0x1bu;
+			sized[9 + 2] = 2u << 26;
+			sized[9 + 3] = (0xfu << 12) | (1u << 11) | (0u << 3) | 1u;
+			D3DDevice_LoadVertexShaderProgram(sized, 0);
+			D3DDevice_SelectVertexShaderDirect(NULL, 0);
+			static float const points[3][3] = { { 100.5f, 420.5f, 3.0f }, { 200.0f, 420.0f, 2.0f }, { 300.5f, 430.5f, 9.0f } };
+			D3DDevice_Begin(D3DPT_POINTLIST);
+			for (int i = 0; i < 3; i++)
+			{
+				D3DDevice_SetVertexDataColor(9, 0xffe07010);
+				D3DDevice_SetVertexData4f(3, points[i][2], 0.0f, 0.0f, 1.0f);
+				D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, points[i][0], points[i][1], 0.5f, 1.0f);
+			}
+			D3DDevice_End();
+			expect_rectangle(99, 419, 102, 422, 0xffffffffu, 0xffe07010);
+			expect_rectangle(199, 419, 201, 421, 0xffffffffu, 0xffe07010);
+			expect_rectangle(296, 426, 305, 435, 0xffffffffu, 0xffe07010);
+			use_game_program();
+		}
+		D3DDevice_SetRenderState(D3DRS_CULLMODE, cull_mode);
+		after = read_draw_counts();
+		TEST_CHECK("draw", "points of the program's point size (3, 2 and 9 pixels square), whatever the cull mode",
+			backend_holds_expected() && after.undrawn == before.undrawn &&
+			(drawing ? after.backend == before.backend + 2 : after.software == before.software + 2));
 		present();
 		TEST_CHECK("draw", "the second frame, byte for byte", backend_holds_expected());
 	}
@@ -480,9 +581,13 @@ int main()
 		else
 			apart = ~0ul;
 		printf("apart %d %lu pixels, by at most %d\n", g_frames, apart, most);
+		/* where the backend's pixel stage weighs the colours in the
+		   software path's steps, every draw goes through it (graphics_target.c)
+		   and the two frames are the same, byte for byte */
 		TEST_CHECK("draw", "the back buffer's memory holds the frame the backend drew, through a lock (with the check: "
-			"the software rasteriser's frame, at most a few blended pixels one step apart)",
-			checking ? apart <= 31 && most <= 1 : apart == 0);
+			"the software rasteriser's frame, the same where the backend weighs in its steps, else at most a few "
+			"blended pixels one step apart)",
+			checking && !port_vulkan_weighs() ? apart <= 31 && most <= 1 : apart == 0);
 	}
 
 	/* ---- frame 6: the push words the game writes itself ---- */

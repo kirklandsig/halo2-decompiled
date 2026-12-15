@@ -1122,6 +1122,19 @@ struct s_flagged_keys
 // in both the start helper and the `for` loop all tie 51 (`400 B`), proving the local-copy reload requires a separate
 // `__forceinline` start helper reading the bound via its pool parameter while the loop reads through the local copy.
 // Body unchanged at 65.
+// M3 lane GB r149 (14 compiled untried fast trials with all 8 matched peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580,
+// 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at 400/393 B, +0x91, al=17,
+// mk=9; body unchanged): on clean 65 base (8), declaring `index` inside `if (entry->key != NONE)`, `flagged.count += 1`
+// with `*(flagged.elements + index)`, `sizeof(*keys)` with a late `flagged.elements` pointer for sort/search, Loop-3
+// `do ... while (datum)` with NULL break, and a Loop-3 iterator pointer local all tie 65 (`400 B`, same code); a
+// 2-caller counted-key struct template shared with `0x19c6d0` ties 65 while breaking `0x19c6d0`; Loop-2 `i != count`
+// scores 67 (`400 B, al=19, mk=11`); `memset(&flagged, 0, sizeof(flagged))` scores 142 (`401 B, +0x0`). On the
+// match-only one-use key-before-count 51 base (+0x11d, 6 trials, all `gcmp=0` still hoisting `[ebx+0x38]` into `edi`):
+// two separate `if` bounds guards before the `for` scan, a constructor-initialized 2-field cursor struct with a plain
+// `for` loop, a `__forceinline` bool-returning start helper (`s_record_pool *` or `s_record_pool *const &`) storing
+// into a local iterator copy before checking `start < pool->high_water_index` with a plain `for` loop, an iterator-
+// guarded `do-while` with only an advance helper on a local copy, and a Loop-3 inline search-and-flag helper all tie
+// 51 (`400 B, +0x11d`). Body unchanged at 65.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {

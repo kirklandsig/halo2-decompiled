@@ -3211,6 +3211,22 @@ real magnitude3d(vector3f const *v);
 // keeps `0x195070` MATCH (`0x4f7e0` `317`) and ties 343 (same code); `if (count > 8) count = 8;` 615 HEAD / 591 `112`;
 // flipped `else if (along < length_sq3f(&edge))` 606 HEAD / 575 `112`; explicit `(real)` casts on average divisions tie
 // 343; `bool side` in `s_prism` ties 343 HEAD / 112 `112` (same code). Body unchanged at 343.
+// M3 lane GC r85 (16 untried compiled fast trials + 1 repro across 2 batches with 0x120790, 0x2469b0, 0x16a440,
+// 0x17a380, 0x1689b0, 0x1696d0 and 0x1697c0 all MATCH every run, 0 caveats; control 343 at 2896/2882 B, +0x2e,
+// fr=0xb964, cur=ebx, rel=0xe8; body unchanged): on HEAD, explicit `real inverse = 1.0f / (real)count` average
+// multiplies 640 (`2921 B, fr=0xb958`); `vector3f const *normal = &prism->plane.n` across all six uses 633 (`2936 B`);
+// direct negative-first `middle` without `real_point3d_set` 357 (`2908 B, al=123, mk=56`); file-local `magnitude3d` +
+// `vector3f_scale` normalizer alone 605 (`2908 B`). On the `112` lead with that `magnitude3d` normalizer (`575` at
+// `2888 B`; with 3-statement `k,j,i` `side` dot + `basis_dot_xzy` + unstaged `j,i,k` `perpendicular` `568` at
+// `ek=xmm0`): `use_normal` false-initialized 193 (`2868 B, 629/629 insns, cur=ebx`); `long use_normal` 577 (`2887 B,
+// cur=ebx`, removing the `BL` constraint still keeps cursor in `EBX`); explicit inverse-count average multiplies 615
+// (`2901 B, fr=0xb95c`); staged `j,i,k` `perpendicular` written `i,j,k` 581 (`ek=xmm2`); pre-computed `n.j * edge.k` +
+// `j`-first `perpendicular` 466 (`2875 B, 629/629 insns, mk=37, ek=xmm2`, and `581` with plain `dot3f` `amount`). On
+// the exact `112` lead (repro 112 at `2875/2882 B, 629/629 insns, al=84, mk=24`): `use_normal` false-initialized 570
+// (`2882 B, cur=ebx`); on `164`, staged `j,i,k` `perpendicular` written `i,j,k` 466 (`2875 B, mk=37, rel=0xec,
+// ek=xmm2`), pre-computed `n.j * edge.k` `perpendicular` 581 (`2888 B, ek=xmm2`, and `467` on `112` with plain `dot3f`
+// `amount` at `2875 B, rel=0xe8`), and `vector3f const *normal = &prism->plane.n` 551 (`2883 B, ek=xmm2`). Body
+// unchanged at 343.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
