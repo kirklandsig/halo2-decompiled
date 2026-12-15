@@ -1910,6 +1910,24 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // while `t` stays in `xmm4` and spills `forward.i`): `j*i, i*k, j*k` `362` (`1477 B, fr=0x5c`), dropping `xz`/`zy`
 // `323` (`1456 B`), `forward.j`/`forward.k`/`left.k` first `260` (`1472 B`), diagonals last `325` (`1474 B`), and
 // `forward.i`/`left.j` ahead of `xy` `306` (`1464 B`). Body and header unchanged at 199.
+// M3 lane GD r99 (20 untried compiled fast trials across 3 batches checking all 9 matched peers 0x1726d0, 0x170fd0,
+// 0x3ea30, 0x24590, 0x1c3770, 0x16ebf0, 0x1701f0, 0x170630 and 0x171d00 MATCH unless noted, plus 0x22850=86 on the
+// first two runs, 0 caveats on 0x171d90; control 199 at 1468/1464 B, +0x2a, fr=0x50; body and header unchanged).
+// Stepwise force-inline dot lead: calling existing `dot3f_kij(&view->forward, &original)` (or reversed) scores `202`
+// (`1464/1464 B`), and a file-local force-inline stepwise `j, k, i` `+=` dot helper scores `201` (`1464/1464 B`), each
+// recovering all three `[eax]`/`[eax+4]`/`[eax+8]` loads in the closing dot and switching `diff` into retail's `k, j, i`
+// interleaved `mulss; subss; movss; fld; fmul` schedule without disturbing ROT-1, whereas single-expression `j, k, i`
+// and `i, j, k` force-inline dot helpers score `302` (`1464 B`) and inline stepwise `+=` dot scores `303` (`1466 B`,
+// same with `k, j, i` `diff`). Combining the held early-`tk` move (`179`) with the force-inline stepwise `j, k, i` dot
+// helper reaches `159` (`1465/1464 B`, matching the dot through `diff.j` except two `[esi]` reads; with existing
+// `dot3f_kij` `166` at `1465 B`; with inline stepwise `+=` dot `295`; adding a file-local scaled-subtract helper `323`;
+// NOT kept: match-only early-`tk` declaration move and one-caller helper, held as a patch; ROT-2 still colors `j, k, i`
+// to `xmm0/1/2`). Other body-only forms on HEAD: `original`-first `dot` and `(real)tan(half) * view->scale_*` tie `199`
+// (`1468 B`); `dot3f_kij` + scaled `vector3d_from_points3d` `322` (`1472 B`); force-inline stepwise `j, k, i` dot +
+// scaled-subtract helper `332` (`1464 B`); inline retail-operand-order cross `365` (`1478 B`, breaks `0x1726d0` and
+// `0x170fd0`). File-local rotation-helper variants on HEAD: `squares` in `i, k, j` order `203` (`1468 B`), all three
+// off-diagonal store pairs swapped `266` (`1469 B`), dropping `tij` with `(t * axis->j) * axis->i` `323` (`1483 B`),
+// and interleaved `squares`/`sine_axis` `335` (`1465 B`). Body and header unchanged at 199.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {
