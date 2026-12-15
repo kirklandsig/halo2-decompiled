@@ -2750,6 +2750,14 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // rotations: guidance+roll `1027` (`4693 B`), roll only `1043` (`4708 B`), guidance only `1050` (`4715 B`); grouped
 // `(k + j) + i` guidance dot (`to_aim` or `current` first) `1042` (`4709 B`); contrail `bit_vector_test` + two-return
 // `projectile_armed` `1054` (`4718 B`). Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 976.
+// M3 lane GD r100 (10 untried compiled /Ob1 fast trials with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690,
+// 0xfc330, 0xf87f0, 0xf86f0, 0xf8db0, 0xfc030, 0xb9c60, 0x1ecf50, 0x146320 and 0x1eb550 all MATCH every run, 0xfaa60
+// 1112, 0 caveats; control 976 at 4682/4682 B, +0x2, fr 0x114; body unchanged): existing `dot3f_kij` on the wake dot
+// ties 976 (`4682 B`), on guidance 1023 (`4690 B`), and on all four rotation `along` dots 1024 (`4693 B`); existing
+// `vector3f_add` + `*= 0.5f` on `average_velocity` 1024 (`4697 B`); existing `physics_gravity_get` 1042 (`4709 B`);
+// cross-TU `rotate_direction` at roll / guidance / all four / spin 1021 / 1034 / 1091 / 1097 (`4689 / 4712 / 4588 /
+// 4586 B`); existing `rotate_vector_146320` at all four rotations 1091 (`4588 B`). Still BLOCKED-BY 0xfaa30 (file /Ob1).
+// Body unchanged at 976.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {
@@ -3582,6 +3590,17 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // B); bounce parallel via vector3f_add_scaled 1133 (4828 B); vector3f_scale initial friction without friction local
 // 1142 (4808 B); normalize3d on direction 1209 (4796 B). Still BLOCKED-BY 0xfaa30 (/Ob1) and
 // projectile_effect_parameters_initialize flags = 0 (0xfcbc0). Body unchanged at 1112.
+// M3 lane 8 r321 (H2M_FAST with 0xfcbc0, 0xfcea0, 0xfaa30 and 0xfd7d0 MATCH, 0xf8eb0 976 each run; control 1112 at
+// 4812/4828 B, 323 rows differing when aligned with registers and offsets masked). Forms: the struck object's index read
+// from the collision at each use in the vitality arm (no local) 1116 (4808 B); the effect-parameter defaults helper
+// without its trailing flags store, with 0xfcbc0 setting its flags as `parameters.flags = 4` as 0xfcea0 already does
+// (both still MATCH) 1116 (4860 B, frame 0x224): the expanded defaults become retail's store for store (the NONE, word
+// and zero groups, both colours, markers, scales, count and source), both effect loops get retail's constant 1 in EBX and
+// table offset in ESI, and the predicted flag takes retail's stack byte (masked rows 323 -> 291), but that byte's cell
+// grows the frame; that with the effect section, from the marker direction copy on, in a block of its own 1156 (4756 B,
+// frame 0x21c); with the stop arm's three flag sets through bit_vector_set 1197 (4892 B); with the damage definition
+// index read at each use 1212 (4848 B, frame 0x220). Lead: the defaults without the flags store are retail's own shape
+// here; the frame cells around the predicted byte are what is left. Still BLOCKED-BY 0xfaa30. Body unchanged.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)

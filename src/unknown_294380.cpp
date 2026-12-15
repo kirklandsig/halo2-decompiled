@@ -700,6 +700,22 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // With function_293d31 on the original / path form, the walk alone 212/485, all dots
 // 483/487. At 5 the walk still reloads k, j, i and avoidance i still precedes steering k.
 // NOT kept: one-caller helpers and order of the initial and request stores, held as a patch.
+// AC778. On the positive path form, initializing nearest distance, speed, the three weights and
+// weighted forward together gives 4 at 3716 bytes. After the walk k, i, j still load instead of
+// i, k, j and after function_b75a0 avoidance i precedes steering k. Scale before speed and weights
+// 18, between weights and speed 17. At 18 both reloads agree but the opening stores move.
+// Direction and velocity together on the original / path form 428/491, clearing velocity as a
+// block 791/781. On the path form, return speed or take vector inputs 74/466, return after the
+// weights 73, read speed first before or after the weights 498/497, speed output 61, returning
+// speed with flock_add_direction in the walk or throughout 76/76. Chain two or three weight
+// clears 5/5, with speed returned 73/73. Include the lower bound, all weights or velocity
+// as well 50/60/510, both outputs first 67. Weights with heading or speed alone 49/61, also
+// initialize both neighbour vectors 60, return speed after weights and scale 53. Original /
+// path with function_206096 for forward 520/585, function_206095 for the position sum 491/387.
+// Zero steering before speed then add forward with vector3f_add_scaled or function_294240 5/61,
+// aggregate zero with the former 490. Initial weight returned inside the scale with nearest
+// distance, without it or with speed bounds alone 61/61/5. Return the scaled direction with or
+// without nearest distance 749/749. NOT kept: one-caller helpers and store order, held as patches.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {

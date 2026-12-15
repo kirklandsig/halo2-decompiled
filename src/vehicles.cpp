@@ -1899,6 +1899,22 @@ long function_10f5f0(long object_index);
 // 589. On main's nesting: the name list initialised in its declaration 561; the point-sum index declared in its `for`
 // 561; the result as one `function_e6830(...) | function_111650(...)` expression 561 (the three the same code);
 // re-measured the child walk as `while` 561. Still BLOCKED-BY 0x113e40, 0x10f5f0. Body unchanged.
+// M3 lane 15 r229 (H2M_FAST with 0xef4f0, 0xf06c0, 0x10f5f0, 0x113e40, 0xf1320, 0xefc30, 0xef870 and 0xefb60, MATCH
+// each run; control 561 at 2264 B, frame 0x1990). The 12 extra frame bytes, read from the compiler's frame packing: a
+// velocity whose address went to 0xb77d0 stays live after its own block, up to the last load through a global pointer
+// (the boost block's rate, or the expanded 0x113e40's object table), so the falling block's velocity cannot share its
+// home (with one function-scope velocity, it is live through the 0x205510 buffer's arm instead). The cause is in
+// matched 0xb77d0: it reads its own `linear_velocity` parameter through its address (to keep that parameter on the
+// stack), which counts every caller's velocity as captured. With that form taken out of 0xb77d0 (diagnostic: it then
+// passes the velocity in ecx and tail-calls 0xbba20, 56) and the velocities declared per block here, the frame is
+// retail's 0x1984 with every stack offset retail's (first difference +0x54, the first dead flag-byte store), 558.
+// BLOCKED-BY 0xb77d0 (needs a form that keeps its parameter on the stack without taking its address). Forms:
+// per-block velocities (else arm and falling block) 561 and three per-block copies 561 (re-measured, frame 0x1990);
+// those with the light-mask loop as `while` 634 (2204 B, frame 0x198c, 0x113e40 called); with the falling, boost and
+// light blocks moved inside the simulated arm as retail's exits have it 633; one velocity declared in that arm 577
+// (2212 B; it then overlaps the 0x205510 buffer); on the 558 form, that nesting 562 and `names` zeroed then two stores
+// 569 (2268 B); on the body, the 0xbba20 test as one condition without the flag 561 (same code); `names` zeroed in its
+// declaration, then `names[0] = names[1] = 0x7000101;` 567 (with that condition too, 567). Body unchanged.
 // @retail 0xefde0
 bool __stdcall function_efde0(long vehicle_index)
 {
@@ -4164,6 +4180,16 @@ real g_47ff30 = 2.5f;
 // sinf/cosf) 673 (3244 B), with long double angle 677 (3244 B); existing vehicle_dot on all three speeds 709 (3244 B,
 // fr=0x104); basis_dot_xzy on all three speeds 722 (3254 B, fr=0x104); cross3f_staged on transforms or all three cross
 // sites 727 (3255 B); dot3f_kij on up_speed and left_speed 732 (3217 B). Body unchanged at 672.
+// M3 lane 15 r229 (fast screen with 0x2056e0, 0x2053c0, 0xef4f0 and 0xf44a0 MATCH each run; control 672 at 3244 B,
+// 767/756 instructions, aligned 483, slots masked 420, registers and slots masked 264). Lane 3 r387's 349 form
+// re-measured at 349 (3259 B, 759/756; 193/128/80). On it: the three fractions and the speed fraction as divisions
+// by maximum_speed with no named reciprocal 682 (3263 B; 224/161/87: the clamps change shape and a copy is added, so
+// retail's reciprocal is formed between the first and second clamp and multiplied in); the reciprocal named ahead of
+// the first fraction 448 (294/232/83); the current transform built ahead of the bank turn, ahead of the trig, or
+// between the cosine and the sine 631 each (756/756 instructions, frame 0xf4; 417/328/115); that with the trig passed
+// straight to the turn helper 631. Those last forms move the whole transform build, left cross included, into the
+// cosine's latency, where retail moves only the forward copy, two up words and the zero position stores, keeping the
+// left cross and the up's j word after the sine. Body unchanged at 672.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -8332,6 +8358,26 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // vehicle_turn_about (real, long double, or sinf/cosf) 1054 (5075 B); existing vehicle_turn_toward 1055 (5075 B); both
 // turns together (with or without cross3f_staged) 1076 (5043 B); uniform vehicle_magnitude across all twelve SSE abs
 // sites 1079 (5094 B). Body unchanged at 948.
+// M3 lane 15 r229 (fast screen with 0xf44a0, 0xf1380 and 0x2056e0 MATCH each run; control 948 at 5094 B, 1182/1179
+// instructions, aligned 708, slots masked 640, registers and slots masked 271). The compiler's frame packing: four
+// 36-byte slots against retail's three because desired counts as live from entry (the first product's result pointer
+// escapes into the quaternion call), and drift cannot share target's slot. Compile-only probes of the reversal loop:
+// every `for` and `while` spelling (long or unsigned index, the sign as a bool, an if or a both-arm ternary store) is
+// unrolled; a short index stays rolled but counts down in a second register (dec, jne); only `i = 0; do { bool
+// negative = 0.0f >= acceleration.n[i]; acceleration.n[i] = (target.n[i] >= 0.0f) == negative ? acceleration.n[i] :
+// 0.0f - velocity.n[i]; } while (++i < 3);` gives retail's loop instruction for instruction (match-only: a
+// hand-inverted loop). Score (length, instructions; aligned / slots masked / registers and slots masked): the
+// product into a block-scoped `difference` matrix with `bool boosting` 1124 (5051 B, 1176; 776/624/258); the block
+// alone 1145; `difference` without a block 1096; the do/while alone 1045 (5077 B, 1168; 637/544/237); with the
+// matrix and bool 1129 (1167; 702/515/228); + two turn-rate locals with one initialiser 1124 (either order); the
+// do/while + those locals 1046; + the lift maximum as nested MAX of the field ternaries and MIN(MAX(0.0f, fastest -
+// g_4678c8), g_4678c4) 1153 (5161 B, 1193); + speed computed after the velocity correction 1148; + the torque rows
+// scaled after their sums by vector3f_scale 1165; both 1149 (1195; 658/570/204); + normalize_inline(&desired.up)
+// 1047 (5114 B, frame 0xd8, 1179/1179 instructions; 644/451/189, the closest state so far, held as a patch); that
+// with the two turn-rate locals 1065 (frame 0xdc; 634/435/187). Left on the 1047 state: a scalar cell denser than
+// the velocity sits below it, slip_bank keeps a frame cell (retail keeps it in a register), drift shares the strafe
+// velocity's and the force's cell (retail the target's), the boosting byte sits below desired (retail above it), and
+// the index and its offset are in EDI and ESI (retail ESI and EDI). Body unchanged at 948.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

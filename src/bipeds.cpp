@@ -3747,6 +3747,18 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // NONE)` cast, and `long const &size` ahead of the ternary all 49 (`245 B, +0x38, al=9, mk=9`); inline ternary-bool
 // condition 90 (`258 B`); `long const &wide = component->unknown18;` inside `if (index >= 0)` 94 (`262 B`). Body
 // unchanged at 63.
+// At +0x1a the early count extension still costs EBP. Starting the query's input and output count after validation
+// with a shared final clear 104 (the size compare folds but BL holds the count), with a fresh lookup 86. Sharing
+// the first clear instead with the late count 92, the original long 69 or direct byte reads 83. Loop over bits
+// 13 and 14 at all clears 183, with the main body getter, tick and failure bit helpers 180, final loop shared 130.
+// Chained named bits with the helpers 63 (250 bytes), sharing the last clear 63 or the first 69. Result between
+// the two named bit clears as in the caller 63, with the helpers 63, between word_flags_set calls 67 (two byte
+// clears before the call), with a fresh count lookup 82.
+// Two word_flags_set pairs with one shared final clear give all three byte clears. A success flag set inside
+// the guard 53 (match only), optional component 69, main body index as the query guard 53 (245 bytes, with or
+// without biped_tick_length). On the index form, the count read directly at both uses 91, through a fresh lookup
+// at the call 74 or at the test 74. NOT kept: the 53 needs the getter and flag helpers together. With the
+// original masks the getter gives 73, with the original body selection the flag helpers give 78. Held as a patch.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {
