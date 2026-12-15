@@ -1195,6 +1195,13 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // +56 B from expanded `0x1c4a80`, one-caller helper); two-stage `move_ok` bounds 269 (`1196 B, +0x5b`); `c_z_shape_view
 // **` body-shape slot pointer 270 (`1196 B`); testing `v5() == 0x15` ahead of `== 4` 270 (`1196 B`); unconditional
 // `in_bounds` local 274 (`1200 B`); `if (state[1] >= 1) --state[1];` 284 (`1192 B, +0xab`). Still BLOCKED-BY 0xb7430.
+// M3 lane 2 r232 (fast screen with 0x1e5b50 and 0x118700, MATCH each run; control 262 at 1192/1164 B): the compound
+// test through a named body-shape type (`long body_type = ...->v5()`, no second `current` read) 266 (1192 B); the
+// +0xd4 component index named once for its test and the 0xb58c0 call 262 (same code); `point3f position` declared at
+// the top of the 0x20 block 262 (same code); the tick rate read from the globals at each of the three position rows
+// 266 (1196 B); the world-bounds test ahead of the parent test in the move condition 262 (same code). The 28 extra
+// bytes are the expanded 0x1c4a80, which retail calls from inside the inlined 0xb7430. Still BLOCKED-BY 0xb7430.
+// Body unchanged at 262.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

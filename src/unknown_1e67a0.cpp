@@ -1939,6 +1939,22 @@ struct s_physics_initial_state
 // dropping `rotation` local 122 (`1383 B`, same with cross-TU `rotate_direction`); inline `moved_away` expression in
 // side test 123 (`1375 B`); existing `vector3f_scale(&movement, scale, &state->velocity)` 133 (`1382 B`); existing
 // `copy_vector` on `rotated` (alone or with snap/final stores) 190 (`1372 B`). Body unchanged at 75.
+// M3 lane 6 r323 (fast screens with 0x1e5af0, 0x1e6360, 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0, all MATCH each
+// run; control 75 at 1385/1382 B, +0x1f3, aligned 58). Rank reading, from the last of the two operand sorts (descending,
+// ties keep the source order): on this body the axis' i, j, k loads rank 0x10008, 0x14008, 0x14008 and the copy's i, j, k
+// are symbols 248, 251, 253 (0x11f00, 0x11f60, 0x11fa0); on the reference-to-copy form (93) the copy's members become
+// late symbols 456, 455, 453 and the axis, read through the state, ranks 0x12008, 0x10008, 0x1c008. Retail's sides need
+// the copy's j and k at or above the axis' j and k and its i below them; a copy read through a pointer still opaque at
+// that sort (ranks 0x10008, 0x14008, 0x14008, the axis' own) would give every retail product by the tie rule, and no
+// form here keeps the copy that way through the last sort. In the turn block retail also ranks the forward's i at or
+// above the goal's j and k, ours below. Diagnostics, restored: 256 and 264 unused initialised locals at the top 211
+// (1365 B) and 223 (1353 B): the whole frame moves and the copy's i then loads first against the axis too, past
+// 0x14008 with its j and k. Forms: one pointer to the state's forward for the copy, the alignment, the old cross, the
+// snap store and the final store, with the up vector read from the state, the moved-away flag preset to false and set
+// by two nested tests, and the snap arm storing the goal there and returning 169 (1375 B, aligned 164); that with the
+// up pointer kept 129 (1369 B, aligned 96), and with the flag as one && expression as well 126 (1371 B, aligned 97);
+// the first form with the copy read through a reference 171 (1382 B, aligned 167); the first form with the snap arm
+// writing the copy instead of returning 170 (1375 B, aligned 148). Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

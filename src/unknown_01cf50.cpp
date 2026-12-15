@@ -9461,7 +9461,6 @@ extern bool g_4ba022, g_4ba023, g_4ba024;
 extern long g_467130, g_4858b4;
 extern void *g_467134;
 extern s_record_sources *g_467138;
-extern dword g_4ba014;
 void function_15680(short mode);
 void function_0495e0();
 void function_0496f0();
