@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-15: 11209 functions match
+
+```
+matched 11209 of 11326 game functions (2543988 of 2786206 bytes, 91.31%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @andrewnakas's #2122: closer scores and notes, no new match.
+
 ## 2026-12-14: 11209 functions match
 
 ```
