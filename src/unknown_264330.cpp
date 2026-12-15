@@ -1760,6 +1760,11 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // separate target bonus 450, both reasons from their tests 529. Closing levels through prop_view_fields_get
 // 404, changed view through prop_node_view 427, position through prop_node_state 404, typed walk
 // through prop_node_get with both helpers 427, timer through component_time_step 404.
+// M3 lane 13 r237 (fast screen with 0x1e34e0 (25 in every form), 0x263210 and 0x265680, both MATCH; control 404 at
+// 1624 B): the sample and update flags declared bare and cleared by one chained `sample = update = false;` 402 (1620 B);
+// that with `update` declared and chained first 404; the prior state read after the 0x263670 call 433 (1620 B); case 2's
+// x difference named ahead of the y difference 404; the sampling test written `sample != false` 404 (same code). The
+// actor index is still pushed by 0x1e34e0. Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

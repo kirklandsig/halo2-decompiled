@@ -1834,6 +1834,9 @@ void function_1e3b60(long actor_index);
 // Guarded preparation returning a bool or the admitted row before or after observation 25 each.
 // A row output with a bool 76, through all common updates 253 (left a call and lost 0x1e2f50).
 // The handler view on the initial actor 25, actor_perception_index at dispatch 62 (can change rows).
+// M3 lane 13 r237 (fast screen with 0x262ba0, control 404, and 0x263210 and 0x265680, MATCH each run): five forms of
+// 0x262ba0's loop flags, prior state and case 2 (listed in its note, 0x262ba0 402 to 433) 25 here in every form; the
+// index is still pushed for 0x262ba0. Body unchanged; still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
