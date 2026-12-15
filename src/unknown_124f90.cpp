@@ -4654,6 +4654,20 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // `!function_14ddc0(local_0)` 553 (`2312 B, fr=0xec`); `local_6` in all three leaf arms 572 (`2349 B, fr=0xec`);
 // positive ternary `local_6` 576 (`2343 B, fr=0xe8`, `or esi, -1` + `test bx, bx` without `cmovne`). Still BLOCKED-BY
 // `local_4` spill / state-pointer competition, 0x16f3a0, 0x1420f0 and 0x1427f0. Body unchanged at 336.
+// Pair mode with the seat or parent test 583 each. Separate seat test 414, carry seat
+// or parent and mode across state selection 572/590. At 572 BX and both conditional
+// moves return but NONE leaves the loop head. Two predicates 414, combine without
+// short circuit with or without locals 771/836.
+// Separate query result 535, seed both inactive indices before the player test or
+// in the inactive arm 566/591, only leaf or cluster early 528/523. Field copies
+// from all four sources 536, with common publication and early or late defaults 513/542.
+// Scale and translation loops 487/448, double factor 423. In-place scale through
+// scale_particle_vector_2b 335 still spills all three products. NOT kept for one
+// point, held as a patch. Snapshot projection to the listener or local 535/570,
+// in-place projection on the local or listener 497/503 with each helper inlined.
+// Finish each row on the destination in two or three steps 446/462, by axis 444/470.
+// vector3f_assign for the pairs, final sums or both 451/442/451. All seven recover
+// the left row's i + j pair before k but write six or nine components instead of three.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

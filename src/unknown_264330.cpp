@@ -1751,6 +1751,15 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // 2-use loop-wide `prop_type` local 455 (`1636 B`); and combined `short` volatile max + `short` prior state + named
 // `change` + post-switch `0x25d740` + 2-exit tail 460 (`1656 B`). Every form keeps `ret 4`; blockers (`0x2641c0`
 // noinline, release-site `0x25c820` expansion, stacked actor index) unchanged. Body unchanged at 404.
+// F636. One three-way result for keep, reset and notify before reset 436, nested 436. Both have
+// the 0xa0 frame and 1616 bytes, but still expand the reset and load the actor from the stack.
+// Notify by dispatch state on reset 455 or failed validation 473. Three outcomes on the iterator 441.
+// State 0 before the switch 419, states 0 and 4 before it 419, state 1 before it 540. States 1, 2 and
+// 3 under one validation with a shared reset 435, on the iterator 440. Sample by target with timed
+// fallback 437, either request 432, success only 531, consuming the timed request after the query 414,
+// separate target bonus 450, both reasons from their tests 529. Closing levels through prop_view_fields_get
+// 404, changed view through prop_node_view 427, position through prop_node_state 404, typed walk
+// through prop_node_get with both helpers 427, timer through component_time_step 404.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
