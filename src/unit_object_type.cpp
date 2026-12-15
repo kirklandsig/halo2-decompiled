@@ -9904,6 +9904,30 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // Tag-first 0x176780 alone, with s_effect_owner aggregate or field assignments all 62. bit_vector_set
 // for bit 27 and bit_vector_test for call arguments 62 each, also testing the guards 420.
 // Source kind and modifier split as at 0x15ce70 163. Owner load order and shake base still differ.
+// M3 lane GB r152 (33 untried compiled real fast trials across 3 batches + 3 diagnostics with all 9 matched peers
+// 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0, 0xcaa60, 0x1c9e10, 0x1e28b0, 0xd0e60 and 0xc86e0 MATCH and 0 caveats every run;
+// control 62 at 1602/1602 B, +0xc6, fr=0xb8, al=55, mk=23; body unchanged): on clean main, dropping the grenade
+// damage-tag local, existing function_2ac270_get(1), a single byte local for report->unknown00 in the switch, total
+// built with += before hard, c_type_47f957 default-constructed material_index, ternary controller with the bit-3 flag
+// evaluated ahead of the test, a typed stun-globals view with real_bounds, and flipped unit->unknown2e4 < cap all tie
+// 62 (1602 B, identical code); a file-local inline dealt-damage predicate at all three sites 64 (1602 B); a two-use
+// unit->unknown2e4 local 85 (1594 B); a unit->unknown2e8 local 104 (1586 B); total as unknown48 + unknown44 before
+// hard 142 (1598 B, +0x2a); TEST_FIELD_BIT((unit->flags_10a >> 2) & 1) 151 (1598 B); a file-local real_bounds
+// interpolation method with named range 116 (1602 B, mk=15); a file-local inline helper taking distance, direct range
+// by value and real_bounds const * 114 (1602 B, mk=14, definition uncoloured, comiss xmm0 exact); !function_138880() or
+// function_138860() with direct shake fields 383 each (1614 B, +0x7); range declared inside the range-test branch with
+// minimum named 61 (1602 B, al=54, NOT kept: -1 under bar and branch-moved mixed reload; 55 at al=49, mk=21 on the
+// 0xc98a0 retail order, -7 under bar). On the held 50 lead (50 at 1602 B, +0x478, al=45, mk=15; combined with the
+// 62-tying forms 50, with direct shake 386, or 56 on clean 0xc98a0 order + victim player local): range declared inside
+// the range-test branch with minimum named 49 (1602 B, +0x478, al=44, mk=15, matches comiss xmm0, held as a patch);
+// same with direct minimum/maximum (4 body reads) or the range-by-value/bounds-pointer helper 109 each (1598 B, +0x417,
+// al=43, mk=4, uncoloured); same with direct divisor as well (5 body reads) 386; interpolate_real with direct range
+// 102 (1602 B, +0x478, al=39, mk=10); real_bounds method with named range, range in test and divisor with direct
+// numerator/min/max (4 body reads), or named range and span with direct minimum 111 each (1598 B, +0x417, mk=5);
+// by-value real_bounds local with direct range 197 (1618 B, fr=0xb4); a split-argument shake helper 390 (1606 B); a
+// file-local inline range predicate with direct shake 386. Diagnostics (not kept): a 4-byte float wrapper with
+// operator> on +0x58 383 (folded), a conditional pointer inside the shake arm 386 (folded), and #pragma optimize("p",
+// on) with direct shake 341 (1606 B, still colours definition to EBX and reuses xmm0 across jbe). Body unchanged at 62.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {

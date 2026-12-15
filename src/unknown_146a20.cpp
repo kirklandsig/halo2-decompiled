@@ -1003,6 +1003,25 @@ bool g_47f05b;
 // so lost); `i != 3 ? 0 : NONE` 34 (same code); `i < 3 ? 0 : NONE` 34 (same code); `i != 4` as the loop test 54 (131
 // B; 0x146b80 49, 0x146bf0 151, 0x22c3e0 231); `this->` on the word writes 34 (same code). The 0x453760 store stays
 // elided in all five. Body unchanged at 34.
+// M3 lane GB r151 (22 compiled untried source trials across 2 fast batches with all 12 matched peers 0x146ac0, 0x146b30,
+// 0x146b80, 0x146bf0, 0x146da0, 0x146de0, 0x146fd0, 0x147090, 0x1470f0, 0x147110, 0x22c0a0 and 0x22c3e0 MATCH unless noted,
+// 0x146e30 120 unless noted, 0 caveats on 0x146a20; control 34 at 141/146 B, +0x25; header, src/unknown_22c0a0.cpp,
+// src/unknown_1470f0.cpp and body restored). Clean forms on a `0x15040`-byte storage subclass all score 35 (`140/146 B`,
+// 38/39 retail insns exact, `0x453760` elided): `if (i == 3)` / `if (i < 3)` in `c_havok_abstract_allocator()`,
+// pointer-to-member data init in a `novtable` 1-arg base ctor, sibling `novtable` base whose storage member ctor takes `this`,
+// out-of-line class placement `operator new` in src/unknown_22c0a0.cpp, out-of-line `c_havok_fixed_memory_base` ctor in
+// src/unknown_1470f0.cpp, out-of-line helper called from `c_havok_abstract_allocator()` in src/unknown_22c0a0.cpp, split
+// out-of-line `c_havok_abstract_allocator()` in src/unknown_1470f0.cpp with `c_havok_fixed_memory_base` ctor and creator in
+// src/unknown_22c0a0.cpp, null-guarded class placement `operator new`, file-local globals-reset helper, pointer-difference
+// buffer size from tail member, `static const long` size defined in src/unknown_22c0a0.cpp, inline empty virtual destructor +
+// `method6`/`method7` overrides, 3-level `novtable` hierarchy, `void *const &` creator, non-trivial empty-ctor `0x15010`-byte
+// buffer member in a `novtable` base, and output-reference placement helpers. Other forms: `do ... while (i <= 3)` in
+// `c_havok_abstract_allocator()` 54 (`131 B`, breaks `0x146b80`/`0x146bf0`/`0x22c3e0`, `0x146e30` 169); `__forceinline`
+// template storage subclass 62 (`123 B`, outlines) and `__forceinline` CRTP `novtable` base 53 (`130 B`, outlines); custom
+// reference-taking placement `operator new` for a 3-field struct at `m_buffer` 43 (`152 B`, keeps both `0x453760` and
+// `0x4576a4` alongside its null check); non-virtual helper dispatching `method6(0)` through the base pointer in a `novtable`
+// 1-arg base ctor 65 (`163 B`, keeps both `0x453760` and `0x4576a4` alongside the non-devirtualized indirect call). Body
+// unchanged at 34.
 // @retail 0x146a20
 void function_146a20(void)
 {
