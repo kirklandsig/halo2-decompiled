@@ -66,8 +66,50 @@
    has its files closed. Measured with a stand-in device only (the test):
    no gamepad with motors is at hand here.
 
-   Left for later: per-model maps for pads that do not follow the
-   kernel's layout. */
+   Maps. A pad whose driver does not follow the kernel's layout (a plain
+   HID pad reports BTN_TRIGGER, BTN_THUMB and so on, with its own axes)
+   is read through a map: a line in the format of the game controller
+   mappings of SDL, the open-source input library, whose community
+   database holds lines for most pads, so a pad's line from there works
+   as it is:
+
+     GUID,name,a:b2,b:b1,leftx:a0,lefty:a1,dpup:h0.1,...,platform:Linux,
+
+   The lines come from, in this order (a later line for the same pad
+   wins): the file SDL_GAMECONTROLLERCONFIG_FILE names, the lines of
+   SDL_GAMECONTROLLERCONFIG, the file HALO2_PORT_GAMEPAD_MAP_FILE names
+   and the lines of HALO2_PORT_GAMEPAD_MAP; read once, when the backend
+   starts. Lines for another platform, comments (#) and lines whose
+   condition (hint:[!]NAME:=DEFAULT, a variable of the environment) does
+   not hold are left out. A device with a line is a gamepad even without
+   BTN_A, and a line rules a pad that follows the kernel's layout too.
+   SDL_GAMECONTROLLER_IGNORE_DEVICES (vendor/product pairs, 0x045e/0x028e,
+   ...) leaves those devices out, and SDL_GAMECONTROLLER_IGNORE_DEVICES_-
+   EXCEPT leaves out every device it does not list, as the library does
+   (a program that offers a virtual pad in place of a real one sets them).
+
+   What the line's numbers mean is the library's numbering of a Linux
+   event device: button n is the device's n-th key code counting from
+   BTN_JOYSTICK up and then from code 0 up to BTN_JOYSTICK; axis n its
+   n-th axis code with the four hats' codes left out; hat n its n-th hat
+   (ABS_HAT0X/Y to ABS_HAT3X/Y, counted when either axis is reported), a
+   hat's directions 1 up, 2 right, 4 down, 8 left. The GUID is the bus,
+   the check (CRC-16) of the device's name, the vendor, the product and
+   the version as 16-bit little-endian words with a zero word after each
+   of the last three (or the name's first 11 bytes after the check when
+   the vendor or the product is 0). A line fits a pad when the bus, the
+   vendor and the product agree; one whose version agrees ranks first,
+   then one whose check is 0 or the device name's. An axis is scaled to
+   -32768 to 32767 from the device's range; +aN and -aN are its halves,
+   aN~ reverses it, +leftx and -leftx the halves of an output; a button
+   bound to an axis gives the output's end, an axis bound to a button is
+   down past the middle of its range, as in the library. The elements
+   go to the game as the kernel's layout does: a, b, x, y to A, B, X, Y
+   (the library names them by position on an Xbox pad); leftshoulder
+   white, rightshoulder black; the triggers, the pad, start, back and
+   the thumbs to theirs; guide, misc1, the paddles and the touchpad to
+   nothing (the console's pad has none). HALO2_PORT_GAMEPAD_SWAP_XY does
+   not apply to a mapped pad: its line says where x and y are. */
 
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -123,6 +165,65 @@ static const struct
 
 #define PORT_EVDEV_MAX 8
 
+/* a map's elements (above): the library's button and axis names, in its
+   order */
+enum
+{
+	PORT_MAP_A,
+	PORT_MAP_B,
+	PORT_MAP_X,
+	PORT_MAP_Y,
+	PORT_MAP_BACK,
+	PORT_MAP_GUIDE,
+	PORT_MAP_START,
+	PORT_MAP_LEFT_STICK,
+	PORT_MAP_RIGHT_STICK,
+	PORT_MAP_LEFT_SHOULDER,
+	PORT_MAP_RIGHT_SHOULDER,
+	PORT_MAP_DPAD_UP,
+	PORT_MAP_DPAD_DOWN,
+	PORT_MAP_DPAD_LEFT,
+	PORT_MAP_DPAD_RIGHT,
+	PORT_MAP_BUTTON_COUNT = 21 /* misc1, the four paddles and the touchpad follow */
+};
+
+enum
+{
+	PORT_MAP_LEFT_X,
+	PORT_MAP_LEFT_Y,
+	PORT_MAP_RIGHT_X,
+	PORT_MAP_RIGHT_Y,
+	PORT_MAP_LEFT_TRIGGER,
+	PORT_MAP_RIGHT_TRIGGER,
+	PORT_MAP_AXIS_COUNT
+};
+
+/* what a binding reads and what it sets */
+enum
+{
+	PORT_BIND_BUTTON = 1,
+	PORT_BIND_AXIS,
+	PORT_BIND_HAT
+};
+
+/* one element of a map's line, with the device's code it reads */
+struct port_evdev_bind
+{
+	unsigned char input;    /* PORT_BIND_BUTTON, _AXIS or _HAT */
+	unsigned char output;   /* PORT_BIND_BUTTON or _AXIS */
+	unsigned char target;   /* the element: a PORT_MAP_ button or axis */
+	unsigned char hat_mask; /* a hat input's direction: 1 up, 2 right, 4 down, 8 left */
+	int code;               /* the device's key or axis code, or a hat's number (0-3) */
+	int input_minimum;      /* an axis input's range, -32768 to 32767; reversed by ~ */
+	int input_maximum;
+	int output_minimum;     /* an axis output's range */
+	int output_maximum;
+};
+
+#define PORT_MAP_BINDS_MAX 64
+#define PORT_MAP_AXIS_MIN (-32768)
+#define PORT_MAP_AXIS_MAX 32767
+
 struct port_evdev_pad
 {
 	int fd; /* -1: the entry is free */
@@ -149,6 +250,19 @@ struct port_evdev_pad
 	unsigned short sent_left;
 	unsigned short sent_right;
 	long long sent_at;
+	/* a mapped pad (above; binds NULL for the kernel's layout): its
+	   bindings, each axis's range, the binding each axis last matched
+	   (-1 none), each hat's two axes and directions, and the elements'
+	   state, the library's buttons as bits and its axes */
+	struct port_evdev_bind *binds;
+	int bind_count;
+	int abs_minimum[ABS_CNT];
+	int abs_maximum[ABS_CNT];
+	signed char axis_match[ABS_CNT];
+	signed char hat_axes[4][2];
+	unsigned char hat_mask[4];
+	unsigned int map_buttons;
+	short map_axes[PORT_MAP_AXIS_COUNT];
 };
 
 /* the thread's step while a gamepad that takes rumble is plugged in, and
@@ -269,8 +383,672 @@ static void port_evdev_abs(struct port_evdev_pad *pad, int code, int value)
 	}
 }
 
+/* ---- maps (above) ---- */
+
+static const char *const port_map_button_names[] = {
+	"a", "b", "x", "y", "back", "guide", "start", "leftstick", "rightstick", "leftshoulder", "rightshoulder",
+	"dpup", "dpdown", "dpleft", "dpright", "misc1", "paddle1", "paddle2", "paddle3", "paddle4", "touchpad",
+};
+
+static const char *const port_map_axis_names[PORT_MAP_AXIS_COUNT] = {
+	"leftx", "lefty", "rightx", "righty", "lefttrigger", "righttrigger",
+};
+
+/* the lines read (their GUIDs, parsed), in the order read */
+struct port_evdev_map
+{
+	unsigned char guid[16];
+	char *line;
+};
+
+static struct port_evdev_map *port_evdev_maps;
+static int port_evdev_map_count;
+static int port_evdev_map_capacity;
+
+/* SDL_GAMECONTROLLER_IGNORE_DEVICES and _EXCEPT: vendor << 16 | product */
+#define PORT_EVDEV_IGNORE_MAX 64
+static unsigned int port_evdev_ignored[PORT_EVDEV_IGNORE_MAX];
+static int port_evdev_ignored_count;
+static unsigned int port_evdev_excepted[PORT_EVDEV_IGNORE_MAX];
+static int port_evdev_excepted_count = -1; /* -1: the variable is not set */
+
+/* what the backend reads of a device to find its line and bind it */
+struct port_evdev_description
+{
+	unsigned char guid[16];
+	int by_ids; /* the GUID holds the vendor and product (else the name) */
+	unsigned int ids; /* vendor << 16 | product */
+	char name[128];
+	unsigned char keys[KEY_MAX / 8 + 1];
+	unsigned char axes[ABS_MAX / 8 + 1];
+};
+
+static int port_bit(const unsigned char *bits, int n)
+{
+	return (bits[n / 8] >> (n % 8)) & 1;
+}
+
+static int port_hex(int c)
+{
+	return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+}
+
+/* the CRC-16 the library checks a device's name with (the reflected
+   polynomial 0xa001 from 0, as in CRC-16/ARC) */
+static unsigned short port_crc16(const char *text)
+{
+	unsigned short crc = 0;
+	for (; *text; text++)
+	{
+		int bit;
+		crc ^= (unsigned char)*text;
+		for (bit = 0; bit < 8; bit++)
+			crc = (unsigned short)(crc & 1 ? (crc >> 1) ^ 0xa001 : crc >> 1);
+	}
+	return crc;
+}
+
+/* a field of a line, from text up to the next comma; the key and the
+   value around its first colon (key_length 0 when there is no colon). The
+   field's end. */
+static const char *port_map_field(const char *text, const char *end, const char **key, size_t *key_length,
+	const char **value, size_t *value_length)
+{
+	const char *comma = memchr(text, ',', (size_t)(end - text));
+	const char *colon;
+	if (!comma)
+		comma = end;
+	colon = memchr(text, ':', (size_t)(comma - text));
+	*key = text;
+	*key_length = colon ? (size_t)(colon - text) : 0;
+	*value = colon ? colon + 1 : comma;
+	*value_length = colon ? (size_t)(comma - colon - 1) : 0;
+	return comma;
+}
+
+static int port_same_word(const char *text, size_t length, const char *word)
+{
+	return strlen(word) == length && memcmp(text, word, length) == 0;
+}
+
+/* a hint:[!]NAME:=DEFAULT condition: the environment's NAME as the
+   library reads a yes or no (unset or empty: DEFAULT; "0..." or "false":
+   no; anything else: yes), reversed by ! */
+static int port_map_condition(const char *value, size_t length)
+{
+	char name[128], setting[8];
+	const char *found;
+	size_t n;
+	int negate = 0, holds = 0, i;
+	if (length && *value == '!')
+	{
+		negate = 1;
+		value++;
+		length--;
+	}
+	for (n = 0; n < length && value[n] != ':'; n++)
+		;
+	if (n == 0 || n >= sizeof(name))
+		return 0;
+	memcpy(name, value, n);
+	name[n] = 0;
+	if (n + 2 < length && value[n + 1] == '=')
+		holds = atoi(value + n + 2) != 0;
+	found = getenv(name);
+	if (found && *found)
+	{
+		for (i = 0; i < (int)sizeof(setting) - 1 && found[i]; i++)
+			setting[i] = (char)(found[i] >= 'A' && found[i] <= 'Z' ? found[i] - 'A' + 'a' : found[i]);
+		setting[i] = 0;
+		holds = !(found[0] == '0' || strcmp(setting, "false") == 0);
+	}
+	return negate ? !holds : holds;
+}
+
+/* keeps one line if it is for this host: a GUID of 32 hex digits, then
+   the name and the elements, with no platform other than Linux and every
+   condition holding */
+static void port_evdev_maps_add_line(const char *line, const char *end)
+{
+	unsigned char guid[16];
+	const char *field;
+	int i;
+	while (line < end && (*line == ' ' || *line == '\t'))
+		line++;
+	if (end - line < 33 || line[32] != ',')
+		return; /* also an empty line or a comment */
+	for (i = 0; i < 16; i++)
+	{
+		int high = port_hex(line[2 * i]), low = port_hex(line[2 * i + 1]);
+		if (high < 0 || low < 0)
+			return;
+		guid[i] = (unsigned char)(high << 4 | low);
+	}
+	for (field = line + 33; field < end; field++)
+	{
+		const char *key, *value;
+		size_t key_length, value_length;
+		field = port_map_field(field, end, &key, &key_length, &value, &value_length);
+		if (port_same_word(key, key_length, "platform") && !port_same_word(value, value_length, "Linux"))
+			return;
+		if (port_same_word(key, key_length, "hint") && !port_map_condition(value, value_length))
+			return;
+	}
+	if (port_evdev_map_count == port_evdev_map_capacity)
+	{
+		int capacity = port_evdev_map_capacity ? port_evdev_map_capacity * 2 : 16;
+		struct port_evdev_map *grown = realloc(port_evdev_maps, (size_t)capacity * sizeof(*grown));
+		if (!grown)
+			return;
+		port_evdev_maps = grown;
+		port_evdev_map_capacity = capacity;
+	}
+	port_evdev_maps[port_evdev_map_count].line = strndup(line, (size_t)(end - line));
+	if (!port_evdev_maps[port_evdev_map_count].line)
+		return;
+	memcpy(port_evdev_maps[port_evdev_map_count].guid, guid, sizeof(guid));
+	port_evdev_map_count++;
+}
+
+/* every line of a text (a variable's value or a file's) */
+static void port_evdev_maps_add_text(const char *text, size_t length)
+{
+	const char *end = text + length;
+	while (text < end)
+	{
+		const char *line_end = text;
+		while (line_end < end && *line_end != '\n' && *line_end != '\r')
+			line_end++;
+		port_evdev_maps_add_line(text, line_end);
+		text = line_end + 1;
+	}
+}
+
+static void port_evdev_maps_add_variable(const char *name)
+{
+	const char *text = getenv(name);
+	if (text)
+		port_evdev_maps_add_text(text, strlen(text));
+}
+
+/* the lines of the file a variable names (a file of up to 16 MB) */
+static void port_evdev_maps_add_file(const char *name)
+{
+	const char *path = getenv(name);
+	FILE *file;
+	char *text;
+	long length;
+	if (!path || !*path)
+		return;
+	file = fopen(path, "rb");
+	if (!file)
+	{
+		fprintf(stderr, "port runtime: gamepads: %s names a file that does not open (%s)\n", name, path);
+		return;
+	}
+	if (fseek(file, 0, SEEK_END) == 0 && (length = ftell(file)) > 0 && length <= 16 * 1024 * 1024 &&
+		fseek(file, 0, SEEK_SET) == 0 && (text = malloc((size_t)length)) != NULL)
+	{
+		if (fread(text, 1, (size_t)length, file) == (size_t)length)
+			port_evdev_maps_add_text(text, (size_t)length);
+		free(text);
+	}
+	fclose(file);
+}
+
+/* a list of vendor/product pairs (0x045e/0x028e, ...); the count, or -1
+   when the variable is not set */
+static int port_evdev_id_list(const char *name, unsigned int *ids)
+{
+	const char *text = getenv(name);
+	int count = 0;
+	if (!text)
+		return -1;
+	while (*text && count < PORT_EVDEV_IGNORE_MAX)
+	{
+		char *after;
+		unsigned long vendor = strtoul(text, &after, 0), product;
+		if (after != text && *after == '/')
+		{
+			const char *start = after + 1;
+			product = strtoul(start, &after, 0);
+			if (after != start)
+				ids[count++] = (unsigned int)((vendor & 0xffff) << 16 | (product & 0xffff));
+		}
+		text = after != text ? after : text + 1;
+		while (*text && *text != ',')
+			text++;
+		if (*text == ',')
+			text++;
+	}
+	return count;
+}
+
+/* the lines and the device lists, once, when the backend starts */
+static void port_evdev_load_maps(void)
+{
+	port_evdev_maps_add_file("SDL_GAMECONTROLLERCONFIG_FILE");
+	port_evdev_maps_add_variable("SDL_GAMECONTROLLERCONFIG");
+	port_evdev_maps_add_file("HALO2_PORT_GAMEPAD_MAP_FILE");
+	port_evdev_maps_add_variable("HALO2_PORT_GAMEPAD_MAP");
+	port_evdev_ignored_count = port_evdev_id_list("SDL_GAMECONTROLLER_IGNORE_DEVICES", port_evdev_ignored);
+	if (port_evdev_ignored_count < 0)
+		port_evdev_ignored_count = 0;
+	port_evdev_excepted_count = port_evdev_id_list("SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT", port_evdev_excepted);
+}
+
+/* reads a device's identity, name and codes; 0 when it is not an event
+   device (a pipe in a test) */
+static int port_evdev_describe(int fd, struct port_evdev_description *description)
+{
+	struct input_id id;
+	unsigned short crc;
+	memset(description, 0, sizeof(*description));
+	if (ioctl(fd, EVIOCGID, &id) < 0)
+		return 0;
+	if (ioctl(fd, EVIOCGNAME(sizeof(description->name) - 1), description->name) < 0)
+		description->name[0] = 0;
+	description->name[sizeof(description->name) - 1] = 0;
+	if (ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(description->keys)), description->keys) < 0)
+		memset(description->keys, 0, sizeof(description->keys));
+	if (ioctl(fd, EVIOCGBIT(EV_ABS, sizeof(description->axes)), description->axes) < 0)
+		memset(description->axes, 0, sizeof(description->axes));
+	description->ids = (unsigned int)id.vendor << 16 | id.product;
+	crc = port_crc16(description->name);
+	description->guid[0] = (unsigned char)id.bustype;
+	description->guid[1] = (unsigned char)(id.bustype >> 8);
+	description->guid[2] = (unsigned char)crc;
+	description->guid[3] = (unsigned char)(crc >> 8);
+	description->by_ids = id.vendor && id.product;
+	if (description->by_ids)
+	{
+		description->guid[4] = (unsigned char)id.vendor;
+		description->guid[5] = (unsigned char)(id.vendor >> 8);
+		description->guid[8] = (unsigned char)id.product;
+		description->guid[9] = (unsigned char)(id.product >> 8);
+		description->guid[12] = (unsigned char)id.version;
+		description->guid[13] = (unsigned char)(id.version >> 8);
+	}
+	else
+		strncpy((char *)description->guid + 4, description->name, 11);
+	return 1;
+}
+
+/* whether the library's device lists leave the device out */
+static int port_evdev_ignored_device(const struct port_evdev_description *description)
+{
+	int i;
+	for (i = 0; i < port_evdev_ignored_count; i++)
+		if (port_evdev_ignored[i] == description->ids)
+			return 1;
+	if (port_evdev_excepted_count < 0)
+		return 0;
+	for (i = 0; i < port_evdev_excepted_count; i++)
+		if (port_evdev_excepted[i] == description->ids)
+			return 0;
+	return 1;
+}
+
+/* the line for a device, or NULL: the bus, vendor and product (or name)
+   must agree; the version agreeing counts 2, a check of 0 or the name's
+   1; the best, and of equals the last read */
+static const char *port_evdev_find_map(const struct port_evdev_description *description)
+{
+	const char *best = NULL;
+	int best_score = -1, i;
+	for (i = 0; i < port_evdev_map_count; i++)
+	{
+		const unsigned char *guid = port_evdev_maps[i].guid;
+		int score = 0;
+		if (memcmp(guid, description->guid, 2) != 0)
+			continue;
+		if (description->by_ids)
+		{
+			if (memcmp(guid + 4, description->guid + 4, 8) != 0 || memcmp(guid + 14, description->guid + 14, 2) != 0)
+				continue;
+			if (memcmp(guid + 12, description->guid + 12, 2) == 0)
+				score += 2;
+		}
+		else
+		{
+			if (memcmp(guid + 4, description->guid + 4, 12) != 0)
+				continue;
+			score += 2;
+		}
+		if ((guid[2] == 0 && guid[3] == 0) || memcmp(guid + 2, description->guid + 2, 2) == 0)
+			score += 1;
+		if (score >= best_score)
+		{
+			best = port_evdev_maps[i].line;
+			best_score = score;
+		}
+	}
+	return best;
+}
+
+/* the device's key code of the library's button n, its axis code of
+   axis n and its hat number of hat n (above), or -1 */
+static int port_map_button_code(const struct port_evdev_description *description, int n)
+{
+	int code;
+	for (code = BTN_JOYSTICK; code < KEY_MAX; code++)
+		if (port_bit(description->keys, code) && n-- == 0)
+			return code;
+	for (code = 0; code < BTN_JOYSTICK; code++)
+		if (port_bit(description->keys, code) && n-- == 0)
+			return code;
+	return -1;
+}
+
+static int port_map_axis_code(const struct port_evdev_description *description, int n)
+{
+	int code;
+	for (code = 0; code < ABS_MAX; code++)
+	{
+		if (code >= ABS_HAT0X && code <= ABS_HAT3Y)
+			continue;
+		if (port_bit(description->axes, code) && n-- == 0)
+			return code;
+	}
+	return -1;
+}
+
+static int port_map_hat_number(const struct port_evdev_description *description, int n)
+{
+	int hat;
+	for (hat = 0; hat < 4; hat++)
+		if ((port_bit(description->axes, ABS_HAT0X + 2 * hat) || port_bit(description->axes, ABS_HAT0Y + 2 * hat)) &&
+			n-- == 0)
+			return hat;
+	return -1;
+}
+
+/* a whole number at text; its end in *end, or NULL when there is none */
+static int port_map_number(const char *text, const char *limit, const char **end)
+{
+	int number = 0;
+	const char *start = text;
+	while (text < limit && *text >= '0' && *text <= '9' && number < 100000)
+		number = number * 10 + (*text++ - '0');
+	*end = text == start ? NULL : text;
+	return number;
+}
+
+/* a line's elements bound to the device's codes: the count kept in binds
+   (an element the device lacks, or one the library would not read, is
+   left out) */
+static int port_map_binds(const char *line, const struct port_evdev_description *description,
+	struct port_evdev_bind *binds, int capacity)
+{
+	const char *end = line + strlen(line), *field;
+	int count = 0, skipped = 0;
+	/* the GUID and the name come first */
+	for (field = line; field < end && count < capacity; field++)
+	{
+		const char *key, *value, *after;
+		size_t key_length, value_length;
+		struct port_evdev_bind bind;
+		char half_output = 0, half_input = 0;
+		int i, number, invert = 0;
+		field = port_map_field(field, end, &key, &key_length, &value, &value_length);
+		if (skipped < 2)
+		{
+			skipped++;
+			continue;
+		}
+		if (!key_length || !value_length)
+			continue;
+		memset(&bind, 0, sizeof(bind));
+		if (*key == '+' || *key == '-')
+		{
+			half_output = *key;
+			key++;
+			key_length--;
+		}
+		for (i = 0; i < PORT_MAP_BUTTON_COUNT; i++)
+			if (port_same_word(key, key_length, port_map_button_names[i]))
+				break;
+		if (i < PORT_MAP_BUTTON_COUNT)
+		{
+			bind.output = PORT_BIND_BUTTON;
+			bind.target = (unsigned char)i;
+		}
+		else
+		{
+			for (i = 0; i < PORT_MAP_AXIS_COUNT; i++)
+				if (port_same_word(key, key_length, port_map_axis_names[i]))
+					break;
+			if (i == PORT_MAP_AXIS_COUNT)
+				continue; /* platform, hint, crc and the rest */
+			bind.output = PORT_BIND_AXIS;
+			bind.target = (unsigned char)i;
+			bind.output_minimum = PORT_MAP_AXIS_MIN;
+			bind.output_maximum = PORT_MAP_AXIS_MAX;
+			if (i == PORT_MAP_LEFT_TRIGGER || i == PORT_MAP_RIGHT_TRIGGER || half_output == '+')
+				bind.output_minimum = 0;
+			else if (half_output == '-')
+			{
+				bind.output_minimum = 0;
+				bind.output_maximum = PORT_MAP_AXIS_MIN;
+			}
+		}
+		if (*value == '+' || *value == '-')
+		{
+			half_input = *value;
+			value++;
+			value_length--;
+		}
+		if (value_length < 2)
+			continue;
+		number = port_map_number(value + 1, value + value_length, &after);
+		if (!after)
+			continue;
+		if (*value == 'b' && after == value + value_length)
+		{
+			bind.input = PORT_BIND_BUTTON;
+			bind.code = port_map_button_code(description, number);
+		}
+		else if (*value == 'a' && (after == value + value_length || (*after == '~' && after + 1 == value + value_length)))
+		{
+			invert = after < value + value_length && *after == '~';
+			bind.input = PORT_BIND_AXIS;
+			bind.code = port_map_axis_code(description, number);
+			bind.input_minimum = half_input ? 0 : PORT_MAP_AXIS_MIN;
+			bind.input_maximum = half_input == '-' ? PORT_MAP_AXIS_MIN : PORT_MAP_AXIS_MAX;
+			if (invert)
+			{
+				int swap = bind.input_minimum;
+				bind.input_minimum = bind.input_maximum;
+				bind.input_maximum = swap;
+			}
+		}
+		else if (*value == 'h' && after < value + value_length && *after == '.')
+		{
+			const char *mask_end;
+			int mask = port_map_number(after + 1, value + value_length, &mask_end);
+			if (!mask_end || mask_end != value + value_length || mask < 1 || mask > 15)
+				continue;
+			bind.input = PORT_BIND_HAT;
+			bind.code = port_map_hat_number(description, number);
+			bind.hat_mask = (unsigned char)mask;
+		}
+		else
+			continue;
+		if (bind.code < 0)
+			continue;
+		binds[count++] = bind;
+	}
+	return count;
+}
+
+static void port_map_button(struct port_evdev_pad *pad, int target, int down)
+{
+	if (down)
+		pad->map_buttons |= 1u << target;
+	else
+		pad->map_buttons &= ~(1u << target);
+}
+
+static void port_map_axis(struct port_evdev_pad *pad, int target, int value)
+{
+	pad->map_axes[target] = (short)(value < PORT_MAP_AXIS_MIN ? PORT_MAP_AXIS_MIN : value > PORT_MAP_AXIS_MAX ? PORT_MAP_AXIS_MAX : value);
+}
+
+/* a binding's output back at rest: a button up, an axis at 0 */
+static void port_map_reset(struct port_evdev_pad *pad, const struct port_evdev_bind *bind)
+{
+	if (bind->output == PORT_BIND_AXIS)
+		port_map_axis(pad, bind->target, 0);
+	else
+		port_map_button(pad, bind->target, 0);
+}
+
+/* a key's event on a mapped pad: its first binding */
+static void port_map_key(struct port_evdev_pad *pad, int code, int value)
+{
+	int i;
+	for (i = 0; i < pad->bind_count; i++)
+	{
+		const struct port_evdev_bind *bind = &pad->binds[i];
+		if (bind->input != PORT_BIND_BUTTON || bind->code != code)
+			continue;
+		if (bind->output == PORT_BIND_AXIS)
+			port_map_axis(pad, bind->target, value ? bind->output_maximum : bind->output_minimum);
+		else
+			port_map_button(pad, bind->target, value != 0);
+		break;
+	}
+}
+
+/* a hat's axis event on a mapped pad: the directions that changed */
+static void port_map_hat(struct port_evdev_pad *pad, int hat, int axis, int value)
+{
+	unsigned char mask, changed;
+	int i;
+	pad->hat_axes[hat][axis] = (signed char)(value < 0 ? -1 : value > 0 ? 1 : 0);
+	mask = (unsigned char)((pad->hat_axes[hat][1] < 0 ? 1 : 0) | (pad->hat_axes[hat][0] > 0 ? 2 : 0) |
+		(pad->hat_axes[hat][1] > 0 ? 4 : 0) | (pad->hat_axes[hat][0] < 0 ? 8 : 0));
+	changed = (unsigned char)(mask ^ pad->hat_mask[hat]);
+	for (i = 0; i < pad->bind_count; i++)
+	{
+		const struct port_evdev_bind *bind = &pad->binds[i];
+		if (bind->input != PORT_BIND_HAT || bind->code != hat || !(changed & bind->hat_mask))
+			continue;
+		if (!(mask & bind->hat_mask))
+			port_map_reset(pad, bind);
+		else if (bind->output == PORT_BIND_AXIS)
+			port_map_axis(pad, bind->target, bind->output_maximum);
+		else
+			port_map_button(pad, bind->target, 1);
+	}
+	pad->hat_mask[hat] = mask;
+}
+
+/* an axis event on a mapped pad: the first binding whose range holds the
+   value (scaled from the device's range); the last one's output put back
+   at rest when another output takes over */
+static void port_map_abs(struct port_evdev_pad *pad, int code, int raw)
+{
+	const struct port_evdev_bind *match = NULL, *last;
+	long long range;
+	int i, value, found = -1;
+	if (code < 0 || code >= ABS_CNT)
+		return;
+	if (code >= ABS_HAT0X && code <= ABS_HAT3Y)
+	{
+		port_map_hat(pad, (code - ABS_HAT0X) / 2, (code - ABS_HAT0X) % 2, raw);
+		return;
+	}
+	range = (long long)pad->abs_maximum[code] - pad->abs_minimum[code];
+	if (range <= 0)
+		return;
+	value = (int)(((long long)raw - pad->abs_minimum[code]) * 65535 / range + PORT_MAP_AXIS_MIN);
+	if (value < PORT_MAP_AXIS_MIN)
+		value = PORT_MAP_AXIS_MIN;
+	if (value > PORT_MAP_AXIS_MAX)
+		value = PORT_MAP_AXIS_MAX;
+	for (i = 0; i < pad->bind_count; i++)
+	{
+		const struct port_evdev_bind *bind = &pad->binds[i];
+		int low = bind->input_minimum < bind->input_maximum ? bind->input_minimum : bind->input_maximum;
+		int high = bind->input_minimum < bind->input_maximum ? bind->input_maximum : bind->input_minimum;
+		if (bind->input == PORT_BIND_AXIS && bind->code == code && value >= low && value <= high)
+		{
+			match = bind;
+			found = i;
+			break;
+		}
+	}
+	last = pad->axis_match[code] >= 0 ? &pad->binds[pad->axis_match[code]] : NULL;
+	if (last && (!match || last->output != match->output || last->target != match->target))
+		port_map_reset(pad, last);
+	if (match && match->output == PORT_BIND_AXIS)
+	{
+		if (match->input_minimum != match->output_minimum || match->input_maximum != match->output_maximum)
+			value = (int)(match->output_minimum + ((long long)value - match->input_minimum) *
+				(match->output_maximum - match->output_minimum) / (match->input_maximum - match->input_minimum));
+		port_map_axis(pad, match->target, value);
+	}
+	else if (match)
+	{
+		int threshold = match->input_minimum + (match->input_maximum - match->input_minimum) / 2;
+		port_map_button(pad, match->target,
+			match->input_maximum < match->input_minimum ? value <= threshold : value >= threshold);
+	}
+	pad->axis_match[code] = (signed char)found;
+}
+
+/* a mapped pad's elements as the game's state (the same places as the
+   kernel's layout: leftshoulder white, rightshoulder black) */
+static void port_map_state(const struct port_evdev_pad *pad, unsigned short *buttons, unsigned char analog[PORT_ANALOG_COUNT],
+	short sticks[4])
+{
+	static const struct
+	{
+		unsigned char element;
+		unsigned char analog;
+	} faces[] = {
+		{PORT_MAP_A, PORT_ANALOG_A}, {PORT_MAP_B, PORT_ANALOG_B}, {PORT_MAP_X, PORT_ANALOG_X}, {PORT_MAP_Y, PORT_ANALOG_Y},
+		{PORT_MAP_RIGHT_SHOULDER, PORT_ANALOG_BLACK}, {PORT_MAP_LEFT_SHOULDER, PORT_ANALOG_WHITE},
+	};
+	static const struct
+	{
+		unsigned char element;
+		unsigned short bit;
+	} bits[] = {
+		{PORT_MAP_DPAD_UP, PORT_PAD_UP}, {PORT_MAP_DPAD_DOWN, PORT_PAD_DOWN}, {PORT_MAP_DPAD_LEFT, PORT_PAD_LEFT},
+		{PORT_MAP_DPAD_RIGHT, PORT_PAD_RIGHT}, {PORT_MAP_START, PORT_PAD_START}, {PORT_MAP_BACK, PORT_PAD_BACK},
+		{PORT_MAP_LEFT_STICK, PORT_PAD_LEFT_THUMB}, {PORT_MAP_RIGHT_STICK, PORT_PAD_RIGHT_THUMB},
+	};
+	size_t i;
+	*buttons = 0;
+	for (i = 0; i < sizeof(bits) / sizeof(bits[0]); i++)
+		if (pad->map_buttons & (1u << bits[i].element))
+			*buttons |= bits[i].bit;
+	for (i = 0; i < sizeof(faces) / sizeof(faces[0]); i++)
+		analog[faces[i].analog] = pad->map_buttons & (1u << faces[i].element) ? 0xff : 0;
+	analog[PORT_ANALOG_LEFT_TRIGGER] = (unsigned char)(pad->map_axes[PORT_MAP_LEFT_TRIGGER] <= 0 ? 0 :
+		pad->map_axes[PORT_MAP_LEFT_TRIGGER] * 255 / PORT_MAP_AXIS_MAX);
+	analog[PORT_ANALOG_RIGHT_TRIGGER] = (unsigned char)(pad->map_axes[PORT_MAP_RIGHT_TRIGGER] <= 0 ? 0 :
+		pad->map_axes[PORT_MAP_RIGHT_TRIGGER] * 255 / PORT_MAP_AXIS_MAX);
+	/* the library's y is positive down, as the kernel's; the game's up */
+	sticks[0] = pad->map_axes[PORT_MAP_LEFT_X];
+	sticks[1] = (short)(pad->map_axes[PORT_MAP_LEFT_Y] == -32768 ? 32767 : -pad->map_axes[PORT_MAP_LEFT_Y]);
+	sticks[2] = pad->map_axes[PORT_MAP_RIGHT_X];
+	sticks[3] = (short)(pad->map_axes[PORT_MAP_RIGHT_Y] == -32768 ? 32767 : -pad->map_axes[PORT_MAP_RIGHT_Y]);
+}
+
 static void port_evdev_publish(const struct port_evdev_pad *pad)
 {
+	if (pad->binds)
+	{
+		unsigned short buttons;
+		unsigned char analog[PORT_ANALOG_COUNT];
+		short sticks[4];
+		port_map_state(pad, &buttons, analog, sticks);
+		port_gamepad_set_state(pad->port, buttons, analog, sticks[0], sticks[1], sticks[2], sticks[3]);
+		return;
+	}
 	port_gamepad_set_state(pad->port, (unsigned short)(pad->key_bits | pad->hat_bits), pad->analog,
 		pad->sticks[0], pad->sticks[1], pad->sticks[2], pad->sticks[3]);
 }
@@ -285,6 +1063,33 @@ static void port_evdev_sync(struct port_evdev_pad *pad)
 		BTN_DPAD_UP, BTN_DPAD_DOWN, BTN_DPAD_LEFT, BTN_DPAD_RIGHT, BTN_START, BTN_SELECT, BTN_THUMBL, BTN_THUMBR};
 	static const int axes[] = {ABS_X, ABS_Y, ABS_RX, ABS_RY, ABS_Z, ABS_RZ, ABS_BRAKE, ABS_GAS, ABS_HAT0X, ABS_HAT0Y};
 	size_t i;
+	if (pad->binds)
+	{
+		int j;
+		/* a mapped pad: the codes its bindings read (a stream that is not
+		   a device answers neither call, and keeps what it has) */
+		memset(keys, 0, sizeof(keys));
+		if (ioctl(pad->fd, EVIOCGKEY(sizeof(keys)), keys) >= 0)
+		{
+			for (j = 0; j < pad->bind_count; j++)
+				if (pad->binds[j].input == PORT_BIND_BUTTON)
+					port_map_key(pad, pad->binds[j].code, port_bit(keys, pad->binds[j].code));
+		}
+		for (j = 0; j < pad->bind_count; j++)
+		{
+			struct input_absinfo info;
+			int code = pad->binds[j].code, hat;
+			if (pad->binds[j].input == PORT_BIND_AXIS && ioctl(pad->fd, EVIOCGABS(code), &info) >= 0)
+				port_map_abs(pad, code, info.value);
+			else if (pad->binds[j].input == PORT_BIND_HAT)
+			{
+				for (hat = 0; hat < 2; hat++)
+					if (ioctl(pad->fd, EVIOCGABS(ABS_HAT0X + 2 * code + hat), &info) >= 0)
+						port_map_hat(pad, code, hat, info.value);
+			}
+		}
+		return;
+	}
 	if (!pad->device)
 		return;
 	memset(keys, 0, sizeof(keys));
@@ -322,9 +1127,19 @@ static void port_evdev_event(struct port_evdev_pad *pad, const struct input_even
 	if (pad->dropping)
 		return;
 	if (event->type == EV_KEY)
-		port_evdev_key(pad, event->code, event->value);
+	{
+		if (pad->binds)
+			port_map_key(pad, event->code, event->value);
+		else
+			port_evdev_key(pad, event->code, event->value);
+	}
 	else if (event->type == EV_ABS)
-		port_evdev_abs(pad, event->code, event->value);
+	{
+		if (pad->binds)
+			port_map_abs(pad, event->code, event->value);
+		else
+			port_evdev_abs(pad, event->code, event->value);
+	}
 }
 
 /* ---- devices ---- */
@@ -346,6 +1161,7 @@ static void port_evdev_start_once(void)
 	int i;
 	for (i = 0; i < PORT_EVDEV_MAX; i++)
 		port_evdev_pads[i].fd = -1;
+	port_evdev_load_maps();
 	if (pipe2(port_evdev_wake, O_CLOEXEC | O_NONBLOCK) != 0)
 		return;
 	pthread_attr_init(&attributes);
@@ -387,10 +1203,23 @@ static int port_evdev_add(int fd, dev_t device)
 {
 	struct port_evdev_pad *pad = NULL;
 	const char *swap = getenv("HALO2_PORT_GAMEPAD_SWAP_XY");
-	int i, port;
+	struct port_evdev_description description;
+	struct port_evdev_bind *binds = NULL;
+	const char *map = NULL;
+	int i, port, bind_count = 0;
 	port_evdev_start();
 	if (!port_evdev_running || fd < 0)
 		return -1;
+	/* a line for the device (above): its elements bound to the device's
+	   codes */
+	if (port_evdev_describe(fd, &description) && (map = port_evdev_find_map(&description)) != NULL)
+	{
+		binds = calloc(PORT_MAP_BINDS_MAX, sizeof(*binds));
+		if (!binds)
+			map = NULL;
+		else
+			bind_count = port_map_binds(map, &description, binds, PORT_MAP_BINDS_MAX);
+	}
 	pthread_mutex_lock(&port_evdev_lock);
 	for (i = 0; i < PORT_EVDEV_MAX; i++)
 	{
@@ -404,6 +1233,7 @@ static int port_evdev_add(int fd, dev_t device)
 	if (port < 0)
 	{
 		pthread_mutex_unlock(&port_evdev_lock);
+		free(binds);
 		return -1;
 	}
 	memset(pad, 0, sizeof(*pad));
@@ -421,6 +1251,23 @@ static int port_evdev_add(int fd, dev_t device)
 			pad->maximum[i] = info.maximum;
 		}
 	}
+	if (map)
+	{
+		pad->binds = binds;
+		pad->bind_count = bind_count;
+		for (i = 0; i < ABS_CNT; i++)
+		{
+			struct input_absinfo info;
+			pad->abs_minimum[i] = PORT_MAP_AXIS_MIN;
+			pad->abs_maximum[i] = PORT_MAP_AXIS_MAX;
+			if (port_bit(description.axes, i) && ioctl(fd, EVIOCGABS(i), &info) >= 0 && info.maximum > info.minimum)
+			{
+				pad->abs_minimum[i] = info.minimum;
+				pad->abs_maximum[i] = info.maximum;
+			}
+		}
+		memset(pad->axis_match, -1, sizeof(pad->axis_match));
+	}
 	pad->rumble = port_evdev_takes_rumble(fd);
 	pad->effect = -1;
 	/* a centred stick reads 0 before its first event */
@@ -428,6 +1275,12 @@ static int port_evdev_add(int fd, dev_t device)
 	port_evdev_sync(pad);
 	port_evdev_publish(pad);
 	pthread_mutex_unlock(&port_evdev_lock);
+	if (map)
+	{
+		const char *name = map + 33, *name_end = strchr(name, ',');
+		fprintf(stderr, "port runtime: gamepads: the gamepad in port %d follows the map for \"%.*s\" (%d elements)\n",
+			port + 1, (int)(name_end ? (size_t)(name_end - name) : strlen(name)), name, bind_count);
+	}
 	fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
 	port_evdev_wake_thread();
 	return port;
@@ -448,6 +1301,8 @@ static void port_evdev_remove(struct port_evdev_pad *pad)
 	port_gamepad_disconnect(pad->port);
 	close(pad->fd);
 	pad->fd = -1;
+	free(pad->binds);
+	pad->binds = NULL;
 }
 
 static int port_evdev_known(const struct stat *status)
@@ -462,14 +1317,14 @@ static int port_evdev_known(const struct stat *status)
 	return 0;
 }
 
-/* whether an open event device is a gamepad: it reports BTN_A */
+/* whether an open event device is a gamepad: it reports BTN_A or has a
+   map's line (above), and the library's device lists do not leave it out */
 static int port_evdev_is_gamepad(int fd)
 {
-	unsigned char keys[KEY_MAX / 8 + 1];
-	memset(keys, 0, sizeof(keys));
-	if (ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(keys)), keys) < 0)
+	struct port_evdev_description description;
+	if (!port_evdev_describe(fd, &description) || port_evdev_ignored_device(&description))
 		return 0;
-	return (keys[BTN_A / 8] >> (BTN_A % 8)) & 1;
+	return port_bit(description.keys, BTN_A) || port_evdev_find_map(&description) != NULL;
 }
 
 /* looks for gamepads not yet attached */
@@ -528,11 +1383,17 @@ static void port_evdev_search(void)
 	closedir(directory);
 }
 
-/* reads what a stream has; 0 when it ended or failed */
+/* reads what a stream has, at most PORT_EVDEV_READS_PER_WAKE buffers
+   at a time: a stream that never runs dry (a pipe whose writer never
+   waits) must not keep the lock, which the search, port_evdev_attach and
+   the stop of the motors at the program's end all need; the thread's next
+   poll comes back to it at once. 0 when it ended or failed. */
+#define PORT_EVDEV_READS_PER_WAKE 16
 static int port_evdev_read(struct port_evdev_pad *pad)
 {
 	unsigned char buffer[64 * sizeof(struct input_event)];
-	for (;;)
+	int round;
+	for (round = 0; round < PORT_EVDEV_READS_PER_WAKE; round++)
 	{
 		size_t used = pad->partial_length, offset = 0;
 		ssize_t count;
@@ -553,6 +1414,7 @@ static int port_evdev_read(struct port_evdev_pad *pad)
 		pad->partial_length = used - offset;
 		memcpy(pad->partial, buffer + offset, pad->partial_length);
 	}
+	return 1;
 }
 
 static long long port_evdev_milliseconds(void)

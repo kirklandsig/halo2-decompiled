@@ -863,6 +863,18 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // 1-return damageable variant of the `0xc5c` lead (`929`, `3723 B, fr=0xc6c`; 7 trials): `k*k+j*j+i*i`/`i*i+k*k+j*j`,
 // `impulse * scaled`, and outer `effective_impulse` tie 929; `!(effective_impulse < 0.001f)` 949; double-call `if`
 // clamped mass 971; single `inv_total_mass` 1055. Body unchanged at 822.
+// The nested search still needs EBX for the first contact and EBP for the bound. A saved contact
+// array base in that search 707, in the last scan 970, both 784. NOT kept: hoisted base. The 707
+// and 784 forms (held as patches) give EBP the bound but EBX the winning index, losing the separate
+// +0x45 pointer and shrinking the frame to 0xc54. s_havok_array48 pointer 823, final winners by
+// pointer 935, nullable rigid-body record 999, tag instance 953, game_seconds_to_ticks_round 823.
+// OBJECT_DATUM_GET, signed header type, flags by word, unsigned object handles with or without
+// unsigned force fields 822 each. Signed or unsigned short counts 832 (both memory compares but
+// word loads), unsigned counts and walks 822 (jbe for jle). Body and scalar impulse arguments 881,
+// mass * (impulse / total_mass) 899, mass * impulse / total_mass 822. Both speeds via basis_dot_xzy
+// or dot3f 1093, second via particle_direction_squared_2b 827.
+// Const contact references with pointer or reference impulse input 822 each, clamped mass
+// through s_havok_component_rigid_body records 1081.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {
