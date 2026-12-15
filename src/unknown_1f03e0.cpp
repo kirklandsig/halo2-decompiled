@@ -2296,6 +2296,17 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // `limited_step` (no `length` locals) scores 41 (`3048 B, +0x65`; + Arm 3 `length` 60 at `3047 B`; + `31` ground
 // branch 394 at `+0x16d` / 64 with Arm 3 `length`); `23` + Arm 3 `vector3d_from_points3d` + inlined history
 // `difference` scores 53 (`3053 B, +0x65`; + `31` ground branch 256 at `3057 B`). Body unchanged at 110.
+// M3 lane GA r155 (15 untried compiled fast trials + 1 repro with all 10 matched peers 0x1f0450, 0x24590, 0x1f03e0,
+// 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 MATCH and 0x1f2250 410 unchanged every run, 0
+// caveats; control 110 at 3047/3047 B, +0xd; body unchanged): on HEAD (110, 12 trials): existing `cross3f` on flying
+// #4 or flying #1-#4, reversed `0 >= push_tick - game_time`, and explicit `limited.i = limited.i * fraction` all tie
+// 110 (`3047 B`, same code); manual Arm 3 output `i/j/k` and ternary gravity bit store `*(dword *)out = gravity ? ...`
+// score 99 each (`3048/3047 B`, NOT kept: moves length away from retail `3047 B`, regresses held `23` to `60`, and
+// Arm 3 manual output writes out `vector3f_add` by hand); Arm 2 output `vector3f_assign` 283 (`3047 B`); existing
+// `copy_vector` on flying and low-normal `basis` 407 (`3078 B`); manual history `final add`, `relative`, and `change`
+// 434 / 434 / 438 (`3053-3057 B`); Arm 1 `up` row via `vector3f_scale` + `vector3f_add` 592 (`3061 B`). On the held
+// `23` lead (repro 23 at `3047 B, +0x65`; 3 trials): `cross3f` on flying #4 ties 23 (`3047 B`); ternary gravity bit
+// store scores 60 (`3047 B`); `copy_vector` on `basis` scores 493 (`3065 B`). Body unchanged at 110.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
