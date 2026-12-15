@@ -1027,6 +1027,14 @@ void function_11bed0(s_location *location, point3f const *point);
 // A direct boolean advance with that guard or data_datum_index, a validity result alone or
 // with a spatial result, and a boolean step primed by handle, slot, empty handle or filtered
 // record all give 148. The query expands again in all eight.
+// The packed for loop with the full advance in its increment still expands the location query. Selecting a nullable
+// record, source or position, by a branch or a continue, gave 167/163/137 each way. A separate success return gave
+// 148/148/136, a single result and conditional output 167/167/148. Packing at the loop test gave 85 from the handle,
+// 85 without the restart, 94 advancing the slot and 85 with data_find_index. Typed and checked pointer tests 136/163.
+// Two range exits restored the call at 54 in either order, positive intervals and byte bounds 65 each way. Low nibble
+// bounds, excluding the outside ranges, separate low and upper bits or a low-bit test in range 57 each, two bit pairs
+// 89/71. NOT kept: split comparisons and changed branches. The 54 is held as a patch. It calls at +0x6c instead of +0x66.
+// It sign-extends the mode and jumps twice where retail masks and jumps once.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
