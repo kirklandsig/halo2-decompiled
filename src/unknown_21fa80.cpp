@@ -446,6 +446,17 @@ PRIVATE inline c_channel_effects_view *channel_effects()
 // fast (control 534).
 // w2d r1318 (fast 534 = full): `changed` tested with the driver flag first 543; `mode`/`direct` declared ahead of `gain_bits`
 // 547. Still blocked by the file's /Op (see above).
+// andrewnakas lanes HA/HB: retail's 0x21fa80 is built without /Op: it has fsqrt, fldlg2/fyl2x and f2xm1/fscale inline,
+// sums the energy unrounded on the x87 stack and compares fabs results unrounded, where this file (/Op) calls sqrt,
+// log10 and _CIexp. Dropping /Op gives retail's frame (0x224) and every math expansion, and 0x21f8a0 still matches, but
+// the body tuned under /Op reads 723 (dist 554 -> 452). Best form found without /Op 693 (dist 377): level fields as
+// s_decibels (integer copies), the bit pin taking and returning s_decibels and applied again to sends.level, float
+// log10, one memcpy for the four levels, the voice sends as a case-1-into-case-0 switch, the gain block's settings at
+// function scope. Left: every flag-bit test in retail stores its bool to [esp+0xe] and then reloads sends.flags and the
+// driver globals; writing the tests into a member of a local whose address reaches a call reproduces all 17 stores and
+// reloads (623) but costs 8 frame bytes and a member that is never read, so it is not retail's form; the gain change
+// and fields 1c/20 go through a float memory temporary (SSE subss, store, fld) before fabs; stream and gain bits in
+// EBX/EBP are swapped. The flag change belongs with a byte match only.
 // @retail 0x21fa80
 void function_21fa80(long channel_index, s_looping_channel_properties const *properties,
 	s_looping_effect_playback const *effects, bool force)
