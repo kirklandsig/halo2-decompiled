@@ -2230,7 +2230,10 @@ PRIVATE inline void direction_perpendicular_to_up(vector3f const *direction, vec
     perpendicular->j = direction->i * cross.k - direction->k * cross.i;
     perpendicular->i = direction->k * cross.j - direction->j * cross.k;
 }
-// MiniMax I (11-20): score 142 (was 177): the three-term projection sums are written as a two-term statement plus
+// score 133 (was 142): Frame 0x18 and result at +8 agree. The default branch still skips the result load
+// (first +0x11). Case 1 shares its X store with 2/4, and case 3 spills the Y offset and clears XMM0 again.
+// The cross schedules still differ. 816 bytes against 812.
+// MiniMax I (11-20), 142 (was 177): the three-term projection sums are written as a two-term statement plus
 // `+=`, which keeps the source's sum tree (a three-term sum is reassociated by the compiler and would change the
 // value), the helper writes the perpendicular's components in retail's k, j, i order, the y sum's third term takes
 // the perpendicular first, and case 3 takes its position offsets in z, x, y order; the cases 2 and 4 now share
@@ -2244,7 +2247,6 @@ PRIVATE inline void direction_perpendicular_to_up(vector3f const *direction, vec
 // cross products (142, the same score and the same code).
 // M3 review (11-20, MiniMax R): the up vector read into three one-use locals before the cross products gave 140, under the
 // 8-point keep bar on a function above 30 (one-use locals are kept only on a byte match); code back to main (142).
-// score 142 (was 177): retail's length, frame 0x18 and result slot; the XMM register choices and case 3's late position offsets still differ (forms below).
 // MiniMax B (11-19): no new form, no lower score (193): the frame is still 0x14 against retail's 0x18 and the result still shares the scale argument's home instead of the slot at +8, the reference vector still starts at +8 where retail's starts at +0xc, and the four cases still differ in their float schedule; an else that writes the zero result, a literal zero in the early returns, a declared copy of the result, an angle local, a scaled local and the declaration orders all give byte-identical code, and the 177 form needs the XMM7 clobber that raises the caller 0x2e9e0 from 492 to 572.
 // MiniMax D (11-14): no new form, no lower score (193): retail's four cases still compute their cross products with
 // their own temporaries - its frame is 0x18 against this build's 0x14 and it stores the zero result to its slot before
@@ -2388,7 +2390,7 @@ PRIVATE inline void direction_perpendicular_to_up(vector3f const *direction, vec
 // are busy and the result gets a stack home (entry store, `fstp` into it, one load at the exit). Case 3's three
 // offset statements ahead of the perpendicular helper 177 at 812 bytes (plain 177: retail's length, frame 0x18,
 // entry store and exit; aligned 100, register-masked 56), NOT kept: the callee then clobbers xmm7 as retail's does
-// and the caller 0x2e9e0 goes 492 -> 573 (2232 bytes), a rise; diff in build/r73/lead-0x2f2d0-reference-first.patch.
+// and the caller 0x2e9e0 goes 492 -> 573 (2232 bytes), a rise. Held as a patch.
 // Next: re-measure 0x2e9e0's rejected forms on that callee. On it: only i, j or k ahead of the helper 182 each
 // (800 bytes; k alone has the lowest masked count, 44), two of them 182; case 1's reference copy ahead of the helper
 // too 177 (same code). With k ahead: y's terms written ijk/ikj/jik/jki/kij/kji 211/194/190/182/190/188 (768 to 800
@@ -2440,7 +2442,7 @@ PRIVATE inline void direction_perpendicular_to_up(vector3f const *direction, vec
 // M3 lane 13 r97 (fast with 0x2e9e0; on round 73's case-3-offsets-first lead, re-measured 177 with 0x2e9e0 573 each): first
 // cross written ikj/jik/jki/kij/kji 179/180/180/205/203; second cross ikj/jik/jki/kij/kji 163/174/175/185/160 (retail computes
 // the second cross k, j, i); first-cross orders with the second ikj 165/167/162/191/196, with kji 164/165/167/192/199. A /GL
-// link harness of this function alone (build/r97/h2) reproduces the real code exactly: by instruction position the lead and
+// link harness of this function alone reproduces the real code exactly: by instruction position the lead and
 // the k, j, i form are both 157-158 from retail, so their check scores differ mostly through the jump table's decode. Over
 // all 216 first-cross x second-cross x case-1 y orders (case 1's x order is inert) the best case-1 block is 32 lines from
 // retail with registers masked: no order fixes the schedule. Also `0.0f != y` 193 (lead 177) and the helper taking the up
@@ -2543,18 +2545,24 @@ PRIVATE inline void direction_perpendicular_to_up(vector3f const *direction, vec
 // modelled as retail lays it out. Cases 2 and 4 through dot3f and the offsets of 3 and 4 through vector3d_from_points3d
 // are in the notes above as same code. Left: the cross and perpendicular schedule of cases 1 and 3 (retail loads
 // up.k, up.j and then d.j, d.i first) and the case 3 y offset spill.
+// AC749: Initial Y zero and case 0 through the projection test 133. Its table entry now selects the
+// result load as in retail. Only that entry changes, with nine fewer rows decoded from table data.
+// Both zero and default through the test 178 (four entries). copy_vector 142, vector3f_negate_ab 142,
+// both with vector3d_from_points3d 143. Second cross alone via cross3f_staged 184 (no Y spill, extra
+// up read). Cases 1/3 stepwise Y 143. NOT kept: dot3f for X, Y or both 142/174/175, one-expression
+// Y or negative X 140/142. These change the first rounded pair.
 // @retail 0x2f2d0
 real function_2f2d0(vector3f const *direction, point3f const *position, long mode, real scale)
 {
     real result = 0.0f;
-    real y;
+    real y = 0.0f;
     real x;
     vector3f perpendicular;
     vector3f reference;
     switch (mode)
     {
     case 0:
-        return result;
+        break;
     case 1:
         direction_perpendicular_to_up(direction, &perpendicular);
         reference = g_4b9dac;
@@ -8184,6 +8192,11 @@ extern dword g_4b843c;
 // resource, named tag halfwords, test_bit or a bitfield for group bit 10, RGB views of the stored pair and a
 // bool active field each give 3. A byte enable gives 119 (ret 0xc), a word tag 95 (movzx). Held as a patch
 // because 0x24cf66 again loses its match at +0x3bd (2).
+// Direct fields with 0xc1d90's frame and shape types, the index and tag paired as at 0x31660, a signed camera
+// rectangle, a pass subrecord or an extended view context each score 3. Byte and word setters score 255 and 169.
+// Bitfields for bits 1 and 3 score 255 with either mask type (signed gives sar). A separate eight-byte record
+// at 0x4ba014 scores 3 at 939 bytes, still EAX and EDX reversed at +0x44. Held as a patch because 0x24cf66
+// matches in the preview but reverses the two loads at +0x3bd in the full image (2).
 // @retail 0x31170
 void function_31170(long tag, s_view_camera *camera, long resource, s_view_source *source, bool enabled, real scale)
 {
@@ -8617,6 +8630,10 @@ void function_4a780();
 // retail evaluates the sign test again in each place it uses the magnitude (four diamonds for |x| and |y|)
 #define ABSOLUTE_32350(value) ((value) >= 0.0f ? (value) : 0.0f - (value))
 
+// score 315 (was 370): frame 0xb40 and both query slots now match. First +0x5d is a branch displacement.
+// The two extent slots are reversed at 0x32454, the dot still sums k,j,i, and the box loads differ.
+// The frame and resource registers at 0x4a1e0 still differ. The ordinary exits merge, and the other
+// failures return zero directly instead of loading the result byte.
 // MiniMax I (11-20): no new form, no lower score (429): this round only re-measured the body; the constant 1 that retail holds in ebx through the inlined pass and the result byte that shares that pass's enabled slot both come from 0x44370 being inlined with its mode table folded, and that is blocked by 0x44370 (src/unknown_01cf50.cpp); what still differs is retail's smaller frame, its five epilogue copies and its ja/jbe diamond for |x| > |y|.
 // MiniMax B (11-19): no new form tried this round, no lower score (437): the constant 1 that retail holds in ebx
 // through the inlined pass and the result byte that shares that pass's enabled slot both come from 0x44370 being
@@ -8630,7 +8647,7 @@ void function_4a780();
 //   together; retail's |x| > |y| keeps both absolute values and re-evaluates the winner in each arm (a ja/jbe
 //   diamond) where this build selects with a move; 0x4a1e0 takes its three arguments in eax/ecx/edx in retail.
 // MiniMax G (11-20): no new form, no lower score (429): the frame is still 0xb34 against retail's 0xb40; retail's zeroed byte sits just below the alpha float and its callee flag is a separate byte above it, where this build has one byte that is both, and declaring the flag before the float only puts the two initialisations in retail's order for the same 429; retail's inlined pass is 0x44370 in another file: BLOCKED-BY 0x44370.
-// score 416 (was 445): frame 0xb34 versus 0xb40, and the false result and second query still use different homes.
+// Earlier 416 (was 445): frame 0xb34 versus 0xb40, and the false result and second query still use different homes.
 // MiniMax A (11-20): score 416 (was 437): the special flag is initialised to false before the 0x3d7f0 call, which
 // stores the zero retail stores; retail's zero byte sits at +3 and its special flag at +0xb, ours at +7.
 // Earlier 445 (was 448): r136 lane 7: only through the shared draw_light_source_pass change (pass 11's stipple cull and
@@ -8725,13 +8742,21 @@ void function_4a780();
 // displacement 371. Still differs as before: frame 0xb34 against 0xb40, the result byte shared with pass 11's
 // `enabled` slot (0x32970, read back at 0x32a0f/0x32a5a/0x32a72/0x32a98) and the constant 1 held in ebx (0x3292a),
 // both from 0x44370 being expanded with its table folded; 0x4a1e0 takes its arguments in registers in retail.
+// With the 0x7c shape, special as an output only 447, typed object, lighting and signed list count 370 each,
+// full light frame 404, cone fields 462, matrix4x3_from_forward_and_up 573. The center through
+// point_offset_along_vector, extents through vector3f_assign and position through real_point3d_set each 370.
+// Returning the box test on the ordinary path 534 or through a common exit 587. Completion after the pass
+// with the special output uninitialized gives the retail frame, 441 with one return (also with a separate
+// second guard), 389 with the ordinary return separate. Direct axis globals 332, also with dot3f, or 331
+// with one completion return. Direct axes with cross3f_staged 330, storing j and k in each arm and i at
+// the join. With the separate ordinary return 315 at 1863/1896, retaining both calls to 0x32ce0.
 // @retail 0x32350
 bool __stdcall function_32350(long index, real input_alpha)
 {
     byte *object = ((s_scalar_object_header *)g_4e0300->data)[index & 0xffff].object;
     bool result = false;
     real alpha = 0.0f;
-    bool special = false;
+    bool special;
     bool eligible = function_3d7f0(index, &alpha, &special);
     alpha *= input_alpha;
     if (!eligible || *(long *)(object + 0x14) != NONE || !g_4ba020) return result;
@@ -8743,89 +8768,89 @@ bool __stdcall function_32350(long index, real input_alpha)
         real axial = radial;
         byte *lighting = function_3dc90(index);
         bool object_type = object[0xaa] != 1;
-        if (!lighting || !(*(real *)(lighting + 0x1c) > 0.0f)) goto failed;
-        alpha *= *(real *)(lighting + 0x1c);
-        if (!(alpha > 0.09000000357627869f)) goto failed;
+        if (lighting && *(real *)(lighting + 0x1c) > 0.0f)
         {
-            vector3f const *light_direction = (vector3f *)(lighting + 0xc);
-            point3f const *origin = (point3f *)(object + 0x30);
-            function_31f50(index, origin, light_direction, &radial, &axial);
-            *(point3f *)g_47fd18 = *(point3f *)(g_47fd18 + 0xc) = *origin;
-            vector3f &forward = *(vector3f *)(g_47fd18 + 0x28);
-            forward = *light_direction;
-            function_30bf0(&forward);
-            real largest;
-            if (ABSOLUTE_32350(forward.i) > ABSOLUTE_32350(forward.j)) largest = ABSOLUTE_32350(forward.i);
-            else largest = ABSOLUTE_32350(forward.j);
-            real depth = axial * 2.0f + largest;
-            *(real *)(g_47fda0 + 0x2c) = depth - axial;
-            *(real *)(g_47fda0 + 0x30) = depth + axial - axial;
-            *(real *)(g_47fda0 + 0x20) = radial * 2.0f;
-            vector3f const *axis = g_4687ac;
-            vector3f &up = *(vector3f *)(g_47fd18 + 0x34);
-            if (fabs(forward.k * axis->k + forward.i * axis->i + forward.j * axis->j) < 0.8999999761581421f)
-                cross3f(&forward, axis, &up);
-            else
-                cross3f(&forward, g_4687b4, &up);
-            function_30bf0(&up);
-            byte shape[0x7c]; // function_c1a80 writes the whole 0x7c-byte shape record
-            function_c1930((s_light_definition_ab *)g_47fda0, (s_light_shape_ab *)shape);
-            function_c1a80((s_light_frame_ab *)g_47fd18, (s_light_shape_ab *)shape, (s_light_definition_ab *)g_47fda0);
-            s_320b0_box box;
-            box.matrix.scale = 1.0f;
-            box.matrix.forward = forward;
-            cross3f(&up, &forward, &box.matrix.left);
-            box.matrix.up = up;
-            box.radius.i = *(real *)(g_47fda0 + 0x30) * 0.5f;
-            box.radius.j = *(real *)(shape + 0x58) * 0.5f;
-            box.radius.k = *(real *)(shape + 0x5c) * 0.5f;
-            point3f center;
-            point3f const &second_point = *(point3f *)(g_47fd18 + 0xc);
-            real displacement = 0.0f - box.radius.i;
-            center.x = second_point.x + box.matrix.forward.i * displacement;
-            center.y = second_point.y + box.matrix.forward.j * displacement;
-            center.z = second_point.z + box.matrix.forward.k * displacement;
-            box.matrix.position.x = *(real *)(g_47fd18) - center.x + second_point.x;
-            box.matrix.position.y = *(real *)(g_47fd18 + 4) - center.y + second_point.y;
-            box.matrix.position.z = *(real *)(g_47fd18 + 8) - center.z + second_point.z;
-            if (!function_320b0(&box)) goto failed;
-            byte projections[6 * 0x1bc];
-            short projection_count;
-            g_4858bc = 0;
-            *(real *)(g_47fd18 + 0x74) = alpha;
-            function_c1d90((s_light_frame_ab *)g_47fd18, (s_light_shape_ab *)shape, (s_light_projection_ab *)projections, &projection_count);
-            real radius = (real)sqrt(box.radius.k * box.radius.k + box.radius.j * box.radius.j + box.radius.i * box.radius.i);
-            function_1320f0(2, projection_count, false, 0, projections, (byte const *)&box.matrix.position, radius, &g_547f88, 0, *(short *)(object + 0x2c));
-            visibility_object_lists_update_flags((s_visibility_object_lists *)&g_54aa68, index, false, 0);
-            function_2cbc0(object_type);
-            function_44720();
-            g_4ba018 = 1;
-            g_4ba014 = 0;
-            if (*(short *)((byte *)g_54aa68.lists[0] + 4) > 0)
+            alpha *= *(real *)(lighting + 0x1c);
+            if (alpha > 0.09000000357627869f)
             {
-                g_4c5008 = g_47fda0;
-                g_4ba014 = 0x14;
-                function_30ca0(false, 5);
-                function_4a1e0((s_view_source *)g_47fd18, (s_view_camera *)shape, NONE,
-                    (s_view_flags *)g_47fda0, 1.0f, true, 1.0f);
-                function_48ee0(g_47fd18, shape, g_47fda0);
-                g_485a30 = alpha;
-                function_40e90(0);
-                if (!(bool)((~(g_4c1a48[2].flags >> 10)) & 1) && !(bool)((~(g_4c1a48[1].flags >> 11)) & 1))
+                vector3f const *light_direction = (vector3f *)(lighting + 0xc);
+                point3f const *origin = (point3f *)(object + 0x30);
+                function_31f50(index, origin, light_direction, &radial, &axial);
+                *(point3f *)g_47fd18 = *(point3f *)(g_47fd18 + 0xc) = *origin;
+                vector3f &forward = *(vector3f *)(g_47fd18 + 0x28);
+                forward = *light_direction;
+                function_30bf0(&forward);
+                real largest;
+                if (ABSOLUTE_32350(forward.i) > ABSOLUTE_32350(forward.j)) largest = ABSOLUTE_32350(forward.i);
+                else largest = ABSOLUTE_32350(forward.j);
+                real depth = axial * 2.0f + largest;
+                *(real *)(g_47fda0 + 0x2c) = depth - axial;
+                *(real *)(g_47fda0 + 0x30) = depth + axial - axial;
+                *(real *)(g_47fda0 + 0x20) = radial * 2.0f;
+                vector3f &up = *(vector3f *)(g_47fd18 + 0x34);
+                if (fabs(forward.k * g_4687ac->k + forward.i * g_4687ac->i + forward.j * g_4687ac->j) < 0.8999999761581421f)
+                    cross3f_staged(&forward, g_4687ac, &up);
+                else
+                    cross3f_staged(&forward, g_4687b4, &up);
+                function_30bf0(&up);
+                byte shape[0x7c]; // function_c1a80 writes the whole 0x7c-byte shape record
+                function_c1930((s_light_definition_ab *)g_47fda0, (s_light_shape_ab *)shape);
+                function_c1a80((s_light_frame_ab *)g_47fd18, (s_light_shape_ab *)shape, (s_light_definition_ab *)g_47fda0);
+                s_320b0_box box;
+                box.matrix.scale = 1.0f;
+                box.matrix.forward = forward;
+                cross3f(&up, &forward, &box.matrix.left);
+                box.matrix.up = up;
+                box.radius.i = *(real *)(g_47fda0 + 0x30) * 0.5f;
+                box.radius.j = *(real *)(shape + 0x58) * 0.5f;
+                box.radius.k = *(real *)(shape + 0x5c) * 0.5f;
+                point3f center;
+                point3f const &second_point = *(point3f *)(g_47fd18 + 0xc);
+                real displacement = 0.0f - box.radius.i;
+                center.x = second_point.x + box.matrix.forward.i * displacement;
+                center.y = second_point.y + box.matrix.forward.j * displacement;
+                center.z = second_point.z + box.matrix.forward.k * displacement;
+                box.matrix.position.x = *(real *)(g_47fd18) - center.x + second_point.x;
+                box.matrix.position.y = *(real *)(g_47fd18 + 4) - center.y + second_point.y;
+                box.matrix.position.z = *(real *)(g_47fd18 + 8) - center.z + second_point.z;
+                if (function_320b0(&box))
                 {
-                    draw_configured_pass_r18(10);
-                    function_222a0();
-                    draw_render_mode(11);
+                    byte projections[6 * 0x1bc];
+                    short projection_count;
+                    g_4858bc = 0;
+                    *(real *)(g_47fd18 + 0x74) = alpha;
+                    function_c1d90((s_light_frame_ab *)g_47fd18, (s_light_shape_ab *)shape, (s_light_projection_ab *)projections, &projection_count);
+                    real radius = (real)sqrt(box.radius.k * box.radius.k + box.radius.j * box.radius.j + box.radius.i * box.radius.i);
+                    function_1320f0(2, projection_count, false, 0, projections, (byte const *)&box.matrix.position, radius, &g_547f88, 0, *(short *)(object + 0x2c));
+                    visibility_object_lists_update_flags((s_visibility_object_lists *)&g_54aa68, index, false, 0);
+                    function_2cbc0(object_type);
+                    function_44720();
+                    g_4ba018 = 1;
+                    g_4ba014 = 0;
+                    if (*(short *)((byte *)g_54aa68.lists[0] + 4) > 0)
+                    {
+                        g_4c5008 = g_47fda0;
+                        g_4ba014 = 0x14;
+                        function_30ca0(false, 5);
+                        function_4a1e0((s_view_source *)g_47fd18, (s_view_camera *)shape, NONE,
+                            (s_view_flags *)g_47fda0, 1.0f, true, 1.0f);
+                        function_48ee0(g_47fd18, shape, g_47fda0);
+                        g_485a30 = alpha;
+                        function_40e90(0);
+                        if (!(bool)((~(g_4c1a48[2].flags >> 10)) & 1) && !(bool)((~(g_4c1a48[1].flags >> 11)) & 1))
+                        {
+                            draw_configured_pass_r18(10);
+                            function_222a0();
+                            draw_render_mode(11);
+                        }
+                        function_4a780();
+                    }
+                    g_4ba018 = 0;
+                    g_4ba014 = 0;
+                    result = true;
                 }
-                function_4a780();
             }
-            g_4ba018 = 0;
-            g_4ba014 = 0;
-            g_509413 = 1;
-            g_509414 = 0;
-            return true;
         }
-    failed:
         g_509413 = 1;
         g_509414 = 0;
         return result;
