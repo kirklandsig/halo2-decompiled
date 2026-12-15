@@ -1821,6 +1821,12 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // left, while K=1..3 diagnostic expressions ahead of Block 2 on the pointer base stay `L,L,L` at `566/561/561`): direct
 // fields always rank strictly below `local_57` (`R,R,R`) and pointer/reference dereferences always rank strictly above
 // it (`L,L,L`), regardless of written operand order. Body unchanged at 381.
+// M3 lane 5 r329 (6 fast trials with all 8 matched peers 0xbadc0, 0x142eb0, 0x1cf9f0, 0x1d2280, 0x1d2070, 0x1d1e40,
+// 0x1d1260 and 0x1eb550 MATCH every run; control 381 at 4262/4259 B, +0x14): bits 25/26 and bits 2/1 as mask tests,
+// the removal as `remove_at(local_8--)` and either gravity product order (radial clamp, closing up-velocity add) all
+// tie 381 (same code); `local_1`'s bit 13 as `!(unknown04 & 0x2000)` 963 (4259 B). The bit-25/26 pair already uses
+// retail's homes (+0x83 and +0x100 after the push); retail finishes bit 25 in ECX before bit 26 and loads the
+// component argument first, ours shifts bit 26 first and hoists the marker index read. Body unchanged at 381.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
