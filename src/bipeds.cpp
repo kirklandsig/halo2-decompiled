@@ -6032,6 +6032,16 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // scoped `heading` pointer 560 (`2765 B, fr=0x88`); `v`-first inline `biped_rotate` 480 (`2731 B, ins=652, mk=137`),
 // plus wall1 `cross3f` and `k,j,i` `sine` 599 (`2723 B, fr=0x84, ins=648`); wall1 `side` `cross3f` + `facing`
 // `cross3f_staged` + `k,j,i` `sine` 570 (`2712/2712 B, ins=652`). Body unchanged at 408.
+// M3 lane GA r149 (15 untried compiled fast trials with all 7 matched peers 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0,
+// 0x27a100, 0x1faf80 and 0x1197b0 MATCH throughout, 0 caveats on 0xe01d0; control 408 at 2722/2712 B, +0x4e, fr=0x78,
+// 650/650 insns; body unchanged): `point_offset_along_vector` in `biped_rotate`, both mode-6 weapon lookups via
+// `function_cbd50` (inlining only the first as in retail), `up`-LHS `overshoot`, and nested `0.98f` `if`s +
+// `unknown34a == 0` all tie 408 (`2722 B, 650 insns`); `flags_348_bits.field_5 = 1` 432 (`2722 B`); `if/else`
+// `names[1]` 495 (`2726 B`); `i,k,j` `biped_rotate` cross 506 (`2719 B`); both mode-6 lookups via
+// `unit_get_current_weapon` 538 (`2701 B`); `basis_dot_xzy` wall cosine 545 (`2728 B`); `point_offset_along_vector`
+// pitch and `field_bit_test` on all three bit tests 570 each (`2719 B`); planar clamp `turned = facing; turned.k = 0.0f`
+// 595 (`2734 B`); `scale_vector_by_double` pitch 603 (`2743 B, fr=0x7c`); `physics_mode == 3` early return 654 (`2685
+// B, fr=0x7c`); dropping `changed` with direct returns 656 (`2684 B, fr=0x7c`). Body unchanged at 408.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
@@ -8862,6 +8872,18 @@ void __stdcall function_b8600(long object_index, long unknown);
 // attachment wake through the existing 0xa7a30 481 (2253 B); the four lean steps through biped_tick_length() 474
 // (same code); the idle pair through the biped's +0x3a8 member 474 (same code). Still BLOCKED-BY 0xb7430. Body
 // unchanged.
+// M3 lane GD r91 (14 untried compiled fast trials with all 14 matched peers 0xdd300, 0xdd7d0, 0xddfb0, 0xe2e90,
+// 0xe6f90, 0xe0dc0, 0xe4050, 0xe5930, 0x1427f0, 0x1c4b00, 0x1c3770, 0x1c4a80, 0x1cd8a0 and 0x1e67a0 MATCH every run,
+// 0xe0c70 63, 0x1e55d0 262, 0 caveats on 0xe24f0; control 474 at 2254/2190 B, +0x3a, fr=0xd0, al=429, mk=320; body
+// unchanged): nested outer lean guard with early returns, commuted lean `4.0f`/`6.0f * rate` + non-Yoda `< 0.0f`,
+// existing `vector3d_from_points3d` on mode-1 velocity subtraction, `case 6` before `case 4` in physics-mode switch,
+// unary negation in settle ticks, and non-Yoda unparented bounds `<= 32768.0f` all tie 474 (identical code); separate
+// `function_1427f0` statement before `function_1cd8a0` 495 (`2254 B`), inlined `pushed`/`push` in Havok call 497
+// (`2252 B`), inlined crouch toggle bools 530 (`2211 B, +0x5e`), `!crouched` branch for bit-23 set/clear 560 (`2250 B`),
+// existing `copy_vector` for `forward`/`output+0xf4`/`up` 608 (`2251 B`); dropping `if (g_4687a4)` guard 471 (`2247 B`,
+// -3 under bar and retail tests `ebx` at 0xe2c55); `if/else` physics-mode chain 461 (`2251 B`, NOT kept: retail emits
+// `switch` `movzx; sub 4; sub 2` at 0xe2830); reusing `current` instead of inner `BIPED_GET` for `unknown0d4` 459
+// (`2239 B`, NOT kept: retail re-reads `g_4e0300` at 0xe2c01 and `mk` rises 320 -> 324). Still BLOCKED-BY 0xb7430.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {

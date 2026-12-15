@@ -4561,6 +4561,18 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // object index, the vehicle object pointer and the result renamed for their roles 336 each (same code: these homes do
 // not follow the names); the in-use test negated with the inactive arm first 448 (2292 B). Body unchanged; still
 // BLOCKED-BY the result's spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0.
+// M3 lane GC r87 (16 untried clean single-file fast trials with all 9 matched peers 0x125b40, 0x220790, 0x11c120,
+// 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH and 0 caveats every run; control 336 at
+// 2297/2290 B, +0x12, fr=0xe8; body unchanged): `long local_4` with `(short)local_4 != 0` and `dword local_4` with
+// `(word)local_4 != 0` both 466 (`2314 B, fr=0xec, +0x7`); inverted ternary `g_4686c4 == NONE ? NULL : ...` and
+// both-arm `if/else` (positive or negated) for `local_6` all 555 (`2339 B, fr=0xe4, +0x5`, dropping both `cmovne`s;
+// paired with `long local_4` + `(short)` 567 at `2365 B, fr=0xe8`); unsigned `((1U << function_155760(local_0)) & 3U)
+// != 0`, typed seat struct for `local_18`, commuted lerp add/mul, `local_23->scale = 1.0f` after `forward`, uniform
+// `i+j+k` matrix-first velocity rows, and `i+j+k` dot order in `function_1275d8` all tie 336 (`2297 B, fr=0xe8`);
+// `memset(&local_23->position, 0, ...)` 419 (`2284 B, fr=0xe8`); indexing `SOUND_SYSTEM->environments[local_30]`
+// directly without `local_31` 477 (`2300 B, fr=0xe8`); storing `field_14` before `field_4` in the environment loop 367
+// (`2297 B, fr=0xe8`). Still BLOCKED-BY `local_4` spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0.
+// Body unchanged at 336.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

@@ -2266,6 +2266,21 @@ struct s_actor_looking_structure_view
 // the trig arguments as `(double)angle` 52 (first +0x15b); forward declared ahead of the sector test 15 (first +0x76);
 // a direction pointer formed after the copy, used by the rotation, the loop's trace and the score, 67 (first +0x55);
 // the angle declared `double` 80 (first +0x55). Body unchanged.
+// M3 lane 2 r231 (reduced-image screen with 0x296e60, 0x146320, 0x2980d0 and 0x297660, all MATCH each run; control 4).
+// A grid of three choices taken together, 36 builds: the score as main's grouped sum, as dot3f(direction, &forward) or
+// as dot3f(&forward, direction); the first trace and the loop's trace each through the nine-argument declaration or
+// the eight-argument one; the direction as `directions[i]` everywhere, as a pointer formed after the rotation for the
+// trace and the score, or as a pointer formed first for the copy, the rotation, the trace and the score. The loop
+// trace's spelling never changes the code. Grouped sum: no pointer 4, 20 (first +0x13b) with the first trace
+// eight-argument; late pointer 146 (928 B, first +0x55), 135 with the first trace eight-argument; full pointer 145
+// (928 B) either way. dot3f, the same scores both ways round: no pointer and late pointer 127 (928 B, first +0x55), 139
+// with the first trace eight-argument; full pointer 73 (924 B), 126 with the first trace eight-argument. Also: both
+// traces through a file-local seven-argument inline forwarding to the eight-argument declaration 9 (first +0x1ee),
+// the first only 9, the loop's only 4; the pathfinding pointer read through a file-local inline getter 126 (927 B,
+// first +0x55), with the seven-argument inline on both traces 127, on the first 127, on the loop's 126, with dot3f 35
+// (924 B), with both 38; the seven-argument inline with dot3f 128 (928 B). The loop optimiser's view on main: six
+// reduced pointer values for the direction's components, one pair merged, so one walking pointer serves k and j and
+// the pointer for i is derived from it each pass. Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
