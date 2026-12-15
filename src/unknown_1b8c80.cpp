@@ -1509,6 +1509,13 @@ extern "C" void _ReadWriteBarrier(void);
 // through a `dword *` to the field formed after the lookup, with/without the barrier 17 (209 B)/46 (212 B); the index
 // parameter typed `dword` (the table entry cast), with/without the barrier 6 (same code)/44 (208 B); a second barrier at
 // the top of the flags arm 9. Body unchanged.
+// F624. The slot still loads after the +0x26c branch. One fallback update with rank choosing
+// both fields 49 through the payload, 33 through the slot. Optional point or rank selects active
+// mode 46, payload without the barrier 55. Separate point and rank decisions before the writes
+// 77, payload without the barrier 57. Without the barrier, a four-way priority query 46 through
+// the slot, 50 through the payload. The payload with function_1bca20 for the last arm 55, the
+// joint fallback with function_1f8640 74. Both calls stay. The payload loads the slot early
+// but puts the pool in EDX and saves ESI before the branch.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
