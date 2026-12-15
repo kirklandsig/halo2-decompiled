@@ -1,0 +1,27 @@
+// The game allocator owns the aligned storage for its first stack page.
+#ifndef GAME_HAVOK_MEMORY_H
+#define GAME_HAVOK_MEMORY_H
+
+#include "unknown_146a20.h"
+
+class c_game_havok_memory : public c_havok_abstract_allocator
+{
+public:
+	c_game_havok_memory();
+
+	virtual void *allocate(long size, long memory_class);
+	virtual void deallocate(void *address);
+	virtual void *allocate_aligned(long alignment, long size, long memory_class);
+	virtual void deallocate_aligned(void *address);
+	virtual void *allocate16(long size, long memory_class);
+	virtual void deallocate16(void *address, long size, long memory_class);
+	virtual void method6(long unknown) {}
+	virtual void method7(long unknown) {}
+
+private:
+	__declspec(align(16)) byte stack_storage[0x4000];
+};
+
+extern c_game_havok_memory g_4798b0;
+
+#endif

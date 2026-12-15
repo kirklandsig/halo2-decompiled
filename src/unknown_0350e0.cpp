@@ -8179,6 +8179,11 @@ extern dword g_4b843c;
 // the tag, the low shape member and function_13cb40 at both display tests all give 3. A combined enable test or
 // a separate predicate gives 256, a result initialized to false 260 and clearing a disabled request 229.
 // Held as a patch because 0x24cf66 loses its match (two loads reversed at +0x3bd, score 2).
+// Direct members at every use without macros give 3 at 939 bytes. Only the 0x4a1e0 setup at +0x44 differs.
+// The 0x31170 inputs as s_view_source for the shape and s_view_camera for the frame, shape before tag, unsigned
+// resource, named tag halfwords, test_bit or a bitfield for group bit 10, RGB views of the stored pair and a
+// bool active field each give 3. A byte enable gives 119 (ret 0xc), a word tag 95 (movzx). Held as a patch
+// because 0x24cf66 again loses its match at +0x3bd (2).
 // @retail 0x31170
 void function_31170(long tag, s_view_camera *camera, long resource, s_view_source *source, bool enabled, real scale)
 {
