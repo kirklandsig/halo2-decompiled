@@ -953,6 +953,18 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // selecting by the zero success code 99. Bitwise success and non-null tests on local / caller output 83 / 75,
 // bitwise failure or null 70, exact completion and non-null before publication 93, severity exits 81.
 // NOT kept: all 34 rows still differ. Both 70s add 29 bytes of status handling.
+// M3 lane GD r92 (10 untried compiled straight-line fast trials with 0x1d3f0 and all 8 matched peers 0x12280, 0x122c0,
+// 0x158f0, 0x159b0, 0x15a60, 0x15b70, 0x15c90 and 0x15cd0 MATCH every run, 0 caveats; control 99 at 30/95 B, 0x1d3f0
+// 77; body unchanged): a file-local non-inline static full helper, a two-level non-inline static chain, a late-defined
+// non-inline static 2-arg bool helper, and `((D3DDevice *)g_407488)->CreatePalette` with an `hr == S_OK` early success
+// return all stay `99` (`30/95 B`, `0x1d3f0` `77`); a pre-cleared slot local calling `D3DDevice_CreatePalette` ignoring
+// `HRESULT` (`0x1d3f0` `77`), `D3DDevice_CreatePalette` into `out` ignoring `HRESULT` with a flag-only tail (`96`), and
+// `if ((*out = D3DDevice_CreatePalette2(...)) != NULL) return true; return false;` (`96`) all score `103` (`26/95 B`);
+// pre-cleared `*out` + preset `created = false` + `if (D3DPalette *palette = ...)` single exit `94` (`35/95 B`, `77`,
+// branch padding, NOT kept); `D3DDevice_CreatePalette` with `SUCCEEDED(hr)` setting `created = (palette != NULL)` `84`
+// (`45/95 B`, `77`) and 3-branch `FAILED(hr)` / `palette == NULL` / success storing `palette` into single-exit
+// `result`/`created` `85` (`44/95 B`, `77`, both status-code padding with creation still out of line, NOT kept). Still
+// BLOCKED by the link-wide inlining threshold. Body unchanged at 99.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

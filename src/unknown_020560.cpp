@@ -2414,6 +2414,18 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // projection forms the j and k products offset-first and the i product delta-first after the first add, which is how a
 // product reads when the offset's i is the one field kept in memory; no form here gives that with the nearest index
 // in EDI.
+// M3 lane GD r92 (14 untried compiled fast trials + 1 repro with all 5 matched peers/caller 0x22750, 0x22c30, 0x24550,
+// 0x146020 and 0x23690 MATCH every run, 0 caveats; control 418 at 2094/2122 B, +0x2, fr=0x1c; body unchanged): on HEAD,
+// `scaled_difference3f` + `vector3f_add` direction lerp scores `389` (`2122/2122 B, fr=0x1c`, NOT kept: splits retail's
+// fused `subss; mulss; addss; movss` lerp into store+reload padding); `copy_vector` in `copy_light_sample` `571`
+// (`2101 B`), `dot_product2d` + `.k` or `dot_product2d_stepwise` + `.k` `593`/`593` (`2076 B`), and `inline 0x22c30`
+// with `offset.k * delta.k + dot_product2d` `562` (`2095 B`). With `inline 0x22c30` on `source->entries` forms:
+// `dot_product2d` + `length_sq3f(&offset)` `635` (`2051 B`); `scaled_difference3f(..., 1.0f)` `delta` `582` (`2140 B`);
+// `vector3d_from_points3d` + `vector3f_negate_ab` `delta` `572` (`2134 B`); on the `398` lead (`source->entries` + late
+// `first` + 2nd-diff `length_sq3f` + `if (second) ... else`), `offset.k * delta.k + dot_product2d` `585` (`2142 B`),
+// `copy_vector` in `copy_light_sample` `544` (`2131 B`), `scaled_difference3f` + `vector3f_add` lerp `589` (`2156 B`),
+// and `sample` local ahead of `if (i != nearest)` `559` (`2109 B`); on the `402` lead (repro `402` at `2124 B, +0x9`),
+// `if (count > 1) ... else` `551` (`2126 B`) and `if (g_5093f4)` first `578` (`2122 B`). Body unchanged at 418.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

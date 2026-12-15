@@ -2226,6 +2226,28 @@ static __forceinline long function_1ec690_clear_probe(byte const *input, s_state
 // branch into the probe helper 64 (breaks 0x1ed340 at 45); keeping the probe loop in the body with only a matrix-build
 // helper 296 (2165 B); diagnostic inlining the probe loop directly into the body 64 (breaks 0x1ed340 at 45). The 59
 // cyclic EAX/ECX/EDX register-rotation diffs from +0x113 onward remain unchanged. Body unchanged at 62.
+// M3 lane GB r153 (31 untried compiled fast trials + 1 cross-file diagnostic across 4 batches with 0x1ed340, 0x1c5210,
+// 0x1d0a20, 0x1ed4a0 and all four matched callers of 0x1d0a20 [0x182020, 0x1a68a0, 0x1f1ee0, 0x228770] checked, 0
+// caveats; control 62 at 2140/2140 B, +0x58; body unchanged): SOLVED (held as a patch, blocked by cross-range body rule
+// on 0x1d0a20 in src/unknown_1cec30.cpp). Retail's 0x1ec690 call setup at 0x1ec7fd..0x1ec80b evaluates rigid_body_index
+// into EAX and point into ECX ahead of pushing other_component from EDX, matching sibling functions 0x1d09d0 and
+// 0x1d0ad0's (component, rigid_body_index, velocity) parameter order rather than main's (velocity, rigid_body_index,
+// component, point). Reordering 0x1d0a20 to (component, rigid_body_index, velocity, point) (or (velocity, component,
+// rigid_body_index, point), or __stdcall) across all five callers eliminates all 59 cyclic EAX/ECX/EDX diffs on
+// 0x1ec690 (62 -> 3 on HEAD, and 0 MATCH at 2140/2140 B with `bool changed = false;` ahead of `component`) while
+// keeping all four matched callers MATCH; without editing 0x1d0a20's body, 0x1d0a20 drops by 1 SIB byte
+// (`[edx+eax+0x40]` vs `[eax+edx+0x40]`, unchanged by __stdcall, header `s_havok_array60` pointer, or `*(i + data)` in
+// `operator[]`; __cdecl breaks 5 peers; all rigid_body_index-before-component orders leave 0x1ec690 at 62/59). A
+// restored diagnostic applying 0x1d09d0/0x1d0ad0's `s_havok_array60 const *rigid_bodies = &local_1->rigid_bodies;`
+// idiom to 0x1d0a20 alongside the `(component, rigid_body_index, velocity, point)` order and early `changed = false`
+// gives 9/9 MATCH (0x1ec690 MATCH, 0x1d0a20 MATCH, and all 4 matched callers + peers MATCH); NOT kept under the
+// cross-range body rule. Single-file trials on HEAD (62): typed `s_havok_component` with `rigid_bodies[0]` and
+// `unknown88`, probe identity diagonal read from `transform.m_rotation`, `hkVector4` `unknown30` read, `s_havok_component_element48`
+// contact loop, double `havok_component_main_rigid_body_index_get` with inner `long rigid_body_index` (61 with early
+// `changed`), and `short` -> inner `long` copy all tie 62; combined `PIN` `if` 64; direct `0.4f` disabled scale 81;
+// `magnitude2d` in slowdown 198; `_mm_setr_ps` translation 260; uniform `velocity` pointer 307 (304 with early
+// `changed`); `long rigid_body_index` in support lookup 434 (fixes all 59 register-rotation diffs but widens the `!=
+// NONE` test by 2 insns). Body unchanged at 62.
 // @retail 0x1ec690
 void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
 {
