@@ -11245,6 +11245,36 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // 0xceee0, into EDI for 0xa76b0 and 0xa9260 alone) is the later split that follows once the pool wins EDI. A
 // forced-ranking search of 8 more decisions on that form left 333. Still BLOCKED-BY 0xcbd50's unshared lookup
 // (contributor) on main and by that ranking on the one-lookup form.
+// M3 lane GB r157 (57 untried clean volatile-free fast trials + 1 repro across 4 batches with all 15 matched peers
+// 0xcfc90, 0xcf040, 0x24f590, 0xcbd50, 0xea090, 0xceee0, 0xcafc0, 0x11d000, 0x30bf0, 0x1697c0, 0xa76b0, 0xa9260,
+// 0xd6660, 0xbadc0 and 0x153d10 MATCH every run, 0 caveats on 0xcf3d0; control 127 at 2229/2229 B, +0xf, fr=0x17c,
+// ps=RRR; body unchanged): reading `definition` from `unit` while passing `UNIT_GET(unit_index)->current_weapon_index`
+// to `function_cbd50` ties 127 (plain, ps=RRR) and 115 (with the held layout leads, same with `unit_weapon_view_get`,
+// ps=RAA). On the 1-lookup `UNIT_DEFINITION_GET(unit)` + `function_cbd50(unit_index, unit->current_weapon_index)` base
+// (repro 381, ps=AAA, `g_4e0300->data` carried): `0xcb430`-style `s_record_pool *` at top or after `0xcbd50` used for
+// weapon + boarding lookups 527/527 (2235 B, folds `0xcbd50` and restores both `[reg+0x44]` reloads, but `unit_index`
+// wins `EDI` and `cross3f` flips `[edi]` right; with `global_material_get` local, `!flags` first, nested hit guard, or
+// `unit_at_masked_index` on entry `unit` 527/531/527/527; `unit_get_current_weapon` + layout/CFG combo 528/540);
+// extending that pool local to the second seat check, `case 4`, or both beats `unit_index` at entry and folds `0xcbd50`
+// without `volatile`, but spanning the fan loop strength-reduces `&pool->data` into `EBP` and spills to `fr=0x180`
+// (541/541/538, 504 plain, 552 `mode == 4` first); using it on entry `definition` + weapon + boarding 525 (2219 B,
+// +0xd, carries `pool->data` again; same 525 on `unit_weapon_in_slot`). Per-branch or weapon-only pool locals 540/540
+// (2203 B, ps=AAA); boarding-only pool local, `unit_at_masked_index` or `unit_weapon_view_get` on weapon+boarding,
+// `cross3f_staged`, `vector_scale_in_place`, or `copy_vector` on `normal` 374/374/374/374/374/373 (2219 B: all three
+// ray rows match retail verbatim at `ps=AAA`, while `cross3f` flips `[edi+4/8]` right and `g_4e0300->data` stays
+// carried; `copy_vector` on both or early `normal` 542/546). On HEAD / the held clean `115` layout base: nesting only
+// `across`/`up`/loops after `0xcafc0` (`center` outside) ties 127 on plain HEAD (reproducing retail's interleaved
+// `direction_scale` schedule) and 115 on the layout base (119 without the two-use aim pointer, 115 with
+// `vector_scale_in_place`, 381 on the 1-lookup base); on `115`, `cross3f_staged`, outer-loop `+0x1b0` substruct,
+// reference views for the `+0x1b0` substruct or two-use aim, boarding pool local, and named boarding parent+seat all
+// tie 115 (`ps=RAA`); inner-loop `+0x1b0` substruct 119 (`ps=RRR`); two-stage transverse + `+=` ray 148 (`ps=ARA`
+// without the aim pointer in `ray.i`; j/k/i order 149 `RRR`, on plain HEAD 152 `RRR`); `vector3f_add_scaled` third
+// term 522 (2223 B); named weapon object 516; `copy_vector` on `normal` 134; post-fan named parent+seat+material 277.
+// A `+0x1b8` reach-anchored substruct (reach at `+0` with seat byte at `+0x44`, with or without the four melee entries,
+// `real const *`, negative-indexed scales, post-`0xcafc0` placement, or `center` outside) folds offset-0 reach back
+// onto the weapon definition and scores 119 (`ps=RRR`; 123 without the aim pointer; 126 `ps=ARR` with aim in `ray.i`;
+// 127 on plain HEAD; 527 `ps=RAA` on the pool-local 1-lookup form). Still BLOCKED-BY 0xcbd50 (contributor) / shared
+// entry pool rank without `volatile`. Body unchanged at 127.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {
