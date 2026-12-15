@@ -3363,6 +3363,14 @@ struct s_unit_event
 // and all six calls, 420 (same code: the permutation still arrives alone in EAX); the seat count read at each use 420;
 // the seat name read at each use 420; the section kind read at each use 425; the section name read at each use 420.
 // Body unchanged.
+// M3 lane 6 r322 (reduced-image screens with 0xdaaa0, 0xdae60, 0xdb760 and 0xd5de0; control 420 at 1868 B, +0xc). The
+// allocator still colours the permutation pointer (66: entry block +136 over 17 values) before the region index (58),
+// and with EBP and EBX both free the pointer takes EBP. Forms: the event handler read at the call (no handler local)
+// 456 (1876 B); the region reference declared ahead of the object pointer 420; the owner read through its address at
+// all five uses 420 and the accumulator likewise at its six flag sites 420 (same code each: both already stay on the
+// stack); the parameters as (info, object, owner, region, permutation, accumulator) at the definition, the
+// declaration and all six calls with the region index read directly 512 (first +0x2; 0xdaaa0 31, 0xdae60 31, 0xdb760
+// 9 and 0xd5de0 53 lost). Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
