@@ -2450,6 +2450,22 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // `closest_distance` ahead of `nearest` `416` (`2094 B`, -2 under bar, decl order), component `fallback` + `color3f`
 // ties `418`, `samples` bound after `delta` `438`, and blend-first tail `378` (`2122 B`, NOT kept: arm swap against
 // retail's `<= 0` / `>= 1` / blend order). Body unchanged at 418.
+// M3 lane GD r97 (25 compiled untried fast trials across 2 batches with all 5 matched peers/caller 0x22750, 0x22c30,
+// 0x24550, 0x146020 and 0x23690 MATCH unless noted, 0 caveats; control 418 at 2094/2122 B, +0x2; body unchanged): on
+// HEAD, `dot3f(&offset, &delta)`, `0.0f >= dot3f(&offset, &delta)`, `size_t bytes` in `copy_light_sample`,
+// `first + (second - first) * fraction` direction lerp, direct `k,i,j` `delta` + `j,k,i` `offset` + `dot3f(&offset,
+// &delta)`, and 2nd-diff `length_sq3f` with `inline 0x22c30` all tie `418` (`2094 B`); 2nd-diff `length_sq3f` without
+// `inline 0x22c30` `416` (`2094 B`); early `opposite == NONE` return `423` (`2105 B`); `dword nearest` `431` (`2097
+// B`); `first = &samples[nearest]` right after `delta` `439` (`2088 B`); reversed `distance_sq3f(position, &samples[i].position)`
+// in scan 2 `541` (`2122 B`); flat early returns `606` (`2082 B`); `samples` hoisted after `count == 1` `623` (`2071 B`,
+// breaks `0x23690`); `dot3f(&offset, &delta)` + `length_sq3f(&offset)` `646` (`2039 B`). On `samples` + 2nd-diff
+// `length_sq3f` + `if (second) ... else` (match-only 2nd difference vector + moved `first`): `404` (`2108 B`) without
+// `inline 0x22c30`, `405` (`2108 B`) with `inline 0x22c30`, `416` (`2103 B`) with early `first`. On `source->entries`
+// forms: early `first` before `delta` or dual `nearest` refs with `distance_sq3f` `546` each (`2122 B`); on the `398`
+// base (`inline 0x22c30` + 2nd-diff `length_sq3f`), dual `nearest` refs before scan 2 (with `dot3f(&delta, &offset)` or
+// `0.0f >= dot3f(&offset, &delta)`) tie `398` (`2124 B, +0x9`), reversed 2nd-diff `577` (`2138 B`), `dword nearest` `586`
+// (`2148 B`), single-diff `length_sq3f(&offset)` `635` (`2051 B`), and direct `k,i,j` `delta` + `j,k,i` `offset` `675`
+// (`2208 B`, breaks `0x23690`). Body unchanged at 418.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
