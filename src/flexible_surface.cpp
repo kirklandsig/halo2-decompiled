@@ -1757,6 +1757,15 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // (`880 B, fr=0x1c`); `j,k,i` dot + `cj/ck/ci` clean 103 (`129` inline `ci`, `108` late `vk`); `dot3f` or `j,k,i` dot +
 // `vk` after `cross_i` + `p*a+v*c` 75 (`884 B, +0x118, fr=0x20`, + `vj` after `ci` / top 161/141 at `fr=0x24`). Body
 // unchanged at 114.
+// M3 lane 16 r273 (838 fast trials in three searches over the rotation, each with 0x1eb640 listed and MATCH; control
+// 114 at 884 B): a file-local rotation written out as scalars, varying the dot's term order and grouping, how the
+// projection is formed, the cross products' order and operand order, two-step cross terms, the row form, and where
+// one-use copies of the old direction's and the axis's members are declared. Best 51 (880 B, retail's length, 21 rows
+// with registers and stack offsets masked): dot summed j, i, k with the axis first, the projection named with the dot
+// inline as `(1 - c) * dot`, cross order i, k, j with j and k in two steps, copies of v.j after the first cross and v.k
+// after the third, a.i after the first, a.j after the projection, a.k after the dot. Next 71 (the same with a.k after
+// the second cross and the dot in right-grouped j, k, i) and 75 (884 B: i, j, k dot, v.k after the first cross). All
+// need the helper's body written out and one-use copies, so they are match-only leads. Body unchanged at 114.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

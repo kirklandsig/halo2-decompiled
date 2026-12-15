@@ -127,6 +127,10 @@ int port_video_has_write_combined_view(void);
 int port_format_bits(DWORD format);         /* bits per pixel */
 int port_format_compressed(DWORD format);   /* 4x4 blocks */
 int port_format_linear(DWORD format);       /* unswizzled (function_1d4b0's list) */
+/* the offset, in texels, of a texel in a swizzled level of width x height
+   (function_358d0's order; graphics_pixel.c): the textures' reads and,
+   since round 346, the swizzled colour targets' copies (graphics_target.c) */
+DWORD port_swizzle(DWORD x, DWORD y, DWORD width, DWORD height);
 DWORD port_format_linear_of(DWORD format);  /* the linear twin of a swizzled format, or itself */
 
 /* a level of a pixel container as the device lays it out */
@@ -353,6 +357,27 @@ unsigned port_cull(struct port_triangle *triangles, unsigned count, DWORD mode);
    before it dropped, those across it cut into one or two, into out (room
    for twice count); how many are left */
 unsigned port_clip_near(struct port_triangle const *triangles, unsigned count, struct port_triangle *out, float near);
+/* round 346: the draws with no depth test cut at the eye's plane
+   (graphics_raster.c): 1 when a triangle has a corner of no finite place
+   or one not past PORT_EYE_NEAR; the triangles with such a corner left
+   out, the rest cut where w reaches PORT_EYE_NEAR, into out (room for
+   twice count); how many are left */
+#define PORT_EYE_NEAR (1.0f / 65536.0f)
+int port_eye_cut_needed(struct port_triangle const *triangles, unsigned count);
+unsigned port_clip_eye(struct port_triangle const *triangles, unsigned count, struct port_triangle *out);
+/* the counts of the eye's cut, for the tests: triangles cut, and left out
+   with a corner of no finite place */
+void port_eye_counts(unsigned long counts[2]);
+/* round 347: the draws and clears counted under a swizzled target's
+   shape, for the tests (graphics_target.c) */
+void port_swizzled_shape_counts(DWORD width, DWORD height, unsigned long counts[2]);
+/* round 345: the triangles cut at the depth range on z, the window z
+   from 0 to largest (D3DRS_DEPTHCLIPCONTROL's bit 0 with the depth test
+   on z): the cut is made before the division, so every part at or behind
+   the eye goes too; those wholly outside dropped, into out (room for four
+   times count) through between (room for twice count); how many are left */
+unsigned port_clip_depth_range(struct port_triangle const *triangles, unsigned count, struct port_triangle *out,
+	struct port_triangle *between, float largest);
 /* the guard lines: a triangle with a corner more than PORT_GUARD pixels
    from the window's first pixel in x or in y is cut there (graphics_raster.c),
    so the drawing backend's host device, whose viewport reaches
@@ -501,6 +526,12 @@ struct port_pixel_state
 	/* the near plane as a pixel is tested against it: a little before the
 	   plane the triangles are cut at (graphics_pixel.c) */
 	float depth_near_test;
+	/* round 345: the depth offset with the depth test on z
+	   (D3DRS_SOLIDOFFSETENABLE; graphics_pixel.c): each triangle's depth
+	   moved by units plus slope times its depth's largest change across a
+	   pixel */
+	int depth_offset;
+	float depth_offset_units, depth_offset_slope;
 	/* the stencil test (D3DRS_STENCILENABLE): the compare function, the
 	   reference and the mask both sides go through, the mask of the bits
 	   written, and the operations when the stencil test fails, when it
@@ -535,6 +566,12 @@ void port_triangle_texture_planes(struct port_triangle const *triangle, float dt
    in single precision and in that order; the drawing backend's fragment
    shader works the same sum from the same five numbers. */
 void port_triangle_depth_plane(struct port_triangle const *triangle, float plane[5]);
+/* round 346: the same five numbers with the depth on z: the window z at
+   the first corner (moved by the depth offset where it is on), its change
+   across one pixel, the first corner's place less a half; the depth at a
+   pixel is the same sum, held at 0 and the largest and rounded to the
+   24-bit word by both paths */
+void port_triangle_z_plane(struct port_triangle const *triangle, struct port_pixel_state const *pixel, float plane[5]);
 /* a triangle's level of detail on each stage, from those planes: 0 where
    the texture changes by at most one texel a pixel (the magnifying filter,
    level 0); above 0 where it is minified (the minifying filter): 0.25 for
@@ -684,6 +721,15 @@ struct port_pixel_counts
 	/* round 344: draws that read a depth texture through the shadow
 	   compare, and the pixels so read */
 	unsigned long shadow_draws, shadow_lookups;
+	/* round 345: triangles cut at the depth range on z (port_clip_depth_range) */
+	unsigned long depth_range_cut;
+	/* round 346: in the draws with no depth test, the triangles cut at the
+	   eye's plane (port_clip_eye: a corner not past PORT_EYE_NEAR) and
+	   those left out with a corner of no finite place; the triangles with
+	   a corner at or behind the eye (w at or below 0) in the draws on z
+	   without the cut at the depth range, which no cut leaves out (both
+	   paths draw them at their corners' window places) */
+	unsigned long eye_cut, eye_placeless, behind_eye_z;
 };
 extern struct port_pixel_counts port_pixel_counts;
 /* round 344: what the pixel stage does not read yet, by its number (the
@@ -810,6 +856,18 @@ struct port_target_counts
 	/* round 344: of them, images whose pixels were newer than the memory
 	   (what the backend would have written back over the next user's) */
 	unsigned long images_dropped_newer;
+	/* round 346: primitives drawn and clears done on a swizzled colour
+	   target (graphics_target.c: through a copy in rows, by the software
+	   path) */
+	unsigned long swizzled_draws, swizzled_clears;
+	/* round 347: the swizzled targets drawn or cleared, by their shape (the
+	   first eight shapes met: the width and height, the draws, the clears),
+	   so a run's notes say which of the game's swizzled targets it used */
+	struct port_swizzled_shape
+	{
+		DWORD width, height;
+		unsigned long draws, clears;
+	} swizzled_shapes[8];
 };
 extern struct port_target_counts port_target_counts;
 
@@ -912,7 +970,8 @@ struct port_shader_key
 {
 	int program;
 	int fog;                     /* the fog register's alpha is the fog factor weighed across the triangle */
-	int depth;
+	int depth;                   /* the depth the shader writes: 2 on w, 1 on z from port_triangle_z_plane (round
+	                                346: with the depth offset on), 0 none (the host device's own) */
 	DWORD alpha_function;
 	DWORD modes[PORT_TEXTURE_STAGES];
 	DWORD reads;
@@ -948,8 +1007,12 @@ void port_shader_key_of(struct port_pixel_state const *state, struct port_shader
    (37 and 38, passed on flat); the corner's x and y in the window as the
    software rasteriser takes them (42 and 43: its place for a triangle with
    one w, its place in steps, port_raster_snap, for one weighed through
-   1/w) */
-#define PORT_PIXEL_CORNER_FLOATS 92
+   1/w); round 346: with the depth on z, the window z at the triangle's
+   first corner (the depth offset in it) and its changes across a pixel
+   in x and in y (port_triangle_z_plane's first three; 92 to 94, flat; the
+   place less a half is the planes' at 35 and 36) */
+#define PORT_PIXEL_CORNER_FLOATS 96
+#define PORT_PIXEL_CORNER_Z_PLANE 92
 #define PORT_PIXEL_CORNER_W 3
 #define PORT_PIXEL_CORNER_COLOR 4
 #define PORT_PIXEL_CORNER_SPECULAR 8
@@ -964,13 +1027,13 @@ void port_shader_key_of(struct port_pixel_state const *state, struct port_shader
    out to have one */
 int port_raster_snap(float value, long *out);
 /* the SPIR-V words (count of them in count), from malloc; NULL when out
-   of memory. The vertex shader passes twenty-three vectors on (the
-   place, then twenty-two to the fragment shader at locations 0 to 21:
+   of memory. The vertex shader passes twenty-four vectors on (the
+   place, then twenty-three to the fragment shader at locations 0 to 22:
    the colour, the specular colour, the four texture coordinates; flat,
    the triangle's four levels of detail and its depth plane or plane of
    1/w in two vectors; the fog factor in the next one's first part; and
    flat, the planes of the four coordinates over w on the four stages in
-   twelve). */
+   twelve, and since round 346 the plane of the window z in one). */
 uint32_t *port_shader_vertex(size_t *count);
 uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count);
 /* makes the draw's pixel stage into a host shader and pipeline once per
@@ -1002,8 +1065,10 @@ void port_vulkan_software_drew(struct port_target const *target, DWORD x0, DWORD
    weighed colours: not counted as different); the depth buffers whose
    differing depths were each one step apart at most, with the same
    stencils (the depth from 1/w: not counted as different); render
-   targets read as textures from their own images (no copy to the memory) */
-#define PORT_VULKAN_PIXEL_COUNTS 30
+   targets read as textures from their own images (no copy to the memory);
+   round 346: of the draws, those drawn in the depth buffer's pass alone
+   (no colour written) */
+#define PORT_VULKAN_PIXEL_COUNTS 31
 void port_vulkan_pixel_counts(unsigned long counts[PORT_VULKAN_PIXEL_COUNTS]);
 /* the shapes the host device took, refused, and those past the backend's
    room for them */

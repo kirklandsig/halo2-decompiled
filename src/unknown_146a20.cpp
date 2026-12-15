@@ -1340,6 +1340,14 @@ void function_146de0(void)
 // on success or after retry 135/143. Rounding a signed offset as in 0x22c330 scored 127.
 // With type 2 via function_12d400, the signed window scored 124, first-unit bounds 140 and
 // signed limit on success 124. The two pump-slot stores remain and 0x12c600 stays a call.
+// AC764. Requests in dwords scored 152, final whole dwords 144, reserving prefix words
+// from a dword request 146. On success, whole words after the short gap scored 120,
+// whole intervals plus trailing words 123, reserved prefix words 127, words between
+// endpoints 130. Signed byte gap on success or after rounding 142/146, signed byte
+// displacement from the remainder on success or at construction 136/146. Signed page
+// offset with a gap or span on success 125/125, gap after retry 131, short endpoints
+// on success 123. The 131 recovers size in EBP and block in EDI through the pump test.
+// The update remains a call even on the two 411-byte forms (120 and 123).
 // @retail 0x146e30
 c_havok_abstract_allocator *function_146e30(void)
 {

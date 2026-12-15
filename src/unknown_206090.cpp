@@ -1843,6 +1843,28 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // `slope` local ahead of `PIN` for `local_67` 1372 (`6185 B`); inverted `>=` `local_25` ternaries keeping
 // `local_97`/`local_98` 1376 (`6249 B`); `(local_21->unknown04 & 0x20)` mask replacing `TEST_FIELD_BIT(local_21->flag5)`
 // 1415 (`6265 B`). Body unchanged at 1291.
+// M3 lane 16 r273 (about 420 fast trials of a rewrite from retail's block order, with 0x2056e0, 0x2078f0, 0x2079f0 and
+// 0x207ab0 MATCH every run; control 1291 at 6238 B, 1313 rows differing once lined up, 877 with registers and stack
+// offsets masked). The rewrite: a typed wheel-point record, named locals, the existing vector helpers and
+// impact_data_set, the ray test, ramp and index collection in place. Forms, score (bytes, frame, masked rows): that
+// rewrite with the throttle square and the push factor in extra parentheses 1124 (6256 B, 0x590, 306); the same without
+// either pair 1372 (6272 B, 304), without one 1397 / 1370, so the gain comes from the parentheses' node count and is not
+// kept; plus the impact list read in the impact loop's condition and reused for the inner bound, both slip arms
+// sharing one rolling vector, the material getters returning by value and the impact record written field by field
+// 1251 (6254 B, 0x58c, 263; 1309 without the parentheses); the same through impact_data_set 1442 (6283 B, 0x590, 252).
+// Causes found: (1) the frame: the record set through impact_data_set adds nine register candidates to its block, so
+// the contact definition (priority 250 after its split) takes ESI ahead of the pushed component (242) and the frame is
+// 0x590; written field by field it keeps 0x58c. (2) The sum order: retail's function numbers about 185 more symbols
+// ahead of `forward` than ours (more inlined helper layers), so the later vector members wrap past 2048 and rank low;
+// that puts the forward, planar and rolling sums in k, j, i order; 184 padding locals (diagnostic only) give that order
+// and 118 masked rows (1387, 6238 B), with the ray normal's members then wrapped too (they must stay unwrapped).
+// (3) 0x207ab0's real parameter order is (state, index, result) and it matches either way; on this body that order
+// changes nothing (1291), on the rewrite it lines up the call. On the padded form: the shared rolling vector 1307 (406
+// aligned) against a separate drive vector 1338 (525); a one-use rolling-speed local, the material lookup before the
+// slide direction and the impact record declared ahead of the excess help there but are match-only; each declaration
+// order of the three counters and the moving-surface flag 1222 to 1387; the flag as a long 1380; separate counters for
+// the two loops 1338 (fewer rows at the second loop's head and at the end); radius and length scaled in place 1284 on
+// the field-by-field record. Body unchanged at 1291.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

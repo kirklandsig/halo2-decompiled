@@ -2726,7 +2726,10 @@ real g_467484 = 15.0f;
 real g_467494 = 5.0f;
 real function_30bf0(vector3f *vector);
 
-// score 215 (was 254): exact retail 1870/1870 B and frame 0x40 (aligned 174 -> 111, masked 70 -> 58; lines 29..113 verbatim) with existing lighting_normalize_ordered + basis_dot_xzy, retail 0xd37f0 call convention, and four one-use locals (k, scale0, scale1, scale2) removed; entry mobile clear, early square, rotation schedule and final pin compare interleave remain.
+// score 204 (was 215): vector3f_assign for the limited color and pinned_real on the doubled
+// products. 1870 bytes and a 0x40 frame. We miss the flag clear at +0x1c. The length is
+// squared after the pins, and the rotation products, scale registers and last pin stores differ.
+// Earlier 215 (was 254): exact retail 1870/1870 B and frame 0x40 (aligned 174 -> 111, masked 70 -> 58; lines 29..113 verbatim) with existing lighting_normalize_ordered + basis_dot_xzy, retail 0xd37f0 call convention, and four one-use locals (k, scale0, scale1, scale2) removed; entry mobile clear, early square, rotation schedule and final pin compare interleave remain.
 // MiniMax R (11-17): no new form, no lower score (378): the normalize's k product with the inverse first measures 372, the same as
 // the squared length summed as (k, i, j), both under the keep bar; the frame is still 0x4c against retail's 0x40 and retail still
 // clears the mobile flag byte in the entry block where this build clears it after the first branch, so the body is as it was.
@@ -3612,6 +3615,14 @@ real function_30bf0(vector3f *vector);
 // with `== NULL` / `== false` 215 each (same code); the limited pins' bounds as float literals 490 (1775 B); the
 // base and lightmap colours declared apart 215 (same code); the final pins' bound colours declared at the top 212
 // (1871 B, a moved declaration). Body unchanged.
+// AC763. Byte type result and typed scenario and fallback tag references 215 each. copy_vector on
+// the normal or the direction copy 470/410. Doubled products through pin_unit or real_pin 408/210,
+// one evaluation per channel 210, surface_pin_color on the product 431. interpolate_real for the
+// light response 367, accumulated luminance 316. Scale then fog_color_add_scaled for the blend 435,
+// scale_particle_vector_2b for all gains 220, reflected product doubled with vector3f_scale 356.
+// vector3f_assign on the limited copy, clipped products or blend 209/424/380, directly from base 422.
+// With the copied input, vector3f_assign plus the file's pinned_real 204. The quarter bounds still
+// use double comparisons, now blue first. Retail starts with red and keeps the square in XMM5.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
@@ -3639,12 +3650,13 @@ void function_d4080(long type, s_effect_color_query const *query, long flag, s_l
 		function_117c80(&normal, &record->direction1, g_467484);
 		lighting_negate(&record->direction1);
 		color3f limited = base;
-		limited.red = lighting_pin(limited.red, 0.25, 0.75);
-		limited.green = lighting_pin(limited.green, 0.25, 0.75);
-		limited.blue = lighting_pin(limited.blue, 0.25, 0.75);
-		record->color2.red = lighting_pin((lightmap.red * limited.red) * 2.0f, 0.0f, 1.0f);
-		record->color2.green = lighting_pin((lightmap.green * limited.green) * 2.0f, 0.0f, 1.0f);
-		record->color2.blue = lighting_pin((lightmap.blue * limited.blue) * 2.0f, 0.0f, 1.0f);
+		vector3f_assign((vector3f *)&limited,
+			lighting_pin(limited.red, 0.25, 0.75),
+			lighting_pin(limited.green, 0.25, 0.75),
+			lighting_pin(limited.blue, 0.25, 0.75));
+		record->color2.red = pinned_real((lightmap.red * limited.red) * 2.0f, 0.0f, 1.0f);
+		record->color2.green = pinned_real((lightmap.green * limited.green) * 2.0f, 0.0f, 1.0f);
+		record->color2.blue = pinned_real((lightmap.blue * limited.blue) * 2.0f, 0.0f, 1.0f);
 		record->color2.red = record->color2.red > 0.0f ? record->color2.red : 0.0f;
 		record->color2.green = record->color2.green > 0.0f ? record->color2.green : 0.0f;
 		record->color2.blue = record->color2.blue > 0.0f ? record->color2.blue : 0.0f;

@@ -2963,6 +2963,18 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // main; full check 12680, 0 lost), but it stays held: the overlay channel pointer bound to `channel` only shapes the
 // code. Untried: a one-caller helper taking the channel pointer as its parameter in place of the alias. Body unchanged
 // at 677.
+// M3 lane 16 r273 (31 fast trials): the held form with its channel alias replaced, control MATCH at 3403 B. Every form
+// expands the play call inside the overlay loop, which retail calls; with the channel used directly that is the only
+// difference left (608 at 3413 B, 12 rows once lined up). One-caller helpers taking the channel pointer: the whole loop,
+// forced inline 647 (the same with a reference parameter or with the alias passed in), `inline` or plain static 904; one
+// overlay played and sampled, forced inline 624, `inline` or plain static 671, with the id test repeated inside 608, with
+// its own copy of the pointer 614, with the alias passed in 624, as a member of the channel 624; one overlay with its
+// ratio formed inside, forced inline 608, `inline` or plain static 758, with the id test repeated 608, with the id test
+// only inside 608 (770 not forced); the whole graph block 608, its body alone 754, the state block 790, its body alone
+// 946. Loop body with the channel used directly: nested tests, `continue` on the id, `continue` on both tests, the
+// centred test in a predicate helper or in a bool 608 each; the id read at each use 680. An inlined helper's pointer
+// parameter becomes the local's address again before the call is rated, so it does not act as the alias does. Body
+// unchanged at 677.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -3525,7 +3537,7 @@ void function_114c60(long arg_0)
 
 long function_10eef0(long arg_0, bool arg_1, bool arg_2);
 void __stdcall function_bf600(long arg_0, real arg_1, s_animation_frame_event const *arg_2);
-void function_e6a20(long arg_0, long arg_1, bool arg_2, bool arg_3);
+void function_e6a20(long arg_0, long arg_1, long arg_2, long arg_3);
 void function_e6b00(long arg_0, long arg_1, long *arg_2, long *arg_3);
 bool function_bfc90(long arg_0);
 void c_animation_channel_data_get(c_animation_channel const *arg_0, s_animation_data *arg_1);
@@ -3550,649 +3562,23 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
     return arg_0->graph_tag_index != NONE && arg_0->animation_id.index != NONE;
 }
 
-// MiniMax I (11-15): no new form, no lower score (557): the score is a desync rather than a count - our frame is
-//   0x7c and retail's is 0x80, and `sub esp, 0x7c` is three bytes where `sub esp, 0x80` is six, so the two
-//   listings compare unrelated instructions from the prologue on. The frame form with the decision byte in a slot
-//   of its own needs a flag set by one test, which is kept only with a match, and the channel words that retail
-//   passes whole to 0xe6a20 come from that caller's parameters, which are in another file. What still differs:
-//   retail keeps the control pointer in esi and the object pointer at +0x1c where this build keeps the control
-//   pointer in eax and the object at +0x20; the buffer address is re-formed after 0x1c7380; NONE is kept in esi
-//   late; the tail's OR order.
-// MiniMax H (11-14): no new form, no lower score (557): the score is a desync, not a count. Our frame is 0x7c and
-// retail's is 0x80, and `sub esp, 0x7c` is three bytes where `sub esp, 0x80` is six, so the two listings compare
-// unrelated instructions from the prologue on. With retail's frame (the decision flag in a byte of its own at +0x1b,
-// as in `bool local_30 = false; if (local_6 || !local_28) local_30 = true;`) the streams line up and the honest
-// count is about 680: retail keeps the control pointer in ESI and the object pointer at +0x1c where ours keeps the
-// control pointer in EAX and the object at +0x20, and retail passes the channel's +0x14/+0x16 words whole to
-// 0xe6a20 where ours passes bools. The frame form scores 681 with a body of 2579 bytes against retail's 2577, so
-// the original stands. BLOCKED-BY 0xe6a20 (its parameters) and 0xe6b00.
-// score 548 (was 557): earlier 566 (was 621), earlier 511 (was 670; 713 before round 92): frame 0x7c versus native 0x80; request/control/tag homes,
-// request-byte normalization and selected validity expansion remain. Both arguments stay on the stack; ret 8 agrees.
-// Earlier 666 (was 666): this round found no gain - the request pointer's three stack re-reads still need a
-// pointer-to-parameter or volatile spelling the lane rules do not allow, and the const-reference spelling
-// costs both callers in other lanes' files.
-// Earlier 666 (was 666): this round found no gain - the request pointer's three stack re-reads need a
-// pointer-to-parameter or volatile spelling the lane rules do not allow, and the const-reference spelling
-// (663) costs both callers in other lanes' files.
-// MiniMax R (10-31): no new form, no lower score.
-// Earlier (666): this round found no gain - retail re-reads the request pointer from the stack three
-// times and never registers it, spills the control pointer to [esp+0x24] and keeps the state in EBP, while
-// ours caches the request pointer in EBP and the state in ESI, giving a 0x88 frame; spelling the argument as
-// a const reference gains 3 but costs the two callers, so it was dropped.
-// Earlier (666): Frame 0x80 agrees; request/control homes, validity expansion and ret 4 versus ret 8 remain.
-// Earlier: frame 0x80 agrees; request/control homes, selected validity calls and ret 4 versus ret 8 differ.
-// frame 0x80 agrees; request/control homes, selected validity calls and ret 4 versus ret 8 differ.
-// Round 55: retail never enregisters the request pointer (esi holds the control pointer, spilled to
-// +0x24) and copies the request bools at +8/+9 as plain bytes; its transition flag is a byte (+0x11).
-// Request bools read as bool 707 (2545 bytes); with a bool transition flag 723 (frame 0x7c, but aligned
-// diffs 496 -> 383); bool transition flag alone 710 (aligned 386); declared after the result 709; with
-// only the +9 bool read 742. Retail's frame keeps a dword at +0x18 that ours does not.
-// Earlier at 666 (was 666): Frame 0x80 agrees; request/control homes, selected validity calls and ret 4 versus ret 8 remain.
-// frame 0x80 agrees; request/control homes and ret 4 versus ret 8 differ;
-// ordinary validity inline 679; native final/override/validity 688/712/699; depth one 707;
-// requested-name snapshots 709; inline plus native final/validity 696/707.
-// ordinary-helper Boolean transition 712; native helper result 706;
-// explicit helper result 679; size policy 1026; byte validity 679. Request/control
-// homes and the second stack argument remain unresolved.
-// request/control homes and second stack argument remain;
-// force decision at use 723; late validity 677; final activity values 676;
-// entry output scalars 679; early-invalid helper 710; late validity plus activity values 674.
-// Request/control homes and second stack argument remain; native node selector 704, node ordinal 679, separate transformed point 686, completion cases first 679, early data construction 679.
-// Request/control homes and the second stack argument remain;
-// indexed three-channel completion 743; position field receiver 704; byte transition 711;
-// direct eligibility 705; byte request flags 705. Opening body retained.
-// Frame 0x80 agrees; request/control carriers and ret 4 versus ret 8 remain.
-// Unsigned requested names 674; short held-slot count 674; word activity result 690; transition
-// cases first 674; internal validity linkage 674. Original helper declaration restored.
-// Forced validity on late-result body 707; reversed validity fields 722; fallback vector memcpy 674;
-// current-frame request/workspace names 674; shared channel flag word 674. Opening body and helper retained.
-// Validity tag/index scalars 702; native identifier value/reference 820/699; scalar independent tests 729;
-// scalar/value/reference forced expansion 707/868/707; identifier-first scalar formals 702. Original helper and
-// twelve calls restored.
-// Round 222: word transition/override 672/714; byte permission/activity 694/674; separate final accumulator 666 kept plain; logical final OR 680; both native validity tests 716, with word transition 714; call-first/combined accumulator 666/666; byte activity with accumulator 669.
-// Round 226: Boolean transition 710; byte override 666; byte permission 693; transition with
-// override 710; transition with permission 662; both byte inputs 693; Boolean transition with both
-// bytes 662; word transition with both bytes 704.
-// Complete request value after/before initial activity 689/706; with all three request results
-// constructed directly 705/712; complete library input copy after/before 689/706,
-// with direct results 705/712. Native request record and copies restored; original interface retained.
-// Late changed/forced status byte-bool, word-bool, bool-byte, bool-word, byte-byte, byte-word, word-byte,
-// word-word: 666/676/666/693/666/693/676/682 (fast); all restored.
-// Eight complete entry object/control/state/tag receiver lexical orders all 666; frame
-// 0x80 unchanged, request ESI capture and tag/control homes remain. All names restored.
-// Round 146: Complete channel-reference validity with bool/byte/short/long results 666/666/677/672;
-// forced expansion 702/702/698/699. Original pointer helper, calls and body restored.
-// frame 0x80 agrees; ours passes the request pointer in EAX (ret 4) where retail
-// keeps both arguments on the stack (ret 8) and reloads the request pointer three times; retail keeps the
-// control pointer in ESI early, the `force` flag in a byte at +0x11 and the force result in a byte at +0x1b,
-// inlines every channel-validity test (ours calls it at the three 0x700005c checks) and passes the raw
-// channel words to 0xe6a20 (`movzx`), whose contributor-owned definition takes bools: BLOCKED-BY 0xe6a20.
-// Round 55: retail never enregisters the request pointer and copies the request bools at +8/+9 as plain
-// bytes; its transition flag is a byte (+0x11). Request bools read as bool 707 (2545 bytes); with a bool
-// transition flag 723 (frame 0x7c, aligned 496 -> 383); bool transition flag alone 710 (aligned 386);
-// declared after the result 709; with only the +9 bool read 742.
-// Tried: ordinary validity inline 679; native final/override/validity 688/712/699; depth one 707;
-// requested-name snapshots 709; inline plus native final/validity 696/707; ordinary-helper Boolean
-// transition 712; native helper result 706; explicit helper result 679; size policy 1026; byte validity
-// 679; force decision at use 723; late validity 677; final activity values 676; entry output scalars 679;
-// early-invalid helper 710; late validity plus activity values 674; native node selector 704, node
-// ordinal 679, separate transformed point 686, completion cases first 679, early data construction 679;
-// indexed three-channel completion 743; position field receiver 704; byte transition 711; direct
-// eligibility 705; byte request flags 705; unsigned requested names 674; short held-slot count 674; word
-// activity result 690; transition cases first 674; internal validity linkage 674; forced validity on
-// late-result body 707; reversed validity fields 722; fallback vector memcpy 674; current-frame request/
-// workspace names 674; shared channel flag word 674; validity tag/index scalars 702; native identifier
-// value/reference 820/699; scalar independent tests 729; scalar/value/reference forced expansion
-// 707/868/707; identifier-first scalar formals 702; word transition/override 672/714; byte permission/
-// activity 694/674; separate final accumulator 666; logical final OR 680; both native validity tests
-// 716, with word transition 714; call-first/combined accumulator 666/666; byte activity with
-// accumulator 669; Boolean transition 710; byte override 666; byte permission 693; transition with
-// override 710; transition with permission 662; both byte inputs 693; Boolean transition with both bytes
-// 662; word transition with both bytes 704; complete request value after/before initial activity
-// 689/706, with all three request results constructed directly 705/712; complete library input copy
-// after/before 689/706, with direct results 705/712; late changed/forced status byte-bool, word-bool,
-// bool-byte, bool-word, byte-byte, byte-word, word-byte, word-word 666/676/666/693/666/693/676/682;
-// eight entry object/control/state/tag receiver lexical orders 666. Round 75: force-inline validity
-// helper 702 (aligned 487 -> 476); validity result computed before the changed flag 668 (aligned 468);
-// definition pointer computed second 663; both 665; with a Boolean force flag 706 (frame 0x7c, aligned
-// 385); plus the force result as a flag set in a test 708 (aligned 361, frame still 0x7c).
-// Round 187: primary/secondary request producers, original/input-first/complete branch:
-// original/input 694; original/branch 708; input/original 722; input/input 727;
-// input/branch 727; branch/original 713; branch/input 690; branch/branch 690.
-// On the secondary input-first form (ret 8): tag second 694; state before control 694;
-// Boolean transition 702; tag second with Boolean transition 702. Original body restored.
-// Round 220: Control/state/both/tag/control-tag/state-tag/all receiver fields at every use
-// 719/928/977/674/693/956/960; all with object-pool observations 1946. Original body restored.
-// DH round 215: Eager native field comparisons with Boolean/byte/short/long
-// results, ordinary inline 717/717/807/766; forced inline 726/726/872/829. Original
-// short-circuit helper, interface, request values and complete body restored.
-// Round 30: Complete transition complement bool/byte/short/long 727/727/668/667; coupled with
-// permission-override complement 727/727/668/667. Original flags, helper and body restored;
-// request/control homes and ret 4 versus ret 8 remain.
-// Round 258: Complete native channel-value validity input, ordinary bool/byte/short/long results
-// 994/994/1001/993; forced 1000/1000/1013/1004. Original pointer helper and twelve calls
-// restored; request/control homes and validity expansion remain.
-// Round 386: existing native pair-validity helper by primary/case/both/tail/primary-tail/
-// case-tail/all phases 701/666/701/745/751/747/753; native triple state guard 762.
-// Original private validity helper, request/control homes and body restored.
-// Round 169: native incoming record, mutable/readonly byte flags 666/666; word flags
-// 675/675; dword flags 666/666; unsigned keys with byte/word flags 666/675. Original
-// flat input accesses, external signature, request homes and complete body restored.
-// Round 172: shared point-difference producer on the corrected frame 699;
-// with actual transform/point/both/direction/transform-direction/point-direction/
-// all workspaces uninitialized at entry, 699 each. Frame 0x80 and ret 4
-// remain; original displacement statements and every lifetime restored.
-// Round 174: control/state/tag receiver initialization at the completed request
-// phase, seven subsets, 709/708/714/675/702/704/705; all with Boolean transition
-// 725. Original initializers and body restored; request/control homes and ret 4
-// versus retail ret 8 remain.
-// Round 81: the request kept on the stack by a const reference to the parameter, read at the first use,
-// the last use, the first two, the first and last, or once into a local: 663 each (ret 8 as in retail,
-// first difference +0x23), but the request pointer is then cached in ESI where retail re-reads it, and the
-// callers lose (0xdd360 281 -> 282, 0xefde0 715 -> 721).
-// Round 83: the held-slot calls as a plain counted loop 666 (same code, kept); the 0xc000043 flag as one
-// expression 700; the first request flag copied as a bool 673; the change test as one `||` 673; the
-// validity and the forced flag ahead of the change test (retail's order) 686.
-// Round 85: the validity helper as static inline or plain 666 (same code); the 0x700005c case's three
-// bit sets in a forceinline helper 702 (every validity test then inline, 47 calls as retail); the request
-// read through its address at every use 663 (ret 8; callers 0xdd360 282, 0xefde0 721), with the bit-set
-// helper 691.
-// Round 68 (lane 9, fast; aligned = difflib over the listing's instructions, baseline 705 instructions
-// against retail's 703, opcode ratio 0.790): BLOCKED-BY 0xe6b00 too: retail's 0xe6b00 takes the unit index
-// in EBX, ours in ESI, so its three call sites differ (its file was held by another lane this round). The
-// channel-clear test `local_5 == 0x7000101 ? unknown7c == 0x400000c : local_5 == 0x400000c` always
-// materialises a sete (also as its own enclosing if, 666, same code); retail's threaded branches come from
-// `((local_5 == 0x7000101 && unknown7c == 0x400000c) || local_5 == 0x400000c)`, which gives retail's exact
-// shape and instruction count (703) but 2553 bytes and 688 positional (opcode ratio 0.794); with the
-// validity of channel 0 computed before the change flag as well (retail's order) 690 (ratio 0.804). The
-// select compared once, `(local_5 == 0x7000101 ? unknown7c : local_5) == 0x400000c`, 714 (no threading);
-// the existing vector3d_from_points3d for the node offset 699. Retail also re-tests the state's frozen bit
-// before each channel update (ours drops it as already tested) and threads each block's frozen exit to the
-// end; the four-block pattern is the same knowledge difference as in 0x113980.
-// Round 209 (m3 lane 3, fast with the six queue functions and both callers; masked = difflib count with
-// branch targets masked, baseline 333): no pointer to 0x111650 exists in the retail image, so its
-// all-stack convention is LTCG's own choice. Retail holds the control pointer in ESI through the opening
-// block and re-reads both parameters from their stack homes at each use; ours receives the request
-// pointer in EAX and keeps it in ESI. Tried: the request through a const reference to the parameter
-// (ret 8; a parameter-address form, keepable only with a match) with the +8/+9 flags read as bools 684 (callers 0xdd360 224 -> 223, 0xefde0 565 -> 562); the
-// reference with the threaded channel-clear test `((local_5 == 0x7000101 && unknown7c == 0x400000c) ||
-// local_5 == 0x400000c)` 665 (callers 223/562; the request is still loaded into ESI at entry); all three
-// 692; bool flags with the threaded test 698; the definition pointer computed second with the threaded
-// test 685. BLOCKED-BY 0xe6a20 (contributor) and 0xe6b00 (held file) as before.
-// P349: Complete transition producers on the all-stack graph, bool/byte/signed-char/short, positive/complementary:
-// 670/670/670/670/670/670/708/682. Kept the original-polarity Boolean transition, plain 670 at 2579/2577.
-// Its zero/one/comparison stores use native byte home +0x11; the other forms are restored.
-// Round 93 (m3 lane 9, fast with all six queue functions): retail keeps the second decision (local_6 ||
-// !local_28) in its own byte at +0x1b (the dword ours lacks), cleared with the change flag and set by a
-// conditional store; ours folds it into local_6's dead slot. As a flag cleared with the change flag and set by
-// `if (local_6 || !local_28)` 662 (2584 B, frame 0x80; a flag set in a test, so not kept without a match);
-// plus the +8/+9 request bytes read as plain bools 591 (2570 B, diagnostic); the channel test moved ahead of
-// the change flag 743, with the flag form 722/723 (declared second/first), cleared late 734; the decision in
-// the `if` condition 672 (frame 0x80), with the channel test inline too 671; `!local_28 || local_6` 656 (2565
-// B, still the reused slot and retail's opposite order, not kept); `local_6 ? true : !local_28` 669.
-// Kept: the +8/+9 request bytes read as plain bools 620 (retail copies them unnormalised), then the channel
-// flags read once into a long local for the 0x4000/2 decision 511 (retail's movzx and 32-bit test); plain
-// confirmed. Not kept: the bools with the decision in the `if` condition 607 (plain; it moves the counter
-// block away from retail's layout, aligned 233 -> 503), with the channel test inline too 627; __forceinline on
-// function_111651 (retail expands it at every site, ours keeps three calls) 565 at 2577 B on the bool form,
-// with the flags local 621 (aligned 213); channel test first with either/both 692/698/694; the flag-set
-// decision with both (diagnostic) 575, aligned 128. On 511: channel_9c flags as word/long local 510/512;
-// result accumulated in local_10 513, with the word local 512; `return local_10 | ... | ...` 509. Left: the
-// frame dword (the decision's own byte), BLOCKED-BY 0xe6a20 (contributor; retail passes the +0x14/+0x16
-// words whole), the buffer address re-formed after 0x1c7380, NONE kept in ESI late, the tail's OR order. The
-// request wants a two-name, two-bool record type for the parameter (declared in bipeds.cpp and vehicles.cpp).
-// Walk b3A2 (2026-11-06, statement by statement against 0x111650..0x11205e, fast + align.py): no logic difference
-// found. Checked: the request words (+0, +4, +8, +9), the parent test and its four-way local_4 chain (0x1116f1-0x1117af),
-// every 0xe6b00 out slot (0x1118b4), the switch tree (0xa00001d, 0x9000020, 0x700005c, 0x800001c and the 0xc000043 /
-// 0xd000042 / 0xe0000c2 half) and each case body, the node-offset float code (0x111a13-0x111a43, no x87 and no rounding),
-// the 0x111010 / 0xc7070 tail, the decision (0x111c69-0x111cbb), the 0x10f430 call (pushes at 0x111cf5-0x111d05), the
-// periodic block (0x111d6f-0x111dd8) and the three channel blocks (0x111ddf-0x112037), the 0.267f / 0.1335f constants
-// (0x3e88b439 / 0x3e08b439) and the OR tail. Kept: the node offset through vector3d_from_points3d(&local_22,
-// &local_23->position, &local_19) (retail takes the position pointer once, `add eax, 0x28` at 0x111a1e, then [eax+4],
-// [eax+8]; the written-out subtractions re-add the offsets); a NEW use of that shared inline in this file (visible through
-// globals.h already) for the full check. The fast score reads 621 (was 511) only because the listing is positional and
-// ours now has 701 instructions against 703 (align.py: 113 hunks, ratio 0.779, unchanged).
-// Precision/type findings NOT kept (each needs other files or is a score-only form), with fast numbers on this base:
-//  - 0xe6a20 (called only here, 0x11182a, 0x111ec6, 0x111fce) gets the channels' +0x14/+0x16 words whole, zero-extended
-//    (movzx), not bools: its `active`/`keep` are integers (it only tests bit 0) and the channel fields are words.
-//    With unknown_0a76b0.cpp `long active, long keep` (0xe6a20 stays MATCH), unknown_1c62f0.h `word unknown14; word
-//    unknown16;` and the calls passing the fields raw, together with the two forms below: 345 (branch agent/b3A2-xfile).
-//    `word` parameters alone gave `xor/mov` instead of retail's movzx (624).
-//  - retail's decision byte is its own stack slot (+0x1b, cleared at 0x111c87, set at 0x111cb6) and function_111651
-//    is expanded at all 8 sites: `bool local_30 = false; ... if (local_6 || !local_28) local_30 = true;` gives frame
-//    0x80 and the first 0x165 bytes identical (align ratio 0.78 -> 0.91), `__forceinline` on function_111651 expands
-//    the three calls in the 0x700005c case (ratio 0.93). A flag set in a test and a forced-inline helper are not
-//    behaviour fixes, so they are not kept without a match.
-//  - the channel-clear test as `((local_5 == 0x7000101 && unknown7c == 0x400000c) || local_5 == 0x400000c)` is retail's
-//    threaded branch shape (0x111d14-0x111d33, the ternary always makes a sete); same behaviour, 622 against 621.
-// Left (codegen only): the control pointer is cached in EBX where retail re-reads [esp+0x24] at each block, and
-// retail keeps the `graph_tag_index != NONE && !(flags & 1)` guards of the three channel blocks (0x111e03-0x111e0c)
-// that ours folds into the block's own test; `mov edx, edi` for the s_bit_owner where retail re-forms `lea edx` (0x1119b5,
-// 0x1119ca); local_28 (0x111c69) is computed before the change flag in retail but moving it up costs 684-707 (slot homes
-// swap); the OR order of the tail (0x112045).
-// Round 149 (m3 lane 8, plain): `__forceinline` on function_111651's definition (retail expands it at all eight sites)
-// 621 -> 566 at retail's 2577 bytes (differing lines 609 -> 566, length term 12 -> 0; offset-masked aligned 138 -> 127,
-// register-masked 98 -> 87). Kept although the line above did not keep it: the base changed, the length now equals
-// retail's, and a forceinline declaration on an existing helper is an accepted form.
-// Round 77 (m3 lane 15, fast with the five queue functions, plain confirmed 557 at 2573 B; aligned/masked 213/87 ->
-// 204/78): kept 566 -> 557: the tail accumulated in local_10 (`local_10 |= function_10dc70(arg_0); local_10 |=
-// function_10eaf0(arg_0); return local_10;`, retail's exact tail, 559 alone) and the channel word read once into `short
-// active_flags` at each 0xe6a20 site, tested and passed (retail's `mov cx, [ebp + 0x14]; test cx, cx`, 564 alone). Also
-// kept, same code: the typed biped/unit definition fields for +0x254/+0x1cc, and the existing
-// s_animation_state::channel_update in place of its body written out in the three channel blocks. Tried on the tail
-// base: local_28 computed first with local_30 as a flag 709 (2607 B); local_30 as a flag set in a test 579 (2579 B,
-// frame 0x80, aligned 122, masked 80); local_29 as one expression 601. On 557: the request names through stored_names,
-// directly or by a pointer, 557 (same code); the 0x800001c case's `local_5 != local_14` named once 638; the 0x9c
-// block's flags read once into a long under a nested test 598; the flags word declared before the name in the 0x9c/0xbc
-// blocks 597; re-measured the threaded clear test 629 (2560 B, masked 73) and `return local_10 | ... | ...` on 566 566
-// (2579 B). Left: frame 0x80 (local_30's flag byte), the 0xe6a20 word arguments (BLOCKED-BY 0xe6a20), the bit owner's
-// lea, local_28's position, NONE in ESI for the request guard and the weapon loop, and the unit index in EBX with
-// control re-read across the channel blocks.
-// M3 lane 3 r332 (fast; control 557, aligned 204, masked 78): retail keeps the flags test of the inlined
-// channel_update (`cmp [state + 0x68]`, `test byte [state + 0x6c], 1`) inside each channel block where ours folds it
-// into the block's own guard. The three guards as `!TEST_FIELD_BIT(local_2->flags & 1)` bring that test back in all
-// three blocks 634 (2591 B, aligned 200, masked 74; a cast that steers, not kept: a lead); `(local_2->flags & 1) == 0`
-// 557 (same code); one guard around the three blocks 609 (2559 B); validity computed first with the decision byte
-// cleared beside the change flag and set by an `if` 704 (2603 B), with the TEST_FIELD_BIT guards 729 (2621 B).
-// Body unchanged.
-// M3 lane 11 r191 (plain checks with 0xe6a20; control 557, aligned 204, masked 78). HELD (needs the owner's OK):
-// 0xe6a20 (a contributor's function) taking `long active, long keep` (its stack reference typed to match, 0xe6a20
-// stays MATCH) and the three sites passing the channel's +0x14/+0x16 words whole through a `word` local and a `word`
-// cast: 447 at 2537 B (aligned 175, masked 56; each site's `movzx` pair is then retail's), held as a patch; on it the
-// clear test as `((local_5 == 0x7000101 && local_2->unknown7c == 0x400000c) || local_5 == 0x400000c)` 444 (2524 B,
-// aligned 170, masked 51), local_28 computed ahead of local_29 710, and the decision in retail's shape (local_28
-// first, local_29 and local_30 cleared together, local_30 set by `if (local_6 || !local_28)`) 659 (frame 0x80, first
-// +0x28, aligned 145, masked 80: local_4 then stays in ESI where retail keeps it in its slot). On main's body: the three
-// channel pointers declared ahead of the first channel block 617 (2578 B, aligned 284). Allocator reading: in the
-// channel blocks the control pointer's tail range (priority 3) takes EBX and the unit index is split into four ranges,
-// where retail holds the unit index in EBX from the periodic block on and re-reads the control pointer. Body unchanged.
-// M3 lane 15 r171 (fast with 0x111590 MATCH; control 557). A stack-reference map of retail's listing puts the decision
-// byte alone at +0x1b (bytes at +0x11..+0x13, the dword at +0x14, +0x18..+0x1a padding), so retail's one extra 1-byte
-// home is the whole 4-byte frame difference; in this body the decision folds into the branches and owns no home.
-// Forms: local_30 declared (not initialised) with the other flags at the top 557; local_28 declared there 557 (same code
-// each); local_29's false initialiser moved up there 622 (2580 B); local_28 folded into local_30's expression 623
-// (2563 B); local_9 declared ahead of local_8 557 (same code).
-// M3 lane 13 r183 (fast; control 557, masked 78): the clear test as `(local_5 == 0x7000101 ? local_2->unknown7c :
-// local_5) == 0x400000c` 626 (2557 B, masked 76); as an if/else with the clear written in each arm 624 (2562 B, masked
-// 74); local_28 and local_30 computed ahead of local_29 687 (2579 B, masked 133); the 0x9c block's flags read once into
-// a `word` under a nested test 557 (same code); the three active_flags locals typed `word` 557 (same code). Reading:
-// retail re-forms the bit owner's address after the void 0x1c7380 call where ours keeps it in EDI (the callee-side
-// reload pattern seen at other callers of void buffer fillers), and in the channel blocks the unit index (split into
-// ranges, the longest at priority -4) loses EBX to the control pointer's tail range (priority 3). Body unchanged.
-// M3 lane 5 r278 (fast with 0x111650; control 557). 0xe6b00 now matches and takes the unit index in EBX as retail, so
-// it no longer blocks this function. Forms: the three channel blocks without their channel pointer locals (the
-// address at each use) 778 (2722 B); the decision as a flag cleared and then set by `if (local_6 || !local_28)` 527
-// (2579 B: frame 0x80 and every stack home are then retail's; a flag set in a test, a lead, not kept); that with
-// local_28 computed first and the flag cleared beside local_29 704 (2603 B: local_4 then lives in ESI where retail
-// keeps it in its slot); that flag form with the threaded clear test `((local_5 == 0x7000101 && unknown7c ==
-// 0x400000c) || local_5 == 0x400000c)` 600 (2566 B); that flag form with flag7 read as a plain bit-field 596 (2574 B:
-// `cmp byte, 0; jns` where retail has TEST_FIELD_BIT's `shr al, 7; test al, 1`). Still BLOCKED-BY 0xe6a20. Body
-// unchanged.
-// Four weapon slots through the existing accessor 624, through a typed begin/end 617, indexed on the animation
-// object 557, its member range with a saved handle 617. Mask lookup and rank in their own scope 557; missing-bit
-// fallback first with that scope 548 at 2577 bytes, fallback first alone 557. NOT kept: order. Both still use a 0x7c
-// frame. Using one mask for the shared bit test and rank gives 616 with either lifetime. Guarded node cases 557,
-// the object kind and all four handles through the weapon view 628, inclusive node population across the lookup 617.
-// GB r67 (27 fast trials with 0x111590/0x113910/0x10eef0/0xe6a20/0xe6b00/0x10dc70/0x10eaf0 all MATCH; control 557,
-// aligned 208, masked 185): decision as `bool local_30 = false; local_30 |= local_6 || !local_28;` 554 (2579 B,
-// aligned 188, masked 164; promotes to a 4-byte slot, -3 under keep bar); decision via `if (local_6 || !local_28)
-// local_30 = true;` (match-only lead) + renamed byte/dword slots + channel-9c check inside its guard + word flags +
-// threaded clear 597 (2568 B, frame 0x80, aligned 108, masked 71: all 18 stack homes match retail). Other forms:
-// channel-9c check moved inside its guard alone 572 (2575 B, aligned 201, masked 179), threaded clear alone 629
-// (2560 B), decision `local_6 | !local_28` or `(bool)(...)` 604, ternary or early-init/or-self 557, early `|=` 731,
-// validity-first `|` 696 / plain 691, merged l28/l29 742, renamed slots / typed request / local_16-local_15 swap /
-// weapon_short / channel-9c word flags all 557, channel-9c long flags 598, `oreq` + channel-9c inside 621 (aligned
-// 180, masked 152), control declared after state 558, re-fetched control in channel blocks 714, weapon pointer loop
-// 612, `local_10 |=` in the three channel blocks 651. Still BLOCKED-BY 0xe6a20. Body unchanged.
-// M3 lane GD r9 (24 fast trials with 0x111590/0x113910/0x10eef0/0xe6a20/0xe6b00/0x10dc70/0x10eaf0/0x10ff40/0xcbd50
-// all MATCH; control 557 at 2573/2577 B, +0x0, fr=0x7c, al=316, mk=106): inlining `local_6 || !local_28` (or `!local_28
-// || local_6`, or `bool local_28 = !function_111651(...)` with `|| local_6 || local_28`) directly in the `if` recovers
-// retail's `fr=0x80` and all 18 stack homes (`+0x28`) without a flag-set-in-test, but the 3-way `||` moves the 0x10f430
-// arm after the periodic block: 608 (2593 B), `!local_28 || local_6` 608 (2593 B), negated `local_28` 618 (2598 B),
-// `local_28` first 613/612/690, with threaded clear 613, with channel-9c active check inside 622/610, with `dword
-// flags_9c` 620/608/615 (al 195-208). On main's fr=0x7c base: `dword flags_9c = local_34->flags` + channel-9c active
-// check inside 572 (2573 B, al 147, mk 94); `word flags_9c` nested without bool cast 578 (al 148, mk 103); `(flags &
-// 0x4002) != 0x4002` 555 (-2, under bar); nested `if (!(local_2->flags & 1))` chain across the 3 channel blocks 616
-// (with 9c inside 616, with `|=` 608); `byte local_30 = 0; local_30 |= ...` 554 (-3, under bar); `local_30 = local_6`
-// early + `|= !local_28` 604; `!local_28 || local_6` 623; `0x7000101` compared first in local_29 556 (-1); `|=` +
-// threaded clear 626; `base_channel` pointer local for `&local_2->channels[0]` 557 (same code). Still BLOCKED-BY
-// 0xe6a20 (contributor-owned). Body unchanged.
-// M3 lane 8 r280 (fast screen; control 557, aligned 170 / register-masked 140 by a difflib count over the listing):
-// local_29 as one direct `||` expression 555 (2575 B; under the bar); that with local_28 and local_30 written into the
-// `if` 618; local_28 computed ahead of local_29 742 (2510 B); the three `(bool)` casts on shifted bit tests dropped
-// 533 (2581 B) but aligned 171 / masked 142 (the 0x9c block loses retail's `shr ecx, 0xe; test cl, 1`; each cast
-// alone 557/557/622, pairs 618/616/624: numbering noise, not kept). Lead (a flag set in a test, match-only): the
-// direct local_29 with the decision byte cleared up front and set by `if (local_6 || !local_28)` 519 at retail's
-// 2577 B (aligned 88, masked 55). Diagnostic on that lead with the held 0xe6a20 change (`long active, long keep`, the
-// three sites passing the +0x14 word and a `(word)` +0x16, 0xe6a20 MATCH): 350 at 2545 B (aligned 66, masked 47; the
-// first block is then retail's to +0x1cb), held as a patch; left there: retail tests channel 0 before local_29 and
-// clears both flags from one zero (that order 659 at 2568 B: local_4 then lives in ESI), the clear test's branch
-// shape (ours materialises it with `sete`), NONE hoisted into ESI ahead of the periodic test, the resource request's
-// two field reads in the other order, and the tail's registers (retail holds the unit index in EBX and re-reads the
-// control pointer at each channel block). Body unchanged.
-// M3 lane 8 r282 (H2M_FAST with 0x111590/0x113910/0x10eef0/0xe6a20/0xe6b00/0x10dc70/0x10eaf0 MATCH each run;
-// control 557, aligned 208). Tried whether the name-change tests and the restart decision were small inline
-// routines of their own: local_29's two tests through one `requested != playing && requested != 0x7000101`
-// helper 557 (same code); the decision as a helper taking local_6 and the channel 623 (2563 B, aligned 201), the
-// same with the name helper too 623, both helpers with the decision computed first 771 (2480 B, aligned 362);
-// the decision as a helper taking local_6 and local_28 557 (same code). Still BLOCKED-BY 0xe6a20. Body unchanged.
-// M3 lane 14 r205 (fast screen with 0x113910 and 0x1103a0; control 557, 208 rows aligned with stack offsets masked).
-// Beyond the frame shift the aligned rows are the decision block, the 0xe6a20 word arguments, the bit owner's address
-// re-formed after the 0x1c7380 call, NONE in ESI and the unit index in EBX in the tail, and the request call's register
-// arguments (ours loads +0x74 then +0x78, retail +0x78 first, as the matched 0x1cd070 does). Forms: `local_14` declared
-// ahead of `local_13` 557 (same code); the periodic test as `== 0` 557 (same code); the periodic resource guard with
-// the flags test first 557 (aligned 211); the 0x113910 result computed after the two request reads 674; the 0xc000043
-// case's flag as one direct expression 615 (2575 B). Still BLOCKED-BY 0xe6a20. Body unchanged.
-// M3 lane 16 r241 (fast screen with 0xe6a20, 0xe6b00, 0x113910 and 0x111590, all MATCH; control 557, 2573/2577 B).
-// Retail re-tests the state's frozen bit inside each expanded channel update although the block's own guard has just
-// tested it; ours folds that test away. On the held 0xe6a20 change (lane 8 r280's 350): the three channel guards
-// through the existing field-bit test macro 328 (2563 B); plus the threaded clear test `(local_5 == 0x7000101 &&
-// unknown7c == 0x400000c) || local_5 == 0x400000c` 318 (2558 B; held as a patch, needs 0xe6a20's owner); on 318,
-// local_28 computed first 637, retail's decision shape (local_28 first, local_29 and local_30 cleared together, both
-// set by ifs) 644. On main: the guard forms with the threaded test 607 (2578 B); the decision byte lead re-measured
-// 519 (2577 B, match-only flag); that lead with the guard forms and threaded test 592. Rank order: the entry lookup's
-// index product (depth 3) sorts above the pool-data load (depth 2), giving `[edx + edi + 8]` where retail has
-// `[edi + edx + 8]`. Still BLOCKED-BY 0xe6a20. Body unchanged.
-// M3 lane 15 r202 (fast screen; control 557, aligned count with stack offsets, globals and call targets masked 121):
-// the periodic request's three names through `stored_names` (mode, weapon_class, weapon_type: matched 0x1cd070's
-// spelling) 557 (same code; the +0x74/+0x78 loads keep our order); every unknown70/74/78/7c read through
-// `stored_names` 557 (same code); the bit owner named once for 0x10eea0 and 0x10ee70 557 (same code; its address
-// stays in EDI where retail forms it again after the 0x1c7380 call); `bool local_28;` declared at the top 557 (same
-// code); local_29 and local_30 declared at the top and assigned in place 622 (2580 B). Still BLOCKED-BY 0xe6a20.
-// Body unchanged.
-// M3 lane GC r21 (15 compiled untried fast trials with 0xe6a20, 0xe6b00, 0x113910, 0x111590, 0x10ff40, 0x1cb5b0 and
-// 0x1cd070 all MATCH each run; control 557 at 2573/2577 B, +0x0, fr=0x7c, off=310, mk=92; header and body restored):
-// main's `local_30 = local_6 || !local_28` coalesces `local_30` into `local_6`'s dead `+0x11` slot, whereas initializing
-// `local_30 = false` ahead of `local_6`'s read overlaps their live ranges and recovers retail's `fr=0x80` and all 18
-// stack homes (`+0x28`, exact `+0x3c`/`+0x48` for `local_9`/`local_8`). Multi-if `local_30` accumulation (`if (local_29
-// && ...) local_30 = true; if (local_30)`): with `local_30 = local_6 || !local_28` 557 (same code) / `local_28` first 691
-// / direct `local_29` 555; with `local_30 = false; if (local_6 || !local_28) local_30 = true;` 526 (2578 B, +0x28,
-// fr=0x80, al=150, mk=88; NOT kept: flag set in test, match-only) / `local_28` first 704 / separate `local_6` and
-// `!local_28` ifs 615 / + ch9c inside + nested clear `if` 598 (2567 B, off=131, mk=73); nested clear `if` alone 629;
-// `byte local_8` + `dword local_9` 612; `local_6 || !local_28` first in `if` 676; `local_30` first in `if` 617. Real
-// 1-bit `flag0 : 1` union on `s_animation_state::flags` tested via `!TEST_FIELD_BIT(local_2->flag0)` at the 3 channel
-// guards restores retail's re-tested `test byte ptr [ebp+0x6c], 1` inside all three inlined `channel_update` calls
-// without a cast: alone 634 (2591 B, mk=87), + ch9c inside 637 (off=138, mk=78), all 5 guards 637, + multi-if `local_30`
-// + nested clear `if` 591 (2585 B, fr=0x80, +0x28, off=127, mk=69). Still BLOCKED-BY 0xe6a20. Body unchanged.
-// M3 lane GC r23 (11 untried fast trials with 0x111590/0x113910/0x10eef0/0xe6a20/0xe6b00/0x10dc70/0x10eaf0 all MATCH
-// each run; control 557 at 2573/2577 B, +0x0, fr=0x7c, al=316, mk=106): reusing `local_6` via `if (!local_28) local_6 =
-// true;` 636 (2557 B, al=301, mk=101) or `local_6 |= !local_28;` 602 (2573 B, al=273, mk=119); explicit `else { if
-// (!((++g_55e70c ^ arg_0) & 0xf)) ... }` 557 (same code); `do { if (local_2->flags & 1) break; ... } while (0);` over
-// the 3 channel blocks (shared frozen exit, ch9c check inside) 1330 (3096 B, fr=0x80, +0x28: loop inlining bonus expands
-// deeper calls); `short local_17` (pelvis node index) 614 (2575 B); `short local_20` (bit count) 557 (same code);
-// `word channel_flags` at channel 0 614 (2576 B); nested `if (frame_count > 1)` in channel 0 557 (same code); named
-// `effective_action` in the clear check 626 (2557 B); `dword flags_9c` nested in channel_9c (active check outside) 598
-// (2571 B); tail calls stored into `bool a`/`bool b` before `local_10 | a | b` 562 (2575 B). Retail's `cmp [ebp], -1;
-// je 0x111c7a` jump-threads straight to `xor cl, cl` (channel-0 validity false), confirming `local_28` originally sat
-// ahead of `local_29`, though that order still moves `local_4` into ESI. Still BLOCKED-BY 0xe6a20 (contributor-owned).
-// Body unchanged.
-// M3 lane 11 r219 (fast screen with 0xe6a20, 0xe6b00, 0x113910 and 0x111590, all MATCH; control 557): local_29 as one
-// direct expression 555 (2575 B, under the keep bar); the decision's `local_6 || !local_28` written in the test 608
-// (2593 B), with the direct local_29 622 (2605 B); the direct local_29 with local_28 computed first 742 (2510 B); the
-// channel-0 test folded into local_30 612 (2576 B). Still BLOCKED-BY 0xe6a20. Body unchanged.
-// M3 lane GB r93 (12 compiled untried fast trials with 0x111590, 0x113910, 0x10eef0, 0xe6a20, 0xe6b00, 0x10dc70,
-// 0x10eaf0, 0x10ff40, 0x1cb5b0 and 0x1cd070, all MATCH each run; control 557 at 2573/2577 B, +0x0, fr=0x7c, al=316,
-// mk=106; body unchanged): `dword channel_flags`, `local_30 = false;` ahead of `local_29` then `local_30 = local_6 ||
-// !local_28` (DSE'd back into `local_6`'s slot), `short`/`long` `!= 4` weapon loops, and split `g_55e70c++;` periodic
-// guard all tie 557 (same code); merged `(channel_flags & 0x4000)` guard 624 (`2561 B`, `mk=140`); `local_28` first
-// with `local_30 = false` + `=` 691 (`2581 B`, `fr=0x7c`) and `|=` (plain / direct `local_29`) 731/737 (`fr=0x7c`);
-// `!(unknown6e & 1)` first + threaded clear 629 (`2560 B`); nested `word flags_9c` + `(bool)((flags_9c >> 14) & 1)`
-// with `channel_9c` active check inside `if (function_111651)` 572 (`2575 B`, `al=149`, `mk=96`); single reused
-// `c_animation_channel *channel` across all three blocks with active check inside 572 (`2575 B`, `al=149`, `mk=96`).
-// Still BLOCKED-BY contributor `0xe6a20`'s bool parameters. Body unchanged.
-// M3 lane 11 r220 (fast screen with 0xe6a20, 0xe6b00, 0x113910 and 0x111590, all MATCH; control 557). Frame reading:
-// local_30 (3 references, all from the decision on) packs into local_6's byte, whose last reference is the read in the
-// decision, giving 0x7c; retail clears it with local_29 from one zero and sets it by an `if`, so it lives across
-// local_6's read and gets a byte of its own (+0x1b, frame 0x80). Forms: `!local_28 || local_6` 623 (2563 B); `local_28
-// ? local_6 : true` 618 (2560 B); `!(local_28 && !local_6)` 623 (2563 B); the clear test as `(local_5 == 0x7000101 ?
-// unknown7c : local_5) == 0x400000c` 626 (2557 B); local_30 started from `!local_28` and set by `if (local_6)` 574
-// (2577 B, frame 0x80; a flag set in a test, match-only). Still BLOCKED-BY 0xe6a20. Body unchanged.
-// M3 lane GB r101 (29 untried compiled fast trials across 3 batches with 0x111590, 0x113910, 0x10eef0, 0xe6a20,
-// 0xe6b00, 0x10dc70, 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070 and 0xb6760 all MATCH each run; control 557 at
-// 2573/2577 B, +0x0, fr 0x7c, al 85, mk 45; headers and body restored): post-inline `function_0b6760` inlines cleanly
-// at all 6 tail channel sites (557, c 47) and all 3 channel-0 sites (557, c 47) while staying out of line at the 3
-// 0x700005c sites (all 12: 627, c 50; + ch9c inside 624; + threaded clear 627; + local_28 first 686); `function_e70b0`
-// for the action-state read inlines cleanly to the same code (557, c 47). `bool local_30 = (local_29 && ...) ||
-// local_6 || !local_28; if (local_30)` recovers fr 0x80 and all 18 stack homes (+0x28, 2576/2577 B, 582, al 86, mk 50)
-// without a flag set in a test and without flipping the 0x10f430/periodic blocks (whereas `can_interrupt` flips them:
-// 608, + local_28 first 613; ternary `local_30` on 557: 558). Swapping `active_flags` ahead of `local_35`/`local_37`
-// with `channel_9c`'s active check moved inside `if (function_111651(local_34))` fixes `channel_bc`'s control spill
-// and load order (571, al 77, mk 38; ablations: swap alone 597, al 84, mk 44; ch9c inside alone 572, al 79, mk 40;
-// + threaded clear 629, al 75, mk 36; + `word flags_9c` 571). Adding `flag14 : 1` on `c_animation_channel` ties 557
-// (with swap+ch9c 571). Pure real-forms bundle (swap + ch9c inside + threaded clear + `s_animation_state::flag0 : 1`
-// on the 3 channel guards + `flag14 : 1`) reaches al 73, mk 34 (603 at 2578 B, + `word flags_9c` 603); on the fr 0x80
-// `local_30` form: alone + swap+ch9c 582 (al 78, mk 43), + threaded 604 (al 77, mk 42, same with `e70b0`+`0b6760`x9),
-// + direct `local_29` 593 (2577 B), + `flag0 : 1`+`flag14 : 1` 595 (2582 B, fr 0x80, +0x28, al 71, mk 36; + direct
-// `local_29` 611; + `local_28` first 688; without threaded 592; + `word flags_9c` 595). Still BLOCKED-BY contributor
-// 0xe6a20. Body unchanged.
-// M3 lane GA r107 (25 untried compiled fast trials across 2 batches with 0x111590, 0x113910, 0x10eef0, 0xe6a20,
-// 0xe6b00, 0x10dc70, 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070, 0xb6760 and caller 0xdd360 all MATCH each run; control
-// 557 at 2573/2577 B, +0x0, fr 0x7c, al 316, mk 106; headers and body restored): `s_record_pool *objects = g_4e0300;`
-// at the entry lookup fixes retail's `[edi + edx + 8]` base/index order at both 0x111676 and 0x11174e (555, al 314,
-// mk 106, -2 under keep bar / one-use local; reused at 2/3/5 lookups 557/691/689; commuted `index + base` and `* 12`
-// byte stride 557/557). `bool local_30 = !function_111651(&local_2->channels[0]); if ((local_29 && ...) || local_6 ||
-// local_30)` recovers fr 0x80, +0x28, and retail's exact 0x1ce180 setup (`ecx=+0x70, edx=+0x78, ecx=+0x74`), but flips
-// the 0x10f430/periodic blocks (618, 2598 B; negated `if` 618; negated `if` with `local_28` 608, 2593 B). Other forms:
-// `local_30 = !local_28; local_30 = local_6 || local_30;` 557 (coalesces back to fr 0x7c); combined `local_30` with
-// inlined ch0 validity 651 (2541 B); shared `byte cleared = false` + bitwise `|` 619 (2579 B); existing
-// `c_animation_channel::flag0`/`flag1` bitfields 557 (with direct `local_29` + `active_flags` swap + `channel_9c`
-// inside 568, al 149, mk 88); `channel_is_active` inline helper + `channel_9c` inside 572 (al 148, mk 95); inline
-// `s_animation_state::resources_request_current()` 557; `(bool)((local_1->flags >> 7) & 1)` alone 557 (with
-// `active_flags` swap + `channel_9c` inside 571, al 145, mk 72; + `objects` x2 571; + `s_animation_state::flag0 : 1`
-// 635, al 141, mk 68); `long *weapons` indexed loop 612 (2565 B); `local_28` first with `override_mode` local,
-// `objects` x2, or `function_0b6760` on the 9 inlined sites all 691 (2581 B: `local_4` takes ESI via the `je 0x111c7a`
-// live-range merge); `objects` x2 + combined `local_30` 582 (2576 B, fr 0x80, +0x28, al 307). Still BLOCKED-BY
-// contributor 0xe6a20. Body unchanged.
-// M3 lane GC r48 (18 untried compiled fast trials across 2 batches with 0x111590, 0x113910, 0x10eef0, 0xe6a20, 0xe6b00,
-// 0x10dc70, 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070, 0xb6760 and caller 0xdd360 MATCH unless noted; control 557 at
-// 2573/2577 B, +0x0, fr=0x7c, al=316, mk=106; body unchanged): `local_29` initialized from first compare + second `if`
-// 558 (`al=314`); `local_30 = local_6; if (!local_28) local_30 = true;` 624 (`2564 B, fr=0x7c, al=259`, with init
-// `local_29` 625); `local_28` first + init `local_29` 754 (`0xdd360` DIFF); `s_animation_names req_names =
-// local_2->stored_names` copy 629 (`2596 B, fr=0x80, +0x28`); explicit `+0x70`/`+0x78`/`+0x74` locals before
-// `resources_request`, commuted `(arg_0 ^ ++g_55e70c)`, `local_1->flags &= ~0x80`, and 3-caller `__forceinline`
-// `channel_is_playing` helper all tie 557 (same code); `active_flags` ahead of `local_13`/`local_14` in channel 0 557
-// (`al=362`); re-fetching `UNIT_ANIMATION_CONTROL(local_0)` in `channel_bc` only (`696`), `channel_9c`+`channel_bc`
-// (`694`), or dropping top-level `local_1` completely (`622`, `fr=0x78`) all break caller `0xdd360`; shared 2-caller
-// `__forceinline` overlay helper for `channel_9c`+`channel_bc` with outer `!(local_2->flags & 1)` guard hits 571
-// (`2573 B, al=145, mk=72`, all 12 peers `MATCH`; with inner guard 584 at `mk=80`, + direct `||` `local_29` 568, +
-// `fr=0x80` combined `local_30` 582 at `2576 B, +0x28, al=136, mk=88`, plain `inline` stays out of line at 1010). Still
-// BLOCKED-BY contributor 0xe6a20. Body unchanged.
-// M3 lane GD r57 (14 untried compiled fast trials with 0x111590, 0x113910, 0x10eef0, 0xe6a20, 0xe6b00, 0x10dc70,
-// 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070, 0xb6760 and 0xdd360 all MATCH each run; control 557 at 2573/2577 B, +0x0,
-// fr=0x7c, 703/703 insns, 47/47 calls, al=116, mk=74; body unchanged): `bool local_30 = local_29 && (local_7 ||
-// function_1103a0(...)); if (local_30 || local_6 || !local_28)` recovers `fr=0x80` and `+0x28` without a flag set in a
-// test (`608` at `2593 B`, `al=176, mk=145`; `!local_28 || local_6` `608`; `local_28` before `local_29` `613` at
-// `2584 B`); `local_30 = local_6 || !function_111651(&local_2->channels[0])` before `local_29` `771` (`2480 B, fr=0x7c`);
-// existing `s_animation_state::has_graph()` (flat or nested), `(bool)(((dword)local_34->flags >> 14) & 1)`, two-use
-// `override` local for `+0x2c`, two-use request locals for `arg_1[0]`/`arg_1[1]`, and `!(local_15 == 0x7000101 &&
-// local_16 == 0x7000101)` all tie `557` (same code); nested `word` flags + `(dword)` shift 14 + `active_flags` swap +
-// `channel_9c` active check inside `571` (`2573 B, al=105, mk=64`); `!(bool)(local_2->flags & 1)` on the 3 channel
-// guards restores all 3 inner frozen-bit tests without a header edit (`634`, `2591 B, al=112, mk=70`); re-fetching
-// `UNIT_ANIMATION_CONTROL(local_0)` in `channel_dc` only / all 3 channel blocks `629` (`2585 B`) / `637` (`2591 B`,
-// `0xdd360` MATCH). Still BLOCKED-BY contributor 0xe6a20. Body unchanged.
-// M3 lane GC r56 (14 untried compiled fast trials with 0x111590, 0x113910, 0x10eef0, 0xe6a20, 0xe6b00, 0x10dc70,
-// 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070, 0xb6760 and 0xdd360 all MATCH every run; control 557 at 2573/2577 B, +0x0,
-// fr=0x7c, 703/703 insns, al=116, mk=74; body unchanged): nesting the three tail `!(local_2->flags & 1)` guards so the
-// first `jne` jumps straight to the tail exit 616 (`2565 B, al=125, mk=74`; with `channel_9c` active check inside 616
-// at `al=122, mk=71`; with `!(bool)(local_2->flags & 1)` 619 at exact `2577/2577 B, al=120, mk=69`; with `fr=0x80`
-// combined `local_30` 591 at `2569 B, +0x28, fr=0x80`; with direct `||` `local_29` 614); `c_animation_channel *ch0`
-// local (channel-0 block only or across all sites), direct `local_0->parent_index` dropping `local_25`, and `word
-// active_flags` at all three `0xe6a20` sites all tie 557 (identical code); `local_29` with `0x7000101` compared first
-// 556 (`al=127, mk=87`); `local_29` via bitwise `|=` 619 (`2578 B`); split `if`/`else if` clear test 624 (`2562 B`);
-// `long *weapons` pointer loop 612 (`2565 B`); dropping `local_24` in case `0xc000043` 570 (`2565 B`). Still
-// BLOCKED-BY contributor 0xe6a20. Body unchanged.
-// M3 lane 5 r311 (H2M_FAST with the twelve peers above, all MATCH each run; control 557, aligned 204, register-masked
-// 78). A stack-slot count of both listings puts retail's extra cell at the decision byte (+0x1b, three references).
-// Re-measured: the decision as a cleared flag set by `if (local_6 || !local_28)` 526 (2578 B, frame 0x80, aligned
-// 116, masked 74; match-only lead), with local_28 first 704, local_28 first with the direct decision 691. Forms:
-// local_28 first with the flag set by `if (local_6) ... else if (!local_28)` 693 (2580 B); a `short` counter in the
-// periodic weapon loop 557 (same code); the three channel blocks' `local_10 = true` tests as `local_10 |= ...` 651
-// (2603 B); the state's still-running test that way 656 (2605 B); both 696 (2633 B). Still BLOCKED-BY contributor
-// 0xe6a20. Body unchanged.
-// M3 lane 16 r257 (fast screens with 0x111590, 0x113910, 0x10eef0, 0xe6a20, 0xe6b00, 0x10dc70, 0x10eaf0, 0x10ff40,
-// 0x1cb5b0, 0x1cd070, 0xb6760 and 0xdd360, all MATCH unless noted; control 557 at 2573/2577 B, +0x0). With stack
-// offsets masked, the first real rows are the 0xe6a20 call's word arguments (retail passes both channel words whole
-// with `movzx`), which put ours four rows behind; the channel-flag arm after it is the same code shifted. Forms:
-// channel 0's active word read from the field at each use 558; `local_5 != local_14` named once for the 0xe5840
-// argument and `local_6` 638 (2591 B); the `channel_dc` block reading the channel through `local_1` at each use 646
-// (2604 B); the pelvis lookup reading the definition through `local_0` 725 (2537 B; caller 0xdd360 16); case
-// 0xc000043's two flag stores state first 557. Still BLOCKED-BY 0xe6a20. Body unchanged.
-// M3 lane 3 r378 (fast screens; control 557 at 2573/2577 B). Retail forms the bit owner's address afresh after the
-// 0x1c7380 call and keeps the unit index in EBX for the tail, where the allocator gives EBX to
-// the control pointer's tail range (priority 3) and splits the unit index (its longest tail piece -4). Forms: the
-// decision as `!(!local_6 && local_28)` 557 (same code); the 0xdc channel's flag7 read as a plain bit-field 625
-// (2568 B); the 0xe5840 argument's two tests in the other order 614 (2579 B); the transform and point locals declared
-// ahead of the bit count 557; the point declared ahead of the transform 557 (same code each). Still BLOCKED-BY 0xe6a20.
-// Body unchanged.
-// M3 lane 8 r308 (H2M_FAST with the twelve peers above, all MATCH each run; control 557, 203 rows differing when
-// aligned). Diagnostics with 0xe6a20's two flag parameters as `word` (retail pushes both channel words whole with
-// `movzx` and tests bit 0 in the callee; 0xe6a20 still matches with them; contributor code, put back at once) and
-// the three calls passing the words: alone 644 (2540 B, aligned 195); with the decision as a cleared flag set by
-// `if (local_6 || !local_28)` and local_28 computed first, as retail orders it, 662 (2571 B, frame 0x80, aligned
-// 167: local_4 then takes ESI for the whole body); with local_28 after local_29 617 (2541 B, frame 0x80, aligned
-// 108); that with the `active_flags` locals as `word` 617, and with the channel's two event words as `word` in the
-// header as well 617 (same code). Left on the 617 form: ours widens each word at its load (`xor; mov cx`) where
-// retail tests the 16-bit word and widens it at the push, the channel test's place, the clear test's `sete`, NONE
-// in ESI for the resource-request tests, the bit owner's `lea`, the tail's channel pointers. Body unchanged.
-// Two independent name changes 636. With the original / independent name tests, check permission for a
-// change without an override 630/653, discard a denied change 629/653, accumulate the allowed
-// change into restart 616/642, accumulate only on change 618/644, filter the request directly 629/653,
-// restart first after permission 630/653. All keep 47 calls and reuse +0x11 for the restart decision.
-// Retail clears +0x1b before reading +0x11 and reserves 0x80 bytes. These still reserve 0x7c.
-// In one operation for both name changes and restart, clear the two flags together and set them
-// from their tests. Returning either flag, writing both, including permission in the result or returning
-// early on permission all gave 704 with the channel checked first, 526 with the names first. Both
-// get the 0x80 frame. On 526 the channel check is late, on 704 the first name takes ESI. Direct
-// restart with the channel first 691 for both return choices and both permission forms, frame 0x7c.
-// Shared event test and call via the channel or both words 557/557. With restart cleared just before
-// its test, saved active word / field reads / both words 527/579/527. Save the two later channel names
-// around dispatch, include their updates or also share all three event tests 527/527/527. Retail
-// widens the event words for 0xe6a20 where the boolean calls mask them. NOT kept: one-caller
-// helpers, order and a flag set in a test.
-// M3 lane GB r122 (11 compiled untried fast trials with 0x111590, 0x113910, 0x10eef0, 0xe6a20, 0xe6b00, 0x10dc70,
-// 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070, 0xb6760 and 0xdd360 MATCH unless noted; control 557 at 2573/2577 B, +0x0,
-// fr=0x7c, ins=703/703, al=116, mk=74; body unchanged): `memset(&local_18, 0, sizeof(local_18))` 556 (`al=168,
-// mk=83`, -1 under bar, rounds last 2 zero bytes into dword); bitmask tests in case 0xc000043 and parent seat 556
-// (`al=136, mk=81`, `test` replaces retail's `shr`/`test`); `word flags_9c` alone, `local_1->flags` bit-shift/mask
-// for both bits 8 and 7, and moving all 3 tail active checks outside their `if (function_111651)` blocks all tie 557
-// (identical code); plain threaded clear `(local_5 == 0x7000101 && unknown7c == 0x400000c) || local_5 == 0x400000c`
-// (with or without explicit `!= 0x7000101`) 629 (`2560 B, al=111, mk=69`); adding `graph_tag_index != NONE` to all 3
-// tail guards 612 (`2588 B`); dropping `local_11` 667 (`2557 B`), dropping `local_12` 711 (`2555 B, fr=0x80`, caller
-// `0xdd360` DIFF 16), dropping both 775 (`2496 B`, `0xdd360` DIFF 16). Still BLOCKED-BY contributor `0xe6a20`. Body
-// unchanged at 557.
-// M3 lane GD r66 (14 compiled untried single-file fast trials with all 12 matched peers MATCH unless noted; control
-// 557 at 2573/2577 B, +0x0, fr=0x7c, ins=703/703, al=116, mk=74; body unchanged): flat `bool local_30 = false;`
-// cleared next to `local_29` and set by `if (local_6 || !local_28) local_30 = true;` reproduces 526 at 2578/2577 B
-// (+0x28, exact fr=0x80 and all prologue stack offsets, 703/703 insns, al=115, mk=72) without a helper (NOT kept:
-// flag set in a test); same with `local_28` computed before `local_29` 704 (2603 B, fr=0x80); resolving the clear
-// action into a local before comparing with `0x400000c` 626 (2557 B, al=114, mk=72); nested `if`/`else if` for
-// `channels_clear()` 624 (2562 B, al=112, mk=70; + flat restart flag 599, fr=0x80, al=111, mk=68); `!(bool)(flags
-// & 1)` on all 3 tail guards + `channel_9c` active check inside its valid block 637 (2593 B, al=104, mk=63; + flat
-// restart flag 619, fr=0x80, al=103, mk=61); direct `&local_1->channel_*` without channel locals 775 (fr=0x80);
-// refreshing `UNIT_ANIMATION_CONTROL(local_0)` in all 3 tail blocks 714 (caller 0xdd360 DIFF 16); `0.267f * 0.5f`
-// ties 557; direct component subtraction for pelvis offset 556 (al=119, mk=77); single-expression `local_24` in case
-// 0xc000043 615; pointer-indexed weapon request loop 612; explicit `!(local_2->flags & 1)` before
-// `unit_animation_state_finished` 638. Still BLOCKED-BY contributor `0xe6a20`. Body unchanged.
-// M3 lane GC r68 (13 untried single-file compiled fast trials with all 12 matched peers 0x111590, 0x113910, 0x10eef0,
-// 0xe6a20, 0xe6b00, 0x10dc70, 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070, 0xb6760 and 0xdd360 MATCH unless noted; control
-// 557 at 2573/2577 B, +0x0, fr=0x7c; body unchanged): `(channel_flags & 0x4002) == 0x4002` in channel 0 601 (2576 B);
-// pre-initialized `local_19 = *g_4687a4` without `else` 602 (2573 B); pelvis node index via top-level `local_3` 740
-// (2523 B, fr=0x16c, breaks caller 0xdd360); `else if` for `local_29`'s second compare 611 (2577 B); combined `local_30`
-// with channel-0 validity inlined (no `local_28`) 651 (2541 B, fr=0x7c); tail `if (function_10dc70(arg_0))` / `if
-// (function_10eaf0(arg_0))` 573 (2584 B); nested `if (!(local_2->flags & 1))` in channel 0, per-channel pointers in case
-// 0x700005c/0x700005d, combined `&&` `if` for `local_24` in case 0xc000043, nested `if (!(local_2->unknown6e & 1))`
-// around the ternary clear test, nested `if (local_2->graph_tag_index != NONE)` after 0x10f430, nested `if (unknown11 &
-// 0xe)` with `word flags_9c` in `channel_9c` (active check outside), and nested `if (unknown11 & 0xa)` in `channel_dc`
-// all tie 557 (2573 B). Still BLOCKED-BY contributor `0xe6a20`. Body unchanged.
-// M3 lane GC r73 (19 untried compiled single-file fast trials across 2 batches with all 12 matched peers 0x111590,
-// 0x113910, 0x10eef0, 0xe6a20, 0xe6b00, 0x10dc70, 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070, 0xb6760 and 0xdd360 MATCH
-// unless noted; control 557 at 2573/2577 B, +0x0, fr=0x7c, ins=703/703, al=116, mk=74; body unchanged): calling
-// `function_10eea0` and `function_10ee70` through inline member methods on a struct derived from `s_animation_data`
-// (matching 0x10e530's derived-struct pattern) breaks `edi` CSE after `0x1c7380` and recovers retail's exact `lea edx,
-// [esp+0x28]` / `lea edx, [esp+0x2c]` reloads at both sites: 548 at exact 2577/2577 B (`al=114, mk=72`, all 12 peers
-// MATCH; NOT kept: one-caller helper; bare derived struct without methods and a `s_bit_owner &` reference both tie
-// 557, confirming `0x10eea0` and `0x10ee70` are member methods of `s_animation_data` in retail); existing
-// `c_animation_channel::flag1` bitfield on `& 2` in channel 0 (alone or with `channel_9c`) 549 (`2574 B, al=118,
-// mk=76`: emits `mov ax; movzx ecx, ax` instead of retail's `movzx eax; mov ecx, eax`, positional noise only, NOT kept;
-// `channel_9c` alone ties 557); `local_19` ahead of `local_18`, dropping `local_23`, De Morgan in `channel_9c` (direct
-// or with nested `word` flags), dropping `local_31` in the weapon loop, `c_animation_channel &` references in the three
-// tail blocks, existing `s_unit_animation_control::flag8` in channel 0, `local_30 = false; ... local_30 = local_30 ||
-// local_6 || !local_28;`, and named `s_unit_animation_object`/`s_unit_animation_control` fields replacing raw offsets
-// all tie 557 (identical code); ternary `local_4`/`local_5` init 693 (`2588 B`); tracking `local_28` inside `if
-// (function_111651)` 696 (`0xdd360` DIFF), with flag `local_30 = false` 707 (`2596 B, fr=0x80, +0x28`). Still
-// BLOCKED-BY contributor `0xe6a20` and `0x10eea0`/`0x10ee70` free-function signatures. Body unchanged at 557.
-// M3 lane GB r139 (15 untried compiled single-file fast trials with all 12 matched peers 0x111590, 0x113910, 0x10eef0,
-// 0xe6a20, 0xe6b00, 0x10dc70, 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070, 0xb6760 and 0xdd360 MATCH every run; control 557
-// at 2573/2577 B, +0x0, fr=0x7c, ins=703/703, al=178, mk=69; body unchanged): nested request `if`s, pelvis object local,
-// `while` periodic weapon loop, nested periodic resource guard with `stored_names` pointer, and tail `unit_index =
-// arg_0` local across all 13 tail calls all tie 557 (identical code); swapped `!(local_2->unknown6e & 1)` first on
-// main's ternary 557 (`al=180, mk=71`); `is_idle` bool local before clear guard 556 (`2573 B, al=175, mk=69`, -1 under
-// bar); dropping `active_flags` in `channel_9c` and `channel_bc` only 558 (`2575 B, mk=62`); a local for the state
-// mode in the parent arm 603; `local_23` ahead of `local_21` with `(short)local_17 + 1` 615 (`2574 B`); `local_30 =
-// !local_28` with `local_28` kept 615 (`2595 B, +0x28, fr=0x80, 701/703 insns`) and `need_change` + `local_30 =
-// local_6 || !local_28` 633 (`2609 B, +0x28, fr=0x80`); re-fetching `UNIT_ANIMATION_CONTROL` in `channel_9c` only 620
-// (`2586 B`), in `channel_dc`+`channel_9c` 628 (`2588 B`); dropping `local_33` and `local_34` while keeping `local_36`
-// 710 (`2654 B`). Still BLOCKED-BY contributor `0xe6a20` and `0x10eea0`/`0x10ee70` free-function signatures. Body
-// unchanged at 557.
-// M3 lane 15 r226 (fast screens with 0x10ee70, 0x10eea0, 0x111590, 0x113910, 0x10eef0, 0xe6a20, 0xe6b00, 0x10dc70,
-// 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070, 0xb6760, 0xdd360 and the rest of 0x10ee70's file, all MATCH; control 557 at
-// 2573/2577 B). Kept: 0x10ee70 and 0x10eea0 are members of the animation data record (retail forms the record's
-// address afresh for each of the two calls, as a member call's `this`, although EDI still holds it from the 0x1c7380
-// call), 548 at 2577/2577 B; the same two as free functions taking the record pointer 557 (same code as before). On
-// 548: the three tail guards through the existing field-bit test macro 638 (2595 B); the decision cleared beside
-// `local_29` and set by `if (local_6 || !local_28)` 530 (2582 B, match-only flag); the pool global named once for the
-// entry lookup 546 (retail's base/index order at both lookups; one-use local, match-only); the three tail channel
-// pointers declared together ahead of the first tail guard 613 (2578 B); the 0x10f430 flags argument written
-// `0x401 | local_9` 548 (same code). Left: the decision byte (frame 0x7c against 0x80), the 0xe6a20 word arguments,
-// the tail's EBX (control pointer here, unit index in retail) and NONE kept in ESI from the periodic block on.
-// Still BLOCKED-BY contributor 0xe6a20.
-// M3 lane GB r144 (13 untried compiled fast trials with all 15 matched peers 0x10ee70, 0x10eea0, 0x111590, 0x113910,
-// 0x10eef0, 0xe6a20, 0xe6b00, 0xe70b0, 0x10dc70, 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070, 0xb6760 and 0xdd360 MATCH
-// every run; control 548 at 2577/2577 B, +0x0, fr=0x7c, 155/703 exact; body unchanged): calling existing
-// `function_e70b0(arg_0).value` in place of hand-written `local_11`, and existing `local_2->has_graph()` +
-// `local_2->stored_names` in the periodic request both tie `548` (`2577 B`, identical bytes); `local_30 = false; ...
-// local_30 |= local_6 || !local_28;` `554` (`2579 B, fr=0x7c`); moving `channel_9c`'s active check inside `if
-// (function_111651(local_34))` `567` (`2579 B`); reading `active_flags` ahead of `unknown08` in `channel_9c`/`channel_bc`
-// with a `word` flags local in `channel_9c` `593` (`2575 B`); `!(bool)(local_2->flags & 1)` on all 3 tail guards +
-// threaded `channels_clear` + `channel_9c` active check inside `614` (`2584 B`, restoring all 9 retail `[ebp+0x6c], 1`
-// tests, same `614` with `function_e70b0(arg_0).value`; with the match-only `fr=0x80` decision flag `603` at `2597 B,
-// +0x28`); threaded `channels_clear` + `channel_9c` inside `622` (`2566 B`); inline `(local_5 == 0x7000101 ?
-// local_2->unknown7c : local_5) == 0x400000c` `629` (`2560 B`); a file-local forced-inline channel-active helper at all
-// 4 sites `636` (`2534 B`); `local_28` computed ahead of `local_29` with plain `local_30 = local_6 || !local_28` `687`
-// (`2577 B, fr=0x7c`); `local_30 = !local_28; ... local_30 |= local_6;` `704` (`2597 B, fr=0x7c`). Still BLOCKED-BY
-// contributor 0xe6a20. Body unchanged at 548.
-// M3 lane GD r86 (21 untried compiled fast trials across 2 batches with all 15 matched peers 0x10ee70, 0x10eea0,
-// 0x111590, 0x113910, 0x10eef0, 0xe6a20, 0xe6b00, 0xe70b0, 0x10dc70, 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070, 0xb6760
-// and 0xdd360 MATCH unless noted; control 548 at 2577/2577 B, +0x0, fr=0x7c, 703/703 insns, al=314, mk=104; body
-// unchanged): renaming `local_15`/`local_16`, renaming `local_8`/`local_9`/`local_15`/`local_16`, declaring `local_16`
-// before `local_15`, chained `next_mode = next_action = 0x7000101`, pre-incrementing the periodic weapon loop,
-// `!(local_2->unknown6e & 1)` first on the clear guard, and nested `else` with a `do...while` weapon loop all tie 548
-// (`2577 B`, confirming the four 4-byte stack homes do not sort by name); single-expression `local_29` 555 (`2579 B`,
-// with `local_28` first 739, `0xdd360` DIFF); `active_flags` ahead of `unknown08` in `channel_9c`/`channel_bc` alone
-// 593 (`2575 B, mk=81`), and combined with threaded `channels_clear` + `!(bool)(local_2->flags & 1)` 600 (`2580 B,
-// mk=70`); declaring each tail channel pointer ahead of its combined `!(local_2->flags & 1) && function_111651` guard
-// 593 (`2564 B, mk=101`); `long channel_flags` in `channel_9c` 594 (`2575 B`); dropping `active_flags` at all three
-// `0xe6a20` sites 601 (`2578 B, mk=92`); dropping `channel_flags` or typing it `word` in channel 0 both 615 (`2580 B`);
-// plain threaded `channels_clear` alone 625 (`2564 B, al=306, mk=98`); `!(bool)(local_2->flags & 1)` on the 3 tail
-// guards alone 638 (`2595 B, mk=99`); re-fetching `UNIT_ANIMATION_CONTROL` in `channel_bc` only 692 (`0xdd360` DIFF).
-// On the match-only `fr=0x80` decision-flag lead: renaming `local_8`/`local_9`/`local_15`/`local_16` ties 530 (`2582 B,
-// +0x28, mk=102`), and `active_flags` ahead of `unknown08` in `9c`/`bc` scores 571 (`2580 B, +0x28, mk=79`). Still
-// BLOCKED-BY contributor 0xe6a20. Body unchanged at 548.
-// M3 lane GB r150 (13 untried real fast trials + 1 diagnostic with all 15 matched peers 0x10ee70, 0x10eea0, 0x111590,
-// 0x113910, 0x10eef0, 0xe6a20, 0xe6b00, 0xe70b0, 0x10dc70, 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070, 0xb6760 and 0xdd360
-// MATCH every run; control 548 at 2577/2577 B, +0x0, fr=0x7c, 703/703 insns, al=114, mk=72; body unchanged): typed
-// `s_unit_definition *local_3` (`local_3->unit.flags`), `dword local_9` alone, `channel_9c` `if/else` looping guard
-// with `(dword)` shift 14, `channel_9c` `short` flags cast with `(dword)(word)` shift 14, `channel_9c` nested guard
-// without a local, nested inner `!(local_2->unknown6e & 1)` in the clear test, and `local_2->stored_names` throughout
-// on the 548 base all tie 548 (`2577 B`, identical code); `local_30 = local_6 ? true : !local_28` 549 (`2577 B`),
-// `!local_28 ? true : local_6` 613 (`2564 B`), single-expression OR tail return 559 (`2581 B`), `channel 0`
-// `active_flags` ahead of `local_14` then `local_13` 602 (`2575 B`), `channel_9c` pre-extracted `bool` loop bit 611
-// (`2582 B`), `byte local_8` alone 623 (`2589 B`); diagnostic `if (local_6) local_30 = true; else if (!local_28)
-// local_30 = true;` after `local_29` 555 (`2577 B, fr=0x7c`). Still BLOCKED-BY contributor `0xe6a20`. Body unchanged at 548.
+/* whether the state's animations are held where they are */
+static inline bool animation_state_frozen(s_animation_state const *state)
+{
+    return (bool)(state->flags & 1);
+}
+
+/* whether the channel's animation is still running: advancing, and at neither its end nor its hold frame */
+static inline bool animation_channel_running(c_animation_channel const *channel)
+{
+    return (channel->flags & 1) && !(channel->unknown11 & 9);
+}
+
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {
-    s_unit_animation_object *local_0 = UNIT_ANIMATION_OBJECT(arg_0);
+    s_unit_animation_object_header *header = &((s_unit_animation_object_header *)g_4e0300->data)[arg_0 & 0xffff];
+    s_unit_animation_object *local_0 = header->object;
     s_unit_animation_control *local_1 = UNIT_ANIMATION_CONTROL(local_0);
     s_animation_state *local_2 = UNIT_ANIMATION_STATE(local_0);
     s_unit_animation_definition *local_3 = (s_unit_animation_definition *)TAG_BYTES(local_0->definition_index);
@@ -4241,11 +3627,11 @@ bool __stdcall function_111650(long arg_0, long *arg_1)
             (s_blend_orientation *)(local_12 + *(short *)(local_12 + 0x112)));
         long local_13 = local_2->unknown70;
         long local_14 = local_2->unknown7c;
-        short active_flags = local_2->channels[0].unknown14;
+        word active_flags = local_2->channels[0].unknown14;
         if (active_flags)
-            function_e6a20(arg_0, local_14, (active_flags & 1) != 0, (local_2->channels[0].unknown16 & 1) != 0);
-        if (!(local_2->flags & 1) && (local_2->channels[0].flags & 1) &&
-            !(local_2->channels[0].unknown11 & 9) && local_2->channels[0].function_1c6440()->frame_count > 1)
+            function_e6a20(arg_0, local_14, active_flags, (word)local_2->channels[0].unknown16);
+        if (!(local_2->flags & 1) && animation_channel_running(&local_2->channels[0]) &&
+            local_2->channels[0].function_1c6440()->frame_count > 1)
         {
             local_10 = true;
             if (local_2->channels[0].unknown11 & 0xa)
@@ -4364,18 +3750,20 @@ bool __stdcall function_111650(long arg_0, long *arg_1)
             }
         }
     }
+    bool local_28 = function_111651(&local_2->channels[0]);
     bool local_29 = false;
+    bool local_30 = false;
     if (local_4 != local_2->unknown70 && local_4 != 0x7000101)
         local_29 = true;
     if (local_5 != local_2->unknown7c && local_5 != 0x7000101)
         local_29 = true;
-    bool local_28 = function_111651(&local_2->channels[0]);
-    bool local_30 = local_6 || !local_28;
+    if (local_6 || !local_28)
+        local_30 = true;
     if ((local_29 && (local_7 || function_1103a0(arg_0, local_5, local_8))) || local_30)
     {
         if (!function_10f430(arg_0, local_4, 0x7000101, 0x7000101, local_5, 0.0f, false, local_9 | 0x401))
         {
-            if ((local_5 == 0x7000101 ? local_2->unknown7c == 0x400000c : local_5 == 0x400000c) && !(local_2->unknown6e & 1))
+            if (((local_5 == 0x7000101 && local_2->unknown7c == 0x400000c) || local_5 == 0x400000c) && !(local_2->unknown6e & 1))
                 local_2->channels_clear();
         }
         if (local_2->graph_tag_index != NONE && function_111651(&local_2->channels[0]) && !unit_animation_state_finished(local_2))
@@ -4392,7 +3780,7 @@ bool __stdcall function_111650(long arg_0, long *arg_1)
                 function_1060a0(local_31, arg_0);
         }
     }
-    if (!(local_2->flags & 1))
+    if (!animation_state_frozen(local_2))
     {
         c_animation_channel *local_33 = &local_1->channel_dc;
         if (function_111651(local_33))
@@ -4404,46 +3792,50 @@ bool __stdcall function_111650(long arg_0, long *arg_1)
                 local_1->flag7 = false;
                 function_114330(arg_0);
             }
-            if (function_111651(local_33) && (local_33->flags & 1) && !(local_33->unknown11 & 9))
+            if (function_111651(local_33) && animation_channel_running(local_33))
                 local_10 = true;
         }
     }
-    if (!(local_2->flags & 1))
+    if (!animation_state_frozen(local_2))
     {
         c_animation_channel *local_34 = &local_1->channel_9c;
         if (function_111651(local_34))
         {
             local_2->channel_update(local_34, function_bf600, arg_0);
             long local_35 = local_34->unknown08;
-            short active_flags = local_34->unknown14;
+            word active_flags = local_34->unknown14;
             if (active_flags)
-                function_e6a20(arg_0, local_35, (active_flags & 1) != 0, (local_34->unknown16 & 1) != 0);
-            if ((local_34->unknown11 & 0xe) && !((local_34->flags & 0x4000) && (local_34->flags & 2)))
+                function_e6a20(arg_0, local_35, active_flags, (word)local_34->unknown16);
+            if (local_34->unknown11 & 0xe)
             {
-                if ((bool)((local_34->flags >> 14) & 1))
-                    function_11b710(arg_0, local_2->unknown70);
-                function_e6b00(arg_0, local_35, NULL, NULL);
-                if (local_34->unknown08 == local_35 && !function_110fc0(arg_0))
+                long channel_flags = local_34->flags;
+                if (!((channel_flags & 0x4000) && (channel_flags & 2)))
                 {
-                    local_34->clear();
-                    if (*((byte *)local_0 + 0xaa) != 1)
-                        function_ba350(arg_0, 0.267f);
+                    if ((bool)((local_34->flags >> 14) & 1))
+                        function_11b710(arg_0, local_2->unknown70);
+                    function_e6b00(arg_0, local_35, NULL, NULL);
+                    if (local_34->unknown08 == local_35 && !function_110fc0(arg_0))
+                    {
+                        local_34->clear();
+                        if (*((byte *)local_0 + 0xaa) != 1)
+                            function_ba350(arg_0, 0.267f);
+                    }
                 }
             }
+            if (function_111651(local_34) && animation_channel_running(local_34))
+                local_10 = true;
         }
-        if (function_111651(local_34) && (local_34->flags & 1) && !(local_34->unknown11 & 9))
-            local_10 = true;
     }
-    if (!(local_2->flags & 1))
+    if (!animation_state_frozen(local_2))
     {
         c_animation_channel *local_36 = &local_1->channel_bc;
         if (function_111651(local_36))
         {
             local_2->channel_update(local_36, function_bf600, arg_0);
             long local_37 = local_36->unknown08;
-            short active_flags = local_36->unknown14;
+            word active_flags = local_36->unknown14;
             if (active_flags)
-                function_e6a20(arg_0, local_37, (active_flags & 1) != 0, (local_36->unknown16 & 1) != 0);
+                function_e6a20(arg_0, local_37, active_flags, (word)local_36->unknown16);
             if (local_36->unknown11 & 0xe)
             {
                 function_e6b00(arg_0, local_37, NULL, NULL);
@@ -4454,7 +3846,7 @@ bool __stdcall function_111650(long arg_0, long *arg_1)
                         function_ba350(arg_0, 0.1335f);
                 }
             }
-            if (function_111651(local_36) && (local_36->flags & 1) && !(local_36->unknown11 & 9))
+            if (function_111651(local_36) && animation_channel_running(local_36))
                 local_10 = true;
         }
     }

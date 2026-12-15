@@ -236,10 +236,10 @@ void function_e69c0(long unit_index, long type)
 
 /* an animation event of a unit's action */
 // @retail 0xe6a20
-void function_e6a20(long unit_index, long name, bool active, bool keep)
+void function_e6a20(long unit_index, long name, long active, long keep)
 {
 	/* retail keeps active on the stack */
-	bool const *active_reference = &active;
+	long const *active_reference = &active;
 	if (active & 1)
 	{
 		switch (name)
