@@ -2071,6 +2071,16 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // and nested both-arm `result = shared` (`151`, `661 B, +0x38`): passing `priority`, passing `restricted, priority`,
 // nested `else` in `0x12c990`, and inverted outer `if`/`else` in `0x12c990` all tie `86` / `151` (still 1xAND and no
 // `xor ebx, ebx`). Body unchanged at 188.
+// M3 lane GA r150 (16 untried compiled fast trials + 1 repro with all 9 matched peers 0x12c960, 0x12ccf0, 0x12c990,
+// 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and 0x12d5a0 MATCH every run; control 188 at 651/658 B, +0x16; body
+// unchanged): on HEAD 188: negated throttle arm first, De Morgan negated shared-return guard wrapping the load/fallback,
+// ternary `g_46883d`/`g_46883c` scale overrides, a file-local inline throttle helper (caveat), explicit `candidate = NULL;`
+// before the loop call with priority `2`, and `bool const`/`long const` loop call args all tie `188` (`651 B`, same code);
+// a file-local inline priority helper with repeated `priority = 2` `190` (`646 B`); ternary default texture `207` (`637 B`).
+// On delayed-`result` `switch (g_4e6474)` (`86`, `658/658 B, +0x97`, held as a patch): the inline priority helper, `const`
+// loop args, `s_physical_block *` followed by a local `time` read in `0x12c990`'s `else if`, ternary scale overrides with
+// `waited = false`, De Morgan shared-return guard, and `candidate = NULL;` all tie `86` (still 1xAND and no `xor ebx, ebx`);
+// ternary default texture with `failed = true` `96` (`659 B`); `level = 0; if (!unscaled)` `145` (`658 B`). Body unchanged at 188.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

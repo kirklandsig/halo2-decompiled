@@ -1135,6 +1135,19 @@ struct s_flagged_keys
 // into a local iterator copy before checking `start < pool->high_water_index` with a plain `for` loop, an iterator-
 // guarded `do-while` with only an advance helper on a local copy, and a Loop-3 inline search-and-flag helper all tie
 // 51 (`400 B, +0x11d`). Body unchanged at 65.
+// M3 lane GA r149 (15 compiled untried fast trials with all 8 matched peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580,
+// 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at 400/393 B, +0x91; body
+// unchanged): on clean 65 base (10), nested `__forceinline` add-inside-set member or free `__cdecl` helpers,
+// split `index` + `long &slot` before count increment, Loop-1 `++i` with `keys[count] = entry->key; ++count;`, and
+// Loop-2 `== NONE` `continue` with a `datum` pointer all tie 65 (`400 B`, same code); out-of-line `datum_get_absolute`
+// in Loop 2 scores 77 (`401 B`); a 2-caller pointer-count store-before-inc helper shared with `0x19c6d0` keeps
+// `0x19c6d0` MATCH and scores 97 (`393 B, +0x11`); `if/else` splitting `keys[count++]` on `entry->flags & 1` scores
+// 104 (`400 B, +0x35`); a 2-use `flagged_count` local across `sort_4byte` and `binary_search_4byte` scores 135 (`393
+// B, +0x0`); pointer-difference count update scores 154 (`417 B`). On the match-only one-use key-before-count 51 base
+// (+0x11d, 5 trials): omitting `iterator.datum_index = NONE` (with `data` or `index` first) ties 51 (`400 B`);
+// `for (;;)` over `data_next_absolute_index_inlined` (with `iterator` fields or an outer `start < data->high_water_index`
+// guard) scores 137 each (`382 B`, breaking `0x19c190` to 6); peeled `while` over `data_iterator_next_inlined` scores
+// 242 (`476 B`, breaking `0x19c190` to 6). Body unchanged at 65.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {

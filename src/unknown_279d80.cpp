@@ -2787,6 +2787,12 @@ void function_27dd10(void)
 // nested ifs 2 / 2; interpolate_real's product with the fraction first 2 / 2; node_destination_get's mapped-index test
 // as `index > NONE` 145 / 139 (1732 B; 0x27f530 126, 0x285750 134, 0x2898b0 191, 0x28aaa0 77); function_288571's
 // bit-flags cursor declared ahead of the node index 2 / 2 (the 2s the same code everywhere). Body unchanged.
+// M3 lane 11 r242 (fast screen with 0x281b60 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x27f530 and 0x2898b0, all MATCH every run; control 2 / 2; scores here / 0x281b60): in function_288572 the apply's
+// node index named once ahead of the interpolation test (`arg_1 == 0 ? arg_5 : local_4`, used by both applies) 2 / 2;
+// the node index parameter as `long *` (the wrapper passing its local's address) 2 / 2; the node index and the bit-flags
+// cursor both as pointers 2 / 2; `if (arg_0 == 0) __assume(0);` ahead of the interpolation arm's apply, as the matched
+// 0x2898b0 walk has it, 2 / 2; the four together 2 / 2 (all the same code everywhere). Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3531,6 +3537,8 @@ void function_2818e0(void)
 // M3 lane 6 r321: the five shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 2, 10, 2. Body
 // unchanged.
 // M3 lane 8 r319: the five shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 2, 139, 2. Body
+// unchanged.
+// M3 lane 11 r242: the five shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 2, 2, 2. Body
 // unchanged.
 // @retail 0x281b60
 void function_281b60(void)

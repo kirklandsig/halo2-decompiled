@@ -2265,6 +2265,22 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // 246 (no-`facing`), 249 (`31` lead); inline Arm 3 `limited` scale 266; Arm 1 `facing` / `up` ptrs without high-normal
 // `facing` 420 / 440 (`3047 B, +0x3d`); inline Arm 2 `limited` / `rotated` scale 468 (`3047 B, +0x16d`, clearing Arm
 // 1 to 0 diffs) / 561 (`3061 B`). Body unchanged at 110.
+// M3 lane GA r149 (26 compiled untried fast trials + 1 repro across 2 batches with 0x1f0450, 0x24590, 0x1f03e0,
+// 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 all MATCH unless noted, 0 caveats; control
+// 110 at 3047/3047 B, +0xd; body unchanged). On HEAD (110, 12 trials): Arm 3 explicit `delta = delta - *current`
+// ties 110 (`3047 B`, same code); Arm 2 `delta.y` before `delta.x` 112 (`3047 B`); high-normal `desired.j` before
+// `desired.i` 123 (`3047 B`); Arm 2 `speed` + explicit 2D dot + `shape_dot` `d2` 123 (`3047 B`); history `settings &
+// 4` 325 (`3047 B`); single reused low-normal `d` local 422 (`3050 B`); Arm 3 push `vector3f_scale` 423 (`3049 B`);
+// `dword *out_flags` local 435 (`3054 B`); flying `0.0f == function_30bf0(&left)` 467 (`3047 B`); speed-band `scale`
+// local 469 (`3006 B`); Arm 2 `rotated.y` before `rotated.x` 555 (`3038 B`); Arm 1 local `result` 641 (`3059 B`,
+// breaking `0x1f0450` to 41). On held `23` lead (repro 23 at `3047 B, +0x65`, 14 trials): Arm 2 `delta.y` before
+// `delta.x` and high-normal `vector3f const &facing` tie 23 (`3047 B`); dropping high-normal `facing` + Arm 2 `speed`
+// + explicit 2D dot + `shape_dot` `d2` reaches 29 (`3047 B`, without explicit 2D/`shape_dot` 53 at `3048 B`); Arm 2
+// `facing` ptr + no high-normal `facing` + `shape_dot` `d1` & `d2` + explicit 2D dot 45 (`3048 B`), `d2` only 61
+// (`3047 B`, + Arm 2 `speed` 59, with `dot_product2d` 70); `23` + explicit 2D dot + `shape_dot` `d2` 59 (`3047 B`);
+// explicit `(k+j)+i` low-normal dots 79 (`3047 B`); history `settings & 4` 286 (`3039 B`); Arm 3 push `vector3f_scale`
+// 414 (`3047 B`); flying `0.0f == norm` 455 (`3047 B`); Arm 1 local `result` 648 (`3064 B`, breaking `0x1f0450` to
+// 41). Body unchanged at 110.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

@@ -7975,6 +7975,21 @@ public:
 // `if`-form in the hand loop 519 (`1815 B`); all three loops rewritten as `while` (guarded or unguarded first pass)
 // 538 / 544 (`1749 / 1739 B`, still expanding `0x106030` at both sites while `0x159dd0` turns into a call at the held
 // site too). Still BLOCKED-BY 0x106030 and held-pair escape / symbol-count residuals. Body unchanged at 495.
+// M3 lane GC r87 (22 untried compiled clean single-file fast trials across 3 batches with all 15 peers 0xcd6a0,
+// 0xcd0c0, 0xa3420, 0xe9000, 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0,
+// 0x100b40 and 0x1060a0 MATCH every run, 0 caveats; control 495 at 1815/1785 B, +0x2, fr=0x40; body unchanged):
+// `bool allowed = true` engine tail reproduces retail's `test ecx, ecx; mov al, bl; je; ...; test al, al; mov bl, al`
+// tail (`505` at `1816 B` alone on HEAD; ternary engine `501` at `1819 B` alone or with post-loop pickup); on
+// `unit_at_masked_index` + no `magazine_count`: `bool allowed` ties 488 (`1785/1785 B`, same with `function_101240`),
+// ternary engine 490 (`1787 B`), `unit_weapon_in_slot` 505 (`1803 B`), `function_101240` + `function_101640` (held or
+// both) 497 / 507 (`1803 B`; with inline double lookup 501 / 503, + ternary 507, + `unit_weapon_in_slot` 511),
+// `function_1008f0` at slot / both / with `while` first pass 523 / 583 / 594 (`1812 / 1860 / 1864 B`, `0x106030` still
+// expanded), unguarded `for` first pass on `unit_at_masked_index` 561 (`1847 B`); `unit_at_masked_index` + `bool
+// allowed` (alone or + `function_101240`) 490 (`1785 B`), + `function_101240` + both `function_101640` 510 (`1804 B`);
+// `unit_at_masked_index` + `function_101240` + `function_101640(held[0])` + `bool allowed` scores 483 (keeping
+// `magazine_count`) / 481 (dropping `magazine_count`, both `1804/1785 B` — NOT kept: moves length away from retail's
+// `1785 B` and combines parts that regress alone, `505`/`497`). Still BLOCKED-BY 0x106030 and held-pair escape /
+// symbol-count residuals. Body unchanged at 495.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -11114,6 +11129,19 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // mk=36`); `unit_at_masked_index(unit_index)` on entry `unit` alone 390 (`2217 B, ps=ARR`, flipping `ray.i` to aim-first
 // without a `+0x1b0` substruct); `+0x1b0` substruct + 2-use forward ptr + layout leads 528 (`2235 B, mk=21, ps=RAA`).
 // Still BLOCKED-BY 0xcbd50 (contributor) / shared entry pool rank without `volatile`. Body unchanged at 127.
+// M3 lane GC r87 (16 untried clean single-file fast trials with all 14 peers 0xcfc90, 0xcf040, 0x24f590, 0xcbd50,
+// 0xea090, 0xcafc0, 0x11d000, 0x30bf0, 0x1697c0, 0xa76b0, 0xa9260, 0xd6660, 0xbadc0 and 0x153d10 MATCH every run,
+// 0 caveats on 0xcf3d0; control 127 at 2229/2229 B, +0xf, ps=RRR; body unchanged): on HEAD (127), `+0x1b8` reach-only
+// pointer 127 (`ps=RRR`), + 2-use forward ptr 130 (`ps=ARR`); `+0x1b4` height/reach substruct 123 (`ps=RAA`); `+0x1b0`
+// substruct + separate reach ptr 123 (`ps=RRR`); `ray` + `collision` hoisted above `i`/`j` loops 519 (`2236 B`), `ray`
+// alone 149 (`2229 B`); chained `damage.position = damage.origin = ...` and `damage.position = damage.origin` both tie
+// 127. Clean 1-lookup entries (no `volatile`): `UNIT_DEFINITION_GET(unit)` + `unit_weapon_in_slot` on `unit` with
+// `+0x1b0` substruct + 2-use forward ptr 543 (`2201 B, +0x6, ps=AAA`), with `+0x1b8` reach ptr 545 (`2201 B, ps=ARR`),
+// via `unit_weapon_view_get(unit_index)` 333 (`2219 B, +0x7, ps=RRR`); `UNIT_DEFINITION_GET(unit)` + `function_cbd50`
+// with two `unit_get_player_index` calls 390 (`2217 B, +0x6, ps=ARR`). On the held clean `115` layout lead: `+0x1b8`
+// reach ptr 126 (`ps=ARR`); `+0x1b4` substruct 115 (`ps=RAA`); `+0x1b0` substruct with `ray.k/j/i` order 125 (`ps=RAR`)
+// or outer `ray` 115 (`ps=RAA`). Still BLOCKED-BY 0xcbd50 (contributor) / shared entry pool rank without `volatile`.
+// Body unchanged at 127.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {
