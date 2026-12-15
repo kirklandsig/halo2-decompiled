@@ -105,8 +105,23 @@ drives (its cache partitions, saves, preferences and fonts) are under its
 own folder, and are deleted after the run; only each copy's output.txt is
 kept.
 
+With --windows every copy is a Windows program run under Wine: the test
+is built and linked as system_link_test.py --windows builds its own
+(build_windows_program: link.py's Windows image with the test in place of
+the port's start-up), every path a copy is given is named as the Windows
+program sees it (Z: and the path), and the start-up's time limit
+(HALO2_PORT_WINDOWS_SECONDS, set to the run's seconds) ends a copy that
+is still going: nothing here stops a Wine process. The fault report is
+the test host's Windows part (an unhandled exception filter; the
+addresses are named from the link's map), and the fix-up of aligned
+moves is the runtime's own, whose lines name each place. With --mixed
+host the host and the menu copy are Windows programs and every client a
+POSIX one; --mixed client is the other way round.
+
 Usage, from any directory:
     python3 port/online/system_link_game_test.py --drive-d DIR            # link, build, run
+    python3 port/online/system_link_game_test.py --drive-d DIR --windows  # every copy a Windows program, under Wine
+    python3 port/online/system_link_game_test.py --drive-d DIR --mixed host   # a Windows host, POSIX clients
     python3 port/online/system_link_game_test.py --drive-d DIR --reuse    # keep an earlier link
     python3 port/online/system_link_game_test.py --drive-d DIR --mode game     # the pair only
     python3 port/online/system_link_game_test.py --drive-d DIR --map-seconds 60   # a minute in the map
@@ -212,54 +227,122 @@ def speech_heard_in_parts(spoken, heard, place):
     return found
 
 
-def namer(exe):
-    """A function that names a code address of the program: the function it
-    is in (by nm) and the offset into it."""
-    nm = subprocess.run(["nm", "-n", "-C", exe], capture_output=True, text=True,
-                        env=dict(os.environ, LC_ALL="C")).stdout
+# the address a Windows image asks to be loaded at (lld-link's map gives
+# every name's address there)
+WINDOWS_PREFERRED_BASE = 0x400000
+
+
+def windows_symbols(exe):
+    """[(address, name)] of a Windows program's code, from lld-link's map
+    beside it (exe with .map): the public names of the first section, at
+    the preferred load address, Microsoft's C++ names made readable by
+    llvm-undname when it is there."""
     symbols = []
-    for line in nm.splitlines():
-        parts = line.split(" ", 2)
-        if len(parts) == 3 and parts[0] and parts[1] in "tTwW":
-            symbols.append((int(parts[0], 16), parts[2]))
+    try:
+        with open(os.path.splitext(exe)[0] + ".map", errors="replace") as f:
+            for line in f:
+                parts = line.split()
+                if len(parts) >= 4 and parts[0].startswith("0001:") and len(parts[0]) == 13:
+                    try:
+                        symbols.append((int(parts[2], 16), parts[1]))
+                    except ValueError:
+                        pass
+    except OSError:
+        return []
+    mangled = sorted(set(n for a, n in symbols if n.startswith("?")))
+    readable = {}
+    tool = shutil.which("llvm-undname") or shutil.which("llvm-undname-18")
+    if tool and mangled:
+        p = subprocess.run([tool], input="\n".join(mangled) + "\n", capture_output=True, text=True,
+                           env=dict(os.environ, LC_ALL="C"))
+        lines = [l for l in p.stdout.splitlines() if l.strip()]
+        # llvm-undname echoes each name, then gives its readable form
+        for i in range(0, len(lines) - 1, 2):
+            if lines[i] in readable or not lines[i].startswith("?"):
+                continue
+            readable[lines[i]] = lines[i + 1]
+    symbols = [(a, readable.get(n, n)) for a, n in symbols]
+    symbols.sort()
+    return symbols
+
+
+def namer(exe, base=None):
+    """A function that names a code address of the program: the function it
+    is in (by nm, or for a Windows program by its link map, with the
+    address moved from base, where the copy had the image, to the map's
+    preferred base) and the offset into it."""
+    if exe.endswith(".exe"):
+        symbols = windows_symbols(exe)
+        shift = WINDOWS_PREFERRED_BASE - (base if base is not None else WINDOWS_PREFERRED_BASE)
+    else:
+        nm = subprocess.run(["nm", "-n", "-C", exe], capture_output=True, text=True,
+                            env=dict(os.environ, LC_ALL="C")).stdout
+        symbols = []
+        for line in nm.splitlines():
+            parts = line.split(" ", 2)
+            if len(parts) == 3 and parts[0] and parts[1] in "tTwW":
+                symbols.append((int(parts[0], 16), parts[2]))
+        shift = 0
     starts = [s[0] for s in symbols]
 
     def name(a):
-        i = bisect.bisect_right(starts, a) - 1
+        i = bisect.bisect_right(starts, a + shift) - 1
         if i < 0:
             return "0x%08x ? +0x0" % a
-        return "0x%08x %s +0x%x" % (a, symbols[i][1], a - symbols[i][0])
+        return "0x%08x %s +0x%x" % (a, symbols[i][1], a + shift - symbols[i][0])
     return name
+
+
+def image_base(text):
+    """Where a Windows copy had its image, from its fault report or the
+    start-up's crash report; None when neither says."""
+    for line in text.splitlines():
+        if line.startswith("fault: image base "):
+            return int(line.split()[3], 16)
+        if "(image base 0x" in line:
+            return int(line.split("(image base ")[1].split(")")[0], 16)
+    return None
 
 
 def symbolize(exe, text):
     """The code addresses of a copy's fault report (system_link_test_host.c),
-    each with the function it is in (by nm), innermost first."""
+    each with the function it is in (by nm, or the Windows link's map),
+    innermost first."""
     addresses = []
     for line in text.splitlines():
-        if line.startswith("fault: stack ") or line.startswith("fault: signal "):
+        if line.startswith("fault: stack ") or line.startswith("fault: signal ") or \
+                line.startswith("fault: exception "):
             word = line.split()[3 if line.startswith("fault: stack ") else 4].rstrip(",")
             addresses.append(int(word, 16))
     if not addresses:
         return ""
-    name = namer(exe)
+    name = namer(exe, image_base(text))
     return "\n".join(name(a) for a in addresses) + "\n"
 
 
 def symbolize_fixups(exe, text):
     """The places where a copy's fix-up of aligned SSE moves made a move
-    unaligned (system_link_test_host.c, README.md's stop 10), each with its
-    callers, named by nm, and the copy's count; "" when there were none."""
+    unaligned (system_link_test_host.c's on a POSIX host, the runtime's,
+    port/runtime/sse_fixup.c, in a Windows program; README.md's stop 10),
+    each with its callers, named by nm or the Windows link's map, and the
+    copy's count; "" when there were none."""
     out = []
     name = None
+    runtime = "port runtime: sse fix-up: 0x"
     for line in text.splitlines():
         if line.startswith("sse fix-up: place ") or line.startswith("sse fix-up: caller "):
-            name = name or namer(exe)
+            name = name or namer(exe, image_base(text))
             word = line.split()[3].rstrip(",")
             if line.startswith("sse fix-up: place "):
                 out.append("place %s (%s)" % (name(int(word, 16)), line.split(", ", 1)[1]))
             else:
                 out.append("    called from %s" % name(int(word, 16)))
+        elif line.startswith(runtime) and "; callers" in line:
+            name = name or namer(exe, image_base(text))
+            head, callers = line[len("port runtime: sse fix-up: "):].split("; callers", 1)
+            at, what = head.split(" ", 1)
+            out.append("place %s (%s)" % (name(int(at, 16)), what))
+            out += ["    called from %s" % name(int(c, 16)) for c in callers.split() if c.startswith("0x")]
         elif line.startswith("sse fix-up: ") and " aligned moves made unaligned" in line:
             out.append(line[len("sse fix-up: "):])
     return "\n".join(out) + "\n" if out else ""
@@ -330,6 +413,18 @@ def main():
                     "boundary (README.md, stop 10): such a move then faults, as in the port's own runtime")
     ap.add_argument("--keep-drives", action="store_true",
                     help="keep each copy's writable drives (deleted by default)")
+    ap.add_argument("--windows", action="store_true",
+                    help="every copy a Windows program, linked from link.py's Windows build (--windows) and "
+                         "run under Wine (system_link_test.py's build_windows_program)")
+    ap.add_argument("--mixed", choices=("host", "client"), default=None,
+                    help="Windows and POSIX copies in one game: 'host' runs the host and the menu copy as "
+                         "Windows programs under Wine and every client as a POSIX one, 'client' the other "
+                         "way round (both from one link.py build with --windows)")
+    ap.add_argument("--windows-library", default="msvcrt", metavar="NAME",
+                    help="with --windows: the C library DLL the program is linked against "
+                         "(msvcrt, the default, or ucrtbase)")
+    ap.add_argument("--link-arg", action="append", default=[], metavar="ARG",
+                    help="an argument passed on to port/link.py (repeatable; write --link-arg=--flag=...)")
     args = ap.parse_args()
     if args.map_seconds < 1:
         sys.exit("--map-seconds must be 1 or more")
@@ -366,7 +461,8 @@ def main():
     link_test = load("online_system_link_test", os.path.join(HERE, "system_link_test.py"))
     env = dict(os.environ, LC_ALL="C", LANG="C")
     out = os.path.join(ROOT, "build", "port", args.tag)
-    work = os.path.join(out, "system-link-game")
+    work = os.path.join(out, "system-link-game-mixed" if args.mixed else "system-link-game-windows" if args.windows
+                        else "system-link-game")
     log = []
 
     def step(name, cmd, **kw):
@@ -382,9 +478,31 @@ def main():
         print("system link game test: %s" % ("pass" if status == 0 else "FAIL"))
         return status
 
-    exe = link_test.build_program(args.tag, args.jobs, args.reuse, "system_link_game_test.cpp", work, step)
+    # with --mixed: the Windows program first (its link.py build is the
+    # POSIX one too), then the POSIX program from the same build
+    exe = posix_exe = None
+    if args.mixed and os.path.exists(work):
+        shutil.rmtree(work)
+    if args.windows or args.mixed:
+        exe = link_test.build_windows_program(args.tag, args.jobs, args.reuse, "system_link_game_test.cpp",
+                                              os.path.join(work, "windows-build") if args.mixed else work, step,
+                                              args.windows_library, args.link_arg)
+    if exe is not None and args.mixed:
+        posix_exe = link_test.build_program(args.tag, args.jobs, True, "system_link_game_test.cpp",
+                                            os.path.join(work, "posix-build"), step, args.link_arg)
+        if posix_exe is None:
+            exe = None
+    elif not args.windows and not args.mixed:
+        exe = link_test.build_program(args.tag, args.jobs, args.reuse, "system_link_game_test.cpp", work, step,
+                                      args.link_arg)
     if exe is None:
         return finish(1)
+    wine = no_randomisation = None
+    if args.windows or args.mixed:
+        wine, no_randomisation, why_not = link_test.wine_command()
+        if not wine:
+            print("built, not run under Wine: %s" % why_not)
+            return finish(1)
     exchange = os.path.join(work, "exchange")
     os.makedirs(exchange)
     # one port base for the menu copy, then the host's, then each client's
@@ -449,35 +567,58 @@ def main():
         run_env["PORT_TEST_CLIENT"] = name[6:] or "1" if name.startswith("client") else "0"
         if others:
             run_env["PORT_ONLINE_LINK_BASES"] = others
+        command = [exe] + argv
+        extra = {}
+        # --mixed: the named side on Windows (the menu copy with the host)
+        on_windows = args.windows or (args.mixed is not None and
+                                      (name.startswith("client") == (args.mixed == "client")))
+        if args.mixed and not on_windows:
+            command = [posix_exe] + argv
+        if on_windows:
+            # every path as the Windows program names it; the start-up's time
+            # limit ends the copy (nothing here stops a Wine process)
+            command = [wine, exe, argv[0], link_test.windows_path(argv[1])] + argv[2:]
+            for key in ("HALO2_PORT_ROOT", "HALO2_PORT_DRIVE_D", "PORT_ONLINE_HEADSET_MICROPHONE",
+                        "PORT_ONLINE_HEADSET_EARPIECE"):
+                if key in run_env:
+                    run_env[key] = link_test.windows_path(run_env[key])
+            run_env.update(WINEDEBUG="-all", HALO2_PORT_WINDOWS_SECONDS=str(args.seconds))
+            extra["preexec_fn"] = no_randomisation
         output = open(os.path.join(folder, "output.txt"), "w")
-        procs.append((name, base, output, folder, subprocess.Popen(
-            [exe] + argv, cwd=folder, env=run_env, stdout=output, stderr=subprocess.STDOUT,
-            stdin=subprocess.DEVNULL)))
-        log.append("run %s: base %d, link bases %s" % (name, base, others or "none"))
+        procs.append((name, base, output, folder, on_windows, subprocess.Popen(
+            command, cwd=folder, env=run_env, stdout=output, stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL, **extra)))
+        log.append("run %s%s: base %d, link bases %s" % (name, " (Windows, under Wine)" if on_windows else "", base,
+                                                         others or "none"))
     status = 0
     deadline = time.time() + args.seconds
-    for name, base, output, folder, proc in procs:
-        try:
-            code = proc.wait(timeout=max(1, deadline - time.time()))
-        except subprocess.TimeoutExpired:
-            proc.terminate()
+    for name, base, output, folder, on_windows, proc in procs:
+        if on_windows:
+            code = link_test.wait_windows(proc, deadline + link_test.WINDOWS_GRACE_SECONDS - time.time())
+        else:
             try:
-                code = proc.wait(timeout=10)
+                code = proc.wait(timeout=max(1, deadline - time.time()))
             except subprocess.TimeoutExpired:
-                proc.kill()
-                code = proc.wait()
-            code = "time limit (%s)" % code
+                proc.terminate()
+                try:
+                    code = proc.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    code = proc.wait()
+                code = "time limit (%s)" % code
         output.close()
         with open(os.path.join(folder, "output.txt"), errors="replace") as f:
-            text = f.read()
-        print("run %s (base %d): exit %s" % (name, base, code))
+            text = f.read().replace("\r", "")
+        print("run %s (base %d%s): exit %s" % (name, base, ", Windows" if on_windows and args.mixed else "",
+                                               link_test.describe_windows_status(code) if on_windows else code))
         print(text.strip()[-4000:])
-        faults = symbolize(exe, text)
+        own_exe = exe if on_windows or not args.mixed else posix_exe
+        faults = symbolize(own_exe, text)
         if faults:
             with open(os.path.join(folder, "fault.txt"), "w") as f:
                 f.write(faults)
             print(faults.strip()[:4000])
-        fixups = symbolize_fixups(exe, text)
+        fixups = symbolize_fixups(own_exe, text)
         if fixups:
             with open(os.path.join(folder, "fixups.txt"), "w") as f:
                 f.write(fixups)

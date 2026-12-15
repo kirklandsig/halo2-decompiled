@@ -26,7 +26,7 @@ source.
 | `online_service_calls.h` | The online service stand-ins that record their calls, by address and name, for the tests that read the record. |
 | `online_service_test.cpp`, `online_service_test.py` | The online service past start-up, through the game's own code: one copy of the whole game with the switch on starts up with its link up, makes every sign-in, presence and service call it makes after start-up, the way its screens and frame make them, and checks that each answer leaves it offline cleanly (66 checks). The script builds it with `system_link_test.py`'s steps and runs it. |
 | `online_native_test.cpp`, `online_native_test_host.c`, `online_native_test_server.c` | The native test: 250 checks on the loopback interface, making the calls the way the game's callers do, including a session's host and a client in two processes, the system link broadcasts, and the voice engine driven as the game's voice code drives it (90 checks: the frames, their order when they come shuffled, voice mail as the voice message screen records and plays it, and the sound headset with sound files and with a sound server) and the worse link (10). The host file plays the far end of a TCP connection, which the game never does itself, sets the port's settings, makes and reads the sound files and starts the second process (a fork on a POSIX host; on Windows the program is started again, with what the client needs in its environment). The server file is a stand-in for the host's sound library, built as a library the test names: the sound server's client library on a POSIX host, the wave devices' on Windows. So the test never opens a real microphone. |
-| `system_link_test.cpp`, `system_link_test_host.c`, `system_link_test.py` | The system link test: copies of the whole game (`port/link.py --online-native`) find each other on the loopback network through the game's own code, a host's session answering a client's system link search. In join mode the client then joins the session as the network squad browser does, with stand-ins for two pieces the port build lacks (named in the test and below). The script links the game, builds the test in place of the port's start-up (its `build_program`, which the online service and game tests use too), and runs five copies. `system_link_test_host.c` is the whole-game tests' host side (sleeping, the clock, files, and a fault report that names every code address on the stack, which the game test uses, with a fix-up of aligned SSE moves at addresses not on a 16-byte boundary: stop 10). |
+| `system_link_test.cpp`, `system_link_test_host.c`, `system_link_test.py` | The system link test: copies of the whole game (`port/link.py --online-native`) find each other on the loopback network through the game's own code, a host's session answering a client's system link search. In join mode the client then joins the session as the network squad browser does, with stand-ins for two pieces the port build lacks (named in the test and below). The script links the game, builds the test in place of the port's start-up (its `build_program`, which the online service and game tests use too), and runs five copies. With `--windows` the copies are Windows programs under Wine (its `build_windows_program`, which the other two tests use too), and with `--mixed` some are and some are not (see "The whole game as a Windows program"). `system_link_test_host.c` is the whole-game tests' host side (sleeping, the clock, files, and a fault report that names every code address on the stack, which the game test uses, with a fix-up of aligned SSE moves at addresses not on a 16-byte boundary: stop 10). It has a Windows part, where the fix-up is the runtime's own. |
 | `system_link_game_test.cpp`, `system_link_game_test.py` | A system link game played through the game's own code, with the game's maps on each copy's `d:` drive (the user's own copy, read only): a host and one to three clients, each a copy of the whole game that runs the game's whole start-up and its main loop's pass without the drawing; one more copy loads the main menu as the game does first. In the map every copy walks its own player with a scripted gamepad; the host checks that every player walks on the ground, and each client that it has the players where the host has them and that the host has its own player's walk. The host then ends the game, takes the session back to the lobby and starts a second game. Each copy prints the steps it reaches and a `stop:` line where it stops (below). |
 | `build_test.py` | Builds the code and the tests: game files with `port/probe.py`'s command, host files with `RUNTIME_CC`. It links them with the host's C library, runs the tests, and lists the names defined. With `--windows` it builds both tests as Windows programs instead, the way the port's Windows build builds this folder, and with `--wine` it runs them under Wine. |
 
@@ -708,8 +708,9 @@ whose game is on, and the join, the map's load and the player's spawn are
 the game's: the late client is a member 0.1 s after it asks, in the map
 after 9 s and has a unit 1 s later. The host sends it the world as it is
 before the blocks go on. Its ticks and its blocks count from 0, so the
-test compares its samples with the host's by the machine's clock: every
-player was within 0.07 of where the host has it in every sample (0.15 on
+test compares its samples with the host's by the machine's clock (the
+wall clock, which Windows and POSIX copies read alike; see "The whole
+game as a Windows program"): every player was within 0.07 of where the host has it in every sample (0.15 on
 four machines over the worse link), and its own walk and the host's the
 same on both.
 
@@ -1351,6 +1352,80 @@ tests pass with either C library (104 and 250 checks). No real Windows
 machine has run them: Wine's sockets do not send the notice named above,
 so that path is unproven.
 
+### The whole game as a Windows program (round 244)
+
+The three whole-game tests run as Windows programs too, under Wine, with
+`--windows`. `system_link_test.py`'s `build_windows_program` does it for
+all three:
+
+1. `port/link.py --windows --online-native` builds the whole game as a
+   Windows program as well as for Linux.
+2. The test is compiled with the command that build compiled
+   `online_native.cpp` with for Windows (read from the tag's
+   `windows/link.log`). The objects are COFF objects with Microsoft's
+   names, so nothing is renamed. `system_link_test_host.c` is compiled
+   the way the Windows image compiles a port C file, over the runtime's
+   stand-in headers.
+3. The two are linked with the Windows image's own `lld-link` command, in
+   the place of the port's start-up object. Everything else is the
+   image's: the port's code for Windows, the game, the Windows start-up
+   and the import libraries. The test link allows no missing name, and
+   no name defined twice that the image's own link does not have.
+
+The copies run under Wine in a prefix that needs no update. Each copy
+gets the start-up's time limit (`HALO2_PORT_WINDOWS_SECONDS`), so it ends
+itself; the scripts never stop a Wine process. Every path a copy is
+given is written as the Windows program sees it (`Z:` and the path).
+Wine's sockets are the host's, so Windows copies meet on the same
+loopback network as POSIX ones.
+
+`system_link_test_host.c` has a Windows part. The pause, the clock, the
+files and the environment are the same code as on a POSIX host, through
+the runtime's host layer. On Windows a file another copy has open cannot
+be replaced, so a rename is tried again for up to 2 s. The end is the
+process's own exit, after the C library's streams are written. The fault
+report is an unhandled exception filter. It writes the same lines as the
+POSIX handler, plus the image's base, then hands over to the start-up's
+crash report. The fix-up of aligned SSE moves is the runtime's own (a
+vectored handler in every Windows image); the test's switch
+`PORT_TEST_SSE_FIXUP=0` turns it off. The game test names the addresses
+in a fault or a fix-up from the link's map. The host part imports only
+two system calls, the same two the start-up imports.
+
+`--mixed` runs Windows and POSIX copies side by side, both from one
+`link.py --windows` build. In the system link test the host, the lone
+client and the joining client are Windows programs; the client and the
+joined host are POSIX ones. In the game test, `--mixed host` makes the
+host (and the menu copy) the Windows program and `--mixed client` the
+clients. Under Wine (round 244):
+
+| Test | Windows copies | Result |
+| --- | --- | --- |
+| `system_link_test.py --windows` (either C library) | all five | 57 checks pass: the client finds the host's session and the joining client joins |
+| `system_link_test.py --mixed` | host, lone client, joining client | a POSIX client finds a Windows host's session (all 0x714 bytes alike); a Windows client joins a POSIX host's |
+| `online_service_test.py --windows` (either C library) | the one copy | 66 checks pass |
+| `system_link_game_test.py --windows` (either C library) | the menu copy, host, client | two games and back to the lobby: 3, 41 and 44 checks; 295 ticks in the map's 10 s, as on Linux |
+| the same, `--mixed host` and `--mixed client` | one side each | the same checks pass; with `--mixed host` the POSIX client had 158 of 159 and 296 of 296 samples within 0.25 of the Windows host's path in the first game, every one in the second |
+| the same, `--clients 3` | four machines | 41 checks on the host, 44 on each client |
+| the same, `--voice --map-seconds 62` | all | the lobby's talk and the turns in the map: heard inside the reach, silent outside (54 and 45 checks) |
+| the same, `--speak` (a 4 s file) | all | the client's earpiece follows the spoken file at 0.97 |
+| the same, `--lag 50,20,10`, `--actions 1`, `--vanish host`, `--late` | all | pass; after the host goes, a client becomes the session's host and ends the game |
+| the same, `--late`, `--mixed client` and `--mixed host` | one side each | pass once the late samples are timed by the shared clock (below) |
+
+One game source file does not compile for the port today: a call of
+`min` that the compiler layer does not declare. Until it does, the
+Windows link lacks that file's 134 names. These runs used a link made
+with `--flag=-Dmin(a,b)=(((a)<(b))?(a):(b))` (`--link-arg` passes it on),
+a measurement-only flag; the whole-game runs also used the scratch fixes
+for stops 5 and 6, as in rounds 242 and 243.
+
+The game test's late client compares its samples with the host's by the
+machine's clock. Under Wine a Windows program's steady clock is the
+host's raw monotonic clock, which drifts from the one POSIX programs read
+(67 s apart on a machine up 64 days, the same gap the copies showed), so
+a mixed late run first found no sample in common. The samples are now timed by the wall clock
+(`port_link_test_shared_milliseconds`), which every copy reads alike.
+
 ## Running the tests
 
     python3 port/online/build_test.py                    # the port's compiler (clang, msvc-elf)
@@ -1377,8 +1452,11 @@ Output goes to the tag's `windows` folder.
     python3 port/online/system_link_test.py              # link the game, build, run five copies
     python3 port/online/system_link_test.py --reuse      # keep an earlier link (build/port/online-system-link)
     python3 port/online/system_link_test.py --no-join    # discovery only
+    python3 port/online/system_link_test.py --windows    # the five copies as Windows programs, under Wine
+    python3 port/online/system_link_test.py --mixed      # Windows and POSIX copies in the same sessions
     python3 port/online/online_service_test.py           # the online service past start-up (one copy)
     python3 port/online/online_service_test.py --reuse   # on the same link as the system link test
+    python3 port/online/online_service_test.py --windows # as a Windows program, under Wine
     python3 port/online/system_link_game_test.py --drive-d DIR --reuse   # a system link game (the maps in DIR/maps)
     python3 port/online/system_link_game_test.py --drive-d DIR --way-in direct   # without the main menu (round 228's way)
     python3 port/online/system_link_game_test.py --drive-d DIR --map-seconds 60   # a minute in the map
@@ -1392,6 +1470,13 @@ Output goes to the tag's `windows` folder.
     python3 port/online/system_link_game_test.py --drive-d DIR --lag 50,20,10   # over a worse link
     python3 port/online/system_link_game_test.py --drive-d DIR --one-game --clients 2 --vanish host   # the host goes without a word
     python3 port/online/system_link_game_test.py --drive-d DIR --one-game --clients 2 --late   # the last client joins the game under way
+    python3 port/online/system_link_game_test.py --drive-d DIR --windows   # every copy a Windows program, under Wine
+    python3 port/online/system_link_game_test.py --drive-d DIR --mixed host   # a Windows host with POSIX clients (client: the other way)
+
+The three whole-game scripts take `--windows` (and `--windows-library
+ucrtbase`), and pass `--link-arg ARG` on to `port/link.py`. With
+`--reuse` a Windows run needs the tag's Windows image from an earlier
+`--windows` build.
 
 The system link test runs every copy on 127.0.0.1 with a base of its own
 and the partner's base in `PORT_ONLINE_LINK_BASES`, so its broadcasts go
