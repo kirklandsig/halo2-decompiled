@@ -5434,6 +5434,19 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // returning `true`/`result` 341 (`1245 B`); hoisting `bool invalid` ahead of `state == 0 || state == 10` 359..370
 // (`+0x1b`, or `497..512` `fr=0xd4` breaking `0x94520` when paired with `return true;`/`goto accept;`). None emitted
 // `mov al, 1; mov [esp+0xb], al`. Body unchanged at 295.
+// M3 lane GC r83 (39 compiled untried fast trials across 3 batches with all 14 matched peers/callees and caller 0x94520
+// MATCH every run, 0 caveats on 0x5e7f0; control 295 at 1264/1264 B, +0x2a, fr=0xd8; body unchanged): on clean HEAD,
+// single-exit `goto done;` 313 (`1280 B, xor=0`), paired with `long owner = session->value10;` ahead of
+// `network_observer_channel_timed_out` ties 295 (`1264 B, xor=0`); pure 2-bool (`result` + `silent`, no
+// `proceed`/`acknowledge`/`invalid`) with `if (!result) { if (silent) ... }` and `acknowledge:` label 350..364
+// (`1264..1275 B, xor=0`). On match-only flag bases (`proceed`/`acknowledge`/`silent`/`invalid`): `result = true; if
+// (!same && !better) { ... }` (single-exit fall-through matching `0x1ac9e0`) 346 (`1264 B, xor=0` across all three `if
+// (!result)` return shapes), `result = true; if (!same && !better) goto disc; return result;` (matching `0x1f7c70`)
+// 292 (`1266 B`) / 351 (`1264 B`; split-range `state > 2` 342/348); hoistable `result = true` in both kept/fall-through
+// arms (`goto done;`, `return result;`, or 3-arm) 343..367 (`fr=0xe0`); split-range `state > 2` with `if (!same &&
+// !better)` disconnect 274..345 (dropping `invalid` ties 278/340, also dropping `proceed` 283, hoisting `same`/`better`
+// 370); shared timeout `*has_identity`/`*identity` on flag bases 372..389 (`1225..1242 B`). None emitted `mov al, 1;
+// mov [esp+0xb], al` (`mal1=0`). Body unchanged at 295.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)

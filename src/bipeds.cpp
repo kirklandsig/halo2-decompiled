@@ -5999,6 +5999,31 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // with `+0x11`/`+0x12` swapped) 436 (`2725 B, 650/650, mk=133`), + hoisted `a`/`b` and unsigned `sizeof(orientation)`
 // `node_count` 566 (`2716 B, 648/650, mk=108`); full structural combination (with `(j+k)+i` or `dot3f` wall cosine)
 // 617 (`al=393, mk=131`) / 717 (`+0x0`). Body unchanged at 408.
+// M3 lane GB r146 (16 untried compiled fast trials with all 7 matched peers 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0,
+// 0x27a100, 0x1faf80 and 0x1197b0 MATCH throughout, 0 caveats on 0xe01d0; control 408 at 2722/2712 B, +0x4e,
+// fr=0x78, 650/650 insns, al=398, mk=301; body unchanged): `k,j,i` wall1 `sine` with retail `up`-side placement and
+// `biped_rotate` with a separate `scaled` vector local both tie 408 (`2722 B`, same code); `biped_rotate` via
+// `cross3f` + direct linear combination 422 (`2722 B`); direct `biped->flags_348 |= 0x20` 432 (`2722 B`); `(double)`
+// casts on pitch `sine`/`cosine` 481 (`2728 B`); inline `cos(pitch)`/`sin(pitch)` without locals 566 (`real`, `2712
+// B`) / 567 (`double`, `2712 B, 650/650`); threshold-first stationary `limit` overridden to `0.99f` 567 (`2714 B`);
+// `(long)*(short *)((byte *)biped + 0x10c) >= 32` 566 (`2712 B`, emits `cmp word, 0x20`); walking-block `goal` /
+// `up` pointers 565 (`2717 B`) / 716 (`2641 B, fr=0x7c`); ternary `turn_sine` 591 (`2720 B`); whole-mode-6 `heading`
+// pointer 594 (`2766 B, fr=0x84`); planar two-local (`turned_i`/`turned_j`, either order) 626 (`2743 B`) and `old_i`
+// local 624 (`2740 B`). Body unchanged at 408.
+// M3 lane GA r147 (12 untried compiled fast trials + 1 base repro with all 7 matched peers 0xdd360, 0xe1c40, 0x11dbb0,
+// 0x107ed0, 0x27a100, 0x1faf80 and 0x1197b0 MATCH throughout, 0 caveats on 0xe01d0; control 408 at 2722/2712 B, +0x4e,
+// fr=0x78, 650/650 insns; body unchanged): on HEAD, `turned_j` first in planar turn 628 (`2742 B, ins=655`); a
+// file-local inline 2D rotation helper (`j` first) 620 (`2738 B, ins=654`); `k,j,i` wall1 `sine` paired with `(j+k)+i`
+// wall `cosine` 569 (`2716 B, ins=648, mk=133`); all four wall crosses via `cross3f` 577 (`2712/2712 B, ins=652`);
+// `heading` pointer scoped inside the first aim check 573 (`2760 B, fr=0x84`); pre-check `bool special` + mode-6 single
+// exit with renamed `threshold = 0.99f` override 498 (`2728 B, ins=650`) or with unhoisted unsigned `node_count` 522
+// (`2725 B, ins=650, mk=135`); `biped_rotate` using `v->k * axis->j - axis->k * v->j` cross and `cosine * v + sine *
+// cross` 422 (`2722 B, ins=650`). On the pre-check `bool special` + inline `wall` + `(j+k)+i` wall `cosine` +
+// `turned_j` + clamp `cross3f` + hoisted unsigned `node_count` + `threshold` override base (480, `2731 B, fr=0x78,
+// ins=652, mk=124`: aligns `0xe08f9..0xe0b1b` at delta 0, +1 insn in `biped_rotate`, +1 `fxch` in pitch row `k`):
+// scoped `heading` pointer 560 (`2765 B, fr=0x88`); `v`-first inline `biped_rotate` 480 (`2731 B, ins=652, mk=137`),
+// plus wall1 `cross3f` and `k,j,i` `sine` 599 (`2723 B, fr=0x84, ins=648`); wall1 `side` `cross3f` + `facing`
+// `cross3f_staged` + `k,j,i` `sine` 570 (`2712/2712 B, ins=652`). Body unchanged at 408.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {

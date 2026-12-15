@@ -2657,7 +2657,8 @@ bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_par
 	if (parameters)
 	{
 		vector3f const *input_normal = (vector3f const *)query;
-		vector3f normal = { input_normal->i, input_normal->j, input_normal->k };
+		vector3f normal;
+		copy_vector(&normal, input_normal);
 		real length = magnitude3d(input_normal);
 		record->length = length;
 		lighting_normalize_ordered(&normal, (normal.k * normal.k + normal.j * normal.j) + normal.i * normal.i);
@@ -3584,6 +3585,17 @@ real function_30bf0(vector3f *vector);
 // i (29/163), staging tk/ti (29/35), a second axis alias (231), k *= v->k + split-j (26/33/165/167), vector cross
 // struct (203/207), vj/aj locals (87/115), color1/direction1 pointers (36), sine/cosine-first (40), and earlier
 // direction2 alias before negate (131..295) fail to clear both dot ties together. Body unchanged at 215.
+// M3 lane 5 r325 (H2M_FAST with 0xd37f0 450 and the 11 matched peers above MATCH each run; control 215; body unchanged):
+// the held blend-and-turn base rebuilt with its file-local staged-row rotation (2 at 1870 B, +0x3dd: only the dot's j
+// product loads the axis first where retail loads the vector first). On it: the rotation's parameters reordered (axis
+// first; cosine first; sine and cosine first; axis, sine, cosine, vector) leave every dot operand rank unchanged; the
+// angle as the rotation's parameter with sine and cosine named inside 2 (also with the angle written in the call);
+// a named versine 2; projection as (1 - cosine) * dot 2; versine ahead of the dot 2; cross_i ahead of the dot 2; all
+// three cross terms ahead of the dot 37; projection after the cross terms 37; dot grouped i + (j + k) 233; the dot
+// inside the projection 30; sine and cosine named ahead of the direction local 6; the direction local ahead of the
+// copy 131 (copying through it 136); the rotation on &record->direction2 with no local 18. The existing
+// rotate_vector_170d70 in that caller scores 34 (25 with no direction local; 34 with the angle first). The 2-point form
+// needs its own copy of the rotation (the held twin form), so the body stays at 215.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {

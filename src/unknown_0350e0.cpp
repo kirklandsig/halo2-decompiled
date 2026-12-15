@@ -7108,6 +7108,17 @@ void function_32ce0(long object_index, real opacity)
 // the two colour copies as separate vector3f assignments 293. Still differs: the rectangle's shared widened copies,
 // the two default blocks laid out inline where retail puts them after the return (0x4a68f, 0x4a703, jumping back to
 // 0x4a647 and 0x4a677), the index in eax with the frame in edx, and the clamp registers.
+// AC744, opening 303. Calling clamp_4a1e0 in each mapping with the projected x fields and reversed y values
+// 286, with x copies 287. PIN there 289 either way, with direct screen fields 298. PIN on the fields before
+// mapping 306, on the edge locals 303, x in place 307. One-use offsets or mapped results 290 each, held as
+// patches. Named clip extents 285 held as a patch (two reciprocal multiplies per axis replace four divides).
+// Long or real screen spans 310/311, box2f or two real_bounds 303, x clamped in place 306, origin first in
+// the sums or clip offset first in the products 303. Paired scale loop 307, function_28f500 304,
+// scale_particle_vector_2b 304. Typed 0x110 entries, 0x88 frame, both, shape halfword or color3f pair 303.
+// Low-word subscript 349 and copying corresponding channels together 362 fix the 0x31170 setup but give
+// movzx in the lookup or lose the EBX save. Unsigned slot at +0x54 346, second colour with intensity 337,
+// reading the fade or its cap once 348 each. The 286 clamp_4a1e0 form was not kept at review:
+// a helper with one caller is kept only inside a byte match.
 // @retail 0x4a1e0
 void function_4a1e0(s_view_source *source, s_view_camera *camera, long resource_index,
     s_view_flags *flags, real unused_scale, bool enabled, real scale)
@@ -8161,6 +8172,18 @@ extern dword g_4b843c;
 // channel by index scored 145, all three Boolean tests 247, peak intensity 232 and a separate clear-path result 223.
 // A staged vector scored 277, setting the bit on the first bright channel 240, stopping on a Boolean 224.
 // NOT kept: the 145 form rolls three direct comparisons and shortens the body to 916 bytes. The early mask store is still missing.
+// The flags and both following bytes as direct render view members in every file, with no getter or separate
+// globals, give 3 at 939 bytes from 210 at 925. The store at 0x3124c, the low-byte copy and the two mode-13 reads
+// match. Only the 0x4a1e0 setup differs at +0x44 (retail frame in EAX, resource in EDX, ours reversed).
+// On that storage, bit_vector_test for bit zero or for all tests, the group bit shifted by ten, s_view_flags for
+// the tag, the low shape member and function_13cb40 at both display tests all give 3. A combined enable test or
+// a separate predicate gives 256, a result initialized to false 260 and clearing a disabled request 229.
+// Held as a patch because 0x24cf66 loses its match (two loads reversed at +0x3bd, score 2).
+// Direct members at every use without macros give 3 at 939 bytes. Only the 0x4a1e0 setup at +0x44 differs.
+// The 0x31170 inputs as s_view_source for the shape and s_view_camera for the frame, shape before tag, unsigned
+// resource, named tag halfwords, test_bit or a bitfield for group bit 10, RGB views of the stored pair and a
+// bool active field each give 3. A byte enable gives 119 (ret 0xc), a word tag 95 (movzx). Held as a patch
+// because 0x24cf66 again loses its match at +0x3bd (2).
 // @retail 0x31170
 void function_31170(long tag, s_view_camera *camera, long resource, s_view_source *source, bool enabled, real scale)
 {

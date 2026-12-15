@@ -1796,6 +1796,25 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // also storing velocity in the contact 1513. Both keep the six stores but miss the velocity offsets.
 // Speed limit separate from the coefficient pair 1323, at comparison 1321, there with independent coefficient
 // tests 1327 (1327 with bool fields). Vector choice per friction arm 1503. Body unchanged.
+// M3 lane 15 r227 (reduced-image screens with 0x2056e0, 0x2078f0, 0x2079f0 and 0x207ab0, MATCH each run; control 1291 at 6238 B,
+// frame 0x5cc). Ours uses 16 more 4-byte stack cells than retail below the impact array (0x40, the frame gap); retail's
+// magnitude reads its input in place at every site (the planar pick's root loads the projection's own cells). The
+// magnitude helper without its input copy re-measured 1596 (5996 B, frame 0x590, 37 fewer instructions, the missing code
+// spread over the contact loop's blocks). Forms: the ray length named once and used for the scale and the hit fraction
+// 1358 (6238 B); the second threshold difference as the negated first 1412 (6249 B); the contact definition's bit 1 as
+// a mask test 1291 (same code); the tangent projection's dot reusing the earlier normal dot 1408 (6185 B: retail
+// recomputes it); the stored length and its local in one chained assignment 1291 (same code). Body unchanged.
+// M3 lane GA r147 (11 valid untried compiled fast trials with all 5 matched peers 0x2056e0, 0x2078f0, 0x2079f0,
+// 0x207ab0 and 0x2277b0 MATCH throughout, 0 caveats; control 1291 at 6238/6238 B, +0x2, fr=0x5cc, imul=0, al=1519,
+// mk=865; body unchanged): `bool found` in the duplicate-handle scan 1289 (`6238 B, mk=861`, -2 under keep bar);
+// replacing `function_206095` with existing `vector3f_add` everywhere and `local_56`-first rolling-friction `dot3f`
+// calls both tie 1291 (`6238 B`); computing `local_81` after the `local_79 >= local_82` break 1305 (`6254 B, mk=841`);
+// existing `normalize3d(&local_48)` 1327 (`6238 B`); `(g * depth / len - damp * dot) * mass` order for `field_88` 1338
+// (`6238 B`); `&local_0->field_b10[local_38].field_4c` pointer local 1344 (`6238 B`); closing powered friction without
+// `local_76` and with `dot3f(&local_42, ...)` 1416 (`6297 B, mk=829`); a file-local inline raycast helper inside
+// `if (local_7[0x81])` 1426 (`6249 B`); `contact` pointer declared ahead of `if (!contact->field_b3)` 1438 (`6201 B,
+// fr=0x5c8, mk=788`); in-place magnitude (no input copy) only at the three non-normalizer sites 1472 (`6108 B,
+// fr=0x5a8, mk=788`). Body unchanged at 1291.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
