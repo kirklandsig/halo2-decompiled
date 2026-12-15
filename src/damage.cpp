@@ -4792,6 +4792,11 @@ enum
 // can_kill` ahead of kill `if`, and `i--` at body end all tie 229 (`1881 B`, same code); `dword object_count` 230
 // (`1881 B`); 2-use `model_tag` local 241 (`1880 B`); `while (i > 0) { --i; }` 482 (`1883 B`); function-wide `flags`
 // local 562 (`1916 B`). Body unchanged at 309.
+// M3 lane 13 r235 (fast screen with the twelve matched peers, all MATCH each run; control 309 at 1885 B): the two
+// child flags left uninitialised and set true in an else arm of the info test 352 (1889 B, +0x1c); `reported` typed
+// dword 330 (1888 B); the child flags in one declaration 309 (same code); the d9b60 result named `damage` first and
+// copied to `amount` 484 (1880 B, the same code as the chained form); the info test nested around the model test 309
+// (same code). Body unchanged.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
