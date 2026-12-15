@@ -784,6 +784,19 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // typed `s_unit_definition` seat + barrel/projectile/velocity views, `long max_blocked`, shift-and-mask `entry->flags`
 // bit 1, and existing `function_x82e52f` for `chance` all tie 1101 (`5112 B, fr=0xac`). Still BLOCKED-BY 0x1fe0e0,
 // 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 lane GB r160 (13 compiled untried clean single-file fast trials with all 7 matched peers 0x1c8df0, 0x200110,
+// 0x1fe0e0, 0x1e4220, 0x113da0, 0x1fdbf0 and 0x1e2f50 MATCH every run, 1 reduced-image global caveat; control 1101 at
+// 5112/5128 B, +0x2, fr=0xac, al=901, mk=396; body unchanged): replacing `switch (next_state)` with `if/else if` scores
+// 1059 (`5116 B, fr=0xac, al=902, mk=449`, NOT kept: replaces retail's `movsx/dec/je` switch chain at `0x1fd561` with
+// `cmp si, 1/2/3` and worsens both aligned and masked counts); `if/else if` on the second `special_mode` switch alone
+// 1097 (`5116 B`, -4 under bar); pre-decrement/increment on the six countdown/tick counters 1100 (`5112 B`, -1 under
+// bar); combining the `unknown223`/`!entry`/`unit` reset gates, nesting `if (allowed)` around `function_1fdbf0`, and
+// typed array indexing for `s_prop_datum` at both sites all tie 1101 (`5112 B, fr=0xac`); testing `!linear` directly
+// for `unknown7ac` 1102 (`5112 B`); `word_flags_set` on `unknown6fc` bit 0 (guarded or unconditional) 1107 / 1199
+// (`5108 / 5116 B`); `if/else if` on `difficulty` 1120 (`5104 B`); `switch (type)` for `changed` and target copy 1122
+// (`5104 B`); ternary `flags810` bit updates in the tail 1124 (`5092 B`); reusing `unit->flags_134.bit25` instead of
+// re-calling `combat_unit_get` in the seat check 1263 (`5088 B`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's
+// /Ob1) and 0x200110. Body unchanged at 1101.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {
