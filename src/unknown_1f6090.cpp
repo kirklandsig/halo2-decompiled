@@ -968,6 +968,18 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // outside switch (keeping `if (moved && ...)` in case 1/6) 1509 (same code), nested `if (moved)` 1509 (same code),
 // negated ternary lined-up 1511 (`7132 B`), boolean `||` lined-up (alone or + `moved` outside switch) 1579 (`7132 B`),
 // a file-local typed unit-action reader at both `0x346` sites 1510 (`7132 B`, still folds `[edx+eax+0x36]`).
+// M3 lane GB r158 (12 untried compiled fast trials with all 10 matched peers 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590,
+// 0x26d100, 0x1f8660, 0x1f50e0, 0x146650, 0x1fa600 and 0xe70b0 MATCH every run; control 1509 at 7132/7132 B, +0x2,
+// fr=0x1ac, 79/77 calls; body unchanged). Structural `fr=0x1b0` lead: a file-local inline weave rotation using
+// `basis_dot_xzy`, `cross3f` and `projection * axis->i`-first rows without a `vector_k` local (direct or staged
+// outputs) drops `cosine` from 3 refs to 2, snapping `sine` to `[esp+0x8c]`, `cosine` to `[esp+0x90]`, exact
+// `fr=0x1b0`, `+0x13` and exact `7132/7132 B` (`1571`, `1682/1698 insns`, `turned`/`angle` swapped at `+0x10`/`+0x1c`;
+// angle-taking `sin`/`cos` or `sinf`/`cosf` variants stay out of line at `1832`, `c=80/77`). Standalone on HEAD:
+// symmetric `actor->position.x + input->i` ties `1509` (same code); `shift` `PIN` ternary `1592` (`7120 B`); single
+// `function_1fa7f0()` in `action == 0` `1602` (`7112 B, c=78/77`); `quaternionf` 16-byte tail copy `1603` (`7108 B`);
+// `memcpy` 16-byte tail copy `1608` (`7104 B`); dropping `ratio` local `1615` (`7100 B`); preset `direction = *forward`
+// ahead of `switch (axis)` `1644` (`7068 B`); combining staged `projection`-first weave + `memcpy` tail + no `ratio` +
+// single `function_1fa7f0()` `1632` (`7092 B, +0x13, fr=0x1b0, c=78/77`). Body unchanged at 1509.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
