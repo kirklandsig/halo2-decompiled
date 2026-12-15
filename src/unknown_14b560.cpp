@@ -3117,6 +3117,12 @@ static __forceinline long player_round_ticks(real value)
 // tests as one `if` 649; the melee `allowed` flag declared ahead of `lunge` 649; the target references declared
 // ahead of the two weapon lookups 649; the dual-weapon test nested under `actions & 4` 649 (each tie the same code).
 // Body unchanged; still BLOCKED-BY contributor `0xccd20` expanding here and `0xe68c0`'s file flags.
+// M3 lane 2 r232 (fast screen with 0x14e970, 0x151940, 0x151aa0, 0x151b80, 0x151c10, 0x151c90 and 0xccd20, MATCH
+// each run; control 649 at 2740 B): the armed-weapon flag renamed to `weapon_flagged` 649 (same code: the byte homes
+// do not move); the held-item test nested under `buttons & 0x10` with the +0x238 index named for its test and the
+// 0x151ea0 call 649 (same code); the attack target as one conditional on the 0xbae20 test 654; the 0x80 action
+// cleared through `actions &= ~0x80` 649 (same code); the moving test written threshold-first 649 (same code). Body
+// unchanged; still BLOCKED-BY contributor `0xccd20` expanding here and `0xe68c0`'s file flags.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {
