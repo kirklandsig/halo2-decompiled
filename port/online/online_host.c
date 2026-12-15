@@ -3,10 +3,12 @@
    the port's header in front of each datagram; the port's network
    settings (the host address, from the environment or the host's
    interfaces, the port base, and where a broadcast goes: the broadcast
-   address and the other copies' bases); and the host's random source for
-   keys.
+   address and the other copies' bases); the host's random source for
+   keys; and the headset the voice engine talks and listens through (the
+   scripted one: frames with numbers in them, no sound yet).
    Host code, built for the host's own 32-bit ABI (build_test.py's
-   RUNTIME_CC); online_native.cpp is its only caller.
+   RUNTIME_CC); online_native.cpp is its only caller, but for the headset's
+   push to talk and what was heard, which the tests call too.
 
    What the game's callers need from it (named in online_native.cpp):
    - a socket that is waiting (a non-blocking read with nothing there, or a
@@ -445,6 +447,163 @@ static void port_net_interface_broadcast_of(const unsigned char *address, unsign
 	freeifaddrs(list);
 }
 
+/* ---- the headset: the scripted backend (online_host.h says what it is) ---- */
+
+#define PORT_VOICE_TALKERS 16
+
+static int port_voice_ports[PORT_VOICE_PORTS];        /* the port has a headset */
+static int port_voice_talk_always;                    /* PORT_ONLINE_HEADSET_TALK is "on" */
+static int port_voice_talking[PORT_VOICE_PORTS];      /* port_voice_talk's last word */
+static int port_voice_running[PORT_VOICE_PORTS];      /* frames are being counted */
+static unsigned int port_voice_due[PORT_VOICE_PORTS]; /* when the next frame is due */
+static unsigned int port_voice_number[PORT_VOICE_PORTS];
+static unsigned int port_voice_given[PORT_VOICE_PORTS];
+static struct port_voice_heard port_voice_ears[PORT_VOICE_TALKERS];
+static int port_voice_ears_used[PORT_VOICE_TALKERS];
+
+static void port_voice_read_settings(void)
+{
+	const char *list = getenv("PORT_ONLINE_HEADSET");
+	const char *talk = getenv("PORT_ONLINE_HEADSET_TALK");
+	memset(port_voice_ports, 0, sizeof(port_voice_ports));
+	while (list && *list)
+	{
+		char *end;
+		unsigned long value = strtoul(list, &end, 10);
+		if (end != list && (*end == ',' || !*end) && value < PORT_VOICE_PORTS)
+			port_voice_ports[value] = 1;
+		list = strchr(list, ',');
+		if (list)
+			list++;
+	}
+	port_voice_talk_always = talk && !strcmp(talk, "on");
+}
+
+/* the check word of a scripted frame: a mix of its port and number */
+static unsigned int port_voice_check(unsigned int port, unsigned int number)
+{
+	unsigned int value = (number + 1) * 2654435761u ^ (port + 1) * 40503u;
+	return value ^ value >> 15;
+}
+
+static void port_voice_put(unsigned char *out, unsigned int value)
+{
+	out[0] = (unsigned char)value;
+	out[1] = (unsigned char)(value >> 8);
+	out[2] = (unsigned char)(value >> 16);
+	out[3] = (unsigned char)(value >> 24);
+}
+
+static unsigned int port_voice_get(const unsigned char *in)
+{
+	return in[0] | (unsigned int)in[1] << 8 | (unsigned int)in[2] << 16 | (unsigned int)in[3] << 24;
+}
+
+static void port_net_read_settings(void);
+
+int PORT_NET_CALL port_voice_headset(int port)
+{
+	if (!port_net_settings_read)
+		port_net_read_settings();
+	return port >= 0 && port < PORT_VOICE_PORTS && port_voice_ports[port];
+}
+
+void PORT_NET_CALL port_voice_talk(int port, int on)
+{
+	if (port >= 0 && port < PORT_VOICE_PORTS)
+		port_voice_talking[port] = on != 0;
+}
+
+int PORT_NET_CALL port_voice_capture(int port, unsigned char *frame)
+{
+	unsigned int now, behind;
+	if (!port_voice_headset(port))
+		return 0;
+	if (!port_voice_talk_always && !port_voice_talking[port])
+	{
+		port_voice_running[port] = 0;
+		return 0;
+	}
+	now = port_net_milliseconds();
+	if (!port_voice_running[port])
+	{
+		/* the talk begins: the first frame is due one interval from now */
+		port_voice_running[port] = 1;
+		port_voice_due[port] = now + PORT_VOICE_FRAME_MILLISECONDS;
+		return 0;
+	}
+	behind = now - port_voice_due[port];
+	if ((int)behind < 0)
+		return 0;
+	if (behind > PORT_VOICE_BACKLOG * PORT_VOICE_FRAME_MILLISECONDS)
+	{
+		/* nobody asked in time: the frames too old to matter are gone, as a
+		   microphone's buffer would have run over; their numbers are spent */
+		unsigned int dropped = behind / PORT_VOICE_FRAME_MILLISECONDS - PORT_VOICE_BACKLOG;
+		port_voice_number[port] += dropped;
+		port_voice_due[port] += dropped * PORT_VOICE_FRAME_MILLISECONDS;
+	}
+	frame[0] = 'v';
+	frame[1] = (unsigned char)port;
+	port_voice_put(frame + 2, port_voice_number[port]);
+	port_voice_put(frame + 6, port_voice_check((unsigned int)port, port_voice_number[port]));
+	port_voice_number[port]++;
+	port_voice_given[port]++;
+	port_voice_due[port] += PORT_VOICE_FRAME_MILLISECONDS;
+	return 1;
+}
+
+unsigned int PORT_NET_CALL port_voice_captured(int port)
+{
+	return port >= 0 && port < PORT_VOICE_PORTS ? port_voice_given[port] : 0;
+}
+
+void PORT_NET_CALL port_voice_play(unsigned int talker, const unsigned char *frame)
+{
+	struct port_voice_heard *ear;
+	unsigned int port, number;
+	if (talker >= PORT_VOICE_TALKERS)
+		return;
+	ear = &port_voice_ears[talker];
+	port = frame[1];
+	number = port_voice_get(frame + 2);
+	if (frame[0] != 'v' || port >= PORT_VOICE_PORTS || port_voice_get(frame + 6) != port_voice_check(port, number))
+	{
+		ear->unknown++;
+		return;
+	}
+	if (!port_voice_ears_used[talker])
+	{
+		/* a run begins with this frame */
+		port_voice_ears_used[talker] = 1;
+		ear->first = number;
+		ear->last = number;
+	}
+	else if (number > ear->last)
+	{
+		ear->lost += number - ear->last - 1;
+		ear->last = number;
+	}
+	else
+		ear->out_of_order++;
+	ear->port = port;
+	ear->frames++;
+}
+
+void PORT_NET_CALL port_voice_heard_anew(unsigned int talker)
+{
+	if (talker < PORT_VOICE_TALKERS)
+		port_voice_ears_used[talker] = 0;
+}
+
+int PORT_NET_CALL port_voice_heard_from(unsigned int talker, struct port_voice_heard *heard)
+{
+	if (talker >= PORT_VOICE_TALKERS)
+		return -1;
+	*heard = port_voice_ears[talker];
+	return 0;
+}
+
 static void port_net_read_settings(void)
 {
 	const char *text = getenv("PORT_ONLINE_ADDRESS");
@@ -458,6 +617,7 @@ static void port_net_read_settings(void)
 			port_net_base = (unsigned int)value;
 	}
 	port_net_read_broadcast_settings();
+	port_voice_read_settings();
 	port_net_address_given = text && *text;
 	port_net_address_found = 0;
 	if (port_net_address_given)
