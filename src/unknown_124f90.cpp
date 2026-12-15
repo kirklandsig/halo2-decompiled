@@ -4638,6 +4638,22 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // (`2294 B, fr=0xe8`); + vector-first `j,k,i` dot + `vector3f_assign` rotate 445 (`2317 B, fr=0xe8, al=363, mk=143`);
 // + 3-axis `.n[axis]` lerp loop 750 (`2497 B, fr=0xec`). Still BLOCKED-BY `local_4` spill / state-pointer competition,
 // 0x16f3a0, 0x1420f0 and 0x1427f0. Body unchanged at 336.
+// M3 lane GA r158 (16 untried compiled single-file fast trials with all 9 matched peers 0x125b40, 0x220790, 0x11c120,
+// 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH and 0 caveats every run; control 336 at
+// 2297/2290 B, +0x12, fr=0xe8, 538/538 insns; body unchanged). On the 336 base: existing `vector3f_assign` rescale +
+// `dot3f` on all three velocity projection rows 434 (`2313 B, fr=0xe8`); existing `vector3f_scale` velocity rescale
+// 477 (`2299 B, fr=0xe8`); `dot3f` on the three velocity rows alone 485 (`2327 B, fr=0xec`), on `arg_0->vector` in
+// `function_1275d8` alone 531 (`2346 B, fr=0xf0`), and on both 532 (`2347 B, fr=0xf0`); existing `vector3d_from_points3d`
+// + `vector3f_add_scaled` position lerp 492 (`2296 B, fr=0xec`); `local_4 != 0` tested second before the seat check
+// 530 (`2300 B, fr=0xe8`); positive `g_4686c4 != NONE ? &state : NULL` ternary in both arms 555 (`2339 B, fr=0xe4`,
+// `test bx, bx` with branchless `sete`/`dec`/`and` in place of `cmovne`); fetching `local_6` separately in all three
+// leaf arms 583 (`2374 B, fr=0xec`). On the second-`0x14ddc0` ternary base (keeping loop-head `NONE` split with
+// immediate `-1` compares): `local_4 != 0` second 440 (`2303 B, fr=0xec`); `dot3f` on velocity rows and
+// `function_1275d8` 447 (`2312 B, fr=0xe8, +0xb`); `vector3f_scale` velocity rescale 479 (`2295 B, fr=0xe8, +0xb`);
+// `vector3d_from_points3d` + `vector3f_add_scaled` lerp 507 (`2308 B, fr=0xe8, +0xb`); early `continue` on
+// `!function_14ddc0(local_0)` 553 (`2312 B, fr=0xec`); `local_6` in all three leaf arms 572 (`2349 B, fr=0xec`);
+// positive ternary `local_6` 576 (`2343 B, fr=0xe8`, `or esi, -1` + `test bx, bx` without `cmovne`). Still BLOCKED-BY
+// `local_4` spill / state-pointer competition, 0x16f3a0, 0x1420f0 and 0x1427f0. Body unchanged at 336.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

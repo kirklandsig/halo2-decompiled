@@ -3151,6 +3151,18 @@ static __forceinline long player_round_ticks(real value)
 // `0.809999942779541f <` lunge check, and typed `s_unit_seat_definition *seat` keeping `shr/test` all tie 649
 // (`2740 B, fr=0x6c`). Still BLOCKED-BY contributor `0xccd20` expanding here (into `0xb8540`) and `0xe68c0`'s file
 // flags. Body unchanged at 649.
+// M3 lane GB r160 (12 compiled untried clean single-file fast trials with all 13 matched peers 0x14e970, 0x14d3a0,
+// 0x151940, 0x151aa0, 0x151b80, 0x151c10, 0x151c90, 0xccd20, 0xcbd50, 0x10f690, 0x1520f0, 0x101240 and 0xcd660 MATCH
+// every run, 0 caveats on 0x14f820; control 649 at 2740/2740 B, +0x2, fr=0x6c; body unchanged): dropping `user` in
+// `player_clear_weapon_view`, splitting the seat capability check from the mode/button guard, negated `> 0` melee
+// cooldown tests, `signed char` dual-wield slot locals, `atan2f` for the idle angle, and a unified `clear_target` flag
+// in the target latch all tie 649 (`2740 B, fr=0x6c`, identical code); dropping `weapon` to call
+// `player_current_weapon` twice in the dual-wield `else` arm scores 655 (`2769 B`); brace zero-init on `request_1b` and
+// `request_16` scores 661 (`2729 B`); inlining the melee target ternary directly into `request_1b.arguments + 4` scores
+// 661 (`2745 B`); computing final `ticks` before a single `+0x17c` store in the activity block scores 671 (`2719 B`);
+// uncast `double angle = atan2(...)` scores 675 (`2725 B`); `long user` in `player_clear_weapon_view` scores 690
+// (`2729 B`). Still BLOCKED-BY contributor `0xccd20` expanding here (into `0xb8540`) and `0xe68c0`'s file flags. Body
+// unchanged at 649.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {
