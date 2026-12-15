@@ -2959,6 +2959,10 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // `0x10c` 695 (`3373 B`); single-expression `(real)(raw * 0.5f) + 0.5f` 656 (`3403/3403 B`, same unfactored ratio code
 // as split statements, NOT kept: steering cast) and with `for` loop 736 (`3346 B, fr=0xd0, 2 fpatan`). Body unchanged
 // at 677 (held byte match still blocked by layout flipper 0x185be0).
+// M3 lane 16 r272: the held byte match, re-applied unchanged, now costs nothing (0x185be0 is already unmatched on
+// main; full check 12680, 0 lost), but it stays held: the overlay channel pointer bound to `channel` only shapes the
+// code. Untried: a one-caller helper taking the channel pointer as its parameter in place of the alias. Body unchanged
+// at 677.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)

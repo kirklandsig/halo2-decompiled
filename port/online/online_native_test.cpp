@@ -8,7 +8,9 @@
    host and a client joining it, each with its own port base) with the
    host finding the client's console address and key as function_07ab60
    0x7ab60 does, quality-of-service probes (in one process and between
-   the two) read as network_qos.cpp reads them, and the link going down. Built as a game file is built,
+   the two) read as network_qos.cpp reads them, the link going down, and
+   the voice engine driven as network_voice.cpp drives it, with the
+   scripted headset at both ends of one process. Built as a game file is built,
    so every call goes through the decorated name a game object uses;
    online_native_test_host.c plays the far end of the TCP connection and
    sets the port's settings. build_test.py --native builds, links and runs
@@ -16,7 +18,8 @@
 
 #ifdef PORT_ONLINE_NATIVE
 
-#include "xonline.h"
+#include "xhv.h"   /* xonline.h comes with it */
+#include "online_host.h"   /* the headset's push to talk and what was heard */
 #include <stdio.h>
 #include <string.h>
 
@@ -858,6 +861,219 @@ static void broadcasts(void)
 	set_base(0);
 }
 
+/* ---- voice ---- */
+
+/* the game's side of the engine, as c_voice_xhv is (network_voice.cpp):
+   it keeps what the callbacks tell it */
+class c_test_voice : public ITitleXHV
+{
+public:
+	HRESULT __stdcall LocalChatDataReady(DWORD port, DWORD size, void *data)
+	{
+		if (size != 10 || port > 3)
+			bad_frames++;
+		else if (frames[port] < 64)
+			memcpy(kept[port][frames[port]], data, 10);
+		if (port <= 3)
+			frames[port]++;
+		return S_OK;
+	}
+	HRESULT __stdcall CommunicatorStatusUpdate(DWORD port, XHV_VOICE_COMMUNICATOR_STATUS status)
+	{
+		updates++;
+		last_port = port;
+		last_status = status;
+		return S_OK;
+	}
+	HRESULT __stdcall SpeechRecognized(DWORD port, XHV_SR_ITEM *items, DWORD item_count) { (void)port; (void)items; (void)item_count; return E_NOTIMPL; }
+	HRESULT __stdcall MicrophoneRawDataReady(DWORD port, DWORD size, void *data, BOOL *voice_detected) { (void)port; (void)size; (void)data; (void)voice_detected; return E_NOTIMPL; }
+	HRESULT __stdcall VoiceMailDataReady(DWORD port, DWORD duration, DWORD size) { (void)port; (void)duration; (void)size; mail++; return S_OK; }
+	HRESULT __stdcall VoiceMailStopped(DWORD port) { (void)port; mail++; return S_OK; }
+
+	DWORD frames[4];
+	BYTE kept[4][64][10];
+	DWORD bad_frames;
+	DWORD updates;
+	DWORD last_port;
+	XHV_VOICE_COMMUNICATOR_STATUS last_status;
+	DWORD mail;
+};
+
+static c_test_voice test_voice;
+
+static XUID test_talker(DWORD id)
+{
+	/* as voice_xuid builds it: a player's index, the rest clear */
+	XUID xuid;
+	memset(&xuid, 0, sizeof(xuid));
+	xuid.qwUserID = id;
+	return xuid;
+}
+
+/* the engine made and set up as voice_xhv_create 0x55810 does it */
+static XHVEngine *test_voice_create(DWORD remote_talkers)
+{
+	XHV_RUNTIME_PARAMS parameters;
+	XHVEngine *engine = NULL;
+	memset(&parameters, 0, sizeof(parameters));
+	parameters.dwMaxRemoteTalkers = remote_talkers;
+	parameters.dwMaxLocalTalkers = 4;
+	parameters.dwMaxCompressedBuffers = 5;
+	parameters.dwEffectsStartIndex = 11;
+	parameters.dwOutOfSyncThreshold = 32;
+	memset(&test_voice.frames, 0, sizeof(c_test_voice) - ((char *)&test_voice.frames - (char *)&test_voice));
+	if (FAILED(XHVEngineCreate(&parameters, &engine)) || !engine)
+		return NULL;
+	for (DWORD mode = 0; mode < 4; mode++)
+		engine->EnableProcessingMode(NULL);   /* the game's table holds no values in the port */
+	engine->SetCallbackInterface(&test_voice);
+	engine->SetMaxPlaybackStreamsCount(15);
+	for (DWORD port = 0; port < 4; port++)
+	{
+		engine->RegisterLocalTalker(port);
+		engine->SetProcessingMode(port, NULL);
+	}
+	return engine;
+}
+
+static bool test_headset(XHVEngine *engine, DWORD port)
+{
+	XHV_LOCAL_TALKER_STATUS status;
+	status.communicatorStatus = XHV_VOICE_COMMUNICATOR_STATUS_REMOVED;
+	engine->GetLocalTalkerStatus(port, &status);
+	return status.communicatorStatus == XHV_VOICE_COMMUNICATOR_STATUS_INSERTED;
+}
+
+static void voice(void)
+{
+	XNetStartupParams parameters = test_parameters();
+	DWORD count;
+	XUID talkers[30];
+
+	/* no headset in the settings: as offline */
+	port_test_setenv("PORT_ONLINE_HEADSET", NULL);
+	port_test_setenv("PORT_ONLINE_HEADSET_TALK", NULL);
+	XNetStartup(&parameters);
+	XHVEngine *engine = test_voice_create(15);
+	check(engine != NULL, "voice: the engine is created");
+	if (!engine)
+		return;
+	check(!test_headset(engine, 0) && !test_headset(engine, 1) && !test_headset(engine, 2) && !test_headset(engine, 3),
+		"voice: without PORT_ONLINE_HEADSET no port has a headset");
+	port_voice_talk(0, 1);
+	port_test_sleep(60);
+	engine->DoWork();
+	check(test_voice.frames[0] == 0 && test_voice.updates == 0, "voice: and the engine makes no callback");
+	port_voice_talk(0, 0);
+	count = 30;
+	check(SUCCEEDED(engine->GetRemoteTalkers(&count, talkers)) && count == 0, "voice: no remote talkers yet");
+	check(engine->Release() == 0, "voice: release");
+
+	/* a headset on port 0 */
+	port_test_setenv("PORT_ONLINE_HEADSET", "0");
+	XNetStartup(&parameters);
+	engine = test_voice_create(15);
+	check(engine && test_headset(engine, 0) && !test_headset(engine, 1) && !test_headset(engine, 2) && !test_headset(engine, 3),
+		"voice: PORT_ONLINE_HEADSET=0 gives port 0 a headset and no other (voice_xhv_create 0x55810)");
+	if (!engine)
+		return;
+	port_test_sleep(60);
+	engine->DoWork();
+	check(test_voice.frames[0] == 0 && test_voice.updates == 0, "voice: a headset that does not talk gives no frame");
+
+	/* it talks for 400 ms, with the engine run every 16 ms as a frame does */
+	port_voice_talk(0, 1);
+	DWORD most = 0;
+	for (int i = 0; i < 25; i++)
+	{
+		DWORD before = test_voice.frames[0];
+		port_test_sleep(16);
+		engine->DoWork();
+		if (test_voice.frames[0] - before > most)
+			most = test_voice.frames[0] - before;
+	}
+	port_voice_talk(0, 0);
+	engine->DoWork();
+	DWORD given = test_voice.frames[0];
+	check(given >= 15 && given <= 24 && test_voice.bad_frames == 0,
+		"voice: 400 ms of talk are about 20 frames of 10 bytes (LocalChatDataReady 0x555f0)");
+	check(most >= 1 && most <= 8, "voice: no more than 8 frames in one DoWork");
+	check(port_voice_captured(0) == given && test_voice.frames[1] + test_voice.frames[2] + test_voice.frames[3] == 0,
+		"voice: every frame the headset gave reached the callback, for port 0 only");
+	port_test_sleep(60);
+	engine->DoWork();
+	check(test_voice.frames[0] == given, "voice: and none once the talk stops");
+
+	/* the same frames come back as a remote talker's, as the far end's game
+	   hands them over (voice_update_remote_talker 0x54410, then
+	   voice_xhv_submit_packet 0x553b0) */
+	XUID five = test_talker(5), six = test_talker(6);
+	check(!engine->IsTalking(five), "voice: a talker not registered is not talking");
+	check(FAILED(engine->SubmitIncomingVoicePacket(five, test_voice.kept[0][0], 10)), "voice: nor are its frames taken");
+	check(SUCCEEDED(engine->RegisterRemoteTalker(five)), "voice: RegisterRemoteTalker");
+	count = 30;
+	memset(talkers, 0xff, sizeof(talkers));
+	check(SUCCEEDED(engine->GetRemoteTalkers(&count, talkers)) && count == 1 && XOnlineAreUsersIdentical(&talkers[0], &five),
+		"voice: GetRemoteTalkers lists it, the id whole (voice_xhv_has_remote_talker 0x55130)");
+	check(!engine->IsTalking(five), "voice: registered and silent: not talking");
+	bool taken = true;
+	DWORD sent = given < 64 ? given : 64;
+	for (DWORD i = 0; i < sent; i++)
+		taken = taken && SUCCEEDED(engine->SubmitIncomingVoicePacket(five, test_voice.kept[0][i], 10));
+	check(taken, "voice: SubmitIncomingVoicePacket takes each 10-byte frame");
+	check(engine->IsTalking(five) != FALSE && !engine->IsTalking(six), "voice: IsTalking is true for that talker alone (voice_xhv_is_talking 0x551c0)");
+	port_voice_heard heard;
+	memset(&heard, 0, sizeof(heard));
+	check(port_voice_heard_from(5, &heard) == 0 && heard.frames == sent && heard.lost == 0 && heard.out_of_order == 0 &&
+		heard.unknown == 0 && heard.port == 0 && heard.last - heard.first == sent - 1,
+		"voice: the headset heard every frame, in order, none changed");
+	check(FAILED(engine->SubmitIncomingVoicePacket(five, test_voice.kept[0][0], 9)), "voice: a frame of another size is refused");
+	BYTE noise[10];
+	memset(noise, 0x55, sizeof(noise));
+	check(SUCCEEDED(engine->SubmitIncomingVoicePacket(five, noise, 10)) && port_voice_heard_from(5, &heard) == 0 &&
+		heard.unknown == 1 && heard.frames == sent, "voice: a frame that is not the scripted headset's is taken and counted apart");
+	port_test_sleep(320);
+	check(!engine->IsTalking(five), "voice: 320 ms after its last frame the talker is no longer talking");
+	XHV_VOICE_MASK mask = XHV_VOICE_MASK_ANONYMOUS;
+	check(SUCCEEDED(engine->SetVoiceMask(0, &mask)) && SUCCEEDED(engine->SetMixBinMapping(five, 0, NULL)) &&
+		SUCCEEDED(engine->SetPlaybackPriority(five, 0, 0)), "voice: mask, mix bins and priority are taken");
+	check(SUCCEEDED(engine->UnregisterRemoteTalker(five)) && SUCCEEDED(engine->UnregisterRemoteTalker(six)),
+		"voice: UnregisterRemoteTalker succeeds, registered or not");
+	count = 30;
+	check(SUCCEEDED(engine->GetRemoteTalkers(&count, talkers)) && count == 0 &&
+		FAILED(engine->SubmitIncomingVoicePacket(five, test_voice.kept[0][0], 10)), "voice: and the talker is gone");
+
+	/* the headset pulled out and put back while the engine runs */
+	port_test_setenv("PORT_ONLINE_HEADSET", NULL);
+	XNetStartup(&parameters);
+	engine->DoWork();
+	check(test_voice.updates == 1 && test_voice.last_port == 0 && test_voice.last_status == XHV_VOICE_COMMUNICATOR_STATUS_REMOVED,
+		"voice: a headset taken away is reported once (CommunicatorStatusUpdate 0x555b0)");
+	engine->DoWork();
+	port_test_setenv("PORT_ONLINE_HEADSET", "0,2");
+	XNetStartup(&parameters);
+	engine->DoWork();
+	check(test_voice.updates == 3 && test_headset(engine, 0) && test_headset(engine, 2) && !test_headset(engine, 1),
+		"voice: and two put in are reported, one update each");
+
+	/* voice mail is not native */
+	BYTE wave[32];
+	memset(wave, 0, sizeof(wave));
+	check(FAILED(engine->VoiceMailPlay(0, sizeof(wave), wave, TRUE)) && FAILED(engine->VoiceMailRecord(0, 1000, sizeof(wave), wave)) &&
+		SUCCEEDED(engine->VoiceMailStop(0)) && test_voice.mail == 0, "voice: voice mail play and record still fail, and no mail callback is made");
+	check(engine->Release() == 0, "voice: release");
+
+	/* the list is as long as the game asked for */
+	engine = test_voice_create(2);
+	check(engine && SUCCEEDED(engine->RegisterRemoteTalker(test_talker(1))) && SUCCEEDED(engine->RegisterRemoteTalker(test_talker(2))) &&
+		SUCCEEDED(engine->RegisterRemoteTalker(test_talker(2))) && FAILED(engine->RegisterRemoteTalker(test_talker(3))),
+		"voice: with room for 2 remote talkers the third is refused (and one registered twice is one)");
+	if (engine)
+		engine->Release();
+	port_test_setenv("PORT_ONLINE_HEADSET", NULL);
+	XNetStartup(&parameters);
+}
+
 static void link_down(void)
 {
 	XNADDR address;
@@ -888,6 +1104,7 @@ int __cdecl main(void)
 	qos();
 	peers();
 	broadcasts();
+	voice();
 	link_down();
 	check(XOnlineCleanup() == S_OK && WSACleanup() == 0 && XNetCleanup() == 0, "the three clean-up calls (transport_shutdown 0x8d970)");
 	printf("%d of %d checks pass\n", checks - failures, checks);

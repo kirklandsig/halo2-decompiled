@@ -1187,7 +1187,6 @@ signed char *function_3d430(long object_index);
 __declspec(noinline) void function_4c640(long object_index, signed char value);
 
 extern long g_4ba01c;
-extern bool g_4ba019;
 extern byte *g_485a80;
 bool object_or_parent_hidden(long object_index);
 bool __stdcall function_bab40(long object_index, long name, real *value);

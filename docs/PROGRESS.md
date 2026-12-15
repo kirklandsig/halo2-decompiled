@@ -2,6 +2,56 @@
 
 The newest entry comes first.
 
+## 2026-12-15: 11212 functions match
+
+```
+matched 11212 of 11326 game functions (2552282 of 2786206 bytes, 91.60%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 650 (#2125): `0x31170` and `0x185be0` match.
+
+## 2026-12-15: 11210 functions match
+
+```
+matched 11210 of 11326 game functions (2547566 of 2786206 bytes, 91.43%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2124: `0x508d0` match.
+
+## 2026-12-15: 11209 functions match
+
+```
+matched 11209 of 11326 game functions (2543988 of 2786206 bytes, 91.31%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @andrewnakas's #2122: closer scores and notes, no new match.
+
+## 2026-12-14: 11209 functions match
+
+```
+matched 11209 of 11326 game functions (2543988 of 2786206 bytes, 91.31%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 648 (#2120): `0x5e7f0` match.
+
+## 2026-12-14: 11208 functions match
+
+```
+matched 11208 of 11326 game functions (2542724 of 2786206 bytes, 91.26%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @Scarlet-Noble's #2115: A follow-up to the read-only tool tools/address_fields.py: symbols that share a name are now kept apart (keyed by name, our address and object file), with two new tests and a clearer docs/RECOMPILING.md paragraph; no new match, nothing lost.
+
 ## 2026-12-14: 11208 functions match
 
 ```

@@ -1851,6 +1851,34 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // Body-only on `199`: a file-local two-site `sinf`/`cosf` out-pointer helper `327` (`1474 B`), `atan2(..., 1.0f) *
 // 2.0f` `327` (`1471 B`), and `copy_vector` for `original` (before or after `view->ratio`) `358`/`356` (`1474`/`1475
 // B`). Body and header unchanged at 199.
+// M3 lane GC r89 (16 genuinely untried compiled fast trials across shared-header and single-file batches checking 12
+// matched peers 0x1726d0, 0x170fd0, 0x3ea30, 0x24590, 0x1c3770, 0x16ebf0, 0x1701f0..0x170630 MATCH every run plus
+// 0x22850, 0 caveats on 0x171d90; control 199 at 1468/1464 B, +0x2a, fr=0x50, 359/359 insns, al=187, mk=141, 0x22850=126;
+// body and header unchanged): shared `rotation_from_axis_sine_cosine` (`include/vector_products.h`, restored): `tk`
+// before `left.j` + `tkj` right after `tki` 281 (`1464/1464 B, fr=0x50, 361/359, 0x22850=188`). Single-file
+// rotation-helper variants (restored): `tk` right after `tij` + `tkj` right after `tki` 287 (`1465 B, mk=146`), with
+// early `t` before `forward.i` 333 (`1479 B`); `tk` before `left.j` dropping `tki`/`tkj` 222 (`1474 B, mk=119`), also
+// dropping `tij` 319 (`1471 B, +0x26`), with unparenthesized `t * axis->j * axis->i` or `t * axis->i * axis->j` 324 each
+// (`1470 B, 357/359`); all `t`/`tij`/`tk`/`tki`/`tkj` right after `forward.i` 327 (`1464 B, +0x26, 366/359`);
+// interleaved per-diagonal scalar squares 352 (`1435 B, 353/359`); `sine_axis` in `j,k,i` order 230 (`1474 B, fr=0x5c`)
+// and with early `tk` 251 (`1476 B, fr=0x5c, mk=124`); `t` before `sine_axis` + early `tk` 331 (`1469 B, fr=0x5c`);
+// early `tk` + file-local `i,k,j` transform helper 179 (`1470 B, al=175, mk=117`; NOT kept: match-only declaration move,
+// one-caller helpers and +6 B over retail, held as a patch). Body-only on 199: `real angles[2]` array 275 (`1465 B,
+// 359/359`), file-local `i,k,j` transform helper ties 199 (same code), and parenthesized `(j + k) + i` dot with `k,j,i`
+// `inv * original.i` diff 303 (`1466 B, 358/359`). Body and header unchanged at 199.
+// M3 lane GB r155 (15 genuinely untried compiled fast trials + 1 repro checking 14 local matched peers 0x1726d0,
+// 0x170fd0, 0x3ea30, 0x24590, 0x1c3770, 0x16ebf0, 0x1701f0..0x171d00 MATCH every run, 0 caveats on 0x171d90; control
+// 199 at 1468/1464 B, +0x2a, fr=0x50, 359/359 insns, al=169, mk=152; body and headers unchanged): file-local
+// `function_2477b1` variants: vector-first products, `void` return, and plain `static inline` all tie `199` (same
+// code); staged `i/j/k` locals `369` (`1534 B, 371/359`); right-parenthesized `a + (b + c)` `211` (`1477 B, 360/359`).
+// File-local `rotation_from_axis_sine_cosine` variants: `__forceinline` ties `199`; sharing `tj = t * axis->j` across
+// `tij`/`tkj` `368` (`1486 B, fr=0x5c`); sharing `ti = t * axis->i` across `tij`/`tki` `371` (`1487 B, fr=0x5c`);
+// scalar `ax, ay, az` entry copies `384` (`1505 B, fr=0x5c`); all three diagonals first `271` (`1451 B, +0x43`);
+// `(matrix, axis, cosine, sine)` parameter order `216` (`1468 B`). File-local unstaged `cross3f` variants: `a`-first
+// and `b`-first in all six products both tie `199` (still forwarding `up.k`). Tail `diff` via scaled `point3f` +
+// `vector3d_from_points3d` `292` (`1474 B`). Combined early-`tk` + vector-first transform + `a`-first cross `179`
+// (`1470 B, 360/359, al=162, mk=137`, NOT kept: match-only declaration move + 6 B over retail, held as a patch). Body
+// and headers unchanged at 199.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

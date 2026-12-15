@@ -1910,6 +1910,22 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // (`default:` first / `case 1:` first, no `__assume(0)`) `238` (`1243 B`) / `323` (`1224 B`); 3-temp `x, z, y` point
 // converter for `origin` `245` (`1257 B`, with `hit` + aggregate publish `331`); `short entry`/`surface` `297`
 // (`1243 B`); `limited != value` clamp return `322` (`1243 B`). Body unchanged at 238.
+// M3 lane GD r92 (24 untried compiled fast trials + 1 repro across 2 batches with all 12 matched peers 0x1829b0,
+// 0x1821d0, 0x182800, 0x183670, 0x182020, 0x182b90, 0x181db0, 0x183da0, 0x14a300, 0x1cf280, 0x1cf300 and 0x1ee410
+// MATCH every run, 0 caveats on 0x1822f0; control 238 at 1247/1243 B, +0x2, fr=0x40; body unchanged): on HEAD (7),
+// file-local `const &`-bounds (value or all-ref) pin helpers and `1 > v ? 1 : (16 < v ? 16 : v)` both-left ternary tie
+// `238` (`1247 B`); `origin.n[2..0]` union writes with `.x/.y/.z` reads `309` (`1245 B, fr=0x40`; + `hit.n[]` +
+// aggregate publish `349`); `0x1c5400`-style exclusion helper `326` (`1250 B`); file-local `hkVector4` `real_point3d_set`
+// helper for both + aggregate publish `334` (`1260 B`). On the clean `232` base (`0x182020`-style clamp + node
+// `get_parent`/`get_shape` + direct kind-24 `second->shape->data`, repro `232` at `1243/1243 B`, -6 under bar; 17):
+// two-helper min/max clamp (`1244 B`), inline key clamp (`1243 B`), and `0x182020`-style key clamp (`1243 B`) tie `232`;
+// `case 5`/`case 1`/`default: __assume(0)` `switch` on direct `second->shape->data`, bitfield union, or a file-local
+// 4-arg unpack helper `233` (`1243 B`, `case 1` first `318` at `1224 B`, with kind-24 `shape` local `256` at `1243 B`);
+// `hkVector4` `real_point3d_set` helper on `origin` only `243` (`1255 B`; both + aggregate `331`); `hit`
+// `real_point3d_set` + aggregate `301` (`1244 B`); `origin.n[2..0]` `304` (`1243 B`, same with `plane_distance_to_point`;
+// + `hit.n[]` + aggregate `347`); 3-arg inline plane-transform helper `316` (`1230 B`); preset both-left `if` clamp
+// `322` (`1243 B`); `0x1c5400`-style exclusion helper `323` (`1247 B`). Frame stayed `0x40` across all trials. Body
+// unchanged at 238.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

@@ -1332,6 +1332,14 @@ void function_146de0(void)
 // division 144/135, signed remainder 138. On success, signed quotient 129, remainder applied
 // to capacity by sign 126, double remainder 123, positive offset 129. Short signed remainder
 // 116 puts the block in EDI but still spills size. NOT kept: four better, 388/411 B.
+// AC755. The complete allocator arena scored 120. A grant in usable bytes from one request or
+// the loop scored 126/126. Returning the block with raw or usable capacity scored 133/133.
+// Bounds relative to the first 16-byte unit after retry or on success scored 136/140, a signed
+// relative limit 143/129. The 136 and 129 put size in EBP, block in EDI and the high tick
+// word at ESP+0x18. Wide bounds on success scored 139, a signed offset to the lower bound
+// on success or after retry 135/143. Rounding a signed offset as in 0x22c330 scored 127.
+// With type 2 via function_12d400, the signed window scored 124, first-unit bounds 140 and
+// signed limit on success 124. The two pump-slot stores remain and 0x12c600 stays a call.
 // @retail 0x146e30
 c_havok_abstract_allocator *function_146e30(void)
 {

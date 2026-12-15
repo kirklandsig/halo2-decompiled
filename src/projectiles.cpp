@@ -2693,6 +2693,13 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // guidance/movement `forward`/`up` scopes 1075 (`4738 B, fr 0x128`, + `cross3f_staged` movement basis 1116 at `4780 B`);
 // speed curve reading `projectile->forward` directly 1083 (`4616 B, fr 0x108`); calling `function_b77d0` 1176 (`4528 B`,
 // stays a call under /Ob1). Still BLOCKED-BY 0xfaa30 (file /Ob1).
+// M3 lane 2 r232 (fast screen with 0xfaa30, 0x30bf0, 0xfc030 and 0xb77d0 MATCH, 0xfaa60 1125; control 976 at 4682 B):
+// retail calls 0xfaa30 at the four sites inside the step loop and expands it at the two outside it, and calls 0x24590
+// at both of the loop's magnitude sites; ours calls 0xfaa30 at all six and expands 0x24590. Forms: the contrail's
+// elapsed time named inside its block 976 (same code); the average velocity copied from the velocity local 976 (same
+// code); `0.5f * fall` 976 (same code); gravity times the remaining time written at both uses with no `fall` local
+// 976 (same code); `collision_count > 0` at the contrail test 977. Still BLOCKED-BY 0xfaa30 (file /Ob1). Body
+// unchanged.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {
@@ -3476,6 +3483,14 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // `impact_cosine` 1198 (`4840 B, al=536, mk=181`); tail switch as `if/else if` 1206 (`4752 B`); direct `function_30bf0` on
 // `direction` 1293 (`4716 B`); loop-initialized `effects`/`sounds` arrays 1464 (`5048 B`). Still BLOCKED-BY `0xfaa30` (`/Ob1`)
 // and `projectile_effect_parameters_initialize` `flags = 0` (`0xfcbc0`). Body unchanged at 1125.
+// F622: Frame 0x21c vs 0x218. Speed spills at +0x1c then +0x10. Damage at +0xd8 and effect
+// parameters at +0x78 vs a shared +0x60. copy_vector on input and fallback 1147, both damage
+// directions 1126, marker 1125, both zero paths 1165, reflected displacement 1125, sound velocity 1269.
+// scaled_difference3f for parallel 1164, reflection 1177, falloff offset 1256. projectile_pin_real for
+// damage 1170, effect scales 1125. memset on both arrays 1177. Shared response 0 or 3 test 1164.
+// s_object_header_datum type tests 1125, second damage material as c_type_47f957 1125, effect
+// material equality 1125. Model s_tag_array 1125, three s_tag_reference fields 1125, s_projectile_target
+// contact and typed material and normal 1125, with copy_vector for that normal 1189 (4828 bytes).
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)

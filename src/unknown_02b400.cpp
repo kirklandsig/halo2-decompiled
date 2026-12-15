@@ -10,6 +10,7 @@
 #include "unknown_0259d0.h"
 #include <math.h>
 #include "globals.h"
+#include "render_view_storage.h"
 #include "vector_products.h"
 #include "matrix_transform.h"
 
@@ -76,8 +77,6 @@ struct s_2f970_view
 	byte unknown69[3];
 	real offset_x, offset_y;
 };
-
-bool g_4ba019;
 
 struct s_short_bounds_3f660
 {
