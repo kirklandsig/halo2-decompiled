@@ -3909,6 +3909,16 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // scalar horizontal/vertical velocity locals (with or without `if (!((local_2->field_3 |= 8) & 0x10))`), and the
 // by-value jump helper + `|= 8 & 0x10` all stay `612` (`2396/2396 B, +0x9, EDI`), and the normalize-inside jump helper
 // (with or without `|= 8 & 0x10`) gives `632` (`2416 B, +0x9, EDI`). Body unchanged at 399.
+// M3 lane GA r150 (11 genuinely untried compiled fast trials with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0
+// and 0x259d90 all MATCH every run, 0 caveats; control 399 at 2416/2396 B, +0x51, actor in EBX; body unchanged): on
+// HEAD: typed `s_handler_actor_view::perception_index` and `command.type/reference/second_reference` tie `399` (`2416 B,
+// EBX`, same code); existing `copy_vector` in case 2 `481` (`2416 B, +0x51, EBX`), in tail `unknown458` copies `594`
+// (`2432 B, +0xa, EBP`), and at all three vector-copy sites `594` (`2432 B, +0xa, EBP`). On the exact-size retail-shaped
+// base (case 2 aggregate after `0x41c`/`0x420`, case 4 `dot3f`, `case 7/8 -> case 0`, case 5 `!e70e0`, split case-6 and
+// case-18 inline helpers, held case-21 ref, direct case-20 `dx/dy/dz`): `copy_vector` in case 2 only `615` (`2396/2396 B,
+// EDI`), in tail `unknown290 -> unknown458` only `626` (`2384 B, EDI`), at all three sites `580` (`2416 B, EBP`), at
+// both actor-to-actor sites `571` (`2408 B, EBP`; same `571` also reading `arg_2` in case 21 or in the tail), and reading
+// `arg_2` in cases 4 and 5 `614` (`2384 B, EDI`). Body unchanged at 399.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
