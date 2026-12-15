@@ -1,6 +1,8 @@
 /* port/link/game_runtime.c: the C runtime functions the game's own objects
-   call on the paths a run with the game's data reaches, and that no game
-   file defines, for the port's link.
+   call and no game file defines, for the port's link: the 27 a run with
+   the game's data reaches, the 18 no run has reached yet (the file,
+   print and scan calls, asin, atoi, calloc, free, strchr, strcpy,
+   strncmp), and exp2, which only an optimised build's objects call.
 
    The console linked its C library into the game. port/compat declares the
    names the game uses (each a C call, __cdecl), and the port's compat
@@ -8,9 +10,9 @@
    relies on (rand, memcpy of overlapping blocks, fopen, qsort, the wide
    text calls, under port_ names). Every other C runtime name the game's
    objects call is left to the host's libraries. This file gives each of
-   those the game is seen to call (port/link.py --count-calls, with the
-   game's data: port/link/README.md, "The game's C runtime calls") a
-   definition of its own, under the name port_game_<name>; port/link.py
+   those (port/link/README.md, "The game's C runtime calls"; port/link.py
+   --count-calls says which a run reaches) a definition of its own, under
+   the name port_game_<name>; port/link.py
    points the link's copies of the game's objects at it (the game's source
    and objects are unchanged), and the port's own code keeps calling the
    host's library by the plain name.
@@ -19,9 +21,10 @@
    (their arguments and how the game uses the result) find the meaning the
    host's function has. The notes say what the game relies on, and
    port/link/link_test.py's runtime check calls each one as a game file
-   does and checks it. A name whose host meaning differs would get a body
-   of the port's own here, written from the game's usage; none of the
-   names called so far needs one.
+   does and checks it (those no run reaches against the host's own
+   function too, edge cases included). A name whose host meaning differs
+   would get a body of the port's own here, written from the game's usage;
+   none of the 46 needs one.
 
    The definitions also give the host's library the stack it is built for:
    the game's code keeps the stack 4-byte aligned, as Microsoft's ABI does,
@@ -37,6 +40,8 @@
 #if defined(__ELF__)
 
 #include <math.h>
+#include <stdarg.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -79,6 +84,26 @@ PORT_GAME int port_game_memcmp(const void *a, const void *b, size_t count)
 	int result = memcmp(a, b, count);
 	PORT_GAME_CALLED();
 	return result;
+}
+
+/* calloc and free: the default allocator and release of the game's zlib
+   copy (src/unknown_2cb5b0.cpp), for a stream that brings none: count
+   blocks of size bytes, all zero, or null when there is no room (the
+   product too large included); and the release of such a block (null
+   allowed). Only that pair calls them, so a block the game frees here is
+   always one this calloc handed out; both are the host's heap. */
+
+PORT_GAME void *port_game_calloc(size_t count, size_t size)
+{
+	void *result = calloc(count, size);
+	PORT_GAME_CALLED();
+	return result;
+}
+
+PORT_GAME void port_game_free(void *address)
+{
+	free(address);
+	PORT_GAME_CALLED();
 }
 
 /* ------------------------------------------------------------------ text
@@ -141,6 +166,48 @@ PORT_GAME char *port_game_strstr(const char *text, const char *pattern)
 	return result;
 }
 
+/* strchr: the first place of a character, the zero at the end included,
+   or null (whether a map name holds a path separator). strcpy: a text and
+   its zero into a block of its length + 1 (the physics library's string
+   copy). strncmp: at most count characters, up to the first zero, each
+   compared as an unsigned byte. The game tests it for zero (session and
+   map names), and one caller orders two gamertags by its sign
+   (src/unknown_1a2ca7.cpp); both libraries compare unsigned bytes, so a
+   letter past 127 sorts after every plain one on both. */
+
+PORT_GAME char *port_game_strchr(const char *text, int character)
+{
+	char *result = strchr(text, character);
+	PORT_GAME_CALLED();
+	return result;
+}
+
+PORT_GAME char *port_game_strcpy(char *destination, const char *source)
+{
+	char *result = strcpy(destination, source);
+	PORT_GAME_CALLED();
+	return result;
+}
+
+PORT_GAME int port_game_strncmp(const char *a, const char *b, size_t count)
+{
+	int result = strncmp(a, b, count);
+	PORT_GAME_CALLED();
+	return result;
+}
+
+/* atoi: the decimal number at the start of a text (white space and a sign
+   before it), 0 when there is none: the length a received header gives
+   (src/unknown_0b66c0.cpp). A number that does not fit an int has no
+   defined result; the host's library gives the nearest int. */
+
+PORT_GAME int port_game_atoi(const char *text)
+{
+	int result = atoi(text);
+	PORT_GAME_CALLED();
+	return result;
+}
+
 /* ------------------------------------------------------------------ math
 
    The double functions of the C standard, each a C call returning its
@@ -149,9 +216,12 @@ PORT_GAME char *port_game_strstr(const char *text, const char *pattern)
    with the meaning the standard gives it: fmod's result takes the sign of
    its first argument, atan2 gives the angle in all four quadrants, floor
    and ceil round toward minus and plus infinity, acos of a value the game
-   has clamped to [-1, 1] (src/clamped_arccosine.cpp). The last bits of a
+   has clamped to [-1, 1] (src/clamped_arccosine.cpp), asin of a clamped
+   value or of a radius over a longer distance. The last bits of a
    result are the host's (the console's library has its own algorithms;
-   port/README.md, "Host differences"). */
+   port/README.md, "Host differences"). No game file calls exp2 itself:
+   clang makes it of pow(2.0, x) when the game's files are built optimised
+   (src/unknown_050690.cpp, src/unknown_192b90.cpp). */
 
 #define PORT_GAME_MATH1(name) \
 	PORT_GAME double port_game_##name(double x) \
@@ -173,8 +243,10 @@ PORT_GAME_MATH1(sin)
 PORT_GAME_MATH1(cos)
 PORT_GAME_MATH1(tan)
 PORT_GAME_MATH1(acos)
+PORT_GAME_MATH1(asin)
 PORT_GAME_MATH1(atan)
 PORT_GAME_MATH1(exp)
+PORT_GAME_MATH1(exp2)
 PORT_GAME_MATH1(log)
 PORT_GAME_MATH1(log10)
 PORT_GAME_MATH1(floor)
@@ -185,6 +257,124 @@ PORT_GAME_MATH2(fmod)
 
 #undef PORT_GAME_MATH1
 #undef PORT_GAME_MATH2
+
+/* ----------------------------------------------------------------- files
+
+   The game's files come from its fopen, the port's (port_fopen in
+   port/compat/msvc_runtime.c: the console's path mapped to the host's),
+   which hands back the host library's own FILE; these take it as it is.
+   Two readers use them: the launch file (src/game_loop.cpp: "r", fscanf
+   "%*s\n%*s\n" skips two words, tested for no field assigned, then fgets
+   of up to 254 characters, the line's end kept, which the game cuts at
+   its first CR, LF or tab itself; in a file that ends sooner fgets finds
+   no line, so no name is read whatever fscanf answers there), and the
+   debug file reader and writer (src/unknown_2d7880.cpp,
+   src/unknown_2d7aa0.cpp: "rb" and "wb"; fread and fwrite of single bytes,
+   a count of 0 or less taken as the end; fseek's origins 0, 1 and 2 and
+   its result tested for zero; ftell, -1 on failure; fflush; fclose). The
+   origins are the same numbers in both libraries. fscanf hands its
+   argument list to the host's vfscanf. */
+
+PORT_GAME int port_game_fclose(FILE *file)
+{
+	int result = fclose(file);
+	PORT_GAME_CALLED();
+	return result;
+}
+
+PORT_GAME int port_game_fflush(FILE *file)
+{
+	int result = fflush(file);
+	PORT_GAME_CALLED();
+	return result;
+}
+
+PORT_GAME char *port_game_fgets(char *text, int count, FILE *file)
+{
+	char *result = fgets(text, count, file);
+	PORT_GAME_CALLED();
+	return result;
+}
+
+PORT_GAME size_t port_game_fread(void *data, size_t size, size_t count, FILE *file)
+{
+	size_t result = fread(data, size, count, file);
+	PORT_GAME_CALLED();
+	return result;
+}
+
+PORT_GAME size_t port_game_fwrite(const void *data, size_t size, size_t count, FILE *file)
+{
+	size_t result = fwrite(data, size, count, file);
+	PORT_GAME_CALLED();
+	return result;
+}
+
+PORT_GAME int port_game_fseek(FILE *file, long offset, int origin)
+{
+	int result = fseek(file, offset, origin);
+	PORT_GAME_CALLED();
+	return result;
+}
+
+PORT_GAME long port_game_ftell(FILE *file)
+{
+	long result = ftell(file);
+	PORT_GAME_CALLED();
+	return result;
+}
+
+PORT_GAME int port_game_fscanf(FILE *file, const char *format, ...)
+{
+	va_list arguments;
+	int result;
+	va_start(arguments, format);
+	result = vfscanf(file, format, arguments);
+	va_end(arguments);
+	PORT_GAME_CALLED();
+	return result;
+}
+
+/* ----------------------------------------------------------------- print
+
+   printf: the debug output's text ("%s", src/debug_writer_2d7c00.cpp).
+   sprintf: the network address as text, two hex digits and a separator a
+   byte ("%02x%c", the last separator a zero; src/unknown_153750.cpp).
+   vsprintf: the game's own variadic wrapper (src/unknown_2d8cc0.cpp),
+   called with "0x%x". None prints a floating-point number, the one place
+   the two libraries print differently (lane 12's _vsnprintf has
+   Microsoft's rules for those), so each is the host's own; the argument
+   list goes on to the host's v- form (on 32-bit x86 a va_list is a plain
+   pointer to the arguments in both ABIs). */
+
+PORT_GAME int port_game_printf(const char *format, ...)
+{
+	va_list arguments;
+	int result;
+	va_start(arguments, format);
+	result = vprintf(format, arguments);
+	va_end(arguments);
+	PORT_GAME_CALLED();
+	return result;
+}
+
+PORT_GAME int port_game_sprintf(char *buffer, const char *format, ...)
+{
+	va_list arguments;
+	int result;
+	va_start(arguments, format);
+	result = vsprintf(buffer, format, arguments);
+	va_end(arguments);
+	PORT_GAME_CALLED();
+	return result;
+}
+
+PORT_GAME int port_game_vsprintf(char *buffer, const char *format, va_list arguments)
+{
+	int result = vsprintf(buffer, format, arguments);
+	PORT_GAME_CALLED();
+	return result;
+}
 
 /* ------------------------------------------------------------ the system
 

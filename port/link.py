@@ -131,6 +131,20 @@ unresolved symbols allowed, and write under build/port/<tag>/:
                                 a console drive's folder (its root's or one a
                                 HALO2_PORT_DRIVE_<LETTER> names): opens,
                                 failed opens, opens for writing, size
+  loops.tsv                     with --loops or --game-opt: the loops of the
+                                game's objects, with no call in them, that
+                                only another thread's write can end (wait)
+                                or nothing at all (endless), from
+                                port/link/loops.py; --compare says which
+                                waits of the earlier run are endless here
+                                (the optimiser folded their read) and which
+                                endless loops are gone
+  reach.tsv                     with --reach: the locals, by-value parameters
+                                and globals that code reads or writes past
+                                the end of through their address, in this
+                                file or in a function another file defines,
+                                from port/link/reach.py; for a global, what
+                                the image keeps in the bytes after it
   globals.tsv, globals/         the missing globals: each one's size (the
                                 compiler's sizeof in a unit that includes a
                                 game file using it), how it was sized, and
@@ -261,6 +275,25 @@ FALLBACK_SHIM_HEADERS = ("xtl.h", "xonline.h", "xhv.h")
 # the allocation for null before it constructs, as the console's code does;
 # no exceptions and no run-time type information, as the console build.
 PORT_CODEGEN_FLAGS = ["-fcheck-new", "-fno-rtti", "-fno-exceptions"]
+
+# --game-opt LEVEL: the game's files at -O<LEVEL>, with each of these taking
+# away something an optimising compiler assumes and the console's compiler
+# did not, which the game's source does not keep to (port/link/README.md,
+# "An optimised game build"): memory read through a pointer of another type;
+# signed numbers that wrap round; a null pointer read or offset before it is
+# tested; a function that ends without its result; an endless loop written
+# on purpose; a number too large for an int converted to one; and a loop
+# that waits for another thread by reading plain memory again, whose read
+# clang's optimiser otherwise folds on a path with no call. None of the GCC
+# flags tried keeps that read (port/link/README.md), so a GCC build has the
+# game's one such wait endless, and --loops shows it; GCC is not the port's
+# compiler.
+GAME_OPT_FLAGS = {
+    "clang": ["-fno-strict-aliasing", "-fwrapv", "-fno-delete-null-pointer-checks", "-fno-strict-return",
+              "-fno-finite-loops", "-fno-strict-float-cast-overflow",
+              "-mllvm", "-enable-load-in-loop-pre=false"],
+    "gcc": ["-fno-strict-aliasing", "-fwrapv", "-fno-delete-null-pointer-checks", "-fno-finite-loops"],
+}
 
 STRONG_TYPES = set("TDBRGSCui")      # nm: defined, global, not weak
 WEAK_TYPES = set("WV")               # nm: defined weak (inline, templates)
@@ -530,6 +563,128 @@ def with_port_opt(cmd, level):
     if not level:
         return list(cmd)
     return [f for f in cmd if not re.fullmatch(r"-O[0-3sz]?", f)] + ["-O" + level]
+
+
+def loop_rows(objects, out, jobs):
+    """port/link/loops.py over the game's objects [(file, object path)]:
+    ([(kind, file, function, address, instructions, listing)], the loops it
+    gave up on), or (None, why not)."""
+    by_path = dict((obj, src) for src, obj in objects)
+    (out / "loops.rsp").write_text("".join(o + "\n" for _, o in objects))
+    p = run([sys.executable, "port/link/loops.py", "--jobs", str(jobs), "--list",
+             os.path.relpath(out / "loops.rsp", ROOT)])
+    (out / "loops.rsp").unlink()
+    if p.returncode:
+        return None, p.stderr.strip()[-300:] or "exit %d" % p.returncode
+    rows = []
+    for line in p.stdout.splitlines()[1:]:
+        kind, obj, function, at, n, text = line.split("\t", 5)
+        rows.append((kind, by_path.get(obj, obj), function, at, n, text))
+    m = re.search(r"(\d+) loops grow", p.stderr)
+    return sorted(rows), int(m.group(1)) if m else 0
+
+
+def reach_commands(built, compile_cmd, port_built):
+    """[(source, the command that builds it, with no -c, -o or source)] of
+    the game's files and the port's own, the latter from their logs."""
+    out = [(r["file"], list(compile_cmd)) for r in built]
+    for r in port_built:
+        log = ROOT / (r["object"][:-2] + ".log")
+        line = log.read_text(errors="replace").split("\n", 1)[0] if log.exists() else ""
+        if " -c -o " in line and line.endswith(" " + r["file"]):
+            out.append((r["file"], line.split(" -c -o ", 1)[0].split()))
+    return out
+
+
+def reach_rows(commands, out, jobs):
+    """port/link/reach.py over [(source, command)]: ([(kind, access, file,
+    function, variable, size, reached, at, calls)], its count line), or
+    (None, why not)."""
+    listed = out / "reach.cmds"
+    listed.write_text("".join(json.dumps([s, c]) + "\n" for s, c in commands))
+    p = run([sys.executable, "port/link/reach.py", "--jobs", str(jobs), os.path.relpath(listed, ROOT)])
+    listed.unlink()
+    lines = p.stdout.splitlines()
+    if not lines or not lines[0].startswith("kind\t"):
+        return None, p.stderr.strip()[-300:] or "exit %d" % p.returncode
+    rows = [tuple(r[:5]) + (int(r[5]), int(r[6])) + tuple(r[7:9]) for r in (l.split("\t") for l in lines[1:])]
+    return rows, "; ".join(p.stderr.strip().splitlines())
+
+
+GAME_ADDRESS_RE = re.compile(r"\?g_([0-9a-f]{6})@@")
+
+
+def after_global(dsyms, name, size, reached):
+    """What an image keeps in the bytes past a global that code reaches:
+    (True, text) when each variable there is as far from it as the game's
+    own addresses (g_<address>) put them, (False, text) when one is not or
+    when nothing has a place there. dsyms: data_symbols with object names."""
+    here = [a for a, _, n in dsyms if n == name]
+    own = GAME_ADDRESS_RE.match(name)
+    if not here:
+        return False, "not in the image"
+    start, end = (reached, 0) if reached < 0 else (size, reached)
+    same, seen = True, []
+    for a, n_size, n in dsyms:
+        off = a - here[0]
+        if n == name or off >= end or off + max(n_size, 1) <= start:
+            continue
+        m = GAME_ADDRESS_RE.match(n)
+        kept = bool(m and own and int(m.group(1), 16) - int(own.group(1), 16) == off)
+        same = same and kept
+        seen.append("%s at %+d%s" % (name_parts(n, n)[0] if not m else "g_" + m.group(1), off,
+                                     "" if kept else " (not its place in the game)"))
+    if not seen:
+        return False, "nothing of the program's"
+    return same, "; ".join(seen[:6]) + ("; %d more" % (len(seen) - 6) if len(seen) > 6 else "")
+
+
+def reach_report(args, built, compile_cmd, port_built, out, image, unlink):
+    """Writes reach.tsv; returns its summary line."""
+    rows, note = reach_rows(reach_commands(built, compile_cmd, port_built), out, args.jobs) \
+        if args.compiler == "clang" else (None, "it reads clang's text form")
+    if rows is None:
+        return "variables reached past their end: not looked for (%s)" % note
+    mangled = re.compile(r"\?[^\s()]+")
+    dem = demangle_all(set(n for r in rows for n in [r[3], r[4]] + mangled.findall(r[8])))
+    dsyms = [(a, n, unlink.get(s, s)) for a, n, s in data_symbols(image)] if image.exists() else []
+    moved, seen = 0, collections.Counter()
+    with open(out / "reach.tsv", "w") as f:
+        f.write("kind\taccess\tfile\tfunction\tvariable\tsize\treached\tat\tcalls\tafter it in the image\n")
+        for r in rows:
+            same, after = after_global(dsyms, r[4], r[5], r[6]) if r[0] == "global" else (True, "")
+            moved += not same
+            seen[(r[0] == "global", r[1])] += 1
+            f.write("\t".join(r[:3] + (dem.get(r[3], r[3]), dem.get(r[4], r[4]), str(r[5]), str(r[6]), r[7],
+                                      mangled.sub(lambda m: dem.get(m.group(0), m.group(0)), r[8]),
+                                      ("as in the game: " if same and after else "") + after)) + "\n")
+    return "variables reached past their end through their address: locals and by-value parameters %d written, " \
+        "%d read; globals %d written, %d read, %d of these %d with other variables after them than in the game " \
+        "(reach.tsv; %s)" % (seen[(False, "write")], seen[(False, "read")], seen[(True, "write")], seen[(True, "read")],
+                             moved, seen[(True, "write")] + seen[(True, "read")], note)
+
+
+def compare_loops(old_file, rows):
+    """What became of an earlier run's waits and endless loops (its
+    loops.tsv): one summary line and its details, by file and function."""
+    try:
+        old_rows = list(csv.reader(open(old_file), delimiter="\t", quoting=csv.QUOTE_NONE))[1:]
+    except OSError:
+        return None, []
+    def kinds_of(rs, f, s):
+        out = collections.defaultdict(set)
+        for r in rs:
+            out[(r[f], r[s])].add(r[0])
+        return out
+    # loops.tsv: kind, file, function, name, ...; rows: kind, file, name, ...
+    was, now = kinds_of(old_rows, 1, 3), kinds_of(rows, 1, 2)
+    folded = sorted(k for k in now if "endless" in now[k] and "endless" not in was.get(k, ()) and "wait" in was.get(k, ()))
+    dropped = sorted(k for k in was if "endless" in was[k] and k not in now)
+    dem = demangle_all(set(n for _, n in folded + dropped))
+    line = "against the earlier run: functions whose wait is now endless (its read folded): %d; whose endless loop " \
+        "is gone: %d" % (len(folded), len(dropped))
+    return line, ["%s\t%s\t%s" % (what, f, dem.get(n, n)) for what, ks in
+                  (("wait now endless", folded), ("endless loop gone", dropped)) for f, n in ks]
 
 
 def build_port_sources(args, compile_cmd, objdir):
@@ -4665,6 +4820,10 @@ def game_command(args, probe):
         flag_source += ", GAME_BUILD=1"
     elif "-DGAME_BUILD=1" in syntax_cmd:
         flag_source += ", GAME_BUILD=1 (the probe's default)"
+    if getattr(args, "game_opt", None):
+        added = ["-O" + args.game_opt] + GAME_OPT_FLAGS[args.compiler]
+        syntax_cmd += added
+        flag_source += ", optimised (--game-opt %s: %s)" % (args.game_opt, " ".join(added))
     syntax_cmd += ["-D" + d for d in args.define] + list(args.flag)
     if args.flag:
         flag_source += ", with " + " ".join(args.flag)
@@ -6044,6 +6203,19 @@ def main():
                          "software pixel stage, the sound) at -O<LEVEL> in place of the level their "
                          "folder's command names (-O1): a long data run spends nearly all its time "
                          "in the pixel stage. The game's files keep the probe's command")
+    ap.add_argument("--game-opt", choices=["1", "2", "3", "s"], metavar="LEVEL",
+                    help="build the game's files (and the port's C++ files) at -O<LEVEL>, with the flags "
+                         "that take away what the compiler would assume and the game's source does not keep "
+                         "to (GAME_OPT_FLAGS; port/link/README.md, \"An optimised game build\"); implies "
+                         "--loops")
+    ap.add_argument("--loops", action="store_true",
+                    help="list the loops of the game's objects that only another thread's write, or "
+                         "nothing at all, can end (loops.tsv, by port/link/loops.py); with --compare, the "
+                         "waits whose read this build's compiler folded and the endless loops it dropped")
+    ap.add_argument("--reach", action="store_true",
+                    help="clang only: list the variables that code reads or writes past the end of through their "
+                         "address, also in functions other files define (reach.tsv, by port/link/reach.py; about "
+                         "half a minute more)")
     ap.add_argument("--ms-native", action="store_true",
                     help="with a clang msvc target: leave out the forced port/compat/msvc.h, so "
                          "clang reads Microsoft's keywords itself and every name carries its "
@@ -7378,6 +7550,29 @@ def main():
                 ", ".join(str(s) for s in sorted(set(s for _, s in ds), key=lambda x: (x is None, x))),
                 "; ".join(sorted(set(def_sites(name, o) for o, _ in ds))), image_keeps(name, kind, ds)))
 
+    # the loops nothing inside them can end
+    loop_lines, loops_found = [], None
+    if args.loops or args.game_opt:
+        if built and is_elf(ROOT / built[0]["object"]):
+            loops_found, gave_up = loop_rows([(r["file"], r["object"]) for r in built], out, args.jobs)
+        else:
+            gave_up = "the objects are not ELF"
+        if loops_found is None:
+            loop_lines.append("loops: not listed (%s)" % gave_up)
+        else:
+            ldem = demangle_all(set(r[2] for r in loops_found))
+            with open(out / "loops.tsv", "w") as f:
+                f.write("kind\tfile\tfunction\tmangled\tat\tinstructions\tlisting\n")
+                for kind, src, name, at, n, text in loops_found:
+                    f.write("\t".join((kind, src, ldem.get(name, name), name, at, n, text)) + "\n")
+            loop_lines.append("loops with no call that end only by another thread's write: %d; that nothing ends: "
+                              "%d (loops.tsv)" % (sum(1 for r in loops_found if r[0] == "wait"),
+                                                  sum(1 for r in loops_found if r[0] == "endless")))
+
+    # the variables code reaches past the end of through their address
+    if args.reach:
+        loop_lines.append(reach_report(args, built, compile_cmd, port_built, out, image, unlink))
+
     # comparison with an earlier run
     compare_lines = []
     if args.compare:
@@ -7403,8 +7598,15 @@ def main():
                 if a or b:
                     compare_lines.append("  %-22s %5d -> %5d (%d new, %d gone)" % (g, len(a), len(b),
                                                                              len(b - a), len(a - b)))
+            loop_note, loop_details = compare_loops(old_dir / "loops.tsv", loops_found) \
+                if loops_found is not None else (None, [])
+            if loop_note:
+                loop_lines.append("  " + loop_note + (" (%s)" % "; ".join(
+                    d.split("\t")[2] for d in loop_details[:6]) if loop_details else ""))
             with open(out / "compare.txt", "w") as f:
                 f.write("\n".join(compare_lines) + "\n")
+                if loop_note:
+                    f.write("\n# %s\n" % loop_note + "".join(d + "\n" for d in loop_details))
                 f.write("\n# files that now build\n" + "".join(x + "\n" for x in gained))
                 f.write("\n# files that no longer build\n" + "".join(x + "\n" for x in lost))
                 for title, names in (("new undefined names", sorted(set(new_group) - set(old_group))),
@@ -7589,6 +7791,7 @@ def main():
                                               "match" % plat_ms if plat_ms else ""))
     lines.append("platform names in the probe failures' logs: %d (probe-platform-names.tsv; "
                  "every error up to the error limit)" % len(blocked))
+    lines.extend(loop_lines)
     lines.extend(compare_lines[:1 + len(GROUPS)])
     lines.extend(windows_lines)
     lines.append("time: compile %.0f s, total %.0f s" % (t_compile, time.time() - t0))
