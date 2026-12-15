@@ -1972,6 +1972,20 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // 1243 B; with function-scope material, switch (root->type), y, x, z hit and aggregate publish: scalar z, y, x origin
 // 328 at 1258 B, point3f z, y, x origin 326 at 1258 B, non-union z, y, x origin + i, k, j normal 346 at 1222 B).
 // Body unchanged at 238.
+// M3 lane GD r99 (24 valid untried compiled fast trials + 1 repro across 2 batches checking all 12 matched peers
+// 0x1829b0, 0x1821d0, 0x182800, 0x183670, 0x182020, 0x182b90, 0x181db0, 0x183da0, 0x14a300, 0x1cf280, 0x1cf300 and
+// 0x1ee410 MATCH every run, 0 caveats on 0x1822f0; control 238 at 1247/1243 B, +0x2, fr=0x40; repro of clean exact-
+// length 232 base 232 at 1243/1243 B, -6 under bar; body unchanged): on HEAD (3), renaming `origin` ahead of `hit` and
+// `dot3f_kij` plane-side tests in both kind-24 arms tie 238 (`1247 B`), and `s_dwords3` publish copy for `hit` scores
+// 340 (`1227 B`). On the clean 232 base (21): renaming `origin` ahead of `hit` (alone, with `hit` renamed after, with
+// `plane` renamed too, or with `second` renamed), declaring `hit` before `origin`, uninitialized `origin`/`hit`
+// declarations, top-of-function `hit`/`origin`/`plane` declarations, typed transform struct replacing `+0x50`, using
+// `get_shape()` on `first`, `s_dwords3` `origin` copy, `dot3f_kij` plane-side tests, and `basis_dot_xzy` plane-side
+// tests all tie 232 (`1243 B`, `fr=0x40`, keeping `origin` below `hit`); `dot3f_kij` `plane.d` 234 (`1243 B`); `switch
+// (root->type)` 297 (`1243 B`); three scalar `z, y, x` `origin` locals 302 (`1243 B`, `fr=0x40`, moves `second` to
+// retail's `[esp+0x20]` slot); non-union `z, y, x` `origin` 304 (`1243 B`); single-exit exclusion helper 305 (`1245 B`);
+// kind-24 shape local 321 (`1246 B`); aggregate or `s_dwords3` `hit` publish 340 (`1226 B`); `hit`-before-`origin`
+// declaration + `z, y, x` `origin` + `y, x, z` `hit` + aggregate publish 347 (`1243 B`). Body unchanged at 238.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

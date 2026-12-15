@@ -3301,6 +3301,17 @@ real magnitude3d(vector3f const *v);
 // the 3-statement `k,j,i` `side` dot + `basis_dot_xzy` base, `b`-first `perpendicular` `466` (`2875 B, rel=0xec,
 // ek=xmm2`) and a file-local `edge.k`-first `perpendicular` cross helper `590` (`2893 B, rel=0xec, ek=xmm2`); on `164`,
 // `b`-first `side` cross ties `164` (`2867 B, rel=0xec, ek=xmm0`). Body unchanged at 343.
+// M3 lane GC r98 (16 compiled untried fast trials with all 8 matched peers 0x120790, 0x2469b0, 0x16a440, 0x17a380,
+// 0x1689b0, 0x1696d0, 0x1697c0 and 0xc2d00 MATCH every run, 0 caveats; control 343 at 2896/2882 B, +0x2e, fr=0xb964;
+// body unchanged): on HEAD (12 trials), empty `if` + `else` for `fabs(distance) < 0.01f && inside` and `s_prism const
+// &prism` tie 343 (`2896 B`, same code); existing `particle_vector_squared_2b` or `particle_direction_squared_2b` on
+// `edge` 606 each (`2909 B`), `particle_vector_squared_2b` on `difference` 610 (`2909 B`); `real_point3d_set(out, ...)`
+// with inline `1.0f / count` 611 (`2909 B`); `point2f const *points = prism->points` 621 (`2918 B, +0x1`); existing
+// `dot3f_kij` on `side` (either arg order) 632 (`2935 B`), paired with `basis_dot_xzy` on `amount` 563 (`2922 B`);
+// in-place `/=` or `*=` (`1.0f / count`) on `face_sum`/`edge_sum` followed by `*out = sum` 675 each (`2957 B`). On
+// the rebuilt held `112` lead (4 trials): `particle_vector_squared_2b` on `edge` 575 (`2876 B`), `dot3f_kij` on `side`
+// 592 (`2902 B`), paired with `basis_dot_xzy` 507 (`2889 B`), plus unstaged `j,i,k` `perpendicular` 603 (`2860 B`).
+// Body unchanged at 343.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
