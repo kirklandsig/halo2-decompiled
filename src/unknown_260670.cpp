@@ -27,7 +27,7 @@ struct firing_position_post_evaluator
 	short flags;
 	bool (__stdcall *proc)(long, s_type_967e20 *, s_type_b36ac5 *);
 };
-extern firing_position_post_evaluator g_44adf0[12];
+extern firing_position_post_evaluator g_44adf0[];
 extern s_type_b36ac5 *g_51eca0;
 short g_51ec9c;
 
