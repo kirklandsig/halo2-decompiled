@@ -1406,6 +1406,17 @@ PRIVATE __forceinline void decal_vector_17ef10(transform4x3f const *m,
 // Other forms: a `matrix` pointer local 846, for the matrix rows only 837; a `bounds` pointer local 12; the orientation
 // block, the sequence choice, the bounds or the texture test each as a helper: no match alone or combined (13 to 274
 // rows).
+// copy_vector on the identity path 840, into the destination 863, before scaling 899, on the inverse 835,
+// on both fallback axes 837. Shared sweep point 943, axes 912, both 1001, with the inverse frame 974.
+// The follow transforms in the same four roles 947/917/975/939. transform_vector_into_frame_205be0 alone
+// 831 (3596/3591, still a 0x90 frame, gain six), with normalize2d_fast 859, in place 905, planar dot 850.
+// Sweep and inverse with one fill helper 870, preparation fields 945, both 885, shared products 860.
+// NOT kept: one-caller fill and store order 864, typed sprites 864, parent point 864. The shared row point
+// alone 962, with axes and inverse 995, on the typed path 862, also 862 with direction_scale. Planar dot
+// and unsigned walk 850, attachment point alone 943 or with both writes 857, transforms in place 871,
+// axes alone in place 849. The latter gets the 0x60 frame but reloads scale at +0x53. Both axes set by
+// vector3f_assign 837, signed first and converted second coordinate 856 with either setter or direct stores,
+// with the shared inverse 840.
 // @retail 0x17ef10
 bool function_17ef10(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,
