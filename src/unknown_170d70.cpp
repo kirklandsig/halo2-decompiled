@@ -1879,6 +1879,22 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // `vector3d_from_points3d` `292` (`1474 B`). Combined early-`tk` + vector-first transform + `a`-first cross `179`
 // (`1470 B, 360/359, al=162, mk=137`, NOT kept: match-only declaration move + 6 B over retail, held as a patch). Body
 // and headers unchanged at 199.
+// M3 lane GD r94 (15 compiled fast trials checking all 9 matched peers 0x24590, 0x3ea30, 0x16ebf0, 0x1701f0, 0x170630,
+// 0x170fd0, 0x171d00, 0x1726d0 and 0x1c3770 MATCH every run plus 0x22850, 0 caveats on 0x171d90; control 199 at
+// 1468/1464 B, +0x2a, fr=0x50, 0x22850=86 fast; body and headers unchanged): in shared `rotation_from_axis_sine_cosine`
+// (`include/vector_products.h`, restored): `0x1546f0`/`0x17fd20`-exact unparenthesized `(1.0f - cosine) * axis->j *
+// axis->i` / `k*i` / `k*j` (no `t`/`tij`/`tk`/`tki`/`tkj`) 356 (`1481 B, 0x22850=116`); `tk = t * axis->k` ahead of
+// `tij` 325 (`1464/1464 B, +0x1c, 0x22850=86`) and with `(t * axis->j) * axis->i` 324 (`1464 B, 0x22850=115`); `tk`
+// between `left.i` and `forward.j` 182 (`1473 B, 0x22850=84`, fixes Rot-1 `mulss xmm1, [ecx+8]` and Rot-2 `squares`/
+// `sine_axis` slots while lowering `0x22850`, NOT kept: match-only declaration move and +9 B over retail, held as a
+// patch); `tk` before `left.j` re-checked on new `0x22850` 179 (`1470 B, 0x22850=86`, NOT kept); `sine * axis->*`
+// ties 199 (`0x22850=86`); `real t = 1.0f - cosine` before `forward.i` alone 186 (`1469 B, 0x22850=89`, regresses
+// `0x22850` and match-only move); matrix row pointers `f`/`l`/`u` 318 (`0x22850=86`); `(t * axis->j) * axis->i` +
+// `axis->*`-LHS `tk`/`tki`/`tkj` 208 (`0x22850=116`); early `tk` + `(t * axis->j) * axis->i` + `forward.j` first 195
+// (`1473 B, 0x22850=116`). Body-only forms: two-use `real fov = view->field_of_view;` 375 (`1484 B, +0x3`); `k,j,i`
+// `diff` + inline `(real)sqrt(diff.k*diff.k + diff.j*diff.j + diff.i*diff.i)` 303 (`1466 B`); `vector3f_rotate_into_axes`
+// on all four rotations 361 (`1445 B`, + early `tk` 358 at `1447 B, 0x22850=86`); `if (dot <= limit)` 303 (`1466 B`).
+// Body and headers unchanged at 199.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {
