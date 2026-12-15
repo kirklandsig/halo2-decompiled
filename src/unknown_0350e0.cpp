@@ -2554,6 +2554,14 @@ PRIVATE inline void direction_perpendicular_to_up(vector3f const *direction, vec
 // both with vector3d_from_points3d 143. Second cross alone via cross3f_staged 184 (no Y spill, extra
 // up read). Cases 1/3 stepwise Y 143. NOT kept: dot3f for X, Y or both 142/174/175, one-expression
 // Y or negative X 140/142. These change the first rounded pair.
+// AC762: Default alone to the single exit 185 (both branches reach the load, zero moves to XMM6),
+// implicit default with an inactive return 142, zero ordinate return before the angle 282. Cases 1/3
+// j,k pair via dot_product2d_stepwise for Y 141, dot_product2d for X 133, both 134. Completing each
+// pair and i in one expression 135 rounds X with k,i first. Interleaved accumulations 134.
+// cross_product2d for perpendicular k 133, vector3f_assign for the first or second cross 133/184,
+// first cross aggregate 133. Second setter removes the spill but computes offsets z,y,x (788 B).
+// Cases 1/3 descending reductions for X, Y or both 180/169/167. The joint loop restores the
+// separate case 1 X store but spills perpendicular k in case 3. The default still skips the result load.
 // @retail 0x2f2d0
 real function_2f2d0(vector3f const *direction, point3f const *position, long mode, real scale)
 {
@@ -7238,6 +7246,14 @@ typedef char assert_clip_4a1e0[(offsetof(s_clip_context_4a1e0, view.clip) == 0xa
 // (match-only copy). Clip and map one interval at a time 234, limits read per axis 287.
 // One projected bounds transfer 208, one for all paths 318. Both defaults through the
 // bounds record 192 held as a patch, only four gained and extra stack copies in both paths.
+// AC760. Screen shorts shared across all paths 313, after projection 219, long edges 205,
+// real edges 200. Clip limits from the overlap test 448 (loses 0x31170), direct context reads
+// 302. Clamps through color_delta 210, a clipped box through PIN 231 or color_delta 239.
+// vector2d_from_points2d for the clip span 184 held as a patch (1438 bytes, one-use
+// endpoint copies, frame 0x20 and two reciprocal multiplies per axis). For the screen
+// span 198, both corner offsets 218, offsets and clip span 200, clip points shared from
+// the overlap test 408 (loses 0x31170). A real viewport for all paths 237, with depth
+// and whole copies 264.
 // @retail 0x4a1e0
 void function_4a1e0(s_view_source *source, s_view_camera *camera, long resource_index,
     s_view_flags *flags, real unused_scale, bool enabled, real scale)
@@ -8603,10 +8619,11 @@ void function_4a780();
 // retail evaluates the sign test again in each place it uses the magnitude (four diamonds for |x| and |y|)
 #define ABSOLUTE_32350(value) ((value) >= 0.0f ? (value) : 0.0f - (value))
 
-// score 315 (was 370): frame 0xb40 and both query slots now match. First +0x5d is a branch displacement.
-// The two extent slots are reversed at 0x32454, the dot still sums k,j,i, and the box loads differ.
-// The 0x4a1e0 argument registers now agree, with EDX set early. The ordinary exits merge,
-// and four other exits return zero directly instead of reading the result byte.
+// score 261 (was 315): 1886 of 1896 bytes. Frame 0xb40 and both query slots match.
+// First +0x5d is a branch displacement. The two extent slots are reversed at 0x32454,
+// the dot still sums k,j,i, and the box loads differ. The 0x4a1e0 argument registers
+// agree, with EDX set early. All six exits are present, but four still return zero
+// directly instead of reading the result byte.
 // MiniMax I (11-20): no new form, no lower score (429): this round only re-measured the body; the constant 1 that retail holds in ebx through the inlined pass and the result byte that shares that pass's enabled slot both come from 0x44370 being inlined with its mode table folded, and that is blocked by 0x44370 (src/unknown_01cf50.cpp); what still differs is retail's smaller frame, its five epilogue copies and its ja/jbe diamond for |x| > |y|.
 // MiniMax B (11-19): no new form tried this round, no lower score (437): the constant 1 that retail holds in ebx
 // through the inlined pass and the result byte that shares that pass's enabled slot both come from 0x44370 being
@@ -8733,6 +8750,26 @@ void function_4a780();
 // scalar center 441, vector3d_from_points3d for the center offset 315. Common return
 // after two guards 453, inside the second query with a common return 333 or separate
 // ordinary return 315. Using the box test as the result with the current pass 373.
+// AC760. One shared call to function_32ce0 after the transition and continuation guards
+// 261. The compiler emits both calls and separates the ordinary success and failure exits.
+// On the opening body, byte result 404, one positive gate with both queries 325 or the
+// first query alone 325. One radius for both initial extents 359 (both slots correct),
+// defaults.cone fields 443, separate weighted alpha 339 or light alpha 315, nullable
+// lighting strength 315, object location cluster 315. The object_get header redefines s_slot.
+// Both magnitudes once 417, fabsf 315, named dot terms 364, particle_direction_squared_2b
+// for the radius 362, vector3f_assign for both axes 390, box forward in the cross 384.
+// AC761. Clamping the radial output in place 395, sharing the raw radius 335. Both
+// leave the output slots reversed. With one draw, common completion except inactive
+// special paths 370 (also with explicit false), one rejection test 333, shared draw
+// and ordinary completion 308, draw joined with both query failures 333 or the second
+// alone 261. Using the transition result for the store and guard 339.
+// Single return with the continuation byte controlling the draw 236. All four missing
+// result loads return, with two fill bytes and EAX for both alpha pushes instead of ECX.
+// NOT kept: held as a patch because it tests a flag after setting it inside a branch.
+// In-place box position, memcpy of both axes or of the lighting direction, half extents
+// through scale_particle_vector_2b, point2f size and dot3f radius 261 each. Separate
+// translation through vector3f_scale 339. Distance pair as real_bounds 323 and k,i sum
+// then j 328 give the retail dot order. Double accumulator 356, caller 0x335e0 loses.
 // @retail 0x32350
 bool __stdcall function_32350(long index, real input_alpha)
 {
@@ -8844,10 +8881,14 @@ bool __stdcall function_32350(long index, real input_alpha)
         {
             g_509414 = 1;
             g_509413 = 0;
-            function_32ce0(index, alpha);
         }
-        else g_509414 = 0;
+        else
+        {
+            g_509414 = 0;
+            return result;
+        }
     }
-    else if (g_509414) function_32ce0(index, alpha);
+    else if (!g_509414) return result;
+    function_32ce0(index, alpha);
     return result;
 }
