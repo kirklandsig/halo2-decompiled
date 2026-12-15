@@ -1505,6 +1505,10 @@ extern "C" void _ReadWriteBarrier(void);
 // barrier 31 (207 B: retail's load order, pool ECX, data load, slot ECX, but the data takes ESI and the mask and
 // multiply go first), after the barrier 29; the after-lookup read with no barrier 49 (210 B). A forced-ranking search
 // on the 31 form (24 single decisions) gives nothing below 16. Body unchanged.
+// M3 lane 13 r235 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH each run; control 6): the final 0x450 store
+// through a `dword *` to the field formed after the lookup, with/without the barrier 17 (209 B)/46 (212 B); the index
+// parameter typed `dword` (the table entry cast), with/without the barrier 6 (same code)/44 (208 B); a second barrier at
+// the top of the flags arm 9. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {

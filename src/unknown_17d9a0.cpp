@@ -275,7 +275,10 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 	}
 }
 
-// score 381 (was 387; fast check with the file's matched functions and 0x22bbca): the angle test calls 0x17d900 before
+// score 296 (was 381): chaining bsp3d_get_plane's return pointer into function_11cf50 stops plane.n.{i,j,k} from
+// hoisting across 0x120790 (1783/1799 B, +0x12, exact 432/432 insns, fr=0x5c, 0 lost); still differs on 0.00390625f
+// hoisting across 0x120790, iteration carried in EDX across the back-edge, and the adjacent-face add layout.
+// Earlier 381 (was 387; fast check with the file's matched functions and 0x22bbca): the angle test calls 0x17d900 before
 // loading radius * 0.05f, as retail does (call at 0x17de1b, then `movss xmm1, [esp+0x84]` at 0x17de20); alone that is
 // 387 -> 381. The 295 lead below needs `inline` on 0x120790's definition as well, which is outside this lane's scope.
 // Earlier: the 0x5c frame and entry registers agree. The secondary count is at ESP+0x18
@@ -568,6 +571,20 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // loop 381 (1799 B); 0x239b80 valid-flag clip block (normal->i/j) + static + direct UV 395 (1815 B), and with inline
 // function_17d900 + next-edge-first latch 397 (1815 B); long first_edge = face->first_edge in clipping / both walks
 // 410 / 404 (1805 / 1801 B, fr=0x60); ternary count/other_count init 419 (1799 B). Body unchanged at 381.
+// M3 lane GA r151 (20 valid untried compiled fast trials across 3 batches with 0x22bbca, 0x120790, 0x17d900, 0x17d9a0,
+// 0x17e490, 0x17ed70, 0x14a300 and 0x11cf50 MATCH unless noted, 0 caveats; plain check confirmed with all 6 matched
+// file peers including 0x17fd20 and 0x17ee20 MATCH and 0 lost; control 381 at 1799/1799 B, +0x4a, fr=0x5c, 437/432
+// insns, al=240, mk=75): KEPT 381 -> 296 (-85, 1783/1799 B, +0x12, fr=0x5c, exact 432/432 insns, al=239, mk=74)
+// chaining bsp3d_get_plane's return pointer straight into function_11cf50 (stops plane.n.{i,j,k} hoisting across
+// 0x120790 and lines up the entire gather walk and epilogue). On kept 296: existing point_offset_along_vector ties 296,
+// existing dot_product2d for clip.d 295 (-1 under bar, not kept), vector2f *normal = &clip.n 297, 0x239b80 valid-flag
+// clip block 410 (1813 B, al=175, mk=59; + next-edge-first latch 407 at al=173, mk=58), while (iteration == 0 || ...)
+// 445 (fr=0x58). On prior 381: non-const local pointers, named clip_ok bool, and a file-local byte-offset element
+// accessor all tie 381; decal_project_point_17d9a0 taking quad pointer 365 (breaks 0x17d9a0); post-incrementing
+// iteration in buffer selection with iteration == 1 386; chaining function_120790's return pointer into the offset block
+// 393 (1784 B); ternary reverse indexing at all clip-walk edge accesses 426 (fr=0x58); plane3f *face_plane pointer at
+// function_120790 only / all uses / + valid-flag clip 426 / 428 / 438 (fr=0x60); while/for (iteration == 0 || ...) and
+// for with top break 435 / 443 / 426 (fr=0x58).
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
@@ -583,8 +600,7 @@ void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a
 		other_count = *secondary_count;
 	}
 	plane3f plane;
-	bsp3d_get_plane((s_bsp3d const *)mesh, face->plane_index, &plane);
-	real angle = function_11cf50(&plane.n, &quad->plane.n);
+	real angle = function_11cf50(&bsp3d_get_plane((s_bsp3d const *)mesh, face->plane_index, &plane)->n, &quad->plane.n);
 	if (g_444a38[mode].maximum_angle * 0.017453292f >= angle &&
 		function_17d900(mesh, face_index, &quad->plane) < radius * 0.05f)
 	{
@@ -1821,6 +1837,13 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // 245 lead to 191 (`1787/1787 B, +0x4e, al=129, mk=24`, 203 consecutive instructions byte-exact), and with axes
 // `vector3f_scale` (or a file-local right-hand-scale helper) to 158 (`1787/1787 B, +0x21`, all 9 peers MATCH). Body
 // unchanged at 363.
+// F620: collision_reference_get_data for the first instance, world hits, both primary paths,
+// neighbours or all four paths 441/404/428/415/423. Extra calls, both callers lost except on 415.
+// Native 0x5c results with s_location for the first hit, probes or both 363 each. Byte parameter 383,
+// bool with native results 385, initial copy_vector 369, initial point_offset_along_vector 363.
+// On the scoped bool form with indices before/after seeding, copy_vector 291/318 (both callers lost),
+// native results 350/245. Early defaults still take EBP on 350, late stores still differ at +0x4e on 245.
+// NOT kept: order and repeated source test, held as patches. Original frame 0x1178 against 0x1170.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)

@@ -129,6 +129,11 @@ int main()
 		TEST_CHECK("async.cpp", "the held tasks all run", all && g_order_count == 4);
 		TEST_CHECK("async.cpp", "higher priority first, equal priorities in queue order (async_task_should_run_before)",
 			g_order[0] == 5 && g_order[1] == 1 && g_order[2] == 3 && g_order[3] == 33);
+		/* a task sets its flag before the worker frees its node: up to 2 s
+		   for the worker to free the last one (one run of 2026-12-15 under
+		   Wine on a loaded host found a node still held) */
+		for (long i = 0; i < 2000 && (function_120b50(3) || function_120b50(7)); i++)
+			Sleep(1);
 		TEST_CHECK("async.cpp", "function_120b50 finds none once they ran", !function_120b50(3) && !function_120b50(7));
 		TEST_CHECK("async.cpp", "function_120ce0 refuses a finished task", !function_120ce0(low, 9));
 	}
