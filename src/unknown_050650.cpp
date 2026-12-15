@@ -3001,6 +3001,13 @@ struct s_actor_looking_turn_request
 // idle 534, or with a direct state-6 copy 541. Select by override in the looking, aiming or both calls
 // 552/561/536. The 0xc8 frames take the actor on the stack. Compare the requested pose by name 494,
 // keep both pose tests through the yaw 499, use the request's short side 481. 0x1fdd90 still expands.
+// M3 lane 5 r326 (H2M_FAST with 0x1fdd90, 0x297600, 0x2973f0, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60 and 0x297560, MATCH
+// each run; control 442). The turn side as `if (first == A || first == B) { bool current_side = first != B; ...` 487
+// (2016 B: the second constant is compared again inside, not threaded into retail's two side stores); the side
+// assigned inside the test (`(current_side = first == A) || first == B`) 442 (same code); the looking guard's last
+// term as `!(idle && alert_state >= 3)` 442 (same code); the animation record bound through a const reference before
+// the state read 442 (same code); the marker arm's cosine set between the k clear and the normalize 572 (1960 B).
+// Still BLOCKED-BY 0x1fdd90. Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {
