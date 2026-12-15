@@ -8184,6 +8184,11 @@ extern dword g_4b843c;
 // resource, named tag halfwords, test_bit or a bitfield for group bit 10, RGB views of the stored pair and a
 // bool active field each give 3. A byte enable gives 119 (ret 0xc), a word tag 95 (movzx). Held as a patch
 // because 0x24cf66 again loses its match at +0x3bd (2).
+// Direct fields with 0xc1d90's frame and shape types, the index and tag paired as at 0x31660, a signed camera
+// rectangle, a pass subrecord or an extended view context each score 3. Byte and word setters score 255 and 169.
+// Bitfields for bits 1 and 3 score 255 with either mask type (signed gives sar). A separate eight-byte record
+// at 0x4ba014 scores 3 at 939 bytes, still EAX and EDX reversed at +0x44. Held as a patch because 0x24cf66
+// matches in the preview but reverses the two loads at +0x3bd in the full image (2).
 // @retail 0x31170
 void function_31170(long tag, s_view_camera *camera, long resource, s_view_source *source, bool enabled, real scale)
 {
@@ -8617,6 +8622,10 @@ void function_4a780();
 // retail evaluates the sign test again in each place it uses the magnitude (four diamonds for |x| and |y|)
 #define ABSOLUTE_32350(value) ((value) >= 0.0f ? (value) : 0.0f - (value))
 
+// score 315 (was 370): frame 0xb40 and both query slots now match. First +0x5d is a branch displacement.
+// The two extent slots are reversed at 0x32454, the dot still sums k,j,i, and the box loads differ.
+// The frame and resource registers at 0x4a1e0 still differ. The ordinary exits merge, and the other
+// failures return zero directly instead of loading the result byte.
 // MiniMax I (11-20): no new form, no lower score (429): this round only re-measured the body; the constant 1 that retail holds in ebx through the inlined pass and the result byte that shares that pass's enabled slot both come from 0x44370 being inlined with its mode table folded, and that is blocked by 0x44370 (src/unknown_01cf50.cpp); what still differs is retail's smaller frame, its five epilogue copies and its ja/jbe diamond for |x| > |y|.
 // MiniMax B (11-19): no new form tried this round, no lower score (437): the constant 1 that retail holds in ebx
 // through the inlined pass and the result byte that shares that pass's enabled slot both come from 0x44370 being
@@ -8630,7 +8639,7 @@ void function_4a780();
 //   together; retail's |x| > |y| keeps both absolute values and re-evaluates the winner in each arm (a ja/jbe
 //   diamond) where this build selects with a move; 0x4a1e0 takes its three arguments in eax/ecx/edx in retail.
 // MiniMax G (11-20): no new form, no lower score (429): the frame is still 0xb34 against retail's 0xb40; retail's zeroed byte sits just below the alpha float and its callee flag is a separate byte above it, where this build has one byte that is both, and declaring the flag before the float only puts the two initialisations in retail's order for the same 429; retail's inlined pass is 0x44370 in another file: BLOCKED-BY 0x44370.
-// score 416 (was 445): frame 0xb34 versus 0xb40, and the false result and second query still use different homes.
+// Earlier 416 (was 445): frame 0xb34 versus 0xb40, and the false result and second query still use different homes.
 // MiniMax A (11-20): score 416 (was 437): the special flag is initialised to false before the 0x3d7f0 call, which
 // stores the zero retail stores; retail's zero byte sits at +3 and its special flag at +0xb, ours at +7.
 // Earlier 445 (was 448): r136 lane 7: only through the shared draw_light_source_pass change (pass 11's stipple cull and
@@ -8725,13 +8734,21 @@ void function_4a780();
 // displacement 371. Still differs as before: frame 0xb34 against 0xb40, the result byte shared with pass 11's
 // `enabled` slot (0x32970, read back at 0x32a0f/0x32a5a/0x32a72/0x32a98) and the constant 1 held in ebx (0x3292a),
 // both from 0x44370 being expanded with its table folded; 0x4a1e0 takes its arguments in registers in retail.
+// With the 0x7c shape, special as an output only 447, typed object, lighting and signed list count 370 each,
+// full light frame 404, cone fields 462, matrix4x3_from_forward_and_up 573. The center through
+// point_offset_along_vector, extents through vector3f_assign and position through real_point3d_set each 370.
+// Returning the box test on the ordinary path 534 or through a common exit 587. Completion after the pass
+// with the special output uninitialized gives the retail frame, 441 with one return (also with a separate
+// second guard), 389 with the ordinary return separate. Direct axis globals 332, also with dot3f, or 331
+// with one completion return. Direct axes with cross3f_staged 330, storing j and k in each arm and i at
+// the join. With the separate ordinary return 315 at 1863/1896, retaining both calls to 0x32ce0.
 // @retail 0x32350
 bool __stdcall function_32350(long index, real input_alpha)
 {
     byte *object = ((s_scalar_object_header *)g_4e0300->data)[index & 0xffff].object;
     bool result = false;
     real alpha = 0.0f;
-    bool special = false;
+    bool special;
     bool eligible = function_3d7f0(index, &alpha, &special);
     alpha *= input_alpha;
     if (!eligible || *(long *)(object + 0x14) != NONE || !g_4ba020) return result;
@@ -8743,89 +8760,89 @@ bool __stdcall function_32350(long index, real input_alpha)
         real axial = radial;
         byte *lighting = function_3dc90(index);
         bool object_type = object[0xaa] != 1;
-        if (!lighting || !(*(real *)(lighting + 0x1c) > 0.0f)) goto failed;
-        alpha *= *(real *)(lighting + 0x1c);
-        if (!(alpha > 0.09000000357627869f)) goto failed;
+        if (lighting && *(real *)(lighting + 0x1c) > 0.0f)
         {
-            vector3f const *light_direction = (vector3f *)(lighting + 0xc);
-            point3f const *origin = (point3f *)(object + 0x30);
-            function_31f50(index, origin, light_direction, &radial, &axial);
-            *(point3f *)g_47fd18 = *(point3f *)(g_47fd18 + 0xc) = *origin;
-            vector3f &forward = *(vector3f *)(g_47fd18 + 0x28);
-            forward = *light_direction;
-            function_30bf0(&forward);
-            real largest;
-            if (ABSOLUTE_32350(forward.i) > ABSOLUTE_32350(forward.j)) largest = ABSOLUTE_32350(forward.i);
-            else largest = ABSOLUTE_32350(forward.j);
-            real depth = axial * 2.0f + largest;
-            *(real *)(g_47fda0 + 0x2c) = depth - axial;
-            *(real *)(g_47fda0 + 0x30) = depth + axial - axial;
-            *(real *)(g_47fda0 + 0x20) = radial * 2.0f;
-            vector3f const *axis = g_4687ac;
-            vector3f &up = *(vector3f *)(g_47fd18 + 0x34);
-            if (fabs(forward.k * axis->k + forward.i * axis->i + forward.j * axis->j) < 0.8999999761581421f)
-                cross3f(&forward, axis, &up);
-            else
-                cross3f(&forward, g_4687b4, &up);
-            function_30bf0(&up);
-            byte shape[0x7c]; // function_c1a80 writes the whole 0x7c-byte shape record
-            function_c1930((s_light_definition_ab *)g_47fda0, (s_light_shape_ab *)shape);
-            function_c1a80((s_light_frame_ab *)g_47fd18, (s_light_shape_ab *)shape, (s_light_definition_ab *)g_47fda0);
-            s_320b0_box box;
-            box.matrix.scale = 1.0f;
-            box.matrix.forward = forward;
-            cross3f(&up, &forward, &box.matrix.left);
-            box.matrix.up = up;
-            box.radius.i = *(real *)(g_47fda0 + 0x30) * 0.5f;
-            box.radius.j = *(real *)(shape + 0x58) * 0.5f;
-            box.radius.k = *(real *)(shape + 0x5c) * 0.5f;
-            point3f center;
-            point3f const &second_point = *(point3f *)(g_47fd18 + 0xc);
-            real displacement = 0.0f - box.radius.i;
-            center.x = second_point.x + box.matrix.forward.i * displacement;
-            center.y = second_point.y + box.matrix.forward.j * displacement;
-            center.z = second_point.z + box.matrix.forward.k * displacement;
-            box.matrix.position.x = *(real *)(g_47fd18) - center.x + second_point.x;
-            box.matrix.position.y = *(real *)(g_47fd18 + 4) - center.y + second_point.y;
-            box.matrix.position.z = *(real *)(g_47fd18 + 8) - center.z + second_point.z;
-            if (!function_320b0(&box)) goto failed;
-            byte projections[6 * 0x1bc];
-            short projection_count;
-            g_4858bc = 0;
-            *(real *)(g_47fd18 + 0x74) = alpha;
-            function_c1d90((s_light_frame_ab *)g_47fd18, (s_light_shape_ab *)shape, (s_light_projection_ab *)projections, &projection_count);
-            real radius = (real)sqrt(box.radius.k * box.radius.k + box.radius.j * box.radius.j + box.radius.i * box.radius.i);
-            function_1320f0(2, projection_count, false, 0, projections, (byte const *)&box.matrix.position, radius, &g_547f88, 0, *(short *)(object + 0x2c));
-            visibility_object_lists_update_flags((s_visibility_object_lists *)&g_54aa68, index, false, 0);
-            function_2cbc0(object_type);
-            function_44720();
-            g_4ba018 = 1;
-            g_4ba014 = 0;
-            if (*(short *)((byte *)g_54aa68.lists[0] + 4) > 0)
+            alpha *= *(real *)(lighting + 0x1c);
+            if (alpha > 0.09000000357627869f)
             {
-                g_4c5008 = g_47fda0;
-                g_4ba014 = 0x14;
-                function_30ca0(false, 5);
-                function_4a1e0((s_view_source *)g_47fd18, (s_view_camera *)shape, NONE,
-                    (s_view_flags *)g_47fda0, 1.0f, true, 1.0f);
-                function_48ee0(g_47fd18, shape, g_47fda0);
-                g_485a30 = alpha;
-                function_40e90(0);
-                if (!(bool)((~(g_4c1a48[2].flags >> 10)) & 1) && !(bool)((~(g_4c1a48[1].flags >> 11)) & 1))
+                vector3f const *light_direction = (vector3f *)(lighting + 0xc);
+                point3f const *origin = (point3f *)(object + 0x30);
+                function_31f50(index, origin, light_direction, &radial, &axial);
+                *(point3f *)g_47fd18 = *(point3f *)(g_47fd18 + 0xc) = *origin;
+                vector3f &forward = *(vector3f *)(g_47fd18 + 0x28);
+                forward = *light_direction;
+                function_30bf0(&forward);
+                real largest;
+                if (ABSOLUTE_32350(forward.i) > ABSOLUTE_32350(forward.j)) largest = ABSOLUTE_32350(forward.i);
+                else largest = ABSOLUTE_32350(forward.j);
+                real depth = axial * 2.0f + largest;
+                *(real *)(g_47fda0 + 0x2c) = depth - axial;
+                *(real *)(g_47fda0 + 0x30) = depth + axial - axial;
+                *(real *)(g_47fda0 + 0x20) = radial * 2.0f;
+                vector3f &up = *(vector3f *)(g_47fd18 + 0x34);
+                if (fabs(forward.k * g_4687ac->k + forward.i * g_4687ac->i + forward.j * g_4687ac->j) < 0.8999999761581421f)
+                    cross3f_staged(&forward, g_4687ac, &up);
+                else
+                    cross3f_staged(&forward, g_4687b4, &up);
+                function_30bf0(&up);
+                byte shape[0x7c]; // function_c1a80 writes the whole 0x7c-byte shape record
+                function_c1930((s_light_definition_ab *)g_47fda0, (s_light_shape_ab *)shape);
+                function_c1a80((s_light_frame_ab *)g_47fd18, (s_light_shape_ab *)shape, (s_light_definition_ab *)g_47fda0);
+                s_320b0_box box;
+                box.matrix.scale = 1.0f;
+                box.matrix.forward = forward;
+                cross3f(&up, &forward, &box.matrix.left);
+                box.matrix.up = up;
+                box.radius.i = *(real *)(g_47fda0 + 0x30) * 0.5f;
+                box.radius.j = *(real *)(shape + 0x58) * 0.5f;
+                box.radius.k = *(real *)(shape + 0x5c) * 0.5f;
+                point3f center;
+                point3f const &second_point = *(point3f *)(g_47fd18 + 0xc);
+                real displacement = 0.0f - box.radius.i;
+                center.x = second_point.x + box.matrix.forward.i * displacement;
+                center.y = second_point.y + box.matrix.forward.j * displacement;
+                center.z = second_point.z + box.matrix.forward.k * displacement;
+                box.matrix.position.x = *(real *)(g_47fd18) - center.x + second_point.x;
+                box.matrix.position.y = *(real *)(g_47fd18 + 4) - center.y + second_point.y;
+                box.matrix.position.z = *(real *)(g_47fd18 + 8) - center.z + second_point.z;
+                if (function_320b0(&box))
                 {
-                    draw_configured_pass_r18(10);
-                    function_222a0();
-                    draw_render_mode(11);
+                    byte projections[6 * 0x1bc];
+                    short projection_count;
+                    g_4858bc = 0;
+                    *(real *)(g_47fd18 + 0x74) = alpha;
+                    function_c1d90((s_light_frame_ab *)g_47fd18, (s_light_shape_ab *)shape, (s_light_projection_ab *)projections, &projection_count);
+                    real radius = (real)sqrt(box.radius.k * box.radius.k + box.radius.j * box.radius.j + box.radius.i * box.radius.i);
+                    function_1320f0(2, projection_count, false, 0, projections, (byte const *)&box.matrix.position, radius, &g_547f88, 0, *(short *)(object + 0x2c));
+                    visibility_object_lists_update_flags((s_visibility_object_lists *)&g_54aa68, index, false, 0);
+                    function_2cbc0(object_type);
+                    function_44720();
+                    g_4ba018 = 1;
+                    g_4ba014 = 0;
+                    if (*(short *)((byte *)g_54aa68.lists[0] + 4) > 0)
+                    {
+                        g_4c5008 = g_47fda0;
+                        g_4ba014 = 0x14;
+                        function_30ca0(false, 5);
+                        function_4a1e0((s_view_source *)g_47fd18, (s_view_camera *)shape, NONE,
+                            (s_view_flags *)g_47fda0, 1.0f, true, 1.0f);
+                        function_48ee0(g_47fd18, shape, g_47fda0);
+                        g_485a30 = alpha;
+                        function_40e90(0);
+                        if (!(bool)((~(g_4c1a48[2].flags >> 10)) & 1) && !(bool)((~(g_4c1a48[1].flags >> 11)) & 1))
+                        {
+                            draw_configured_pass_r18(10);
+                            function_222a0();
+                            draw_render_mode(11);
+                        }
+                        function_4a780();
+                    }
+                    g_4ba018 = 0;
+                    g_4ba014 = 0;
+                    result = true;
                 }
-                function_4a780();
             }
-            g_4ba018 = 0;
-            g_4ba014 = 0;
-            g_509413 = 1;
-            g_509414 = 0;
-            return true;
         }
-    failed:
         g_509413 = 1;
         g_509414 = 0;
         return result;
