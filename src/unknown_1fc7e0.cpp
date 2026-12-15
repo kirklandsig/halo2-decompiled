@@ -747,6 +747,16 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // -2, so it gets no register; the 0x1ffbd0, 0x1f50e0, 0x298b60 and 0x298bc0 reads, which retail serves from the same
 // ESI, fall outside it. What is missing is where the range is cut, not more reads. Still BLOCKED-BY 0x1fe0e0, 0x1e4220
 // (its file's /Ob1) and 0x200110.
+// AC758: 1101, frame 0xac vs 0xa4. The actor offset still dies before the alert calls.
+// moving_object_get and unit.seats.address 1101 (no gain, not kept). Current entry via 0x1e5240
+// 1270, ai_object_get throughout 1101, optional object guard 1209, typed barrel block 1101.
+// Follow via 0x25d670, prop_node_view and prop_view_fields_get each 1101, both queries
+// by index 1271, shared visibility 1494, optional prop 1119. Secondary presence bool 1251,
+// four-use distance 1123, uninitialized transition result assigned in every case 1298.
+// Delay before dispatch 1069 (5108 B), NOT kept: order, held as a patch. Moving 0x1fee20
+// outside case 1 is match-only. Retail dispatches first and keeps the state at ESP+0x28.
+// Local ramp through clamp 1141. One clearance or output enum 1129/1121, mirrored mask
+// 1192, scale without a separate fire flag 1099 (moved stores, match-only, held as a patch).
 // M3 lane GB r155 (16 genuinely untried compiled clean single-file fast trials with all 7 matched peers 0x1c8df0,
 // 0x200110, 0x1fe0e0, 0x1e4220, 0x113da0, 0x1fdbf0 and 0x1e2f50 MATCH every run, 1 reduced-image global caveat;
 // control 1101 at 5112/5128 B, +0x2, fr=0xac, ins=1277/1284, al=456, mk=330; body unchanged): `dword` bitfield at
