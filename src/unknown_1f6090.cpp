@@ -959,6 +959,15 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // path index 1510, radius read once then clamped 1510. Angle from signed amplitude 1592, scaled or full
 // amplitude 1595, second trace testing only the additional limit 1621. Facing after a move or a non-crossing
 // path without changing the move result 1596.
+// M3 lane GB r156 (12 untried compiled fast trials with all 10 peers MATCH every run; control 1509 at 7132/7132 B,
+// +0x2, fr=0x1ac, 79/77 calls; body unchanged): a file-local 7-argument trace wrapper passing NULL location at both
+// `function_26c590` sites hits 1493 (`-16`, exact 7132/7132 B, 1695/1698 insns; NOT kept: one-caller helper); a
+// file-local staged xzy-dot weave helper alone 1587 (`7120 B, fr=0x1ac`), + `normalize3d` 1571 (`7116 B`), + case 1/6
+// boolean `||` lined-up and `moved` declared outside switch 1568 (`7136 B`), + `normalize3d` and `handled` reuse 1551
+// (`7132 B`), + direct inline jump stores (`77/77` calls) 1629 (`7208 B`); standalone on HEAD: `moved` declared
+// outside switch (keeping `if (moved && ...)` in case 1/6) 1509 (same code), nested `if (moved)` 1509 (same code),
+// negated ternary lined-up 1511 (`7132 B`), boolean `||` lined-up (alone or + `moved` outside switch) 1579 (`7132 B`),
+// a file-local typed unit-action reader at both `0x346` sites 1510 (`7132 B`, still folds `[edx+eax+0x36]`).
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

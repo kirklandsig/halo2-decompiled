@@ -1926,6 +1926,20 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // + `hit.n[]` + aggregate `347`); 3-arg inline plane-transform helper `316` (`1230 B`); preset both-left `if` clamp
 // `322` (`1243 B`); `0x1c5400`-style exclusion helper `323` (`1247 B`). Frame stayed `0x40` across all trials. Body
 // unchanged at 238.
+// M3 lane GB r156 (15 untried compiled fast trials + repros across 2 batches with all 12 matched peers 0x1829b0,
+// 0x1821d0, 0x182800, 0x183670, 0x182020, 0x182b90, 0x181db0, 0x183da0, 0x14a300, 0x1cf280, 0x1cf300 and 0x1ee410
+// MATCH every run, 0 caveats on 0x1822f0; control 238 at 1247/1243 B, +0x2, fr=0x40; body unchanged): on HEAD,
+// `0x168b40`-style `x, y, z` locals writing `plane.n` directly (stepwise or single-expr `plane.d`) `312`/`312`
+// (`1250 B`), ascending 3-element loop copy for both `origin` and `hit` + aggregate publish `334` (`1260 B`); on
+// the `322` (`limited != value`) base, `0x168b40`-style stepwise `plane.d` `321` (`1243 B, 349/349`), 1-case `switch
+// (root->type)` `318` (`1243 B`, emits `mov ecx, [eax+0x18]`), 3-element loop `origin` + `plane_distance_to_point`
+// `326` (`1249 B`), and `vector3f_rotate_into_axes` `341` (`1262 B, fr=0x4c`); on the exact-length `232` base
+// (`0x182020`-style direct-data clamp + node parent/shape accessors + direct kind-24 `second->shape->data`, repro
+// `232` at `1243/1243 B`): writing `plane.n` ahead of `plane.d` `231` (`1243 B`, `-7` under keep bar and match-only
+// statement order), mirrored `16`-first direct-data clamp, `short material` at kind-24 top, and `shape_data()` inline
+// method all tie `232` (`1243 B`), named `plane.d` retail-association step `233` (`1243 B`), `0x168b40`-style `x, y, z`
+// locals (stepwise or single-expr `plane.d`) `304`/`304` (`1245 B`), and conditional `entity_node` guard `345`
+// (`1250 B`). Body unchanged at 238.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {
