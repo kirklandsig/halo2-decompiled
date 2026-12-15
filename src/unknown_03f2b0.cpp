@@ -1748,6 +1748,24 @@ struct s_133f70;
 // load and the 1 extra `mov al, [esp+0x20]` shifting the tail), same 317 with unsigned `byte previous` or boolean
 // `per_object`, diagnostic `long const &` at top 322, `long previous` 324 (`1310 B, mk=18`), nested reuse 382
 // (`1321 B`); pointer-returning cache-record getter 331 (`1313 B, mk=15`). Body unchanged at 74.
+// M3 lane GB r150 (12 untried compiled single-file fast trials plus 16 restored cross-file/lockstep probes with all 15
+// matched peers/callers 0x23690, 0x3dd10, 0x3d430, 0x3d480, 0x4c450, 0x3db00, 0x3ddd0, 0x3d4f0, 0x4c190, 0x133790,
+// 0x133ab0, 0x133f70, 0x137650, 0x137800 and 0x4bcc0 MATCH unless noted; control 74 at 1309/1309 B, +0x21, 382/382
+// insns, al=55, mk=37; body unchanged): single-file on the 74 direct-field base — plain 5-element arrays in
+// `s_batch_columns_4b5d0`, byte-pointer arithmetic on `g_4e0300` (entry only or both sites), explicit entry header
+// offset local, two-use tail object local, typed 0x100-byte cache record across all three `g_509434` lookups, and direct
+// `g_4ba050` guard calling `function_3ddd0` in place of `function_3d430` all tie 74 (`1309 B`, identical code);
+// `drawn_object` at all three lookups 345 (`fr=0x33f4`), explicit `if` reuse 270 (`1277 B`), plus `if (fallback)` 378
+// (`1262 B`), file-local checked cache-record getter + `signed char previous` + explicit `if` reuse 294 (`1287 B,
+// mk=25`), plus `per_object` first as bool 337. Restored probes on the 74 direct-field base with direct calls in
+// `0x133790`/`0x133ab0` and the unused point passed to `0x23690` (first or trailing; 15/15 peers MATCH): plain 74 body
+// 349 (`1309 B, +0x5f, 381/382`); plus a file-local active-view getter (restores the `+0x5f` dead `lea`) 67 (`1313 B,
+// +0x8b, 382/382, al=36, mk=25`); plus a file-local checked cache-record getter and `signed char previous` 284 (`1313 B,
+// 383/382, al=26, mk=5`); plus an index-taking file-local checked cache-record getter, a named source-object pointer
+// with a const-ref drawn object, and `success` first in the loop **55** (`1311 B, +0x8b, 382/382, al=28, mk=4`, matching
+// all 36 opening instructions and lines 120-132 including `cmp byte ptr [esp+0x20], 0xff`, leaving only the two
+// `g_4ba050` guard object loads; NOT kept: touches another lane's callers and uses match-only helpers/reference/order);
+// 5-element subscripted operator on `objects` alone 367 (`14/15` peers: breaks `0x133790`). Body unchanged at 74.
 // @retail 0x4b5d0
 void function_4b5d0(bool force, long override, long object_index, real distance, real priority,
     s_133f70 *record, point3f const *unused, bool project_nodes)
