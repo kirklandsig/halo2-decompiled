@@ -1,0 +1,774 @@
+#!/usr/bin/env python3
+"""port/play/run.py: play the native port from start-up toward the first level.
+
+Builds the port with port/link.py (lane 7's link; with --reuse, so an object
+whose command has not changed is kept), runs it on the user's own copy of
+the game's data with one of port/play's gamepad scripts, keeps the frames
+asked for while the run goes, and writes a short run report under
+build/play/NAME/: the frames and seconds reached, the gamepad's steps, the
+files the game opened (game path and result) and where the run stopped
+(function, offset, call chain and source file).
+
+    python3 port/play/run.py --script campaign --seconds 600 --every 10 --name first
+    python3 port/play/run.py --no-data --seconds 20           # start-up and frame loop only
+    python3 port/play/run.py --script campaign --dry-run      # the command and settings, no run
+    python3 port/play/run.py --clean                          # delete every kept frame and scratch root
+
+Everything it writes goes under build/ (git ignores it). The data folder is
+only read: the run's d: drive points at it (HALO2_PORT_DRIVE_D), and the
+writable drives go to a fresh scratch folder, build/play/NAME/root
+(HALO2_PORT_ROOT, link.py's --port-root), which link.py empties after the
+run. The report never names a map file: each one is called map A, map B
+and so on, in the order runs first opened them; the letters' key stays in
+build/play/map-letters.tsv, outside the repository. Python 3, standard
+library only, run from the worktree root (or anywhere: paths are taken
+from this file's place).
+"""
+
+import argparse
+import json
+import os
+import re
+import shutil
+import signal
+import struct
+import subprocess
+import sys
+import time
+import zlib
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+SCRIPTS = os.path.join(HERE, "scripts")
+PLAY_OUT = os.path.join(ROOT, "build", "play")
+LINK = os.path.join(ROOT, "port", "link.py")
+
+# the game's button names (its text parser's list), as the runtime's
+# scripted gamepad reads them (port/runtime/README.md, "A scripted gamepad")
+BUTTONS = ["a-button", "b-button", "x-button", "y-button", "black-button", "white-button",
+           "left-trigger", "right-trigger", "dpad-up", "dpad-down", "dpad-left", "dpad-right",
+           "start-button", "back-button", "left-thumb", "right-thumb"]
+ACTIONS = ("press", "down", "up", "stick", "release", "unplug", "plug")
+
+# the run settings every play run starts from: the Vulkan backend and the
+# port's own C files at -O3 make the menus about four times faster than the
+# software pixel stage at -O1 (port/link/README.md, "What the link needs
+# next", item 3)
+DEFAULT_GRAPHICS = "vulkan"
+DEFAULT_PORT_OPT = "3"
+
+
+# ---------------------------------------------------------------- scripts
+
+def read_script(path):
+    """Read a gamepad script the way the runtime does (gamepad_script.c):
+    one step per line, '#' starts a comment, TIME is seconds or +SECONDS
+    after the step before. Returns (steps, problems); each step is a dict
+    with line, time, action, words and note (the line's comment)."""
+    steps, problems = [], []
+    previous = 0.0
+    with open(path) as f:
+        for number, raw in enumerate(f, 1):
+            text, _, note = raw.rstrip("\n").partition("#")
+            words = text.split()
+            if not words:
+                continue
+            word = words[0]
+            try:
+                at = previous + float(word[1:]) if word.startswith("+") else float(word)
+            except ValueError:
+                problems.append((number, "the time is not a number: %s" % word))
+                continue
+            if at < 0:
+                problems.append((number, "a time before the script's start"))
+                continue
+            if len(words) < 2 or words[1] not in ACTIONS:
+                problems.append((number, "no action this script knows"))
+                continue
+            action, rest = words[1], words[2:]
+            bad = None
+            if action in ("press", "down"):
+                if not rest or rest[0] not in BUTTONS or len(rest) > 2:
+                    bad = "a button the game does not name"
+                elif len(rest) == 2:
+                    try:
+                        amount = float(rest[1])
+                        if (action == "press" and amount <= 0) or (action == "down" and not 0 <= amount <= 1):
+                            bad = "a hold time or amount out of its range"
+                    except ValueError:
+                        bad = "an amount that is not a number"
+            elif action == "up":
+                if len(rest) != 1 or rest[0] not in BUTTONS:
+                    bad = "a button the game does not name"
+            elif action == "stick":
+                if len(rest) != 3 or rest[0] not in ("left", "right"):
+                    bad = "a stick step needs left or right and two positions"
+                else:
+                    try:
+                        if any(abs(float(v)) > 1 for v in rest[1:]):
+                            bad = "a stick position outside -1 to 1"
+                    except ValueError:
+                        bad = "a stick position that is not a number"
+            elif rest:
+                bad = "words after an action that takes none"
+            if bad:
+                problems.append((number, bad))
+                continue
+            previous = at
+            steps.append({"line": number, "time": at, "action": action, "words": rest,
+                          "note": note.strip()})
+    return steps, problems
+
+
+def runtime_steps(steps):
+    """How many steps the runtime makes of a script's lines: a press is two
+    (its release is a step of its own), every other action one."""
+    return sum(2 if s["action"] == "press" else 1 for s in steps)
+
+
+def find_script(name):
+    """A script by its name in port/play/scripts (with or without .txt), or
+    a path."""
+    if name is None:
+        return None
+    for cand in (name, os.path.join(SCRIPTS, name), os.path.join(SCRIPTS, name + ".txt")):
+        if os.path.isfile(cand):
+            return os.path.abspath(cand)
+    raise SystemExit("run.py: no gamepad script %r (port/play/scripts has: %s)" % (
+        name, ", ".join(sorted(os.path.splitext(n)[0] for n in os.listdir(SCRIPTS))
+                        if os.path.isdir(SCRIPTS) else "nothing")))
+
+
+# ---------------------------------------------------------------- frames
+
+def bmp_pixels(path):
+    """The frame file's picture (the graphics device's 32-bit BMP): width,
+    height and rows top first, each a bytes object of blue, green, red and
+    a fourth byte per pixel."""
+    with open(path, "rb") as f:
+        data = f.read()
+    if len(data) < 54 or data[:2] != b"BM":
+        raise ValueError("not a bitmap picture")
+    offset, = struct.unpack_from("<I", data, 10)
+    width, height = struct.unpack_from("<ii", data, 18)
+    bits, = struct.unpack_from("<H", data, 28)
+    if bits != 32 or width <= 0 or height == 0:
+        raise ValueError("not a 32-bit picture")
+    rows = []
+    for y in range(abs(height)):
+        start = offset + y * width * 4
+        rows.append(data[start:start + width * 4])
+    if height > 0:
+        rows.reverse()
+    return width, abs(height), rows
+
+
+def frame_numbers(path):
+    """A frame picture's counts: size, pixels not black, distinct colours
+    and a checksum of its pixels (the same picture seen again shows)."""
+    width, height, rows = bmp_pixels(path)
+    lit, colours, crc = 0, set(), 0
+    for row in rows:
+        crc = zlib.crc32(row, crc)
+        for i in range(0, len(row), 4):
+            rgb = row[i:i + 3]
+            if rgb != b"\0\0\0":
+                lit += 1
+            if len(colours) < 65536:
+                colours.add(rgb)
+    return {"size": "%d x %d" % (width, height), "lit": lit, "pixels": width * height,
+            "colours": len(colours), "crc": "%08x" % (crc & 0xffffffff)}
+
+
+def bmp_to_png(path, out):
+    """A PNG copy of a frame picture (to look at it; it is deleted with the
+    frame)."""
+    width, height, rows = bmp_pixels(path)
+    raw = bytearray()
+    for row in rows:
+        raw.append(0)
+        for i in range(0, len(row), 4):
+            raw += bytes((row[i + 2], row[i + 1], row[i]))
+
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xffffffff)
+    with open(out, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)) +
+                chunk(b"IDAT", zlib.compress(bytes(raw), 6)) + chunk(b"IEND", b""))
+
+
+def frame_note_number(path):
+    """The frame number in the graphics device's note beside the frame file
+    (its name with .txt added), or None."""
+    try:
+        with open(path) as f:
+            for line in f:
+                key, _, value = line.rstrip("\n").partition("\t")
+                if key == "frame":
+                    return int(value)
+    except (OSError, ValueError):
+        return None
+    return None
+
+
+class FrameKeeper:
+    """Copies the run's frame file while the run goes: the first written
+    frame at or after each frame number asked for, the newest one every
+    EVERY seconds, and the newest at each run second asked for."""
+
+    def __init__(self, frame_file, out_dir, numbers=(), every=None, at=(), png=False):
+        self.frame_file = frame_file
+        self.note_file = frame_file + ".txt"
+        self.out_dir = out_dir
+        self.numbers = sorted(set(numbers))
+        self.every = every
+        self.at = sorted(set(at))
+        self.png = png
+        self.kept = []          # (frame number, run second, path, why)
+        self.last_copy = None
+        self.last_number = None
+
+    def wanted(self):
+        return bool(self.numbers or self.every or self.at)
+
+    def poll(self, second):
+        if not os.path.exists(self.note_file) or not os.path.exists(self.frame_file):
+            return
+        number = frame_note_number(self.note_file)
+        if number is None or number == self.last_number:
+            return
+        why = []
+        while self.numbers and self.numbers[0] <= number:
+            why.append("frame %d asked" % self.numbers.pop(0))
+        while self.at and self.at[0] <= second:
+            why.append("second %g asked" % self.at.pop(0))
+        if self.every and (self.last_copy is None or second - self.last_copy >= self.every):
+            why.append("every %g s" % self.every)
+        if not why:
+            return
+        os.makedirs(self.out_dir, exist_ok=True)
+        dest = os.path.join(self.out_dir, "frame-%06d.bmp" % number)
+        try:
+            shutil.copyfile(self.frame_file, dest)
+            shutil.copyfile(self.note_file, dest + ".txt")
+        except OSError:
+            return
+        # the picture is renamed into place before its note: the copy is
+        # this frame's when the note still names it and is not older
+        if frame_note_number(self.note_file) != number or \
+                os.path.getmtime(self.frame_file) > os.path.getmtime(self.note_file) + 0.5:
+            for p in (dest, dest + ".txt"):
+                if os.path.exists(p):
+                    os.unlink(p)
+            return
+        self.last_number = number
+        self.last_copy = second
+        if self.png:
+            try:
+                bmp_to_png(dest, dest[:-4] + ".png")
+            except (OSError, ValueError):
+                pass
+        self.kept.append((number, second, dest, ", ".join(why)))
+
+
+# ---------------------------------------------------------------- map letters
+
+LETTERS_FILE = os.path.join(PLAY_OUT, "map-letters.tsv")
+# the cache partitions the game's start-up makes on z: and n: (their name is
+# built by the game's source, src/unknown_213890.cpp)
+CACHE_RE = re.compile(r"^cache\d+\.map$", re.IGNORECASE)
+
+
+class MapLetters:
+    """Map files named by letter: map A, map B, ... in the order runs first
+    opened them; the key (name to letter) is kept in build/play only."""
+
+    def __init__(self, path=LETTERS_FILE):
+        self.path = path
+        self.key = {}
+        if os.path.exists(path):
+            with open(path) as f:
+                for line in f:
+                    parts = line.rstrip("\n").split("\t")
+                    if len(parts) == 2:
+                        self.key[parts[1]] = parts[0]
+
+    def letter(self, name):
+        base = os.path.basename(name).lower()
+        if base not in self.key:
+            n = len(self.key)
+            label = ""
+            while True:
+                label = chr(ord("A") + n % 26) + label
+                n = n // 26 - 1
+                if n < 0:
+                    break
+            self.key[base] = label
+            os.makedirs(os.path.dirname(self.path), exist_ok=True)
+            with open(self.path, "a") as f:
+                f.write("%s\t%s\n" % (label, base))
+        return "map " + self.key[base]
+
+    def path_of(self, path, drive="d"):
+        """A drive path with its map file named by letter. Only d:, the
+        user's data, holds the game's maps; the cache partitions the game
+        makes on its other drives are named by the game's own source
+        (CACHE_RE) and stay as they are."""
+        if drive.rstrip(":").lower() == "d" and path.lower().endswith(".map"):
+            return os.path.join(os.path.dirname(path), "[%s]" % self.letter(path))
+        return path
+
+    def text(self, text):
+        """Free text with every map file name in it but the game's cache
+        partitions replaced by its letter."""
+        return re.sub(r"[\w.-]+\.map\b", lambda m: m.group(0) if CACHE_RE.match(m.group(0)) else
+                      "[%s]" % self.letter(m.group(0)), text, flags=re.IGNORECASE)
+
+
+# ---------------------------------------------------------------- link.py's outputs
+
+def read_tsv(path):
+    if not os.path.exists(path):
+        return []
+    with open(path, errors="replace") as f:
+        lines = f.read().splitlines()
+    if not lines:
+        return []
+    head = lines[0].split("\t")
+    return [dict(zip(head, line.split("\t"))) for line in lines[1:] if line]
+
+
+def read_run_txt(path):
+    """run.txt: its summary line and its rows (kind, then fields)."""
+    if not os.path.exists(path):
+        return "", []
+    with open(path, errors="replace") as f:
+        lines = f.read().splitlines()
+    return (lines[0] if lines else ""), [line.split("\t") for line in lines[1:]]
+
+
+PLACE_RE = re.compile(r"^(?P<function>.+?)\+0x(?P<offset>[0-9a-f]+)(?: \((?P<source>[^()]*)\))?$")
+
+
+def place(text):
+    """A place as link.py names it ('function+0x37 (src/file.cpp)'): its
+    function, offset and source file, as far as the text gives them."""
+    m = PLACE_RE.match(text.strip())
+    if not m:
+        return {"text": text.strip()}
+    return {"text": text.strip(), "function": m.group("function"), "offset": "0x" + m.group("offset"),
+            "source": m.group("source") or ""}
+
+
+PAD_RE = re.compile(r"^(?P<script_time>[\d.]+) s \(line (?P<line>\d+)\): (?P<what>.*?)"
+                    r"(?: \(at (?P<run_time>[\d.]+) s of the run\))?$")
+
+
+def summarise(tag_dir, letters, script_steps=()):
+    """What a finished link.py run reached and where it stopped, from its
+    files in build/port/TAG."""
+    note, rows = read_run_txt(os.path.join(tag_dir, "run.txt"))
+    progress = read_tsv(os.path.join(tag_dir, "progress.tsv"))
+    files = read_tsv(os.path.join(tag_dir, "files.tsv"))
+    out = {"note": letters.text(note)}
+    # frames and seconds reached
+    if progress:
+        last = progress[-1]
+        frames_key = next((k for k in last if k.startswith("frames")), None)
+        reached = {"seconds": float(last.get("seconds", 0) or 0)}
+        if frames_key:
+            frames = int(last[frames_key] or 0)
+            first_at = next((float(r["seconds"]) for r in progress if int(r[frames_key] or 0) == frames), None)
+            reached.update({"frames": frames, "frames_last_changed": first_at})
+        for k in last:
+            if k.startswith("draw"):
+                reached["draw calls"] = int(last[k] or 0)
+        out["reached"] = reached
+    # the stop
+    stop = {}
+    chain = []
+    threads = []
+    for r in rows:
+        kind = r[0] if r else ""
+        if kind == "signal" and len(r) >= 4:
+            stop = {"signal": int(r[1]) if r[1].isdigit() else r[1], "at": place(r[2]), "what": r[3]}
+        elif kind == "missing" and len(r) >= 5:
+            stop = {"missing": r[2], "group": r[1], "called from": place(r[4])}
+        elif kind == "frame" and len(r) >= 3 and r[1].isdigit():
+            chain.append(place(r[2]))
+        elif kind == "thread" and len(r) >= 3:
+            threads.append({"thread": r[1], "doing": r[2], "stack": r[3] if len(r) > 3 else ""})
+    if stop.get("what") == "the time limit":
+        stop["time limit"] = True
+        main = next((t for t in threads if "(main)" in t["thread"]), None)
+        if main:
+            stop["main thread"] = main["doing"]
+            stop["main stack"] = [place(x) for x in main["stack"].split(" <- ") if x][:16]
+    if chain:
+        stop["chain"] = chain
+    if not stop:
+        m = re.search(r"the run (ended[^;]*|was still going[^;]*)", note)
+        stop = {"text": m.group(0) if m else "no stop recorded (run.txt)"}
+    out["stop"] = stop
+    # the gamepad's steps, with the script line's comment
+    notes = dict((s["line"], s["note"]) for s in script_steps)
+    pad = []
+    for r in rows:
+        if r and r[0] == "pad" and len(r) >= 3:
+            m = PAD_RE.match(r[2])
+            if m:
+                pad.append({"script second": float(m.group("script_time")), "line": int(m.group("line")),
+                            "what": m.group("what"), "run second": float(m.group("run_time"))
+                            if m.group("run_time") else None, "note": notes.get(int(m.group("line")), "")})
+            else:
+                pad.append({"what": r[2].replace(ROOT + os.sep, "")})
+    out["gamepad"] = pad
+    # the files the game opened, by drive, map files by letter
+    fl = []
+    for r in files:
+        path = r.get("path in the drive's folder", "")
+        fl.append({"drive": r.get("drive", ""), "path": letters.path_of(path, r.get("drive", "")),
+                   "opens": r.get("opens", ""), "failed": r.get("failed opens", ""),
+                   "writes": r.get("opens for writing", ""), "first failure": r.get("first failure", ""),
+                   "kind": r.get("kind", "")})
+    out["files"] = fl
+    return out
+
+
+def game_path(f):
+    drive = f["drive"].rstrip(":") or "?"
+    return "%s:\\%s" % (drive, f["path"].replace("/", "\\"))
+
+
+def file_result(f):
+    try:
+        opens, failed, writes = int(f["opens"] or 0), int(f["failed"] or 0), int(f["writes"] or 0)
+    except ValueError:
+        return "%s opens, %s failed" % (f["opens"], f["failed"])
+    if opens and not failed:
+        result = "opened %d time%s" % (opens, "s" if opens != 1 else "")
+    elif opens:
+        result = "opened %d, failed %d (%s)" % (opens - failed, failed, f["first failure"] or "?")
+    else:
+        result = "not opened"
+    if writes:
+        result += ", %d for writing" % writes
+    return result + (" [%s]" % f["kind"] if f["kind"] and f["kind"] != "file" else "")
+
+
+def report_text(settings, summary, frames):
+    lines = ["port/play run: %s" % settings["name"], ""]
+    lines.append("settings: script %s; time limit %s s; graphics %s; port C files -O%s; data on d: %s; "
+                 "stand-ins %s; defines %s; file trace %s" % (
+                     settings["script"] or "none", settings["seconds"], settings["graphics"],
+                     settings["port_opt"], "yes" if settings["data"] else "no",
+                     ", ".join(settings["stand_ins"]) or "none", ", ".join(settings["defines"]) or "none",
+                     "on" if settings["trace"] else "off"))
+    lines.append("")
+    r = summary.get("reached", {})
+    if r:
+        lines.append("reached: %s frames presented (the last at %.1f s of the run), %s draw calls, "
+                     "run read until %.1f s" % (r.get("frames", "?"), r.get("frames_last_changed") or 0,
+                                                r.get("draw calls", "?"), r.get("seconds", 0)))
+    s = summary.get("stop", {})
+    lines.append("")
+    if s.get("time limit"):
+        lines.append("stopped: still going at the time limit; the main thread was %s" % s.get("main thread", "?"))
+        for p in s.get("main stack", []):
+            lines.append("    %s" % p["text"])
+    elif "signal" in s:
+        lines.append("stopped: signal %s at %s: %s" % (s["signal"], s["at"]["text"], s["what"]))
+        if s.get("chain"):
+            lines.append("  call chain (frame pointers, innermost first):")
+            for p in s["chain"]:
+                lines.append("    %s" % p["text"])
+    elif "missing" in s:
+        lines.append("stopped: a missing function, %s (%s), called from %s" % (
+            s["missing"], s["group"], s["called from"]["text"]))
+    else:
+        lines.append("stopped: %s" % s.get("text", "?"))
+    if summary.get("gamepad"):
+        lines.append("")
+        lines.append("gamepad (script second, line, step, run second, the line's note):")
+        for p in summary["gamepad"]:
+            if "line" in p:
+                lines.append("  %7.2f  line %-3d %-28s %s  %s" % (
+                    p["script second"], p["line"], p["what"],
+                    "%7.1f s" % p["run second"] if p["run second"] is not None else "      ?",
+                    p["note"]))
+            else:
+                lines.append("  %s" % p["what"])
+    if frames:
+        lines.append("")
+        lines.append("frames kept (number, run second, size, pixels not black, colours, checksum, why):")
+        for f in frames:
+            lines.append("  %6d  %7.1f s  %s  %d of %d  %d  %s  %s" % (
+                f["number"], f["second"], f["size"], f["lit"], f["pixels"], f["colours"], f["crc"], f["why"]))
+    if summary.get("files"):
+        lines.append("")
+        lines.append("files the game opened (game path: result):")
+        for f in summary["files"]:
+            lines.append("  %s: %s" % (game_path(f), file_result(f)))
+    lines.append("")
+    lines.append("link.py's summary: %s" % summary.get("note", ""))
+    return "\n".join(lines) + "\n"
+
+
+# ---------------------------------------------------------------- the run
+
+class Stopped(Exception):
+    """The harness was asked to stop (SIGTERM)."""
+
+
+def stop_signal(signum, frame):
+    raise Stopped()
+
+
+def stop_group(proc):
+    """Stop link.py and everything it started (its own process group):
+    a terminate, then a kill for whatever is left after 30 s."""
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+    try:
+        proc.wait(30)
+    except subprocess.TimeoutExpired:
+        pass
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    proc.wait()
+
+
+def link_command(args, tag, script, port_root, use_frame_file):
+    cmd = [sys.executable, args.link, "--compiler", "clang", "--tag", tag, "--jobs", str(args.jobs),
+           "--reuse", "--port-opt", args.port_opt, "--run", "%g" % args.seconds,
+           "--port-root", port_root, "--stack-words", "256"]
+    if args.trace:
+        cmd.append("--trace-files")
+    if script:
+        cmd += ["--pad-script", script]
+    if use_frame_file:
+        cmd += ["--frame"] + ([str(args.frames[0])] if args.exact_frame else [])
+    for s in args.stand_in:
+        cmd += ["--stand-in", s]
+    for d in args.define:
+        cmd += ["--define", d]
+    if args.sample:
+        cmd += ["--sample", str(args.sample)]
+    for w in args.watch:
+        cmd += ["--watch", w]
+    cmd += args.link_arg
+    return cmd
+
+
+def run_environment(args):
+    env = dict(os.environ)
+    for name in list(env):
+        if name.startswith("HALO2_PORT_DRIVE_"):
+            del env[name]
+    if args.data:
+        env["HALO2_PORT_DRIVE_D"] = args.data
+    if args.graphics == "vulkan":
+        env["HALO2_PORT_GRAPHICS"] = "vulkan"
+    else:
+        env.pop("HALO2_PORT_GRAPHICS", None)
+    for e in args.env:
+        name, _, value = e.partition("=")
+        env[name] = value
+    return env
+
+
+def clean(out_root=PLAY_OUT):
+    """Delete every kept frame (and its PNG copy), every scratch root and
+    link.py's frame files of the play tags; keep reports, traces and logs."""
+    gone = 0
+    if not os.path.isdir(out_root):
+        return 0
+    for name in sorted(os.listdir(out_root)):
+        d = os.path.join(out_root, name)
+        if not os.path.isdir(d):
+            continue
+        for sub in ("frames", "root"):
+            p = os.path.join(d, sub)
+            if os.path.isdir(p):
+                shutil.rmtree(p)
+                gone += 1
+        tag_file = os.path.join(d, "settings.json")
+        if os.path.exists(tag_file):
+            with open(tag_file) as f:
+                tag = json.load(f).get("tag")
+            rdir = os.path.join(ROOT, "build", "port", tag or "-", "run")
+            for leftover in ("frame.bmp", "frame.bmp.txt", "root"):
+                p = os.path.join(rdir, leftover)
+                if os.path.isdir(p):
+                    shutil.rmtree(p)
+                    gone += 1
+                elif os.path.exists(p):
+                    os.unlink(p)
+                    gone += 1
+    return gone
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--name", default="play", help="the run's folder, build/play/NAME (default: play)")
+    ap.add_argument("--tag", help="link.py's tag, build/port/TAG (default: play-NAME); runs at the same time "
+                                  "need tags of their own")
+    ap.add_argument("--script", help="a gamepad script of port/play/scripts (its name) or a path")
+    ap.add_argument("--seconds", type=float, default=120, help="the run's time limit (default 120)")
+    ap.add_argument("--data", default=os.environ.get("HALO2_PORT_DRIVE_D"),
+                    help="the folder that holds the user's maps folder, the run's d: (default: "
+                         "$HALO2_PORT_DRIVE_D); only read")
+    ap.add_argument("--no-data", action="store_true", help="run without the game's data")
+    ap.add_argument("--graphics", choices=("vulkan", "software"), default=DEFAULT_GRAPHICS)
+    ap.add_argument("--port-opt", default=DEFAULT_PORT_OPT, help="link.py's --port-opt (default 3)")
+    ap.add_argument("--stand-in", action="append", default=[], help="link.py's --stand-in (repeatable)")
+    ap.add_argument("--define", action="append", default=[], help="link.py's --define (repeatable)")
+    ap.add_argument("--frames", default="", help="frame numbers to keep, a comma list (each: the first frame "
+                                                "file written at or after it)")
+    ap.add_argument("--exact-frame", action="store_true", help="with one frame in --frames: have the device "
+                                                               "write that frame alone")
+    ap.add_argument("--every", type=float, help="keep the newest frame every SECONDS of the run")
+    ap.add_argument("--at", default="", help="run seconds at which to keep the newest frame, a comma list")
+    ap.add_argument("--png", action="store_true", help="a PNG copy beside each kept frame, to look at")
+    ap.add_argument("--sample", type=float, help="link.py's --sample")
+    ap.add_argument("--watch", action="append", default=[], help="link.py's --watch (repeatable)")
+    ap.add_argument("--no-trace", dest="trace", action="store_false", help="no file trace (strace slows the run)")
+    ap.add_argument("--env", action="append", default=[], help="NAME=VALUE for the run (repeatable)")
+    ap.add_argument("--link-arg", action="append", default=[], help="any other link.py option (repeatable)")
+    ap.add_argument("--jobs", type=int, default=12)
+    ap.add_argument("--link", default=LINK, help=argparse.SUPPRESS)
+    ap.add_argument("--out", default=PLAY_OUT, help=argparse.SUPPRESS)
+    ap.add_argument("--port-out", default=os.path.join(ROOT, "build", "port"), help=argparse.SUPPRESS)
+    ap.add_argument("--dry-run", action="store_true", help="print the command and settings; no build, no run")
+    ap.add_argument("--report-only", action="store_true", help="write the report again from the last run")
+    ap.add_argument("--clean", action="store_true", help="delete every kept frame and scratch root, then stop")
+    args = ap.parse_args(argv)
+
+    if args.clean:
+        print("run.py: %d frame folders, scratch roots and frame files deleted" % clean(args.out))
+        return 0
+    if args.no_data:
+        args.data = None
+    if args.data and not os.path.isdir(os.path.join(args.data, "maps")):
+        raise SystemExit("run.py: %s has no maps folder" % args.data)
+    try:
+        args.frames = [int(x) for x in args.frames.split(",") if x.strip()]
+        args.at = [float(x) for x in args.at.split(",") if x.strip()]
+    except ValueError:
+        raise SystemExit("run.py: --frames and --at take comma lists of numbers")
+    if args.exact_frame and len(args.frames) != 1:
+        raise SystemExit("run.py: --exact-frame takes one frame number")
+    if not re.match(r"^[\w.-]+$", args.name):
+        raise SystemExit("run.py: a run's name is letters, digits, '.', '_' and '-'")
+    tag = args.tag or "play-" + args.name
+    script = find_script(args.script)
+    steps, problems = read_script(script) if script else ([], [])
+    if problems:
+        raise SystemExit("run.py: %s: %s" % (os.path.relpath(script, ROOT), "; ".join(
+            "line %d: %s" % p for p in problems)))
+    run_dir = os.path.join(args.out, args.name)
+    port_root = os.path.join(run_dir, "root")
+    tag_dir = os.path.join(args.port_out, tag)
+    use_frame_file = bool(args.frames or args.every or args.at)
+    cmd = link_command(args, tag, script, port_root, use_frame_file)
+    env = run_environment(args)
+    settings = {"name": args.name, "tag": tag, "script": os.path.relpath(script, ROOT) if script else None,
+                "seconds": args.seconds, "graphics": args.graphics, "port_opt": args.port_opt,
+                "data": bool(args.data), "stand_ins": args.stand_in, "defines": args.define,
+                "trace": args.trace, "frames": args.frames, "every": args.every, "at": args.at,
+                "steps": len(steps)}
+    if args.dry_run:
+        print("command: %s" % " ".join(cmd))
+        print("run environment: %s" % ", ".join("%s=%s" % (k, "(the data folder)" if k == "HALO2_PORT_DRIVE_D"
+                                                           else env[k]) for k in sorted(env)
+                                                 if k.startswith("HALO2_PORT_")))
+        print("settings: %s" % json.dumps(settings, sort_keys=True))
+        return 0
+
+    letters = MapLetters(os.path.join(args.out, "map-letters.tsv"))
+    keeper = FrameKeeper(os.path.join(tag_dir, "run", "frame.bmp"), os.path.join(run_dir, "frames"),
+                         args.frames, args.every, args.at, args.png)
+    if not args.report_only:
+        if os.path.isdir(run_dir):
+            for sub in ("frames", "root"):
+                if os.path.isdir(os.path.join(run_dir, sub)):
+                    shutil.rmtree(os.path.join(run_dir, sub))
+        os.makedirs(port_root)
+        with open(os.path.join(run_dir, "settings.json"), "w") as f:
+            json.dump(settings, f, indent=1, sort_keys=True)
+        launched = time.time()
+        rdir = os.path.join(tag_dir, "run")
+        run_started = None
+        with open(os.path.join(run_dir, "link.out"), "w") as log:
+            # link.py and the run it starts go in a process group of their
+            # own, so a stop of this harness stops the game's run too
+            proc = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
+                                    stdin=subprocess.DEVNULL, start_new_session=True)
+            previous = signal.signal(signal.SIGTERM, stop_signal)
+            limit = launched + args.seconds + 3600
+            try:
+                while proc.poll() is None:
+                    time.sleep(0.25)
+                    if run_started is None and os.path.isdir(rdir) and os.stat(rdir).st_mtime >= launched:
+                        run_started = time.time()
+                    if run_started is not None and keeper.wanted():
+                        keeper.poll(time.time() - run_started)
+                    if time.time() > limit:
+                        stop_group(proc)
+                        break
+            except (KeyboardInterrupt, Stopped):
+                # stopped from outside: the run's drive folders (the game's
+                # cache copies of the user's maps among them) go now, as
+                # link.py would have deleted them after a whole run
+                stop_group(proc)
+                if os.path.isdir(port_root):
+                    shutil.rmtree(port_root)
+                raise
+            finally:
+                signal.signal(signal.SIGTERM, previous)
+        # the scratch root: link.py deletes the drive folders the run made;
+        # whatever is left of it goes too (it is this run's own)
+        if os.path.isdir(port_root):
+            shutil.rmtree(port_root)
+        for name in ("run.txt", "progress.tsv", "files.tsv", "run.log", "samples.tsv", "scripts.tsv",
+                     "watch.tsv"):
+            src = os.path.join(tag_dir, name)
+            if os.path.exists(src) and os.path.getmtime(src) >= launched:
+                shutil.copyfile(src, os.path.join(run_dir, name))
+            elif os.path.exists(os.path.join(run_dir, name)):
+                os.unlink(os.path.join(run_dir, name))
+    frames = []
+    for number, second, path, why in keeper.kept:
+        try:
+            counts = frame_numbers(path)
+        except (OSError, ValueError):
+            continue
+        counts.update({"number": number, "second": second, "file": os.path.relpath(path, ROOT), "why": why})
+        frames.append(counts)
+    if args.report_only and os.path.isdir(os.path.join(run_dir, "frames")):
+        for name in sorted(os.listdir(os.path.join(run_dir, "frames"))):
+            m = re.match(r"frame-(\d+)\.bmp$", name)
+            if m:
+                path = os.path.join(run_dir, "frames", name)
+                counts = frame_numbers(path)
+                counts.update({"number": int(m.group(1)), "second": 0.0, "file": os.path.relpath(path, ROOT),
+                               "why": "kept before"})
+                frames.append(counts)
+    summary = summarise(run_dir if os.path.exists(os.path.join(run_dir, "run.txt")) else tag_dir,
+                        letters, steps)
+    with open(os.path.join(run_dir, "report.json"), "w") as f:
+        json.dump({"settings": settings, "summary": summary, "frames": frames}, f, indent=1, sort_keys=True)
+    text = report_text(settings, summary, frames)
+    with open(os.path.join(run_dir, "report.txt"), "w") as f:
+        f.write(text)
+    print(text, end="")
+    print("run.py: report in %s" % os.path.relpath(os.path.join(run_dir, "report.txt"), ROOT))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

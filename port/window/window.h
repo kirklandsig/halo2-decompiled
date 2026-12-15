@@ -1,0 +1,76 @@
+/* port/window/window.h: the port's window as plain C calls, for the
+   graphics device (which hands it each presented frame), the window's
+   test and other host code. Off by default: nothing is loaded and no
+   window is opened unless HALO2_PORT_WINDOW is 1 (README.md). C calling
+   convention on both sides and no platform type, so host code and a game
+   object (Microsoft ABI, fast call by default) can both include it. */
+#ifndef PORT_WINDOW_H
+#define PORT_WINDOW_H
+
+#if defined(__GNUC__) || defined(__clang__)
+#define PORT_WINDOW_CALL __attribute__((cdecl))
+#else
+#define PORT_WINDOW_CALL __cdecl
+#endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* the device's linear 32-bit colour formats (the back buffer's, as
+   port/graphics/graphics_target.c works on them): four bytes a pixel,
+   blue, green, red and a fourth byte the window does not show */
+#define PORT_WINDOW_FORMAT_LINEAR_A 0x12u
+#define PORT_WINDOW_FORMAT_LINEAR_B 0x1eu
+
+/* One presented frame, in the form the graphics device already builds for
+   its frame file: pixels, width and height in pixels, pitch in bytes from
+   one row to the next (rows top first), the device format. The first call
+   with HALO2_PORT_WINDOW=1 opens the window (the frame's size times
+   HALO2_PORT_WINDOW_SCALE) and plugs the keyboard and mouse in as a
+   gamepad; each call shows the frame and handles the window's events
+   (keys, mouse, focus, a close, which ends the run the way Ctrl+C does).
+   A frame of another size resizes the window. Call it on the thread that
+   presents, once per presented frame. 1 when the frame is in the window;
+   0 when there is no window (off, no window library, no display) or the
+   frame's format is not one of the two above. Never fails the caller. */
+int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, unsigned height, unsigned pitch,
+	unsigned format);
+
+/* 1 when HALO2_PORT_WINDOW asks for a window and it has not failed to
+   open: a caller whose frame must first be read back (the Vulkan
+   backend's image) can skip that work when this is 0. Cheap. */
+int PORT_WINDOW_CALL port_window_wanted(void);
+
+/* what the window is doing, for tests and reports */
+enum
+{
+	PORT_WINDOW_OFF = 0,     /* HALO2_PORT_WINDOW is not 1, or no frame came yet */
+	PORT_WINDOW_OPEN = 1,    /* on screen, or on the library's off-screen driver */
+	PORT_WINDOW_FAILED = 2,  /* asked for, but no library or no display: the run goes on without */
+	PORT_WINDOW_CLOSED = 3   /* closed by the player: the run is ending */
+};
+
+struct port_window_status
+{
+	int state;                /* one of the four above */
+	unsigned width, height;   /* the window's inside, in pixels */
+	unsigned scale;           /* the whole factor from the frame to the window */
+	int port;                 /* the gamepad port the keyboard and mouse fill; -1 none */
+	int focused;              /* the window has the keyboard focus (by its events) */
+	int capture_wanted;       /* the mouse should be captured (focus, and capture on) */
+	int captured;             /* the library said yes to the capture */
+	int before_read;          /* 1 when the runtime calls the window before each read of its port */
+	unsigned long frames;     /* frames shown */
+	unsigned long events;     /* the library's events handled */
+	unsigned long reads;      /* states given at the game's reads of the port */
+	unsigned window_id;       /* the library's number for the window (0 with the system's own calls) */
+	char backend[96];         /* which window calls, and the library's video driver */
+};
+void PORT_WINDOW_CALL port_window_read_status(struct port_window_status *status);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

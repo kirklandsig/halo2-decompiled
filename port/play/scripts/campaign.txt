@@ -1,0 +1,17 @@
+# port/play/scripts/campaign.txt: a scripted gamepad (port/runtime's format)
+# that takes the game from start-up through the menus to the first campaign
+# level, for a run with the Vulkan backend, the port's C files at -O3 and no
+# file trace (run.py's defaults with --no-trace): each screen shows 3 to 8 s
+# after its press there, so the presses are 25 s apart. Times are seconds
+# after the game's input start-up; each line's comment names the screen the
+# press is meant for, and run.py's report shows it beside the second the
+# press reached the game. A press only moves forward (start or A).
+8     press start-button 3    # title screen: start
+33    press a-button 3        # choose profile: A on the new profile (the first entry)
+58    press start-button 3    # profile name keyboard: start (ends it with the offered name)
+83    press a-button 3        # main menu: A on its first entry (campaign)
+108   press a-button 3        # campaign options: A on the first entry (a new campaign)
+133   press a-button 3        # select level: A on the only level offered (the first)
+158   press a-button 3        # choose difficulty: A on the entry offered (the second of four)
+183   press a-button 3        # spare: moves on a screen that came late (the load ignores it)
+208   press a-button 3        # spare: as above
