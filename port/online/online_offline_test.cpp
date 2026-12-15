@@ -188,7 +188,9 @@ int __cdecl main(void)
 		check(FAILED(XOnlineArbitrationCreateRoundID(&round)) && round == 0, "round id fails");
 	}
 
-	/* voice */
+	/* voice (with the switch on the engine is native: online_native_test.cpp
+	   checks it) */
+#ifndef PORT_ONLINE_NATIVE
 	{
 		XHV_RUNTIME_PARAMS parameters;
 		memset(&parameters, 0, sizeof(parameters));
@@ -213,6 +215,7 @@ int __cdecl main(void)
 			check(engine->Release() == 0, "release");
 		}
 	}
+#endif
 
 	/* ---- every other call, family by family, as the headers' notes say ---- */
 
@@ -434,6 +437,7 @@ int __cdecl main(void)
 #undef CHECK_NO_TASK
 
 	/* voice: every other engine method succeeds and does nothing */
+#ifndef PORT_ONLINE_NATIVE
 	{
 		XHV_RUNTIME_PARAMS parameters;
 		memset(&parameters, 0, sizeof(parameters));
@@ -461,6 +465,7 @@ int __cdecl main(void)
 			check(engine->DoWork() == S_OK, "DoWork");
 		}
 	}
+#endif
 
 	printf("%d of %d checks pass\n", checks - failures, checks);
 	return failures != 0;
