@@ -8003,6 +8003,23 @@ public:
 // guarded 430 give 486. NOT kept: combined forms only, held as a patch. The while scan and split
 // slot decisions are match-only here. The 430 forms call 0x106030 at +0x1be and agree from
 // +0x1a0 through +0x20a, then reload the tag from a different stack slot.
+// M3 lane 6 r323 (fast screens with the fifteen peers, all MATCH each run; control 495). The 4 lead rebuilt on today's
+// tree with 0x106030's argument-only local (its file was free): 4 at 1785 B. The four sums read with the compiler's
+// operand ranks: a temporary's rank is its symbol record's position modulo 0x10000, records come in blocks that move
+// late temporaries 0x800 at a time, and the retail order needs every later temporary exactly seven blocks further on
+// (+0x3800; six or eight blocks leave one row each), which is why 216 unused initialised locals match (diagnostic)
+// and 200 or 230 do not. What adds blocks: named locals and the named results of expanded inline functions; inline
+// functions that return their expression add none. Forms on the lead: unit and definition lookups through inline
+// getters with a named result 4 (two blocks), the same with a type-mask argument 4, returning the expression 499
+// (1769 B), through a named header pointer 426, in two levels 426, in two levels with named results 5, the unit
+// getter alone 456 (1794 B), the definition getter alone 456, with the masked index named too 484; the held weapon's
+// bit-3 test through the existing function_101240 4 (one block); `memset` for the mode and dual clears 4 (one block);
+// the hand's slot through the existing unit_weapon_in_slot 4, through function_cbd50 6; both dual-wield tests
+// through function_101640 494. Combined: function_101240, `memset` and unit_weapon_in_slot 4; the named-result
+// getters with any of `memset`, unit_weapon_in_slot and function_101240 4 (still two blocks, the steps do not add),
+// with function_101240 alone 456; the two-level getters with them 5; the named masked index with them 426. Nothing
+// natural reaches seven blocks. Body unchanged; the lead stays held (its inline twins and the argument-only local in
+// 0x106030 are match-only).
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -11179,6 +11196,21 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // reach ptr 126 (`ps=ARR`); `+0x1b4` substruct 115 (`ps=RAA`); `+0x1b0` substruct with `ray.k/j/i` order 125 (`ps=RAR`)
 // or outer `ray` 115 (`ps=RAA`). Still BLOCKED-BY 0xcbd50 (contributor) / shared entry pool rank without `volatile`.
 // Body unchanged at 127.
+// M3 lane 6 r323 (fast screens with 0xcfc90, 0xcf040, 0x24f590, 0x185be0, 0xcbd50 and 0xea090 MATCH each run; control
+// 127 at 2229/2229 B, +0xf). Kept at 127 (the same code, byte for byte): the tail's player test through the existing
+// unit_get_player_index, as 0xd03e0 and the damage report function of this file spell it, in place of that getter's
+// body written out by hand (retail calls 0xbadc0 twice there, once per getter). Tried, all reverted: the tail's
+// 0xd7b80 call through a two-argument inline that forwards the three NONE values and the zero 127 on main (same code),
+// 333 on the one-lookup form (that form's code), 355 with the getter test as well on that form (2219 B); on the
+// one-lookup form the two boarding tag indices read into locals ahead of the seat-flag test 333 (same code: the reads
+// sink back into the arm, so the lookup block's candidate count does not rise). Reading re-measured on the one-lookup
+// form (the weapon through unit_weapon_in_slot on the unit pointer, 333, 2219 B): the unit index's pass-2 web is entry
+// 28 + weapon block 18 + tail 36 (8, 8, 8, 12) less 32 live and unreferenced = 50, the pool's is entry 28 + weapon
+// block 18 + boarding lookup 14 less 15 = 45; the two share the entry, weapon-block and boarding-test terms, so the
+// tail's net 19 against the boarding lookup's 14 is the whole gap, and retail's tail (the index loaded into ESI only at
+// 0xceee0, into EDI for 0xa76b0 and 0xa9260 alone) is the later split that follows once the pool wins EDI. A
+// forced-ranking search of 8 more decisions on that form left 333. Still BLOCKED-BY 0xcbd50's unshared lookup
+// (contributor) on main and by that ranking on the one-lookup form.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {
@@ -11374,9 +11406,7 @@ void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale
 			}
 			else
 			{
-				s_unit *object = (s_unit *)function_badc0(unit_index, 3);
-
-				if (object && object->unknown13c != NONE)
+				if (unit_get_player_index(unit_index) != NONE)
 				{
 					long player_index = unit_get_player_index(unit_index);
 					long controller = *(short *)((byte *)g_4e8c24->data + (player_index & 0xffff) * 0x21c + 0x28);
