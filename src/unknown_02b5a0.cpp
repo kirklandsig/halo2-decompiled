@@ -7,6 +7,7 @@
 #include "data_array.h"
 #include "globals.h"
 #include "unknown_3dfe0.h"
+#include "object_render_cache.h"
 #include <string.h>
 
 s_record_pool *g_509434;
@@ -121,7 +122,7 @@ long __stdcall function_3ddd0(long object_index);
 signed char *function_3d430(long object_index)
 {
     signed char *result = NULL;
-    if (g_4ba050 >= 0 && g_4ba050 < 4)
+    if (current_view_is_player())
     {
         long cache = function_3ddd0(object_index);
         if (cache != NONE)
@@ -139,7 +140,7 @@ void function_4c640(long object_index, signed char value)
 {
     (void)&object_index;
     (void)&value;
-    if (g_4ba050 >= 0 && g_4ba050 < 4)
+    if (current_view_is_player())
     {
         byte *slot = NULL;
         long cache = function_3ddd0(object_index);

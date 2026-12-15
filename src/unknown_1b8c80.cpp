@@ -1509,6 +1509,13 @@ extern "C" void _ReadWriteBarrier(void);
 // through a `dword *` to the field formed after the lookup, with/without the barrier 17 (209 B)/46 (212 B); the index
 // parameter typed `dword` (the table entry cast), with/without the barrier 6 (same code)/44 (208 B); a second barrier at
 // the top of the flags arm 9. Body unchanged.
+// F624. The slot still loads after the +0x26c branch. One fallback update with rank choosing
+// both fields 49 through the payload, 33 through the slot. Optional point or rank selects active
+// mode 46, payload without the barrier 55. Separate point and rank decisions before the writes
+// 77, payload without the barrier 57. Without the barrier, a four-way priority query 46 through
+// the slot, 50 through the payload. The payload with function_1bca20 for the last arm 55, the
+// joint fallback with function_1f8640 74. Both calls stay. The payload loads the slot early
+// but puts the pool in EDX and saves ESI before the branch.
 // AC755. Returning a point after the actor fallbacks scored 49, reporting the need for fallback 44.
 // copy_vector from the slot or its direction payload scored 33/43, with the owner byte and ordinary
 // lookup 43/47. Gating on the writable point or vector scored 40/43. An embedded s_seat_selection
@@ -3264,6 +3271,14 @@ void function_1f86a0(long actor_index);
 // store's address written from the selection pointer less 0x1c 141 (first +0x51, the flags byte no longer re-read).
 // A named copy with one use is always forwarded, so the load does not become a colouring candidate this way. Body
 // unchanged.
+// M3 lane 15 r228 (reduced-image screen; control 3). Reading: the default arm's object-index load takes EDX where retail
+// takes EAX, one step of the rotating registers short after the seat block, and the failed path's jump is laid out
+// differently. Retail-style compiled-out checks (an empty `do {} while (false);`, no code of its own) were tried as the
+// missing step: one in the else arm of the waiting arm's 0x20 test 3; two of them 3. On the release-result lead (2
+// again): one in the else arm 2; that plus one ahead of the 0x1f86a0 call 2; only the one ahead of the call 2; in the
+// else arm of the 0x26c compare 2; in the final else of the two arms 2; after the arms 2; at the top of the default arm
+// 2; after the seat store 2; else arm and final else together 2; under a clear 0x40 flag 2; under an object index of
+// NONE 2. None moves the rotation. Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

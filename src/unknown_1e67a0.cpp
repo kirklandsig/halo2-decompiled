@@ -1955,6 +1955,20 @@ struct s_physics_initial_state
 // up pointer kept 129 (1369 B, aligned 96), and with the flag as one && expression as well 126 (1371 B, aligned 97);
 // the first form with the copy read through a reference 171 (1382 B, aligned 167); the first form with the snap arm
 // writing the copy instead of returning 170 (1375 B, aligned 148). Body unchanged.
+// M3 lane GC r92 (18 untried compiled fast trials across 2 batches with all 6 matched peers 0x1e5af0, 0x1e6360,
+// 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0 MATCH every run, 0 caveats on 0x1e5bb0; control 75 at 1385/1382 B,
+// +0x1f3, ins=364/364, al=95, mk=45; body unchanged): on the 75 base, `cross3f_staged` on `new_cross` alone and a
+// file-local `vector3f::n`-indexed rotation helper tie 75 (`1385 B, mk=45`), a file-local `__forceinline`
+// angle-taking rotation helper taking `rotation` ties 75 (`1385 B, al=91, mk=41`, fixing `old_cross`; taking `angle *
+// g_510c54->rate` directly 146 at `1397 B`; plain `static inline` stays out of line at 426/419); `cross3f_staged` on
+// `new_cross` with preset `moved_away` 103 (`1383 B, mk=42`); `vector3f::n`-indexed velocity and rotation 131 (`1382 B`);
+// a file-local `__forceinline` copy-and-rotate helper 155 (`1396 B`; plain `static inline` 429); file-local inline
+// rotation helpers using `dot3f` with `cross3f` or `cross3f_staged` 170/171 (`1382/1382 B`); a bitfield union for
+// `flags` 426 (`1320 B, +0x0`). On direct `s_biped_physics_output`/`s_animation_state` parameters with `sine`/`cosine`
+// ahead of `state_up`: `dot3f(&rotated, facing_goal)` and `vector3f::n`-indexed rotation each reach 74 (`1385 B,
+// al=80, mk=34`, -1 under bar with one-use trig locals, not kept); `cross3f_staged` on `new_cross` 75 (`1385 B, mk=41`);
+// nested `if` preset `moved_away` 103 (`1383 B, al=77, mk=31`); `dot3f`+`cross3f` rotation 170 (`1382 B`). Rotation
+// j/k products still load the axis first at +0x1f3. Body unchanged at 75.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

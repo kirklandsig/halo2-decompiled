@@ -1022,6 +1022,18 @@ bool g_47f05b;
 // `0x4576a4` alongside its null check); non-virtual helper dispatching `method6(0)` through the base pointer in a `novtable`
 // 1-arg base ctor 65 (`163 B`, keeps both `0x453760` and `0x4576a4` alongside the non-devirtualized indirect call). Body
 // unchanged at 34.
+// M3 lane 1 r246 (fast screen with 0x146ac0, 0x146b30, 0x146b80, 0x146bf0, 0x146da0, 0x146de0, 0x146fd0, 0x147090,
+// 0x1470f0, 0x147110, 0x22c0a0 and 0x22c3e0 MATCH unless noted, 0x146e30 120 unless noted; control 34 at 141/146 B,
+// +0x25; header and body restored). The fixed base's size mask is 0x0ffffffc, the low 28 bits less the last two, so its
+// fields as bit fields (a bit field's store reads its word first), each with the plain word kept beside it for the
+// readers: size in 28 bits with a 4-bit flags field, size stored first 34, flags first 34; a 2-bit flags, 26-bit word
+// count and 4-bit spare split 34 (0x146b80 24, 0x146e30 125); the count in 31 bits with a lock bit 34. On the form with
+// a storage subclass that owns the 0x15000-byte buffer: the 28/4 split 35 (140 B), the 2/26/4 split 35 (0x146b80 24),
+// the 31/1 count 35. The three fields set by a member that returns `*this` 34; the size clamped at zero before the mask
+// 34 (0x146b80 27, 0x146e30 127), on the subclass 35; the size through `((dword)(size >> 2) << 6) >> 4` 34; the size as
+// the buffer's end less its start 36 (146 B), on the subclass 38 (144 B). The 0x453760 store is still dropped in all
+// thirteen, so a bit field's read of its own word does not keep it. With the subclass that one store is the only
+// difference left (38 of retail's 39 instructions, aligned difference 2). Body unchanged at 34.
 // @retail 0x146a20
 void function_146a20(void)
 {
