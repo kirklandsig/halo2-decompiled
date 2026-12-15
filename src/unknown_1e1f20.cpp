@@ -1992,16 +1992,6 @@ void swarm_leader_detach(long actor_index);
 // (handler->stop)`, an `actor_offset` local (0x1dfb90 idiom), a pointer-to-member for `handler->stop`, existing
 // `s_slot_target_list` in the memory walk, an unsigned `0xffffu` entry mask, a raw byte actor view for the tail
 // offsets, and a raw byte-cast memory array all tie 297 (`996 B, fr=0x24`). Body unchanged at 59.
-// M3 lane GA r161 (16 untried compiled single-file fast trials + 2 repros across 2 batches with all 9 matched peers
-// 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 MATCH every run, 0
-// caveats; control 59 at 974/980 B, +0x40; 4-form rebuilt 4 at 980/980 B, +0x40, fr=0x20; handler-named H rebuilt 297
-// at 996/980 B, +0x2, fr=0x24; body unchanged): on handler-named H, a `word` joint-slot local for `memory->unknown4`
-// scores 278 (`980/980 B, +0x2, fr=0x24`); non-const `s_slot_handler *`, a file-local always-inline bool memory-release
-// helper returning `true`, `owner_index` before the prop-scan compare, file-local inline iterator steps (`index == NONE`
-// first without `result = 0`, returning `result` inside `index != NONE`, testing `index >= 0`, or storing
-// `iterator->index` ahead of `result`), and file-local always-inline stage helpers wrapping the prop scan, actor scan,
-// definition/counts block, tail deactivation, unit/swarm detach, squad/clump detach, prop walk plus head clear, or five
-// stage helpers together all tie 297 (`996 B, fr=0x24`). Body unchanged at 59.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
