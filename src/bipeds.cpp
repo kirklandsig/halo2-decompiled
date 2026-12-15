@@ -3047,8 +3047,8 @@ void function_e0070(long arg_159e6d, long vehicle_index)
 	}
 }
 
-bool function_1d5120(s_havok_component *component, long rigid_body_index, long a, long b, real rate, long *result,
-	long value);
+bool function_1d5120(s_havok_component *component, long rigid_body_index, long a, long b, real rate, long value,
+	long *result);
 void __stdcall function_1c3770(long object_index, dword flags);
 
 /* steps a dead biped's ragdoll settling (+0x3aa) toward rest */
@@ -3765,26 +3765,37 @@ void function_e0c70(long arg_159e6d)
 	s_biped *biped = BIPED_GET(arg_159e6d);
 	s_biped_definition *definition = BIPED_DEFINITION(biped);
 
-	long steps = (char)biped->unknown3aa;
-	if (steps && biped->havok_component_index != NONE)
+	if (biped->unknown3aa && biped->havok_component_index != NONE)
 	{
 		s_havok_component *component = havok_component_get(biped->havok_component_index);
-		long body = component->unknown18;
-		long rigid_body = body >= 0 && body < component->rigid_bodies.size ? body : NONE;
-		long settled;
+		signed char index = component->unknown18;
+		short selected;
+		if (index >= 0)
+		{
+			long wide = index;
+			if (wide < component->rigid_bodies.size)
+				selected = (short)index;
+			else
+				selected = NONE;
+		}
+		else
+			selected = NONE;
+		long rigid_body = selected;
+		long settled = 0;
 
 		if (rigid_body != NONE &&
-			component->function_1d5120(rigid_body, 9, (long)definition->biped.physics.pill_shapes.address + 0x20, g_510c54->rate * 0.15f,
-				&settled, steps))
+			component->function_1d5120(rigid_body, 9, (long)definition->biped.physics.pill_shapes.address + 0x20, biped_tick_length() * 0.15f,
+				(char)BIPED_GET(arg_159e6d)->unknown3aa, &settled))
 		{
 			biped->unknown3aa = settled;
-			biped->flags_348 &= ~0x6000;
+			word_flags_set(&biped->flags_348, 13, false);
+			word_flags_set(&biped->flags_348, 14, false);
 			function_1c3770(arg_159e6d, 0);
 			biped->flags_348 &= ~0x6000;
 			return;
 		}
 	}
-	biped->flags_134 |= 0x800000;
+	bit_vector_set(&biped->flags_134, 23, true);
 	biped->flags_348 &= ~0x6000;
 }
 
