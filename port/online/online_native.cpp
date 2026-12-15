@@ -1,7 +1,8 @@
 /* port: native networking for the families done so far: start-up and the
    link, the title address, the socket calls, the secure network layer's
    keys, addresses and connections, and the quality-of-service probes
-   between machines, plus the online service's start-up. The game side of
+   between machines, plus the online service's start-up and the voice
+   engine (at the end of the file). The game side of
    the port's own networking: built as a game file is built, so each
    definition has the declaration and decorated name the game's objects
    use (port/platform/xtl_net.h, xonline.h); the host's sockets and
@@ -10,8 +11,8 @@
 
    Built only when PORT_ONLINE_NATIVE is defined. online_offline.cpp then
    leaves these families out and still answers every other call (the
-   online service past its start-up, including its own probe, and voice)
-   the offline way. With the switch on, the link is up whenever the host
+   online service past its start-up, including its own probe, and voice
+   mail) the offline way. With the switch on, the link is up whenever the host
    has an address, so the game starts its transport and system link play
    reaches this code; without it, the port starts offline. The test
    (online_native_test.cpp) drives these calls the way the game's callers
@@ -38,7 +39,7 @@
 
 #ifdef PORT_ONLINE_NATIVE
 
-#include "xonline.h"   /* xtl_net.h and xtl.h come with it */
+#include "xhv.h"       /* xonline.h, xtl_net.h and xtl.h come with it */
 #include "online_host.h"
 #include <stdlib.h>
 #include <string.h>
@@ -1394,6 +1395,278 @@ int __stdcall XNetInAddrToXnAddr(IN_ADDR address, XNADDR *result, XNKID *kid)
 			memset(kid, 0, sizeof(*kid));
 	}
 	return entry ? 0 : 1;
+}
+
+/* ---- voice: the engine ------------------------------------------------
+
+   The game creates one engine (voice_xhv_create 0x55810) once the sound
+   layer has its effects image, and from then on runs it every frame
+   (voice_do_work 0x53580, from the voice update function_53610 0x53610).
+   Natively the engine keeps what the game tells it and makes the game's
+   callbacks; the headset itself is the host side's (online_host.h). What
+   the callers named here need, and get:
+
+   - A port with a headset reports "inserted" (voice_xhv_create reads it
+     once into communicator_present; a later change comes through the
+     game's CommunicatorStatusUpdate callback, 0x555b0, made from DoWork).
+     The game then marks its player as one that can talk
+     (voice_port_can_talk 0x536b0, function_541a0 0x541a0) and publishes
+     that with the player's properties; without a headset nothing below
+     happens, as offline.
+   - Every other machine then registers that player as a remote talker
+     (voice_update_remote_talker 0x54410, by the player's index as the id)
+     after asking for the list (voice_xhv_has_remote_talker 0x55130: up to
+     30 ids, compared with XOnlineAreUsersIdentical). The list is what was
+     registered, whole ids. Registering fails when the list is full (the
+     count the game gave at creation, 15, or 30); unregistering never
+     fails.
+   - DoWork hands the game each frame the headset has ready, one call of
+     LocalChatDataReady (0x555f0) a frame, 10 bytes each: the game takes no
+     other size (voice_channels_add_packet 0x56130). The game routes it to
+     the members its player talks to and queues it on the player's channel
+     (function_53a20 0x53a20); its own network sends it. At most
+     port_voice_frames_a_call frames go in one DoWork, since the game's
+     queue for a channel holds 15 between two sends and empties itself at
+     the 16th (voice_channel_add_packet 0x55b40).
+   - The far end's game hands each frame to SubmitIncomingVoicePacket
+     (voice_xhv_submit_packet 0x553b0, from function_55e10 0x55e10), only
+     for a registered talker. The engine passes it to the headset and
+     succeeds; for an unknown talker or another size it fails, which the
+     game only notes.
+   - IsTalking (voice_xhv_is_talking 0x551c0, behind the game's talker
+     marks, function_53750 0x53750) is true while a talker's last frame is
+     no older than port_voice_talking_milliseconds.
+   - The processing modes are the game's own table (g_52731c), four
+     pointers the engine only gets back. Nothing in the game source gives
+     that table values, so in the port all four are null and the engine
+     cannot tell the modes apart: it takes every mode as given, succeeds,
+     and leaves the decision to the game, which drops a port's frames
+     itself when the port is off or not allowed (function_53a20 tests the
+     player's flags before it routes).
+   - Voice mail is not native: play and record still fail, as offline
+     (success would set voice_mail_active, which only a callback clears). */
+
+namespace
+{
+
+const int port_voice_remote_room = 30;
+const unsigned int port_voice_talking_milliseconds = 250;
+const int port_voice_frames_a_call = 8;
+
+struct port_voice_local
+{
+	bool registered;
+	bool headset;              /* what the game was last told */
+	XHV_PROCESSING_MODE mode;
+	XHV_VOICE_MASK mask;
+};
+
+struct port_voice_remote
+{
+	bool used;
+	bool heard;                /* a frame has come since it was registered */
+	XUID xuid;
+	unsigned int last_frame;   /* the host's clock at its last frame */
+	DWORD priority;
+};
+
+struct port_voice_state
+{
+	ITitleXHV *callback;
+	DWORD remote_room;
+	DWORD streams;
+	port_voice_local local[PORT_VOICE_PORTS];
+	port_voice_remote remote[port_voice_remote_room];
+};
+
+port_voice_state port_voice;
+XHVEngine port_voice_engine;
+
+port_voice_remote *port_voice_find(const XUID *xuid)
+{
+	for (int i = 0; i < port_voice_remote_room; i++)
+	{
+		if (port_voice.remote[i].used && XOnlineAreUsersIdentical(&port_voice.remote[i].xuid, xuid))
+			return &port_voice.remote[i];
+	}
+	return NULL;
+}
+
+}
+
+HRESULT __stdcall XHVEngineCreate(XHV_RUNTIME_PARAMS *parameters, XHVEngine **engine)
+{
+	memset(&port_voice, 0, sizeof(port_voice));
+	if (parameters)
+		port_voice.remote_room = parameters->dwMaxRemoteTalkers;
+	if (port_voice.remote_room > (DWORD)port_voice_remote_room)
+		port_voice.remote_room = port_voice_remote_room;
+	*engine = &port_voice_engine;
+	return S_OK;
+}
+
+HRESULT __stdcall XHVEngine::EnableProcessingMode(XHV_PROCESSING_MODE mode) { (void)mode; return S_OK; }
+
+HRESULT __stdcall XHVEngine::SetCallbackInterface(ITitleXHV *callback)
+{
+	port_voice.callback = callback;
+	return S_OK;
+}
+
+HRESULT __stdcall XHVEngine::SetMaxPlaybackStreamsCount(DWORD count)
+{
+	port_voice.streams = count;
+	return S_OK;
+}
+
+HRESULT __stdcall XHVEngine::RegisterLocalTalker(DWORD port)
+{
+	if (port >= PORT_VOICE_PORTS)
+		return E_FAIL;
+	port_voice.local[port].registered = true;
+	port_voice.local[port].headset = port_voice_headset((int)port) != 0;
+	return S_OK;
+}
+
+HRESULT __stdcall XHVEngine::UnregisterLocalTalker(DWORD port)
+{
+	if (port >= PORT_VOICE_PORTS)
+		return E_FAIL;
+	port_voice.local[port].registered = false;
+	return S_OK;
+}
+
+HRESULT __stdcall XHVEngine::SetProcessingMode(DWORD port, XHV_PROCESSING_MODE mode)
+{
+	if (port >= PORT_VOICE_PORTS)
+		return E_FAIL;
+	port_voice.local[port].mode = mode;
+	return S_OK;
+}
+
+HRESULT __stdcall XHVEngine::GetLocalTalkerStatus(DWORD port, XHV_LOCAL_TALKER_STATUS *status)
+{
+	bool headset = port < PORT_VOICE_PORTS && port_voice_headset((int)port) != 0;
+	if (port < PORT_VOICE_PORTS)
+		port_voice.local[port].headset = headset;
+	status->communicatorStatus = headset ? XHV_VOICE_COMMUNICATOR_STATUS_INSERTED : XHV_VOICE_COMMUNICATOR_STATUS_REMOVED;
+	return S_OK;
+}
+
+HRESULT __stdcall XHVEngine::GetRemoteTalkers(DWORD *count, XUID *talkers)
+{
+	DWORD found = 0;
+	for (int i = 0; i < port_voice_remote_room; i++)
+	{
+		if (port_voice.remote[i].used)
+			talkers[found++] = port_voice.remote[i].xuid;
+	}
+	*count = found;
+	return S_OK;
+}
+
+HRESULT __stdcall XHVEngine::RegisterRemoteTalker(XUID xuid)
+{
+	if (port_voice_find(&xuid))
+		return S_OK;
+	DWORD used = 0;
+	port_voice_remote *free_entry = NULL;
+	for (int i = 0; i < port_voice_remote_room; i++)
+	{
+		if (port_voice.remote[i].used)
+			used++;
+		else if (!free_entry)
+			free_entry = &port_voice.remote[i];
+	}
+	if (!free_entry || used >= port_voice.remote_room)
+		return E_FAIL;
+	memset(free_entry, 0, sizeof(*free_entry));
+	free_entry->used = true;
+	free_entry->xuid = xuid;
+	return S_OK;
+}
+
+HRESULT __stdcall XHVEngine::UnregisterRemoteTalker(XUID xuid)
+{
+	port_voice_remote *entry = port_voice_find(&xuid);
+	if (entry)
+		entry->used = false;
+	return S_OK;
+}
+
+BOOL __stdcall XHVEngine::IsTalking(XUID xuid)
+{
+	port_voice_remote *entry = port_voice_find(&xuid);
+	return entry && entry->heard &&
+		port_net_milliseconds() - entry->last_frame <= port_voice_talking_milliseconds;
+}
+
+HRESULT __stdcall XHVEngine::SetVoiceMask(DWORD port, const XHV_VOICE_MASK *mask)
+{
+	if (port >= PORT_VOICE_PORTS || !mask)
+		return E_FAIL;
+	port_voice.local[port].mask = *mask;
+	return S_OK;
+}
+
+HRESULT __stdcall XHVEngine::SetMixBinMapping(XUID xuid, DWORD port, const void *bins) { (void)xuid; (void)port; (void)bins; return S_OK; }
+
+HRESULT __stdcall XHVEngine::SetPlaybackPriority(XUID xuid, DWORD port, XHV_PLAYBACK_PRIORITY priority)
+{
+	(void)port;
+	port_voice_remote *entry = port_voice_find(&xuid);
+	if (entry)
+		entry->priority = priority;
+	return S_OK;
+}
+
+HRESULT __stdcall XHVEngine::SubmitIncomingVoicePacket(XUID xuid, void *data, DWORD size)
+{
+	port_voice_remote *entry = port_voice_find(&xuid);
+	if (!entry || !data || size != PORT_VOICE_FRAME_SIZE)
+		return E_FAIL;
+	entry->heard = true;
+	entry->last_frame = port_net_milliseconds();
+	port_voice_play((unsigned int)xuid.qwUserID, (const unsigned char *)data);
+	return S_OK;
+}
+
+/* not native: these two fail, as offline (the comment above says why) */
+HRESULT __stdcall XHVEngine::VoiceMailPlay(DWORD port, DWORD size, const BYTE *data, BOOL force) { (void)port; (void)size; (void)data; (void)force; return E_FAIL; }
+HRESULT __stdcall XHVEngine::VoiceMailRecord(DWORD port, DWORD maximum_time, DWORD buffer_size, BYTE *buffer) { (void)port; (void)maximum_time; (void)buffer_size; (void)buffer; return E_FAIL; }
+HRESULT __stdcall XHVEngine::VoiceMailStop(DWORD port) { (void)port; return S_OK; }
+
+HRESULT __stdcall XHVEngine::DoWork(void)
+{
+	for (int port = 0; port < PORT_VOICE_PORTS; port++)
+	{
+		port_voice_local *local = &port_voice.local[port];
+		if (!local->registered)
+			continue;
+		bool headset = port_voice_headset(port) != 0;
+		if (headset != local->headset)
+		{
+			local->headset = headset;
+			if (port_voice.callback)
+				port_voice.callback->CommunicatorStatusUpdate(port, headset ?
+					XHV_VOICE_COMMUNICATOR_STATUS_INSERTED : XHV_VOICE_COMMUNICATOR_STATUS_REMOVED);
+		}
+		if (!headset)
+			continue;
+		unsigned char frame[PORT_VOICE_FRAME_SIZE];
+		for (int i = 0; i < port_voice_frames_a_call && port_voice_capture(port, frame); i++)
+		{
+			if (port_voice.callback)
+				port_voice.callback->LocalChatDataReady(port, PORT_VOICE_FRAME_SIZE, frame);
+		}
+	}
+	return S_OK;
+}
+
+unsigned long __stdcall XHVEngine::Release(void)
+{
+	memset(&port_voice, 0, sizeof(port_voice));
+	return 0;
 }
 
 #endif
