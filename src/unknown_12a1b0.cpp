@@ -4720,6 +4720,27 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // `impulse_states` through a file-local inline dword bit-setting helper puts `impulse_states` in EDI at `fr=0x3c` with
 // `track_definition` still EBP at 629 (2507 B; + guard-scoped `alternate`, no `end_flags` and inline alternate test
 // 679 at 2494 B, `+0x1c`). Body unchanged at 495.
+// M3 lane GD r101 (28 compiled fast trials across 3 batches, 22 untried + 1 compiler-setting diagnostic, with 0x18a7b0,
+// 0x21d630, 0x21aeb0, 0x21b070, 0x21cf80, 0x21a050, 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 all MATCH and 0 caveats
+// every run; control 495 at 2504/2518 B, +0x4, fr=0x3c; body unchanged): on main, a 1-byte phase member wrapper with
+// `void` assignment ties 495 (constant-forwards like `char`), isolating the reference-returning assignment (656 at
+// 2502 B, `fr=0x3c`, `track` in EBP, `track_definition` in ESI) as the cause of the start-arm `field_c_4` reload and
+// `track` promotion; a 32-bit flag wrapper member on `looping_sound_track_definition::flags` (either `__forceinline` or
+// plain `inline`) 686 (`2541 B, fr=0x38`); a 2-byte `sound_class` wrapper member and a 3-element track-storage array
+// wrapper each tie 495 (same code); interleaving `next_definition` and `local_2e47c8` NONE initialisers between the
+// bit-0 `impulse_states` test and the remaining four plain `if` tests (plain or through a local bit-flags record) 626
+// (`2507 B, fr=0x38`, emitting all 29 impulse instructions verbatim with `impulse_states` in EDI and `-1` in ESI; +
+// `(bool)` post-walk alternate compares 672; + ternary `seed` 673); five plain `if` tests ahead of both NONE locals
+// 670 (`2497 B, fr=0x40, track=EBP, track_definition=ESI`). Combining the reference-returning 1-byte phase wrapper with
+// the interleaved impulse block: without `end_flags` 618 (`2507 B, fr=0x38`; + 4-float fill array + guard-scoped
+// `alternate` 738 at `mk=112`; + `track` and `previous` first 741 at `mk=102`); keeping `end_flags` holds `fr=0x3c` and
+// `track` in EBP at 616 (`2519/2518 B`; + 4-float fill array + guard-scoped `alternate` + `(bool)` alternate compares +
+// `else replacement = NONE` 716 at `+0x1c, mk=99`; + `track` and `previous` first 738 at `mk=92`, + cached
+// `alternate_end_sound_index` and `fade_in_duration` 721; + ternary `seed` 677 at `2500 B, +0x1c, mk=88`, moving
+// `track_definition` to EDI while still not spilling to `[esp+0x54]`). Clean 5-`if` late-NONE + phase + fill-array +
+// nested-creation stacks 752 / 706 (guard `alternate`) / 712 (cached `impulse_flags`, `fr=0x40, track=EBP`). Diagnostic
+// (not kept): `#pragma auto_inline(on)` + `#pragma inline_depth(255)` calling `function_126df0` for old-end fade 776
+// (`2407 B`, stays out of line under `/Ob1`). Body unchanged at 495.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
