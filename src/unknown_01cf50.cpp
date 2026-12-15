@@ -4703,6 +4703,16 @@ void function_48010(real const *color);
 // completed stage count 314 (two returns), per program 256, PS_TEXTUREMODES with one shared test 274.
 // PS_COMBINEROUTPUTS for both scales 329. Blend enable from the destination factor 268, common blend
 // calls with textures from the count 361 or per program 312. No inline device updates in these forms.
+// F639. Grouping formats zero and two with the fallback restores the load at +0x135 but
+// decrements at +0x139 without the zero test. With cached mode comparisons 241, selecting
+// the descriptor after the slot calls 238, paired final inputs 271. Selecting the slot
+// first 272. Slot or descriptor as key for both calls and upload 277/272, slot through
+// function_1cc30 282. Those three change to RET 4 and lose 0x4fe20. Separate upload test
+// 207. Value initialization 342, flag expressions at the state calls 223. Paired final
+// inputs in an inline routine 246, with value initialization 322 or direct call 218.
+// Running stage index with one count store 254, with the count field as index 303,
+// publishing per program 210. The last two with cached comparisons and member submission
+// 318/244. One device update in each, against five.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {

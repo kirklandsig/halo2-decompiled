@@ -1048,6 +1048,26 @@ bool g_47f05b;
 // derived 1-arg constructor body 34 (`140 B`, moves the size store past `m_count`); non-polymorphic fixed-fields struct
 // as first base ahead of `c_havok_abstract_allocator` 39 (`148 B`, breaks `0x146b80` 9, `0x146e30` 126); and
 // `__forceinline` template placement helper for both allocators 118 (`67 B`, outlines). Body unchanged at 34.
+// M3 lane GB r162 (20 compiled untried fast trials across 2 batches with all 15 matched peers 0x146ac0, 0x146b30,
+// 0x146b80, 0x146bf0, 0x146da0, 0x146de0, 0x146fd0, 0x147090, 0x1470f0, 0x147110, 0x22c0a0, 0x22c3e0, 0x22c390,
+// 0x22cbd0 and 0x2d6fc0 MATCH unless noted, 0x146e30 120, and 0 caveats on 0x146a20 every run; control 34 at 141/146 B,
+// +0x25; header, src/unknown_22c0a0.cpp and body restored). Clean forms on a `0x15040`-byte storage subclass all score
+// 35 (`140/146 B`, `0x453760` elided): inside a `novtable` 1-arg `c_havok_fixed_memory_base` constructor, a 3-element
+// array copy loop over `m_buffer`/`m_size`/`m_count`, a non-negative `size` ternary clamp, and rounded `sizeof` header
+// offset; cross-TU `__fastcall` creators and cross-TU `__thiscall` arena-builder methods in src/unknown_22c0a0.cpp; a
+// header-shared storage subclass used by both 0x146a20 and 0x22c390 (breaks `0x22c390`); private inheritance with an
+// upcast helper; a file-local non-const `void *&` reference creator; caller-side `if (s)` publish after placement; and
+// overriding `allocate` on the storage subclass (proving even a distinct derived vtable still elides intermediate vtable
+// stores). File-only main forms also eliding `0x453760`: raw-byte fixed/pool arena struct 34 (`141 B`) and caller-side
+// `if (fixed)` publish 34 (`141 B`). Other storage-subclass forms: member subobject constructor taking
+// `c_havok_fixed_memory_base &` 32 (`140 B`, moves `0x4576a4` ahead of field stores, `0x453760` elided); `g_479888`
+// fixed placement with `block` pool placement 41 (`142 B, +0x5`); fixed placement ahead of the three global stores 42
+// (`142 B, +0x6`); and a file-local inline reference-increment helper through `g_4798b0` via include/game_havok_memory.h
+// 70 (`172 B`). Inside a `novtable` 1-arg base constructor: 1-trip loop reading `m_unknown08[i]` (directly or via a
+// pointer) into `m_count` with no prior `m_count = 0` store 25 (`149 B`, keeps `0x453760` alongside a 3-byte read of
+// `m_unknown08[0]`, lengthening past retail; NOT kept: synthetic 1-trip loop and +3 B); `m_size = (size & 0x0ffffffc) +
+// m_unknown08[0]` 31 (`146 B`, non-retail read, -3 under bar); and a `const` function pointer to a static field-init
+// method 47 (`151 B`, emits call). Body unchanged at 34.
 // @retail 0x146a20
 void function_146a20(void)
 {

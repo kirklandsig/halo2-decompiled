@@ -3983,6 +3983,14 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // the old flags. Member stores 322 keep the speeds in float registers instead of reloading them.
 // NOT kept: order, one-caller request helpers, direct distance terms and the case 20 exit.
 // Held as patches. The original dispatch span and the +0x102 pair registers still differ.
+// M3 lane GD r99 (12 untried compiled fast trials checking 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and
+// 0x259d90 MATCH every run, 0 caveats; control 399 at 2416/2396 B, +0x51, actor in EBX; body unchanged): on HEAD (9):
+// case 20 `dot3f` self-dot and `s_25a380::field_b8` both tie `399` (`2416 B, EBX`, same code); keeping `facing` copy
+// with `dot3f_kij` `467` (`2432 B, EBX`); case 1 direct `<= 1.f` `522` (`2416 B, EBX`, + flag-first second publish +
+// `s_25a380` + `dot3f` self `523`); `dot3f_kij` (both argument orders) and `basis_dot_xzy` in case 4 `610` each
+// (`2400 B, +0x9, EDI`); `byte_flags_set` on `field_2`/`field_3` updates `632` (`2416 B, +0x9, EDI`). On the clean
+// retail-shaped base (3): `byte_flags_set` `608` (`2396/2396 B, +0x9, EDI`), `dot3f_kij` `636` (`2372 B, EDI`), and
+// reversed `dot3f_kij` + `s_25a380` + `dot3f` self `641` (`2372 B, EDI`). Body unchanged at 399.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
