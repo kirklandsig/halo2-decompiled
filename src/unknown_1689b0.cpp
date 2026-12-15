@@ -3312,6 +3312,21 @@ real magnitude3d(vector3f const *v);
 // the rebuilt held `112` lead (4 trials): `particle_vector_squared_2b` on `edge` 575 (`2876 B`), `dot3f_kij` on `side`
 // 592 (`2902 B`), paired with `basis_dot_xzy` 507 (`2889 B`), plus unstaged `j,i,k` `perpendicular` 603 (`2860 B`).
 // Body unchanged at 343.
+// M3 lane GA r161 (18 untried compiled fast trials + 2 repros checking same-file matched peers 0x16a440, 0x1689b0,
+// 0x1696d0 and 0x1697c0 MATCH every run, plus 8-peer control with 0x120790, 0x2469b0, 0xc2d00 and 0x17a380 MATCH and
+// 0 caveats on 0x16a8e0; control 343 at 2896/2882 B, +0x2e, fr=0xb964, cur=ebx, rel=0xe8; body unchanged): on HEAD
+// (10 trials): `vector3f` `face_sum`/`edge_sum`, `(real const *)&prism->plane` on both `function_120790` calls,
+// `/ 2.0f` inside `real_point3d_set(&middle, ...)`, and chaining `vector3f_scale(..., &ray)` directly into all three
+// `function_2469b0` calls all tie 343 (`2896 B`, same code); `prism->point_count < 8 ? prism->point_count : 8` 346
+// (`2896 B`); `vertex <= count - 1` 585 (`2882/2882 B, fr=0xb964, ek=xmm0, cur=ebx`); both exits via `vector3f_scale`
+// or inline `sum * (1.0f / count)` 611 each (`2909 B, fr=0xb964`); nested `else` block-scoped `length_sq3f(&edge)`
+// local 663 (`2938 B, fr=0xb95c, rel=0xec`); named `normalize_inline` result local 525 (`2926 B, fr=0xb95c, rel=0xec`).
+// On held leads (repros `117` at `2875 B, 629/629, fr=0xb964, cur=ebx, rel=0xe8` and `168` at `2867 B, fr=0xb964,
+// cur=ebx, rel=0xec, ek=xmm0`; 8 trials): on `117`, chaining `vector3f_scale` and `vector3f` sums tie `117`, inline
+// `sum * (1.0f / count)` exits 580 (`2876 B`), named normalize result local 356 (`2898 B, fr=0xb95c, rel=0xec`), nested
+// `else` `length_sq3f(&edge)` local 620 (`2905 B, fr=0xb95c, rel=0xec`); on `168`, chaining `vector3f_scale` ties `168`,
+// nested `else` `length_sq3f(&edge)` local 596 (`2876 B, fr=0xb958, rel=0xec`), `vertex <= count - 1` 602 (`2853 B,
+// fr=0xb964, cur=ebx`). Body unchanged at 343.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

@@ -3590,6 +3590,17 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // B); bounce parallel via vector3f_add_scaled 1133 (4828 B); vector3f_scale initial friction without friction local
 // 1142 (4808 B); normalize3d on direction 1209 (4796 B). Still BLOCKED-BY 0xfaa30 (/Ob1) and
 // projectile_effect_parameters_initialize flags = 0 (0xfcbc0). Body unchanged at 1112.
+// M3 lane 8 r321 (H2M_FAST with 0xfcbc0, 0xfcea0, 0xfaa30 and 0xfd7d0 MATCH, 0xf8eb0 976 each run; control 1112 at
+// 4812/4828 B, 323 rows differing when aligned with registers and offsets masked). Forms: the struck object's index read
+// from the collision at each use in the vitality arm (no local) 1116 (4808 B); the effect-parameter defaults helper
+// without its trailing flags store, with 0xfcbc0 setting its flags as `parameters.flags = 4` as 0xfcea0 already does
+// (both still MATCH) 1116 (4860 B, frame 0x224): the expanded defaults become retail's store for store (the NONE, word
+// and zero groups, both colours, markers, scales, count and source), both effect loops get retail's constant 1 in EBX and
+// table offset in ESI, and the predicted flag takes retail's stack byte (masked rows 323 -> 291), but that byte's cell
+// grows the frame; that with the effect section, from the marker direction copy on, in a block of its own 1156 (4756 B,
+// frame 0x21c); with the stop arm's three flag sets through bit_vector_set 1197 (4892 B); with the damage definition
+// index read at each use 1212 (4848 B, frame 0x220). Lead: the defaults without the flags store are retail's own shape
+// here; the frame cells around the predicted byte are what is left. Still BLOCKED-BY 0xfaa30. Body unchanged.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)

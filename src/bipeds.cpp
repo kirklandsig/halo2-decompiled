@@ -6104,6 +6104,15 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // B`); explicit unsigned `>> 5` node count 530 (`2721 B`, same combined with `heading`-first pitch + uncast `yaw` +
 // inline cross); named `yaw_sine`/`yaw_cosine` locals 570 (`2718 B`); equivalent `cross3f(facing_goal, up)` +
 // `cross3f(up, side)` wall1 projection 582 (`2703 B`). Body unchanged at 408.
+// M3 lane 1 r247 (H2M_FAST with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40, 0x1faf80 and 0x1197b0 MATCH every run;
+// control 408 at 2722/2712 B, +0x4e, aligned 344, masked 164): one `side` vector at the walking block's scope shared by
+// both wall blocks 563 (2714 B, masked 171); the clamp's wall arm building `turned` through the existing
+// `cross3f(&side, &biped->up, &turned)` alone 576 (2704 B, masked 162); the wall cosine through the existing `dot3f_kij`
+// 551 (2718 B, masked 209); the animation key read once into a two-use `long animation` with the walking guard split
+// (`physics_mode != 5`, then the key test) and `special` a bool from the direct compare 599 (2714 B, +0x52, masked
+// 153); the same split guard and key with `special` kept a long 573 (2717 B, masked 154). Reading: the masked rows are
+// the wall blocks' product/register schedule (retail keeps facing.i/j in XMM6/XMM7 across the join and reloads
+// facing.k, ours keeps all three) and the special flag's branchy byte stores. Body unchanged at 408.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
@@ -9004,6 +9013,19 @@ void __stdcall function_b8600(long object_index, long unknown);
 // 0xb7430's own `placed` and negated bounds test 41; through `moved` or `current` looked up again 2. A plain
 // function_b7430 call reaches only the stub here; with 0xb7430's draft enabled it expands in this function but gives 65
 // with the same swap.
+// M3 lane 1 r247 (H2M_FAST with the fourteen matched peers, 0x241620 and 0xb87b0 MATCH every run; control 474 at
+// 2254/2190 B, aligned 180, masked 84). On the GX form without the pool copy (2, both lookups around the `if (sleeping)`
+// call offset-first): a two-use pool local serving `current` and the +0xd4 lookup, read just ahead of `current` 2 or at
+// the else block's head 2; a named `long slot = arg_159e6d & 0xffff` for both lookups 578 (2210 B), with the two-use
+// pool local as well 578; the named slot at `current` only 2. Diagnostics (not keepable, all restored): an opaque
+// indirect call in any member of b87b0's tree (b87b0, 0xbef30, 0x1cae40, 0x16a8e0, 0x16a440, 0x2469b0) gives the
+// copy-free form its byte match. In b87b0 itself every other caller stays matched; from 0x16a8e0, 0x16a440 or 0x2469b0 it
+// costs the matched 0xc1720 (66: it reloads the light pool global, which retail keeps in EBX across 0x1cae40 and
+// 0xc2d00), from 0x1cae40 also 0xc0110 and 0xc3260, from 0xbef30 0x10cd50 and 0xea8e0. No narrower switch was found: a
+// store through a pointer to the callee's own local (b87b0, 0x16a8e0, 0x2469b0) and self-copies of g_4e0300 or g_510c54
+// in b87b0 all leave 2; a real global store in b87b0 31; an unreferenced taker of g_4e0300's address 65. 0x16a8e0 (343,
+// the tree's only unmatched member) already has retail's calls and non-stack stores. Still BLOCKED-BY b87b0's call-tree
+// summary; body unchanged at 474.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {
