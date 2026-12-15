@@ -499,6 +499,16 @@ typedef char assert_22850_samples[(offsetof(s_22850_bsp, samples) == 0x3c) ? 1 :
 // loop 142, s_tag_array or typed count and entries at +0x38 251, indexing at every call 260, direct angle member
 // 198 (sinf/cosf 173). With the indexed pair, single index loop 114, step divisions 111, direct angle 199
 // (sinf/cosf 187), double angle 199, phase updated in place 114, storing the fractional part directly 84.
+// Second score in each pair uses sinf/cosf directly on the angle field.
+// Typed period and blocks 84/187. The field form restores the 0x68 frame
+// and both x87 loads but advances all six calls by one instruction.
+// Copying the 0x143600 returns adds three moves to ESI, 197/185. A channel
+// array loop over those returns 230/245. Current timestamp for the subtraction
+// and store 120, clamped phase read once 84, interval count for the branch
+// and step 121/169. Unsigned index 198 adds a conversion call. Publishing the
+// positive-period test 119, g_45dbd8 for all zeros 132/187. Double reciprocals
+// with real results 180/213 still load one twice in the rotation and use x87
+// divides in place of both divss.
 // @retail 0x22850
 void function_22850(void)
 {
@@ -2688,9 +2698,10 @@ static inline real basis_determinant(matrix3x3 const *basis)
     return determinant;
 }
 
+// The last parameter (the point the batch is drawn at) is never read.
 // @retail 0x23690
 bool __stdcall function_23690(s_coefficient_layout const *layout, long order, long object_index,
-    s_137801 const *vertices, long count, byte const *indices, long tag)
+    s_137801 const *vertices, long count, byte const *indices, long tag, point3f const *center)
 {
     bool result = true;
     {

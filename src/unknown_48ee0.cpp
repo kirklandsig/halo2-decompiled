@@ -5,6 +5,7 @@
 #include "unknown_11c920.h"
 #include "reset_storage.h"
 #include "globals.h"
+#include "render_view_storage.h"
 #include "render_source_storage.h"
 #include "texture_stage_storage.h"
 #include "unknown_0494b0.h"

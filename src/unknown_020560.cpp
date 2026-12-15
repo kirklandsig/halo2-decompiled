@@ -34,7 +34,6 @@ namespace D3D
 	dword volatile *WINAPI MakeRequestedSpace(dword fallback_size, dword requested_size);
 }
 
-extern bool g_4ba019;
 bool function_143c0(long tag, short index, short stage, real priority);
 
 /* Rounds toward negative infinity: truncates, then subtracts one when the
@@ -2427,6 +2426,18 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // `copy_vector` in `copy_light_sample` `544` (`2131 B`), `scaled_difference3f` + `vector3f_add` lerp `589` (`2156 B`),
 // and `sample` local ahead of `if (i != nearest)` `559` (`2109 B`); on the `402` lead (repro `402` at `2124 B, +0x9`),
 // `if (count > 1) ... else` `551` (`2126 B`) and `if (g_5093f4)` first `578` (`2122 B`). Body unchanged at 418.
+// M3 lane GB r156 (16 compiled untried fast trials + 1 repro across 2 batches with all 5 matched peers/caller
+// 0x22750, 0x22c30, 0x24550, 0x146020 and 0x23690 MATCH every run, 0 caveats; control 418 at 2094/2122 B, +0x2,
+// fr=0x1c; body unchanged): with `inline 0x22c30` (`m00=5`, 0x22c30 MATCH) on HEAD: `count == 1` `if/else`, direct
+// `delta` fields, and typed BSP count read each tie `418` (`2094 B, m00=5`), `continue` + early-return `!second` `420`
+// (`2103 B`), shared `best_distance` + `fraction = 0.0f` before scan 1 + `if (second) ... else` `421` (`2103 B`),
+// nested `if (opposite != NONE)` without `NULL` `second` `425` (`2101 B`), loop-local `sample` pointer + `length_sq3f`
+// `646` (`2039 B`), direct `offset` fields + `length_sq3f` `649` (`2039 B`), and `copy_light_sample` taking `long
+// order` on HEAD ties `418`. On rebuilt `398` (`2124/2122 B, +0x9, fr=0x2c, 580/580 insns, m00=5, ox=0`): `best_index`
+// copy for scan 2 and `vector3f_add_scaled(-1.0f)` on late-`first` `delta` both tie `398` (still spilling `offset.j` at
+// `[esp+0x28]` and leaving `nearest` in memory), shared `best_distance` + early `fraction` `399` (`2124 B`), `dot3f(&diff,
+// &diff)` `540` (`2122 B, fr=0x20`), `sample` before `if (i != nearest)` `559` (`2109 B, fr=0x20`; with 1-diff
+// `length_sq3f(&offset)` `641`), and `vector3f_assign` `offset` `802` (`2322 B, fr=0x30`). Body unchanged at 418.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
