@@ -989,6 +989,23 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // Stepwise planar dots at both path tests 1594. shape_dot on two or three headings 1591 each.
 // Planar dot in the approach projection 1509, stepwise 1596. Motion from the final trace threshold
 // 1602, a separate required dot on hit 1524. Shared turn permission 1509, sector result flag 1588.
+// M3 lane GA r157 (22 genuinely untried compiled fast trials across 2 batches checking all 10 matched peers 0x1f38c0,
+// 0x1c83c0, 0x1e2f50, 0x26c590, 0x26d100, 0x1f8660, 0x1f50e0, 0x146650, 0x1fa600 and 0xe70b0 MATCH every run, 0
+// caveats; control 1509 at 7132/7132 B, +0x2, fr=0x1ac, 79/77 calls; body unchanged): standalone on HEAD: `else if`
+// single-exit pending jump ties `1509` (`7132 B`); `function_e70b0` at site 1 only `1510` (`7132 B`) and at site 2
+// only `1592` (`7120 B`); case 1/6 positive ternary `if/else` dropping `lined_up` `1511` (`7132 B`); `(word)override_axis
+// <= 3` `1587` (`7108 B`); kind-1 `point_offset_along_vector` alone `1596` (`7116 B`). Existing rotation helpers with
+// the 5 existing helpers (`normalize3d`, `function_e70b0` at both `0x346` sites, `function_1f50e0` veto, `vector3f_scale`,
+// `vector3f_add`): `rotate_vector_170d70` `1582` (`7112 B, fr=0x1ac`; + `handled` reuse + `!function_210770(&vector)` +
+// `else if` pending jump `1583`), `rotate_direction` `1582` (`7112 B, fr=0x1ac`; + extras `1583`), and `function_x84d9e8`
+// + `point_offset_along_vector` + `handled` + `else if` pending jump `1580` (`7112 B, fr=0x1ac`). Direct in-block weave
+// using `basis_dot_xzy` + `cross3f` + `projection * g_4687b0->i`-first rows recovers exact retail `fr=0x1b0`, `[esp+0x8c]`/
+// `[esp+0x90]` sine/cosine and `+0x13` (still swapping `turned`/`angle` at `+0x10`/`+0x1c`): alone `1501` (`7144 B`, same
+// `1501` staged with `cosine * turned.j/k` or `angle` declared first; with `up` pointer local or `dot`-before-`sin`/`cos`
+// drops back to `fr=0x1ac` at `1579`, + 5 helpers `1573`, + `handled`/`!210770`/pending-jump `1576`, + case 6/5 `1572`,
+// + `moved` outside switch `1539`); direct `basis_dot_xzy` + `cross3f` weave + the 5 existing helpers reaches `1478`
+// (`7136/7132 B, +0x13, fr=0x1b0`, + `handled`/`!210770`/pending-jump `1482`; NOT kept: expands existing `function_x84d9e8`
+// by hand and +4 B over retail, held as a patch). Body unchanged at 1509.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

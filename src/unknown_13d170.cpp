@@ -2089,7 +2089,22 @@ struct s_physical_block_iterator
 // / eviction / push / segment-time / busy-oldest / candidate-init helpers, `for (long offset = 0; ...)`, `while (true)`
 // outer loop, `if (have_best)` pool / eviction pool / inner ring / walk block / `busy_proc` / `now` locals,
 // `blocks.block = NULL` init, `datum_index` before `index`, `goto` failure exits, and commuted expiry all fold to `35`.
-// Body unchanged at 201.
+// M3 lane GC r96 (31 untried compiled fast trials + 3 repros across 3 batches with 0x13d320 and all 6 file peers
+// 0x13d170/0x13d230/0x13d2b0/0x13d830/0x13d8b0/0x13d950 MATCH every run except the `__cdecl` test, 0 caveats; control
+// 201 at 1214/1213 B, +0x1cc; body unchanged): on clean HEAD (10), default `/Gr` (without `__stdcall`, all 9 retail
+// callers `MATCH`), signed `segment_time`/`oldest_time`, `data_find_index` + `data_datum_iterator_set_current`, and
+// swapped eviction `==` all tie `201` (`1214 B`); signed `s_block_candidate::time` `209` (`1228 B`); `__cdecl` `233`
+// (`1213 B`, caller-pops `ret`, breaks all 9 callers); `head = (head + 1) % 256` ahead of the take test `243` (`1194 B`);
+// combined `||` `busy` `285` (`1213 B, scEDI=1`); nested `if (physical->busy_proc)` `287` (`1230 B`); field-by-field
+// `best` copy `355` (`1213 B, fr=0x1058, scEDI=1`). On the held single-stage `58` (15) and two-stage `37` (6) `1213 B`
+// leads: default `/Gr` (all 9 callers `MATCH`), signed `s_block_candidate::time`, signed `segment_time`/`oldest_time`,
+// `data_find_index` + `data_datum_iterator_set_current`, `if/else if/else` `limit_index`, `s_physical_object const &`
+// page-count helper, `bool better = true` without `!have_best ||`, explicit `candidate->pages + segment_pages`, and
+// inline `s_physical_object` member methods all fold to their base (`58` / `37`); swapped eviction `==` `61`;
+// `limit_index = type; if/else if` `65` / `44` (`+0x49`); direct `long &` page-count helper `96` (`+0x338`); `head`
+// increment ahead of take `264` (`1213 B`); combined `||` `busy` `298` / `299` (`1196 B, scEDI=1, resEDI=0`); nested
+// `if (physical->busy_proc)` `371` (`1213 B`); swapped `type > 8 ? 8 : ...` ternary `397` (`1220 B, scEDI=1`). Body
+// unchanged at 201.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {
