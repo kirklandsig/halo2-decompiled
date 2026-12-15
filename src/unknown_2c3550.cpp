@@ -1716,6 +1716,20 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // 720 (`2986 B, fr=0x1f90`); `avoid || *(short *)(actor + 0x86) >= 3` 733 (`2986 B`); and one shared `transformed`
 // point across all three `function_210690` sites 744 (`2961 B, fr=0x1f70`). Still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
 // Body unchanged at 625.
+// M3 lane 1 r246 (fast screen with 0x26ccb0, 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3680, 0x2c3900, 0x2c3cc0,
+// 0x2c3d40 and 0x2c4030, MATCH each run; 0x2c39f0 reads 175 in this image in the control too; control 625 at 2986/2986
+// B, +0xa, aligned 393, masked 182). The existing out-of-line normalize2d (not its fast or planar relatives) for the
+// traced direction 762 (2929 B, masked 206); the out-count exit as `break;`, a local output count written back once
+// after the copy-out loop and the existing obstacle_list_add for the state's point 855 (3055 B, masked 167, the closest
+// of these once registers are masked); those three with the search's flag as a byte parameter and field and the
+// out-of-line normalize2d 777 (2975 B, masked 176); the same with a search-node getter and an obstacle-list clear
+// helper 777 (same code); `break;`, the local output count, the byte flag, the out-of-line normalize2d and the failed
+// search returning false at once 828 (2924 B); the local output count, the byte flag, the out-of-line normalize2d and
+// the node getter 779 (2945 B); obstacle_list_add with the out-of-line normalize2d 740 (2961 B); the failed search
+// returning false at once with it 800 (2922 B). Retail's shape read again: the copy-out loop keeps its count in a
+// register and writes it back once, the search's flag is pushed as a zero-extended byte, and the state's point loads
+// the object and the radius ahead of the count test (what obstacle_list_add expands to), yet each of these costs rows
+// while 0x2c0d60 differs. Still BLOCKED-BY 0x2c0d60 and 0x2c0d00. Body unchanged at 625.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

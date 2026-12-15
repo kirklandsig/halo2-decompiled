@@ -1688,6 +1688,20 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // at 2830 B, +0x33). Forms: the loop counter as a `short` 659 (2809 B, first +0x2); the tail flags stored in member
 // order (84, 85, 8c) 290; the sphere arm's two flag clears swapped 292; the cone arm's plane normal stored ahead of the
 // plane point 560 (2817 B); the cone arm's up negate ahead of the left copy 309. Body unchanged.
+// M3 lane 11 r245 (fast screen with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290
+// at 2830 B, aligned 199, register-masked 77). Helper parameter orders, through file-local copies of the helpers
+// (diagnostic copies, removed): the two crosses with their three parameters in all six orders each (36 pairs) give two
+// codes only: 290 (same code) whenever the forward cross takes (a, b, result), (a, result, b) or (result, b, a), and
+// the 433 code at 2821 B of the file's swapped-operand cross (aligned 210, masked 78) for (b, a, result), (b, result,
+// a) and (result, a, b); the left cross's order never counts. The negate taking its result first 290 (same code). The
+// left normalize's scale helper in all six parameter orders 290 (same code each; 433 each on the swapped forward
+// cross). The left normalize taking separate source and result pointers, both the left vector, 540 (2813 B, aligned
+// 305) in either parameter order; with the swapped forward cross 396 at retail's 2840 B (aligned 294, masked 81).
+// Reading of the 433 code by product (first cross, normalize scalings, forward cross: fifteen products, of which main
+// has eight as retail): it has twelve as retail, with the left vector's i reloaded from memory for its scaling and all
+// three scalings in retail's load, multiply, store rows; the three still off are the first cross's first product
+// (`ref.i * up.j` with the up member folded) and the forward cross's `left.k * up.i` and `left.j * up.k`, and the
+// projection rows move. Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {

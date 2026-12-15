@@ -2045,6 +2045,19 @@ struct s_physical_block_iterator
 // guarded outer `do...while` gives `395` (`1184 B, scEDI=1, resEDI=0`); on `35`, nested `if (type == limit_index)`
 // gives `370` (`1235 B`) and guarded outer `do...while` gives `394` (`1182 B, scEDI=1, resEDI=0`). Body unchanged at
 // 201.
+// M3 lane GD r92 (32 untried compiled fast trials + 4 repros across 2 batches with 0x13d320 and all 6 file peers
+// 0x13d170/0x13d230/0x13d2b0/0x13d830/0x13d8b0/0x13d950 MATCH every run, 0 caveats; control 201 at 1214/1213 B,
+// +0x1cc; body unchanged): on clean HEAD (4), nested `case 0` + nested overlap `if`, existing `function_13d8b1`, and
+// inline ternary page count all tie `201` (`1214 B`); plain `s_record_pool_iterator` + `s_physical_block *` `212`
+// (`1214 B, +0x1`). On the held two-stage `1213 B` lead (and `if (head != tail)` `scEDI=1` base; 28): a file-local
+// ternary page-count helper snaps both `scEDI=1` and `resEDI=1` simultaneously at `1213 B` (`355`/`356` at `+0xa`,
+// losing `ret 0xc` to `ret 8`); inline `+= (mask != 0)` snaps `resEDI=1` while keeping `ret 0xc` (`383` at `1213 B,
+// +0x22`, `scEDI=0`); rounded-up shift `(size + page_size - 1) >> shift` `403` (`1192 B, resEDI=1, ret 8`); split
+// `if/else if` and nested `case 0` `bool older`, nested overlap `if`, direct-return `for` bit-scan, nested eviction,
+// nested busy/oldest, renamed `pages`, `case 2`/`default: __assume(0)`, inline ternary page count, `shift` local, and
+// existing `function_13d8b1` all fold to their base (`67`/`63` on the 1215 B form, `100` on the 1213 B form); plain
+// iterator (+/- `function_13d8b1`) `114` (`1213 B, +0x1`); `!=` `case 0` `179`/`180`; reversed admission `||` `233`;
+// `pages` declared after `limit_index` `406` (`1238 B`). Body unchanged at 201.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

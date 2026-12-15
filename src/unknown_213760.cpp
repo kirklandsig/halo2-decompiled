@@ -2705,6 +2705,12 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // all through wrappers 118 (917 B); the by-value write wrapper with the close's test reading the cache file's own
 // handle member 114 (917 B). Any by-value handle parameter ahead of the close (query or write) gives retail's write
 // block but the close then pushes the compare's register itself (no `mov ecx, eax`). Body unchanged.
+// M3 lane 13 r236 (fast screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7 at
+// 930 B): the expected size computed inside the open-handle test 282 (902 B, first +0x1); computed after the size query's
+// wait, ahead of its compare, 281 (902 B); the write's flags passed as a plain `0` through the converting constructor 133
+// (930 B, first +0x1e0); one named handle copy declared at the top of the size-mismatch block and passed to the resize,
+// the write and the close 158 (914 B, first +0x146); that copy passed to the write and the close only 159 (914 B). Body
+// unchanged.
 // @retail 0x213970
 void function_213970(void)
 {

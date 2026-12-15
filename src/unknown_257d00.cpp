@@ -3919,6 +3919,32 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // EDI`), in tail `unknown290 -> unknown458` only `626` (`2384 B, EDI`), at all three sites `580` (`2416 B, EBP`), at
 // both actor-to-actor sites `571` (`2408 B, EBP`; same `571` also reading `arg_2` in case 21 or in the tail), and reading
 // `arg_2` in cases 4 and 5 `614` (`2384 B, EDI`). Body unchanged at 399.
+// M3 lane GC r89 (16 genuinely untried compiled fast trials + 1 repro with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130,
+// 0x259ec0 and 0x259d90 all MATCH every run, 0 caveats; control 399 at 2416/2396 B, +0x51, actor in EBX; body
+// unchanged): on HEAD (10): existing `s_dwords3` on both tail `unknown458` copies and storing `0x454` before
+// `unknown458` tie 399 (`2416 B, +0x51, EBX`, same code); `s_dwords3` in case 2 (alone or at all three vector-copy
+// sites) flips actor to EDI at 607 (`2400 B, +0x9`, same as `vector3f` copy); shared `vector3f const turn_dir` in case
+// 2 661 (`2432 B, +0x9, EDI`); case 12 `case 2` direct `return 1` 469 (`2400 B, +0x51, EBX`); case 5 `field_0 = 0; if
+// (function_e70e0)` 609 (`2416 B, +0x9, EDI`); case 5 `!local_1->unknown99` first 488 (`2416 B, +0x51, EBX`); case 20
+// `local_1->unknownb0 = local_14` 421 (`2420 B, +0x51, EBX`); tail `0x6d4` member-by-member `x`/`y` 463 (`2420 B,
+// +0x51, EBX`). On the clean retail-shaped case base (repro 636 at `2372 B, +0x9, EDI`, 6): `s_dwords3` in case 2 or
+// all three sites ties 636 (`EDI`), shared `turn_dir` 624 (`2404 B, EDI`), case 12 `return 1` + case 5 zero-init 655
+// (`2356 B, EDI`), case 5 `!unknown99` first + case 20 `local_14` 652 (`2356 B, EDI`), and tail `0x6d4` `x`/`y` +
+// `0x454` first 631 (`2376 B, EDI`). Body unchanged at 399.
+// M3 lane GB r155 (18 genuinely untried compiled fast trials with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0
+// and 0x259d90 all MATCH every run, 0 caveats; control 399 at 2416/2396 B, +0x51, actor in EBX, 622/623 insns, al=191,
+// mk=139; body unchanged): on HEAD (10): tail `bool local_21 = true;` `else if (field_8 == 0 && !unknown264 &&
+// !function_110ab0(...))`, `0x465` `<` compare (`field_c.j < field_c.i * 0.7f`), case 2 `local_3 = true; break;`, case
+// 2 `local_6` declared at block top, nested `if (unknown4d5) { if (unknown270 == 0) }`, case 20 typed player view with
+// `&local_0->position`, and case 20 `for` iterator loop all tie `399` (`2416 B, EBX`, same code); member-wise
+// `g_468778` fallback `650` (`2432 B, +0x9, EDI`); case 2 `unknown77` `else`-assigned `local_3` `528` (`2380 B, +0x3,
+// EBX`); case 1 `if (d > 1.f) local_3 = false; else local_3 = true;` `598` (`2416 B, +0x51, EBX`). On the minimal
+// case-2-aggregate + case-4-`dot3f` base (4): negated-`&&` `local_21` `623` (`2384 B, +0x9, EDI`), member-wise
+// `g_468778` + `0x465` `<` `615` (`2400 B, EDI`), `for` iterator + case 2 `local_3 = true; break;` `623` (`2384 B,
+// EDI`), and `local_0->unknown018` in cases 5/9/11 + negated-`&&` `local_21` `622` (`2384 B, EDI`). On the clean
+// retail-shaped case base (4): negated-`&&` `local_21` `626` (`2372 B, EDI`), + case 20 `goto`/`||` `519` (`2384 B,
+// EDI, mk=62`), and with `local_0->unknown018` in cases 5/9/11 `639`/`605` (`2360`/`2380 B, EDI`). Body unchanged at
+// 399.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
