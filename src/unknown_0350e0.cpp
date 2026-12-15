@@ -7184,6 +7184,15 @@ typedef char assert_clip_4a1e0[(offsetof(s_clip_context_4a1e0, view.clip) == 0xa
 // offsets in place 291 (both also with typed limits), offsets with the frame transfers 213.
 // PIN in the conversions with clip and depth members 272, with the frame transfers 196, the same
 // with the view embedded at +4. The four default 1.0 stores run in descending address order.
+// AC751. With both x members and both inverted y locals clipped first, 230 (direct screen
+// fields 238). That shares each clip span, but still forms each integer difference just once.
+// PIN with shared denominators 204 (two reciprocal products per axis), clip origins 259,
+// short screen origins and direct far edges 203, each coordinate made relative in place 202.
+// Storing the products or pixel offsets in bounds 196 each, embedded frame at +0x84 in the
+// pool entry 196. Saving y0 to invert in PIN before mapping 217 or during mapping 199
+// (match-only copy). Clip and map one interval at a time 234, limits read per axis 287.
+// One projected bounds transfer 208, one for all paths 318. Both defaults through the
+// bounds record 192 held as a patch, only four gained and extra stack copies in both paths.
 // @retail 0x4a1e0
 void function_4a1e0(s_view_source *source, s_view_camera *camera, long resource_index,
     s_view_flags *flags, real unused_scale, bool enabled, real scale)
@@ -8692,8 +8701,8 @@ void function_4a780();
 
 // score 315 (was 370): frame 0xb40 and both query slots now match. First +0x5d is a branch displacement.
 // The two extent slots are reversed at 0x32454, the dot still sums k,j,i, and the box loads differ.
-// The frame and resource registers at 0x4a1e0 still differ. The ordinary exits merge, and the other
-// failures return zero directly instead of loading the result byte.
+// The 0x4a1e0 argument registers now agree, with EDX set early. The ordinary exits merge,
+// and four other exits return zero directly instead of reading the result byte.
 // MiniMax I (11-20): no new form, no lower score (429): this round only re-measured the body; the constant 1 that retail holds in ebx through the inlined pass and the result byte that shares that pass's enabled slot both come from 0x44370 being inlined with its mode table folded, and that is blocked by 0x44370 (src/unknown_01cf50.cpp); what still differs is retail's smaller frame, its five epilogue copies and its ja/jbe diamond for |x| > |y|.
 // MiniMax B (11-19): no new form tried this round, no lower score (437): the constant 1 that retail holds in ebx
 // through the inlined pass and the result byte that shares that pass's enabled slot both come from 0x44370 being
@@ -8810,6 +8819,16 @@ void function_4a780();
 // second guard), 389 with the ordinary return separate. Direct axis globals 332, also with dot3f, or 331
 // with one completion return. Direct axes with cross3f_staged 330, storing j and k in each arm and i at
 // the join. With the separate ordinary return 315 at 1863/1896, retaining both calls to 0x32ce0.
+// AC751. Renamed the two extent outputs 315. A chained radius assignment fixes both slots,
+// 312 held as a patch (assignment order, only three gained). Shared 0x88 frame 405,
+// lighting direction from its record 376, typed header with center used directly 364.
+// copy_vector for both box axes 359, for the light direction 384. The latter and a running
+// dot 361 give k,i,j. basis_dot_xzy 366 fixes the absolute-value registers but sums i,k,j.
+// dot3f with staged arms 315, staged box cross 315, magnitude3d 383 (extra call),
+// vector3f_scale on all three half-extents 315. Two component loops 415, one with a
+// scalar center 441, vector3d_from_points3d for the center offset 315. Common return
+// after two guards 453, inside the second query with a common return 333 or separate
+// ordinary return 315. Using the box test as the result with the current pass 373.
 // @retail 0x32350
 bool __stdcall function_32350(long index, real input_alpha)
 {
