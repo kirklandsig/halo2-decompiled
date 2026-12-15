@@ -125,7 +125,11 @@ INLINE_THRESHOLD = 81
 #     0x1fb7e0 takes /Gr's default convention where retail's is custom, and its callers follow. With 0x1fbac0 live, the
 #     cycles around 0x20d0c0 and 0x25d020 join this one (about 33 functions), so their own entries below are passed over;
 #     they stay listed for the trees where those cycles are separate.
-ENTRY_FIRST = [0x1fbac0, 0xbab40, 0xcbf60, 0x20d0c0, 0x25d020, 0xdbc80]
+#   0x1d1260: needed once 0xb7430 is live. Its edge 0xb7430 -> 0x1c4a80 -> 0x1d3fc0 makes the walk from 0xdbc80 close a
+#     cycle at 0x1d0c20, custom in retail, which then takes the default convention; it, 0x1d1b60, 0xe1c40 and 0x115b10
+#     lose their match. Listed before 0xdbc80, the cycle closes at 0x1d1260, which keeps the default convention as in
+#     retail.
+ENTRY_FIRST = [0x1fbac0, 0xbab40, 0xcbf60, 0x20d0c0, 0x25d020, 0x1d1260, 0xdbc80]
 BALLAST_FUNCTIONS = 9000  # comfortably past the size where inlining changed
 TOOL_TIMEOUT = max(1, int(os.environ.get('HALO2_TOOL_TIMEOUT') or 600))
 # ^ seconds one cl/link/lib run may take before it is killed and retried once;
