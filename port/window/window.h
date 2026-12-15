@@ -29,8 +29,12 @@ extern "C" {
    with HALO2_PORT_WINDOW=1 opens the window (the frame's size times
    HALO2_PORT_WINDOW_SCALE) and plugs the keyboard and mouse in as a
    gamepad; each call shows the frame and handles the window's events
-   (keys, mouse, focus, a close, which ends the run the way Ctrl+C does).
-   A frame of another size resizes the window. Call it on the thread that
+   (keys, mouse, focus, a close, which ends the run the way Ctrl+C does,
+   the player's resizing, the full-screen key). The frame keeps its shape
+   in a window of any size: the largest picture of that shape that fits,
+   centred, with black bars round it. A frame of another size resizes the
+   window while it still has the size the frames gave it (not after the
+   player resized it, nor in full screen). Call it on the thread that
    presents, once per presented frame. 1 when the frame is in the window;
    0 when there is no window (off, no window library, no display) or the
    frame's format is not one of the two above. Never fails the caller. */
@@ -54,8 +58,15 @@ enum
 struct port_window_status
 {
 	int state;                /* one of the four above */
-	unsigned width, height;   /* the window's inside, in pixels */
-	unsigned scale;           /* the whole factor from the frame to the window */
+	unsigned width, height;   /* the window's inside, in pixels, as the last frame was drawn into it */
+	unsigned scale;           /* the whole factor from the frame to the window's first size */
+	unsigned frame_width, frame_height;     /* the last frame's size */
+	unsigned picture_x, picture_y;          /* the picture's place in the window's inside (the rest is bars) */
+	unsigned picture_width, picture_height; /* and its size */
+	int fullscreen;           /* 1 while the window covers the display */
+	int player_sized;         /* 1 when the window no longer has the size the frames gave it */
+	unsigned long switches;   /* full-screen switches made (on and off) */
+	unsigned long redraws;    /* frames shown again at once because the window changed size or was uncovered */
 	int port;                 /* the gamepad port the keyboard and mouse fill; -1 none */
 	int focused;              /* the window has the keyboard focus (by its events) */
 	int capture_wanted;       /* the mouse should be captured (focus, and capture on) */

@@ -32,6 +32,22 @@ its video part only). The modes:
   beside       the keyboard's port beside a gamepad of the event-device backend
   cost         the window's own time a frame and a read, by its own account
                (the numbers are printed and kept in summary.txt)
+  resize       the player's resizing (the library's own size call, as the
+               window system's would be): the picture keeps its shape with
+               black bars, every pixel checked; the window follows the
+               frames' size until the player gives it another; a change
+               of size in a frame's events shows the frame again at once.
+               Also with HALO2_PORT_WINDOW_FIT=whole and
+               HALO2_PORT_WINDOW_ASPECT=16:9
+  fullscreen   F11 and Alt+Enter switch full screen on and off (the keys
+               never reach the game), the picture fitted there; also
+               HALO2_PORT_WINDOW_FULLSCREEN=1 (fullscreen-start) and
+               HALO2_PORT_WINDOW_FULLSCREEN_KEY=f10 and none (fullscreen-key)
+  scale        HALO2_PORT_WINDOW_SCALE=auto: the largest whole scale whose
+               window fits the display's free room (160 x 120 and 320 x 240
+               frames on the dummy driver, the game's 640 x 480 on the
+               off-screen one), and a frame of half the size followed at
+               that scale
   close, quit  the window closed: the program ends as at Ctrl+C (the
                interrupt signal's default)
   interrupt, terminate  Ctrl+C's signal and the termination signal sent
@@ -57,6 +73,12 @@ itself (a 90 s watchdog of its own); nothing of Wine is ever stopped, and
 it runs only in a prefix that needs no update (port/probe.py's
 wine_ready). Its modes: frames, input, close on that desktop, and
 no-display on Wine's ordinary desktop, which has no display here.
+
+With --wine the Windows test also resizes the window (the system's own
+size call, as the player's drag), switches full screen with F11 and
+Alt+Enter, and presses Alt alone (the system's menu must not hold the
+window's messages); and with HALO2_PORT_WINDOW_SCALE=auto (scale-auto)
+checks the scale against the work area and the window's place in it.
 
 On a host without the window library the modes that need it are reported
 as skipped and the rest must pass. Also: the window's C files compile for
@@ -113,7 +135,7 @@ CLEARED = ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "SDL_VIDEODRIVER", "S
 WINDOWS_TEST = "window_test_windows.c"
 WINE_C_LIBRARY = "msvcrt"
 WINE_SYSTEM_LIBRARIES = ("kernel32", "ntdll", "winmm")
-WINE_MODES = ("no-display", "frames", "input", "close")
+WINE_MODES = ("no-display", "frames", "input", "resize", "scale-auto", "close")
 WINDOWS_CLOSE_STATUS = 0xC000013A
 
 # the map lines of the map mode: a gamepad's line (left alone), a first
@@ -263,8 +285,14 @@ def demo_checks(log):
     lines = p.stdout.splitlines()
     taken = next((line for line in lines if "taken out of the run's environment" in line), "")
     checks.append(("PASS" if p.returncode == 0 and "  HALO2_PORT_WINDOW=1" in lines and
-                   "  HALO2_PORT_WINDOW_SCALE=2" in lines and "  HALO2_PORT_GRAPHICS=vulkan" in lines else "FAIL",
-                   "demo", "demo.py's dry run: the window on at scale 2, the faster drawing path"))
+                   "  HALO2_PORT_WINDOW_SCALE=auto" in lines and "  HALO2_PORT_GRAPHICS=vulkan" in lines else "FAIL",
+                   "demo", "demo.py's dry run: the window on at the largest scale that fits the display, the faster "
+                   "drawing path"))
+    p3 = run(dry + ["--driver", "dummy", "--scale", "3"], log, env=env)
+    p0 = run(dry + ["--driver", "dummy", "--scale", "0"], log, env=env)
+    checks.append(("PASS" if p3.returncode == 0 and "  HALO2_PORT_WINDOW_SCALE=3" in p3.stdout.splitlines() and
+                   p0.returncode == 2 and "--scale is auto or a whole number" in p0.stderr else "FAIL", "demo",
+                   "demo.py's --scale: a whole number is passed on as it is, 0 refused"))
     checks.append(("PASS" if all(name in taken for name in ("HALO2_PORT_SOUND_OUTPUT", "HALO2_PORT_GAMEPAD_SCRIPT"))
                    else "FAIL", "demo", "demo.py's dry run: the sound's switch and a scripted gamepad are taken out"))
     checks.append(("PASS" if "  SDL_VIDEODRIVER=dummy" in lines and "DISPLAY" in taken else "FAIL", "demo",
@@ -272,6 +300,14 @@ def demo_checks(log):
     command = next((line for line in lines if line.startswith("  command: ")), "")
     checks.append(("PASS" if "port/link.py" in command and "--run 3600" in command else "FAIL", "demo",
                    "demo.py's dry run names the one link command it would start (an hour's run)"))
+    checks.append(("PASS" if command and "--flag" not in command else "FAIL", "demo",
+                   "demo.py's link command adds no compile flag of its own (port/compat gives the game's min and max)"))
+    checks.append(("PASS" if "  HALO2_PORT_WINDOW_FULLSCREEN=1" not in lines and
+                   any("F11, Alt+Enter" in line and "full screen" in line for line in lines) else "FAIL", "demo",
+                   "demo.py's controls name the full-screen keys; full screen is not set without --fullscreen"))
+    p = run(dry + ["--driver", "dummy", "--fullscreen"], log, env=env)
+    checks.append(("PASS" if p.returncode == 0 and "  HALO2_PORT_WINDOW_FULLSCREEN=1" in p.stdout.splitlines() else
+                   "FAIL", "demo", "demo.py --fullscreen sets HALO2_PORT_WINDOW_FULLSCREEN=1"))
     checks.append(("PASS" if sum(1 for line in lines if line.startswith("  ") and "  " in line.strip()) >=
                    len(demo.CONTROLS) else "FAIL", "demo", "demo.py prints the controls table"))
     shutil.rmtree(data)
@@ -446,8 +482,9 @@ def wine_checks(probe, win_objs, log):
         # driver; no-display: Wine's ordinary desktop, which has no display here
         where = [] if mode == "no-display" else ["explorer", "/desktop=%s,800x600,null" % desktop]
         cmd = [wine] + where + ["cmd", "/c", windows_path(batch)]
+        mode_env = dict(env, HALO2_PORT_WINDOW_SCALE="auto") if mode == "scale-auto" else env
         with open(out / (mode + ".wine.out"), "wb") as o, open(out / (mode + ".wine.err"), "wb") as e:
-            subprocess.run(cmd, cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stdout=o, stderr=e)
+            subprocess.run(cmd, cwd=ROOT, env=mode_env, stdin=subprocess.DEVNULL, stdout=o, stderr=e)
         # the program ends itself (its watchdog at the latest); it is waited
         # for, never stopped
         waited = 0.0
@@ -638,6 +675,47 @@ def main():
                 checks.append(("PASS" if len(counts) == 2 else "FAIL", "cost",
                                "cost-%s-%s: HALO2_PORT_WINDOW_COUNTS=120 prints the window's own time every 120 "
                                "frames (%d lines for 241 frames)" % (name, scale, len(counts))))
+            scaled = {"HALO2_PORT_WINDOW_SCALE": "2"}
+            for label, name, extra in (("resize-dummy", "dummy", {}), ("resize-offscreen", "offscreen", {}),
+                                       ("resize-whole", "dummy", {"HALO2_PORT_WINDOW_FIT": "whole"}),
+                                       ("resize-aspect", "dummy", {"HALO2_PORT_WINDOW_ASPECT": "16:9"})):
+                c, out, err = run_mode(exe, label, ["resize"], dict(driver(name), **scaled, **extra), log)
+                checks += [(state, part, "%s: %s" % (label, what)) if part == "resize" else (state, part, what)
+                           for state, part, what in c]
+            for label, name, mode, extra in (
+                    ("fullscreen-dummy", "dummy", "fullscreen", {}),
+                    ("fullscreen-offscreen", "offscreen", "fullscreen", {}),
+                    ("fullscreen-start", "dummy", "fullscreen-start",
+                     {"HALO2_PORT_WINDOW_FULLSCREEN": "1", "HALO2_PORT_WINDOW_COUNTS": "1"}),
+                    ("fullscreen-key-f10", "dummy", "fullscreen-key", {"HALO2_PORT_WINDOW_FULLSCREEN_KEY": "f10"}),
+                    ("fullscreen-key-none", "dummy", "fullscreen-key", {"HALO2_PORT_WINDOW_FULLSCREEN_KEY": "none"})):
+                c, out, err = run_mode(exe, label, [mode], dict(driver(name), **scaled, **extra), log)
+                checks += [(state, part, "%s: %s" % (label, what)) if part == "fullscreen" else (state, part, what)
+                           for state, part, what in c]
+                if label == "fullscreen-start":
+                    lines = window_lines(err)
+                    checks.append(("PASS" if any("full screen next" in line for line in lines) else "FAIL",
+                                   "fullscreen", "fullscreen-start: the opening line says the window goes full screen"))
+                    pictures = [line for line in lines if line.startswith("port window: the picture ")]
+                    checks.append(("PASS" if len(pictures) == 2 and "(full screen); full-screen switches 1," in pictures[0]
+                                   and pictures[1].startswith("port window: the picture 640 x 400 at 0, 0 in the "
+                                                              "window's 640 x 400; full-screen switches 2,")
+                                   else "FAIL", "fullscreen",
+                                   "fullscreen-start: with HALO2_PORT_WINDOW_COUNTS=1 the counts give the picture's "
+                                   "place, full screen and the switches after each frame (%d lines)" % len(pictures)))
+            for label, name, size in (("scale-auto-tiny", "dummy", ["160", "120"]),
+                                      ("scale-auto-small", "dummy", ["320", "240"]),
+                                      ("scale-auto-game", "offscreen", ["640", "480"])):
+                c, out, err = run_mode(exe, label, ["scale-auto"] + size,
+                                       dict(driver(name), HALO2_PORT_WINDOW_SCALE="auto"), log)
+                checks += [(state, part, "%s: %s" % (label, what)) if part == "scale" else (state, part, what)
+                           for state, part, what in c]
+                notes += [line[5:] for line in out.splitlines() if line.startswith("NOTE scale auto: ")]
+                room = re.search(r"the display's free room (\d+ x \d+)", out)
+                checks.append(("PASS" if room and any("the largest that fits the display's free %s)" % room.group(1)
+                                                      in line for line in window_lines(err)) else "FAIL", "scale",
+                               "%s: the opening line says the scale is the largest that fits the display's free room, "
+                               "the room the test works out (%s)" % (label, room.group(1) if room else "none")))
             for label in ("close", "quit"):
                 c, out, err = run_mode(exe, label, [label], driver("offscreen"), log, expect_signal=2)
                 checks += c
@@ -658,7 +736,7 @@ def main():
         else:
             skipped = ["no window library on this host: no-display", "frames", "input", "late-input", "map", "map-file",
                        "beside",
-                       "cost", "close", "quit", "interrupt", "terminate"] + \
+                       "cost", "resize", "fullscreen", "scale", "close", "quit", "interrupt", "terminate"] + \
                 (["frame-file"] if args.frame_file else [])
     if args.wine and not win_problems:
         c, wine_notes, why_not = wine_checks(probe, win_objs, log)

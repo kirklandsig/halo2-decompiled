@@ -14,8 +14,12 @@
    the window, read a pixel, post a message, move the focus) are loaded at
    run time, as the backend loads its own.
 
-   One mode a run (the first argument): frames, input, close, and
-   no-display (on a desktop where the system refuses a window). Each check
+   One mode a run (the first argument): frames, input, resize (the
+   player's resizing made with the system's own size call, full screen
+   by F11 and Alt+Enter, Alt alone), scale-auto (HALO2_PORT_WINDOW_SCALE=
+   auto: the largest scale whose window fits the work area, the window
+   centred there), close, and no-display (on a desktop where the system
+   refuses a window). Each check
    writes "PASS <part> <what>" or "FAIL <part> <what>" to the file the
    second argument names (a program started on another desktop has no
    standard output the test's script could read). A thread ends the
@@ -157,6 +161,13 @@ static int (TEST_SYSTEM_CALL *system_post)(void *window, uint32_t message, uintp
 static void *(TEST_SYSTEM_CALL *system_set_focus)(void *window);
 static void *(TEST_SYSTEM_CALL *system_get_focus)(void);
 static int (TEST_SYSTEM_CALL *system_client)(void *window, struct test_rect *rect);
+static int (TEST_SYSTEM_CALL *system_place)(void *window, void *after, int x, int y, int width, int height,
+	uint32_t flags);
+static int (TEST_SYSTEM_CALL *system_adjust)(struct test_rect *rect, uint32_t style, int menu, uint32_t extended);
+static int32_t (TEST_SYSTEM_CALL *system_get_long)(void *window, int index);
+static int (TEST_SYSTEM_CALL *system_metric)(int index);
+static int (TEST_SYSTEM_CALL *system_parameter)(uint32_t what, uint32_t number, void *value, uint32_t update);
+static int (TEST_SYSTEM_CALL *system_window_rect)(void *window, struct test_rect *rect);
 
 static void *test_window;
 
@@ -169,7 +180,11 @@ static int load_system(void)
 	return TEST_FIND(user, system_find_window, "FindWindowA") && TEST_FIND(user, system_get_dc, "GetDC") &&
 		TEST_FIND(user, system_release_dc, "ReleaseDC") && TEST_FIND(graphics, system_get_pixel, "GetPixel") &&
 		TEST_FIND(user, system_post, "PostMessageA") && TEST_FIND(user, system_set_focus, "SetFocus") &&
-		TEST_FIND(user, system_get_focus, "GetFocus") && TEST_FIND(user, system_client, "GetClientRect");
+		TEST_FIND(user, system_get_focus, "GetFocus") && TEST_FIND(user, system_client, "GetClientRect") &&
+		TEST_FIND(user, system_place, "SetWindowPos") && TEST_FIND(user, system_adjust, "AdjustWindowRectEx") &&
+		TEST_FIND(user, system_get_long, "GetWindowLongA") && TEST_FIND(user, system_metric, "GetSystemMetrics") &&
+		TEST_FIND(user, system_parameter, "SystemParametersInfoA") &&
+		TEST_FIND(user, system_window_rect, "GetWindowRect");
 #undef TEST_FIND
 }
 
@@ -178,7 +193,7 @@ enum
 {
 	MESSAGE_CLOSE = 0x10, MESSAGE_KEY_DOWN = 0x100, MESSAGE_KEY_UP = 0x101, MESSAGE_LEFT_DOWN = 0x201,
 	MESSAGE_LEFT_UP = 0x202, MESSAGE_RIGHT_DOWN = 0x204, MESSAGE_RIGHT_UP = 0x205, MESSAGE_MIDDLE_DOWN = 0x207,
-	MESSAGE_MIDDLE_UP = 0x208, MESSAGE_WHEEL = 0x20a
+	MESSAGE_MIDDLE_UP = 0x208, MESSAGE_WHEEL = 0x20a, MESSAGE_ALT_KEY_DOWN = 0x104, MESSAGE_ALT_KEY_UP = 0x105
 };
 
 /* keys by their scan codes (set 1), as the key messages carry them */
@@ -186,7 +201,7 @@ enum
 {
 	SCAN_ESCAPE = 0x01, SCAN_1 = 0x02, SCAN_TAB = 0x0f, SCAN_Q = 0x10, SCAN_W = 0x11, SCAN_E = 0x12,
 	SCAN_LEFT_CONTROL = 0x1d, SCAN_A = 0x1e, SCAN_S = 0x1f, SCAN_D = 0x20, SCAN_F = 0x21, SCAN_G = 0x22,
-	SCAN_SPACE = 0x39, SCAN_UP = 0x148, SCAN_LEFT = 0x14b, SCAN_RIGHT = 0x14d, SCAN_DOWN = 0x150 /* 0x100: extended */
+	SCAN_SPACE = 0x39, SCAN_ENTER = 0x1c, SCAN_ALT = 0x38, SCAN_F11 = 0x57, SCAN_UP = 0x148, SCAN_LEFT = 0x14b, SCAN_RIGHT = 0x14d, SCAN_DOWN = 0x150 /* 0x100: extended */
 };
 
 static void post_key(int scan, int down, int repeat)
@@ -199,6 +214,17 @@ static void post_key(int scan, int down, int repeat)
 	if (!down)
 		lparam |= (intptr_t)(3u << 30);
 	system_post(test_window, down ? MESSAGE_KEY_DOWN : MESSAGE_KEY_UP, 0, lparam);
+}
+
+/* a key with Alt held, as the system sends it (its own messages, the
+   context bit set) and with its virtual key, which the system's default
+   procedure reads */
+static void post_alt_key(int scan, unsigned virtual_key, int down)
+{
+	intptr_t lparam = 1 | (intptr_t)(scan & 0xff) << 16 | (intptr_t)1 << 29;
+	if (!down)
+		lparam |= (intptr_t)(3u << 30);
+	system_post(test_window, down ? MESSAGE_ALT_KEY_DOWN : MESSAGE_ALT_KEY_UP, virtual_key, lparam);
 }
 
 /* ---- frames ---- */
@@ -250,6 +276,64 @@ static int client_is(int width, int height)
 {
 	struct test_rect rect = {0, 0, 0, 0};
 	return system_client(test_window, &rect) && rect.right - rect.left == width && rect.bottom - rect.top == height;
+}
+
+/* the window's pixels against the frame fitted into it (README.md, "The
+   picture", worked out here again; the frames of this test fit at whole
+   factors, where the system's stretch is exact): the status's picture must
+   be the rule's, each picture pixel the frame's, each other pixel black.
+   The pixels that differ (a wrong place counts as all of them), or -1 */
+static long compare_fitted(unsigned width, unsigned height, unsigned pitch)
+{
+	struct port_window_status status;
+	struct test_rect rect = {0, 0, 0, 0};
+	unsigned area_width, area_height, fit_width, fit_height, fit_x, fit_y, x, y;
+	void *dc;
+	long wrong = 0;
+	port_window_read_status(&status);
+	if (!system_client(test_window, &rect))
+		return -1;
+	area_width = (unsigned)(rect.right - rect.left);
+	area_height = (unsigned)(rect.bottom - rect.top);
+	if ((unsigned long long)area_width * height <= (unsigned long long)area_height * width)
+	{
+		fit_width = area_width;
+		fit_height = (unsigned)(((unsigned long long)area_width * height * 2 + width) / (2ull * width));
+	}
+	else
+	{
+		fit_height = area_height;
+		fit_width = (unsigned)(((unsigned long long)area_height * width * 2 + height) / (2ull * height));
+	}
+	fit_x = (area_width - fit_width) / 2;
+	fit_y = (area_height - fit_height) / 2;
+	if (status.width != area_width || status.height != area_height || status.picture_x != fit_x ||
+		status.picture_y != fit_y || status.picture_width != fit_width || status.picture_height != fit_height)
+		return (long)area_width * area_height;
+	dc = system_get_dc(test_window);
+	if (!dc)
+		return -1;
+	for (y = 0; y < area_height && wrong >= 0; y++)
+		for (x = 0; x < area_width; x++)
+		{
+			uint32_t pixel = system_get_pixel(dc, (int)x, (int)y);
+			if (pixel == 0xffffffffu)
+			{
+				wrong = -1;
+				break;
+			}
+			if (x < fit_x || x >= fit_x + fit_width || y < fit_y || y >= fit_y + fit_height)
+				wrong += (pixel & 0xffffff) != 0;
+			else
+			{
+				const unsigned char *f = test_frame + ((y - fit_y) * height / fit_height) * pitch +
+					((x - fit_x) * width / fit_width) * 4;
+				if ((pixel & 0xff) != f[2] || ((pixel >> 8) & 0xff) != f[1] || ((pixel >> 16) & 0xff) != f[0])
+					wrong++;
+			}
+		}
+	system_release_dc(test_window, dc);
+	return wrong;
 }
 
 static int present_test_frame(void)
@@ -471,8 +555,207 @@ static void mode_input(void)
 	test_line("NOTE", "input", text);
 }
 
+static int present_sized(unsigned width, unsigned height, unsigned seed)
+{
+	make_frame(width, height, width * 4, seed);
+	return port_window_present(test_frame, width, height, width * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+}
+
+#define TEST_STYLE_INDEX (-16)
+#define TEST_STYLE_CAPTION 0x00c00000u
+#define TEST_STYLE_SIZING 0x00040000u
+
+/* the player's resizing, full screen by F11 and Alt+Enter, and Alt alone */
+static void mode_resize(void)
+{
+	struct port_window_status status;
+	struct test_rect outer;
+	int screen_width = system_metric(0), screen_height = system_metric(1);
+	/* a frame that fits the display at a whole factor (4 across, bars above
+	   and below), where the system's stretch is exact */
+	unsigned full_width = (unsigned)screen_width / 4, full_height = (unsigned)screen_height / 6;
+	uint32_t style;
+	char text[200];
+	if (!present_sized(160, 120, 1))
+	{
+		test_check("resize", "the window opens", 0);
+		return;
+	}
+	test_window = system_find_window("port window", NULL);
+	if (!test_window)
+	{
+		test_check("resize", "the system has a window of the backend's class", 0);
+		return;
+	}
+	snprintf(text, sizeof(text), "the desktop is %d x %d", screen_width, screen_height);
+	test_line("NOTE", "resize", text);
+	style = (uint32_t)system_get_long(test_window, TEST_STYLE_INDEX);
+	test_check("resize", "the window has a frame the player can drag to resize it", (style & TEST_STYLE_SIZING) != 0 &&
+		(style & TEST_STYLE_CAPTION) == TEST_STYLE_CAPTION);
+	present_sized(200, 150, 2);
+	test_check("resize", "a frame of another size: the window follows it (200 x 150 at scale 2: 400 x 300)",
+		client_is(400, 300) && compare_fitted(200, 150, 200 * 4) == 0);
+	/* the player's drag: the system's own size call, with the inside 500 x 360 */
+	outer.left = outer.top = 0;
+	outer.right = 500;
+	outer.bottom = 360;
+	system_adjust(&outer, style, 0, 0);
+	system_place(test_window, NULL, 0, 0, outer.right - outer.left, outer.bottom - outer.top, 0x0002u | 0x0004u);
+	present_sized(160, 120, 3);
+	port_window_read_status(&status);
+	test_check("resize", "the player's size (500 x 360 inside): the picture keeps its shape (480 x 360), centred, "
+		"black bars at the sides", client_is(500, 360) && status.player_sized == 1 &&
+		compare_fitted(160, 120, 160 * 4) == 0);
+	test_check("resize", "the change of size was seen in the frame's events and the frame shown again at once",
+		status.redraws >= 1);
+	present_sized(100, 90, 4);
+	test_check("resize", "a frame of another size in the player's window: the window keeps its size (100 x 90: "
+		"400 x 360 at 50, 0)", client_is(500, 360) && compare_fitted(100, 90, 100 * 4) == 0);
+	/* the player makes it smaller: no part is uncovered (the system asks
+	   for no painting), so only the change of size itself can show the
+	   frame again at once */
+	{
+		unsigned long redraws;
+		port_window_read_status(&status);
+		redraws = status.redraws;
+		outer.left = outer.top = 0;
+		outer.right = 450;
+		outer.bottom = 270;
+		system_adjust(&outer, style, 0, 0);
+		system_place(test_window, NULL, 0, 0, outer.right - outer.left, outer.bottom - outer.top, 0x0002u | 0x0004u);
+		present_sized(100, 90, 4);
+		port_window_read_status(&status);
+		test_check("resize", "the player makes the window smaller (450 x 270 inside): the frame is shown again at once, "
+			"fitted (300 x 270 at 75, 0)", client_is(450, 270) && status.redraws == redraws + 1 &&
+			compare_fitted(100, 90, 100 * 4) == 0);
+		outer.left = outer.top = 0;
+		outer.right = 500;
+		outer.bottom = 360;
+		system_adjust(&outer, style, 0, 0);
+		system_place(test_window, NULL, 0, 0, outer.right - outer.left, outer.bottom - outer.top, 0x0002u | 0x0004u);
+		present_sized(100, 90, 4);
+	}
+
+	/* F11 */
+	post_key(SCAN_F11, 1, 0);
+	read_pad();
+	test_check("fullscreen", "F11 is the window's: it does not reach the game", nothing_held());
+	post_key(SCAN_F11, 0, 0);
+	present_sized(full_width, full_height, 5);
+	port_window_read_status(&status);
+	style = (uint32_t)system_get_long(test_window, TEST_STYLE_INDEX);
+	snprintf(text, sizeof(text), "full screen: inside %u x %u, picture %u x %u at %u, %u", status.width, status.height,
+		status.picture_width, status.picture_height, status.picture_x, status.picture_y);
+	test_line("NOTE", "fullscreen", text);
+	test_check("fullscreen", "F11: full screen, the window without its frame over the whole display",
+		status.fullscreen == 1 && status.switches == 1 && client_is(screen_width, screen_height) &&
+		(style & TEST_STYLE_CAPTION) == 0);
+	test_check("fullscreen", "the picture keeps its shape there, centred, with black bars",
+		screen_width % 4 == 0 && screen_height % 6 == 0 && compare_fitted(full_width, full_height, full_width * 4) == 0);
+	post_key(SCAN_F11, 1, 0);
+	post_key(SCAN_F11, 0, 0);
+	present_sized(100, 90, 6);
+	port_window_read_status(&status);
+	style = (uint32_t)system_get_long(test_window, TEST_STYLE_INDEX);
+	test_check("fullscreen", "F11 again: the window's frame, size and place back (500 x 360 inside)",
+		status.fullscreen == 0 && status.switches == 2 && client_is(500, 360) && (style & TEST_STYLE_SIZING) != 0 &&
+		compare_fitted(100, 90, 100 * 4) == 0);
+
+	/* Alt+Enter, by the system's messages for keys with Alt held */
+	post_alt_key(SCAN_ALT, 0x12, 1);
+	post_alt_key(SCAN_ENTER, 0x0d, 1);
+	read_pad();
+	test_check("fullscreen", "Alt+Enter: Enter does not reach the game as A", nothing_held());
+	post_alt_key(SCAN_ENTER, 0x0d, 0);
+	post_alt_key(SCAN_ALT, 0x12, 0);
+	present_sized(full_width, full_height, 7);
+	port_window_read_status(&status);
+	test_check("fullscreen", "Alt+Enter: full screen", status.fullscreen == 1 && status.switches == 3 &&
+		client_is(screen_width, screen_height));
+	post_alt_key(SCAN_ALT, 0x12, 1);
+	post_alt_key(SCAN_ENTER, 0x0d, 1);
+	post_alt_key(SCAN_ENTER, 0x0d, 0);
+	post_alt_key(SCAN_ALT, 0x12, 0);
+	present_sized(100, 90, 8);
+	port_window_read_status(&status);
+	test_check("fullscreen", "Alt+Enter again: the window as before", status.fullscreen == 0 && status.switches == 4 &&
+		client_is(500, 360));
+
+	/* Alt pressed and let go alone: the system's default would enter its
+	   menu's own loop, which holds every message until the menu is left */
+	post_alt_key(SCAN_ALT, 0x12, 1);
+	post_alt_key(SCAN_ALT, 0x12, 0);
+	read_pad();
+	post_key(SCAN_W, 1, 0);
+	read_pad();
+	test_check("keyboard", "after Alt alone the next key still reaches the game (no menu loop)",
+		sticks_are(0, 32767, 0, 0));
+	post_key(SCAN_W, 0, 0);
+	read_pad();
+	port_window_read_status(&status);
+	snprintf(text, sizeof(text), "frames %lu, shown again at once %lu, full-screen switches %lu", status.frames,
+		status.redraws, status.switches);
+	test_line("NOTE", "resize", text);
+}
+
 /* Wine's ordinary desktop here has no display: the system refuses the
    window, the window says so once and the run goes on without it */
+/* HALO2_PORT_WINDOW_SCALE=auto: the largest whole scale whose window, its
+   frame included, fits the main display's work area (the system parameter
+   0x30; the display's size when it gives none), the window centred in it.
+   The frame is 320 x 248: in a work area 768 high, scale 3 (744) fits
+   only when the window's frame is left out, so the frame's part shows */
+static void mode_scale_auto(void)
+{
+	struct port_window_status status;
+	struct test_rect work, frame, outer;
+	unsigned expect = 1, scale;
+	int room_width, room_height, side_gap, top_gap;
+	char text[240];
+	if (!system_parameter(0x30u, 0, &work, 0) || work.right <= work.left || work.bottom <= work.top)
+	{
+		work.left = work.top = 0;
+		work.right = system_metric(0);
+		work.bottom = system_metric(1);
+	}
+	frame.left = frame.top = frame.right = frame.bottom = 0;
+	system_adjust(&frame, 0x00cf0000u, 0, 0);
+	room_width = (work.right - work.left) - (frame.right - frame.left);
+	room_height = (work.bottom - work.top) - (frame.bottom - frame.top);
+	for (scale = 16; scale > 1; scale--)
+		if ((int)(320 * scale) <= room_width && (int)(248 * scale) <= room_height)
+		{
+			expect = scale;
+			break;
+		}
+	if (!present_sized(320, 248, 1))
+	{
+		test_check("scale", "the window opens", 0);
+		return;
+	}
+	test_window = system_find_window("port window", NULL);
+	if (!test_window)
+	{
+		test_check("scale", "the system has a window of the backend's class", 0);
+		return;
+	}
+	port_window_read_status(&status);
+	snprintf(text, sizeof(text), "the work area %d x %d at %d, %d, the window's frame %d x %d: a 320 x 248 frame at "
+		"scale %u", work.right - work.left, work.bottom - work.top, work.left, work.top, frame.right - frame.left,
+		frame.bottom - frame.top, status.scale);
+	test_line("NOTE", "scale", text);
+	test_check("scale", "auto: the largest whole scale whose window and its frame fit the work area",
+		status.scale == expect && client_is((int)(320 * expect), (int)(248 * expect)) &&
+		compare_fitted(320, 248, 320 * 4) == 0);
+	outer.left = outer.top = outer.right = outer.bottom = 0;
+	system_window_rect(test_window, &outer);
+	side_gap = (outer.left - work.left) - (work.right - outer.right);
+	top_gap = (outer.top - work.top) - (work.bottom - outer.bottom);
+	test_check("scale", "auto: the window lies inside the work area, centred in it",
+		outer.left >= work.left && outer.top >= work.top && outer.right <= work.right && outer.bottom <= work.bottom &&
+		side_gap >= -1 && side_gap <= 1 && top_gap >= -1 && top_gap <= 1);
+}
+
 static void mode_no_display(void)
 {
 	struct port_window_status status;
@@ -517,6 +800,10 @@ int main(int argc, char **argv)
 		mode_frames();
 	else if (strcmp(mode, "input") == 0)
 		mode_input();
+	else if (strcmp(mode, "resize") == 0)
+		mode_resize();
+	else if (strcmp(mode, "scale-auto") == 0)
+		mode_scale_auto();
 	else if (strcmp(mode, "close") == 0)
 		mode_close();
 	else if (strcmp(mode, "no-display") == 0)

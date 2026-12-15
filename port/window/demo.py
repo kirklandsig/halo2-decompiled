@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """port/window/demo.py: one command that builds the whole game with the
 port's link (port/link.py) and runs it in the port's window: the window at
-scale 2, the sound off, the keyboard and mouse plugged in as a gamepad
+the largest whole scale that fits the display, the sound off, the keyboard and mouse plugged in as a gamepad
 with the default map. For a person at a real display. Run from the
 worktree root, with Python 3 and clang, and your own copy of the game's
 data files:
@@ -10,8 +10,11 @@ data files:
 
 --data names the folder that holds the game's own `maps` folder (the run's
 d: drive, HALO2_PORT_DRIVE_D; the variable itself works too). Closing the
-window, or Ctrl+C in the terminal, ends the run. The first start compiles
-the game (some minutes); later starts reuse the objects.
+window, or Ctrl+C in the terminal, ends the run. The window can be resized
+by its edges and switched to full screen with F11 or Alt+Enter
+(--fullscreen starts it so); the picture keeps its shape with black bars.
+The first start compiles the game (some minutes); later starts reuse the
+objects.
 
 The ways out. The link runs in a session of its own, so the terminal's
 Ctrl+C reaches this script alone: it hands the interrupt to the running
@@ -22,7 +25,10 @@ itself is stopped. A hang-up or termination signal is treated the same.
 
 What it sets for the run, and nothing else of the port's switches:
 
-    HALO2_PORT_WINDOW=1, HALO2_PORT_WINDOW_SCALE=2 (--scale N)
+    HALO2_PORT_WINDOW=1, HALO2_PORT_WINDOW_SCALE=auto (the largest whole
+        scale whose window fits the display's free room; --scale N for
+        another),
+        HALO2_PORT_WINDOW_FULLSCREEN=1 with --fullscreen
     HALO2_PORT_WINDOW_COUNTS=100 (a line of counts and of the window's own
         time every 100 frames, kept in the run's log; the menus present
         two to three frames a second, so a short run still gets a line)
@@ -32,9 +38,11 @@ What it sets for the run, and nothing else of the port's switches:
         of the environment: the sound stays off, nothing presses buttons
 
 A keyboard and mouse map of your own (HALO2_PORT_WINDOW_MAP or
-HALO2_PORT_WINDOW_MAP_FILE, --map-file) and the mouse's sensitivity
-(HALO2_PORT_WINDOW_MOUSE, --mouse) pass through; without a map the
-default one applies, which --controls prints.
+HALO2_PORT_WINDOW_MAP_FILE, --map-file), the mouse's sensitivity
+(HALO2_PORT_WINDOW_MOUSE, --mouse) and the picture's settings
+(HALO2_PORT_WINDOW_FIT, HALO2_PORT_WINDOW_ASPECT,
+HALO2_PORT_WINDOW_FULLSCREEN_KEY) pass through; without a map the default
+one applies, which --controls prints.
 
 Never run it where the window must not appear: it opens a real window on
 the display it finds. --driver dummy (or offscreen) is for a check with no
@@ -52,7 +60,6 @@ the call is in port/graphics, the build is made in the tree itself.
 import argparse
 import os
 import pathlib
-import re
 import shutil
 import signal
 import subprocess
@@ -94,9 +101,10 @@ REMOVED = ("HALO2_PORT_SOUND_WAV", "HALO2_PORT_SOUND_OUTPUT", "HALO2_PORT_GAMEPA
 # the window library's video drivers that show nothing anywhere
 SILENT_DRIVERS = ("dummy", "offscreen")
 DISPLAY_NAMES = ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET")
-# the compile flag that gives the game's files Microsoft's min macro, until
-# the compiler layer (port/compat) defines it
-MIN_FLAG = "--flag=-Dmin(a,b)=(((a)<(b))?(a):(b))"
+# the window's own keys, after the gamepad's (they never reach the game)
+WINDOW_KEYS = [
+    ("F11, Alt+Enter", "full screen on and off (the window's own; drag the window's edges to resize it)"),
+]
 
 # the one call asked of the graphics lane (README.md, "Requests"), for the
 # scratch tree's copy of port/graphics/graphics_target.c
@@ -135,19 +143,15 @@ CALL_LINE = "\tport_window_frame(&target);\n"
 
 
 def controls_table():
-    width = max(len(keys) for keys, _, _ in CONTROLS)
-    return ["%-*s  %s" % (width, keys, element) for keys, _, element in CONTROLS]
+    rows = [(keys, element) for keys, _, element in CONTROLS] + WINDOW_KEYS
+    width = max(len(keys) for keys, _ in rows)
+    return ["%-*s  %s" % (width, keys, element) for keys, element in rows]
 
 
 def device_hands_frames(root):
     """whether the graphics device in this tree calls the window itself"""
     return any("port_window_present" in p.read_text(errors="replace")
                for p in sorted((root / "port" / "graphics").glob("*.c")))
-
-
-def compat_gives_min(root):
-    return any(re.search(r"^\s*#\s*define\s+min\s*\(", p.read_text(errors="replace"), re.M)
-               for p in sorted((root / "port" / "compat").glob("*.h")))
 
 
 def scratch_tree():
@@ -239,14 +243,18 @@ def run_link(command, tree, env, out):
 
 def main():
     ap = argparse.ArgumentParser(description="builds the whole game with the port's link and runs it in the port's "
-                                             "window (scale 2, sound off, keyboard and mouse as a gamepad)")
+                                             "window (the largest scale that fits the display, sound off, "
+                                             "keyboard and mouse as a gamepad)")
     ap.add_argument("--data", metavar="DIR", help="the folder that holds the game's own maps folder (your copy of the "
                                                   "game's files); default: HALO2_PORT_DRIVE_D")
-    ap.add_argument("--scale", type=int, default=2, metavar="N", help="the window is the frame's size times N (default 2)")
+    ap.add_argument("--scale", default="auto", metavar="N",
+                    help="the window is the frame's size times N, a whole number from 1 to 16 (default auto: the "
+                         "largest that fits the display's free room)")
     ap.add_argument("--seconds", type=float, default=3600.0, help="the run is stopped after this long (default 3600)")
     ap.add_argument("--graphics", choices=("vulkan", "software"), default="vulkan",
                     help="the graphics device's drawing path (default vulkan, the faster one)")
     ap.add_argument("--mouse", type=float, default=None, metavar="S", help="the mouse's sensitivity (default 1)")
+    ap.add_argument("--fullscreen", action="store_true", help="start in full screen (F11 or Alt+Enter switches)")
     ap.add_argument("--map-file", metavar="FILE", help="a keyboard and mouse map file (README.md, \"The map\")")
     ap.add_argument("--driver", metavar="NAME", help="the window library's video driver; dummy and offscreen show "
                                                      "nothing anywhere (a check with no display)")
@@ -266,14 +274,14 @@ def main():
         print("demo.py: --data (or HALO2_PORT_DRIVE_D) must name the folder that holds the game's maps folder",
               file=sys.stderr)
         return 2
-    if not 1 <= args.scale <= 16:
-        print("demo.py: --scale is a whole number from 1 to 16", file=sys.stderr)
+    if args.scale != "auto" and not (args.scale.isdigit() and 1 <= int(args.scale) <= 16):
+        print("demo.py: --scale is auto or a whole number from 1 to 16", file=sys.stderr)
         return 2
 
     env = dict(os.environ)
     for name in REMOVED:
         env.pop(name, None)
-    settings = {"HALO2_PORT_WINDOW": "1", "HALO2_PORT_WINDOW_SCALE": str(args.scale),
+    settings = {"HALO2_PORT_WINDOW": "1", "HALO2_PORT_WINDOW_SCALE": args.scale,
                 "HALO2_PORT_DRIVE_D": os.path.abspath(data)}
     settings.setdefault("HALO2_PORT_WINDOW_COUNTS", env.get("HALO2_PORT_WINDOW_COUNTS", "100"))
     if args.graphics == "vulkan":
@@ -282,6 +290,8 @@ def main():
         env.pop("HALO2_PORT_GRAPHICS", None)
     if args.mouse is not None:
         settings["HALO2_PORT_WINDOW_MOUSE"] = "%g" % args.mouse
+    if args.fullscreen:
+        settings["HALO2_PORT_WINDOW_FULLSCREEN"] = "1"
     if args.map_file:
         settings["HALO2_PORT_WINDOW_MAP_FILE"] = os.path.abspath(args.map_file)
     removed = [name for name in REMOVED if name in os.environ and name not in settings]
@@ -303,8 +313,6 @@ def main():
 
     in_tree = device_hands_frames(ROOT)
     command = [sys.executable, "port/link.py", "--compiler", "clang", "--tag", args.tag, "--reuse", "--port-opt", "3"]
-    if not compat_gives_min(ROOT):
-        command.append(MIN_FLAG)
     if args.root:
         command += ["--port-root", os.path.abspath(args.root), "--keep-run-files"]
     command += ["--run", "%g" % args.seconds] + args.link
