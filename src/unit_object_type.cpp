@@ -8064,6 +8064,18 @@ public:
 // B`); existing `function_1008f0` on the held-weapon loop alone 574 (`1850 B`), on both loops 612 (`1879 B`), and on
 // the slot loop with masked entry lookups 525 (`1812 B`). Still BLOCKED-BY `0x106030` (expanded at the slot loop) and
 // held-pair escape / symbol-count residuals. Body unchanged at 495.
+// M3 lane GA r162 (16 untried compiled single-file fast trials with all 15 matched peers 0xcd6a0, 0xcd0c0, 0xa3420,
+// 0xe9000, 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40 and
+// 0x1060a0 MATCH every run, 0 caveats on 0xcd7b0; control 495 at 1815/1785 B, +0x2, fr=0x40; body unchanged): swapped
+// first-pass `state[i * 8] == 0 && state[i * 8 + 1] == 0`, negated `!= 0 || != 0` first-pass swap, LHS
+// `held_definition_index` compares, direct `unit->unknown13c` in the pickup loop, literal `modes[hand] = false` under
+// `if (!hand_dual)`, `if/else` held-magazine rounds on HEAD, LHS `m` magazine-bound compares, and unsigned `byte state`
+// in the hand loop all tie 495 (`1815 B, fr=0x40`); hoisting `held_definition` outside the held magazine loop 498
+// (`1806 B`); `(held_flags & 0xc00000) == 0` 510 (`1799 B`); shifted bitwise-OR `dual_wieldable` 511 (`1799 B`);
+// stepping `magazine += 0x5c` in the first pass 512 (`1799 B`); hand-loop `& 8` bit-3 mask 527 (`1815 B`); hoisting
+// `slot_weapon` and `slot_definition` outside the slot magazine loop 529 (`1815 B, fr=0x44`); `!has_rounds` early
+// `continue` 534 (`1820 B`); `state == 1 || state == 2` ahead of bit 3 545 (`1831 B`). Still BLOCKED-BY `0x106030`
+// (expanded at the slot loop) and held-pair escape / symbol-count residuals. Body unchanged at 495.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
