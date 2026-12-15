@@ -1271,6 +1271,22 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // format = 10` / with `short format = 10` and `copy_flags` first scores 303 / 303 / 304 (`1081 B, fr=0x48, al=33..34,
 // mk=29..30`, breaking cross-TU callbacks `0x1566c0`/`0x156620`). Still blocked by `/arch:SSE`, the two entry `ebx`
 // stores at `status + 0x18`, and `0xa` in `ebp` at `fr=0x40`. Body unchanged at 245.
+// M3 lane GA r150 (18 compiled untried fast trials: 13 in place on the 245 base, 5 screened with `/arch:SSE` on this
+// file and restored; all 16 non-caveat matched peers MATCH every run, 0 caveats on 0x156090; control 245 at
+// 1098/1098 B, +0x2, fr=0x3c; body and flags unchanged): in place on 245: ternary `unknown03` and positive outer
+// admission `if` tie `245` (`1098 B`); per-arm movie open alone `249` (`1101 B`); `function_80e13` TSC reads `253`
+// (`1104 B`); `block = NULL` before `bink_read_tsc` `257` (`1098 B`); `dword large` with `(large | 0x40) << 16` or
+// direct `(flags & 0x100)` ternary without positive tail `260` each (`1098 B`); `dword large` ternary `275` (`1102 B`);
+// `if`-raised size + direct ternary open without positive tail `275` (`1099 B, fr=0x44`); short-circuit `&&`
+// `unknown03` `281` (`1098 B`); `function_80e14` alone (passing `size` or `permanent_memory_size`) `298` each
+// (`1084 B, fr=0x3c`); `function_163870()` + `function_80e14(permanent_memory_size, ...)` + interleaved surround +
+// per-arm open + positive tail + `texture` before `unknown54` `293` (`1088 B, +0x15, fr=0x40, mk=43`). Screened with
+// `/arch:SSE` on this file (restored): 245 body unchanged `246` (`1098 B`); clean `function_163870()` +
+// `function_80e14(permanent_memory_size, ...)` + interleaved surround + per-arm open + positive tail + `texture`
+// before `unknown54` `294` (`1087 B, +0x15, fr=0x40, mk=34`; ternary `unknown03` ties `294`, `&&` `unknown03` `306` at
+// `1074 B, fr=0x3c`), and with a file-local format/copy-flags pair helper `294` (`1087 B, +0x15, fr=0x40, mk=15`,
+// leaving only the two entry `status+0x18` `ebx` stores, `test al, al` vs `cmp al, bl` on `function_163870()`, the
+// 3-byte loop pad, and `esi/di` vs `ebp/si` for `0xa/height`). Body and flags unchanged at 245.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

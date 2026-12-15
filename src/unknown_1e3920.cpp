@@ -1817,6 +1817,12 @@ void function_1e3b60(long actor_index);
 // +0x1); the memset's start written `&current[0x41c]` 25; the swarm test as `if (!actor[7]) {...} else if (field)` 40;
 // the reset's lookup made ahead of the 0x1e36d0 call 44 (first +0xc); the swarm field read into a named `long` 25.
 // Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 2 r231 (reduced-image screens; control 25). LEAD in 0x262ba0, held as a patch, not kept there (that body's
+// count rises from 404 to 548 and it calls a helper retail does not have): with 0x262ba0's release pair in a
+// file-local inline helper called from each releasing arm, 0x262ba0 keeps the actor index in EBX from entry to exit
+// and takes it in EAX, and this function MATCHES (reduced-image screen and fast check; six more forms on that base
+// match it too). Ten other forms of that body leave the argument on the stack and this function at 25 (all listed in
+// 0x262ba0's note). Still BLOCKED-BY 0x262ba0. Body unchanged.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
