@@ -4668,6 +4668,11 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // Finish each row on the destination in two or three steps 446/462, by axis 444/470.
 // vector3f_assign for the pairs, final sums or both 451/442/451. All seven recover
 // the left row's i + j pair before k but write six or nine components instead of three.
+// M3 lane 13 r237 (fast screen with 0x125b40, 0x220790, 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and
+// 0x11d950, all MATCH each run; control 336 at 2297/2290 B): `local_3` as `long const` 336; `local_6` declared once with
+// the vectors and assigned in each arm 472 (2283 B); the vector and location locals declared ahead of `local_3` and
+// `local_4` 336; the active-listener test held in a named bool 466 (2314 B); the velocity transform bound by
+// reference instead of a pointer 336 (the 336s the same code). Body unchanged.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

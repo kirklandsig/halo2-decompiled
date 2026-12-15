@@ -3175,6 +3175,13 @@ static __forceinline long player_round_ticks(real value)
 // (identical code). EBX then holds the unit offset from +0x40. NOT kept: the guards and per-call
 // candidates only gain together (649 and 656 separately). Both forms held as patches.
 // The direct form with the three-way request choice 673 (frame 0x74, first +0x3).
+// M3 lane 13 r237 (fast screen with 0xccd20, 0x151b80 and 0x151aa0, MATCH each run; control 649 at 2740 B): the 0x10
+// block as `if (buttons & 0x10)` with the held object named inside for its test and the 0x151ea0 argument 649; the
+// first 0x4 block's clear written on `actions` (word `and`) 650; the 0x80 block's clear so 649; the button and action
+// references declared the other way round 649; the unit pointer renamed to sort ahead of the player pointer 649 (the
+// 649s the same code: names do not move the homes). Diagnostic, restored: an always-true `unit_index != NONE` test
+// around the 0xccd20 call keeps it a call, 696 at 2705 B (retail's length with the call is 2740, so about 35 bytes are
+// owed elsewhere). Body unchanged.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

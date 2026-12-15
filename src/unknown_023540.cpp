@@ -517,6 +517,16 @@ typedef char assert_22850_samples[(offsetof(s_22850_bsp, samples) == 0x3c) ? 1 :
 // Right endpoint with predecessor, negative subscript or upper ordinal 127/144/130, advancing index 84.
 // Dividing the position and multiplying the residual by the reciprocal 81 with a one-use position
 // (held as a patch, match only), directly 111. Multiplying the position and dividing the residual 111.
+// Direct angle reads with the stored loop zero and inline helpers for the interval or sample choice
+// 180/180, advancing phase 179, positive or full period 188/188, transfers, rotation or walk 187/179/179.
+// Nested channels with the original angle or direct reads 84/187, selecting channels at the endpoints
+// 238/206, rotation 201/205, throughout 224/204, by subscript 239/228. None advances ESI on the last call.
+// Phase accumulator, elapsed periods, whole cycles, reducing the weight in place or naming the interval
+// start 84. Keeping the phase through both stores and the residual 90 fixes the index product but swaps
+// the zero and time registers. Separate publication arms 156, clamp before publishing and use the local 157.
+// Direct reads with literal loop zero and literal or stored lower bound on the negative path, residual
+// 190/92, clamp then read the global 147/142 or keep the residual 147/142, test the local after the store
+// 190/95. The 92 has the frame and index product but reloads the cosine into XMM4 and adds four bytes.
 // @retail 0x22850
 void function_22850(void)
 {
