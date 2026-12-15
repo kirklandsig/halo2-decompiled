@@ -2795,6 +2795,20 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // `word histogram[16] = {0}`, `>=`/`<=` player extrema ternaries, loop `continue`s in player/group loops, and `count >
 // available` `continue` in `add_mask` all tie 855 (`2796 B`). Still BLOCKED on top `0x192e60` cross-TU inlining. Body
 // unchanged at 855.
+// M3 lane GC r89 (15 genuinely untried compiled fast trials + 2 repros across 2 batches with all 18 matched peers
+// 0x6d4c0, 0x73530, 0x63220, 0x631f0, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470,
+// 0x1934b0, 0x1934d0, 0x1933a0, 0x1933d0, 0x91e30 and 0x91f00 MATCH unless noted, 0 caveats on 0x7e210; control 855
+// at 2796/2828 B, +0x2, fr=0xd0, ret 4, c=11, al=1351, mk=454; body unchanged): explicit `|` mask stores, `memcpy`
+// identity/machine copies on HEAD, `type != 3 && type != 4` first in `add_mask`, inner group `long g = out->groups[j]`,
+// and `(words[2] & 3) == 0` all tie 855 (`2796 B`, identical code); ternary `adjusted > lower ? adjusted :
+// function_1931a0(...)` 855 (`mk=462`); `function_1934b0(variant)` at `add_mask` alone 863 (`2796 B, mk=433`; with
+// `1934d0`/`1933d0` repro 859 at `mk=432`); `else if` 5-then-4 `add_mask` minimum 875 (`2780 B`); `if`-form excess with
+// early `{ result = false; return result; }` 870 (`2776 B, al=1089`); opening + excess `{ result = false; return
+// result; }` together 868 (`2776 B, al=1081, mk=452`); five opening `if`s with `player_count` used only in the guard
+// 869 (`2780 B`); `dword histogram[16]` cleared with `memset` (unscoped or with scoped `machine_ids`) 906 (`2744 B,
+// fr=0xb0, mk=416`); computing `spread = last - first` under `if (first != NONE)` outside the `if` 851 (`2808 B`, -4
+// under bar and extra branch); `result = result && memcmp(...) != 0` in type-5 scan 819 (`2828 B, ret 8`, breaks
+// `0x6d4c0` 242 and `0x73530` 8). Still BLOCKED on top `0x192e60` cross-TU inlining. Body unchanged at 855.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

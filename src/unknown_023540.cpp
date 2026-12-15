@@ -303,7 +303,35 @@ static inline bool structure_has_matching_samples(void)
         *(long const *)(*(byte const **)(structure + 0x84) + 4) == *(long const *)((byte *)g_4e0348 + 8);
 }
 
-// score 124 (was 173; was 195; full build, aligned rows 117 -> 79 in the reduced image): the rotation through the shared rotation_from_axis_sine_cosine (vector_products.h, also 0x171d90; retail's squares, sine products, then f.i; l.i, f.j; l.j; u.i, f.k; u.k; u.j, l.k). Earlier 194 (was 209; was 226; earlier 223, was 252; earlier 252, was 237): b5J walk against retail (2026-11-06). Behaviour: the period test is `> 0` with the
+/* Lighting coefficients and the rotation applied to each sample. */
+struct s_22850_sample
+{
+    point3f position;
+    real red[9], green[9], blue[9];
+    byte unknown78[0x1c];
+    vector3f axis;
+    real angle;
+    vector3f direction;
+    byte unknownb0[0x2c];
+};
+
+typedef char assert_22850_sample_size[(sizeof(s_22850_sample) == 0xdc) ? 1 : -1];
+typedef char assert_22850_sample_axis[(offsetof(s_22850_sample, axis) == 0x94) ? 1 : -1];
+typedef char assert_22850_sample_angle[(offsetof(s_22850_sample, angle) == 0xa0) ? 1 : -1];
+
+struct s_22850_bsp
+{
+    byte unknown00[0x38];
+    long count;
+    s_22850_sample *samples;
+};
+
+typedef char assert_22850_samples[(offsetof(s_22850_bsp, samples) == 0x3c) ? 1 : -1];
+
+// score 84 (was 124): 987/987 B. Spilling the angle for both x87 loads leaves a 0x6c frame against 0x68.
+// Retail keeps 1 in XMM6 and reloads the cosine. The index product and first and last interpolation setups differ.
+// Earlier (was 173; was 195; full build, aligned rows 117 -> 79 in the reduced image): the rotation through
+// the shared rotation_from_axis_sine_cosine (vector_products.h, also 0x171d90; retail's squares, sine products, then f.i; l.i, f.j; l.j; u.i, f.k; u.k; u.j, l.k). Earlier 194 (was 209; was 226; earlier 223, was 252; earlier 252, was 237): b5J walk against retail (2026-11-06). Behaviour: the period test is `> 0` with the
 // false path last (0x22adc comiss, 0x22ae0 jbe 0x22c1d), so a NaN period clears g_5093f4 (was: ran the update);
 // rotation[5] and [7] use j*(k*complement) with k*complement shared with [2]/[6] (0x22a0e, 0x22a36), was (j*k)*complement.
 // Structure (retail shape): reset loop indexed with a signed bound, stores in retail order (0x22860-0x22889);
@@ -466,6 +494,11 @@ static inline bool structure_has_matching_samples(void)
 // constant is one candidate from the entry to the tail (319), cut at the calls; its rotation piece (four uses, 272) is
 // coloured in a later pass than the cosine (288), which has taken XMM6 by then. Diagnostic (header restored): the
 // shared rotation with the k sine product ahead of the squares 199 (990 B; 0x171d90 360). Body unchanged.
+// M3 F617: two typed samples at index and index + 1 for all three channels 84 plain. Typing just the interpolation
+// gives the same code. Retail's ECX array load and single LEA return. One record with [0]/[1] 142, single index
+// loop 142, s_tag_array or typed count and entries at +0x38 251, indexing at every call 260, direct angle member
+// 198 (sinf/cosf 173). With the indexed pair, single index loop 114, step divisions 111, direct angle 199
+// (sinf/cosf 187), double angle 199, phase updated in place 114, storing the fractional part directly 84.
 // @retail 0x22850
 void function_22850(void)
 {
@@ -480,25 +513,24 @@ void function_22850(void)
     }
     g_5093e8 = 0;
     if (!structure_has_matching_samples()) return;
-    byte *source = *(byte **)((byte *)g_4e0344 + 0x84);
-    long count = *(long *)(source + 0x38);
+    s_22850_bsp const *source = (s_22850_bsp const *)g_4e0344->bsp;
+    long count = source->count;
     if (count <= 0) return;
     for (long i = 0, remaining = count; remaining > 0; ++i)
     {
-        byte *sample = *(byte **)(source + 0x3c) + i * 0xdc;
-        real angle = *(real *)(sample + 0xa0);
+        s_22850_sample *sample = &source->samples[i];
+        real angle = sample->angle;
         if (angle != g_45dbd8)
         {
-            vector3f const *axis = (vector3f const *)(sample + 0x94);
             matrix3x3 rotation;
-            rotation_from_axis_sine_cosine(&rotation, axis, (real)sin(angle), (real)cos(angle));
+            rotation_from_axis_sine_cosine(&rotation, &sample->axis, (real)sin(angle), (real)cos(angle));
             real result[9];
-            function_143600(result, (real const *)&rotation, (real *)(sample + 0xc), 3);
-            memcpy(sample + 0xc, result, sizeof(result));
-            function_143600(result, (real const *)&rotation, (real *)(sample + 0x30), 3);
-            memcpy(sample + 0x30, result, sizeof(result));
-            function_143600(result, (real const *)&rotation, (real *)(sample + 0x54), 3);
-            memcpy(sample + 0x54, result, sizeof(result));
+            function_143600(result, (real const *)&rotation, sample->red, 3);
+            memcpy(sample->red, result, sizeof(result));
+            function_143600(result, (real const *)&rotation, sample->green, 3);
+            memcpy(sample->green, result, sizeof(result));
+            function_143600(result, (real const *)&rotation, sample->blue, 3);
+            memcpy(sample->blue, result, sizeof(result));
         }
         --remaining;
     }
@@ -514,10 +546,10 @@ void function_22850(void)
             g_5093f0 = 0.0f;
         if (count == 1)
         {
-            byte *samples = *(byte **)(source + 0x3c);
-            memcpy(g_4b8940, samples + 0xc, sizeof(g_4b8940));
-            memcpy(g_4b8964, samples + 0x30, sizeof(g_4b8964));
-            memcpy(g_4b8988, samples + 0x54, sizeof(g_4b8988));
+            s_22850_sample const *samples = source->samples;
+            memcpy(g_4b8940, samples->red, sizeof(g_4b8940));
+            memcpy(g_4b8964, samples->green, sizeof(g_4b8964));
+            memcpy(g_4b8988, samples->blue, sizeof(g_4b8988));
         }
         else
         {
@@ -525,10 +557,11 @@ void function_22850(void)
             real inverse = 1.0f / step;
             long index = (long)(g_5093f0 * inverse);
             real fraction = (g_5093f0 - index * step) * inverse;
-            byte *sample = *(byte **)(source + 0x3c) + index * 0xdc;
-            function_022750((real *)(sample + 0xe8), 3, (real *)(sample + 0xc), g_4b8940, fraction);
-            function_022750((real *)(sample + 0x10c), 3, (real *)(sample + 0x30), g_4b8964, fraction);
-            function_022750((real *)(sample + 0x130), 3, (real *)(sample + 0x54), g_4b8988, fraction);
+            s_22850_sample const *first = &source->samples[index];
+            s_22850_sample const *second = &source->samples[index + 1];
+            function_022750(second->red, 3, first->red, g_4b8940, fraction);
+            function_022750(second->green, 3, first->green, g_4b8964, fraction);
+            function_022750(second->blue, 3, first->blue, g_4b8988, fraction);
         }
     }
     else
