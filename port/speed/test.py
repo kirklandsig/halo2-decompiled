@@ -1,0 +1,283 @@
+#!/usr/bin/env python3
+"""port/speed/test.py: checks port/speed's harness with no game data.
+
+    python3 port/speed/test.py
+
+Builds the sampler (port/speed/host/sampler.c) and a small 32-bit program
+of its own, runs the program under the sampler and checks what it wrote;
+then checks run.py's reading of a run (the windows between gamepad
+presses, frames a second, the stages) on a run folder it makes itself,
+and the command run.py gives port/play. Needs clang, nm and addr2line;
+no game data, no Wine. Exit 0 when every check passes. Everything it
+writes goes under build/speed/test/.
+"""
+
+import json
+import os
+import shutil
+import struct
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+import run  # noqa: E402
+
+OUT = os.path.join(ROOT, "build", "speed", "test")
+
+# the program the sampler is checked on: two functions of known work on the
+# main thread (three parts to one), one in a thread that starts with every
+# signal blocked (as the host Vulkan device's threads do), and a start that
+# runs the program again once, as the port's start-up can
+PROGRAM = r"""
+#define _GNU_SOURCE
+#include <pthread.h>
+#include <signal.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+volatile double sink;
+__attribute__((noinline)) void speed_test_three(long n) { double x = 0; long i; for (i = 0; i < n; i++) x += i * 0.5; sink = x; }
+__attribute__((noinline)) void speed_test_one(long n) { double x = 0; long i; for (i = 0; i < n; i++) x += i * 0.25; sink = x; }
+__attribute__((noinline)) void speed_test_blocked(long n) { double x = 0; long i; for (i = 0; i < n; i++) x += i * 0.125; sink = x; }
+static void *worker(void *argument) { (void)argument; speed_test_blocked(150000000); return NULL; }
+int main(int argc, char **argv, char **envp)
+{
+	pthread_t thread;
+	sigset_t all, old;
+	if (argc < 2) {
+		char *again[] = { argv[0], "again", NULL };
+		speed_test_one(20000000);
+		execve("/proc/self/exe", again, envp);
+		return 3;
+	}
+	sigfillset(&all);
+	pthread_sigmask(SIG_SETMASK, &all, &old);
+	pthread_create(&thread, NULL, worker, NULL);
+	pthread_sigmask(SIG_SETMASK, &old, NULL);
+	speed_test_three(300000000);
+	speed_test_one(100000000);
+	pthread_join(thread, NULL);
+	return 0;
+}
+"""
+
+results = []
+
+
+def check(name, ok, detail=""):
+    results.append((name, bool(ok)))
+    print("%s: %s%s" % (name, "pass" if ok else "FAIL", (" (%s)" % detail) if detail else ""))
+
+
+def have(tool):
+    return shutil.which(tool) is not None
+
+
+def test_sampler():
+    lib_dir = os.path.join(OUT, "sampler")
+    shutil.rmtree(lib_dir, ignore_errors=True)
+    try:
+        preload = run.build_sampler(lib_dir)
+    except SystemExit as e:
+        check("the sampler builds for the 32-bit host (no warnings)", False, str(e)[:300])
+        return
+    check("the sampler builds for the 32-bit host (no warnings)",
+          os.path.exists(os.path.join(lib_dir, run.LIB_32, "sampler.so")))
+    # the 64-bit programs a run starts load the empty stand-in quietly
+    p = subprocess.run(["/bin/true"], env=dict(os.environ, LD_PRELOAD=preload), stdout=subprocess.PIPE,
+                       stderr=subprocess.PIPE, universal_newlines=True)
+    check("a 64-bit program under the run's LD_PRELOAD: no loader message", p.returncode == 0 and not p.stderr,
+          p.stderr.strip()[:200])
+    src = os.path.join(OUT, "speed_program.c")
+    exe = os.path.join(OUT, "speed_program")
+    with open(src, "w") as f:
+        f.write(PROGRAM)
+    p = subprocess.run(["clang", "--target=i686-linux-gnu", "-O1", "-g", "-no-pie", "-fno-pie", "-o", exe, src,
+                        "-lpthread"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+    if p.returncode != 0:
+        check("the test program builds", False, p.stdout[-300:])
+        return
+    samples = os.path.join(OUT, "samples.bin")
+    for suffix in ("", ".maps", ".threads"):
+        if os.path.exists(samples + suffix):
+            os.unlink(samples + suffix)
+    env = dict(os.environ, LD_PRELOAD=preload, HALO2_SPEED_SAMPLES=samples, HALO2_SPEED_EXE="speed_program",
+               HALO2_SPEED_INTERVAL_US="1000")
+    p = subprocess.run([exe], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True,
+                       timeout=600)
+    check("the program runs itself again under the sampler and ends well", p.returncode == 0,
+          "exit %d %s" % (p.returncode, p.stdout.strip()[:200]))
+    # a program of another name is left alone
+    other = os.path.join(OUT, "samples-other.bin")
+    if os.path.exists(other):
+        os.unlink(other)
+    subprocess.run(["/bin/true"], env=dict(env, HALO2_SPEED_SAMPLES=other))
+    subprocess.run([exe, "again"], env=dict(env, HALO2_SPEED_SAMPLES=other, HALO2_SPEED_EXE="image-run.elf"),
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
+    check("a program not named HALO2_SPEED_EXE is not sampled", not os.path.exists(other))
+    try:
+        header, rows = run.read_samples(samples)
+    except (OSError, ValueError) as e:
+        check("the samples file reads", False, str(e))
+        return
+    check("the samples file reads (the run after the restart)", rows and header["dropped"] == 0,
+          "%d samples, %d dropped" % (len(rows), header["dropped"]))
+    maps = run.read_maps(samples + ".maps")
+    check("the map of code files names the program", any(m[3].endswith("speed_program") for m in maps),
+          "%d code lines" % len(maps))
+    threads = run.read_threads(samples + ".threads")
+    check("the threads file has the program's threads", len(threads) >= 2, "%d threads" % len(threads))
+    namer = run.Namer(maps, exe)
+    names = namer.name_all(a for _, _, a in rows)
+    count = {}
+    by_thread = {}
+    for ms, tid, a in rows:
+        fn = names[a][1]
+        count[fn] = count.get(fn, 0) + 1
+        by_thread.setdefault(fn, set()).add(tid)
+    three, one, blocked = (count.get("speed_test_three", 0), count.get("speed_test_one", 0),
+                           count.get("speed_test_blocked", 0))
+    check("samples split by function as the work (three parts to one)", one and 2.0 <= three / float(one) <= 4.5,
+          "%d and %d samples" % (three, one))
+    check("a thread started with every signal blocked is sampled", blocked > 0 and
+          by_thread.get("speed_test_blocked", set()).isdisjoint(by_thread.get("speed_test_three", set())),
+          "%d samples" % blocked)
+    stage = names[rows[0][2]][0] if rows else ""
+    check("the program's code is named by its source file", all(
+        names[a][2].endswith("speed_program.c") for _, _, a in rows if names[a][1].startswith("speed_test_")),
+        stage)
+
+
+def write_samples(path, rows, pid):
+    with open(path, "wb") as f:
+        f.write(struct.pack("<16I", run.MAGIC, 2000, len(rows), 0, 65536, pid, 0, 0, *([0] * 8)))
+        for ms, tid, a in rows:
+            f.write(run.SAMPLE.pack(ms, tid, a, 0))
+
+
+def test_analysis():
+    d = os.path.join(OUT, "run")
+    shutil.rmtree(d, ignore_errors=True)
+    os.makedirs(d)
+    exe = os.path.join(OUT, "speed_program")
+    syms = run.Symbols(exe) if os.path.exists(exe) else None
+    three = one = 0
+    if syms:
+        for a, n in zip(syms.addresses, syms.names):
+            if n == "speed_test_three":
+                three = a
+            elif n == "speed_test_one":
+                one = a
+    pid = 1000
+    # 0-10 s: 100 samples in speed_test_three on the main thread; 10-30 s: 50
+    # in speed_test_one on the main thread and 50 on thread 1001
+    rows = [(i * 100, pid, three + 4) for i in range(100)]
+    rows += [(10000 + i * 400, pid, one + 4) for i in range(50)]
+    rows += [(10000 + i * 400, 1001, one + 4) for i in range(50)]
+    write_samples(os.path.join(d, "samples.bin"), rows, pid)
+    with open(os.path.join(d, "samples.bin.maps"), "w") as f:
+        f.write("08048000-08100000 r-xp 00000000 00:00 0 %s\n" % exe)
+    with open(os.path.join(d, "samples.bin.threads"), "w") as f:
+        f.write("milliseconds\tthread\tuser ticks\tsystem ticks\tname\n")
+        f.write("0\t1000\t0\t0\tgame\n0\t1002\t0\t0\tllvmpipe-0\n")
+        f.write("30000\t1000\t300\t0\tgame\n30000\t1002\t1500\t0\tllvmpipe-0\n")
+    with open(os.path.join(d, "progress.tsv"), "w") as f:
+        f.write("seconds\tframes presented\tclears\timmediate primitives\tdraw calls\tmixer frame\n")
+        for s in range(0, 31):
+            frames = s * 10 if s <= 10 else 100 + (s - 10)
+            f.write("%d.00\t%d\t0\t0\t%d\t0\n" % (s, frames, frames * 3))
+    pad = [{"what": "a script: 2 lines"}, {"what": "start-button down", "run second": 10.0, "note": "title screen: start"},
+           {"what": "start-button up", "run second": 13.0, "note": "title screen: start"}]
+    with open(os.path.join(d, "report.json"), "w") as f:
+        json.dump({"settings": {"script": "title.txt", "graphics": "software", "seconds": 30},
+                   "summary": {"gamepad": pad}}, f)
+    text = run.analyse(d, exe if os.path.exists(exe) else None, top=5)
+    with open(os.path.join(d, "speed.json")) as f:
+        data = json.load(f)
+    w = data["windows"]
+    check("windows: one a press, releases left out", len(w) == 2 and w[0]["window"].startswith("title screen")
+          and w[1]["window"] == "after the last press", [x["window"] for x in w])
+    check("frames a second in each window", len(w) == 2 and abs(w[0]["fps"] - 10.0) < 0.01 and
+          abs(w[1]["fps"] - 1.0) < 0.01, [round(x["fps"], 2) for x in w])
+    check("draw calls a frame", len(w) == 2 and abs(w[0]["draws per frame"] - 3.0) < 0.01)
+    check("the main thread's busy share (samples of 2 ms)", len(w) == 2 and abs(w[0]["main busy"] - 0.02) < 0.001
+          and abs(w[1]["main busy"] - 0.005) < 0.001, [round(x["main busy"], 4) for x in w])
+    check("the host device's threads from their processor time", len(w) == 2 and
+          abs(w[0]["device"] + w[1]["device"] - 0.5) < 0.6 and abs(w[1]["device"] * 20 + w[0]["device"] * 10 - 15.0) < 0.01,
+          [round(x["device"], 3) for x in w])
+    if syms:
+        check("the table names the functions", "speed_test_three" in text and "speed_test_one" in text)
+    check("the table has its sections", all(h in text for h in (
+        "## Frames a second at each screen", "## Processor time by thread", "## Processor time by stage",
+        "## Functions")))
+    # the stages by source file and library
+    check("stages by source file", run.stage_of_file("/x/port/graphics/graphics_pixel.c").startswith(
+        "software pixel stage") and run.stage_of_file("src/foo.cpp") == "game code (src)" and
+        run.stage_of_file("/usr/include/stdio.h") is None)
+    check("stages by library", run.stage_of_library("/usr/lib/i386-linux-gnu/libvulkan_lvp.so") ==
+          "host Vulkan device (llvmpipe)" and run.stage_of_library("/lib/i386-linux-gnu/libm.so.6") ==
+          "host maths library")
+
+
+def test_command():
+    class A:
+        pass
+    a = A()
+    a.play, a.name, a.tag, a.seconds, a.graphics, a.port_opt = "play.py", "x", None, 60.0, "software", "3"
+    a.interval_us, a.script, a.no_data, a.data, a.stand_in, a.env = 2000, "title", False, "/data", ["g_1"], ["A=1"]
+    a.link_arg, a.define, a.notes = [], [], True
+    cmd = run.play_command(a, "/s/$LIB/sampler.so", "/r/samples.bin")
+    joined = " ".join(cmd)
+    check("port/play's command: no file trace, the sampler, the script, stand-ins and settings",
+          "--no-trace" in cmd and "LD_PRELOAD=/s/$LIB/sampler.so" in cmd and "HALO2_SPEED_SAMPLES=/r/samples.bin" in cmd
+          and "--script title" in joined and "--stand-in g_1" in joined and "--graphics software" in joined
+          and "--data /data" in joined and "A=1" in cmd and "HALO2_PORT_FRAME_FILE=/r/frame.bmp" in cmd, joined)
+
+
+def test_compare():
+    """--compare on two made-up kept runs: processor time a frame from the
+    sampled threads (the host device's counted among them, not twice), and
+    the compiled shaders' time a frame over the whole run."""
+    base = os.path.join(OUT, "compare")
+    shutil.rmtree(base, ignore_errors=True)
+    for name, busy, others, device, frames, shaders in (("a", 0.5, 1.5, 1.0, 10, 500), ("b", 0.5, 0.5, 0.5, 20, 250)):
+        os.makedirs(os.path.join(base, name))
+        data = {"header": {"interval_us": 2000}, "settings": {}, "groups": [], "stages": [],
+                "windows": [{"window": "after the last press", "from": 0.0, "to": 10.0, "frames": frames,
+                             "fps": frames / 10.0, "main busy": busy, "others": others, "device": device,
+                             "draws per frame": 0.0, "main stages": {}}],
+                "functions": [["host device threads (llvmpipe)", "(anonymous)", run.JIT, shaders],
+                              ["main thread", "f", "a stage", 7]]}
+        with open(os.path.join(base, name, "speed.json"), "w") as f:
+            json.dump(data, f)
+    text = run.compare(["a", "b"], base)
+    check("--compare: processor-seconds a frame, the host device's among them, not twice",
+          "| after the last press | a | 10 | 1.00 | 2.00 | 1.00 |" in text and
+          "| after the last press | b | 20 | 2.00 | 0.50 | 0.25 |" in text, text)
+    check("--compare: the compiled shaders' processor-seconds a frame",
+          "a: the host device's compiled shaders 0.100 processor-seconds a frame" in text and
+          "b: the host device's compiled shaders 0.025 processor-seconds a frame" in text, text)
+    shutil.rmtree(base, ignore_errors=True)
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    for name in ("HALO2_PORT_DRIVE_D",):
+        os.environ.pop(name, None)
+    missing = [t for t in ("clang", "nm", "addr2line") if not have(t)]
+    if missing:
+        print("speed test: missing %s; the sampler's checks are skipped" % ", ".join(missing))
+    else:
+        test_sampler()
+    test_analysis()
+    test_command()
+    test_compare()
+    failed = [n for n, ok in results if not ok]
+    print("speed test: %d checks, %d pass, %d fail" % (len(results), len(results) - len(failed), len(failed)))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

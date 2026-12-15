@@ -902,6 +902,36 @@ static void port_close_call(long column, long row, unsigned bit)
 		port_close_map[(size_t)row * PORT_CLOSE_SIDE + (size_t)column] |= (unsigned char)bit;
 }
 
+/* round 236 (speed): the parts (port_part's numbers) port_pixel_shade
+   reads for the state's pixel program, into USED; their count. With no
+   program it reads none. The second colour always; a stage's four
+   coordinates when the stage has a texture mode (each mode reads its own
+   stage's; the dot-product modes 11 and 12 read stages 1 to 3's too);
+   the fog factor with fog on. A part left out is never read, so the
+   pixel is the same. */
+static int port_pixel_parts_used(struct port_pixel_state const *pixel, int used[PORT_PIXEL_PARTS])
+{
+	int n = 0, c, stages = 0, s;
+	if (!pixel->program)
+		return 0;
+	for (s = 0; s < PORT_TEXTURE_STAGES; s++)
+	{
+		if (pixel->texture_modes[s])
+			stages |= 1 << s;
+		if (pixel->texture_modes[s] == 11 || pixel->texture_modes[s] == 12)
+			stages |= 0xe;
+	}
+	for (c = 0; c < 4; c++)
+		used[n++] = c;
+	for (s = 0; s < PORT_TEXTURE_STAGES; s++)
+		if (stages & (1 << s))
+			for (c = 0; c < 4; c++)
+				used[n++] = 4 + 4 * s + c;
+	if (pixel->fog)
+		used[n++] = PORT_PIXEL_FOG_PART;
+	return n;
+}
+
 #define PORT_RASTER_THREADS 8
 #define PORT_RASTER_BAND_ROWS 4
 /* a draw whose rectangle has fewer pixels is drawn by one thread */
@@ -927,6 +957,11 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 		/* weighed through 1/w: the level of detail at each pixel */
 		struct port_lod_planes lod_planes;
 		int lod_per_pixel = 0;
+		/* round 236 (speed): the parts the draw's pixel stage reads
+		   (port_pixel_shade), weighed at each pixel; the others stay 0 */
+		int used[PORT_PIXEL_PARTS], used_count = 0;
+		float parts[PORT_PIXEL_PARTS], corner[3][PORT_PIXEL_PARTS], used_dx[PORT_PIXEL_PARTS],
+			used_dy[PORT_PIXEL_PARTS];
 		/* with the depth test on w every corner is past the near plane
 		   (port_clip_near); a corner at or behind the eye has no place */
 		if (pixel && pixel->depth == 2 &&
@@ -1011,6 +1046,17 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 				}
 				memcpy(dtdx, &dpdx[4], sizeof(dtdx));
 				memcpy(dtdy, &dpdy[4], sizeof(dtdy));
+				used_count = port_pixel_parts_used(pixel, used);
+				memset(parts, 0, sizeof(parts));
+				/* the used parts' corner values and planes, in one place */
+				for (i = 0; i < used_count; i++)
+				{
+					corner[0][i] = *port_part(triangle, 0, used[i]);
+					corner[1][i] = *port_part(triangle, 1, used[i]);
+					corner[2][i] = *port_part(triangle, 2, used[i]);
+					used_dx[i] = dpdx[used[i]];
+					used_dy[i] = dpdy[used[i]];
+				}
 				if (port_pixel_triangle(pixel, (float const (*)[4])dtdx, (float const (*)[4])dtdy) && band == 0)
 					port_pixel_counts.past_level0++;
 				lod_per_pixel = port_triangle_lod_planes(triangle, pixel, &lod_planes);
@@ -1044,28 +1090,40 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 				}
 			}
 		}
+		/* round 236 (speed): each edge's value at a centre is worked out
+		   once a row and stepped along it (the same whole numbers as
+		   port_edge gives at each centre: one subtraction a step) */
+		long long edge_step[3];
+		int edge_top_left[3];
+		for (i = 0; i < 3; i++)
+		{
+			int a = order[i], b = order[(i + 1) % 3];
+			edge_step[i] = (long long)(y[b] - y[a]) * PORT_RASTER_STEP;
+			edge_top_left[i] = port_top_left(x[a], y[a], x[b], y[b]);
+		}
 		for (row = top; row <= bottom; row++)
 		{
 			DWORD *pixels;
+			long long row_edge[3];
 			if (bands > 1 && ((unsigned long)row / PORT_RASTER_BAND_ROWS) % bands != band)
 				continue;
 			pixels = (DWORD *)(target->bits + (size_t)row * target->pitch);
 			long py = row * PORT_RASTER_STEP;
+			for (i = 0; i < 3; i++)
+			{
+				int a = order[i], b = order[(i + 1) % 3];
+				row_edge[i] = port_edge(x[a], y[a], x[b], y[b], left * PORT_RASTER_STEP, py) + edge_step[i];
+			}
 			for (column = left; column <= right; column++)
 			{
-				long px = column * PORT_RASTER_STEP;
-				int inside = 1;
 				float value[4], share[3] = { 0.0f, 0.0f, 0.0f };
 				long long edge[3];
 				DWORD word;
-				for (i = 0; i < 3 && inside; i++)
-				{
-					int a = order[i], b = order[(i + 1) % 3];
-					long long e = port_edge(x[a], y[a], x[b], y[b], px, py);
-					inside = e > 0 || (e == 0 && port_top_left(x[a], y[a], x[b], y[b]));
-					edge[i] = e;
-				}
-				if (!inside)
+				for (i = 0; i < 3; i++)
+					edge[i] = row_edge[i] -= edge_step[i];
+				if (!(edge[0] > 0 || (edge[0] == 0 && edge_top_left[0])) ||
+					!(edge[1] > 0 || (edge[1] == 0 && edge_top_left[1])) ||
+					!(edge[2] > 0 || (edge[2] == 0 && edge_top_left[2])))
 					continue;
 				/* the stencil and depth tests, before the pixel's colour is
 				   worked out (a pixel they keep out needs none); the depth's
@@ -1119,15 +1177,17 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 							dady[c] * ((float)row - fy[0]);
 				if (pixel)
 				{
-					float parts[PORT_PIXEL_PARTS], texture[4][4], shaded[4];
+					float texture[4][4], shaded[4];
+					int k;
 					if (perspective)
-						for (c = 0; c < PORT_PIXEL_PARTS; c++)
-							parts[c] = *port_part(triangle, 0, c) * share[0] + *port_part(triangle, 1, c) * share[1] +
-								*port_part(triangle, 2, c) * share[2];
+						for (k = 0; k < used_count; k++)
+							parts[used[k]] = corner[0][k] * share[0] + corner[1][k] * share[1] + corner[2][k] * share[2];
 					else
-						for (c = 0; c < PORT_PIXEL_PARTS; c++)
-							parts[c] = *port_part(triangle, 0, c) + dpdx[c] * ((float)column - fx[0]) +
-								dpdy[c] * ((float)row - fy[0]);
+					{
+						float across = (float)column - fx[0], down = (float)row - fy[0];
+						for (k = 0; k < used_count; k++)
+							parts[used[k]] = corner[0][k] + used_dx[k] * across + used_dy[k] * down;
+					}
 					memcpy(texture, &parts[4], sizeof(texture));
 					if (lod_per_pixel)
 						port_pixel_lods_at(pixel, &lod_planes, (float)column, (float)row, pixel->lods);
