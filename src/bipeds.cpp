@@ -6024,6 +6024,16 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // scoped `heading` pointer 560 (`2765 B, fr=0x88`); `v`-first inline `biped_rotate` 480 (`2731 B, ins=652, mk=137`),
 // plus wall1 `cross3f` and `k,j,i` `sine` 599 (`2723 B, fr=0x84, ins=648`); wall1 `side` `cross3f` + `facing`
 // `cross3f_staged` + `k,j,i` `sine` 570 (`2712/2712 B, ins=652`). Body unchanged at 408.
+// M3 lane GA r149 (15 untried compiled fast trials with all 7 matched peers 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0,
+// 0x27a100, 0x1faf80 and 0x1197b0 MATCH throughout, 0 caveats on 0xe01d0; control 408 at 2722/2712 B, +0x4e, fr=0x78,
+// 650/650 insns; body unchanged): `point_offset_along_vector` in `biped_rotate`, both mode-6 weapon lookups via
+// `function_cbd50` (inlining only the first as in retail), `up`-LHS `overshoot`, and nested `0.98f` `if`s +
+// `unknown34a == 0` all tie 408 (`2722 B, 650 insns`); `flags_348_bits.field_5 = 1` 432 (`2722 B`); `if/else`
+// `names[1]` 495 (`2726 B`); `i,k,j` `biped_rotate` cross 506 (`2719 B`); both mode-6 lookups via
+// `unit_get_current_weapon` 538 (`2701 B`); `basis_dot_xzy` wall cosine 545 (`2728 B`); `point_offset_along_vector`
+// pitch and `field_bit_test` on all three bit tests 570 each (`2719 B`); planar clamp `turned = facing; turned.k = 0.0f`
+// 595 (`2734 B`); `scale_vector_by_double` pitch 603 (`2743 B, fr=0x7c`); `physics_mode == 3` early return 654 (`2685
+// B, fr=0x7c`); dropping `changed` with direct returns 656 (`2684 B, fr=0x7c`). Body unchanged at 408.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {

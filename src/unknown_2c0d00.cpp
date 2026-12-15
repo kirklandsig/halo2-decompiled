@@ -2071,6 +2071,17 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // `previous_direction` at slot 9 on 702 scores 738 / 735 with the bundle (`3731 B`, `0x2c41b0` 624). Restored
 // diagnostics with redundant `else straight = true;` reach 380 (`3727 B, +0x91, mk=33`) and 414 with slot 9 (`3731 B,
 // +0x157, al=130, 0x2c41b0` 624). Body unchanged at 702.
+// M3 lane GA r149 (15 untried compiled fast trials on the 702 base with all 10 matched peers 0x2c0d00, 0x29a190,
+// 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060, 0x25d810, 0x2c1c00, 0x2c1c70 and 0x2c1fb0 MATCH, 0x29cbb0 146 and 0x2c41b0
+// 625 throughout; control 702 at 3727/3731 B, +0x4a, fr=0x2cac, 921/921 insns; body unchanged): `definition->model.tag_index`
+// + `s_tag_array spheres` ties 702 (`3727 B`, same code); 3-use `sphere_z` local 704 (with 1-expr `!(squared <= r*r)`
+// 703); uninit `straight` set after `unit`, after `actor`, or with `actor_index == NONE` first all hoist above `je`
+// and drop the `else` store at 706 each (`+0x3c, 3727 B`), with `!previous_direction` first 874 (`3727 B`), and both
+// `straight` and `aligned` uninit after `unit` 880 (`3743 B`); manual component subtraction in marker loops 1-2 745
+// (`3723 B`); 2-use sphere `final_radius` local 794 (`3731 B, +0x1`); scalar `dz, dy, dx` object bounds with `!(d2 <=
+// r*r)` 860 (`3715 B`); nested `if (dot > 0.0f)` with direct `*(long *)(object + 0x248)` 862 (`3710 B`) or with inner
+// `vehicle_index` (alone or 1-expr `x,z,y` dot) 884 each (`3742 B, +0x1`); dropping `TEST_FIELD_BIT` on the three
+// bitfield tests 863 (`3711 B`). Body unchanged at 702.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
