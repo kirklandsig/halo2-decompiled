@@ -1853,6 +1853,16 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // On the scoped bool form with indices before/after seeding, copy_vector 291/318 (both callers lost),
 // native results 350/245. Early defaults still take EBP on 350, late stores still differ at +0x4e on 245.
 // NOT kept: order and repeated source test, held as patches. Original frame 0x1178 against 0x1170.
+// AC762: Typed section table and signed index held separately to both mesh calls 409 (frame 0x117c).
+// Point output with the full selection dword 363, plus bool mode 385, plus section and bound matrix
+// instead 400, all three 402. One maximum radius in the search arm with separate seed restore 397
+// (0x116c), at the original guard 391 (extra float spill), named diameter 363. Const axes, aggregate
+// ray or all three point aggregates 363 each. In-place scale_particle_vector_2b 363, both rays via
+// vector3f_assign with vector3d_from_points3d 398. Both center copies via memcpy 363, continue on
+// missed or wrong probe hits 363, first miss to shared seed cleanup 373 (EBP holds -1).
+// Typed output, bool and section with scoped collision 403 (section saved at +0x38), with direct
+// miss to cleanup 387 (1787 B, +0x11). The latter gets frame 0x1170 and hits at +0x6c/0xc8/0x124
+// without retesting the source, but EBP holds -1, EBX the vector and CL the mode. Restored.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)

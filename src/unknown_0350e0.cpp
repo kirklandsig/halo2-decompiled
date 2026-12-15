@@ -2554,6 +2554,14 @@ PRIVATE inline void direction_perpendicular_to_up(vector3f const *direction, vec
 // both with vector3d_from_points3d 143. Second cross alone via cross3f_staged 184 (no Y spill, extra
 // up read). Cases 1/3 stepwise Y 143. NOT kept: dot3f for X, Y or both 142/174/175, one-expression
 // Y or negative X 140/142. These change the first rounded pair.
+// AC762: Default alone to the single exit 185 (both branches reach the load, zero moves to XMM6),
+// implicit default with an inactive return 142, zero ordinate return before the angle 282. Cases 1/3
+// j,k pair via dot_product2d_stepwise for Y 141, dot_product2d for X 133, both 134. Completing each
+// pair and i in one expression 135 rounds X with k,i first. Interleaved accumulations 134.
+// cross_product2d for perpendicular k 133, vector3f_assign for the first or second cross 133/184,
+// first cross aggregate 133. Second setter removes the spill but computes offsets z,y,x (788 B).
+// Cases 1/3 descending reductions for X, Y or both 180/169/167. The joint loop restores the
+// separate case 1 X store but spills perpendicular k in case 3. The default still skips the result load.
 // @retail 0x2f2d0
 real function_2f2d0(vector3f const *direction, point3f const *position, long mode, real scale)
 {
