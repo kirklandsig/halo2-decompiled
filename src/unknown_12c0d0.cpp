@@ -2152,6 +2152,16 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // verbatim; without `failed = true` 210, + `0x12c990` double index 141 at `656 B`); adding `switch (g_4e6474)` gives
 // 137 (`660 B, +0x97`, + `0x12c990` double index or block pointer 160 each; without `E1` + double index 138 at `658 B,
 // +0x97`). Still none colours zero into EBX or emits 2xAND cleanly. Body unchanged at 153.
+// F645. Waiting and ordinary priority classes 183, permission per priority 182, wait
+// overriding the flag priorities 188, final frame at priority 220, removing optional
+// bits on restriction 192 or also deferring the wait 225. A waiting miss entering the
+// scan 202, masking wait with the accumulated result 217, ending wait on primary or
+// unscaled completion 153, tracking a shared miss 209, ending wait on shared use 195.
+// Installing a shared hit after restriction and clearing a disallowed ordinary wait
+// 145 (651 bytes, +0x38, held as a patch, NOT kept: delayed result store is match-only).
+// Masking that hit by restriction or permission 182, only ordinary hits 180. With the
+// immediate result those three policies score 185/188/186, one mask including misses
+// 188. The 145 form puts the bitmap in EBP but gives EBP to the time and masks once.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
