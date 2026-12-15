@@ -499,6 +499,24 @@ typedef char assert_22850_samples[(offsetof(s_22850_bsp, samples) == 0x3c) ? 1 :
 // loop 142, s_tag_array or typed count and entries at +0x38 251, indexing at every call 260, direct angle member
 // 198 (sinf/cosf 173). With the indexed pair, single index loop 114, step divisions 111, direct angle 199
 // (sinf/cosf 187), double angle 199, phase updated in place 114, storing the fractional part directly 84.
+// Second score in each pair uses sinf/cosf directly on the angle field.
+// Typed period and blocks 84/187. The field form restores the 0x68 frame
+// and both x87 loads but advances all six calls by one instruction.
+// Copying the 0x143600 returns adds three moves to ESI, 197/185. A channel
+// array loop over those returns 230/245. Current timestamp for the subtraction
+// and store 120, clamped phase read once 84, interval count for the branch
+// and step 121/169. Unsigned index 198 adds a conversion call. Publishing the
+// positive-period test 119, g_45dbd8 for all zeros 132/187. Double reciprocals
+// with real results 180/213 still load one twice in the rotation and use x87
+// divides in place of both divss.
+// Direct single-precision angle reads, literal loop zero and the stored zero for the tail, period or clamp
+// 189/102/105, for the clamp store or test alone 95/148, scalar maximum 150. The 95 restores the frame,
+// XMM6 and a cosine reload into XMM4 instead of XMM7. Direct reads with the stored loop zero and an
+// inactive exit, single-copy exit, conditional phase store or equality loop bound 192/187/187/187.
+// Block subscripts throughout rotation 213, with direct trig 221. Block count at each use 239.
+// Right endpoint with predecessor, negative subscript or upper ordinal 127/144/130, advancing index 84.
+// Dividing the position and multiplying the residual by the reciprocal 81 with a one-use position
+// (held as a patch, match only), directly 111. Multiplying the position and dividing the residual 111.
 // @retail 0x22850
 void function_22850(void)
 {
@@ -2688,9 +2706,10 @@ static inline real basis_determinant(matrix3x3 const *basis)
     return determinant;
 }
 
+// The last parameter (the point the batch is drawn at) is never read.
 // @retail 0x23690
 bool __stdcall function_23690(s_coefficient_layout const *layout, long order, long object_index,
-    s_137801 const *vertices, long count, byte const *indices, long tag)
+    s_137801 const *vertices, long count, byte const *indices, long tag, point3f const *center)
 {
     bool result = true;
     {

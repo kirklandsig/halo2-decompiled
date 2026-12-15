@@ -614,6 +614,30 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 // on the limited products 220. Descending velocity loop 210, explicit path modes 136, s_actor_moving path
 // and s_ai_object status 136 each. Copying the input only for an in-place rotation gave 484 with scalar
 // rows, 484 with dot_product2d and 486 with dot_product2d_stepwise. The scalar copy grew the frame to 0x5c4.
+// AC761. Both forward components read once in planar_vector_in_forward_frame 130.
+// The second normalization now squares i first. Only those six instructions change,
+// first remaining difference +0x25f. Held as a patch for a gain below eight.
+// Boolean success from function_29cc7e 136, function_30bf0 inside it 854 (caller
+// 0x1f38c0 loses), more clear-and-normalize pairs through function_29cc7e 991.
+// Named projection fraction with dot_product2d 138, planar inputs 136, ordinary
+// and stepwise rotation rows 338. Both query flags output-only 667, one optional
+// obstacle pointer throughout 520, nullable facing source 499. Control record at
+// +0x654, short path selector local, final status byte and memcpy outputs 136 each.
+// Component dot on the left axis 162 (left moves to +0x78), on the basis components
+// in both rotations 333. Shared rot2d_sc 153. Left through point2f_set 142, forward
+// through vector3f_assign 538, output through scale_particle_vector_2b 195.
+// Both rows through vector3f_assign with the forward components read once and the
+// moving vector read directly 332, with all four components read once 130.
+// F636. Both planar inputs through dot_product2d in both rows 131, first +0x25f. Held as a patch,
+// five below the starting score. Scaled columns 365, cosine and perpendicular parts 288, scaled axes 392.
+// Including the facing projection 133, stepwise 132, direct forward reads 133. With the left axis for
+// the side test too, ordinary dots 143 and stepwise dots 142. Shared stationary path 538, arrival
+// result 553, combined contact or tilt 650, velocity validity from the stored flag 513 or length 516,
+// nested path permission 136. Shared path mode 365, selected entry 265, mode from both conditions 161,
+// heading eligibility 449, terminal setter return 136. The offset still survives the facing call in EBX.
+// Both projections with left stores first and the speed threshold before the facing dot 111, first
+// +0x2a3. Selecting the path entry on that form 246, the node directly 120. Held as patches, NOT kept:
+// order and one-use reads. The rotation products, side test and both offset loads still differ.
 // @retail 0x29cbb0
 void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
 	short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

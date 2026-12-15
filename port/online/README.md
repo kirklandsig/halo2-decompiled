@@ -14,13 +14,15 @@ source.
 | File | What it is |
 | --- | --- |
 | `online_offline.cpp` | The stand-ins: one definition for every function of the three libraries that the game's objects call. There are 148 with the console's socket set and 147 when the compiler layer gives the host's. With `PORT_ONLINE_NATIVE` defined, it leaves out the families that `online_native.cpp` does. |
-| `online_native.cpp` | Native networking, built only with `PORT_ONLINE_NATIVE`: start-up and the link, the title address, the socket calls, the secure network layer's keys, addresses and connections, the quality-of-service probes between machines, the online service's start-up, and the voice engine (54 names with the console's socket set, 53 with the host's; 21 of them are the voice engine's). Built as a game file is built, so each definition has the game's declaration and decorated name. |
-| `online_host.h` | The boundary between the two sides of the native code: plain C calls, with the convention written out, and structures with the same layout in both ABIs (an address, the header in front of each datagram, and what a headset heard from a talker). |
-| `online_host.c` | The host side: the same calls carried out on the host's POSIX sockets, the port's network settings (see below), the host's random source, and the headset the voice engine talks and listens through (the scripted one, below). Built as host code (`RUNTIME_CC` in `build_test.py`). It is empty without `PORT_ONLINE_NATIVE`. |
+| `online_native.cpp` | Native networking, built only with `PORT_ONLINE_NATIVE`: start-up and the link, the title address, the socket calls, the secure network layer's keys, addresses and connections, the quality-of-service probes between machines, the online service's start-up, and the voice engine (54 names with the console's socket set, 53 with the host's; 21 of them are the voice engine's), plus `port_voice_order_of`, the engine's counts of a talker's frame order for the tests. Built as a game file is built, so each definition has the game's declaration and decorated name. |
+| `online_host.h` | The boundary between the two sides of the native code: plain C calls, with the convention written out, and structures with the same layout in both ABIs (an address, the header in front of each datagram, what a headset heard from a talker, and the engine's counts of a talker's frame order). |
+| `online_host.c` | The host side: the same calls carried out on the host's POSIX sockets, the port's network settings (see below), the host's random source, the worse link a test can ask for, and the headset the voice engine talks and listens through (the scripted one, or the sound one in the next row). Built as host code (`RUNTIME_CC` in `build_test.py`). It is empty without `PORT_ONLINE_NATIVE`. |
+| `voice_sound.h`, `voice_sound.c` | The sound headset: a microphone and an earpiece, each the host's sound server or a sound file, for `online_host.c`'s headset calls. Host code, and empty without `PORT_ONLINE_NATIVE`. |
+| `voice_codec.h`, `voice_codec.c` | The port's own speech codec for it: 20 ms of speech in the nine bytes a headset's frame holds. Host code, and empty without `PORT_ONLINE_NATIVE`. |
 | `online_offline_test.cpp` | The offline test: calls every stand-in and checks the answers the game depends on, and the record of online service calls (below). It runs 158 checks with the console's socket set and 157 with the host's. With `PORT_ONLINE_NATIVE` it runs 104, checking that every family not yet native still answers offline. |
 | `online_service_calls.h` | The online service stand-ins that record their calls, by address and name, for the tests that read the record. |
 | `online_service_test.cpp`, `online_service_test.py` | The online service past start-up, through the game's own code: one copy of the whole game with the switch on starts up with its link up, makes every sign-in, presence and service call it makes after start-up, the way its screens and frame make them, and checks that each answer leaves it offline cleanly (66 checks). The script builds it with `system_link_test.py`'s steps and runs it. |
-| `online_native_test.cpp`, `online_native_test_host.c` | The native test: 172 checks on the loopback interface, making the calls the way the game's callers do, including a session's host and a client in two processes, the system link broadcasts, and the voice engine driven as the game's voice code drives it (30 checks). The host file plays the far end of a TCP connection, which the game never does itself, sets the port's settings and starts the second process. |
+| `online_native_test.cpp`, `online_native_test_host.c`, `online_native_test_server.c` | The native test: 242 checks on the loopback interface, making the calls the way the game's callers do, including a session's host and a client in two processes, the system link broadcasts, and the voice engine driven as the game's voice code drives it (90 checks: the frames, their order when they come shuffled, voice mail as the voice message screen records and plays it, and the sound headset with sound files and with a sound server) and the worse link (10). The host file plays the far end of a TCP connection, which the game never does itself, sets the port's settings, makes and reads the sound files and starts the second process. The server file is a stand-in for the sound server's client library, built as a library of that name, so the test never opens a real microphone. |
 | `system_link_test.cpp`, `system_link_test_host.c`, `system_link_test.py` | The system link test: copies of the whole game (`port/link.py --online-native`) find each other on the loopback network through the game's own code, a host's session answering a client's system link search. In join mode the client then joins the session as the network squad browser does, with stand-ins for two pieces the port build lacks (named in the test and below). The script links the game, builds the test in place of the port's start-up (its `build_program`, which the online service and game tests use too), and runs five copies. `system_link_test_host.c` is the whole-game tests' host side (sleeping, the clock, files, and a fault report that names every code address on the stack, which the game test uses, with a fix-up of aligned SSE moves at addresses not on a 16-byte boundary: stop 10). |
 | `system_link_game_test.cpp`, `system_link_game_test.py` | A system link game played through the game's own code, with the game's maps on each copy's `d:` drive (the user's own copy, read only): a host and one to three clients, each a copy of the whole game that runs the game's whole start-up and its main loop's pass without the drawing; one more copy loads the main menu as the game does first. In the map every copy walks its own player with a scripted gamepad; the host checks that every player walks on the ground, and each client that it has the players where the host has them and that the host has its own player's walk. The host then ends the game, takes the session back to the lobby and starts a second game. Each copy prints the steps it reaches and a `stop:` line where it stops (below). |
 | `build_test.py` | Builds the code and the tests: game files with `port/probe.py`'s command, host files with `RUNTIME_CC`. It links them with the host's C library, runs the tests, and lists the names defined. |
@@ -52,7 +54,8 @@ before changing an answer.
 - Voice: creating the engine succeeds and returns a static stand-in
   engine. It reports no headset and no remote talkers, and nobody talking.
   Voice mail playback and recording fail. On success the game would wait
-  for a callback that the stand-in never makes.
+  for a callback that the stand-in never makes. (The native engine,
+  below, makes those callbacks.)
 
 ## The native families
 
@@ -145,22 +148,83 @@ Built with `PORT_ONLINE_NATIVE` (both sides, and `online_offline.cpp`):
   ask. Voice masks, mix bins and priorities are kept and not used yet.
   The processing modes are not told apart: the game's table of them
   (`g_52731c`) holds no values in a build from source, and the game
-  itself drops the frames of a port that is off. Voice mail still fails
-  as offline.
-- **The headset** so far is a scripted one, the voice's counterpart of
-  the runtime's scripted gamepad. It captures no sound and plays none.
-  While a port talks, a frame is due every 20 ms; each carries a
-  marker, the port, a running number and a check word, so the far end
-  counts how many arrived, how many numbers are missing between them,
-  and whether any came changed or out of order. Frames nobody asked for
-  within four intervals are dropped, as a microphone's buffer would run
-  over. A real microphone and a codec that packs 20 ms of sound into 10
-  bytes go behind the same three calls (`port_voice_headset`,
-  `port_voice_capture`, `port_voice_play` in `online_host.h`).
+  itself drops the frames of a port that is off.
+- **The voice frames' order** (round 241). The game copies the engine's
+  10 bytes whole and sends nothing with them that counts, so the engine
+  keeps the first byte for its own running number of the port's frames
+  and the headset has the other nine. With three machines or more the
+  game relays some members' frames through the host, and when everyone
+  talks a few of a talker's frames come after later ones: measured on
+  the scratch copy before the change, up to 7 numbers and 84 ms behind
+  (one of the game's sends; it sends about 12 times a second). The far
+  end's engine now plays a talker's frames in order. A frame that comes
+  early waits, with room for 15 (a whole queue of the game's), until the
+  ones before it have come or one of the waiting has waited 200 ms; then
+  the missing numbers are given up. Frames that come in order never
+  wait. A frame whose place has gone is dropped. The first frame, the
+  first after half a second without one, and one 32 or more away from
+  the expected number (the out-of-sync distance the game gives the
+  engine, `dwOutOfSyncThreshold`, taken as a count of frames) begin a
+  new run, since a talker's game sends a listener only the frames meant
+  for it. Since round 242 the headset is told of each number given up,
+  so a codec can go on from the frame before it, and the wait also ends
+  when the headset has less than 60 ms of the talker's sound left to
+  play: a lost packet then makes no pause in the talk.
+- **Voice mail** (round 241), for the voice message screen
+  (`unknown_2c8f36.cpp`; it is reached from an Xbox Live message, but its
+  calls are the engine's alone). Recording takes the port's headset
+  frames into the game's buffer (0x499a bytes) in place of chat, until
+  it holds the 15 s the screen gives, the buffer is full, or the 15 s and
+  a quarter of a second more have gone by (a headset gives frames only
+  while someone talks), or until the screen's stop; then the engine
+  writes the buffer as a RIFF file and tells the game the time in
+  milliseconds and the size (`VoiceMailDataReady`). At
+  a stop it tells it from within the stop call, since the game clears
+  its flag itself and then plays the size it was given. The RIFF file
+  is what the game checks before it plays or sends a message ("RIFF",
+  "WAVE" and "fmt " at 0, 8 and 12, `voice_data_is_wave`, 0x53db0); its
+  fmt chunk names the port's own format, one 9-byte headset frame for
+  each 20 ms. Playing hands the frames to the host side one each 20 ms,
+  on the port's headset or, when the game forces it for a port that
+  cannot talk, on the speakers, and tells the game at the end
+  (`VoiceMailStopped`). A message in any other format fails, as offline,
+  so the game never marks the port as playing.
+- **The scripted headset** is the voice's counterpart of the runtime's
+  scripted gamepad. It captures no sound and plays none.
+  While a port talks, a frame is due every 20 ms; its 9 bytes carry a
+  marker with the port, a running number and a check word, so the far
+  end counts how many arrived, how many numbers are missing between
+  them, whether any came changed or out of order, and how far behind.
+  Frames nobody asked for within four intervals are dropped, as a
+  microphone's buffer would run over. A port's voice mail played is
+  counted the same way, on an ear of its own beside the game's 16
+  talkers, with the frames played on the speakers counted apart.
+- **The sound headset** (round 242) is the one a player uses: a
+  microphone and an earpiece behind the same calls (`port_voice_headset`,
+  `port_voice_capture`, `port_voice_play`, `port_voice_play_mail` in
+  `online_host.h`), each the host's sound server or a sound file
+  (settings below). Nothing listens to a microphone unless its setting
+  names the sound server. The microphone sends frames only while somebody
+  speaks, judged against the quiet of the room, with the 40 ms before a
+  word and the 300 ms after it. The earpiece plays every talker at once.
+  The game sends voice about 12 times a second, so a talker's frames come
+  several at a time: each talker has a queue that starts to play with
+  120 ms or more in it, takes more after it has run dry in the middle of
+  a word, and leaves out quiet blocks when more than that waits.
+- **The speech codec** (round 242; `voice_codec.c`) packs 160 samples, 20
+  ms at 8,000 a second, into 72 bits: a ten-step predictor of the
+  speech's spectrum (30 bits), and for each half the pitch period and its
+  gain and five pulses and theirs. It is the port's own, made for the
+  nine bytes the game's queue leaves, and no other program reads it, so
+  every copy in a game needs this port. On recorded speech it keeps a
+  segment signal to noise ratio of about 8 dB (9 before the decoder's
+  last filter, which trades some of it for less hiss), and 6.7 dB with
+  one frame in twenty lost. It takes about 25 ms of one processor for a
+  second of speech, both ways.
 
 Everything else still answers offline: the online service past its
-start-up (including the address of its servers and its own probe) and
-voice mail. With the switch on and a host address, the game
+start-up (including the address of its servers and its own probe). With
+the switch on and a host address, the game
 starts its transport, and system link play between copies of the port
 reaches the native code.
 
@@ -256,6 +320,9 @@ there because of stop 9), `--actions 2` (every player walks one way without
 end: a fall, a death and a respawn on most maps), `--actions 3` (the
 varied actions, below), `--actions 4` (the vehicle fire, below), `--voice`
 (every copy has a headset and talks, in the lobby and in the map;
+below), `--speak FILE` (the sound headset, below), `--lag D,J,L` (a worse
+link between the copies, below), `--late` (the last client joins when the
+game is on, below), `--vanish client|host` (a machine goes without a word,
 below), `--no-client-stick` (the clients plug no gamepad in and their
 players must stand, as before round 233), `--no-end` and `--one-game`.
 
@@ -486,8 +553,12 @@ families"), so the frames are numbered and a copy can count what it
 heard. The test then runs two parts:
 
 - **The lobby.** Once every member is in, the host waits until its game
-  counts them all as connected, then writes "voice-lobby", and every
-  copy talks for 4 s at once, then listens 1.5 s more. Each copy must
+  counts them all as connected. Every copy then waits until its own game
+  has every member's player among its voice players, its own among them
+  (`voice_get_player_mask`, 0x54b10; on a lossy link a client's game gets
+  the session's updates later), and each client says so with a file;
+  once all have, the host writes "voice-lobby", and every copy talks for
+  4 s at once, then listens 1.5 s more. Each copy must
   hear more than nine in ten of every other member's frames, none of
   them changed; the game must take its own player as talking and every
   other one as talking too (`function_53750`, 0x53750, the test behind the
@@ -499,6 +570,18 @@ heard. The test then runs two parts:
   after the last join. Before this wait the test talked 1.5 s after the
   join, and nobody but the host heard the first 9 to 16 frames of anyone:
   the host sent its own to nobody and passed the others' on to nobody.
+- **Voice mail** (round 241), on the host after the lobby's talk: the
+  game's own calls in the order the voice message screen makes them
+  (`unknown_2c8f36.cpp`). The port takes the voice mail mode 3
+  (`voice_set_port_mode`), the game records into a buffer of the
+  message's size (`voice_record_voice_mail`) while the headset talks for
+  1.5 s, stops as the screen stops (`voice_mail_stop_if_present`, then
+  its wait on `voice_mail_is_active`), and must then have the time and
+  size of what was recorded and a message the send list takes
+  (`voice_data_is_wave`). It plays the message (`voice_play_voice_mail`),
+  and the port's headset must play every frame in order and the game see
+  the play end; a second play is stopped part of the way
+  (`voice_mail_stop`), and the port gets its mode back.
 - **The map.** The players take turns of 8 s of game time in the order of
   their slots, the same on every copy by the game's tick count; the
   turn's player talks from 1 to 5 s of its turn. In a map the game sends a
@@ -534,11 +617,14 @@ the same held of the turns the play left on one side.
 
 - With three and four machines a client hears the other clients through
   the host: the game's routing sends to some members itself and leaves
-  the rest to a relay. When everyone talks at once in the lobby, 2 to 4
-  of a client's 199 relayed frames come after the next one; none is lost
-  or changed, and in the map none came out of order. The test counts
-  them and does not fail on them; a headset that plays sound has to put
-  such frames back in order or skip them.
+  the rest to a relay. When everyone talks at once in the lobby, 2 to 7
+  of a client's 199 relayed frames came after a later one (up to 7
+  numbers and 84 ms behind); none was lost or changed, and in the map
+  none came out of order. Since round 241 the engine puts them back in
+  order (above, "The voice frames' order"), each copy prints for each
+  talker how many frames the engine held for an earlier one, and the
+  test checks that every frame plays in its talker's order, in the lobby
+  and in the map.
 - How much the game's network carries, measured on a scratch copy with
   the scripted headset's frame every 10 ms and every 5 ms instead of 20:
   at 10 ms (100 frames of 10 bytes a second, 8 kbit/s) every frame
@@ -550,6 +636,67 @@ the same held of the turns the play left on one side.
 - The game measures from a player's body while it has no unit, so a
   player that died close by is still heard until it comes back somewhere
   else.
+
+`--speak FILE` (round 242) is sound through the whole game: every copy has
+the sound headset, and in the lobby the host speaks the file (16-bit
+samples, one channel, 8,000 a second). Each client writes what its
+earpiece plays to `heard.wav` in its own folder, and the script compares
+how loud the two are every 20 ms: they must follow each other at 0.85 of
+1 or better. Speech of 4 s reached each of two clients at 0.97, and at
+0.97 and 0.98 over the worse link below (50 ms, 20 ms, 10 in a thousand).
+
+The sound headset was also run against the host's real client library,
+outside the game: a sound server started for the test alone, with two
+dummy devices and no hardware, played the speech into the microphone's
+stream and recorded what the earpiece's played. It came back at 0.96,
+with frames only while the speech lasted.
+
+`--lag D,J,L` (round 242) puts every copy on a worse link
+(`PORT_ONLINE_LAG`, below). The game's own checks stay the same, and hold:
+
+| Link (delay, jitter, loss) | What ran |
+| --- | --- |
+| 50, 20, 10 | the default test (two games); four machines talking; sound; the host going; a client that comes late |
+| 0, 60, 20 and 20, 60, 20 | two and three machines talking |
+| 100, 50, 50 | two machines, the walk |
+
+With everyone talking in the lobby on four machines, 194 to 200 of each
+talker's 200 frames were heard, and every one played in its order.
+
+`--vanish client` and `--vanish host` (round 242) end a copy's program
+without a word after its frames in the map, as when a console is switched
+off. Nothing in the port tells the others; they find out by the game's
+own timeouts.
+
+- **A client goes.** The others leave it out of the session after about
+  22 s, play on, and end the game as usual.
+- **Only one player is left.** The game itself ends the game: its finish
+  countdown (`game_finish`, 210 ticks) starts when the other is left out.
+- **The host goes.** The clients' world stops about 10 s after it went.
+  At 22 s their session takes the host for gone and looks for a new one,
+  and about 40 s after it went the first client is the host (session
+  state 5) and the other one its client. Both then play on from where the
+  world stopped, and the new host ends the game. The other client begins
+  its game anew to join the new host's world (0x687b0 calls 0x18e700, the
+  game's own restart), so its game clock starts over from 0 while the
+  world's block numbers go on.
+
+`--late` (round 242, with two or three clients) has the last client join when
+the others are in the game already. The game's own search lists a session
+whose game is on, and the join, the map's load and the player's spawn are
+the game's: the late client is a member 0.1 s after it asks, in the map
+after 9 s and has a unit 1 s later. The host sends it the world as it is
+before the blocks go on. Its ticks and its blocks count from 0, so the
+test compares its samples with the host's by the machine's clock: every
+player was within 0.07 of where the host has it in every sample (0.15 on
+four machines over the worse link), and its own walk and the host's the
+same on both.
+
+- A signed-in player with no gamepad when the map is loaded gets the
+  game's message for that (screen 8), which takes the gamepad's presses
+  until it is answered. So a copy plugs its gamepad in as its map is
+  loaded; the first form of the test did it 1 s later, and the late
+  player stood still.
 
 Where they stop, in order (rounds 228 to 235). The game source's fixes
 for stops 2, 7 and 8 are on main (as game-build changes, or changes the
@@ -1066,9 +1213,24 @@ time the secure layer starts up:
   looks at it each time the game runs it, so a change (after the
   settings are read again) reaches the game as a headset put in or
   taken out.
+- `PORT_ONLINE_HEADSET_MICROPHONE` and `PORT_ONLINE_HEADSET_EARPIECE`:
+  either one makes the headset the sound one; the other is then silent
+  if it is not set. `pulse` is the host's sound server, its default
+  microphone or output. Anything else is the name of a sound file
+  (16-bit samples, one channel, 8,000 a second): the microphone's is
+  spoken, the earpiece's is written. There is one of each, for the first
+  port `PORT_ONLINE_HEADSET` names (port 0 without it). To talk with a
+  real headset, set both to `pulse`.
 - `PORT_ONLINE_HEADSET_TALK`: `on` makes every scripted headset talk
-  all the time. Without it a headset talks only while a test's
-  `port_voice_talk` says so.
+  all the time, and a microphone that is a file speak. Without it they
+  talk only while a test's `port_voice_talk` says so. The sound server's
+  microphone needs neither.
+- `PORT_ONLINE_LAG`: a worse link than the host's own, for tests:
+  `DELAY,JITTER,LOSS`. The copy gets each datagram DELAY milliseconds and
+  a random part of JITTER milliseconds late, so one can overtake
+  another, and LOSS in a thousand not at all. With the same setting on
+  every copy, the way there and back takes twice the delay. Streams are
+  not touched.
 
 ## The socket set
 
@@ -1095,7 +1257,8 @@ with the cdecl convention written out.
 
 Nothing here is built for Windows yet except the offline file, which the
 runtime's Windows test links (`port/runtime/test.py --windows`). The rule
-for the day the host side (`online_host.c`) gets a Windows backend is the
+for the day the host side (`online_host.c`, and `voice_sound.c` for the
+sound headset) gets a Windows backend is the
 runtime's (`port/runtime/README.md`, "On Windows: the runtime's own
 names"), and it follows from how the game's objects name these calls.
 
@@ -1120,8 +1283,10 @@ names"), and it follows from how the game's objects name these calls.
 - The same holds for the 41 system calls the runtime gives the game
   (files, threads, waits, the clock, the last error, memory): host code
   here must not import those either. Of what `online_host.c` calls today,
-  the clock, the environment, the random source and the interface list
-  need Windows calls the game does not use.
+  the clock, the environment, the random source, the interface list and
+  the locks need Windows calls the game does not use, and so do
+  `voice_sound.c`'s threads and the library it loads. `voice_codec.c`
+  only computes, and builds anywhere.
 
 `build_test.py --native` checks the rule on every build: it lists what
 each host object refers to (`host-names.txt`) and fails if one of them is
@@ -1153,6 +1318,10 @@ process); it needs no network beyond the loopback interface.
     python3 port/online/system_link_game_test.py --drive-d DIR --map NAME --map-seconds 60 --actions 3 --no-sse-fixup   # stop 10 as it faults
     python3 port/online/system_link_game_test.py --drive-d DIR --map NAME --map-seconds 100 --actions 4   # the vehicle fire, three turns
     python3 port/online/system_link_game_test.py --drive-d DIR --map-seconds 62 --voice   # voice: the lobby, then three rounds of turns in the map
+    python3 port/online/system_link_game_test.py --drive-d DIR --one-game --speak FILE   # the host speaks a sound file in the lobby
+    python3 port/online/system_link_game_test.py --drive-d DIR --lag 50,20,10   # over a worse link
+    python3 port/online/system_link_game_test.py --drive-d DIR --one-game --clients 2 --vanish host   # the host goes without a word
+    python3 port/online/system_link_game_test.py --drive-d DIR --one-game --clients 2 --late   # the last client joins the game under way
 
 The system link test runs every copy on 127.0.0.1 with a base of its own
 and the partner's base in `PORT_ONLINE_LINK_BASES`, so its broadcasts go
@@ -1177,6 +1346,9 @@ names the game-side objects define (`native-defined.txt`: the native ones).
 
 `online_offline.cpp` is built as a game file. For the native families,
 add `-DPORT_ONLINE_NATIVE` to every file here, build `online_native.cpp` as
-a game file and `online_host.c` as host code, and link both. Leave the
-`*_test.*` files out. `port/link.py` does all of this: it collects this
-folder, and its `--online-native` turns the native families on.
+a game file and `online_host.c`, `voice_sound.c` and `voice_codec.c` as
+host code (they need the host's threads, mathematics and run-time loading
+libraries), and link them all. Leave the test files out (`*_test.*`,
+`*_test_host.c`, `*_test_server.c`). `port/link.py` does all of this: it
+collects this folder, and its `--online-native` turns the native families
+on.
