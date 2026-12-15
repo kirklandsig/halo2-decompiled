@@ -11,7 +11,9 @@ unresolved symbols allowed, and write under build/port/<tag>/:
   codegen-fail.txt              files the probe accepts that do not compile
                                 to an object, with the first error
   undefined.tsv                 every symbol the image still lacks, the
-                                objects that reference it, and its group
+                                objects that reference it, its group, and
+                                whether game objects name it or only the
+                                port's own code does
   duplicates.tsv                every symbol two or more objects define
                                 (strongly, or weak data of two sizes, or
                                 weak data a strong definition of another
@@ -305,6 +307,19 @@ UNDEF_TYPES = set("Uwv")             # nm: undefined (w, v: weak undefined)
 GROUPS = ("game-not-compiled", "game-other-signature", "game-not-emitted",
           "game-no-source", "platform", "runtime", "compiler-helper")
 
+# undefined.tsv's last column: who names a missing name, the game's
+# objects (which the port has to answer for the game), the port's own code
+# only (which calls its host library as any host program does), or both
+NAMED_BY_GAME, NAMED_BY_BOTH, NAMED_BY_PORT = "game", "game, port", "port"
+
+
+def named_by(objects, port_objs):
+    """NAMED_BY_GAME, NAMED_BY_BOTH or NAMED_BY_PORT for the objects that
+    reference a name."""
+    if not objects - port_objs:
+        return NAMED_BY_PORT
+    return NAMED_BY_BOTH if objects & port_objs else NAMED_BY_GAME
+
 KINDS = ("platform layer", "C library", "SSE", "keyword", "inline assembly",
          "jump past an initialisation", "Microsoft language rule", "layout",
          "other")
@@ -475,6 +490,12 @@ def stand_in_defines(args, src):
 GAME_RUNTIME_PREFIX = "port_game_"
 COUNT_PREFIX = "port_count_"
 COUNT_TABLE = "port_count_calls"
+# The file's part for a Linux-named link (operator new and delete, the C++
+# ABI's start-up and guard calls, the 64-bit division helpers, floorf: the
+# host names such a link's game objects call), compiled in only there, so
+# the port compiler's link names none of their host functions.
+GAME_RUNTIME_FILE = "port/link/game_runtime.c"
+GAME_RUNTIME_LINUX_DEFINE = "-DPORT_GAME_RUNTIME_LINUX_NAMES"
 
 MEMBER_TABLES_FILE = "port/link/member_tables.cpp"
 MEMBER_TABLES_DEFINE = "-DPORT_LINK_MEMBER_TABLES"
@@ -501,6 +522,15 @@ def host_member_call(args):
     """Whether the port's C files are built with the host's member call:
     a Linux-named link whose bridge is on."""
     return not microsoft_names(args) and not getattr(args, "no_linux_names", False)
+
+
+def game_runtime_defines(args, src):
+    """The macro that turns port/link/game_runtime.c's part for the game
+    objects of a Linux-named link on: in any link whose objects do not
+    carry Microsoft names (GCC, clang's linux target)."""
+    if src != GAME_RUNTIME_FILE or microsoft_names(args):
+        return []
+    return [GAME_RUNTIME_LINUX_DEFINE]
 
 
 def member_tables_defines(args, src):
@@ -589,9 +619,13 @@ def loop_rows(objects, out, jobs):
 
 def reach_commands(built, compile_cmd, port_built):
     """[(source, the command that builds it, with no -c, -o or source)] of
-    the game's files and the port's own, the latter from their logs."""
+    the game's files and the port's own, the latter as built (or from
+    their logs)."""
     out = [(r["file"], list(compile_cmd)) for r in built]
     for r in port_built:
+        if r.get("command"):
+            out.append((r["file"], list(r["command"])))
+            continue
         log = ROOT / (r["object"][:-2] + ".log")
         line = log.read_text(errors="replace").split("\n", 1)[0] if log.exists() else ""
         if " -c -o " in line and line.endswith(" " + r["file"]):
@@ -810,8 +844,9 @@ def build_port_sources(args, compile_cmd, objdir):
     files as a game file is. Tests (*_test.*, *_test_*.*) are left out.
     With --online-native, the online folder's files get its native macro;
     in a Linux-named link port/link/member_tables.cpp gets its own
-    (member_tables_defines), and the C files read __thiscall as the host's
-    member call (host_member_call)."""
+    (member_tables_defines), port/link/game_runtime.c its part for that
+    link's game objects (game_runtime_defines), and the C files read
+    __thiscall as the host's member call (host_member_call)."""
     files = []
     for pat in PORT_SOURCE_GLOBS:
         for h in sorted(glob.glob(str(ROOT / pat))):
@@ -838,6 +873,7 @@ def build_port_sources(args, compile_cmd, objdir):
             cmd = with_port_opt(c_flags[folder], getattr(args, "port_opt", None))
             if host_member_call(args):
                 cmd = cmd + [HOST_MEMBER_CALL_DEFINE]
+            cmd = cmd + game_runtime_defines(args, src)
         else:
             cmd = list(compile_cmd) + stand_in_defines(args, src) + member_tables_defines(args, src)
         if src.endswith(".c"):
@@ -850,7 +886,10 @@ def build_port_sources(args, compile_cmd, objdir):
         p = run(cmd)
         (pdir / (obj.stem + ".log")).write_text(" ".join(cmd) + "\n" + p.stderr)
         if p.returncode == 0:
-            results.append({"file": src, "status": "built", "object": os.path.relpath(obj, ROOT)})
+            # the command as a list too: an argument may hold spaces (a
+            # --define's value), which the log's line cannot keep apart
+            results.append({"file": src, "status": "built", "object": os.path.relpath(obj, ROOT),
+                            "command": cmd[:-4]})
         else:
             f, ln, msg = first_error(p.stderr)
             results.append({"file": src, "status": "failed", "error": msg,
@@ -6850,6 +6889,12 @@ def main():
         ds = index.defs.get(q, []) if "::" in q else \
             [d for d in index.defs.get(ident, []) if d.kind != "function" or d.type == ident]
         hits = [d for d in ds if d.linkage in ("external", "weak") and d.file.startswith("src/")]
+        # a const global defined with no extern of its own reads as the
+        # file's own, but a header's extern declaration of it, which the
+        # file includes, makes it external (g_43fa1c in
+        # src/unknown_01cf50.cpp, declared in include/render_modes_storage.h)
+        if not hits and "::" not in q and any(f.startswith("include/") for f, l, t in index.var_decls.get(ident, ())):
+            hits = [d for d in ds if d.kind == "variable" and d.linkage == "internal" and d.file.startswith("src/")]
         # only file-local definitions: the name is still the game's (its
         # callers in other files need a definition they can see)
         return hits or [d for d in ds if d.kind == "function" and d.linkage == "internal" and
@@ -6956,10 +7001,10 @@ def main():
         by_group[g] += 1
         objs = sorted(obj_src.get(o, o) for o in refs[name])
         rows.append((g, dem.get(name, name), name, len(objs), ", ".join(objs), where,
-                     "weak" if name in weak_refs else ""))
+                     "weak" if name in weak_refs else "", named_by(refs[name], port_objs)))
     rows.sort(key=lambda r: (GROUPS.index(r[0]), -r[3], r[1]))
     with open(out / "undefined.tsv", "w") as f:
-        f.write("group\tsymbol\tmangled\tobjects\treferenced by\twhere\tweak\n")
+        f.write("group\tsymbol\tmangled\tobjects\treferenced by\twhere\tweak\tnamed by\n")
         for r in rows:
             f.write("\t".join(str(x) for x in r) + "\n")
 
@@ -7702,6 +7747,12 @@ def main():
             now_built = set(r["file"] for r in built)
             old_group = dict((r[2], r[0]) for r in old_rows if len(r) > 2)
             new_group = dict((r[2], r[0]) for r in rows)
+            # whether game objects name each one: the earlier list's last
+            # column, or (a list from before round 318) its referencing files
+            old_game = set(r[2] for r in old_rows if len(r) > 4 and (
+                r[7] != NAMED_BY_PORT if len(r) > 7 else
+                any(f.strip().startswith("src/") for f in r[4].split(","))))
+            new_game = set(r[2] for r in rows if r[7] != NAMED_BY_PORT)
             gained = sorted(now_built - old_built)
             lost = sorted(old_built - now_built)
             compare_lines.append("compare with %s: objects %d -> %d (%d now build, %d no longer build); "
@@ -7713,6 +7764,10 @@ def main():
                 if a or b:
                     compare_lines.append("  %-22s %5d -> %5d (%d new, %d gone)" % (g, len(a), len(b),
                                                                              len(b - a), len(a - b)))
+            compare_lines.append("  %-22s %5d -> %5d (%d new: %s; %d gone: %s)" % (
+                "named by game objects", len(old_game), len(new_game), len(new_game - old_game),
+                ", ".join(sorted(new_game - old_game)[:12]) or "-", len(old_game - new_game),
+                ", ".join(sorted(old_game - new_game)[:12]) or "-"))
             loop_note, loop_details = compare_loops(old_dir / "loops.tsv", loops_found) \
                 if loops_found is not None else (None, [])
             if loop_note:
@@ -7882,6 +7937,11 @@ def main():
     for g in GROUPS:
         lines.append("  %-22s %d%s" % (g, by_group[g], " (%d only by the port's own code)" % port_only[g]
                                        if port_only[g] else ""))
+    game_named = collections.Counter(r[0] for r in rows if r[7] != NAMED_BY_PORT)
+    lines.append("  named by the game's objects: %d%s; only by the port's own code: %d (undefined.tsv's "
+                 "last column)" % (sum(game_named.values()), " (%s)" % ", ".join(
+                     "%s %d" % (g, game_named[g]) for g in GROUPS if game_named[g]) if game_named else "",
+                     sum(port_only.values())))
     nstrong = sum(1 for d in dups if d[1] == "strong")
     if elf_objects:
         over = [d for d in dups if d[1].startswith("weak data a strong")]
