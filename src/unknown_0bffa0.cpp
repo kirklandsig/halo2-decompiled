@@ -1716,6 +1716,16 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // +0x2); the direction table as `real [6][3]` 290 (same code); the count set by an if/else in place of the conditional
 // 298 (first difference +0x7); the face row's four indices read into named locals ahead of the projections 551
 // (2808 B); the face table flat, read as `faces[i * 4 + n]`, 290 (same code). Body unchanged.
+// F644: The first cross still loads up.j separately and left.i stays in a register. Both crosses
+// via cross_product_c1a80 with direction_normalize_c0840 reload left.i at 433. With normalize_inline
+// 577, then cross3f for forward or both 449/606. Project by scaled columns with vector3f_add
+// 822, vector3f_add_scaled 1317, transposed axes with vector3f_rotate_into_axes 1216. After vector3f_assign
+// use dot3f, basis_dot_xzy and dot3f_kij 523, assign the three results together 495. Both recover all six
+// forward products and the left and up sums but move the entry base to +0x40. For the cone, planar_scale
+// for size or size and half size 481/477. Diagonal via advance_along_vector_c1a80 into points held
+// locally 582 or into the corners after planar_scale 492. Horizontal dot_product2d for forward 595,
+// paired components on every row 890, stepwise 903. Initialize the cone scale or inverse scale at 1
+// before the inputs and divide later 562/560, perspective at -1 494. Input pair via planar_scale 483.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {
