@@ -63,6 +63,17 @@ struct s_2f800_size
 
 real g_5234dc;
 
+struct c_auxiliary_view_initializer
+{
+	c_auxiliary_view_initializer()
+	{
+		/* The auxiliary view starts with a 70 degree field of view. */
+		g_5234dc = 1.22173047f;
+	}
+};
+
+static c_auxiliary_view_initializer initialize_auxiliary_view;
+
 struct s_2f970_view
 {
 	byte unknown00[0x30];
