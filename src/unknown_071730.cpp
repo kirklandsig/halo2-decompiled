@@ -1142,6 +1142,23 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // `||` 317 (same code); the deadline lookup passed the stored count local instead of the session's count 405 (1589 B);
 // the first elapsed time computed just ahead of the timeout test 415 (1589 B, first +0x32). Body unchanged; still
 // BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
+// M3 lane GC r87 (29 untried single-file fast trials across 2 batches with all 12 matched peers 0x5b080, 0x5b040,
+// 0x5b060, 0x58d20, 0x706f0, 0x71e00, 0x71ff0, 0x72140, 0x71480, 0x6d380, 0x6d4c0 and 0x75890 MATCH every run; control
+// 317 at 1597/1589 B, +0x7, fr=0x3e4, 53/52 calls; body unchanged): calling existing `session_property_value_set_kind4`
+// on 317 443 (`1565 B, 54 calls`); chained zeroing of `local_14` top/kind-4/both 441/332/440 (`+ inlined local_27` 332);
+// moving `mode == 3` into the two non-mode-7 failure arms 400; `&&`-chained `balance_teams` setting `local_25 = true`,
+// nested fallback `if (!local_25)`, `continue` in the player scan, and duplicated `network_session_host_set_data49cc` all
+// tie 317 (identical code); inlined `local_27` with `local_17 >=` 315 (`-2`), as `remaining <= 0` 321 (`1593 B`);
+// `function_71ff0` inside tail `if (transition)` with `if (!transition)` timeout 422 (`1600 B, +0x32`); `local_12 |=
+// (arg_0->mode == 3)` 441 (`1613 B`); shared outer scope for `local_22`/`23`/`24` 333 (`fr=0x3e8`); dropping `local_7`
+// for two `get_value_49c8()` calls 425 (`1584 B, fr=0x3e0, 54 calls`); typed 12-byte player-id pointer walk with `p++` in
+// call arg (cached/live count, `continue`, typed roster struct) 428 (`+ inlined local_27` 429, `1593 B, +0x27`), with
+// `p < end` bound (cached/live) 331 (`1597 B`), live-count ptr scan + inlined `local_27` + chained kind-4 344 (`1601 B`).
+// Held lead (NOT kept: hoisted array pointer + one-use pre-increment element local; puts `local_19` in `EBP` and spills
+// the scan loop counter, opposite of retail's loop, while incidentally recovering `arg_0=EBP`/`owner=EBX`/`mov ebx, 1`
+// tail and removing the identity-loop alignment pad): 271 (`1589/1589 B, +0x27, fr=0x3e4`, cached or live count, with or
+// without `continue`), and 268 with inlined `local_27` (held as a patch). Still BLOCKED-BY 0x5b080's expansion at this
+// site and 0x75890's `/Ob1` boundary. Body unchanged at 317.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

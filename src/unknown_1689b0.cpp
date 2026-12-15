@@ -3227,6 +3227,24 @@ real magnitude3d(vector3f const *v);
 // ek=xmm2`), pre-computed `n.j * edge.k` `perpendicular` 581 (`2888 B, ek=xmm2`, and `467` on `112` with plain `dot3f`
 // `amount` at `2875 B, rel=0xe8`), and `vector3f const *normal = &prism->plane.n` 551 (`2883 B, ek=xmm2`). Body
 // unchanged at 343.
+// M3 lane 2 r231 (343, body unchanged; 0x16a440, 0x1689b0, 0x1696d0, 0x1697c0, 0x120790, 0x2469b0 and 0x17a380
+// MATCH in every run; control 343 at 2896/2882 B). The scheduler emits stores of equal priority in source order,
+// and that explains the head of the function. On HEAD:
+// the four tally initialisers as edge count, edge radius, face count, face radius (declared in that order, or
+// declared in main's order and assigned in that order) 341: the four stores before the query then match retail's
+// count, radius, count, radius, and the homes do not move. Face pair first 345, main's order written as
+// assignments 343, radii crossed 343.
+// With that tally order: the nearest reset and `inside` ahead of the distance 336 (either order, or ahead of the
+// prism pointer), the reset alone there 341, `inside` alone there 338, both plus the count ahead of the distance
+// 357; reset and `inside` ahead of the distance with main's tally order 338.
+// `inside`, then the distance, then the nearest reset, then the projection 321 (2896 B): the head matches retail
+// down to the edge loop (retail stores `inside` before the distance and loads the reset constant into XMM0 after
+// the plane dot's last add, before the plane offset is subtracted). Distance, reset, `inside`, projection 323
+// (`inside` stored after the distance); distance, reset, projection, `inside` 326; distance, `inside`, reset,
+// projection 323; distance, reset, `inside`, count, projection 352; the 323 order with main's tallies 325.
+// NOT kept: declaration and statement order, and the function does not match with them. They are worth 22 on
+// HEAD and touch only the prism head, apart from the regions of the held 112, 164 and 222 forms.
+// Two ranking searches on HEAD (20 single decisions nearest the first difference) changed nothing or lost points.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

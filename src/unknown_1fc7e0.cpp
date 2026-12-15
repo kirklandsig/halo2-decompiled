@@ -719,6 +719,14 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // 0x210850 base result each 1108. Both facing dot helpers, vector3f_assign on aim, game_seconds_to_ticks_round,
 // shared grenade settings, actor_get, named parent tag, dword object flags, byte entry mask, one gate state read,
 // typed prop state, typed 0x1fe0e0 result and bool first on 0x1e4220 each 1101.
+// M3 lane 6 r322 (H2M_FAST with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0, all MATCH each run;
+// control 1101 at 5112/5128 B, +0x2). Forms: the third-kind cooldown store after the pending-flag switch 1101 (same
+// code); the cluster index read once into a local ahead of the 0x739 store 1120 (5108 B); the 0x73a clear after the
+// 0x73b store 1102; the 0x73c store ahead of the 0x739 store 1101 (same code); the projectile radius read through a
+// pointer to the field at both uses 1093 (5116 B, NOT kept: retail's radius block is the control's code row for row,
+// and the pointer adds an `add eax, 0xd0` retail does not have, so the gain is from the length alone); the point
+// arm's 0x739/0x73c clears as one chained assignment 1101 (same code). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its
+// file's /Ob1) and 0x200110. Body unchanged.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {

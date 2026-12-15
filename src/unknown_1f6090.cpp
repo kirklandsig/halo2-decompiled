@@ -923,6 +923,18 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // `long` flags 1598 (`7132 B, mk=310`), + existing 5 helpers (`normalize3d`, `function_e70b0`, `function_1f50e0`,
 // `vector3f_scale`, `vector3f_add`) 1593 (`7120 B, mk=295`), + all plus `0x1fa600` `long` flags 1584 (`7120 B,
 // mk=307`). Body unchanged at 1509.
+// M3 lane 1 r245 (fast screen with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590, 0x26d100, 0x1f8660, 0x1f50e0, 0x146650,
+// 0xe70b0 and 0x1fa600 MATCH each run; control 1509 at 7132/7132 B, +0x2, frame 0x1ac, aligned 837, masked 373; body
+// unchanged). Frame order read from a frame-order listing: our cosine (three references, the second a reload) is
+// placed ahead of the conversion result and joins the angle's cell at +0x10, the conversion result then opens the cell
+// the sine, the unread second output and the round-trip distance join; retail has the conversion result with the
+// cosine at +0x90 and the other three at +0x8c, which is what the placement gives if the cosine cannot share the
+// angle's cell. Forms meant to keep it out: the angle's two adjustments written through a pointer to it 1509 (frame
+// 0x1ac, aligned 881); sine and cosine set through a file-local helper taking their addresses 1588 (7120 B, frame
+// 0x1ac); the half-turn flip in a file-local helper taking the angle's address 1634 (7088 B, frame 0x1ac): an address
+// that only reaches inline code does not keep the cell apart. Statement order in the weave block: the half count ahead
+// of the distance scaling 1509; the tick count ahead of the angle read 1509; the reset arm tested ahead of the flip
+// 1509 (frame 0x1ac each).
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

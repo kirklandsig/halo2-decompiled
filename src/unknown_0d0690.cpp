@@ -2643,6 +2643,14 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // matrix_cross / cross3f_staged 249/300/249/249. NOT kept: order and one-caller helper.
 // The 285 held as a patch needs the guarded countdown, moved inputs, pins and scales
 // and regrouped color products. Both red scale multiplies still start with color loads.
+// M3 lane 11 r242 (fast screen with 0xd4080 239, 0x3db00 and 0x3dfe0 MATCH each run; control 414 at 2197 B). Retail
+// makes the third lighting call (scale2) before scaling colour 1 and computes `1.0f - (0.1f * length + 0.6f)` before the
+// second luminance, keeping it in a stack slot across the last call. Forms (each a statement move, so match-only): scale1
+// and scale2 both computed ahead of the two colour scalings 396 (2212 B: the scale1/scale2 block becomes retail's; the
+// last call's clamp tail is still duplicated); that with the falloff named ahead of the second luminance and multiplied
+// in after the call 321 (2193 B, no duplicated tail); the falloff as the product's left operand in place 396 (2212 B,
+// same code as the first); the first form with the lightmap copy and the bias read ahead of the normal copy 521 (2201
+// B); the second with that early copy 510 (2189 B). Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
