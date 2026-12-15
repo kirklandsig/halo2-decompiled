@@ -4353,7 +4353,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0013d230,120,game,speed,a16 pad,,,,src/unknown_13d170.cpp,matched
 0013d2b0,99,game,speed,a16 pad,,,0013d830,src/unknown_13d170.cpp,matched
 0013d320,77,game,speed,a16 pad,,,,src/physical_memory_candidates.cpp,matched
-0013d370,1213,game,speed,a16 pad,,,0013d320 0013d830 0016b840 00320560,src/unknown_13d170.cpp,todo
+0013d370,1213,game,speed,a16 pad,,,0013d320 0013d830 0016b840 00320560,src/unknown_13d170.cpp,matched
 0013d830,124,game,speed,a16 pad,,,0016ba40,src/unknown_13d170.cpp,matched
 0013d8b0,149,game,speed,a16 pad,,,0013d830,src/unknown_13d170.cpp,matched
 0013d950,158,game,speed,a16 pad,,,,src/unknown_13d170.cpp,matched
