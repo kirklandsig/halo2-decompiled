@@ -458,11 +458,34 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 visibility_log.unlink()
             if stem == "pixel_test":
                 env["HALO2_PORT_VISIBILITY_LOG"] = str(visibility_log)
+            # round 349: where each frame's time went (graphics_time.c), a
+            # row per presented frame, on the headless device and on Vulkan
+            times_file = OUT / ("%s-%s-times.tsv" % (stem, mode))
+            if times_file.exists():
+                times_file.unlink()
+            env.pop("HALO2_PORT_GRAPHICS_TIMES", None)
+            if mode in ("headless", "vulkan"):
+                env["HALO2_PORT_GRAPHICS_TIMES"] = str(times_file)
             result = run_test(test, objs, log, env=env, tag=mode)
             if result is None:
                 report.append("%s (%s): did not build" % (test, mode))
                 return 1
             backend = next((line[8:] for line in result["output"].splitlines() if line.startswith("backend ")), "?")
+            if mode in ("headless", "vulkan") and (mode == "headless" or backend.startswith("vulkan")):
+                fine, what = frame_times_fine(times_file, mode, result)
+                # round 349: the copies back to memory, by what asked for
+                # them, add up to all of them
+                notes = pathlib.Path(str(frame_file) + ".txt")
+                lines = notes.read_text().splitlines() if notes.exists() else []
+                total = [line.split("\t")[1] for line in lines
+                         if line.startswith("copies of the backend's image to the memory\t")]
+                by = [line.split("\t")[1] for line in lines if line.startswith("of them, by what asked: a lock,")]
+                summed = bool(total) and bool(by) and int(total[0]) == sum(int(x) for x in by[0].split(", "))
+                what += "; copies back to memory by what asked: %s" % (
+                    "%s, adding up to %s" % (by[0], total[0]) if summed else "FAILS (%r, %r)" % (total, by))
+                report.append("frame times (%s, %s): %s" % (test, mode, what))
+                if not fine or not summed:
+                    status = 1
             if stem == "pixel_test" and mode in ("headless", "vulkan", "vulkan-check") and \
                     (mode == "headless" or backend.startswith("vulkan")):
                 # pixel_test.cpp's two tests: ended, then read in the other
@@ -564,8 +587,10 @@ def run_frame_tests(objs, log, report, require_vulkan):
             # with one: the same lines but the threads' own
             def counted(path):
                 notes = pathlib.Path(str(path) + ".txt")
+                # (round 349: and not the times, which differ from run to run)
                 return [line for line in notes.read_text().splitlines()
-                        if not line.startswith("draws shared between the drawing threads")] if notes.exists() else None
+                        if not line.startswith("draws shared between the drawing threads") and
+                        not line.startswith("time:")] if notes.exists() else None
             threaded, alone = counted(files["headless"]), counted(files["headless-one-thread"])
             agree = threaded is not None and threaded == alone
             report.append("frame notes (%s): with four drawing threads and with one, %s" % (
@@ -613,6 +638,58 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 if one != first:
                     status = 1
     return status
+
+
+def frame_times_fine(path, mode, result):
+    """round 349: the frame times' file (HALO2_PORT_GRAPHICS_TIMES) of a
+    frame test's run: a header, then one row per presented frame numbered
+    from 1, at least up to the frame the file was asked for; each row's
+    parts add up to its time (within a microsecond each, the rounding);
+    some time in the draws (the tests give no interval to wait for: the
+    device's blank thread is not started); the backend's counts (render
+    passes, framebuffer switches, barriers, copies) after the triangles,
+    with render passes on Vulkan where there are draws and none headless;
+    on Vulkan the host device waited, by the parts that asked, and on the headless
+    device it never did while the software rasteriser drew. Returns
+    (passes, the report's words)."""
+    try:
+        lines = path.read_text().splitlines()
+    except OSError:
+        return False, "FAILS (no file)"
+    header = lines[0].split("\t") if lines else []
+    counted = ["waits", "draws", "triangles", "passes", "switches", "barriers", "copies"]
+    parts = header[2:-len(counted)]
+    wanted = ["game", "push", "vertex", "draw", "record", "hash", "texture", "pipeline", "memory", "wait", "raster",
+              "clear", "present", "check", "file", "pace"]
+    if header[:2] != ["frame", "us"] or parts != wanted or header[-len(counted):] != counted:
+        return False, "FAILS (header %r)" % header
+    rows = []
+    for line in lines[1:]:
+        cells = line.split("\t")
+        if len(cells) != len(header) or not all(c.isdigit() for c in cells):
+            return False, "FAILS (row %r)" % line
+        rows.append([int(c) for c in cells])
+    numbers = [row[0] for row in rows]
+    if not rows or numbers != list(range(1, len(rows) + 1)) or len(rows) < FRAME_FILE_NUMBER:
+        return False, "FAILS (frames %r)" % numbers[:10]
+    column = {name: i + 2 for i, name in enumerate(parts)}
+    for row in rows:
+        if abs(sum(row[2:2 + len(parts)]) - row[1]) > len(parts) + 1:
+            return False, "FAILS (frame %d: parts %d us, frame %d us)" % (row[0], sum(row[2:2 + len(parts)]), row[1])
+    total = lambda name: sum(row[column[name]] for row in rows)
+    waits = sum(row[-7] for row in rows)
+    draws = sum(row[-6] for row in rows)
+    passes = sum(row[-4] for row in rows)
+    drawing = total("draw") + total("record") + total("raster") + total("vertex")
+    if mode == "vulkan":
+        fine = waits > 0 and total("wait") > 0 and (draws == 0 or passes > 0)
+    else:
+        fine = waits == 0 and total("wait") == 0 and passes == 0 and (draws == 0 or total("raster") > 0)
+    fine = fine and (draws == 0 or drawing > 0)
+    words = "%d rows, one per presented frame; parts add up to each frame's time; %d draws, %d waits for the host " \
+        "device, %d render passes; %s" % (len(rows), draws, waits, passes, ", ".join(
+            "%s %.1f ms" % (name, total(name) / 1000.0) for name in parts if total(name)))
+    return fine, words if fine else "FAILS (%s)" % words
 
 
 def run_names(modes):

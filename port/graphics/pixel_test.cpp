@@ -555,10 +555,12 @@ int main()
 	font_put(13, 1, 4, 12, shades);
 	D3DTexture_UnlockRect(g_font, 0);
 
-	/* ---- frame 1 to 3: nothing to check yet, the device's first frames ---- */
-	clear(0xff000000);
+	/* ---- frame 1 to 3: nothing to check yet, the device's first frames;
+	   each cleared, as the device flips (round 349: the back buffer is
+	   the other memory after each Swap) ---- */
 	for (int i = 0; i < 3; i++)
 	{
+		clear(0xff000000);
 		D3DDevice_Swap(0);
 		g_frames++;
 		printf("frame %d %lu %lu %08lx\n", g_frames, (unsigned long)g_width, (unsigned long)g_height,

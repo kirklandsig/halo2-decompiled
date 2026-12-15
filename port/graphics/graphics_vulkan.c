@@ -148,6 +148,17 @@ static VkPhysicalDeviceMemoryProperties port_vk_memory;
 static VkCommandPool port_vk_pool;
 static VkCommandBuffer port_vk_commands;
 static int port_vk_recording;            /* commands recorded and not yet given to the host device */
+/* round 349: the render pass the last draw left open, for the next draw
+   into the same framebuffer through the same pass. The software Vulkan
+   device loads and stores a pass's whole target at its start and end,
+   and the second level's frames drew one pass a draw (about 630 a frame,
+   graphics_time.c's counts); a pass is closed (port_vk_close_pass) before
+   any command that cannot be inside one: a barrier, a copy, a query's
+   reset, another pass (a clear's), and the end of the commands. The
+   shaders that blend themselves read the target as an input attachment in
+   rasterization order, which holds from draw to draw within the pass. */
+static VkRenderPass port_vk_open_pass;
+static VkFramebuffer port_vk_open_framebuffer;
 static VkRenderPass port_vk_render_pass;
 /* the depth and stencil buffer: the host format that holds it (0 when the
    host device has none: the depth stays in the device's memory), whether
@@ -188,6 +199,9 @@ struct port_vulkan_image
 	VkFramebuffer both_framebuffer;
 	VkImageView both_depth_view;
 };
+/* round 349: 8 are enough: two runs side by side with 8 and 32 found no
+   image retired for room on the levels (every one retired for another
+   target over its memory), and the same frames a second */
 #define PORT_VULKAN_IMAGES 8
 static struct port_vulkan_image port_vulkan_images[PORT_VULKAN_IMAGES];
 static unsigned long port_vulkan_clock;
@@ -234,7 +248,14 @@ static VkDeviceMemory port_vk_vertex_memory;
 static float *port_vk_vertex_floats;
 static size_t port_vk_vertex_used;      /* bytes */
 static int port_vk_drawing;             /* 0 not tried yet, 1 ready, -1 failed */
-#define PORT_VULKAN_VERTEX_BYTES (4u << 20)
+/* round 349: 32 MB (was 4): a pixel stage corner is 384 bytes, so 4 MB
+   held about 3,600 triangles, and the second level's frames (tens of
+   thousands of triangles) waited for the host device three or more times
+   a frame for the room alone (graphics_time.c's waits asked by the
+   recording). The shaders read the corners back as a storage buffer of
+   this range (every Vulkan device takes 128 MB), at a float's index (32
+   MB is 8 million floats, each index exact in a float's 24 bits) */
+#define PORT_VULKAN_VERTEX_BYTES (32u << 20)
 #define PORT_VULKAN_CORNER_FLOATS 8     /* a place (x, y, z, w) and a colour */
 
 /* ---- failing ---- */
@@ -632,6 +653,29 @@ static int port_vk_begin(void)
 	return 1;
 }
 
+/* ends the render pass a draw left open, if any */
+static void port_vk_close_pass(void)
+{
+	if (port_vk_open_framebuffer == VK_NULL_HANDLE)
+		return;
+	vkCmdEndRenderPass(port_vk_commands);
+	port_vk_open_framebuffer = VK_NULL_HANDLE;
+	port_vk_open_pass = VK_NULL_HANDLE;
+}
+
+/* a draw's pass: the one left open when it is the same pass on the same
+   framebuffer, else that one closed and this one begun */
+static void port_vk_draw_pass(VkRenderPassBeginInfo const *pass)
+{
+	if (port_vk_open_framebuffer == pass->framebuffer && port_vk_open_pass == pass->renderPass)
+		return;
+	port_vk_close_pass();
+	port_time_pass((uint64_t)pass->framebuffer);
+	vkCmdBeginRenderPass(port_vk_commands, pass, VK_SUBPASS_CONTENTS_INLINE);
+	port_vk_open_pass = pass->renderPass;
+	port_vk_open_framebuffer = pass->framebuffer;
+}
+
 /* after the host device finished every command given: the pixel stage's
    per-draw room (uniform slots, descriptor sets, the textures' staging
    ring) is free again */
@@ -678,6 +722,7 @@ static int port_vk_query_reserve(unsigned long serial)
 		return -1;
 	query = (int)port_vk_query_used++;
 	port_vk_query_serial[query] = serial;
+	port_vk_close_pass();
 	vkCmdResetQueryPool(port_vk_commands, port_vk_query_pool, (uint32_t)query, 1);
 	port_visibility_query_made(serial);
 	return query;
@@ -727,6 +772,7 @@ static int port_vk_flush(void)
 		port_vk_queries_read();
 		return 1;
 	}
+	port_vk_close_pass();
 	port_vk_recording = 0;
 	if (vkEndCommandBuffer(port_vk_commands) != VK_SUCCESS)
 		return port_vulkan_fail("a command buffer could not be ended");
@@ -734,9 +780,15 @@ static int port_vk_flush(void)
 	submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
 	submit.commandBufferCount = 1;
 	submit.pCommandBuffers = &port_vk_commands;
+	/* round 349: the wait's time, by the part that asked (graphics_time.c) */
+	port_time_enter(PORT_TIME_WAIT);
 	if (vkQueueSubmit(port_vk_queue, 1, &submit, VK_NULL_HANDLE) != VK_SUCCESS ||
 		vkQueueWaitIdle(port_vk_queue) != VK_SUCCESS)
+	{
+		port_time_leave();
 		return port_vulkan_fail("the host device did not take the commands");
+	}
+	port_time_leave();
 	for (i = 0; i < PORT_VULKAN_IMAGES; i++)
 		port_vulkan_images[i].staging_busy = 0;
 	port_vk_vertex_used = 0;
@@ -801,6 +853,8 @@ static void port_vk_layout(struct port_vulkan_image *image, uint32_t layout)
 		VK_IMAGE_ASPECT_COLOR_BIT;
 	barrier.subresourceRange.levelCount = 1;
 	barrier.subresourceRange.layerCount = 1;
+	port_vk_close_pass();
+	port_time_count(PORT_COUNT_BARRIERS);
 	vkCmdPipelineBarrier(port_vk_commands, stages[0], stages[1], 0, 0, NULL, 0, NULL, 1, &barrier);
 	image->layout = layout;
 }
@@ -1113,6 +1167,8 @@ static int port_vk_upload(struct port_vulkan_image *image)
 		return 0;
 	port_vk_layout(image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 	regions = port_vk_copy_regions(image, region);
+	port_time_count(PORT_COUNT_COPIES);
+	port_vk_close_pass();
 	vkCmdCopyBufferToImage(port_vk_commands, image->staging, image->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
 		regions, region);
 	image->staging_busy = 1;
@@ -1177,6 +1233,8 @@ static int port_vk_upload_changes(struct port_vulkan_image *image)
 	region.imageOffset.y = (int32_t)top;
 	region.imageExtent.width = right - left + 1;
 	region.imageExtent.height = bottom - top + 1;
+	port_time_count(PORT_COUNT_COPIES);
+	port_vk_close_pass();
 	vkCmdCopyBufferToImage(port_vk_commands, image->staging, image->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
 		&region);
 	image->staging_busy = 1;
@@ -1188,9 +1246,12 @@ static int port_vk_upload_changes(struct port_vulkan_image *image)
    backend works on the image and when the frame is presented */
 static int port_vk_bring_memory(struct port_vulkan_image *image)
 {
-	if (image->memory_newer)
-		return port_vk_upload(image);
-	return image->shadow ? port_vk_upload_changes(image) : 1;
+	int done;
+	/* round 349: the memory's time (graphics_time.c) */
+	port_time_enter(PORT_TIME_MEMORY);
+	done = image->memory_newer ? port_vk_upload(image) : image->shadow ? port_vk_upload_changes(image) : 1;
+	port_time_leave();
+	return done;
 }
 
 /* the image's pixels to its buffer, the host device waited for */
@@ -1202,6 +1263,8 @@ static int port_vk_to_staging(struct port_vulkan_image *image)
 		return 0;
 	port_vk_layout(image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
 	regions = port_vk_copy_regions(image, region);
+	port_time_count(PORT_COUNT_COPIES);
+	port_vk_close_pass();
 	vkCmdCopyImageToBuffer(port_vk_commands, image->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, image->staging,
 		regions, region);
 	return port_vk_flush();
@@ -1212,15 +1275,19 @@ static int port_vk_to_staging(struct port_vulkan_image *image)
 static int port_vk_download(struct port_vulkan_image *image, unsigned char *rows, size_t line_stride)
 {
 	DWORD row;
+	/* round 349: the memory's time (graphics_time.c) */
+	port_time_enter(PORT_TIME_MEMORY);
 	if (!port_vk_to_staging(image))
-		return 0;
-	if (image->depth)
 	{
-		port_vk_depth_from_staging(image, rows, line_stride);
-		return 1;
+		port_time_leave();
+		return 0;
 	}
-	for (row = 0; row < image->height; row++)
-		memcpy(rows + row * line_stride, image->staging_bytes + (size_t)row * image->pitch, (size_t)image->width * 4);
+	if (image->depth)
+		port_vk_depth_from_staging(image, rows, line_stride);
+	else
+		for (row = 0; row < image->height; row++)
+			memcpy(rows + row * line_stride, image->staging_bytes + (size_t)row * image->pitch, (size_t)image->width * 4);
+	port_time_leave();
 	return 1;
 }
 
@@ -1228,12 +1295,18 @@ static int port_vk_download(struct port_vulkan_image *image, unsigned char *rows
    swizzled target's in function_358d0's order */
 static int port_vk_download_memory(struct port_vulkan_image *image)
 {
+	int done = 0;
 	if (!image->swizzled)
 		return port_vk_download(image, port_video_pointer(image->physical), image->pitch);
-	if (!port_vk_to_staging(image))
-		return 0;
-	port_vk_rows_to_memory(image, image->staging_bytes);
-	return 1;
+	/* round 349: the memory's time (graphics_time.c) */
+	port_time_enter(PORT_TIME_MEMORY);
+	if (port_vk_to_staging(image))
+	{
+		port_vk_rows_to_memory(image, image->staging_bytes);
+		done = 1;
+	}
+	port_time_leave();
+	return done;
 }
 
 /* the check at a presented frame: the image, read back, against the
@@ -1253,6 +1326,8 @@ static void port_vk_check_frame(struct port_vulkan_image *image)
 		return;
 	port_vk_layout(image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
 	regions = port_vk_copy_regions(image, region);
+	port_time_count(PORT_COUNT_COPIES);
+	port_vk_close_pass();
 	vkCmdCopyImageToBuffer(port_vk_commands, image->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, image->staging,
 		regions, region);
 	if (!port_vk_flush())
@@ -1450,13 +1525,17 @@ static struct port_vulkan_image *port_vk_image_at(DWORD physical)
 }
 
 /* an image leaves the table while its memory stays: the memory gets the
-   pixels first when the image's are newer */
-static void port_vk_image_retire(struct port_vulkan_image *image)
+   pixels first when the image's are newer (why: another target over its
+   memory, or room in the table) */
+static void port_vk_image_retire(struct port_vulkan_image *image, int why)
 {
 	if (image->image_newer && port_vulkan_state > 0)
 	{
 		if (port_vk_download_memory(image))
+		{
 			port_target_counts.downloads++;
+			port_target_counts.downloads_by[why]++;
+		}
 	}
 	port_vk_image_destroy(image);
 }
@@ -1487,7 +1566,7 @@ static struct port_vulkan_image *port_vk_image_of(struct port_target const *targ
 		}
 		if (create && image->physical < end && target->physical < image->physical + image->pitch * image->height)
 		{
-			port_vk_image_retire(image);
+			port_vk_image_retire(image, PORT_DOWNLOAD_RETIRED);
 			if (!slot)
 				slot = image;
 			continue;
@@ -1499,7 +1578,7 @@ static struct port_vulkan_image *port_vk_image_of(struct port_target const *targ
 		return NULL;
 	if (!slot)
 	{
-		port_vk_image_retire(oldest);
+		port_vk_image_retire(oldest, PORT_DOWNLOAD_ROOM);
 		slot = oldest;
 	}
 	if (!port_vk_image_create(slot, target))
@@ -1549,6 +1628,8 @@ int port_vulkan_clear(struct port_target const *target, DWORD x, DWORD y, DWORD 
 			rectangle.rect.extent.width = width;
 			rectangle.rect.extent.height = height;
 			rectangle.layerCount = 1;
+			port_vk_close_pass();
+			port_time_pass((uint64_t)pass.framebuffer);
 			vkCmdBeginRenderPass(port_vk_commands, &pass, VK_SUBPASS_CONTENTS_INLINE);
 			vkCmdClearAttachments(port_vk_commands, 1, &attachment, 1, &rectangle);
 			vkCmdEndRenderPass(port_vk_commands);
@@ -1608,6 +1689,8 @@ int port_vulkan_clear_depth(struct port_target const *target, DWORD x, DWORD y, 
 			rectangle.rect.extent.width = width;
 			rectangle.rect.extent.height = height;
 			rectangle.layerCount = 1;
+			port_vk_close_pass();
+			port_time_pass((uint64_t)pass.framebuffer);
 			vkCmdBeginRenderPass(port_vk_commands, &pass, VK_SUBPASS_CONTENTS_INLINE);
 			vkCmdClearAttachments(port_vk_commands, 1, &attachment, 1, &rectangle);
 			vkCmdEndRenderPass(port_vk_commands);
@@ -1717,7 +1800,14 @@ static int port_vk_shader(uint32_t const *words, size_t bytes, VkShaderModule *o
 	info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
 	info.codeSize = (uint32_t)bytes;
 	info.pCode = words;
-	return vkCreateShaderModule(port_vk_device, &info, NULL, out) == VK_SUCCESS;
+	{
+		int made;
+		/* round 349: the pipelines' time (graphics_time.c) */
+		port_time_enter(PORT_TIME_PIPELINE);
+		made = vkCreateShaderModule(port_vk_device, &info, NULL, out) == VK_SUCCESS;
+		port_time_leave();
+		return made;
+	}
 }
 
 /* the shaders, the layout and the corners' buffer, the first time a draw
@@ -1859,11 +1949,16 @@ static int port_vk_make_pipeline_with(VkShaderModule vertex, VkShaderModule frag
 	info.layout = layout;
 	info.renderPass = pass;
 	info.basePipelineIndex = -1;
+	/* round 349: the pipelines' time (the host device compiles the shaders
+	   here: graphics_time.c) */
+	port_time_enter(PORT_TIME_PIPELINE);
 	if (vkCreateGraphicsPipelines(port_vk_device, VK_NULL_HANDLE, 1, &info, NULL, out) != VK_SUCCESS)
 	{
+		port_time_leave();
 		*out = VK_NULL_HANDLE;
 		return 0;
 	}
+	port_time_leave();
 	return 1;
 }
 
@@ -2002,7 +2097,10 @@ static int port_vk_shader_of(struct port_pixel_state const *state)
 		port_vk_shaders_over++;
 		return -1;
 	}
+	/* round 349: the shader's words written: the pipelines' time */
+	port_time_enter(PORT_TIME_PIPELINE);
 	words = port_shader_fragment(&key, &count);
+	port_time_leave();
 	shader = &port_vk_shaders[port_vk_shader_count];
 	shader->key = key;
 	shader->made = words && port_vk_shader(words, count * sizeof(uint32_t), &shader->module) &&
@@ -2059,7 +2157,22 @@ static DWORD port_vk_half_viewport(struct port_target const *target)
 	return half;
 }
 
+static int port_vulkan_draw_timed(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
+	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask);
+
+/* round 349: the backend's recording of a draw: its time (its textures',
+   pipelines', memory's and waits' are parts of their own: graphics_time.c) */
 int port_vulkan_draw(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
+	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask)
+{
+	int done;
+	port_time_enter(PORT_TIME_RECORD);
+	done = port_vulkan_draw_timed(target, triangles, count, x0, y0, x1, y1, mask);
+	port_time_leave();
+	return done;
+}
+
+static int port_vulkan_draw_timed(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
 	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask)
 {
 	struct port_vulkan_image *image;
@@ -2128,7 +2241,7 @@ int port_vulkan_draw(struct port_target const *target, struct port_triangle cons
 			pass.framebuffer = image->framebuffer;
 			pass.renderArea.extent.width = image->width;
 			pass.renderArea.extent.height = image->height;
-			vkCmdBeginRenderPass(port_vk_commands, &pass, VK_SUBPASS_CONTENTS_INLINE);
+			port_vk_draw_pass(&pass);
 			vkCmdBindPipeline(port_vk_commands, VK_PIPELINE_BIND_POINT_GRAPHICS, port_vk_pipeline(write));
 			/* centred on the window's corner, twice the half size each way:
 			   the device's scale is the half size, its offset 0 */
@@ -2151,7 +2264,6 @@ int port_vulkan_draw(struct port_target const *target, struct port_triangle cons
 			vkCmdDraw(port_vk_commands, some * 3, 1, 0, 0);
 			if (query >= 0)
 				vkCmdEndQuery(port_vk_commands, port_vk_query_pool, (uint32_t)query);
-			vkCmdEndRenderPass(port_vk_commands);
 			first += some;
 		}
 		if (port_vulkan_state > 0)
@@ -2231,7 +2343,8 @@ int port_vulkan_draw(struct port_target const *target, struct port_triangle cons
 #define PORT_VULKAN_TEXTURE_BYTES (768u << 20)   /* the texture images together, at most */
 #define PORT_VULKAN_STAGING_BYTES (32u << 20)    /* the ring the textures' texels pass through */
 #define PORT_VULKAN_SAMPLERS 64
-#define PORT_VULKAN_UNIFORM_SLOTS 1024           /* draws between two waits for the host device */
+#define PORT_VULKAN_UNIFORM_SLOTS 4096           /* draws between two waits for the host device (round 349:
+                                                    4096, was 1024, with the corners' room) */
 #define PORT_VULKAN_UNIFORM_SLOT 1024            /* 50 vectors of four floats (graphics_shader.c), rounded up to
                                                     256 bytes, the largest alignment a host may ask of a slot */
 #define PORT_VULKAN_PIPELINES 2048
@@ -2447,17 +2560,32 @@ static int port_vk_pixel_draw_ready(void)
 
 /* ---- the pixel stage's textures ---- */
 
-/* a hash of bytes, eight at a time */
+/* a hash of bytes, eight at a time. Round 349: in four lanes, each the
+   step it was (the bytes' eight-byte words dealt round in turn), folded
+   into one at the end, so the host's processor works the lanes side by
+   side: a whole-game run spent 4.6% of the drawing thread's time here
+   (every texture a draw reads is hashed at each draw), and four lanes
+   hash about four times as fast at -O3. Any one word changed still
+   changes the hash (each step, and the fold, is one to one in it). */
 static uint64_t port_vk_hash(uint64_t hash, unsigned char const *bytes, size_t count)
 {
+	uint64_t lane[4];
 	size_t i;
-	for (i = 0; i + 8 <= count; i += 8)
+	int k;
+	for (k = 0; k < 4; k++)
+		lane[k] = hash ^ (0x9e3779b97f4a7c15ull * (uint64_t)(k + 1));
+	for (i = 0; i + 32 <= count; i += 32)
 	{
-		uint64_t word;
-		memcpy(&word, bytes + i, 8);
-		hash = (hash ^ word) * 0x100000001b3ull;
-		hash ^= hash >> 29;
+		uint64_t word[4];
+		memcpy(word, bytes + i, 32);
+		for (k = 0; k < 4; k++)
+		{
+			lane[k] = (lane[k] ^ word[k]) * 0x100000001b3ull;
+			lane[k] ^= lane[k] >> 29;
+		}
 	}
+	for (k = 0; k < 4; k++)
+		hash = (hash ^ lane[k]) * 0x100000001b3ull;
 	for (; i < count; i++)
 		hash = (hash ^ bytes[i]) * 0x100000001b3ull;
 	return hash;
@@ -2695,6 +2823,8 @@ static void port_vk_texture_layout(struct port_vulkan_texture *texture, uint32_t
 	barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 	barrier.subresourceRange.levelCount = texture->levels ? texture->levels : 1;
 	barrier.subresourceRange.layerCount = texture->layers ? texture->layers : 1;
+	port_vk_close_pass();
+	port_time_count(PORT_COUNT_BARRIERS);
 	vkCmdPipelineBarrier(port_vk_commands, source_stage, target_stage, 0, 0, NULL, 0, NULL, 1, &barrier);
 	texture->layout = layout;
 }
@@ -2702,6 +2832,10 @@ static void port_vk_texture_layout(struct port_vulkan_texture *texture, uint32_t
 /* the texture a stage reads, its image holding what the memory holds now;
    NULL when the backend cannot take it. draw: this draw's number (a
    texture it reads is not let go for another of its stages). */
+static struct port_vulkan_texture *port_vk_texture_filled(struct port_sampler const *s,
+	struct port_vulkan_texture *texture, size_t need, unsigned long draw, uint64_t hash, DWORD faces, DWORD levels,
+	size_t face_texels);
+
 static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const *s, unsigned long draw,
 	DWORD drawing)
 {
@@ -2711,7 +2845,7 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 	DWORD hashed = s->volume ? 1 : faces;
 	size_t face_texels = (size_t)s->width * s->height * 16, need = face_texels * faces;
 	uint64_t hash = 0xcbf29ce484222325ull;
-	struct port_vulkan_texture *texture = NULL, *slot = NULL;
+	struct port_vulkan_texture *texture = NULL;
 	struct port_vulkan_image *held;
 	struct port_sampler raw;
 	int i;
@@ -2745,8 +2879,11 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 		if (!port_vk_download_memory(held))
 			return NULL;
 		port_target_counts.downloads++;
+		port_target_counts.downloads_by[PORT_DOWNLOAD_TEXTURE]++;
 		held->image_newer = 0;
 	}
+	/* round 349: the hash's time (graphics_time.c) */
+	port_time_enter(PORT_TIME_HASH);
 	for (face = 0; face < hashed; face++)
 		hash = port_vk_hash(hash, s->bits + (size_t)face * s->face_bytes, s->size);
 	for (level = 1; level < levels; level++)
@@ -2754,6 +2891,7 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 			hash = port_vk_hash(hash, s->bits + (size_t)face * s->face_bytes + s->mips[level].offset, s->mips[level].size);
 	if (s->palette)
 		hash = port_vk_hash(hash, (unsigned char const *)s->palette, 256 * sizeof(DWORD));
+	port_time_leave();
 	for (i = 0; i < PORT_VULKAN_TEXTURES; i++)
 	{
 		struct port_vulkan_texture *entry = &port_vk_textures[i];
@@ -2769,6 +2907,20 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 			break;
 		}
 	}
+	/* round 349: a texture's making and filling: the textures' time
+	   (graphics_time.c; a wait for room is the wait's) */
+	port_time_enter(PORT_TIME_TEXTURE);
+	texture = port_vk_texture_filled(s, texture, need, draw, hash, faces, levels, face_texels);
+	port_time_leave();
+	return texture;
+}
+
+static struct port_vulkan_texture *port_vk_texture_filled(struct port_sampler const *s,
+	struct port_vulkan_texture *texture, size_t need, unsigned long draw, uint64_t hash, DWORD faces, DWORD levels,
+	size_t face_texels)
+{
+	struct port_vulkan_texture *slot;
+	DWORD face, level;
 	if (!texture)
 	{
 		/* room: the textures unread for longest go first */
@@ -2821,7 +2973,9 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 			regions[level].imageExtent.depth = 1;
 			at += level_texels * layers;
 		}
-		vkCmdCopyBufferToImage(port_vk_commands, port_vk_texture_staging, texture->image,
+		port_time_count(PORT_COUNT_COPIES);
+	port_vk_close_pass();
+	vkCmdCopyBufferToImage(port_vk_commands, port_vk_texture_staging, texture->image,
 			VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, levels, regions);
 		port_vk_texture_layout(texture, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 		port_vk_texture_staging_used = offset + need;
@@ -3159,7 +3313,22 @@ static int port_vk_pixel_set(struct port_pixel_state const *pixel, struct port_v
 	return 1;
 }
 
+static int port_vulkan_pixel_draw_timed(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
+	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state const *pixel);
+
+/* round 349: the backend's recording of a draw: its time (its textures',
+   pipelines', memory's and waits' are parts of their own: graphics_time.c) */
 int port_vulkan_pixel_draw(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
+	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state const *pixel)
+{
+	int done;
+	port_time_enter(PORT_TIME_RECORD);
+	done = port_vulkan_pixel_draw_timed(target, triangles, count, x0, y0, x1, y1, mask, pixel);
+	port_time_leave();
+	return done;
+}
+
+static int port_vulkan_pixel_draw_timed(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
 	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state const *pixel)
 {
 	static unsigned long draws;
@@ -3502,7 +3671,7 @@ int port_vulkan_pixel_draw(struct port_target const *target, struct port_triangl
 			pass.framebuffer = framebuffer;
 			pass.renderArea.extent.width = drawn->width;
 			pass.renderArea.extent.height = drawn->height;
-			vkCmdBeginRenderPass(port_vk_commands, &pass, VK_SUBPASS_CONTENTS_INLINE);
+			port_vk_draw_pass(&pass);
 			vkCmdBindPipeline(port_vk_commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
 			view.x = -(float)half;
 			view.y = -(float)half;
@@ -3529,7 +3698,6 @@ int port_vulkan_pixel_draw(struct port_target const *target, struct port_triangl
 			vkCmdDraw(port_vk_commands, some * 3, 1, 0, 0);
 			if (query >= 0)
 				vkCmdEndQuery(port_vk_commands, port_vk_query_pool, (uint32_t)query);
-			vkCmdEndRenderPass(port_vk_commands);
 			first += some;
 		}
 		if (port_vulkan_state > 0 && (first >= count || x0 >= x1 || y0 >= y1))
@@ -3617,7 +3785,7 @@ char const *port_vulkan_depth_format_name(void)
 	return port_vk_depth_float ? "32-bit float depth and 8-bit stencil" : "24-bit depth and 8-bit stencil";
 }
 
-void port_vulkan_memory_access(DWORD physical)
+void port_vulkan_memory_access(DWORD physical, int why)
 {
 	struct port_vulkan_image *image;
 	pthread_mutex_lock(&port_vulkan_lock);
@@ -3629,7 +3797,11 @@ void port_vulkan_memory_access(DWORD physical)
 		if (image->image_newer)
 		{
 			if (port_vk_download_memory(image))
+			{
 				port_target_counts.downloads++;
+				if (why >= 0 && why < PORT_DOWNLOAD_REASONS)
+					port_target_counts.downloads_by[why]++;
+			}
 			image->image_newer = 0;
 		}
 		image->memory_newer = 1;
@@ -3645,7 +3817,10 @@ void port_vulkan_memory_read(DWORD physical)
 	if (image && !image->shadow && image->image_newer)
 	{
 		if (port_vk_download_memory(image))
+		{
 			port_target_counts.downloads++;
+			port_target_counts.downloads_by[PORT_DOWNLOAD_TEXTURE]++;
+		}
 		image->image_newer = 0;
 	}
 	pthread_mutex_unlock(&port_vulkan_lock);
@@ -3661,7 +3836,12 @@ int port_vulkan_settle(struct port_target const *target)
 	{
 		settled = port_vk_bring_memory(image) && port_vk_flush();
 		if (settled && image->shadow)
+		{
+			/* round 349: the check's time (graphics_time.c) */
+			port_time_enter(PORT_TIME_CHECK);
 			port_vk_check_frame(image);
+			port_time_leave();
+		}
 	}
 	pthread_mutex_unlock(&port_vulkan_lock);
 	return settled;

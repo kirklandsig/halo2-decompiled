@@ -203,6 +203,7 @@ struct port_graphics_state
 	float back_buffer_scale[2];
 	/* presentation */
 	unsigned long swaps;
+	unsigned long flips;       /* round 349: the back and front buffers' memory exchanged (graphics_device.c) */
 	unsigned long persist_requests;
 	/* states */
 	DWORD shader_constant_mode;
@@ -824,8 +825,21 @@ void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *
    (flag 1) and the stencil (flag 2) */
 void port_target_clear(DWORD flags, D3DCOLOR color, float z, DWORD stencil);
 /* the game is about to read or write a resource's memory itself (a lock,
-   the pixel finder) */
-void port_target_memory_access(struct D3DPixelContainer const *container);
+   the pixel finder); why: PORT_DOWNLOAD_LOCK or PORT_DOWNLOAD_FIND (round
+   349: the copies back are counted by what asked for them) */
+void port_target_memory_access(struct D3DPixelContainer const *container, int why);
+enum port_download_why
+{
+	PORT_DOWNLOAD_LOCK,     /* a lock of a texture level or surface (graphics_resources.c's port_lock) */
+	PORT_DOWNLOAD_FIND,     /* the surface found within a texture (function_13d80, function_24970) */
+	PORT_DOWNLOAD_CLEAR,    /* a clear of some channels, done in memory */
+	PORT_DOWNLOAD_SOFTWARE, /* a draw the software path took (its target, its depth buffer) */
+	PORT_DOWNLOAD_SWIZZLED, /* a swizzled target's copy in rows */
+	PORT_DOWNLOAD_TEXTURE,  /* a texture read from a target's memory (the software path's, or the backend's) */
+	PORT_DOWNLOAD_RETIRED,  /* an image leaving the table while its memory stays: another target over it */
+	PORT_DOWNLOAD_ROOM,     /* the same, the table full: the image unused for longest */
+	PORT_DOWNLOAD_REASONS
+};
 /* a frame ends (D3DDevice_Swap): the back buffer is the frame */
 void port_target_present(void);
 /* the device's frame buffers go or change (release, reset, creation), or
@@ -841,6 +855,7 @@ struct port_target_counts
 	unsigned long uncleared;         /* a target the device cannot work on, or no colour asked */
 	unsigned long uploads;           /* memory to the backend's image */
 	unsigned long downloads;         /* the backend's image to memory */
+	unsigned long downloads_by[PORT_DOWNLOAD_REASONS]; /* round 349: of them, by what asked */
 	unsigned long frames_written;    /* frame files */
 	unsigned long frames_checked;    /* the check: frames whose image was compared with the memory */
 	unsigned long frames_different;  /* and how many of them differed (more than below) */
@@ -948,7 +963,7 @@ char const *port_vulkan_depth_format_name(void);
    newer pixels they are copied to the memory first, and the memory counts
    as newer from here on (with the check the memory is never behind, and
    what the game writes is found by comparing) */
-void port_vulkan_memory_access(DWORD physical);
+void port_vulkan_memory_access(DWORD physical, int why);
 /* the same for a read alone (a render target the pixel stage reads as a
    texture): the memory is brought up to the image, and the image stays as
    new as the memory, so the next draw into it needs no copy back */
@@ -1151,5 +1166,63 @@ void port_visibility_counts(unsigned long counts[PORT_VISIBILITY_COUNTS]);
 
 /* a log line on the host's standard error, at most once per message */
 void port_graphics_note(char const *message);
+
+/* ---- where a frame's time goes (graphics_time.c, round 349) ----
+
+   The drawing thread's time by the device's parts; the time in no part
+   is the game's own. port_time_enter(part) and port_time_leave() pair up
+   around a part (nested parts take their time out of the outer one's);
+   port_time_frame() ends a frame (D3DDevice_Swap's end). */
+enum port_time_part
+{
+	PORT_TIME_GAME,     /* in no part: the game's own code and the device's small calls */
+	PORT_TIME_PUSH,     /* the push words the game wrote itself, run (their draws apart) */
+	PORT_TIME_VERTEX,   /* the vertex stage: the streams read, the game's vertex programs run */
+	PORT_TIME_DRAW,     /* a draw's triangles: put together, cut and culled (graphics_target.c) */
+	PORT_TIME_RECORD,   /* the backend's recording of a draw (its corners, its commands) */
+	PORT_TIME_HASH,     /* the bytes of each texture a draw reads, hashed to see whether they changed */
+	PORT_TIME_TEXTURE,  /* a texture's texels decoded into the staging ring for the backend */
+	PORT_TIME_PIPELINE, /* the backend's shaders and pipelines made (the host device compiles them) */
+	PORT_TIME_MEMORY,   /* the game's memory to the backend's images and back */
+	PORT_TIME_WAIT,     /* the host device working through the commands recorded (submit and wait) */
+	PORT_TIME_RASTER,   /* the software rasteriser (headless, or the check's twin of a draw) */
+	PORT_TIME_CLEAR,    /* clears */
+	PORT_TIME_PRESENT,  /* the present: the back buffer's image brought up to date */
+	PORT_TIME_CHECK,    /* the check's comparisons at a present */
+	PORT_TIME_FILE,     /* the frame file and its notes */
+	PORT_TIME_PACE,     /* D3DDevice_Swap's wait for the presentation interval */
+	PORT_TIME_PARTS
+};
+struct port_time_totals
+{
+	uint64_t ns[PORT_TIME_PARTS];      /* each part's own time */
+	uint64_t wait_ns[PORT_TIME_PARTS]; /* the waits for the host device, by the part that asked */
+	unsigned long waits[PORT_TIME_PARTS];
+	unsigned long frames;              /* frames ended */
+	uint64_t frame_ns, slowest_ns;     /* their time, and the longest one's */
+	unsigned long draws, triangles;    /* at the last frame's end (the per-frame rows) */
+	unsigned long other_threads;       /* parts entered on a thread not measured */
+	/* what the backend recorded (port_time_count): render passes begun,
+	   of them on a framebuffer other than the pass before's, layout
+	   changes (pipeline barriers), copies between buffers and images */
+	unsigned long counts[4];
+	unsigned long counts_at_frame[4];
+};
+enum port_time_counted
+{
+	PORT_COUNT_PASSES,
+	PORT_COUNT_SWITCHES,
+	PORT_COUNT_BARRIERS,
+	PORT_COUNT_COPIES
+};
+/* a render pass begun on this framebuffer (a handle's bits), a barrier or
+   a copy recorded (graphics_vulkan.c) */
+void port_time_pass(uint64_t framebuffer);
+void port_time_count(int what);
+void port_time_enter(int part);
+void port_time_leave(void);
+void port_time_frame(void);
+void port_time_totals_get(struct port_time_totals *out);
+char const *port_time_part_name(int part);
 
 #endif

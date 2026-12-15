@@ -207,7 +207,7 @@ static int port_swizzled_open(struct port_target const *swizzled, struct port_ta
 	/* with the backend on: what it holds of the memory comes there first
 	   (it keeps no image of a swizzled target, so nothing does) */
 	if (port_vulkan_on())
-		port_vulkan_memory_access(swizzled->physical);
+		port_vulkan_memory_access(swizzled->physical, PORT_DOWNLOAD_SWIZZLED);
 	linear = (DWORD *)port_swizzled_rows;
 	for (y = 0; y < swizzled->height; y++)
 		for (x = 0; x < swizzled->width; x++)
@@ -434,7 +434,7 @@ void port_target_clear(DWORD flags, D3DCOLOR color, float z, DWORD stencil)
 	   (the backend's clear writes all four); with the backend on, the
 	   image's pixels come to the memory first and go back afterwards */
 	else if (port_vulkan_on())
-		port_vulkan_memory_access(target.physical);
+		port_vulkan_memory_access(target.physical, PORT_DOWNLOAD_CLEAR);
 	port_software_clear(&target, x0, y0, x1 - x0, y1 - y0, mask, color);
 	port_target_counts.software_clears++;
 }
@@ -475,19 +475,35 @@ static unsigned long port_target_raster(struct port_target const *target, struct
 {
 	struct port_target rows;
 	unsigned long pixels;
+	/* round 349: the software rasteriser's time */
+	port_time_enter(PORT_TIME_RASTER);
 	if (!target->swizzled)
-		return port_raster(target, triangles, count, x0, y0, x1, y1, mask, pixel);
-	if (!port_swizzled_open(target, &rows))
+		pixels = port_raster(target, triangles, count, x0, y0, x1, y1, mask, pixel);
+	else if (!port_swizzled_open(target, &rows))
 	{
 		port_target_counts.undrawn++;
-		return 0;
+		pixels = 0;
 	}
-	pixels = port_raster(&rows, triangles, count, x0, y0, x1, y1, mask, pixel);
-	port_swizzled_close(target);
+	else
+	{
+		pixels = port_raster(&rows, triangles, count, x0, y0, x1, y1, mask, pixel);
+		port_swizzled_close(target);
+	}
+	port_time_leave();
 	return pixels;
 }
 
+static void port_target_draw_timed(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count);
+
+/* round 349: a draw's time (its parts take theirs out: graphics_time.c) */
 void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count)
+{
+	port_time_enter(PORT_TIME_DRAW);
+	port_target_draw_timed(primitive, vertices, count);
+	port_time_leave();
+}
+
+static void port_target_draw_timed(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count)
 {
 	struct port_target target;
 	port_visibility_draw(0, 0);
@@ -773,10 +789,10 @@ static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_vertex_o
 						if (pixel.samplers[stage].on && pixel.samplers[stage].bits)
 							port_vulkan_memory_read(pixel.samplers[stage].physical);
 				}
-				port_vulkan_memory_access(target.physical);
+				port_vulkan_memory_access(target.physical, PORT_DOWNLOAD_SOFTWARE);
 				port_pixel_counts.software_for_backend++;
 				if (pixel.depth || pixel.stencil)
-					port_vulkan_memory_access(pixel.depth_physical);
+					port_vulkan_memory_access(pixel.depth_physical, PORT_DOWNLOAD_SOFTWARE);
 			}
 			port_target_drawn(port_target_raster(&target, triangles, made, x0, y0, x1, y1, mask,
 				pixel_on ? &pixel : NULL), 1);
@@ -801,10 +817,10 @@ static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_vertex_o
 
 /* ---- the game's own reads and writes ---- */
 
-void port_target_memory_access(struct D3DPixelContainer const *container)
+void port_target_memory_access(struct D3DPixelContainer const *container, int why)
 {
 	if (container && container->Data && port_vulkan_on())
-		port_vulkan_memory_access(container->Data);
+		port_vulkan_memory_access(container->Data, why);
 }
 
 void port_target_forget(void const *memory)
@@ -999,6 +1015,8 @@ static void port_frame_notes(char const *path, struct port_target const *target)
 		return;
 	fprintf(file, "backend\t%s\n", port_backend_name());
 	fprintf(file, "frame\t%lu\n", port_graphics.swaps + 1);
+	/* round 349: the flips so far (graphics_device.c's port_flip) */
+	fprintf(file, "flips before this frame (the back and front buffers' memory exchanged)\t%lu\n", port_graphics.flips);
 	fprintf(file, "size\t%lu x %lu\n", (unsigned long)target->width, (unsigned long)target->height);
 	fprintf(file, "clears in memory\t%lu\n", port_target_counts.software_clears);
 	fprintf(file, "clears by the drawing backend\t%lu\n", port_target_counts.backend_clears);
@@ -1006,6 +1024,15 @@ static void port_frame_notes(char const *path, struct port_target const *target)
 		port_target_counts.uncleared);
 	fprintf(file, "copies of the memory to the backend's image\t%lu\n", port_target_counts.uploads);
 	fprintf(file, "copies of the backend's image to the memory\t%lu\n", port_target_counts.downloads);
+	/* round 349 */
+	fprintf(file, "of them, by what asked: a lock, the surface found within a texture, a clear of some channels, a "
+		"draw the software path took, a swizzled target's rows, a texture read from a target's memory, an image "
+		"retired for another target over its memory, an image retired for room\t%lu, %lu, %lu, %lu, %lu, %lu, %lu, %lu\n", port_target_counts.downloads_by[PORT_DOWNLOAD_LOCK],
+		port_target_counts.downloads_by[PORT_DOWNLOAD_FIND], port_target_counts.downloads_by[PORT_DOWNLOAD_CLEAR],
+		port_target_counts.downloads_by[PORT_DOWNLOAD_SOFTWARE],
+		port_target_counts.downloads_by[PORT_DOWNLOAD_SWIZZLED],
+		port_target_counts.downloads_by[PORT_DOWNLOAD_TEXTURE], port_target_counts.downloads_by[PORT_DOWNLOAD_RETIRED],
+		port_target_counts.downloads_by[PORT_DOWNLOAD_ROOM]);
 	fprintf(file, "the game's memory handed on (its page-protection calls), the backend's images dropped then, "
 		"not copied back\t%lu, %lu\n", port_target_counts.memory_handed_on, port_target_counts.images_dropped);
 	fprintf(file, "of them, images whose pixels were newer than the memory (a write-back the drop kept out)\t%lu\n",
@@ -1172,6 +1199,27 @@ static void port_frame_notes(char const *path, struct port_target const *target)
 		fprintf(file, "the backend's pixel count queries made, read, lost (precise)\t%lu, %lu, %lu (%s)\n", v[4], v[5],
 			v[6], port_vulkan_queries_precise() ? "yes" : "no");
 	}
+	{
+		/* round 349: where the frames' time went (graphics_time.c); these
+		   lines all start with "time:" (they differ from run to run) */
+		struct port_time_totals t;
+		int part, any = 0;
+		port_time_totals_get(&t);
+		fprintf(file, "time: frames ended, their seconds, the mean and the slowest frame in milliseconds\t%lu, %.3f, "
+			"%.3f, %.3f\n", t.frames, (double)t.frame_ns * 1e-9,
+			t.frames ? (double)t.frame_ns * 1e-6 / (double)t.frames : 0.0, (double)t.slowest_ns * 1e-6);
+		fprintf(file, "time: the drawing thread's seconds by part (game: the game's own code)\t");
+		for (part = 0; part < PORT_TIME_PARTS; part++)
+			fprintf(file, "%s%s %.3f", part ? ", " : "", port_time_part_name(part), (double)t.ns[part] * 1e-9);
+		fprintf(file, "\n");
+		fprintf(file, "time: the waits for the host device by the part that asked (part waits seconds)\t");
+		for (part = 0; part < PORT_TIME_PARTS; part++)
+			if (t.waits[part])
+				fprintf(file, "%s%s %lu %.3f", any++ ? ", " : "", port_time_part_name(part), t.waits[part],
+					(double)t.wait_ns[part] * 1e-9);
+		fprintf(file, "%s\n", any ? "" : "none");
+		fprintf(file, "time: parts entered on a thread not measured\t%lu\n", t.other_threads);
+	}
 	if (fclose(file) != 0 || rename(temporary, name) != 0)
 		remove(temporary);
 }
@@ -1223,7 +1271,18 @@ static void port_frame_file(struct port_target const *target)
 	free(pixels);
 }
 
+static void port_target_present_timed(void);
+
+/* round 349: the present's time; the check's and the frame file's are
+   parts of their own */
 void port_target_present(void)
+{
+	port_time_enter(PORT_TIME_PRESENT);
+	port_target_present_timed();
+	port_time_leave();
+}
+
+static void port_target_present_timed(void)
 {
 	struct port_target target;
 	if (!port_back_buffer_target(&target))
@@ -1241,7 +1300,13 @@ void port_target_present(void)
 			port_vulkan_settle(&depth);
 		/* round 348: and the images of swizzled targets */
 		if (port_vulkan_checking())
+		{
+			port_time_enter(PORT_TIME_CHECK);
 			port_vulkan_check_swizzled();
+			port_time_leave();
+		}
 	}
+	port_time_enter(PORT_TIME_FILE);
 	port_frame_file(&target);
+	port_time_leave();
 }
