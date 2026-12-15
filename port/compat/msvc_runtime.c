@@ -18,6 +18,8 @@
    - qsort, under the name port_qsort, every host: one stable sort, so that
      elements that compare equal come out in the same order on every host
      and with every C library version.
+   - What the game's __assume(0) becomes (msvc.h): port_assume_reached,
+     which reports the place once and returns. Every host.
    - What clang's code for the msvc targets calls by itself: _chkstk (the
      stack probe of a frame over 4 KB), _alldiv, _aulldiv, _allrem and
      _aullrem (64-bit division and remainder), ELF host only; _purecall (a
@@ -1270,7 +1272,7 @@ unsigned long long __attribute__((stdcall)) port_aullrem(unsigned long long divi
 int _write(int handle, const void *data, unsigned int count);
 #endif
 
-static void port_stop(const char *message)
+static void port_tell(const char *message)
 {
 #if defined(__ELF__)
 	fputs(message, stderr);
@@ -1278,7 +1280,75 @@ static void port_stop(const char *message)
 #else
 	_write(2, message, (unsigned int)strlen(message));
 #endif
+}
+
+static void port_stop(const char *message)
+{
+	port_tell(message);
 	abort();
+}
+
+/* __assume(0) reached: a place the game's source promises is never reached
+   (port/compat/msvc.h). The game does reach some, and Microsoft's compiler,
+   which leaves out the test in front of such a place, then runs one of the
+   cases there; this build goes on with the statement after it. Each place
+   is reported once (the first PORT_ASSUME_PLACES of them), so a run's log
+   shows where the game's own code relies on what the console does there.
+   HALO2_PORT_ASSUME_STOP=1 ends the program at the first one instead, for
+   its call chain (port/link.py's report names it). */
+#define PORT_ASSUME_PLACES 64
+
+static const char *port_assume_files[PORT_ASSUME_PLACES];
+static int port_assume_lines[PORT_ASSUME_PLACES];
+static volatile int port_assume_count;
+static volatile int port_assume_lock;
+
+void port_assume_reached(const char *file, int line, const char *function)
+{
+	const char *wanted = getenv("HALO2_PORT_ASSUME_STOP");
+	int stop = wanted && wanted[0] && strcmp(wanted, "0") != 0;
+	int i, known = 0;
+	char message[700], digits[12], *p;
+	unsigned int value = line > 0 ? (unsigned int)line : 0;
+	while (__sync_lock_test_and_set(&port_assume_lock, 1))
+		while (port_assume_lock)
+			__asm__ __volatile__("pause");
+	for (i = 0; i < port_assume_count && !known; i++)
+		known = port_assume_lines[i] == line && !strcmp(port_assume_files[i], file);
+	if (!known && port_assume_count < PORT_ASSUME_PLACES) {
+		port_assume_files[port_assume_count] = file;
+		port_assume_lines[port_assume_count] = line;
+		port_assume_count++;
+	} else if (!known)
+		known = 1; /* the list is full: not reported */
+	__sync_lock_release(&port_assume_lock);
+	if (known && !stop)
+		return;
+	p = digits + sizeof(digits) - 1;
+	*p = 0;
+	do
+		*--p = (char)('0' + value % 10);
+	while (value /= 10);
+	strcpy(message, "port runtime: __assume(0) reached at ");
+	strncat(message, file, 200);
+	strcat(message, ":");
+	strcat(message, p);
+	strcat(message, " (");
+	strncat(message, function ? function : "?", 120);
+	strcat(message, "): the game's source says this place is never reached; the console's "
+	                "code runs one of the cases here");
+	strcat(message, stop ? ". Stopping (HALO2_PORT_ASSUME_STOP).\n"
+	                     : ", this build goes on with the next statement\n");
+	if (stop)
+		port_stop(message);
+	port_tell(message);
+}
+
+/* how many places have been reported. Not a game name: for the runtime's own
+   test. */
+int port_assume_places(void)
+{
+	return port_assume_count;
 }
 
 /* _purecall: a pure virtual function's slot; reaching it is a bug in the
