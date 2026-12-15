@@ -97,6 +97,21 @@ unresolved symbols allowed, and write under build/port/<tag>/:
                                 of its object, and the last columns say what
                                 the image kept; --no-member-tables leaves
                                 them out
+  runtime-calls.tsv             the C runtime functions the game's objects
+                                call that no game object defines (memset,
+                                sqrt, strncpy, ...): for each, where its
+                                definition for the game comes from (a port
+                                file that defines port_game_<name>, to
+                                which the link's copies of the game's
+                                objects are pointed: port/link/
+                                game_runtime.c; otherwise the host's
+                                library), the game and port objects that
+                                name it, and with --count-calls --run how
+                                often the game called it in the run and
+                                when first; then the runtime and helper
+                                names only the port's own code calls
+  count/                        --count-calls: the counting entries, one in
+                                front of each of those calls of the game's
   keep/, keep.tsv               the generated units that keep out-of-line
                                 copies of inline functions other files call
                                 (each includes its game file whole; its
@@ -116,6 +131,20 @@ unresolved symbols allowed, and write under build/port/<tag>/:
                                 a console drive's folder (its root's or one a
                                 HALO2_PORT_DRIVE_<LETTER> names): opens,
                                 failed opens, opens for writing, size
+  loops.tsv                     with --loops or --game-opt: the loops of the
+                                game's objects, with no call in them, that
+                                only another thread's write can end (wait)
+                                or nothing at all (endless), from
+                                port/link/loops.py; --compare says which
+                                waits of the earlier run are endless here
+                                (the optimiser folded their read) and which
+                                endless loops are gone
+  reach.tsv                     with --reach: the locals, by-value parameters
+                                and globals that code reads or writes past
+                                the end of through their address, in this
+                                file or in a function another file defines,
+                                from port/link/reach.py; for a global, what
+                                the image keeps in the bytes after it
   globals.tsv, globals/         the missing globals: each one's size (the
                                 compiler's sizeof in a unit that includes a
                                 game file using it), how it was sized, and
@@ -246,6 +275,25 @@ FALLBACK_SHIM_HEADERS = ("xtl.h", "xonline.h", "xhv.h")
 # the allocation for null before it constructs, as the console's code does;
 # no exceptions and no run-time type information, as the console build.
 PORT_CODEGEN_FLAGS = ["-fcheck-new", "-fno-rtti", "-fno-exceptions"]
+
+# --game-opt LEVEL: the game's files at -O<LEVEL>, with each of these taking
+# away something an optimising compiler assumes and the console's compiler
+# did not, which the game's source does not keep to (port/link/README.md,
+# "An optimised game build"): memory read through a pointer of another type;
+# signed numbers that wrap round; a null pointer read or offset before it is
+# tested; a function that ends without its result; an endless loop written
+# on purpose; a number too large for an int converted to one; and a loop
+# that waits for another thread by reading plain memory again, whose read
+# clang's optimiser otherwise folds on a path with no call. None of the GCC
+# flags tried keeps that read (port/link/README.md), so a GCC build has the
+# game's one such wait endless, and --loops shows it; GCC is not the port's
+# compiler.
+GAME_OPT_FLAGS = {
+    "clang": ["-fno-strict-aliasing", "-fwrapv", "-fno-delete-null-pointer-checks", "-fno-strict-return",
+              "-fno-finite-loops", "-fno-strict-float-cast-overflow",
+              "-mllvm", "-enable-load-in-loop-pre=false"],
+    "gcc": ["-fno-strict-aliasing", "-fwrapv", "-fno-delete-null-pointer-checks", "-fno-finite-loops"],
+}
 
 STRONG_TYPES = set("TDBRGSCui")      # nm: defined, global, not weak
 WEAK_TYPES = set("WV")               # nm: defined weak (inline, templates)
@@ -415,6 +463,16 @@ def stand_in_defines(args, src):
 # whose member call is not Microsoft's (a Linux-named one), empty otherwise.
 # A port object marks each game name it replaces with a constant named
 # REPLACES_PREFIX + the name; the marks are read from the objects.
+# The C runtime calls the game's own objects make (port/link/game_runtime.c):
+# a port object that defines GAME_RUNTIME_PREFIX + name is the game's own
+# definition of name, and the link's copies of the game's objects call it
+# (game_runtime_plan, rename_objects); the port's own code keeps the host's.
+# --count-calls puts a counting entry (COUNT_PREFIX + name) in front of
+# every such call, its counters in COUNT_TABLE, which the run reads.
+GAME_RUNTIME_PREFIX = "port_game_"
+COUNT_PREFIX = "port_count_"
+COUNT_TABLE = "port_count_calls"
+
 MEMBER_TABLES_FILE = "port/link/member_tables.cpp"
 MEMBER_TABLES_DEFINE = "-DPORT_LINK_MEMBER_TABLES"
 REPLACES_PREFIX = "port_link_replaces_"
@@ -505,6 +563,128 @@ def with_port_opt(cmd, level):
     if not level:
         return list(cmd)
     return [f for f in cmd if not re.fullmatch(r"-O[0-3sz]?", f)] + ["-O" + level]
+
+
+def loop_rows(objects, out, jobs):
+    """port/link/loops.py over the game's objects [(file, object path)]:
+    ([(kind, file, function, address, instructions, listing)], the loops it
+    gave up on), or (None, why not)."""
+    by_path = dict((obj, src) for src, obj in objects)
+    (out / "loops.rsp").write_text("".join(o + "\n" for _, o in objects))
+    p = run([sys.executable, "port/link/loops.py", "--jobs", str(jobs), "--list",
+             os.path.relpath(out / "loops.rsp", ROOT)])
+    (out / "loops.rsp").unlink()
+    if p.returncode:
+        return None, p.stderr.strip()[-300:] or "exit %d" % p.returncode
+    rows = []
+    for line in p.stdout.splitlines()[1:]:
+        kind, obj, function, at, n, text = line.split("\t", 5)
+        rows.append((kind, by_path.get(obj, obj), function, at, n, text))
+    m = re.search(r"(\d+) loops grow", p.stderr)
+    return sorted(rows), int(m.group(1)) if m else 0
+
+
+def reach_commands(built, compile_cmd, port_built):
+    """[(source, the command that builds it, with no -c, -o or source)] of
+    the game's files and the port's own, the latter from their logs."""
+    out = [(r["file"], list(compile_cmd)) for r in built]
+    for r in port_built:
+        log = ROOT / (r["object"][:-2] + ".log")
+        line = log.read_text(errors="replace").split("\n", 1)[0] if log.exists() else ""
+        if " -c -o " in line and line.endswith(" " + r["file"]):
+            out.append((r["file"], line.split(" -c -o ", 1)[0].split()))
+    return out
+
+
+def reach_rows(commands, out, jobs):
+    """port/link/reach.py over [(source, command)]: ([(kind, access, file,
+    function, variable, size, reached, at, calls)], its count line), or
+    (None, why not)."""
+    listed = out / "reach.cmds"
+    listed.write_text("".join(json.dumps([s, c]) + "\n" for s, c in commands))
+    p = run([sys.executable, "port/link/reach.py", "--jobs", str(jobs), os.path.relpath(listed, ROOT)])
+    listed.unlink()
+    lines = p.stdout.splitlines()
+    if not lines or not lines[0].startswith("kind\t"):
+        return None, p.stderr.strip()[-300:] or "exit %d" % p.returncode
+    rows = [tuple(r[:5]) + (int(r[5]), int(r[6])) + tuple(r[7:9]) for r in (l.split("\t") for l in lines[1:])]
+    return rows, "; ".join(p.stderr.strip().splitlines())
+
+
+GAME_ADDRESS_RE = re.compile(r"\?g_([0-9a-f]{6})@@")
+
+
+def after_global(dsyms, name, size, reached):
+    """What an image keeps in the bytes past a global that code reaches:
+    (True, text) when each variable there is as far from it as the game's
+    own addresses (g_<address>) put them, (False, text) when one is not or
+    when nothing has a place there. dsyms: data_symbols with object names."""
+    here = [a for a, _, n in dsyms if n == name]
+    own = GAME_ADDRESS_RE.match(name)
+    if not here:
+        return False, "not in the image"
+    start, end = (reached, 0) if reached < 0 else (size, reached)
+    same, seen = True, []
+    for a, n_size, n in dsyms:
+        off = a - here[0]
+        if n == name or off >= end or off + max(n_size, 1) <= start:
+            continue
+        m = GAME_ADDRESS_RE.match(n)
+        kept = bool(m and own and int(m.group(1), 16) - int(own.group(1), 16) == off)
+        same = same and kept
+        seen.append("%s at %+d%s" % (name_parts(n, n)[0] if not m else "g_" + m.group(1), off,
+                                     "" if kept else " (not its place in the game)"))
+    if not seen:
+        return False, "nothing of the program's"
+    return same, "; ".join(seen[:6]) + ("; %d more" % (len(seen) - 6) if len(seen) > 6 else "")
+
+
+def reach_report(args, built, compile_cmd, port_built, out, image, unlink):
+    """Writes reach.tsv; returns its summary line."""
+    rows, note = reach_rows(reach_commands(built, compile_cmd, port_built), out, args.jobs) \
+        if args.compiler == "clang" else (None, "it reads clang's text form")
+    if rows is None:
+        return "variables reached past their end: not looked for (%s)" % note
+    mangled = re.compile(r"\?[^\s()]+")
+    dem = demangle_all(set(n for r in rows for n in [r[3], r[4]] + mangled.findall(r[8])))
+    dsyms = [(a, n, unlink.get(s, s)) for a, n, s in data_symbols(image)] if image.exists() else []
+    moved, seen = 0, collections.Counter()
+    with open(out / "reach.tsv", "w") as f:
+        f.write("kind\taccess\tfile\tfunction\tvariable\tsize\treached\tat\tcalls\tafter it in the image\n")
+        for r in rows:
+            same, after = after_global(dsyms, r[4], r[5], r[6]) if r[0] == "global" else (True, "")
+            moved += not same
+            seen[(r[0] == "global", r[1])] += 1
+            f.write("\t".join(r[:3] + (dem.get(r[3], r[3]), dem.get(r[4], r[4]), str(r[5]), str(r[6]), r[7],
+                                      mangled.sub(lambda m: dem.get(m.group(0), m.group(0)), r[8]),
+                                      ("as in the game: " if same and after else "") + after)) + "\n")
+    return "variables reached past their end through their address: locals and by-value parameters %d written, " \
+        "%d read; globals %d written, %d read, %d of these %d with other variables after them than in the game " \
+        "(reach.tsv; %s)" % (seen[(False, "write")], seen[(False, "read")], seen[(True, "write")], seen[(True, "read")],
+                             moved, seen[(True, "write")] + seen[(True, "read")], note)
+
+
+def compare_loops(old_file, rows):
+    """What became of an earlier run's waits and endless loops (its
+    loops.tsv): one summary line and its details, by file and function."""
+    try:
+        old_rows = list(csv.reader(open(old_file), delimiter="\t", quoting=csv.QUOTE_NONE))[1:]
+    except OSError:
+        return None, []
+    def kinds_of(rs, f, s):
+        out = collections.defaultdict(set)
+        for r in rs:
+            out[(r[f], r[s])].add(r[0])
+        return out
+    # loops.tsv: kind, file, function, name, ...; rows: kind, file, name, ...
+    was, now = kinds_of(old_rows, 1, 3), kinds_of(rows, 1, 2)
+    folded = sorted(k for k in now if "endless" in now[k] and "endless" not in was.get(k, ()) and "wait" in was.get(k, ()))
+    dropped = sorted(k for k in was if "endless" in was[k] and k not in now)
+    dem = demangle_all(set(n for _, n in folded + dropped))
+    line = "against the earlier run: functions whose wait is now endless (its read folded): %d; whose endless loop " \
+        "is gone: %d" % (len(folded), len(dropped))
+    return line, ["%s\t%s\t%s" % (what, f, dem.get(n, n)) for what, ks in
+                  (("wait now endless", folded), ("endless loop gone", dropped)) for f, n in ks]
 
 
 def build_port_sources(args, compile_cmd, objdir):
@@ -806,6 +986,7 @@ class Host:
     def __init__(self):
         self.runtime = {}       # symbol -> library file name
         self.helper = {}        # symbol -> support file name
+        self.code = set()       # the symbols of either that are code (functions)
         self.runtime_names = set()   # unversioned C names (for the probe's kinds)
         for name in self.SHARED:
             path = host_file(name)
@@ -818,6 +999,8 @@ class Host:
                 if len(parts) >= 3:
                     sym = parts[2].split("@")[0]
                     self.runtime.setdefault(sym, name)
+                    if parts[1] in "TWi":
+                        self.code.add(sym)
         for name in self.STATIC:
             path = host_file(name)
             if not path:
@@ -828,6 +1011,8 @@ class Host:
                 parts = line.split()
                 if len(parts) >= 3 and parts[1] in "TDBRWVGSCiu":
                     self.helper.setdefault(parts[2], name)
+                    if parts[1] in "TWi":
+                        self.code.add(parts[2])
         self.runtime_names = set(s for s in self.runtime if not s.startswith("_Z"))
 
 
@@ -2613,12 +2798,16 @@ class ProgressReader(threading.Thread):
     every MAPS_INTERVAL seconds), or None. sampler: a Sampler that takes
     its samples (--sample) when they are due, or None."""
 
-    def __init__(self, proc, fields, traced, maps=None, sampler=None, t0=None):
+    def __init__(self, proc, fields, traced, maps=None, sampler=None, t0=None, counters=None):
         threading.Thread.__init__(self, daemon=True)
         self.proc, self.fields, self.traced, self.maps = proc, fields, traced, maps
         self.rows, self.done, self.t0 = [], threading.Event(), t0 or time.time()
         self.maps_read = 0.0
         self.sampler = sampler
+        # --count-calls: {"address", "count"} of the counters; the reader
+        # puts their last values ("counts") and the second each first left
+        # zero ("first", by index) in the same dict
+        self.counters = counters
 
     def image_pid(self):
         if not self.traced:
@@ -2650,9 +2839,28 @@ class ProgressReader(threading.Thread):
                 if vals is not None and vals != last:
                     self.rows.append((time.time() - self.t0, vals))
                     last = vals
+            if pid and self.counters:
+                self.read_counters(pid)
             if pid and self.sampler is not None and self.sampler.due(time.time()):
                 self.sampler.take(pid, time.time() - self.t0, not self.traced)
             self.done.wait(PROGRESS_INTERVAL)
+
+
+    def read_counters(self, pid):
+        c = self.counters
+        try:
+            with open("/proc/%d/mem" % pid, "rb") as mem:
+                mem.seek(c["address"])
+                data = mem.read(4 * c["count"])
+            vals = struct.unpack("<%dI" % c["count"], data)
+        except (OSError, ValueError, struct.error):
+            return
+        now = time.time() - self.t0
+        first = c.setdefault("first", {})
+        for i, v in enumerate(vals):
+            if v and i not in first:
+                first[i] = now
+        c["counts"] = vals
 
 
 def progress_summary(fields, rows):
@@ -3283,7 +3491,7 @@ class StreamLines(threading.Thread):
 
 
 def run_image(image, cwd, seconds, extra=(), env=None, threads=None, trace=None, progress=None, maps=None,
-              sampler=None, stamps=None):
+              sampler=None, stamps=None, counters=None):
     """Run a run image: (exit status, or None at the time limit; standard
     output; standard error). At the time limit the run gets TIME_SIGNAL,
     which the stand-ins' handler reports as it does a fault (where the run
@@ -3302,7 +3510,9 @@ def run_image(image, cwd, seconds, extra=(), env=None, threads=None, trace=None,
     tracer would take the stop). sampler: a Sampler that samples the run
     while it goes (--sample). stamps: a list that gets (seconds, line) for
     each line of the standard error that STAMPED_LINE_RE matches, with the
-    time it came (the output is then read as it comes)."""
+    time it came (the output is then read as it comes). counters: the
+    --count-calls counters' {"address", "count"}, read while the run goes
+    (ProgressReader.read_counters fills in "counts" and "first")."""
     cmd = [str(image)] + list(extra)
     if trace:
         cmd = [find_tool("strace") or "strace", "-f", "-qq", "-e", "trace=" + ",".join(TRACE_CALLS),
@@ -3317,8 +3527,9 @@ def run_image(image, cwd, seconds, extra=(), env=None, threads=None, trace=None,
     if sampler is not None:
         sampler.last = t0           # the first sample one interval after the start
     reader = None
-    if (progress is not None and progress[0]) or maps is not None or sampler is not None:
-        reader = ProgressReader(proc, progress[0] if progress is not None else (), bool(trace), maps, sampler, t0)
+    if (progress is not None and progress[0]) or maps is not None or sampler is not None or counters:
+        reader = ProgressReader(proc, progress[0] if progress is not None else (), bool(trace), maps, sampler, t0,
+                                counters)
         reader.start()
     streams = None
     if stamps is not None:
@@ -4240,22 +4451,28 @@ def link_name_map(tables):
     return fwd, dict((v, k) for k, v in fwd.items())
 
 
-def rename_objects(objs, keys, tables, mapping, outdir, jobs, weaken=None):
+def rename_objects(objs, keys, tables, mapping, outdir, jobs, weaken=None, own_maps=None):
     """Copies of the objects in outdir with their symbols renamed by
     mapping (objcopy --redefine-syms, one map per object), and with the
     definitions weaken names for an object made weak ({key: names},
     objcopy --weaken-symbol: the game's definition of a name a port object
-    replaces, port_replacements): ([paths], note). An object objcopy
-    cannot copy is linked as it is."""
+    replaces, port_replacements): ([paths], note). own_maps ({key: {name:
+    new name}}) renames names in that object only, after mapping: the game
+    objects' C runtime calls (game_runtime_plan). An object objcopy cannot
+    copy is linked as it is."""
     tool = find_tool("objcopy") or "objcopy"
     weaken = weaken or {}
+    own_maps = own_maps or {}
     if outdir.exists():
         shutil.rmtree(outdir)
     outdir.mkdir(parents=True)
 
     def one(k):
         src, key = objs[k], keys[k]
-        own = sorted(set(n for n, t, s in tables.get(key, ()) if n in mapping))
+        names = set(n for n, t, s in tables.get(key, ()))
+        each = dict((n, mapping[n]) for n in names if n in mapping)
+        each.update((n, v) for n, v in own_maps.get(key, {}).items() if n in names)
+        own = sorted(each)
         weak = sorted(weaken.get(key, ()))
         if not own and not weak:
             return src, True
@@ -4263,7 +4480,7 @@ def rename_objects(objs, keys, tables, mapping, outdir, jobs, weaken=None):
         cmd = [tool]
         if own:
             mp = outdir / ("%05d.map" % k)
-            mp.write_text("".join("%s %s\n" % (n, mapping[n]) for n in own))
+            mp.write_text("".join("%s %s\n" % (n, each[n]) for n in own))
             cmd.append("--redefine-syms=" + os.path.relpath(mp, ROOT))
         cmd += ["--weaken-symbol=" + n for n in weak]
         p = run(cmd + [os.path.relpath(src, ROOT), os.path.relpath(dst, ROOT)])
@@ -4273,8 +4490,11 @@ def rename_objects(objs, keys, tables, mapping, outdir, jobs, weaken=None):
         got = list(ex.map(one, range(len(objs))))
     failed = sum(1 for _, ok in got if not ok)
     nweak = sum(len(v) for v in weaken.values())
-    return [g for g, _ in got], "%d names with '@' renamed%s in %d objects (link-objects/)%s" % (
+    nown = len(set(n for m in own_maps.values() for n in m))
+    return [g for g, _ in got], "%d names with '@' renamed%s%s in %d objects (link-objects/)%s" % (
         len(mapping), ", %d definitions a port object replaces made weak" % nweak if nweak else "",
+        ", %d C runtime names renamed in the game's objects (runtime-calls.tsv)" % nown
+        if nown else "",
         sum(1 for (g, ok), o in zip(got, objs) if ok and g != o),
         "; %d objects objcopy could not copy, linked as they are" % failed if failed else "")
 
@@ -4600,6 +4820,10 @@ def game_command(args, probe):
         flag_source += ", GAME_BUILD=1"
     elif "-DGAME_BUILD=1" in syntax_cmd:
         flag_source += ", GAME_BUILD=1 (the probe's default)"
+    if getattr(args, "game_opt", None):
+        added = ["-O" + args.game_opt] + GAME_OPT_FLAGS[args.compiler]
+        syntax_cmd += added
+        flag_source += ", optimised (--game-opt %s: %s)" % (args.game_opt, " ".join(added))
     syntax_cmd += ["-D" + d for d in args.define] + list(args.flag)
     if args.flag:
         flag_source += ", with " + " ".join(args.flag)
@@ -5328,6 +5552,91 @@ def port_replacements(tables, built, port_built):
     return rows, weaken
 
 
+# ------------------------------------------- the game's C runtime calls
+
+# The game's objects call C runtime functions (memset, sqrt, strncpy, ...)
+# that no object of the link defines: the console's C library was linked
+# into the game; here the host's libraries define them. game_runtime_plan
+# lists each such name and where its definition comes from: a port file
+# that defines GAME_RUNTIME_PREFIX + name (port/link/game_runtime.c: the
+# host C library's function where its meaning is the one the game uses,
+# otherwise the port's own), to which the link's copies of the game's
+# objects are pointed; otherwise the host's library itself. The port's own
+# code keeps calling the host's library by the plain name. --count-calls
+# puts a counting entry in front of every such call of the game's
+# (count_calls_text), so a run says which of them the game calls.
+
+
+def game_runtime_plan(tables, built, port_built, host):
+    """([row], {game object: {name: new name}}): a row for each C runtime
+    name the game's objects call that no object of the link defines and
+    that the host's libraries define as code, or that a port file defines
+    under GAME_RUNTIME_PREFIX + name: [name, kind (runtime or
+    compiler-helper), game objects, port objects, the port file that
+    defines it for the game ("" if none), the host file that defines it
+    ("" if none)]. The map points the game objects' calls at the port's
+    definitions (none when no port file defines one)."""
+    defined = set()
+    for syms in tables.values():
+        defined.update(n for n, t, size in syms if t not in UNDEF_TYPES)
+    gref, pref = collections.defaultdict(set), collections.defaultdict(set)
+    for refs_of, rs in ((gref, built), (pref, port_built)):
+        for r in rs:
+            for n, t, size in tables.get(r["object"], ()):
+                if t in UNDEF_TYPES:
+                    refs_of[n].add(r["object"])
+    port_defs = {}
+    for r in port_built:
+        for n, t, size in tables.get(r["object"], ()):
+            if t in STRONG_TYPES and n.startswith(GAME_RUNTIME_PREFIX) and len(n) > len(GAME_RUNTIME_PREFIX):
+                port_defs.setdefault(n[len(GAME_RUNTIME_PREFIX):], r["file"])
+    rows, renames = [], collections.defaultdict(dict)
+    for n in sorted(gref):
+        if n in defined or not (n in host.code or n in port_defs):
+            continue
+        # grouped as undefined.tsv groups a name (group_of): a support file's first
+        kind = "compiler-helper" if n in host.helper else "runtime"
+        rows.append([n, kind, sorted(gref[n]), sorted(pref.get(n, ())), port_defs.get(n, ""),
+                     host.helper.get(n) or host.runtime.get(n) or ""])
+        if n in port_defs:
+            for o in gref[n]:
+                renames[o][n] = GAME_RUNTIME_PREFIX + n
+    return rows, renames
+
+
+COUNT_HEAD = """# generated by port/link.py --count-calls: a counting entry for each C
+# runtime name the game's objects call (runtime-calls.tsv). The game's
+# objects call the entry in place of the name; it adds one to the name's
+# counter in %s, which the run reads while it goes, and jumps on to the
+# definition (the port's, or the host library's), so the call's arguments,
+# result and stack are the definition's own.
+""" % COUNT_TABLE
+
+
+def count_calls_text(rows):
+    """The assembly of the counting entries, one per row of
+    game_runtime_plan in order, and their counters."""
+    lines = [COUNT_HEAD, "\t.text"]
+    for i, r in enumerate(rows):
+        name, target = COUNT_PREFIX + r[0], (GAME_RUNTIME_PREFIX + r[0]) if r[4] else r[0]
+        lines += ["\t.globl\t%s" % name, "\t.type\t%s, @function" % name, "%s:" % name,
+                  "\tlock incl\t%s+%d" % (COUNT_TABLE, 4 * i), "\tjmp\t%s" % target,
+                  "\t.size\t%s, .-%s" % (name, name)]
+    lines += ["\t.data", "\t.globl\t%s" % COUNT_TABLE, "\t.p2align\t2", "%s:" % COUNT_TABLE,
+              "\t.zero\t%d" % (4 * max(1, len(rows))), "\t.section\t.note.GNU-stack,\"\",@progbits", ""]
+    return "\n".join(lines)
+
+
+def symbol_address(image, name):
+    """The address of a global name in an image (nm), or None."""
+    p = subprocess.run([find_tool("nm") or "nm", str(image)], capture_output=True, text=True, errors="replace")
+    for line in p.stdout.splitlines():
+        parts = line.split()
+        if len(parts) == 3 and parts[2] == name:
+            return int(parts[0], 16)
+    return None
+
+
 def image_word_reader(image):
     """A function that reads the 4-byte word at an address of the image
     from its load segments' file bytes (None where the file holds none)."""
@@ -5894,6 +6203,19 @@ def main():
                          "software pixel stage, the sound) at -O<LEVEL> in place of the level their "
                          "folder's command names (-O1): a long data run spends nearly all its time "
                          "in the pixel stage. The game's files keep the probe's command")
+    ap.add_argument("--game-opt", choices=["1", "2", "3", "s"], metavar="LEVEL",
+                    help="build the game's files (and the port's C++ files) at -O<LEVEL>, with the flags "
+                         "that take away what the compiler would assume and the game's source does not keep "
+                         "to (GAME_OPT_FLAGS; port/link/README.md, \"An optimised game build\"); implies "
+                         "--loops")
+    ap.add_argument("--loops", action="store_true",
+                    help="list the loops of the game's objects that only another thread's write, or "
+                         "nothing at all, can end (loops.tsv, by port/link/loops.py); with --compare, the "
+                         "waits whose read this build's compiler folded and the endless loops it dropped")
+    ap.add_argument("--reach", action="store_true",
+                    help="clang only: list the variables that code reads or writes past the end of through their "
+                         "address, also in functions other files define (reach.tsv, by port/link/reach.py; about "
+                         "half a minute more)")
     ap.add_argument("--ms-native", action="store_true",
                     help="with a clang msvc target: leave out the forced port/compat/msvc.h, so "
                          "clang reads Microsoft's keywords itself and every name carries its "
@@ -6013,6 +6335,10 @@ def main():
                          "global a value before the game's main runs and says so on the standard "
                          "output (run.txt lists it); the game's objects are the same with or without it"
                          % (", ".join(stand_ins_offered()) or "none"))
+    ap.add_argument("--count-calls", action="store_true",
+                    help="put a counting entry in front of every C runtime call of the game's objects "
+                         "(the names no object defines: runtime-calls.tsv); with --run the run's "
+                         "counts of each, and the second of its first call, go to runtime-calls.tsv")
     ap.add_argument("--keep-run-files", action="store_true",
                     help="with --run: keep what the run wrote (by default the console drives' "
                          "folders the run made, its cache partitions, saved games and preferences, "
@@ -6178,6 +6504,37 @@ def main():
             port_objects.append(ROOT / lres["object"])
             tables[lres["object"]] = read_symbols(ROOT / lres["object"])
         say(linux_note)
+    # the C runtime calls of the game's objects: pointed at the port's
+    # definitions for the game (port/link/game_runtime.c), and with
+    # --count-calls at a counting entry in front of each (game_runtime_plan)
+    elf_link = bool(objects) and all(is_elf(o) for o in objects[:20])
+    runtime_rows, game_renames = game_runtime_plan(tables, built, port_built, host) if elf_link else ([], {})
+    count_note, count_obj = "", None
+    if args.count_calls and runtime_rows:
+        cdir = out / "count"
+        cdir.mkdir(parents=True, exist_ok=True)
+        cs, co = cdir / "count-calls.s", cdir / "count-calls.o"
+        cs.write_text(count_calls_text(runtime_rows))
+        if co.exists():
+            co.unlink()
+        p = run((["gcc", "-m32"] if args.compiler == "gcc" else ["clang", "--target=i686-linux-gnu"]) +
+                ["-c", "-o", os.path.relpath(co, ROOT), os.path.relpath(cs, ROOT)])
+        if p.returncode == 0 and co.exists():
+            count_obj = os.path.relpath(co, ROOT)
+            port_built.append({"file": os.path.relpath(cs, ROOT), "status": "built", "object": count_obj})
+            port_objects.append(co)
+            tables[count_obj] = read_symbols(co)
+            game_renames = collections.defaultdict(dict)
+            for r in runtime_rows:
+                for o in r[2]:
+                    game_renames[o][r[0]] = COUNT_PREFIX + r[0]
+            count_note = "counting entries for %d C runtime names the game's objects call (count/)" % len(
+                runtime_rows)
+        else:
+            count_note = "the counting entries do not assemble: " + first_error(p.stderr)[2]
+        say(count_note)
+    elif args.count_calls:
+        count_note = "no C runtime names to count (the objects are not ELF, or the game's objects call none)"
     # the game objects a port object takes the place of (a Linux-named link:
     # port/link/member_tables.cpp): each game file's definition is made weak
     # in the link's copy of its object, so every link below keeps the port's
@@ -6210,11 +6567,11 @@ def main():
             for ms, lin in data_renames.items():
                 unlink.pop(link_names.get(ms, ms), None)
                 link_names[ms] = lin
-        if link_names or weaken:
+        if link_names or weaken or game_renames:
             link_keys = [r["object"] for r in built + port_built]
             link_objects, rename_note = rename_objects(
                 objects + port_objects, link_keys, tables,
-                link_names, out / "link-objects", args.jobs, weaken)
+                link_names, out / "link-objects", args.jobs, weaken, game_renames)
             say("link names: %s" % rename_note)
             # a game object objcopy could not copy keeps its strong definition,
             # and the first definition in the link is the game's
@@ -6233,6 +6590,10 @@ def main():
                 for key in list(tables):
                     if any(n in data_renames for n, t, s in tables[key]):
                         tables[key] = [(data_renames.get(n, n), t, s) for n, t, s in tables[key]]
+            # the game objects' C runtime calls, as the link's copies name them
+            for key, m in game_renames.items():
+                if key in tables:
+                    tables[key] = [(m.get(n, n), t, s) for n, t, s in tables[key]]
         # every object goes to the linkers as an object, the port's runtimes
         # too, never as an archive: GNU ld takes an archive member only for a
         # name still undefined when it reaches the archive, and never for a
@@ -6574,6 +6935,7 @@ def main():
     # stand-ins' handler reports it
     run_note = ""
     run_lines = []
+    counters = None     # --count-calls: the run's counts of the game's C runtime calls
     left = set()        # the names the run image leaves at address 0
     if host_missing is not None:
         grouped = dict((r[2], r[0]) for r in rows)
@@ -6779,9 +7141,13 @@ def main():
             sampler = Sampler(rimage, args.sample, unlink, sym_obj, frame_file, args.watch) \
                 if args.sample else None
             stamps = []
+            if count_obj:
+                caddr = symbol_address(rimage, COUNT_TABLE)
+                if caddr is not None:
+                    counters = {"address": caddr, "count": len(runtime_rows)}
             status, outs, errs = run_image(rimage, rdir, args.run, env=renv, threads=snaps, trace=trace,
                                            progress=(pfields, prows), maps=maps_seen, sampler=sampler,
-                                           stamps=stamps)
+                                           stamps=stamps, counters=counters)
             proot_show = os.path.relpath(proot, ROOT) if str(proot).startswith(str(ROOT)) else "--port-root"
             whole_note = write_run_log(out, "%s (in %s, drives in %s), %.1f s, exit %s" % (
                 os.path.relpath(rimage, ROOT), os.path.relpath(rdir, ROOT), proot_show, time.time() - t_run,
@@ -7184,6 +7550,29 @@ def main():
                 ", ".join(str(s) for s in sorted(set(s for _, s in ds), key=lambda x: (x is None, x))),
                 "; ".join(sorted(set(def_sites(name, o) for o, _ in ds))), image_keeps(name, kind, ds)))
 
+    # the loops nothing inside them can end
+    loop_lines, loops_found = [], None
+    if args.loops or args.game_opt:
+        if built and is_elf(ROOT / built[0]["object"]):
+            loops_found, gave_up = loop_rows([(r["file"], r["object"]) for r in built], out, args.jobs)
+        else:
+            gave_up = "the objects are not ELF"
+        if loops_found is None:
+            loop_lines.append("loops: not listed (%s)" % gave_up)
+        else:
+            ldem = demangle_all(set(r[2] for r in loops_found))
+            with open(out / "loops.tsv", "w") as f:
+                f.write("kind\tfile\tfunction\tmangled\tat\tinstructions\tlisting\n")
+                for kind, src, name, at, n, text in loops_found:
+                    f.write("\t".join((kind, src, ldem.get(name, name), name, at, n, text)) + "\n")
+            loop_lines.append("loops with no call that end only by another thread's write: %d; that nothing ends: "
+                              "%d (loops.tsv)" % (sum(1 for r in loops_found if r[0] == "wait"),
+                                                  sum(1 for r in loops_found if r[0] == "endless")))
+
+    # the variables code reaches past the end of through their address
+    if args.reach:
+        loop_lines.append(reach_report(args, built, compile_cmd, port_built, out, image, unlink))
+
     # comparison with an earlier run
     compare_lines = []
     if args.compare:
@@ -7209,8 +7598,15 @@ def main():
                 if a or b:
                     compare_lines.append("  %-22s %5d -> %5d (%d new, %d gone)" % (g, len(a), len(b),
                                                                              len(b - a), len(a - b)))
+            loop_note, loop_details = compare_loops(old_dir / "loops.tsv", loops_found) \
+                if loops_found is not None else (None, [])
+            if loop_note:
+                loop_lines.append("  " + loop_note + (" (%s)" % "; ".join(
+                    d.split("\t")[2] for d in loop_details[:6]) if loop_details else ""))
             with open(out / "compare.txt", "w") as f:
                 f.write("\n".join(compare_lines) + "\n")
+                if loop_note:
+                    f.write("\n# %s\n" % loop_note + "".join(d + "\n" for d in loop_details))
                 f.write("\n# files that now build\n" + "".join(x + "\n" for x in gained))
                 f.write("\n# files that no longer build\n" + "".join(x + "\n" for x in lost))
                 for title, names in (("new undefined names", sorted(set(new_group) - set(old_group))),
@@ -7274,6 +7670,48 @@ def main():
         for l in windows_lines[:1]:
             say(l)
 
+    # the game's C runtime calls: each name, where its definition for the
+    # game comes from, and (--count-calls with --run) how often the game
+    # called it in the run; then the runtime and helper names only the
+    # port's own code calls
+    runtime_note = ""
+    if runtime_rows or rows:
+        counts = counters.get("counts") if counters else None
+        firsts = counters.get("first", {}) if counters else {}
+        planned = set(r[0] for r in runtime_rows)
+        crows = []
+        for i, r in enumerate(runtime_rows):
+            if counts is not None:
+                calls, first = str(counts[i]), ("%.2f" % firsts[i]) if i in firsts else ""
+            else:
+                calls, first = "not counted" if not count_obj else "not run", ""
+            crows.append([r[0], r[1], "the port: %s" % r[4] if r[4] else "the host: %s" % r[5],
+                          str(len(r[2])), str(len(r[3])), calls, first,
+                          ", ".join(sorted(obj_src.get(o, o) for o in r[2])[:6])])
+        for r in rows:
+            if r[0] in ("runtime", "compiler-helper") and r[2] not in planned:
+                crows.append([r[2], r[0], "the host: %s" % r[5].split(" (")[0], "0", str(r[3]),
+                              "the game's objects do not name it", "", ""])
+        with open(out / "runtime-calls.tsv", "w") as f:
+            f.write("name\tkind\tdefined for the game by\tgame objects\tport objects\tcalls by the game "
+                    "in the run\tfirst call (s)\tfirst game objects\n")
+            for r in crows:
+                f.write("\t".join(r) + "\n")
+        nport = sum(1 for r in runtime_rows if r[4])
+        runtime_note = "the game's C runtime calls (runtime-calls.tsv): %d names the game's objects call " \
+            "that no game object defines, %d defined for the game by the port (%s), %d by the host's " \
+            "libraries; %d more only the port's own code calls" % (
+                len(runtime_rows), nport, ", ".join(sorted(set(r[4] for r in runtime_rows if r[4]))) or "none",
+                len(runtime_rows) - nport, len(crows) - len(runtime_rows))
+        if counts is not None:
+            called = [(firsts.get(i, 0.0), runtime_rows[i][0], counts[i]) for i in range(len(runtime_rows))
+                      if counts[i]]
+            runtime_note += "; in the run the game called %d of the %d (%s)" % (
+                len(called), len(runtime_rows), ", ".join("%s %d" % (n, c) for t, n, c in sorted(called)))
+        elif count_obj:
+            runtime_note += "; %s" % count_note + (", not read in a run" if not counters else
+                                                   ", the run's counters were not read")
+
     # summary
     lines = []
     lines.append("port link (%s%s), tag %s: %s" % (
@@ -7300,6 +7738,8 @@ def main():
         lines.append(linux_note)
     if replace_note:
         lines.append(replace_note)
+    if runtime_note:
+        lines.append(runtime_note)
     if getattr(args, "stand_in", None):
         lines.append("stand-ins asked (%s): %s" % (STAND_INS_FILE, ", ".join(args.stand_in)))
     lines.append("link: %s" % link_note)
@@ -7351,6 +7791,7 @@ def main():
                                               "match" % plat_ms if plat_ms else ""))
     lines.append("platform names in the probe failures' logs: %d (probe-platform-names.tsv; "
                  "every error up to the error limit)" % len(blocked))
+    lines.extend(loop_lines)
     lines.extend(compare_lines[:1 + len(GROUPS)])
     lines.extend(windows_lines)
     lines.append("time: compile %.0f s, total %.0f s" % (t_compile, time.time() - t0))
@@ -7363,7 +7804,11 @@ def main():
                    "port_sources": port_results, "port_resolved": len(port_resolved),
                    "run": run_note, "kept": sum(1 for r in keep_rows if r[3].startswith("kept")),
                    "shadows": shadows, "host_check": len(host_check),
-                   "replaced": [r[0] for r in replace_rows if r[5].startswith("replaced")]}, f, indent=1)
+                   "replaced": [r[0] for r in replace_rows if r[5].startswith("replaced")],
+                   "game_runtime": dict((r[0], {"defined by": r[4] or r[5], "game objects": len(r[2]),
+                                                "calls": counters["counts"][i] if counters and
+                                                counters.get("counts") else None})
+                                        for i, r in enumerate(runtime_rows))}, f, indent=1)
     sys.stdout.write(summary)
     return 0
 

@@ -2002,6 +2002,19 @@ struct s_item_flags_view_10b850
 // rows reached per part are opening 2, bounce dot 0, settle 9, clamp 0, flow 5, velocity add 0, marker spin 109, marker
 // crosses 24, item spin 38, tail 19. So no layout gives the settle, flow, spin or tail parts in full, and those still
 // differ in source form. Still BLOCKED-BY 0x16a040. Body unchanged at 748.
+// M3 lane GB r159 (16 compiled untried real fast trials on the 748 base with all 14 matched peers 0x10b190, 0x10b360,
+// 0x10b4d0, 0x10c880, 0x10ca80, 0x10d5f0, 0x10d710, 0x109a00, 0x146320, 0x168f40, 0x1697c0, 0x181db0, 0x170d70 and
+// 0x1ecf50 MATCH every run, 0 caveats; control 748 at 4096/4096 B, +0x2; body unchanged): existing
+// `point_offset_along_vector` on the first nudge alone or on both nudges 747 (`4096 B`, under the 8-point keep bar), on
+// the second nudge alone 748 (`4096 B`), and on position integration 834 (`4130 B`); typed attachment fields on `s_item`
+// replacing raw `+0x13b`/`+0x13c`/`+0x140` offsets tie 748 (`4096 B`); `spin_axis` pointer local across the four spin
+// calls 786 (`4115 B`); `vector3f_scale` with `dot3f` or `item_dot` inlined inside for settle angular scaling 792
+// (`4145 B`, also 792 paired with `dot3f` at slow/bounce and `point_offset_along_vector` on both nudges); asymmetric
+// `cross3f` on marker crosses + `cross3f` on tail `side` + `cross3f_staged` on tail `forward` 808 (`4102 B`; with settle
+// `vector3f_scale`/`dot3f` + both `point_offset_along_vector` nudges 794 at `4143 B`); `cross3f` on marker crosses alone
+// 808 (`4102 B`); `cross3f` on tail `side` alone 815 (`4110 B`); `if/else if` for switch #1 855 (`4098 B`); flow `side`
+// with `flow` on the left of each product 913 (`4041 B`); flow `cross3f` + `dot3f` + `vector3f_add_scaled` 938
+// (`4018 B`). Still BLOCKED-BY 0x16a040. Body unchanged at 748.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

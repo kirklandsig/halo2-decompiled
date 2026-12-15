@@ -8034,6 +8034,25 @@ public:
 // state <= 2`, stepping `state += 8` in the first-pass body, and `>= 1` magazine/rounds tests all tie 495 (`1815 B`).
 // Still BLOCKED-BY 0x106030 (expanded at the slot loop) and held-pair escape / symbol-count residuals. Body unchanged
 // at 495.
+// AC766. The 0x40 frame still exceeds 0x3c. The slot query expands, and the held loop compares
+// +0x13c in memory before a separate CL read. Walk slots to the end, saving distance or position
+// 567/551. End sentinel, minimum or first handle 545/547/545. Stop at a loaded record by break,
+// for or while condition 532/551/551. Test exhaustion 498, advance before testing each ordinal
+// 495, stop on the first loaded ordinal 533. Primary match then alternate on a miss 547, after
+// the advancing scan 499 with either acceptance or rejection. On that scan, include presence
+// in the match 495, select a matching handle 488 or an optional object 545. The fallback with
+// function_1008f0 for slots, hands or both gives 498/536/535. Slots alone recover the call to
+// 0x106030, both strides and the count reload. Handle alone 533, on the scan with the slot query
+// 487 or both queries 499. 488/487 held as patches for keeping the handle across the call.
+// Only the combination gains eight. Ordinal alone, after scan or with both queries 545/499/532.
+// Share the secondary clear 509, assign the pair directly 547, independent hand conditions 511,
+// choose heat or dual test 510. Final clears without rewriting the pair 493, local eligibility
+// 526, both frame 0x44. Default both handles to NONE 530. Publish presence or set only the occupied
+// mode 556/548, with unit_action_pool_hand_weapon_get 541/551. First or both modes from the tests
+// 546/510. One enabled fill 486 held as a patch for store order. Retail clears then sets each pair.
+// On the 498 slot query, unit_at_masked_index for unit, item or both 508/498/508. The unit
+// getter delays the EBP save but still spills a flag. Hand getter, function_101240 or function_101640
+// 499/497/513, all three 500 or 501 with both reserve queries. All keep the separate CL read.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {

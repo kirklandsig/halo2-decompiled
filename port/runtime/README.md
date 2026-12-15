@@ -326,7 +326,10 @@ scales 2, 4 and 8, an address alone, an index with no base, the stack
 pointer and the frame pointer as base), checks the bytes moved and those
 around them, the other XMM and general registers and the flags, the
 count; the game's own shape (an object in a char buffer at 4 past a
-boundary, read through the compiler layer's `__m128` at -O0: two moves);
+boundary, read at -O0: through the compiler layer's `__m128` no move,
+since `-fmax-type-align` has such reads take any address, and through a
+structure whose declaration states its alignment, as the game's
+`__declspec(align(16))` types do, two moves; 2026-12-15);
 a move on another thread; a handler set later and the fix-up put in front
 again; and with a catcher of its own as the next handler, what it must
 leave: an SSE computation on an unaligned operand, a load from an
@@ -491,7 +494,8 @@ differs (console paths under `HALO2_PORT_ROOT`, a search closed by
 offline socket start-up): 102 checks, which pass on Linux (where the
 address check reads the ELF image's range) and under Wine (2026-12-12).
 With the ten other families, the gamepad backend's seven runs and the
-host layer's test, 13 Windows programs make 580 checks in 20 runs (522
+host layer's test, 13 Windows programs make 582 checks in 20 runs (580
+before the game's shape was read through both types, 2026-12-15; 522
 in 18 before the fix-up of aligned SSE moves and its test's two runs,
 2026-12-15; 518 before the four of the memory call for host code; 503
 before round 268's two runs of the motor stop on the start-up's ways out
@@ -510,7 +514,7 @@ ucrtbase` runs the same programs linked against `ucrtbase.dll` (with
 the compiler layer's runtime in each, as in the game's image: the host
 layer's `snprintf` is made over
 `_vsnprintf`, which that DLL does not export), in
-`build/port/runtime/windows-ucrtbase`: 580 of 580 checks pass there too
+`build/port/runtime/windows-ucrtbase`: 582 of 582 checks pass there too
 (2026-12-15). The runtime's Windows objects and the start-up
 import 42 host calls (36 of them the runtime's; the fix-up's three since
 2026-12-15), none of them a game name.

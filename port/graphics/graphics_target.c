@@ -135,6 +135,131 @@ int port_depth_describe(struct D3DPixelContainer const *surface, struct port_tar
 	return 1;
 }
 
+/* round 346: a swizzled 32-bit colour target. The game makes swizzled
+   render textures in two places. function_14850 makes two 64 x 64
+   textures (function_0158f0 with bitmap format 11, one level), whose
+   level 0 surfaces are function_14bc0's targets 16, 29 and 17; and
+   function_1d770 makes render entries 13, 21 and 22 swizzled (entry 13:
+   function_1df20(13, 2, 256, 256, false, false, 3, ...), 256 x 256 with
+   three levels, each level with a header of its own: Common 0x50001, the
+   level's data, no size word, function_1d6f0's format word with the
+   level's shape; function_14bc0's case 13 binds one of its levels as the
+   colour target with no depth buffer, function_01dd20(13, element)). The
+   whole game's runs draw into function_14850's (round 347's scratch
+   print: one target, the format word 0x06610629, its data in the
+   textures' memory and not in the render entries'; 50 draws and clears
+   before the second level, the rest from its start).
+   Such a target is 0x06 or 0x07 (the swizzled twins of 0x12 and 0x1e,
+   port_format_linear_of), one flat level whose shape the format word
+   gives, where a colour target may be. Its pixels are drawn and cleared
+   in a copy in rows (port_swizzled_open), by the software path, and go
+   back to the memory in the swizzled order (port_swizzled_close); the
+   game reads them back as a texture, as it reads any swizzled texture. */
+static int port_swizzled_describe(struct D3DPixelContainer const *surface, struct port_target *out)
+{
+	struct port_level level;
+	DWORD format, linear;
+	if (!surface || surface->Size || !surface->Data)
+		return 0;
+	format = (surface->Format >> 8) & 0xff;
+	linear = port_format_linear_of(format);
+	if (linear == format || !port_target_format(linear) || (surface->Format & PORT_FORMAT_CUBEMAP) ||
+		!port_container_level(surface, 0, 0, &level) || level.depth > 1 ||
+		!port_target_memory(surface->Data, (size_t)level.width * level.height * 4))
+		return 0;
+	out->physical = surface->Data;
+	out->bits = (BYTE *)port_video_pointer(surface->Data);
+	out->width = level.width;
+	out->height = level.height;
+	out->pitch = level.width * 4;
+	out->format = linear;
+	out->depth = 0;
+	return 1;
+}
+
+/* the swizzled target's pixels in rows (the copy the draw or clear works
+   on), and back to the memory in function_358d0's order */
+static BYTE *port_swizzled_rows;
+static size_t port_swizzled_room;
+
+static int port_swizzled_open(struct port_target const *swizzled, struct port_target *rows)
+{
+	size_t bytes = (size_t)swizzled->width * swizzled->height * 4;
+	DWORD x, y;
+	DWORD const *memory = (DWORD const *)swizzled->bits;
+	DWORD *linear;
+	if (port_swizzled_room < bytes)
+	{
+		BYTE *more = realloc(port_swizzled_rows, bytes);
+		if (!more)
+			return 0;
+		port_swizzled_rows = more;
+		port_swizzled_room = bytes;
+	}
+	/* with the backend on: what it holds of the memory comes there first
+	   (it keeps no image of a swizzled target, so nothing does) */
+	if (port_vulkan_on())
+		port_vulkan_memory_access(swizzled->physical);
+	linear = (DWORD *)port_swizzled_rows;
+	for (y = 0; y < swizzled->height; y++)
+		for (x = 0; x < swizzled->width; x++)
+			linear[(size_t)y * swizzled->width + x] = memory[port_swizzle(x, y, swizzled->width, swizzled->height)];
+	*rows = *swizzled;
+	rows->bits = port_swizzled_rows;
+	return 1;
+}
+
+static void port_swizzled_close(struct port_target const *swizzled)
+{
+	DWORD x, y;
+	DWORD *memory = (DWORD *)swizzled->bits;
+	DWORD const *linear = (DWORD const *)port_swizzled_rows;
+	for (y = 0; y < swizzled->height; y++)
+		for (x = 0; x < swizzled->width; x++)
+			memory[port_swizzle(x, y, swizzled->width, swizzled->height)] = linear[(size_t)y * swizzled->width + x];
+}
+
+/* round 347: a draw (clear 0) or a clear (1) counted under the swizzled
+   target's shape, for the notes */
+static void port_swizzled_count(struct port_target const *swizzled, int clear)
+{
+	unsigned i;
+	for (i = 0; i < 8; i++)
+	{
+		struct port_swizzled_shape *shape = &port_target_counts.swizzled_shapes[i];
+		if (!shape->width)
+		{
+			shape->width = swizzled->width;
+			shape->height = swizzled->height;
+		}
+		if (shape->width == swizzled->width && shape->height == swizzled->height)
+		{
+			if (clear)
+				shape->clears++;
+			else
+				shape->draws++;
+			return;
+		}
+	}
+}
+
+/* the draws and clears counted under a swizzled target's shape, for the
+   tests (0 and 0 for a shape not met) */
+void port_swizzled_shape_counts(DWORD width, DWORD height, unsigned long counts[2])
+{
+	unsigned i;
+	counts[0] = counts[1] = 0;
+	for (i = 0; i < 8; i++)
+	{
+		struct port_swizzled_shape const *shape = &port_target_counts.swizzled_shapes[i];
+		if (shape->width == width && shape->height == height && width)
+		{
+			counts[0] = shape->draws;
+			counts[1] = shape->clears;
+		}
+	}
+}
+
 /* for the tests (round 344): whether the device takes a surface's
    header as a depth target (1) and as a colour target (2); the memory is
    not touched */
@@ -230,11 +355,26 @@ void port_target_clear(DWORD flags, D3DCOLOR color, float z, DWORD stencil)
 	DWORD mask = port_clear_mask(flags);
 	DWORD x0, y0, x1, y1;
 	port_depth_clear(flags, z, stencil);
+	/* round 346: a swizzled target, cleared in its copy in rows */
+	if (mask && !port_target_describe((struct D3DPixelContainer const *)port_graphics.render_target, &target) &&
+		port_swizzled_describe((struct D3DPixelContainer const *)port_graphics.render_target, &target))
+	{
+		struct port_target rows;
+		if (port_swizzled_open(&target, &rows))
+		{
+			port_viewport_rectangle(&rows, &x0, &y0, &x1, &y1);
+			port_software_clear(&rows, x0, y0, x1 - x0, y1 - y0, mask, color);
+			port_swizzled_close(&target);
+			port_target_counts.swizzled_clears++;
+			port_swizzled_count(&target, 1);
+			port_target_counts.software_clears++;
+			return;
+		}
+	}
 	if (!mask || !port_target_describe((struct D3DPixelContainer const *)port_graphics.render_target, &target))
 	{
 		/* no colour asked (depth and stencil alone), or a target the
-		   device cannot work on (a 16-bit or swizzled render texture):
-		   counted */
+		   device cannot work on (a 16-bit render texture): counted */
 		port_target_counts.uncleared++;
 		return;
 	}
@@ -281,21 +421,43 @@ static void port_target_drawn(unsigned long pixels, int answer)
 	port_visibility_software(pixels, answer);
 }
 
+/* a draw on a target (software_only: by the software path, as on a
+   swizzled target's copy in rows) */
+static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count,
+	struct port_target target, int software_only);
+
 void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count)
+{
+	struct port_target target, rows;
+	port_visibility_draw(0, 0);
+	if (count && port_target_describe((struct D3DPixelContainer const *)port_graphics.render_target, &target))
+	{
+		port_target_draw_on(primitive, vertices, count, target, 0);
+		return;
+	}
+	/* round 346: a swizzled target, drawn in its copy in rows by the
+	   software path (the backend keeps no image of one) */
+	if (count && port_swizzled_describe((struct D3DPixelContainer const *)port_graphics.render_target, &target) &&
+		port_swizzled_open(&target, &rows))
+	{
+		port_target_draw_on(primitive, vertices, count, rows, 1);
+		port_swizzled_close(&target);
+		port_target_counts.swizzled_draws++;
+		port_swizzled_count(&target, 0);
+		return;
+	}
+	port_target_counts.undrawn++;
+}
+
+static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count,
+	struct port_target target, int software_only)
 {
 	static struct port_triangle *triangles;
 	static unsigned room;
-	struct port_target target;
 	struct port_pixel_state pixel;
 	DWORD x0, y0, x1, y1, mask = port_write_mask();
 	unsigned made;
 	int pixel_on;
-	port_visibility_draw(0, 0);
-	if (!count || !port_target_describe((struct D3DPixelContainer const *)port_graphics.render_target, &target))
-	{
-		port_target_counts.undrawn++;
-		return;
-	}
 	/* a list of n vertices makes at most 2n triangles, whatever its kind
 	   (a strip of lines two for each line) */
 	if (room < 2 * count)
@@ -358,6 +520,96 @@ void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *
 			room = made;
 		}
 		memcpy(triangles, cut, (size_t)made * sizeof(*triangles));
+	}
+	/* round 345: with the depth test on z and D3DRS_DEPTHCLIPCONTROL's
+	   bit 0 set (the light passes that draw the casters into the shadow
+	   map: function_0495e0 sets 1, or 0x10 when g_4ba014's bit 4 is set;
+	   function_0496f0 sets 0x10 for the passes that read the map, and
+	   function_0496a0, function_13450 and function_049740 0), a pixel
+	   whose depth lies outside 0 to the largest is left out: the
+	   triangles are cut at that range before they are drawn, for both
+	   paths alike (graphics_raster.c), which leaves out their parts at or
+	   behind the eye too. Under any other value a depth outside the range
+	   is held at its end, as before */
+	else if (pixel.depth == 1 && (D3D__RenderState[D3DRS_DEPTHCLIPCONTROL] & 1))
+	{
+		static struct port_triangle *cut, *between;
+		static unsigned cut_room;
+		if (cut_room < 4 * made)
+		{
+			struct port_triangle *more = realloc(cut, (size_t)4 * made * sizeof(*more));
+			if (!more)
+			{
+				port_target_counts.undrawn++;
+				return;
+			}
+			cut = more;
+			more = realloc(between, (size_t)2 * made * sizeof(*more));
+			if (!more)
+			{
+				port_target_counts.undrawn++;
+				return;
+			}
+			between = more;
+			cut_room = 4 * made;
+		}
+		made = port_clip_depth_range(triangles, made, cut, between, (float)PORT_DEPTH_MAX);
+		if (room < made)
+		{
+			struct port_triangle *more = realloc(triangles, (size_t)made * sizeof(*more));
+			if (!more)
+			{
+				port_target_counts.undrawn++;
+				return;
+			}
+			triangles = more;
+			room = made;
+		}
+		memcpy(triangles, cut, (size_t)made * sizeof(*triangles));
+	}
+	/* round 346: with no depth test, the triangles with a corner of no
+	   finite place are left out and the rest cut at the eye's plane (w at
+	   PORT_EYE_NEAR), for both paths alike (graphics_raster.c): a whole
+	   game's run found millions with a corner at or behind the eye in the
+	   second level's draws with no depth test, drawn through infinity */
+	else if (pixel.depth == 0 && port_eye_cut_needed(triangles, made))
+	{
+		static struct port_triangle *cut;
+		static unsigned cut_room;
+		if (cut_room < 2 * made)
+		{
+			struct port_triangle *more = realloc(cut, (size_t)2 * made * sizeof(*more));
+			if (!more)
+			{
+				port_target_counts.undrawn++;
+				return;
+			}
+			cut = more;
+			cut_room = 2 * made;
+		}
+		made = port_clip_eye(triangles, made, cut);
+		if (room < made)
+		{
+			struct port_triangle *more = realloc(triangles, (size_t)made * sizeof(*more));
+			if (!more)
+			{
+				port_target_counts.undrawn++;
+				return;
+			}
+			triangles = more;
+			room = made;
+		}
+		memcpy(triangles, cut, (size_t)made * sizeof(*triangles));
+	}
+	/* round 346: on z without the cut at the depth range, the triangles
+	   with a corner at or behind the eye, which no cut leaves out, counted
+	   for the notes (whole games' runs found none) */
+	if (pixel.depth == 1 && !(D3D__RenderState[D3DRS_DEPTHCLIPCONTROL] & 1))
+	{
+		unsigned i;
+		for (i = 0; i < made; i++)
+			if (!(triangles[i].w[0] > 0.0f && triangles[i].w[1] > 0.0f && triangles[i].w[2] > 0.0f))
+				port_pixel_counts.behind_eye_z++;
 	}
 	/* lines and points are drawn whichever way they turn */
 	if (port_primitive_culled(primitive))
@@ -422,7 +674,7 @@ void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *
 	   backend works on them again. */
 	{
 		int routed = 0;
-		if (!pixel_on && port_vulkan_on())
+		if (!pixel_on && port_vulkan_on() && !software_only)
 		{
 			unsigned i;
 			routed = port_vulkan_weighs();
@@ -433,7 +685,8 @@ void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *
 		{
 			if (port_vulkan_on())
 			{
-				int done = port_vulkan_pixel_draw(&target, triangles, made, x0, y0, x1, y1, mask, &pixel);
+				int done = software_only ? 0 :
+					port_vulkan_pixel_draw(&target, triangles, made, x0, y0, x1, y1, mask, &pixel);
 				if (done)
 				{
 					port_target_counts.backend_draws++;
@@ -457,10 +710,13 @@ void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *
 						if (pixel.samplers[stage].on && pixel.samplers[stage].bits)
 							port_vulkan_memory_read(pixel.samplers[stage].physical);
 				}
-				port_vulkan_memory_access(target.physical);
+				if (!software_only)
+				{
+					port_vulkan_memory_access(target.physical);
+					port_pixel_counts.software_for_backend++;
+				}
 				if (pixel.depth || pixel.stencil)
 					port_vulkan_memory_access(pixel.depth_physical);
-				port_pixel_counts.software_for_backend++;
 			}
 			port_target_drawn(port_raster(&target, triangles, made, x0, y0, x1, y1, mask,
 				pixel_on ? &pixel : NULL), 1);
@@ -469,7 +725,8 @@ void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *
 		}
 	}
 	{
-		int done = port_vulkan_on() ? port_vulkan_draw(&target, triangles, made, x0, y0, x1, y1, mask) : 0;
+		int done = port_vulkan_on() && !software_only ?
+			port_vulkan_draw(&target, triangles, made, x0, y0, x1, y1, mask) : 0;
 		if (done)
 		{
 			port_target_counts.backend_draws++;
@@ -714,6 +971,18 @@ static void port_frame_notes(char const *path, struct port_target const *target)
 	fprintf(file, "primitives drawn by the drawing backend\t%lu\n", port_target_counts.backend_draws);
 	fprintf(file, "primitives not drawn (no program, no target worked on, nothing to draw)\t%lu\n",
 		port_target_counts.undrawn);
+	fprintf(file, "primitives drawn and clears done on a swizzled target (in rows, by the software path)\t%lu, %lu\n",
+		port_target_counts.swizzled_draws, port_target_counts.swizzled_clears);
+	{
+		unsigned i;
+		fprintf(file, "of them, by the target's shape (width x height: draws, clears)\t");
+		for (i = 0; i < 8 && port_target_counts.swizzled_shapes[i].width; i++)
+			fprintf(file, "%s%lu x %lu: %lu, %lu", i ? "; " : "",
+				(unsigned long)port_target_counts.swizzled_shapes[i].width,
+				(unsigned long)port_target_counts.swizzled_shapes[i].height,
+				port_target_counts.swizzled_shapes[i].draws, port_target_counts.swizzled_shapes[i].clears);
+		fprintf(file, "%s\n", port_target_counts.swizzled_shapes[0].width ? "" : "none");
+	}
 	fprintf(file, "draws of lines, of points (each line or point two triangles)\t%lu, %lu\n",
 		port_target_counts.line_draws, port_target_counts.point_draws);
 	fprintf(file, "triangles\t%lu\n", port_target_counts.triangles);
@@ -757,8 +1026,14 @@ static void port_frame_notes(char const *path, struct port_target const *target)
 	fprintf(file, "pixels the depth test kept out\t%lu\n", port_pixel_counts.depth_tested_out);
 	fprintf(file, "pixels outside the depth clip planes\t%lu\n", port_pixel_counts.depth_clipped);
 	fprintf(file, "triangles the near plane cut (the depth test on w)\t%lu\n", port_pixel_counts.near_cut);
+	fprintf(file, "triangles cut at the depth range (the depth test on z, the depth clip's bit 0)\t%lu\n",
+		port_pixel_counts.depth_range_cut);
 	fprintf(file, "triangles cut at the guard lines (a corner far outside the window)\t%lu\n",
 		port_pixel_counts.guard_cut);
+	fprintf(file, "triangles with no depth test cut at the eye's plane (a corner at or behind the eye), and left out "
+		"with a corner of no finite place\t%lu, %lu\n", port_pixel_counts.eye_cut, port_pixel_counts.eye_placeless);
+	fprintf(file, "triangles with a corner at or behind the eye on z without the cut at the depth range (drawn as "
+		"they are)\t%lu\n", port_pixel_counts.behind_eye_z);
 	fprintf(file, "draws with the stencil test on\t%lu\n", port_pixel_counts.stencil_draws);
 	fprintf(file, "pixels the stencil test kept out\t%lu\n", port_pixel_counts.stencil_tested_out);
 	fprintf(file, "triangles weighed through 1/w (colours and texture coordinates)\t%lu\n",
@@ -802,6 +1077,7 @@ static void port_frame_notes(char const *path, struct port_target const *target)
 		unsigned long c[PORT_VULKAN_PIXEL_COUNTS];
 		port_vulkan_pixel_counts(c);
 		fprintf(file, "draws through the drawing backend's pixel stage\t%lu\n", c[0]);
+		fprintf(file, "of them, drawn in the depth buffer's pass alone (no colour written)\t%lu\n", c[30]);
 		fprintf(file, "of them left to the software path: shader refused, texture, border colour, depth buffer, "
 			"other\t%lu, %lu, %lu, %lu, %lu\n", c[1], c[2], c[3], c[4], c[5]);
 		fprintf(file, "the backend's texture images made, texture uploads, samplers\t%lu, %lu, %lu\n", c[6], c[7], c[8]);
