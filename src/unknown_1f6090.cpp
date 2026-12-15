@@ -980,6 +980,15 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // `memcpy` 16-byte tail copy `1608` (`7104 B`); dropping `ratio` local `1615` (`7100 B`); preset `direction = *forward`
 // ahead of `switch (axis)` `1644` (`7068 B`); combining staged `projection`-first weave + `memcpy` tail + no `ratio` +
 // single `function_1fa7f0()` `1632` (`7092 B, +0x13, fr=0x1b0, c=78/77`). Body unchanged at 1509.
+// F635. Still 0x1ac against 0x1b0, actor offset +0x68 against +0x58. Both path tests through
+// actor_moving_get recover the EDX base and LEA at 1582. Movement view for path state, also for
+// both indices or all shared fields, 1568 each. Entry validity gating arrival 1636, nullable
+// entry selection 1670, validity with normalize3d 1630, flat vector3f_assign with normalize3d 1695.
+// vector3f_assign for the turn input alone gives the 0x1b0 frame and one cosine load at +0x90
+// but 1585 at +0x13. With both path tests 1588 and the extra load returns. With rotate_vector_170d70 1591.
+// Stepwise planar dots at both path tests 1594. shape_dot on two or three headings 1591 each.
+// Planar dot in the approach projection 1509, stepwise 1596. Motion from the final trace threshold
+// 1602, a separate required dot on hit 1524. Shared turn permission 1509, sector result flag 1588.
 // M3 lane GA r157 (22 genuinely untried compiled fast trials across 2 batches checking all 10 matched peers 0x1f38c0,
 // 0x1c83c0, 0x1e2f50, 0x26c590, 0x26d100, 0x1f8660, 0x1f50e0, 0x146650, 0x1fa600 and 0xe70b0 MATCH every run, 0
 // caveats; control 1509 at 7132/7132 B, +0x2, fr=0x1ac, 79/77 calls; body unchanged): standalone on HEAD: `else if`
