@@ -6190,6 +6190,18 @@ dword g_4b8430;
 // in a row loop 351. Double cell radius 447. Four-component rows in a loop or specialized per row
 // 741/814. New translated point from the decoder pointer or local copy 453/445, double light
 // products 548. NOT kept: grouped lookup and order, held as a patch.
+// F630 (127 unchanged). On the typed lookup with split bounds and byte draw selector, the
+// change at +0x733 is the reload of forward.j made at +0x567 and scaled at +0x79e for row 13.
+// It still precedes the scaled up.i for row 12. Per-row scalar accumulators, clamp_callback at
+// the direction attribute or direct packed position reads give 2 each. NOT kept: grouped lookup
+// and order, held as a patch. Plane pairs by column with dot_product2d or dot_product2d_stepwise
+// and cross_product2d 383/372. Forward via vector3f_scale and vector3f_add_scaled 30, left via
+// vector3f_scale 333. Scaled forward or up before each preceding attribute 206/240, forward
+// scaled in place per row or as a column 157/330. Double angular range for trig or both paths
+// 298/294, double turn fraction 14, double size weight or wide subtraction 347/317. Four-value
+// rows 133, row setter or row scale 111 each. Clamp after light, at size or at distance
+// 359/335/371, shared shifted orientation 125. Separate branch outputs for forward as a vector
+// or scalars 252/271, both plane vectors or scalars 426/426, up alone 328.
 // @retail 0x4e260
 void __stdcall function_4e260(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
