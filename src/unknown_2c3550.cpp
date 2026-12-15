@@ -1730,6 +1730,18 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // register and writes it back once, the search's flag is pushed as a zero-extended byte, and the state's point loads
 // the object and the radius ahead of the count test (what obstacle_list_add expands to), yet each of these costs rows
 // while 0x2c0d60 differs. Still BLOCKED-BY 0x2c0d60 and 0x2c0d00. Body unchanged at 625.
+// M3 lane GB r159 (14 compiled untried single-file fast trials with all 12 matched peers 0x270930, 0x26ccb0, 0x29a190,
+// 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 MATCH, 0x2c0d60 702, and
+// 0 caveats on 0x2c41b0 every run; control 625 at 2986/2986 B, +0xa; body unchanged): trace loop using `cur` and
+// `cur - 1`, existing `real_point3d_set` in both transform loops, typed actor and cache structs replacing raw offsets,
+// node-walk `output_index` stored ahead of `type`/`link_index`/`unknown02`, and `TEST_FIELD_BIT` on the slot-9 test all
+// tie 625 (`2986 B`); retry start via `input - 1` 626 (`2986 B`); swapped trace guard (`ignored != NONE ||
+// blocking.count > 0`) 686 (`2986 B`); `*out_count >= 4` using `break` alone 696 (`2970 B`, `+0x1`); passthrough copy
+// reading `previous_point`/`previous_node` from `input` without `dest` 696 (`2986 B`); `short first_output = 0` declared
+// ahead of the actor lookup 740 (`2986 B`); `radius = state->source.radius` floored at `0.2f` 746 (`2986 B`); `!found`
+// returning `false` directly 750 (`2970 B`); local output count in the copy-out loop alone 797 (`3029 B`); and `break` +
+// local output count + `input - 1` combined 818 (`3023 B`). Still BLOCKED-BY 0x2c0d60 and 0x2c0d00. Body unchanged at
+// 625.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

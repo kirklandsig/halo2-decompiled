@@ -3371,6 +3371,13 @@ struct s_unit_event
 // stack); the parameters as (info, object, owner, region, permutation, accumulator) at the definition, the
 // declaration and all six calls with the region index read directly 512 (first +0x2; 0xdaaa0 31, 0xdae60 31, 0xdb760
 // 9 and 0xd5de0 53 lost). Body unchanged.
+// M3 lane 8 r320 (reduced-image diff with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, 0xd9e70, 0xd9ff0, 0xda860 and 0xdaa50,
+// MATCH in a fast check; control 420 at 1868 B, +0xc; the earlier held lead rebuilt 33 at +0x74). Forms: the damage
+// source passed in place 459; the marker flag passed in place 420 (same code); the child walk as a while loop 420 (same
+// code); the section search shaped as the seat search (a count local, the index compared with the count) 450; the 0x80
+// block's test without its bool 483. Retail loads the pool global once ahead of the 0x60 test and keeps it in EDI over
+// the three drop blocks, rereading its data at each use with the datum offset in ESI; with every register then taken,
+// the constant 1 of the destroyed-permutation mask is spilled to the region argument's home. Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)

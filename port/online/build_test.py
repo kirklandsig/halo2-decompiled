@@ -3,8 +3,8 @@
 (online_offline.cpp) and their test (online_offline_test.cpp) as game files
 are built, link them with the host's C library, run the test, and list the
 names the stand-ins define. With --native, build the native networking too
-(online_native.cpp as a game file, online_host.c as host code, all with
-PORT_ONLINE_NATIVE), and run both tests: the offline one checks that every
+(online_native.cpp as a game file; online_host.c, voice_codec.c and
+voice_sound.c as host code; all with PORT_ONLINE_NATIVE), and run both tests: the offline one checks that every
 family not yet native still answers offline, and online_native_test.cpp
 drives the native families on the loopback interface.
 
@@ -50,7 +50,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SOURCES = ("online_offline.cpp", "online_offline_test.cpp")
 NATIVE_SOURCES = ("online_offline.cpp", "online_native.cpp", "online_offline_test.cpp",
                   "online_native_test.cpp")
-HOST_SOURCES = ("online_host.c", "online_native_test_host.c")
+HOST_SOURCES = ("online_host.c", "voice_codec.c", "voice_sound.c", "online_native_test_host.c")
+# the sound headset's test runs with this library in front of the host's
+SERVER_SOURCE = "online_native_test_server.c"
+SERVER_LIBRARY = "libpulse-simple.so.0"
 NATIVE_FLAG = "-DPORT_ONLINE_NATIVE"
 
 # The command this folder's host code (the *.c files) is built with: the
@@ -147,8 +150,8 @@ def main():
     log = []
     objects = []
 
-    def step(name, cmd):
-        p = subprocess.run(cmd, cwd=tree, env=env, capture_output=True, text=True,
+    def step(name, cmd, cwd=tree, env=env):
+        p = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True,
                            errors="replace")
         log.append("$ " + " ".join(cmd) + "\n" + p.stdout + p.stderr)
         text = (p.stdout + p.stderr).strip()
@@ -177,16 +180,29 @@ def main():
                 status = 1
                 break
             built[src] = obj
+    run_env = env
+    if args.native and not status:
+        # a settings-free environment, and the stand-in sound server
+        folder = os.path.join(out, "server")
+        os.makedirs(folder, exist_ok=True)
+        cmd = host_cc + [NATIVE_FLAG, "-fPIC", "-shared", os.path.join(HERE, SERVER_SOURCE),
+                         "-o", os.path.join(folder, SERVER_LIBRARY)]
+        if step("build " + SERVER_LIBRARY + " (the test's sound server)", cmd).returncode:
+            status = 1
+        run_env = {k: v for k, v in env.items() if not k.startswith("PORT_")}
+        run_env["LD_LIBRARY_PATH"] = folder + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
     if not status:
         if args.compiler == "gcc":
-            link = ["g++", "-m32"]
+            link = ["g++", "-m32", "-pthread"]
         else:
             # GNU ld keeps Microsoft's decorated names whole; the msvc
             # targets' code is not position-independent
-            link = ["clang++", "--target=i686-linux-gnu", "-fuse-ld=bfd", "-no-pie"]
+            link = ["clang++", "--target=i686-linux-gnu", "-fuse-ld=bfd", "-no-pie",
+                    "-pthread"]
         port = [built["online_offline.cpp"]]
         if args.native:
-            port += [built["online_native.cpp"], built["online_host.c"]]
+            port += [built["online_native.cpp"], built["online_host.c"], built["voice_codec.c"],
+                     built["voice_sound.c"]]
         programs = [("online_offline_test", port + [built["online_offline_test.cpp"]])]
         if args.native:
             programs.append(("online_native_test", port + [built["online_native_test_host.c"],
@@ -195,7 +211,7 @@ def main():
             exe = os.path.join(out, name)
             if step("link " + name, link + objs + ["-o", exe]).returncode:
                 status = 1
-            elif step("run " + name, [exe]).returncode:
+            elif step("run " + name, [exe], cwd=out, env=run_env).returncode:
                 status = 1
 
         def defined(objs):

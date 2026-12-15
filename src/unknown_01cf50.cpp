@@ -5546,182 +5546,53 @@ struct s_filter_coordinates
     s_filter_vector offsets[4];
 };
 
-// score 656 (was 686): one note (the MiniMax lines here were stacked above the earlier header line, Round 1 below).
-// MiniMax I (11-15): no new form, no lower score (656): the four weights are copied into g_4c19b0..bc with four
-//   float stores here, retail moves four dwords; the same score (642) comes from a memcpy of each weight or from
-//   declaring the four globals as dwords, but both change how the shared globals are read or declared and were
-//   dropped at review, and the four globals live in two of this lane's files, so they are not adjacent in our
-//   image either way. What still differs: our frame is 0x9c against retail's 0x98 (one local too many), our four
-//   global stores are scheduled after `sub esp` while retail's are before it, and retail pushes ebp/ebx/edi/esi
-//   where we push ebx/ebp/esi/edi.
-// MiniMax H (11-14, third pass): no new form, no lower score (642); retail converts the four viewport floats in the
-//   order left (0x4b9dd2), top (0x4b9dd0), right (0x4b9dd6), bottom (0x4b9dd4) at 0x2d344, and declaring them in
-//   that order reproduces that order in the compiled side and still scores 642, because the four-byte frame
-//   difference hides it. Retail's eight surface dimensions are eight separate locals and not one array - the widths
-//   at 0x94, 0x7c, 0x80 and 0x74 and the heights at 0x70, 0x78, 0x88 and 0x90 (read at 0x2dae8-0x2db37) - writing
-//   them out as eight scalars moves the body to 2536 bytes and scores 772, so the array form is kept.
-// MiniMax H (11-14, second pass): no new form, no lower score (642); the frame is the whole story, because our
-//   frame is 0x9c against retail's 0x98, so every [esp+0xNN] reference after the prologue compares against a
-//   different slot and the listing desynchronises. The local slots each side uses were mapped by tracking the
-//   stack depth through both listings (ours reach -0x100 and -0xd8 and -0xc4 where retail reach -0xf4 and -0x88
-//   and -0x68), and the two sets differ in more than one slot, so the extra four bytes are a different slot
-//   assignment rather than one missing local. Two instruction-level differences are visible inside the block:
-//   retail multiplies the scale by the height in memory (fmul dword ptr [esp+0xa4], the scale in st(0)) where
-//   this build loads the height and multiplies st(1) (fld dword ptr [esp+0x98]; fmul st(1)) and leaves the scale
-//   on the x87 stack (an extra fstp st(0)); MSVC canonicalises the operand order of the multiply, and writing
-//   the operands the other way round does not change it. Retail loads the filter count's index with movzx where
-//   this build uses xor ecx, ecx and a 16-bit move. The permuter (2 tries in 329 s) found nothing better than the
-//   baseline 642.
-// MiniMax H (11-14), NOT kept at review (memcpy of each float only steers the stores into integer moves; 0x2d140 656 -> 642 back to main): the weight copy now copies the four weights into g_4c19b0..bc with memcpy, which the
-//   compiler turns into retail's four dword moves without a cast on the globals' addresses (the same score
-//   642, was 656, as a dword-typed global block, but no pun on the shared globals and no change to their
-//   declared type). The body length now matches retail's 2652 bytes. What still differs: our frame is 0x9c
-//   against retail's 0x98 (one local too many), our four global stores are scheduled after `sub esp` while
-//   retail's are before it, and retail pushes ebp/ebx/edi/esi where we push ebx/ebp/esi/edi.
-// Earlier 656 (was 686), 2664 bytes (retail 2652). Round 1 of #1066: first statement-by-statement logic walk.
-// Behaviour fixed: the filter-pass test compared the weights with 1.0f; retail compares with 0.0f (constant at
-// 0x45dbd8) and SKIPS the pass when the flag bit is set and that weight is 0 (the test was inverted); the pass
-// result was written back into `target`, but retail never writes [esp+0x1c] after the mode switch: every later
-// pass and filter keeps using `target` and the result goes only to g_485a78[filter] (`result`, or `target` when
-// the pass is skipped). Retail details now followed: the surface sizes are one data/flag95 test per surface
-// (if/else, as 0x1dd60); the size clamp is on the float before the conversion (comiss/ja against 64.0f at
-// 0x45dc90) and the area limit is the float 76800.0f at 0x45e4f8; `pass` is a branch on the raw word 0xffff;
-// `variant` is retail's nested weight tests; output/alternate are set per filter branch (656, was 665).
-// Not matched, none changes behaviour:
-// - the weight copy: retail moves four dwords (mov pairs) to g_4c19b0..bc, ours loads floats. A dword cast on the
-//   globals (`*(dword *)&g_4c19b0 = ((dword const *)weights)[0]` x4) scores 10 lower (655 before the output/
-//   alternate change) but is a cast on globals' addresses, so it is not kept; a dword local re-read as real: 732.
-// - retail's three jump tables (mode at record+0x60 twice, attribute at 0x2db78) have no bounds check; their
-//   shapes are reached with `switch (*(word const *)(record + 0x60))` read at each use, `default: __assume(0)`,
-//   `long target;` set in the cases (case 0 sets 0), `/ 2` and `/ 4` for the sizes, and the position switch as
-//   four complete bodies (case 1 without the multiply, cases 2 and 3 each load 0.5f or 0.25f and join one tail,
-//   as retail) but that build scores 739-749 (2720 bytes): D3DDevice_End is inlined (+45 bytes), retail calls
-//   0x3fb480. End is inlined in EVERY variant tried (including the original), and the scalar-surface form
-//   (texture_surface_dimensions x4, retail's slots 0x94/0x70, 0x7c/0x78, 0x80/0x88, 0x74/0x90) makes the
-//   build call both Begin and End (701); retail inlines Begin and calls End. Scores here are confounded by that
-//   until the inline state matches: weights alone 641, dims alone 642, both 663 on the old base.
-// - retail's position case 0 copies x/y with integer moves; ours uses movss. Retail counts the side/column loops
-//   up (inc, cmp, jle); ours counts down. A per-row pointer walk and `*entry & 4` re-read compile the same.
-// M3 lane 16 r214 (fast, plain and full checks; control 656; body unchanged). Held lead: the four weights as one
-// real[4] block (retail's adjacent g_4c19b0..bc, defined once beside 0x336f0's reads of its first two) copied with
-// one memcpy of the array 642 at retail's 2652 B (retail's four dword moves; 0x336f0 still MATCH), but the full
-// check loses the matched 0x24cf66 (a layout flipper), so main's four globals stand; held as a patch. On the block
-// form: the four surface sizes through texture_surface_dimensions into eight named locals 772 (2536 B, as before);
-// the three jump tables as switches with `default: __assume(0)` (the target switch with `/ 2` and `/ 4` and one
-// call per case, the attribute switch, the position switch with case 1 unscaled and cases 2 and 3 scaled) 756
-// (2728 B: all three tables then sit at retail's rows, but the primitive-end call is still expanded where retail
-// calls it, and the 642 form expands it too: its 2652 B only balance a shorter mode block); the target switch and
-// the attribute default alone 709 (2696 B); the three switches with a redundant `if (0 < rows - 1)` ahead of the
-// row loop (diagnostic for that call's site rate) 746 (2720 B, still expanded).
-// M3 lane 7 r262 (h2m fast with 0x1bbd0/0x1dd60/0x1ddd0, all MATCH; control 656 at 2664 B, aligned 393): the tail's
-// reset pair as the existing 0x1bbd0 call 642 (2652 B, aligned 394: our link calls it out of line where retail has the
-// pair inline, so only the length moves); the four surface sizes through the existing 0x1dd60 in the loop 789 (2536
-// B), as four calls 884 (2428 B: our link keeps 0x1dd60 out of line at every site; retail calls it only in the filter
-// loop); the file's `__forceinline` surface helper at four sites into the array 776 (2536 B, Begin and End both called);
-// the else arm as two stores, width first (retail's order; the chained assignment stores the height first) 656 (same
-// score). Retail keeps the eight sizes in separate cells (widths 0x94/0x7c/0x80/0x74, heights 0x70/0x78/0x88/0x90).
-// AO r8 (fast; control 656 at 2664 B): the material read from the definition at each use 684 (frame 0x98 as retail,
-// which reads it again for the 0x16610 call, but the head's registers move); the group read through the tag entry 656
-// (same code); the target as a switch with one call per case and `/ 2`, `/ 4` (unbounded table as retail) 740 (2740 B);
-// the position as a switch (case 0 a point copy, case 1 unscaled, 2 and 3 scaled) 724 (2716 B: that block is then
-// retail's code, integer moves and tail merges included); that plus the material at each use 737; both switches 797,
-// with the mode read from the record at each switch as retail does 810 (2772 B); the position switch with the mode read
-// at each use 708. Every one keeps the primitive end expanded (about 60 bytes where retail calls 0x3fb480).
-// Grid coordinates through their declared fields 656, a typed four-real attribute and constant assignment 656,
-// typed offset vectors 656, all three together 656, four offsets added in a counted loop 656. A signed variant
-// table indexed by the active weights 659 (2652 bytes). A direct pass-range test 664. One eligibility predicate
-// 656. Storing each active or skipped filter result directly 656 (2652 bytes). Viewport spans at the rectangle
-// snapshot 668. Both retail-length forms retain the 0x9c frame and the entry MOVSS in place of the dword copy.
-// At +4 MOVSS remains, the 0x9c frame exceeds retail by four bytes and both primitive calls expand.
-// Member API throughout, Begin, End, both or just the vertex writes 656 each. texture_surface_dimensions
-// inside the loop 656, separate widths and heights directly 678 or via the helper 664. s_tag_array on
-// the passes, coordinates, filters or all 656. s_tag_reference for the material 694 (0x98 frame).
-// Point copy for unscaled vertices 703, two source rows by index 685 (0x98 frame), strip base 662, PIN on
-// pass or dropping unused parameter address expressions 656. Initialize dimensions to zero before the loop
-// 610. NOT kept: order, retail clears each missing pair on its own branch. Restore loop on 1,25,25,27 782.
-// Typed pass, filter or both 656. Separate guard exits, viewport guard, range pointers or table blocks 656.
-// Inline attributes, vertex or strip 656. Clamp and convert width before starting height 641. NOT kept: order.
-// With both dimension declarations first, direct conversions 651, both products before clamping 654,
-// explicit minimum branches 656. Named source area 656, inclusive side bound 656, inline pass lookup
-// 656, signed divisor 687, mode field at each use 669 (0x98 frame). Area ratio 656, both reduced dimensions before
-// truncation 656, shared factor 652 (NOT kept: four points), inline dimension 651,
-// inline area correction 644 (NOT kept: one-caller helper).
-// At 656 the +4 weight copy still uses MOVSS. Saving mode and flags / reading both at
-// each use, s_lookup_16610 for both definitions 667/638 (0xb4 frame at 638). Through
-// s_lookup_4b2d0 to stage 15, 680/664 with the separate group address add, 679/693
-// reading material at each use. Typed pass and filter with both reloads 639, including
-// their owner 639 or 686 with material reread, through the stage lookup 664/693.
-// Save target 1 separately 737/771, target 27 separately 688/638 (0x98 frame and 2652
-// bytes), both apart from the middle pair 664/717. Begin and End still both expand.
-// Axis loop with saved words / both reloads / reloads and indexed source dimensions,
-// minimum 727/678/701, area reduction 711/671/679, both 712/681/702. The second
-// multiply still leaves the scale on the stack. NOT kept: grouping and field lifetimes.
-// F551 (fast): input as color4f or s_filter_vector 656, color copy 730. Invalid surface
-// first 656, SIZE pairs directly or via texture_surface_dimensions 656, empty pair 756.
-// Filter bits at each use 657, skipped filters with shared or separate store 659/670.
-// Choose outputs only for active filters 655, also reload the bits 605 (2652 bytes but
-// retail chooses outputs first). Separate selectors 639, default pair 657. With direct
-// flags, reload material 685, mode 639 (retail 0x98 frame and 2652 bytes), both 686.
-// Lower row driving both scanlines 687, typed 687, zero-based sides 656. Next-row limit
-// 682 with or without upper index. Upper vertex plus side stride 601, column pointer
-// or flat index 656. Both loops still count down and End expands. NOT kept: field pointer,
-// order and combined changes. The mode and flags form is held as a patch.
-// On the original and that 0x98 form, vector2d_from_points2d for relative attributes
-// 661/638, position 690/678, both 690/678, also the viewport span 654/661.
-// SIZE input 691, output 656, conversions at use 647 (extra FLD and FSTP remain).
-// On the 0x98 form both sizes 659, upper vertex 648.
-// Select a full, half or quarter SIZE before one target call 727, direct flags and mode
-// 710, also relative attributes through vector2d_from_points2d 682. Signed divides,
-// no target jump table.
-// Positive pass and setup guards, separately or nested, 656. Entry still uses MOVSS.
-// Four named SIZE pairs from texture_surface_dimensions 770, with a SIZE viewport 770. Full, half and quarter
-// extents inside the mode guard 700, native point copy and shared half/quarter scale 724, both 739 (0x98 frame).
-// On the four pairs, position alone 722, both 660, mode and flags at each use 789, both selections with these
-// reads 676 (705 without the pairs). Initializing only z and w before selection with default x/y zeros 678,
-// separating the constant source 622 (NOT kept: length, 2632 vs 2652, extra branch before the table).
-// With four pairs 789/786, with direct mode and flag reads 690/675. Four pairs call both Begin and End,
-// the loop expands both. The initial MOVSS remains.
+// Copies the four weights and, for each of the filter's passes whose shader pass exists, draws the grid as triangle
+// strips and runs the pass's blurs on the result. The surfaces' sizes are read first and put back at the end.
+// Retail expands the primitive start in the row loop but calls the primitive end: that takes the bounds and the pass
+// test as one condition each and plain while loops inside the pass loop (a for loop expands both calls).
 // @retail 0x2d140
 void function_2d140(long tag, real const *weights, long columns, long rows, s_filter_vector const *grid)
 {
-    (void)&weights; (void)&columns; (void)&rows; (void)&grid;
-    g_4c19b0 = weights[0];
-    g_4c19b4 = weights[1];
-    g_4c19b8 = weights[2];
-    g_4c19bc = weights[3];
-    if (tag == NONE || g_4b9dd2 >= g_4b9dd6 || g_4b9dd0 >= g_4b9dd4 || g_4858b8)
-        return;
-    long width = g_4b9dd6 - g_4b9dd2, height = g_4b9dd4 - g_4b9dd0;
+    memcpy(&g_4c19b0, &weights[0], sizeof(real));
+    memcpy(&g_4c19b4, &weights[1], sizeof(real));
+    memcpy(&g_4c19b8, &weights[2], sizeof(real));
+    memcpy(&g_4c19bc, &weights[3], sizeof(real));
+    if (tag == NONE) return;
+    bool visible = g_4b9dd2 < g_4b9dd6 && g_4b9dd0 < g_4b9dd4;
+    if (!visible || g_4858b8) return;
     byte const *definition = g_4e3b44[tag & 0xffff].bytes;
+    long width = g_4b9dd6 - g_4b9dd2, height = g_4b9dd4 - g_4b9dd0;
     long material = *(long const *)(definition + 0x44);
-    dword group = ((dword *)g_4e3b44)[(short)material * 4];
+    s_tag_instance const *instance = &g_4e3b44[(short)material];
+    dword group = *(dword const *)instance->unknown00;
     byte const *parameters;
     if (group == 0x5052544d || group == 0x70727433)
         parameters = (byte const *)function_137bd0(material)->function_x947334();
-    else parameters = *(byte **)(g_4e3b44[material & 0xffff].bytes + 0x24);
+    else
+    {
+        byte const *shader_definition = g_4e3b44[material & 0xffff].bytes;
+        parameters = *(byte **)(shader_definition + 0x24);
+    }
     byte const *shader = g_4e3b44[*(long const *)parameters & 0xffff].bytes;
     byte const *tables = *(byte **)(shader + 0x5c);
-    long pass_count = ((word *)*(byte **)(tables + 0xc))[(*(word *)*(byte **)(tables + 4) & 0x1ff) + 15] >> 9;
-    long const saved_targets[4] = { 1, 25, 26, 27 };
-    long dimensions[4][2];
-    for (long i = 0; i < 4; ++i)
-    {
-        s_unknown_01dcc0 const *surface = &g_4b4b58[saved_targets[i]];
-        if (surface->data && !surface->flag95)
-        {
-            dimensions[i][0] = surface->width;
-            dimensions[i][1] = surface->height;
-        }
-        else dimensions[i][0] = dimensions[i][1] = 0;
-    }
-    real left = (real)g_4b9dd2, right = (real)g_4b9dd6;
-    real top = (real)g_4b9dd0, bottom = (real)g_4b9dd4;
+    byte const *shader_entry = *(byte **)(tables + 4);
+    long pass_count = *((word *)*(byte **)(tables + 0xc) + (*(word *)shader_entry & 0x1ff) + 15) >> 9;
+    long width0, height0, width1, height1, width2, height2, width3, height3;
+    texture_surface_dimensions(1, &width0, &height0);
+    texture_surface_dimensions(25, &width1, &height1);
+    texture_surface_dimensions(26, &width2, &height2);
+    texture_surface_dimensions(27, &width3, &height3);
+    box2f viewport;
+    viewport.x0 = (real)g_4b9dd2;
+    viewport.y0 = (real)g_4b9dd0;
+    viewport.x1 = (real)g_4b9dd6;
+    viewport.y1 = (real)g_4b9dd4;
     for (long record_index = 0; record_index < *(long const *)(definition + 0x88); ++record_index)
     {
         byte const *record = *(byte **)(definition + 0x8c) + record_index * 0xac;
-        word pass_word = *(word const *)(record + 8);
+        short pass_word = *(short const *)(record + 8);
         long pass = record_index;
-        if (pass_word != 0xffff) pass = (short)pass_word;
+        if (pass_word != NONE) pass = pass_word;
         long variant;
         if (weights[0] == 0.0f)
         {
@@ -5730,37 +5601,45 @@ void function_2d140(long tag, real const *weights, long columns, long rows, s_fi
         }
         else if (weights[1] == 0.0f) variant = ((signed char const *)record)[0xd];
         else variant = ((signed char const *)record)[0xf];
-        long clamped_pass = pass < 0 ? 0 : pass > pass_count - 1 ? pass_count - 1 : pass;
-        if (pass != clamped_pass || variant == NONE) continue;
-        word mode = *(word const *)(record + 0x60);
-        long target = 0;
-        if (mode >= 1 && mode <= 3)
+        bool valid = PIN(pass, 0, pass_count - 1) == pass && variant != NONE;
+        if (!valid) continue;
+        long target;
+        switch (*(word const *)(record + 0x60))
         {
-            target = 1;
-            function_01ddd0(target, width >> (mode - 1), height >> (mode - 1));
+        case 0: target = 0; break;
+        case 1: target = 1; function_01ddd0(target, width, height); break;
+        case 2: target = 1; function_01ddd0(target, width / 2, height / 2); break;
+        case 3: target = 1; function_01ddd0(target, width / 4, height / 4); break;
+        default: __assume(0);
         }
-        if (!function_16610(material, 15, pass, variant, target, false)) continue;
-        s_filter_coordinates const *coordinates = *(long const *)(record + 0x58) > 0 ?
-            *(s_filter_coordinates **)(record + 0x5c) : 0;
-        for (long row = 0; row < rows - 1; ++row)
+        if (!function_16610(*(long const *)(definition + 0x44), 15, pass, variant, target, false)) continue;
+        s_filter_coordinates const *coordinates = NULL;
+        if (*(long const *)(record + 0x58) > 0)
+            coordinates = *(s_filter_coordinates **)(record + 0x5c);
+        long row = 0;
+        while (row < rows - 1)
         {
             D3DDevice_Begin(D3DPT_TRIANGLESTRIP);
-            for (long column = 0; column < columns; ++column)
+            long column = 0;
+            while (column < columns)
             {
-                for (long side = 0; side < 2; ++side)
+                long side = 0;
+                while (side <= 1)
                 {
                     real const *vertex = (real const *)&grid[(row + side) * columns + column];
-                    for (long attribute = 0; attribute < 4; ++attribute)
+                    long attribute = 0;
+                    while (attribute < 4)
                     {
                         real value[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
                         switch (((word const *)(record + 0x50))[attribute])
                         {
                         case 0: value[0] = vertex[2]; value[1] = vertex[3]; break;
-                        case 1: value[0] = (vertex[0] - left) / (right - left);
-                            value[1] = (vertex[1] - top) / (bottom - top); break;
-                        case 2: value[0] = vertex[0] - left; value[1] = vertex[1] - top; break;
+                        case 1: value[0] = (vertex[0] - viewport.x0) / (viewport.x1 - viewport.x0);
+                            value[1] = (vertex[1] - viewport.y0) / (viewport.y1 - viewport.y0); break;
+                        case 2: value[0] = vertex[0] - viewport.x0; value[1] = vertex[1] - viewport.y0; break;
                         case 3: value[0] = vertex[0]; value[1] = vertex[1]; break;
                         case 4: memcpy(value, g_4687c0, sizeof(value)); break;
+                        default: __assume(0);
                         }
                         if (coordinates)
                         {
@@ -5777,22 +5656,38 @@ void function_2d140(long tag, real const *weights, long columns, long rows, s_fi
                             }
                         }
                         D3DDevice_SetVertexData4f(attribute + 1, value[0], value[1], value[2], value[3]);
+                        ++attribute;
                     }
-                    real x = vertex[0], y = vertex[1];
-                    if (mode >= 1 && mode <= 3)
+                    point2f point;
+                    switch (*(word const *)(record + 0x60))
                     {
-                        real scale = mode == 1 ? 1.0f : mode == 2 ? 0.5f : 0.25f;
-                        x = (x - left) * scale;
-                        y = (y - top) * scale;
+                    case 0: point = *(point2f const *)vertex; break;
+                    case 1:
+                        point.x = vertex[0] - viewport.x0;
+                        point.y = vertex[1] - viewport.y0;
+                        break;
+                    case 2:
+                        point.x = (vertex[0] - viewport.x0) * 0.5f;
+                        point.y = (vertex[1] - viewport.y0) * 0.5f;
+                        break;
+                    case 3:
+                        point.x = (vertex[0] - viewport.x0) * 0.25f;
+                        point.y = (vertex[1] - viewport.y0) * 0.25f;
+                        break;
+                    default: __assume(0);
                     }
-                    D3DDevice_SetVertexData4f(D3DVSDE_POSITION, x, y, 16777215.0f, 16777215.0f);
+                    D3DDevice_SetVertexData4f(D3DVSDE_POSITION, point.x, point.y, 16777215.0f, 16777215.0f);
+                    ++side;
                 }
+                ++column;
             }
             D3DDevice_End();
+            ++row;
         }
         for (long filter = 0; filter < *(long const *)(record + 0xa4); ++filter)
         {
             byte const *entry = *(byte **)(record + 0xa8) + filter * 0x5c;
+            long result = target;
             long output, alternate;
             if (filter == 0)
             {
@@ -5804,34 +5699,31 @@ void function_2d140(long tag, real const *weights, long columns, long rows, s_fi
                 output = 27;
                 alternate = g_485a78[0] == 25 ? 26 : 25;
             }
-            word flags = *(word const *)entry;
-            long result = target;
-            if (!(flags & 1) || weights[0] != 0.0f)
+            if (!(*(word const *)entry & 1) || weights[0] != 0.0f)
             {
-                if (!(flags & 2) || weights[1] != 0.0f)
+                if (!(*(word const *)entry & 2) || weights[1] != 0.0f)
                 {
                     long target_width = 0, target_height = 0;
                     function_01dd60(target, &target_width, &target_height);
-                    real width_real = (real)target_width, height_real = (real)target_height;
-                    real wanted_width = *(real const *)(entry + 0x58) * width_real;
-                    wanted_width = wanted_width > 64.0f ? wanted_width : 64.0f;
-                    real wanted_height = *(real const *)(entry + 0x58) * height_real;
-                    wanted_height = wanted_height > 64.0f ? wanted_height : 64.0f;
-                    long scaled_width = (long)wanted_width, scaled_height = (long)wanted_height;
+                    real width_real = (real)target_width;
+                    long scaled_width = (long)(*(real const *)(entry + 0x58) * width_real > 64.0f ? *(real const *)(entry + 0x58) * width_real : 64.0f);
+                    real height_real = (real)target_height;
+                    long scaled_height = (long)(*(real const *)(entry + 0x58) * height_real > 64.0f ? *(real const *)(entry + 0x58) * height_real : 64.0f);
                     if (scaled_width * scaled_height > 76800)
                     {
-                        double scale = sqrt(76800.0f / (target_width * target_height));
+                        real scale = sqrtf(76800.0f / (target_width * target_height));
                         scaled_width = (long)(width_real * scale);
-                        scaled_height = (long)(scale * height_real);
+                        scaled_height = (long)(height_real * scale);
                         if (scaled_width < 64 || scaled_height < 64)
                         {
                             if (!g_55e6c5) g_55e6c5 = true;
-                            scaled_width = scaled_height = 64;
+                            scaled_width = 64;
+                            scaled_height = 64;
                         }
                     }
                     function_01ddd0(output, scaled_width, scaled_height);
                     function_01ddd0(alternate, scaled_width, scaled_height);
-                    if (flags & 4)
+                    if (*(word const *)entry & 4)
                         result = function_21360((long)*(real const *)(entry + 0x44), target,
                             *(real const *)(entry + 0x48), *(real const *)(entry + 0x50),
                             *(real const *)(entry + 0x54), output, alternate,
@@ -5844,13 +5736,13 @@ void function_2d140(long tag, real const *weights, long columns, long rows, s_fi
             g_485a78[filter] = result;
         }
     }
-    function_01ddd0(1, dimensions[0][0], dimensions[0][1]);
-    function_01ddd0(25, dimensions[1][0], dimensions[1][1]);
-    function_01ddd0(25, dimensions[2][0], dimensions[2][1]);
-    function_01ddd0(27, dimensions[3][0], dimensions[3][1]);
+    function_01ddd0(1, width0, height0);
+    function_01ddd0(25, width1, height1);
+    function_01ddd0(25, width2, height2);
+    function_01ddd0(27, width3, height3);
     g_4670bc = true;
     function_16b10((s_render_reset_state *)g_485b48);
-    g_485a78[0] = g_485a78[1] = NONE;
+    memset(g_485a78, NONE, sizeof(g_485a78));
 }
 
 // The values of the lookup are the fields of one local record: retail forms the tag instance's address before it
@@ -7201,7 +7093,25 @@ void function_12a50(s_frame_parameters_12a50 const *parameters)
 bool function_48b00(point3f const *point, real radius, real *screen, real *extent);
 real function_30bf0(vector3f *vector);
 void function_0224f0(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
-// score 243 (was 552): 2507 bytes, frame 0x44. First difference +0x5b, XMM1 for the facing product where
+// score 167 (was 243): 2507 bytes, frame 0x44, first difference +0x89. The direction comes from vector3d_from_points3d
+// (placed where the j and k rows stood), the depth along the camera's forward axis from 0x41490's k, i, j dot product
+// (now shared in vector_products.h) and the fade is clamped with PIN; the projection rows and the pass loop are as before.
+// M3 lane 8 r320. Measured on that body: the call ahead of the definition read 225; main's if/else clamp 483; the loop
+// as `for` with a long counter 213, with the offset as `(i / 16.0f) * 80.0f - 4.0f` 269, and with the call ahead of
+// the definition read 256; the loop as `for` with a short counter 141 (the same with the camera through a local
+// pointer, three uses). Held lead 10 (held as a patch):
+// the same body with point_offset_along_vector for the projection rows (the scale then a one-use local), the passes
+// counted in a short by `for` (retail's counter is a 32-bit register) and the offset as `(i / 16.0f) * 80.0f - 4.0f`;
+// only the two commutative picks of the dot product's k and j terms are left (retail loads the direction's component
+// first, ours the camera axis's). Each piece left out of the 10: the point moved by hand 141, main's if/else clamp
+// 548, a long counter 155 (frame 4 bytes smaller), the offset as `(real)i / 16.0f * 80.0f - 4.0f` without the group 98,
+// the camera's fields read directly instead of through the pointer 224, the scale passed in place 531. Other dot
+// products on the 10: dot3f 12, basis_dot_xzy 16, a side term grouped with i or j 10 to 19, the forward axis through
+// its own pointer 10, copied to a local 573. The projection rows written i, k, j 10, k, i, j 12; the subtraction rows
+// i, k, j 12, k, i, j 16; the direction through a pointer 16 or 154; the scale as the call's argument 518 to 531; the
+// subtraction through a by-value helper 582. A 32-cell grid of symbol and node numbers (diagnostic) and 150 random
+// combinations of these spellings found nothing below 10.
+// Earlier 243 (was 552): 2507 bytes, frame 0x44. First difference +0x5b, XMM1 for the facing product where
 // retail uses XMM0. The clamp stores strength early, the projection copies its scale twice, and the pass loop
 // folds the multipliers and carries the next float instead of converting i each pass and counting down in memory.
 // The projection extent reuses the direction slot. The first draw edge at 0x4700a goes to ESP+0x2c,
@@ -7445,16 +7355,11 @@ void function_0224f0(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
 void function_46ea0(long tag, point3f const *position)
 {
     vector3f direction;
-    direction.i = position->x - g_485618.position.x;
     byte *definition = g_4e3b44[tag & 0xffff].bytes;
-    direction.j = position->y - g_485618.position.y;
-    direction.k = position->z - g_485618.position.z;
+    vector3d_from_points3d(&g_485618.position, position, &direction);
     function_30bf0(&direction);
-    real dot = g_485618.forward.k * direction.k + g_485618.forward.i * direction.i +
-        g_485618.forward.j * direction.j;
-    real strength = (dot - 0.7071067690849304f) * 3.4142134189605713f;
-    if (strength < 0.0f) strength = 0.0f;
-    else if (strength > 1.0f) strength = 1.0f;
+    real dot = dot3f_kij(&direction, &g_485618.forward);
+    real strength = PIN((dot - 0.7071067690849304f) * 3.4142134189605713f, 0.0f, 1.0f);
     real scale = g_48565c / dot;
     point3f projected;
     projected.x = direction.i * scale + g_485618.position.x;
@@ -9287,6 +9192,32 @@ PRIVATE inline void glyph_remove_first_1f5c0(bool *removed)
 // guard 308 (1171 bytes); row pointer local 310 (1171 bytes); x and y declared at the top 2. Two ranking searches
 // over the lead (30 single decisions) found no match. On the kept set, the wait argument as the flag itself or
 // cast to long 307 (1119 bytes), as `removed != false` 213 (same code).
+// M3 lane 8 r320 (reduced-image diff; the second number is the number the compiler gives the row-offset value in the
+// fill address, which the lead's last two bytes need in 2048..2059). Earlier lead 2 / 1738; whole MAX expressions for
+// left and top 2 / 1738, whole MIN for right and bottom 2 / 1734, all four 2 / 1798. On that: character accessor in the
+// removal and first test 2 / 1798, also at the slot store 340 / 1790; set-slot helper in the removal 2 / 1798, also at
+// the slot store 340 / 1790; ring limits written at each test 333 / 1790; no row start 3 / 1794; copy without a row
+// pointer 336 / 1794; source index as a product 287 / 1794; entry pointer 2 / 1738; entry accessor 2 / 1798; pixel
+// address helper in the fill or both loops 2 / 1798; clip by set and intersect helpers 342 / 1758; clamps in the loop
+// bounds 329 / 1616. Header through a helper by character index 340 / 1930, by character pointer 4 / 1938, through the
+// accessor 340 / 1938; first test through a slot helper 2 / 1804; both helpers 6 or 4 / 1944; wait value by helper
+// 4 / 1938; next-slot and bitmap accessors 4 / 1938; max and min as inline functions 144 / 1870; fill by helper 338;
+// copy by helper 345 / 1788. Every character access through four small accessors (record, header, slot read, slot
+// write) 4 / 1936; with the slot write in the removal 4; entry pointer 4 / 1876; removal by index 4; removed flag set at
+// the three sites 4; operand order of the two size tests, partial clamps and entry pointer (16 cells) 4 each; 1 to 59
+// unused locals 4, 60 and more 2 (diagnostic: the fill address is then retail's). On the accessor form: a local for
+// the bitmap 2 / 1940; entry accessor 4 / 2000; both 2 / 2004; bitmap accessor, pixel address helpers, ring step
+// helper, source order, loop variables 4 / 1936; partial clamps 4 / 1860; only left and top 4 / 1936; wait by ?: 251;
+// source pointer 310; flag ahead of the header 340; view local 262; no row start 4 / 1930; ring ends written at the
+// test 335 and 354; header helper by ?: 293 / 1796; slot helper by ?: 4 / 1940; entry pointer in the removal 4 / 1948.
+// On both (bitmap local, accessors): row and copy pointers written another way, size accessors, typed character
+// records, row and reset helpers, ring full and empty helpers 2 / 2004; predict on the local 86; limits named 275;
+// position named 290; edges by a setter 327; entry filled by a helper 350; entry pointer for the stores 350; MIN as
+// `a > b ? b : a` 2 / 2004, every other comparison or operand order 4 or 6; right or bottom edge through its sum 4 /
+// 1934, both 2 / 1928; removal written out at the three sites through one removal helper 2 / 2004, with the entry
+// accessor at the slot uses 2 / 1880; the lock argument as a flag word 4 / 2010, four other flag spellings 251. Random
+// draws over these spellings (407 samples): none below 2, the number between 14 and 28 or 1880 and 2010, never in the
+// band. Not kept: the 2 forms rest on a one-use bitmap local and one-caller accessors; held as a patch. Body unchanged.
 // @retail 0x1f5c0
 void __stdcall function_1f5c0(long character_index)
 {
