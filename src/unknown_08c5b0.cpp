@@ -964,6 +964,11 @@ static inline long bungienet_user_voice_setting(short kind)
 // a one-caller constructor and a new two-member type in place of the volatile); two such locals, one copied to the
 // other, 49; the by-value local with the existing volatile read 49. An annealing rewrite search (547 distinct variants)
 // found none below 4. Body unchanged.
+// M3 lane 5 r328 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4), all with the existing read: the
+// kind local typed `unsigned short` 4; the controller index declared bare ahead of the kind read and assigned after it
+// 4; the selector's test written `kind == 1L` 4 (the three the same code); the selector replaced in the handler by a
+// named bool (`kind == 1 && available`) and a conditional on it 11 (the setting in EDX and the change flag in CL); the
+// old setting and the store through a pointer to the controller's setting field 15 (90 B). Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
