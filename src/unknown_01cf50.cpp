@@ -7899,7 +7899,7 @@ void function_47ea0(short stage, byte flags);
 // PIN 230, a point pointer local 20; on 24 the radius read first 206. The same forms
 // without `&& true` 316 (1592 B). Body unchanged.
 // @retail 0x4f7e0
-bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, short bitmap,
+bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, long bitmap,
     real cosine, real sine, bool segments, bool perspective, bool filtered)
 {
     point2f rotations[256];
@@ -9461,7 +9461,6 @@ extern bool g_4ba022, g_4ba023, g_4ba024;
 extern long g_467130, g_4858b4;
 extern void *g_467134;
 extern s_record_sources *g_467138;
-extern dword g_4ba014;
 void function_15680(short mode);
 void function_0495e0();
 void function_0496f0();
