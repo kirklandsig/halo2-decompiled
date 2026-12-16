@@ -1928,6 +1928,10 @@ long function_10f5f0(long object_index);
 // function scores 558 and 512 (the second with a reduced-image caveat on 0x2056e0), but 0xb77d0 then takes the linear
 // velocity in ECX and tail-calls 0xbba20 where retail pushes it and returns with `ret 4` (MATCH -> 56 both ways), so
 // neither is keepable. Still BLOCKED-BY 0xb77d0. Body unchanged.
+// M3 lane 5 r336 (reduced-image screen, same peers; control 561 at 2264 B). The falling block's globals pointer
+// read at each use 579 (2276 B; retail keeps it in EBP); the child's header local dropped 561 (same code); the
+// steering value declared, then set to zero before its call 561 (same code); the kill-volume block's bsp pointer
+// read at each use 567; its damping after the velocity read 580 (2280 B). Still BLOCKED-BY 0xb77d0. Body unchanged.
 // @retail 0xefde0
 bool __stdcall function_efde0(long vehicle_index)
 {
@@ -4221,6 +4225,10 @@ real g_47ff30 = 2.5f;
 // at `mk=202`), + late transform `scale = 1.0f` 725 (`3273 B, +0x66, fr=0xfc, rt=edx, mk=183`), with `up` before
 // `masses` 689 (`3251 B, +0x58, fr=0xfc, rt=edx, al=586`), and with scalar masses 671 (`3251 B, fr=0x104, rt=edx,
 // mk=199`, -1 under bar). Body unchanged at 672.
+// M3 lane 5 r337 (reduced-image screen with 0x2053c0, 0xef4f0 and 0x2056e0 MATCH each run; control 672 at 3244 B).
+// The three mass products moved ahead of the up vector's rows 670; the up normalised through the existing
+// normalize3d (`real length = normalize3d(&up);`, then the zero test) 669 (3246 B); both 711; through normalize_inline
+// 721 (3223 B); the reciprocal named ahead of the first clamp 704. Body unchanged.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -6934,6 +6942,10 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // 498 (`2975/2974 B, ins=764/764, al=62, mk=21`, NOT kept: adds an extra compare not in retail's two-compare clamp, grows
 // length away from retail, and gains by positional alignment). Still BLOCKED-BY 0xf8070 (contributor) and the 0xb000597
 // EBX/EBP ranking gap. Body unchanged at 534.
+// M3 lane 5 r335 (H2M_FAST with 0xf78e0, 0xf78b0, 0xf8070, 0x24590, 0xf5d70, 0xe6fe0, 0xd1210 and 0x11d580, all MATCH
+// each run; control 534 at 2974 B, +0xf). In the 0xb000597 arm: the vehicle flags word named once for both 0xf8070
+// tests, the forward-velocity dot named ahead of the moving ratio, the speed chosen by if/else, the first two together,
+// and velocity and speed chosen by one if/else, all 534 (same code). Body unchanged.
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {
@@ -8452,6 +8464,14 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // in the bank turn); + split `sin`/`cos` around vector setup in driver and bank 1077 (`5094/5094 B, +0x19, fr=0xd8,
 // 1180/1179 insns`, dropping `fld st(0)` in both driver and bank to match retail's two separate `fld` loads in each);
 // + reusing `facing` as `desired` 1101 (`5075 B, fr=0xd8`). Body unchanged at 948.
+// M3 lane 5 r337 (reduced-image screen with 0xf44a0, 0xf1380 and 0x2056e0 MATCH each run; control 948 at 5094 B).
+// The reversal loop's bound written `3 > i` stays rolled with retail's `add eax, 4; cmp eax, 0xc; jl` (the `<`
+// spelling unrolls, `!= 3` gives `jne`): with main's `if` body 1045 (5075 B); with a named bool and a both-arm select
+// (`acceleration.n[i] = (target.n[i] >= 0.0f) == negative ? acceleration.n[i] : 0.0f - velocity.n[i];`) 1028 (5094 B:
+// retail's 23 loop instructions but for the registers and the missing `lea ebx, [ebx]` pad; the index is then re-read
+// from its argument slot after the loop); that with `bool boosting` 1092 (5094 B); that with the first product in a
+// block-scoped matrix 1131 (5046 B, frame 0xd8). `i <= 2` 948 (unrolled, same code). Lead: `3 > i` is a plain loop
+// that keeps retail's shape; every piece is match-only (operand order, named bool). Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

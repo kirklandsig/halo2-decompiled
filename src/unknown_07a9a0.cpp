@@ -957,6 +957,9 @@ struct s_game_variant_globals
 {
 	dword unknown0, flags;
 	word count, state;
+	long unknown0c, unknown10, values[3], pending_index; /* to 0x2c bytes (src/unknown_1932c0.cpp) */
+	void *data;
+	long size;
 };
 extern s_game_variant_globals g_47d8f4;
 extern s_surface_description g_551ae8[16];

@@ -3766,6 +3766,16 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // `biped->unknown3aa` 82 (253 B: merged into BL, the argument leaves EBX for the stack); the body selected by a NONE
 // start and an `if` 63 (same code); the body as a char selected into a short by if/else, widened for the call, 73
 // (258 B); word_flags_set pairs at all three clears 100 (271 B). Body unchanged.
+// M3 lane 5 r337 (reduced-image screen with 0x1d5120, 0x1c3770 and 0xe0d70 MATCH each run, 0xe0e00 and 0xe1a80 on
+// the first; control 63). Lane 12 r219's getter form rebuilt at 52 (249 B, +0x38; 0x1d5120 as (..., rate, count,
+// result) at its definition, both declarations and the call). Reading on it: the late pass that moves an ALU
+// tuple's memory operand into the first dead register lists, at the size compare, every register but EBP live (EAX
+// the char, ECX the component, EDX the extension, ESI, EDI, EBX), so EBP is taken; the same pass splits the pool
+// base add into EAX in retail and here alike, so retail ran it and found no dead register or no memory temp at the
+// compare. On that form: the component looked up again at the call (the getter on the first lookup) 59 (249 B); the
+// getter's result bound to a `long const &` 52; the component held by reference (`.` member call) 52; the result
+// assigned inside the NONE test (`(rigid_body = ...) != NONE`) 52; `settled` declared at the function's top 52
+// (same code each). Body unchanged.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {
@@ -6132,6 +6142,15 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // helper in `vehicle_turn_toward` `(side, sine, v, cosine)` parameter order 565 (`2712/2712 B`); staged scalar pitch
 // rows 570 (`2719 B`); dropping `TEST_FIELD_BIT` to plain shifted bit checks at all three sites 573 (`2713 B`). Body
 // unchanged at 408.
+// M3 lane 5 r335 (H2M_FAST with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100, 0x1faf80 and 0x1197b0, all MATCH each
+// run; control 408 at 2722/2712 B, +0x4e). Operand order on the first wall cross: the up vector's i, j and k loads sit
+// at levels 6, 4 and 2 where retail's order needs 6, 0 and 2, and only two of the six products come out in retail's
+// order; with goal.i and up.i, and goal.k and up.k, on shared levels, no uniform shift of this spelling gives retail's
+// order. Diagnostic, not kept: on round 327's flag form with the side through cross3f, zero to seven unused long locals
+// at the top put 4, 4, 5, 4, 3, 2, 4 and 4 of the six products in retail's order (560 down to 487, never all six).
+// Forms: the wall flag read at each of its three uses 438 (2721 B); `turned` copied ahead of the turn trig 408 (same
+// code); `left` set by an if/else on the sine 408 (same code); the first two together 438; the mode tests nested (the
+// grab flag, then the mode-6 test inside the mode-3 test) with the wall flag at each use 439 (2722 B). Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
@@ -9073,6 +9092,14 @@ void __stdcall function_b8600(long object_index, long unknown);
 // load, not the lookups' spelling: a file-local inline object getter for the five lookups 2, the forceinline b7430
 // copy 65 (peak 0x354), a named `long const index` before `current` 578 or at the top 525 (frame +4). 0x1e55d0's
 // index temp (0x297) is born mid-walk instead, but that function is 231 off for other reasons. Body unchanged.
+// M3 lane 5 r335 (H2M_FAST with the sixteen listed callees and callers, all MATCH each run; control 474 at 2254/2190 B,
+// +0x3a). Round 327's held byte match (held as a patch) re-measured on this HEAD with the plain check: 0xe24f0 MATCH,
+// 0x54590 DIFF 2 (+0xff, two loads and the zero/1.0 pair in swapped order) and flipper 0x185be0 DIFF 2 (+0x21c, the
+// same pair), 0x24cf66 and 0x1c4590 MATCH; still HELD (needs the owner's OK), main's body kept. Forms: the still flag
+// replaced by a result cleared and set inside the 0xddfb0 test 624 (2264 B); the physics mode named once for the placed
+// move test 477 (2257 B); both 627; the crouch toggle as `(!crouched && crouching) || (crouched && !crouching &&
+// released)` 553 (2247 B); the +0xd4 notify through one named biped lookup used twice 470 (2251 B, -4, under the bar);
+// that with the named mode 473. Body unchanged.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {

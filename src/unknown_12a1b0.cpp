@@ -1095,6 +1095,13 @@ void function_11bed0(s_location *location, point3f const *point);
 // nullable element getter without `if (sound)` 146 (`267 B`), `datum_get_inlined` without `if (sound)` 182 (`297 B`),
 // local `s_location` copy 170 (`287 B`), and `for` with `data_iterator_next_calling`/`data_iterator_next_inlined` 93
 // (`227 B`). Still BLOCKED-BY `0x11bed0`'s inline decision without an extra branch level. Body unchanged at 77.
+// M3 lane 5 r335 (H2M_FAST with 0x11bed0, 0x11be90, 0x16bc00, 0x219cc0, 0x219d90, 0x21cf80, 0x21a1e0, 0x125920,
+// 0x14a280, 0x1d48f0, 0x21dde0 and 0x21cc60 MATCH each run; on this body): the advance (next index and next record)
+// done ahead of the update, the update through the current record 92 (232 B); a typed records pointer read once from
+// the pool for the first record and the latch 85 (224 B); the scans swapped (the inline scan first, the called 0x16bc00
+// scan at the latch) 91 (204 B); the next index named ahead of the update and used for the latch's record 79 (217 B);
+// the first two together 95 (231 B). 0x11bed0 stays expanded in all five. Body unchanged; still BLOCKED-BY 0x11bed0's
+// inline decision.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -4800,6 +4807,11 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // guard-scoped `alternate` alone 695 (2488 B, mk=114); guard-scoped `alternate` + track-state helpers + `start_sound_index`
 // + local impulse bit-set struct without `end_flags` 676 (2497 B, +0x1c, fr=0x3c, mk=111); combined `start_sound_index` +
 // inline fade + merged playback 769 (2410 B; + guard `alternate` and chained phase 779). Body unchanged at 495.
+// M3 lane 16 r281 (fast with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070, 0x21cf80, 0x21a050, 0x21a080, 0x21bd00, 0x21be20 and
+// 0x21b940, all MATCH each run; control 495 at 2504 B): `alternate` declared inside the definition guard re-measured on
+// this body 656 (2488 B, first difference +0x1c); the track pointer declared ahead of the track definition 615 (2503 B);
+// `start_with_fade` formed ahead of the post-walk `continue` test 499 (2503 B); the walk's `previous` declared ahead of
+// `next` and used for its first table read 631 (2506 B); only declared ahead of it 631 (2506 B). Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

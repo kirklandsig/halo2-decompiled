@@ -1808,6 +1808,10 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // cleared by one chained assignment 406; the maximum test written maximum first 405; case 3's count test as `> 1` 404.
 // Body unchanged; still BLOCKED-BY 0x2641c0 (expanded here in retail, called from 0x264210) and the
 // release site's 0x25c820 expansion.
+// M3 lane 16 r281 (fast with 0x1e34e0, 0x264330, 0x265680, 0x263210, 0x264210; control 404, 0x1e34e0 25): `#pragma
+// inline_depth(0)` around both 0x25c820 calls 450 (1580 B); around case 1's call only 404 (same code); both plus the walk
+// through 0x26be00/0x26be30 497 (1556 B); both plus `sample` and `update` declared at function scope and cleared per
+// node 450; all three 497. The actor index stays a stack argument in each (0x1e34e0 25). Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
