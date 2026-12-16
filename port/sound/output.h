@@ -13,6 +13,7 @@ struct sound_sink {
 
 void sound_output_open(void);
 int sound_output_active(void);
+int sound_output_live(void); /* a host output, which plays on the host's clock */
 void sound_output_write(const int16_t *stereo, unsigned frames);
 void sound_output_close(void);
 const struct sound_sink *sound_host_open(const char *name);
