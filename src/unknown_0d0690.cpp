@@ -3727,6 +3727,20 @@ real function_30bf0(vector3f *vector);
 // axis-pointer alias on dot j only or scalar j pointer in dot 27 (1871 B, mk=10); axis-pointer alias across all uses 31;
 // direction2 pointer passed third 34; vector3f_assign on limited 86; pinned_real on color2 165 (both together 218);
 // vector-pointer alias on dot and row j 211; five-pointer blend-and-turn 300. Body unchanged at 204.
+// AC782: the entry clear and late square still differ. Turning through function_29c9ee
+// in place or from a separate input 313/434, function_293133 411. All three gains through
+// direction_scale or shape_scale3d 204, function_206096 394, particle_scale_vector 462
+// (unresolved). Luminance through shape_dot 303. Pinned products held as scalars or a
+// color before the positive tests 396/397. Channel loops on products, floors, both,
+// limits with products or all three 403/385/404/398/408.
+// Early square, red first, interpolate_linear and split factor with lighting_pin_color
+// at exit: function_293133 323, function_29c9ee 71 (1871 bytes, first +0x140). NOT kept:
+// flag set in a test, moved square, split factor and extra byte. Held as a patch.
+// On that path, dot3f_kij with cross3f or cross3f_staged and indexed rows 257/264,
+// accumulating on the projected axis or scaled direction 319/271.
+// vector3f_assign after those two cross products 225/223, after the vector projection 170.
+// NOT kept: 170 also needs the flag and order changes, grows to 1876 bytes and uses a
+// k, i, j sum that can round differently on other axes. Held as a patch.
 // M3 lane 13 r238 (fast screen with 0xd37f0 390 and the 11 matched peers MATCH each run; control 204 at 1870 B;
 // body unchanged). The held blend-and-turn base rebuilt: 2 at 1870 B (+0x3dd, the dot's j product alone). Rank
 // view of its rotation, last pass: the six loads carry five ranks, and each product's pair fits two readings

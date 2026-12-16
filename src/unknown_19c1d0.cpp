@@ -1215,6 +1215,12 @@ struct s_flagged_keys
 // `iterator.data` as the pool 132 (both break 0x19c190 to 6); the search key and the flag both through that lookup
 // 148 (411 B, breaks 0x19c190); the search key through `level_datum_get(data, iterator.index)->value` 131 (393 B,
 // breaks 0x19c190); loop 1 as `if (entry->key == NONE) continue;` 65 (same code). Body unchanged at 65.
+// M3 lane 5 r329 (5 fast trials with 0x19c6d0 and 0x19c190 MATCH every run; control 65 at 400/393 B, +0x91): on
+// HEAD, the walk's search result named and tested through a `long const &` 139 (`393 B, +0x0`); the flagged arm's key
+// read through a one-use `long const &`, the walk datum through a `s_level_datum *const &`, the first loop's entry
+// pointer through a `s_entry_c *const &` and the second loop's handle through a `long const &` all tie 65 (same code).
+// The two causes stand: the flagged key reload after the count store (only a one-use local fixes it, match-only 51)
+// and the walk bound hoisted into EDI. Body unchanged at 65.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {

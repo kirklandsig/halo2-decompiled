@@ -818,6 +818,19 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // declared at its read 1101; `origin` declared just ahead of 0x1fc710's call 1101; the target ticks' test on the field
 // instead of `old_type` 1101; the unit pointer declared just ahead of its lookup 1101 (all the same code). Body
 // unchanged; still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110.
+// M3 lane GB r164 (12 untried compiled clean single-file fast trials with all 7 matched peers 0x1c8df0, 0x200110,
+// 0x1fe0e0, 0x1e4220, 0x113da0, 0x1fdbf0 and 0x1e2f50 MATCH every run, 1 reduced-image global caveat; control 1101 at
+// 5112/5128 B, +0x2, fr=0xac, ins=1277/1284, al=456, mk=398; body unchanged): existing `dot3f_kij` facing dot (either
+// argument order), reversed `switch (state)` case order, and explicit `second_barrel ? 1 : 0` at both barrel calls all
+// tie 1101 (`5112 B, fr=0xac`); `actor->alert_state <= 5` 1102 (`5112 B`); folding `secondary_weapon_index != NONE`
+// into the `fire`/`second_barrel` tail arms 1102 (`5116 B, fr=0xb0`); 2-use `in_vehicle` bool in target evaluation
+// 1098 (`5108 B, fr=0xb4`, -3 under bar); single-dispatch target-update `if/else if` 1219 (`5092 B`); `bool visible`
+// cluster flag 1264 (`5132 B, fr=0xb0`); 2-use `short team` local in `special_mode` 1040 (`5112 B, fr=0xac, al=484,
+// mk=398`, NOT kept: retail reads `actor->team` at both calls and `al` worsens); 3-use `look_position` pointer local
+// 1050 (`5128 B, fr=0xb0, al=471, mk=396`, NOT kept: steering pointer local that grows frame away from retail's `0xa4`
+// and worsens `al`); extracting `next_state == 1` ahead of `switch (next_state)` 1069 (`5108 B, fr=0xac, al=388,
+// mk=450`, NOT kept: replaces retail's single `dec eax` switch dispatch with `cmp si, 1` and worsens `mk`). Still
+// BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at 1101.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {

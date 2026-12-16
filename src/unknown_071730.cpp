@@ -1236,6 +1236,10 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // (`1596 B`); guarded `if (local_16.field_c > 0)` identity `for` loop 334 (`1597 B, 465/463 insns`); positive `!field_360`
 // and `player_count ==` (alone or with `local_19 == local_18`) `if/else` readiness arms 424 each (`1581 B`). Still
 // BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary. Body unchanged at 317.
+// M3 lane 6 r327 (fast with 0x706f0 and one function of each callee file, all MATCH): the ratings/maximum-players
+// test as nested ifs and the body's outer `{ }` block removed 317 each (same code); the live-and-hosted test named
+// once for both transition arms 415 (1570 B); the ratings-flag and player-count `transition = false` arms merged with
+// `||` 424 (1581 B); the members-ready property cleared whole before `kind = 4` 431. Body unchanged at 317.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

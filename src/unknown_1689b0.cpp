@@ -3336,6 +3336,10 @@ real magnitude3d(vector3f const *v);
 // (edge count, edge radius, face count, face radius) and the prism head as `inside`, distance, nearest reset, projection
 // 200 (2864 B, a lead of order forms only; with these the average exits flip to the reciprocal first, retail's are sum
 // first, about forty rows). Body unchanged.
+// M3 lane 6 r327 (fast, control 343): the separation through the existing distance_sq3f(&projected, &clamped) 611
+// (2914 B); `fabsf(distance)` in the use-normal test 606 (2909 B); both averages through real_point3d_set(out,
+// sum.x / count, ...) 343 (same code); `s_prism const *prism` 343 (same code); direct `return true`/`return false`
+// exits in place of the result flag 658 (2917 B, +0x13). Body unchanged at 343.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

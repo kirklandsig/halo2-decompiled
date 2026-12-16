@@ -1890,6 +1890,12 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // `fr=0x58c` (`+0x62`) shared-helpers base: `c_type_47f957` constructor `operator==` 1379 (`6216 B`, 0 caveats); full
 // helper-layer stack 1561 (`6104 B`, keyframed/mass out of line); + paired `function_2079f0(..., true)` +
 // `scale_vector_by_double` static friction + `c_type_47f957` `operator==` 1582 (`6085 B`). Body unchanged at 1291.
+// M3 lane 5 r329 (6 fast trials with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0 MATCH every run; control
+// 1291 at 6238/6238 B, +0x2, fr=0x5cc): the field_70 update as one `+=` with a signed ternary 1356; `-a * b` for the
+// steering term 1365 (6249 B); the wheel radius/length products with the field first and the push-down cap's `MAX`
+// operands swapped both tie 1291 (same code); the outer impact count read through the element pointer 1311 (6218 B);
+// the dead-zone ternary with the `<= 0` arm first 1316. Retail's duplicate scan jumps straight past the append when it
+// finds the handle (ours breaks and re-tests the index). Body unchanged at 1291.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
