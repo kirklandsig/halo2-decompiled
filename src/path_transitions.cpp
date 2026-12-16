@@ -52,12 +52,12 @@ struct s_transition_path_block
     s_pathfinding_data *data;
 };
 
-/* The shared collision prefix is 0x4c bytes; retail 0x26d100 also reads
-   +0x50 after its collision call. Keep the complete buffer local. */
+/* The shared collision result is the whole 0x5c bytes; retail 0x26d100
+   also reads +0x50 after its collision call. Keep the complete buffer
+   local. */
 struct s_transition_collision
 {
     s_collision_result_1697c0 prefix;
-    byte unknown4c[0x10];
 };
 
 // @retail 0x26f150
