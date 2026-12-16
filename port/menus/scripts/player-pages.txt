@@ -1,51 +1,52 @@
 # port/menus/scripts/player-pages.txt: a scripted gamepad (port/runtime's
-# format) for the profile's multiplayer settings and each of their seven
-# pages: lane 3's slow presses to the main menu (campaign-slow.txt's, at 60,
-# 105 and 150 s, once the title screen is up), then the settings, the
-# profile list, the profile made at the start, its first action (edit), the
-# edit menu's second entry (the multiplayer settings, 0x2f), and there each
-# entry in turn (c_multiplayer_settings_edit_list::handle_item: the model
-# 0x34, the four colours 0x32, one screen class for each, and the two
-# emblem screens 0x31 and 0xe9, emblem_screen_id): A opens it, B goes back
-# (c_screen_45d2b8::v10 puts the profile's settings back as they were), one
-# down to the next. Then B back out of each screen to the main menu. Times
-# are seconds after the game's input start-up; each step's comment names the
-# screen the press is meant for and, in brackets, the screen id the game
-# source gives it (port/menus/README.md). A d-pad press is held 8 s and the
-# runner's gate makes it move the focus exactly once.
+# format) for the profile's multiplayer settings and each of their seven pages:
+# lane 3's slow presses to the main menu (campaign-slow.txt's, at 60, 105 and
+# 150 s, once the title screen is up), then the settings, the profile list, the
+# profile made at the start, its first action (edit), the edit menu's second
+# entry (the multiplayer settings, 0x2f), and there each entry in turn
+# (c_multiplayer_settings_edit_list::handle_item: the model 0x34, the four
+# colours 0x32, one screen class for each, and the two emblem screens 0x31 and
+# 0xe9, emblem_screen_id): A opens it, B goes back (c_screen_45d2b8::v10 puts
+# the profile's settings back as they were), one down to the next. Then B back
+# out of each screen to the main menu. Times are seconds after the game's input
+# start-up; each step's comment names the screen the press is meant for and, in
+# brackets, the screen id the game source gives it (port/menus/README.md). A
+# d-pad move is a tap: down for exactly one of the game's reads, so it moves
+# the focus once at any frame rate (the runner appends the taps to the followed
+# script once the game runs; port/menus/README.md).
 # menus: --seconds 915
 60    press start-button 8    # title screen [0x9]: start
 105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
 150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
-210   press dpad-up 8         # main menu [0x6]: focus up, past the first entry to the last (settings; the list wraps)
+210   tap dpad-up             # main menu [0x6]: focus up, past the first entry to the last (settings; the list wraps)
 222   press a-button 8        # main menu [0x6]: A on settings
 247   press a-button 8        # settings [0x13]: A on its first entry (the profiles)
 272   press a-button 8        # settings, profiles [0xc1]: A on the focused profile (the signed-in one)
 297   press a-button 8        # profile actions [0xc2]: A on the first action (edit)
-322   press dpad-down 8       # profile edit menu [0x26]: focus to its second entry
+322   tap dpad-down           # profile edit menu [0x26]: focus to its second entry
 334   press a-button 8        # profile edit menu [0x26]: A on the second entry (the multiplayer settings)
 359   press a-button 8        # multiplayer settings [0x2f]: A on its first entry (the model)
 384   press b-button 8        # model [0x34]: B back to the multiplayer settings
-409   press dpad-down 8       # multiplayer settings [0x2f]: focus to its second entry
+409   tap dpad-down           # multiplayer settings [0x2f]: focus to its second entry
 421   press a-button 8        # multiplayer settings [0x2f]: A on the second entry (the first colour)
 446   press b-button 8        # colour [0x32]: B back to the multiplayer settings
-471   press dpad-down 8       # multiplayer settings [0x2f]: focus to its third entry
+471   tap dpad-down           # multiplayer settings [0x2f]: focus to its third entry
 483   press a-button 8        # multiplayer settings [0x2f]: A on the third entry (the second colour)
 508   press b-button 8        # colour [0x32]: B back to the multiplayer settings
-533   press dpad-down 8       # multiplayer settings [0x2f]: focus to its fourth entry
+533   tap dpad-down           # multiplayer settings [0x2f]: focus to its fourth entry
 545   press a-button 8        # multiplayer settings [0x2f]: A on the fourth entry (the third colour)
 570   press b-button 8        # colour [0x32]: B back to the multiplayer settings
-595   press dpad-down 8       # multiplayer settings [0x2f]: focus to its fifth entry
+595   tap dpad-down           # multiplayer settings [0x2f]: focus to its fifth entry
 607   press a-button 8        # multiplayer settings [0x2f]: A on the fifth entry (the fourth colour)
 632   press b-button 8        # colour [0x32]: B back to the multiplayer settings
-657   press dpad-down 8       # multiplayer settings [0x2f]: focus to its sixth entry
+657   tap dpad-down           # multiplayer settings [0x2f]: focus to its sixth entry
 669   press a-button 8        # multiplayer settings [0x2f]: A on the sixth entry (the first emblem screen)
 694   press b-button 8        # emblem [0x31]: B back to the multiplayer settings
-719   press dpad-down 8       # multiplayer settings [0x2f]: focus to its seventh entry
+719   tap dpad-down           # multiplayer settings [0x2f]: focus to its seventh entry
 731   press a-button 8        # multiplayer settings [0x2f]: A on the seventh entry (the second emblem screen)
 756   press b-button 8        # emblem [0xe9]: B back to the multiplayer settings
 781   press b-button 8        # multiplayer settings [0x2f]: B back to the edit menu
 806   press b-button 8        # profile edit menu [0x26]: B leaves the edit
 831   press b-button 8        # settings, profiles [0xc1]: B back to the settings
 856   press b-button 8        # settings [0x13]: B back to the main menu
-881   press dpad-up 8         # main menu [0x6]: the menu still answers (focus moves up)
+881   tap dpad-up             # main menu [0x6]: the menu still answers (focus moves up)
