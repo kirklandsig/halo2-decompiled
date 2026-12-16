@@ -129,6 +129,14 @@ bool __stdcall function_199740(byte *buffer, long size, byte *destination, long 
 // Predicate across release 57, private count with status across release 159, credit in the
 // caller slot after release 123. NOT kept: 48 and 49 rely on exit order, held as patches.
 // The call at +0x147 still pushes eight arguments against five at +0x146. BLOCKED-BY 0x2cb510.
+// AC782: the branch at +0x15 still spans the extra byte from eight pushes at 0x2cb510.
+// Wide room check 154 (both callers lost), payload returned by a prefix writer 51,
+// initialized pool returned 49, callback slot initialized with the pool 51. Callback
+// parameter in a payload operation with the count set outside or inside 52/52.
+// Separate header credit or combined credit and release 131/142. Public reservation
+// before a private count, publishing after credit, before credit or per status 37/78/84.
+// NOT kept: 49 needs a one-caller helper and exit order. The 37 adds a count copy,
+// merges the releases and grows to 410 bytes. Both held as patches.
 // @retail 0x1995a0
 bool function_1995a0(byte const *source, dword source_size, byte *destination, long *compressed_size, dword capacity, long level)
 {

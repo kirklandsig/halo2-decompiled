@@ -1691,6 +1691,15 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // with admission tested first 350, inside trace success 350, on the selected placement 355.
 // NOT kept: type, order and repeated tests, held as patches. Both 350s put -1 in EBP,
 // the vector in EBX and the mode in CL. The original frame is still 0x1178 against 0x1170.
+// F646. Use the writable hit after copying 415, separate neighbour direction 373,
+// normalize only for a trace 407, TAG_GET 363, assign cluster only on a hit 408.
+// In-place inset 410, three scaled offsets 394, also scale both rays 392, consume
+// bounds in order by count 397, aggregate input components 377. Frame still 0x1178.
+// On the scoped Boolean form with early indices, aggregate input 316 gets both ECX
+// stores but loses both callers. In-place inset 440, writable hit after copying 413.
+// With late indices, writable hit 416, three scaled offsets 256 at +0x4e.
+// The latter gets the entry registers but the two default stores still follow the seed.
+// NOT kept: repeated source test, order and type. Held as patches.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)
