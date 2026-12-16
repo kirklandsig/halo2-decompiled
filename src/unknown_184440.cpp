@@ -1443,6 +1443,16 @@ __forceinline bool function_184448(long arg_0)
 // squared length in the normalising helper 6; jitter as two reals 570; subtraction written out
 // by components 305; normalisation written out at the call 585. Dead longs at the top
 // 884/766/769/633/609 (1, 2, 3, 5, 8), before the force section 610/614/620/620 (1 to 4).
+// m3 lane 5 r336 on the held 6 (reproduced, 4590 bytes, the peers and 0x185be0 matching): after the power call
+// the values come back in ascending split-piece number. The split pass visits the two plane-axis triples (six
+// values used in the vertex loop and the cell loop) before the distance and direction, so those take the later free
+// numbers; visited after them, the free list gives exactly retail's distance, k, one, zero, j, i. The cell loop
+// stepping along its own copies of the two axes gives retail's order but 735 (4639 bytes, frame 0x11e4). The cell
+// loop on the edge and cross vectors 700 (order unchanged), the vertex loop as dots with them minus the plane
+// offsets 755. The helper multiplying k, j, i 656, with an early zero return 699, testing the short length first
+// 108, products as inverse times component 6. Force vector and record after the subtraction 211, scaling the power
+// factor first 186. The direction, both planes or the edge vectors declared at the top, the loop bodies or beside
+// the edge 6 each (ten placements). A constant store after the subtraction (diagnostic) 552, order unchanged.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

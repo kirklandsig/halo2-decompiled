@@ -2384,6 +2384,12 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // current->i;`) 565 (3040 B). On the 23 lead, natural locals that add symbols: a two-use time-step local in the
 // direct arm 550 (3060 B, +0x2), in Arm 3 356 (3051 B), in both 558 (3064 B), both plus a three-use `speed` local at
 // entry 575 (3063 B), the speed local alone 628 (3040 B). Body unchanged at 110.
+// M3 lane 16 r280 (fast screen; control 110 at 3047 B, +0xd; the 23 lead re-measures 23 with the direct arm's
+// direction copied ahead of its step). Multi-use locals declared at entry, on main / on the 23 lead: the contact
+// flags word for its five reads 573 / 502 (3068 / 3069 B), the movement settings pointer for its sixteen reads
+// 615 / 611 (3054 / 3049 B), the output velocity pointer for its eleven uses 591 / 563 (3053 / 3057 B), flags and
+// settings 626 / 567, flags and velocity 579 / 444, settings and velocity 527 / 631, all three 570 / 482: each
+// stays live from entry and moves the entry block's registers, so none is a symbol-only shift. Body unchanged at 110.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

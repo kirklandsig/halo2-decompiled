@@ -2607,6 +2607,14 @@ void function_0222d0(D3DRENDERSTATETYPE state, dword value);
 // lane this round), the 0x2f2d0 argument setup order, the 0.0/1.0 reloads after the vertex call and the saved count's
 // store order (the block shared with 0x2df00). With this body's hand-written context alpha in place of the 0x20d80
 // call, that form gives 318 (316 with the reorder): the dot products' operands turn.
+// M3 lane 1 r257 (fast screen with 0x2df00, 0x2e3f0 and 0x2f2d0, MATCH each run; control 281 at 2286/2285 B, +0x76).
+// Lane 11 r244's held forms rebuilt: this file's form 13 (2285 B, +0xed); with the saved records and count as one
+// aggregate in 0x2df00's file 9 (2285 B, +0xed); with 0x20d80's clamp as one statement as well 2 (0x20d80 1; its file
+// is held by another lane this round). Left on the 9: the expanded 0x20d80 clamp (7 rows) and the 0.0/1.0 reload pair
+// after the vertex call (2 rows). On the 9: the cosine computed ahead of the sine 15 (the sine and cosine homes swap,
+// the pair unchanged); the two camera dot products named ahead of the arc tangent 64 (2286 B); the sine and cosine
+// defaults under one `angle != 0.0f` test 107 (2272 B); one `bool upright` read by both selections 102; the fade clamp
+// named ahead of the vertex call 9 (same code). Body unchanged at 281.
 // @retail 0x2e9e0
 long __stdcall function_2e9e0(byte const *context, s_2e3f0_record const *record)
 {
@@ -3825,6 +3833,16 @@ static void clamp_cached_input(s_cached_input_entry *entry)
 // pieces' numbers, `first` 49 below the state's 59). On the 14, growth's sum: elapsed through a `real *` for the store
 // and the sum 65; an `initial` pointer for the sum 46 (declared at the loop top 46); an entry pointer for the elapsed
 // store 65; the sum written `initial = initial + elapsed` 14 (same code).
+// M3 lane 1 r257 (fast screen with 0x4b160; control 245 at 1324 B, +0x33). Lane 13 r238's held hand-gate form rebuilt
+// at 2 on today's tree (only the state/first reload pair after pass 4's swap: ours reloads first, then the state; retail
+// the reverse). Both pieces come from one split pass off a descending free list after four low numbers; the state
+// (candidate 6) splits ahead of limit/first (7), so it takes the higher number (59 against 54) and its reload comes
+// second. On the 2: `bool found` declared first in its block 247 (the whole entry recoloured); `long i;` declared first
+// 2 (same code); pass 4's previous entry as `entry[-1]` 2 (same code); a `long count` local for the entry test 2 (same
+// code); that with the suppression global copied to a local for the gate 10 (the gate load hoisted, pair unchanged); the
+// gate as the existing 0x13cb40 call 100 (1327 B, the decay remainder's sum forwarded into XMM3). Re-measured on main's
+// body: pass 3 as a plain index loop 369 (1335 B, its head aligned with a jump over the pad). Nothing above adds the two
+// early-dropped candidates the state needs ahead of its split. Body unchanged at 245.
 // @retail 0x4ac30
 long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output, long limit, real step)
 {
@@ -5925,6 +5943,14 @@ bool __stdcall function_391f0(void *state);
 // `== 0.0f` with the zero arm first 242 (same code); the fog NONE and tag NONE tests as two continues 242 (same code).
 // Retail also keeps the step global in EBP across the 0x37260 calls where ours re-reads it each time, which follows
 // what the link knows of 0x37260's body. Body unchanged at 242.
+// M3 lane 1 r257 (fast screen with 0x37a60, 0x391f0, 0x398d0 and 0x4b3d0, MATCH each run; control 242 at 1016/1014 B,
+// +0x2). Still BLOCKED-BY 0x38450 (822; retail passes its state in EBX and the distance in XMM0, ours pushes the state)
+// and 0x37260 (486). At the front retail sign-extends the camera cluster word into EBX for both the NONE test and the
+// row multiply and re-reads the word in the loop; ours tests it as a word and keeps the long in the extra frame dword.
+// The fog index as a `long` 285 (1000 B); the visible list read ahead of the cluster table and row (retail's load
+// order) 286 (1032 B); the current-cluster arm last (a `!=` test, the -1.0 in an else) 288 (1032 B); the structure
+// global read at each use in the visible-cluster loop 258; the visible count read at the loop test in place of the
+// `short count` local 263. Body unchanged at 242.
 // @retail 0x36b50
 void function_36b50()
 {
@@ -7198,6 +7224,16 @@ void function_4a780();
 // moves, match-only): the two depth stores exchanged 259 (retail's store order and plane registers); the box in
 // retail's store order (half extents j, k, i, then the left vector, forward, centre and position, up, scale last)
 // 266, with the extents i, j, k 261 (110 rows unpaired), with up ahead of the centre 266. Body unchanged.
+// M3 lane 1 r256 (H2M_FAST, control 261): the whole body as one nested single exit with the special arm's two draw
+// calls in an if/else chain 364 (1811 B, the exits merge); the light-frame global typed as the frame record (members in
+// place of byte offsets for the origin copy, forward, up, endpoint, position and the alpha slot at +0x74) 360 (1872 B,
+// the dot then sums i, j, k); literal false/true returns with no result byte 398 (1867 B, first +0x2); either extent
+// output renamed (same-size slots by name) 261 each (same code: names do not order these two slots); the two early
+// guards with one common return after the special arm re-measured 453 (listed). The held single exit (the special arm
+// as the transition, then the continuation byte tested for the draw) re-measured 236 at 1896 B: from the pass to the
+// five exits it is then retail's code (the constant 1 in EBX, the result byte read back at every failure exit, ESI/EDI
+// pushed after the early exits); with the fifth output declared first and the two depth stores exchanged on top 230 (161
+// differences left: the diamonds' zero register, the dot's k, j, i, both cross arms and the box block). Body unchanged.
 // @retail 0x32350
 bool __stdcall function_32350(long index, real input_alpha)
 {

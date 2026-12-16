@@ -1448,6 +1448,14 @@ struct s_game_variant_globals
  dword flags;
  word count;
  word state;
+ /* the rest of the pending message request (include/pending_messages.h,
+    0x2c bytes in all) that the online file calls read and write */
+ long unknown0c;
+ long unknown10;
+ long values[3];
+ long pending_index;
+ void *data;
+ long size;
 };
 extern s_surface_description g_551ae8[16];
 extern s_game_variant_globals g_47d8f4;

@@ -916,6 +916,10 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // 555). Both speeds as separate copies adjusted together before the search 817 on this body
 // (0xc5c frame, first +0x29) and 714 on the 555 form (3691 bytes, 1.0 in XMM3 for XMM4, inverse
 // mass at +0x5c for +0x58); the best single decision on that 714 is 713. Body unchanged.
+// m3 lane 5 r336: the first early return as a single-exit nest around the body 684 (same code); the other body's
+// fixed or keyframed test through the accessor at both reads with no body pointer 684 (same code); the force block's
+// recency bonus named once for its two adds 862 (3659 B); the contact's damage bit as `(flags44 >> 3) & 1` 684 (same
+// code); the other object's damageable test with its view and definition inline 684 (same code). Body unchanged.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {

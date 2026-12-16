@@ -2534,6 +2534,12 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // spills `offset.k`), typed BSP struct count read, non-const parameters, and `inline` on `0x22cf0` all tie `393`;
 // `i != count` loops disable 4x unrolling (`1687` both, `1215` Scan 2, `898` Scan 1 with `edi=1, w2=1, 0x23690:220`).
 // Body unchanged at 418.
+// M3 lane 16 r281 (H2M_FAST with 0x22750, 0x22c30, 0x24550, 0x146020 and 0x23690, all MATCH each run; control 418 at
+// 2094 B): scan 2's offset formed at the loop body's top, ahead of the `i != nearest` test, 665 (2024 B); scan 2's
+// distance computed ahead of the dot test inside the skip test 668 (2220 B); `opposite` and `other_distance` declared
+// ahead of the samples local and the delta 593 (2095 B); the interpolation chain as `<= 0`, then `< 1` with the blend,
+// the second sample's copy last 419 (2102 B); the opposite scan's update storing the index first 418 (same code). Body
+// unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

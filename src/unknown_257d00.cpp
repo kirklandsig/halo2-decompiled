@@ -4022,6 +4022,18 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // +0x9, EDI`). On the clean retail-shaped base (case 2 aggregate, case 4 `dot3f`, case 7/8 ternary fallthrough into
 // case 0, no case 13) with single `unknown77`, `position` and `unknownb0`: 666 (`2344 B, +0x9, EDI`). Body unchanged
 // at 399.
+// M3 lane GB r171 (12 untried compiled fast trials checking 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and
+// 0x259d90 MATCH every run, 0 caveats; control 399 at 2416/2396 B, +0x51, act=ebx; body unchanged): on HEAD (10):
+// passing `local_2` in case 1 and `function_25a130` ties 399 (`2416 B, act=ebx`, same code); `local_0->unknown018 ==
+// arg_1` in cases 9 and 11 alone 398 (`2416 B, act=ebx`, -1 under bar) and across all four cases 5/9/11/6 399 (`2416 B,
+// act=ebx`); typed `unknown464`/`465`/`466` + `0x456` before `0x458` + cases 9/11 actor-first + iterator `index` first
+// + `local_2` in case 1/`25a130` 396 (`2420 B, act=ebx`, -3 under bar; + `local_3 = !unknown76` and case-2 `return 1`
+// 547 at `2368 B, +0x3, act=ebx`); case 11 `== 14` clear 400 (`2416 B, act=ebx`); case 2 direct `return 1` 470 (`2400 B,
+// act=ebx`); cases 9/10 conditional `local_3 = false` 487 (`2416 B, act=ebx`); case 2 direct `local_3 = !unknown76`
+// without pre-clear 528 (`2380 B, +0x3, act=ebx`); case 12 conditional `local_3 = false` flips actor to EDI at 608
+// (`2416 B, +0x9`). On the clean retail-shaped base (2): conditional clears + `!unknown76` + case-2 `return 1` 669
+// (`2344 B, +0x8, act=edi`), and `local_2` + `!unknown76` + case-2 `return 1` + typed jump bools 677 (`2332 B, +0x3,
+// act=edi`). Body unchanged at 399.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

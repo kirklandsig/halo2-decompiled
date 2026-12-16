@@ -2778,6 +2778,15 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // first 976; one function-scope contrail index for the head block and the tail block 976 (same code each); the
 // collision's 0x800 flag set ahead of the velocity blend 972 (4682 B, under the keep bar, an order picked by score: not
 // kept), with the 0.3 normal test moved up beside it 976. Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged.
+// M3 lane 15 r239 (fast screens with 0xfaa30, 0x24590 and 0xfc330, MATCH each run; control 976). Reading: retail
+// expands 0xfaa30 at the arming-rate site ahead of the movement loop and at the one after the loop (the first expansion
+// uses the index times twelve held in ESI for its own lookup) and calls it at the four sites inside the loop, where ours
+// calls it at all six; with every callee-saved register taken, retail spills the head's contrail index to a stack cell
+// it later shares with a float temporary, which is the 4 bytes of frame ours lacks (0x114 vs 0x118). Forms: the
+// definition lookup declared after the contrail head block 1010; `remaining` declared just ahead of the loop 1006;
+// `hit_player` declared just ahead of the loop 1005; the arming switch with `armed = true` at its declaration and no
+// default arm 998; the head's contrail index passed to both release calls through a `long const &` 1041 (4704 B).
+// Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 976.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {
@@ -3646,6 +3655,12 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // length); the scales-ahead form with i scaled as `(1.0f / speed) * i` ahead of the named inverse 1200 (4780 B:
 // retail's copy-then-multiply for i, but the 1.0 and the zero swap registers); the parameters declared at their first
 // use 1112 (same code). Still BLOCKED-BY 0xfaa30. Body unchanged at 1112.
+// M3 lane 5 r335 (H2M_FAST with 0xfaa30, 0xfbfd0, 0xfd4c0, 0xfd7d0, 0xfd560, 0xf8200, 0xfa580, 0xfbd40, 0xfcbc0 and
+// 0xfc330 MATCH and 0xf8eb0 976 each run; control 1112 at 4812/4828 B, +0x2). Forms: the response's bit-1 flag tested
+// as `(response_flags >> 1) & 1` 1112 (4812 B); the drift test's mode as `(mode == 4 || mode == 5)` 1112 (4812 B); the
+// three sound slots cleared ahead of the three effect slots 1112 (4812 B, only those six stores reorder; retail's slots
+// sit 0x88 bytes higher in the frame); the damage scale read ahead of the zero-speed direction fallback 1207 (4840 B);
+// the first two together 1112. Still BLOCKED-BY 0xfaa30. Body unchanged.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)
