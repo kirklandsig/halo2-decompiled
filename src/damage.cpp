@@ -4890,6 +4890,11 @@ enum
 // the last three decisions 329, both child checks 323, a shared result after depletion 324. Carrying damage in the
 // accumulator across passes gave 342/360/342 at the clear, at entry or using the field throughout. Carrying both
 // amounts gave 367/384. Separate info with the node or both amounts in the initializer gave 478/538.
+// M3 lane 15 r234 (fast screen with 0xd9b60, 0xdb210, 0xd8cb0 and 0xd82e0, all MATCH each run; control 309 at 1885 B):
+// allocator reading as before (the count's head piece, B1..B12, takes ESI on a 0/0 score tie with EDI). The head's
+// four declarations in the orders not yet listed: friendly, shield, body, definition 309; definition, shield, body,
+// friendly 313 (first difference +0x1c); shield, friendly, body, definition 309; definition, friendly, shield, body
+// 313; shield, body, friendly, definition 309 (the 309s the same code). Body unchanged.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)

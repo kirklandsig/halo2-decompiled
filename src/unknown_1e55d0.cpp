@@ -1289,6 +1289,22 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // register. 0xb7430's position branch re-fetching the object like its forward branch fixes the last two in the caller
 // (2) but changes 0xb7430's own code (81). On the lead: the index read at each move call 95 (1168 B), declared ahead of
 // the position 64, the radius maximum without the shape-test helper 3. Body unchanged at 262.
+// M3 lane GB r165 (18 untried compiled fast trials across 2 batches with all 14 matched peers 0x1e5b50, 0x1fc4b0,
+// 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450, 0x1fa810, 0xa9f70 and
+// 0xdc370 MATCH unless noted, 0 caveats on 0x1e55d0 unless noted; control 262 at 1192/1164 B, +0xbb; body unchanged):
+// two-use `g_4687a4` pointer local alone and negated `0xb7430`-style bounds polarity alone tie 262 (`1192 B`);
+// re-reading `*(long *)(state + 4)` for the position update alone 267 (`1196 B`); plain shifted 0x20 bit alone 277
+// (`1204 B`), with two-use zero and store-before-bind `velocity` 278 (`1204 B`); direct `if/else` compound shape check
+// keeping the capsule helper 297 (`1224 B`), with requested-shape local 280 (`1224 B`), or through a file-local bool
+// shape-membership helper keeping the capsule helper 280 (`1224 B`); caller-TU `inline` or `__forceinline` forward
+// declaration of live `function_b7430` called directly for the move both score 435 (`952 B, cav=1`, `0xb7430` stays a
+// call under its file's `/Ob1`); moving the aligned capsule local directly into `function_1e55d0` (4 trials: inline
+// capsule + compound check 363, + zero/re-read 379, + bool shape-membership helper 366 / 369, and 2 non-inline combined
+// motion/position probes 536 / 540) breaks 6 matched peers (`0x2901e0`, `0xb77d0`, `0x118700`, `0x1c4b00`, `0x1eb6f0`,
+// `0x1ed340`) via the aligned-local `ebx` rule; whole-shape `__forceinline` helper (preserving all 14 peers) +
+// `__forceinline` combined motion/position helper with negated bounds (with or without inner bool membership helper)
+// 205 (`1244 B, +0x8`, NOT kept: one-caller helpers, expands `0x1c4a80`). Still BLOCKED-BY `0xb7430` (`/Ob1`). Body
+// unchanged at 262.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

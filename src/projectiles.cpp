@@ -3634,6 +3634,18 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // `collision->type != 4` edge past the damage block because retail reads +0x14c inside that block (the last form gets
 // that at retail's length but scores worse by position). Still BLOCKED-BY 0xfaa30 (retail expands it at three of its
 // four calls; this file's /Ob1 calls all four). Body unchanged at 1112.
+// M3 lane 15 r234 (fast screens with 0xfaa30, 0xfbfd0, 0xfd4c0, 0xfd7d0, 0xfd560, 0xf8200, 0xfa580, 0xfbd40, 0xfcbc0
+// and 0xfc330 MATCH and 0xf8eb0 976 each run; control 1112 at 4812/4828 B, frame 0x21c). Frame reading: the effect
+// parameters, declared at function scope, interfere with every local (both damage records included), so they get a
+// slot of their own; declared at their first use instead (same scope) they give the same code, so the packer goes by
+// scope, not by the declaration point. Forms: the direction normalised in the body with one exit (the length summed i,
+// k, then j as basis_dot_xzy does, `inverse * i`, `j * inverse`, `k * inverse`, the else arm setting the speed to
+// zero) 1210 (4796 B: retail's sum order, the length stored straight into the speed and divided from memory); that
+// with the two scales declared ahead of it 1201 (4780 B: the block becomes retail's, 1.0 in XMM2 and the shared zero
+// in XMM1, but for the i scaling); that with the damage definition index read at each use 1191 (4828 B, retail's
+// length); the scales-ahead form with i scaled as `(1.0f / speed) * i` ahead of the named inverse 1200 (4780 B:
+// retail's copy-then-multiply for i, but the 1.0 and the zero swap registers); the parameters declared at their first
+// use 1112 (same code). Still BLOCKED-BY 0xfaa30. Body unchanged at 1112.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)

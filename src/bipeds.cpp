@@ -6120,6 +6120,18 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // 153); the same split guard and key with `special` kept a long 573 (2717 B, masked 154). Reading: the masked rows are
 // the wall blocks' product/register schedule (retail keeps facing.i/j in XMM6/XMM7 across the join and reloads
 // facing.k, ours keeps all three) and the special flag's branchy byte stores. Body unchanged at 408.
+// M3 lane GB r165 (12 compiled untried fast trials across 2 batches with all 7 matched peers 0xdd360, 0xe1c40,
+// 0x107ed0, 0x1197b0, 0x11dbb0, 0x1faf80 and 0x27a100 MATCH every run, 0 caveats on 0xe01d0; control 408 at 2722/2712
+// B, +0x4e, fr=0x78; body unchanged): typed `s_animation_state *state` replacing `+0x70`/`+0x7c` raw offsets,
+// `biped_rotate` with `v`-first `i,j,k` inline cross (`vector3f_scale`+`vector3f_add_scaled`), `biped_rotate` with
+// `vector3f_scale(&cross, sine, &cross)` + direct `cosine * v + cross`, `wall1` `facing` `up`-first operand order, all
+// three wall crosses (`wall1` `side`/`facing` and `clamp` `turned`) swapped operand order, and `i`-first 2D dot
+// products (planar `cosine` and `0.98f` guard) all tie 408 (`2722 B`); nesting `physics_mode != 6` inside `!= 3`
+// keeping `long special` 411 (`2723 B`); `biped_rotate` in `vehicle_turn_about` `(axis, sine, cosine, v)` parameter
+// order 519 (`2728 B`); two-use `real neg_limit = 0.0f - limit` in mode 6 521 (`2716 B`); a file-local inline pitch
+// helper in `vehicle_turn_toward` `(side, sine, v, cosine)` parameter order 565 (`2712/2712 B`); staged scalar pitch
+// rows 570 (`2719 B`); dropping `TEST_FIELD_BIT` to plain shifted bit checks at all three sites 573 (`2713 B`). Body
+// unchanged at 408.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
