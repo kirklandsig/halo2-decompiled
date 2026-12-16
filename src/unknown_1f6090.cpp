@@ -1066,6 +1066,20 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // branches 1691 (`7112 B, fr=0x1a0`); clean combined bundle (direct inline jump stores at 77/77 calls, `normalize3d`,
 // `function_1f50e0`, `function_e70b0` at both `0x346` sites, case-1/6 positive `if/else`, `handled` reuse, `unit_index`,
 // `short ticks`, case-6 `target`/`up`, and `case 0` aggregate copies) 1615 (`7096 B, fr=0x1ac`). Body unchanged at 1509.
+// M3 lane GB r176 (15 untried compiled fast trials checking all 10 matched peers 0x1f38c0, 0x1c83c0, 0x1e2f50,
+// 0x26c590, 0x26d100, 0x1f8660, 0x1f50e0, 0x146650, 0x1fa600 and 0xe70b0 MATCH every run, 0 caveats; control 1509 at
+// 7132/7132 B, +0x2, fr=0x1ac, 79/77 calls; body unchanged): `scale * throttle.*`, weave `unknown6fa + unknown6fa`,
+// positive `if / else if` pending jump (no early return), and kind-4 outer `offset` + `object` local all tie 1509
+// (`7132 B`, same code); kind-1 target dropping `reach` local (`actor->position.* + v.* * (along * 2.0f)`) 1508
+// (`7132 B`, -1 under bar); `throttle.k/j/i *= scale` 1512 (`7132 B`); `switch (action)` in `entry->type == 2` 1514
+// (`7132 B`); a file-local inline surface lookup returning the pathfinding pointer at both `action == 0` sites 1516
+// (`7140 B, c=78/77`); `short surface_index` in `entry->type != NONE` 1591 (`7120 B`); weave `long half` without
+// `short` casts 1594 (`7116 B`); a file-local inline surface getter at both `action == 0` sites 1595 (`7108 B,
+// c=80/77`); case-6 single `vector3f up` reused across `function_1fa600`, `function_26d100`, `!function_210770` and
+// `actor->unknown648` 1598 (`7116 B`); nesting `mode == 0x4000089` inside `if (mode != NONE)` 1659 (`7148 B`); combining
+// `short surface_index`, single `up`, positive `if / else if` pending jump and nested `mode != NONE` scores 1651
+// (`7144 B`) on HEAD and 1660 (`7140 B`) with `normalize3d`, `function_1f50e0`, `function_e70b0`, `vector3f_scale`,
+// `vector3f_add` and `handled` reuse. Body unchanged at 1509.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
