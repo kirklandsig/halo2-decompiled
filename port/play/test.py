@@ -154,15 +154,22 @@ def campaign_order(path):
 
 @check
 def scripts_tutorial():
-    """Rounds 395 and 396: tutorial.txt has campaign.txt's presses at its
-    times first; nothing in the second level before 600 s (its look tests
-    begin at about its game tick 525); three look pushes in seconds (the
-    look turns by the run's seconds, not by ticks), down, up and down, pitch
-    only, 10 s apart or more, the first two let go within 3 s (a push held
-    on past its test's pass runs into the next test, which wants the other
-    way, and the tests count the look inverted: round 395's v4 and w4) and
-    the third held 3 s or more (round 394's t8: a short third push at a slow
-    pace left the view above level); then the walk test's step forward and
+    """Rounds 395 to 398: tutorial.txt has campaign.txt's presses at its
+    times first; nothing in the second level before 600 s (its first look
+    test begins at about its game tick 456, 322 to 566 s into round 396's
+    runs); four look pushes in seconds (the look turns by the run's
+    seconds, not by ticks), up, down, up and down (round 397: main starts
+    the look threshold at its retail value, so the first test, up, no longer
+    passes by itself), pitch only, full, 15 s apart or more, the first three
+    let go after 4 to 6 of the game's reads (round 398: a full push speeds
+    up by frames, and the next test begins 6 or more reads after a pass;
+    a push held on past its test's pass runs into the next test, which
+    wants the other way, and the tests count the look inverted or reset the
+    count: round 395's v4 and w4, round 397's c7 and i7, round 398's k8 and
+    l8, whose pushes in seconds ran on at a faster pace) and the fourth
+    held 3 s or more
+    (round 394's t8: a short last push at a slow pace left the view above
+    level); then the walk test's step forward and
     a route of the move stick (right, forward and back only) whose every
     stop is counted in the game's reads (closer to the same distance at any
     pace than seconds, though a leg still spreads with the load: round
@@ -170,12 +177,19 @@ def scripts_tutorial():
     into the console (round 396: into trigger volume 5, which the device
     test's loop wants the player in); a wait of 100 reads or more for the
     device test; only then the look stick, at half deflection or less, and
-    the action button (X), with X pressed before any step; then steps along
-    the console (across the volume wherever the route ended), right and
-    left, both ways, each followed by a push forward into the console, every
-    push stopped after two reads or fewer;
-    both sticks centred at the end, nothing else pressed. Steps are taken in
-    the file's order (the runtime's order for lines chained by +TIME)."""
+    the action button (X), each press held 4 of the game's reads or more
+    (round 397: the control takes a hold of several reads, not a tap), with
+    X pressed before any step; then steps along the console (across the
+    volume wherever the route ended), right and left, both ways, each
+    followed by a push forward into the console, every push stopped after
+    two reads or fewer; the look stick centred; then (round 397) a route to
+    trigger volume 0 (the next script's wait), begun with a step back off the
+    console, its moves left, forward and back and a last full push forward
+    and left (left at 0.6 or more), and, 100 s or more later, once the lift
+    is up, a step right of 3 to 8 reads on its top and one back off it of
+    38 reads or more (through volume 3; round 398), every stop counted in
+    reads; both sticks centred at the end, nothing else pressed. Steps are taken in the file's order (the runtime's
+    order for lines chained by +TIME)."""
     menu = run.read_script(os.path.join(run.SCRIPTS, "campaign.txt"))[0]
     path = os.path.join(run.SCRIPTS, "tutorial.txt")
     steps, problems = run.read_script(path)
@@ -208,25 +222,33 @@ def scripts_tutorial():
     assert pushed(walk) and walk["words"][1:] == ["0", "1"], "the walk test's step is not forward"
     looks = [s for s in level if stick(s, "right") and s["line"] < walk["line"]]
     pushes = [s for s in looks if pushed(s)]
-    assert [float(s["words"][2]) > 0 for s in pushes] == [False, True, False], "the look tests want down, up, down"
+    assert [float(s["words"][2]) > 0 for s in pushes] == [True, False, True, False], \
+        "the look tests want up, down, up, down"
     assert all(s["words"][1] == "0" and abs(float(s["words"][2])) == 1 for s in pushes), "a look push not straight"
-    assert all(s["clock"] == "seconds" and s["time"] is not None for s in looks), "look pushes go by seconds"
+    assert all(s["clock"] == "seconds" and s["time"] is not None for s in pushes), "look pushes begin at a second"
     for a, b in zip(pushes, pushes[1:]):
-        assert b["time"] - a["time"] >= 10, "look pushes at %g and %g s are too close" % (a["time"], b["time"])
-    third_end = [s for s in looks if s["line"] > pushes[2]["line"]][0]
-    assert third_end["time"] - pushes[2]["time"] >= 3, "the third look push held under 3 s"
-    for p in pushes[:2]:
+        assert b["time"] - a["time"] >= 15, "look pushes at %g and %g s are too close" % (a["time"], b["time"])
+    last_end = [s for s in looks if s["line"] > pushes[-1]["line"]][0]
+    assert last_end["clock"] == "seconds" and last_end["time"] - pushes[-1]["time"] >= 3, \
+        "the last look push held under 3 s"
+    for p in pushes[:-1]:
         end = [s for s in looks if s["line"] > p["line"]][0]
-        assert end["time"] - p["time"] <= 3, \
-            "line %d: a look push held over 3 s runs on into the next test, which wants the other way" % p["line"]
+        assert end["line"] == p["line"] + 1 and end["clock"] == "reads", \
+            "line %d: a look push not let go a number of reads after it (round 398)" % p["line"]
+        assert 4 <= delay(end) <= 6, \
+            "line %d: a look push let go after under 4 reads (short of its test) or over 6 (the next test " \
+            "begins 6 or more reads after a pass and wants the other way)" % p["line"]
     # the wait: the first centred look stick after the walk test, in reads
     wait = [s for s in level if stick(s, "right") and s["line"] > walk["line"]][0]
     assert wait["words"] == ["right", "0", "0"] and wait["clock"] == "reads", wait
     assert delay(wait) >= 100, "the wait for the device test is under 100 reads"
+    right = [s for s in level if stick(s, "right")]
+    assert right[-1]["words"][1:] == ["0", "0"], "the look stick left pushed"
     route = [s for s in left if s["line"] < wait["line"]]
-    steps_after = [s for s in left if s["line"] > wait["line"]]
+    steps_after = [s for s in left if wait["line"] < s["line"] < right[-1]["line"]]
+    to_lift = [s for s in left if s["line"] > right[-1]["line"]]
     assert steps_after, "no steps along the console after the wait (round 396)"
-    for moves in (route, steps_after):
+    for moves in (route, steps_after, to_lift):
         for a, b in zip(moves, moves[1:]):
             assert pushed(a) != pushed(b), "line %d: a move not stopped before the next" % b["line"]
         assert moves and not pushed(moves[-1]), "the move stick left pushed"
@@ -256,8 +278,31 @@ def scripts_tutorial():
     assert presses, "no action press for the device test"
     if stepped:
         assert presses[0]["line"] < stepped[0]["line"], "no X while still, before the steps"
-    right = [s for s in level if stick(s, "right")]
-    assert right[-1]["words"][1:] == ["0", "0"], "the look stick left pushed"
+    for p in presses:
+        held = p["words"][1]
+        assert held.endswith("r") and int(held[:-1]) >= 4, \
+            "line %d: X held under 4 of the game's reads (the control wants a hold)" % p["line"]
+    # round 397: the route to volume 0 after the steps along the console, then the step off the lift
+    lift = [s for s in to_lift if pushed(s)]
+    diagonal = [i for i, s in enumerate(lift) if "0" not in s["words"][1:]]
+    assert len(diagonal) == 1 and diagonal[0] >= 2, \
+        "the route to volume 0 does not end with one push forward and left (round 397)"
+    to_volume, off_lift = lift[:diagonal[0] + 1], lift[diagonal[0] + 1:]
+    assert to_volume[0]["words"][1:] == ["0", "-1"], "the route to volume 0 does not begin with a step back"
+    assert all(s["words"][1:] in (["-1", "0"], ["0", "1"], ["0", "-1"]) for s in to_volume[:-1]), \
+        "a move of the route to volume 0 that is not left, forward or back"
+    x, y = [float(v) for v in to_volume[-1]["words"][1:]]
+    assert x <= -0.6 and y > 0 and abs(x * x + y * y - 1) < 0.05, \
+        "the last push is not a full one forward and left, left at 0.6 or more (round 397's f7 stalled beside the guide)"
+    assert [s["words"][1:] for s in off_lift] == [["1", "0"], ["0", "-1"]], \
+        "not a step right on the lift's top and then one back off it (into volume 3; round 398)"
+    wait_text = lines[off_lift[0]["line"] - 1].split()[0]
+    assert off_lift[0]["clock"] == "seconds" and wait_text.startswith("+") and float(wait_text) >= 100, \
+        "the steps off the lift less than 100 s after the route: the lift is not up yet"
+    stops = [s for s in to_lift if s["line"] > off_lift[0]["line"] and not pushed(s)]
+    assert 3 <= delay(stops[0]) <= 8, "the step right on the lift's top not 3 to 8 reads (round 398: about 0.5)"
+    assert delay(stops[1]) >= 38, \
+        "the step back off the lift under 38 reads (round 398: a read went 0.088 to 0.13; t8's 36 stopped 0.08 short)"
 
 
 @check
@@ -495,6 +540,12 @@ def scripts_runtime_reader():
         with open(reads, "w") as f:
             f.write(READ_FORMS_GOOD)
         paths = scripts() + [bad, reads]
+        if '"mark"' in open(src).read():
+            # lane 12's round 283 forms, once the runtime reads them
+            pads = os.path.join(work, "pads.txt")
+            with open(pads, "w") as f:
+                f.write(PAD_FORMS_GOOD)
+            paths.append(pads)
         p = subprocess.run([exe] + paths, capture_output=True, text=True)
         counts = [int(x) for x in p.stdout.split()]
         for path, count in zip(paths, counts):
@@ -586,6 +637,67 @@ def reader_reads():
         assert run.runtime_steps(steps) == 10, "a press is two steps, a tap one"
         assert [n for n, _ in problems] == [9, 10, 11, 12, 13], problems
         assert "plug takes a time in seconds" in problems[0][1]
+    finally:
+        shutil.rmtree(work)
+
+
+# lane 12's round 283 forms (lane 13's round 246 and lane 12's round 284
+# requests): the lines run.py's reader takes, and the ones the runtime refuses
+PAD_FORMS_GOOD = textwrap.dedent("""\
+    300 pad 2 tap a-button     # the second pad
+    level mark                 # the next level's start
+    +525t tap a-button         # that level's tick 525
+    +30t press a-button 90t    # 30 ticks later, held 90 ticks
+    level3 mark                # the third level since the script started
+    +2r pad 4 plug             # the fourth pad's plug may be in reads
+    20 pad 1 release           # pad 1 is the first pad
+    """)
+PAD_FORMS_BAD = textwrap.dedent("""\
+    40 pad 5 tap a-button
+    41 pad tap a-button
+    level0 mark
+    +level mark
+    2.5t tap a-button
+    42 mark now
+    43r pad 1 plug
+    44 pad 2
+    """)
+
+
+@check
+def reader_pads_and_ticks():
+    """Round 397 (lane 13's round 246, lane 12's round 284): run.py's reader
+    takes lane 12's round 283 forms as the runtime on lane 12's branch
+    does: 'pad N' (1 to 4) before the action (the step keeps its pad), times
+    and holds on the game's ticks (525t, +30t, press X 90t), level and
+    levelN, and mark (an action with nothing after it); and refuses pad 5,
+    pad with no number, level0, +level, 2.5t, a mark with more words, the
+    first pad's plug in reads and a pad with no action. A level line's +Nt
+    after it has no time before the run."""
+    work = tempfile.mkdtemp(prefix="reader-", dir=scratch())
+    try:
+        path = os.path.join(work, "s.txt")
+        with open(path, "w") as f:
+            f.write(PAD_FORMS_GOOD + PAD_FORMS_BAD)
+        steps, problems = run.read_script(path)
+        assert [s["line"] for s in steps] == list(range(1, 8)), steps
+        assert [s["pad"] for s in steps] == [2, 1, 1, 1, 1, 4, 1]
+        assert [s["clock"] for s in steps] == ["seconds", "levels", "ticks", "ticks", "levels", "reads", "seconds"]
+        assert [s["time"] for s in steps] == [300, None, None, None, 3, None, 20], [s["time"] for s in steps]
+        assert [s["action"] for s in steps] == ["tap", "mark", "tap", "press", "mark", "plug", "release"]
+        assert steps[3]["words"] == ["a-button", "90t"] and steps[0]["words"] == ["a-button"]
+        assert run.runtime_steps(steps) == 8, "a press is two steps, a mark one"
+        assert [n for n, _ in problems] == list(range(8, 16)), problems
+        assert problems[0][1] == problems[1][1] == "pad takes a number from 1 to 4"
+        assert "plug takes a time in seconds" in problems[6][1]
+        assert run.read_script(os.path.join(run.SCRIPTS, "campaign.txt"))[0][0]["pad"] == 1
+        # 'level' alone as the script's first line: the next level, the first after the start
+        with open(path, "w") as f:
+            f.write("level mark\n+3t tap a-button\n")
+        steps, problems = run.read_script(path)
+        assert not problems and [(s["time"], s["clock"]) for s in steps] == [(1, "levels"), (None, "ticks")]
+        # scripts_runtime_reader counts these lines with the runtime too once
+        # its reader knows them (lane 12's round 283 on main)
     finally:
         shutil.rmtree(work)
 
@@ -763,10 +875,14 @@ with open(os.path.join(out, "run.txt"), "w") as f:
     f.write("pad\truntime\t8.00 s (line 6): start-button down (at 8.4 s of the run)\t\t\n")
     f.write("pad\truntime\t11.00 s (line 6): start-button up (at 11.5 s of the run)\t\t\n")
     f.write("pad\truntime\t12.00 s (line 7, read 61): dpad-down tap (at 12.5 s of the run)\t\t\n")
+    f.write("pad\truntime\t13.00 s (line 9, tick 525 of level 3): pad 2: a-button tap (at 13.5 s of the run)\t\t\n")
+    f.write("pad\truntime\t14.00 s (line 8, level 3, its tick 0): mark (at 14.5 s of the run)\t\t\n")
     f.write("signal\t11\tfunction_31c100+0x2d (src/unknown_31c100.cpp)\ta write at address 0x10\t\n")
     f.write("stack\t\tfunction_3193c0+0x88 (src/lane_a_motion_leaves.cpp)\t\t\n")
     f.write("frame\t1\tfunction_3193c0+0x88 (src/lane_a_motion_leaves.cpp)\t\t\n")
     f.write("frame\t2\tsimulation_316a20::function_316a20+0x1f1 (src/unknown_316a20.cpp)\t\t\n")
+with open(os.path.join(out, "script-bodies.txt"), "w") as f:
+    f.write("script 0 type 0 return 4\n")
 with open(os.path.join(out, "progress.tsv"), "w") as f:
     f.write("seconds\tframes presented\tclears\timmediate primitives\tdraw calls\tmixer frame\n")
     f.write("0.00\t0\t0\t0\t0\t0\n1.10\t5\t5\t0\t7\t3\n2.50\t12\t12\t0\t40\t9\n3.90\t12\t12\t0\t40\t9\n")
@@ -827,6 +943,15 @@ def harness_whole_run():
     # a step timed in the game's reads (lane 12's round 280 log form) keeps its read
     assert "read" not in s["gamepad"][0]
     assert s["gamepad"][2]["line"] == 7 and s["gamepad"][2]["read"] == 61 and s["gamepad"][2]["run second"] == 12.5
+    # lane 12's round 283 log forms: a step on the game's ticks or levels gives
+    # its tick and level, a step of another pad names it (round 397)
+    g = s["gamepad"][3]
+    assert (g["line"], g["tick"], g["level"], g["pad"], g["what"], g["run second"]) == (
+        9, 525, 3, 2, "a-button tap", 13.5), g
+    g = s["gamepad"][4]
+    assert (g["line"], g["tick"], g["level"], g["what"]) == (8, 0, 3, "mark") and "pad" not in g, g
+    # lane 7's round 329: the script bodies the link wrote are kept with the run
+    assert os.path.exists(os.path.join(run_dir, "script-bodies.txt")), "script-bodies.txt not kept"
     paths = [run.game_path(f) for f in s["files"]]
     assert paths[0] == "d:\\maps\\[map A]" and paths[1] == "d:\\maps\\[map B]", paths
     assert run.file_result(s["files"][2]).startswith("opened 0, failed 1 (ENOENT)")
@@ -835,6 +960,7 @@ def harness_whole_run():
     for secret in ("secret_name", "other_secret"):
         assert secret not in report and secret not in json.dumps(rep), "a map file named in the report"
     assert "function_31c100+0x2d (src/unknown_31c100.cpp)" in report
+    assert "pad 2: a-button tap" in report and "tick 525 of level 3" in report
     # the letters stay with their maps from run to run
     letters = run.MapLetters(os.path.join(work, "play", "map-letters.tsv"))
     assert letters.letter("maps/other_secret.map") == "map B" and letters.letter("x/new.map") == "map C"

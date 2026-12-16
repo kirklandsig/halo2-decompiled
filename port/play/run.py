@@ -54,7 +54,9 @@ LINK = os.path.join(ROOT, "port", "link.py")
 BUTTONS = ["a-button", "b-button", "x-button", "y-button", "black-button", "white-button",
            "left-trigger", "right-trigger", "dpad-up", "dpad-down", "dpad-left", "dpad-right",
            "start-button", "back-button", "left-thumb", "right-thumb"]
-ACTIONS = ("press", "down", "up", "tap", "stick", "release", "unplug", "plug")
+ACTIONS = ("press", "down", "up", "tap", "stick", "release", "unplug", "plug", "mark")
+# the gamepads a script may name (pad N before the action; lane 12's round 283)
+PADS = 4
 
 # the run settings every play run starts from: the Vulkan backend and the
 # port's own C files at -O3 make the menus about four times faster than the
@@ -68,20 +70,42 @@ DEFAULT_PORT_OPT = "3"
 
 def read_amount(word):
     """A time or a hold as the runtime reads it (gamepad_script.c): seconds,
-    or the game's reads of the gamepad with an 'r' after a whole number.
-    Returns (value, clock), clock "seconds" or "reads"; ValueError if
-    neither."""
-    if len(word) >= 2 and word.endswith("r") and word[:-1].isdigit():
-        return int(word[:-1]), "reads"
+    or the game's reads of the gamepad with an 'r' after a whole number, or
+    the game's ticks with a 't' (lane 12's round 283). Returns (value,
+    clock), clock "seconds", "reads" or "ticks"; ValueError if none."""
+    if len(word) >= 2 and word[-1] in "rt":
+        if not word[:-1].isdigit():
+            raise ValueError(word)
+        return int(word[:-1]), "reads" if word[-1] == "r" else "ticks"
     return float(word), "seconds"
+
+
+def read_when(word):
+    """A step's time word as the runtime reads it: an amount, +amount, level
+    (the next level after the line before) or levelN (the Nth level since
+    the script started, from 1; lane 12's round 283). Returns (value, clock,
+    relative), clock "levels" for the level words; ValueError if none."""
+    if word.startswith("level"):
+        if word == "level":
+            return 1, "levels", True
+        if not word[5:].isdigit() or int(word[5:]) < 1:
+            raise ValueError(word)
+        return int(word[5:]), "levels", False
+    relative = word.startswith("+")
+    value, clock = read_amount(word[1:] if relative else word)
+    return value, clock, relative
 
 
 def read_script(path):
     """Read a gamepad script the way the runtime does (gamepad_script.c):
     one step per line, '#' starts a comment, TIME is seconds or +SECONDS
-    after the step before, or the game's reads (READSr, +READSr). Returns
-    (steps, problems); each step is a dict with line, time, clock
-    ("seconds" or "reads"), action, words and note (the line's comment).
+    after the step before, or the game's reads (READSr, +READSr), or, in
+    lane 12's round 283 forms, the game's ticks (TICKSt, +TICKSt), level
+    (the next level's start) or levelN (the Nth level's); 'pad N' (1 to 4)
+    between the time and the action gives the step to that pad, and mark
+    is an action that changes nothing. Returns (steps, problems); each step
+    is a dict with line, time, clock ("seconds", "reads", "ticks" or
+    "levels"), pad (1 to 4), action, words and note (the line's comment).
     A +TIME on the other clock than the line before counts from the moment
     that line is made, which only the run knows: its time is None (and so
     is the time of each +TIME after it on the same clock)."""
@@ -94,23 +118,31 @@ def read_script(path):
             if not words:
                 continue
             word = words[0]
-            relative = word.startswith("+")
             try:
-                value, clock = read_amount(word[1:] if relative else word)
+                value, clock, relative = read_when(word)
             except ValueError:
-                problems.append((number, "the time is not a number (seconds, or reads with an r): %s" % word))
+                problems.append((number, "the time is not a number (seconds, or reads or ticks with an r or a t; "
+                                         "level, or levelN from 1): %s" % word))
                 continue
             if not relative:
                 at = value
             elif previous_clock == clock and previous is not None:
                 at = previous + value
             elif number == 1 or not steps:
-                at = value  # the script's start: 0 on both clocks
+                at = value  # the script's start: 0 on every clock
             else:
                 at = None
             if at is not None and at < 0:
                 problems.append((number, "a time before the script's start"))
                 continue
+            pad = 1
+            if len(words) >= 2 and words[1] == "pad":
+                # lane 13's round 246: the pad word as the runtime reads it
+                if len(words) < 3 or not words[2].isdigit() or not 1 <= int(words[2]) <= PADS:
+                    problems.append((number, "pad takes a number from 1 to 4"))
+                    continue
+                pad = int(words[2])
+                words = words[:1] + words[3:]
             if len(words) < 2 or words[1] not in ACTIONS:
                 problems.append((number, "no action this script knows"))
                 continue
@@ -140,13 +172,13 @@ def read_script(path):
                         bad = "a stick position that is not a number"
             elif rest:
                 bad = "words after an action that takes none"
-            elif action == "plug" and clock == "reads":
+            elif action == "plug" and clock == "reads" and pad == 1:
                 bad = "plug takes a time in seconds (the game does not read an empty port)"
             if bad:
                 problems.append((number, bad))
                 continue
             previous, previous_clock = at, clock
-            steps.append({"line": number, "time": at, "clock": clock, "action": action, "words": rest,
+            steps.append({"line": number, "time": at, "clock": clock, "pad": pad, "action": action, "words": rest,
                           "note": note.strip()})
     return steps, problems
 
@@ -470,8 +502,14 @@ def place(text):
 
 
 # a step as the runtime logs it; a step timed in the game's reads also
-# gives the read that first sees it (lane 12's round 280: "(line 7, read 601)")
-PAD_RE = re.compile(r"^(?P<script_time>[\d.]+) s \(line (?P<line>\d+)(?:, read (?P<read>\d+))?\): (?P<what>.*?)"
+# gives the read that first sees it (lane 12's round 280: "(line 7, read
+# 601)"), one timed on the game's ticks or levels its tick and level (lane
+# 12's round 283: "(line 40, tick 525 of level 3)", "(line 39, level 3, its
+# tick 0)"), and a step of a pad other than the first names it ("pad 2: ")
+PAD_RE = re.compile(r"^(?P<script_time>[\d.]+) s \(line (?P<line>\d+)"
+                    r"(?:, read (?P<read>\d+)|, tick (?P<tick>-?\d+) of level (?P<level>\d+)"
+                    r"|, level (?P<level_at>\d+), its tick (?P<tick_at>-?\d+))?\): "
+                    r"(?:pad (?P<pad>[1-4]): )?(?P<what>.*?)"
                     r"(?: \(at (?P<run_time>[\d.]+) s of the run\))?$")
 
 
@@ -543,6 +581,11 @@ def summarise(tag_dir, letters, script_steps=()):
                             if m.group("run_time") else None, "note": notes.get(int(m.group("line")), "")})
                 if m.group("read"):
                     pad[-1]["read"] = int(m.group("read"))
+                if m.group("tick") or m.group("tick_at"):
+                    pad[-1]["tick"] = int(m.group("tick") or m.group("tick_at"))
+                    pad[-1]["level"] = int(m.group("level") or m.group("level_at"))
+                if m.group("pad"):
+                    pad[-1]["pad"] = int(m.group("pad"))
             else:
                 pad.append({"what": r[2].replace(ROOT + os.sep, "")})
     out["gamepad"] = pad
@@ -877,13 +920,14 @@ def report_text(settings, summary, frames):
     if summary.get("gamepad"):
         lines.append("")
         lines.append("gamepad (script second, line, step, run second, the game's read for a step timed in "
-                     "reads, the line's note):")
+                     "reads or its tick and level for one timed on the game, the line's note):")
         for p in summary["gamepad"]:
             if "line" in p:
-                lines.append("  %7.2f  line %-3d %-28s %s%s  %s" % (
-                    p["script second"], p["line"], p["what"],
+                lines.append("  %7.2f  line %-3d %-28s %s%s%s  %s" % (
+                    p["script second"], p["line"], ("pad %d: " % p["pad"] if "pad" in p else "") + p["what"],
                     "%7.1f s" % p["run second"] if p["run second"] is not None else "      ?",
-                    "  read %d" % p["read"] if "read" in p else "", p["note"]))
+                    "  read %d" % p["read"] if "read" in p else "",
+                    "  tick %d of level %d" % (p["tick"], p["level"]) if "tick" in p else "", p["note"]))
             else:
                 lines.append("  %s" % p["what"])
     if summary.get("held"):
@@ -978,11 +1022,12 @@ LOOPBACK_BASE_MAX = 65535 - 1006
 PLAY_BASES = (47300, 47400, 47500, 47600, 48720, 48820)
 # bases other lanes' runs take (from their READMEs and requests), which
 # port/play's own runs keep clear of; port/menus still runs through this
-# run.py on its own base, so run.py does not refuse them
-OTHER_LANE_BASES = {48300: "port/menus on main until lane 13's round 243 lands (its menu paths with the "
-                           "native network)",
-                    51300: "port/menus's native-network scripts from lane 13's round 243 on (game ports "
-                           "52300 to 52306)"}
+# run.py on its own bases, so run.py does not refuse them (lane 13's round
+# 246: 48300 has not been port/menus's since its round 243)
+OTHER_LANE_BASES = {51300: "port/menus's single-copy native-network scripts (game ports 52300 to 52306)",
+                    51500: "port/menus's join pairs and three-copy lobby (game ports 52500 to 52506)",
+                    51600: "port/menus's join pairs and three-copy lobby (game ports 52600 to 52606)",
+                    51700: "port/menus's three-copy lobby, its third copy (game ports 52700 to 52706)"}
 
 
 def bases_clash(a, b):
@@ -1489,8 +1534,9 @@ def main(argv=None):
         # whatever is left of it goes too (it is this run's own)
         if os.path.isdir(port_root):
             shutil.rmtree(port_root)
+        # script-bodies.txt: lane 7's round 329 --script-body (with --sample)
         for name in ("run.txt", "progress.tsv", "files.tsv", "run.log", "samples.tsv", "scripts.tsv",
-                     "watch.tsv"):
+                     "watch.tsv", "script-bodies.txt"):
             src = os.path.join(tag_dir, name)
             if os.path.exists(src) and os.path.getmtime(src) >= launched:
                 hide_executable(src, args.xbe)  # link.py's own copy too
