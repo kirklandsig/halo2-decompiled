@@ -1358,6 +1358,18 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // skip flag started true and cleared under it, 244 (both tests then retail's `cmp al, bl` and the head retail's up to
 // the frame size); the skip flag as `!loading` 279; the 244 form with the block cleared after the start clock 257, with
 // the size as a ternary on the 0x100 mask 276. Body unchanged.
+// M3 lane GA r172 (11 compiled untried in-place fast trials on the 245 base with all 17 non-caveat matched peers
+// 0x155e50, 0x155f60, 0x1565e0, 0x156560, 0x1566c0, 0x156620, 0x156690, 0x156710, 0x156810, 0x156ab0, 0x1568d0,
+// 0x155f80, 0x156040, 0x163870, 0x2148b0, 0x12d2f0 and 0x12c600 MATCH every run, 0 caveats on 0x156090; control 245
+// at 1098/1098 B, +0x2, fr=0x3c; body and flags unchanged): chained material 1.0f + chained bitmap NONE stores and
+// `(real)timing_ticks_to_seconds(elapsed) >= 0.1f` tie 245 (`1098 B`, same code); `(bool)((flags >> 8) & 1)` +
+// `open_flags` 240 (`1098 B`, -5 under keep bar); shared bottom `goto fail` cleanup 241 (`1098 B`, -4 under bar and
+// match-only); `open_flags` + `short format = 10` + `texture` ahead of `unknown54` 242 (`1100 B`); `open_flags` +
+// positive movie `if/else` 243 (`1106 B`); positive nested `if (block)` + `if (g_4e9188.movie)` (keeping texture early
+// returns) 231 (`1104 B`, NOT kept: swapped `if/else` and longer than retail's `1098 B`); `open_flags` + literal 10 in
+// `function_1358c0` + chained stores 253 (`1085 B`); `open_flags` without sound-interface local 256 (`1108 B`); literal
+// 10 in `function_1358c0` alone 260 (`1083 B`); `g_4e9188.permanent_memory_size` inside retry call 297 (`1117 B,
+// fr=0x34`). Still blocked by `/arch:SSE`, frame `0x3c` vs `0x40`, and the two entry `ebx` stores. Body unchanged at 245.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

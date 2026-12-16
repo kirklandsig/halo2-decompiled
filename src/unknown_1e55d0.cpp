@@ -1313,6 +1313,27 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // in ascending number. On that form: the position written z, y, x 161; as a braced initialiser 2; through the existing
 // vector3f_add_scaled 2; the rate read ahead of the declaration 2; the position declared ahead of the first motion
 // call 2. Not kept (one-caller helpers without a match). Body unchanged at 262.
+// M3 lane GA r172 (69 compiled untried fast trials + 7 plain full-image checks across 11 batches with all 15 matched
+// peers 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450,
+// 0x1fa810, 0xa9f70, 0xdc370 and 0x1ec690 MATCH unless noted; control 262 at 1192/1164 B, +0xbb; body unchanged):
+// on clean HEAD (3), typed input view and nested world-bounds guard tie 262 (`1192 B`), typed output view 267
+// (`1196 B`). On the non-0xb7430-copy held 2 lead (two-use `g_4687a4` zero pointer, velocity pointer bound after its
+// store, plain shifted `0x20` bit, file-local shape-update helper with double-eval maximum capsule clamp, and a
+// file-local two-call motion helper): ordinary `inline` motion helper stays out of line at 401 (`976 B`, or 537 at
+// `860 B` breaking `0x118700`); literal `false` at `0x1c4a80` expands it to 214 (`1224 B`); by-value `point3f` 191
+// (`1184 B`), scalar position stores 136 (`1164 B`), rate ahead of first call 215 (`1176 B`), split `||` bounds 14
+// (`1164 B`), dropping aliases 37 (`1164 B`); adding a shared `force` parameter to a two-level forced-inline motion
+// helper shifts the post-`0xb87b0` `xmm` reloads from `z, y, x` (2) to `z, x, y` (3), wrapping the `0x20` block shifts
+// them to `x, z, y` (2 at `+0x2a2`), and combining that block helper with a file-local velocity helper, a file-local
+// active-detach helper, and a two-level `if (force)` motion helper whose outer layer runs the reattach and `0xbba20`
+// notification clears the post-`0xb87b0` reloads to retail `x, y, z` and reaches 0 (`MATCH 1164/1164 B`, 16/16 MATCH,
+// 0 caveats, 169 verified targets) in the reduced image with no copy of `0xb7430`'s 9-argument body, no address-taken
+// parameter and no bitfield view. In the plain full-image check (all 19 watched peers and flippers `MATCH`, 0 lost),
+// that form keeps `x, y, z` verbatim and scores 2 (`1164/1164 B, +0x270`), leaving only the SIB base+index order of
+// the two `g_4e0300->data` table lookups (`[esi + eax + 8]` vs `[eax + esi + 8]`, `[esi + edx + 8]` vs
+// `[edx + esi + 8]`, unchanged with `havok_object_get`, `object_header_get`, direct table indexing or byte-pointer
+// addition; `(word)` index 161). Held as a patch (not kept: one-caller helpers and binding order need a plain byte
+// match). Body unchanged at 262.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {
