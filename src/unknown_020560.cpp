@@ -2501,6 +2501,24 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // counter, `nearest` in memory); on that, delta through `source->entries[nearest]` with samples named after scan 2 565
 // (2111 B), `first` through `source->entries[nearest]` 565 (2111 B), scan 2's distance as length_sq3f(&offset) 628
 // (2057 B); the fallback vector through vector3f_assign 419. Body unchanged at 418.
+// M3 lane GB r167 (19 untried compiled fast trials across 2 batches checking 0x146020, 0x22750, 0x22c30, 0x24550 and
+// caller 0x23690 all MATCH unless noted, 0 caveats; control 418 at 2094/2122 B, +0x2, fr=0x1c; body unchanged):
+// marking `function_022c30` `inline` and reordering its parameters to `(first, second, position)` or `(second, first,
+// position)` breaks `0x22c30` (6 at +0xa) and `0x23690` (2 at +0x312) (452 on HEAD, 404 on the held 398 base). With
+// `inline` on `function_022c30` (all 5 peers MATCH, `m00=5`): on HEAD, a loop-local sample pointer inside scan 1 ties
+// 418 (2094 B, same code); `first` ahead of `second` + `if (second) ... else` gives 422 (2103 B); `offset.n[0..2]` +
+// 2nd-diff `length_sq3f` + `if (second) ... else` gives 435 (`2122 B` with `second` first, `2128 B` with `first`
+// ahead, `fr=0x28`); `if (second) ... else` + `fraction > 0.0f` / `< 1.0f` nesting gives 409 (`2122 B, fr=0x1c`, NOT
+// kept: flipped compares putting the blend arm ahead of retail's `<= 0` / `>= 1` / blend layout). On the held 398 base
+// (`source->entries` + late `first` ahead of `second` + 2nd-diff `length_sq3f` + `if (second) ... else` + `inline`
+// `0x22c30`): keeping `samples` for `delta`/`first`/`second` while scan 2 reads `source->entries[i]` and adding a
+// scan-1 loop-local sample pointer both tie 398 (`2124 B, +0x9, fr=0x2c, m00=5`, same code); `fraction > 0.0f` / `<
+// 1.0f` nesting 542 (`2145 B, fr=0x2c`); scan 1 via `vector3d_from_points3d` + `particle_vector_squared_2b` 548 (`2112
+// B, fr=0x20`); nested `if (opposite != NONE)` without `NULL` `second` 550 (`2122 B, fr=0x2c`); loop-local sample or
+// position pointer inside `if (i != nearest)` 559 each (`2109 B, fr=0x20`); declaring `opposite` and `other_distance`
+// ahead of scan 1 561 (`2111 B, fr=0x2c`, `nearest` still in memory); `if (count != 1) ... else` 577 (`2122 B,
+// fr=0x20`); early-return `g_5093f4` override 578 (`2122 B, fr=0x2c`); position pointer + direct `offset.i/j/k` 585
+// (`2142 B, fr=0x2c`). Body unchanged at 418.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
