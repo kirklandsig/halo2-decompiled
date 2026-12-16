@@ -1038,6 +1038,14 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // (declaration order, under the keep bar); `unknown622` set ahead of the four copies 1509; the block lookup after the
 // two short reads 1510; `threshold` before `scale` 1510; `throttle` before `facing` 1600 (7120 B); `entry` before
 // `last` 1510. Body unchanged at 1509.
+// M3 lane 16 r277 (reduced-image screens with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590, 0x26d100, 0x1f8660, 0x1f50e0,
+// 0x146650, 0x1fa600 and 0xe70b0, all MATCH each run; control 1509 at 7132/7132 B, +0x2). Reading of the 0x267 arm:
+// retail holds zero in ESI there (`xor esi, esi`, the 0x5d6 store from SI), so its false 0x6d1 arm loads its own
+// `xor eax, eax`; ours zeroes EAX for the 0x5d6 store and sends the false arm into the true arm's byte store. Forms: the
+// request block's unit read through `actor->unknown018` (the index kept for the calls) 1596 (7116 B); the move veto's
+// NONE test through `actor`, only the call's argument through `actor_get` 1509 (same code); `distance` declared with the
+// head's locals 1509 (same code); the 0x6d1 flag cleared first and set under the test 1573 (7132 B); the block lookup's
+// index read through `actor_get` 1581 (7120 B). Body unchanged.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

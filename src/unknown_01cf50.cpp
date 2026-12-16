@@ -6855,6 +6855,11 @@ extern dword g_4e6494;
 // record) 48, with the lookup's pass member as the counter or a named selection 48 each, pass definition and record
 // only or records and record only 62 each. Matched 0x16610 loads the records into the pass definition's register;
 // retail here does not (records ECX, geometry EAX), so retail's pass block is the plain form's scratch rotation.
+// M3 lane 1 r252 (129). The material pointer takes EDI at 296 mostly from the draw block (its shader tag read for
+// 0x1bbf0 there, +336) and loses 104 where it is live but unread in the pass-loop block; retail makes it in EAX and
+// stores it to its home at once. The shader tag in a named local at its three uses 180; the part type local passed to
+// the support test 207 (888 bytes); the entry index or the pass tag named 129 each (same code); the tag local for the
+// test and lookup only, the call reading the field 129 (same code). Body unchanged.
 // @retail 0x4c690
 void function_4c690(long tag, transform4x3f const *nodes)
 {
@@ -8968,6 +8973,13 @@ PRIVATE inline void glyph_remove_first_1f5c0(bool *removed)
 // the same two bytes as the `__forceinline` lead. 0x1f2b0 through the shared helper: a plain 512-entry loop 228 (68
 // bytes, not unrolled); the argument written in the call 62 (the entry's two reads merge); its `long index` locals
 // kept, MATCH. Body unchanged.
+// M3 lane 1 r252 (296 on main's min-macro body). Re-measured: the removal helper __forceinline 347 (1172 bytes), with
+// the plain header 262 (1133 bytes, +0xf), the plain header alone 365. A clear-by-index helper shared with 0x1f2b0 (its
+// four written-out copies as calls, 0x1f2b0 still MATCH) with `removed = true;`, the clear and the ring step at the three
+// sites and the plain header 262 (all three sites expand, the same code as the __forceinline form); the remove-first
+// helper kept and calling that clear helper 365 (third site a call), 296 with the volatile header; the flag by reference
+// 296. The lane 2 r231 lead rebuilt on those clear-helper sites, with no __forceinline, 2 (+0x352, the same two bytes).
+// NOT kept: the site statements are the remove-first helper's body written out; held as a patch. Body unchanged.
 // @retail 0x1f5c0
 void __stdcall function_1f5c0(long character_index)
 {
