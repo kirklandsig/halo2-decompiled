@@ -527,6 +527,13 @@ typedef char assert_22850_samples[(offsetof(s_22850_bsp, samples) == 0x3c) ? 1 :
 // Direct reads with literal loop zero and literal or stored lower bound on the negative path, residual
 // 190/92, clamp then read the global 147/142 or keep the residual 147/142, test the local after the store
 // 190/95. The 92 has the frame and index product but reloads the cosine into XMM4 and adds four bytes.
+// Using the final index as the visited count with a fixed limit 183, with the block limit 256.
+// Direct angle reads with sinf/cosf give 193/253. Separate scoped channel results 247/248,
+// copying their returned ranges 252/249 (original angle/direct). All three result arrays
+// get distinct homes. Selecting the second record first 84, both before the weight in
+// either order 123. Scaled position and interval start before second then first 141/168.
+// The 168 restores the frame and three rotation call positions but loads one twice and
+// shifts the blends two bytes late. The last blue address still uses ECX instead of ESI.
 // @retail 0x22850
 void function_22850(void)
 {

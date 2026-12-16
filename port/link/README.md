@@ -13,6 +13,150 @@ work and show the declaration questions the game source still has for a
 non-Microsoft link. Nothing here is part of the console build, and nothing
 here changes the game source.
 
+## Building and running the port (a player's steps)
+
+What a player needs to build the port from this repository and run it on
+their own copy of the game. Round 320 (2026-12-15) checked each step
+below from a fresh copy of the repository (the files a clone has, with no
+`build` folder), on an x86-64 Ubuntu 24.04 host, with a `PATH` that held
+only the programs of the packages named here; the times are that check's,
+on a 32-thread machine other runs kept busy.
+
+What it gives today: the game starts, runs its whole start-up and, with
+the game's data, reaches the title screen. The picture goes to no window
+yet: the window (`port/window/`, `HALO2_PORT_WINDOW=1`) opens once the
+graphics device hands it its frames, a call that is lane 4's to add
+(`port/window/README.md`, "Requests"); until then a frame can be written
+to a file (`HALO2_PORT_FRAME_FILE`, below), and the keyboard and mouse,
+which come with the window, do not reach the game. A gamepad the host
+lets the user open is the game's controller one. Past the menus the
+first level's load stops at stop 8 (a build with `--stand-in g_484b38`
+passes it) and then at stop 9, a question for the project's owners
+("Where the run stops", below).
+
+### On Linux
+
+1. **Tools** (the Debian and Ubuntu packages; clang 18, LLVM 18, GNU
+   binutils 2.42, GCC 13 and Python 3.12 were used):
+
+       sudo apt install python3 clang lld llvm binutils g++-multilib
+
+   `g++-multilib` brings GCC and the host's 32-bit C and C++ libraries:
+   the port is a 32-bit program, as the console's game is, and link.py
+   finds those libraries through `g++ -m32`. `llvm` is needed, not only
+   for readable lists: the port's compiler gives the game's functions
+   Microsoft's names, and link.py finds the inline-only functions it must
+   keep by their demangled names (`llvm-undname`); in the first check,
+   without it, none of the 63 was kept and the program stopped at once,
+   at the first of them (link.py now stops before building, naming it).
+   Optional: `strace` (`--trace-files`). To run with the host's graphics
+   card (`HALO2_PORT_GRAPHICS=vulkan`) or its sound
+   (`HALO2_PORT_SOUND_OUTPUT=auto`), their 32-bit libraries too:
+
+       sudo dpkg --add-architecture i386 && sudo apt update
+       sudo apt install libvulkan1:i386 mesa-vulkan-drivers:i386 libpulse0:i386
+
+2. **The source:**
+
+       git clone https://github.com/kirklandsig/halo2-decompiled.git
+       cd halo2-decompiled
+
+3. **Check the tools** (it builds nothing and makes no folder):
+
+       python3 port/link.py --compiler clang --check-tools
+
+   Each tool is listed with where it was found, or `MISSING`; the last
+   line says whether anything needed is missing (status 1 then). Every
+   build makes the same check first and, when a tool is missing, stops
+   with one line for each, naming its package, before it builds anything.
+
+4. **Build** (every game file, 1,828, and the port's own code; 70 s here
+   with 8 files at once; `--jobs` sets how many, default 8):
+
+       python3 port/link.py --compiler clang --tag play --jobs 8
+
+   The program is `build/port/play/image-run.elf` (about 11 MB). The last
+   lines printed say what was built: on main every file compiles, and the
+   undefined names are only the host's library functions the program
+   loads at its start ("named by the game's objects: 0").
+
+5. **The game's data**: a folder that holds the user's own copy of the
+   disc's `maps` folder. It is never part of this repository, and the
+   port only reads it.
+
+6. **Run** it, from any folder:
+
+       HALO2_PORT_DRIVE_D=/path/to/copy build/port/play/image-run.elf
+
+   Ctrl+C ends it. The game's writable drives (its cache partitions,
+   saved games and settings: about 1.5 GB nominal, sparse) go to
+   `~/.local/share/halo2-port` (`HALO2_PORT_ROOT` names another folder).
+   Settings for a run:
+
+   | Setting | What it does |
+   | --- | --- |
+   | `HALO2_PORT_GRAPHICS=vulkan` | draws with the host's graphics card (Vulkan); without it the port draws in software, much slower (a second or more for a frame of the menus) |
+   | `HALO2_PORT_SOUND_OUTPUT=auto` | plays the sound through the host's sound server (silent by default; `port/sound/README.md`); on a busy machine a longer queue (`HALO2_PORT_SOUND_QUEUE_MS`, the same README) keeps the sound whole |
+   | `HALO2_PORT_FRAME_FILE=FILE` | writes the newest frame to FILE (a bitmap picture), at most once a second; `HALO2_PORT_FRAME_NUMBER=N` writes frame N only |
+   | `HALO2_PORT_GAMEPAD_SCRIPT=FILE` | a scripted gamepad (`port/play/scripts/`, `port/runtime/README.md`) |
+   | `HALO2_PORT_LANGUAGE`, `HALO2_PORT_VIDEO_STANDARD` and the others | the console's settings (`port/runtime/README.md`, "Settings") |
+
+   `--port-opt 3` at the build makes the port's own code faster (the
+   software drawing takes nearly all of a run's time); `port/play/`
+   drives whole runs through the menus.
+
+### On Windows
+
+The Windows program is built on Linux, from the same tree, by the same
+command with `--windows`, and then copied to the Windows PC.
+
+1. **Tools**, besides the Linux ones above: `lld-link` (package `lld`),
+   `llvm-readobj` and `llvm-dlltool` (package `llvm`), and a folder of
+   32-bit Windows DLLs whose export lists make the import libraries:
+   Wine's (`sudo apt install libwine:i386`, after the `dpkg
+   --add-architecture i386` above; only the files' export tables are
+   read, and Wine is not run), or a copy of those DLLs from a Windows PC's
+   `C:\Windows\SysWOW64` (`msvcrt.dll`, `ucrtbase.dll`, `ntdll.dll`,
+   `kernel32.dll`, `winmm.dll`, `ws2_32.dll`), named with
+   `--windows-dlls DIR`.
+
+       python3 port/link.py --compiler clang --windows --check-tools
+
+2. **Build** (the Linux program as in step 4, then the Windows one: 112 s
+   here):
+
+       python3 port/link.py --compiler clang --tag play --windows --jobs 8
+
+   The programs are `build/port/play/windows/image-msvcrt.exe` and
+   `image-ucrtbase.exe` (about 8 MB each): the same game against either
+   C library of Windows. Each imports only that library, `kernel32.dll`,
+   `ntdll.dll` and `winmm.dll`.
+
+3. **Run** on Windows, in a command prompt in the folder the program was
+   copied to:
+
+       set HALO2_PORT_DRIVE_D=C:\path\to\copy
+       image-msvcrt.exe
+
+   The writable drives go to `%LOCALAPPDATA%\halo2-port`
+   (`HALO2_PORT_ROOT` names another folder). The settings are Linux's
+   (`HALO2_PORT_SOUND_OUTPUT=windows` for the system's sound; Vulkan
+   through the graphics driver's own `vulkan-1.dll`); Ctrl+C ends it.
+
+Not checked on Windows: this host has none. Images built by the same
+recipe have run under Wine with the game's data, step for step with the
+Linux build (port/README.md, "Linking"; "The Windows image", below). On
+a Windows PC the Windows Subsystem for Linux (an Ubuntu inside it)
+should build it with the Linux steps, with `--windows-dlls` naming
+the Windows folder of 32-bit DLLs as that Ubuntu sees it; that was not
+checked either. On the Linux host the Windows program can be tried
+under Wine before it is copied (package `wine`, in a Wine prefix that is
+up to date): `python3 port/link.py --compiler clang --tag play --windows
+--windows-library msvcrt --windows-run 60` builds and runs it for 60 s
+(with the steps' `HALO2_PORT_DRIVE_D`); `--windows-desktop` runs it on a
+desktop of Wine's own with no display driver, so nothing shows even on a
+host with a display ("The Windows image", below).
+
 ## Running it
 
 From any checkout, with Python 3 and the compilers (no Wine):
@@ -25,8 +169,14 @@ From any checkout, with Python 3 and the compilers (no Wine):
     python3 port/link.py                                          # GCC, the probe's own command
     python3 port/link.py --compiler clang --compare TAG           # what changed since an earlier run
     python3 port/link.py --tag one --files src/actors.cpp         # a few files while working
+    mkdir -p build/port/two && cp -a build/port/one/obj build/port/two/ && \
+        python3 port/link.py --tag two --reuse --files src/actors.cpp   # a new tag from a copy: unchanged objects kept
     python3 port/link.py --compiler clang --windows               # the same sources as a Windows program too (below)
     python3 port/link/link_test.py                                # link.py's own test (also --compiler gcc, --target linux; --no-game-reach)
+    python3 port/link.py --compiler clang --windows --check-tools # the tools those options need (every link checks them first)
+    python3 port/link.py --compiler clang --windows --windows-run 60 --windows-desktop
+                                                                  # the Windows program under Wine (needs Wine), on a desktop
+                                                                  # of Wine's own with no display driver (below)
 
 With the game's own files (the user's copy of the disc's maps folder, read
 only, never part of this repository):
@@ -50,24 +200,59 @@ none for writing on `d:`; the summary gives no byte total for a drive the
 user's folder stands in for.
 
 **The regression runs.** Each round that changes the link runs these at
-its start and end (rounds 317 and 318; the third since round 318), on an
-otherwise unchanged tree, and says where each ends; the times are round
-318's two End runs' (the same code but for a grouping fix), on a machine
-other lanes' runs kept busy, for the whole command (compiling, linking,
-the run, reading it); a run's frame and draw counts move with that load:
+its start and end (rounds 317 to 321; the third since round 318; since
+round 320 on main with no define and with `--run 180`, round 321 with
+`--run 240` at a load of 57 to 100), on an otherwise
+unchanged tree, and says where each ends; the times are round 320's
+Start runs', on a machine other lanes' runs kept busy (a load of 40 to
+75), for the whole command (compiling, linking, the run, reading it); a
+run's frame and draw counts move with that load:
 
 | Run | Command (the port's compiler) | What it reaches | Time |
 | --- | --- | --- | --- |
-| without data | `--compiler clang --run 30 --windows --loops --reach` | the frame loop at 30 s (about 1,800 frames); the Windows images link | 119 s, 129 s |
-| the game's data | `--compiler clang --run 120 --frame 200` | the title screen at 120 s; frame 200 has the logo, the "press start" line and the 3D scene behind them (every pixel lit); the first draw at 2.7 to 2.9 s (frame 136); 239 to 249 frames and 30,689 to 34,025 draws at 120 s | 170 s, 175 s |
-| the game's data, optimised | the same with `--game-opt 2` | the same, with the game's files at -O2 and `GAME_OPT_FLAGS`: the first draw at about 2.7 s, frame 200 every pixel lit, 235 to 246 frames and 29,764 to 32,073 draws at 120 s | 193 s, 190 s |
+| without data | `--compiler clang --run 30 --windows --loops --reach` | the frame loop at 30 s (about 1,800 frames); the Windows images link | 205 s |
+| the game's data | `--compiler clang --run 180 --frame 200` | the title screen; frame 200 has the logo, the "press start" line and the 3D scene behind them (every pixel lit); round 320's Start: the first draw at 3.4 s, 247 frames and 31,567 draws at 180 s (round 318 at 120 s: 239 to 249 frames) | 253 s |
+| the game's data, optimised | the same with `--game-opt 2` | the same, with the game's files at -O2 and `GAME_OPT_FLAGS`: frame 200 every pixel lit; round 320's Start: the first draw at 3.0 s, 244 frames and 32,417 draws at 180 s | 266 s |
 
 Each data run names `HALO2_PORT_DRIVE_D` and a scratch `--port-root`.
 `--frame 200` takes the same frame in every run: the newest frame at the
 time limit depends on how far a run got, and the title screen does not
 stay the same picture (by frame 225 the scene and the "press start" line
 are gone and the logo stays on black; in 120 s round 318's Start reached
-frame 227 and its End frames 239 to 249, round 317 frame 206).
+frame 227 and its End frames 239 to 249, round 317 frame 206; round
+319's Start 213 and 221 (the optimised build), in 180 s and 200 s, and
+its End, under a load of 60 to 80, only 179 and 184, so frame 200 was not
+written and the End ran both again with `--run 180`: 216 and 238 frames,
+frame 200 every pixel lit, in 278 s and 271 s). With the load that high,
+`--run 180` is the safer limit for the lit-pixel check. Round 320's
+Start, at 180 s under a load of 42 to 77, reached 247 and 244 frames; its
+End, under a load of 73 to 104, only 187 and 198 in 180 s, and 236 and
+238 (frame 200 every pixel lit) when it ran both again with `--run 240`:
+near a load of 100, `--run 240`. Round 321's Start, at 240 s under a
+load of 57 to 100: 265 and 255 frames, 34,464 and 32,040 draws, frame 200
+every pixel lit (3,278 and 3,252 colours), in 328 s and 330 s. Round
+322's, at 240 s under a load of 69 to 122: Start 204 and 212 frames,
+17,912 and 21,658 draws, frame 200 every pixel lit (2,932 and 3,315
+colours), in 342 s and 384 s; End 212 and 213 frames, frame 200 every
+pixel lit unoptimised (3,133 colours) and 306,925 of 307,200 optimised
+(3,251 colours): the title scene moves with the game's time, which is
+not tied to frames, so at another load frame 200 shows another point of
+it (by frame 225 the scene has gone to black; the frame file is deleted
+after its numbers are read, so which point was not seen).
+
+What a data run is held to is where it ends and frame 200's numbers in
+`run.txt`: its size, how many of its pixels are lit (not black: every one
+of the 307,200 at the title screen) and how many distinct colours it has
+(which move a little from run to run). No picture of a game frame and no
+checksum of one is kept anywhere in the repository: the frame file is
+written under the run's scratch folder and deleted once `run.txt` has its
+numbers (`--keep-run-files` keeps it for a look, which must then be
+deleted by hand), and the drive folders the run made (its cache
+partitions, saved games and preferences) go the same way; a wave file of
+the run's sound (`HALO2_PORT_SOUND_WAV`) is written where the caller says,
+and is the caller's to delete. Since round 319 the runs end at the time limit
+through `exit` ("The time limit's end", above): `run.txt` says so, with
+the exit status 5.
 
 **The scripted gamepad (`--press`, `--pad-script`).** A run has no input
 device (the runtime's search of the host's event devices finds none a user
@@ -221,9 +406,86 @@ says where it stopped: the first missing function and its caller by the
 image's map, the start-up's crash report with the image's addresses on
 its stack, or still going at the time limit. `--press`, `--pad-script`,
 `--frame` and the `HALO2_PORT_DRIVE_<LETTER>` folders reach the run as
-they do on Linux. `--windows-source PORTFILE=FILE` builds a scratch form
-of a port file in its place, to measure a file that has no Windows build
-yet without changing it.
+they do on Linux.
+
+**The Windows step comes first (round 322, asked for by the window's
+lane).** The Windows link (and its run under Wine, with `--windows-run`)
+now comes right after the Linux link and its lists, before the Linux run:
+with `--run 3600 --windows` the Windows image was made only after the
+hour's run. The summary's lines are where they were.
+
+**`--reuse` keeps the Windows objects too (round 322, asked for by lane
+6).** Every `--windows` link compiled all 1,828 game files for the
+Windows target again (95 s on lane 6's host), `--reuse` or not. Now each
+Windows object (`windows/obj/`, the keep units' `windows/keep/`, the port
+files' `windows/port/`) has a record beside it, `<object>.cmd`: the
+command that built it (the object's own path left out, a path under the
+tag's folder written from the folder), the port file's kind of build (the
+stand-in headers' second try among them), and for a keep unit, which
+every link writes again, the hash of its text. With `--reuse` the
+`windows/` folder keeps those three folders (everything else in it is
+made again), and an object is kept when its record names this link's
+command and it is no older than its source, the source files that
+includes by name and every header (with the source files a header
+includes by name: six of include/'s headers include a src/ `.cpp`, so a
+change there remakes what includes the header); the summary's first
+Windows line counts them ("objects kept from an earlier build (--reuse):
+N (game N, keep units N, port N)"). The start-up's two objects, the import libraries
+and the images are made again each time.
+
+**The crash report's callers (round 322, asked for by lane 6).** The
+Windows start-up's crash line lists the top words of the stack; every one
+inside the image used to be named as a caller, stale words and data among
+them. Now only a word that the image's own bytes show follows a call
+instruction (a call to a relative address, or through a register or
+memory in each of its forms: `follows_call`, reading the image through its
+section table, `pe_reader`) is named; `run.txt` has one `stack` row for
+each, and one `left out` row with the count of the others. A fault
+outside the image (in a system DLL) no longer takes the first stack word
+as its own place.
+
+`--windows-desktop [WxH]` (with `--windows-run`; round 321, asked for by
+the window's lane) starts the image on a desktop of Wine's own with no
+display driver, `explorer /desktop=NAME,WxH,null` (default 1920x1080),
+where the program's windows open, take drawing and get their messages,
+and nothing reaches a display: `DISPLAY` and `WAYLAND_DISPLAY` are taken
+out of the run's environment. A program started so has no standard
+output or error its starter can read, so the start goes through a batch
+file (`windows/run/start.bat`) that sends the image's output to the files
+the plain start writes (`windows/run/stdout.txt`, `stderr.txt`) and its
+exit status to `windows/run/status.txt`; Wine's explorer returns when the
+batch has ended, and link.py still waits for that file, up to the time
+limit and 300 s more, and stops nothing. `run.log`'s first line names the
+desktop, the program's whole status and the explorer's, and `run.txt` has
+a `desktop` row. The rest of the run (stand-ins, drives, frame file,
+where it stopped) is the plain start's. With `HALO2_PORT_WINDOW=1` the
+window (`port/window/`) opens there through Windows's own calls once the
+graphics device hands it frames (lane 4's call); on Wine's ordinary
+desktop it cannot open when the host has no display, and on a host
+with a display it would open on that display.
+
+Round 321 measured it on main (the msvcrt image, 0 stand-ins, Wine 10.0,
+no display variable in any run). Without data, 30 s: the start-up
+finished and the program ended itself at its time limit (status
+0x00000005, 33.5 s), as the plain start does. With the game's data,
+`HALO2_PORT_WINDOW=1 HALO2_PORT_WINDOW_SCALE=2` and a scratch copy of
+`port/graphics/graphics_target.c` with the call `port/window/README.md`
+asks lane 4 for (built in its place with `--windows-source`; nothing of
+it is in the tree), 150 s: on the desktop with no display driver the
+window opened through Windows's own window calls (the library's DLL is
+not there), 1280 x 960, the keyboard and mouse as port 0's gamepad, and
+showed 150 frames; on Wine's ordinary desktop the same image said its one
+line ("no display: the system could not open a window") and ran on
+without one. Each run ended itself at 150 s with status 5. The newest
+frame moves with the machine's load (the game under Wine is near one
+frame a second here): about 31,700 of its pixels lit in the first pair
+of runs, and in the End's pair, at a lower load, the title screen with
+every pixel lit (3,398 and 3,239 colours); the data folder's listing was
+the same before and after.
+
+`--windows-source PORTFILE=FILE` builds a scratch form of a port file in
+its place, to measure a file that has no Windows build yet without
+changing it.
 
 A tree whose probe or runtime test lacks one of the names above gets one
 line saying which, and no Windows link (main before lane 12's round 266
@@ -276,7 +538,9 @@ defaults: gnu++11, the fastcall default and the whole game's build,
 target port/probe.py names, or a triple), `--std` and `--cc` (passed to the
 probe's command), `--host-headers`, `--port-flags` (adds `-fcheck-new
 -fno-rtti -fno-exceptions` where the probe's command lacks them, as GCC's
-does), `--game-build` (defines `GAME_BUILD=1` with GCC too; clang's command
+does), `--gcc-probe-flags` (GCC: builds the objects with the probe's
+command alone; since round 319 a GCC link adds `GCC_OBJECT_FLAGS` to its
+objects, "GCC's objects" below), `--game-build` (defines `GAME_BUILD=1` with GCC too; clang's command
 has it already), `--no-game-build` (clang: leaves it out, as the checker's
 build does), `--define` (reaches the port's C files as well as every C++
 file, so a switch such as port/online's native one is on in all of its
@@ -305,15 +569,15 @@ renamed link fixes), `--no-linux-names` and `--no-member-tables` (to
 measure what the bridge and the replaced tables of a Linux-named link fix,
 "Linux names (the bridge)" below), `--no-host-link`, `--no-types`, `--reuse`,
 `--windows`, `--windows-library NAME`, `--windows-dlls DIR`,
-`--windows-source PORTFILE=FILE` and `--windows-run [SECONDS]` (the
-Windows image, below). Without port/probe.py it uses a copy of the
-probe's GCC command.
+`--windows-source PORTFILE=FILE`, `--windows-run [SECONDS]` and
+`--windows-desktop [WxH]` (the Windows image, below). Without
+port/probe.py it uses a copy of the probe's GCC command.
 
 What it writes under `build/port/<tag>/`:
 
 | File | What it holds |
 | --- | --- |
-| `obj/` | one object and one log per file; `obj/port/` the port's own code |
+| `obj/` | one object and one log per file (the log's first line the command, which `--reuse` compares with the object's own path left out); `obj/port/` the port's own code |
 | `keep/`, `keep.tsv` | the generated units that keep inline-only functions, and which function each kept, in which form (below) |
 | `link-objects/` | the objects as linked whose names carry `@`, with it replaced (below): every object in a Microsoft-named link, the port's own objects that name a Microsoft name in a Linux-named one, and there also the game objects that define a global the port replaces (that definition made weak) |
 | `undefined.tsv` | every name the image lacks: symbol, objects that reference it, group, where it is or is not defined |
@@ -345,7 +609,7 @@ What it writes under `build/port/<tag>/`:
 | `loops.tsv` | with `--loops` or `--game-opt`: the loops of the game's objects, with no call in them, that only another thread's write can end (`wait`) or nothing can (`endless`) (below, "An optimised game build") |
 | `reach.tsv` | with `--reach`: the locals, by-value parameters and globals that code reads or writes past the end of through their address: size, last byte reached, where, the calls that lead there, for a global what the image keeps after it, and the row held to `port/link/reach_known.tsv` (listed and why, new, or reached farther; below, "Variables shorter than their use") |
 | `compare.txt` | with `--compare`: files that now build or no longer build, names new and gone; with loop lists on both sides, the waits that are endless now and the endless loops that are gone |
-| `windows/` | with `--windows`: `obj/`, `keep/` and `port/` (the COFF objects of the game's files, the keep units and the port's own code), the import libraries and their definition files, `image-<library>.exe` with its map and `link-<library>.log` for each C library DLL, `undefined.tsv` (every name an image lacks, in the groups above, with the library it is missing with), `duplicates.tsv` (names defined twice and which definition the image kept), `port-files.tsv` (how each port file was built for Windows, or why not), `codegen-fail.txt`, `link.log` (every command and its output); with `--windows-run` also `stand-ins.c`, `image-run-<library>.exe`, `run.log` and `run.txt` |
+| `windows/` | with `--windows`: `obj/`, `keep/` and `port/` (the COFF objects of the game's files, the keep units and the port's own code), the import libraries and their definition files, `image-<library>.exe` with its map and `link-<library>.log` for each C library DLL, `undefined.tsv` (every name an image lacks, in the groups above, with the library it is missing with), `duplicates.tsv` (names defined twice and which definition the image kept), `port-files.tsv` (how each port file was built for Windows, or why not), `codegen-fail.txt`, `link.log` (every command and its output); with `--windows-run` also `stand-ins.c`, `image-run-<library>.exe`, `run.log` and `run.txt`, and with `--windows-desktop` `run/start.bat`, `run/status.txt` and Wine's own output (`run/wine-stdout.txt`, `run/wine-stderr.txt`) |
 | `summary.txt`, `results.json` | what is printed, and every file's status |
 
 Groups, decided only by where each name is or is not defined:
@@ -369,12 +633,17 @@ The port's own code joins every link: every `*.c` and `*.cpp` file of
 every folder of `port/` (the compiler layer, the platform layer, the
 runtimes and devices: `port/runtime`, `port/graphics`, `port/sound` and
 `port/library` today, `port/online` and `port/link`: its start-up
-`start.cpp`, the scripted gamepad `pad.c` and the stand-ins
-`stand_ins.cpp`, empty unless `--stand-in` asks), so a new folder
+`start.cpp`, the end of a timed run `time_limit.c` (round 319), the
+scripted gamepad `pad.c` and the stand-ins `stand_ins.cpp`, empty unless
+`--stand-in` asks), so a new folder
 joins without a change to link.py (lane B's sound device and library
 calls joined this way when they reached main: 42 port files in all).
 Tests are left out: `*_test.*` and their helpers `*_test_*.*`
-(port/online's `online_native_test_host.c`). C files are built for the
+(port/online's `online_native_test_host.c`). Only a folder's own files
+join (`port/<folder>/*.c`, `*.cpp`): a file one folder deeper
+(`port/<folder>/<sub>/`) stays out of the image, the place for a host
+tool of a lane's that must not be linked into the game (lane 2's
+sampler is kept there for that reason). C files are built for the
 host's ABI with the compiler and flags their folder names (a `RUNTIME_CC`
 list in one of the folder's Python files, the command the folder's own
 `test.py` builds its code with, as port/runtime, port/graphics,
@@ -431,6 +700,74 @@ function would cover no exit the runtime's misses. Ways out that run no
 exit-time function at all skip both: a stand-in's stop and the fault
 report of `--run` (they end the process with a system call of their own),
 and on Windows the start-up's crash report and its time limit.
+
+**The time limit's end (round 319).** `--run SECONDS` ends a run that is
+still going with a signal, which the stand-ins' handler reports (where the
+main thread was, its stack). Until round 318 the handler then ended the
+process with a system call of its own, like a fault, so no exit-time
+function ran: the sound device's output was neither drained nor closed.
+Now the run ends the way `start.cpp` already ends every other: through
+`exit`. The handler cannot call `exit` itself (the signal stops the main
+thread wherever it is, maybe inside the C library's allocator or holding a
+lock an exit-time function takes), so `port/link/time_limit.c` keeps a
+thread that `main` starts once `port_link_end` is registered; it waits on a
+pipe. After its report the handler calls `port_link_time_end` (a weak name:
+an image without that file, a test's, has none), which writes one byte to
+the pipe and says yes; the handler returns, with the signal's action set to
+restart the system call it interrupted, and the game goes on where it was.
+The thread writes `port link: time limit: the run ends through exit,
+status 5` and calls `exit(5)`: the port's exit-time functions run (the sound
+device's output drains and closes, the runtime stops the gamepad's motors,
+the push buffer recorder ends), then `port_link_end`, and the game's static
+destructors do not. 5 is the status the port's Windows start-up gives its
+own time limit. The game's threads keep running meanwhile, as when the
+game's own thread calls `exit` (the dashboard launch). A time limit before
+`main` has started the thread, a second time signal, or an image without
+the file end at the handler as before; a run still going 10 s
+(`TIME_GRACE`) after the signal is killed. `run.txt` says which (its `end`
+row and the summary: "then it ended through exit with the exit-time
+functions (exit 5, 0.3 s after the signal; ...)", with the last line the
+standard error got after the exit began: the exit-time functions' words,
+and any a game thread wrote meanwhile), and `run.log`'s first line gives
+the status.
+The run has one thread more (it waits in `read`). `link_test.py`'s
+`timeend` check runs it: a main that registers an exit-time function and
+spins, or sleeps in a system call, ends with 5 and runs that function, and
+not the static destructor; without the file (the control) it ends at the
+handler with 99 and runs neither. The Windows image's run (`--windows-run`)
+still ends at the start-up's own time limit (`HALO2_PORT_WINDOWS_SECONDS`),
+with no exit-time function: that is the start-up's choice ("What the link
+needs next").
+
+**Ctrl+C (round 322, asked for by the window's lane).** Ctrl+C during a
+run (`--run`) ends it the way its time limit does, and link.py goes on.
+The run is started with the terminal's interrupt ignored (an ignored
+signal stays ignored in the program a process starts, and the port's
+code sets no handler of its own for it), so only link.py takes it: it
+reads the run's threads and sends the time limit's signal, the handler
+reports where the main thread was, the run ends through `exit` with 5,
+and `run.log`, `run.txt` (its `end` row says `Ctrl+C`; the summary says
+"the run was interrupted (Ctrl+C) after N s: at the interrupt it was in
+...") and the emptying of the run's folder follow as after a time limit;
+a Ctrl+C meanwhile waits until `run.txt` is written. Then the link's lists
+and summary are written whole (a line "interrupted (Ctrl+C): ..."), and
+link.py exits with 130. A second Ctrl+C while the run ends kills it at
+once ("a second Ctrl+C killed it ..."), and any other way out of
+`run_image` while the run goes kills it first, so no run is left behind
+(under `--trace-files`, the image strace started as well as strace). The
+Windows run's program gets the terminal's interrupt itself (Wine passes
+it on): link.py waits for it up to 30 s more (`WINDOWS_INTERRUPT_WAIT`;
+a second Ctrl+C ends that wait), never stops it, and while it waits only
+notes the interrupt (`windows_wait` puts a handler of its own in place of
+Python's for the wait: Python's raises, and raised just after the wait had
+collected the program's end, it lost the program's status, read as 0 in 5
+of 20 tries of link_test's case), writes `windows/run.txt`
+("interrupted (Ctrl+C) after N s: the program ended with exit ...") and
+deletes its drive folders; the
+Linux run is then left out ("not run: Ctrl+C ended the Windows run ...
+first"). `link_test.py`'s `timeend` check sends a run SIGINT 1.5 s in, as
+a terminal sends it to the run and to link.py, and holds it to the time
+limit's end.
 
 `main`'s object name. `start.cpp` gives `main` the name the start-up code
 calls: the plain label `main` in an ELF object, and `_main`, the C name as
@@ -1567,13 +1904,75 @@ the pure virtual slot ending a child process with the host's own status
 (signal 6), and 66 signed and 37 unsigned quotients against the host
 compiler's own. GCC's game objects name three of the 11 (`_ZdlPv`,
 `__cxa_atexit`, `__cxa_pure_virtual`), which they now call through the
-same definitions, and five of their own, which stay with the host: the
-exception handling's personality routine and unwinder
-(`__gxx_personality_v0`, `_Unwind_Resume`: GCC's command keeps exceptions
-on, and the unwinder reads its caller's frame, which a call of the port's
-would change), two tables of run-time type information (data), the stack
-protector's `__stack_chk_fail_local`, and the two names above that are not
-functions. GCC's build is not the port's.
+same definitions. Until round 319 they named five of their own besides,
+which stayed with the host: the exception handling's personality routine
+and unwinder (`__gxx_personality_v0`, `_Unwind_Resume`: GCC's command
+keeps exceptions on), two tables of run-time type information (data), and
+the stack protector's `__stack_chk_fail_local`. Since round 319 a GCC link
+builds its objects without exceptions, type information and the stack
+protector ("GCC's objects" below), and those five are gone: of the host's
+and the linker's names the game objects name only the two above that are
+not functions. GCC's build is not the port's.
+
+### GCC's objects (round 319)
+
+A GCC link adds `GCC_OBJECT_FLAGS` (`-fcheck-new -fno-rtti
+-fno-exceptions -fno-stack-protector`) to the probe's command for its
+objects, and for the port's C++ files, which are built as a game file is;
+the probe itself keeps its own command, so "the probe accepts" means what
+it meant. The clang targets' command already has the first three
+(port/probe.py's `CLANG_COMMON`), and clang adds no stack check unless
+asked. No game file throws, catches or asks a type at run time, so the
+flags change the code, not what compiles: GCC's 339 objects build as
+before. `--gcc-probe-flags` builds with the probe's command alone, and
+`link_test.py --compiler gcc` builds its game files as such a link does.
+
+Round 319 measured each flag alone on main (the probe's command plus that
+flag) and all of them, against the probe's command (436 names undefined,
+256 named by the game's objects):
+
+| GCC's objects | Undefined | Named by the game's objects | Gone from the game objects |
+| --- | --- | --- | --- |
+| the probe's command | 436 | 256 | |
+| `-fno-exceptions` | 437 | 254 | `__gxx_personality_v0`, `_Unwind_Resume` |
+| `-fno-rtti` | 434 | 251 | the two tables of the C++ library's type information (`__cxxabiv1`'s class and single-base class records) and three game classes' own records (`_ZTI15c_session_state`, `_ZTI26c_havok_abstract_allocator`, whose classes are defined in files GCC cannot read, and `_ZTI16c_page_allocator`, declared in `include/unknown_1a1940.h` with only a stub in `src/stubs/`, which the port does not build; each a class with virtual functions whose record another class's record names as its base) |
+| `-fno-stack-protector` | 439 | 255 | `__stack_chk_fail_local` (the port's own C files still name it) |
+| `-fcheck-new` | 439 | 256 | none (it changes the code of a new-expression) |
+| all four (`GCC_OBJECT_FLAGS`) | 432 | 248 | the eight above |
+| all four and `-fno-pie` (not taken) | 432 | 247 | `_GLOBAL_OFFSET_TABLE_` too |
+
+(Each single-flag run also has 3 runtime names more than the probe's
+command: `port/link/time_limit.c`'s, new this round, named only by the
+port's own code.) What is left of the game objects' 248: 245 game names
+not compiled (247 before, the two game classes' records gone), one game
+name with no source (`g_413610`; the record of `c_page_allocator`, whose
+class has only a stub in `src/stubs/`, gone),
+and two names that are not functions, `__dso_handle` (the host's module
+handle, passed with each static destructor) and `_GLOBAL_OFFSET_TABLE_`
+(the linker's: GCC builds position-independent code by default; `-fno-pie`
+would take it off too, but the link already makes a fixed-address image,
+and the name needs no definition). None is a host library function.
+
+The 246 names not compiled (248 before; one more is named only by
+`port/link/start.cpp`, the game's main) are defined in 111 game files GCC
+cannot read: 103 of them fail first at the Microsoft assembly blocks of
+`include/unknown_0259d0.h`, 2 at `include/timer_mark_2ebc80.h`'s, 5 at
+their own, and one, `src/unknown_0805e0.cpp`, at Microsoft's `ui64`
+integer suffix (line 797), which GCC's reader does not take. So GCC's
+link goes no further than before: its run stops at the game's main,
+`function_12190`, which `src/unknown_01cf50.cpp` defines (inline assembly).
+
+One name changed its group: `operator delete(void *)` under its Microsoft
+name, which only `port/library/pages.c` calls (its allocator's dispose).
+`port/compat/msvc_runtime.c` defines that name only when clang builds it,
+so a GCC link lacks it, as before. With exceptions on, two GCC game
+objects (`src/team_balancing.cpp`, `src/unknown_2dc0e0.cpp`) emitted the
+placement form of `operator delete` for a new-expression's clean-up, so
+the name was grouped "other signature"; without exceptions they emit no
+such copy, and it is grouped "platform" (declared by no game file).
+`platform-todo.tsv` has a last column since round 319, "named by", and
+the summary counts such a name apart: a name only the port's own code
+calls is a question for the port's files, not a call the game needs.
 
 A C library name in the runtime group is the game's only when a game
 object names it (`undefined.tsv`'s last column). `strcat` and `strncat`,
@@ -1718,8 +2117,13 @@ library DLLs' images link with no name missing, 4.5 MB against 8.3 MB
 unoptimised. The port's own code is built as for the unoptimised image
 (58 of 59 files), its C++ files as game files, so optimised too, its C
 files at their own commands' level (`--port-opt` sets it). It needs
-nothing more of the platform layer. It has not been run: that needs Wine
-(`--windows-run`).
+nothing more of the platform layer. It has since been run (lane 6's round
+328, under Wine with the game's data, the msvcrt image): the same screens
+as the unoptimised image, and then at the first level's load the same stop
+as the optimised Linux build (`result` in `function_16eff0`, below), which
+on Windows shows as a fault inside a system library: the damaged return
+address happens to land in mapped code, and control leaves through
+another function's end.
 
 With `--game-opt 2` the game's data run reaches the title screen. The
 menu presses into the first level stop before stop 9, in
@@ -1814,16 +2218,43 @@ clang's linux target builds four game files fewer).
 Main has every port lane's layer (lane 12's compiler layer and probe,
 lane 4's system services, graphics device and runtime, lane B's sound
 device and library calls, lane 14's networking, online and voice), and
-every game file but one compiles with the port's compiler: since main's
-95606bb1d `src/unknown_01cf50.cpp` needs `min`, which the port's headers
-lack, so on main the port compiler's link has 1,827 objects and lacks 135
-names, and every run stops before the game's main ("What the link needs
-next", item 0). With `--define 'min(a,b)=(((a) < (b)) ? (a) : (b))'`
-(measurement only) every file compiles again and no fix root is needed
-for a run without data; with the data and a scripted gamepad the run
-reaches the first level's first physics step and, with stops 8
-and 9 answered (stop 8 by `--stand-in g_484b38`, stop 9 in a scratch
-root), the second level (above). Round 318 measured the rows marked
+since port PR 2143 (`min` and `max` in `port/compat/msvc.h`) every game
+file compiles with the port's compiler again, with no define: no fix
+root is needed for a run without data; with the data and a scripted
+gamepad the run reaches the first level's first physics step and, with
+stops 8 and 9 answered (stop 8 by `--stand-in g_484b38`, stop 9 in a
+scratch root), the second level (above). Round 322 measured the rows
+marked (322) at its start and end, on main 1405fa302 (unchanged since
+round 321) with no define: every count as round 321's; at the end with
+this round's link.py, `--reuse` from a copy of the end's tag kept all
+1,828 game objects and, with `--windows`, all 1,941 Windows objects (the
+Windows step 9 s against 27 s), and Ctrl+C 20 s into a run ended it
+through `exit` with 5 and link.py with 130. Round 321 measured the rows
+marked (321) at its start, on main 1405fa302 with no define: the port's
+compiler and clang linux as round 320; GCC one name each way (main moved
+the Havok allocator `g_4798b0` from `src/unknown_2d6fc0.cpp`, which GCC
+compiles, to `src/unknown_146a20.cpp`, which it cannot read). Round 320
+measured the rows marked (320) at its start and end on main as it is,
+with no define: the
+port's compiler builds 1,828 objects and lacks 174 names, none of them
+named by a game object; that is round 319's 170 with the define and 4
+host C library names more (`kill`, `pthread_self`, `sigaddset`,
+`signal`), which only the new `port/window/` files call and the host's
+C library resolves; clang linux and GCC lack the same 4 more. From
+round 318's start to round 319's end main's `src/unknown_01cf50.cpp`
+needed `min`, which the port's headers lacked then, and those rounds
+measured with `--define 'min(a,b)=(((a) < (b)) ? (a) : (b))'` (the rows
+"with the define"). Round 319 measured the rows marked
+(319) at its end (at its start every row was round 318's): every link lacks 3
+runtime names more (`pthread_setname_np`, `pthread_sigmask`,
+`sigfillset`), named only by `port/link/time_limit.c` ("The time limit's
+end", above), which the host's C library resolves; a timed run of the
+port's compiler now ends through `exit` with status 5 and its exit-time
+functions; and GCC's link builds its game objects with `GCC_OBJECT_FLAGS`
+("GCC's objects (round 319)", above): it lacks 432 names where it lacked
+436, and its game objects name 248 where they named 256, none of them a
+host library function (with the probe's command, `--gcc-probe-flags`, it
+lacks 439: round 318's 436 and time_limit.c's 3). Round 318 measured the rows marked
 (318) at its start and end, those of the port's compiler and clang linux
 with that define: the port's compiler and its optimised build are round
 317's, and their game objects name none of their undefined names;
@@ -1877,17 +2308,31 @@ library's newer name) and its scripted gamepad file
 
 | Tree, compiler | Objects | Undefined | not compiled | other signature | not emitted | no source | platform | runtime | helper | Duplicates (strong; weak a strong overrides) | The run (`--run`) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| main, clang msvc-elf (the port's compiler), no define (322) | 1,828 | 174 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 166 | 8 | 0; 1 | the frame loop (1,784 and 1,793 frames in 30 s); with the game's data the title screen (frame 200 written in each run, 204 to 213 frames in 240 s under a load of 74 to 122; every pixel lit but in the End's optimised run, 99.9%: the title scene at frame 200 moves with the game's time); a timed run, and since round 322 an interrupted one, ends through `exit`, status 5; both Windows images link with no name missing, and the msvcrt image runs under Wine to its time limit, on Wine's desktop and on one with no display driver |
+| main, clang linux, with the bridge, no define (322) | 1,824 | 212 (30 named by game objects) | 28 | 0 | 0 | 0 | 0 | 175 | 9 | 0; 1 | stops 0.7 s in at `window_manager_has_listed_dialog` (stop 2; off the list since round 320) |
+| main, GCC, `GCC_OBJECT_FLAGS`, with the bridge (322) | 339 | 436 (248 named by game objects) | 247 | 0 | 0 | 1 | 1 (`operator delete`, named only by the port's own code: item 10 of "What the link needs next") | 178 | 9 | 0; 0 | stops at `function_12190` (main+0x39) |
+| main, clang msvc-elf (the port's compiler), no define (321) | 1,828 | 174 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 166 | 8 | 0; 1 | the frame loop; with the game's data the title screen (frame 200 every pixel lit, 255 and 265 frames in 240 s at the Start, `--game-opt 2` and unoptimised); a timed run ends through `exit`, status 5; both Windows images link with no name missing, and the msvcrt image runs under Wine on a desktop with no display driver (`--windows-desktop`) to its time limit |
+| main, clang linux, with the bridge, no define (321) | 1,824 | 212 (30 named by game objects) | 28 | 0 | 0 | 0 | 0 | 175 | 9 | 0; 1 | stops 0.7 s in at `window_manager_has_listed_dialog` (stop 2; off the list since round 320) |
+| main, GCC, `GCC_OBJECT_FLAGS`, with the bridge (321) | 339 | 436 (248 named by game objects) | 247 | 0 | 0 | 1 | 1 (`operator delete`, named only by the port's own code: item 10 of "What the link needs next") | 178 | 9 | 0; 0 | stops at `function_12190` (main+0x39); against round 320, main moved `g_4798b0`'s definition into a file GCC cannot read (one not-compiled name more) and `__dso_handle` left the game objects (one helper less) |
+| main, clang msvc-elf (the port's compiler), no define (320) | 1,828 | 174 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 166 | 8 | 0; 1 | the frame loop; with the game's data the title screen (frame 200 every pixel lit, 244 to 247 frames in 180 s at the Start, unoptimised and `--game-opt 2`; at the End, under a load near 100, 236 and 238 in 240 s); a timed run ends through `exit`, status 5; both Windows images link with no name missing |
+| main, clang linux, with the bridge, no define (320) | 1,824 | 212 (30 named by game objects) | 28 | 0 | 0 | 0 | 0 | 175 | 9 | 0; 1 | stops 0.7 s in at `window_manager_has_listed_dialog` (stop 2; off the list since round 320) |
+| main, GCC, `GCC_OBJECT_FLAGS`, with the bridge (320) | 339 | 436 (248 named by game objects) | 246 | 0 | 0 | 1 | 1 (`operator delete`, named only by the port's own code: item 10 of "What the link needs next") | 178 | 10 | 0; 0 | stops at `function_12190` (not compiled) |
+| main, clang msvc-elf (the port's compiler) (319) | 1,827 | 305 (134 named by game objects) | 135 | 0 | 0 | 0 | 0 | 162 | 8 | 0; 1 | stops before the game's main, at `s_shader_cache::s_shader_cache` (item 0 of "What the link needs next") |
+| the same with the define of `min` (319) | 1,828 | 170 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 162 | 8 | 0; 1 | the frame loop; with the game's data the title screen; a timed run ends through `exit`, status 5, with the exit-time functions |
 | main, clang msvc-elf (the port's compiler) (318) | 1,827 | 302 (134 named by game objects) | 135 | 0 | 0 | 0 | 0 | 159 | 8 | 0; 1 | stops before the game's main, at `s_shader_cache::s_shader_cache` (`src/unknown_01cf50.cpp` does not compile: item 0 of "What the link needs next") |
 | the same with the define of `min` (318) | 1,828 | 167 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 159 | 8 | 0; 1 | the frame loop, 60 frames a second; with the game's data the title screen at 120 s; with the menu presses, Vulkan, `--port-opt 3` and `--stand-in g_484b38`, stop 9 in the first level's first physics step (round 316) |
 | the same with `--no-game-build` (316) | 1,828 | 170 | 0 | 0 | 3 | 0 | 0 | 159 | 8 | 0; 1 | a null read in the AI start-up (`function_1a6ea0`) |
 | the same with `--online-native` (316) | 1,828 | 182 | 0 | 0 | 0 | 0 | 0 | 174 | 8 | 0; 1 | the frame loop |
 | the same with `--flag=-O1` or `--flag=-O2` (316) | 1,828 | 169 | 0 | 0 | 0 | 0 | 0 | 161 | 8 | 0; 1 (and 3 weak, sizes differ) | the frame loop without data; with it, the title screen at -O1 and a hang before it at -O2 |
 | the same with `--game-opt 2` (318, with the define) | 1,828 | 169 | 0 | 0 | 0 | 0 | 0 | 161 | 8 | 0; 1 (and 3 weak, sizes differ) | the title screen; with the menu presses the variable in `function_16eff0` ("An optimised game build", above) |
+| main, clang linux, with the bridge, with the define (319) | 1,824 | 208 (30 named by game objects) | 28 | 0 | 0 | 0 | 0 | 171 | 9 | 0; 1 | the same as (318): stops 0.7 s in at `window_manager_has_listed_dialog` (stop 2) |
 | main, clang linux, with the bridge, with the define (318) | 1,824 | 205 (30 named by game objects: the 28 not compiled, `_GLOBAL_OFFSET_TABLE_`, `__dso_handle`) | 28 | 0 | 0 | 0 | 0 | 168 | 9 | 0; 1 | passes the allocator (stop 1 of a Linux-named run); stops 0.7 s in at `window_manager_has_listed_dialog`, in a file whose size checks fail (stop 2) |
 | the same before round 318's definitions (317) | 1,824 | 204 (41 named by game objects) | 28 | 0 | 0 | 0 | 0 | 167 | 9 | 0; 1 | the same |
 | the same, a scratch copy of the source with stop 2's five checks changed (313) | 1,828 | 168 | 0 | 0 | 0 | 0 | 0 | 161 | 7 | 0; 1 | the frame loop without data; with the game's data stop 4, 5.2 s in |
 | main, clang linux, round 312's bridge (312) | 1,824 | 201 | 28 | 5 | 0 | 0 | 0 | 161 | 7 | 0; 0 | stops 0.6 s in at a table of standard-call functions called as virtual members (stop 1) |
 | the same with `--no-linux-names` (312) | 1,824 | 433 | 28 | 23 | 3 | 0 | 211 | 161 | 7 | 0; 0 | stops at an inline constructor, from a static constructor |
+| main, GCC, `GCC_OBJECT_FLAGS`, with the bridge (319) | 339 | 432 (248 named by game objects: 245 not compiled, `g_413610`, `__dso_handle`, `_GLOBAL_OFFSET_TABLE_`) | 246 | 0 | 0 | 1 | 1 (`operator delete`, named only by the port's own code) | 174 | 10 | 0; 0 | stops at `function_12190` (not compiled) |
+| the same with the probe's command (`--gcc-probe-flags`) (319) | 339 | 439 (256 named by game objects) | 248 | 1 | 0 | 2 | 0 | 177 | 11 | 0; 0 | the same |
 | main, GCC (the probe's command), with the bridge (318) | 339 | 436 (256 named by game objects) | 248 | 1 | 0 | 2 | 0 | 174 | 11 | 0; 0 | stops at `function_12190` (not compiled) |
 | the same before round 318's definitions (317) | 339 | 430 (259 named by game objects) | 248 | 1 | 0 | 2 | 0 | 168 | 11 | 0; 0 | the same |
 | the same before the bridge (round 312's start) | 339 | 464 | 249 | 4 | 0 | 2 | 48 | 152 | 9 | 0; 0 | the same |
@@ -1897,8 +2342,8 @@ failures in any row), every image links (the port's compiler: a 10.5 MB run
 image, 6.7 MB at -O1), and in every run the host link agrees
 with the groups. The port's own code defines 419 names main's msvc-elf
 objects need. With the port's compiler the host link leaves no name
-undefined: the 167
-are the host's C and C++ library names and the compiler's helpers, which
+undefined: the 170
+(167 before round 319) are the host's C and C++ library names and the compiler's helpers, which
 the host's libraries supply. The weak name a strong one overrides is the
 network page allocator's table of virtual functions (lane 14's
 `port/library/pages.c` and `src/unknown_081780.cpp`; the image keeps the
@@ -1920,10 +2365,14 @@ already defines, under the Microsoft name the port's compiler gives them
 (`_Name@N`, `@Name@N`, `?Name@...`). Since round 312 link.py's bridge
 reaches them from the Linux names, each checked against the calling file's
 declaration ("Linux names (the bridge)", above): `platform-todo.tsv` is
-empty for both, and since round 313 it reaches the member functions, the
+empty for clang linux, and since round 313 it reaches the member functions, the
 static datum and the table the port's C code defines under Microsoft names
-too: "other signature" is empty with clang linux and holds one name with
-GCC, the `operator delete` that only the port's own code calls.
+too: "other signature" is empty with clang linux. With GCC the one name
+left is the `operator delete` that only the port's own code calls: grouped
+"other signature" with the probe's command, and since round 319's object
+flags "platform", the one row of GCC's `platform-todo.tsv`, marked as named
+only by the port's own code ("GCC's objects (round 319)", above; the
+request for it is item 10 of "What the link needs next").
 
 ## The platform layer's work
 
@@ -2030,6 +2479,21 @@ in the scratch root past the first level:
 
 ## Toolchain notes
 
+- **The tool check (round 320).** Before it builds anything or makes a
+  folder, link.py looks for every tool its options use (`link_tools`:
+  the compilers by their plain names, as it runs them; LLVM's tools also
+  by their versioned names, as it finds them) and for the host's 32-bit
+  files `g++ -m32` must find; a missing one stops it with one line each,
+  naming the Debian and Ubuntu package, where before it ended in a Python
+  traceback of 19 to 41 lines (a missing compiler, `nm`, `readelf`,
+  `objcopy` or `c++filt`, some after 30 s of compiling), went on without
+  a word (`llvm-undname`: no keep unit is made, the image lacks the 63
+  inline-only functions and a run stops at the first of them), or built
+  everything and then left the Windows link out (`--windows` without
+  `lld-link`). `--check-tools` lists them all and stops. What only leaves
+  a list or a trace out (`objdump`, `strace`, `llvm-dwarfdump`) is
+  listed as optional and does not stop it. link_test.py's `tools` check
+  holds it.
 - **GNU ld for Microsoft names, renamed.** See "Microsoft names and the
   linkers" above.
 - **`-no-pie`.** Code for Microsoft's targets is not position-independent.
@@ -2039,10 +2503,17 @@ in the scratch root past the first level:
 - **`-fcheck-new`.** A new-expression tests the allocation for null before
   it constructs, as the console's code does; without it clang drops that
   test and the game's own (port/README.md). It is in the probe's clang
-  flags; `--port-flags` adds it for GCC.
+  flags; a GCC link adds it to its objects (`GCC_OBJECT_FLAGS`, since
+  round 319; `--port-flags` adds it to the probe's command too).
 - **`-fno-rtti -fno-exceptions`.** The console build has neither, and the
   game uses neither. Without them the msvc-elf target fails in clang's back
-  end; both are in the probe's clang flags.
+  end; both are in the probe's clang flags, and a GCC link adds them to
+  its objects since round 319.
+- **`-fno-stack-protector`.** The host's GCC protects stack buffers by
+  default (a check that calls `__stack_chk_fail_local`); the console's
+  compiler had no such check, and clang does not add it unless asked. A GCC
+  link adds `-fno-stack-protector` to its objects since round 319; the
+  port's own C files keep the commands their folders give.
 - **The fastcall default reaches the platform layer.** The port compiles
   every file as the console build does, with fastcall as the default
   convention, so a platform function declared without a convention of its
@@ -2065,22 +2536,12 @@ in the scratch root past the first level:
 
 In order of what each brings in (the port's compiler):
 
-0. **A game file the port's compiler cannot build on main** (round 318's
-   start): `src/unknown_01cf50.cpp` calls `min(...)` at lines 8934 and
-   8936 since main's commit 95606bb1d (2026-12-15), a macro the console's
-   `<xtl.h>` gives every file that includes it and `port/platform/xtl.h`
-   does not. The probe fails the file ("platform layer"), the 135 names
-   it defines are missing (all grouped not compiled since round 318:
-   link.py's source index had taken the table `g_43fa1c`, a `const`
-   defined there at line 9536 with no `extern` of its own, for a
-   file-local one, though a header declares it `extern`), and every run
-   stops before the game's main, in a static constructor that calls
-   `s_shader_cache::s_shader_cache` (a stand-in).
-   No other source file names `min(`. It is the platform layer's to
-   declare (lanes 4 and 14: the smaller of two values, as the game uses
-   it); until then round 318 measures with `--define
-   'min(a,b)=(((a) < (b)) ? (a) : (b))'`, which changes only those two
-   lines, and every run with it is round 317's again.
+0. (Answered.) Rounds 318 and 319 measured with a define of `min`, the
+   smaller of two values, which main's `src/unknown_01cf50.cpp` uses
+   (lines 8955 and 8957) and the port's headers lacked; since port PR
+   2143 `port/compat/msvc.h` gives it and its pair `max`, so every game
+   file compiles on main and no run needs the define (round 320's
+   measures: "Current numbers").
 1. Stops 8 and 9 (above), answered in the game source (stop 8: the sixth
    Havok service registration, its create function 0x3724b0, its record
    and its initialiser, "Declaration questions" above) and by the
@@ -2147,8 +2608,14 @@ In order of what each brings in (the port's compiler):
    pointer as a parameter, one stop after another in the physics world's
    start-up. The port's compiler (msvc-elf) meets none of them. Whether a
    Linux-named build should run the game is the maintainers' question: the
-   link and its lists need no more for it. GCC's link still stops at the
-   1,488 files GCC cannot read (inline assembly).
+   link and its lists need no more for it. Since round 320 it is decided
+   against for now: the 28 names of stop 2's four files are off this
+   lane's list (the link and link_test.py keep building and checking the
+   Linux-named kinds). GCC's link still stops at the
+   1,488 files GCC cannot read (inline assembly); since round 319 its game
+   objects name no host library function ("GCC's objects" above), and its
+   246 game names not compiled are in 111 of those files, 103 of them
+   stopped by `include/unknown_0259d0.h`'s assembly blocks alone.
 5. The game's C runtime calls (rounds 314 to 316, "The game's C runtime
    calls" above): each of the 46 the game's objects name has a definition
    in `port/link/game_runtime.c` (the host C library's function: none
@@ -2165,7 +2632,15 @@ In order of what each brings in (the port's compiler):
 6. The Windows image's run. Both images link on main with no name
    missing (round 310, "The Windows image" above); `--windows-run` under
    Wine, in a prefix that needs no update, says how far the game gets
-   there.
+   there, and since round 321 `--windows-desktop` runs it on a desktop of
+   Wine's own with no display driver, where the window can open with no
+   display (round 321's measures: "Current numbers"). Since round 322 the
+   Windows step comes before the Linux run, `--reuse` keeps its unchanged
+   objects, and its crash report names only the stack words that follow a
+   call (lane 6's requests; "The Windows image" above). Left for the
+   crash report: a walk of the stack's frames by the start-up itself
+   (lane 12's), which would name the callers of a function that keeps no
+   frame pointer.
 7. The five variables shorter than their use ("Variables shorter than
    their use" above), in the game source: two of them are written past in
    today's build whenever their code runs. link_test.py's `gamereach`
@@ -2175,5 +2650,57 @@ In order of what each brings in (the port's compiler):
 8. An optimised game build, if one is wanted: `--game-opt 2` is ready for
    the link and for the Windows image (both link with no name missing,
    round 317); the probe's command would need the same flags, and the
-   variable in `function_16eff0` its full size. A run of the optimised
-   Windows image under Wine is the next measure.
+   variable in `function_16eff0` its full size. The optimised Windows
+   image has run under Wine (lane 6's round 328): the same stop as the
+   optimised Linux build, at that variable.
+9. The Windows image's time limit (round 319). A Linux run now ends at
+   its time limit through `exit` ("The time limit's end" above), so the
+   sound device's output drains and closes. The Windows run (`--windows-run`)
+   ends at the start-up's own limit, `HALO2_PORT_WINDOWS_SECONDS`, whose
+   thread stops the gamepads' motors and ends the process with status 5
+   and no exit-time function (`port/runtime/windows/start.c`, lane 12's).
+   For the same end there, that thread would call the start-up's own
+   `exit` with 5 after its line, as its Ctrl+C thread already does (the
+   motors then stop in the runtime's exit-time function), and keep the
+   direct end only as a second way out, a few seconds later, for an
+   exit-time function that does not finish. link.py would need no change:
+   it reads the status, 5 either way. Since round 320 this item is lane
+   12's.
+10. GCC's `operator delete` for the port's own code (round 320; the one
+    row of GCC's `platform-todo.tsv`). The network page allocator's
+    deleting destructor, `dispose` in `port/library/pages.c`, declares
+    `operator delete(void *)` under its Microsoft name `??3@YAXPAX@Z`
+    (line 216) and calls it when its flags ask (line 224). That name is
+    defined only in `port/compat/msvc_runtime.c`, and only when clang
+    builds it: lines 1555 to 1559 declare the four allocation functions
+    under `#if defined(__clang__)`, defined at lines 1720 to 1739, and the
+    comment at lines 1528 to 1530 gives the reason ("GCC's assembler
+    cannot take these names"). A GCC link builds `port/compat` with GCC
+    (the folder names no compiler of its own) and `port/library` with
+    clang (its `RUNTIME_CC`), so the name is missing there. GCC's
+    assembler does take such a name quoted: a scratch C file with
+    `__asm__(".globl \"??3@YAXPAX@Z\"\n\t.set \"??3@YAXPAX@Z\", port_operator_delete_gcc")`
+    compiles with `gcc -m32` (binutils 2.42), and a caller built with clang
+    links with it and runs (round 320). What the definition must pair
+    with is the other half of the question: the allocator object is made
+    by the game's own `new` (`src/unknown_081780.cpp:196`), which in a
+    Linux-named link (GCC, clang linux) is the Itanium `operator new`,
+    defined for the game by `port/link/game_runtime.c` (the host's nothrow
+    form), not the port's noted heap; so in those links `dispose` must
+    release with the matching Itanium `operator delete` (`_ZdlPv`, also
+    `game_runtime.c`'s). In clang linux today `??3@YAXPAX@Z` reaches
+    `msvc_runtime.c`'s `operator delete`, which refuses a block its own
+    `operator new` did not hand out, so a run that reached the
+    allocator's deleting destructor there would stop (no run has: clang
+    linux stops 0.7 s in, at stop 2). The requests are in round 320's
+    report: lane 12 for `msvc_runtime.c`, the owner of
+    `port/library/pages.c` for the pairing.
+11. The player's build ("Building and running the port", above): the
+    window waits on the graphics device's call (`port/window/README.md`,
+    "Requests", lane 4; not on main at round 322's end), and the Windows
+    steps are checked as far as the build, on Linux; a run on a Windows
+    PC, and a build in the Windows Subsystem for Linux, are not. With
+    that call in a scratch copy, the Windows program's window opens under
+    Wine on a desktop with no display driver (`--windows-desktop`, round
+    321), so once the call is on main the steps can say a window opens,
+    after one check from a fresh copy.

@@ -1085,6 +1085,11 @@ bool g_47f05b;
 // +0x14 stays, so this build keeps dead field stores and the dropped vtable store comes from a vtable-specific
 // elimination. Diagnostic only: the fixed base's constructor publishing `this` to g_479894 34 (0x453760 still dropped,
 // the global store folds away; 0x146b80 14). Body unchanged at 34.
+// M3 lane 15 r232 (fast screen with 0x146ac0, 0x146b80, 0x146e30, 0x22c390, 0x22c3e0 and 0x2d6fc0, MATCH each run but
+// 0x146e30 at 120; control 34 at 141/146 B, +0x25; header and body restored): the block local renamed `memory`, `arena`
+// or `zone` 34/34/34 (same code: its name does not move the 1 or the reload); the fixed allocator's size as a default
+// constructor argument with the body passing the buffer alone 34 (same code); the fixed base's constructor defined
+// inline after its declaration 34 (same code). 0x453760 stays dropped in all. Body unchanged.
 // @retail 0x146a20
 void function_146a20(void)
 {
@@ -1399,6 +1404,13 @@ void function_146de0(void)
 // offset with a gap or span on success 125/125, gap after retry 131, short endpoints
 // on success 123. The 131 recovers size in EBP and block in EDI through the pump test.
 // The update remains a call even on the two 411-byte forms (120 and 123).
+// F647. Signed forward gap on success or at construction 126/127, as a span on success
+// or after retry 120/143. Including the last occupied unit 143/145. Skipping the partial
+// first unit 114/130, splitting by remainder sign 114/135, normalized gap and span 127/135.
+// Both 114 forms at 392 B recover size in EBP and block in EDI through the pump comparison.
+// Both held as patches. NOT kept: gain of six and a one-use limit. Without it, unit length
+// or prefix 123/123, quotient with remainder 122/122 (all 411 B, size spills). Direct signed
+// gap 126, misaligned blocks only 125, normalized residue 119. The update stays a call.
 // @retail 0x146e30
 c_havok_abstract_allocator *function_146e30(void)
 {

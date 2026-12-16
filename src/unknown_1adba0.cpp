@@ -105,7 +105,7 @@ void *function_1e4ef0(long actor_index);
 void *function_1e4be0(long actor_index);
 long function_1e4a50(long index);
 short __stdcall function_1bcc90(long actor_index);
-short __stdcall function_1adff0(long actor_index, short level, bool active);
+short __stdcall function_1adff0(long actor_index, short level, t_slot_choice_argument active);
 
 /* ---- slot type 0x48 ---- */
 
@@ -642,7 +642,7 @@ bool function_2715a0(byte *arg_0);
 bool function_114b60(short arg_0, short arg_1, long arg_2, long arg_3, void const *arg_4);
 
 // @retail 0x1adff0
-short __stdcall function_1adff0(long arg_0, short arg_1, bool arg_2)
+short __stdcall function_1adff0(long arg_0, short arg_1, t_slot_choice_argument arg_2)
 {
 	s_actor_view *local_0 = actor_get(arg_0);
 	s_1adff0 *local_2 = (s_1adff0 *)((byte *)local_0 + 0x9c + arg_1 * 0x40);

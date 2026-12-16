@@ -2816,6 +2816,12 @@ void function_27dd10(void)
 // scale arm with the fraction named for orientation_scale_blend 2 / 2 (0x288570 120); both 2 / 2 (0x288570 120);
 // root_offset_scale with the inherited offset named ahead of the product 2 / 62; the saved frame index typed `long`
 // 2 / 2 (same code). Body unchanged.
+// M3 lane 16 r276 (reduced-image screen with 0x281b60 and the six matched walk users 0x285750, 0x288570, 0x289580,
+// 0x28aaa0, 0x27f530 and 0x2898b0, all MATCH each run; control 2 / 2; scores here / 0x281b60): method 2's translation
+// add through the existing vector3f_add (header included) 2 / 4; method 1's translation and scale arms through
+// interpolate_real 159 / 2 (the older 159 re-measured); method 1's rotation weight in a named `real` passed to
+// quaternion_blend 2 / 2 (same code); the sampler through compute_orientations_split_index_last 29 (first +0x1f) and
+// through compute_orientations_component_count 4. Body unchanged.
 // F645. Restoring the current frame, next frame or next with fraction after decode
 // 116/403/403, after interpolation 83/83/91. Using compute_component_orientations
 // only for rotation, translation or scale 4/2/2, for both later passes 2, for rotation
