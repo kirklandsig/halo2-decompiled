@@ -843,20 +843,33 @@ def windows_outputs(host_env, log):
         check(f"the mixer's {name} {'at its own pace' if paced else 'at once'} ({len(reference)} frames)", problems)
     result = attempt(["gap"], "windows")
     problems = []
-    if result.stderr != ["sound: windows output: 1 underruns, 0 frames dropped"]:
+    dry, dropped = result.counts("windows")
+    if not 1 <= dry <= result.calls.count("dry") or dropped or result.stderr != [
+            f"sound: windows output: {dry} underruns, 0 frames dropped"]:
         problems.append("report " + " | ".join(result.stderr))
     if result.frames != numbered(0, 9600):
         problems.append(f"{len(result.frames)} frames taken")
-    if result.calls.count("dry") != 1:
-        problems.append("the stand-in ran dry %d times" % result.calls.count("dry"))
+    single = attempt(["gap", "240"], "windows")
+    if (single.stderr != ["sound: windows output: 1 underruns, 0 frames dropped"] or
+            single.calls.count("dry") != 1 or single.frames != numbered(0, 480)):
+        problems.append("two short blocks: " + " | ".join(single.stderr))
     check("underrun counted", problems)
     result = attempt(["burst", "24000"], "windows", SOUND_STAND_IN_SLOW="4", HALO2_PORT_SOUND_QUEUE_MS="50")
     problems, dropped, longest = drop_check(result, "windows", 24000)
     check(f"slow host ({dropped} of 24000 frames dropped, longest write {longest} us)", problems)
     result = attempt(["gap"], "windows", SOUND_STAND_IN_FAIL_AFTER="3")
-    check("failing host stops the output",
-          [] if "STOPPED" in result.stdout and result.stderr == ["sound: output stopped, using silence"] and
-          result.frames == numbered(0, len(result.frames)) else ["got " + " | ".join(result.stderr)])
+    problems = []
+    notice = ["sound: output stopped, using silence"]
+    dry, dropped = result.counts("windows")
+    expected = notice + ([f"sound: windows output: {dry} underruns, 0 frames dropped"] if dry else [])
+    if ("STOPPED" not in result.stdout or result.stderr != expected or dropped or dry > result.calls.count("dry")
+            or not result.frames or result.frames != numbered(0, len(result.frames))):
+        problems.append("got " + " | ".join(result.stderr))
+    refill = attempt(["refill", "240"], "windows", SOUND_STAND_IN_FAIL_AFTER="1")
+    if ("STOPPED" not in refill.stdout or refill.stderr != notice or refill.calls.count("dry")
+            or refill.frames != numbered(0, 240)):
+        problems.append("rejected refill: " + " | ".join(refill.stderr))
+    check("failing host stops the output", problems)
     result = attempt(["burst", "480"], "windows", SOUND_STAND_IN_REFUSE="wave")
     check("refused device", [] if result.stderr == ["sound: Windows wave output unavailable, using silence"] and
           result.value("ACTIVE") == ["0"] else ["got " + " | ".join(result.stderr)])

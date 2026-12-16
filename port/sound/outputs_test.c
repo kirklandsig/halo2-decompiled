@@ -5,7 +5,8 @@
      replay FILE [paced]  the frames of a stereo wave file (the mixer's own
                           output), all at once or at the rate they play
      burst FRAMES         numbered frames, all at once
-     gap                  100 ms of numbered frames, 300 ms of nothing, 100 ms more
+     gap [FRAMES]         two numbered spans with a 300 ms gap, 4800 frames by default
+     refill [FRAMES]      the same gap and a final write to observe a failed refill
    A numbered frame i holds i's low 15 bits on the left, the rest on the right. */
 #define _POSIX_C_SOURCE 200809L
 #include "host_output.h"
@@ -96,7 +97,7 @@ static int replay(const char *path, int paced)
 int main(int argc, char **argv)
 {
     if (argc < 2) {
-        printf("usage: outputs_test replay FILE [paced] | burst FRAMES | gap\n");
+        printf("usage: outputs_test replay FILE [paced] | burst FRAMES | gap [FRAMES] | refill [FRAMES]\n");
         return 2;
     }
     sound_output_open();
@@ -106,10 +107,15 @@ int main(int argc, char **argv)
         ok = replay(argv[2], argc > 3 && !strcmp(argv[3], "paced"));
     else if (!strcmp(argv[1], "burst") && argc > 2)
         numbered(0, strtoul(argv[2], NULL, 10));
-    else if (!strcmp(argv[1], "gap")) {
-        numbered(0, 4800);
+    else if (!strcmp(argv[1], "gap") || !strcmp(argv[1], "refill")) {
+        unsigned long span = argc > 2 ? strtoul(argv[2], NULL, 10) : 4800;
+        numbered(0, span);
         sleep_us(300000);
-        numbered(4800, 4800);
+        numbered(span, span);
+        if (!strcmp(argv[1], "refill")) {
+            sleep_us(300000);
+            numbered(2 * span, 1);
+        }
     } else
         ok = 0;
     printf("WRITES %lu %lu\n", writes, longest_us);

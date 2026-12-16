@@ -85,13 +85,10 @@ static int wave_play(const int16_t *stereo, unsigned frames)
     struct wave_block *block = &blocks[next];
     if (!take_back(next))
         return 0;
-    /* Every block handed over has played: the device ran dry before this one. */
+    int playing = 0;
     if (started) {
-        int playing = 0;
         for (unsigned i = 0; i < wave_blocks; ++i)
             playing |= handed[i] && !finished(&blocks[i]);
-        if (!playing)
-            sound_host_underrun();
     }
     memcpy(samples[next], stereo, frames * 2 * sizeof(*stereo));
     memset(block, 0, sizeof(*block));
@@ -103,6 +100,9 @@ static int wave_play(const int16_t *stereo, unsigned frames)
         unprepare(device, block, sizeof(*block));
         return 0;
     }
+    /* Count a refill of an empty device once it accepts the new block. */
+    if (started && !playing)
+        sound_host_underrun();
     handed[next] = 1;
     started = 1;
     next = (next + 1) % wave_blocks;
