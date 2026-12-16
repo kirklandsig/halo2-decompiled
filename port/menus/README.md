@@ -2,7 +2,9 @@
      (settings, game variants and every game type's options, split screen
      and system link to their lobbies and the lobbies' own settings, game
      options and squad privacy, two copies joining one system link game,
-     a second player signing in on a second gamepad, the online entry, profiles and each of their edit pages, B back out),
+     a second player signing in on a second gamepad (and four players,
+     a second player's saved profile, its edit pages, a sign-in in the
+     lobby itself), the online entry, profiles and each of their edit pages, B back out),
      a runner that plays
      them through port/play's harness and tables the screens each press
      reached (and, on request, every frame's pixel counts), and its test. -->
@@ -19,7 +21,10 @@ lobby's settings, game options (also after a game type change) and squad
 privacy, a second copy that finds a system link game in its games list,
 joins its lobby and leaves it (and the host leaving with the member still
 in), a second player on a second gamepad (split screen, and a system link
-lobby of three copies, with its squad leader screen),
+lobby of three copies, with its squad leader screen; since round 247 four
+players on four gamepads, a second player signing out and picking the
+profile it made, its own edit pages, and a second player signing in from
+the lobby itself),
 the online entry (which must fail politely with no network
 service), making, picking and deleting profiles (and the delete the game
 refuses, the signed-in profile's), each page of a profile's edit menu
@@ -48,6 +53,7 @@ headless anyway):
     python3 port/menus/run.py settings --every-frame   # every frame's pixel counts (no picture kept)
     python3 port/menus/run.py join-host join-guest --parallel   # two copies: one hosts, the other joins
     python3 port/menus/run.py join-host-squad join-guest-two join-guest-third --parallel  # three copies (a second pad: below)
+    python3 port/menus/run.py join-host join-guest-join-in --parallel   # a second player signs in on the guest's lobby
     python3 port/menus/run.py --dpad-hold auto   # d-pad holds scaled from the newest runs' frame time
     python3 port/menus/run.py --no-gate --dpad-hold 3.5   # no gate: d-pad held 3.5 s (2 to 3.5 s a frame)
     python3 port/menus/run.py --parallel         # one thread per link tag
@@ -141,6 +147,18 @@ read a process's memory), from the image's own addresses (`nm`):
   frame without it (number, second, pixels lit). Writing on the
   presenting thread waits for the frame's pixels, so these runs' frames
   are slower;
+- every tenth of a second since round 247, the four local player slots
+  (`g_54e8e0`, `s_player_slot_view` in include/player_slots.h, 0xc70
+  bytes apart): for each pad whose slot is signed in (bit 4 of the flags
+  at +0), the profile's saved game file handle (+0x1f8;
+  `function_215900` builds a saved profile's from the cache's generation,
+  the file's number, its memory unit and its type, and sets bit 21 for a
+  built-in one), the controller its sign-in profile object names (+0x208,
+  `s_player_slot_profile::player`, which `sign_out` signs out) and its
+  network session user (+0x4, NONE for none). A profile choice lists the
+  profiles whose handle no signed-in slot holds
+  (`player_slot_profile_in_use`), so the table says which profile each
+  pad took and which pads hold one handle;
 - every second, the saves on the run's writable drives: the folders of
   port/play's scratch root (`build/play/menus-NAME/root/`, one folder a
   drive) that hold port/runtime's save name file (port/runtime/console.c
@@ -270,6 +288,11 @@ The scripts:
 | Script | Path |
 | --- | --- |
 | `split-screen-two.txt` | split screen with two players: the second pad's A on the sign-in screen (0x1e) opens its own profile choice (0xa, `function_1905bf`), a new profile and its name keyboard (0xa7), after which the game opens the new profile's edit menu (0x26) in the main window (`finish_profile_create`: the profile is signed in, then `function_237713`); the second pad's B closes it (the first pad's presses do nothing there: the menu is the second player's), and the first pad's A goes on to the lobby (0xe) with two players; the second player's B there signs it out (two signed in: `function_251242`), the first player's B leaves |
+| `split-screen-four.txt` (round 247) | four players: gamepads 2, 3 and 4 plugged in, and on the sign-in each signs in with a new profile in turn (its own profile choice, name keyboard and edit menu, which its own B closes); the first pad's A: the lobby with four players; the fourth, third and second players' B each sign that player out (`function_2511b6`: more than one signed in, `function_251242`), the first player's B leaves |
+| `split-screen-pick.txt` (round 247) | a second player signs out and picks the profile it made: as `split-screen-two` to the sign-in with two signed in; the second pad's B there opens the sign-out dialog for its controller alone (`function_25286d`: dialog 0x30), up and A sign it out; its A opens its profile choice again, which lists the new-profile entry and then the profiles no player is using (`function_24a190`; here three entries: the new-profile entry, the profile it made and one built-in profile), opens with the focus on the profile that controller used last (`function_249fcc`) and wraps at both ends, so three downs come back round to the profile it made and A signs it in with it (`function_24a30e`; round 247's first runs took one down: the built-in profile); then the lobby with two players, its B, the first player's B |
+| `player-two-pages.txt` (round 247) | the second player's edit pages: as `split-screen-two` to the second profile's edit menu (0x26), then the second pad opens each of its six entries (the controller settings 0x27 and in them the thumbsticks 0x29, the multiplayer settings 0x2f and in them the model 0x34, the voice output 0x37, the voice mask 0x36, appear offline 0x3a, the subtitles 0xf2), B back from each and one down to the next; its B closes the menu, its B on the sign-in and the dialog's sign-out sign it out, and the first pad's B goes back to the main menu |
+| `lobby-join-in.txt` (round 247) | a second player signs in from the split screen lobby itself: the first pad's A on the sign-in with one player opens the lobby; there the A of a controller not signed in opens its own profile choice (`c_session_lobby_screen::v10`, while the session is before its game: `function_19a279` gives 3), which has no new-profile entry with a session there (`function_24a190`), so A on its first entry signs the second pad in with the first profile no player uses (a built-in one); its B then signs the first player out instead (the stop below), so its B again leaves the lobby as the only one signed in (`function_199e3c`), and its B on the sign-in, B on the main menu and B on the sign-out dialog follow |
+| `join-guest-join-in.txt` (round 247; with `join-host.txt`, bases 51500 and 51600) | the same on a system link guest: the guest joins the host's game, its second pad's A on the member's lobby opens its profile choice and A on the first entry signs it in (the host's session: two members, three players); its B signs the guest's first player out instead (the stop below), and its B again, with the host's copy still in, gives the leave choice (0x8b): up and A leave |
 | `join-host-squad.txt`, `join-guest-two.txt`, `join-guest-third.txt` | three copies (bases 51500, 51600 and 51700; each names the other two; never at the same time as the join pairs, which take the first two): `join-guest-two` signs a second player in the same way (its edit menu too) and both guests join the host's game, so its session has three members; with one player of its own, the host's B opens the squad leader screen (0xb1, `function_2511b6` and `function_2512f8`), its B closes it, its B opens it again and A on its first entry makes that player's copy the lobby's leader (`function_19a179`; `function_19a7e9` after it only stops a running countdown, `function_19a902`), and the host stays as a member: its B then gives the choice dialog 0x8b and up, A leave; then the guest's second player signs out, the third copy leaves through the choice dialog (two copies in) and the last guest's B leaves with no dialog |
 
 
@@ -444,6 +467,88 @@ from the script, marked `(script time)`.
   loopback address) with a port base no other lane uses, 51300 (test.py
   checks it against port/play's files; round 243 found lane 3's running
   copies on 48300 and 48400, which no port/play file names).
+
+## What round 247 reached
+
+Every run of this round was made from a preview tree again
+(`build/menus/preview/`: this tree with lane 12's round 283 and lane 3's
+round 395 laid over it, as "A second player" says; neither is on main yet),
+on the user's data, with no fault and no crash. The runner reads the four
+player slots since this round (above), so each table says which profile
+each pad holds.
+
+- **Four players** (`split-screen-four.txt`, 27 of 27 presses on the
+  screens named): gamepads 2, 3 and 4 each signed in on the split screen
+  sign-in with a new profile of their own (four save folders; the slots
+  held four handles, files 0 to 3), the first pad's A opened the lobby with
+  one member and four players, and the fourth, third and second players'
+  B each signed their own player out (4, 3, 2, 1 players), the first
+  player's B left.
+- **The second player's edit pages** (`player-two-pages.txt`, 36 of 36):
+  the new profile's edit menu (0x26) answered the second pad alone, and
+  every page it opens came up and closed on that pad: the controller
+  settings (0x27) and their thumbsticks (0x29), the multiplayer settings
+  (0x2f) and their model (0x34), the voice output (0x37), the voice mask
+  (0x36), appear offline (0x3a) and the subtitles (0xf2).
+- **A second player signs out and in again** (`split-screen-pick.txt`, 25
+  of 25 presses on the screens named): the second pad's B on the sign-in
+  opened the sign-out dialog (0x30) for that controller alone, up and A
+  signed it out (its slot cleared), and its A opened its profile choice
+  again. The list (`function_24a190`) had three entries there: the
+  new-profile entry, the profile it made, and one built-in profile (handle
+  bit 21 set: 0x1ee00000). It opens with the focus on the profile that
+  controller used last (`function_249fcc`, through `function_120e20`), not
+  on the first entry, and it wraps at both ends. The round's runs mapped it
+  on the title screen's list (`profile-pick.txt` and four scratch
+  variants): one down gave the built-in profile, two, five and eight downs
+  and one up the new-profile entry (the name keyboard), three downs the
+  profile made before; the second pad's list did the same (one down: the
+  built-in profile; one up and eight downs: the keyboard). So both scripts
+  now take three downs, back round to the profile made before (rounds 242
+  to 246 took one down in `profile-pick.txt`, which signed in with the
+  built-in profile). With three downs the second pad signed in again with
+  the profile it made (its slot: that profile's handle, controller 1), and
+  its B in the lobby then signed out its own player; `profile-pick.txt`
+  signed in with the profile made before (13 of 13).
+- **The second pad unplugged** (`split-screen-unplug-two.txt`, 16 of 16):
+  on the sign-in with two signed in, the second pad's removal opened OK
+  dialog 0x1d over it at once (round 244: 0x1c for the first pad), the
+  plug put it back, and the second pad's A closed it; the player stayed
+  signed in.
+- **A second player signs in from a lobby** (`lobby-join-in.txt`, and
+  `join-guest-join-in.txt` with `join-host.txt` on a system link guest).
+  The lobby takes the A of a controller that is not signed in and opens
+  its profile choice, which has no new-profile entry while a session is
+  there, so A on the first entry signed the second pad in with the first
+  built-in profile (on the guest, the host's session read two members and
+  three players). **The stop:** that player's B then signed the *first*
+  player out (its slot cleared, the session's players 2 to 1), and the
+  second player stayed signed in. The slot reading gives why: the second
+  slot's sign-in profile object names controller 0. The profile list's
+  handler (`c_list_24a64d::function_24a30e`, src/unknown_24a2e7.cpp) sets
+  up the profile it signs in through `g_54eae8[controller]`, which the game
+  source defines as a global of its own (src/unknown_1a2ca7.cpp,
+  `byte g_54eae8[4][0xc70]`), where retail's 0x54eae8 is 0x54e8e0 + 0x208:
+  the `profile` field (`s_player_slot_sign_in_view`, +0x208) of the slot
+  array `g_54e8e0`. So the copy is initialised with controller 1 and signs
+  slot 1 in, while slot 1's own profile object, which the lobby's B signs
+  out (`function_2511b6`, `function_251242`, `sign_out`), still names
+  controller 0 and signs that controller out. A second player who signed
+  in through the sign-in screen's keyboard has that object set up (the
+  reading gives controller 1), so a later pick through the same list
+  signs out right (`split-screen-pick.txt`). The first runs pressed A
+  again on the lobby after the B; with the second player still signed in
+  that was the lobby's start entry, and the guard stopped each run at the
+  countdown flag (three runs, no game start). The final scripts carry on
+  past the stop: the second player, now the only one signed in, leaves
+  with its B again (`function_199e3c` on split screen: online task, the
+  sign-in; on the guest, with the host's copy in, the leave choice 0x8b
+  and up, A: the host read one member again), and its B goes back out to
+  the main menu. There its B opens the sign-out dialog for controller 0
+  (`show_dialog` takes the same object's controller), which the second
+  pad cannot answer, so the dialog stays up: the same cause again
+  (`lobby-join-in` 14 of 15 presses on the screens named, the guest 20 of
+  20, the host 14 of 14, leaving with no dialog).
 
 ## What round 246 reached
 
@@ -727,10 +832,16 @@ with lane 3's round 395 reader (round 246 ran them in both):
   only right after a d-pad tap; the runner's reader refuses a tap with a
   `+` time, a time in reads, no button or a button the game does not name;
 - no script chooses the campaign; no script can start a lobby's game (the
-  lobby and squad settings rules above, also tried on eleven refused
-  sequences, X on a lobby among them, and on four allowed ones, X on the
-  squad settings among them); A/B/X/Y/start holds and their spacing as
-  above;
+  lobby and squad settings rules above, also tried on sixteen refused
+  sequences, X on a lobby among them, and on seven allowed ones, X on the
+  squad settings among them); since round 247 the rule follows each pad:
+  a second pad's A on the lobby is its sign-in while it is signed out
+  (the lobby's list starts nothing for a controller not signed in), it
+  counts as signed in from its first press on a profile choice or name
+  keyboard until its B on the lobby or its A on a sign-out dialog after a
+  move there, and a signed-in second pad's A on the lobby is refused (its
+  d-pad move or B there leaves the first player's focus not known);
+  A/B/X/Y/start holds and their spacing as above;
 - the `# menus:` settings line: what is passed on and what is refused;
 - a native-network script goes through port/play's `--online-loopback` on
   a base none of lane 3's files uses, with a tag of its own, one base per
@@ -741,8 +852,11 @@ with lane 3's round 395 reader (round 246 ran them in both):
   function of a mode (0x31, 0xe9), and no screen named after a mode (0 to
   2);
 - the window and input offsets the runner reads, and the session manager's
-  and session's (`s_session_states`, `c_class_58d20`), under the console's
-  layout (clang, skipped without it), and the buttons' order in the input
+  and session's (`s_session_states`, `c_class_58d20`), and since round 247
+  the player slots' (their size, flags, session user, profile handle and
+  the sign-in profile object's controller; the signed-in bit from the
+  header's bit-fields), under the console's layout (clang, skipped
+  without it), and the buttons' order in the input
   counts from the source's own mask tables (`g_440c38`, `g_440c40`);
 - the session rule's words: a countdown flag on a live session or the
   manager past its pre-game state is a start, a lobby at rest is not;
@@ -770,8 +884,8 @@ with lane 3's round 395 reader (round 246 ran them in both):
   pad from 1 to 4, the runtime's actions and their words; six refused
   lines), each step's pad, and with a reader that knows taps only the pad
   lines held back (the copy differs from the script on those lines only);
-  every script with a second pad plugs it in first, after the first pad's
-  first press; the runner refuses a pad script when the tree's runtime has
+  every script with another pad (2 to 4) plugs it in first, after the first
+  pad's first press; the runner refuses a pad script when the tree's runtime has
   no pad word (and still makes the dry run, writing nothing); the
   runtime's `pad N: ` prefix gives a logged step its pad, and a pad-2
   press claims pad 2's read of its button, never the first pad's;
@@ -785,7 +899,9 @@ with lane 3's round 395 reader (round 246 ran them in both):
   `--table-only` writes the stopped run's table again from the readings
   the table keeps; and a stand-in lobby whose session sets its countdown
   flag after 2 s: the runner stops it then, and the table keeps the
-  session manager's readings;
+  session manager's readings and the player slots' (a second slot signed
+  in with the first one's handle: the table names the two pads), also
+  through `--table-only`;
 - nothing left behind: the guard checks' stand-in harness ends with its
   game, and ends its game and itself when its parent (the runner) is gone
   or after 90 s (round 242 left four stand-in harnesses asleep, each

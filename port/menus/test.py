@@ -261,11 +261,50 @@ def lobby_problems(steps):
     (c_squad_setting_list: items 0, 1, 4, 6), so A there comes after fewer
     than three downs since the lobby opened them (or since B on the game
     options, 0xde, opened them afresh), and never after another d-pad move
-    (lists may wrap round)."""
+    (lists may wrap round).
+
+    Another gamepad (round 247): the lobby takes the A of a controller that
+    is not signed in as its sign-in (c_session_lobby_screen::v10 opens its
+    profile choice, function_1905bf; the lobby's list starts nothing for a
+    controller not signed in, handle_lobby_choice), so a second pad's A or
+    start there is allowed while that pad is signed out and changes nothing
+    of the first player's focus. A pad other than the first counts as
+    signed in from its first press on a profile choice (0xa) or name
+    keyboard (0xa7) until its B on the lobby (function_2511b6 signs it out
+    when more than one is signed in) or its A on a sign-out dialog (0x7)
+    after its own move there to the sign-out choice; a signed-in second
+    pad's A or start on the lobby is refused, and its d-pad move or B there
+    leaves the lobby's focus not known (no run has read it after one)."""
     problems = []
     lobby = squad_downs = None
+    signed = {1: True}
+    dialog_moved = {}
     for s in presses(steps):
         screen, button = menus.expected_screen(s["note"]), s["words"][0]
+        pad = s.get("pad", 1)
+        if pad != 1:
+            if screen in (0xa, 0xa7):
+                signed[pad] = True
+            elif screen == 0x7:
+                if button.startswith("dpad-"):
+                    dialog_moved[pad] = True
+                elif button == "a-button" and dialog_moved.pop(pad, False):
+                    signed[pad] = False
+                else:
+                    dialog_moved.pop(pad, None)
+            elif screen == 0xe:
+                if button == "x-button":
+                    problems.append((s["line"], "X on the lobby (it sets the session's countdown)"))
+                elif button in ("a-button", "start-button"):
+                    if signed.get(pad, False):
+                        problems.append((s["line"], "A or start on the lobby by a signed-in pad %d" % pad))
+                elif button == "b-button":
+                    # its sign-out: the lobby's focus after it was not read
+                    signed[pad] = False
+                    lobby = "not known"
+                elif button.startswith("dpad-") and signed.get(pad, False):
+                    lobby = "not known"
+            continue
         if screen == 0xe:
             if button == "x-button":
                 problems.append((s["line"], "X on the lobby (it sets the session's countdown)"))
@@ -360,6 +399,27 @@ def scripts_never_start_a_lobby_game():
     # ... back on the lobby (round 244), whose focus was not read: no A
     bad.append(lobby + ["press x-button 8 # squad settings [0x17]: X", "press a-button 8 # privacy [0x19]: A",
                         "press a-button 8 # lobby [0xe]: A"])
+    # a second pad (round 247): its A on the lobby while it is signed out is
+    # its sign-in; once it is signed in (a press on its profile choice or
+    # name keyboard) its A there is refused, until its B signs it out or its
+    # A on the sign-out dialog after a move there
+    joined = ["press a-button 8 # sign-in [0x1e]: A", "pad 2 press a-button 8 # lobby [0xe]: pad 2's A",
+              "pad 2 press a-button 8 # choose profile [0xa]: A", "pad 2 press start-button 8 # keyboard [0xa7]: start",
+              "pad 2 press b-button 8 # edit menu [0x26]: B"]
+    good.append(joined + ["pad 2 press b-button 8 # lobby [0xe]: B signs it out",
+                          "pad 2 press a-button 8 # lobby [0xe]: A again"])
+    good.append(joined + ["pad 2 press dpad-right 8 # lobby [0xe]: right", "press b-button 8 # lobby [0xe]: B"])
+    good.append(["pad 2 press b-button 8 # sign-in [0x1e]: B", "pad 2 press dpad-up 8 # dialog [0x7]: up",
+                 "pad 2 press a-button 8 # dialog [0x7]: sign out", "press a-button 8 # sign-in [0x1e]: A",
+                 "pad 2 press a-button 8 # lobby [0xe]: pad 2's A"])
+    bad.append(["press dpad-right 8 # lobby [0xe]: right", "pad 2 press b-button 8 # lobby [0xe]: B signs pad 2 out",
+                "press a-button 8 # lobby [0xe]: A, focus not read since"])
+    bad.append(joined + ["pad 2 press a-button 8 # lobby [0xe]: A, signed in"])
+    bad.append(["pad 2 press a-button 8 # choose profile [0xa]: A", "pad 2 press b-button 8 # sign-in [0x1e]: B",
+                "pad 2 press a-button 8 # dialog [0x7]: A keeps it", "press a-button 8 # sign-in [0x1e]: A",
+                "pad 2 press a-button 8 # lobby [0xe]: A, still signed in"])
+    bad.append(joined + ["pad 2 press dpad-right 8 # lobby [0xe]: right, signed in", "press a-button 8 # lobby [0xe]: A"])
+    bad.append(["pad 3 press x-button 8 # lobby [0xe]: X"])
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         for i, lines in enumerate(good + bad):
             p = os.path.join(d, "lobby%d.txt" % i)
@@ -1216,7 +1276,7 @@ def pad_steps_for_a_second_player():
         for script in scripts():
             st = steps_of(script)
             pads = sorted(set(x["pad"] for x in st))
-            assert set(pads) <= {1, 2}, (os.path.basename(script), pads)
+            assert set(pads) <= {1, 2, 3, 4}, (os.path.basename(script), pads)
             for n in pads[1:]:
                 used += 1
                 mine = [x for x in st if x["pad"] == n]
@@ -1401,6 +1461,7 @@ LOBBY_GAME_C = textwrap.dedent('''\
     static unsigned char session[0x7420];
     char g_54d598[0x1268];
     unsigned char g_527330[0x40];
+    unsigned char g_54e8e0[0xc70 * 4];
     static void wait_while_parent(pid_t parent, int tenths)
     {
         while (tenths-- > 0 && getppid() == parent)
@@ -1417,7 +1478,17 @@ LOBBY_GAME_C = textwrap.dedent('''\
         g_527330[0] = 1;
         *(long *)(g_527330 + 4) = 1;
         *(unsigned char **)(g_527330 + 0x34) = session;
-        wait_while_parent(parent, 20);
+        /* the first two player slots signed in (bit 4), with one handle */
+        g_54e8e0[0] = 0x10;
+        *(long *)(g_54e8e0 + 0x1f8) = 0x1ec00000;
+        *(long *)(g_54e8e0 + 0x208) = 0;      /* its sign-in profile's controller */
+        *(long *)(g_54e8e0 + 4) = 0;          /* its session user */
+        wait_while_parent(parent, 10);
+        g_54e8e0[0xc70] = 0x10;
+        *(long *)(g_54e8e0 + 0xc70 + 0x1f8) = 0x1ec00000;
+        *(long *)(g_54e8e0 + 0xc70 + 0x208) = 1;
+        *(long *)(g_54e8e0 + 0xc70 + 4) = -1; /* NONE */
+        wait_while_parent(parent, 10);
         session[0x49a8] = 1;
         wait_while_parent(parent, 600);
         return 0;
@@ -1456,7 +1527,26 @@ def session_offsets_in_the_consoles_layout():
              "typedef char s0[(offsetof(c_class_58d20, state) == 0x%x) ? 1 : -1];" % menus.SESSION_STATE,
              "typedef char s1[(offsetof(c_class_58d20, flag49a8) == 0x%x) ? 1 : -1];" % menus.SESSION_COUNTDOWN,
              "typedef char s2[(offsetof(c_class_58d20, member_count) == 0x%x) ? 1 : -1];" % menus.SESSION_MEMBERS,
-             "typedef char s3[(offsetof(c_class_58d20, player_count) == 0x%x) ? 1 : -1];" % menus.SESSION_PLAYERS]
+             "typedef char s3[(offsetof(c_class_58d20, player_count) == 0x%x) ? 1 : -1];" % menus.SESSION_PLAYERS,
+             # the player slots (round 247)
+             '#include "player_slots.h"',
+             "typedef char p0[(sizeof(s_player_slot_view) == 0x%x) ? 1 : -1];" % menus.SLOT_SIZE,
+             "typedef char p1[(offsetof(s_player_slot_view, flags) == 0x%x) ? 1 : -1];" % menus.SLOT_FLAGS,
+             "typedef char p2[(offsetof(s_player_slot_view, profile_index) == 0x%x) ? 1 : -1];" % menus.SLOT_PROFILE,
+             "typedef char p3[(offsetof(s_player_slot_view, session_user_index) == 0x%x) ? 1 : -1];" %
+             menus.SLOT_SESSION_USER,
+             "typedef char p4[(offsetof(s_player_slot_sign_in_view, profile) + offsetof(s_player_slot_profile, "
+             "player) == 0x%x) ? 1 : -1];" % menus.SLOT_OWNER,
+             "typedef char p5[(sizeof(s_player_slot_sign_in_view) == 0x%x) ? 1 : -1];" % menus.SLOT_SIZE]
+    # the signed-in bit: the flags' bit-fields before signed_in take 4 bits
+    with open(os.path.join(ROOT, "include", "player_slots.h")) as f:
+        header = f.read()
+    view = header[header.index("struct s_player_slot_view\n"):]
+    fields = re.search(r"struct\s*\{(.*?)\}", view[view.index("dword flags;"):], re.S).group(1)
+    before = fields[:fields.index("signed_in")]
+    widths = [int(w) for w in re.findall(r":\s*(\d+)\s*;", before)]
+    assert menus.SLOT_SIGNED_IN == 1 << sum(widths), (widths, menus.SLOT_SIGNED_IN)
+    assert menus.PLAYER_SLOTS in header, "player_slots.h does not name the slots' global"
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         src = os.path.join(d, "offsets.cpp")
         with open(src, "w") as f:
@@ -1508,6 +1598,18 @@ def guard_stops_a_lobby_start():
         with open(os.path.join(mout, "lobby.txt")) as f:
             text = f.read()
         assert "session manager (second: manager state / session state / countdown flag" in text, text
+        # the player slots (round 247): the first pad alone, then the second
+        # with the same profile handle
+        first = [0x1ec00000, 0, 0]
+        assert [row[1:] for row in data["slots"]][-2:] == [[first, None, None, None],
+                                                           [first, [0x1ec00000, 1, -1], None, None]], data["slots"]
+        assert "player slots (second: pads 1 to 4" in text, text
+        assert "0x1ec00000 (controller 0, session user 0) - - -" in text, text
+        assert ("0x1ec00000 (controller 0, session user 0) 0x1ec00000 (controller 1, session user -1) - - "
+                "(pads 1 and 2 hold one handle)") in text, text
+        # a table from before round 247's owner reading kept the handle alone
+        assert menus.slots_words([2.0, 0x1ec00000, None, 0x1ec00100, None]) == \
+            "2.0: 0x1ec00000 - 0x1ec00100 -", menus.slots_words([2.0, 0x1ec00000, None, 0x1ec00100, None])
         with open(os.path.join(mout, "summary.txt")) as f:
             summary = f.read()
         assert "the guard stopped it: the lobby's start" in summary, summary
@@ -1518,7 +1620,7 @@ def guard_stops_a_lobby_start():
         assert p.returncode == 0, p.stdout + p.stderr
         with open(os.path.join(mout, "lobby.json")) as f:
             again = json.load(f)
-        for key in ("guard", "screens", "presses", "stop", "sessions"):
+        for key in ("guard", "screens", "presses", "stop", "sessions", "slots"):
             assert again[key] == data[key], (key, again[key], data[key])
 
 

@@ -185,6 +185,30 @@ SESSION_PLAYERS = 0x1118
 SESSION_LIVE = range(3, 9)
 START_STATES = {2: "start game", 3: "in game", 7: "start match", 8: "in match"}
 
+# The four local player slots (g_54e8e0, s_player_slot_view in
+# include/player_slots.h, one per controller, 0xc70 bytes apart): the
+# signed-in bit (bit 4 of the flags at +0) and the profile's saved game
+# file handle (+0x1f8; function_215900 builds a saved profile's from the
+# cache's generation, the file's number, its memory unit and its type,
+# with bit 21 set for a built-in one). A profile choice lists the saved
+# profiles whose handle no signed-in slot holds
+# (player_slot_profile_in_use, function_24a190), so since round 247 the
+# runner reads the slots with the session manager and a table says which
+# profile handle each pad holds. With it, the slot's network session user
+# (+0x4, NONE for none: function_190d4b clears that user when the slot
+# signs out) and the controller its sign-in profile object names (+0x208,
+# s_player_slot_profile::player, set by initialize; sign_out signs that
+# controller's slot out). Offsets of the console's layout (test.py checks
+# them with clang).
+PLAYER_SLOTS = "g_54e8e0"
+SLOT_SIZE = 0xc70
+SLOT_FLAGS = 0x0
+SLOT_SIGNED_IN = 1 << 4
+SLOT_SESSION_USER = 0x4
+SLOT_PROFILE = 0x1f8
+SLOT_OWNER = 0x208
+SLOT_COUNT = 4
+
 # The saves on the run's writable drives: port/runtime keeps each save
 # (a profile, a game variant) in a folder of its own on a drive folder of
 # the scratch root, with the save's name in a file of this name
@@ -1144,6 +1168,10 @@ def table_text(name, settings, rows, order, report, extra=None):
                      "players; - none): %s" % (
             ", ".join("%.1f: %s" % (row[0], " / ".join("-" if v is None else str(v) for v in row[1:]))
                       for row in extra["sessions"])))
+    if extra.get("slots"):
+        lines.append("player slots (second: pads 1 to 4, the profile handle each signed-in slot holds, the "
+                     "controller its sign-in profile names and its session user; - not signed in): %s" % ", ".join(
+                         slots_words(row) for row in extra["slots"]))
     lines += every_frame_lines(extra.get("every frame"))
     lines.append("stopped: %s" % (extra.get("stop") or stop_words(report)))
     lines.append("")
@@ -1206,6 +1234,7 @@ def write_table(name, run_dir, out_dir, steps, settings, names, since=None, watc
     reads = list(watched.get("reads") or [])
     saves = [tuple(x) for x in watched.get("saves") or []]
     sessions = [tuple(x) for x in watched.get("sessions") or []]
+    slots = [list(x) for x in watched.get("slots") or []]
     every = every_frame_summary(watched.get("frames") or [])
     report = {}
     # a stopped run leaves no report of its own: any in the folder is older
@@ -1245,7 +1274,7 @@ def write_table(name, run_dir, out_dir, steps, settings, names, since=None, watc
             "dashboard": dashboard,
             "guard": guard, "seen": [[row[0], row[1], row[2] if len(row) > 2 else {}] for row in seen],
             "reads": reads, "saves": [list(x) for x in saves], "sessions": [list(x) for x in sessions],
-            "paused": paused, "frame time": ft, "frames": watched.get("frames"), "every frame": every,
+            "slots": slots, "paused": paused, "frame time": ft, "frames": watched.get("frames"), "every frame": every,
             "taps": taps or None}
     with open(os.path.join(out_dir, name + ".json"), "w") as f:
         json.dump(data, f, indent=1, sort_keys=True)
@@ -1272,7 +1301,7 @@ def write_table(name, run_dir, out_dir, steps, settings, names, since=None, watc
     text = table_text(name, settings, rows, order, report, {"frame time": ft, "paused": paused,
                                                             "reads_known": bool(reads), "names": names,
                                                             "saves": saves, "sessions": sessions,
-                                                            "every frame": every, "taps": taps,
+                                                            "slots": slots, "every frame": every, "taps": taps,
                                                             "stop": data["stop"]})
     with open(os.path.join(out_dir, name + ".txt"), "w") as f:
         f.write(text)
@@ -1443,6 +1472,64 @@ def read_session(mem, base):
     return (state, sstate, flag, members, players)
 
 
+def signed(value):
+    """A 32-bit word read from the game as a signed long (NONE is -1)."""
+    return value - (1 << 32) if value is not None and value >= 0x80000000 else value
+
+
+def read_slots(mem, base):
+    """The player slots' reading: for each of the four pads, when its slot
+    is signed in, (profile handle, its sign-in profile object's
+    controller, its session user), else None; None when the memory cannot
+    be read."""
+    out = []
+    for pad in range(SLOT_COUNT):
+        slot = base + pad * SLOT_SIZE
+        flags = read_word(mem, slot + SLOT_FLAGS)
+        if flags is None:
+            return None
+        if not flags & SLOT_SIGNED_IN:
+            out.append(None)
+            continue
+        handle = read_word(mem, slot + SLOT_PROFILE)
+        owner = read_word(mem, slot + SLOT_OWNER)
+        user = read_word(mem, slot + SLOT_SESSION_USER)
+        if handle is None or owner is None or user is None:
+            return None
+        out.append((handle, signed(owner), signed(user)))
+    return tuple(out)
+
+
+def slot_handle(entry):
+    """A slot reading's profile handle (a table before the owner and the
+    session user were read kept the handle alone)."""
+    return entry if entry is None or isinstance(entry, int) else entry[0]
+
+
+def slots_words(row):
+    """One reading of the player slots in words: each pad's profile handle
+    (hex) with the controller its sign-in profile names and its session
+    user, or '-', and which pads hold one handle."""
+    words = []
+    for entry in row[1:]:
+        if entry is None:
+            words.append("-")
+        elif isinstance(entry, int):
+            words.append("0x%x" % entry)
+        else:
+            words.append("0x%x (controller %d, session user %d)" % tuple(entry))
+    text = " ".join(words)
+    handles = [slot_handle(x) for x in row[1:]]
+    same = {}
+    for pad, h in enumerate(handles, 1):
+        if h is not None:
+            same.setdefault(h, []).append(pad)
+    shared = [pads for pads in same.values() if len(pads) > 1]
+    for pads in shared:
+        text += " (pads %s hold one handle)" % " and ".join(str(x) for x in pads)
+    return "%.1f: %s" % (row[0], text)
+
+
 def session_start(reading):
     """The guard's words when a session reading shows a game start asked
     for: the session's countdown flag set while the session is live, or the
@@ -1573,7 +1660,9 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
     seconds the gate held the game), pauses, saves [(second, count)]
     at each change of the save folders under SAVES_ROOT (count_saves), and
     sessions [(second, manager state, session state, countdown flag)] at
-    each change of the session manager's reading; with FRAME_FILE (the
+    each change of the session manager's reading, and slots [(second,
+    pad 1's profile handle or None, ... pad 4's)] at each change of the
+    player slots' reading (read_slots); with FRAME_FILE (the
     run's frame file, --every-frame), frames [[second, number, lit,
     pixels, crc]] for each new frame read (FrameReader).
 
@@ -1587,9 +1676,9 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
     frames = FrameReader(frame_file, time.time()) if frame_file else None
     last_frames = 0.0
     proc = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.DEVNULL)
-    game = mem = base = inp = sess = None
+    game = mem = base = inp = sess = slot_base = None
     t0 = None
-    seen, reads, stop, saves, sessions = [], [], None, [], []
+    seen, reads, stop, saves, sessions, slots = [], [], None, [], [], []
     last_saves = 0.0
     current = {}
     paused = None
@@ -1650,6 +1739,7 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
                 base = symbol_address(image, MANAGER)
                 inp = symbol_address(image, INPUT)
                 sess = symbol_address(image, SESSION_MANAGER)
+                slot_base = symbol_address(image, PLAYER_SLOTS)
                 t0 = process_start(game) or time.time()
                 if taps and taps[1] and tapped is None:
                     append_taps(taps[0], taps[1])
@@ -1669,6 +1759,9 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
                 reading = read_session(mem, sess) if sess is not None else None
                 if reading is not None and (not sessions or tuple(sessions[-1][1:]) != reading):
                     sessions.append((second(),) + reading)
+                held = read_slots(mem, slot_base) if slot_base is not None else None
+                if held is not None and (not slots or tuple(slots[-1][1:]) != held):
+                    slots.append((second(),) + held)
                 if state is not None and guard:
                     hit = sorted(s for s in state[0].values() if s in GUARD_SCREENS)
                     words = session_start(reading)
@@ -1733,7 +1826,7 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
         ev.pop("wall", None)
         ev.pop("until", None)
     return {"status": proc.returncode, "guard": stop, "seen": seen, "reads": reads, "saves": saves,
-            "sessions": sessions, "paused": round(sum(ev.get("paused", 0.0) for ev in reads), 1),
+            "sessions": sessions, "slots": slots, "paused": round(sum(ev.get("paused", 0.0) for ev in reads), 1),
             "frames": frames.frames if frames is not None else None, "taps": tapped}
 
 
@@ -1947,6 +2040,7 @@ def main(argv=None):
                                                                                          name + ".json"))
             watched = {"guard": guard, "seen": seen, "reads": reads, "saves": saves, "sessions": sessions,
                        "frames": frames, "taps": taps_from_table(os.path.join(args.menus_out, name + ".json")),
+                       "slots": taps_from_table(os.path.join(args.menus_out, name + ".json"), "slots"),
                        "dashboard": taps_from_table(os.path.join(args.menus_out, name + ".json"), "dashboard")}
         else:
             say("menus/run.py: %s: %s" % (name, " ".join(shlex.quote(c) for c in cmd)))
