@@ -1913,6 +1913,20 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // phase factor 1387 (`6238 B`); a file-local handle-list struct with an early-return append method 1416 (`6217 B`);
 // existing `normalize_inline` at the two `function_206094` sites 1422 (`6134 B, fr=0x5b4`, dropping 0x18 of copy slots).
 // Body unchanged at 1291.
+// M3 lane GA r169 (19 untried compiled fast trials across 2 batches with 0x2056e0, 0x2078f0, 0x2079f0 and 0x207ab0
+// all MATCH every run, 0 caveats; control 1291 at 6238/6238 B, +0x2, fr=0x5cc; body unchanged): existing
+// `vector3d_from_points3d` on the unpowered slip difference drops 1291 -> 1288 (`6238 B, al=1432, mk=860`, -3 under
+// keep bar, NOT kept; same 1288 with existing `vector3f_scale` on both friction arms; 1290 at `al=1430, mk=858`
+// combined with `bool found` in the duplicate-handle scan); `vector3f_scale` on both friction arms alone ties 1291
+// (`6238 B, mk=858`); inline abs without `local_95`/`local_96` 1292 (`6238 B`); `vector3f_add_scaled` on both plane
+// projections 1294 (`6238 B`); direct `return` without `bool result` 1295 (`6242 B`); `scale_vector_by_double` on
+// both friction arms 1300 (`6249 B, fr=0x5d0`) and on static friction alone 1336 (`6238 B`); `vector3f_add_scaled`
+// impact offset + outer `(dword)local_33 < 32` duplicate-scan guard 1304 (`6249 B`); `vector3d_from_points3d` on
+// moving-surface velocity 1356 (`6238 B, al=1315`; with unpowered slip 1357 at `al=1293`); `basis_dot_xzy` +
+// `dot3f_kij` in closing powered friction 1366 (`6249 B`); `point_offset_along_vector` on wheel force 1369 (`6238 B`);
+// `vector3f_add_scaled` on powered slip 1380 (`6249 B`); `field_8c`-first wheel steering + 3-way sign order 1389
+// (`6249 B`); direct `field_4c` `cross3f_staged` without `contact_velocity` 1409 (`6223 B, fr=0x5c4, mk=732`);
+// `dot3f_kij` on wheel damping dot 1415 (`6265 B`). Body unchanged at 1291.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
