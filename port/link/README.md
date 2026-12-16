@@ -82,7 +82,14 @@ passes it) and then at stop 9, a question for the project's owners
 
 5. **The game's data**: a folder that holds the user's own copy of the
    disc's `maps` folder. It is never part of this repository, and the
-   port only reads it.
+   port only reads it. Since round 324's main the port also reads the
+   physics library's start-up values from the user's own copy of the
+   disc's executable, at the program's start (`port/library/README.md`,
+   "Physics start-up"): `default.xbe` in the same folder, beside `maps`,
+   or the file `HALO2_PORT_XBE` names. Without it the program prints one
+   line, "Physics library start-up values were not found. Set
+   HALO2_PORT_XBE.", and goes on with none; the title screen is reached
+   either way (every run of round 324 had none).
 
 6. **Run** it, from any folder:
 
@@ -147,6 +154,11 @@ command with `--windows`, and then copied to the Windows PC.
    (`HALO2_PORT_ROOT` names another folder). The settings are Linux's
    (`HALO2_PORT_SOUND_OUTPUT=windows` for the system's sound; Vulkan
    through the graphics driver's own `vulkan-1.dll`); Ctrl+C ends it.
+   The disc's executable is found as on Linux (step 5 there):
+   `default.xbe` in the data folder, or `set HALO2_PORT_XBE=C:\path\to\file`;
+   the Windows program prints the same line without it (round 324: the
+   loader's file has a Windows form, and its tests pass as Windows
+   programs, "The start-up loader on Windows" below).
 
 Not checked on Windows: this host has none. Images built by the same
 recipe have run under Wine with the game's data, step for step with the
@@ -180,7 +192,12 @@ From any checkout, with Python 3 and the compilers (no Wine):
     python3 port/link.py --compiler clang --windows --allow-left-out
                                                                   # go on when a port file does not compile (it is named
                                                                   # either way; without the flag the step fails, exit 3)
+    python3 port/link.py --compiler clang --run 20 --source port/FOLDER/FILE.c=/scratch/FILE.c
+                                                                  # a scratch form of a port file built in its place
+                                                                  # (the Linux link and its run; the tree is not changed)
     python3 port/link/link_test.py                                # link.py's own test (also --compiler gcc, --target linux; --no-game-reach)
+    python3 port/link/library_windows_test.py                     # port/library's own tests as Windows programs, under Wine
+                                                                  # (needs Wine; --build-only builds and links without it)
     python3 port/link.py --compiler clang --windows --check-tools # the tools those options need (every link checks them first)
     python3 port/link.py --compiler clang --windows --windows-run 60 --windows-desktop
                                                                   # the Windows program under Wine (needs Wine), on a desktop
@@ -494,6 +511,106 @@ physics start-up loader that way. Now:
 the failure on any tree (`link_test.py`'s `leftout` check holds the list's
 rules and words on files it makes).
 
+**A scratch form of a port file in the Linux link (`--source`, round 324,
+asked for by lane 11).** `--source PORTFILE=FILE` builds FILE in
+PORTFILE's place in the Linux link and its run, as `--windows-source`
+does for the Windows image: a lane can link and run the game with a form
+of its file that is not in the tree, and the tree is not changed.
+PORTFILE is named from the tree's root and must be a file the Linux link
+takes (a C or C++ file in a folder of `port/`, no test); FILE is named
+from where link.py was started, or by its whole path, and must end as
+PORTFILE does (the ending picks the command). FILE is built with
+PORTFILE's own command and under its object name, with PORTFILE's folder
+added to the include path, so a form that lies elsewhere still finds its
+folder's headers. The option can be given once for each file. A pair
+link.py cannot take stops it before anything is built, with the reason
+(a test, a file the link does not take, a FILE that is not there, a pair
+given twice, another ending). The summary and the first lines say which
+form was built ("  PORTFILE built from FILE in its place (--source)"),
+`results.json`'s row of the port file has `built_from`, and the log is
+the port file's (`obj/port/<file>.log`). A form that does not compile is
+a port file left out: it fails the link by name unless
+`--allow-left-out`, and the error's place is the form's. `--reach` reads
+the form. What link.py reads as text and not through the compiler (the
+stand-ins `port/link/stand_ins.cpp` offers) it still reads from the
+tree's file. The Windows link of the same command takes the tree's file:
+give it the form with `--windows-source` too if it should have it.
+`link_test.py`'s `source` check holds the pairs' rules on a made-up tree
+and builds one of this tree's port files from a form.
+
+**The start-up loader on Windows (round 324).** `port/library/startup.c`
+(Codex lane B's; it reads the physics library's start-up values from the
+player's own executable when the program starts) was written for the
+Linux host and did not compile for Windows, so from round 323's rule
+every `--windows` link of main failed on it. It has a Windows form now,
+in the same file: the Windows build reads its C and POSIX headers as the
+runtime's host layer (`port/runtime/windows/`), which has `open`,
+`read`, `lseek` and `fstat`; what the loader needed beyond those is in
+the file itself, under `_WIN32`:
+
+- the file in the drive's folder is opened by its joined name (the host
+  layer has no open relative to a folder); a folder that is missing or
+  is a file opens nothing either way;
+- a read at an offset sets the file's position and reads (only the
+  start-up routine holds the file, from its open to its close);
+- an open never waits there, so the flag that says so on Linux is 0; a
+  file is regular when its type bits say so; `memchr` is the C library
+  DLL's own, declared in the file.
+
+The checks, the order of the reads, the one message and the rule that
+nothing is changed unless every read succeeded are the same lines of code
+in both builds. The values are the player's own: the loader copies them
+into the game's variables and nowhere else, and no test prints, logs,
+writes or compares them (the fixtures make their own files from made-up
+bytes). `port/library/test.py` runs the loader's cases on the Linux
+build as before. `port/link/library_windows_test.py` runs the same cases
+(`port/library/startup_test.py`'s, unchanged) on a Windows build under
+Wine: the loader compiled with warnings as errors, its fixture and the
+five game files it needs as game objects for the msvc target, the
+runtime's host layer, the compiler layer's runtime and the port's
+Windows start-up, linked with each C library DLL (msvcrt, ucrtbase). Each
+case starts the program through a small launcher that turns the two
+path variables into Windows paths and takes the carriage returns out of
+the program's error text (a Windows program ends a line with two
+characters), so the cases compare the same bytes as on Linux. Wine is
+never stopped from there: a program that outlives a case's time limit is
+left to end by itself.
+
+**The library's tests on a Windows build (`library_windows_test.py`,
+round 324).** The same script builds and runs the library's other three
+families as Windows programs too: the movie decoder's calls, the
+compression and the network page allocator, each with the fixture, the
+game files and the support files `port/library/test.py` links on Linux
+(its own tables of files; the lists inside its two measure functions
+are copied in the script and must follow them). `--family NAME` picks
+one, `--windows-library` one C library DLL, `--build-only` stops after
+the links (no Wine needed). A family passes when its program ends with
+status 0, its last line is DONE and no line says FAIL; the script's
+last line is the total (174 checks for each C library DLL, the Linux
+build's count). Three things differ from the Linux build, for the object
+format's sake:
+
+- The Linux link drops every section nothing reaches and then lacks no
+  name. `lld-link` drops them too but still reports a name only dropped
+  code uses, so the links allow missing names, as the whole game's
+  Windows link does. A missing name stands at address zero, so a check
+  that reached one would stop with the start-up's crash report and fail.
+- A name a library file and a fixture's file both define (the page
+  allocator's table of virtual functions, weak in the game's file on
+  Linux) is the library's: its objects come first and the link keeps the
+  first definition. Any other pair fails the family.
+- The movie fixture reads two variables private to the library's file;
+  `objcopy` makes them visible in the link's copy of the object, as on
+  Linux (it must know the Windows object format; the host's does).
+
+The check that every name the library's files define is one the game's
+files name leaves out the names a Windows object gives the compiler's
+own constants (a string's bytes, a vector of numbers), which an ELF
+object keeps private. Two controls, in a scratch copy: with one modulus
+of the checksum changed the compression family fails by its check's name
+(70 passed, 1 failed), and without the two variables made visible the
+movie family stops at the first read of one (the crash report, status 3).
+
 **The crash report's callers (round 322, asked for by lane 6).** The
 Windows start-up's crash line lists the top words of the stack; every one
 inside the image used to be named as a caller, stale words and data among
@@ -629,7 +746,8 @@ below, "Stand-ins a run asks for"), `--no-rename` (to measure what the
 renamed link fixes), `--no-linux-names` and `--no-member-tables` (to
 measure what the bridge and the replaced tables of a Linux-named link fix,
 "Linux names (the bridge)" below), `--no-host-link`, `--no-types`, `--reuse`,
-`--windows`, `--windows-library NAME`, `--windows-dlls DIR`,
+`--source PORTFILE=FILE` (a scratch form of a port file in the Linux link,
+below), `--windows`, `--windows-library NAME`, `--windows-dlls DIR`,
 `--windows-source PORTFILE=FILE`, `--windows-run [SECONDS]` and
 `--windows-desktop [WxH]` (the Windows image, below). Without
 port/probe.py it uses a copy of the probe's GCC command.
@@ -1649,7 +1767,8 @@ table name it would have defined fell into the platform group (the host
 check disagreed). Renamed, the link succeeds and the name is listed as
 missing like any other; since round 323 the bridge gives it the game's
 `operator delete` of that link ("The other way round", under "Linux names
-(the bridge)").
+(the bridge)"), and since round 324 in clang's linux link too, where the
+compiler layer's own definition steps aside.
 
 ### Weak and strong definitions of one name
 
@@ -1728,11 +1847,73 @@ allocation in that link (`??3@YAXPAX@Z` to `port_game__ZdlPv`, the host's
 `operator delete` that pairs with the nothrow `operator new` the game's
 `new` is there). `linux-names.tsv` has the row, and the summary's bridge
 line counts it apart ("the other way round, 1 Microsoft name only the
-port's own code calls ..."). It does nothing where an object defines the
-Microsoft name: in clang's linux link the compiler layer's own `operator
-delete` still takes the call (item 10 of "What the link needs next").
+port's own code calls ...").
 `link_test.py`'s `bridge` check has a port file that releases a block by
 the Microsoft name and holds the call to the game's `operator delete`.
+
+**A Microsoft-named definition that steps aside (round 324).** Round 323's
+rule did nothing where an object defines the Microsoft name, and in
+clang's linux link one does: clang builds the compiler layer's runtime
+(`port/compat/msvc_runtime.c`), which defines `operator new`, `operator
+delete` and their array forms under their Microsoft names for the links
+whose game objects carry those names. In a Linux-named link the game's
+objects call the four under their Itanium names, defined for the game by
+`port/link/game_runtime.c`, so the compiler layer's four are a second
+implementation there, and the page allocator's release reached it with a
+block the first one had handed out (it refuses such a block). The bridge
+now treats a Microsoft name a port object defines like one nothing
+defines, when the same holds for it: no game object names it, the name
+itself says `__cdecl` and no member, and its name and parameters are
+those of exactly one Itanium name the game's objects call that the host
+or the port's definition for the game defines. The port object's
+definition then steps aside: in the link's copy of that object the name
+is made local (`objcopy --localize-symbol`; the object's own calls of it,
+if it has any, stay with its own), and the bridge writes the jump from
+the name to the game's function. So in every Linux-named link any port
+code that names one of the four gets the function the game's objects
+get, and a block is released by the implementation that handed it out;
+no file under `port/compat` changed. `linux-names.tsv` has a row for
+each (its last-but-one column says which file's definition stepped
+aside), the summary's bridge line counts them ("N of them defined by
+FILE, whose definitions step aside"), and the "link names" line counts
+the definitions made local. A name whose Itanium form the game's
+objects do not call keeps the port object's definition. The port's
+compiler's link (Microsoft names) has no bridge and is not touched.
+`link_test.py`'s `bridge` check has a second port file that defines the
+array form itself: its definition is local in the link's copy, its own
+call still reaches it, and the first port file's call by the same name
+reaches the game's function.
+
+**The game's globals the port names (round 324).** The port's own code
+also names globals of the game's by their Microsoft names:
+`port/library/startup.c`, new on main at this round's start, fills seven
+of the physics library's start-up globals (all defined in the game's
+source) and declares each under the name the port's compiler gives it
+(the Microsoft-decorated name). In a Linux-named link the game's
+objects define those globals under their plain names, so the seven names
+were missing (grouped "other signature", "only by the port's own code"),
+and the host link gave each a zero-filled stand-in: the loader would have
+filled the stand-ins and the game read its own, still empty. The bridge
+now gives such a name the game's: a global's Microsoft name with no
+scope, which only the port's own code names and no object defines, when
+exactly one game object defines a global of that plain name. It is a
+rename, not a jump (a datum cannot be reached through one): the port
+object's reference becomes the game's name in the link's copy, the same
+way a datum the port defines takes the name the game asks for. The
+Microsoft name says the type, and a plain number type of another size
+than the game's definition is refused (the row then reads "not bridged:
+the port names it as a number of N bytes; the game's is M bytes"); a
+pointer's name stands for a pointer and for an array alike, so those are
+taken by name alone. Without a demangler the rule does nothing, like
+the two above. `linux-names.tsv` has a row for each ("the port's own code
+names the game's global by this name; FILE defines it as NAME"), and the
+summary's bridge line counts them ("N of M globals of the game's that
+only the port's own code names, by their Microsoft names, given the
+game's names"). With it both Linux-named links' "other signature" group
+is empty again and no missing global gets a stand-in. `link_test.py`'s
+`bridge` check has a port file that fills a global of the game file's by
+its Microsoft name (the game file reads the new value) and names a
+second one as a float where the game's is a double (left alone).
 
 **Members, data and tables (round 313).** Microsoft's member call passes
 `this` in ECX and the function pops its arguments; the host's passes
@@ -2298,23 +2479,26 @@ faults, all in the game's source, for its owners to answer:
 With the first four given their full size in a scratch copy, their rows
 are gone, and the link is otherwise the same. All five are in or used by
 functions that match the original, whose frames depend on these sizes, so
-a larger size has to be checked against the match first. The other eleven variables are
-not faults:
+a larger size has to be checked against the match first. The other nine variables are
+not faults (they were eleven: the game source gave two their full width,
+below):
 
 - `g_510580` and `g_55c4e4` are read on into the next variables on
   purpose, and the image keeps the game's own neighbours there (the
   column "after it in the image" says so).
-- Six short or bool parameters are read as whole words. Four readers keep
-  the low part only. Two (`function_1a79e0`, `function_1b5e00`) pass the
-  word on to the action handlers: the evaluate handlers take a bool, and
-  the query handlers a slot pointer, which a bool is in no build (9 of the
-  44 use it).
+- Four short or bool parameters are read as whole words; their readers
+  keep the low part only. Two more (`function_1a79e0`, `function_1b5e00`)
+  passed the word on to the action handlers; the game source declares that
+  argument at its full width since 2026-12-15 (main 06e3f4a09), so round
+  324's `--reach` no longer lists them and their rows are out of the
+  known list.
 - `configuration` in `function_26e50` and `function_37a60` is read past
   its end only in a mode those callers do not ask for.
 - `result` in `function_136140` is written past its end only for a null
   block, which that caller never passes.
 
-**The known list** (`port/link/reach_known.tsv`, round 317) holds these 16
+**The known list** (`port/link/reach_known.tsv`, round 317; 14 variables
+since round 324) holds these
 variables, each with its size, the farthest byte reached and why it is or
 is not a fault. `--reach` marks each row of `reach.tsv` against it (its
 last column), and its summary line names the variables the list lacks,
@@ -2339,7 +2523,20 @@ file compiles with the port's compiler again, with no define: no fix
 root is needed for a run without data; with the data and a scripted
 gamepad the run reaches the first level's first physics step and, with
 stops 8 and 9 answered (stop 8 by `--stand-in g_484b38`, stop 9 in a
-scratch root), the second level (above). Round 323 measured the rows
+scratch root), the second level (above). Round 324 measured the rows
+marked (324) at its start and end, on main c9db9c772 with no define.
+Main's new start-up loader file (`port/library/startup.c`) brought 3
+host C library names to every link (`fstat64`, `openat64` and
+`pread64`, which the host's library resolves) and, in the two
+Linux-named links, 7 names more at the start: the physics library's
+globals the file names by their Microsoft names, grouped "other
+signature" and given zero-filled stand-ins in the run image. At the
+end the bridge gives those the game's names ("The game's globals the
+port names", above), so clang linux lacks 215 where it lacked 222 and
+GCC 438 where it lacked 445, with no stand-in global in clang's; and
+the Windows step, which failed on that file at the start (it had no
+Windows form), links both images with no file left out. Round 323
+measured the rows
 marked (323) at its start and end, on main cbd799bc6 with no define: the
 port's compiler and clang linux count as in round 322, and GCC's link
 lacks one name fewer at the end (435: its `platform` group is empty,
@@ -2429,6 +2626,11 @@ library's newer name) and its scripted gamepad file
 
 | Tree, compiler | Objects | Undefined | not compiled | other signature | not emitted | no source | platform | runtime | helper | Duplicates (strong; weak a strong overrides) | The run (`--run`) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| main, clang msvc-elf (the port's compiler), no define (324) | 1,828 | 177 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 169 | 8 | 0; 1 | the frame loop (1,793 and 1,787 frames in 30 s); with the game's data the title screen (frame 200 every pixel lit in all four runs of 240 s; Start, under a load near 100: 311 frames, and 293 with `--game-opt 2`; End, under a load near 125: 252 and 278); a timed run ends through `exit`, status 5; the Windows step failed at the Start on `port/library/startup.c` (exit 3, no image) and at the End links both images with no file left out and no name missing; the msvcrt image runs under Wine to its time limit, on Wine's desktop and on one with no display driver, and prints the loader's one line |
+| main, clang linux, with the bridge, no define (324), End | 1,824 | 215 (30 named by game objects) | 28 | 0 | 0 | 0 | 0 | 178 | 9 | 0; 1 | stops 0.7 s in at `window_manager_has_listed_dialog` (stop 2; off the list since round 320); no missing global given a stand-in |
+| the same at the Start (324) | 1,824 | 222 (30 named by game objects) | 28 | 7 (the loader's globals, named only by the port's own code) | 0 | 0 | 0 | 178 | 9 | 0; 1 | the same stop; 7 missing globals given zero-filled stand-ins |
+| main, GCC, `GCC_OBJECT_FLAGS`, with the bridge (324), End | 339 | 438 (248 named by game objects) | 247 | 0 | 0 | 1 | 0 | 181 | 9 | 0; 0 | stops at `function_12190` (main+0x39) |
+| the same at the Start (324) | 339 | 445 (248 named by game objects) | 247 | 7 (the loader's globals) | 0 | 1 | 0 | 181 | 9 | 0; 0 | the same |
 | main, clang msvc-elf (the port's compiler), no define (323) | 1,828 | 174 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 166 | 8 | 0; 1 | the frame loop (1,796 and 1,786 frames in 30 s); with the game's data the title screen (Start, 240 s under a load near 108: 211 and 204 frames, frame 200 every pixel lit; End, 240 s under a load near 137: 194 and 189 frames, frame 200 not reached; again with `--run 300`: 207 and 204 frames, frame 200 every pixel lit); a timed or interrupted run ends through `exit`, status 5; both Windows images link with no name missing, and the msvcrt image runs under Wine to its time limit, on Wine's desktop and on one with no display driver |
 | main, clang linux, with the bridge, no define (323) | 1,824 | 212 (30 named by game objects) | 28 | 0 | 0 | 0 | 0 | 175 | 9 | 0; 1 | stops 0.7 s in at `window_manager_has_listed_dialog` (stop 2; off the list since round 320) |
 | main, GCC, `GCC_OBJECT_FLAGS`, with the bridge (323) | 339 | 435 (248 named by game objects) | 247 | 0 | 0 | 1 | 0 (round 322's one, `operator delete`'s Microsoft name, is bridged to the game's function) | 178 | 9 | 0; 0 | stops at `function_12190` (main+0x39) |
@@ -2497,8 +2699,13 @@ left is the `operator delete` that only the port's own code calls: grouped
 flags "platform", the one row of GCC's `platform-todo.tsv`, marked as named
 only by the port's own code ("GCC's objects (round 319)", above). Since
 round 323 the bridge resolves it the other way round, so GCC's
-`platform-todo.tsv` is empty too (item 10 of "What the link needs next"
-keeps what is left of the question, in clang's linux link).
+`platform-todo.tsv` is empty too. Round 324 closed what was left: in
+clang's linux link the compiler layer's four allocation functions step
+aside for the game's ("A Microsoft-named definition that steps aside",
+above), and the seven globals of the game's that main's start-up loader
+names by their Microsoft names take the game's names in both
+Linux-named links ("The game's globals the port names"), so "other
+signature" and `platform-todo.tsv` are empty in both again.
 
 ## The platform layer's work
 
@@ -2767,6 +2974,16 @@ In order of what each brings in (the port's compiler):
    a port file that does not compile for Windows fails the Windows step
    by name, with the compiler's first error, unless `--allow-left-out`
    ("A port file left out fails its link", above; lane 6's request).
+   Round 324 began with that rule stopping every Windows build of main
+   (`port/library/startup.c`, new on main, had no Windows form) and gave
+   the file one ("The start-up loader on Windows", above): the Windows
+   step, winplay's run and the system link test build with no file left
+   out and no `--allow-left-out` again. The library's own tests, all
+   four families, run on both builds since (`port/library/test.py` on
+   Linux, `port/link/library_windows_test.py` as Windows programs under
+   Wine; "The library's tests on a Windows build", above): a library
+   file that builds for Windows and misbehaves there would fail by its
+   check's name.
    Left for the crash report: a walk of the stack's frames by the
    start-up itself (lane 12's), which would name the callers of a
    function that keeps no frame pointer.
@@ -2815,13 +3032,14 @@ In order of what each brings in (the port's compiler):
     (clang builds the file, so it defines the name), which refuses a block
     its own `operator new` did not hand out, so a run that reached the
     allocator's deleting destructor there would stop (no run has: clang
-    linux stops 0.7 s in, at stop 2). The bridge leaves a name an object
-    defines alone. The request to lane 12: leave the Microsoft-named
-    allocation functions out of `msvc_runtime.c` in a Linux-named link
-    (link.py can define a macro for the port's C files of such a link, as
-    it already gives them the host's member call by one: name the macro),
-    and do not add GCC definitions of them: the bridge then gives every
-    Linux-named link the game's own.
+    linux stops 0.7 s in, at stop 2). Answered in round 324 from the
+    link's side (lane 12's request): the bridge makes the compiler
+    layer's four definitions step aside in a Linux-named link and gives
+    the four names the game's functions ("A Microsoft-named definition
+    that steps aside", under "Linux names (the bridge)"), so
+    `msvc_runtime.c` needs no change and no macro. Nothing is left here;
+    GCC definitions of the four are still not wanted (the bridge serves
+    GCC's link with none).
 11. The player's build ("Building and running the port", above): the
     window waits on the graphics device's call (`port/window/README.md`,
     "Requests", lane 4; not on main at round 323's start), and the Windows

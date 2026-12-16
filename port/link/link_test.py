@@ -99,6 +99,16 @@ call, and links it with port/link.py's generated stand-ins three times:
            the object is older than its inputs, its text changed or the
            record is gone; and the Windows run's wait (windows_wait) at
            Ctrl+C: the program's own status, never stopped from here
+  source   --source PORTFILE=FILE (round 324): on a made-up tree the pairs
+           link.py takes (a port file of the Linux link and an existing
+           file with the same ending) and each one it refuses with its
+           reason (a test, a file a folder deeper, a file that is not
+           there, a pair given twice, another ending); and on this tree
+           one port file built by build_port_sources from a scratch form:
+           the object has the form's code under the port file's object
+           name, the form finds a header of the port file's folder, and
+           the result names the form; a form that does not compile is a
+           failed file with the form's place.
   leftout  the port files a link leaves out (round 323): on a made-up
            tree, a test and a file a folder deeper are left out by rule
            and a file in a folder of port/ is not (port_files_by_rule);
@@ -153,7 +163,13 @@ call, and links it with port/link.py's generated stand-ins three times:
            port/link.py's linux_names() checks each declaration, writes the
            jumps, and the linked program's results and stack pointer come
            out as the calls' own; a fourth name the game declares with 4
-           bytes of arguments while the port defines @8 is not bridged
+           bytes of arguments while the port defines @8 is not bridged;
+           and the other way round, names only the port's code uses by
+           their Microsoft form: operator delete's (to the game's), the
+           array form's, which a second port file defines itself (that
+           definition steps aside, round 324), and a global of the game
+           file's the port file fills (given the game's name, round 324;
+           one named as a float where the game's is a double is not)
   members  a Linux-named link only: a game file calls an object whose
            table of virtual functions it builds by hand from standard
            calls, and a C++ replacement (as port/link/member_tables.cpp)
@@ -615,6 +631,11 @@ extern "C" unsigned long __fastcall port_test_bridge_f(unsigned long a, unsigned
 extern "C" unsigned long __stdcall port_test_bridge_bad(unsigned long a);
 unsigned long __stdcall port_test_bridge_cpp(unsigned long a, char const *b);
 extern "C" unsigned long __cdecl port_test_bridge_release(void *block);
+extern "C" unsigned long __cdecl port_test_bridge_release_array(void *block);
+extern "C" unsigned long __cdecl port_test_bridge_own_release_array(void *block);
+extern "C" unsigned long __cdecl port_test_bridge_fill(int both);
+long port_test_bridge_level = 3;
+double port_test_bridge_wide = 1.5;
 #define PORT_TEST_SP(v) __asm__ __volatile__("movl %%esp, %0" : "=r"(v))
 unsigned long (__stdcall *volatile port_test_bridge_kept)(unsigned long);
 extern "C" int __cdecl port_test_bridge_main(int argc, char **argv) __asm__("main");
@@ -648,6 +669,19 @@ extern "C" int __cdecl port_test_bridge_main(int argc, char **argv)
 		operator delete(block);
 	if (PORT_TEST_BRIDGE_CPP && port_test_bridge_release(block) != 0x51)
 		line[33] = 'B', line[34] = 'A', line[35] = 'C', line[36] = 'K';
+	// and a Microsoft name a second port file defines itself (the array
+	// form): the first port file's call by that name goes to the game's
+	// function, and the second file's own call stays with its own
+	if (argc > 99)
+		operator delete[](block);
+	if (PORT_TEST_BRIDGE_CPP && (port_test_bridge_release_array(block) != 0x61 ||
+	                             port_test_bridge_own_release_array(block) != 0x71))
+		line[33] = 'S', line[34] = 'I', line[35] = 'D', line[36] = 'E';
+	// a global of this file's that the port's code fills by its Microsoft
+	// name, and one the port names as a number of another size (left alone)
+	if (PORT_TEST_BRIDGE_CPP && (port_test_bridge_fill(argc > 99) != 1 || port_test_bridge_level != 0x29 ||
+	                             port_test_bridge_wide != 1.5))
+		line[33] = 'D', line[34] = 'A', line[35] = 'T', line[36] = 'A';
 	write(1, line, sizeof(line) - 1);
 	return 0;
 }
@@ -679,6 +713,32 @@ static unsigned long bridge_released;
 void port_game__ZdlPv(void *block) { bridge_released = 0x50 + (block != 0); }
 extern void bridge_ms_delete(void *block) __asm__("??3@YAXPAX@Z");
 unsigned long port_test_bridge_release(void *block) { bridge_ms_delete(block); return bridge_released; }
+/* the array form: the game's, defined the same way, and this file's call
+   by the Microsoft name, which the second port file below defines */
+void port_game__ZdaPv(void *block) { bridge_released = 0x60 + (block != 0); }
+extern void bridge_ms_delete_array(void *block) __asm__("??_V@YAXPAX@Z");
+unsigned long port_test_bridge_release_array(void *block) { bridge_ms_delete_array(block); return bridge_released; }
+/* a global of the game's this file fills by its Microsoft name, as
+   port/library's start-up loader does, and one it names as a float where
+   the game's is a double (never touched: the bridge leaves that one alone) */
+extern long bridge_level __asm__("?port_test_bridge_level@@3JA");
+extern float bridge_wide __asm__("?port_test_bridge_wide@@3MA");
+unsigned long port_test_bridge_fill(int both)
+{
+	bridge_level = 0x29;
+	if (both)
+		bridge_wide = 2.0f;
+	return 1;
+}
+"""
+BRIDGE_SECOND = r"""
+/* generated by port/link/link_test.py: a second port file that defines the
+   array form under its Microsoft name itself, as the compiler layer does
+   for a link whose game objects carry Microsoft names, and calls it */
+static unsigned long second_released;
+void second_delete_array(void *block) __asm__("??_V@YAXPAX@Z");
+void __attribute__((noinline)) second_delete_array(void *block) { second_released = 0x70 + (block != 0); }
+unsigned long port_test_bridge_own_release_array(void *block) { second_delete_array(block); return second_released; }
 """
 
 # the members (Linux names): a game file with an object whose table it
@@ -2480,6 +2540,109 @@ LEFTOUT_PROGRAM = ("import signal, sys, time\n"
                    "time.sleep(30)\n")
 
 
+SOURCE_FORM = r"""
+/* generated by port/link/link_test.py: a scratch form of a port file. It
+   reads a header of the port file's own folder and defines a name of its
+   own, so the object shows which file was built. */
+#include "host_paths.h"
+int port_test_source_form(void) { return 324; }
+"""
+
+
+def check_source(link, out):
+    """Round 324: --source PORTFILE=FILE. scratch_sources on a made-up tree
+    (what it takes and what it refuses), and build_port_sources on this
+    tree with one port file built from a scratch form. The number of
+    failures (0 or 1)."""
+    import argparse as _argparse
+    if not hasattr(link, "scratch_sources") or not hasattr(link, "port_link_files"):
+        print("FAIL source: port/link.py has no scratch_sources or no port_link_files")
+        return 1
+    sdir = out / "source"
+    if sdir.exists():
+        shutil.rmtree(sdir)
+    fails = []
+    for rel in ("port/a/in.c", "port/a/in.cpp", "port/a/in_test.c", "port/a/b/deep.c", "port/top.c",
+                "forms/form.c", "forms/form.cpp"):
+        (sdir / rel).parent.mkdir(parents=True, exist_ok=True)
+        (sdir / rel).write_text("\n")
+    if link.port_link_files(sdir) != ["port/a/in.c", "port/a/in.cpp"]:
+        fails.append("port_link_files: %s" % link.port_link_files(sdir))
+    got, wrong = link.scratch_sources(["port/a/in.c=forms/form.c", "./port/a/in.cpp=%s" % (sdir / "forms/form.cpp")],
+                                      root=sdir, cwd=sdir)
+    if wrong or got != {"port/a/in.c": "forms/form.c", "port/a/in.cpp": "forms/form.cpp"}:
+        fails.append("two good pairs: %s, %s" % (got, wrong))
+    refused = (("port/a/in_test.c=forms/form.c", "is a test"), ("port/a/b/deep.c=forms/form.c", "is no file of the port"),
+               ("port/top.c=forms/form.c", "is no file of the port"), ("port/a/none.c=forms/form.c", "is no file of the port"),
+               ("port/a/in.c=forms/none.c", "no file forms/none.c"), ("port/a/in.c", "wants PORTFILE=FILE"),
+               ("port/a/in.c=", "wants PORTFILE=FILE"), ("port/a/in.c=forms/form.cpp", "is built by its ending"))
+    for pair, why in refused:
+        got, wrong = link.scratch_sources([pair], root=sdir, cwd=sdir)
+        if got is not None or not wrong or why not in wrong or link.SOURCE_FLAG not in wrong:
+            fails.append("%s: %s, %r (expected a refusal with %r)" % (pair, got, wrong, why))
+    got, wrong = link.scratch_sources(["port/a/in.c=forms/form.c", "port/a/in.c=forms/form.c"], root=sdir, cwd=sdir)
+    if got is not None or "given twice" not in (wrong or ""):
+        fails.append("a pair given twice: %s, %r" % (got, wrong))
+    outside = out.parent / "link-test-source-form.c"
+    outside.write_text("\n")
+    got, wrong = link.scratch_sources(["port/a/in.c=%s" % outside], root=sdir, cwd=sdir)
+    if wrong or got != {"port/a/in.c": str(outside)}:
+        fails.append("a form outside the tree keeps its whole path: %s, %r" % (got, wrong))
+    outside.unlink()
+    if link.source_built("port/a/in.c", {}) != ([], "port/a/in.c") or \
+            link.source_built("port/a/in.c", {"port/a/in.c": "forms/form.c"}) != (["-Iport/a"], "forms/form.c"):
+        fails.append("source_built: %s" % (link.source_built("port/a/in.c", {"port/a/in.c": "forms/form.c"}),))
+    # this tree: one port file of the runtime's folder built from a form that lies elsewhere
+    target = "port/runtime/paths.c"
+    form, bad = sdir / "forms" / "paths_form.c", sdir / "forms" / "paths_bad.c"
+    form.write_text(SOURCE_FORM)
+    bad.write_text(SOURCE_FORM + "int port_test_source_bad(void) { return no_such_name_r324; }\n")
+    seen = {}
+    for name, other in (("good", form), ("bad", bad)):
+        pairs, wrong = link.scratch_sources(["%s=%s" % (target, other)])
+        if wrong:
+            fails.append("this tree, %s: %s" % (name, wrong))
+            continue
+        ns = _argparse.Namespace(compiler="clang", scratch_sources=pairs, port_opt=None, define=[],
+                                 online_native=False, target="msvc-elf", no_linux_names=False,
+                                 no_member_tables=False, stand_in=[])
+        only = link.port_link_files
+        link.port_link_files = lambda root=None: [target]
+        try:
+            seen[name] = link.build_port_sources(ns, [], sdir / name)
+        finally:
+            link.port_link_files = only
+    good = (seen.get("good") or [{}])[0]
+    if good.get("status") != "built" or good.get("file") != target or \
+            good.get("built_from") != os.path.relpath(form, ROOT) or \
+            not good.get("object", "").endswith("port__runtime__paths.o"):
+        fails.append("the form built in the port file's place: %s" % good)
+    else:
+        names = set(n for n, t, size in link.read_symbols(ROOT / good["object"]) if t in link.STRONG_TYPES)
+        if names != {"port_test_source_form"}:
+            fails.append("the object's names are %s (expected the form's one)" % sorted(names))
+        if link.reach_commands([], [], [good])[0][0] != os.path.relpath(form, ROOT):
+            fails.append("reach_commands names %s, not the form" % link.reach_commands([], [], [good])[0][0])
+        if link.scratch_lines([good]) != ["  %s built from %s in its place (%s)" % (
+                target, os.path.relpath(form, ROOT), link.SOURCE_FLAG)]:
+            fails.append("scratch_lines: %s" % link.scratch_lines([good]))
+    worse = (seen.get("bad") or [{}])[0]
+    if worse.get("status") != "failed" or worse.get("built_from") != os.path.relpath(bad, ROOT) or \
+            not worse.get("where", "").startswith(os.path.relpath(bad, ROOT) + ":") or \
+            "no_such_name_r324" not in worse.get("error", ""):
+        fails.append("a form that does not compile: %s" % worse)
+    shutil.rmtree(sdir)
+    if fails:
+        print("FAIL source: " + "; ".join(fails))
+        return 1
+    print("ok   source: %s takes a port file of the Linux link and an existing file with the same ending (named "
+          "from the tree's root when inside it), and refuses %d other pairs each with its reason; %s built from "
+          "a form elsewhere has the form's one name under its own object name, with its folder's header found, "
+          "and the result, the summary's line and the reach list name the form; a form that does not compile "
+          "is a failed file with the form's place" % (link.SOURCE_FLAG, len(refused) + 1, target))
+    return 0
+
+
 def check_leftout(link, out):
     """Round 323: the port files a link leaves out (port_files_by_rule on a
     made-up tree; the failing rows' words and port-left-out.tsv), and a
@@ -2623,35 +2786,71 @@ def check_bridge(link, compile_cmd, out, drv, asm, compiler):
     if q.returncode != 0:
         print("FAIL bridge: the port file does not compile: %s" % q.stderr[-500:])
         return 1
+    second, sobj = bdir / "bridge-second.c", bdir / "bridge-second.o"
+    second.write_text(BRIDGE_SECOND)
+    q = link.run(pcmd + ["-c", "-o", rel(sobj), rel(second)])
+    if q.returncode != 0:
+        print("FAIL bridge: the second port file does not compile: %s" % q.stderr[-500:])
+        return 1
     built = [{"file": rel(game), "status": "built", "object": rel(gobj)}]
-    port_built = [{"file": rel(port), "status": "built", "object": rel(pobj)}]
+    port_built = [{"file": rel(port), "status": "built", "object": rel(pobj)},
+                  {"file": rel(second), "status": "built", "object": rel(sobj)}]
     tables = dict((r["object"], link.read_symbols(ROOT / r["object"])) for r in built + port_built)
     host = _argparse.Namespace(runtime={}, helper={})
     ns = _argparse.Namespace(compiler=compiler)
     # the check units of the game file need the flag the object had
     cmd = list(compile_cmd) + ["-DPORT_TEST_BRIDGE_CPP=%d" % cpp]
-    rows, res, note, renames = link.linux_names(ns, cmd, bdir, built, port_built, tables, host, 1)
+    rows, res, note, renames, aside = link.linux_names(ns, cmd, bdir, built, port_built, tables, host, 1)
     status = dict((r[0], r[8]) for r in rows)
     want = {"port_test_bridge_s": "bridged", "port_test_bridge_f": "bridged"}
     if cpp:
         want["_Z20port_test_bridge_cppmPKc"] = "bridged"
         # the other way round: the Microsoft name the port file calls, to the game's operator delete
         want["??3@YAXPAX@Z"] = "bridged"
+        # and the one a second port file defines itself: bridged the same way, its definition aside
+        want["??_V@YAXPAX@Z"] = "bridged"
+        # and the game's global the port file fills by its Microsoft name: given the game's name
+        want["?port_test_bridge_level@@3JA"] = "bridged"
+    wide = status.get("?port_test_bridge_wide@@3MA", "")
+    if cpp and (renames != {"?port_test_bridge_level@@3JA": "port_test_bridge_level"} or
+                not wide.startswith("not bridged: the port names it as a number of 4 bytes; the game's is 8")):
+        print("FAIL bridge: the game's globals the port file names: renames %s (expected the long one's only), "
+              "and the one named as a float where the game's is a double: %r" % (renames, wide))
+        return 1
+    if not cpp and renames:
+        print("FAIL bridge: with no demangler no global may be renamed, but %s" % renames)
+        return 1
     back = dict((r[0], r[2]) for r in rows).get("??3@YAXPAX@Z")
     if cpp and back != link.GAME_RUNTIME_PREFIX + "_ZdlPv":
         print("FAIL bridge: operator delete's Microsoft name is bridged to %s (expected the game's, %s)" % (
             back, link.GAME_RUNTIME_PREFIX + "_ZdlPv"))
         return 1
+    back = dict((r[0], r[2]) for r in rows).get("??_V@YAXPAX@Z")
+    if cpp and (back != link.GAME_RUNTIME_PREFIX + "_ZdaPv" or aside != {rel(sobj): {"??_V@YAXPAX@Z"}}):
+        print("FAIL bridge: the array form's Microsoft name, which a port file defines, is bridged to %s "
+              "(expected the game's, %s), and what steps aside is %s (expected that file's definition)" % (
+                  back, link.GAME_RUNTIME_PREFIX + "_ZdaPv", aside))
+        return 1
+    if not cpp and aside:
+        print("FAIL bridge: with no demangler nothing may step aside, but %s does" % aside)
+        return 1
     if any(status.get(k) != v for k, v in want.items()) or \
             not status.get("port_test_bridge_bad", "").startswith("not bridged: the game calls it as __stdcall, 4 bytes"):
         print("FAIL bridge: the rows say %s" % status)
         return 1
-    objects = [gobj, pobj, ROOT / res["object"]]
+    objects = [gobj, pobj, sobj, ROOT / res["object"]]
     keys = [rel(o) for o in objects]
-    tables[keys[2]] = link.read_symbols(objects[2])
+    tables[keys[3]] = link.read_symbols(objects[3])
     names, _ = link.link_name_map(tables)
-    if names:
-        objects, _ = link.rename_objects(objects, keys, tables, names, bdir / "objects", 1)
+    names.update(renames)
+    if names or aside:
+        objects, _ = link.rename_objects(objects, keys, tables, names, bdir / "objects", 1, aside=aside)
+    if cpp:
+        # in the link's copy the second file's definition is local, and the bridge's is the global one
+        kinds = dict((n, t) for n, t, size in link.read_symbols(objects[2]) if n.startswith("??_V"))
+        if sorted(kinds.values()) != ["t"]:
+            print("FAIL bridge: the definition that steps aside is not local in the link's copy: %s" % kinds)
+            return 1
     image = bdir / "bridge.elf"
     q = link.run(drv + ["-no-pie", "-o", rel(image)] + [rel(o) for o in objects] +
                  ["-Wl,--unresolved-symbols=ignore-all"])
@@ -2667,7 +2866,11 @@ def check_bridge(link, compile_cmd, out, drv, asm, compiler):
     print("ok   bridge: %d names bridged (a standard call, a fast call%s), each call's result and the stack "
           "pointer as the call's own; the one declared with 4 bytes against the port's @8 not bridged" % (
               len(want), ", a C++ standard call; and the other way round operator delete's Microsoft name, "
-              "which only the port file calls, to the game's operator delete" if cpp
+              "which only the port file calls, to the game's operator delete, and the array form's, which a "
+              "second port file defines itself: that definition steps aside (local in the link's copy, still "
+              "that file's own call's), and the first file's call reaches the game's; and a global of the "
+              "game's the port file fills by its Microsoft name, given the game's name, while one it names as "
+              "a float where the game's is a double is left alone" if cpp
               else "; no llvm-undname, so no C++ name"))
     return 0
 
@@ -2711,7 +2914,8 @@ def check_members(link, compile_cmd, out, drv, asm, compiler):
         tables = dict((r["object"], link.read_symbols(ROOT / r["object"])) for r in built + port_built)
         ldir = mdir / ("replaced" if replace else "control")
         ldir.mkdir()
-        rows, res, note, renames = link.linux_names(ns, list(compile_cmd), ldir, built, port_built, tables, host, 1)
+        rows, res, note, renames, _ = link.linux_names(ns, list(compile_cmd), ldir, built, port_built, tables,
+                                                       host, 1)
         status = dict((r[0], r[8]) for r in rows)
         want = {"_ZN17port_test_libraryC2El": "bridged", "_ZN16port_test_device5scaleEl": "bridged",
                 "_ZN16port_test_device5countE": "bridged", "_ZTV14port_test_view": "bridged"}
@@ -4108,6 +4312,8 @@ def main():
     failures += check_reuse(link, out)
     # leftout: the port files a link leaves out, and Ctrl+C as a run ends by itself
     failures += check_leftout(link, out)
+    # source: a port file built from a scratch form (--source)
+    failures += check_source(link, out)
     # output: a long standard output kept whole beside run.log
     failures += check_output(link, out)
     # cleanup: the run's generated files deleted once read, and the frame's numbers
