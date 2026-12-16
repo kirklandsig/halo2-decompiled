@@ -271,6 +271,20 @@ def screen_exports(objs, log):
     return exports, unused, mismatched
 
 
+# the host layer's test writes three lines to the standard output: printf's,
+# one made with fputs, fprintf and fputc to stdout, and printf's again; they
+# must come out whole and in this order, which shows that stdout is the
+# stream printf writes to (on Windows each C library DLL gives that stream
+# its own way: windows/start_msvcrt.c, windows/start_ucrtbase.c)
+HOST_STDOUT_LINES = "STDOUT one: printf\nSTDOUT two: fputs, fprintf 2, fputc!\nSTDOUT three: printf\n"
+
+
+def host_stdout_check(output):
+    """(PASS or FAIL, the call, what) for the three lines in output"""
+    return ("PASS" if HOST_STDOUT_LINES in output.replace("\r", "") else "FAIL", "stdout",
+            "is printf's stream: what fputs, fprintf and fputc send to it comes out in its place")
+
+
 def run_host_test(name, src, log):
     """A test that is plain host C (a .c file): built with the runtime's own
     compiler and flags and linked with the host's libraries alone, since
@@ -301,6 +315,9 @@ def run_host_test(name, src, log):
         m = re.match(r"^(PASS|FAIL) (\S+) (.*)$", line)
         if m:
             calls.setdefault(m.group(2), []).append((m.group(1), m.group(3)))
+    if stem + ".c" == pathlib.Path(WINDOWS_HOST_TEST).name:
+        state, call, what = host_stdout_check(output)
+        calls.setdefault(call, []).append((state, what))
     (OUT / (stem + ".out")).write_text(output)
     return {"built": True, "calls": calls, "status": status, "done": "\ndone " in "\n" + output}
 
@@ -1233,6 +1250,8 @@ def run_windows(args):
                 m = re.match(r"^(PASS|FAIL) (\S+) (.*)$", line)
                 if m:
                     results.setdefault(m.group(2), []).append((m.group(1), m.group(3)))
+            state, call, what = host_stdout_check(output)
+            results.setdefault(call, []).append((state, what))
             good = sorted(n for n, checks in results.items() if all(s == "PASS" for s, _ in checks))
             bad = sorted(n for n, checks in results.items() if any(s == "FAIL" for s, _ in checks))
             checks = sum(len(v) for v in results.values())

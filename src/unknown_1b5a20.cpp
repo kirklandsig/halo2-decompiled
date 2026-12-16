@@ -9,7 +9,7 @@
 
 short __stdcall function_1b5aa0(long actor_index, s_slot *slot, bool active);
 bool __stdcall function_1b5c00(long actor_index, s_slot *slot);
-short __stdcall function_1b5e00(long actor_index, short level, bool active);
+short __stdcall function_1b5e00(long actor_index, short level, t_slot_choice_argument active);
 short __stdcall function_1b5ee0(long actor_index, s_slot *slot, bool active);
 bool __stdcall function_1b09b0(long actor_index, s_slot *slot);
 bool __stdcall function_1b5f30(long actor_index, s_slot *slot);
@@ -302,7 +302,7 @@ short function_1a78a0(long actor_index, long argument, short level);
 void function_25d420(long prop_ref_index, short type, long actor_index);
 
 // @retail 0x1b5e00
-short __stdcall function_1b5e00(long actor_index, short level, bool active)
+short __stdcall function_1b5e00(long actor_index, short level, t_slot_choice_argument active)
 {
 	short result = g_46fbe4;
 	s_actor_view *actor = actor_get(actor_index);
