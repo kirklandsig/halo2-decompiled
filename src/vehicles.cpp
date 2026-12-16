@@ -6886,6 +6886,12 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // 1, 2, 3, 4, 5, 6, 8, 10, 12 and 16 unused initialised longs at the top 534 each (no numbering state on this body);
 // the velocity selection as the address of a conditional lvalue 534, the velocity pointer declared `const` 534 and the
 // moving dot summed i, j, k with the velocity operand first 534 (all three the same code). Body unchanged.
+// M3 lane 1 r251 (H2M_FAST with 0xf78e0, 0xf78b0, 0xf8070 and 0x24590, all MATCH each run; control 534 at 2974 B),
+// aimed at the 0xb000597 else arm's EBX/EBP pair: the moving dot read through a `vector3f const *` to the facing 534;
+// the moving ratio computed in its own `{}` block 534; the definition's kind word read once into a `short` local for
+// both tests (the case in its own block) 534 (the three the same code); the speed selected just ahead of the driven
+// ratio 565; the blend clamp between the moving and the driven ratios 543. Still BLOCKED-BY 0xf8070 for the zero and
+// result numbering. Body unchanged.
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {

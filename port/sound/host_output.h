@@ -9,19 +9,24 @@
    with at most sound_host_period frames and may wait for the host; it
    returns 1 when the host took every frame, 0 on a failure that ends the
    output. finish is called once at the end: with played set it first lets
-   the host play what it holds, then it releases the host. A nonzero held
-   is the most frames the host keeps ahead of what it plays; the queue then
-   counts an underrun itself when it had nothing to give for longer than
-   that. With held zero the output counts its own (sound_host_underrun). */
+   the host play what it holds, then it releases the host. reserve is the
+   most frames the host keeps ahead of what it plays: a queue that had
+   nothing to give for longer than that has let the host run dry. A nonzero
+   held (the same number) has the queue count that as an underrun itself;
+   with held zero the output counts its own (sound_host_underrun). */
 struct sound_host {
     const char *name;
     int (*play)(const int16_t *stereo, unsigned frames);
     void (*finish)(int played);
     unsigned held;
+    unsigned reserve;
 };
 
-/* Ten milliseconds: the most one host write takes. */
-enum { sound_host_period = sound_output_rate / 100 };
+/* Ten milliseconds: the most one host write takes. Fifty: the buffer the
+   server's and the kernel library's outputs ask their hosts for (the
+   server's target fill, the library's latency); the wave output keeps ten
+   blocks of ten. */
+enum { sound_host_period = sound_output_rate / 100, sound_host_reserve = sound_output_rate / 20 };
 
 /* Starts the queue and its thread for an output whose host is open; NULL
    when the thread cannot start (finish has then been called). */

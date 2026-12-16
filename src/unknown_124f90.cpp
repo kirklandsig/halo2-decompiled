@@ -4686,6 +4686,14 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // first and two outer `active` stores 446 (`2300 B, fr=0xec`); + `dot3f_kij` on velocity rows and `function_1275d8` 546
 // (`2350 B, fr=0xf0`). Every trial kept `local_4` spilled and both `cmovne`s. Still BLOCKED-BY `local_4` spill /
 // loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0. Body unchanged at 336.
+// The first mode still spills at ESP+0x80 with NONE in EBX. The scale test survives, with three write-backs.
+// Missing second mode with a mask or the two accepted values 533/561, default mode 3 instead 541/561,
+// select the masked bits 431, set the mode in the unit arm 559. Velocity components defined on each scale
+// branch 440, selected separately 439 or through vector3f_assign 493. Reciprocal or unit weight on scalar
+// inputs 378 (2291 bytes, 0xec frame), through vector3f_assign 396, in place 394.
+// Rotate with a separately scaled input and vector3f_add 511 or a separately scaled axis 535. Staged cross
+// with scaled input, two scaled terms, three scaled terms or accumulation before output all 1018, two calls.
+// Admit the slot by conditional player index 541 or by the first mode 543. Both keep NONE in EBX. None kept.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {
