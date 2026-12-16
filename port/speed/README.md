@@ -127,6 +127,11 @@ nothing is copied), or the run stops at the level's first game tick.
   printed: the draws whose combiners ran as machine code, the draws left
   to the C combiners (the code writer refuses a few kinds), the spans run
   both ways and how many came out different in any bit.
+- **The spans' levels of detail at once** (round 244): in a run with
+  `HALO2_PORT_PIXEL_PLAN=check`, the last counts the software pixel
+  stage printed beside the check's: the spans whose levels of detail it
+  worked out at once (a pixel a lane), and how many of them it redid
+  pixel by pixel because a rho or a coordinate was not a number.
 - **Draws by shape** (`--census`): a shape is what decides a draw's cost
   in the software stages: the target's size and write mask, the pixel
   program or the fixed stages, the number of texture stages, fog, the
@@ -751,3 +756,63 @@ the guard band, the cull), unchanged by this round. On lane 4's round
 356, early depth (`HALO2_PORT_VULKAN_DEPTH_READ`) cut the Vulkan run's
 work a frame from 0.472 to 0.359 processor-seconds (-24%) and raised
 its frames a second from 2.87 to 3.04.
+
+## What it found (round 244 of lane 2)
+
+The host's load was between 100 and 150 on 32 processors. Each measure
+below is from runs side by side in one batch, over the first level's
+steady scene (510 to 780 s of a 780 s campaign run, summed with
+`--compare --span 510-780`). The scene is heavier than round 243's:
+from about 450 s the view draws about 700 draws and 24,000 triangles a
+frame (round 243's: about 190 draws and 6,800 triangles), so the
+software path's work there is near 0.81 processor-seconds a frame and
+its frames a second near 0.8; the numbers are not comparable with
+round 243's.
+
+**A span's levels of detail at once** (`graphics_pixel.c`, part "round
+244 (speed)", and `port_raster_band`): where a triangle's stages need
+a level of detail at each pixel (weighed through 1/w), the raster
+stage keeps the span's four pixels' inputs waiting, and the pixel
+stage works out the four pixels' levels a pixel a lane in SSE: the flat
+stages' rho and the stage's rule, the cube maps' rho, and the points
+of the stages that read through a dot product, each in the steps and
+order of `port_pixel_plan_lods_at`. Where both operands of an SSE step
+are not a number the result keeps the first's, and the compiler may
+swap a step's operands, so a span in which any live lane's rho or
+coordinate is not a number is redone pixel by pixel the old way; in
+every other span each step has numbers and gives the old bits
+whichever operand comes first. `HALO2_PORT_PIXEL_SPAN_LODS=0` turns it
+off. The levels of detail's cost (the old function, the span's
+levels, the waiting inputs) fell from 95.6 to 80.6 ms of processor
+time a frame (-16%; an earlier batch: 95.6 to 83.7, before the log was
+left out of the stages whose rule does not read it); the texture
+stages' loop rose by 3 to 5 ms and the band walk fell by 4 to 5 ms. The
+software path's work a frame moved by -0.4% to -1.7% in four pairs of
+runs (0.812 to 0.809, 0.816 to 0.810; earlier 0.816 to 0.802, 0.813
+to 0.805), within the runs' noise of about 1%, and the frames a second
+did not move measurably. In whole campaign runs with
+`HALO2_PORT_PIXEL_PLAN=check` 103,742,055 spans were worked out at
+once and 569,480 of them redone pixel by pixel; the check compared
+1,814,697,115 pixels with the interpreter, none different (an earlier
+run: 1,999,661,990, none). A test of 400,000 made-up spans with special
+values, under the four rounding and flush modes, found every kept
+level, cube rho and coordinate the old function's bits.
+
+**Where the software path's time goes now** (the steady scene, all
+threads): the DXT5 block reads 15%, the raster stage's bands 13%, the
+texture stages' loop 9%, the span's levels of detail 9%, the
+combiners' code 6%, the DXT1 block reads 5%, the 32-bit swizzled
+reads 5%, the span's output 3%.
+
+**The Vulkan path** hands no draw to the software pixel stage (0 in
+every run). Its main thread spends 85 to 86 ms of processor time a
+frame in this scene; lane 2's part is 9 to 10 ms, most of it the
+backend's own setup of each triangle through `graphics_raster.c`: the
+texture planes (1.7 ms), the corners' assembly (1.6), the level of
+detail planes (1.3), the triangle's levels (1.1), the snap of the
+corners (1.1) and the clips (1.0). On lane 4's branch the vertex
+stage four vertices at once (`HALO2_PORT_VERTEX_FOUR`, on, against
+`0`) cut the vertex stage on the main thread from 26.3 to 13.4 ms a
+frame (-49%) and the main thread from 69.3 to 55.9 ms; the run's work
+a frame went from 0.681 to 0.655 processor-seconds (-4%) and its
+frames a second from 1.97 to 2.05.

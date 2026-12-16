@@ -788,6 +788,14 @@ void port_pixel_plan_span_pixel(struct port_pixel_plan *plan, unsigned band, uns
 	float fog);
 void port_pixel_plan_span_shade(struct port_pixel_plan *plan, unsigned band, unsigned lanes,
 	struct port_pixel_state const *state, float out[][4]);
+/* round 244: a span's levels of detail at once (graphics_pixel.c's part
+   headed "round 244"): each pixel's inputs kept as it comes, then the
+   span's levels worked out together and its textures read */
+int port_pixel_plan_span_waits(struct port_pixel_plan const *plan);
+void port_pixel_plan_span_wait(struct port_pixel_plan *plan, unsigned band, unsigned lane, float const diffuse[4],
+	float const specular[4], float const texture[4][4], float fog);
+void port_pixel_plan_span_lods(struct port_pixel_plan *plan, unsigned band, unsigned lanes,
+	struct port_pixel_state *state, struct port_lod_planes const *planes, long const columns[], long row);
 
 /* the parts the pixel stage weighs besides the colour: the second colour,
    then four stages of four texture coordinates, then the fog factor */
@@ -1189,11 +1197,16 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 	unsigned pending = 0;
 	long span_column[PORT_RASTER_SPAN];
 	DWORD *span_depth_word[PORT_RASTER_SPAN], span_depth[PORT_RASTER_SPAN];
+	/* round 244 (speed): the draw's spans wait for their levels of detail
+	   (a triangle whose levels are worked out at each pixel then has its
+	   span's worked out at once) */
+	int span_waits = 0;
 	if (plan)
 	{
 		port_pixel_plan_band(plan, band, pixel);
 		checking = port_pixel_plan_checking(plan);
 		span = port_pixel_plan_spans(plan);
+		span_waits = span && port_pixel_plan_span_waits(plan);
 	}
 	for (t = 0; t < count; t++)
 	{
@@ -1207,7 +1220,7 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 		int ok = 1, perspective = port_triangle_perspective(triangle);
 		/* weighed through 1/w: the level of detail at each pixel */
 		struct port_lod_planes lod_planes;
-		int lod_per_pixel = 0;
+		int lod_per_pixel = 0, waiting = 0;
 		/* round 236 (speed): the parts the draw's pixel stage reads
 		   (port_pixel_shade), weighed at each pixel; the others stay 0 */
 		int used[PORT_PIXEL_PARTS], used_count = 0;
@@ -1344,6 +1357,7 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 				   plan's level of detail at each pixel */
 				if (lod_per_pixel && plan)
 					port_pixel_plan_lods_triangle(plan, band, &lod_planes);
+				waiting = lod_per_pixel && span_waits;
 				/* the depth's plane: the window z (weighed on the screen as
 				   the colours), or one over w, which is what the screen
 				   weighs evenly for w */
@@ -1543,7 +1557,7 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 						if (fog_used)
 							fog_part = fog_corner[0] + fog_dx * across + fog_dy * down;
 					}
-					if (lod_per_pixel)
+					if (lod_per_pixel && !waiting)
 					{
 						if (plan)
 							port_pixel_plan_lods_at(plan, band, pixel, &lod_planes, (float)column, (float)row, pixel->lods);
@@ -1552,16 +1566,24 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 					}
 					/* round 238 (speed): a span's pixel: its textures are read now
 					   (at its own level of detail), its combiners run with the span's
-					   other pixels, then it is finished in its turn */
+					   other pixels, then it is finished in its turn. Round 244
+					   (speed): or, waiting, its inputs are kept, and its level and
+					   its textures come with the span's other pixels' */
 					if (span)
 					{
-						port_pixel_plan_span_pixel(plan, band, pending, pixel, value, parts.f,
-							(float const (*)[4])&parts.f[4], fog_part);
+						if (waiting)
+							port_pixel_plan_span_wait(plan, band, pending, value, parts.f,
+								(float const (*)[4])&parts.f[4], fog_part);
+						else
+							port_pixel_plan_span_pixel(plan, band, pending, pixel, value, parts.f,
+								(float const (*)[4])&parts.f[4], fog_part);
 						span_column[pending] = column;
 						span_depth_word[pending] = depth_word;
 						span_depth[pending] = depth;
 						if (++pending == PORT_RASTER_SPAN)
 						{
+							if (waiting)
+								port_pixel_plan_span_lods(plan, band, pending, pixel, &lod_planes, span_column, row);
 							written += port_raster_span_out(pixel, plan, band, pending, span_column, row, pixels, mask,
 								span_depth_word, span_depth, nearest, checking);
 							pending = 0;
@@ -1583,6 +1605,8 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 			/* round 238: the row's last span */
 			if (pending)
 			{
+				if (waiting)
+					port_pixel_plan_span_lods(plan, band, pending, pixel, &lod_planes, span_column, row);
 				written += port_raster_span_out(pixel, plan, band, pending, span_column, row, pixels, mask, span_depth_word,
 					span_depth, nearest, checking);
 				pending = 0;

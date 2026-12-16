@@ -2492,6 +2492,21 @@ struct __attribute__((aligned(64))) port_plan_band
 	float cube_rho[PORT_TEXTURE_STAGES], cube_half[PORT_TEXTURE_STAGES];
 };
 
+/* round 244: a band's span of pixels waiting for their levels of detail
+   (port_pixel_plan_span_wait keeps each pixel's inputs; then
+   port_pixel_plan_span_lods works out the span's levels at once, a pixel
+   a lane): each pixel's inputs, and its coordinates for the reads that
+   need them (as port_pixel_plan_lods_at sets the point). Kept beside the
+   bands, not in them, so the band's layout (and the code the earlier
+   steps compile to) stays as it was. */
+struct __attribute__((aligned(64))) port_plan_wait
+{
+	port_vec point[PORT_SPAN][PORT_TEXTURE_STAGES][3];
+	float diffuse[PORT_SPAN][4], specular[PORT_SPAN][4], texture[PORT_SPAN][4][4];
+	float fog[PORT_SPAN];
+	unsigned long spans, redone;      /* the spans worked out at once; those redone pixel by pixel */
+};
+
 struct port_pixel_plan
 {
 	int check, nearest, program, fog, looks_up, mux_msb;
@@ -2528,6 +2543,10 @@ struct port_pixel_plan
 	int spans;
 	unsigned span_zero;
 	port_vec span_final[6][4], span_abc[4];
+	/* round 244: a span's levels of detail are worked out for its pixels
+	   at once (HALO2_PORT_PIXEL_SPAN_LODS not 0, and the draw's pixels go
+	   a span at a time) */
+	int span_lods;
 	/* round 243: the draw's combiners as machine code (NULL: none, the
 	   span's combiners run port_span_combine), and whether each span runs
 	   both and compares them (HALO2_PORT_PIXEL_CODE=check) */
@@ -2539,6 +2558,8 @@ struct port_pixel_plan
 /* one plan: a draw inside a draw (or a draw on another thread at the same
    time) finds it busy and is interpreted */
 static struct port_pixel_plan port_plan;
+/* round 244: its bands' waiting spans */
+static struct port_plan_wait port_plan_waits[PORT_PLAN_BANDS];
 
 /* a number's low 8 bits spread to the even bits (port_spread_bits' value) */
 static unsigned short port_plan_spread8[256];
@@ -2578,6 +2599,21 @@ int port_pixel_span_mode(void)
 	if (mode < 0)
 	{
 		char const *asked = getenv("HALO2_PORT_PIXEL_SPAN");
+		mode = asked && strcmp(asked, "0") == 0 ? 0 : 1;
+	}
+	return mode;
+}
+
+/* round 244: HALO2_PORT_PIXEL_SPAN_LODS: unset or 1, a span's levels of
+   detail are worked out for its pixels at once when its last pixel has
+   come, and its textures read then (port_pixel_plan_span_lods); 0, each
+   pixel's level as it comes, its textures right after (round 243's) */
+static int port_pixel_span_lods_mode(void)
+{
+	static int mode = -1;
+	if (mode < 0)
+	{
+		char const *asked = getenv("HALO2_PORT_PIXEL_SPAN_LODS");
 		mode = asked && strcmp(asked, "0") == 0 ? 0 : 1;
 	}
 	return mode;
@@ -2925,6 +2961,7 @@ struct port_pixel_plan *port_pixel_plan_begin(struct port_pixel_state const *sta
 		}
 	}
 	plan->spans = state->program && port_pixel_span_mode();
+	plan->span_lods = plan->spans && port_pixel_span_lods_mode();
 	/* round 243 (speed): the combiners as machine code */
 	port_plan_code_of(plan);
 	plan->draws++;
@@ -4163,6 +4200,22 @@ static void port_plan_report_difference(char const *what, struct port_pixel_stat
 		(unsigned)state->texture_modes[1], (unsigned)state->texture_modes[2], (unsigned)state->texture_modes[3]);
 }
 
+/* round 244: under the plan's check, the spans whose levels of detail
+   were worked out at once, and those handed back to be worked out pixel
+   by pixel (a value that was not a number: port_pixel_plan_span_lods) */
+static void port_plan_span_lods_report(char const *when)
+{
+	unsigned long spans = 0, redone = 0;
+	DWORD band;
+	for (band = 0; band < PORT_PLAN_BANDS; band++)
+	{
+		spans += port_plan_waits[band].spans;
+		redone += port_plan_waits[band].redone;
+	}
+	fprintf(stderr, "graphics: pixel span levels: %s%lu spans worked out at once, %lu of them redone pixel by pixel\n",
+		when, spans, redone);
+}
+
 void port_pixel_plan_end(struct port_pixel_plan *plan)
 {
 	if (!plan)
@@ -4191,6 +4244,7 @@ void port_pixel_plan_end(struct port_pixel_plan *plan)
 				"(colour %lu, level of detail %lu, alpha test and blend %lu); %lu pixels' bytes compared, %lu different\n",
 				plan->draws, port_plan_totals[0], port_plan_totals[1] + port_plan_totals[2] + port_plan_totals[3],
 				port_plan_totals[1], port_plan_totals[2], port_plan_totals[3], port_plan_totals[5], port_plan_totals[4]);
+			port_plan_span_lods_report("");
 			last_different = different;
 			printed_draws = plan->draws;
 		}
@@ -4228,6 +4282,8 @@ __attribute__((destructor)) static void port_plan_last_report(void)
 			"(colour %lu, level of detail %lu, alpha test and blend %lu); %lu pixels' bytes compared, %lu different\n",
 			port_plan.draws, port_plan_totals[0], port_plan_totals[1] + port_plan_totals[2] + port_plan_totals[3],
 			port_plan_totals[1], port_plan_totals[2], port_plan_totals[3], port_plan_totals[5], port_plan_totals[4]);
+	if (port_plan.check && port_plan.draws)
+		port_plan_span_lods_report("at the end, ");
 	if (port_pixel_code_mode() == 2 && port_plan.draws)
 		fprintf(stderr, "graphics: pixel code check: at the end, %lu draws with code (%lu left to the combiners), "
 			"%lu spans run both ways, %lu different\n", port_plan.code_draws, port_plan.code_refused, port_code_totals[0],
@@ -5263,6 +5319,34 @@ static inline __attribute__((always_inline)) port_vec port_vlog2(port_vec x)
 	return exponent + (s * p) * port_vsplat(PORT_LOG2_SCALE);
 }
 
+/* round 244: the plan's check of a pixel's levels of detail and places
+   for a span's pixels (port_pixel_plan_lods_at's own, which it keeps
+   written out): the interpreter's steps (port_pixel_lods_at) on its own
+   copy of the state, compared bit for bit with what the plan left */
+static void port_plan_lods_check(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state,
+	struct port_lod_planes const *planes, float column, float row, float const lods[PORT_TEXTURE_STAGES])
+{
+	struct port_plan_band *bb = &plan->bands[band];
+	DWORD stage;
+	int differs = 0;
+	port_pixel_lods_at(&bb->shadow, planes, column, row, bb->shadow.lods);
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+		if ((planes->stages & (1u << stage)) && memcmp(&bb->shadow.lods[stage], &lods[stage], sizeof(float)) != 0)
+			differs = 1;
+	if (bb->shadow.point_set != state->point_set)
+		differs = 1;
+	if (planes->needs)
+		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+			if ((planes->needs & (1u << stage)) &&
+				memcmp(bb->shadow.point[stage], state->point[stage], sizeof(state->point[stage])) != 0)
+				differs = 1;
+	if (differs)
+	{
+		bb->lod_different++;
+		port_plan_report_difference("a level of detail", state, lods, bb->shadow.lods);
+	}
+}
+
 /* round 240 (speed): the triangle's planes set out for
    port_pixel_plan_lods_at once a triangle (graphics_raster.c calls it
    where it takes the triangle's planes), where before they were gathered
@@ -5394,6 +5478,307 @@ void port_pixel_plan_lods_at(struct port_pixel_plan *plan, unsigned band, struct
 			bb->lod_different++;
 			port_plan_report_difference("a level of detail", state, lods, bb->shadow.lods);
 		}
+	}
+}
+
+#pragma STDC FP_CONTRACT DEFAULT
+
+/* ---- round 244 (speed): a span's levels of detail at once, a pixel a
+   lane.
+
+   port_pixel_plan_lods_at works out one pixel's levels with its stages
+   side by side (a stage a lane), and the pixel's textures are read right
+   after. Here graphics_raster.c gives each pixel of a span to
+   port_pixel_plan_span_wait, which keeps its inputs and reads nothing;
+   when the span's last pixel has come, or its row ends,
+   port_pixel_plan_span_lods works out the levels of all its pixels at
+   once, a pixel a lane:
+     - each flat stage: its planes over w, rho, the logarithm and the
+       stage's rule (port_stage_lod's steps on each lane);
+     - each cube map stage that reads at its own coordinates (mode 3): its
+       rho (graphics_lod.h's cube_rho, compiled once more with each step
+       on four pixels) and the logarithm;
+     - the coordinates the dot-product and cube map reads need, pixel by
+       pixel as port_pixel_plan_lods_at works them out.
+   Each lane takes the steps its pixel took alone, on the same numbers in
+   the same order, so each level is the same number. Then each pixel's
+   textures are read in the pixel's turn (port_pixel_plan_span_pixel),
+   with its own levels and places, and the span goes on to its
+   combiners. A span of fewer pixels fills its other lanes with its first
+   pixel's, worked out and never kept. A draw with only one stage pays a
+   quarter of the divisions and logarithms a pixel; one with four, the
+   same, without the per-pixel rule's branches. ---- */
+
+#pragma STDC FP_CONTRACT OFF
+
+/* graphics_lod.h's steps with each value a vector of four pixels and
+   each condition a vector of lane masks (all bits set where it holds);
+   port_lodv_cube_rho is the one taken here */
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#undef LOD_T
+#undef LOD_B
+#undef LOD_PARAM
+#undef LOD_ARG
+#undef LOD_FN
+#undef LOD_CONST
+#undef LOD_ADD
+#undef LOD_SUB
+#undef LOD_MUL
+#undef LOD_DIV
+#undef LOD_NEG
+#undef LOD_ABS
+#undef LOD_GT
+#undef LOD_GE
+#undef LOD_AND
+#undef LOD_SEL
+#define LOD_T port_vec
+#define LOD_B port_ivec
+#define LOD_PARAM
+#define LOD_ARG
+#define LOD_FN(name) port_lodv_##name
+#define LOD_CONST(x) port_vsplat(x)
+#define LOD_ADD(a, b) ((a) + (b))
+#define LOD_SUB(a, b) ((a) - (b))
+#define LOD_MUL(a, b) ((a) * (b))
+#define LOD_DIV(a, b) ((a) / (b))
+#define LOD_NEG(a) (-(a))
+#define LOD_ABS(a) ((port_vec)((port_ivec)(a) & 0x7fffffff))
+#define LOD_GT(a, b) ((a) > (b))
+#define LOD_GE(a, b) ((a) >= (b))
+#define LOD_AND(a, b) ((a) & (b))
+#define LOD_SEL(condition, a, b) port_vselect((condition), (a), (b))
+#include "graphics_lod.h"
+#pragma GCC diagnostic pop
+
+/* port_stage_lod's steps on four pixels of one stage: the stage's numbers
+   choose the same branch for every lane, and each pixel's own values
+   choose among the outcomes lane by lane */
+static inline __attribute__((always_inline)) port_vec port_stage_vlod(port_vec rho, port_vec half,
+	float const numbers[8])
+{
+	port_vec zero = port_vsplat(0.0f), quarter = port_vsplat(0.25f), exact = half + port_vsplat(numbers[2]);
+	port_vec last, largest, x, whole, nearest;
+	port_ivec minified, small;
+	if (numbers[6] > 0.5f)
+		minified = (port_ivec){ -1, -1, -1, -1 };
+	else if (numbers[2] != 0.0f)
+		minified = exact > zero;
+	else
+		minified = rho > port_vsplat(1.0f);
+	if (!(numbers[5] > 0.5f))
+		return port_vselect(minified, quarter, zero);
+	last = port_vsplat(numbers[3]);
+	largest = port_vsplat(numbers[4]);
+	exact = port_vselect(exact < last, exact, last);
+	exact = port_vselect(exact < largest, largest, exact);
+	if (numbers[7] > 0.5f)
+		return port_vselect(minified, exact, zero);
+	/* port_floor's value wherever it can be 1 or more: within 2^23 of 0
+	   the truncation (the same whole number for 1 or more, and below 1
+	   for anything below 1), the number itself elsewhere (whole already,
+	   or not a number, which is not 1 or more either way); the lanes
+	   outside are converted as 0, never as themselves */
+	x = exact + port_vsplat(0.5f);
+	small = (x < port_vsplat(8388608.0f)) & (x > port_vsplat(-8388608.0f));
+	whole = __builtin_convertvector(__builtin_convertvector(port_vselect(small, x, zero), port_ivec), port_vec);
+	nearest = port_vselect(small, whole, x);
+	return port_vselect(minified, port_vselect(nearest >= port_vsplat(1.0f), nearest, quarter), zero);
+}
+
+int port_pixel_plan_span_waits(struct port_pixel_plan const *plan)
+{
+	return plan->span_lods;
+}
+
+void port_pixel_plan_span_wait(struct port_pixel_plan *plan, unsigned band, unsigned lane, float const diffuse[4],
+	float const specular[4], float const texture[4][4], float fog)
+{
+	struct port_plan_wait *w = &port_plan_waits[band];
+	memcpy(w->diffuse[lane], diffuse, sizeof(w->diffuse[lane]));
+	memcpy(w->specular[lane], specular, sizeof(w->specular[lane]));
+	memcpy(w->texture[lane], texture, sizeof(w->texture[lane]));
+	w->fog[lane] = fog;
+}
+
+/* the span's levels: lods[stage] for each flat stage, cube_rho[stage]
+   and cube_half[stage] for each cube map stage, a pixel a lane; and
+   each pixel's coordinates for the reads that need them, into the band's
+   waiting span. 1 when every rho and every coordinate of the span's
+   pixels is a number; 0 when one is not.
+
+   Why that test makes the span exact: a sum or a product of two numbers
+   is the same number whichever operand comes first, and each lane takes
+   its pixel's steps on its pixel's numbers. Only where both operands are
+   not numbers does the order count (the first one's is kept), and the
+   port's C build orders each function's operands its own way. A value
+   that is not a number in any step reaches the rho or the coordinate it
+   goes into (a select between the two directions' sizes keeps the larger
+   by a test, and the test is the same in both), so when none of them is
+   not a number, none of the steps had one either way, and every kept
+   value is the same bits as port_pixel_plan_lods_at's. When one is not,
+   port_pixel_plan_span_lods does the span pixel by pixel with
+   port_pixel_plan_lods_at itself. */
+static int port_plan_span_levels(struct port_pixel_plan *plan, unsigned band, unsigned lanes,
+	struct port_lod_planes const *planes, long const columns[], long row, float lods[][PORT_SPAN],
+	float cube_rho[][PORT_SPAN], float cube_half[][PORT_SPAN])
+{
+	struct port_plan_band *b = &plan->bands[band];
+	struct port_plan_wait *w = &port_plan_waits[band];
+	DWORD stage, cubes = plan->cube_lods & planes->needs;
+	float down = (float)row - planes->q[4];
+	port_ivec column_bits, odd = { 0, 0, 0, 0 }, live;
+	port_vec across, vd = port_vsplat(down), vq, vq1 = port_vsplat(planes->q[1]), vq2 = port_vsplat(planes->q[2]);
+	unsigned lane;
+	/* each lane's column (the first pixel's in a lane past the span's
+	   end), as the raster stage hands a column over: a float of it */
+	for (lane = 0; lane < PORT_SPAN; lane++)
+		column_bits[lane] = (int)columns[lane < lanes ? lane : 0];
+	across = __builtin_convertvector(column_bits, port_vec) - port_vsplat(planes->q[3]);
+	live = (port_ivec){ 0, lanes > 1 ? -1 : 0, lanes > 2 ? -1 : 0, lanes > 3 ? -1 : 0 };
+	live[0] = -1;
+	vq = (port_vsplat(planes->q[0]) + vq1 * across) + vq2 * vd;
+	/* the coordinates the dot-product and cube map reads need, pixel by
+	   pixel: port_pixel_plan_lods_at's steps, a coordinate a lane */
+	if (planes->needs)
+		for (lane = 0; lane < lanes; lane++)
+		{
+			port_vec va = port_vsplat(across[lane]), q = port_vsplat(vq[lane]);
+			for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+			{
+				port_vec p, v0;
+				if (!(planes->needs & (1u << stage)))
+					continue;
+				port_vec v1, v2;
+				p = (b->need_p[stage][0] + b->need_p[stage][1] * va) + b->need_p[stage][2] * vd;
+				v0 = p / q;
+				v1 = (b->need_p[stage][1] - v0 * vq1) / q;
+				v2 = (b->need_p[stage][2] - v0 * vq2) / q;
+				w->point[lane][stage][0] = v0;
+				w->point[lane][stage][1] = v1;
+				w->point[lane][stage][2] = v2;
+				odd |= (v0 != v0) | (v1 != v1) | (v2 != v2);
+			}
+		}
+	/* each cube map stage's rho and its logarithm at the four pixels:
+	   the coordinates turned to a coordinate a vector (the lanes past the
+	   span's end as its first pixel's) */
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+	{
+		port_vec in[4], d[3][4], rho, half;
+		int k;
+		if (!(cubes & (1u << stage)))
+			continue;
+		for (k = 0; k < 3; k++)
+		{
+			for (lane = 0; lane < PORT_SPAN; lane++)
+				in[lane] = w->point[lane < lanes ? lane : 0][stage][k];
+			port_span_turn(in, d[k]);
+		}
+		{
+			port_vec dd[3][3];
+			int c;
+			for (k = 0; k < 3; k++)
+				for (c = 0; c < 3; c++)
+					dd[k][c] = d[k][c];
+			rho = port_lodv_cube_rho((port_vec const (*)[3])dd, port_vsplat(plan->textures[stage].numbers[0]),
+				port_vsplat(plan->textures[stage].numbers[1]));
+		}
+		odd |= (rho != rho) & live;
+		half = port_vsplat(0.5f) * port_vlog2(rho);
+		memcpy(cube_rho[stage], &rho, sizeof(rho));
+		memcpy(cube_half[stage], &half, sizeof(half));
+	}
+	/* each flat stage's level at the four pixels: port_pixel_plan_lods_at's
+	   steps for its lane, in each of the four */
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+	{
+		port_vec change[2][2], ux, vx, uy, vy, a, b2, rho, half, lod;
+		int k;
+		if (!(planes->stages & (1u << stage)))
+			continue;
+		for (k = 0; k < 2; k++)
+		{
+			port_vec p0 = port_vsplat(planes->p[stage][k][0]), p1 = port_vsplat(planes->p[stage][k][1]);
+			port_vec p2 = port_vsplat(planes->p[stage][k][2]);
+			port_vec p = (p0 + p1 * across) + p2 * vd;
+			port_vec t = p / vq;
+			change[k][0] = (p1 - t * vq1) / vq;
+			change[k][1] = (p2 - t * vq2) / vq;
+		}
+		ux = change[0][0] * port_vsplat(plan->textures[stage].numbers[0]);
+		vx = change[1][0] * port_vsplat(plan->textures[stage].numbers[1]);
+		uy = change[0][1] * port_vsplat(plan->textures[stage].numbers[0]);
+		vy = change[1][1] * port_vsplat(plan->textures[stage].numbers[1]);
+		a = ux * ux + vx * vx;
+		b2 = uy * uy + vy * vy;
+		rho = port_vselect(a > b2, a, b2);
+		odd |= (rho != rho) & live;
+		/* the logarithm only where the stage's rule reads it: a stage
+		   that reads its levels, or one that has a bias and is not
+		   minified always (otherwise port_stage_lod's value comes from
+		   rho alone, and the half it is given goes unread) */
+		{
+			float const *n = plan->textures[stage].numbers;
+			if (n[5] > 0.5f || (!(n[6] > 0.5f) && n[2] != 0.0f))
+				half = port_vsplat(0.5f) * port_vlog2(rho);
+			else
+				half = port_vsplat(0.0f);
+		}
+		lod = port_stage_vlod(rho, half, plan->textures[stage].numbers);
+		memcpy(lods[stage], &lod, sizeof(lod));
+	}
+	return !(odd[0] | odd[1] | odd[2] | odd[3]);
+}
+
+void port_pixel_plan_span_lods(struct port_pixel_plan *plan, unsigned band, unsigned lanes,
+	struct port_pixel_state *state, struct port_lod_planes const *planes, long const columns[], long row)
+{
+	struct port_plan_band *b = &plan->bands[band];
+	DWORD stage, cubes = plan->cube_lods & planes->needs;
+	float lods[PORT_TEXTURE_STAGES][PORT_SPAN], cube_rho[PORT_TEXTURE_STAGES][PORT_SPAN];
+	float cube_half[PORT_TEXTURE_STAGES][PORT_SPAN];
+	struct port_plan_wait *w = &port_plan_waits[band];
+	unsigned lane;
+	w->spans++;
+	if (!port_plan_span_levels(plan, band, lanes, planes, columns, row, lods, cube_rho, cube_half))
+	{
+		/* a value that is not a number: pixel by pixel, as before */
+		w->redone++;
+		for (lane = 0; lane < lanes; lane++)
+		{
+			port_pixel_plan_lods_at(plan, band, state, planes, (float)columns[lane], (float)row, state->lods);
+			port_pixel_plan_span_pixel(plan, band, lane, state, w->diffuse[lane], w->specular[lane],
+				(float const (*)[4])w->texture[lane], w->fog[lane]);
+		}
+		return;
+	}
+	/* each pixel in its turn: its levels and places where
+	   port_pixel_plan_lods_at leaves them, then its textures */
+	for (lane = 0; lane < lanes; lane++)
+	{
+		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+		{
+			if (planes->stages & (1u << stage))
+				state->lods[stage] = lods[stage][lane];
+			if (cubes & (1u << stage))
+			{
+				b->cube_rho[stage] = cube_rho[stage][lane];
+				b->cube_half[stage] = cube_half[stage][lane];
+			}
+		}
+		state->point_set = 0;
+		if (planes->needs)
+		{
+			for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+				if (planes->needs & (1u << stage))
+					memcpy(state->point[stage], w->point[lane][stage], sizeof(state->point[stage]));
+			state->point_set = 1;
+		}
+		if (plan->check)
+			port_plan_lods_check(plan, band, state, planes, (float)columns[lane], (float)row, state->lods);
+		port_pixel_plan_span_pixel(plan, band, lane, state, w->diffuse[lane], w->specular[lane],
+			(float const (*)[4])w->texture[lane], w->fog[lane]);
 	}
 }
 

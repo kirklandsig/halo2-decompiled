@@ -469,6 +469,31 @@ def code_check(run_dir):
     return dict(zip(("draws", "left", "spans", "different"), (int(v) for v in last.groups())))
 
 
+SPAN_LEVELS = re.compile(r"graphics: pixel span levels: (?:at the end, )?(\d+) spans worked out at once, (\d+) of them "
+                         r"redone pixel by pixel")
+
+
+def span_levels(run_dir):
+    """Round 244: the spans whose levels of detail graphics_pixel.c worked
+    out at once, a pixel a lane, and those it redid pixel by pixel (a
+    value that was not a number), as a run with the pixel plan's check
+    prints them (HALO2_PORT_PIXEL_PLAN=check): the last counts, or None."""
+    last = None
+    for name in ("run.out", "run.txt"):
+        path = os.path.join(run_dir, name)
+        if not os.path.exists(path):
+            continue
+        with open(path, errors="replace") as f:
+            for line in f:
+                if line.startswith("graphics: pixel span levels:"):
+                    m = SPAN_LEVELS.search(line)
+                    if m:
+                        last = m
+    if not last:
+        return None
+    return dict(zip(("spans", "redone"), (int(v) for v in last.groups())))
+
+
 def span_summary(d, span):
     """Round 243: a kept run's frames, seconds and processor-seconds over a
     part of the run (span: START, END in seconds), from its slices (the
@@ -922,6 +947,18 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
         lines.append("| %d | %d | %d (%d, %d, %d) | %d | %d | %d |" % (
             checked["draws"], checked["shaded"], checked["different"], checked["colour"], checked["level of detail"],
             checked["alpha test and blend"], checked["bytes compared"], checked["bytes different"], checked["reported"]))
+        lines.append("")
+    levels = span_levels(run_dir)
+    if levels:
+        lines.append("## The spans' levels of detail at once (round 244)")
+        lines.append("")
+        lines.append("The spans whose levels of detail were worked out at once, a pixel a lane, and those redone pixel "
+                     "by pixel because a value was not a number (the last counts the run printed; the check above "
+                     "compares every pixel's levels either way):")
+        lines.append("")
+        lines.append("| Spans worked out at once | Redone pixel by pixel |")
+        lines.append("| --- | --- |")
+        lines.append("| %d | %d |" % (levels["spans"], levels["redone"]))
         lines.append("")
     coded = code_check(run_dir)
     if coded:

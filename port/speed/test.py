@@ -364,6 +364,28 @@ def test_code_check():
     shutil.rmtree(base, ignore_errors=True)
 
 
+def test_span_levels():
+    """Round 244: the spans' levels of detail at once read from a made-up
+    run log (the last counts, a periodic line then the one at the end),
+    none for a run without them, and their section in a table."""
+    base = os.path.join(OUT, "span-levels")
+    shutil.rmtree(base, ignore_errors=True)
+    os.makedirs(os.path.join(base, "with"))
+    os.makedirs(os.path.join(base, "without"))
+    with open(os.path.join(base, "with", "run.out"), "w") as f:
+        f.write("graphics: pixel span levels: 40 spans worked out at once, 0 of them redone pixel by pixel\n"
+                "other output\n"
+                "graphics: pixel span levels: at the end, 7000 spans worked out at once, 3 of them redone pixel by "
+                "pixel\n")
+    with open(os.path.join(base, "without", "run.out"), "w") as f:
+        f.write("graphics: pixel code check: 1 draws with code (0 left to the combiners), 40 spans run both ways, "
+                "0 different\n")
+    got = run.span_levels(os.path.join(base, "with"))
+    check("the spans' levels at once (round 244): the last counts", got == {"spans": 7000, "redone": 3}, str(got))
+    check("the spans' levels at once: none in a run without them", run.span_levels(os.path.join(base, "without")) is None)
+    shutil.rmtree(base, ignore_errors=True)
+
+
 def test_code_stage():
     """Round 243: samples in the mapping graphics_pixel.c names for its
     machine code are the software pixel stage's (lane 2's), apart from
@@ -537,6 +559,7 @@ def main():
     test_compare()
     test_plan_check()
     test_code_check()
+    test_span_levels()
     test_code_stage()
     test_compare_span()
     test_census()
