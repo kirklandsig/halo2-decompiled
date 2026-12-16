@@ -1035,6 +1035,13 @@ class Watcher:
         got = struct.unpack(form, raw)
         return got[0] if len(got) == 1 else list(got)
 
+    def find(self, session):
+        """Find the image's process with nothing to read yet (the live pad's
+        search needs it)."""
+        if self.mem is None:
+            self._find(session)
+        return self.pid
+
     def poll(self, second, session):
         """Read every spec if EVERY seconds have gone since the last read."""
         if not self.specs or (self.last is not None and second - self.last < self.every):
@@ -1306,6 +1313,644 @@ def watch_text(w):
                         c["turn change, median"]))
             lines.append("| %d | `%s` | %d | %s |" % (entry["step"], entry["line"].replace("|", "/"), entry["spans"],
                                                      " | ".join(cells)))
+    return lines
+
+
+# ---------------------------------------------------------------- the live pad
+
+# --pad live: the harness plays the gamepad itself. The Windows gamepad
+# backend (port/runtime/gamepad_windows.c) loads the library that
+# HALO2_PORT_GAMEPAD_LIBRARY names in place of the system's, and
+# port/runtime's own test has a stand-in for that library
+# (gamepad_windows_test.cpp built with its library define): its four
+# gamepads are records in its own memory, set by nobody but the test. The
+# harness builds that stand-in the way port/runtime/test.py does (the file,
+# the define and the export list are read from test.py's table), the run
+# loads it, and the harness writes the first gamepad's record from outside,
+# through /proc, as the steps come due: the same steps the runtime's script
+# reader makes of the run's script copy, and with --answer-view presses
+# chosen from what the camera shows. The record's layout and the button
+# bits are read from the stand-in's source; nothing here names a library
+# call.
+
+PAD_SOURCE = os.path.join(ROOT, "port", "runtime", "gamepad_windows_test.cpp")
+RUNTIME_TEST = os.path.join(ROOT, "port", "runtime", "test.py")
+PAD_TABLE = "WINDOWS_TEST_LIBRARIES"    # runtime test.py's table: (library, define, {export: symbol})
+PAD_RECORDS = "port_fake_gamepads"      # the stand-in's four gamepad records, as it exports them
+PAD_STRUCT = "fake_gamepad"
+PAD_TYPES = {"long": ("i", 4), "unsigned long": ("I", 4), "short": ("h", 2), "unsigned short": ("H", 2),
+             "char": ("b", 1), "unsigned char": ("B", 1)}
+PAD_FIELDS = ("plugged_in", "buttons", "left_trigger", "right_trigger", "left_x", "left_y", "right_x", "right_y")
+# the game's button names (port/play's scripts) and the stand-in's bit names
+# (its FAKE_ enum); the bumpers are the white and the black button, as
+# gamepad_windows.c maps them; the triggers are bytes of their own
+PAD_BUTTONS = {"a-button": "A", "b-button": "B", "x-button": "X", "y-button": "Y",
+               "black-button": "RIGHT_BUMPER", "white-button": "LEFT_BUMPER", "dpad-up": "UP",
+               "dpad-down": "DOWN", "dpad-left": "LEFT", "dpad-right": "RIGHT", "start-button": "START",
+               "back-button": "BACK", "left-thumb": "LEFT_THUMB", "right-thumb": "RIGHT_THUMB"}
+PAD_TRIGGERS = {"left-trigger": "left_trigger", "right-trigger": "right_trigger"}
+PAD_ANALOG = ("a-button", "b-button", "x-button", "y-button", "black-button", "white-button", "left-trigger",
+              "right-trigger")      # the game's analog buttons (gamepad_script.c's table)
+PAD_TARGET = "i686-pc-windows-msvc"
+PAD_FOLDER = "pad-library"          # build/winplay/pad-library: the stand-in, built once and kept
+PAD_FIND_EVERY = 0.5                # seconds between two searches of the process for the stand-in
+
+
+def pad_library_table(path=RUNTIME_TEST, test=os.path.basename(PAD_SOURCE)):
+    """port/runtime/test.py's entry for the stand-in library: (library
+    file name, define, {export name: symbol}), read from its table without
+    running the file; None when it has none."""
+    import ast
+    try:
+        with open(path) as f:
+            tree = ast.parse(f.read())
+    except (OSError, SyntaxError):
+        return None
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == PAD_TABLE for t in node.targets):
+            try:
+                table = ast.literal_eval(node.value)
+            except ValueError:
+                return None
+            entry = table.get(test)
+            if isinstance(entry, tuple) and len(entry) == 3 and isinstance(entry[2], dict):
+                return entry
+    return None
+
+
+def pad_layout(text):
+    """The stand-in's gamepad record from its source text: {"fields":
+    {name: (offset, struct form)}, "size": the record's size, "bits":
+    {FAKE_ name without the prefix: bit}}. Raises ValueError when a field
+    the harness writes or a button bit is missing."""
+    m = re.search(r"struct\s+%s\s*\{(.*?)\};" % PAD_STRUCT, text, re.S)
+    if not m:
+        raise ValueError("no struct %s" % PAD_STRUCT)
+    fields, at, widest = {}, 0, 1
+    for raw in m.group(1).splitlines():
+        line = raw.split("//")[0].strip()
+        f = re.match(r"^(?:volatile\s+)?((?:unsigned\s+)?(?:long|short|char))\s+(\w+)\s*;", line)
+        if not f:
+            continue
+        form, size = PAD_TYPES[" ".join(f.group(1).split())]
+        at = (at + size - 1) // size * size
+        fields[f.group(2)] = (at, "<" + form)
+        at += size
+        widest = max(widest, size)
+    missing = [n for n in PAD_FIELDS if n not in fields]
+    if missing:
+        raise ValueError("struct %s has no %s" % (PAD_STRUCT, ", ".join(missing)))
+    bits = dict((n, int(v, 16)) for n, v in re.findall(r"\bFAKE_(\w+)\s*=\s*0x([0-9A-Fa-f]+)", text))
+    missing = sorted(set(PAD_BUTTONS.values()) - set(bits))
+    if missing:
+        raise ValueError("no button bit for %s" % ", ".join(missing))
+    return {"fields": fields, "size": (at + widest - 1) // widest * widest, "bits": bits}
+
+
+def find_tool(*names):
+    for n in names:
+        if shutil.which(n):
+            return shutil.which(n)
+    return None
+
+
+def pad_library_commands(out_dir, entry, clang, lld):
+    """The stand-in's compile and link, as port/runtime/test.py makes them
+    for its test: the source with the define, for the 32-bit Windows target,
+    then a DLL with no entry point and no C library, its calls exported
+    under the names the table gives."""
+    library, define, exports = entry
+    obj = os.path.join(out_dir, os.path.splitext(library)[0] + ".obj")
+    dll = os.path.join(out_dir, library)
+    compile_cmd = [clang, "--target=" + PAD_TARGET, "-O1", "-x", "c++", define, "-c", PAD_SOURCE, "-o", obj]
+    link_cmd = [lld, "/NOLOGO", "/MACHINE:X86", "/DLL", "/NOENTRY", "/NODEFAULTLIB", "/SAFESEH:NO",
+                "/OUT:" + dll] + ["/EXPORT:%s=%s" % (n, s) for n, s in sorted(exports.items())] + [obj]
+    return compile_cmd, link_cmd, dll
+
+
+def pad_library(args, dry=False):
+    """The stand-in library's file for a live-pad run: --pad-library, or
+    built from port/runtime's source (again only when the source or the
+    table changed). Returns (path, note); raises SystemExit when it cannot
+    be had."""
+    if args.pad_library:
+        path = os.path.abspath(args.pad_library)
+        if not dry and not os.path.isfile(path):
+            raise SystemExit("run.py: --pad-library names no file")
+        return path, "the file named"
+    entry = pad_library_table()
+    if not entry:
+        raise SystemExit("run.py: --pad live: port/runtime/test.py has no %s entry for %s" % (
+            PAD_TABLE, os.path.basename(PAD_SOURCE)))
+    if PAD_RECORDS not in entry[2]:
+        raise SystemExit("run.py: --pad live: the stand-in library exports no %s" % PAD_RECORDS)
+    out_dir = os.path.join(args.out, PAD_FOLDER)
+    clang, lld = find_tool("clang", "clang-18"), find_tool("lld-link", "lld-link-18")
+    compile_cmd, link_cmd, dll = pad_library_commands(out_dir, entry, clang or "clang", lld or "lld-link")
+    note_path = dll + ".built.json"
+    note = {"compile": compile_cmd, "link": link_cmd, "source mtime": os.path.getmtime(PAD_SOURCE)
+            if os.path.isfile(PAD_SOURCE) else None}
+    try:
+        with open(note_path) as f:
+            same = json.load(f) == note and os.path.isfile(dll)
+    except (OSError, ValueError):
+        same = False
+    if dry:
+        return dll, "kept" if same else "to build: %s; %s" % (" ".join(tidy(c) for c in compile_cmd),
+                                                              " ".join(tidy(c) for c in link_cmd))
+    if same:
+        return dll, "built before"
+    if not clang or not lld:
+        raise SystemExit("run.py: --pad live needs clang and lld-link to build the stand-in gamepad library "
+                         "(or --pad-library FILE)")
+    os.makedirs(out_dir, exist_ok=True)
+    with open(os.path.join(out_dir, "build.log"), "w") as log:
+        for cmd in (compile_cmd, link_cmd):
+            log.write(" ".join(cmd) + "\n")
+            log.flush()
+            p = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT)
+            if p.returncode != 0:
+                raise SystemExit("run.py: the stand-in gamepad library does not build (%s)" %
+                                 os.path.relpath(os.path.join(out_dir, "build.log"), ROOT))
+    with open(note_path, "w") as f:
+        json.dump(note, f)
+    return dll, "built for this run"
+
+
+def pe_exports(read, base):
+    """{export name: address} of the PE image mapped at BASE, read through
+    READ(address, size) (bytes or None); {} when BASE holds no image."""
+    head = read(base, 0x40)
+    if not head or head[:2] != b"MZ":
+        return {}
+    at = struct.unpack_from("<I", head, 0x3c)[0]
+    if not 0x40 <= at < 0x1000:
+        return {}
+    pe = read(base + at, 24 + 0x68)
+    if not pe or pe[:4] != b"PE\0\0" or struct.unpack_from("<H", pe, 24)[0] != 0x10b:
+        return {}
+    rva, size = struct.unpack_from("<II", pe, 24 + 0x60)
+    if not rva or not 40 <= size < 0x100000:
+        return {}
+    d = read(base + rva, 40)
+    if not d:
+        return {}
+    functions, names = struct.unpack_from("<II", d, 20)
+    at_functions, at_names, at_ordinals = struct.unpack_from("<III", d, 28)
+    if functions > 4096 or names > 4096:
+        return {}
+    table = read(base + at_functions, 4 * functions) if functions else b""
+    name_rvas = read(base + at_names, 4 * names) if names else b""
+    ordinals = read(base + at_ordinals, 2 * names) if names else b""
+    if table is None or name_rvas is None or ordinals is None:
+        return {}
+    got = {}
+    for i in range(names):
+        raw = read(base + struct.unpack_from("<I", name_rvas, 4 * i)[0], 64) or b""
+        name = raw.split(b"\0")[0].decode("ascii", "replace")
+        k = struct.unpack_from("<H", ordinals, 2 * i)[0]
+        if k < functions:
+            got[name] = base + struct.unpack_from("<I", table, 4 * k)[0]
+    return got
+
+
+def process_regions(pid):
+    """(start, end) of each readable mapping of the process."""
+    got = []
+    try:
+        with open("/proc/%d/maps" % pid) as f:
+            for line in f:
+                parts = line.split(None, 5)
+                if len(parts) >= 2 and parts[1][:1] == "r":
+                    a, b = parts[0].split("-")
+                    got.append((int(a, 16), int(b, 16)))
+    except (OSError, ValueError):
+        pass
+    return got
+
+
+def pad_events(steps, first_line=1):
+    """The runtime's steps of a script (port/play's read_script rows) in the
+    order it makes them: [(script second, order, line, action, words)], a
+    press as a down and an up of its own."""
+    got = []
+    for s in steps:
+        if s["action"] == "press":
+            hold = float(s["words"][1]) if len(s["words"]) > 1 else PRESS_DEFAULT_HOLD
+            got.append((s["time"], len(got), s["line"], "down", s["words"][:1]))
+            got.append((s["time"] + hold, len(got), s["line"], "up", s["words"][:1]))
+        else:
+            got.append((s["time"], len(got), s["line"], s["action"], list(s["words"])))
+    return sorted(got, key=lambda e: (e[0], e[1]))
+
+
+class LivePad:
+    """Plays the first gamepad of the stand-in library from outside: finds
+    the library in the run's process, then writes its record as steps come
+    due. Every step is noted in the run's lines as the runtime's script
+    reader notes it, so the report reads them the same way."""
+
+    def __init__(self, layout, events, lines):
+        self.layout, self.events, self.lines = layout, list(events), lines
+        self.i = 0
+        self.t0 = None              # time.time() of the pad's start: the library found
+        self.address = None
+        self.mem = None
+        self.pid = None
+        self.looked = set()         # regions searched that hold no stand-in
+        self.next_look = 0.0
+        self.buttons, self.triggers, self.sticks, self.plugged = 0, [0, 0], [0, 0, 0, 0], True
+        self.writes = 0
+        self.failed = 0
+        self.problem = None
+        self.found_at = None        # run second
+
+    def second(self, now=None):
+        return (now if now is not None else time.time()) - self.t0 if self.t0 is not None else None
+
+    def _read(self, address, size):
+        return Watcher._read(self.mem, address, size)
+
+    def attach(self, pid, now, run_second):
+        """Search the process for the stand-in (at most every
+        PAD_FIND_EVERY seconds); True once it is found."""
+        if self.address is not None:
+            return True
+        if now < self.next_look:
+            return False
+        self.next_look = now + PAD_FIND_EVERY
+        if self.mem is None or self.pid != pid:
+            try:
+                self.mem = open("/proc/%d/mem" % pid, "r+b", buffering=0)
+                self.pid = pid
+            except OSError as e:
+                self.problem = "/proc/%d/mem cannot be opened for writing (%s)" % (pid, e.strerror)
+                return False
+        for region in process_regions(pid):
+            if region in self.looked:
+                continue
+            exports = pe_exports(self._read, region[0])
+            if PAD_RECORDS in exports:
+                self.address, self.t0, self.found_at, self.problem = exports[PAD_RECORDS], now, run_second, None
+                self._write_plugged(1)
+                self._write()
+                return True
+            self.looked.add(region)
+        return False
+
+    def _gone(self):
+        """The process has ended (a write that fails then is not counted)."""
+        try:
+            with open("/proc/%d/stat" % self.pid) as f:
+                stat = f.read()
+            return stat[stat.rindex(")") + 2:][:1] in "ZX"
+        except (OSError, ValueError):
+            return True
+
+    def _write_at(self, offset, data):
+        try:
+            self.mem.seek(self.address + offset)
+            self.mem.write(data)
+            self.writes += 1
+        except (OSError, ValueError, OverflowError):
+            if not self._gone():
+                self.failed += 1
+
+    def _write_plugged(self, value):
+        at, form = self.layout["fields"]["plugged_in"]
+        self._write_at(at, struct.pack(form, value))
+
+    def _write(self):
+        """The buttons, triggers and sticks in one write (they are next to
+        each other in the record)."""
+        f = self.layout["fields"]
+        values = {"buttons": self.buttons, "left_trigger": self.triggers[0], "right_trigger": self.triggers[1],
+                  "left_x": self.sticks[0], "left_y": self.sticks[1], "right_x": self.sticks[2],
+                  "right_y": self.sticks[3]}
+        low = min(f[n][0] for n in values)
+        high = max(f[n][0] + struct.calcsize(f[n][1]) for n in values)
+        block = bytearray(high - low)
+        for n, v in values.items():
+            struct.pack_into(f[n][1], block, f[n][0] - low, v)
+        self._write_at(low, bytes(block))
+
+    @staticmethod
+    def axis(value):
+        scaled = float(value) * 32767.0
+        return int(scaled - 0.5) if scaled < 0 else int(scaled + 0.5)
+
+    def apply(self, action, words):
+        """One step on the state, as gamepad_script.c applies it; returns
+        its note, as the runtime writes it."""
+        bits = self.layout["bits"]
+        if action in ("down", "up"):
+            name = words[0]
+            amount = float(words[1]) if action == "down" and len(words) > 1 else (1.0 if action == "down" else 0.0)
+            if name in PAD_TRIGGERS:
+                self.triggers[0 if name == "left-trigger" else 1] = int(amount * 255.0 + 0.5)
+            elif amount > 0:
+                self.buttons |= bits[PAD_BUTTONS[name]]
+            else:
+                self.buttons &= ~bits[PAD_BUTTONS[name]] & 0xffff
+            if action == "down" and name in PAD_ANALOG and amount < 1:
+                return "%s down %.2f" % (name, amount)
+            return "%s %s" % (name, action)
+        if action == "stick":
+            k = 0 if words[0] == "left" else 2
+            self.sticks[k], self.sticks[k + 1] = self.axis(words[1]), self.axis(words[2])
+            return "%s stick %.2f %.2f" % (words[0], float(words[1]), float(words[2]))
+        if action == "release":
+            self.buttons, self.triggers, self.sticks = 0, [0, 0], [0, 0, 0, 0]
+            return "release"
+        if action in ("unplug", "plug"):
+            self.plugged = action == "plug"
+            self._write_plugged(1 if self.plugged else 0)
+            return action
+        return action
+
+    def play(self, now, steps):
+        """Steps chosen now (the view answer's): [(line, action, words)],
+        made at once, as one state."""
+        for line, action, words in steps:
+            what = self.apply(action, words)
+            self.lines.append((now, "%s%.2f s (line %d): %s" % (PAD_LINE, self.second(now), line, what)))
+        if steps and self.plugged:
+            self._write()
+
+    def poll(self, now):
+        """The script's steps that are due, each time's steps as one state."""
+        if self.address is None:
+            return
+        s = self.second(now)
+        while self.i < len(self.events) and self.events[self.i][0] <= s:
+            at = self.events[self.i][0]
+            while self.i < len(self.events) and self.events[self.i][0] == at:
+                _, _, line, action, words = self.events[self.i]
+                what = self.apply(action, words)
+                self.lines.append((now, "%s%.2f s (line %d): %s" % (PAD_LINE, s, line, what)))
+                self.i += 1
+            if self.plugged:
+                self._write()
+
+    def close(self):
+        if self.mem is not None:
+            self.mem.close()
+            self.mem = None
+
+    def where(self):
+        return {"found at run second": self.found_at, "record address": "0x%x" % self.address
+                if self.address is not None else None, "writes": self.writes, "failed writes": self.failed,
+                "steps made": self.i, "steps in the script": len(self.events), "problem": self.problem}
+
+
+# --answer-view: once the first script is over, the harness answers the
+# level's look tests from the camera and then walks. The second campaign
+# level opens with three look tests (port/play's README, round 393: the view
+# down, then up, then down again; a push of the look stick held 2 s passes
+# each), and the game takes the view going the wrong way while a test waits
+# as a wish for the other way round: in round 331's runs the view turned
+# from normal to inverted and back in the middle of a push, and a script of
+# fixed seconds met the tests at a bad moment again and again. The view is
+# held still between the tests and moves only while one waits, so the
+# answer pushes for one view direction at a time, short, and goes on to the
+# next only once the view has gone that way and got there (a test still
+# waiting when the next push comes the other way takes it as that wish:
+# round 332's first runs): each answer as soon as its test waits. The stick's way for a view direction follows the inversion
+# the last answer showed. Then it tries the move stick, and walks once the
+# camera's point moves: a square spiral of walks, as port/play's tutorial
+# script (the next test wants the player at a place near the start).
+LOOK_ORDER = (-1, 1, -1)        # the look tests' view directions: down, up, down
+LOOK_PUSH = 2.0                 # seconds a look push is held
+LOOK_GAP = 4.0                  # seconds between the end of a push's judging and the next push
+LOOK_SETTLE = 1.5               # a push is judged this long after it ends
+LOOK_ANSWER = 30.0              # degrees of up-down change that are the view's answer (a 2 s push moved it
+                                # 70 to 171 in round 332's runs; a scene's camera tilted 6 to 22 in a push)
+LOOK_REACH = 20.0               # and the view ends this far up or down, the way asked: there; short of it, the
+                                # same push again (the game draws few frames, and a test waits until it is met:
+                                # one waited on at -15 degrees, one was met at +21, in round 332's runs)
+LOOK_FRAMES = (2.5, 2.0, 2.0)   # a push lasts this many frame times at least, its judging waits this many after
+                                # it, and the camera is still this many before it (under a frame a second in a
+                                # busy level, the game reads the stick and moves the camera late)
+LOOK_STILL = 0.6                # the camera's point moves less than this in a push: the player's own view
+                                # (the eyes move up to 0.25 as the view tilts; a scene's camera flies)
+LOOK_TURN = 5.0                 # nor does the view turn more than this (a vertical push does not turn it)
+LOOK_QUIET = 3.0                # the camera held still this long before a push (a scene's camera moves)
+LOOK_HELD = 1.0                 # and is still again (under this many degrees) between its last two reads
+LOOK_THERE = 60.0               # a view already this far up or down is there: the test it waits for is met
+LOOK_THERE_PUSHES = 2           # after this many pushes that did not move it; and a view as far the other way,
+                                # with no push yet that showed the stick's way, has the other way tried; both
+                                # only once a push has tilted the view (a menu's camera held steep and still in
+                                # round 332's runs, and 6 of 8 runs took it as the first test met)
+WALK_TRY = 4.0                  # seconds the move stick is pushed to see whether the player walks
+WALKED = 0.5                    # the camera's point moved this far in a try: the player walks
+WALK_LEGS = (4, 4, 8, 8, 12, 12, 16, 16, 20, 20, 24, 24)   # the spiral's walks (port/play's tutorial script)
+WALK_TURN = 0.5                 # seconds of a full turn right after each walk
+ANSWER_LINE = 100000            # the answer's steps are noted from this line on (after any script's)
+ANSWER_WATCH_EVERY = 0.5        # the camera read this often for the answer (unless --watch-every says)
+ANSWER_FRAME_EVERY = 60.0       # a frame kept this often when none is asked for (its notes give the game's pace)
+
+
+class ViewAnswer:
+    """The look tests answered from the camera, then the walks. Polled with
+    the run's camera reads; plays its steps on the live pad."""
+
+    def __init__(self, start, pace=1.0, camera=(0, 1)):
+        self.start = start          # the pad's second at which it begins
+        self.pace = pace            # every time below times this (a test's runs are short)
+        self.camera = camera        # where the camera's point and direction are in a watch read
+        self.frame_time = 0.0       # the newest time between two frames (set by the run's loop)
+        self.phase = "waiting"      # waiting, look, try, walk
+        self.answers = 0            # look tests answered
+        self.target = LOOK_ORDER[0]
+        self.inverted = False       # the stick's way against the view's, as the last answer showed
+        self.evidence = False       # a push has shown the stick's way
+        self.view_seen = False      # a push has tilted the view, its point still: the player's view
+        self.push = None            # [kind, stick value, run second begun, run second it ends, released]
+        self.next_at = 0.0
+        self.unmoved = 0            # pushes for this target in a row that did not move the view
+        self.extra = 0              # look pushes between two walk tries
+        self.rows = []
+        self.line = ANSWER_LINE
+        self.leg = 0
+        self.walked_at = None
+        self.notes = {}             # the noted line: what its step was for
+
+    def _step(self, pad, now, steps, note):
+        got = []
+        for action, words in steps:
+            self.line += 1
+            self.notes[self.line] = note
+            got.append((self.line, action, words))
+        pad.play(now, got)
+
+    def window(self, samples, a, b):
+        """The camera's reads from run second A to B that are not idle:
+        [(second, point, direction)]."""
+        p, d = self.camera
+        return [(s, v[p], v[d]) for s, v in samples if a <= s <= b and v[p] is not None and v[d] is not None
+                and [v[p], v[d]] != list(WATCH_IDLE)]
+
+    def times(self):
+        """(push, settle, quiet): the seconds of a look push, of its judging
+        after it and of the stillness before it, longer when frames come
+        slowly."""
+        f = self.frame_time
+        return (max(LOOK_PUSH * self.pace, LOOK_FRAMES[0] * f), max(LOOK_SETTLE * self.pace, LOOK_FRAMES[1] * f),
+                max(LOOK_QUIET * self.pace, LOOK_FRAMES[2] * f))
+
+    def judge(self, samples, began, ends):
+        """What the camera did in a push: {swing: the widest up-down change
+        from the read before the push, moved: the point's farthest from it,
+        turned: the widest turn, quiet: the camera was still before the
+        push, held: still again at the end, pitch: the up-down angle at the
+        end}; None with too few reads."""
+        _, settle, quiet = self.times()
+        before = self.window(samples, began - quiet, began)
+        during = self.window(samples, began, ends + settle)
+        if not before or not during:
+            return None
+        first = before[-1]
+        p0 = angles(first[2])[0]
+        swing = max((angles(d)[0] - p0 for _, _, d in during), key=abs)
+        moved = max(distance(first[1], p) for _, p, _ in during)
+        turned = max(abs(turn(first[2], d)[1]) for _, _, d in during)
+        quiet = all(distance(before[0][1], p) < 0.05 and abs(angles(d)[0] - angles(before[0][2])[0]) < LOOK_HELD
+                    and abs(turn(before[0][2], d)[1]) < LOOK_HELD for _, p, d in before)
+        held = len(during) < 2 or abs(angles(during[-1][2])[0] - angles(during[-2][2])[0]) < LOOK_HELD
+        return {"swing": swing, "moved": moved, "turned": turned, "quiet": quiet,
+                "held": held, "pitch": angles(during[-1][2])[0]}
+
+    def _begin(self, pad, now, second):
+        if self.phase == "look":
+            stick = -self.target if self.inverted else self.target
+            self._step(pad, now, [("stick", ["right", "0", "%d" % stick])], "look test %d: the view %s" % (
+                min(self.answers + 1, len(LOOK_ORDER)), "down" if self.target < 0 else "up"))
+            self.push = ["look", stick, second, second + self.times()[0], False, self.times()[1]]
+        elif self.phase == "try":
+            self._step(pad, now, [("stick", ["left", "0", "1"])], "a walk tried")
+            self.push = ["try", 1, second, second + max(WALK_TRY * self.pace, self.times()[0]), False,
+                         self.times()[1]]
+        else:
+            legs = WALK_LEGS[self.leg % len(WALK_LEGS)]
+            self._step(pad, now, [("stick", ["left", "0", "1"])], "walk %d of the spiral" % (self.leg + 1))
+            self.push = ["walk", 1, second, second + legs * self.pace, False, 0.0]
+
+    def poll(self, pad, now, second, samples):
+        if pad.address is None:
+            return
+        if self.phase == "waiting":
+            if pad.second(now) < self.start:
+                return
+            self.phase, self.next_at = "look", second
+        if self.push is None:
+            if second >= self.next_at:
+                self._begin(pad, now, second)
+            return
+        kind, stick, began, ends, released, settle = self.push
+        if second < ends:
+            return
+        if kind == "turn":
+            self._step(pad, now, [("stick", ["right", "0", "0"])], "the turn's end")
+            self.push, self.next_at = None, second
+            return
+        if kind == "walk":
+            self._step(pad, now, [("stick", ["left", "0", "0"]), ("stick", ["right", "1", "0"])],
+                       "a turn right after walk %d" % (self.leg + 1))
+            got = self.window(samples, began, second)
+            self.rows.append({"run second": round(began, 1), "phase": "walk", "what": "walk %d, %g s" % (
+                self.leg + 1, ends - began), "answered": None, "up-down change": None,
+                "moved": round(max(distance(got[0][1], p) for _, p, _ in got), 2) if got else None})
+            self.leg += 1
+            self.push = ["turn", 0, second, second + max(WALK_TURN * self.pace, self.frame_time), False, 0.0]
+            return
+        if not released:
+            self._step(pad, now, [("stick", ["right" if kind == "look" else "left", "0", "0"])], "the push's end")
+            self.push[4] = True
+        if second < ends + settle:
+            return
+        j = self.judge(samples, began, ends)
+        row = {"run second": round(began, 1), "phase": kind, "stick": stick,
+               "up-down change": round(j["swing"], 1) if j else None, "moved": round(j["moved"], 2) if j else None,
+               "turned": round(j["turned"], 1) if j else None, "quiet before": j["quiet"] if j else None}
+        if kind == "look":
+            moved = bool(j) and abs(j["swing"]) >= LOOK_ANSWER and j["moved"] < LOOK_STILL and \
+                j["turned"] < LOOK_TURN and j["quiet"] and j["held"]
+            row["what"] = "the view %s" % ("down" if self.target < 0 else "up")
+            row["way"] = None
+            answered = False
+            got = self.window(samples, began, ends + settle)
+            if len(got) >= 2 and max(distance(got[0][1], p) for _, p, _ in got) < LOOK_STILL:
+                pitches = [angles(d)[0] for _, _, d in got]
+                if max(pitches) - min(pitches) >= LOOK_ANSWER:
+                    self.view_seen = True       # even in a push that came too early to judge
+            if moved:
+                self.unmoved = 0
+                self.inverted, self.evidence = (j["swing"] > 0) != (stick > 0), True
+                row["way"] = "inverted" if self.inverted else "normal"
+                answered = (j["swing"] > 0) == (self.target > 0) and j["pitch"] * self.target >= LOOK_REACH
+                if not answered and (j["swing"] > 0) == (self.target > 0):
+                    row["way"] += ", short of %g degrees: the same push again" % LOOK_REACH
+            else:
+                self.unmoved += 1
+                if j and self.view_seen and self.unmoved >= LOOK_THERE_PUSHES and j["quiet"] and \
+                        j["pitch"] * self.target >= LOOK_THERE:
+                    answered, row["way"] = True, "already there"
+                elif j and self.view_seen and self.unmoved >= LOOK_THERE_PUSHES and j["quiet"] and \
+                        not self.evidence and j["pitch"] * self.target <= -LOOK_THERE:
+                    self.inverted, self.unmoved, row["way"] = not self.inverted, 0, "held the other way: the " \
+                                                                                    "stick's other way next"
+            row["answered"] = answered
+            if answered:
+                self.unmoved = 0
+                self.answers += 1
+                self.target = -self.target
+                if self.answers >= len(LOOK_ORDER):
+                    if self.phase == "look" and (self.answers == len(LOOK_ORDER) or self.extra):
+                        self.phase, self.extra = "try", 0
+            elif self.answers >= len(LOOK_ORDER):
+                # past the three: one push between two walk tries, the view's
+                # way taken in turn
+                self.target = -self.target
+                self.phase = "try"
+        else:
+            walked = bool(j) and j["moved"] >= WALKED
+            row.update({"what": "a walk tried", "answered": walked})
+            if walked:
+                self.phase, self.walked_at = "walk", round(began, 1)
+            else:
+                # not yet: the walk test may not wait yet, or a look test
+                # still does: one look push, then a try again
+                self.phase, self.extra = "look", 1
+        self.rows.append(row)
+        self.push, self.next_at = None, ends + settle + LOOK_GAP * self.pace
+
+    def summary(self):
+        looks = [r for r in self.rows if r["phase"] == "look"]
+        return {"phase at the end": self.phase, "look answers": self.answers, "look pushes": len(looks),
+                "walk tries": sum(1 for r in self.rows if r["phase"] == "try"),
+                "walks from run second": self.walked_at,
+                "spiral walks": sum(1 for r in self.rows if r["phase"] == "walk"),
+                "inverted at the end": self.inverted, "rows": self.rows}
+
+
+def answer_text(a):
+    lines = ["", "The view answer (--answer-view): %d look pushes, %d answered; %d walk tries; %s" % (
+        a["look pushes"], a["look answers"], a["walk tries"],
+        "walking from run second %.0f, %d walks of the spiral" % (a["walks from run second"], a["spiral walks"])
+        if a.get("walks from run second") is not None else "no walk (the phase at the end: %s)" %
+        a["phase at the end"]), ""]
+    if a["rows"]:
+        lines += ["| Run second | Phase | What | Stick | Answered | Up-down change | Point moved |",
+                  "| --- | --- | --- | --- | --- | --- | --- |"]
+        for r in a["rows"][:80]:
+            lines.append("| %.0f | %s | %s | %s | %s | %s | %s |" % (
+                r["run second"], r["phase"], r["what"], "-" if r.get("stick") is None else "%+d" % r["stick"],
+                "-" if r.get("answered") is None else
+                ("yes (%s)" % r["way"] if r.get("way") else "yes") if r["answered"] else "no",
+                "-" if r.get("up-down change") is None else "%+.1f" % r["up-down change"],
+                "-" if r.get("moved") is None else "%.2f" % r["moved"]))
+        if len(a["rows"]) > 80:
+            lines.append("| ... | %d more rows in answer.tsv | | | | | |" % (len(a["rows"]) - 80))
     return lines
 
 
@@ -1824,6 +2469,14 @@ def report_text(settings, summary, frames, files, play):
             "%s (%s)" % (r["file"], r["why"]) if r["why"] else r["file"] for r in settings["left_out"]))
     if settings.get("link_line"):
         lines.append("the link: %s" % settings["link_line"])
+    if settings.get("pad") == "live":
+        lp = summary.get("live pad") or {}
+        lines.append("gamepad: played by the harness through port/runtime's stand-in library (%s): %s" % (
+            settings.get("pad_library"), "found in the run's process at run second %.1f; %d of %d script steps "
+            "made, %d writes%s" % (lp["found at run second"], lp["steps made"], lp["steps in the script"],
+                                   lp["writes"], ", %d failed" % lp["failed writes"] if lp.get("failed writes")
+                                   else "") if lp.get("found at run second") is not None else
+            "never found in the run's process%s" % (" (%s)" % lp["problem"] if lp.get("problem") else "")))
     lines.append("")
     r = summary.get("reached", {})
     counted = bool(settings.get("frames") or settings.get("every") or settings.get("at"))
@@ -1918,6 +2571,8 @@ def report_text(settings, summary, frames, files, play):
     if summary.get("executable") is not None:
         lines.append("the player's executable: %s by the run" % (
             "not changed" if summary["executable"]["unchanged"] else "CHANGED (its size or change time differs)"))
+    if summary.get("answer"):
+        lines += answer_text(summary["answer"])
     if summary.get("watch"):
         lines += watch_text(summary["watch"])
     return "\n".join(lines) + "\n"
@@ -2142,9 +2797,23 @@ def one_run(args, play, library, name, tag, script, steps):
             with open(script) as f:
                 first_line = sum(1 for _ in f) + 1
         then = {"path": args.then, "at": at, "length": length, "rounds": rounds, "first_line": first_line}
-    run_script = os.path.join(run_dir, "gamepad-script.txt") if then or (script and (delay or args.script_hold)) \
-        else script
-    env = run_environment(args, args.prefix, root, run_script, frame_file, side)
+    live_pad = args.pad == "live"
+    run_script = os.path.join(run_dir, "gamepad-script.txt") if then or (script and (
+        delay or args.script_hold or live_pad)) else script
+    pad_dll, pad_note, layout = None, None, None
+    if live_pad:
+        # the harness plays the pad: the run gets the stand-in library and
+        # no script (the backend would take a script in its place)
+        try:
+            with open(PAD_SOURCE) as f:
+                layout = pad_layout(f.read())
+        except (OSError, ValueError) as e:
+            raise SystemExit("run.py: --pad live: the stand-in's record cannot be read from %s (%s)" % (
+                os.path.relpath(PAD_SOURCE, ROOT), getattr(e, "strerror", None) or e))
+        pad_dll, pad_note = pad_library(args, dry=args.dry_run)
+    env = run_environment(args, args.prefix, root, None if live_pad else run_script, frame_file, side)
+    if live_pad:
+        env["HALO2_PORT_GAMEPAD_LIBRARY"] = wine_path(pad_dll)
     cmd = [args.wine or "wine", image]
     settings = {"name": name, "tag": tag, "library": library, "script": os.path.relpath(script, ROOT) if script
                 else None, "seconds": args.seconds, "graphics": args.graphics, "port_opt": args.port_opt,
@@ -2156,7 +2825,8 @@ def one_run(args, play, library, name, tag, script, steps):
                 else None,
                 "script_delay": delay, "script_delay_why": delay_why, "script_hold": args.script_hold,
                 "restarts": [], "watch": list(args.watch), "watch_every": args.watch_every if args.watch else None,
-                "wine_debug": wine_channels(args), "image_note": why}
+                "wine_debug": wine_channels(args), "image_note": why,
+                "pad": args.pad, "pad_library": pad_note, "answer_view": bool(args.answer_view)}
     if args.dry_run:
         if not ready:
             print("build (%s): %s" % (why, " ".join(link_command(args, tag))))
@@ -2174,6 +2844,10 @@ def one_run(args, play, library, name, tag, script, steps):
                                    else "the script's own"))
         if then:
             print("second script: %s" % then_text(settings["then"], delay)[len("; then "):])
+        if live_pad:
+            print("gamepad: the harness plays it through port/runtime's stand-in library (%s), from %s" % (
+                pad_note, "the script copy" if script else "no script") +
+                  ("; then the view answer from the camera" if args.answer_view else ""))
         print("settings: %s" % json.dumps(settings, sort_keys=True))
         return None
 
@@ -2188,7 +2862,7 @@ def one_run(args, play, library, name, tag, script, steps):
         link = os.path.join(side, os.path.basename(args.xbe))
         HIDDEN.extend([wine_path(link), wine_path(link).replace("/", "\\"), link])
     for old in ("stdout.txt", "stderr.txt", "files.tsv", "progress.tsv", "link.out", "gamepad-script.txt",
-                "watch.tsv"):
+                "watch.tsv", "answer.tsv"):
         if os.path.exists(os.path.join(run_dir, old)):
             os.unlink(os.path.join(run_dir, old))
     if run_script != script:
@@ -2229,8 +2903,16 @@ def one_run(args, play, library, name, tag, script, steps):
     while True:
         keeper = play.FrameKeeper(frame_file or os.path.join(live, "frame.bmp"), os.path.join(run_dir, "frames"),
                                   args.frames, args.every, args.at, args.png)
-        watcher = Watcher(image, map_file, args.watch, args.watch_every) if args.watch else None
+        watcher = Watcher(image, map_file, args.watch, args.watch_every) if args.watch or live_pad else None
         reader = ErrorReader(os.path.join(run_dir, "stderr.txt"))
+        pad, answer = None, None
+        if live_pad:
+            copy_steps = play.read_script(run_script)[0] if run_script else []
+            pad = LivePad(layout, pad_events(copy_steps), reader.lines)
+            if args.answer_view:
+                names = [sp[0] for sp in watcher.specs]
+                answer = ViewAnswer((script_end(copy_steps) + THEN_GAP * args.answer_pace) if copy_steps else 0.0,
+                                    args.answer_pace, tuple(names.index(n) for n in WATCH_ALIASES["camera"]))
         progress, last_number, harness_stop, title, early, unread, lost_why = [], None, None, None, None, None, None
         launched = time.time()
         with open(os.path.join(run_dir, "stdout.txt"), "wb") as fo, \
@@ -2240,12 +2922,24 @@ def one_run(args, play, library, name, tag, script, steps):
             previous = signal.signal(signal.SIGTERM, stop_signal)
             try:
                 while proc.poll() is None:
-                    time.sleep(0.25)
+                    time.sleep(0.25 if not live_pad else min(0.25, args.watch_every / 2))
                     reader.poll()
                     now = time.time()
                     second = now - (reader.started or launched)
                     if watcher:
                         watcher.poll(second, proc.pid)
+                    if pad:
+                        if watcher.mem is None:
+                            watcher.find(proc.pid)
+                        if watcher.pid is not None and pad.attach(watcher.pid, now, second):
+                            pad.poll(now)
+                            if answer:
+                                if len(progress) >= 2:
+                                    # the newest time between two frames, over the last few
+                                    k = max(0, len(progress) - 4)
+                                    answer.frame_time = (progress[-1][0] - progress[k][0]) / max(
+                                        1, progress[-1][1] - progress[k][1])
+                                answer.poll(pad, now, second, watcher.samples)
                     if frame_file:
                         number = play.frame_note_number(frame_file + ".txt")
                         if number is not None and number != last_number:
@@ -2286,6 +2980,8 @@ def one_run(args, play, library, name, tag, script, steps):
                 signal.signal(signal.SIGTERM, previous)
                 if watcher:
                     watcher.close()
+                if pad:
+                    pad.close()
         if early is None:
             break
         # started again: this run's own title time joins the table, the
@@ -2309,6 +3005,7 @@ def one_run(args, play, library, name, tag, script, steps):
             json.dump(settings, f, indent=1, sort_keys=True)
     status = proc.returncode
     reader.poll()
+    reader.lines.sort(key=lambda x: x[0])
     if frame_file:
         number = play.frame_note_number(frame_file + ".txt")
         if number is not None and number != last_number:
@@ -2333,7 +3030,20 @@ def one_run(args, play, library, name, tag, script, steps):
                  [p for p in presses(reader.lines, reader.started or launched)
                   if not then or p[2] < then["first_line"]], title)
     summary["drives"] = drive_counts(root)
-    if watcher:
+    if pad:
+        summary["live pad"] = pad.where()
+    if answer:
+        summary["answer"] = answer.summary()
+        for p in summary.get("gamepad") or []:
+            if p.get("line") in answer.notes:
+                p["note"] = answer.notes[p["line"]]
+        with open(os.path.join(run_dir, "answer.tsv"), "w") as f:
+            keys = ("run second", "phase", "what", "stick", "answered", "way", "up-down change", "moved", "turned",
+                    "quiet before")
+            f.write("\t".join(keys) + "\n")
+            for r in answer.rows:
+                f.write("\t".join("" if r.get(k) is None else str(r[k]) for k in keys) + "\n")
+    if watcher and args.watch:
         write_watch_table(os.path.join(run_dir, "watch.tsv"), watcher.specs, watcher.samples)
         summary["watch"] = watch_summary([sp[0] for sp in watcher.specs], watcher.samples,
                                          pad_spans(summary.get("gamepad") or [], run_script if then else None),
@@ -2488,6 +3198,18 @@ def main(argv=None):
                     help="run the second script again and again to the time limit, each round beginning as the one "
                          "before ends (its last step's second): a level comes up at no fixed second, and a "
                          "repeated script is at work whenever it does")
+    ap.add_argument("--pad", choices=("script", "live"), default="script",
+                    help="who plays the gamepad: script (the default), the runtime's script reader on the run's "
+                         "script; live, the harness itself, through port/runtime's stand-in gamepad library (built "
+                         "from its test's source as its test builds it, and loaded by the Windows gamepad backend), "
+                         "whose record the harness writes from outside as the steps come due")
+    ap.add_argument("--pad-library", metavar="FILE", help="with --pad live: this stand-in library file, not one "
+                                                          "built from port/runtime's source")
+    ap.add_argument("--answer-view", action="store_true",
+                    help="with --pad live: once the first script is over, answer the level's look tests from the "
+                         "camera (the view down, up, down, each push once the view has answered the one before), "
+                         "then walk when the player can (a square spiral); the camera is watched")
+    ap.add_argument("--answer-pace", type=float, default=1.0, help=argparse.SUPPRESS)
     ap.add_argument("--title-margin", type=float, default=TITLE_MARGIN, metavar="SECONDS",
                     help="with --script-delay auto: the first press begins this long after the latest title "
                          "time measured (default %g)" % TITLE_MARGIN)
@@ -2633,6 +3355,20 @@ def main(argv=None):
             raise SystemExit("run.py: --then-at is 0 or more seconds")
     elif args.then_at is not None or args.then_repeat:
         raise SystemExit("run.py: --then-at and --then-repeat need --then")
+    if args.answer_view:
+        if args.pad != "live":
+            raise SystemExit("run.py: --answer-view needs --pad live (the harness chooses the presses as the run goes)")
+        if args.then:
+            raise SystemExit("run.py: --answer-view takes the second script's place: no --then with it")
+        if "camera" not in args.watch:
+            args.watch = list(args.watch) + ["camera"]
+        if args.watch_every == WATCH_EVERY:
+            args.watch_every = ANSWER_WATCH_EVERY
+        if not (args.frames or args.every or args.at):
+            # the frame notes give the answer the game's pace
+            args.every = ANSWER_FRAME_EVERY
+    if args.pad_library and args.pad != "live":
+        raise SystemExit("run.py: --pad-library needs --pad live")
     if args.watch:
         _, bad = watch_specs(args.watch)
         if bad:

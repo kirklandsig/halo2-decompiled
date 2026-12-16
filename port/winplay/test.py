@@ -28,8 +28,12 @@ images and their comparison); a program that outlives its limit stopped
 by the harness, and the harness stopped from outside; the file trace's
 reader on lines of Wine's file channel; --watch's parts and a whole run
 whose stand-in Wine holds the image's file mapped and writes the camera's
-values into it, read by the harness from outside; and the comparison of
-two runs' frames. Nothing here reads the game's data: every HALO2_PORT_*
+values into it, read by the harness from outside; --pad live's parts
+(port/runtime's stand-in gamepad library: its table entry, its record's
+layout, the steps on the record, its records found by its export table)
+and two whole runs whose stand-in Wine maps a stand-in library's file and
+plays a level whose look tests the harness answers from the camera, once
+with the look stick inverted; and the comparison of two runs' frames. Nothing here reads the game's data: every HALO2_PORT_*
 setting is cleared first. Python 3, standard library only; scratch files
 go to a temporary folder under build/winplay, and the stand-in Wine's
 prefix (a few empty entries: a prefix may not be inside the checkout) to
@@ -291,6 +295,53 @@ if mode == "watch" and script:
             r = math.radians(up)
             struct.pack_into("<6f", view, at, x, 2.0, 3.0, math.cos(r), 0.0, math.sin(r))
         time.sleep(0.05)
+    sys.stderr.write("port windows: still running after %s s; the program ends itself\n"
+                     % os.environ["HALO2_PORT_WINDOWS_SECONDS"])
+    sys.exit(5)
+if mode == "live":
+    # the live pad: the image's file mapped (the harness finds the process
+    # by its header) and the stand-in gamepad library's file mapped as a
+    # program's private copy, whose first record the harness writes. A
+    # level comes at FAKE_LEVEL_AT: three look tests (the view down, up,
+    # down), each passed by the view going 30 degrees that way, the view
+    # held still for a second once the stick is let go after each, a pushed
+    # look stick moving it
+    # 300 degrees a second (FAKE_INVERTED: the other way); then the look
+    # is free and the move stick moves the point. Every change of the buttons is noted in
+    # FAKE_PAD_SEEN, and the tests passed at the end
+    import math, mmap
+    image = open(args[0], "rb")
+    view = mmap.mmap(image.fileno(), 0, access=mmap.ACCESS_COPY)
+    library = open(host(os.environ["HALO2_PORT_GAMEPAD_LIBRARY"]), "rb")
+    pad = mmap.mmap(library.fileno(), 0, access=mmap.ACCESS_COPY)
+    at, record = 0x3100, 0x400
+    began = last = time.time()
+    limit = float(os.environ["HALO2_PORT_WINDOWS_SECONDS"])
+    level_at = float(os.environ.get("FAKE_LEVEL_AT", "3"))
+    sign = -1.0 if os.environ.get("FAKE_INVERTED") else 1.0
+    pitch, x, test, still_until, passed, seen, buttons_before = 0.0, 5.0, 0, 0.0, False, [], None
+    struct.pack_into("<6f", view, at, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+    while time.time() - began < limit:
+        now = time.time()
+        dt, last, t = now - last, now, now - began
+        plugged, buttons, lt, rt, lx, ly, rx, ry = struct.unpack_from("<iHBBhhhh", pad, record)
+        if (plugged, buttons) != buttons_before:
+            seen.append([round(t, 2), plugged, buttons])
+            buttons_before = (plugged, buttons)
+        if t >= level_at:
+            if now >= still_until:
+                pitch = max(-85.0, min(85.0, pitch + sign * ry / 32767.0 * 300.0 * dt))
+                if test < 3 and pitch * (-1, 1, -1)[test] > 30:
+                    test, passed = test + 1, True
+                if passed and ry == 0:
+                    still_until, passed = now + 1.0, False
+            if test >= 3:
+                x += ly / 32767.0 * 2.0 * dt
+            r = math.radians(pitch)
+            struct.pack_into("<6f", view, at, x, 2.0, 3.0, math.cos(r), 0.0, math.sin(r))
+        time.sleep(0.02)
+    with open(os.environ["FAKE_PAD_SEEN"], "w") as f:
+        json.dump({"seen": seen, "tests": test, "x": x}, f)
     sys.stderr.write("port windows: still running after %s s; the program ends itself\n"
                      % os.environ["HALO2_PORT_WINDOWS_SECONDS"])
     sys.exit(5)
@@ -1085,6 +1136,205 @@ def watched_run():
     return "%d reads, the forward step moved %.2f, the view-up step turned %+.1f degrees" % (
         len(samples), fwd["g_render_view_storage:f32x3"]["median"],
         look["g_render_view_storage+0xc:f32x3"]["up-down change, median"])
+
+
+def fake_pad_library(path):
+    """A file laid out as the stand-in gamepad library is in memory (each
+    place in the file at its address from the start): a PE header whose
+    export table names the four gamepad records at 0x400."""
+    b = bytearray(0x1000)
+    b[0:2] = b"MZ"
+    struct.pack_into("<I", b, 0x3c, 0x80)
+    b[0x80:0x84] = b"PE\0\0"
+    struct.pack_into("<HH", b, 0x84, 0x14c, 0)
+    struct.pack_into("<H", b, 0x98, 0x10b)                  # the optional header's kind: 32-bit
+    struct.pack_into("<II", b, 0x98 + 0x60, 0x200, 0x100)    # the export table's place and size
+    struct.pack_into("<IIIIIII", b, 0x200 + 12, 0x300, 1, 2, 2, 0x240, 0x250, 0x260)   # the export directory
+    struct.pack_into("<II", b, 0x240, 0x400, 0x500)          # the records, the hook
+    struct.pack_into("<II", b, 0x250, 0x320, 0x340)
+    struct.pack_into("<HH", b, 0x260, 0, 1)
+    b[0x300:0x316] = b"port_fake_gamepads.dll"
+    b[0x320:0x332] = b"port_fake_gamepads"
+    b[0x340:0x354] = b"port_fake_motor_hook"
+    with open(path, "wb") as f:
+        f.write(bytes(b))
+    return path
+
+
+@check
+def live_pad_pieces():
+    """--pad live's parts: port/runtime/test.py's table entry for the
+    stand-in library (read, not run), the gamepad record's layout and the
+    button bits from the stand-in's source (and a source without a field
+    refused), a script's steps in the runtime's order (a press as a down
+    and an up), each step on the record as gamepad_script.c makes it, with
+    the runtime's own note, and the records' address from a PE export
+    table in memory."""
+    if not os.path.isfile(run.PAD_SOURCE) or not os.path.isfile(run.RUNTIME_TEST):
+        raise Skip("port/runtime's stand-in gamepad library or its test is not here")
+    entry = run.pad_library_table()
+    assert entry and entry[0].endswith(".dll") and run.PAD_RECORDS in entry[2], entry
+    with open(run.PAD_SOURCE) as f:
+        layout = run.pad_layout(f.read())
+    fields = layout["fields"]
+    assert fields["plugged_in"][0] == 0 and fields["buttons"] == (4, "<H") and fields["right_y"] == (14, "<h"), \
+        fields
+    assert layout["size"] == 28 and layout["bits"]["START"] == 0x10 and layout["bits"]["A"] == 0x1000, layout
+    try:
+        run.pad_layout("struct fake_gamepad\n{\n\tvolatile long plugged_in;\n};\n")
+        raise AssertionError("a record with no buttons was taken")
+    except ValueError as e:
+        assert "buttons" in str(e), e
+    d = scratch()
+    try:
+        table = os.path.join(d, "table.py")
+        with open(table, "w") as f:
+            f.write("X = 1\nWINDOWS_TEST_LIBRARIES = {\"other_test.cpp\": (\"o.dll\", \"-DO\", {})}\n")
+        assert run.pad_library_table(table) is None
+        with open(table, "w") as f:
+            f.write("import os\nWINDOWS_TEST_LIBRARIES = {\"gamepad_windows_test.cpp\": (\"p.dll\", \"-DP\", "
+                    "{\"port_fake_gamepads\": \"port_fake_gamepads,DATA\"})}\nos.exit(1)\n")
+        assert run.pad_library_table(table) == ("p.dll", "-DP", {"port_fake_gamepads": "port_fake_gamepads,DATA"})
+        script = os.path.join(d, "s.txt")
+        with open(script, "w") as f:
+            f.write("1 press start-button\n1 stick right 0 1\n2 press a-button 3\n2 down left-trigger 0.5\n"
+                    "3 release\n")
+        play = run.load_play()
+        events = run.pad_events(play.read_script(script)[0])
+        assert [(e[0], e[3], e[4][:1]) for e in events] == [
+            (1.0, "down", ["start-button"]), (1.0, "stick", ["right"]), (1.5, "up", ["start-button"]),
+            (2.0, "down", ["a-button"]), (2.0, "down", ["left-trigger"]), (3.0, "release", []),
+            (5.0, "up", ["a-button"])], events
+        lines = []
+        pad = run.LivePad(layout, events, lines)
+        notes = [pad.apply(e[3], e[4]) for e in events[:5]]
+        assert notes == ["start-button down", "right stick 0.00 1.00", "start-button up", "a-button down",
+                         "left-trigger down 0.50"], notes
+        assert pad.buttons == 0x1000 and pad.triggers == [128, 0] and pad.sticks == [0, 0, 0, 32767], \
+            (pad.buttons, pad.triggers, pad.sticks)
+        assert pad.apply("down", ["white-button"]) == "white-button down" and pad.buttons == 0x1100
+        assert pad.apply("stick", ["left", "-1", "0.5"]) == "left stick -1.00 0.50" and \
+            pad.sticks[:2] == [-32767, 16384], pad.sticks
+        assert pad.apply("release", []) == "release" and pad.buttons == 0 and pad.sticks == [0, 0, 0, 0]
+        image = fake_pad_library(os.path.join(d, "pad.dll"))
+        with open(image, "rb") as f:
+            memory = b"\0" * 0x10000 + f.read()
+        def read(address, size):
+            return memory[address:address + size] if 0 <= address and address + size <= len(memory) else None
+        got = run.pe_exports(read, 0x10000)
+        assert got == {"port_fake_gamepads": 0x10400, "port_fake_motor_hook": 0x10500}, got
+        assert run.pe_exports(read, 0) == {} and run.pe_exports(read, 0x10400) == {}
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    return "the record of %d bytes; %d steps in the runtime's order; the records at 0x10400" % (
+        layout["size"], len(events))
+
+
+class StillPad:
+    """A live pad that keeps the steps it is given (for the view answer's
+    rules without a run)."""
+
+    def __init__(self):
+        self.address, self.steps = 1, []
+
+    def second(self, now=None):
+        return now
+
+    def play(self, now, steps):
+        self.steps += steps
+
+
+def still_camera_answer(seen):
+    """The view answer polled 20 s over a camera held still 70 degrees
+    down, its point fixed: (answers, rows). SEEN: a push has tilted the
+    view before."""
+    import math
+    a = run.ViewAnswer(0.0, pace=0.2, camera=(1, 0))
+    a.view_seen = seen
+    r = math.radians(-70.0)
+    samples, t = [], 0.0
+    while t < 20.0:
+        samples.append((t, [[math.cos(r), 0.0, math.sin(r)], [4.0, 2.0, 3.0]]))
+        a.poll(StillPad(), t, t, samples)
+        t = round(t + 0.1, 1)
+    return a.answers, a.rows
+
+
+@check
+def view_answer_rules():
+    """The view answer's rule for a view already there: a camera held
+    still and steep (a menu's, in round 332's runs) is not the first look
+    test met until a push has tilted the view; after one it is."""
+    answers, rows = still_camera_answer(False)
+    assert answers == 0 and len(rows) >= 3 and not any(r["answered"] for r in rows), rows
+    answers, rows = still_camera_answer(True)
+    assert answers >= 1 and rows[1]["way"] == "already there", rows
+    return "%d pushes unanswered before the view tilted; met on the second push after" % len(
+        still_camera_answer(False)[1])
+
+@check
+def live_run():
+    """A whole run with --pad live --answer-view against a stand-in Wine
+    that maps the image's file and the stand-in library's file and plays a
+    level whose three look tests want the view down, up and down: the run
+    gets the library and no script, the harness finds the library in the
+    process and plays the first script's press on its record, then answers
+    the three tests from the camera (a test inverted the other way round
+    too, with another value watched before the camera) and walks; the
+    report has the steps, the answer's rows and the walk; --answer-view
+    without --pad live, or with --then, is refused."""
+    stage = Stage()
+    try:
+        status, o, err = capture(stage.argv("--dry-run", "--no-data", "--answer-view"), stage.env())
+        assert status != 0 and "--answer-view needs --pad live" in err, err
+        status, o, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "live", "--answer-view", "--then",
+                                            "walk"), stage.env())
+        assert status != 0 and "no --then" in err, err
+        library = fake_pad_library(os.path.join(stage.dir, "port_fake_gamepads.dll"))
+        script = os.path.join(stage.dir, "first.txt")
+        with open(script, "w") as f:
+            f.write("0.5 press start-button 0.5 # title screen: start\n")
+        results = []
+        for name, inverted in (("live", ""), ("live-inverted", "1")):
+            seen = os.path.join(stage.dir, name + "-seen.json")
+            # the inverted run watches another value first: the answer finds the camera by its name
+            more = ["--watch", "g_example"] if inverted else []
+            status, o, err = capture(stage.argv("--no-data", "--pad", "live", "--pad-library", library, "--answer-view",
+                                                "--answer-pace", "0.2", "--watch-every", "0.1", "--script", script,
+                                                "--script-delay", "0", "--seconds", "18", "--name", name, *more),
+                                     dict(stage.env("live"), FAKE_PAD_SEEN=seen, FAKE_LEVEL_AT="3",
+                                          FAKE_INVERTED=inverted))
+            assert status == 0, err + o
+            run_env = stage.seen_runs()[-1]["env"]
+            assert "HALO2_PORT_GAMEPAD_SCRIPT" not in run_env and \
+                run_env["HALO2_PORT_GAMEPAD_LIBRARY"] == "Z:" + library, run_env
+            with open(seen) as f:
+                game = json.load(f)
+            report, text = stage.report(name), stage.text(name)
+            lp, a = report["summary"]["live pad"], report["summary"]["answer"]
+            # (a write may fail as the program ends: it unmaps the library)
+            assert lp["found at run second"] is not None and lp["steps made"] == 2 and lp["writes"] >= 10 and \
+                lp["failed writes"] <= 2, lp
+            assert [1, 0x10] in [s[1:] for s in game["seen"]] and game["seen"][-1][1:] == [1, 0], game
+            pads = [(g["what"], g.get("note")) for g in report["summary"]["gamepad"] if "line" in g]
+            assert pads[:2] == [("start-button down", "title screen: start"), ("start-button up", "title screen: start")], \
+                pads[:3]
+            assert game["tests"] == 3 and a["look answers"] == 3 and a["walks from run second"] is not None, (game, a)
+            looks = [r for r in a["rows"] if r["phase"] == "look" and r["answered"]]
+            assert [r["what"] for r in looks[:3]] == ["the view down", "the view up", "the view down"], looks
+            assert game["x"] > 5.5 and a["spiral walks"] >= 1, (game["x"], a)
+            assert ("look test 1: the view down" in [p[1] for p in pads]) and "The view answer" in text and \
+                "gamepad: played by the harness" in text, text
+            if inverted:
+                assert a["inverted at the end"] and any(r.get("way") == "inverted" for r in looks), looks
+            else:
+                assert not a["inverted at the end"] and looks[0]["stick"] == -1, looks
+            with open(os.path.join(stage.out, name, "answer.tsv")) as f:
+                assert f.readline().startswith("run second\tphase\twhat") and len(f.readlines()) == len(a["rows"])
+            results.append("%s: %d pushes, walking from %.1f s" % (name, a["look pushes"], a["walks from run second"]))
+    finally:
+        stage.close()
+    return "; ".join(results)
 
 
 @check
