@@ -2193,6 +2193,18 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // `long` 832 (3750 B, +0x1); the heading's height named once for both height guards 711 (3726 B); the scaled radius
 // ahead of the point transform in both arms re-measured 922; the sphere difference rows in i, j, k order 702 (same
 // score). Body unchanged at 702.
+// M3 lane GA r169 (13 untried compiled fast trials with all 12 matched peers 0x2c0d00, 0x2c1c00, 0x2c1c70, 0x2c1e70,
+// 0x2c1fb0, 0x2c2060, 0x2c2740, 0x2c2910, 0x2c2a70, 0x2c3030, 0x25d810 and 0x29a190 MATCH every run; control 702 at
+// 3727/3731 B, +0x4a, 921/921 insns, al=148, mk=57; body unchanged): `k,j,i` object offset + `distance_squared`
+// before `object_radius` with `!(<=)` (`al=151, mk=51`), sphere moving `basis_dot_xzy(direction, &difference)`
+// (`al=142, mk=55`), `type == 0` `dot3f_kij(&offset, other_direction)` (`al=146, mk=59`) and `memcpy` for `location`
+// (`al=142, mk=55`) all tie 702 (`3727 B`); `dword` grouped `moving | (sphere_flags | obstacle_flags)` 704 (`al=141`);
+// sphere moving `dot3f_kij(direction, &difference)` 706; `4.0f * (k * k)` sphere squared + `!(<=)` + `dot3f_kij` 708
+// (`mk=50`); combined object + in-place sphere scale + `basis_dot_xzy` + grouped flags 711 (`3726 B, mk=50`);
+// in-place `local_a47c5e *= scale` alone 714 (`3726 B`); that bundle plus direct `*(long *)(object + 0x248)` and
+// manual vehicle `delta` + `basis_dot_xzy` 853 (`3719 B`); manual vehicle `delta` keeping `vehicle_index` with
+// `dot3f_kij` / `basis_dot_xzy` 856 / 857 (`3715 B`); `transform4x3f_apply_point` return pointer in the sphere loop
+// 871 (`3721 B, fr=0x2cb0, +0x1`). Body unchanged at 702.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
