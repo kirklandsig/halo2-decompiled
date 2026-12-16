@@ -3766,6 +3766,16 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // `biped->unknown3aa` 82 (253 B: merged into BL, the argument leaves EBX for the stack); the body selected by a NONE
 // start and an `if` 63 (same code); the body as a char selected into a short by if/else, widened for the call, 73
 // (258 B); word_flags_set pairs at all three clears 100 (271 B). Body unchanged.
+// M3 lane 5 r337 (reduced-image screen with 0x1d5120, 0x1c3770 and 0xe0d70 MATCH each run, 0xe0e00 and 0xe1a80 on
+// the first; control 63). Lane 12 r219's getter form rebuilt at 52 (249 B, +0x38; 0x1d5120 as (..., rate, count,
+// result) at its definition, both declarations and the call). Reading on it: the late pass that moves an ALU
+// tuple's memory operand into the first dead register lists, at the size compare, every register but EBP live (EAX
+// the char, ECX the component, EDX the extension, ESI, EDI, EBX), so EBP is taken; the same pass splits the pool
+// base add into EAX in retail and here alike, so retail ran it and found no dead register or no memory temp at the
+// compare. On that form: the component looked up again at the call (the getter on the first lookup) 59 (249 B); the
+// getter's result bound to a `long const &` 52; the component held by reference (`.` member call) 52; the result
+// assigned inside the NONE test (`(rigid_body = ...) != NONE`) 52; `settled` declared at the function's top 52
+// (same code each). Body unchanged.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {
