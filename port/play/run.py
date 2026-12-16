@@ -499,9 +499,14 @@ def summarise(tag_dir, letters, script_steps=()):
     stop = {}
     chain = []
     threads = []
+    ended = None
     for r in rows:
         kind = r[0] if r else ""
-        if kind == "signal" and len(r) >= 4:
+        if kind == "ended" and len(r) >= 2:
+            # lane 7's round 326: how the run ended, its kind in field 1 and
+            # its words in field 2 (Linux and Windows runs alike)
+            ended = {"kind": r[1], "words": r[2] if len(r) > 2 else ""}
+        elif kind == "signal" and len(r) >= 4:
             stop = {"signal": int(r[1]) if r[1].isdigit() else r[1], "at": place(r[2]), "what": r[3]}
         elif kind == "missing" and len(r) >= 5:
             stop = {"missing": r[2], "group": r[1], "called from": place(r[4])}
@@ -517,9 +522,14 @@ def summarise(tag_dir, letters, script_steps=()):
             stop["main stack"] = [place(x) for x in main["stack"].split(" <- ") if x][:16]
     if chain:
         stop["chain"] = chain
+    if not stop and ended:
+        stop = {"text": ended["words"] or ended["kind"]}
     if not stop:
+        # before the ended row: the summary line's words
         m = re.search(r"the run (ended[^;]*|was still going[^;]*)", note)
         stop = {"text": m.group(0) if m else "no stop recorded (run.txt)"}
+    if ended:
+        stop["ended"] = ended
     out["stop"] = stop
     # the gamepad's steps, with the script line's comment
     notes = dict((s["line"], s["note"]) for s in script_steps)
@@ -852,6 +862,8 @@ def report_text(settings, summary, frames):
             s["missing"], s["group"], s["called from"]["text"]))
     else:
         lines.append("stopped: %s" % s.get("text", "?"))
+    if s.get("ended"):
+        lines.append("ended (run.txt's ended row): %s: %s" % (s["ended"]["kind"], s["ended"]["words"]))
     if summary.get("time per frame"):
         lines.append("")
         lines += frame_time_text(summary["time per frame"])
@@ -967,8 +979,10 @@ PLAY_BASES = (47300, 47400, 47500, 47600, 48720, 48820)
 # bases other lanes' runs take (from their READMEs and requests), which
 # port/play's own runs keep clear of; port/menus still runs through this
 # run.py on its own base, so run.py does not refuse them
-OTHER_LANE_BASES = {48300: "port/menus (lane 13's menu paths with the native network)",
-                    51300: "lane 13's native-network scripts (since its round 243)"}
+OTHER_LANE_BASES = {48300: "port/menus on main until lane 13's round 243 lands (its menu paths with the "
+                           "native network)",
+                    51300: "port/menus's native-network scripts from lane 13's round 243 on (game ports "
+                           "52300 to 52306)"}
 
 
 def bases_clash(a, b):

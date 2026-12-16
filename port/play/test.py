@@ -154,25 +154,40 @@ def campaign_order(path):
 
 @check
 def scripts_tutorial():
-    """Round 395: tutorial.txt has campaign.txt's presses at its times
-    first; nothing in the second level before 600 s (its look tests begin
-    at about its game tick 525); three look pushes in seconds (the look
-    turns by the run's seconds, not by ticks), down, up and down, pitch
+    """Rounds 395 and 396: tutorial.txt has campaign.txt's presses at its
+    times first; nothing in the second level before 600 s (its look tests
+    begin at about its game tick 525); three look pushes in seconds (the
+    look turns by the run's seconds, not by ticks), down, up and down, pitch
     only, 10 s apart or more, the first two let go within 3 s (a push held
     on past its test's pass runs into the next test, which wants the other
     way, and the tests count the look inverted: round 395's v4 and w4) and
     the third held 3 s or more (round 394's t8: a short third push at a slow
-    pace left the view above level); then the
-    walk test's step forward and a route of the move stick (right, forward
-    and back only) whose every stop is counted in the game's reads (two
-    ticks a read, so the same distance at any pace); a wait of 100 reads
-    or more for the device test; and only then the look stick, at half
-    deflection or less, and the action button (X); both sticks centred at
-    the end, nothing else pressed. Steps are taken in the file's order
-    (the runtime's order for lines chained by +TIME)."""
+    pace left the view above level); then the walk test's step forward and
+    a route of the move stick (right, forward and back only) whose every
+    stop is counted in the game's reads (closer to the same distance at any
+    pace than seconds, though a leg still spreads with the load: round
+    396), ending with a strafe right and a push forward
+    into the console (round 396: into trigger volume 5, which the device
+    test's loop wants the player in); a wait of 100 reads or more for the
+    device test; only then the look stick, at half deflection or less, and
+    the action button (X), with X pressed before any step; then steps along
+    the console (across the volume wherever the route ended), right and
+    left, both ways, each followed by a push forward into the console, every
+    push stopped after two reads or fewer;
+    both sticks centred at the end, nothing else pressed. Steps are taken in
+    the file's order (the runtime's order for lines chained by +TIME)."""
     menu = run.read_script(os.path.join(run.SCRIPTS, "campaign.txt"))[0]
-    steps, problems = run.read_script(os.path.join(run.SCRIPTS, "tutorial.txt"))
+    path = os.path.join(run.SCRIPTS, "tutorial.txt")
+    steps, problems = run.read_script(path)
     assert not problems, problems
+    with open(path) as f:
+        lines = f.readlines()
+
+    def delay(s):
+        """The +N of a step timed in reads, as a number of reads."""
+        text = lines[s["line"] - 1].split()[0]
+        assert s["clock"] == "reads" and text.startswith("+") and text.endswith("r"), (s["line"], text)
+        return int(text[1:-1])
     key = [(s["time"], s["action"], s["words"]) for s in steps[:len(menu)]]
     assert key == [(s["time"], s["action"], s["words"]) for s in menu], "the menus' presses differ from campaign.txt"
     level = steps[len(menu):]
@@ -185,10 +200,13 @@ def scripts_tutorial():
 
     def pushed(s):
         return s["words"][1:] != ["0", "0"]
-    left = [s for s in level if s["action"] == "stick" and s["words"][0] == "left"]
+
+    def stick(s, which):
+        return s["action"] == "stick" and s["words"][0] == which
+    left = [s for s in level if stick(s, "left")]
     walk = left[0]
     assert pushed(walk) and walk["words"][1:] == ["0", "1"], "the walk test's step is not forward"
-    looks = [s for s in level if s["action"] == "stick" and s["words"][0] == "right" and s["line"] < walk["line"]]
+    looks = [s for s in level if stick(s, "right") and s["line"] < walk["line"]]
     pushes = [s for s in looks if pushed(s)]
     assert [float(s["words"][2]) > 0 for s in pushes] == [False, True, False], "the look tests want down, up, down"
     assert all(s["words"][1] == "0" and abs(float(s["words"][2])) == 1 for s in pushes), "a look push not straight"
@@ -201,27 +219,44 @@ def scripts_tutorial():
         end = [s for s in looks if s["line"] > p["line"]][0]
         assert end["time"] - p["time"] <= 3, \
             "line %d: a look push held over 3 s runs on into the next test, which wants the other way" % p["line"]
-    for a, b in zip(left, left[1:]):
-        assert pushed(a) != pushed(b), "line %d: a move not stopped before the next" % b["line"]
-    assert left[-1]["words"][1:] == ["0", "0"], "the move stick left pushed"
-    assert all(s["words"][1:] in (["1", "0"], ["0", "1"], ["0", "-1"]) for s in left if pushed(s)), \
-        "a move that is not right, forward or back"
-    stops = [s for s in left if not pushed(s)]
-    assert all(s["clock"] == "reads" for s in stops), "a stop of the walk or the route not counted in reads"
-    assert len([s for s in left if pushed(s)]) >= 4, "no route after the walk test"
-    after = [s for s in level if s["line"] > left[-1]["line"]]
-    wait = after[0]
-    assert wait["action"] == "stick" and wait["words"] == ["right", "0", "0"] and wait["clock"] == "reads", wait
-    with open(os.path.join(run.SCRIPTS, "tutorial.txt")) as f:
-        text = f.readlines()[wait["line"] - 1].split()[0]
-    assert text.startswith("+") and int(text[1:-1]) >= 100, "the wait for the device test is under 100 reads"
+    # the wait: the first centred look stick after the walk test, in reads
+    wait = [s for s in level if stick(s, "right") and s["line"] > walk["line"]][0]
+    assert wait["words"] == ["right", "0", "0"] and wait["clock"] == "reads", wait
+    assert delay(wait) >= 100, "the wait for the device test is under 100 reads"
+    route = [s for s in left if s["line"] < wait["line"]]
+    steps_after = [s for s in left if s["line"] > wait["line"]]
+    assert steps_after, "no steps along the console after the wait (round 396)"
+    for moves in (route, steps_after):
+        for a, b in zip(moves, moves[1:]):
+            assert pushed(a) != pushed(b), "line %d: a move not stopped before the next" % b["line"]
+        assert moves and not pushed(moves[-1]), "the move stick left pushed"
+        assert all(s["clock"] == "reads" for s in moves if not pushed(s)), "a stop not counted in reads"
+    assert all(s["words"][1:] in (["1", "0"], ["0", "1"], ["0", "-1"]) for s in route if pushed(s)), \
+        "a move of the route that is not right, forward or back"
+    moved = [s for s in route if pushed(s)]
+    assert len(moved) >= 5, "no route after the walk test"
+    assert moved[-1]["words"][1:] == ["0", "1"] and moved[-2]["words"][1:] == ["1", "0"], \
+        "the route does not end with a strafe right and a push forward into the console (volume 5)"
+    stepped = [s for s in steps_after if pushed(s)]
+    assert all(s["words"][1:] in (["1", "0"], ["-1", "0"], ["0", "1"]) for s in stepped), \
+        "a step that is not right, left or forward"
+    side = [s for s in stepped if s["words"][2] == "0"]
+    assert set(s["words"][1] for s in side) == set(["1", "-1"]), "the steps do not cross back"
+    for a, b in zip(stepped, stepped[1:]):
+        assert (a["words"][2] == "0") != (b["words"][2] == "0"), \
+            "line %d: a step to the side not followed by a push forward into the console" % b["line"]
+    assert stepped[0]["words"][2] == "0", "the steps begin with a push forward"
+    assert all(delay(s) <= 2 for s in steps_after if not pushed(s)), "a step longer than two reads"
     for s in level:
-        if s["action"] == "press" or (s["words"][0] == "right" and s["line"] > walk["line"]):
+        if s["action"] == "press" or (stick(s, "right") and s["line"] > walk["line"]):
             assert s["line"] >= wait["line"], "line %d: the look or X before the route's end" % s["line"]
-        if s["action"] == "stick" and s["words"][0] == "right" and s["line"] > walk["line"]:
+        if stick(s, "right") and s["line"] > walk["line"]:
             assert all(abs(float(v)) <= 0.5 for v in s["words"][1:]), "line %d: the look past half" % s["line"]
-    assert any(s["action"] == "press" for s in after), "no action press for the device test"
-    right = [s for s in level if s["action"] == "stick" and s["words"][0] == "right"]
+    presses = [s for s in level if s["action"] == "press"]
+    assert presses, "no action press for the device test"
+    if stepped:
+        assert presses[0]["line"] < stepped[0]["line"], "no X while still, before the steps"
+    right = [s for s in level if stick(s, "right")]
     assert right[-1]["words"][1:] == ["0", "0"], "the look stick left pushed"
 
 
@@ -811,6 +846,40 @@ def harness_whole_run():
     assert run.clean(os.path.join(work, "play")) >= 1
     assert not os.path.exists(os.path.join(run_dir, "frames"))
     assert os.path.exists(os.path.join(run_dir, "report.txt"))
+
+
+@check
+def ended_row():
+    """Round 396 (lane 7's round 326): run.txt's `ended` row (its kind in
+    field 1, its words in field 2) gives the stop when no signal or missing
+    function row does, in place of the summary line's words; the summary
+    line's words stay the fallback for a run.txt without the row, and a
+    signal row's stop keeps the ended row beside it. The report shows it."""
+    work = os.path.join(scratch(), "ended")
+    letters = run.MapLetters(os.path.join(work, "letters.tsv"))
+
+    def stop_of(name, rows, note):
+        tag_dir = os.path.join(work, name)
+        os.makedirs(tag_dir)
+        with open(os.path.join(tag_dir, "run.txt"), "w") as f:
+            f.write(note + "\n" + "".join("\t".join(r) + "\n" for r in rows))
+        return run.summarise(tag_dir, letters)["stop"]
+    note = "image-run.elf linked; the run ended by itself with status 3 after 9 s; 2 threads"
+    s = stop_of("a", [("ended", "exit", "the program ended through exit with status 3 after 9 s")], note)
+    assert s["text"] == "the program ended through exit with status 3 after 9 s", s
+    assert s["ended"] == {"kind": "exit", "words": "the program ended through exit with status 3 after 9 s"}
+    s = stop_of("b", [], note)
+    assert s["text"] == "the run ended by itself with status 3 after 9 s" and "ended" not in s, s
+    s = stop_of("c", [("signal", "11", "function_31c100+0x2d (src/unknown_31c100.cpp)", "a fault"),
+                      ("ended", "signal", "signal 11 in the game's code")], note)
+    assert s["signal"] == 11 and s["at"]["function"] == "function_31c100", s
+    assert s["ended"]["kind"] == "signal", s
+    s = stop_of("d", [("ended", "time limit")], note)
+    assert s["text"] == "time limit" and s["ended"]["words"] == "", s
+    text = run.report_text({"name": "e", "script": None, "seconds": 9, "graphics": "software",
+                            "port_opt": "3", "data": False, "stand_ins": [], "defines": [], "trace": False},
+                           {"stop": stop_of("e", [("ended", "exit", "the words")], note)}, [])
+    assert "stopped: the words" in text and "ended (run.txt's ended row): exit: the words" in text, text
 
 
 HANGING_LINK = r'''

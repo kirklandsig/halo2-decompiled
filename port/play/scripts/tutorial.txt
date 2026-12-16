@@ -2,23 +2,34 @@
 # with lane 12's round 280 forms in the game's reads) that takes the game
 # through the menus to the first campaign level (campaign.txt's presses at
 # its times), lets the first level's opening play to its end, and then plays
-# the second level's tutorial to its device test (rounds 393 to 395; run.py
-# --xbe names the player's executable). See port/play/README.md, round 395.
+# the second level's tutorial through its device test (rounds 393 to 396;
+# run.py --xbe names the player's executable). See port/play/README.md,
+# rounds 395 and 396.
 # Look tests: the level's first test (up) passes by itself while the look
 # threshold reads 0, so three pushes answer the other three (down, up, down),
 # at full deflection, in seconds (the look turns by the run's seconds), none
 # before 660 s (a push before the tests begin inverts the look), each let go
 # soon after its test passes: a push held on into the next test, which wants
-# the other way, takes the tests' inverted count. Walk test: a step forward.
-# Place tests and the control: a route counted in the game's reads (two ticks
-# a read, so the same distance at any pace): right clear of the start,
+# the other way, takes the tests' inverted count. Walk test: a step forward
+# at 780 s (the test begins at 700 to 725 s and lets the player move up to
+# 30 s later). Place tests: a route counted in the game's reads (closer to
+# the same distance at any pace than seconds, though a leg still spreads by
+# up to 0.4 with the load): right clear of the start,
 # forward to the wall past the table, right along it past the crates, back
-# past the console's far side, and right until the control is ahead, about
-# 1.1 from it on its front. Device test: the view taken to its bottom stop
-# and back up to about 12 degrees below level at half deflection (steady in
-# seconds), then sweeps of the view right and left at half with the action
-# button (X) every second, at five heights. Times are seconds after the
-# game's input start-up unless they end in r (the game's reads).
+# past the console's far side, right until the control and the guide are
+# ahead, and forward into the console, which stops the player in front of
+# the control, at or near trigger volume 5 (a box 0.72 wide the device
+# test's loop wants the player in; round 396). Device test: the view taken
+# to its bottom stop and back up to about 12 degrees below level at half
+# deflection (steady in seconds), so the player looks at the guide (the
+# loop's other wish) and at the control; then the action button (X) every
+# second while still; then steps along the console (two reads to the side,
+# then two forward into it), seven left, twelve right and five left, with
+# 15 s of X after each, so the player crosses the box wherever the route
+# ended (its legs vary by up to 0.7 between runs; a push forward slides the
+# player left along the console's face, and the runs that missed the box
+# ended on its right). Times are seconds after the game's input start-up
+# unless they end in r (the game's reads).
 30    press start-button 8    # title screen: start
 55    press a-button 8        # choose profile: A on the new profile (the first entry)
 80    press start-button 8    # profile name keyboard: start (ends it with the offered name)
@@ -35,7 +46,7 @@
 677.2   stick right 0 0            # centred
 690     stick right 0 -1           # look test 4 (down): down, full, held past level at any pace
 694     stick right 0 0            # centred
-740     stick left 0 1             # walk test: a short step forward
+780     stick left 0 1             # walk test: a short step forward (once the test lets the player move)
 +4r     stick left 0 0             # stop (4 reads)
 +4      stick left 1 0             # place test: strafe right, clear of the start
 +7r     stick left 0 0             # stop
@@ -45,113 +56,509 @@
 +22r    stick left 0 0             # stop
 +3r     stick left 0 -1            # back, past the console's far side
 +18r    stick left 0 0             # stop
-+3r     stick left 1 0             # strafe right: the control ahead, on its front
-+7r     stick left 0 0             # stop
++3r     stick left 1 0             # strafe right: the control and the guide ahead
++9r     stick left 0 0             # stop
++2r     stick left 0 1             # forward into volume 5, up to the console
++6r     stick left 0 0             # stop (the console stops the player)
 +120r   stick right 0 0            # wait for the device test (the guide's walk and lines)
 +0      stick right 0 -0.5         # device test: the view down at half to its stop
 +30     stick right 0 0.5          # up at half 16 s: about 12 degrees below level
 +16     stick right 0 0            # centred
-+1      stick right 0 0            # still, the control ahead
-+0.3    press x-button 0.5         # the action button
-+1      press x-button 0.5         # the action button
-+0.7    stick right 0.5 0          # the view right at half
-+0.3    press x-button 0.5         # the action button
-+1      press x-button 0.5         # the action button
-+1      press x-button 0.5         # the action button
-+0.7    stick right -0.5 0          # the view left at half
-+0.3    press x-button 0.5         # the action button
++1      stick right 0 0            # still, the control and the guide ahead
++0.3    press x-button 0.5         # the action button, still: the loop powers the control
 +1      press x-button 0.5         # the action button
 +1      press x-button 0.5         # the action button
 +1      press x-button 0.5         # the action button
 +1      press x-button 0.5         # the action button
 +1      press x-button 0.5         # the action button
-+0.7    stick right 0.5 0          # the view right at half
-+0.3    press x-button 0.5         # the action button
-+1      press x-button 0.5         # the action button
-+1      press x-button 0.5         # the action button
-+0.7    stick right 0 0            # centred
-+0.5    stick right 0 0.5          # the view up at half (another height)
-+1.5    stick right 0 0            # centred
-+0.5    stick right 0 0            # still, the control ahead
-+0.3    press x-button 0.5         # the action button
-+1      press x-button 0.5         # the action button
-+0.7    stick right 0.5 0          # the view right at half
-+0.3    press x-button 0.5         # the action button
-+1      press x-button 0.5         # the action button
-+1      press x-button 0.5         # the action button
-+0.7    stick right -0.5 0          # the view left at half
-+0.3    press x-button 0.5         # the action button
 +1      press x-button 0.5         # the action button
 +1      press x-button 0.5         # the action button
 +1      press x-button 0.5         # the action button
 +1      press x-button 0.5         # the action button
 +1      press x-button 0.5         # the action button
-+0.7    stick right 0.5 0          # the view right at half
-+0.3    press x-button 0.5         # the action button
-+1      press x-button 0.5         # the action button
-+1      press x-button 0.5         # the action button
-+0.7    stick right 0 0            # centred
-+0.5    stick right 0 -0.5          # the view down at half (another height)
-+3      stick right 0 0            # centred
-+0.5    stick right 0 0            # still, the control ahead
-+0.3    press x-button 0.5         # the action button
-+1      press x-button 0.5         # the action button
-+0.7    stick right 0.5 0          # the view right at half
-+0.3    press x-button 0.5         # the action button
-+1      press x-button 0.5         # the action button
-+1      press x-button 0.5         # the action button
-+0.7    stick right -0.5 0          # the view left at half
-+0.3    press x-button 0.5         # the action button
 +1      press x-button 0.5         # the action button
 +1      press x-button 0.5         # the action button
 +1      press x-button 0.5         # the action button
 +1      press x-button 0.5         # the action button
 +1      press x-button 0.5         # the action button
-+0.7    stick right 0.5 0          # the view right at half
-+0.3    press x-button 0.5         # the action button
-+1      press x-button 0.5         # the action button
-+1      press x-button 0.5         # the action button
-+0.7    stick right 0 0            # centred
-+0.5    stick right 0 0.5          # the view up at half (another height)
-+4.5    stick right 0 0            # centred
-+0.5    stick right 0 0            # still, the control ahead
-+0.3    press x-button 0.5         # the action button
-+1      press x-button 0.5         # the action button
-+0.7    stick right 0.5 0          # the view right at half
-+0.3    press x-button 0.5         # the action button
-+1      press x-button 0.5         # the action button
-+1      press x-button 0.5         # the action button
-+0.7    stick right -0.5 0          # the view left at half
-+0.3    press x-button 0.5         # the action button
 +1      press x-button 0.5         # the action button
 +1      press x-button 0.5         # the action button
 +1      press x-button 0.5         # the action button
 +1      press x-button 0.5         # the action button
 +1      press x-button 0.5         # the action button
-+0.7    stick right 0.5 0          # the view right at half
-+0.3    press x-button 0.5         # the action button
-+1      press x-button 0.5         # the action button
-+1      press x-button 0.5         # the action button
-+0.7    stick right 0 0            # centred
-+0.5    stick right 0 -0.5          # the view down at half (another height)
-+6      stick right 0 0            # centred
-+0.5    stick right 0 0            # still, the control ahead
-+0.3    press x-button 0.5         # the action button
-+1      press x-button 0.5         # the action button
-+0.7    stick right 0.5 0          # the view right at half
-+0.3    press x-button 0.5         # the action button
-+1      press x-button 0.5         # the action button
-+1      press x-button 0.5         # the action button
-+0.7    stick right -0.5 0          # the view left at half
-+0.3    press x-button 0.5         # the action button
 +1      press x-button 0.5         # the action button
 +1      press x-button 0.5         # the action button
 +1      press x-button 0.5         # the action button
 +1      press x-button 0.5         # the action button
 +1      press x-button 0.5         # the action button
-+0.7    stick right 0.5 0          # the view right at half
-+0.3    press x-button 0.5         # the action button
 +1      press x-button 0.5         # the action button
 +1      press x-button 0.5         # the action button
-+0.7    stick right 0 0            # centred
-+1.5    stick right 0 0            # centred at the end
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++0.5    stick left -1 0            # a step left (two reads) along the console
++2r     stick left 0 0             # stop
++1r     stick left 0 1             # forward into the console (two reads): the player against it
++2r     stick left 0 0             # stop
++0.5    press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++0.5    stick left -1 0            # a step left (two reads) along the console
++2r     stick left 0 0             # stop
++1r     stick left 0 1             # forward into the console (two reads): the player against it
++2r     stick left 0 0             # stop
++0.5    press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++0.5    stick left -1 0            # a step left (two reads) along the console
++2r     stick left 0 0             # stop
++1r     stick left 0 1             # forward into the console (two reads): the player against it
++2r     stick left 0 0             # stop
++0.5    press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++0.5    stick left -1 0            # a step left (two reads) along the console
++2r     stick left 0 0             # stop
++1r     stick left 0 1             # forward into the console (two reads): the player against it
++2r     stick left 0 0             # stop
++0.5    press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++0.5    stick left -1 0            # a step left (two reads) along the console
++2r     stick left 0 0             # stop
++1r     stick left 0 1             # forward into the console (two reads): the player against it
++2r     stick left 0 0             # stop
++0.5    press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++0.5    stick left -1 0            # a step left (two reads) along the console
++2r     stick left 0 0             # stop
++1r     stick left 0 1             # forward into the console (two reads): the player against it
++2r     stick left 0 0             # stop
++0.5    press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++0.5    stick left -1 0            # a step left (two reads) along the console
++2r     stick left 0 0             # stop
++1r     stick left 0 1             # forward into the console (two reads): the player against it
++2r     stick left 0 0             # stop
++0.5    press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++0.5    stick left 1  0            # a step right (two reads) along the console
++2r     stick left 0 0             # stop
++1r     stick left 0 1             # forward into the console (two reads): the player against it
++2r     stick left 0 0             # stop
++0.5    press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++0.5    stick left 1  0            # a step right (two reads) along the console
++2r     stick left 0 0             # stop
++1r     stick left 0 1             # forward into the console (two reads): the player against it
++2r     stick left 0 0             # stop
++0.5    press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++0.5    stick left 1  0            # a step right (two reads) along the console
++2r     stick left 0 0             # stop
++1r     stick left 0 1             # forward into the console (two reads): the player against it
++2r     stick left 0 0             # stop
++0.5    press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++0.5    stick left 1  0            # a step right (two reads) along the console
++2r     stick left 0 0             # stop
++1r     stick left 0 1             # forward into the console (two reads): the player against it
++2r     stick left 0 0             # stop
++0.5    press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++0.5    stick left 1  0            # a step right (two reads) along the console
++2r     stick left 0 0             # stop
++1r     stick left 0 1             # forward into the console (two reads): the player against it
++2r     stick left 0 0             # stop
++0.5    press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++0.5    stick left 1  0            # a step right (two reads) along the console
++2r     stick left 0 0             # stop
++1r     stick left 0 1             # forward into the console (two reads): the player against it
++2r     stick left 0 0             # stop
++0.5    press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++0.5    stick left 1  0            # a step right (two reads) along the console
++2r     stick left 0 0             # stop
++1r     stick left 0 1             # forward into the console (two reads): the player against it
++2r     stick left 0 0             # stop
++0.5    press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++0.5    stick left 1  0            # a step right (two reads) along the console
++2r     stick left 0 0             # stop
++1r     stick left 0 1             # forward into the console (two reads): the player against it
++2r     stick left 0 0             # stop
++0.5    press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++0.5    stick left 1  0            # a step right (two reads) along the console
++2r     stick left 0 0             # stop
++1r     stick left 0 1             # forward into the console (two reads): the player against it
++2r     stick left 0 0             # stop
++0.5    press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++0.5    stick left 1  0            # a step right (two reads) along the console
++2r     stick left 0 0             # stop
++1r     stick left 0 1             # forward into the console (two reads): the player against it
++2r     stick left 0 0             # stop
++0.5    press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++0.5    stick left 1  0            # a step right (two reads) along the console
++2r     stick left 0 0             # stop
++1r     stick left 0 1             # forward into the console (two reads): the player against it
++2r     stick left 0 0             # stop
++0.5    press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++0.5    stick left 1  0            # a step right (two reads) along the console
++2r     stick left 0 0             # stop
++1r     stick left 0 1             # forward into the console (two reads): the player against it
++2r     stick left 0 0             # stop
++0.5    press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++0.5    stick left -1 0            # a step left (two reads) along the console
++2r     stick left 0 0             # stop
++1r     stick left 0 1             # forward into the console (two reads): the player against it
++2r     stick left 0 0             # stop
++0.5    press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++0.5    stick left -1 0            # a step left (two reads) along the console
++2r     stick left 0 0             # stop
++1r     stick left 0 1             # forward into the console (two reads): the player against it
++2r     stick left 0 0             # stop
++0.5    press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++0.5    stick left -1 0            # a step left (two reads) along the console
++2r     stick left 0 0             # stop
++1r     stick left 0 1             # forward into the console (two reads): the player against it
++2r     stick left 0 0             # stop
++0.5    press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++0.5    stick left -1 0            # a step left (two reads) along the console
++2r     stick left 0 0             # stop
++1r     stick left 0 1             # forward into the console (two reads): the player against it
++2r     stick left 0 0             # stop
++0.5    press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++0.5    stick left -1 0            # a step left (two reads) along the console
++2r     stick left 0 0             # stop
++1r     stick left 0 1             # forward into the console (two reads): the player against it
++2r     stick left 0 0             # stop
++0.5    press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      press x-button 0.5         # the action button
++1      stick right 0 0            # centred at the end
