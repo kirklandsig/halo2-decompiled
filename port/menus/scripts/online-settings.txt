@@ -1,24 +1,23 @@
 # port/menus/scripts/online-settings.txt: a scripted gamepad (port/runtime's
 # format) for the online entry's other choice with the port's offline network
-# answers: lane 3's slow presses to the main menu (campaign-slow.txt's, at
-# 60, 105 and 150 s, once the title screen is up), then the online entry, whose
+# answers: lane 3's slow presses to the main menu (campaign-slow.txt's, at 60,
+# 105 and 150 s, once the title screen is up), then the online entry, whose
 # dialog offers the console's network settings; that choice launches the
-# console's network settings page, which the port cannot show (its runtime
-# ends the program for the dashboard), so the run shows how the port leaves.
-# Times are seconds after the game's input start-up; each step's comment names
-# the screen the press is meant for and, in brackets, the screen id the game
-# source gives it (port/menus/README.md). A d-pad press is held 8 s, longer
-# than the slowest menu frame measured, so the game reads it at least once;
-# the runner's gate stops the game once the game has read it twice, so it
-# moves the focus exactly once (port/menus/README.md). The next press comes 12
-# s after it.
+# console's network settings page, which the port cannot show (its runtime ends
+# the program for the dashboard), so the run shows how the port leaves. Times
+# are seconds after the game's input start-up; each step's comment names the
+# screen the press is meant for and, in brackets, the screen id the game source
+# gives it (port/menus/README.md). A d-pad move is a tap: down for exactly one
+# of the game's reads, so it moves the focus once at any frame rate (the runner
+# appends the taps to the followed script once the game runs;
+# port/menus/README.md). The next press comes 12 s after it.
 # menus: --seconds 375
 60    press start-button 8    # title screen [0x9]: start
 105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
 150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
-210   press dpad-down 8       # main menu [0x6]: focus to the second entry (online)
+210   tap dpad-down           # main menu [0x6]: focus to the second entry (online)
 222   press a-button 8        # main menu [0x6]: A on the online entry
-247   press dpad-up 8         # dialog, network settings [0x7]: focus to the other choice (the network settings)
+247   tap dpad-up             # dialog, network settings [0x7]: focus to the other choice (the network settings)
 259   press a-button 8        # dialog, network settings [0x7]: A on the focused choice
 284   press b-button 8        # spare B [any]: closes the dialog if it is still open
-309   press dpad-up 8         # main menu [0x6]: the menu still answers (focus moves up)
+309   tap dpad-up             # main menu [0x6]: the menu still answers (focus moves up)

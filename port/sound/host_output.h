@@ -13,14 +13,20 @@
    most frames the host keeps ahead of what it plays: a queue that had
    nothing to give for longer than that has let the host run dry. A nonzero
    held (the same number) has the queue count that as an underrun itself;
-   with held zero the output counts its own (sound_host_underrun). */
+   with held zero the output counts its own (sound_host_underrun). holding,
+   when the output has it, tells on the queue's thread how many frames the
+   host has taken and not played yet (sound_host_unknown when it cannot
+   say); the queue then follows the device's own clock with it (in
+   host_output.c). */
 struct sound_host {
     const char *name;
     int (*play)(const int16_t *stereo, unsigned frames);
     void (*finish)(int played);
     unsigned held;
     unsigned reserve;
+    unsigned (*holding)(void);
 };
+#define sound_host_unknown (~0u)
 
 /* Ten milliseconds: the most one host write takes. Fifty: the buffer the
    server's and the kernel library's outputs ask their hosts for (the

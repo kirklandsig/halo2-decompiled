@@ -12,7 +12,9 @@
    desktop less its task bar, less the window's frame; the window centred
    in the work area), with a frame the player can drag to resize it, each frame stretched into it by
    the graphics library's device-independent bitmap call (the picture
-   fitted with black bars round it, window.c), the window's messages taken
+   fitted with black bars round it, window.c; with the linear or sharp
+   filter, HALO2_PORT_WINDOW_FILTER, the picture blended by window.c's own
+   drawing at its size and handed over by the same call at one to one), the window's messages taken
    on the presenting thread: the keys by their scan codes (turned into the
    USB HID usages the map uses), the mouse's buttons and wheel, its
    motion from the system's raw input (relative, unaffected by the
@@ -30,7 +32,9 @@
    picture not enlarged by the system), and the display is kept on while
    the window is open (the system's execution state, on the presenting
    thread, which lives as long as the run).
-   The capture holds the pointer inside the window and hides it. test.py compiles it for
+   The capture holds the pointer inside the window and hides it. No wait
+   for the display's refresh is added (HALO2_PORT_WINDOW_VSYNC: one note):
+   the desktop's compositor shows the picture whole. test.py compiles it for
    Windows and, with --wine, runs it under Wine on a desktop that has no
    display driver (window_test_windows.c): the window, its frames read
    back, the keys, buttons, wheel, focus and close, the player's resizing,
@@ -55,6 +59,7 @@
 #include <dlfcn.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "window_backend.h"
@@ -239,6 +244,7 @@ static int (PORT_SYSTEM_CALL *port_system_iconic)(void *window);
 static int (PORT_SYSTEM_CALL *port_system_density_aware)(void);
 static uint32_t (PORT_SYSTEM_CALL *port_system_execution_state)(uint32_t state);
 static uint32_t (PORT_SYSTEM_CALL *port_system_ticks)(void);
+static int (PORT_SYSTEM_CALL *port_system_set_text)(void *window, const char *text); /* optional: the title */
 
 /* the calls the display's place and the free room are read with, which a
    test may hand to stand-ins of its own (port_window_system_stand_in), so
@@ -648,6 +654,8 @@ static int port_system_open(char *why, size_t room)
 	   does not count as the user's for the display's idle time) */
 	*(void **)&port_system_density_aware = dlsym(port_system_user, "SetProcessDPIAware");
 	*(void **)&port_system_execution_state = dlsym(port_system_kernel, "SetThreadExecutionState");
+	/* and the call that sets the window's title, for the frame rate in it */
+	*(void **)&port_system_set_text = dlsym(port_system_user, "SetWindowTextA");
 	if (port_system_density_aware)
 		port_system_density_aware();
 	instance = port_system_module(NULL);
@@ -691,7 +699,7 @@ static int port_system_open(char *why, size_t room)
 	}
 	port_system_ask(width, height);
 	port_system_asking = 1;
-	port_system_window = port_system_create(0, "port window", "Halo 2 (native port)",
+	port_system_window = port_system_create(0, "port window", PORT_WINDOW_TITLE,
 		PORT_SYSTEM_STYLE | PORT_SYSTEM_VISIBLE, x, y, rect.right - rect.left, rect.bottom - rect.top, NULL, NULL,
 		instance, NULL);
 	port_system_asking = 0;
@@ -718,6 +726,12 @@ static int port_system_open(char *why, size_t room)
 	mouse.target = port_system_window;
 	if (!port_system_register_raw(&mouse, 1, sizeof(mouse)))
 		port_window_note("the system gives no raw mouse input; the mouse's motion does not reach the game");
+	/* HALO2_PORT_WINDOW_VSYNC: the bitmap call hands the picture to the
+	   desktop's compositor (always on since Windows 8), which shows each
+	   window's picture whole at the display's refresh; nothing here waits */
+	if (port_window_refresh_wanted())
+		port_window_note("the system's own window calls add no wait for the display's refresh (the desktop's "
+			"compositor shows each picture whole); the frames are shown as they come");
 	return 1;
 }
 
@@ -747,11 +761,17 @@ static void port_system_size(unsigned *width, unsigned *height)
 	}
 }
 
+/* the filter's blended picture (port_system_show), kept from one frame to
+   the next */
+static unsigned char *port_system_smooth;
+static size_t port_system_smooth_size;
+
 static int port_system_show(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
 	struct port_window_picture *picture)
 {
 	struct port_system_bitmap header;
 	struct port_system_rect inside;
+	unsigned factor_x, factor_y;
 	void *dc;
 	int drawn;
 	if (pitch % 4 || !port_system_client(port_system_window, &inside) || inside.right <= inside.left ||
@@ -765,6 +785,32 @@ static int port_system_show(const unsigned char *pixels, unsigned width, unsigne
 	header.height = -(int32_t)height;
 	header.planes = 1;
 	header.bits = 32;
+	if (port_window_smoothing(width, height, picture->width, picture->height, &factor_x, &factor_y) !=
+		PORT_WINDOW_NEAREST)
+	{
+		/* the filter's blend: the picture drawn here at its own size (no
+		   bars: the area is the picture), then handed over one to one */
+		struct port_window_picture whole;
+		size_t bytes = (size_t)picture->width * picture->height * 4;
+		if (bytes > port_system_smooth_size)
+		{
+			unsigned char *more = realloc(port_system_smooth, bytes);
+			if (more)
+				port_system_smooth = more, port_system_smooth_size = bytes;
+		}
+		if (bytes <= port_system_smooth_size)
+		{
+			whole.area_width = whole.width = picture->width;
+			whole.area_height = whole.height = picture->height;
+			whole.x = whole.y = 0;
+			port_window_draw(port_system_smooth, (size_t)picture->width * 4, pixels, width, height, pitch, &whole);
+			pixels = port_system_smooth;
+			width = picture->width;
+			height = picture->height;
+			header.width = (int32_t)picture->width;
+			header.height = -(int32_t)picture->height;
+		}
+	}
 	dc = port_system_get_dc(port_system_window);
 	if (!dc)
 		return 0;
@@ -918,8 +964,20 @@ static unsigned port_system_window_id(void)
 	return 0;
 }
 
+static int port_system_title(const char *text)
+{
+	if (!port_system_window)
+		return 0;
+	if (!port_system_set_text)
+	{
+		port_window_note("the system has no call to set the window's title; the title shows no frame rate");
+		return 0;
+	}
+	return port_system_set_text(port_system_window, text) != 0;
+}
+
 const struct port_window_backend port_window_system_backend = {
 	"system", port_system_open, port_system_resize, port_system_size, port_system_show, port_system_pump, port_system_capture,
-	port_system_has_focus, port_system_fullscreen, port_system_describe, port_system_window_id};
+	port_system_has_focus, port_system_fullscreen, port_system_describe, port_system_window_id, port_system_title};
 
 #endif

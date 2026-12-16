@@ -6,38 +6,40 @@
 # once the title screen is up), then the online account choice and system link
 # to a new game's lobby (as system-link-native.txt). The lobby opens with its
 # start entry focused; one d-pad right reaches its second entry, which opens
-# the squad settings (the map, the game type, the game options, then the
-# switch to a campaign, which this script never takes). There: the map (one
-# down from the current map; A picks it and closes the squad settings back to
-# the lobby, whose second entry keeps the focus), then the game type (one down
-# from the current type, A on its first variant, which closes the screens back
-# to the lobby too). Then B leaves the lobby, B back out of the games list and
-# the sign-in to the main menu, B there (the sign-out dialog) and B again (the
+# the squad settings (the map, the game type, the game options, then the switch
+# to a campaign, which this script never takes). There: the map (one down from
+# the current map; A picks it and closes the squad settings back to the lobby,
+# whose second entry keeps the focus), then the game type (one down from the
+# current type, A on its first variant, which closes the screens back to the
+# lobby too). Then B leaves the lobby, B back out of the games list and the
+# sign-in to the main menu, B there (the sign-out dialog) and B again (the
 # profile stays signed in). The runner's guard stops the run if the lobby is
-# ever asked to start a game (the session's countdown). Times are seconds
-# after the game's input start-up; each step's comment names the screen the
-# press is meant for and, in brackets, the screen id the game source gives it
-# (port/menus/README.md). A d-pad press is held 8 s and the runner's gate
-# makes it move the focus exactly once.
+# ever asked to start a game (the session's countdown). Times are seconds after
+# the game's input start-up; each step's comment names the screen the press is
+# meant for and, in brackets, the screen id the game source gives it
+# (port/menus/README.md). A d-pad move is a tap: down for exactly one of the
+# game's reads, so it moves the focus once at any frame rate (the runner
+# appends the taps to the followed script once the game runs;
+# port/menus/README.md).
 # menus: --seconds 756 --tag menus-online --online-loopback 51300 --env PORT_ONLINE_BROADCAST=127.255.255.255
 60    press start-button 8    # title screen [0x9]: start
 105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
 150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
 207   press a-button 8        # online account choice [0x14]: A on its first entry (go on without signing in)
-232   press dpad-up 8         # main menu [0x6]: focus up to the last entry (settings; the list wraps)
-257   press dpad-up 8         # main menu [0x6]: focus up to the fourth entry (system link)
+232   tap dpad-up             # main menu [0x6]: focus up to the last entry (settings; the list wraps)
+257   tap dpad-up             # main menu [0x6]: focus up to the fourth entry (system link)
 269   press a-button 8        # main menu [0x6]: A on system link
 294   press a-button 8        # sign-in [0x1e]: A goes on (the first controller is signed in)
 319   press a-button 8        # system link games [0xd]: A (a new game when none is found)
-344   press dpad-right 8      # system link lobby [0xe]: focus right to its second entry (the squad settings)
+344   tap dpad-right          # system link lobby [0xe]: focus right to its second entry (the squad settings)
 356   press a-button 8        # system link lobby [0xe]: A on the second entry
 381   press a-button 8        # squad settings [0x17]: A on its first entry (the map)
-406   press dpad-down 8       # maps [0xce]: focus down from the current map to the next
+406   tap dpad-down           # maps [0xce]: focus down from the current map to the next
 418   press a-button 8        # maps [0xce]: A picks it (the lobby's map changes; back to the lobby)
 443   press a-button 8        # system link lobby [0xe]: A on the second entry, still focused (the squad settings)
-468   press dpad-down 8       # squad settings [0x17]: focus to its second entry (the game type)
+468   tap dpad-down           # squad settings [0x17]: focus to its second entry (the game type)
 480   press a-button 8        # squad settings [0x17]: A on the game type
-505   press dpad-down 8       # game types [0xcf]: focus down from the current type to the next
+505   tap dpad-down           # game types [0xcf]: focus down from the current type to the next
 517   press a-button 8        # game types [0xcf]: A on it (its variants)
 542   press a-button 8        # the type's variants [0xd0]: A on the focused (first) variant (the lobby's game type changes; back to the lobby)
 567   press b-button 8        # system link lobby [0xe]: B leaves the lobby
@@ -45,4 +47,4 @@
 617   press b-button 8        # sign-in [0x1e]: B back to the main menu
 642   press b-button 8        # main menu [0x6]: B asks whether to sign out (a dialog)
 667   press b-button 8        # dialog, sign out [0x7]: B keeps the profile signed in
-692   press dpad-up 8         # main menu [0x6]: the menu still answers (focus moves up)
+692   tap dpad-up             # main menu [0x6]: the menu still answers (focus moves up)

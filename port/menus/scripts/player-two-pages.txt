@@ -1,0 +1,58 @@
+# port/menus/scripts/player-two-pages.txt: a scripted gamepad (port/runtime's
+# format) for each page of a second player's profile edit menu: lane 3's slow
+# presses to the main menu (campaign-slow.txt's, at 60, 105 and 150 s, once the
+# title screen is up), a second gamepad plugged into port 2, the split screen
+# entry, and on the sign-in screen the second gamepad's A, a new profile and its
+# name keyboard, after which the game opens the new profile's edit menu (0x26,
+# finish_profile_create), which answers the second controller alone. The second
+# player then opens each of its six entries (c_profile_edit_menu_screen: the
+# controller settings 0x27, and in them the thumbsticks 0x29; the multiplayer
+# settings 0x2f, and in them the model 0x34; the voice output 0x37, the voice
+# mask 0x36, appear offline 0x3a and the subtitles 0xf2), B back from each and
+# one down to the next, and B on the edit menu: the sign-in with two signed in.
+# Its B there asks whether to sign it out (the sign-out dialog for the second
+# controller), up and A sign it out, and the first player's B (one signed in)
+# goes back to the main menu. A step for the second gamepad has "pad 2"
+# (port/menus/README.md, "A second player"). Times are seconds after the game's
+# input start-up; each step's comment names the screen the press is meant for
+# and, in brackets, the screen id the game source gives it
+# (port/menus/README.md). A d-pad move is a tap: down for exactly one of the
+# game's reads, so it moves the focus once at any frame rate.
+# menus: --seconds 940
+60    press start-button 8    # title screen [0x9]: start
+105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
+190   pad 2 plug              # [any]: the second gamepad goes into port 2 (nothing on the screen answers it)
+210   tap dpad-down           # main menu [0x6]: focus to the second entry
+235   tap dpad-down           # main menu [0x6]: focus to the third entry (split screen)
+247   press a-button 8        # main menu [0x6]: A on split screen
+272   pad 2 press a-button 8  # sign-in [0x1e]: the second gamepad's A: its own profile choice
+297   pad 2 press a-button 8  # choose profile [0xa]: the second player's A on the new profile (the first entry)
+322   pad 2 press start-button 8 # profile name keyboard [0xa7]: the second player's start (the offered name)
+347   pad 2 press a-button 8  # profile edit menu [0x26]: the second player's A on its first entry
+372   pad 2 press a-button 8  # controller settings [0x27]: the second player's A on its first entry
+397   pad 2 press b-button 8  # thumbsticks [0x29]: B back to the controller settings
+422   pad 2 press b-button 8  # controller settings [0x27]: B back to the edit menu
+447   pad 2 tap dpad-down     # profile edit menu [0x26]: focus to the next entry
+459   pad 2 press a-button 8  # profile edit menu [0x26]: A on the second entry (the multiplayer settings)
+484   pad 2 press a-button 8  # multiplayer settings [0x2f]: A on its first entry (the model)
+509   pad 2 press b-button 8  # model [0x34]: B back to the multiplayer settings
+534   pad 2 press b-button 8  # multiplayer settings [0x2f]: B back to the edit menu
+559   pad 2 tap dpad-down     # profile edit menu [0x26]: focus to the third entry
+571   pad 2 press a-button 8  # profile edit menu [0x26]: A on the third entry (the voice output)
+596   pad 2 press b-button 8  # voice output [0x37]: B back to the edit menu
+621   pad 2 tap dpad-down     # profile edit menu [0x26]: focus to the fourth entry
+633   pad 2 press a-button 8  # profile edit menu [0x26]: A on the fourth entry (the voice mask)
+658   pad 2 press b-button 8  # voice mask [0x36]: B back to the edit menu
+683   pad 2 tap dpad-down     # profile edit menu [0x26]: focus to the fifth entry
+695   pad 2 press a-button 8  # profile edit menu [0x26]: A on the fifth entry (appear offline)
+720   pad 2 press b-button 8  # appear offline [0x3a]: B back to the edit menu
+745   pad 2 tap dpad-down     # profile edit menu [0x26]: focus to the sixth entry
+757   pad 2 press a-button 8  # profile edit menu [0x26]: A on the sixth entry (the subtitles)
+782   pad 2 press b-button 8  # subtitles [0xf2]: B back to the edit menu
+807   pad 2 press b-button 8  # profile edit menu [0x26]: the second player's B closes the menu
+832   pad 2 press b-button 8  # sign-in [0x1e]: the second player's B asks whether to sign it out (a dialog)
+857   pad 2 tap dpad-up       # dialog, sign out [0x7]: focus to the other choice (sign out)
+869   pad 2 press a-button 8  # dialog, sign out [0x7]: the second player's A signs it out
+894   press b-button 8        # sign-in [0x1e]: B (one signed in) back to the main menu
+919   tap dpad-up             # main menu [0x6]: the menu still answers (focus moves up)
