@@ -2840,6 +2840,12 @@ void function_27dd10(void)
 // before the first integer split). Same code (2): the method-1 rotation fraction in a named real, the counter as `=
 // g_5044b4 + 1`, `local_2 = local_2 >> 1`, `!arg_4`, the method-2 vector `+=`; worse: the bit test as `% 2` 438, the
 // group end as an if 208, the inner bound compare reversed 10, the outer 8. Body unchanged.
+// M3 lane 1 r255 (reduced-image screen with 0x281b60 and the six matched walk users 0x285750, 0x288570, 0x289580,
+// 0x28aaa0, 0x27f530 and 0x2898b0, all MATCH unless noted; control 2 / 2; scores here / 0x281b60): quaternion_blend's
+// final store through a `quaternionf *` local copy of the destination 370 / 336 (1747 B; every walk user but 0x289580
+// and 0x28aaa0 regresses); function_288572 choosing the bit-flags cursor ahead of the output target 2 / 2 (0x288570 3,
+// 0x289580 78); node_flags_test as an expression macro 2 / 2 (0x28aaa0 97); component_decompress as an expression macro
+// 2 / 2 (0x289580 78); root_offset_scale as a statement macro 2 / 2 (same code). Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {

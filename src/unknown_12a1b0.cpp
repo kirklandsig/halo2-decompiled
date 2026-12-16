@@ -1095,6 +1095,13 @@ void function_11bed0(s_location *location, point3f const *point);
 // nullable element getter without `if (sound)` 146 (`267 B`), `datum_get_inlined` without `if (sound)` 182 (`297 B`),
 // local `s_location` copy 170 (`287 B`), and `for` with `data_iterator_next_calling`/`data_iterator_next_inlined` 93
 // (`227 B`). Still BLOCKED-BY `0x11bed0`'s inline decision without an extra branch level. Body unchanged at 77.
+// M3 lane 5 r335 (H2M_FAST with 0x11bed0, 0x11be90, 0x16bc00, 0x219cc0, 0x219d90, 0x21cf80, 0x21a1e0, 0x125920,
+// 0x14a280, 0x1d48f0, 0x21dde0 and 0x21cc60 MATCH each run; on this body): the advance (next index and next record)
+// done ahead of the update, the update through the current record 92 (232 B); a typed records pointer read once from
+// the pool for the first record and the latch 85 (224 B); the scans swapped (the inline scan first, the called 0x16bc00
+// scan at the latch) 91 (204 B); the next index named ahead of the update and used for the latch's record 79 (217 B);
+// the first two together 95 (231 B). 0x11bed0 stays expanded in all five. Body unchanged; still BLOCKED-BY 0x11bed0's
+// inline decision.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
