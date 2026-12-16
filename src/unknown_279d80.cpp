@@ -3627,6 +3627,13 @@ void function_2818e0(void)
 // scale case first and the rotation case last 2 / 2; the blend-method chain tested from 4 down to 1 2 / 2 (0x285750 17);
 // the bit test written `(local_2 & 1) == 1` 2 / 2 (0x288570 3, 0x289580 78); the in-place flag `bool const` 2 / 2 (the
 // 2s the same code). Body unchanged.
+// M3 lane 1 r254 (fast screen with 0x27dff0 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x27f530 and 0x2898b0, all MATCH unless noted; control 2 / 2; scores here / 0x27dff0): the sampler's body opened with
+// `__assume`s that its three decoders are non-null 39 / 2 (the pair stays; the scale pass's stores move); that the
+// inheritance and the output array are non-null 2 / 2 (same code); that the node count is positive 62 / 2; that the
+// destination mask is non-null 62 / 2; the rotation decoder's non-null `__assume` at the top of component_decompress
+// 357 / 355 (1690 B, every walk user regresses). Re-measured: the three frame-state sets fraction first 11 / 11. Body
+// unchanged.
 // andrewnakas lane HO: the same counter-block tie as 0x27dff0 (see the lane HO paragraph above 0x27dff0); here
 // region 48, and the same flags-reload height setting (skip 3) gives a byte MATCH. The method-1 fraction in a named
 // real, `!arg_4` and the method-2 vector `+=` keep 2. Body unchanged.
