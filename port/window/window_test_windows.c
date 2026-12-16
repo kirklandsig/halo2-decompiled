@@ -7,8 +7,8 @@
    Linux this file is empty.
 
    The runtime's gamepad slots are stand-ins here: the four calls window.c
-   makes (claim a port, give its state, the call before a read, the
-   Windows gamepad backend's library) are defined below, so the test reads
+   makes (plug a port in, claim a port, give its state, the call before a
+   read of its port) are defined below, so the test reads
    the very state the window hands the runtime and needs none of the
    runtime's input code. The system's calls the test itself makes (find
    the window, read a pixel, post a message, move the focus) are loaded at
@@ -92,12 +92,12 @@ static struct
 {
 	int port, claims;
 	unsigned plugged; /* a bit for each port plugged in */
-	unsigned long given, given_elsewhere;
+	unsigned long given, given_elsewhere, calls_elsewhere;
 	unsigned short buttons;
 	unsigned char analog[8];
 	short left_x, left_y, right_x, right_y;
 	void (PORT_HOST_CALL *before_read)(int port);
-} test_pad = {-1, 0, 0, 0, 0, 0, {0, 0, 0, 0, 0, 0, 0, 0}, 0, 0, 0, 0, NULL};
+} test_pad = {-1, 0, 0, 0, 0, 0, 0, {0, 0, 0, 0, 0, 0, 0, 0}, 0, 0, 0, 0, NULL};
 
 void PORT_HOST_CALL port_gamepad_connect(int port)
 {
@@ -136,16 +136,13 @@ void PORT_HOST_CALL port_gamepad_set_state(int port, unsigned short buttons, con
 	test_pad.right_y = right_y;
 }
 
-void PORT_HOST_CALL port_gamepad_backend_calls(void (PORT_HOST_CALL *before_read)(int port),
-	void (PORT_HOST_CALL *send_rumble)(void))
+/* the call before a read, kept for one port: the window's own */
+void PORT_HOST_CALL port_gamepad_port_calls(int port, void (PORT_HOST_CALL *before_read)(int port))
 {
-	(void)send_rumble;
-	test_pad.before_read = before_read;
-}
-
-const char *PORT_HOST_CALL port_windows_gamepad_library(void)
-{
-	return NULL; /* no gamepad backend holds the call before a read */
+	if (port == test_pad.port)
+		test_pad.before_read = before_read;
+	else
+		test_pad.calls_elsewhere++;
 }
 
 /* a read as the runtime makes it: the call before the read, then the state */
@@ -426,12 +423,12 @@ static long compare_fitted(unsigned width, unsigned height, unsigned pitch)
 	return wrong;
 }
 
-/* after a failed check of the frames mode's window: what the system then
-   says of the window (its inside, its outer rectangle, whether it is
-   minimised) and of the desktop, as a note, so that a miss under a busy
-   Wine says what the window was given (README.md, "Measured with the
-   whole game", eleventh round) */
-static void note_window_shape(const char *when)
+/* after a failed check of the frames or display-none mode's window: what
+   the system then says of the window (its inside, its outer rectangle,
+   whether it is minimised) and of the desktop, as a note under the mode's
+   area, so that a miss under a busy Wine says what the window was given
+   (README.md, "Measured with the whole game", eleventh round) */
+static void note_window_shape(const char *area, const char *when)
 {
 	struct test_rect inside = {0, 0, 0, 0}, outer = {0, 0, 0, 0}, desk = {0, 0, 0, 0};
 	char text[320];
@@ -444,7 +441,7 @@ static void note_window_shape(const char *when)
 		(long)outer.left, (long)outer.top, (long)outer.right, (long)outer.bottom,
 		test_window && system_iconic(test_window) ? "yes" : "no", got_desk ? "" : "(not read) ",
 		(long)(desk.right - desk.left), (long)(desk.bottom - desk.top));
-	test_line("NOTE", "frames", text);
+	test_line("NOTE", area, text);
 }
 
 static int present_test_frame(void)
@@ -478,7 +475,7 @@ static void mode_frames(void)
 	fits = status.width == 640 && status.height == 480 && status.scale == 2 && client_is(640, 480);
 	test_check("port_window_present", "the window's inside is the frame's size times HALO2_PORT_WINDOW_SCALE (2)", fits);
 	if (!opened || !fits)
-		note_window_shape("after the first frame");
+		note_window_shape("frames", "after the first frame");
 	/* the process aware of the display's density from the window's opening
 	   (not before it), and the display kept on: the execution state the
 	   window set on this, the presenting thread, given back by setting
@@ -503,7 +500,7 @@ static void mode_frames(void)
 		compare_window(160, 120, 160 * 4, 2) == 0;
 	test_check("port_window_present", "a frame of another size resizes the window (160 x 120 -> 320 x 240)", resized);
 	if (!resized)
-		note_window_shape("after the frame of another size");
+		note_window_shape("frames", "after the frame of another size");
 	test_check("port_window_present", "a format the window does not show is left out (0)",
 		port_window_present(test_frame, 160, 120, 160 * 4, 0x05) == 0);
 	test_check("port_window_present", "a pitch shorter than the row is refused (0)",
@@ -533,8 +530,8 @@ static void mode_input(void)
 	port_window_read_status(&status);
 	test_check("gamepad", "the window plugs the keyboard and mouse into the port the runtime gives it, once",
 		test_window != NULL && status.port == 0 && test_pad.claims == 1);
-	test_check("gamepad", "the window gives the runtime its call before a read", status.before_read == 1 &&
-		test_pad.before_read != NULL);
+	test_check("gamepad", "the window gives the runtime its call before a read, for its own port alone",
+		status.before_read == 1 && test_pad.before_read != NULL && test_pad.calls_elsewhere == 0);
 	if (!test_window || !test_pad.before_read)
 		return;
 	read_pad();
@@ -717,6 +714,38 @@ static int present_until_over(unsigned width, unsigned height, unsigned seed, un
 		present_sized(width, height, seed);
 	}
 	return (int)waited;
+}
+
+/* after full screen went off (its frame already presented): frames every
+   40 ms until the window is back as before (its frame, size and place),
+   at most for the time given. A way back that the system cut while the
+   display read as another's (under Wine, a moment while another program
+   of the prefix starts) is asked for again at a later frame's events
+   (window_system.c), as the switch on waits for the display's own size
+   (present_until_over); a wait past the first frame is said in a note,
+   so a way back that needed it shows */
+static void wait_back(unsigned width, unsigned height, unsigned seed, const struct test_rect *before,
+	unsigned most, const char *what)
+{
+	struct port_window_status status;
+	struct test_rect at;
+	unsigned waited = 0;
+	char text[240];
+	for (;;)
+	{
+		port_window_read_status(&status);
+		system_window_rect(test_window, &at);
+		if ((status.fullscreen == 0 && same_rect(&at, before)) || waited >= most)
+			break;
+		test_sleep(40);
+		waited += 40;
+		present_sized(width, height, seed);
+	}
+	if (!waited)
+		return;
+	snprintf(text, sizeof(text), "%s: full screen off, the window %s after %u ms of frames", what,
+		status.fullscreen == 0 && same_rect(&at, before) ? "back as before" : "still not back", waited);
+	test_line("NOTE", "display", text);
 }
 
 /* the player's resizing, full screen by F11 and Alt+Enter, and Alt alone */
@@ -1000,6 +1029,7 @@ static void mode_fullscreen_display(void)
 		post_key(SCAN_F11, 1, 0);
 		post_key(SCAN_F11, 0, 0);
 		present_sized(w, h, 3);
+		wait_back(w, h, 3, &before, 1000, "a switch of six");
 		port_window_read_status(&status);
 		system_window_rect(test_window, &at);
 		if (status.fullscreen == 0 && same_rect(&at, &before))
@@ -1119,6 +1149,7 @@ static void mode_fullscreen_display(void)
 	post_key(SCAN_F11, 1, 0);
 	post_key(SCAN_F11, 0, 0);
 	present_sized(w, h, 10);
+	wait_back(w, h, 10, &before, 1000, "after the hold");
 	system_window_rect(test_window, &at);
 	port_window_read_status(&status);
 	test_check("display", "full screen off: the window's frame, size and place as before", status.fullscreen == 0 &&
@@ -1396,6 +1427,7 @@ static void mode_display_fail(void)
 	if (!ok)
 		note_place("named display");
 	switch_off();
+	wait_back(320, 240, 3, &before, 1000, "a display named");
 	system_window_rect(test_window, &at);
 	test_check("display", "full screen off: the window back as before", same_rect(&at, &before));
 
@@ -1464,6 +1496,7 @@ static void mode_display_fail(void)
 	test_check("display", "the readings back: full screen put over the display's own size after the settle time, "
 		"counted once", over_display() && elapsed + 20 >= TEST_SETTLE_MS && status.refits == refits + 1);
 	switch_off();
+	wait_back(320, 240, 3, &before, 1000, "at the end");
 	system_window_rect(test_window, &at);
 	port_window_read_status(&status);
 	test_check("display", "full screen off at the end: the window back as before", status.fullscreen == 0 &&
@@ -1486,6 +1519,8 @@ static void mode_display_none(void)
 	if (!present_sized(320, 240, 1))
 	{
 		test_check("display", "the window opens", 0);
+		test_window = system_find_window("port window", NULL);
+		note_window_shape("display", "the first frame not shown");
 		return;
 	}
 	test_window = system_find_window("port window", NULL);
@@ -1509,8 +1544,17 @@ static void mode_display_none(void)
 	fake.metrics = READ_GIVE;
 	test_check("display", "the metrics giving 900 x 700: full screen over it", switch_until_over(&metrics, 1000));
 	switch_off();
+	wait_back(320, 240, 3, &before, 1000, "display-none");
 	system_window_rect(test_window, &at);
 	test_check("display", "full screen off: the window back as before", same_rect(&at, &before));
+	if (!same_rect(&at, &before))
+	{
+		char text[200];
+		snprintf(text, sizeof(text), "before full screen the window was at (%ld, %ld) to (%ld, %ld)",
+			(long)before.left, (long)before.top, (long)before.right, (long)before.bottom);
+		test_line("NOTE", "display", text);
+		note_window_shape("display", "after full screen off");
+	}
 }
 
 /* the system's cut while the display reads no size (under Wine, for a

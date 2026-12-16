@@ -22,12 +22,14 @@
    and started past the game's own dead zone (9000 on each axis:
    unknown_1248b0.cpp's input_thumbstick_dead_zone), so the slowest motion
    already turns. The state goes to the runtime just before each of the
-   game's reads of the port (port_gamepad_backend_calls) and after each
-   frame's events. A key or button pressed and let go again between two
-   hand-overs still reads as held at the next one, so a tap shorter than
-   a frame reaches the game (port_window_give_state). A gamepad script of
-   the runtime's keeps its port: the window takes the next one
-   (port_window_script_port).
+   game's reads of the window's port (port_gamepad_port_calls, a call for
+   that port alone, so a gamepad backend's own call stays in place) and
+   after each frame's events. A key or button pressed and let go again
+   between two hand-overs still reads as held at the next one, so a tap
+   shorter than a frame reaches the game (port_window_give_state). A
+   gamepad script of the runtime's keeps its port: the window takes the
+   next one (port_window_script_port; the runtime's port_gamepad_claim
+   leaves the same port free, by the same test of the script's file).
 
    The picture. The window can be resized by the player and switched to
    full screen (HALO2_PORT_WINDOW_FULLSCREEN=1 at the start; the key F11,
@@ -74,6 +76,7 @@
 #include "window.h"
 #include "window_backend.h"
 #include "../runtime/host_input.h"
+#include "../runtime/host_faults.h"
 
 /* ---- settings ---- */
 
@@ -801,24 +804,12 @@ void port_window_on_focus(int gained)
 	port_window_capture(gained);
 }
 
-#ifdef _WIN32
-/* the start-up's way for Ctrl+C (port/runtime/windows/start.c): a thread
-   of the program's own calls exit with the status the system's default
-   gives, while the game's thread goes on until the process ends */
-#define PORT_WINDOW_INTERRUPT_STATUS 0xc000013aul
-static void *port_window_end(void *unused)
-{
-	(void)unused;
-	exit((int)PORT_WINDOW_INTERRUPT_STATUS);
-	return NULL;
-}
-#endif
-
-/* the player closed the window: the run ends as Ctrl+C ends it. On Linux
-   that is the system's default for the interrupt signal (the port sets no
-   handler for it: port/link/start.cpp, port/runtime/README.md), so the
-   signal goes to the process with its default action back in place; on
-   Windows it is the start-up's handler's way (above) */
+/* the player closed the window: the run ends as Ctrl+C ends it, through
+   the runtime's port_host_interrupt (host_faults.h): on Linux the
+   interrupt signal with its default action (the port sets no handler for
+   it: port/link/start.cpp, port/runtime/README.md), on Windows the
+   start-up's Ctrl+C way (exit on a thread of its own, the status the
+   system's default gives) */
 void port_window_on_close(void)
 {
 	pthread_mutex_lock(&port_window_lock);
@@ -831,37 +822,11 @@ void port_window_on_close(void)
 	pthread_mutex_unlock(&port_window_lock);
 #ifdef _WIN32
 	fputs("port window: the window was closed; the program ends through exit, as at Ctrl+C\n", stderr);
-	fflush(stderr);
-	{
-		pthread_t thread;
-		pthread_attr_t attributes;
-		pthread_attr_init(&attributes);
-		pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED);
-		if (pthread_create(&thread, &attributes, port_window_end, NULL) != 0)
-			exit((int)PORT_WINDOW_INTERRUPT_STATUS);
-		pthread_attr_destroy(&attributes);
-	}
 #else
 	fputs("port window: the window was closed; the program ends as at Ctrl+C (the interrupt signal)\n", stderr);
-	fflush(stderr);
-	{
-		sigset_t interrupt;
-		int waited;
-		signal(SIGINT, SIG_DFL);
-		sigemptyset(&interrupt);
-		sigaddset(&interrupt, SIGINT);
-		pthread_sigmask(SIG_UNBLOCK, &interrupt, NULL);
-		kill(getpid(), SIGINT);
-		/* the signal ends the process; should every thread hold it off,
-		   the same status by hand */
-		for (waited = 0; waited < 200; waited++)
-		{
-			struct timespec step = {0, 10000000L};
-			nanosleep(&step, NULL);
-		}
-		_exit(128 + SIGINT);
-	}
 #endif
+	fflush(stderr);
+	port_host_interrupt();
 }
 
 /* ---- the picture ---- */
@@ -1309,21 +1274,16 @@ static int port_window_open(unsigned width, unsigned height)
 	   for the script, whose own plug-in at the game's input start then
 	   finds it plugged and keeps it, so the state the window gives after
 	   every frame never covers the script's presses (README.md, "A
-	   gamepad script beside the window"). The runtime's call before each
-	   read, unless Windows's gamepad backend holds it (its gamepads would
-	   then lose their read at the game's call and their stop at exit;
-	   README.md, "Requests") */
+	   gamepad script beside the window"). The runtime's call before
+	   each read of the window's port (one call per port, so the gamepad
+	   backends keep their own call and their stop at exit) */
 	port_window.script_port = port_window_script_port();
 	if (port_window.script_port >= 0)
 		port_gamepad_connect(port_window.script_port);
 	port_window.port = port_gamepad_claim();
-#ifdef _WIN32
-	port_window.hook = port_windows_gamepad_library() == NULL;
-#else
-	port_window.hook = 1;
-#endif
+	port_window.hook = port_window.port >= 0;
 	if (port_window.hook)
-		port_gamepad_backend_calls(port_window_before_read, NULL);
+		port_gamepad_port_calls(port_window.port, port_window_before_read);
 	port_window.sampled = port_window_now();
 	room[0] = 0;
 	if (port_window.scale_auto && port_window.free_width && port_window.free_height)

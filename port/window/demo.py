@@ -103,7 +103,9 @@ first line; after the time limit or Ctrl+C, its "end" row's words on how
 the game then ended) and what the run's log adds to it (stop 9 and --xbe after a memory
 fault with no start-up values; the window's close; the time limit). The
 link keeps only the last part of a long stream in run.log and the whole
-of it beside it (run-stderr.txt); demo.py reads it whole from there.
+of it beside it (run-stderr.txt; for the Windows program, its run folder's
+stderr.txt and stdout.txt beside windows/run.log); demo.py reads it whole
+from there.
 
 The graphics device hands each presented frame to the window itself
 (port/graphics/graphics_target.c). In a tree whose device does not (no
@@ -226,6 +228,16 @@ FRAME_ROWS_FIRST, FRAME_ROWS_LAST = 20, 40
 # lines, its opening line and the first level's lines are then only whole
 # there
 WHOLE_STREAM_RE = re.compile(r"its last (\d+) characters; the whole of it in (run-std(?:out|err)\.txt)")
+# the Windows program's log (port/link.py, windows_run): windows/run.log
+# keeps the last characters of each of the program's streams under
+# headings that do not say so, and the run's folder beside it keeps each
+# stream whole as the program wrote it (with the system's carriage
+# returns, which reading it as text turns into plain line ends, as the
+# link's own reading of it does). Each stream: its heading in the log,
+# what follows its kept part there, and its file in the run's folder
+WINDOWS_RUN_FOLDER = "run"
+WINDOWS_STREAMS = (("--- standard output\n", "\n--- standard error\n", "stdout.txt"),
+                   ("\n--- standard error\n", "\n\n--- Wine's own standard error\n", "stderr.txt"))
 # a run's stretches: rows in a row that are black, the same picture as the
 # row before, or changing pictures (the most listed: the first and the last
 # of a longer run); and the file beside the run's log that keeps the whole
@@ -288,8 +300,11 @@ def log_text(log, began=0.0):
     whole). The link's run.log, with each stream it cut put back whole from
     the file its heading names (WHOLE_STREAM_RE), when that file was
     written since the run began; a stream whose file is older, missing or
-    does not end with the part run.log kept stays cut. Read as single
-    bytes, as the link writes them"""
+    does not end with the part run.log kept stays cut. The Windows
+    program's log the same way, each stream from its file in the run's
+    folder beside the log (WINDOWS_STREAMS), when that is longer than the
+    part the log kept and ends with it. Read as single bytes, as the link
+    writes them"""
     text = log.read_text(encoding="latin-1")
     read = []
     for keep, name in WHOLE_STREAM_RE.findall(text):
@@ -303,6 +318,29 @@ def log_text(log, began=0.0):
         tail = whole[-int(keep):]
         if len(whole) > int(keep) and tail and text.count(tail) == 1:
             text = text.replace(tail, whole, 1)
+            read.append(whole_file)
+    folder = log.with_name(WINDOWS_RUN_FOLDER)
+    for heading, after, name in WINDOWS_STREAMS if folder.is_dir() else ():
+        start = text.find(heading)
+        if start < 0:
+            continue
+        start += len(heading)
+        end = text.find(after, start)
+        if end < 0:
+            if heading != WINDOWS_STREAMS[-1][0]:
+                continue
+            # the last stream: the log's own last line ends it
+            end = len(text) - 1 if text.endswith("\n") else len(text)
+        kept = text[start:end]
+        whole_file = folder / name
+        try:
+            if whole_file.stat().st_mtime < began:
+                continue
+            whole = whole_file.read_text(encoding="latin-1")
+        except OSError:
+            continue
+        if kept and len(whole) > len(kept) and whole.endswith(kept):
+            text = text[:start] + whole + text[end:]
             read.append(whole_file)
     return text, read
 

@@ -958,10 +958,10 @@ static void mode_input()
 
 /* the whole game's order: the window opens at the first frame, and the
    game starts its input after it. The event-device backend's start then
-   takes the runtime's one call before a read, so no read goes through the
-   window's call and the state reaches the game after each frame's events
-   only. Keys, a tap shorter than a frame and a wheel notch must still
-   arrive. */
+   takes the runtime's own call before a read; the window's call is kept
+   for its port alone (port_gamepad_port_calls), so every read of that
+   port still goes through it. Keys, a tap shorter than a frame and a
+   wheel notch must arrive. */
 static void mode_late_input()
 {
 	struct port_window_status status;
@@ -983,8 +983,8 @@ static void mode_late_input()
 	TEST_CHECK("late-input", "and stays until the next frame's events (a second read)", read_pad(g_pad) &&
 		sticks_are(0, 32767, 0, 0));
 	port_window_read_status(&status);
-	TEST_CHECK("late-input", "no read went through the window's call (another backend's start took it)",
-		status.reads == 0);
+	TEST_CHECK("late-input", "both reads went through the window's call, kept for its port though another backend's "
+		"start took the runtime's own", status.reads == 2 && status.before_read == 1);
 	push_key(KEY_W, false);
 	present_test_frame();
 	TEST_CHECK("late-input", "the key let go: nothing held after the next frame", read_pad(g_pad) && nothing_held());

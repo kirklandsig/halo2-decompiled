@@ -26,8 +26,8 @@ its video part only). The modes:
   input        keys, mouse buttons, motion, wheel and focus through the
                library's event queue, read as the game reads its gamepad
   late-input   the whole game's order (the window first, the game's input
-               start after it): the state reaches the game after each
-               frame's events; a tap shorter than a frame still arrives
+               start after it): every read of the window's port still goes
+               through the window's call; a tap shorter than a frame arrives
   script, script-first, script-missing  a gamepad script
                (HALO2_PORT_GAMEPAD_SCRIPT) beside the window: the window
                leaves the script's port (the first) to it, opened before
@@ -1055,6 +1055,56 @@ def demo_sound(log, demo, env):
                    "window's opening line, all 30 frames, the loader's line and the stop-9 hint after the fault "
                    "are there (after a run and with --frames), and says it did; a whole file older than the run, or one that does not end with the "
                    "part the log kept, is not read"))
+    shutil.rmtree(work, ignore_errors=True)
+    # the Windows program's log (port/link.py, windows_run): windows/run.log
+    # keeps the last part of each stream under headings that do not say
+    # so, and the run's folder beside it keeps the program's streams whole
+    # (run/stdout.txt and run/stderr.txt, with the system's carriage
+    # returns); demo.py reads the cut stream whole from there
+    win_out = work / "wcut"
+    win_dir = win_out / "windows"
+    (win_dir / "run").mkdir(parents=True)
+    win_stdout = "port windows: start-up done; calling main\n"
+    win_tail = "\n--- Wine's own standard error\nwine: a line of its own\n"
+    win_log = "image-run-msvcrt.exe under Wine on a desktop with no display driver (a desktop, 1920x1080), 30.0 s, " \
+              "exit 5\n--- standard output\n%s\n--- standard error\n%s\n%s" % (win_stdout, stderr[-keep:], win_tail)
+    (win_dir / "run.log").write_text(win_log, encoding="latin-1")
+    (win_dir / "run" / "stderr.txt").write_bytes(stderr.replace("\n", "\r\n").encode("latin-1"))
+    (win_dir / "run" / "stdout.txt").write_bytes(win_stdout.replace("\n", "\r\n").encode("latin-1"))
+    (win_dir / "run.txt").write_text("image-run-msvcrt.exe under Wine, 30.0 s, exit 5\nended\ttime limit\tthe run was "
+                                     "still going after 30.0 s\n")
+    began = time.time() - 5
+    w_text, w_read = demo.log_text(win_dir / "run.log", began)
+    w_old_text, w_old_read = demo.log_text(win_dir / "run.log", time.time() + 60)
+    (win_dir / "run-other.log").write_text(win_log.replace(stderr[-keep:], stderr[-keep:-1] + "?"), encoding="latin-1")
+    w_odd_text, w_odd_read = demo.log_text(win_dir / "run-other.log", began)
+    (win_dir / "run-other.log").unlink()
+    (win_dir / "run-plain.log").write_text(win_log.replace("\n%s\n%s" % (stderr[-keep:], win_tail), "\n%s\n" % (
+        stderr[-keep:])), encoding="latin-1")
+    w_plain_text, w_plain_read = demo.log_text(win_dir / "run-plain.log", began)
+    (win_dir / "run-plain.log").unlink()
+    printed = io.StringIO()
+    with contextlib.redirect_stdout(printed):
+        demo.report_run(win_out, began, {})
+    said = printed.getvalue().splitlines()
+    checks.append(("PASS" if w_read == [win_dir / "run" / "stderr.txt"] and
+                   w_text.endswith("\n--- standard error\n%s\n%s" % (stderr, win_tail)) and
+                   ("--- standard output\n%s\n" % win_stdout) in w_text and
+                   len(demo.frame_rows(w_text)) == 30 and w_old_read == [] and
+                   0 < len(demo.frame_rows(w_old_text)) < 30 and w_odd_read == [] and
+                   0 < len(demo.frame_rows(w_odd_text)) < 30 and
+                   w_plain_read == [win_dir / "run" / "stderr.txt"] and w_plain_text.endswith(stderr + "\n") and
+                   "  (its stream read whole from %s: the log keeps only its last part)" % (
+                       win_dir / "run" / "stderr.txt") in said and "  " + opening in said and
+                   (win_dir / "frames.tsv").is_file() and
+                   len((win_dir / "frames.tsv").read_text().splitlines()) == 31 and
+                   said[-1] == "  the run's time limit (--seconds) ended it" else "FAIL", "demo",
+                   "a long Windows run's log whose standard error the link cut (its last part in windows/run.log "
+                   "under a heading that does not say so, the program's whole stream with its carriage returns in "
+                   "the run's folder beside it, windows/run/stderr.txt): demo.py reads the stream whole, with or "
+                   "without Wine's own stream after it, so the window's opening line and all 30 frames are there, "
+                   "and says it did; the standard output, not cut, is left as it is; a whole file older than the "
+                   "run, or one that does not end with the part the log kept, is not read"))
     shutil.rmtree(work, ignore_errors=True)
     stand = "port link: stand-in: g_484b38 points at a zero-filled record of 64 bytes (stop 8: the physics solver's " \
             "scratch block)"
