@@ -981,6 +981,12 @@ static inline long bungienet_user_voice_setting(short kind)
 // (request first) 4; the same with the reference first 4; the index read in the handler after the selector call 23; the
 // index read in the handler ahead of the call, the selector taking a const request 5; on main's body the kind declared
 // `register short` 4 (the 4s the same code). Body unchanged.
+// M3 lane 1 r254 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4): the file's one-caller helpers
+// as macros, all with the existing read: the availability test as an expression macro 4; the selector as a statement
+// macro assigning its first argument (same nested tests) 4; the controller lookup as an expression macro (all three
+// functions) 4; all three together 4 (the 4s the same code); all three with a plain kind read 32 (95 B, folded
+// compare); the keyword `inline` on the notify callee 0x18fe9e's definition 4. Re-measured: `__assume(request != NULL)`
+// at the top 4, with a plain read 32. Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
