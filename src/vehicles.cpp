@@ -8481,6 +8481,19 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // from its argument slot after the loop); that with `bool boosting` 1092 (5094 B); that with the first product in a
 // block-scoped matrix 1131 (5046 B, frame 0xd8). `i <= 2` 948 (unrolled, same code). Lead: `3 > i` is a plain loop
 // that keeps retail's shape; every piece is match-only (operand order, named bool). Body unchanged.
+// M3 lane GB r175 (12 untried compiled fast trials with all 11 matched peers 0xf44a0, 0xf4360, 0xf42f0, 0xf4250,
+// 0xf1380, 0x2056e0, 0x30bf0, 0xba1d0, 0xd1210, 0x141f60 and 0x142eb0 MATCH every run, 0 caveats; control 948 at
+// 5094/5094 B, +0x2, fr=0xf8, 1182/1179 insns; body unchanged): on HEAD, `point_offset_along_vector` on both brake
+// terms, `vector3f_add_scaled` on both brake terms, `dive` first in `climb`, and `cross3f` at all three cross sites
+// all tie 948 (`5094 B, fr=0xf8`); `normalize3d(&axis)` alone 959 (`5094 B`); dropping the `maximum_turn_rate` local
+// (inlining the turn-rate product at both `rate` and `spin`) 1035 (`5094 B, fr=0xf4`); two-step in-place subtract +
+// `vector3f_add` in strafe 1039 (`5077 B`); `normalize_inline(&desired.up)` alone 1122 (`5012 B`); nested `MAX`/`MIN`
+// lift alone 1151 (`5187 B`). On the clean `0xd8` base with matched `0xf44a0` and plain `for (i = 0; 3 > i; i++)`
+// rolled reversal (with `bool boosting`, `MAX`/`MIN` lift, `normalize_inline(&desired.up)`, block-scoped `difference`,
+// `normalize3d(&axis)`): 1063 (`5110 B, +0x33, fr=0xd8, 1178/1179 insns, idx=esi, mk=315`, getting retail's frame and
+// index register without a hand-inverted loop); + reusing `facing` as `desired` 1067 (`5080 B, fr=0xd4, 1179/1179
+// insns`); + dropping `maximum_turn_rate`, splitting trig around vector setup, and two-step strafe add 1076 (`5094/5094
+// B, fr=0xd4, 1180/1179 insns, mk=321`). Body unchanged at 948.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {
