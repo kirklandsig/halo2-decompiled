@@ -91,6 +91,9 @@ WINDOWS_WAVE_EXPORTS = {
     "waveOutPrepareHeader": "_port_test_wave_out_prepare@12", "waveOutWrite": "_port_test_wave_out_write@12",
     "waveOutReset": "_port_test_wave_out_reset@4", "waveOutUnprepareHeader": "_port_test_wave_out_unprepare@12",
     "waveOutClose": "_port_test_wave_out_close@4",
+    # the sound device's output's pause and restart (for the game test's
+    # --wave-devices, where this library serves the output too)
+    "waveOutPause": "_port_test_wave_out_pause@4", "waveOutRestart": "_port_test_wave_out_restart@4",
 }
 # the runtime's host layer, which gives the host files C's and POSIX's names
 # on Windows (lane 4's file; read, not changed)

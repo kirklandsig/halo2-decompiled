@@ -3070,6 +3070,10 @@ static void voice_report(long own, bool placed)
    at the edge, only the line. The map's frames must run SPEAK_MAP_FROM
    ms, the file and the listen, or the talk is left out */
 enum { SPEAK_MAP_PLACE = 10000, SPEAK_MAP_FROM = 12000 };
+/* the host's walk before the talk (safe_walk, below): the frames it let
+   the stick go at a drop, and whether it said so */
+static long safe_walk_held;
+static bool safe_walk_told;
 struct s_speak_map
 {
 	bool wanted;
@@ -3110,6 +3114,8 @@ static void speak_map_frame(long own, bool hosting, unsigned int milliseconds)
 		if ((player_unit(own, &parent) != NONE && parent == NONE) || milliseconds >= SPEAK_MAP_FROM - 200)
 		{
 			speak_map.placed = true;
+			if (safe_walk_held)
+				printf("%sthe walk let the stick go in %ld frames at a drop\n", who, safe_walk_held);
 			step("voice: the host puts the others inside its reach, to talk in the map");
 			voice_place(own, true);
 		}
@@ -3277,6 +3283,50 @@ static void look_for_boot_requests(void)
    walk, and after ten seconds the actions when they are asked for (the
    client's half a second behind the host's; the varied ones by the game
    time on every copy) */
+/* the host's walk when the talk in the map is wanted (round 255): the
+   talker must still have its unit when the talk begins. From some of its
+   first places on map A the walk took the host's player off a ledge to
+   its death (2 runs of 4 in round 255); it came back only after the talk
+   had begun, so the host moved nobody and the talk in the map was not
+   tested. So in such a run the host's player faces the world's x axis
+   from the walk's first push on (the game's call for a local player's
+   facing, as the seat tries use it, made every frame, so a new unit
+   faces it too), which makes the stick's directions known on the map:
+   its forward the world's x, its right the world's -y. The stick is let
+   go in every frame whose step would end more than WALK_DROP below the
+   ground under the player, or over no ground; the player stands there
+   until the stick's next direction leads somewhere safe. */
+#define WALK_AHEAD 1.2f
+#define WALK_DROP 1.0f
+
+static void safe_walk(long own, long local_index, s_pad_state *pad)
+{
+	real at[3], here, there;
+	long parent = NONE;
+	if ((pad->left_x == 0 && pad->left_y == 0) || own == NONE || local_index == NONE ||
+		player_unit(own, &parent) == NONE || parent != NONE || !player_unit_position(own, at))
+		return;
+	vector3f forward;
+	forward.i = 1.0f;
+	forward.j = 0.0f;
+	forward.k = 0.0f;
+	function_1874b0(local_index, &forward);
+	real dx = pad->left_y > 0 ? 1.0f : pad->left_y < 0 ? -1.0f : 0.0f;
+	real dy = pad->left_x > 0 ? -1.0f : pad->left_x < 0 ? 1.0f : 0.0f;
+	if (!ground_at(at[0], at[1], at[2], &here))
+		here = at[2];
+	if (ground_at(at[0] + dx * WALK_AHEAD, at[1] + dy * WALK_AHEAD, at[2], &there) && there >= here - WALK_DROP)
+		return;
+	pad->left_x = 0;
+	pad->left_y = 0;
+	if (!safe_walk_told)
+		printf("%sthe walk lets the stick go at a drop: player %ld at (%.3f %.3f %.3f), the step %s (%.1f %.1f) %s\n",
+			who, own, at[0], at[1], at[2], dx > 0 ? "forward" : dx < 0 ? "back" : dy < 0 ? "right" : "left", dx, dy,
+			"(the talk in the map needs the talker's unit)");
+	safe_walk_told = true;
+	safe_walk_held++;
+}
+
 static void pad_frame(unsigned int milliseconds, bool hosting, long acting)
 {
 	s_pad_state pad;
@@ -3355,7 +3405,11 @@ static void pad_frame(unsigned int milliseconds, bool hosting, long acting)
 	else if ((voice_asked && milliseconds >= 10000) || (speak_map.wanted && milliseconds >= SPEAK_MAP_PLACE))
 		;	/* the voice turns, and the talk in the map: the players stand where the host puts them */
 	else if (hosting)
+	{
 		host_stick(milliseconds, &pad);
+		if (speak_map.wanted)
+			safe_walk(own, local_index, &pad);
+	}
 	else
 		client_stick(milliseconds, &pad);
 	/* X only while this copy's own player is alive (round 248, lane 12's
@@ -3418,6 +3472,8 @@ static void in_the_map(const char *directory)
 	memset(boot_flag_on, 0, sizeof(boot_flag_on));
 	memset(boot_window_on, 0, sizeof(boot_window_on));
 	seat_tries = seat_waits = seat_dead = seat_lost = 0;
+	safe_walk_held = 0;
+	safe_walk_told = false;
 	seat_try_last = seat_wait_last = seat_dead_last = NONE;
 	seat_try_vehicle = seat_lost_to = NONE;
 	memset(voice_turns, 0, sizeof(voice_turns));
