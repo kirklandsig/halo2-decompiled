@@ -87,8 +87,10 @@ PORT_IMPORT int __stdcall SetThreadErrorMode(unsigned long mode, unsigned long *
 
 int __cdecl _open(const char *path, int flags, ...);
 int __cdecl _vsnprintf(char *buffer, size_t size, const char *format, va_list arguments);
-/* the C library's fputs, under another name here (fputs is the header's) */
+/* the C library's fputs and fputc, under other names here (fputs and
+   fputc are the header's) */
 int __cdecl port_c_fputs(const char *text, FILE *stream) __asm__("_fputs");
+int __cdecl port_c_fputc(int character, FILE *stream) __asm__("_fputc");
 int64_t __cdecl _time64(int64_t *now);
 
 /* struct _stat64 and struct _finddata64_t, as the C library lays them out */
@@ -228,6 +230,16 @@ int port_host_fputs(const char *text, FILE *stream)
 		return port_c_fputs(text, stream);
 	port_host_error_text(text);
 	return 0;
+}
+
+/* the character as an unsigned char, back when written (EOF otherwise),
+   as C's fputc */
+int port_host_fputc(int character, FILE *stream)
+{
+	unsigned char byte = (unsigned char)character;
+	if (stream != stderr)
+		return port_c_fputc(character, stream);
+	return _write(2, &byte, 1) == 1 ? byte : EOF;
 }
 
 char *port_host_strtok_r(char *text, const char *separators, char **next)

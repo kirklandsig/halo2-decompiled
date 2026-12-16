@@ -13,6 +13,12 @@
    through the 0xf0000000 view; function_13f10: the presentation), keeps
    its own copy of what the frame must hold, and compares byte for byte:
    the memory the game locks, and the pixels the backend holds.
+   Since round 349 the device flips as the console does: after the Swap
+   the back buffer is the other memory, which holds the frame before the
+   one presented (black at first), and the front buffer holds the frame
+   presented. The test keeps a copy of each and exchanges them at every
+   Swap; the frame presented is compared through a lock of the front
+   buffer.
 
    For each presented frame it prints "frame <number> <width> <height>
    <checksum>" with a checksum of its own copy; test.py compares the
@@ -33,6 +39,8 @@ static D3DSurface *g_depth;       /* g_509364 */
 /* the test's own copy of the back buffer: what the frame must hold */
 static DWORD g_width, g_height;
 static DWORD *g_expected;
+/* the copy of the front buffer: the frame last presented */
+static DWORD *g_shown;
 static unsigned char *g_read;
 static int g_frames;
 /* the test's own copy of the depth and stencil buffer (format 0x2a: a
@@ -198,6 +206,11 @@ static void present(void)
 	g_frames++;
 	printf("frame %d %lu %lu %08lx\n", g_frames, (unsigned long)g_width, (unsigned long)g_height,
 		(unsigned long)expected_checksum());
+	/* the flip: the frame presented is the front buffer's now, and the
+	   back buffer is the memory shown before it */
+	DWORD *shown = g_shown;
+	g_shown = g_expected;
+	g_expected = shown;
 }
 
 /* ---- the comparisons ---- */
@@ -219,6 +232,25 @@ static bool memory_holds_expected(void)
 	BYTE *bits = (BYTE *)((DWORD)locked.pBits | 0xf0000000);
 	for (DWORD y = 0; y < g_height && same; y++)
 		same = memcmp(bits + y * locked.Pitch, g_expected + y * g_width, g_width * 4) == 0;
+	return same;
+}
+
+/* the front buffer's memory, as a lock gives it (the backend's image
+   comes to it first), against the copy of the frame last presented */
+static bool shown_holds_expected(void)
+{
+	D3DSurface *front = NULL;
+	D3DLOCKED_RECT locked;
+	bool same = true;
+	D3DDevice_GetBackBuffer(-1, D3DBACKBUFFER_TYPE_MONO, &front);
+	if (!front)
+		return false;
+	D3DSurface_LockRect(front, &locked, NULL, 0);
+	BYTE *bits = (BYTE *)((DWORD)locked.pBits | 0xf0000000);
+	for (DWORD y = 0; y < g_height && same; y++)
+		same = memcmp(bits + y * locked.Pitch, g_shown + y * g_width, g_width * 4) == 0;
+	D3DSurface_UnlockRect(front);
+	D3DResource_Release(front);
 	return same;
 }
 
@@ -312,10 +344,11 @@ int main()
 	g_width = 640;
 	g_height = 480;
 	g_expected = (DWORD *)malloc(720 * 480 * 4);
+	g_shown = (DWORD *)malloc(720 * 480 * 4);
 	g_read = (unsigned char *)malloc(720 * 480 * 4);
 	g_depth_expected = (DWORD *)malloc(720 * 480 * 4);
 	for (DWORD i = 0; i < 720 * 480; i++)
-		g_expected[i] = g_depth_expected[i] = 0;
+		g_expected[i] = g_shown[i] = g_depth_expected[i] = 0;
 
 	/* function_14600: the frame buffers */
 	D3DSurface *front;
@@ -348,22 +381,27 @@ int main()
 		TEST_CHECK("frame", "the image's pixels came to the memory once (drawing backend), or the memory had them",
 			drawing && !checking ? locked.downloads == after.downloads + 1
 				: locked.downloads == 0 && (checking || locked.uploads == 0));
+		DWORD back_data = g_back->Data, front_data = front->Data;
 		present();
-		TEST_CHECK("frame", "the frame presented holds the clear and the game's pixels, byte for byte",
-			backend_holds_expected());
-		TEST_CHECK("frame", "the back buffer's memory holds the same frame", memory_holds_expected());
+		TEST_CHECK("frame", "the frame presented holds the clear and the game's pixels, byte for byte (the front "
+			"buffer's memory)", shown_holds_expected());
+		TEST_CHECK("frame", "the Swap flips: the back and front buffers exchange their memory, as function_14f60 "
+			"follows them by the frame count's parity", g_back->Data == front_data && front->Data == back_data);
+		TEST_CHECK("frame", "and the back buffer is now the other memory, black as it was made, in the backend and "
+			"in the memory", backend_holds_expected() && memory_holds_expected());
 	}
 
-	/* ---- frame 2: no clear of the whole picture: what the frame before
-	   left stays outside the viewport, the game's pixels included ---- */
+	/* ---- frame 2: no clear of the whole picture: what the buffer held
+	   (since the flip, the frame before last's) stays outside the
+	   viewport ---- */
 	{
 		clear_viewport(100, 50, 200, 150, 0xf0, 0x11aa22bb);
-		TEST_CHECK("frame", "a clear of a smaller viewport keeps the game's earlier pixels around it",
+		TEST_CHECK("frame", "a clear of a smaller viewport keeps what the buffer held around it",
 			backend_holds_expected());
 		bool same = game_writes_rectangle(250, 100, 400, 260, 2, true);
 		TEST_CHECK("frame", "the memory holds the frame before the game writes again", same);
 		present();
-		TEST_CHECK("frame", "the second frame, byte for byte", backend_holds_expected());
+		TEST_CHECK("frame", "the second frame, byte for byte", shown_holds_expected());
 	}
 
 	/* ---- frame 3: viewports at and past the target's edges, clears of
@@ -397,7 +435,7 @@ int main()
 		bool same = game_writes_rectangle(300, 200, 340, 260, 1, true);
 		TEST_CHECK("frame", "clears of one and two channels change those bytes of each pixel only", same);
 		present();
-		TEST_CHECK("frame", "the third frame, byte for byte", backend_holds_expected());
+		TEST_CHECK("frame", "the third frame, byte for byte", shown_holds_expected());
 	}
 
 	/* ---- frame 4: every byte value in every channel, at the host's
@@ -414,8 +452,9 @@ int main()
 		TEST_CHECK("frame", "the same at the game's floating-point precision (53 bits)", same);
 		game_writes_rectangle(64, 100, 576, 400, 1, false);
 		present();
-		TEST_CHECK("frame", "the fourth frame, byte for byte", backend_holds_expected());
-		TEST_CHECK("frame", "and in the back buffer's memory", memory_holds_expected());
+		TEST_CHECK("frame", "the fourth frame, byte for byte", shown_holds_expected());
+		TEST_CHECK("frame", "and the back buffer holds the third again, in the backend and in the memory",
+			backend_holds_expected() && memory_holds_expected());
 	}
 
 	/* ---- frame 5: the depth and stencil buffer: each part alone keeps
@@ -480,8 +519,8 @@ int main()
 		TEST_CHECK("depth", "a clear after the lock keeps what the memory held", depth_holds_expected());
 		D3DDevice_SetRenderTarget(g_back, g_depth);
 		present();
-		TEST_CHECK("frame", "the colour is untouched by the depth clears: the fifth frame is the fourth, byte for byte",
-			backend_holds_expected());
+		TEST_CHECK("frame", "the colour is untouched by the depth clears: the fifth frame is the third (its buffer), "
+			"byte for byte", shown_holds_expected());
 	}
 
 	/* ---- the game's colour view of the depth buffer as the target
@@ -574,7 +613,7 @@ int main()
 			after.uncleared == before.uncleared + 1 && backend_holds_expected());
 		D3DDevice_SetRenderTarget(g_back, g_depth);
 		present();
-		TEST_CHECK("frame", "the sixth frame is the fourth again, byte for byte", backend_holds_expected());
+		TEST_CHECK("frame", "the sixth frame is the fourth again (its buffer), byte for byte", shown_holds_expected());
 	}
 
 	/* ---- memory the game hands on (stop 13): a render surface in memory
@@ -680,12 +719,13 @@ int main()
 				}
 			}
 			present();
-			if (!backend_holds_expected())
+			if (!shown_holds_expected())
 				backend_same = false;
 		}
 		TEST_CHECK("frame", "40 frames in a fixed pseudo-random order: the memory holds the frame at every lock", memory_same);
 		TEST_CHECK("frame", "and the backend holds it at every presentation, byte for byte", backend_same);
-		TEST_CHECK("frame", "and the memory after the last of them", memory_holds_expected());
+		TEST_CHECK("frame", "and the back buffer's memory after the last of them (the frame before it)",
+			memory_holds_expected());
 	}
 
 	/* ---- function_128c0's reset to another size: new frame buffers ---- */
@@ -694,7 +734,7 @@ int main()
 		D3DDevice_Reset(&parameters);
 		g_width = 720;
 		for (DWORD i = 0; i < 720 * 480; i++)
-			g_expected[i] = g_depth_expected[i] = 0;
+			g_expected[i] = g_shown[i] = g_depth_expected[i] = 0;
 		D3DDevice_SetRenderTarget(g_back, g_depth);
 		TEST_CHECK("frame", "after the reset the back buffer is 720 wide and black", backend_holds_expected());
 		clear_depth(0, 0, 720, 480, 3, 1.0f, 0);
@@ -704,8 +744,9 @@ int main()
 		bool same = game_writes_rectangle(680, 440, 720, 480, 3, true);
 		TEST_CHECK("frame", "the clear and the lock on the new back buffer", same);
 		present();
-		TEST_CHECK("frame", "the first frame after the reset (720 x 480), byte for byte", backend_holds_expected());
-		TEST_CHECK("frame", "and in the new back buffer's memory", memory_holds_expected());
+		TEST_CHECK("frame", "the first frame after the reset (720 x 480), byte for byte", shown_holds_expected());
+		TEST_CHECK("frame", "and the back buffer after it is the other new buffer, black",
+			backend_holds_expected() && memory_holds_expected());
 	}
 
 	/* ---- the totals, and the shutdown ---- */
@@ -737,18 +778,19 @@ int main()
 			(D3DDevice **)&g_device);
 		g_width = 720;
 		for (DWORD i = 0; i < 720 * 480; i++)
-			g_expected[i] = 0;
+			g_expected[i] = g_shown[i] = 0;
 		D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &g_back);
 		D3DDevice_SetRenderTarget(g_back, NULL);
 		clear_viewport(0, 0, 720, 480, 0xf0, 0x00000000);
 		clear_viewport(1, 1, 718, 478, 0xf0, 0xfffefdfc);
 		present();
 		TEST_CHECK("frame", "a second device (the game creates two) clears and presents, byte for byte",
-			backend_holds_expected() && memory_holds_expected());
+			shown_holds_expected() && backend_holds_expected() && memory_holds_expected());
 		D3DResource_Release(g_back);
 		D3DDevice_Release();
 	}
 
+	test_window_line();
 	printf("done %d failures\n", test_failures);
 	return test_failures ? 1 : 0;
 }

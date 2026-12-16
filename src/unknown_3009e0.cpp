@@ -654,6 +654,9 @@ reached:
 	{
 		return;
 	}
+#if GAME_BUILD
+	__declspec(align(16))
+#endif
 	char buffer[0x100];
 	leaf_3009e0 *leaf = ((shape_3009e0 *)shape)->leaf_at_key(key, buffer);
 	if (closest != 0)

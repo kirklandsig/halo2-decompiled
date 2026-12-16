@@ -145,6 +145,24 @@ int main(void)
 	TEST_CHECK("log2f", "is the power of 2", log2f(g_twof * 4.0f) == 3.0f && log2f(g_halff) == -1.0f);
 	TEST_CHECK("powf", "raises to a power", powf(g_twof, 10.0f) == 1024.0f &&
 		fabsf(powf(g_twof, g_halff) - 1.41421356f) < 2e-7f);
+	{
+		/* within a float's last digit (the Windows forms go through
+		   double); stored as floats first, as sqrtf's are */
+		volatile float sixth = asinf(g_halff), less = asinf(-g_halff), quarter = asinf(-g_halff * g_twof),
+			zero = asinf(g_zero), outside = asinf(g_twof);
+		TEST_CHECK("asinf", "is the arc sine, an odd function",
+			fabsf(sixth - 0.523598776f) <= 6e-8f && fabsf(quarter + 1.57079633f) <= 1.2e-7f && zero == 0.0f &&
+			less == -sixth);
+		TEST_CHECK("asinf", "is not a number outside -1 to 1", isnan(outside));
+	}
+	{
+		volatile float thousand = log10f(g_twof * 500.0f), one = log10f(g_twof / 2.0f),
+			tenth = log10f(g_halff / 5.0f), level = log10f(g_twof * 0.5f + 1.0f), nothing = log10f(g_zero);
+		TEST_CHECK("log10f", "is the power of 10",
+			fabsf(thousand - 3.0f) <= 2.4e-7f && one == 0.0f && fabsf(tenth + 1.0f) <= 1.2e-7f &&
+			fabsf(level - 0.301029996f) <= 3e-8f);
+		TEST_CHECK("log10f", "is minus infinity for 0", isinf(nothing) && nothing < 0.0f);
+	}
 	TEST_CHECK("fmin", "the smaller, and the number when the other is not one",
 		fmin(g_two, g_half) == 0.5 && fmin(g_zero / g_zero, g_two) == 2.0 && fmin(g_two, g_zero / g_zero) == 2.0);
 	TEST_CHECK("fmax", "the larger, and the number when the other is not one",
@@ -154,6 +172,23 @@ int main(void)
 	TEST_CHECK("sin", "the C library's double functions", sin(g_zero) == 0.0 && cos(g_zero) == 1.0 && tan(g_zero) == 0.0 &&
 		fabs(asin(g_two / 2.0) * 2.0 - 3.14159265358979) < 1e-12 && exp(g_zero) == 1.0 && pow(g_two, 10.0) == 1024.0 &&
 		sqrt(g_two * 8.0) == 4.0 && fabs(-g_half) == 0.5);
+
+	/* ---- the standard output ---- */
+	{
+		/* printf's own stream: the middle one of these three lines is made
+		   with fputs, fprintf and fputc to stdout, and the three must come
+		   out whole and in this order (test.py looks for them) */
+		int put, printed, first_mark, second_mark;
+		printf("STDOUT one: printf\n");
+		put = fputs("STDOUT two: fputs, ", stdout);
+		printed = fprintf(stdout, "fprintf %d, fputc", 2);
+		first_mark = fputc('!', stdout);
+		second_mark = fputc('\n', stdout);
+		printf("STDOUT three: printf\n");
+		TEST_CHECK("stdout", "fputs, fprintf and fputc to it give their results",
+			put >= 0 && printed == 16 && first_mark == '!' && second_mark == '\n');
+		TEST_CHECK("fflush", "empties the standard output", fflush(stdout) == 0);
+	}
 
 	/* ---- the floating-point environment ---- */
 	{
@@ -266,6 +301,35 @@ int main(void)
 		}
 		fputs("host_layer_test: a line for the standard error\n", stderr);
 		TEST_CHECK("fputs", "writes to the standard error", 1);
+		TEST_CHECK("fputc", "writes to the standard error and gives the character back",
+			fputc('-', stderr) == '-' && fputc('\n', stderr) == '\n');
+		{
+			/* bytes of every kind, as a sound file's samples are written;
+			   the value given back is the byte written */
+			unsigned char bytes[8];
+			size_t got = 0;
+			int given;
+			remove(second);
+			file = fopen(second, "wb");
+			given = file ? fputc('a', file) : -2;
+			TEST_CHECK("fputc", "writes a character to a file's stream and gives it back", given == 'a');
+			given = file ? fputc(0xff, file) : -2;
+			TEST_CHECK("fputc", "gives back 255 as 255, not as -1", given == 0xff);
+			given = file ? fputc(0, file) : -2;
+			TEST_CHECK("fputc", "writes a zero byte", given == 0);
+			given = file ? fputc(0x141, file) : -2;
+			TEST_CHECK("fputc", "writes the low byte of a larger value and gives that back", given == 0x41);
+			if (file)
+				fclose(file);
+			file = fopen(second, "rb");
+			if (file)
+			{
+				got = fread(bytes, 1, sizeof(bytes), file);
+				fclose(file);
+			}
+			TEST_CHECK("fputc", "the file holds the four bytes", got == 4 && memcmp(bytes, "a\xff\0A", 4) == 0);
+			remove(second);
+		}
 		TEST_CHECK("rename", "moves a file", rename(first, second) == 0);
 		file = fopen(first, "r");
 		TEST_CHECK("rename", "the old name is gone", file == NULL);
