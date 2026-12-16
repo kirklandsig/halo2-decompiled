@@ -3340,6 +3340,17 @@ void function_1f86a0(long actor_index);
 // empty seat through the selection 141. Far radius between read and copy in the original
 // views 6, EAX then AL but the far store comes first. Target bit before the copy with the
 // other two bits together or apart 150/150, all three apart through the selection 141.
+// andrewnakas lane HN (reduced image on EE's j14 form, 2; forced builds with the setter gate opened at the previous
+// function). The remaining +0x1ca default-arm object-index load is one scratch-cursor decision: the back end hands
+// scratch temps to eax, ecx, edx in turn (one cursor per function, busy registers skipped); in the waiting arm the
+// picks run cl (bit 6), edx (0x26c load), eax (idx*3 lea), ecx (table), edx (data), eax (object pointer), ecx (seat
+// short), so the object index takes edx with nothing busy where retail has eax. Setting the cursor to eax at that
+// pick gives a byte MATCH on j14 (on main, the same pick moved gives 1, the je left). Retail needs one more cursor
+// step between the seat read and the object index, edx busy there, or an eax preference; a step anywhere earlier
+// shifts the waiting arm (19). Same code on j14 (2): the seat read through `(short)`, `(word)` or `(short)(long)`
+// casts, a long or short local, a unit pointer or unit index local, `object_header_get(..)->object`, braces on the
+// inner if; the object index with `(long)` or `(dword)` casts or hoisted into a plain else-block local (sunk again);
+// the compare written the other way 4. Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
