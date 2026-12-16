@@ -4886,6 +4886,13 @@ PRIVATE inline real vehicle_angle_fraction(real angle)
 // bytes, one reference at the call) joins the slot of the acceleration, the working velocity copy and the airborne left
 // vector, the newest 12-byte slot it does not overlap; for retail's layout it would have to pass that slot and join the
 // input's.
+// M3 lane 1 r251 (H2M_FAST with 0xa75d0, 0x142640, 0xba690 and 0xf6670, all MATCH each run; control 942 at 4698 B).
+// Retail's glide block computes the pitch, adds it into the torque, and only then computes the lift (ours computes
+// both first), and loads the global up pointer between the rows of the left cross. Forms: the lift computed after the
+// three torque rows 1103 (4714 B); the up pointer assigned after the left vector 1021 (retail's 4666 B); both 982
+// (4682 B). Retail's non-1/2/3 yaw sum adds the k product, then j, then i (ours j, i, then k): the sum written j, k, i
+// 942 (same code); the j and i products in parentheses 1088 (4714 B). The 1/2/3 arm's dot named in a local ahead of
+// the `+ angular_velocity.k` (to stop the `(up.k + 1) * k` fold) 1121 (4730 B). None lower. Body unchanged.
 // @retail 0xf3010
 void __stdcall function_f3010(long vehicle_index, s_vehicle_physics_state *state, real steering)
 {
@@ -6885,6 +6892,12 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // 1, 2, 3, 4, 5, 6, 8, 10, 12 and 16 unused initialised longs at the top 534 each (no numbering state on this body);
 // the velocity selection as the address of a conditional lvalue 534, the velocity pointer declared `const` 534 and the
 // moving dot summed i, j, k with the velocity operand first 534 (all three the same code). Body unchanged.
+// M3 lane 1 r251 (H2M_FAST with 0xf78e0, 0xf78b0, 0xf8070 and 0x24590, all MATCH each run; control 534 at 2974 B),
+// aimed at the 0xb000597 else arm's EBX/EBP pair: the moving dot read through a `vector3f const *` to the facing 534;
+// the moving ratio computed in its own `{}` block 534; the definition's kind word read once into a `short` local for
+// both tests (the case in its own block) 534 (the three the same code); the speed selected just ahead of the driven
+// ratio 565; the blend clamp between the moving and the driven ratios 543. Still BLOCKED-BY 0xf8070 for the zero and
+// result numbering. Body unchanged.
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {
