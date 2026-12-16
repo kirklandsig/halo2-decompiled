@@ -197,18 +197,24 @@ runtime's `operator delete` knows its own blocks:
 - `port_operator_new_owns(address)` answers the same question without
   releasing anything, for the runtime's test and for port code that wants
   to ask first. It is not a game name.
-- GCC's build (round 278). The game's objects name the host's own forms of
-  `new` and `delete` there, which the host's C++ library gives, so the
-  table above is clang's alone. Port code that names the Microsoft forms
-  (`port/library/pages.c` releases the page allocator's object with
-  Microsoft's `operator delete`) still links under GCC: the file gives the
-  four Microsoft names as the host library's nothrow `new` and plain
-  `delete` (and the array pair), each set by a top-level `.set` with the
-  name in quotes, since GCC writes an `__asm__` name on a declaration
-  unquoted and its assembler refuses these. The host's names are weak, so
-  a C program linked without the C++ library gets `malloc` and `free`
-  under them. Measured: a C++ link (100,000 rounds of each pair) and a C
-  link, both exit 0; clang's build is unchanged.
+- GCC's build (round 282) defines none of the four Microsoft names. The
+  game's objects name the host's own forms of `new` and `delete` there,
+  which the host's C++ library gives, so the table above is clang's
+  alone. Port code that releases a block the game allocated uses the
+  game's own function in a Linux-named link (GCC's, or clang's linux
+  target's): `port/library/pages.c` names the host's `operator delete`
+  there (Codex lane B's round 641, with the port pull request), and
+  port/link.py bridges any Microsoft name the port's code calls to the
+  game's function and has a Microsoft-named definition no game object
+  names step aside, clang's four among them (`link/README.md`, "Linux
+  names (the bridge)"; lane 7's rounds 323 and 324). Rounds 278 to
+  281 gave GCC the four names as the host library's pair; with the
+  bridge they were a second way to the same functions, and lane 7 asked
+  for none. Measured on the port pull request's tree, linked by GCC
+  (`link.py --compiler gcc --run 20`) with the old form and without it:
+  the same 248 names left undefined, the same 51 names and 7 globals
+  bridged, and the same end of the run; without it, 4 fewer renamed
+  names and no definition to step aside.
 
 The runtime test checks the table (a block is known from `new` to `delete`
 and no other address is: not one inside a block, not a pool's, not the
@@ -400,8 +406,11 @@ details). A run can be read and driven while it goes (lane 7's options,
   game's main function runs, saying so on the standard output (`run.txt`
   lists those lines). The game's objects are the same with or without
   it. A stand-in is not retail's value: what sets the global is still the
-  game source's question, and stop 9 stays a scratch change
-  (`link/README.md`, "Stand-ins a run asks for").
+  game source's question (`link/README.md`, "Stand-ins a run asks for").
+  Stop 9, the physics library's start-up values, is no longer a scratch
+  change: port/library's loader reads them from the player's own
+  executable (`HALO2_PORT_XBE`; `library/README.md`, "Physics
+  start-up").
 
 Four things about a run that touch this layer:
 
@@ -1134,22 +1143,28 @@ time through the compiled program instead of four), and
 pixels and time), and a draw is shared between threads only when its
 triangles' box is large (`HALO2_PORT_RASTER_SHARED`, in pixels; 16,384
 unless set), in up to four bands a thread that the threads take in turn
-(`HALO2_PORT_RASTER_BANDS`, at most 64), while lane 2's harness
-([speed/README.md](speed/README.md)) measures a run's time, frame by
-frame; the "Switches" table below lists them with every other. Its Vulkan backend
+(`HALO2_PORT_RASTER_BANDS`, at most 64); the "Switches" table below
+lists them with every other. port/speed measures a run's frames and
+processor time; with `HALO2_PORT_XBE` set it reaches the campaign's
+first level ([speed/README.md](speed/README.md)). The graphics device's
+Vulkan backend
 (`HALO2_PORT_GRAPHICS=vulkan`) draws every pixel-stage draw itself: the
 textures as host images with their samplers, the constants in a uniform
 buffer slot per draw, the blend and the depth and stencil tests as
 pipeline state, and render targets read from their own images. With the
 game's data on `d:` and a scripted gamepad (`HALO2_PORT_GAMEPAD_SCRIPT`,
-see [runtime/README.md](runtime/README.md)), a run on the Vulkan backend
-presses its way from the title screen through the menus into the first
-level's loading, and then stops at the level's first physics step
-(`function_31c100`, a write through `g_484b38`, which the game source
-never sets; `online/README.md` lists the same stop). Headless runs are
-now too slow to reach the level (the same script is at the loading
-screen's 12% at 330 s), so use `HALO2_PORT_GRAPHICS=vulkan` for runs that
-should. The screens are from the graphics device's frame file
+see [runtime/README.md](runtime/README.md)), a run presses its way from
+the title screen through the menus into the first level's loading. Its
+first physics step needs two things more: `port/link.py --stand-in
+g_484b38` (stop 8: `function_31c100` writes through `g_484b38`, which
+the game source never sets; `link/README.md`, "Where the run stops", and
+`online/README.md` list it) and the physics library's start-up values
+(stop 9), which port/library's loader reads from the player's own
+executable (`HALO2_PORT_XBE`, or the one at the root of the game's drive;
+[library/README.md](library/README.md), "Physics start-up"). With both,
+the level plays, on the software device and on the Vulkan backend: lane
+2's round 240 measured its steady scene on each with port/speed. The
+screens are from the graphics device's frame file
 (`HALO2_PORT_FRAME_FILE`); `link/README.md` has the link's own numbers.
 
 ## Switches

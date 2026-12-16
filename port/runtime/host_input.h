@@ -121,7 +121,11 @@ int PORT_HOST_CALL port_gamepad_script_check(const char *path);
    each call; from then on the answer is what the start gave (0 once the
    script has read its file, even while an unplug step has the gamepad
    out; -1 when it could not read it). port_gamepad_claim leaves this port
-   free, by the same call. Any thread. */
+   free, by the same call. The window's own test of the file
+   (port_window_script_port in port/window/window.c) gives the same answer
+   before the start, and the window test's script-missing check
+   (port/window/test.py) needs the two to agree: a file that cannot be
+   opened leaves the first port to the window. Any thread. */
 int PORT_HOST_CALL port_gamepad_script_port(void);
 
 #ifdef __cplusplus
