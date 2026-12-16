@@ -2189,6 +2189,13 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // with retail wait clear 216, plus getter reorder 221, plus swapped wait/request parameters 221); single-exit 0x200
 // keeping the shared early return 224 (673 B, hoisting `push edi`); split two-statement shared-use bool 230 (677 B).
 // Body unchanged at 153.
+// M3 lane 1 r255 (reduced-image screens, control 153 at 661/658 B, +0x16): the getter's value in its own local, the
+// wait update reading it, and `result` set from it after the restriction test 156 (653 B, first difference +0x97: the
+// whole entry through the format flags then matches, and the first difference is the inlined getter, where retail
+// clears and sets the result in EDI ahead of the build call); the same with the wait cleared by
+// `else if (shared && !(bitmap->flags & 0x80)) wait = false;` 191 (646 B); the wait update as
+// `wait = wait && (...)` 209 (668 B); the priority without its initialiser and ending in `else priority = 2;` 233 (682
+// B); the level as `long level = 0; if (!unscaled) level = ...;` 184. Body unchanged at 153.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
