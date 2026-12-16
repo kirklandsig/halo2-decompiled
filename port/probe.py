@@ -119,6 +119,15 @@ GCC_FLAGS = ["-m32", "-msse", "-msse2", "-std=gnu++98", "-fsyntax-only",
              "-fms-extensions", "-fshort-wchar", "-malign-double",
              "-fpermissive", "-w", "-fmax-errors=50"]
 
+# The port's own C code (here the compiler layer's runtime, msvc_runtime.c;
+# in port/link.py every port C file since lane 7's round 328): float and
+# double arithmetic in the SSE unit, as the game's own files do theirs
+# (-msse2 above). clang's 32-bit targets and GCC's -m32 pick a processor
+# with no SSE, so without these flags the port's C code computes on the x87
+# (round 285). Code for the host's own ABI that the game's code calls needs
+# -mstackrealign with them on Linux (below).
+HOST_FP_FLAGS = ["-msse2", "-mfpmath=sse"]
+
 # clang: three targets, all with Microsoft's extensions, asm blocks and
 # wchar_t as unsigned short (-fno-wchar; see port/compat/msvc.h), the
 # address of a temporary allowed, as Microsoft's compiler allows it, no
@@ -1259,15 +1268,22 @@ def run_runtime_test(args):
     test_src = compat + "/msvc_runtime_test.cpp"
     runtime_src = compat + "/msvc_runtime.c"
     env = dict(os.environ, LC_ALL="C", LANG="C")
+    # the runtime as the link builds a port C file: float arithmetic in the
+    # SSE unit (HOST_FP_FLAGS, round 285), and the stack realigned on entry
+    # to each function (-mstackrealign, as the runtime's RUNTIME_CC has it):
+    # the game's code keeps the stack 4-byte aligned, as Microsoft's ABI
+    # does, and the SSE code keeps some locals at 16 bytes with aligned
+    # moves (without it the msvc-elf test faults in the float print)
     if args.compiler == "gcc":
-        runtime_cmd = ["gcc", "-m32", "-std=c99", "-O1", "-c", runtime_src]
+        runtime_cmd = ["gcc", "-m32", "-std=c99", "-O1"] + HOST_FP_FLAGS + ["-mstackrealign", "-c", runtime_src]
         game = command(args, test_src, out_dir)
         link_cmd = ["g++", "-m32"]
     else:
         if args.target == "msvc":
             # COFF objects: a Windows program, linked with lld-link
             return run_windows_runtime_test(args)
-        runtime_cmd = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-c", runtime_src]
+        runtime_cmd = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1"] + HOST_FP_FLAGS + ["-mstackrealign", "-c",
+                                                                                         runtime_src]
         game = command(args, test_src, out_dir)
         # the msvc targets' code is not position-independent
         link_cmd = ["clang++", "--target=i686-linux-gnu", "-no-pie"]
@@ -1399,7 +1415,7 @@ WINDOWS_START = "port/runtime/windows/start.c"
 WINDOWS_START_LIBRARY = {"msvcrt": "port/runtime/windows/start_msvcrt.c",
                          "ucrtbase": "port/runtime/windows/start_ucrtbase.c"}
 WINDOWS_ENTRY = "port_windows_start"
-WINDOWS_START_CC = ["clang", "--target=i686-pc-windows-msvc", "-std=c99", "-O1", "-w"]
+WINDOWS_START_CC = ["clang", "--target=i686-pc-windows-msvc", "-std=c99", "-O1", "-w"] + HOST_FP_FLAGS
 # lld-link's flags for the whole game's Windows image, the entry point
 # (/ENTRY:WINDOWS_ENTRY) apart: a 32-bit console program; no default
 # library (the start-up above stands in for the static part of Microsoft's
@@ -1658,8 +1674,9 @@ def windows_runtime_command(args, obj):
     On Windows the runtime calls only plain C functions (no header's form
     of stderr, no thread-local storage: those parts are for an ELF host),
     whose declarations are the same in every C library's headers for 32-bit
-    x86, so the host's headers stand in for Windows's."""
-    cmd = ["clang", "--target=i686-pc-windows-msvc", "-std=c99", "-O1", "-c",
+    x86, so the host's headers stand in for Windows's. Float arithmetic in
+    the SSE unit (HOST_FP_FLAGS), as on Linux."""
+    cmd = ["clang", "--target=i686-pc-windows-msvc", "-std=c99", "-O1"] + HOST_FP_FLAGS + ["-c",
            args.compat + "/msvc_runtime.c", "-o", str(obj)]
     for d in host_include_dirs():
         cmd += ["-idirafter", d]
@@ -2514,17 +2531,17 @@ def run_windows_runtime_test(args):
     if args.print_cases > 0:
         harness_src, harness = win / "print_harness.c", win / "print_harness.obj"
         harness_src.write_text(WINDOWS_PRINT_HARNESS.lstrip())
-        p = run(["clang", "--target=i686-pc-windows-msvc", "-std=c99", "-O1", "-c",
+        p = run(["clang", "--target=i686-pc-windows-msvc", "-std=c99", "-O1"] + HOST_FP_FLAGS + ["-c",
                  str(harness_src), "-o", str(harness)])
         host_runtime = str(win / "msvc_runtime_host.o")
-        q = run(["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-c",
+        q = run(["clang", "--target=i686-linux-gnu", "-std=c99", "-O1"] + HOST_FP_FLAGS + ["-c",
                  args.compat + "/msvc_runtime.c", "-o", host_runtime])
         if p.returncode != 0 or q.returncode != 0:
             print("--runtime --target msvc: the print checks' harness does not build")
             return done(1)
         floats = print_cases(args.print_cases)
         integers = integer_cases(args.print_cases)
-        host = integer_prints(win, ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1"],
+        host = integer_prints(win, ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1"] + HOST_FP_FLAGS,
                               host_runtime, env, log, integers)
         if host is None:
             return done(1)

@@ -71,6 +71,25 @@ same layout in ELF objects) for a Linux build. The flags, and why:
 | link with `-no-pie` (msvc-elf) | Code for Microsoft's targets is not position-independent. |
 | `-DGAME_BUILD=1` (the probe's default with clang; `--no-game-build` leaves it out) | The port builds the whole game, as `tools/game_build.py` does: drafts that do not match yet are in, the checker's stand-ins for them out, and the few globals and class members whose form differs between the two builds (`globals.cpp`, `unknown_081f80.cpp`, `unknown_30e4b0.cpp`, `include/game_results_object.h`) as the whole game has them. The same files compile either way; the objects then define the drafts other files call, and the AI start-up finds the behaviour handler data it needs (`actor_behavior.cpp`, port/link's run). `port/link.py` takes its command from the probe, so it gets the define too. |
 
+**The port's own C code** (the runtime, the compiler layer's
+`msvc_runtime.c`, the other folders' C files) is host code, built with its
+folder's command for the host's own ABI (`i686-linux-gnu`, or
+`i686-pc-windows-msvc` for Windows), not with this table's flags. Those
+targets pick a processor with no SSE, so a command that names no SSE
+computes on the x87 while the game's own code computes in the SSE unit.
+Since round 285 the runtime's commands (`runtime/test.py`'s `RUNTIME_CC`
+and `WINDOWS_CC`) and the compiler layer's (`probe.py`'s `HOST_FP_FLAGS`,
+in `--runtime`, the Windows start-up and `windows_runtime_command`) name
+`-msse2 -mfpmath=sse`, as `port/link.py` does for every port C file on
+Linux since lane 7's round 328 (measured there: the sound mixer's voice
+path 12 to 18% faster, the same 16-bit output). On Linux such code also
+needs `-mstackrealign`: the game's code keeps the stack 4-byte aligned, as
+Microsoft's ABI does, and the SSE code keeps some locals at 16 bytes with
+aligned moves (the compiler layer's runtime has 11 such moves; without the
+realignment the msvc-elf runtime test faults in the float print). The
+runtime's own command has had it from the start; the compiler layer's
+gained it with the SSE flags.
+
 GCC cannot be the port's compiler: it cannot parse Microsoft's `__asm`
 blocks (149 source files and 10 headers have them; the float-to-integer
 helper in one header is the first error of 1,442 files), it has no option
@@ -1151,7 +1170,16 @@ first level ([speed/README.md](speed/README.md)). `port/speed/run.py
 2's round 241), and `port/speed/run.py --analyse NAME --lines --thread
 main` the main thread's alone, by owner (the game's code, each port
 lane's files, the host's libraries), by function and by line (round 242,
-on lane 2's branch). `HALO2_PORT_RASTER_QUEUE`
+on lane 2's branch). `port/speed/run.py --compare A B --span START-END`
+puts kept runs side by side over one part of them: the frames, the
+frames a second and the work a frame (the main thread's busy time and
+every other thread's processor time, the measure that does not move
+with the host's load), summed over the graphics device's two-second
+windows inside that part (round 243, on lane 2's branch).
+`HALO2_PORT_PIXEL_CODE` (round 243, on lane 2's branch) runs the
+software pixel stage's combiners as machine code written once a draw:
+`0` turns it off, `check` runs every span both ways and compares them
+bit for bit. `HALO2_PORT_RASTER_QUEUE`
 (lane 2's draw queue, round 242, on lane 2's branch) has the software
 path's draws drawn behind the device's thread while the game goes on;
 it is off unless asked. The graphics device's
@@ -1190,10 +1218,11 @@ folder's README says more. None changes the game's source: they choose
 the host's way of doing a thing, turn on a measurement or a check, or
 name a file or a folder. Unset is the default. Every switch here is on
 main (2026-12-16: the port pull requests #2163 and #2166 brought the
-ones lanes had on their branches) but the two marked *lane 2's branch*
-(on that lane's branch, not in a pull request yet) or *round 284* (this
-lane's, on its branch); the test programs' own (`HALO2_PORT_TEST_*`)
-are left out.
+ones lanes had on their branches) but those marked *lane 2's branch*
+(on that lane's branch, not in a pull request yet), *lane 4's round
+357* (that lane's round under way when this list was written) or
+*round 284* (this lane's, on its branch); the test programs' own
+(`HALO2_PORT_TEST_*`) are left out.
 
 | Switch | Folder | What it does |
 | --- | --- | --- |
@@ -1219,14 +1248,17 @@ are left out.
 | `HALO2_PORT_RASTER_THREADS` | `graphics/` | how many threads share a large draw in the software stage (1: none) |
 | `HALO2_PORT_PIXEL_PLAN` | `graphics/` (lane 2) | unset or `1`: each draw's pixel program compiled once; `0`: the interpreter alone; `check`: both, compared bit for bit |
 | `HALO2_PORT_PIXEL_SPAN` | `graphics/` (lane 2) | unset or `1`: the compiled program shades four pixels of a row at once; `0`: one at a time |
+| `HALO2_PORT_PIXEL_CODE` | `graphics/` (lane 2; *lane 2's branch*, round 243) | unset or `1`: a draw's combiners run as machine code, written once for the draw; `0`: never (the C combiners for every span); `check`: each span run both ways from the same registers and compared bit for bit, with a count every 500 draws |
 | `HALO2_PORT_RASTER_CENSUS` | `graphics/` (lane 2) | a file the software stage rewrites every two seconds: its draws counted by shape, with their pixels and time (a measurement only) |
 | `HALO2_PORT_RASTER_SHARED` | `graphics/` (lane 2) | the pixels of a draw's triangles' box below which the drawing thread draws it alone (default 16,384; a measurement switch, no pixel changes) |
 | `HALO2_PORT_RASTER_BANDS` | `graphics/` (lane 2) | the bands a shared draw may have, taken by the threads in turn (default four a thread, at most 64; no pixel changes) |
 | `HALO2_PORT_RASTER_QUEUE` | `graphics/` (lane 2; *lane 2's branch*, round 242) | `1`: the software path's draws queued behind the device's thread, drawn in order while the game's main thread goes on, until the device's next wait (no pixel changes); `notes`: the same with a line of counts every 4,096 waits; `check`: the same with each queued draw's texture bytes compared when it is drawn. Off unless set (unset or `0`: every draw drawn at once) |
 | `HALO2_PORT_VERTEX_PLAN` | `graphics/` (lane 4) | unset: each vertex program instruction decoded once; `0`: the words' interpreter; `check`: both, compared bit for bit |
 | `HALO2_PORT_VERTEX_REUSE` | `graphics/` (lane 4) | `0`: every index of an indexed draw runs its vertex again (default: once a draw) |
+| `HALO2_PORT_VERTEX_FOUR` | `graphics/` (lane 4; *lane 4's round 357*) | `0`: one vertex at a time (default: a draw from the vertex streams runs four vertices at once, one a lane of the host's four-wide registers, each the same steps as a vertex alone, when its program writes no constant and every operation is one the four-wide run knows) |
 | `HALO2_PORT_VULKAN_DEPTH_COLOUR` | `graphics/` (lane 4) | `0`: the depth buffer read as a colour texture goes through memory (default: made on the host device) |
 | `HALO2_PORT_VULKAN_TEXTURE_COMPARE` | `graphics/` (lane 4) | `0`: a texture's bytes hashed at every draw (default: compared with a copy) |
+| `HALO2_PORT_VULKAN_TEXTURE_EPOCH` | `graphics/` (lane 4; *lane 4's round 357*) | unset or `1`: a texture's bytes compared with its kept copy once in each of the memory's epochs (the epoch moves on wherever the game or the device may change the memory; a draw in the epoch of the texture's last compare or filling takes its image as it is); `0`: compared at every draw, as before; `check`: compared at every draw, with the compares the epoch would leave out counted, and those of them that found a change |
 | `HALO2_PORT_VULKAN_WIDE_INTEGERS` | `graphics/` (lane 4) | `0`: the host device's 64-bit shader integers left off |
 | `HALO2_PORT_VULKAN_CLEAR_SOME` | `graphics/` (lane 4) | `0`: a clear of some of a pixel's channels (the back buffer's alpha alone) goes through the memory, as before (default: drawn on the host device's image) |
 | `HALO2_PORT_VULKAN_SHADOW_RAW` | `graphics/` (lane 4) | `0`: a shadow map's raw depths for the texel reader go through the memory, as before (default: made on the host device) |

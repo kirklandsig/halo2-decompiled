@@ -26,7 +26,8 @@ lanes), nor is the C runtime (`port/compat/msvc_runtime.c`).
 
 1. builds every `port/runtime/*.c` for the host (`clang --target=i686-linux-gnu
    -std=c99 -O1 -mstackrealign -D_FILE_OFFSET_BITS=64 -D_TIME_BITS=64
-   -Iport/platform`);
+   -msse2 -mfpmath=sse -Iport/platform`: float arithmetic in the SSE unit,
+   as port/link.py builds the port's C files);
 2. screens the exports: every `_Name@N` the runtime defines must be a name the
    game's source uses, and must be the symbol a game object compiled with the
    platform headers references (a generated file takes the address of each);
@@ -444,9 +445,10 @@ part, as every Windows program of the port does (round 276).
 
 - builds those files (`clock_threads.c`, `errors.c`, `handles.c`,
   `files.c`, `paths.c`, `times.c`, `memory.c`, `console.c`, `input.c`,
-  `gamepad_script.c`, `gamepad_windows.c` and `host_windows.c`) for
-  `i686-pc-windows-msvc` (no
-  warnings), `namesakes_test.cpp` and `port/online/online_offline.cpp` as
+  `gamepad_script.c`, `gamepad_windows.c`, `host_windows.c` and
+  `sse_fixup.c`) for `i686-pc-windows-msvc` with float arithmetic in the SSE unit
+  (`-msse2 -mfpmath=sse`, as on Linux; round 285) and no
+  warnings, `namesakes_test.cpp` and `port/online/online_offline.cpp` as
   game objects for the msvc target;
 - builds the port's Windows start-up (`windows/start.c` and each C
   library DLL's part, "The program's start on Windows" below; no

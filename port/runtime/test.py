@@ -106,10 +106,14 @@ HOST_CALLS = ["port_host_path", "port_evdev_attach", "port_gamepad_script_check"
 # and the host's code may assume 16 bytes, so each runtime function
 # realigns it on entry. 64-bit file offsets and times: the game's files
 # and saves can pass 2 GB (unknown_1a08d0.cpp seeks with a high word), and
-# a 32-bit time ends in 2038.
+# a 32-bit time ends in 2038. -msse2 -mfpmath=sse: float and double
+# arithmetic in the SSE unit, not the x87 (the target's own processor, the
+# i686, has no SSE), as port/link.py builds every port C file since lane
+# 7's round 328 and as the game's own files are built; the tests then build
+# the code the link runs (round 285).
 RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-g",
-              "-mstackrealign", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64", "-Wall", "-Wextra", "-Wno-unused-parameter",
-              "-Iport/platform"]
+              "-mstackrealign", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64", "-msse2", "-mfpmath=sse",
+              "-Wall", "-Wextra", "-Wno-unused-parameter", "-Iport/platform"]
 
 # a game object: the port's clang command, taken from port/probe.py's own
 # command() (the msvc-elf target, gnu++11, the fastcall default, the whole
@@ -432,7 +436,8 @@ def run_family(name, test, objs, log):
         compat_runtime = ROOT / COMPAT / "msvc_runtime.c"
         if compat_runtime.exists():
             compat_obj = OUT / "compat_msvc_runtime.o"
-            p = run(["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-c", str(compat_runtime), "-o", str(compat_obj)], log)
+            p = run(["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-msse2", "-mfpmath=sse", "-mstackrealign",
+                     "-c", str(compat_runtime), "-o", str(compat_obj)], log)
             if p.returncode != 0:
                 print("%s: the compiler layer's msvc_runtime.c did not compile" % name)
                 print(p.stderr.strip()[-3000:])
@@ -493,11 +498,14 @@ def run_family(name, test, objs, log):
 # host_windows.h in place of POSIX (only the compiler's own headers): every
 # file but the Linux event-device backend (gamepad_evdev.c), with the
 # Windows gamepad backend in its place (gamepad_windows.c). port/probe.py
-# --windows-link takes this list for the whole game's Windows link.
+# --windows-link takes this list for the whole game's Windows link. Float
+# arithmetic in the SSE unit (-msse2 -mfpmath=sse), as on Linux (RUNTIME_CC)
+# and in the Windows build of the port's other C files (round 285; clang's
+# i686-pc-windows-msvc picks a processor with no SSE).
 WINDOWS_RUNTIME = ["clock_threads.c", "errors.c", "handles.c", "files.c", "paths.c", "times.c", "memory.c",
                    "console.c", "input.c", "gamepad_script.c", "gamepad_windows.c", "host_windows.c", "sse_fixup.c"]
-WINDOWS_CC = ["clang", "--target=i686-pc-windows-msvc", "-std=c99", "-O1", "-Wall", "-Wextra",
-              "-Wno-unused-parameter", "-Iport/platform"]
+WINDOWS_CC = ["clang", "--target=i686-pc-windows-msvc", "-std=c99", "-O1", "-msse2", "-mfpmath=sse",
+              "-Wall", "-Wextra", "-Wno-unused-parameter", "-Iport/platform"]
 WINDOWS_TEST = "namesakes_test.cpp"
 # the other tests run as Windows programs: (family, test)
 WINDOWS_MORE_TESTS = [("the scripted gamepad", "gamepad_script_test.cpp"), ("input", "input_test.cpp"),
