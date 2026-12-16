@@ -1,0 +1,123 @@
+# Exercise the native loader with independent section layouts and one optional game run.
+import os
+from pathlib import Path
+import resource
+import struct
+import subprocess
+import tempfile
+
+FILE_SIZE = 4861952
+BASE = 0x10000
+TABLE = 0x180
+TEXT = 0x47f101  # made-up address and length; the fixture copies nothing from an executable
+TEXT_LENGTH = 40
+POINTER = 0x46fbf0
+MESSAGE = b"Physics library start-up values were not found. Set HALO2_PORT_XBE.\n"
+# Virtual and file order deliberately differ. The text ends at the stored boundary.
+SECTIONS = (
+    (POINTER - 4, 16, 0x800, 16),
+    (TEXT - 5, TEXT_LENGTH + 6, 0xa80, TEXT_LENGTH + 6),
+    (0x44546d, 20, 0x950, 20),
+    (0x415438, 0x100, 0x1200, 0x100),
+)
+
+
+def section_field(row, column):
+    return TABLE + row * 56 + column
+
+
+def make_fixture(path, *, words=(), size=FILE_SIZE, magic=b"XBEH", terminate=True):
+    data = bytearray(0x1400)
+    data[:4] = magic
+    for offset, value in ((0x104, BASE), (0x108, 0x400), (0x10c, 0x490000),
+                          (0x110, 0x178), (0x11c, len(SECTIONS)), (0x120, BASE + TABLE)):
+        struct.pack_into("<I", data, offset, value)
+    for index, (address, memory, offset, stored) in enumerate(SECTIONS):
+        struct.pack_into("<5I", data, section_field(index, 0), 0, address, memory, offset, stored)
+        data[offset:offset + stored] = bytes(1 + (address + i) % 233 for i in range(stored))
+    struct.pack_into("<I", data, 0x804, TEXT)
+    if terminate:
+        data[0xa80 + TEXT_LENGTH + 5] = 0
+    for offset, value in words:
+        struct.pack_into("<I", data, offset, value)
+    with path.open("wb") as stream:
+        stream.write(data)
+        stream.truncate(size)
+
+
+def no_core():
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+
+
+def measure(binary, out):
+    count = 0
+
+    def run(label, mode, env):
+        nonlocal count
+        proc = subprocess.run([binary, mode], env=env, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.PIPE, timeout=15, preexec_fn=no_core)
+        if proc.returncode or proc.stderr != (MESSAGE if mode == "failure" else b""):
+            raise RuntimeError(f"Start-up test failed ({label})")
+        count += 1
+
+    with tempfile.TemporaryDirectory(dir=out) as temp:
+        folder = Path(temp)
+        drive = folder / "drive"
+        drive.mkdir()
+        default = drive / "default.xbe"
+        selected = folder / "selected.xbe"
+        missing = folder / "absent"
+        make_fixture(default)
+        make_fixture(selected)
+        env = dict(os.environ, HALO2_PORT_DRIVE_D=str(drive), PORT_SYNTHETIC_STARTUP="1")
+        env.pop("HALO2_PORT_XBE", None)
+        run("disc root", "valid", env)
+        run("explicit path", "valid", dict(env, HALO2_PORT_XBE=str(selected), HALO2_PORT_DRIVE_D=str(missing)))
+        run("missing explicit path takes precedence", "failure", dict(env, HALO2_PORT_XBE=str(missing)))
+        run("empty explicit path takes precedence", "failure", dict(env, HALO2_PORT_XBE=""))
+        run("missing disc root", "failure", dict(env, HALO2_PORT_DRIVE_D=str(missing)))
+        run("directory as executable", "failure", dict(env, HALO2_PORT_XBE=str(drive)))
+        run("no configuration", "failure", {k:v for k,v in env.items() if k != "HALO2_PORT_DRIVE_D"})
+
+        cases = (
+            ("signature", dict(magic=b"test")),
+            ("short header", dict(size=0x108)),
+            ("short file past the last section", dict(size=FILE_SIZE - 1)),
+            ("long file", dict(size=FILE_SIZE + 1)),
+            ("undersized headers", dict(words=[(0x108, 0x100)])),
+            ("undersized image header", dict(words=[(0x110, 0x124)])),
+            ("table inside image header", dict(words=[(0x120, BASE + 0x160)])),
+            ("table before image base", dict(words=[(0x120, BASE - 4)])),
+            ("table crossing header end", dict(words=[(0x108, TABLE + 4 * 56 - 1)])),
+            ("empty section table", dict(words=[(0x11c, 0)])),
+            ("section count overflow", dict(words=[(0x11c, 0xffffffff)])),
+            ("virtual image overflow", dict(words=[(0x10c, 0xffffffff)])),
+            ("virtual section outside image", dict(words=[(section_field(1, 4), 0xffffff00)])),
+            ("raw data in header", dict(words=[(section_field(1, 12), 0x100)])),
+            ("raw data outside file", dict(words=[(section_field(2, 12), FILE_SIZE - 19)])),
+            ("late fixed field crosses raw end", dict(words=[(section_field(2, 16), 6)])),
+            ("late fixed field crosses virtual end", dict(words=[(section_field(2, 8), 6)])),
+            ("fixed field outside sections", dict(words=[(section_field(3, 4), 0x416000)])),
+            ("pointer crosses section end", dict(words=[(section_field(0, 16), 7)])),
+            ("text address in a gap", dict(words=[(0x804, TEXT - 6)])),
+            ("text address at virtual end", dict(words=[(0x804, TEXT + TEXT_LENGTH + 1)])),
+            ("ambiguous text address", dict(words=[(0x11c, 5), (section_field(4, 4), TEXT),
+                                                   (section_field(4, 8), 1)])),
+            ("overlap inside text span", dict(words=[(0x11c, 5), (section_field(4, 4), TEXT + 16),
+                                                     (section_field(4, 8), 1)])),
+            ("unterminated text", dict(terminate=False)),
+            ("terminator outside stored data", dict(words=[(section_field(1, 16), TEXT_LENGTH + 5)])),
+            ("terminator outside virtual data", dict(words=[(section_field(1, 8), TEXT_LENGTH + 5)])),
+        )
+        for label, changes in cases:
+            make_fixture(selected, **changes)
+            run(label, "failure", dict(env, HALO2_PORT_XBE=str(selected)))
+
+    if "HALO2_PORT_XBE" in os.environ:
+        env = dict(os.environ)
+        env.pop("PORT_SYNTHETIC_STARTUP", None)
+        run("player executable", "retail", env)
+        real = "player executable passed"
+    else:
+        real = "player executable skipped (HALO2_PORT_XBE unset)"
+    return count, real
