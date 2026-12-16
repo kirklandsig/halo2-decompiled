@@ -1485,6 +1485,9 @@ CLOCK_PAUSES_MS = "1500,3000,2500,1500,500"
 CLOCK_PAUSES = 5
 CLOCK_MOST_CPU = 0.02
 CLOCK_WHOLE_QUEUE_MS = "8000"
+# clock_test.c's rooms run: the seconds at its end that must be exactly
+# silent and cost no more a frame than its start, with sound going in.
+ROOMS_LAST_S = 10
 CLOCK_CALLBACKS = ["0", "4", "1", "2", "3", "4"]
 
 
@@ -1567,6 +1570,7 @@ def clock_checks(host, nm, objects, device_objects, env, log):
                                         dict(base, SOUND_STAND_IN_RECORD=str(record), **extra), out / name, record,
                                         f"clock_test play {CLOCK_PAUSES_MS} ({label})")
         results = {label: r.finish(log) for label, r in runs.items()}
+        rooms = run([binary, "rooms"], log)
         passed, failed = [], []
 
         def check(label, problems):
@@ -1642,6 +1646,19 @@ def clock_checks(host, nm, objects, device_objects, env, log):
         data = result.record.read_bytes() if result.record.exists() else b""
         problems = common(result, 0) + clock_sound_problems(data)
         check(f"clock: alsa without the clock through a {CLOCK_WHOLE_QUEUE_MS} ms queue keeps the sounds whole",
+              problems)
+        # the rooms: a tail left to decay goes exactly silent, at no more cost than with sound going in
+        found = re.search(r"^ROOMS (\d+) (\d+) (\d+) (\d+)$", rooms, re.M)
+        problems = [] if found else ["no ROOMS line: " + rooms[-300:]]
+        if found:
+            loud_ns, last_ns, sounding, silent_end = map(int, found.groups())
+            if sounding:
+                problems.append(f"{sounding} frames of the last {ROOMS_LAST_S} s not silent")
+            if last_ns > loud_ns:
+                problems.append(f"{last_ns} ns a frame once quiet against {loud_ns} ns with sound going in")
+        check(f"clock: the rooms' tails go silent and then cost no more (2 s of sound into both rooms, then 30 s "
+              f"of none: {loud_ns} ns a frame with sound going in, {last_ns} ns over the last {ROOMS_LAST_S} s, "
+              f"the last {silent_end / 48000:.1f} s exactly zero)" if found else "clock: the rooms' tails",
               problems)
         for path in out.glob("*.pcm"):
             path.unlink()
