@@ -1928,6 +1928,10 @@ long function_10f5f0(long object_index);
 // function scores 558 and 512 (the second with a reduced-image caveat on 0x2056e0), but 0xb77d0 then takes the linear
 // velocity in ECX and tail-calls 0xbba20 where retail pushes it and returns with `ret 4` (MATCH -> 56 both ways), so
 // neither is keepable. Still BLOCKED-BY 0xb77d0. Body unchanged.
+// M3 lane 5 r336 (reduced-image screen, same peers; control 561 at 2264 B). The falling block's globals pointer
+// read at each use 579 (2276 B; retail keeps it in EBP); the child's header local dropped 561 (same code); the
+// steering value declared, then set to zero before its call 561 (same code); the kill-volume block's bsp pointer
+// read at each use 567; its damping after the velocity read 580 (2280 B). Still BLOCKED-BY 0xb77d0. Body unchanged.
 // @retail 0xefde0
 bool __stdcall function_efde0(long vehicle_index)
 {
