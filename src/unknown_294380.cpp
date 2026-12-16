@@ -742,6 +742,14 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // 387/42/41, include the update with the grouped start 465.
 // NOT kept: one-caller helpers, order of initial and request stores,
 // clamp interface and shared weight. Held as patches.
+// M3 lane 1 r255 (reduced-image screens): F632's held positive-path form (existing 0x294240 adds, a one-caller path
+// helper, the accumulators copied from the zeroed velocity, the request's speed vector stored first) re-measured at 5
+// (3716 B); its five left are the steering vector's reload order after the walk (ours k, j, i: the allocator numbers
+// those three pieces k < j < i and reloads go out in ascending number; retail i, k, j) and, after 0xb75a0, avoidance i
+// ahead of steering k. On that form: a forced-ranking search of six scheduler decisions best 4; the steering vector's
+// scaled initialisation at each of the other 16 places among the opening declarations 9 to 54 (the held place is the
+// best); the avoidance arms swapped (`if (!(strength > 0)) { ... } else`) 84 (3720 B); the wander add with the steering
+// vector as the first operand 5 (same code). Body unchanged.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {

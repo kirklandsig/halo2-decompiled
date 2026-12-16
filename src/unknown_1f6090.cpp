@@ -87,11 +87,11 @@ struct s_request_vector
 	byte unknown1c[0x20 - 0x1c];
 };
 
-/* full 0x5c-byte collision result written by function_26d100 (through +0x5a) */
+/* full 0x5c-byte collision result written by function_26d100 (through +0x5a);
+   the shared result type (include/unknown_0259a0.h) is all of it */
 struct s_collision_result_1f6090
 {
 	s_collision_result_1697c0 prefix;
-	byte tail[0x5c - 0x4c];
 };
 
 struct s_request_jump
