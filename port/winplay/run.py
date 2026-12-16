@@ -12,7 +12,10 @@ the gamepad's steps, the files the game opened and where the run stopped.
 With --watch it also reads globals of the game from the run's Wine process
 while it goes (the render camera: where the view is and which way it
 points), from outside, through /proc, and says what they did in each step
-of a second script.
+of a second script. With --pad follow the runtime's script reader follows
+the run's script copy, and the harness adds the second script a round at
+a time, or the level's look tests' answers (--answer-view), as the run
+goes.
 
 A script's presses come at fixed seconds, and a busy machine shows the
 title screen late. The harness times each run's title screen by its frame
@@ -27,6 +30,7 @@ cannot have taken is started again.
     python3 port/winplay/run.py --script campaign --dry-run   # the commands and settings, no run
     python3 port/winplay/run.py --compare first other         # two runs' kept frames side by side
     python3 port/winplay/run.py --script campaign --then walk --then-repeat --watch camera --seconds 1200
+    python3 port/winplay/run.py --script campaign --pad follow --answer-view --seconds 1500
     python3 port/winplay/run.py --clean                       # delete every kept frame and scratch root
     python3 port/winplay/run.py --delete-prefix               # delete the harness's Wine prefix
 
@@ -94,7 +98,7 @@ MISSING_RE = re.compile(r"port link: missing ([\w-]+): (.*) \[(.*)\]\nport link:
                         r"0x([0-9a-f]{8}) \(image base 0x([0-9a-f]{8})\)")
 # the runtime's scripted gamepad (port/runtime/gamepad_script.c), a step
 PAD_LINE = "port runtime: gamepad script: "
-PAD_STEP_RE = re.compile(r"^port runtime: gamepad script: ([\d.]+) s \(line (\d+)\): (.*)$")
+PAD_STEP_RE = re.compile(r"^port runtime: gamepad script: ([\d.]+) s \(line (\d+)(?:, read \d+)?\): (.*)$")
 # lines of the run's own that the report repeats (the port's layers name
 # themselves at the start of a line)
 SAID_RE = re.compile(r"^(port [a-z]+|graphics|sound|online|window): ")
@@ -666,18 +670,31 @@ def delayed_script(script, delay, out, hold=0.0, then=None):
     return out
 
 
-def title_frame(progress):
+def title_frame(progress, before=None):
     """The title screen's first frame in a run's frame notes, [(run
     second, frame number)] in order: the first note that comes after a
     pause (TITLE_PAUSE seconds or more with at most TITLE_PAUSE_FRAMES
     frames drawn), once the start's first frames are through. Returns
     (second, frame number, the second of the note before the pause), or
     None when the notes show no such pause (a run without data has
-    none)."""
+    none). With BEFORE (the run second the script's second press went
+    down), only a pause that began before it counts: the menus took that
+    press, so a later pause is not the title screen's (round 333: with
+    the port pull request's images the start's pause lasted 2.5 to 5.0 s
+    where it was seen, and in three runs none was seen; the first pause
+    then came in the level's load, 200 s on)."""
     for (a, na), (b, nb) in zip(progress, progress[1:]):
+        if before is not None and a >= before:
+            return None
         if na >= TITLE_AFTER_FRAME and nb - na <= TITLE_PAUSE_FRAMES and b - a >= TITLE_PAUSE:
             return b, nb, a
     return None
+
+
+def second_down(pressed):
+    """The run second the second press went down (PRESSED: presses()
+    rows), or None."""
+    return pressed[1][0] if len(pressed) > 1 else None
 
 
 def first_press(steps):
@@ -766,7 +783,7 @@ def presses(lines, origin):
         if len(words) >= 2 and words[1] == "down":
             held[words[0]] = len(got)
             got.append([when - origin, None, int(m.group(2))])
-        elif len(words) == 2 and words[1] == "up" and words[0] in held:
+        elif len(words) >= 2 and words[1] == "up" and words[0] in held:
             got[held.pop(words[0])][1] = when - origin
     return [tuple(g) for g in got]
 
@@ -841,7 +858,7 @@ def presses_of_steps(steps):
         if len(words) >= 2 and words[1] == "down":
             held[words[0]] = len(got)
             got.append([p["run second"], None, p["line"]])
-        elif len(words) == 2 and words[1] == "up" and words[0] in held:
+        elif len(words) >= 2 and words[1] == "up" and words[0] in held:
             got[held.pop(words[0])][1] = p["run second"]
     return [tuple(g) for g in got]
 
@@ -1050,7 +1067,9 @@ class Watcher:
         if self.mem is None and not self._find(session):
             self.unread += 1
             return
-        self.samples.append((second, [self.value(s) for s in self.specs]))
+        # the second as watch.tsv keeps it, so --report-only sums the same
+        # reads up into the same spans
+        self.samples.append((round(second, 3), [self.value(s) for s in self.specs]))
 
     def close(self):
         if self.mem is not None:
@@ -1074,10 +1093,14 @@ def watch_cell(value):
 
 
 def write_watch_table(path, specs, samples):
+    """watch.tsv: each read's run second to the millisecond, as the
+    watcher kept it (--report-only sums the table up again, and a read
+    taken just after a step must stay in that step's span), then its
+    values."""
     with open(path, "w") as f:
         f.write("seconds\t" + "\t".join(s[0] for s in specs) + "\n")
         for second, values in samples:
-            f.write("%.1f\t%s\n" % (second, "\t".join(watch_cell(v) for v in values)))
+            f.write("%.3f\t%s\n" % (second, "\t".join(watch_cell(v) for v in values)))
 
 
 def read_watch_table(path):
@@ -1571,12 +1594,16 @@ class LivePad:
     def _read(self, address, size):
         return Watcher._read(self.mem, address, size)
 
+    @property
+    def ready(self):
+        return self.address is not None
+
     def attach(self, pid, now, run_second):
         """Search the process for the stand-in (at most every
         PAD_FIND_EVERY seconds); True once it is found."""
         if self.address is not None:
             return True
-        if now < self.next_look:
+        if pid is None or now < self.next_look:
             return False
         self.next_look = now + PAD_FIND_EVERY
         if self.mem is None or self.pid != pid:
@@ -1669,13 +1696,14 @@ class LivePad:
         return action
 
     def play(self, now, steps):
-        """Steps chosen now (the view answer's): [(line, action, words)],
-        made at once, as one state."""
-        for line, action, words in steps:
+        """Steps chosen now (the view answer's): [(line, action, words,
+        note)], made at once, as one state; returns their lines."""
+        for line, action, words, _ in steps:
             what = self.apply(action, words)
             self.lines.append((now, "%s%.2f s (line %d): %s" % (PAD_LINE, self.second(now), line, what)))
         if steps and self.plugged:
             self._write()
+        return [step[0] for step in steps]
 
     def poll(self, now):
         """The script's steps that are due, each time's steps as one state."""
@@ -1701,6 +1729,205 @@ class LivePad:
         return {"found at run second": self.found_at, "record address": "0x%x" % self.address
                 if self.address is not None else None, "writes": self.writes, "failed writes": self.failed,
                 "steps made": self.i, "steps in the script": len(self.events), "problem": self.problem}
+
+
+# ---------------------------------------------------------------- the followed script
+
+# --pad follow: port/runtime's script reader plays the gamepad, and the
+# harness adds lines to the script as the run goes. With
+# HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW=1 (lane 12's round 280) the reader reads
+# its file again every 50 ms from the end of its last whole line; each line
+# added becomes a step, and a +TIME on it counts from the moment it was read
+# (the first of the lines read together; the others from the line before).
+# The run reads a copy of the first script with that setting; the harness
+# adds the second script (--then) a round at a time, each once the round
+# before has been made, and the view answer's steps (--answer-view) as it
+# chooses them. The runtime makes and notes every step itself, on the
+# game's own gamepad path, so this works for any image whose runtime
+# follows its file, with no stand-in library and nothing written into the
+# run's process.
+FOLLOW_SETTING = "HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW"
+SCRIPT_SOURCE = os.path.join(ROOT, "port", "runtime", "gamepad_script.c")
+PAD_HEAD_RE = re.compile(r"^port runtime: gamepad script: (.*): (\d+) lines?, (\d+) steps?; a gamepad in the "
+                         r"first port(.*)$")
+FOLLOWED_TEXT = "; the file is followed"
+
+
+def follow_known(path=SCRIPT_SOURCE):
+    """Whether port/runtime's script reader can follow its file: the
+    setting's name is in its source."""
+    try:
+        with open(path) as f:
+            return FOLLOW_SETTING in f.read()
+    except OSError:
+        return False
+
+
+def follow_round(raws, shift, number, rounds):
+    """The lines one round of a second script adds to a followed file:
+    its heading (then_steps() numbers the round's steps by it) and its
+    lines with every time counted from the script's start moved SHIFT
+    seconds later, as then_lines() moves a round in a copy written whole
+    (a +TIME, counted from the step before, stays). The times are on the
+    runtime's own clock: a round is added before its first step is due,
+    and a step whose time has passed is made at once, so the rounds keep
+    their length and do not drift. RAWS are the second script's lines; a
+    comment or blank line is kept in the first round only."""
+    lines = ["# the second script%s, from script second %g" % (
+        ", round %d" % number if rounds > 1 else "", shift)]
+    for raw in raws:
+        text, mark, note = raw.partition("#")
+        words = text.split()
+        if not words:
+            if number == 1:
+                lines.append(raw)
+            continue
+        if not words[0].startswith("+"):
+            try:
+                words[0] = "%g" % (float(words[0]) + shift)
+            except ValueError:
+                pass
+        lines.append(" ".join(words) + (" " if mark else "") + mark + note)
+    return lines
+
+
+class FollowPad:
+    """Adds lines to the run's followed script copy: the second script's
+    rounds (THEN, as one_run() makes it) and the view answer's steps. Its
+    clock is the script's: it starts when the runtime says it reads the
+    file. Waits on the runtime's own notes of the steps it made (LINES, the
+    run's lines as they come)."""
+
+    def __init__(self, path, lines, first_events, then=None, then_raws=(), limit=None):
+        self.path, self.lines, self.then, self.then_raws = path, lines, then, list(then_raws)
+        with open(path) as f:
+            self.count = sum(1 for _ in f)  # the copy's lines so far
+        self.seen = 0               # the run's lines looked at
+        self.t0 = None              # time.time() when the runtime said it reads the copy
+        self.found_at = None        # run second
+        self.followed = None        # the runtime said it follows the file
+        self.added = 0              # lines added
+        self.steps_added = 0
+        self.rounds = 0             # rounds of the second script added
+        self.later_line = None      # the copy's line at which the second round begins
+        self.limit = limit          # no round is added past this script second
+        self.problem = None
+        self.made = 0               # steps the runtime noted
+        # the step whose note lets the next round go: the first script's
+        # last (its press's up), or the round's before
+        last = first_events[-1] if first_events else None
+        self.wait = (last[2], last[3] == "up") if last else None
+        self.first_end = last[0] if last else 0.0
+        self.shift = None           # the newest round's start, a script second
+
+    @property
+    def ready(self):
+        return self.t0 is not None
+
+    def second(self, now=None):
+        return (now if now is not None else time.time()) - self.t0 if self.t0 is not None else None
+
+    def attach(self, pid, now, run_second):
+        """Ready once the runtime has said it reads the copy (it says
+        whether it follows it too)."""
+        if self.t0 is not None:
+            return True
+        for when, text in self.lines[self.seen:]:
+            m = PAD_HEAD_RE.match(text)
+            if m:
+                self.t0, self.found_at = when, run_second - (now - when)
+                self.followed = FOLLOWED_TEXT in m.group(4)
+                if not self.followed:
+                    self.problem = "the runtime reads the copy but does not say it follows it: no line added " \
+                                   "is read"
+                return True
+        return False
+
+    def _append(self, lines):
+        """LINES added to the copy at the end, in one write; returns the
+        first one's line number."""
+        first = self.count + 1
+        with open(self.path, "a") as f:
+            f.write("".join(line + "\n" for line in lines))
+            f.flush()
+        self.count += len(lines)
+        self.added += len(lines)
+        return first
+
+    def play(self, now, steps):
+        """Steps chosen now (the view answer's): [(line, action, words,
+        note)], added as lines made at once (+0); returns the copy's line
+        number of each."""
+        got = []
+        for _, action, words, note in steps:
+            got.append("+0 %s%s%s" % (action, "".join(" " + w for w in words), "  # " + note if note else ""))
+        if not got:
+            return []
+        first = self._append(got)
+        self.steps_added += len(got)
+        return list(range(first, first + len(got)))
+
+    def _add_round(self, shift):
+        then = self.then
+        number = self.rounds + 1
+        lines = follow_round(self.then_raws, shift, number, then["rounds"])
+        self.shift = shift
+        first = self._append(lines)
+        if number == 2:
+            self.later_line = first
+        self.rounds = number
+        # the round's last step (a press: its up), by its line in the copy
+        events, n = [], first
+        for text in lines:
+            words = text.partition("#")[0].split()
+            if words and not text.startswith("#"):
+                events.append((n, len(words) > 1 and words[1] == "press"))
+            n += 1
+        self.steps_added += len(events)
+        last_line, last_up = events[-1] if events else (first, False)
+        self.wait = (last_line, last_up)
+
+    def poll(self, now):
+        """The runtime's new notes: once the step waited for is made, the
+        next round of the second script is added."""
+        if self.t0 is None:
+            return
+        new = self.lines[self.seen:]
+        self.seen = len(self.lines)
+        done = None                 # the script second the step waited for was made at
+        for when, text in new:
+            m = PAD_STEP_RE.match(text)
+            if not m:
+                continue
+            self.made += 1
+            if self.wait and int(m.group(2)) == self.wait[0] and \
+                    (not self.wait[1] or re.search(r" up( |$)", m.group(3))):
+                done = float(m.group(1))
+        if not self.then or self.rounds >= self.then["rounds"]:
+            return
+        if self.limit is not None and (self.second(now) or 0.0) > self.limit:
+            return
+        at = self.then["at"] + self.then.get("delay", 0.0)
+        if self.rounds == 0:
+            if self.wait is None:
+                self._add_round(at)
+            elif done is not None:
+                # the second script's start: as far after the first
+                # script's last step as --then-at (or THEN_GAP) puts it,
+                # from the second the runtime made that step at
+                self._add_round(done + max(0.0, at - self.first_end))
+        elif done is not None:
+            # the next round begins as the round before ends (the second
+            # script's length after its start)
+            self._add_round(self.shift + self.then["length"])
+
+    def close(self):
+        pass
+
+    def where(self):
+        return {"found at run second": self.found_at, "followed": self.followed, "lines added": self.added,
+                "steps added": self.steps_added, "rounds added": self.rounds, "steps made": self.made,
+                "problem": self.problem}
 
 
 # --answer-view: once the first script is over, the harness answers the
@@ -1752,7 +1979,8 @@ ANSWER_FRAME_EVERY = 60.0       # a frame kept this often when none is asked for
 
 class ViewAnswer:
     """The look tests answered from the camera, then the walks. Polled with
-    the run's camera reads; plays its steps on the live pad."""
+    the run's camera reads; plays its steps on the pad (the live pad, or
+    lines added to the followed script)."""
 
     def __init__(self, start, pace=1.0, camera=(0, 1)):
         self.start = start          # the pad's second at which it begins
@@ -1779,9 +2007,9 @@ class ViewAnswer:
         got = []
         for action, words in steps:
             self.line += 1
-            self.notes[self.line] = note
-            got.append((self.line, action, words))
-        pad.play(now, got)
+            got.append((self.line, action, words, note))
+        for line in pad.play(now, got):
+            self.notes[line] = note
 
     def window(self, samples, a, b):
         """The camera's reads from run second A to B that are not idle:
@@ -1836,7 +2064,7 @@ class ViewAnswer:
             self.push = ["walk", 1, second, second + legs * self.pace, False, 0.0]
 
     def poll(self, pad, now, second, samples):
-        if pad.address is None:
+        if not pad.ready:
             return
         if self.phase == "waiting":
             if pad.second(now) < self.start:
@@ -2438,6 +2666,12 @@ def then_text(then, delay):
     """The settings line's words for a second script."""
     if not then:
         return ""
+    if then.get("followed"):
+        return "; then %s (%d steps), added to the followed copy %g s after the first script's last step%s" % (
+            then["path"], then["steps"], max(0.0, then["at"] + delay - then.get("first_end", then["at"] + delay))
+            if "first_end" in then else then["at"] + delay,
+            ", a round at a time, each once the one before was made (every %g s; %s rounds added)" % (
+                then["length"], then.get("rounds added", "?")) if then["rounds"] > 1 else "")
     return "; then %s (%d steps) from script second %g%s" % (
         then["path"], then["steps"], then["at"] + delay,
         ", repeated every %g s, %d rounds" % (then["length"], then["rounds"]) if then["rounds"] > 1 else "")
@@ -2477,6 +2711,17 @@ def report_text(settings, summary, frames, files, play):
                                    lp["writes"], ", %d failed" % lp["failed writes"] if lp.get("failed writes")
                                    else "") if lp.get("found at run second") is not None else
             "never found in the run's process%s" % (" (%s)" % lp["problem"] if lp.get("problem") else "")))
+    if settings.get("pad") == "follow":
+        fp = summary.get("followed script") or {}
+        lines.append("gamepad: port/runtime's script reader on the run's copy, which it follows (%s=1): %s" % (
+            FOLLOW_SETTING, ("it read the copy from run second %.1f%s; the harness added %d lines (%d steps%s), "
+                             "and the reader noted %d steps made" % (
+                                 fp["found at run second"], ", and said it follows it" if fp.get("followed") else
+                                 ", but did NOT say it follows it: the lines added were never read",
+                                 fp["lines added"], fp["steps added"],
+                                 "; %d rounds of the second script" % fp["rounds added"] if fp.get("rounds added")
+                                 else "", fp["steps made"]))
+            if fp.get("found at run second") is not None else "the runtime never said it reads the copy"))
     lines.append("")
     r = summary.get("reached", {})
     counted = bool(settings.get("frames") or settings.get("every") or settings.get("at"))
@@ -2797,8 +3042,14 @@ def one_run(args, play, library, name, tag, script, steps):
             with open(script) as f:
                 first_line = sum(1 for _ in f) + 1
         then = {"path": args.then, "at": at, "length": length, "rounds": rounds, "first_line": first_line}
+        if args.pad == "follow":
+            # added a round at a time as the run goes (FollowPad)
+            then.update({"delay": delay, "followed": True,
+                         "first_end": script_end(steps, args.script_hold) + delay if steps else 0.0})
     live_pad = args.pad == "live"
-    run_script = os.path.join(run_dir, "gamepad-script.txt") if then or (script and (
+    follow = args.pad == "follow"
+    # a followed script is always a copy: the harness adds lines to it
+    run_script = os.path.join(run_dir, "gamepad-script.txt") if then or follow or (script and (
         delay or args.script_hold or live_pad)) else script
     pad_dll, pad_note, layout = None, None, None
     if live_pad:
@@ -2814,6 +3065,8 @@ def one_run(args, play, library, name, tag, script, steps):
     env = run_environment(args, args.prefix, root, None if live_pad else run_script, frame_file, side)
     if live_pad:
         env["HALO2_PORT_GAMEPAD_LIBRARY"] = wine_path(pad_dll)
+    if follow:
+        env[FOLLOW_SETTING] = "1"
     cmd = [args.wine or "wine", image]
     settings = {"name": name, "tag": tag, "library": library, "script": os.path.relpath(script, ROOT) if script
                 else None, "seconds": args.seconds, "graphics": args.graphics, "port_opt": args.port_opt,
@@ -2848,6 +3101,10 @@ def one_run(args, play, library, name, tag, script, steps):
             print("gamepad: the harness plays it through port/runtime's stand-in library (%s), from %s" % (
                 pad_note, "the script copy" if script else "no script") +
                   ("; then the view answer from the camera" if args.answer_view else ""))
+        if follow:
+            print("gamepad: port/runtime's script reader follows the run's copy (%s=1); the harness adds %s to it "
+                  "as the run goes" % (FOLLOW_SETTING, "the view answer's steps" if args.answer_view else
+                                       "the second script a round at a time" if then else "nothing"))
         print("settings: %s" % json.dumps(settings, sort_keys=True))
         return None
 
@@ -2866,8 +3123,8 @@ def one_run(args, play, library, name, tag, script, steps):
         if os.path.exists(os.path.join(run_dir, old)):
             os.unlink(os.path.join(run_dir, old))
     if run_script != script:
-        delayed_script(script, delay, run_script, args.script_hold, then)
-        if then:
+        delayed_script(script, delay, run_script, args.script_hold, None if follow else then)
+        if then and not follow:
             settings["then"]["later_line"] = then["later_line"]
     # 1. the image
     if not ready:
@@ -2906,9 +3163,18 @@ def one_run(args, play, library, name, tag, script, steps):
         watcher = Watcher(image, map_file, args.watch, args.watch_every) if args.watch or live_pad else None
         reader = ErrorReader(os.path.join(run_dir, "stderr.txt"))
         pad, answer = None, None
-        if live_pad:
+        if live_pad or follow:
             copy_steps = play.read_script(run_script)[0] if run_script else []
+        if live_pad:
             pad = LivePad(layout, pad_events(copy_steps), reader.lines)
+        elif follow:
+            then_raws = []
+            if then:
+                with open(then["path"]) as f:
+                    then_raws = [raw.rstrip("\n") for raw in f]
+            pad = FollowPad(run_script, reader.lines, pad_events(copy_steps), then, then_raws,
+                            limit=args.seconds)
+        if pad:
             if args.answer_view:
                 names = [sp[0] for sp in watcher.specs]
                 answer = ViewAnswer((script_end(copy_steps) + THEN_GAP * args.answer_pace) if copy_steps else 0.0,
@@ -2922,16 +3188,16 @@ def one_run(args, play, library, name, tag, script, steps):
             previous = signal.signal(signal.SIGTERM, stop_signal)
             try:
                 while proc.poll() is None:
-                    time.sleep(0.25 if not live_pad else min(0.25, args.watch_every / 2))
+                    time.sleep(0.25 if not pad else min(0.25, args.watch_every / 2))
                     reader.poll()
                     now = time.time()
                     second = now - (reader.started or launched)
                     if watcher:
                         watcher.poll(second, proc.pid)
                     if pad:
-                        if watcher.mem is None:
+                        if watcher and watcher.mem is None:
                             watcher.find(proc.pid)
-                        if watcher.pid is not None and pad.attach(watcher.pid, now, second):
+                        if pad.attach(watcher.pid if watcher else None, now, second):
                             pad.poll(now)
                             if answer:
                                 if len(progress) >= 2:
@@ -2946,7 +3212,8 @@ def one_run(args, play, library, name, tag, script, steps):
                             progress.append((second, number))
                             last_number = number
                             if title is None and args.data:
-                                title = title_frame(progress)
+                                title = title_frame(progress, second_down(
+                                    presses(reader.lines, reader.started or launched)[:2]))
                         if keeper.wanted():
                             keeper.poll(second)
                         # the first press is over and its screen known: can
@@ -2994,8 +3261,12 @@ def one_run(args, play, library, name, tag, script, steps):
                                       args.title_margin)
         settings["script_delay"], settings["script_delay_why"] = delay, delay_why
         run_script = os.path.join(run_dir, "gamepad-script.txt")
-        delayed_script(script, delay, run_script, args.script_hold, then)
-        env = run_environment(args, args.prefix, root, run_script, frame_file, side)
+        delayed_script(script, delay, run_script, args.script_hold, None if follow else then)
+        env = run_environment(args, args.prefix, root, None if live_pad else run_script, frame_file, side)
+        if live_pad:
+            env["HALO2_PORT_GAMEPAD_LIBRARY"] = wine_path(pad_dll)
+        if follow:
+            env[FOLLOW_SETTING] = "1"
         for d in (root, live, work, os.path.join(run_dir, "frames")):
             if os.path.isdir(d):
                 shutil.rmtree(d)
@@ -3014,7 +3285,9 @@ def one_run(args, play, library, name, tag, script, steps):
         f.write("seconds\tframe (the newest the device wrote)\n")
         for second, number in progress:
             f.write("%.1f\t%d\n" % (second, number))
-    title = (title or title_frame(progress)) if args.data else None
+    title = (title or title_frame(progress, second_down(
+        [p for p in presses(reader.lines, reader.started or launched)
+         if not then or p[2] < then["first_line"]][:2]))) if args.data else None
     began = first_down(reader.lines, reader.started or launched)
     if title:
         note_title_time(titles, name, library, args.graphics, args.trace, title, began, delay)
@@ -3031,7 +3304,10 @@ def one_run(args, play, library, name, tag, script, steps):
                   if not then or p[2] < then["first_line"]], title)
     summary["drives"] = drive_counts(root)
     if pad:
-        summary["live pad"] = pad.where()
+        summary["followed script" if follow else "live pad"] = pad.where()
+        if then and follow:
+            settings["then"]["later_line"] = pad.later_line
+            settings["then"]["rounds added"] = pad.rounds
     if answer:
         summary["answer"] = answer.summary()
         for p in summary.get("gamepad") or []:
@@ -3143,10 +3419,10 @@ def report_again(args, play, library, name, tag):
     progress = read_progress(run_dir)
     if progress:
         first_line = (report["settings"].get("then") or {}).get("first_line")
-        note_presses(report["summary"], progress,
-                     [p for p in presses_of_steps(report["summary"].get("gamepad") or [])
-                      if not first_line or p[2] < first_line],
-                     title_frame(progress) if report["settings"].get("data") else None)
+        pressed = [p for p in presses_of_steps(report["summary"].get("gamepad") or [])
+                   if not first_line or p[2] < first_line]
+        note_presses(report["summary"], progress, pressed,
+                     title_frame(progress, second_down(pressed)) if report["settings"].get("data") else None)
     # the watched values, summed up again from watch.tsv
     specs, samples = read_watch_table(os.path.join(run_dir, "watch.tsv"))
     if specs:
@@ -3198,18 +3474,21 @@ def main(argv=None):
                     help="run the second script again and again to the time limit, each round beginning as the one "
                          "before ends (its last step's second): a level comes up at no fixed second, and a "
                          "repeated script is at work whenever it does")
-    ap.add_argument("--pad", choices=("script", "live"), default="script",
+    ap.add_argument("--pad", choices=("script", "follow", "live"), default="script",
                     help="who plays the gamepad: script (the default), the runtime's script reader on the run's "
-                         "script; live, the harness itself, through port/runtime's stand-in gamepad library (built "
+                         "script; follow, the same reader on a copy it follows (%s=1, port/runtime's), to which the "
+                         "harness adds the second script a round at a time and the view answer's steps as the run "
+                         "goes; live, the harness itself, through port/runtime's stand-in gamepad library (built "
                          "from its test's source as its test builds it, and loaded by the Windows gamepad backend), "
-                         "whose record the harness writes from outside as the steps come due")
+                         "whose record the harness writes from outside as the steps come due" % FOLLOW_SETTING)
     ap.add_argument("--pad-library", metavar="FILE", help="with --pad live: this stand-in library file, not one "
                                                           "built from port/runtime's source")
     ap.add_argument("--answer-view", action="store_true",
-                    help="with --pad live: once the first script is over, answer the level's look tests from the "
+                    help="with --pad follow or live: once the first script is over, answer the level's look tests from the "
                          "camera (the view down, up, down, each push once the view has answered the one before), "
                          "then walk when the player can (a square spiral); the camera is watched")
     ap.add_argument("--answer-pace", type=float, default=1.0, help=argparse.SUPPRESS)
+    ap.add_argument("--script-source", default=SCRIPT_SOURCE, help=argparse.SUPPRESS)
     ap.add_argument("--title-margin", type=float, default=TITLE_MARGIN, metavar="SECONDS",
                     help="with --script-delay auto: the first press begins this long after the latest title "
                          "time measured (default %g)" % TITLE_MARGIN)
@@ -3355,9 +3634,14 @@ def main(argv=None):
             raise SystemExit("run.py: --then-at is 0 or more seconds")
     elif args.then_at is not None or args.then_repeat:
         raise SystemExit("run.py: --then-at and --then-repeat need --then")
+    if args.pad == "follow" and not follow_known(args.script_source):
+        raise SystemExit("run.py: --pad follow: port/runtime's script reader does not follow its file (%s is not in "
+                         "%s); --pad live plays the pad through the stand-in library instead" % (
+                             FOLLOW_SETTING, os.path.relpath(args.script_source, ROOT)))
     if args.answer_view:
-        if args.pad != "live":
-            raise SystemExit("run.py: --answer-view needs --pad live (the harness chooses the presses as the run goes)")
+        if args.pad not in ("follow", "live"):
+            raise SystemExit("run.py: --answer-view needs --pad follow or --pad live (the harness chooses the presses "
+                             "as the run goes)")
         if args.then:
             raise SystemExit("run.py: --answer-view takes the second script's place: no --then with it")
         if "camera" not in args.watch:
