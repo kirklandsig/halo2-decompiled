@@ -60,6 +60,8 @@ int sound_format_supported(const struct sound_format *format);
 struct sound_span sound_span(const struct sound_format *format, const BYTE *data, DWORD bytes);
 void sound_sample(const struct sound_format *format, const struct sound_span *span,
                   uint64_t frame, struct sound_block *block, int16_t out[2]);
+void sound_samples(const struct sound_format *format, const struct sound_span *span, uint64_t first,
+                   unsigned count, struct sound_block *block, int16_t (*out)[2]);
 
 /* The phase denominator preserves exact integer source rates on a 48 kHz clock. */
 enum { rate_scale = 4096, frame_unit = sound_output_rate * rate_scale };
@@ -184,8 +186,9 @@ unsigned sound_mix_span(const struct sound_format *format, struct sound_player *
 void sound_route(struct sound_mix *mix, const struct voice_settings *voice, unsigned channels,
                  LPDIRECTSOUNDBUFFER source, LPDIRECTSOUNDBUFFER output,
                  const struct sound_pair *samples, unsigned frames);
-void sound_room_shape(const DSI3DL2BUFFER *environment, struct sound_split band[2], unsigned room,
-                       double distance, const struct sound_pair *input, struct sound_pair *output, unsigned frames);
+void sound_room_shape(const DSI3DL2BUFFER *environment, struct sound_split bands[2][2], double distance,
+                      const struct sound_pair *direct, const struct sound_pair *room,
+                      struct sound_pair output[2][sound_block_frames], unsigned frames);
 int sound_environment_tail(const struct sound_split bands[2][2]);
 void sound_room_set(struct sound_image *image, DWORD effect);
 void sound_room_reset(struct sound_image *image);

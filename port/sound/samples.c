@@ -139,3 +139,51 @@ void sound_sample(const struct sound_format *format, const struct sound_span *sp
         }
     }
 }
+
+/* COUNT frames from FIRST, all inside the span: the values sound_sample
+   gives one at a time (a block's samples depend only on its bytes), for
+   the mixer's span reading, which takes them all at once. A four-bit
+   block is decoded once for all of its frames read here, and a block of
+   which only the first frame is read is read from its header. */
+void sound_samples(const struct sound_format *format, const struct sound_span *span, uint64_t first,
+                   unsigned count, struct sound_block *block, int16_t (*out)[2])
+{
+    unsigned channels = format->wave.nChannels, align = format->wave.nBlockAlign, last = channels - 1;
+    if (format->samples_per_block) {
+        unsigned per_block = format->samples_per_block;
+        while (count) {
+            unsigned offset = (unsigned)(first % per_block);
+            unsigned n = per_block - offset < count ? per_block - offset : count;
+            const BYTE *data = span->data + (size_t)(first / per_block) * align;
+            if (!offset && n == 1 && block->data != data) {
+                out[0][0] = (int16_t)signed_word(data);
+                out[0][1] = (int16_t)signed_word(data + 4 * last);
+            } else {
+                uint64_t available = span->frames - first + offset;
+                unsigned size = available < per_block ? (unsigned)available : per_block;
+                if (block->data != data || block->count != size)
+                    decode_block(data, channels, size, block);
+                for (unsigned j = 0; j < n; ++j) {
+                    out[j][0] = block->sample[offset + j][0];
+                    out[j][1] = block->sample[offset + j][last];
+                }
+            }
+            out += n;
+            first += n;
+            count -= n;
+        }
+    } else {
+        const BYTE *data = span->data + (size_t)first * align;
+        if (format->wave.wBitsPerSample == 8) {
+            for (unsigned j = 0; j < count; ++j, data += align) {
+                out[j][0] = ((int)data[0] - 128) * 256;
+                out[j][1] = ((int)data[last] - 128) * 256;
+            }
+        } else {
+            for (unsigned j = 0; j < count; ++j, data += align) {
+                out[j][0] = (int16_t)signed_word(data);
+                out[j][1] = (int16_t)signed_word(data + 2 * last);
+            }
+        }
+    }
+}

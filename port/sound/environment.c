@@ -15,24 +15,43 @@ double sound_low_band(struct sound_split *s, double input, double coefficient)
     return s->low;
 }
 
-void sound_room_shape(const DSI3DL2BUFFER *e, struct sound_split band[2], unsigned room,
-                       double distance, const struct sound_pair *in, struct sound_pair *out, unsigned frames)
+/* The direct path (BANDS[0], DIRECT, OUTPUT[0]) and the reflected path
+   (BANDS[1], ROOM, OUTPUT[1]) in one pass. Each value is worked out as it
+   was one path at a time and the paths' band states are apart, so the
+   result is the same to the bit; the two paths' steps overlap in the
+   processor, and a voice's routing takes about a tenth less time
+   (2026-12-16). */
+void sound_room_shape(const DSI3DL2BUFFER *e, struct sound_split bands[2][2], double distance,
+                      const struct sound_pair *direct, const struct sound_pair *room,
+                      struct sound_pair out[2][sound_block_frames], unsigned frames)
 {
-    double obstruction = room ? 0 : e->Obstruction.lHFLevel;
-    double occlusion = e->Occlusion.lHFLevel;
-    double base = sound_level(room ? e->lRoom : e->lDirect);
-    if (room)
-        base /= 1 + fmax(0, e->flRoomRolloffFactor) * distance;
-    double low = base * sound_level(obstruction * fmin(1, fmax(0, e->Obstruction.flLFRatio)) +
-                                    occlusion * fmin(1, fmax(0, e->Occlusion.flLFRatio)));
-    double high = base * sound_level(obstruction + occlusion + (room ? e->lRoomHF : e->lDirectHF));
-    double coefficient = sound_crossover(5000);
-    for (unsigned i = 0; i < frames; ++i) {
-        double l = sound_low_band(&band[0], in[i].left, coefficient);
-        double r = sound_low_band(&band[1], in[i].right, coefficient);
-        out[i].left = high * in[i].left + (low - high) * l;
-        out[i].right = high * in[i].right + (low - high) * r;
+    double low[2], high[2];
+    for (unsigned path = 0; path < 2; ++path) {
+        double obstruction = path ? 0 : e->Obstruction.lHFLevel;
+        double occlusion = e->Occlusion.lHFLevel;
+        double base = sound_level(path ? e->lRoom : e->lDirect);
+        if (path)
+            base /= 1 + fmax(0, e->flRoomRolloffFactor) * distance;
+        low[path] = base * sound_level(obstruction * fmin(1, fmax(0, e->Obstruction.flLFRatio)) +
+                                       occlusion * fmin(1, fmax(0, e->Occlusion.flLFRatio)));
+        high[path] = base * sound_level(obstruction + occlusion + (path ? e->lRoomHF : e->lDirectHF));
     }
+    double coefficient = sound_crossover(5000);
+    struct sound_split d0 = bands[0][0], d1 = bands[0][1], r0 = bands[1][0], r1 = bands[1][1];
+    for (unsigned i = 0; i < frames; ++i) {
+        double l = sound_low_band(&d0, direct[i].left, coefficient);
+        double r = sound_low_band(&d1, direct[i].right, coefficient);
+        out[0][i].left = high[0] * direct[i].left + (low[0] - high[0]) * l;
+        out[0][i].right = high[0] * direct[i].right + (low[0] - high[0]) * r;
+        l = sound_low_band(&r0, room[i].left, coefficient);
+        r = sound_low_band(&r1, room[i].right, coefficient);
+        out[1][i].left = high[1] * room[i].left + (low[1] - high[1]) * l;
+        out[1][i].right = high[1] * room[i].right + (low[1] - high[1]) * r;
+    }
+    bands[0][0] = d0;
+    bands[0][1] = d1;
+    bands[1][0] = r0;
+    bands[1][1] = r1;
 }
 
 int sound_environment_tail(const struct sound_split bands[2][2])

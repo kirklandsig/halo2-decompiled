@@ -116,8 +116,7 @@ static void route_paths(struct sound_mix *mix, const struct voice_settings *v, u
         pan = spatial_gains(&source->spatial, &distance);
     struct sound_pair shaped[2][sound_block_frames];
     if (source && source->spatial.environment_set) {
-        sound_room_shape(&source->spatial.environment, bands[0], 0, distance, direct, shaped[0], frames);
-        sound_room_shape(&source->spatial.environment, bands[1], 1, distance, room, shaped[1], frames);
+        sound_room_shape(&source->spatial.environment, bands, distance, direct, room, shaped, frames);
         direct = shaped[0];
         room = shaped[1];
     }
