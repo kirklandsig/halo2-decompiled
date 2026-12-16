@@ -55,34 +55,60 @@ struct sound_span sound_span(const struct sound_format *format, const BYTE *data
     return span;
 }
 
+/* One code: the predictor and step index after it, as the public
+   recommendation gives them. */
+#define DECODE_CODE(value, index, code) do { \
+    int step_ = steps[index]; /* positive: a shift is its division */ \
+    int delta_ = (step_ >> 3) + ((code) & 4 ? step_ : 0) + ((code) & 2 ? step_ >> 1 : 0) + \
+                 ((code) & 1 ? step_ >> 2 : 0); \
+    value += (code) & 8 ? -delta_ : delta_; \
+    if (value > 32767) value = 32767; \
+    if (value < -32768) value = -32768; \
+    index += adjust[(code) & 7]; \
+    if (index > 88) index = 88; \
+    if (index < 0) index = 0; \
+} while (0)
+
+static unsigned word_codes(const BYTE *word)
+{
+    return word[0] | (unsigned)word[1] << 8 | (unsigned)word[2] << 16 | (unsigned)word[3] << 24;
+}
+
+/* After the headers each channel has eight codes in a four-byte word, the
+   channels' words taking turns, the low half of each byte first. Each
+   channel's whole words are read at once (eight codes, low four bits
+   first) in one loop over all of their codes; only the last word of a
+   partial block is read byte by byte, as far as its codes go. Every value
+   is the one the recommendation's steps give, code by code. (It read each
+   code's byte and tested the count for every code, and at -O1 the 32-bit
+   host kept the loop's values on the stack.) */
 static void decode_block(const BYTE *data, unsigned channels, unsigned count, struct sound_block *block)
 {
+    unsigned whole = (count - 1) / 8;
     for (unsigned ch = 0; ch < channels; ++ch) {
         int value = signed_word(data + 4 * ch);
         int index = data[4 * ch + 2];
         if (index > 88)
             index = 88;
         block->sample[0][ch] = value;
-        /* After the headers each channel has eight codes in a four-byte
-           word, the channels' words taking turns, the low half of each
-           byte first. Read word by word (each code's place was worked
-           out with divisions for every sample, and the four-bit voices'
-           sample fetching took a third to three quarters more time). */
         const BYTE *word = data + 4 * (channels + ch);
-        for (unsigned i = 1; i < count; word += 4 * channels) {
-            for (unsigned n = 0; n < 8 && i < count; ++n, ++i) {
-                unsigned code = (word[n / 2] >> (4 * (n % 2))) & 15;
-                int step = steps[index]; /* positive: a shift is its division */
-                int delta = (step >> 3) + (code & 4 ? step : 0) + (code & 2 ? step >> 1 : 0) +
-                            (code & 1 ? step >> 2 : 0);
-                value += code & 8 ? -delta : delta;
-                if (value > 32767) value = 32767;
-                if (value < -32768) value = -32768;
-                block->sample[i][ch] = value;
-                index += adjust[code & 7];
-                if (index > 88) index = 88;
-                if (index < 0) index = 0;
+        unsigned i = 1, codes = 0;
+        for (unsigned k = 0; k < 8 * whole; ++k, ++i, codes >>= 4) {
+            if (!(k & 7)) {
+                codes = word_codes(word);
+                word += 4 * channels;
             }
+            DECODE_CODE(value, index, codes & 15);
+            block->sample[i][ch] = value;
+        }
+        /* the codes left (seven of a whole block's last word): a whole
+           block's word is read at once, a partial block's only as far as
+           its codes go */
+        codes = count == 64 ? word_codes(word) : 0;
+        for (unsigned n = 0; i < count; ++n, ++i) {
+            unsigned code = count == 64 ? (codes >> (4 * n)) & 15 : (word[n / 2] >> (4 * (n % 2))) & 15;
+            DECODE_CODE(value, index, code);
+            block->sample[i][ch] = value;
         }
     }
     block->data = data;

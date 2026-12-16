@@ -37,6 +37,23 @@ void sound_room_shape(const DSI3DL2BUFFER *e, struct sound_split bands[2][2], do
         high[path] = base * sound_level(obstruction + occlusion + (path ? e->lRoomHF : e->lDirectHF));
     }
     double coefficient = sound_crossover(5000);
+    if (direct == room && !memcmp(bands[0], bands[1], sizeof(bands[0]))) {
+        /* Both paths bring the same block and their band states are the
+           same (to the bit): the reflected path's band steps would repeat
+           the direct path's, so they are taken once for both. */
+        struct sound_split d0 = bands[0][0], d1 = bands[0][1];
+        for (unsigned i = 0; i < frames; ++i) {
+            double l = sound_low_band(&d0, direct[i].left, coefficient);
+            double r = sound_low_band(&d1, direct[i].right, coefficient);
+            out[0][i].left = high[0] * direct[i].left + (low[0] - high[0]) * l;
+            out[0][i].right = high[0] * direct[i].right + (low[0] - high[0]) * r;
+            out[1][i].left = high[1] * room[i].left + (low[1] - high[1]) * l;
+            out[1][i].right = high[1] * room[i].right + (low[1] - high[1]) * r;
+        }
+        bands[0][0] = bands[1][0] = d0;
+        bands[0][1] = bands[1][1] = d1;
+        return;
+    }
     struct sound_split d0 = bands[0][0], d1 = bands[0][1], r0 = bands[1][0], r1 = bands[1][1];
     for (unsigned i = 0; i < frames; ++i) {
         double l = sound_low_band(&d0, direct[i].left, coefficient);

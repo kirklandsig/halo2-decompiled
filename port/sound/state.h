@@ -19,6 +19,9 @@ struct source_settings {
     DSI3DL2BUFFER environment;
 };
 
+/* LEVELS holds each pair's volume as a gain (sound_level), set with the
+   pairs, so the routing converts no bin's volume a block. It is last and
+   starts on an 8-byte boundary, so C and the C++ tests agree on it. */
 struct voice_settings {
     LONG volume;
     DWORD headroom;
@@ -26,6 +29,7 @@ struct voice_settings {
     int routed;
     DSMIXBINVOLUMEPAIR pairs[8];
     DSFILTERDESC filter;
+    double levels[8];
 };
 
 #ifndef __cplusplus
@@ -92,15 +96,21 @@ struct sound_filter {
 };
 void sound_filter_apply(struct sound_filter *filter, const DSFILTERDESC *desc, unsigned channels,
                         double shift, struct sound_pair *samples, unsigned frames);
+void sound_filter_apply_two(struct sound_filter *first, struct sound_filter *second, const DSFILTERDESC *desc,
+                            unsigned channels, double shift, struct sound_pair *a, struct sound_pair *b,
+                            unsigned frames);
 int sound_filter_tail(const struct sound_filter *filter);
 
-/* All contributors to a return share its filter and its frame history. */
+/* All contributors to a return share its filter and its frame history.
+   Until ROOM_APART is set in a block, every input came with the same
+   block for both paths, so the reflected sum is the direct sum, to the
+   bit, and ROOM is not written (it stays zero). */
 struct sound_bus {
     struct sound_pair samples[sound_block_frames], room[sound_block_frames];
     struct sound_filter direct_filter, room_filter;
     struct sound_split bands[2][2];
     LPDIRECTSOUNDBUFFER next;
-    int pending, ordered, consumed, tail;
+    int pending, ordered, consumed, tail, room_apart;
 };
 
 struct IDirectSoundBuffer {
