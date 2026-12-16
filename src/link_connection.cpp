@@ -110,7 +110,7 @@ long network_stream_allocate(long owner)
 				function_094bf0(stream);
 				stream->owner = owner;
 				stream->active = true;
-				stream->unknown0c = (void *)0x528588;
+				stream->unknown0c = &g_528000.collection;
 				result = i;
 				break;
 			}

@@ -65,8 +65,8 @@ void __stdcall actor_behavior_64_update48(long actor_index, s_slot *slot);
 short __stdcall function_1b3f60(long actor_index, s_slot *slot, bool active);
 bool __stdcall function_1b3fd0(long actor_index, s_slot *slot);
 bool __stdcall function_1b4240(long actor_index, s_slot *slot);
-short __stdcall function_1b4390(long actor_index, short level, bool active);
-short __stdcall function_1b3e20(long actor_index, short level, bool active);
+short __stdcall function_1b4390(long actor_index, short level, t_slot_choice_argument active);
+short __stdcall function_1b3e20(long actor_index, short level, t_slot_choice_argument active);
 short __stdcall function_1b44d0(long actor_index, s_slot *slot);
 short __stdcall function_1b4560(long actor_index, s_slot *slot);
 
@@ -346,7 +346,7 @@ bool __stdcall function_1b3a80(long actor_index, s_slot *slot)
 
 
 // @retail 0x1b3e20
-short __stdcall function_1b3e20(long actor_index, short level, bool active)
+short __stdcall function_1b3e20(long actor_index, short level, t_slot_choice_argument active)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = function_1a79e0(actor_index, level, active);
@@ -457,7 +457,7 @@ void __stdcall function_1b4480(long actor_index, s_slot *slot)
 long function_26bc60(long clump_index);
 
 // @retail 0x1b4390
-short __stdcall function_1b4390(long actor_index, short level, bool active)
+short __stdcall function_1b4390(long actor_index, short level, t_slot_choice_argument active)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_64 *state = (s_slot_64 *)&actor->slots[level];

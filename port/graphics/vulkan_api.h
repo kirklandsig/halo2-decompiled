@@ -67,6 +67,7 @@ typedef uint32_t VkBool32;
 #define VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO 3
 #define VK_STRUCTURE_TYPE_SUBMIT_INFO 4
 #define VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO 5
+#define VK_STRUCTURE_TYPE_FENCE_CREATE_INFO 8
 #define VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO 12
 #define VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO 14
 #define VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO 15
@@ -343,6 +344,15 @@ typedef struct VkDeviceCreateInfo
 
 /* ---- commands ---- */
 
+/* round 350: a fence, which a submission signals when the host device
+   has finished it (the present's commands are given without a wait) */
+typedef struct VkFenceCreateInfo
+{
+	uint32_t sType;
+	const void *pNext;
+	VkFlags flags;
+} VkFenceCreateInfo;
+
 typedef struct VkCommandPoolCreateInfo
 {
 	uint32_t sType;
@@ -470,6 +480,17 @@ typedef struct VkBufferImageCopy
 	VkOffset3D imageOffset;
 	VkExtent3D imageExtent;
 } VkBufferImageCopy;
+
+/* an image's pixels copied into another image (round 351: a render target
+   read as a texture by a draw into it) */
+typedef struct VkImageCopy
+{
+	VkImageSubresourceLayers srcSubresource;
+	VkOffset3D srcOffset;
+	VkImageSubresourceLayers dstSubresource;
+	VkOffset3D dstOffset;
+	VkExtent3D extent;
+} VkImageCopy;
 
 typedef struct VkImageMemoryBarrier
 {
@@ -1049,6 +1070,10 @@ typedef struct port_vk_physical_device_features
 	X(vkEndCommandBuffer, VkResult, (VkCommandBuffer)) \
 	X(vkQueueSubmit, VkResult, (VkQueue, uint32_t, const VkSubmitInfo *, VkFence)) \
 	X(vkQueueWaitIdle, VkResult, (VkQueue)) \
+	X(vkCreateFence, VkResult, (VkDevice, const VkFenceCreateInfo *, const void *, VkFence *)) \
+	X(vkDestroyFence, void, (VkDevice, VkFence, const void *)) \
+	X(vkResetFences, VkResult, (VkDevice, uint32_t, const VkFence *)) \
+	X(vkWaitForFences, VkResult, (VkDevice, uint32_t, const VkFence *, VkBool32, uint64_t)) \
 	X(vkCreateImage, VkResult, (VkDevice, const VkImageCreateInfo *, const void *, VkImage *)) \
 	X(vkDestroyImage, void, (VkDevice, VkImage, const void *)) \
 	X(vkGetImageMemoryRequirements, void, (VkDevice, VkImage, VkMemoryRequirements *)) \
@@ -1074,6 +1099,7 @@ typedef struct port_vk_physical_device_features
 	X(vkCmdClearAttachments, void, (VkCommandBuffer, uint32_t, const VkClearAttachment *, uint32_t, const VkClearRect *)) \
 	X(vkCmdCopyBufferToImage, void, (VkCommandBuffer, VkBuffer, VkImage, uint32_t, uint32_t, const VkBufferImageCopy *)) \
 	X(vkCmdCopyImageToBuffer, void, (VkCommandBuffer, VkImage, uint32_t, VkBuffer, uint32_t, const VkBufferImageCopy *)) \
+	X(vkCmdCopyImage, void, (VkCommandBuffer, VkImage, uint32_t, VkImage, uint32_t, uint32_t, const VkImageCopy *)) \
 	X(vkCreateShaderModule, VkResult, (VkDevice, const VkShaderModuleCreateInfo *, const void *, VkShaderModule *)) \
 	X(vkDestroyShaderModule, void, (VkDevice, VkShaderModule, const void *)) \
 	X(vkCreatePipelineLayout, VkResult, (VkDevice, const VkPipelineLayoutCreateInfo *, const void *, VkPipelineLayout *)) \

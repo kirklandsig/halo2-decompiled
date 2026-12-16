@@ -16,9 +16,9 @@ struct pulse_buffer { uint32_t largest, target, start, request, fragment; };
 struct pa_simple;
 struct pa_channel_map;
 
-/* The server is asked to hold 50 ms, so a write waits at most that long
-   and the queue's own idle time tells when the server ran dry. */
-enum { pulse_reserve = sound_output_rate / 20 };
+/* The server is asked to hold the outputs' 50 ms (sound_host_reserve), so
+   a write waits at most that long and the queue's own idle time tells when
+   the server ran dry. */
 
 static void *library;
 static struct pa_simple *connection;
@@ -45,7 +45,7 @@ static void pulse_finish(int played)
    to load in its place (the sound test's stand-in). */
 const struct sound_sink *sound_pulse_open(void)
 {
-    static const struct sound_host host = {"pulse", pulse_play, pulse_finish, pulse_reserve};
+    static const struct sound_host host = {"pulse", pulse_play, pulse_finish, sound_host_reserve, sound_host_reserve};
     const char *path = getenv("HALO2_PORT_SOUND_PULSE_LIBRARY");
     library = dlopen(path && *path ? path : "libpulse-simple.so.0", RTLD_NOW | RTLD_LOCAL);
     if (!library)
@@ -58,7 +58,7 @@ const struct sound_sink *sound_pulse_open(void)
     disconnect = dlsym(library, "pa_simple_free");
     if (connect && write_bytes && drain && disconnect) {
         const struct pulse_spec format = {pulse_s16le, sound_output_rate, 2};
-        const struct pulse_buffer buffer = {~0u, pulse_reserve * 2 * sizeof(int16_t), ~0u, ~0u, ~0u};
+        const struct pulse_buffer buffer = {~0u, sound_host_reserve * 2 * sizeof(int16_t), ~0u, ~0u, ~0u};
         connection = connect(NULL, "Halo 2", pulse_playback, NULL, "Game sound", &format, NULL, &buffer, NULL);
         if (connection)
             return sound_host_start(&host);

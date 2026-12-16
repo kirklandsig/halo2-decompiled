@@ -1059,6 +1059,12 @@ void function_11bed0(s_location *location, point3f const *point);
 // `long index = next_sound_datum(data, NONE); if (index != NONE) for (; index != NONE; inc)` hits a byte match at
 // `217 B` with all 13/13 peers MATCH, whereas the same guard around `while` stays 148 (`271 B`). Still BLOCKED-BY
 // `0x11bed0`'s inline decision without a redundant outer test. Body unchanged at 77.
+// M3 lane 15 r232 (fast screens with 0x11bed0, 0x16bc00, 0x219d90, 0x125920 and 0x219cc0, all MATCH; control 77 at
+// 217 B): the spatial block named once (`s_sound_position *spatial`) for the location and position arguments 72 (217 B,
+// a five-point positional change only: 0x11bed0 still expanded, the walk's registers rotate); the latch through the
+// out-of-line scan 0x16bc00 as well as the head 130 (165 B); the walk as a `for` over the absolute index with the
+// element formed in the body 100 (191 B), the same with both steps through the inline scan 106 (239 B); the pool read
+// from the global at each use 77 (same code). Still BLOCKED-BY 0x11bed0's inline decision (calibration).
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -4745,6 +4751,12 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // the two final flag bits as TEST_FIELD_BIT(flags & 2) and (flags & 4), a const track definition pointer and
 // `start_with_fade` through TEST_FIELD_BIT 495 each (same code); the lookup identifier preset to `identifier` and
 // replaced under `if (combine_sources)` 567. Body unchanged at 495.
+// M3 lane 15 r233 (fast, control 495 at 2504/2518 B, +0x4): the energy loop's squares written as
+// `(gains[i] * gain) * (gains[i] * gain)` 495, `definition->tracks + i` 495 and the lookup identifier as an if/else
+// 495 (the same code each); `state == 0 || state == 1` for the shift test 625 (2500 B); the loop test written
+// `track_count > i` 496. Reading: this build cuts the track pointer into seven short pieces (none spans the loop)
+// while the track definition keeps one 29-reference web in EBP; retail keeps the track whole in EBP. Body unchanged at
+// 495.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

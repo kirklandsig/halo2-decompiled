@@ -2366,6 +2366,17 @@ struct s_actor_looking_structure_view
 // (1.f - cosine)` with no dot or versine local 150 (926 B; 0x146320 10, 0x296e60 265); the dot as `i + j` then `+= k`
 // 144 (927 B; 0x146320 6, 0x296e60 67), as three statements 143 (928 B; 0x146320 4, 0x296e60 64), as `i` then `+= j +
 // k` 127 (928 B; 0x146320 6, 0x296e60 254). Body unchanged.
+// andrewnakas lanes HH and HI (fast screen with 0x146320 and 0x296e60, MATCH each run; control 4; forced builds with
+// the setter gate opened at the previous function). Forced bound MATCH: the 4 is exactly two reassociation decisions
+// in the inlined rotate_vector_146320 (product at +0x1eb from the equal-rank pair 0x14008, product at +0x209 from
+// 0x14008 vs 0x18008); any one of the four pairs of single rank forces gives a byte match, singles give 2 at best.
+// The deref classes (v.i 0x14008, v.j 0x14008, v.k 0x18008, a.i 0x10008, a.j 0x14008, a.k 0x12008) come from the
+// helper's address temps and are fixed before any commutative spelling is seen: in the shared helper all 64 cross
+// operand orders, 47 dot term/operand orders, 12 declaration orders and `(*v).i` keep 4 (both peers MATCH); of the
+// 240 dot/versine/projection/cross orders only DIVPJK and DVIPJK keep both peers (this one 9); `dot * (1.f -
+// cosine)` 4 (0x146320 6); axis before v in the signature and all callers 15 (fixes +0x209 but flips the dot's
+// v.j*a.j load); cosine before sine breaks 0x296e60 (291). Peers need: dot first, rows in i, j, k order, crosses
+// after the projection in ijk, jik or jki, sine before cosine. Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

@@ -74,6 +74,31 @@ call, and links it with port/link.py's generated stand-ins three times:
            the gamepad's motors, is registered and runs), and a static
            object's destructor (which the console never runs) does not;
            with a plain main it does (the control)
+  timeend  the end of a run at the time limit (port/link/time_limit.c,
+           round 319): a game file whose main registers an exit-time
+           function and spins, or sleeps in a system call, linked with
+           start.cpp, the stand-ins and time_limit.c and run with a 2 s
+           limit: the handler reports the signal, then the run ends through
+           exit with link.py's TIME_STATUS, the exit-time function runs and
+           the static destructor does not; without time_limit.c (the
+           control) it ends at the handler with the stop status and
+           neither runs. Ctrl+C (round 322): the spinning run with a 60 s
+           limit gets SIGINT 1.5 s in, as a terminal sends it to the run
+           and to link.py: the run ignores it, link.py's run_image takes it
+           and the run ends the same way, through exit with TIME_STATUS,
+           its exit-time function run, within seconds
+  reuse    --reuse (round 322): a compile command compared with the
+           object's path left out and the tag's folder written from the
+           folder (command_key), so an object copied from another tag's
+           folder counts and a changed flag does not; the newest time of a
+           source and the files it includes by name (source_time: a .cpp
+           and a .inl followed, a header not), and a source a header
+           includes by name counted with the headers (newest_header_time);
+           a Windows object's record
+           (reusable) kept for the same command and text and refused when
+           the object is older than its inputs, its text changed or the
+           record is gone; and the Windows run's wait (windows_wait) at
+           Ctrl+C: the program's own status, never stopped from here
   standin  --stand-in: port/link/stand_ins.cpp compiled as link.py
            compiles it, with and without the stand-in asked, and linked
            with a game file that declares the global as the game does and
@@ -105,7 +130,11 @@ call, and links it with port/link.py's generated stand-ins three times:
            Windows run's stand-ins compiled for a COFF target define each
            missing name exactly and import only the write and the exit
            they use; port/link/start.cpp defines main in an ELF object and
-           _main in a COFF one (skipped without clang's Windows target)
+           _main in a COFF one (skipped without clang's Windows target); the
+           crash report's callers (round 322): each form of a call a return
+           address follows (follows_call) and not a jump, a push or other
+           bytes, and a made-up image's bytes read by relative address
+           (pe_reader)
   bridge   a Linux-named link (GCC, clang's linux target) only: a game
            file calls a standard call, a fast call and a C++ standard call
            by their Linux names, and port code defines them under their
@@ -179,11 +208,20 @@ call, and links it with port/link.py's generated stand-ins three times:
   output   run.log keeps the last part of a long standard output; the
            whole of it goes to run-stdout.txt byte for byte, and a later
            run whose output fits deletes that file
+  tools    the tools a link needs (round 320): on this host --check-tools
+           finds every one the link's options need (exit 0); with a PATH
+           that lacks the game files' compiler (or, for the port's compiler,
+           llvm-undname, without which the keep units were left out
+           silently), port/link.py stops within
+           seconds, before it makes its folder, with a few plain lines
+           naming that tool and its package and no traceback (exit 1), and
+           --check-tools names it MISSING (exit 1)
 
 Run from the repository root, with Python 3, the compilers and no Wine:
 
   python3 port/link/link_test.py                     # clang, msvc-elf (the port's compiler)
-  python3 port/link/link_test.py --compiler gcc      # GCC, the probe's command
+  python3 port/link/link_test.py --compiler gcc      # GCC, the probe's command and the
+                                                     # flags a GCC link adds for its objects
   python3 port/link/link_test.py --no-game-reach     # the machinery alone, without the game's files
 
 Files go to build/port/link-test/. Exit status 0 when every check passes.
@@ -191,13 +229,21 @@ Files go to build/port/link-test/. Exit status 0 when every check passes.
 
 import argparse
 import importlib.util
+import json
 import os
 import re
 import shutil
+import signal
+import struct
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
+
+# port/link.py and the modules it loads leave no compiled copy in a cache
+# folder beside them
+sys.dont_write_bytecode = True
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 
@@ -509,6 +555,42 @@ extern "C" int __cdecl port_test_plain_main(int argc, char **argv)
 }
 """
 EXIT_STATUS = 7
+
+# the end of a run at the time limit (port/link/time_limit.c): the game's
+# main registers an exit-time function, says it is ready and then spins
+# (PORT_TEST_TIME_WAIT unset) or sleeps a second at a time (set), until the
+# time limit's signal
+TIMEEND_SOURCE = r"""
+// generated by port/link/link_test.py
+extern "C" int __cdecl write(int fd, const void *data, unsigned long size);
+extern "C" int __cdecl atexit(void (__cdecl *function)(void));
+extern "C" char *__cdecl getenv(const char *name);
+extern "C" unsigned int __cdecl sleep(unsigned int seconds);
+struct port_test_static
+{
+	port_test_static() {}
+	~port_test_static() { write(2, "port test: destructor ran\n", 26); }
+};
+port_test_static port_test_object;
+volatile int port_test_spins;
+static void __cdecl port_test_later(void)
+{
+	write(2, "port test: later ran\n", 21);
+}
+void function_12190()
+{
+	int waits = getenv("PORT_TEST_TIME_WAIT") != 0;
+	atexit(port_test_later);
+	write(2, "port test: ready\n", 17);
+	for (;;)
+	{
+		if (waits)
+			sleep(1);
+		else
+			port_test_spins++;
+	}
+}
+"""
 
 # the bridge (Linux names): a game file that calls three functions by their
 # Linux names and keeps a fourth's address without calling it, and port
@@ -2092,6 +2174,275 @@ def check_exit(link, compile_cmd, out, drv, rename):
     return 0
 
 
+def check_time_end(link, compile_cmd, out, drv, asm, compiler, rename):
+    """The end of a run at the time limit (port/link/time_limit.c): a game
+    file whose main registers an exit-time function and then spins, or
+    waits in a system call, linked with port/link/start.cpp, the stand-ins'
+    handler (port/link.py's standins_text) and time_limit.c built as
+    port/link.py builds the port's C files, run through port/link.py's
+    run_image with a 2 s limit: the handler reports the time limit's signal,
+    then the run ends itself through exit with TIME_STATUS within
+    TIME_GRACE seconds, the exit-time function runs and the static object's
+    destructor does not. The control, the same link without time_limit.c,
+    ends at the handler with STOP_EXIT and runs neither (the way every
+    timed run ended before round 319). The number of failures (0 or 1)."""
+    def rel(p):
+        return os.path.relpath(p, ROOT)
+    tdir = out / "timeend"
+    if tdir.exists():
+        shutil.rmtree(tdir)
+    tdir.mkdir(parents=True)
+    game = tdir / "timeend-game.cpp"
+    game.write_text(TIMEEND_SOURCE)
+    objs = {}
+    for key, src in (("game", game), ("start", ROOT / "port" / "link" / "start.cpp")):
+        obj = tdir / ("timeend-%s.o" % key)
+        q = link.run(list(compile_cmd) + ["-c", "-o", rel(obj), rel(src)])
+        if q.returncode != 0:
+            print("FAIL timeend: %s does not compile: %s" % (rel(src), q.stderr[-500:]))
+            return 1
+        objs[key] = obj
+    pcmd = link.folder_c_command("port/link") or (
+        (["gcc", "-m32"] if compiler == "gcc" else ["clang", "--target=i686-linux-gnu"]) + link.PORT_C_FLAGS)
+    tobj = tdir / "time_limit.o"
+    q = link.run(pcmd + ["-c", "-o", rel(tobj), "port/link/time_limit.c"])
+    if q.returncode != 0:
+        print("FAIL timeend: port/link/time_limit.c does not compile: %s" % q.stderr[-500:])
+        return 1
+    sfile, sobj = tdir / "stand-ins.s", tdir / "stand-ins.o"
+    sfile.write_text(link.standins_text([]))
+    q = link.run(asm + ["-c", "-o", rel(sobj), rel(sfile)])
+    if q.returncode != 0:
+        print("FAIL timeend: the stand-ins do not assemble: %s" % q.stderr[-500:])
+        return 1
+    objects = [objs["start"], objs["game"]]
+    if rename:
+        keys = [rel(o) for o in objects]
+        tables = dict((k, link.read_symbols(ROOT / k)) for k in keys)
+        names, _ = link.link_name_map(tables)
+        if names:
+            objects, _ = link.rename_objects(objects, keys, tables, names, tdir / "objects", 1)
+    got = {}
+    for mode, extra in (("end", [tobj]), ("control", [])):
+        image = tdir / ("timeend-%s.elf" % mode)
+        q = link.run(drv + ["-no-pie", "-o", rel(image), rel(sobj)] + [rel(o) for o in objects] +
+                     [rel(o) for o in extra])
+        if q.returncode != 0 or not image.exists():
+            print("FAIL timeend: the %s link failed: %s" % (mode, q.stderr[-500:]))
+            return 1
+        hows = (("spin", {}), ("wait", {"PORT_TEST_TIME_WAIT": "1"})) + \
+            ((("interrupt", {}),) if mode == "end" and hasattr(link, "run_children") else ())
+        for how, env in hows:
+            if mode == "control" and how == "wait":
+                continue
+            ended = {}
+            if how == "interrupt":
+                status, outs, err, took = interrupted_run(link, image, tdir, ended, INTERRUPT_AFTER, INTERRUPT_LIMIT)
+                if err is None:
+                    print("FAIL timeend: Ctrl+C %.1f s into a run went past port/link.py's run_image "
+                          "(the run is killed)" % INTERRUPT_AFTER)
+                    return 1
+                interrupt = (ended.get("interrupted"), took)
+            else:
+                status, outs, err = link.run_image(image, tdir, 2, env=env, ended=ended)
+            f = link.FAULT_RE.search(err)
+            got[(mode, how)] = (status, int(f.group(1), 16) if f else None, ended.get("status"),
+                                ended.get("killed"), "ready" in err, "later ran" in err,
+                                "destructor ran" in err, bool(link.TIME_LINE_RE.search(err)),
+                                ended.get("seconds"), link.time_end_note(ended, err))
+    want_end = (None, link.TIME_SIGNAL, link.TIME_STATUS, False, True, True, False, True)
+    want_control = (None, link.TIME_SIGNAL, link.STOP_EXIT, False, True, False, False, False)
+    fields = ("status at the limit", "signal reported", "exit after it", "killed", "ready", "the exit-time "
+              "function ran", "the destructor ran", "the thread's line")
+    for key, want in ((("end", "spin"), want_end), (("end", "wait"), want_end),
+                      (("control", "spin"), want_control), (("end", "interrupt"), want_end)):
+        if key not in got:
+            continue
+        if got[key][:8] != want:
+            print("FAIL timeend: %s (%s): %s (expected %s)" % (
+                key[0], key[1], ", ".join("%s %s" % (n, g) for n, g in zip(fields, got[key])),
+                ", ".join("%s %s" % (n, w) for n, w in zip(fields, want))))
+            return 1
+    said = ""
+    if ("end", "interrupt") in got:
+        at, took = interrupt
+        if at is None or not INTERRUPT_AFTER - 0.5 <= at <= INTERRUPT_AFTER + 5 or took > INTERRUPT_AFTER + 15:
+            print("FAIL timeend: Ctrl+C %.1f s into a run with a %d s limit: run_image says interrupted at %s, "
+                  "the run took %.1f s (expected the interrupt near %.1f s and the end within seconds)" % (
+                      INTERRUPT_AFTER, INTERRUPT_LIMIT, at, took, INTERRUPT_AFTER))
+            return 1
+        said = "; Ctrl+C %.1f s into a run with a %d s limit (the run ignores it, port/link.py takes it): the " \
+               "same end, %.2f s after the signal, the run %.1f s in all" % (
+                   at, INTERRUPT_LIMIT, got[("end", "interrupt")][8], took)
+    print("ok   timeend: at the time limit the handler reports the signal and the run then ends through exit "
+          "with %d (spinning: %.2f s after the signal; waiting in a system call: %.2f s), the exit-time "
+          "function registered after main started runs and the static destructor does not; without "
+          "port/link/time_limit.c it ends at the handler with %d and neither runs; run.txt's words: %s%s" % (
+              link.TIME_STATUS, got[("end", "spin")][8], got[("end", "wait")][8], link.STOP_EXIT,
+              got[("end", "spin")][9], said))
+    return 0
+
+
+INTERRUPT_AFTER = 1.5       # seconds into the run the check's Ctrl+C comes
+INTERRUPT_LIMIT = 60        # the run's time limit then (never reached)
+
+
+def press_ctrl_c(link):
+    """Ctrl+C as a terminal gives it: SIGINT to the run (each process this
+    one started) and to this process's main thread, which waits in
+    run_image. Says whether a run was there to get it."""
+    kids = link.run_children(os.getpid())
+    for k in kids:
+        try:
+            os.kill(k, signal.SIGINT)
+        except OSError:
+            pass
+    if kids:
+        signal.pthread_kill(threading.main_thread().ident, signal.SIGINT)
+    return bool(kids)
+
+
+def interrupted_run(link, image, cwd, ended, after, limit):
+    """run_image with a long time limit and press_ctrl_c `after` seconds
+    in: (status, standard output, standard error or None when the interrupt
+    went past run_image, seconds in all)."""
+    timer = threading.Timer(after, press_ctrl_c, [link])
+    # Python's own handler, as in a terminal (a shell starts a program in
+    # the background with the interrupt ignored, which a run would inherit)
+    before = signal.signal(signal.SIGINT, signal.default_int_handler)
+    t0 = time.time()
+    timer.start()
+    try:
+        status, outs, err = link.run_image(image, cwd, limit, ended=ended)
+    except KeyboardInterrupt:
+        return None, "", None, time.time() - t0
+    finally:
+        timer.cancel()
+        signal.signal(signal.SIGINT, before if before is not None else signal.SIG_DFL)
+    return status, outs, err, time.time() - t0
+
+
+def check_reuse(link, out):
+    """--reuse (round 322): command_key, source_time and reusable on files
+    made here, and windows_wait at Ctrl+C with a plain host program in
+    place of Wine. The number of failures (0 or 1)."""
+    if not hasattr(link, "command_key"):
+        print("FAIL reuse: port/link.py has no command_key")
+        return 1
+    rdir = out / "reuse"
+    if rdir.exists():
+        shutil.rmtree(rdir)
+    rdir.mkdir(parents=True)
+    fails = []
+    # the object's path left out; a flag kept
+    a = ["clang++", "-O0", "-c", "-o", "build/port/one/obj/x.o", "src/x.cpp"]
+    b = a[:4] + ["build/port/two/obj/x.o", "src/x.cpp"]
+    if link.command_key(a) != link.command_key(b):
+        fails.append("the object's path counts: %s" % link.command_key(a))
+    if link.command_key(a) == link.command_key(["clang++", "-O2"] + a[2:]):
+        fails.append("a changed flag does not count")
+    if link.command_key(a) == link.command_key(a[:5] + ["src/y.cpp"]):
+        fails.append("another source does not count")
+    # a generated unit under the tag's folder (the Windows keep units)
+    one, two = rdir / "one", rdir / "two"
+
+    def unit_cmd(tag):
+        return ["clang++", "-c", "-o", str(tag / "keep" / "x.obj"), str(tag / "keep" / "x.cpp")]
+    if link.command_key(unit_cmd(one), one) != link.command_key(unit_cmd(two), two):
+        fails.append("a unit under another tag's folder does not count: %s" % link.command_key(unit_cmd(one), one))
+    if link.command_key(unit_cmd(one), one) == link.command_key(unit_cmd(two), one):
+        fails.append("a unit outside the tag's folder counts as one inside it")
+    # source_time: a .cpp and a .inl included by name are followed, a header is not
+    files = {"a.cpp": '#include "x.h"\n#include "b.cpp"\n', "b.cpp": '  #  include "c.inl"\n',
+             "c.inl": "int c;\n", "x.h": "int x;\n"}
+    times = {"a.cpp": 1000, "b.cpp": 2000, "c.inl": 3000, "x.h": 9000}
+    for name, text in files.items():
+        (rdir / name).write_text(text)
+        os.utime(rdir / name, (times[name], times[name]))
+    link._SOURCE_TIMES.clear()
+    got = (link.source_time(rdir / "a.cpp"), link.source_time(rdir / "b.cpp", own=False))
+    if got != (3000, 3000):
+        fails.append("source_time: %s (expected 3000 for a.cpp and for b.cpp without its own time)" % (got,))
+    # a header that includes a source file by name: that file's time is the headers' too
+    (rdir / "include").mkdir()
+    (rdir / "include" / "y.h").write_text('#include "../b.cpp"\n')
+    os.utime(rdir / "include" / "y.h", (1500, 1500))
+    link._SOURCE_TIMES.clear()
+    got = link.newest_header_time(rdir)
+    if got != 3000:
+        fails.append("newest_header_time: %s (expected 3000, from c.inl through the header's b.cpp)" % got)
+    os.utime(rdir / "a.cpp", (5000, 5000))
+    link._SOURCE_TIMES.clear()
+    got = (link.source_time(rdir / "a.cpp"), link.source_time(rdir / "a.cpp", own=False),
+           link.source_time(rdir / "gone.cpp"))
+    if got != (5000, 3000, float("inf")):
+        fails.append("source_time: %s (expected 5000 with its own time, 3000 without, inf for a missing file)"
+                     % (got,))
+    link._SOURCE_TIMES.clear()
+    # a Windows object's record, built under one tag and copied to another
+    obj = one / "keep" / "x.obj"
+    obj.parent.mkdir(parents=True)
+    obj.write_bytes(b"object")
+    obj.with_suffix(".cmd").write_text(link.reuse_record(unit_cmd(one), one, "the kind", "digest"))
+    (two / "keep").mkdir(parents=True)
+    for f in (obj, obj.with_suffix(".cmd")):
+        shutil.copy2(f, two / "keep" / f.name)
+    copy = two / "keep" / "x.obj"
+    os.utime(copy, (4000, 4000))
+    kept = link.reusable(copy, [(unit_cmd(two), "digest")], 3500, two)
+    if not kept or kept.get("kind") != "the kind":
+        fails.append("reusable: a copied object with its record is not kept (%s)" % kept)
+    if link.reusable(copy, [(unit_cmd(two), "digest")], 4500, two) is not None:
+        fails.append("reusable: an object older than its inputs is kept")
+    if link.reusable(copy, [(unit_cmd(two), "other")], 3500, two) is not None:
+        fails.append("reusable: an object whose unit's text changed is kept")
+    if link.reusable(copy, [(["clang++", "-O2"] + unit_cmd(two)[1:], "digest")], 3500, two) is not None:
+        fails.append("reusable: an object built by another command is kept")
+    if link.reusable(copy, [(["clang++", "-O2"] + unit_cmd(two)[1:], "digest"), (unit_cmd(two), "digest")],
+                     3500, two) is None:
+        fails.append("reusable: the second of two commands (the stand-in headers' retry) is not taken")
+    copy.with_suffix(".cmd").unlink()
+    if link.reusable(copy, [(unit_cmd(two), "digest")], 3500, two) is not None:
+        fails.append("reusable: an object with no record is kept")
+    json.loads(obj.with_suffix(".cmd").read_text())
+    # the Windows run's wait: a plain program, its own status; at Ctrl+C
+    # (which the program gets too) its status, never stopped from here
+    said = ""
+    if hasattr(link, "windows_wait"):
+        env = dict(os.environ)
+        plain = link.windows_wait(["sh", "-c", "exit 3"], str(rdir), env, subprocess.DEVNULL, subprocess.DEVNULL,
+                                  None)
+        timer = threading.Timer(1.0, press_ctrl_c, [link])
+        before = signal.signal(signal.SIGINT, signal.default_int_handler)
+        timer.start()
+        try:
+            stopped = link.windows_wait(["sleep", "30"], str(rdir), env, subprocess.DEVNULL, subprocess.DEVNULL,
+                                        None)
+        except KeyboardInterrupt:
+            stopped = ("the interrupt went past windows_wait", None)
+        finally:
+            timer.cancel()
+            signal.signal(signal.SIGINT, before if before is not None else signal.SIG_DFL)
+        if plain != (3, None):
+            fails.append("windows_wait: a program's exit 3 reads %s" % (plain,))
+        if stopped[0] != -signal.SIGINT or stopped[1] is None or not 0.5 <= stopped[1] <= 6:
+            fails.append("windows_wait at Ctrl+C: %s (expected the program's end by the interrupt, -%d, near "
+                         "1 s)" % (stopped, signal.SIGINT))
+        else:
+            said = "; the Windows run's wait at Ctrl+C: the program's own end (status %d), %.1f s in" % stopped
+    shutil.rmtree(rdir)
+    if fails:
+        print("FAIL reuse: " + "; ".join(fails))
+        return 1
+    print("ok   reuse: a command compares with the object's path left out and the tag's folder written from the "
+          "folder (an object copied from another tag counts; a changed flag or source does not); source_time "
+          "follows a .cpp and a .inl included by name, not a header, and a header's own by-name source counts as a "
+          "header; a Windows object's record is kept for the "
+          "same command and text, from either of two commands, and refused when the object is older than its "
+          "inputs, its unit's text changed or the record is gone%s" % said)
+    return 0
+
+
 def check_bridge(link, compile_cmd, out, drv, asm, compiler):
     """A Linux-named link's bridge (port/link.py's linux_names): the game
     file's calls reach the port's Microsoft-named definitions through the
@@ -2881,6 +3232,88 @@ def check_portopt(link, out):
     return 0
 
 
+def path_without(out, names):
+    """A folder of links to every program on the PATH but the names given
+    and their versioned forms (name-18 and so on): a PATH that lacks them.
+    The folder's path."""
+    folder = out / "tools-path"
+    if folder.exists():
+        shutil.rmtree(folder)
+    folder.mkdir(parents=True)
+    for d in os.environ.get("PATH", "").split(os.pathsep):
+        if not os.path.isdir(d):
+            continue
+        for n in sorted(os.listdir(d)):
+            if n in names or any(re.fullmatch(re.escape(x) + r"-\d+", n) for x in names):
+                continue
+            p = os.path.join(d, n)
+            if not os.path.lexists(folder / n) and os.path.isfile(p) and os.access(p, os.X_OK):
+                os.symlink(p, folder / n)
+    return folder
+
+
+def check_tools(link, probe, out, args):
+    """The tools a link needs (link_tools, tool_report): on this host the
+    link's options find every needed tool and --check-tools says so with
+    status 0; port/link.py run with a PATH that lacks the game files'
+    compiler (and, with Microsoft names, one that lacks llvm-undname)
+    stops at once, before it makes its folder, with a few plain lines
+    naming that tool and its package and no traceback (status 1);
+    --check-tools then names it MISSING (status 1). The number of failures
+    (0 or 1)."""
+    if not hasattr(link, "tool_report"):
+        print("FAIL tools: port/link.py has no tool check (tool_report)")
+        return 1
+    opts = ["--compiler", args.compiler] + (["--target", args.target] if args.compiler == "clang" else [])
+    ns = argparse.Namespace(compiler=args.compiler, target=args.target, no_host_link=False, loops=False,
+                            game_opt=None, reach=False, trace_files=False, windows=False, windows_run=None,
+                            windows_dlls=None, no_types=False)
+    lines, missing = link.tool_report(ns, probe)
+    if missing:
+        print("FAIL tools: this host lacks what the link needs: %s" % "; ".join(m.strip() for m in missing))
+        return 1
+    script = str(ROOT / "port" / "link.py")
+    p = subprocess.run([sys.executable, script, "--check-tools"] + opts, capture_output=True, text=True,
+                       cwd=str(ROOT), timeout=120)
+    if p.returncode != 0 or "MISSING" in "".join(l for l in p.stdout.splitlines(True) if "(optional)" not in l):
+        print("FAIL tools: --check-tools %s: exit %d: %s" % (" ".join(opts), p.returncode, p.stdout[-500:]))
+        return 1
+    game = "clang++" if args.compiler == "clang" else "g++"
+    # the game files' compiler; with Microsoft names also llvm-undname, whose
+    # absence once left the keep units out without a word (round 320)
+    gone = [game] + (["llvm-undname"] if args.compiler == "clang" and "msvc" in args.target else [])
+    tag = "link-test-tools"
+    tdir = ROOT / "build" / "port" / tag
+    said_ok = []
+    for tool in gone:
+        if tdir.exists():
+            shutil.rmtree(tdir)
+        env = dict(os.environ, PATH=str(path_without(out, [tool])))
+        t0 = time.time()
+        q = subprocess.run([sys.executable, script, "--tag", tag, "--files", "src/actors.cpp"] + opts,
+                           capture_output=True, text=True, cwd=str(ROOT), env=env, timeout=300)
+        took = time.time() - t0
+        said = (q.stdout + q.stderr).strip().splitlines()
+        c = subprocess.run([sys.executable, script, "--check-tools"] + opts, capture_output=True, text=True,
+                           cwd=str(ROOT), env=env, timeout=120)
+        shutil.rmtree(out / "tools-path")
+        named = [l for l in said if l.strip().startswith(tool + ":")]
+        if q.returncode != 1 or "Traceback" in q.stderr or not named or "package" not in named[0] \
+                or len(said) > 8 or tdir.exists() or took > 60 \
+                or c.returncode != 1 or not re.search(r"^\s*%s\s+MISSING" % re.escape(tool), c.stdout, re.M):
+            print("FAIL tools: without %s: exit %d in %.1f s, %d lines, folder made %s: %s; --check-tools exit %d: %s"
+                  % (tool, q.returncode, took, len(said), tdir.exists(), "\n".join(said[-10:]), c.returncode,
+                     c.stdout[-400:]))
+            if tdir.exists():
+                shutil.rmtree(tdir)
+            return 1
+        said_ok.append("without %s it stops in %.1f s with %d lines" % (tool, took, len(said)))
+    print("ok   tools: %d tools found for %s (--check-tools exit 0); %s, each naming the tool and its package, "
+          "before making its folder, and --check-tools names it missing" % (
+              len(lines) - 1, " ".join(opts), "; ".join(said_ok)))
+    return 0
+
+
 def check_windows(link, out):
     """The Windows mode's own parts, without a Windows program run:
     windows_elf_name (a COFF object's name as the ELF objects spell it),
@@ -2914,6 +3347,49 @@ def check_windows(link, out):
     if rt is not None or not lacking:
         print("FAIL windows: a tree with no probe: %s, %s" % (rt, lacking))
         return 1
+    # the crash report's callers (round 322): the call forms a return
+    # address follows, and a made-up image's bytes read by relative address
+    callers_said = " (not checked: port/link.py has no follows_call)"
+    if hasattr(link, "follows_call"):
+        forms = {"0000e811223344": True,           # call rel32
+                 "0000000000ffd0": True,           # call eax
+                 "0000000000ff10": True,           # call [eax]
+                 "000000ff542408": True,           # call [esp+8]
+                 "00000000ff55fc": True,           # call [ebp-4]
+                 "00ff1500104000": True,           # call [disp32]
+                 "ff148500104000": True,           # call [eax*4+disp32]
+                 "00ff9600010000": True,           # call [esi+disp32]
+                 "00000000000000": False,
+                 "8b45088945fc90": False,          # moves and a nop
+                 "0000000000ffe0": False,          # jmp eax
+                 "0000000000ff30": False,          # push [eax]
+                 "00e81122334455": False,          # a call that ends a byte early
+                 "0000e8112233": False}            # too few bytes
+        wrong = [h for h, want in forms.items() if link.follows_call(bytes.fromhex(h)) != want]
+        image = bytearray(0x600)
+        image[0:2] = b"MZ"
+        struct.pack_into("<I", image, 0x3c, 0x80)
+        image[0x80:0x84] = b"PE\0\0"
+        struct.pack_into("<H", image, 0x86, 1)                       # one section
+        struct.pack_into("<H", image, 0x94, 0xe0)                    # the optional header's size
+        image[0x178:0x17d] = b".text"
+        struct.pack_into("<IIII", image, 0x180, 0x100, 0x1000, 0x200, 0x400)
+        image[0x420:0x425] = bytes.fromhex("e800000000")             # a call; its return address 0x1025
+        pe_file = out / "windows-test-image.exe"
+        pe_file.write_bytes(bytes(image))
+        read = link.pe_reader(pe_file)
+        not_pe = link.pe_reader(map_file)
+        pe_file.unlink()
+        if wrong or read is None or not link.follows_call(read(0x1025 - 7, 7)) or \
+                link.follows_call(read(0x1030 - 7, 7)) or read(0x3000, 7) != b"" or not_pe is not None:
+            print("FAIL windows: the crash report's callers: call forms read wrong %s; the made-up image %s" % (
+                wrong, "not read" if read is None else "return address 0x1025 %s, 0x1030 %s, outside %r, "
+                "a map file read as an image: %s" % (link.follows_call(read(0x1025 - 7, 7)),
+                                                     link.follows_call(read(0x1030 - 7, 7)), read(0x3000, 7),
+                                                     not_pe is not None)))
+            return 1
+        callers_said = " (%d call forms and %d other byte runs told apart, a made-up image's return address " \
+            "read through its section table)" % (sum(forms.values()), len(forms) - sum(forms.values()))
     # the linker's flags: the probe's list when it has one, else link.py's copy
     class probe_with_flags:
         WINDOWS_LINK_FLAGS = ["/NOLOGO", "/PORT_TEST_FLAG"]
@@ -2931,6 +3407,26 @@ def check_windows(link, out):
                                            "00400000"):
         print("FAIL windows: the stand-ins' report is not read back: %s" % (m.groups() if m else None))
         return 1
+    # --windows-desktop: the command and the batch file that start the image
+    # on a desktop of Wine's own with no display driver, a percent sign in
+    # the folder's name doubled for cmd; the status read back; the size
+    rdir = out / "windows desktop %run"
+    cmd, batch, text = link.windows_desktop_start("wine", rdir / "image-run.exe", rdir, "800x600", "port-test")
+    zdir = "Z:" + str(rdir).replace("/", "\\")
+    qdir = zdir.replace("%", "%%")
+    want_cmd = ["wine", "explorer", "/desktop=port-test,800x600,null", "cmd", "/c", zdir + "\\start.bat"]
+    want_text = "@echo off\r\ncd /d \"%s\"\r\n\"%s\\image-run.exe\" > \"%s\\stdout.txt\" 2> \"%s\\stderr.txt\"\r\n" \
+                "echo status %%errorlevel%% > \"%s\\status.txt\"\r\n" % ((qdir,) * 5)
+    statuses = [(link.windows_desktop_status(t), want) for t, want in
+                (("status 5 \r\n", 5), ("status -1073741510 \r\n", 0xC000013A), ("", None), ("status \r\n", None))]
+    sizes = [(z, bool(link.WINDOWS_DESKTOP_SIZE_RE.match(z)), want) for z, want in
+             (("1920x1080", True), ("800x600", True), ("0x600", False), ("800X600", False), ("800x600x2", False),
+              ("800", False))]
+    if cmd != want_cmd or batch != rdir / "start.bat" or text != want_text \
+            or any(got != want for got, want in statuses) or any(got != want for z, got, want in sizes) \
+            or not link.WINDOWS_DESKTOP_SIZE_RE.match(link.WINDOWS_DESKTOP_SIZE):
+        print("FAIL windows: the desktop start: %s; %r; %s; %s" % (cmd, text, statuses, sizes))
+        return 1
     nm = link.find_tool("llvm-nm")
     functions = [("_port_missing_c", "port_missing_c", "platform"),
                  ("_port_missing_std@8", "port_missing_std", "platform"),
@@ -2942,9 +3438,10 @@ def check_windows(link, out):
         if nm else None
     if q is None or (q.returncode != 0 and re.search(r"unknown target|No available targets", q.stderr)):
         print("ok   windows: COFF names as ELF names (%d), the map read back, a tree with no probe told what it "
-              "lacks (%d names), the linker's flags from the probe; the stand-ins and the start-up for a COFF "
+              "lacks (%d names), the linker's flags from the probe, the desktop start's command, batch file "
+              "and status, the crash report's callers%s; the stand-ins and the start-up for a COFF "
               "target: skipped (no %s)" % (
-                  len(names), len(lacking), "llvm-nm" if not nm else "Windows target in clang"))
+                  len(names), len(lacking), callers_said, "llvm-nm" if not nm else "Windows target in clang"))
         return 0
     if q.returncode != 0:
         print("FAIL windows: the stand-ins do not compile: %s" % q.stderr[-500:])
@@ -2972,10 +3469,12 @@ def check_windows(link, out):
         print("FAIL windows: port/link/start.cpp's main by object format: %s" % mains)
         return 1
     print("ok   windows: COFF names as ELF names (%d), the map read back, a tree with no probe told what it "
-          "lacks (%d names), the linker's flags from the probe; the stand-ins for a COFF target define %d "
+          "lacks (%d names), the linker's flags from the probe, the desktop start's command, batch file and "
+          "status, the crash report's callers%s; the stand-ins for a COFF target define %d "
           "functions and %d globals under their "
           "names and leave only %s undefined; port/link/start.cpp defines main in an ELF object, _main in a "
-          "COFF one" % (len(names), len(lacking), len(functions), len(globals_), ", ".join(sorted(undefined))))
+          "COFF one" % (len(names), len(lacking), callers_said, len(functions), len(globals_),
+                        ", ".join(sorted(undefined))))
     return 0
 
 
@@ -3035,7 +3534,11 @@ def main():
     # cannot leave 0.0 on the x87 stack for a float result (the caller reads
     # an empty stack: not a number); a Microsoft name does
     cdecl_default = link.cdecl_default_of([c for c in cmd if c != "-fsyntax-only"])
-    compile_cmd = [c for c in cmd if c != "-fsyntax-only"] + \
+    # GCC: the flags port/link.py adds for a GCC link's objects (object_flags)
+    added = link.object_flags(ns, cmd) if hasattr(link, "object_flags") else []
+    if added:
+        source += ", the objects with " + " ".join(added)
+    compile_cmd = [c for c in cmd if c != "-fsyntax-only"] + added + \
         ["-DPORT_TEST_FLOAT_RESULT=%d" % (1 if ms_names else 0),
          "-DPORT_TEST_FAKE=%d" % (1 if ms_names or cdecl_default else 0),
          "-DPORT_TEST_SAME_STATUS=%d" % SAME_STATUS]
@@ -3414,6 +3917,8 @@ def main():
         failures += check_sample(link, out, image, unlink)
     # exit: the end of a run skips the game's exit-time destructors (port/link/start.cpp)
     failures += check_exit(link, compile_cmd, out, drv, ms_names and not args.no_rename)
+    # timeend: a run at the time limit ends through exit (port/link/time_limit.c)
+    failures += check_time_end(link, compile_cmd, out, drv, asm, args.compiler, ms_names and not args.no_rename)
     # bridge: a Linux-named link reaches the port's Microsoft names (linux_names)
     if not ms_names:
         failures += check_bridge(link, compile_cmd, out, drv, asm, args.compiler)
@@ -3437,10 +3942,14 @@ def main():
     failures += check_portopt(link, out)
     # windows: the Windows mode's own parts (--windows), with no Windows program run
     failures += check_windows(link, out)
+    # reuse: --reuse's comparison of commands and times, and the Windows run's wait at Ctrl+C
+    failures += check_reuse(link, out)
     # output: a long standard output kept whole beside run.log
     failures += check_output(link, out)
     # cleanup: the run's generated files deleted once read, and the frame's numbers
     failures += check_cleanup(link, out)
+    # tools: a missing tool stops port/link.py at once with a plain line (--check-tools)
+    failures += check_tools(link, probe, out, args)
     print("%d failures" % failures)
     return 1 if failures else 0
 

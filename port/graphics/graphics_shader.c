@@ -665,6 +665,26 @@ static uint32_t port_address_ids(struct port_fragment *f, uint32_t mode, uint32_
 		port_iselect(s, port_cmp(s, OP_FEQUAL, mode, port_f(s, 2.0f)), mirrored, clamped));
 }
 
+/* port_address_ids's choice from the two remainders given (round 236,
+   speed: port_level_ids works them out behind a branch, below): the same
+   steps after them */
+static uint32_t port_address_rest_ids(struct port_fragment *f, uint32_t mode, uint32_t i, uint32_t n,
+	uint32_t wrapped, uint32_t folded, uint32_t *inside)
+{
+	struct port_spirv *s = &f->s;
+	uint32_t zero = port_i(s, 0), one = port_i(s, 1);
+	uint32_t below = port_bin(s, OP_SLESS, s->t_bool, i, zero);
+	uint32_t above = port_bin(s, OP_SGREATEREQUAL, s->t_bool, i, n);
+	uint32_t clamped = port_iselect(s, below, zero, port_iselect(s, above, port_ibin(s, OP_ISUB, n, one), i));
+	uint32_t period = port_ibin(s, OP_IADD, n, n), mirrored;
+	mirrored = port_iselect(s, port_bin(s, OP_SGREATEREQUAL, s->t_bool, folded, n),
+		port_ibin(s, OP_ISUB, port_ibin(s, OP_ISUB, period, one), folded), folded);
+	*inside = port_bool2(s, OP_OR, port_cmp(s, OP_FNOTEQUAL, mode, port_f(s, 4.0f)),
+		port_not(s, port_bool2(s, OP_OR, below, above)));
+	return port_iselect(s, port_cmp(s, OP_FEQUAL, mode, port_f(s, 1.0f)), wrapped,
+		port_iselect(s, port_cmp(s, OP_FEQUAL, mode, port_f(s, 2.0f)), mirrored, clamped));
+}
+
 /* port_texel_at: the texel at x, y of a level (and a layer: a cube map's
    face). An image of bytes (a render target's own image, read through a
    view of its format) gives its byte over 255 as the host device works it
@@ -727,12 +747,20 @@ static uint32_t port_tap_ids(struct port_fragment *f, int cube, uint32_t image, 
    place weighed (texel centres at the half), else the nearest one, which
    is the first of the four with both weights 0 (the same texel and the
    same parts: t + (t' - t) * 0 is t). The texel, four parts. */
+/* round 236 (speed): BLOCK holds the label of the block the code is in
+   on entry, and that of the block it goes on in on return. The two
+   remainders of each coordinate (wrap's and mirror's) are worked out
+   behind a branch: where both of the level 0's sizes are powers of two
+   (so every level's is), as the low bits (the remainder of a power of two
+   with its sign is exactly that), else as before; the host device's
+   remainder is a division for each pixel, the low bits one step */
 static uint32_t port_level_ids(struct port_fragment *f, DWORD stage, int cube, uint32_t image, uint32_t layer,
-	uint32_t level, uint32_t u, uint32_t v, uint32_t linear)
+	uint32_t level, uint32_t u, uint32_t v, uint32_t linear, uint32_t *block)
 {
 	struct port_spirv *s = &f->s;
 	int at = PORT_U_TEXEL + 3 * (int)stage, k, i, j;
 	uint32_t coord[2], size, weight[2], x[2][2], inside[2][2], texel[2][2], top, bottom;
+	uint32_t sizes[2], bases[2], places[2][2];
 	uint32_t zero = port_f(s, 0.0f), half = port_f(s, 0.5f), offset = port_select(s, linear, half, zero);
 	uint32_t texels = cube ? 0 : port_cmp(s, OP_FGREATER, port_uniform(f, at + 1, 2), half);
 	uint32_t bytes = 0, border = 0;
@@ -741,9 +769,11 @@ static uint32_t port_level_ids(struct port_fragment *f, DWORD stage, int cube, u
 	for (k = 0; k < 2; k++)
 	{
 		uint32_t whole = port_un(s, OP_CONVERT_F_TO_S, s->t_int, port_uniform(f, at, k)), place, low, first;
+		bases[k] = whole;
 		/* the level's size: level 0's halved, never below one texel */
 		whole = port_ibin(s, OP_SHIFT_RIGHT_LOGICAL, whole, level);
 		size = port_iselect(s, port_bin(s, OP_SLESS, s->t_bool, whole, port_i(s, 1)), port_i(s, 1), whole);
+		sizes[k] = size;
 		place = port_xmul(s, coord[k], port_un(s, OP_CONVERT_S_TO_F, s->t_float, size));
 		if (texels)
 			place = port_select(s, texels, coord[k], place);
@@ -752,8 +782,69 @@ static uint32_t port_level_ids(struct port_fragment *f, DWORD stage, int cube, u
 		weight[k] = port_select(s, linear, port_xsub(s, place, low), zero);
 		first = port_un(s, OP_CONVERT_F_TO_S, s->t_int, low);
 		for (i = 0; i < 2; i++)
-			x[k][i] = port_address_ids(f, cube ? 0 : port_uniform(f, at, 2 + k),
-				i ? port_ibin(s, OP_IADD, first, port_i(s, 1)) : first, size, cube, &inside[k][i]);
+		{
+			places[k][i] = i ? port_ibin(s, OP_IADD, first, port_i(s, 1)) : first;
+			if (cube)
+				x[k][i] = port_address_ids(f, 0, places[k][i], size, cube, &inside[k][i]);
+		}
+	}
+	if (!cube)
+	{
+		uint32_t by_bits = port_id(s), by_division = port_id(s), joined = port_id(s), one = port_i(s, 1), powers;
+		uint32_t bits[2][2][2], divided[2][2][2];
+		/* each of level 0's sizes a power of two below 65536 (or 0: every
+		   level's size is then 1), so that every level's size and twice it
+		   are powers of two a 32-bit integer holds */
+		powers = 0;
+		for (k = 0; k < 2; k++)
+		{
+			uint32_t power = port_bool2(s, OP_AND,
+				port_bin(s, OP_IEQUAL, s->t_bool, port_ibin(s, OP_BITWISE_AND, bases[k], port_ibin(s, OP_ISUB, bases[k], one)),
+					port_i(s, 0)),
+				port_bin(s, OP_IEQUAL, s->t_bool, port_ibin(s, OP_SHIFT_RIGHT_LOGICAL, bases[k], port_i(s, 16)),
+					port_i(s, 0)));
+			powers = powers ? port_bool2(s, OP_AND, powers, power) : power;
+		}
+		PORT_OP(s, &s->code, OP_MERGE, joined, 0);
+		PORT_OP(s, &s->code, OP_BRANCH_IF, powers, by_bits, by_division);
+		PORT_OP(s, &s->code, OP_LABEL, by_bits);
+		for (k = 0; k < 2; k++)
+		{
+			uint32_t low_bits = port_ibin(s, OP_ISUB, sizes[k], one);
+			uint32_t period_bits = port_ibin(s, OP_ISUB, port_ibin(s, OP_IADD, sizes[k], sizes[k]), one);
+			for (i = 0; i < 2; i++)
+			{
+				bits[k][i][0] = port_ibin(s, OP_BITWISE_AND, places[k][i], low_bits);
+				bits[k][i][1] = port_ibin(s, OP_BITWISE_AND, places[k][i], period_bits);
+			}
+		}
+		PORT_OP(s, &s->code, OP_BRANCH, joined);
+		PORT_OP(s, &s->code, OP_LABEL, by_division);
+		for (k = 0; k < 2; k++)
+		{
+			uint32_t period = port_ibin(s, OP_IADD, sizes[k], sizes[k]);
+			for (i = 0; i < 2; i++)
+			{
+				divided[k][i][0] = port_ibin(s, OP_SMOD, places[k][i], sizes[k]);
+				divided[k][i][1] = port_ibin(s, OP_SMOD, places[k][i], period);
+			}
+		}
+		PORT_OP(s, &s->code, OP_BRANCH, joined);
+		PORT_OP(s, &s->code, OP_LABEL, joined);
+		*block = joined;
+		/* the block's PHIs first, then the rest */
+		for (k = 0; k < 2; k++)
+			for (i = 0; i < 2; i++)
+				for (j = 0; j < 2; j++)
+				{
+					uint32_t value = port_id(s);
+					PORT_OP(s, &s->code, OP_PHI, s->t_int, value, bits[k][i][j], by_bits, divided[k][i][j], by_division);
+					bits[k][i][j] = value;
+				}
+		for (k = 0; k < 2; k++)
+			for (i = 0; i < 2; i++)
+				x[k][i] = port_address_rest_ids(f, port_uniform(f, at, 2 + k), places[k][i], sizes[k], bits[k][i][0],
+					bits[k][i][1], &inside[k][i]);
 	}
 	if (!cube)
 	{
@@ -857,25 +948,29 @@ static void port_read_ids(struct port_fragment *f, DWORD stage, int cube, uint32
 	uint32_t number = port_select(s, minified, port_select(s, port_cmp(s, OP_FGREATER, whole, last), last, whole), zero);
 	uint32_t level = port_un(s, OP_CONVERT_F_TO_S, s->t_int, number), layer = 0;
 	uint32_t here = port_id(s), blend = port_id(s), joined = port_id(s), texel, next, weighed, weighs, result;
+	uint32_t first_block, second_block;   /* where each level's read ends (port_level_ids) */
 	part = port_select(s, port_bool2(s, OP_AND, port_bool2(s, OP_AND, minified, mip_linear),
 		port_cmp(s, OP_FLESS, number, last)), part, zero);
 	if (cube == 1)
 		layer = port_un(s, OP_CONVERT_F_TO_S, s->t_int, face);
 	PORT_OP(s, &s->code, OP_BRANCH, here);
 	PORT_OP(s, &s->code, OP_LABEL, here);
+	first_block = here;
 	texel = cube == 2 ? port_level3_ids(f, stage, image, level, u, v, face, linear) :
-		port_level_ids(f, stage, cube, image, layer, level, u, v, linear);
+		port_level_ids(f, stage, cube, image, layer, level, u, v, linear, &first_block);
 	weighs = port_cmp(s, OP_FGREATER, part, zero);
 	PORT_OP(s, &s->code, OP_MERGE, joined, 0);
 	PORT_OP(s, &s->code, OP_BRANCH_IF, weighs, blend, joined);
 	PORT_OP(s, &s->code, OP_LABEL, blend);
+	second_block = blend;
 	next = cube == 2 ? port_level3_ids(f, stage, image, port_ibin(s, OP_IADD, level, port_i(s, 1)), u, v, face, linear) :
-		port_level_ids(f, stage, cube, image, layer, port_ibin(s, OP_IADD, level, port_i(s, 1)), u, v, linear);
+		port_level_ids(f, stage, cube, image, layer, port_ibin(s, OP_IADD, level, port_i(s, 1)), u, v, linear,
+			&second_block);
 	weighed = port_vbin(s, OP_FADD, texel, port_vscale(s, port_vbin(s, OP_FSUB, next, texel), part));
 	PORT_OP(s, &s->code, OP_BRANCH, joined);
 	PORT_OP(s, &s->code, OP_LABEL, joined);
 	result = port_id(s);
-	PORT_OP(s, &s->code, OP_PHI, s->t_vec4, result, weighed, blend, texel, here);
+	PORT_OP(s, &s->code, OP_PHI, s->t_vec4, result, weighed, second_block, texel, first_block);
 	for (c = 0; c < 4; c++)
 		out[c] = port_extract(s, result, c);
 }
@@ -1037,11 +1132,14 @@ struct port_weighing
 /* one part at the pixel: on a triangle with one w, the part's plane (the
    first corner's value plus its changes across and down times the
    pixel's distance from that corner); through 1/w, the corners' values
-   times their shares */
-static uint32_t port_weigh_part_ids(struct port_fragment *f, struct port_weighing const *g, int field)
+   times their shares. Round 236 (speed): each is worked out on its own
+   side of a branch on the triangle's flag, so a pixel works out only the
+   one its triangle takes (the same steps as before, which worked out
+   both and chose) */
+static uint32_t port_weigh_plane_ids(struct port_fragment *f, struct port_weighing const *g, int field)
 {
 	struct port_spirv *s = &f->s;
-	uint32_t a[3], da01, da20, dadx, dady, plane, shared;
+	uint32_t a[3], da01, da20, dadx, dady;
 	int i;
 	for (i = 0; i < 3; i++)
 		a[i] = port_corner_ids(f, g->base[i], field);
@@ -1049,10 +1147,37 @@ static uint32_t port_weigh_part_ids(struct port_fragment *f, struct port_weighin
 	da20 = port_xsub(s, a[2], a[0]);
 	dadx = port_xmul(s, port_xsub(s, port_xmul(s, da01, g->dy20), port_xmul(s, g->dy01, da20)), g->inverse);
 	dady = port_xmul(s, port_xsub(s, port_xmul(s, da20, g->dx01), port_xmul(s, g->dx20, da01)), g->inverse);
-	plane = port_xadd(s, port_xadd(s, a[0], port_xmul(s, dadx, g->across)), port_xmul(s, dady, g->down));
-	shared = port_xadd(s, port_xadd(s, port_xmul(s, a[0], g->share[0]), port_xmul(s, a[1], g->share[1])),
+	return port_xadd(s, port_xadd(s, a[0], port_xmul(s, dadx, g->across)), port_xmul(s, dady, g->down));
+}
+
+static uint32_t port_weigh_shared_ids(struct port_fragment *f, struct port_weighing const *g, int field)
+{
+	struct port_spirv *s = &f->s;
+	uint32_t a[3];
+	int i;
+	for (i = 0; i < 3; i++)
+		a[i] = port_corner_ids(f, g->base[i], field);
+	return port_xadd(s, port_xadd(s, port_xmul(s, a[0], g->share[0]), port_xmul(s, a[1], g->share[1])),
 		port_xmul(s, a[2], g->share[2]));
-	return port_select(s, g->through_w, shared, plane);
+}
+
+/* the parts the weighing gives: the colour, the specular colour, the
+   four stages' four coordinates, the fog factor (loaded[0] to [5], and
+   [9]'s first) */
+#define PORT_WEIGHED_PARTS 25
+
+static int port_weighed_field(int k, int *row, int *part)
+{
+	if (k < 24)
+	{
+		*row = k / 4;
+		*part = k % 4;
+		return k < 4 ? PORT_PIXEL_CORNER_COLOR + k : k < 8 ? PORT_PIXEL_CORNER_SPECULAR + (k - 4) :
+			PORT_PIXEL_CORNER_TEXTURE + (k - 8);
+	}
+	*row = 9;
+	*part = 0;
+	return PORT_PIXEL_CORNER_FOG;
 }
 
 /* the colour, the specular colour, the four texture coordinates and the
@@ -1063,8 +1188,11 @@ static uint32_t port_weigh_part_ids(struct port_fragment *f, struct port_weighin
    (exactly, in pairs of 32-bit integers), each to a float, times one over the area
    and the corner's 1/w, over their sum; with one w: the planes the
    software path works out per triangle, from the corners' places less a
-   half. Both are worked out and the triangle's own chosen. */
-static void port_weigh_ids(struct port_fragment *f, uint32_t loaded[PORT_FRAGMENT_INPUTS][4], uint32_t frag_coord)
+   half. Since round 236 each on its own side of a branch on the
+   triangle's flag (before, both were worked out and the triangle's own
+   chosen: the same values). Returns the label of the block the code goes
+   on in. */
+static uint32_t port_weigh_ids(struct port_fragment *f, uint32_t loaded[PORT_FRAGMENT_INPUTS][4], uint32_t frag_coord)
 {
 	struct port_spirv *s = &f->s;
 	struct port_weighing g;
@@ -1072,7 +1200,9 @@ static void port_weigh_ids(struct port_fragment *f, uint32_t loaded[PORT_FRAGMEN
 	uint32_t one = port_f(s, 1.0f);
 	uint32_t column = port_xsub(s, port_extract(s, place, 0), half), row = port_xsub(s, port_extract(s, place, 1), half);
 	uint32_t x[3], y[3], fx[3], fy[3], twice, corner_floats = port_int(s, PORT_PIXEL_CORNER_FLOATS);
-	int i, c;
+	uint32_t by_w = port_id(s), by_plane = port_id(s), merged = port_id(s);
+	uint32_t shared[PORT_WEIGHED_PARTS], planed[PORT_WEIGHED_PARTS];
+	int i, k;
 	g.through_w = port_cmp(s, OP_FGREATER, loaded[8][2], half);
 	g.base[0] = port_un(s, OP_CONVERT_F_TO_S, s->t_int, loaded[8][1]);
 	g.base[1] = port_ibin(s, OP_IADD, g.base[0], corner_floats);
@@ -1084,19 +1214,13 @@ static void port_weigh_ids(struct port_fragment *f, uint32_t loaded[PORT_FRAGMEN
 		fx[i] = port_xsub(s, x[i], half);
 		fy[i] = port_xsub(s, y[i], half);
 	}
-	/* the planes (one w) */
-	g.dx01 = port_xsub(s, fx[0], fx[1]);
-	g.dy01 = port_xsub(s, fy[0], fy[1]);
-	g.dx20 = port_xsub(s, fx[2], fx[0]);
-	g.dy20 = port_xsub(s, fy[2], fy[0]);
-	twice = port_xsub(s, port_xmul(s, g.dx01, g.dy20), port_xmul(s, g.dx20, g.dy01));
-	g.inverse = port_select(s, port_cmp(s, OP_FNOTEQUAL, twice, zero), port_xdiv(s, one, twice), zero);
-	g.across = port_xsub(s, column, fx[0]);
-	g.down = port_xsub(s, row, fy[0]);
+	PORT_OP(s, &s->code, OP_MERGE, merged, 0);
+	PORT_OP(s, &s->code, OP_BRANCH_IF, g.through_w, by_w, by_plane);
 	/* the shares (through 1/w): corner k's share is the edge opposite it
 	   (the edge from the corner after it to the one after that), its sign
 	   turned for a triangle turned the other way, as port_raster_band's
 	   order turns it */
+	PORT_OP(s, &s->code, OP_LABEL, by_w);
 	{
 		uint32_t X[3], Y[3], P, Q, flipped, sum, size, over_area;
 		struct port_wide E[3], area;
@@ -1133,15 +1257,39 @@ static void port_weigh_ids(struct port_fragment *f, uint32_t loaded[PORT_FRAGMEN
 		sum = port_select(s, port_cmp(s, OP_FGREATER, sum, zero), port_xdiv(s, one, sum), zero);
 		for (i = 0; i < 3; i++)
 			g.share[i] = port_xmul(s, g.share[i], sum);
+		for (k = 0; k < PORT_WEIGHED_PARTS; k++)
+		{
+			int r, c;
+			shared[k] = port_weigh_shared_ids(f, &g, port_weighed_field(k, &r, &c));
+		}
 	}
-	for (c = 0; c < 4; c++)
+	PORT_OP(s, &s->code, OP_BRANCH, merged);
+	/* the planes (one w) */
+	PORT_OP(s, &s->code, OP_LABEL, by_plane);
+	g.dx01 = port_xsub(s, fx[0], fx[1]);
+	g.dy01 = port_xsub(s, fy[0], fy[1]);
+	g.dx20 = port_xsub(s, fx[2], fx[0]);
+	g.dy20 = port_xsub(s, fy[2], fy[0]);
+	twice = port_xsub(s, port_xmul(s, g.dx01, g.dy20), port_xmul(s, g.dx20, g.dy01));
+	g.inverse = port_select(s, port_cmp(s, OP_FNOTEQUAL, twice, zero), port_xdiv(s, one, twice), zero);
+	g.across = port_xsub(s, column, fx[0]);
+	g.down = port_xsub(s, row, fy[0]);
+	for (k = 0; k < PORT_WEIGHED_PARTS; k++)
 	{
-		loaded[0][c] = port_weigh_part_ids(f, &g, PORT_PIXEL_CORNER_COLOR + c);
-		loaded[1][c] = port_weigh_part_ids(f, &g, PORT_PIXEL_CORNER_SPECULAR + c);
-		for (i = 0; i < 4; i++)
-			loaded[2 + i][c] = port_weigh_part_ids(f, &g, PORT_PIXEL_CORNER_TEXTURE + 4 * i + c);
+		int r, c;
+		planed[k] = port_weigh_plane_ids(f, &g, port_weighed_field(k, &r, &c));
 	}
-	loaded[9][0] = port_weigh_part_ids(f, &g, PORT_PIXEL_CORNER_FOG);
+	PORT_OP(s, &s->code, OP_BRANCH, merged);
+	PORT_OP(s, &s->code, OP_LABEL, merged);
+	for (k = 0; k < PORT_WEIGHED_PARTS; k++)
+	{
+		int r, c;
+		uint32_t value = port_id(s);
+		port_weighed_field(k, &r, &c);
+		PORT_OP(s, &s->code, OP_PHI, s->t_float, value, shared[k], by_w, planed[k], by_plane);
+		loaded[r][c] = value;
+	}
+	return merged;
 }
 
 /* a cube map at a direction (graphics_pixel.c's port_sample_cube): the
@@ -1630,7 +1778,7 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 			loaded[i][c] = port_extract(s, vector, c);
 	}
 	if (key->weigh)
-		port_weigh_ids(f, loaded, frag_coord);
+		entry = port_weigh_ids(f, loaded, frag_coord);   /* the block the code goes on in */
 	/* each stage's level of detail. A flat texture read at the stage's own
 	   coordinates: the triangle's number, or where that is -1 (the
 	   corners' w differ) the one at the pixel (its column and row: the

@@ -2157,7 +2157,7 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // nested `s_shape_carrier_contact`, Arm 1 `scaled` before `left`, forward-first `desired`, `fraction * limited`,
 // `component_time_step()`-first, `magnitude *= state->speed`, and Arm 1 `cross3f` alone all tie 23 (same code);
 // dropping high-normal `facing` + replacing with `desired.k`, Arm 3 `speed`, or Arm 2 output-velocity pointer all
-// score 43 (`3047 B`, high-normal 0 diffs); entry `flags` 626 (without `facing` 628), `input` 472, `settings` 304,
+// give 43 (`3047 B`, high-normal 0 diffs); entry `flags` 626 (without `facing` 628), `input` 472, `settings` 304,
 // Arm 3 `normal` 756; Arm 1 written-out cross 567; Arm 3 inner-else `gravity` 316. Body unchanged at 110.
 // M3 lane GA r137 (22 untried compiled fast trials + 1 repro + 7 phase diagnostics across 2 batches with 0x1f0450,
 // 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 all MATCH, 0 caveats on
@@ -2301,7 +2301,7 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // caveats; control 110 at 3047/3047 B, +0xd; body unchanged): on HEAD (110, 12 trials): existing `cross3f` on flying
 // #4 or flying #1-#4, reversed `0 >= push_tick - game_time`, and explicit `limited.i = limited.i * fraction` all tie
 // 110 (`3047 B`, same code); manual Arm 3 output `i/j/k` and ternary gravity bit store `*(dword *)out = gravity ? ...`
-// score 99 each (`3048/3047 B`, NOT kept: moves length away from retail `3047 B`, regresses held `23` to `60`, and
+// give 99 each (`3048/3047 B`, NOT kept: moves length away from retail `3047 B`, regresses held `23` to `60`, and
 // Arm 3 manual output writes out `vector3f_add` by hand); Arm 2 output `vector3f_assign` 283 (`3047 B`); existing
 // `copy_vector` on flying and low-normal `basis` 407 (`3078 B`); manual history `final add`, `relative`, and `change`
 // 434 / 434 / 438 (`3053-3057 B`); Arm 1 `up` row via `vector3f_scale` + `vector3f_add` 592 (`3061 B`). On the held
@@ -2354,6 +2354,15 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // `left` projection 59 (`3047 B`; `j,i,k` projection alone 70, `j,k,i` `d2` alone 77, without high-normal `facing` 81);
 // `function_146650() - prev == 1` 68 (`3047 B`); `cross3f_staged` on flying #4 alone 243 (`3052 B`); dropping Arm-3
 // `limited` 496 (`3063 B`). Body unchanged at 110.
+// AC785: 110 at 3047 bytes with the movement fields at each read. Damping still uses
+// ECX and the direct step uses EAX for time. Planar cross and dot with exchanged
+// input components in direct, high-normal or both 513/445/563, exchanged facing
+// 578/436/582. Ground record pointer 410, falloff limits 404, speed factors 429.
+// Distinct planar target 336, through vector2d_from_points2d 118 (chained 118),
+// subtracting in place 110. Both ground projections with a horizontal dot 128,
+// stepwise 135. Last two components 102 (held as a patch, changes float grouping
+// and fixes only the speed bands), stepwise 133. Accumulating the interpolation
+// adjustment from the numerator or first factor 432/418.
 // M3 lane 5 r329 (about 60 fast trials with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460,
 // 0x1f2a80, 0x1f19c0 and 0x146650 MATCH every run; control 110 at 3047/3047 B, +0xd): the held 23 lead re-measures 23
 // (+0x65). Its six product flips follow the inline pointer symbols' phase: in Arm 1's cross, `a->i * b->k` and
@@ -2369,7 +2378,7 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
-    bool flying = function_1f1462(*(dword *)state->settings) != 0;
+    bool flying = function_1f1462(((s_biped_movement const *)state->settings)->flags) != 0;
     bool damping = ((state->flags >> 4) & 1) != 0;
     bool direct = ((state->flags >> 2) & 1) != 0;
     bool gravity = ((state->flags >> 3) & 1) != 0;
@@ -2453,16 +2462,22 @@ void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_con
                 desired.k = (state->input.j * left.k + forward.k * state->input.i + state->input.k) * 5.0f;
             }
             function_30bf0(&desired);
-            if (*(real *)(state->settings + 0x58) >= desired.k)
-                magnitude *= *(real *)(state->settings + 0x4c);
-            else if (*(real *)(state->settings + 0x58) > desired.k)
-                magnitude *= 1.0f + (*(real *)(state->settings + 0x4c) - 1.0f) * (desired.k - *(real *)(state->settings + 0x58)) /
-                    (*(real *)(state->settings + 0x5c) - *(real *)(state->settings + 0x58));
-            else if (desired.k >= *(real *)(state->settings + 0x64))
-                magnitude *= *(real *)(state->settings + 0x50);
-            else if (desired.k > *(real *)(state->settings + 0x60))
-                magnitude *= 1.0f + (desired.k - *(real *)(state->settings + 0x60)) * (*(real *)(state->settings + 0x50) - 1.0f) /
-                    (*(real *)(state->settings + 0x64) - *(real *)(state->settings + 0x60));
+            if (((s_biped_movement const *)state->settings)->ground_physics.negative_sine_downhill_falloff_angle >= desired.k)
+                magnitude *= ((s_biped_movement const *)state->settings)->ground_physics.downhill_velocity_scale;
+            else if (((s_biped_movement const *)state->settings)->ground_physics.negative_sine_downhill_falloff_angle > desired.k)
+                magnitude *= 1.0f +
+                    (((s_biped_movement const *)state->settings)->ground_physics.downhill_velocity_scale - 1.0f) *
+                    (desired.k - ((s_biped_movement const *)state->settings)->ground_physics.negative_sine_downhill_falloff_angle) /
+                    (((s_biped_movement const *)state->settings)->ground_physics.negative_sine_downhill_cutoff_angle -
+                     ((s_biped_movement const *)state->settings)->ground_physics.negative_sine_downhill_falloff_angle);
+            else if (desired.k >= ((s_biped_movement const *)state->settings)->ground_physics.sine_uphill_cutoff_angle)
+                magnitude *= ((s_biped_movement const *)state->settings)->ground_physics.uphill_velocity_scale;
+            else if (desired.k > ((s_biped_movement const *)state->settings)->ground_physics.sine_uphill_falloff_angle)
+                magnitude *= 1.0f +
+                    (desired.k - ((s_biped_movement const *)state->settings)->ground_physics.sine_uphill_falloff_angle) *
+                    (((s_biped_movement const *)state->settings)->ground_physics.uphill_velocity_scale - 1.0f) /
+                    (((s_biped_movement const *)state->settings)->ground_physics.sine_uphill_cutoff_angle -
+                     ((s_biped_movement const *)state->settings)->ground_physics.sine_uphill_falloff_angle);
         }
         magnitude = state->speed * magnitude;
         vector3f delta;
@@ -2496,7 +2511,7 @@ void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_con
             limited.k -= state->gravity * component_time_step();
         vector3f_add(current, &limited, (vector3f *)(out + 0xc));
     }
-    if (!(bool)((*(dword *)state->settings >> 2) & 1) && !(state->flags & 4))
+    if (!(bool)((((s_biped_movement const *)state->settings)->flags >> 2) & 1) && !(state->flags & 4))
     {
         if (*(long *)(history + 0xc) != NONE && function_146650() - 1 == *(long *)(history + 0xc))
         {
