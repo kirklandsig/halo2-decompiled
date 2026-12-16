@@ -574,7 +574,8 @@ def script_delay():
         assert stage.seen_runs()[-1]["env"]["HALO2_PORT_GAMEPAD_SCRIPT"] == "Z:" + copy
         held, problems = play.read_script(copy)
         assert not problems and [h["time"] for h in held] == [s["time"] for s in steps]
-        assert all(h["words"][1] == "7.5" for h in held if h["action"] == "press"), held
+        assert all(h["words"][1] == ("7.5" if len(s["words"]) < 2 or float(s["words"][1]) < 7.5 else s["words"][1])
+                   for h, s in zip(held, steps) if h["action"] == "press"), held
         assert stage.report("held")["settings"]["script_hold"] == 7.5
         assert "every press held 7.5 s or longer" in stage.text("held")
         with open(script) as f:
