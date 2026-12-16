@@ -1056,6 +1056,16 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // `unit_index` in the `unknown225` block (alone or in all three blocks), existing `vector3f_add` for the timed-jump
 // target, and two `point2f` copies for the pending-jump tail all 1596 (`7116 B`); shared target-clear bool across
 // kind-1 and kind-4 1620 (`7092 B, c=78/77`). Body unchanged at 1509.
+// M3 lane GB r171 (10 untried compiled fast trials checking 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590, 0x26d100,
+// 0x1f8660, 0x1f50e0, 0x146650, 0x1fa600 and 0xe70b0 MATCH every run, 0 caveats; control 1509 at 7132/7132 B, +0x2,
+// fr=0x1ac, 79/77 calls; body unchanged): weave `short ticks` (keeping the comma expression) ties 1509 (`7132 B`, same
+// code); case-6 separate `vector3f up` alone 1512 (`7132 B`); passing `unit_index` to `action == 5`'s `function_e6900`
+// 1514 (`7132 B`); case-6 reusing `target` with separate `up` 1523 (`7120 B`); second-trace `case 0: direction =
+// *forward;` 1578 (`7132 B`); facing-switch `case 0: facing = v;` 1612 (`7096 B`) and with per-case `facing.k = v.k`
+// 1701 (`7024 B`); dropping `current = actor_get(actor_index)` 1624 (`7092 B`); initializing `throttle` inside the
+// branches 1691 (`7112 B, fr=0x1a0`); clean combined bundle (direct inline jump stores at 77/77 calls, `normalize3d`,
+// `function_1f50e0`, `function_e70b0` at both `0x346` sites, case-1/6 positive `if/else`, `handled` reuse, `unit_index`,
+// `short ticks`, case-6 `target`/`up`, and `case 0` aggregate copies) 1615 (`7096 B, fr=0x1ac`). Body unchanged at 1509.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
