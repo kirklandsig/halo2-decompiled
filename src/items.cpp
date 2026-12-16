@@ -2068,6 +2068,11 @@ struct s_item_flags_view_10b850
 // no-gravity test without reusing `update_position` 857 (`4096 B`, folds to `test byte, 4`); re-indexed `ITEM_GET` on
 // bit 29 872 (`4106 B`, emits direct memory OR with an extra pool reload). Still BLOCKED-BY 0x16a040. Body unchanged at
 // 748.
+// M3 lane 5 r337 (reduced-image screen with 0x10b360, 0x109a00, 0x10c880 and 0x10d710 MATCH each run; control 748
+// at 4096 B). The entry's bit 8 test through TEST_FIELD_BIT 748 and the attach bit test (+0xc1) through TEST_FIELD_BIT
+// 748 (the same code alone and together); `settled = false` declared beside the velocity copy, ahead of the carrier
+// call (retail stores it there) 746; that with the collision record and its NONE word declared there too 747. Still
+// BLOCKED-BY 0x16a040. Body unchanged.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

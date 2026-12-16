@@ -1383,6 +1383,18 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // read once into a `bool fast` local 716 (2876 B); the alignment dot as `dot3f(a, d)` 567 (same score); the first two
 // hoists with the `fast` local 714 (2862 B). Each form that changes how the first block reads the fast byte takes the
 // caller 0x1eb6f0 from MATCH to 22. Body unchanged at 567.
+// M3 lane GA r169 (14 untried compiled fast trials with 0x1eb6f0, 0x1eb640, 0x1ed4a0, 0x30bf0 and 0x1ecf50 all MATCH
+// every run, 0 caveats; control 567 at 2877/2881 B, +0x9; body unchanged): on clean HEAD (12 trials), `basis_dot_xzy`
+// on `qr` length 570 (`2877 B`); `basis_dot_xzy` on `s->alignment` and `align` 601 (`2871 B`); `vector3f_scale` on
+// `s->impulse` alone 613 (`2893 B, al=535, mk=224`); refresh-only `point_offset_along_vector` 659 (`2868 B`);
+// `vector3d_from_points3d` on `delta` alone 665 (`2880 B`); `length_sq3f` on both `delta` lengths 668 (`2880 B`);
+// `vector3d_from_points3d` on both direction refreshes alone 678 (`2872 B, mk=235`); `dot3f_kij` on `s->alignment`
+// and `align` 681 (`2870 B`); activation-only `point_offset_along_vector` 684 (`2867 B`); `basis_dot_xzy` on the
+// `0.8660254f` direction check and `w` 690 (`2866 B`); 2-use `3.f - cnt` local alone 702 (`2857 B`); grouped
+// `step - (up * 0.5f + down * 0.5f)` at both ramps 760 (`2846 B`). On the match-pursuit 3-site step-helper lead
+// (2 trials, NOT kept: one-caller helpers and match-only forms): passing `(s_ease_state const *, real)` to the step
+// helper 721 (`2809 B, al=252, mk=99`), and grouped ramp sum-subtraction 766 (`2810 B, al=269, mk=113`). Body
+// unchanged at 567.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,
