@@ -1,0 +1,40 @@
+# port/menus/scripts/split-screen-unplug-two.txt: a scripted gamepad
+# (port/runtime's format) for a second gamepad pulled out while its player is
+# signed in on the split screen sign-in, and put back: lane 3's slow presses to
+# the main menu (campaign-slow.txt's, at 60, 105 and 150 s, once the title
+# screen is up), a second gamepad plugged into port 2, the split screen entry,
+# the second gamepad's A, a new profile, its name keyboard and B on its edit
+# menu (as split-screen-two.txt): the sign-in with two signed in. Then the
+# second gamepad is unplugged (the game sees a removal at its next device
+# check; round 244 found the first controller's removal opens OK dialog 0x1c
+# over any screen) and plugged in again 50 s later; its A is meant for a
+# reconnect dialog of its own, and on the sign-in (no dialog) it would go on to
+# the lobby, where no later press can start a game: the second player's B there
+# signs it out, and only B, d-pad and the second player's own A follow. Then
+# the second player's B asks whether to sign it out, up and A sign it out, and
+# the first player's B (one signed in) goes back to the main menu. A step for
+# the second gamepad has "pad 2" (port/menus/README.md, "A second player").
+# Times are seconds after the game's input start-up; each step's comment names
+# the screen the press is meant for and, in brackets, the screen id the game
+# source gives it (port/menus/README.md). A d-pad move is a tap: down for
+# exactly one of the game's reads, so it moves the focus once at any frame rate.
+# menus: --seconds 600
+60    press start-button 8    # title screen [0x9]: start
+105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
+190   pad 2 plug              # [any]: the second gamepad goes into port 2 (nothing on the screen answers it)
+210   tap dpad-down           # main menu [0x6]: focus to the second entry
+235   tap dpad-down           # main menu [0x6]: focus to the third entry (split screen)
+247   press a-button 8        # main menu [0x6]: A on split screen
+272   pad 2 press a-button 8  # sign-in [0x1e]: the second gamepad's A: its own profile choice
+297   pad 2 press a-button 8  # choose profile [0xa]: the second player's A on the new profile (the first entry)
+322   pad 2 press start-button 8 # profile name keyboard [0xa7]: the second player's start (the offered name)
+347   pad 2 press b-button 8  # profile edit menu [0x26]: the second player's B closes its new profile's menu
+372   pad 2 unplug            # sign-in [0x1e]: the second gamepad pulled out (two signed in)
+422   pad 2 plug              # [any]: the second gamepad put back
+447   pad 2 press a-button 8  # OK dialog [0x8]: the second player's A, for a reconnect dialog of its own
+472   pad 2 press b-button 8  # sign-in [0x1e]: the second player's B asks whether to sign it out (a dialog)
+497   pad 2 tap dpad-up       # dialog, sign out [0x7]: focus to the other choice (sign out)
+509   pad 2 press a-button 8  # dialog, sign out [0x7]: the second player's A signs it out
+534   press b-button 8        # sign-in [0x1e]: B (one signed in) back to the main menu
+559   tap dpad-up             # main menu [0x6]: the menu still answers (focus moves up)

@@ -1,0 +1,52 @@
+# port/menus/scripts/split-screen-pick.txt: a scripted gamepad (port/runtime's
+# format) for a second player who signs out on the split screen sign-in and
+# signs in again with the profile it made: lane 3's slow presses to the main
+# menu (campaign-slow.txt's, at 60, 105 and 150 s, once the title screen is up),
+# a second gamepad plugged into port 2, the split screen entry, then on the
+# sign-in screen the second gamepad's A, a new profile and its name keyboard,
+# and its B on the new profile's edit menu (as split-screen-two.txt). Its B on
+# the sign-in then asks whether to sign that player out (two signed in:
+# function_25286d, the sign-out dialog 0x30 for the second controller alone), up
+# and A sign it out; its A opens its profile choice again, which lists the
+# new-profile entry and then the profiles no player is using (function_24a190):
+# here three entries, the new-profile entry, the profile it made and one
+# built-in profile. The list opens with the focus on the profile that controller
+# used last (function_249fcc), and it wraps at both ends (round 247's runs: one
+# down took the built-in profile, one up and eight downs the new-profile entry),
+# so three downs come back round to the profile it made, and A signs it in with
+# that profile (function_24a30e). The first gamepad's A goes on to the lobby
+# with two players, the second player's B signs it out, the first player's B
+# leaves; B back to the main menu, B there (the sign-out dialog) and B again. A
+# step for the second gamepad has "pad 2" (port/menus/README.md, "A second
+# player"). Times are seconds after the game's input start-up; each step's
+# comment names the screen the press is meant for and, in brackets, the screen
+# id the game source gives it (port/menus/README.md). A d-pad move is a tap:
+# down for exactly one of the game's reads, so it moves the focus once at any
+# frame rate.
+# menus: --seconds 700
+60    press start-button 8    # title screen [0x9]: start
+105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
+190   pad 2 plug              # [any]: the second gamepad goes into port 2 (nothing on the screen answers it)
+210   tap dpad-down           # main menu [0x6]: focus to the second entry
+235   tap dpad-down           # main menu [0x6]: focus to the third entry (split screen)
+247   press a-button 8        # main menu [0x6]: A on split screen
+272   pad 2 press a-button 8  # sign-in [0x1e]: the second gamepad's A: its own profile choice
+297   pad 2 press a-button 8  # choose profile [0xa]: the second player's A on the new profile (the first entry)
+322   pad 2 press start-button 8 # profile name keyboard [0xa7]: the second player's start (the offered name)
+347   pad 2 press b-button 8  # profile edit menu [0x26]: the second player's B closes its new profile's menu
+372   pad 2 press b-button 8  # sign-in [0x1e]: the second player's B asks whether to sign it out (a dialog)
+397   pad 2 tap dpad-up       # dialog, sign out [0x7]: focus to the other choice (sign out)
+409   pad 2 press a-button 8  # dialog, sign out [0x7]: the second player's A signs it out
+434   pad 2 press a-button 8  # sign-in [0x1e]: the second gamepad's A: its profile choice again
+459   pad 2 tap dpad-down     # choose profile [0xa]: focus down from the profile it made (a built-in profile)
+465   pad 2 tap dpad-down     # choose profile [0xa]: focus down again (the list wraps: the new-profile entry)
+471   pad 2 tap dpad-down     # choose profile [0xa]: focus down again (back to the profile it made)
+483   pad 2 press a-button 8  # choose profile [0xa]: the second player's A signs it in with that profile
+508   press a-button 8        # sign-in [0x1e]: A goes on (two controllers signed in)
+533   pad 2 press b-button 8  # split screen lobby [0xe]: the second player's B signs it out (the lobby stays)
+558   press b-button 8        # split screen lobby [0xe]: B leaves (one player signed in)
+583   press b-button 8        # sign-in [0x1e]: B back to the main menu
+608   press b-button 8        # main menu [0x6]: B asks whether to sign out (a dialog)
+633   press b-button 8        # dialog, sign out [0x7]: B keeps the profile signed in
+658   tap dpad-up             # main menu [0x6]: the menu still answers (focus moves up)

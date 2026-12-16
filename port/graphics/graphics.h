@@ -319,6 +319,19 @@ int port_program_run(float const inputs[PORT_VERTEX_REGISTERS][4], struct port_v
    vertex depends on the vertices run before it, and none is run twice
    nor reused) */
 int port_program_writes_constants(void);
+/* round 357: whether the selected program can run four vertices at once
+   (it writes no constant and knows all its operations; not with
+   HALO2_PORT_VERTEX_FOUR=0 nor the words' interpreter), and n vertices (1
+   to 4) run so: lane l reads inputs[l] and fills outs[l], the lanes past n
+   given lane 0's inputs and a place whose result is not used */
+int port_program_four_ready(void);
+int port_program_run_four(float const (*const inputs[4])[4], struct port_vertex_out *const outs[4], int n);
+/* round 357: the runs of four lanes, and the vertices they ran */
+void port_program_four_counts(unsigned long *runs, unsigned long *lanes);
+/* round 358: the four-lane runs' scalar steps done on all four lanes at
+   once (operations 1 to 4) and lane by lane (the others, or all with
+   HALO2_PORT_VERTEX_WIDE=0) */
+void port_program_wide_counts(unsigned long *wide, unsigned long *lanes);
 /* round 352: with HALO2_PORT_VERTEX_PLAN=check, the vertices run both
    ways and compared, and those that differed */
 void port_program_check_counts(unsigned long *checked, unsigned long *different);
@@ -326,6 +339,10 @@ void port_program_check_counts(unsigned long *checked, unsigned long *different)
    draw's own earlier run of the same index; with the vertex plan's check,
    those also run again and compared, and those that differed */
 void port_stream_reuse_counts(unsigned long *reused, unsigned long *checked, unsigned long *different);
+/* round 358: the draws from the streams whose reads were worked out once
+   (HALO2_PORT_STREAM_PLAN); with its check, the vertices read both ways
+   and compared, and those that differed */
+void port_stream_plan_counts(unsigned long *draws, unsigned long *checked, unsigned long *different);
 
 /* ---- triangles (graphics_raster.c) ---- */
 
@@ -378,6 +395,20 @@ unsigned long port_raster(struct port_target const *target, struct port_triangle
    graphics_vulkan.c) */
 void port_raster_finish(void);
 void port_raster_wait(void);
+/* round 357 (lane 2's request 7 of its round 242): the memory's epoch, a
+   count port_memory_changes moves on at every point where the game's
+   memory under a texture may change: where the game may write it (a
+   lock or an unlock, a resource's or the device's busy test, a block on
+   a resource, a callback run, a present) and where the device writes it
+   (a software draw or clear, the swizzled copy given back, the
+   backend's images and carried bytes brought to the memory). A game
+   that writes memory a pending draw reads only after one of those
+   waits (as the console needs, the GPU reading it later), changes no
+   texture between two of them, so the Vulkan backend compares a
+   texture's bytes with its kept copy once an epoch, not at every draw
+   (graphics_vulkan.c, HALO2_PORT_VULKAN_TEXTURE_EPOCH) */
+extern unsigned long port_memory_epoch;
+void port_memory_changes(void);
 /* the triangles the cull mode keeps (D3DRS_CULLMODE: 0 none, 0x901 drops
    those whose corners turn anticlockwise on the screen, 0x900 those that
    turn clockwise), packed to the front; how many are left */
@@ -723,14 +754,15 @@ int port_pixel_shade(struct port_pixel_state const *state, float const diffuse[4
 int port_pixel_finish(struct port_pixel_state const *state, float color[4], DWORD destination);
 /* round 352, for lane 2's compiled pixel program (graphics_pixel.c, its
    round 237; graphics_raster.c calls it): made once a draw from the
-   state, a band's part of it per drawing thread (PORT_RASTER_THREADS
-   bands at most), and a pixel through it as through port_pixel_shade,
-   port_pixel_lods_at and port_pixel_finish. The mode is
+   state, a band's part of it per band (PORT_RASTER_BANDS at most,
+   graphics_raster.c's), and a pixel through it as through
+   port_pixel_shade, port_pixel_lods_at and port_pixel_finish. The mode is
    HALO2_PORT_PIXEL_PLAN's; port_pixel_rounds_nearest whether the host
    rounds a channel's byte to the nearest, ties to even. Declared here so
    the two files need no declarations of their own; the definitions are
-   lane 2's. */
-#define PORT_RASTER_THREADS 8
+   lane 2's. Round 356 (lane 2's request 6 of its round 241): no thread
+   count here any more (nothing read it; since lane 2's round 239 a plan's
+   parts are the raster's bands, not its threads). */
 struct port_pixel_plan;
 int port_pixel_plan_mode(void);
 struct port_pixel_plan *port_pixel_plan_begin(struct port_pixel_state const *state);
@@ -750,7 +782,13 @@ int port_pixel_rounds_nearest(void);
    plan shades a row's pixels a span at a time; a pixel of the span given
    in its lane (its textures read and its inputs kept), and the span's
    pixels shaded together, each pixel's colour into out by lane. The
-   definitions are lane 2's. */
+   definitions are lane 2's. Round 356 (lane 2's request 3 of its round
+   241): with the span's width (PORT_RASTER_SPAN pixels, the same value
+   graphics_raster.c defines) and whether spans are on at all
+   (port_pixel_span_mode, HALO2_PORT_PIXEL_SPAN's answer), so lane 2's
+   two files can drop their own declarations. */
+#define PORT_RASTER_SPAN 4
+int port_pixel_span_mode(void);
 int port_pixel_plan_spans(struct port_pixel_plan const *plan);
 void port_pixel_plan_span_pixel(struct port_pixel_plan *plan, unsigned band, unsigned lane,
 	struct port_pixel_state const *state, float const diffuse[4], float const specular[4], float const texture[4][4],
@@ -1122,6 +1160,37 @@ unsigned long port_vulkan_depth_carried(void);
    again), textures with no room for a copy (the hash for them), and the
    bytes the copies hold now */
 void port_vulkan_texture_compare_counts(unsigned long counts[4]);
+/* round 357 (lane 2's request 7 of its round 242): the memory compared
+   with the backend's kept copies on the drawing thread: the textures'
+   compares at a draw and the bytes they handed to memcmp; the targets'
+   compares of their memory with the copy kept when the two were last in
+   step (port_vk_upload_changes: at the target's use and at the present),
+   of them the depth buffer's (compared whole), of them with a change
+   found, and their bytes handed to memcmp */
+void port_vulkan_memory_compare_counts(unsigned long long counts[6]);
+/* round 357: the shapes' and the pipelines' lookups at a draw, the
+   entries passed by their key's hash, and the keys compared whole */
+void port_vulkan_lookup_counts(unsigned long long counts[3]);
+/* round 357: the textures' compares the memory's epoch left out
+   (HALO2_PORT_VULKAN_TEXTURE_EPOCH); with its check, the compares it
+   would have left out and of them those that found a change; and the
+   epoch now (the epochs so far) */
+void port_vulkan_texture_epoch_counts(unsigned long long counts[4]);
+/* round 359 (lane 2's request 4 of its round 244): the triangles whose
+   levels of detail were worked out on the flat stages alone
+   (HALO2_PORT_VULKAN_FLAT_LODS), the stages worked out at each pixel
+   among them, of those the ones that still took the logarithm for the
+   count of triangles past level 0; with its check, the triangles
+   compared with the old way and those different */
+void port_vulkan_flat_lod_counts(unsigned long long counts[5]);
+/* round 359: a triangle's levels of detail as port_pixel_lods gives them,
+   but on the stages worked out at each pixel (per_pixel, a bit each),
+   which take -1 with no logarithm; returns port_pixel_lods' answer (a
+   stage reads past level 0). The backend's triangle loop calls it with
+   HALO2_PORT_VULKAN_FLAT_LODS at 1 or check (the old way is the
+   default); host/lod_test.c checks it against port_pixel_lods. */
+int port_vulkan_flat_lods(struct port_pixel_state const *state, float const dtdx[4][4], float const dtdy[4][4],
+	DWORD per_pixel, float lods[PORT_TEXTURE_STAGES]);
 /* round 353: a clear of some channels about to be done in the memory
    (counted by kind), and the copies back by kind as the notes' text */
 void port_vulkan_clear_kind(DWORD physical, DWORD mask);
