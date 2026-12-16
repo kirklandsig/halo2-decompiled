@@ -1,34 +1,36 @@
-# port/menus/scripts/profile-edit.txt: a scripted gamepad (port/runtime's format)
-# for the settings' profile pages: lane 3's slow presses to the main menu (campaign-slow.txt), then
-# the settings, the profile list, the profile made at the start, its first
-# action (edit), the profile's edit menu and three of its pages, and B back
-# out of each screen to the main menu. Times are seconds after the game's
-# input start-up; each step's comment names the screen the press is meant
-# for and, in brackets, the screen id the game source gives it
-# (port/menus/README.md). A d-pad press is held 1.5 s: the game moves the
-# focus on the first frame that reads it down and again on each later frame
-# once it has been down 250 ms of input time (at most 100 ms a frame), so at
-# the menus' one frame a second a press read on one or two frames moves
-# once. It comes 12 s after the press before it.
-# menus: --seconds 575
-10    press start-button 8    # title screen [0x9]: start
+# port/menus/scripts/profile-edit.txt: a scripted gamepad (port/runtime's
+# format) for the settings' profile pages: lane 3's slow presses to the main
+# menu (campaign-slow.txt's, the first at 20 s, once the title screen is up),
+# then the settings, the profile list, the profile made at the start, its
+# first action (edit), the profile's edit menu and three of its pages, B back
+# out of each screen to the main menu, B there (the sign-out dialog) and B
+# again (the profile stays signed in). Times are seconds after the game's
+# input start-up; each step's comment names the screen the press is meant for
+# and, in brackets, the screen id the game source gives it
+# (port/menus/README.md). A d-pad press is held 8 s, longer than the slowest
+# menu frame measured, so the game reads it at least once; the runner's gate
+# stops the game once the game has read it twice, so it moves the focus
+# exactly once (port/menus/README.md). The next press comes 12 s after it.
+# menus: --seconds 645
+20    press start-button 8    # title screen [0x9]: start
 55    press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
 100   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
-160   press dpad-up 1.5       # main menu [0x6]: focus up, past the first entry to the last (settings; the list wraps)
+160   press dpad-up 8         # main menu [0x6]: focus up, past the first entry to the last (settings; the list wraps)
 172   press a-button 8        # main menu [0x6]: A on settings
 197   press a-button 8        # settings [0x13]: A on its first entry (the profiles)
 222   press a-button 8        # settings, profiles [0xc1]: A on the focused profile (the one made at the start)
 247   press a-button 8        # profile actions [0xc2]: A on the first action (edit)
 272   press a-button 8        # profile edit menu [0x26]: A on its first entry
-297   press b-button 8        # a profile page [any]: B back to the edit menu
-322   press dpad-down 1.5     # profile edit menu [0x26]: focus to the next entry
+297   press b-button 8        # controller settings [0x27]: B back to the edit menu
+322   press dpad-down 8       # profile edit menu [0x26]: focus to the next entry
 334   press a-button 8        # profile edit menu [0x26]: A on the focused entry
-359   press b-button 8        # a profile page [any]: B back to the edit menu
-384   press dpad-down 1.5     # profile edit menu [0x26]: focus to the next entry
+359   press b-button 8        # appearance [0x2f]: B back to the edit menu
+384   press dpad-down 8       # profile edit menu [0x26]: focus to the next entry
 396   press a-button 8        # profile edit menu [0x26]: A on the focused entry
-421   press b-button 8        # a profile page [any]: B back to the edit menu
+421   press b-button 8        # voice output [0x37]: B back to the edit menu
 446   press b-button 8        # profile edit menu [0x26]: B leaves the edit
-471   press b-button 8        # spare B [any]: back toward the settings
-496   press b-button 8        # spare B [any]: back toward the main menu
-521   press b-button 8        # spare B [any]: back toward the main menu
-546   press dpad-up 1.5       # main menu [0x6]: the menu still answers (focus moves up)
+471   press b-button 8        # settings, profiles [0xc1]: B back to the settings
+496   press b-button 8        # settings [0x13]: B back to the main menu
+521   press b-button 8        # main menu [0x6]: B asks whether to sign out (a dialog)
+546   press b-button 8        # dialog, sign out [0x7]: B keeps the profile signed in
+571   press dpad-up 8         # main menu [0x6]: the menu still answers (focus moves up)

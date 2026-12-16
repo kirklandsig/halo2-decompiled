@@ -9,11 +9,16 @@ The checks: every script reads with lane 3's reader (port/play/run.py,
 the runtime's format) with no problem, starts with lane 3's presses to the
 main menu, names a screen id on every step and never chooses the campaign;
 a script's own settings line; the game source's screen names the runner
-finds; the window offsets the runner watches, under the console's layout
-(clang, skipped when it is missing); the runner's commands (dry run); and a
-whole runner pass against a stand-in for port/play/run.py that writes what
-a run writes: the press table with its screens and frame numbers, the
-screens in order, the stop, the summary, and the frame folder deleted.
+finds; the window and input offsets the runner reads, under the console's
+layout (clang, skipped when it is missing); the runner's commands (dry
+run), its d-pad hold copies and the hold it scales from a measured frame
+time; a whole runner pass against a stand-in for port/play/run.py that
+writes what a run writes: the press table with its screens and frame
+numbers, the screens in order, the stop, the summary, and the frame folder
+deleted; and the guard and the gate against stand-in games (32-bit
+programs built with clang): the guard stops a run when a campaign screen
+opens, and the gate makes a long d-pad hold move the focus once where the
+same hold ungated moves it on every frame.
 Nothing here reads the game's data: every HALO2_PORT_DRIVE_* setting is
 cleared first. Python 3, standard library only; scratch files go to a
 temporary folder under build/menus.
@@ -72,7 +77,11 @@ def scripts_read():
 @check
 def scripts_start_with_lane_3s_presses():
     """Each script opens with the presses of one of lane 3's scripts to the
-    main menu: campaign.txt's, or campaign-slow.txt's for a busy machine."""
+    main menu: campaign.txt's, or campaign-slow.txt's for a busy machine,
+    the same buttons at the same times, except that the first may come
+    later: a first press before the title screen is up is lost (round 239
+    saw the title at 6 to 12 s), and it must leave a screen change's 25 s
+    before the second."""
     prefixes = []
     for lane3 in ("campaign.txt", "campaign-slow.txt"):
         steps, problems = PLAY.read_script(os.path.join(ROOT, "port", "play", "scripts", lane3))
@@ -80,8 +89,9 @@ def scripts_start_with_lane_3s_presses():
         prefixes.append([(s["time"], s["words"][0]) for s in presses(steps)][:3])
     for path in scripts():
         own = [(s["time"], s["words"][0]) for s in presses(PLAY.read_script(path)[0])][:3]
-        assert own in prefixes, "%s does not start with lane 3's presses to the main menu: %s" % (
-            os.path.basename(path), own)
+        ok = any(len(own) == 3 and own[1:] == p[1:] and own[0][1] == p[0][1] and p[0][0] <= own[0][0]
+                 <= own[1][0] - 25 for p in prefixes)
+        assert ok, "%s does not start with lane 3's presses to the main menu: %s" % (os.path.basename(path), own)
 
 
 @check
@@ -102,17 +112,32 @@ def scripts_never_choose_the_campaign():
 
 
 @check
-def scripts_hold_dpad_briefly():
-    """A d-pad press is held 2 s at most (a longer hold may repeat the move),
-    and the next press comes at least 12 s later (a press while the focus
-    still moves is lost)."""
+def scripts_hold_dpad_past_a_slow_frame():
+    """A d-pad press is held long enough for the game to read it at least
+    once at the slowest menu frame measured (menus.GATED_DPAD_HOLD; the
+    runner's gate stops the repeat), and let go 4 s at least before the
+    next press (a press while the focus still moves is lost), and 17 s at
+    least before the same button comes down again."""
     for path in scripts():
         ps = presses(PLAY.read_script(path)[0])
         for a, b in zip(ps, ps[1:]):
             if a["words"][0].startswith("dpad-"):
                 hold = float(a["words"][1]) if len(a["words"]) > 1 else 0.5
-                assert hold <= 2, "%s line %d holds the d-pad %g s" % (os.path.basename(path), a["line"], hold)
-                assert b["time"] - a["time"] >= 12, "%s line %d" % (os.path.basename(path), b["line"])
+                assert hold >= menus.GATED_DPAD_HOLD, "%s line %d holds the d-pad %g s" % (
+                    os.path.basename(path), a["line"], hold)
+                assert b["time"] - a["time"] >= hold + 4, "%s line %d" % (os.path.basename(path), b["line"])
+        # the same d-pad button again: the gate's stop ends up to a frame
+        # after the release is due, and the game must then read the button up
+        # once before it comes down again, or the two presses are one long
+        # hold (round 240's profiles run: 5 reads, 4 moves)
+        for i, a in enumerate(ps):
+            if not a["words"][0].startswith("dpad-"):
+                continue
+            hold = float(a["words"][1]) if len(a["words"]) > 1 else 0.5
+            b = next((q for q in ps[i + 1:] if q["words"][0] == a["words"][0]), None)
+            if b is not None:
+                assert b["time"] - a["time"] >= hold + 17, "%s line %d: %s again %g s after line %d" % (
+                    os.path.basename(path), b["line"], a["words"][0], b["time"] - a["time"], a["line"])
 
 
 @check
@@ -191,12 +216,18 @@ def window_offsets_in_the_consoles_layout():
     clang = shutil.which("clang++")
     if not clang:
         raise Skip("no clang++")
-    lines = ['#include "unknown_234c64.h"', '#include "unknown_19b510.h"']
+    lines = ['#include "unknown_234c64.h"', '#include "unknown_19b510.h"', '#include "unknown_1248b0.h"']
     for i, (window, off) in enumerate(menus.WINDOWS):
         lines.append("typedef char w%d[(offsetof(c_window_manager, %s) + offsetof(c_window_channel, current) == "
                      "0x%x) ? 1 : -1];" % (i, MEMBERS[window], off))
     lines.append("typedef char s0[(offsetof(c_class_1473c9, screen_id) == 0x%x) ? 1 : -1];" % menus.SCREEN_ID)
     lines.append("typedef char d0[(offsetof(c_dialog_screen, dialog_id) == 0x%x) ? 1 : -1];" % menus.DIALOG_ID)
+    lines.append("typedef char i0[(offsetof(s_input_globals, gamepad_states) == 0x%x) ? 1 : -1];" % menus.INPUT_STATES)
+    lines.append("typedef char i1[(sizeof(s_type_ff3a2a) == 0x%x) ? 1 : -1];" % menus.INPUT_STATE_SIZE)
+    lines.append("typedef char i2[(offsetof(s_type_ff3a2a, analog_button_frames_down) == 0x%x) ? 1 : -1];"
+                 % menus.ANALOG_FRAMES)
+    lines.append("typedef char i3[(offsetof(s_type_ff3a2a, button_frames_down) == 0x%x) ? 1 : -1];"
+                 % menus.BUTTON_FRAMES)
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         src = os.path.join(d, "offsets.cpp")
         with open(src, "w") as f:
@@ -210,18 +241,59 @@ def window_offsets_in_the_consoles_layout():
 
 
 @check
+def read_buttons_follow_the_games_order():
+    """The counts the runner reads are the ones function_124c00 keeps for
+    the buttons the scripts press: analog button j from the pad's analog
+    byte g_440c38[j], digital button j from the mask g_440c40[j]; the
+    runtime's names put A, B, X, Y first among the analog buttons and the
+    d-pad up, down, left, right, start and back at bits 0x01 to 0x20."""
+    with open(os.path.join(ROOT, "src", "unknown_1248b0.cpp")) as f:
+        text = f.read()
+    import re
+    analog = [int(x, 0) for x in re.search(r"g_440c38\[[^]]*\]\s*=\s*\{([^}]*)\}", text).group(1).split(",")]
+    masks = [int(x, 0) for x in re.search(r"g_440c40\[[^]]*\]\s*=\s*\{([^}]*)\}", text).group(1).split(",")]
+    runtime = {"a-button": ("analog", 0), "b-button": ("analog", 1), "x-button": ("analog", 2),
+               "y-button": ("analog", 3), "dpad-up": ("bits", 0x01), "dpad-down": ("bits", 0x02),
+               "dpad-left": ("bits", 0x04), "dpad-right": ("bits", 0x08), "start-button": ("bits", 0x10),
+               "back-button": ("bits", 0x20)}
+    for button, off in menus.READ_BUTTONS.items():
+        kind, value = runtime[button]
+        if kind == "analog":
+            assert menus.ANALOG_FRAMES <= off < menus.BUTTON_FRAMES, button
+            assert analog[off - menus.ANALOG_FRAMES] == value, button
+        else:
+            assert menus.BUTTON_FRAMES <= off < menus.BUTTON_FRAMES + 8, button
+            assert masks[off - menus.BUTTON_FRAMES] == value, button
+    assert [menus.dpad_moves(n) for n in range(6)] == [0, 1, 1, 2, 3, 4]
+
+
+@check
 def dry_run_commands():
+    """Gated runs (the default) leave link.py's sampler off, since it stops
+    and resumes the game itself; ungated runs read the screens with it."""
     out = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), "--dry-run"], cwd=ROOT,
                          capture_output=True, text=True)
     assert out.returncode == 0, out.stdout + out.stderr
     lines = out.stdout.splitlines()
     assert len(lines) == len(scripts()), lines
     for line in lines:
-        assert "port/play/run.py" in line and "--no-trace" in line and "--sample" in line, line
-        assert line.count("--watch") == len(menus.WINDOWS) + len(menus.DIALOG_WINDOWS), line
+        assert "port/play/run.py" in line and "--no-trace" in line, line
+        assert "--sample" not in line and "--watch" not in line, line
         assert "--data" not in line and "--png" not in line, line
     native = [line for line in lines if "online-native" in line]
     assert native and all("--tag menus-online" in line for line in native), native
+    out = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), "--dry-run", "--no-gate"], cwd=ROOT,
+                         capture_output=True, text=True)
+    assert out.returncode == 1 and "--dpad-hold" in out.stdout, out.stdout
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        out = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), "--dry-run", "--no-gate",
+                              "--dpad-hold", "1.5", "--menus-out", d], cwd=ROOT, capture_output=True, text=True)
+    assert out.returncode == 0, out.stdout + out.stderr
+    lines = out.stdout.splitlines()
+    assert len(lines) == len(scripts()), lines
+    for line in lines:
+        assert "--sample" in line, line
+        assert line.count("--watch") == len(menus.WINDOWS) + len(menus.DIALOG_WINDOWS), line
 
 
 @check
@@ -244,7 +316,8 @@ def dpad_hold_copy_changes_only_the_holds():
         for a, b in zip(own, held):
             if a != b:
                 changed += 1
-                assert " press dpad-" in a and a.replace(" 1.5 ", " 3.5 ", 1) == b, (a, b)
+                own_hold = a.split(" press dpad-")[1].split()[1]
+                assert " press dpad-" in a and a.replace(" %s " % own_hold, " 3.5 ", 1) == b, (a, b)
         own_steps = presses(PLAY.read_script(os.path.join(HERE, "scripts", "system-link.txt"))[0])
         assert changed == sum(1 for s in own_steps if s["words"][0].startswith("dpad-")) > 0
         steps = presses(PLAY.read_script(copy)[0])
@@ -253,6 +326,46 @@ def dpad_hold_copy_changes_only_the_holds():
         bad = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), "--dry-run", "--dpad-hold", "9",
                               "--menus-out", d, "system-link"], cwd=ROOT, capture_output=True, text=True)
         assert bad.returncode == 1 and "--dpad-hold" in bad.stdout, bad.stdout
+
+
+@check
+def dpad_hold_scaled_from_a_measured_frame_time():
+    """--dpad-hold auto reads the newest menu runs' progress tables: with
+    the gate, a second longer than the slowest frame (at least
+    GATED_DPAD_HOLD); without it, one and a half median frames. The time
+    the gate held the game stopped does not count as frame time."""
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        run_dir = os.path.join(d, "play", "menus-x")
+        os.makedirs(run_dir)
+        with open(os.path.join(run_dir, "progress.tsv"), "w") as f:
+            f.write("seconds\tframes presented\tclears\n")
+            n = 0
+            for i in range(0, 3000):
+                s = i / 10.0
+                if s >= 90 and i % 12 == 0:
+                    n += 1
+                f.write("%.2f\t%d\t0\n" % (s, n))
+        rows = menus.frames_presented(os.path.join(run_dir, "progress.tsv"))
+        m = menus.measured_frame_time([os.path.join(run_dir, "progress.tsv")])
+        assert m and abs(m["median"] - 1.2) < 0.01 and abs(m["slowest"] - 1.2) < 0.01, m
+        assert menus.frame_at(rows, 95.0) == 5, menus.frame_at(rows, 95.0)
+        assert menus.auto_dpad_hold(m, True) == menus.GATED_DPAD_HOLD
+        assert menus.auto_dpad_hold(m, False) == 1.8
+        assert menus.auto_dpad_hold(None, True) == 8.0
+        gaps = menus.frame_intervals([(100.0, 1), (101.0, 2), (110.0, 3), (111.0, 4)], 0.0, [(102.0, 109.0)])
+        assert [round(g, 2) for g in gaps] == [2.0, 1.0], gaps
+        stops = menus.gate_stops([{"button": "dpad-up", "second": 100.0, "paused": 5.0},
+                                  {"button": "a-button", "second": 120.0},
+                                  {"button": "dpad-down", "second": 130.0, "paused": 4.0, "stops": [[131.0, 135.0]]}],
+                                 {"dpad-up": 8.0})
+        assert [tuple(round(x, 2) for x in st) for st in stops] == [(103.1, 108.1), (131.0, 135.0)], stops
+        out = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), "--dry-run", "--dpad-hold", "auto",
+                              "--no-gate", "--out", os.path.join(d, "play"), "--menus-out", os.path.join(d, "m"),
+                              "settings"], cwd=ROOT, capture_output=True, text=True)
+        assert out.returncode == 0, out.stdout + out.stderr
+        assert "--dpad-hold auto: 1.8 s" in out.stdout, out.stdout
+        steps = presses(PLAY.read_script(os.path.join(d, "m", "scripts", "settings.txt"))[0])
+        assert all(float(s["words"][1]) == 1.8 for s in steps if s["words"][0].startswith("dpad-")), steps
 
 
 def scratch_root():
@@ -325,7 +438,7 @@ def runner_table_from_a_stand_in_run():
             f.write(SCRIPT)
         out, mout = os.path.join(d, "play"), os.path.join(d, "menus")
         p = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), script, "--play", fake, "--out", out,
-                            "--menus-out", mout], cwd=ROOT, capture_output=True, text=True)
+                            "--menus-out", mout, "--no-gate"], cwd=ROOT, capture_output=True, text=True)
         assert p.returncode == 0, p.stdout + p.stderr
         with open(os.path.join(mout, "path.json")) as f:
             data = json.load(f)
@@ -348,6 +461,37 @@ def runner_table_from_a_stand_in_run():
         with open(os.path.join(mout, "path.tsv")) as f:
             tsv = f.read().splitlines()
         assert len(tsv) == 4 and tsv[3].split("\t")[5] == "no", tsv
+
+
+@check
+def parallel_runs_each_tag_in_a_thread():
+    """--parallel plays the scripts of each link tag side by side and writes
+    every table and one summary."""
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        fake = os.path.join(d, "fake_play.py")
+        with open(fake, "w") as f:
+            f.write(STAND_IN)
+        sdir = os.path.join(d, "scripts")
+        os.makedirs(sdir)
+        paths = []
+        for name, tag in (("one", ""), ("two", " --tag menus-other")):
+            paths.append(os.path.join(sdir, name + ".txt"))
+            with open(paths[-1], "w") as f:
+                f.write(SCRIPT.replace("# menus: --seconds 60\n", "# menus: --seconds 60%s\n" % tag))
+        out, mout = os.path.join(d, "play"), os.path.join(d, "menus")
+        p = subprocess.run([sys.executable, os.path.join(HERE, "run.py")] + paths + [
+            "--play", fake, "--out", out, "--menus-out", mout, "--no-gate", "--parallel"], cwd=ROOT,
+            capture_output=True, text=True)
+        assert p.returncode == 0, p.stdout + p.stderr
+        for name in ("one", "two"):
+            with open(os.path.join(mout, name + ".json")) as f:
+                data = json.load(f)
+            assert [r["as expected"] for r in data["presses"]] == ["yes", "yes", "no"], data["presses"]
+        with open(os.path.join(mout, "two.json")) as f:
+            assert json.load(f)["settings"]["tag"] == "menus-other"
+        with open(os.path.join(mout, "summary.txt")) as f:
+            summary = f.read()
+        assert "one: 2 of 3" in summary and "two: 2 of 3" in summary, summary
 
 
 # a stand-in game for the guard: the window manager's shared window of
@@ -441,6 +585,111 @@ def guard_stops_a_campaign_screen():
             again = json.load(f)
         for key in ("guard", "screens", "presses", "stop"):
             assert again[key] == data[key], (key, again[key], data[key])
+
+
+# a stand-in game for the gate: its window manager shows the main menu, and
+# its input globals count a d-pad up press down one a frame (a frame every
+# 0.3 s) while its own clock says the press is down (from 1 s, for the
+# hold given), as function_124c00 does; it writes the most frames counted
+# and the moves the menu would make (function_1907bf at slow frames)
+GATE_GAME_C = textwrap.dedent("""\
+    /* a stand-in game for port/menus/test.py's gate check */
+    #include <stdio.h>
+    #include <stdlib.h>
+    #include <time.h>
+    struct screen { char before[0x70]; long id; };
+    static struct screen shown;
+    char g_54d598[0x1268];
+    unsigned char g_4e61b8[0x1b0];
+    static struct timespec start;
+    static double now(void)
+    {
+        struct timespec t;
+        clock_gettime(CLOCK_MONOTONIC, &t);
+        return (t.tv_sec - start.tv_sec) + (t.tv_nsec - start.tv_nsec) / 1e9;
+    }
+    int main(void)
+    {
+        struct timespec frame = {0, 300000000};
+        double hold = atof(getenv("MENUS_TEST_HOLD"));
+        unsigned char *count = (unsigned char *)g_4e61b8 + 0x24 + 0x18;
+        int most = 0, moves = 0;
+        FILE *f;
+        shown.id = 6;
+        *(struct screen **)(g_54d598 + 0x19c) = &shown;
+        clock_gettime(CLOCK_MONOTONIC, &start);
+        while (now() < 1.0 + hold + 2.0)
+        {
+            double t = now();
+            *(volatile unsigned char *)count = (t >= 1.0 && t < 1.0 + hold) ? *count + 1 : 0;
+            if (*count > most)
+                most = *count;
+            if (*count == 1 || *count >= 3)
+                moves++;
+            nanosleep(&frame, NULL);
+        }
+        f = fopen(getenv("MENUS_TEST_OUT"), "w");
+        fprintf(f, "%d %d\\n", most, moves);
+        fclose(f);
+        return 0;
+    }
+""")
+
+GATE_SCRIPT = textwrap.dedent("""\
+    # a test path for the gate
+    0.2   press start-button 0.1  # main menu [0x6]: start (the stand-in counts only the d-pad)
+    1     press dpad-up 3         # main menu [0x6]: focus up
+""")
+
+
+@check
+def gate_moves_a_long_dpad_hold_once():
+    """A d-pad hold of 3 s read every 0.3 s moves the focus on every read
+    from the third when ungated; with the gate the runner stops the game
+    once the game has counted it twice and lets it go on after the release,
+    so it moves once, and the table says so."""
+    clang = shutil.which("clang")
+    if not clang:
+        raise Skip("no clang")
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        tag_dir = os.path.join(d, "port", "menus")
+        os.makedirs(tag_dir)
+        src, image = os.path.join(d, "game.c"), os.path.join(tag_dir, "image-run.elf")
+        with open(src, "w") as f:
+            f.write(GATE_GAME_C)
+        p = subprocess.run([clang, "-m32", "-no-pie", "-O0", "-o", image, src], capture_output=True, text=True)
+        if p.returncode:
+            raise Skip("clang cannot build a 32-bit program here: %s" % p.stderr.strip()[-200:])
+        fake = os.path.join(d, "guard_play.py")
+        with open(fake, "w") as f:
+            f.write(GUARD_PLAY)
+        script = os.path.join(d, "path.txt")
+        with open(script, "w") as f:
+            f.write(GATE_SCRIPT)
+        got = {}
+        for mode, extra in (("gated", []), ("ungated", ["--no-gate", "--dpad-hold", "3"])):
+            result = os.path.join(d, mode + ".txt")
+            env = dict(os.environ, MENUS_TEST_GAME=image, MENUS_TEST_HOLD="3", MENUS_TEST_OUT=result)
+            mout = os.path.join(d, "menus-" + mode)
+            p = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), script, "--play", fake, "--out",
+                                os.path.join(d, "play"), "--menus-out", mout, "--port-out", os.path.join(d, "port")]
+                               + extra, cwd=ROOT, capture_output=True, text=True, env=env, timeout=60)
+            assert p.returncode == 0, p.stdout + p.stderr
+            with open(result) as f:
+                most, moves = [int(x) for x in f.read().split()]
+            with open(os.path.join(mout, "path.json")) as f:
+                data = json.load(f)
+            reads = [r for r in data["reads"] if r["button"] == "dpad-up"]
+            assert len(reads) == 1, data["reads"]
+            got[mode] = (most, moves, reads[0], data)
+        most, moves, read, data = got["gated"]
+        assert (most, moves) == (2, 1), "gated: the stand-in counted %d frames and moved %d times" % (most, moves)
+        assert read["most"] == 2 and read["paused"] > 1.5 and read["gamepad"] == 0, read
+        assert 0.9 < read["second"] < 1.8 and read["top"] == 6, read
+        assert data["paused"] == round(read["paused"], 1), data["paused"]
+        most, moves, read, _ = got["ungated"]
+        assert most >= 8 and moves >= 7, "ungated: %d frames, %d moves" % (most, moves)
+        assert read["most"] >= 8 and not read.get("paused"), read
 
 
 def main():
