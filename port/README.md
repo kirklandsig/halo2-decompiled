@@ -44,6 +44,9 @@ programs under Wine (see "Linking").
 | `platform/` | The platform layer: the console's libraries, replaced, declared the way the game uses them: system services, Xbox Live, voice, networking, sound and graphics. Written by the platform lanes. |
 | `runtime/`, `graphics/`, `sound/`, `library/`, `online/` | Native code behind the platform layer: system services, the graphics device, the sound device, the other library calls (movies, compression, the network heap), and networking, Xbox Live and voice; each folder's README says what it does. |
 | `link.py`, `link/` | The port's link: every file the probe accepts compiled to an object, linked with the port's own code into one image on the Linux host, and run (`link/README.md`). |
+| `play/` | The run harness and gamepad scripts that play the port from start-up through the menus toward the first campaign level, from outside the image (`play/README.md`). |
+| `window/` | The port's window: each presented frame shown on the host's display, and the keyboard and mouse as a gamepad (`window/README.md`). |
+| `speed/` | The frame-time harness: a whole-game run through `play/` with a sampling profiler loaded into the run's image from outside, and a table of the frames a second at each screen and where the processor time goes, by thread, stage and function (`speed/README.md`). Nothing in it is linked into the port: its sampler sits one folder down (`speed/host/`), where `link.py`, which takes every C file one level under `port/`, does not look. Lane 2's; its switches are in "Switches" below. |
 | `probe.py` | The probe. |
 
 ## The compiler
@@ -194,6 +197,18 @@ runtime's `operator delete` knows its own blocks:
 - `port_operator_new_owns(address)` answers the same question without
   releasing anything, for the runtime's test and for port code that wants
   to ask first. It is not a game name.
+- GCC's build (round 278). The game's objects name the host's own forms of
+  `new` and `delete` there, which the host's C++ library gives, so the
+  table above is clang's alone. Port code that names the Microsoft forms
+  (`port/library/pages.c` releases the page allocator's object with
+  Microsoft's `operator delete`) still links under GCC: the file gives the
+  four Microsoft names as the host library's nothrow `new` and plain
+  `delete` (and the array pair), each set by a top-level `.set` with the
+  name in quotes, since GCC writes an `__asm__` name on a declaration
+  unquoted and its assembler refuses these. The host's names are weak, so
+  a C program linked without the C++ library gets `malloc` and `free`
+  under them. Measured: a C++ link (100,000 rounds of each pair) and a C
+  link, both exit 0; clang's build is unchanged.
 
 The runtime test checks the table (a block is known from `new` to `delete`
 and no other address is: not one inside a block, not a pool's, not the
@@ -948,7 +963,7 @@ same include path, and for the linux target `-fshort-wchar -malign-double`.
 it follows these defaults; a script that passes its own settings turns the
 whole game's build off with `no_game_build`.
 
-## Current numbers (2026-12-15, 1,828 files)
+## Current numbers (2026-12-16, 1,828 files)
 
 With `port/platform` as merged (system services, sound, graphics, Xbox
 Live, voice and networking):
@@ -1110,7 +1125,14 @@ time limit. The graphics device (lane 4's, [graphics/README.md](graphics/README.
 weighs colours and texture coordinates through 1/w, runs the stencil
 test, cube maps and the dot-product modes, draws into the game's own
 render targets, and shares a large draw between threads
-(`HALO2_PORT_RASTER_THREADS`). Its Vulkan backend
+(`HALO2_PORT_RASTER_THREADS`). Lane 2's frame-time harness
+([speed/README.md](speed/README.md)) measures the software stage's time a
+frame, and its work on that stage has three switches: `HALO2_PORT_PIXEL_PLAN`
+(each draw's pixel program compiled once, the default; `0` the
+interpreter; `check` both, compared bit for bit), `HALO2_PORT_PIXEL_SPAN`
+(pixels four at a time through the compiled program; `0` one at a time)
+and `HALO2_PORT_RASTER_CENSUS` (a file of the draws counted by shape); the
+"Switches" table below lists them with every other. Its Vulkan backend
 (`HALO2_PORT_GRAPHICS=vulkan`) draws every pixel-stage draw itself: the
 textures as host images with their samplers, the constants in a uniform
 buffer slot per draw, the blend and the depth and stencil tests as
@@ -1125,6 +1147,58 @@ now too slow to reach the level (the same script is at the loading
 screen's 12% at 330 s), so use `HALO2_PORT_GRAPHICS=vulkan` for runs that
 should. The screens are from the graphics device's frame file
 (`HALO2_PORT_FRAME_FILE`); `link/README.md` has the link's own numbers.
+
+## Switches
+
+Every environment variable the port's code reads, by folder; each
+folder's README says more. None changes the game's source: they choose
+the host's way of doing a thing, turn on a measurement or a check, or
+name a file or a folder. Unset is the default. Switches marked *branch*
+were on the named lane's branch, not yet on main, when this table was
+written (2026-12-16); the test programs' own (`HALO2_PORT_TEST_*`) are
+left out.
+
+| Switch | Folder | What it does |
+| --- | --- | --- |
+| `HALO2_PORT_TYPE_CHECKS` | `probe.py`, `link.py` (build) | `1`, or a list of `bool`, `call`, `stack`: build the game with clang's checks of what the two compilers do differently ("The type checks") |
+| `HALO2_PORT_ASSUME_STOP` | `compat/` | `1`: stop at the first `__assume(0)` the game reaches (default: report each place once and go on) |
+| `HALO2_PORT_SSE_FIXUP` | `runtime/` | `0`: no fix-up of aligned SSE moves at unaligned addresses (default on) |
+| `HALO2_PORT_ROOT` | `runtime/` | the folder that holds the console's drives (default the user's data folder) |
+| `HALO2_PORT_DRIVE_D` (and any `HALO2_PORT_DRIVE_X`) | `runtime/`, `library/` | the host folder a drive letter maps to: `d:` is the game's data, read only |
+| `HALO2_PORT_XBE` | `library/` | the executable the physics library's start-up values are read from (default `default.xbe` in `d:`) |
+| `HALO2_PORT_LANGUAGE`, `HALO2_PORT_VIDEO_STANDARD`, `HALO2_PORT_VIDEO_FLAGS`, `HALO2_PORT_GAME_REGION`, `HALO2_PORT_LAUNCH_DATA`, `HALO2_PORT_AUTO_LOGON` | `runtime/` | the console's settings the game reads (`runtime/README.md`, "Settings") |
+| `HALO2_PORT_GAMEPADS` | `runtime/` | `0`: no host gamepads searched for (Linux event devices, the Windows gamepad library) |
+| `HALO2_PORT_INPUT_DIR` | `runtime/` | the folder searched for event devices on Linux (default the system's) |
+| `HALO2_PORT_GAMEPAD_MAP`, `HALO2_PORT_GAMEPAD_MAP_FILE` | `runtime/` | mapping lines for pads of another layout, in SDL's game controller format |
+| `HALO2_PORT_GAMEPAD_SWAP_XY` | `runtime/` | `1`: X and Y swapped, for drivers that name the face buttons by position |
+| `HALO2_PORT_GAMEPAD_LIBRARY` | `runtime/` | on Windows, another library with the system gamepad library's calls |
+| `HALO2_PORT_GAMEPAD_SCRIPT` | `runtime/` | a file of timed presses for a gamepad in the first port: times in seconds or in the game's reads, exact taps |
+| `HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW` | `runtime/` | `1`: lines added to that file while the game runs become steps |
+| `HALO2_PORT_WINDOWS_SECONDS` | `runtime/` (Windows start-up) | a time limit: the program ends itself with status 5 |
+| `HALO2_PORT_GRAPHICS` | `graphics/` | `vulkan`: draw with the host's graphics card (default the software device) |
+| `HALO2_PORT_GRAPHICS_CHECK` | `graphics/` | the Vulkan backend and the software device side by side, every frame compared |
+| `HALO2_PORT_GRAPHICS_TIMES` | `graphics/` | a file with a row of the backend's times per presented frame |
+| `HALO2_PORT_RASTER_THREADS` | `graphics/` | how many threads share a large draw in the software stage (1: none) |
+| `HALO2_PORT_PIXEL_PLAN` | `graphics/` (lane 2) | unset or `1`: each draw's pixel program compiled once; `0`: the interpreter alone; `check`: both, compared bit for bit |
+| `HALO2_PORT_PIXEL_SPAN` | `graphics/` (lane 2, *branch*) | unset or `1`: the compiled program shades four pixels of a row at once; `0`: one at a time |
+| `HALO2_PORT_RASTER_CENSUS` | `graphics/` (lane 2, *branch*) | a file the software stage rewrites every two seconds: its draws counted by shape, with their pixels and time (a measurement only) |
+| `HALO2_PORT_VERTEX_PLAN` | `graphics/` (lane 4, *branch*) | unset: each vertex program instruction decoded once; `0`: the words' interpreter; `check`: both, compared bit for bit |
+| `HALO2_PORT_VERTEX_REUSE` | `graphics/` (lane 4, *branch*) | `0`: every index of an indexed draw runs its vertex again (default: once a draw) |
+| `HALO2_PORT_VULKAN_DEPTH_COLOUR` | `graphics/` (lane 4, *branch*) | `0`: the depth buffer read as a colour texture goes through memory (default: made on the host device) |
+| `HALO2_PORT_VULKAN_TEXTURE_COMPARE` | `graphics/` (lane 4, *branch*) | `0`: a texture's bytes hashed at every draw (default: compared with a copy) |
+| `HALO2_PORT_VULKAN_WIDE_INTEGERS` | `graphics/` (lane 4, *branch*) | `0`: the host device's 64-bit shader integers left off |
+| `HALO2_PORT_FRAME_NOTES` | `graphics/` (lane 4, *branch*) | `1`: the frame file's notes without the picture |
+| `HALO2_PORT_VULKAN_DEVICE` | `graphics/` | the host device to use, by name |
+| `HALO2_PORT_VULKAN_HOST_BLEND`, `HALO2_PORT_VULKAN_HOST_WEIGHING` | `graphics/` | set to anything: the blend, and the weighing of colours and coordinates, left to the host device as before round 342 (default: the pixel stage's shaders do both) |
+| `HALO2_PORT_VULKAN_IMAGE_COPIES`, `HALO2_PORT_VULKAN_PRESENT_WAIT`, `HALO2_PORT_VULKAN_RING_PARTS`, `HALO2_PORT_VULKAN_RING_ROOM` | `graphics/` | the backend's ways before rounds 350 and 351, and the rings' parts and size (for its tests) |
+| `HALO2_PORT_FRAME_FILE`, `HALO2_PORT_FRAME_NUMBER`, `HALO2_PORT_FRAME_FILE_SECONDS`, `HALO2_PORT_FRAME_FILE_THREAD` | `graphics/` | a presented frame written to a picture file with its notes: which frame, how often, on which thread |
+| `HALO2_PORT_WINDOW_FRAME_FILE` | `graphics/` | the frame handed to the window, written to a file (the window's test) |
+| `HALO2_PORT_PUSH_RECORD`, `HALO2_PORT_VISIBILITY_LOG` | `graphics/` | files of the push buffer's words and of the visibility tests (measurements) |
+| `HALO2_PORT_SOUND_OUTPUT`, `HALO2_PORT_SOUND_ALSA_DEVICE`, `HALO2_PORT_SOUND_QUEUE_MS` | `sound/` | the host's sound output (`pulse`, `alsa`, Windows's), its device, and the queue's length |
+| `HALO2_PORT_SOUND_PULSE_LIBRARY`, `HALO2_PORT_SOUND_ALSA_LIBRARY`, `HALO2_PORT_SOUND_WINDOWS_LIBRARY` | `sound/` | another library with the same calls in the host's place (the tests' stand-ins) |
+| `HALO2_PORT_SOUND_WAV` | `sound/` | the game's sound written to a wave file |
+| `HALO2_PORT_WINDOW` and the `HALO2_PORT_WINDOW_*` switches | `window/` | the window on the host's display, the keyboard and mouse as a gamepad, and their settings (`window/README.md`) |
+| `HALO2_PORT_LINK_PAD` | `link/` | the link's own scripted pad (`--press`) |
 
 ## What each compiler does with Microsoft's rules
 
@@ -1243,6 +1317,13 @@ retail's code. A held change does that (`SLOT_CHOOSE_DATA` in
 `include/slot_handler.h`, the choosers, and the command script's call; 15
 files); with it both levels run on. No compiler option changes how a
 parameter is kept, and the compiler layer cannot reach a parameter's type.
+Main took the choosers' part on 2026-12-15 (`t_slot_choice_argument`, a
+`long` in the game build, in `include/slot_handler.h` and 13 files); what
+is still held (round 280, rebased on it) is the command script's call
+(`src/actor_behavior_x87.cpp:63`, the handler's `evaluate_argument` with
+the whole argument in the game build) and the joint behaviours' slot
+callback type (`src/unknown_26e370.cpp:74`, still `bool active` while
+its function, `function_26e8a0`, takes the new type).
 
 Three checks look for other such places:
 
@@ -1345,7 +1426,9 @@ analysis of the stack over the whole game's intermediate code in one module
 (`opt -passes=print-stack-safety`, after the loops are rotated; about five
 minutes) names one more for certain: `function_cfec0`
 (`src/unit_object_type.cpp:2264`) hands an array of two floats to
-`function_1e3370`, which writes three. A held change gives both their room.
+`function_1e3370`, which writes three. A held change gives both their room;
+main gave the first its room on 2026-12-15 (the local is an `s_location`
+now), and the second's is still held (round 280).
 The analysis cannot follow 5,329 of the 19,635 variables it looks at (an
 address kept in memory, or handed to code it does not have); for those
 there is the check in the running game.
@@ -1566,6 +1649,145 @@ player to a vehicle; press X only while its own copy's player is alive
 and beside that vehicle (which also stops the betrayal boot); and count a
 miss only for a try that met all of these. These are lane 14's to take
 or leave (its test).
+
+### Map L: no X while dead, and why the first game has no boot (2026-12-16, round 278)
+
+Lane 14's test does not yet hold back X while its copy's player is dead,
+so this round put that one change in scratch copies of the test (every
+other part of its schedule as it is) and ran it beside the test's own
+schedule: the same build as round 277 (-O2, every type check, round 274's
+four held patches), map L, game type 5, actions 3, 70 s a game, three
+clients, three runs at once, with scratch prints (measurement only, in
+the roots' copies) of the dead player's branch of the input loop
+(`function_14d3a0`), of each betrayer the host records
+(`function_162bf0`) and of each boot.
+
+| Runs (round 278) | Runs | Pass | Seat check only | Host booted | Client booted | Boot presses |
+| --- | --- | --- | --- | --- | --- | --- |
+| the test's own schedule | 10 | 1 | 5 | 3 | 1 | 19 |
+| no X while the copy's player is dead | 22 | 8 | 14 | 0 | 0 | 0 |
+
+**No X while dead ends the drop.** In the 22 runs the boot window opened
+16 times on a dead victim's copy (all in the second game) and no copy
+pressed X in it, so there was no boot and no check failed but the seat
+check. With the test's own schedule 4 of 10 runs lost a machine the way
+round 277 found. The seat check fails more often without X while dead (a
+dead player at a try is not seated), which is the schedule's matter
+(round 277, above).
+
+**Why the first game has no boot: the window never opens there.** Over
+the 32 runs the host recorded 46 team kills in the first game and 52 in
+the second. The boot window (`function_162c50`) opens on the victim's own
+copy only when the victim has no unit and the betrayer's record is
+active (its byte at +0xc4, four bytes after its team), not local there,
+and without flag 2. In the 8 runs with the betrayer's record printed,
+13 victims of the first game had the betrayer recorded and no unit, and
+the betrayer's byte at +0xc4 was 0 on every one of their copies for as
+long as they were dead; in the second game it was 1 for 5 of 14, and
+those 5 and no others opened the window. Of all 32 runs, no window opened
+in a first game (0 of 46 kills) and 23 opened in a second (of 52). What
+sets that byte, and why only in the second game, round 279 traced (the
+next section): a console's third team kill.
+
+**The console's boot count is not the reason.** The gate after the window
+(`function_2259f0`) allows a boot while the console's decaying count
+(`global_preferences_globals`, raised by `function_2259a0` at each boot
+press) is at most the network configuration's limit, 2; the count goes
+down by one an hour (3,600,000 ms). Every copy runs with fresh
+preferences, so the count was 0 at the start of each game in every copy;
+the presses raised it to 1, 2 and 3, and from 3 the gate stayed shut (45
+printed states with the window open and the gate shut). So each copy can
+ask for at most three boots, all of them in the second game here.
+
+### Map L: what opens the boot window (2026-12-16, round 279)
+
+Round 278 found that the boot window opens on a victim's copy only when
+the betrayer's player record has its byte at +0xc4 set, and that the
+byte was never set in a first game. The game's source says what sets it:
+it is the betrayer's own console that marks its player after a third
+team kill, and the mark reaches every copy through the session.
+
+1. **A team kill is counted on the betrayer's own console.** On the host,
+   `function_1ea770` (`src/unknown_1e9700.cpp`) calls `function_225880`
+   for a friendly kill whose killer is local there; on a client,
+   `function_1e9ad0` does the same for each betrayal the host's
+   statistics packet adds to a local player (column 5; column 8 calls
+   `function_225910`).
+2. **The console's decaying level** (`src/unknown_225700.cpp`, kept in
+   the console's preferences): `function_225880` adds 1; at 2.9999 or
+   more (the network configuration's threshold, `src/unknown_0662e0.cpp`)
+   it sets the player slot's flag at +0x46c and sends the slot's profile
+   record again (`function_18fe9e`, `src/unknown_190001.cpp`), whose byte
+   +0x80 is that flag. So the third team kill sets it. `function_225910`
+   adds 0.5 and truncates, which leaves a whole level as it was.
+   `function_225730`, from the game loop, takes 1 off every 600,000 ms
+   (10 minutes) and clears the flag below the threshold.
+3. **The session** (`network_session_interface_update_session`,
+   `src/unknown_054fe0.cpp`): the host copies each player's requested
+   byte +0x80 into the properties it holds.
+4. **The game**: the host's simulation watcher (`function_83610`,
+   `src/unknown_083a40.cpp`) sees a player's configuration differ and
+   sends a configuration update; each copy applies it
+   (`function_854c0`, then `function_14be90`, `src/unknown_14b560.cpp`),
+   which writes the configuration at +0x44 of the player record: its
+   byte +0x80 is the record's +0xc4. A game that starts takes the
+   configurations the session holds then.
+5. `function_162c50` opens the window on the victim's copy while that
+   byte is set.
+
+**Why the first game has none: no console reached three team kills in
+it.** Round 278's 32 runs, read again: of the 98 team kills the host
+recorded, the window opened for every one whose betrayer's console had
+made its third team kill (in the run, both games counted) by then, or
+made it while the victim was still dead (5, each at the same game time
+as the third), and for no
+other: 98 of 98 as the rule says. The most any console made in a first
+game was 2 (46 first-game kills, 0 windows); in the second game 23 of 52
+opened. Each copy runs with fresh preferences, so every console's level
+is 0 when a run starts, and a 70 s game seldom has three team kills by one
+player. The port runs this as the game's source has it; nothing here is
+the port's.
+
+**Six more runs with a print at each step** (round 279: map L, four
+consoles, 70 s games, no X while dead; the prints were in a scratch copy
+of the source, not in the tree). The consoles counted 17 team kills
+between them. Three consoles reached level 3, and those three alone set
+the flag. Each time, the host's session copied the byte. Every copy
+changed that player's record byte +0xc4 from 0 to 1 during the game, in
+the code that applies a configuration update (`function_854c0`). Six
+windows opened, every one naming one of those three players. One of the
+three made all three of its team kills in a first game, and the windows
+opened in that game. So the first game has nothing of its own: it
+seldom has three team kills by one player. Once set, the byte stays for
+the run: the next game started with it already set on every copy. One
+run passed; the other five failed only the seat check (a copy's own
+player takes a seat with the X button; six times in five runs), which
+round 278 found fails more often without X while dead.
+
+### Map L: lane 14's test with no X while dead (2026-12-16, round 280)
+
+Lane 14's round 248 made its system link game test hold back X while
+its copy's player is dead (on its branch; main does not have it yet).
+This round ran that test as it is there (its seven files in
+`port/online/` over this round's tree, nothing else of its branch) with
+the same build as rounds 277 to 279 (-O2, every type check, round 274's
+patches that main has not taken), map L, game type 5, actions 3, 70 s a
+game, three clients, one run at a time, with round 278's scratch prints
+in the root's copy of the source only.
+
+| Runs (round 280) | Runs | Pass | Seat check only | Team kills (1st / 2nd game) | Boot windows | X while dead | Boot presses | Boots |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| lane 14's test, no X while dead | 12 | 10 | 2 | 13 / 16 | 2 | 0 | 0 | 0 |
+
+**No boot in 12 runs.** The boot window opened twice, each on a victim's
+copy in a second game, naming a console that had just made its third
+team kill of the run: round 279's rule, 2 windows of 2, and no console
+made a third without a window. No copy pressed X while its player was
+dead, so neither window led to a boot press, and no machine dropped.
+The most team kills one console made in a run was 3 in 2 runs, 2 in 5
+and 1 in 5. The two failing runs failed only the seat check (a copy's own
+player takes a seat with its gamepad; the host's copy once, a client's
+once), against 14 of 22 in round 278's scratch copies.
 
 ## Waits on plain memory
 

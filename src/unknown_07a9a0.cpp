@@ -2875,6 +2875,18 @@ static inline long ratings_party_spread(s_surface_description *variant)
 // group loop's rated test read from the summary's player copy 830 (2816 B); its membership test read from the summary's
 // groups 839 (2772 B); both 859; the excess test without its zero clamp (the remaining room is never negative after the
 // opening test) 940 (2692 B). Still BLOCKED on the link's inline choice for the top 0x192e60. Body unchanged.
+// M3 lane GB r165 (12 untried compiled fast trials on the 830 base with all 18 matched peers 0x6d4c0, 0x73530,
+// 0x63220, 0x631f0, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0,
+// 0x1934d0, 0x1933a0, 0x1933d0, 0x91e30 and 0x91f00 MATCH every run, 0 caveats on 0x7e210; control 830 at 2812/2828 B,
+// +0x2, fr=0xd0, ret 4; body unchanged): nested `rating_variant` `if`, `do`-`while` `0x1931a0` scan, chained `else if
+// (variant->type == 5)` (`2812 B`), and `function_1934b0(variant)` + 5-case `switch` minimum with default unreachable
+// (`2816 B`) all tie 830; reading `out->first[j]` ahead of the guest test in the group loop 832 (`2828/2828 B, fr=0xd4`);
+// initializing `adding_group` right after `available` 833 (`2812 B`); inlining `use_parties` at the balance call 834
+// (`2812 B`); result-first `ratings_party_spread` alone 838 (`2808 B`); merging both `function_1934b0(variant)` blocks
+// 838 (`2812 B`); combined early `adding_group` + group-rating read + `do`-`while` scan + `function_1934b0` in `add_mask`
+// 841 (`2832 B, fr=0xd4`); pre-zeroing `out->imbalance` ahead of `if (function_1934b0(variant))` 853 (`2796 B`);
+// unscoped `long histogram[16]` cleared twice with `memset` 877 (`2764 B, fr=0xb0`). Still BLOCKED on top `0x192e60`
+// cross-TU expansion. Body unchanged at 830.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
