@@ -49,7 +49,10 @@ of the port's start-up. Then:
    8 from that vehicle on a clear line, and the shooter aims at the nearest and holds
    the right trigger; on a map with vehicles some shooter must hurt
    another player from its seat, and every client must see each hurt the
-   host saw (give it --map-seconds 100 or more for three turns).
+   host saw (give it --map-seconds 100 or more for three turns). With
+   --kill-edge as well (round 258) the host first moves the fire's first
+   vehicle to the edge of a kill volume, and must refuse the places in it
+   that the first cycle would otherwise give (a check of the place rules).
 
    With --voice every copy gets the scripted headset on its first port
    (PORT_ONLINE_HEADSET 0; it carries numbered frames, no sound): once
@@ -585,6 +588,10 @@ def main():
                     "stand-in (stand-in, the default; named in both settings), whose files judge the earpiece's "
                     "and the speakers' sound, or, with --windows, the system's own (system: Wine's, on the "
                     "kernel sound library's null device; nothing judged but the devices' lines)")
+    ap.add_argument("--kill-edge", action="store_true",
+                    help="with --actions 4: the host moves the fire's first vehicle to the edge of the kill volume "
+                    "nearest to it, its left towards it, before the first cycle, so that the place rules must "
+                    "refuse places in the volume (a check of those rules, not of play)")
     ap.add_argument("--late", action="store_true",
                     help="the last client joins when the others are in the game already (needs --clients 2 or 3)")
     ap.add_argument("--vanish", choices=("client", "host"), default=None,
@@ -642,6 +649,8 @@ def main():
     if args.host_sound == "system" and not args.windows:
         sys.exit("--host-sound system needs --windows (Wine's wave calls on a null device; this machine's sound "
                  "server is never used)")
+    if args.kill_edge and args.actions != 4:
+        sys.exit("--kill-edge needs --actions 4")
     if args.late:
         if args.clients < 2 or args.voice or args.speak or args.no_end:
             sys.exit("--late needs --clients 2 or 3, and neither --voice, --speak nor --no-end")
@@ -796,6 +805,7 @@ def main():
             run_env.pop(key, None)
         run_env["PORT_TEST_VANISH"] = {None: "0", "client": "1", "host": "2"}[args.vanish]
         run_env["PORT_TEST_LATE"] = "1" if args.late else "0"
+        run_env["PORT_TEST_KILL_EDGE"] = "1" if args.kill_edge else "0"
         run_env["PORT_TEST_SPEAK"] = "0"
         if args.speak and name != "menu":
             run_env["PORT_TEST_SPEAK"] = str(20 * len(spoken) + 100)
