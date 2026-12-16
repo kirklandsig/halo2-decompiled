@@ -340,6 +340,119 @@ def test_plan_check():
     shutil.rmtree(base, ignore_errors=True)
 
 
+def test_code_check():
+    """Round 243: the combiners' machine code's check read from a made-up
+    run log (the last counts, a periodic line then the one at the end),
+    none for a run without it, and its section in a table."""
+    base = os.path.join(OUT, "code-check")
+    shutil.rmtree(base, ignore_errors=True)
+    os.makedirs(os.path.join(base, "with"))
+    os.makedirs(os.path.join(base, "without"))
+    with open(os.path.join(base, "with", "run.out"), "w") as f:
+        f.write("graphics: pixel code check: 1 draws with code (0 left to the combiners), 40 spans run both ways, "
+                "0 different\n"
+                "other output\n"
+                "graphics: pixel code check: at the end, 812 draws with code (3 left to the combiners), 90000 spans run "
+                "both ways, 2 different\n")
+    with open(os.path.join(base, "without", "run.out"), "w") as f:
+        f.write("graphics: pixel plan check: 1 draws, 10 pixels shaded both ways, 0 different (colour 0, level of "
+                "detail 0, alpha test and blend 0); 9 pixels' bytes compared, 0 different\n")
+    got = run.code_check(os.path.join(base, "with"))
+    check("the machine code's check (round 243): the last counts",
+          got == {"draws": 812, "left": 3, "spans": 90000, "different": 2}, str(got))
+    check("the machine code's check: none in a run without it", run.code_check(os.path.join(base, "without")) is None)
+    shutil.rmtree(base, ignore_errors=True)
+
+
+def test_span_levels():
+    """Round 244: the spans' levels of detail at once read from a made-up
+    run log (the last counts, a periodic line then the one at the end),
+    none for a run without them, and their section in a table."""
+    base = os.path.join(OUT, "span-levels")
+    shutil.rmtree(base, ignore_errors=True)
+    os.makedirs(os.path.join(base, "with"))
+    os.makedirs(os.path.join(base, "without"))
+    with open(os.path.join(base, "with", "run.out"), "w") as f:
+        f.write("graphics: pixel span levels: 40 spans worked out at once, 0 of them redone pixel by pixel\n"
+                "other output\n"
+                "graphics: pixel span levels: at the end, 7000 spans worked out at once, 3 of them redone pixel by "
+                "pixel\n")
+    with open(os.path.join(base, "without", "run.out"), "w") as f:
+        f.write("graphics: pixel code check: 1 draws with code (0 left to the combiners), 40 spans run both ways, "
+                "0 different\n")
+    got = run.span_levels(os.path.join(base, "with"))
+    check("the spans' levels at once (round 244): the last counts", got == {"spans": 7000, "redone": 3}, str(got))
+    check("the spans' levels at once: none in a run without them", run.span_levels(os.path.join(base, "without")) is None)
+    shutil.rmtree(base, ignore_errors=True)
+
+
+def test_setup_check():
+    """Round 245: the triangles' setup check read from a made-up run log
+    in the stage's own wording (the last counts of each of its two lines,
+    a periodic line then the one at the end), none for a run without it."""
+    base = os.path.join(OUT, "setup-check")
+    shutil.rmtree(base, ignore_errors=True)
+    os.makedirs(os.path.join(base, "with"))
+    os.makedirs(os.path.join(base, "without"))
+    with open(os.path.join(base, "with", "run.out"), "w") as f:
+        f.write("graphics: raster setup check: 600 steps (0 different), 100 texture planes (0 different, 1 redone one "
+                "at a time), 90 level-of-detail planes (0 different, 2 redone one at a time)\n"
+                "graphics: triangle levels check: 100 triangles' levels worked out both ways, 0 different; 250 "
+                "stages' logarithms left out\n"
+                "other output\n"
+                "graphics: raster setup check: at the end, 6000 steps (1 different), 1000 texture planes (2 "
+                "different, 3 redone one at a time), 900 level-of-detail planes (4 different, 5 redone one at a "
+                "time)\n"
+                "graphics: triangle levels check: at the end, 1000 triangles' levels worked out both ways, 6 "
+                "different; 2500 stages' logarithms left out\n")
+    with open(os.path.join(base, "without", "run.out"), "w") as f:
+        f.write("graphics: pixel span levels: 40 spans worked out at once, 0 of them redone pixel by pixel\n")
+    got = run.setup_check(os.path.join(base, "with"))
+    check("the triangles' setup check (round 245): the last counts of both lines",
+          got == {"steps": 6000, "steps different": 1, "texture planes": 1000, "texture planes different": 2,
+                  "texture planes redone": 3, "lod planes": 900, "lod planes different": 4, "lod planes redone": 5,
+                  "levels": 1000, "levels different": 6, "logarithms left out": 2500}, str(got))
+    check("the triangles' setup check: none in a run without it", run.setup_check(os.path.join(base, "without")) is None)
+    shutil.rmtree(base, ignore_errors=True)
+
+
+def test_code_stage():
+    """Round 243: samples in the mapping graphics_pixel.c names for its
+    machine code are the software pixel stage's (lane 2's), apart from
+    other anonymous code (the host device's compiled shaders)."""
+    namer = run.Namer([(0x1000, 0x2000, 0, run.CODE_MAP), (0x3000, 0x4000, 0, "")])
+    got = namer.name_all([0x1800, 0x3800])
+    check("the machine code's mapping (round 243): its own stage, lane 2's; other anonymous code the host device's",
+          got[0x1800][0] == run.CODE and got[0x3800][0] == run.JIT and
+          run.owner_of(run.CODE) == "port, lane 2 (graphics_pixel.c, graphics_raster.c)" and
+          run.owner_of(run.JIT) == "host: the Vulkan device (llvmpipe)", str(got))
+
+
+def test_compare_span():
+    """Round 243: --compare with --span: each run's frames, frames a second
+    and processor-seconds a frame over the slices wholly inside the part
+    (a slice across its start or end left out)."""
+    base = os.path.join(OUT, "compare-span")
+    shutil.rmtree(base, ignore_errors=True)
+    os.makedirs(os.path.join(base, "a"))
+    slices = [{"window": "%d-%d s" % (a, a + 30), "from": float(a), "to": float(a + 30), "frames": n, "fps": n / 30.0,
+               "main busy": busy, "others": others, "device": 0.0, "draws per frame": 0.0, "main stages": {}}
+              for a, n, busy, others in ((0, 300, 0.5, 0.5), (30, 60, 0.5, 1.5), (60, 90, 1.0, 2.0), (90, 30, 0.2, 0.2))]
+    data = {"header": {"interval_us": 2000}, "settings": {}, "groups": [], "stages": [], "functions": [],
+            "windows": [{"window": "after the last press", "from": 0.0, "to": 120.0, "frames": 480, "fps": 4.0,
+                         "main busy": 0.5, "others": 1.0, "device": 0.0, "draws per frame": 0.0, "main stages": {}}],
+            "slices": slices}
+    with open(os.path.join(base, "a", "speed.json"), "w") as f:
+        json.dump(data, f)
+    text = run.compare(["a"], base, (30.0, 90.0))
+    got = run.span_summary(data, (40.0, 120.0))
+    check("--compare --span: the part's frames, frames a second and processor-seconds a frame",
+          "30 to 90 s" in text and "| a | 150 | 2.50 | 150.0 | 1.000 |" in text, text)
+    check("--compare --span: a slice across the part's start left out",
+          got["frames"] == 120 and abs(got["seconds"] - 60.0) < 1e-9 and abs(got["processor"] - 102.0) < 1e-9, str(got))
+    shutil.rmtree(base, ignore_errors=True)
+
+
 def test_census():
     """The draws' census read from a made-up census file (two shapes and a
     line cut short), its table section and its groups; none for a run
@@ -436,6 +549,29 @@ def test_lines():
     check("lines: a span and a function named alone", "Samples from 10 to 20 s: 40" in text and
           "speed_test_three" not in text and "| `speed_test_one` | 30 | 75.0% |" in text and
           os.path.exists(os.path.join(d, "lines-10-20.md")))
+    # round 242: one thread alone (main: the process's own id), with the
+    # thread's samples by owner and every code address named; the other
+    # thread's samples left out
+    rows += [(5000 + i * 100, pid + 1, three + 4) for i in range(20)]
+    write_samples(os.path.join(d, "samples.bin"), rows, pid)
+    text = run.line_table(d, exe, thread="main")
+    ok = ("Samples of the main thread: 100" in text and "in the image's code: 90" in text and
+          "## The thread's samples by owner" in text and
+          "| host: the C and maths libraries | 10 | 10.0% |" in text and
+          "| `speed_test_three` | 60 | 60.0% |" in text.split("## Functions")[1] and
+          os.path.exists(os.path.join(d, "lines-main.md")))
+    check("lines: the main thread alone, by owner and by function over all its code (round 242)", ok,
+          "" if ok else text.split("## Functions")[0][-600:])
+    text = run.line_table(d, exe, thread=str(pid + 1))
+    check("lines: another thread by its id", "Samples of the %d thread: 20" % (pid + 1) in text and
+          os.path.exists(os.path.join(d, "lines-%d.md" % (pid + 1))))
+    check("owners: the game's code, each lane's port files, the host",
+          run.owner_of("game code (src)") == "the game (src/, include/)" and
+          run.owner_of("image, no source line") == "the game (src/, include/)" and
+          run.owner_of("software raster stage (graphics_raster.c)").startswith("port, lane 2") and
+          run.owner_of("vertex stage (graphics_program.c)").startswith("port, lane 4") and
+          run.owner_of("host maths library").startswith("host:") and
+          run.owner_of("something new").startswith("other"))
 
 
 def main():
@@ -452,6 +588,11 @@ def main():
     test_command()
     test_compare()
     test_plan_check()
+    test_code_check()
+    test_span_levels()
+    test_setup_check()
+    test_code_stage()
+    test_compare_span()
     test_census()
     test_lines()
     failed = [n for n, ok in results if not ok]

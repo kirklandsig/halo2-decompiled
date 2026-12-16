@@ -111,12 +111,13 @@ void PORT_HOST_CALL port_gamepad_disconnect(int port)
 int PORT_HOST_CALL port_gamepad_claim(void)
 {
 	int port, result = -1;
-	/* the scripted gamepad's port stays its own (host_input.h) */
-	int script_port = port_gamepad_script_port();
+	/* the scripted gamepads' ports stay theirs (host_input.h): the first,
+	   and each pad the script's file names */
+	unsigned script_ports = port_gamepad_script_ports();
 	pthread_mutex_lock(&port_input_lock);
 	for (port = 0; port < PORT_GAMEPAD_PORTS; port++)
 	{
-		if (!port_gamepads[port].connected && port != script_port)
+		if (!port_gamepads[port].connected && !(script_ports & (1u << port)))
 		{
 			memset(&port_gamepads[port], 0, sizeof(port_gamepads[port]));
 			port_gamepads[port].connected = 1;
@@ -147,6 +148,17 @@ void PORT_HOST_CALL port_gamepad_set_state(int port, WORD buttons, const BYTE an
 	port_gamepads[port].state.port_unknown00++;
 	port_gamepad_changes[port]++;
 	pthread_mutex_unlock(&port_input_lock);
+}
+
+int port_gamepad_connected(int port)
+{
+	int connected;
+	if (port < 0 || port >= PORT_GAMEPAD_PORTS)
+		return 0;
+	pthread_mutex_lock(&port_input_lock);
+	connected = port_gamepads[port].connected;
+	pthread_mutex_unlock(&port_input_lock);
+	return connected;
 }
 
 int port_gamepad_state_read(int port)

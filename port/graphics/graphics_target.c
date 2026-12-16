@@ -207,6 +207,15 @@ void port_raster_wait(void)
 	port_raster_finish();
 }
 
+/* round 357: the memory's epoch (graphics.h); it starts at 1, so a
+   texture entry's 0 is never current */
+unsigned long port_memory_epoch = 1;
+
+void port_memory_changes(void)
+{
+	port_memory_epoch++;
+}
+
 static int port_swizzled_open(struct port_target const *swizzled, struct port_target *rows)
 {
 	size_t bytes = (size_t)swizzled->width * swizzled->height * 4;
@@ -247,6 +256,8 @@ static void port_swizzled_close(struct port_target const *swizzled)
 	for (y = 0; y < swizzled->height; y++)
 		for (x = 0; x < swizzled->width; x++)
 			memory[port_swizzle(x, y, swizzled->width, swizzled->height)] = linear[(size_t)y * swizzled->width + x];
+	/* round 357: the memory changed (graphics.h) */
+	port_memory_changes();
 }
 
 /* round 347: a draw (clear 0) or a clear (1) counted under the swizzled
@@ -347,6 +358,8 @@ static void port_software_clear(struct port_target const *target, DWORD x, DWORD
 			for (column = 0; column < width; column++)
 				pixels[column] = (pixels[column] & ~mask) | (color & mask);
 	}
+	/* round 357: the memory changed (graphics.h) */
+	port_memory_changes();
 }
 
 /* the viewport's rectangle, kept inside the target */
@@ -528,6 +541,10 @@ static unsigned long port_target_raster(struct port_target const *target, struct
 		pixels = port_raster(&rows, triangles, count, x0, y0, x1, y1, mask, pixel);
 		port_swizzled_close(target);
 	}
+	/* round 357: the memory changed, or will by the next wait (a queued
+	   draw): every compare after this is in the next epoch, and waits
+	   before it reads (graphics.h) */
+	port_memory_changes();
 	port_time_leave();
 	return pixels;
 }
@@ -897,6 +914,10 @@ unsigned port_backend_read_back_buffer(unsigned char *pixels, unsigned room)
 	struct port_target target;
 	DWORD row;
 	size_t bytes;
+	/* round 357 (lane 2's request 1 of its round 242): the tests read
+	   through these hooks with no device call before them, so every
+	   queued software draw is drawn first, as at the game's reads */
+	port_raster_wait();
 	if (!pixels || !port_back_buffer_target(&target))
 		return 0;
 	bytes = (size_t)target.width * target.height * 4;
@@ -923,6 +944,8 @@ unsigned port_backend_read_depth_buffer(unsigned char *words, unsigned room)
 	struct port_target target;
 	DWORD row;
 	size_t bytes;
+	/* round 357: every queued draw drawn first (as above) */
+	port_raster_wait();
 	if (!words || !port_depth_buffer_target(&target))
 		return 0;
 	bytes = (size_t)target.width * target.height * 4;
@@ -939,6 +962,8 @@ unsigned port_backend_read_depth_buffer(unsigned char *words, unsigned room)
 
 void port_backend_depth_counts(unsigned long counts[5])
 {
+	/* round 357: the counts with every queued draw in them (as above) */
+	port_raster_wait();
 	counts[0] = port_target_counts.depth_software_clears;
 	counts[1] = port_target_counts.depth_backend_clears;
 	counts[2] = port_target_counts.depth_uncleared;
@@ -948,6 +973,8 @@ void port_backend_depth_counts(unsigned long counts[5])
 
 void port_backend_draw_counts(unsigned long counts[10])
 {
+	/* round 357: the counts with every queued draw in them (as above) */
+	port_raster_wait();
 	counts[0] = port_target_counts.software_draws;
 	counts[1] = port_target_counts.backend_draws;
 	counts[2] = port_target_counts.undrawn;
@@ -960,6 +987,8 @@ void port_backend_draw_counts(unsigned long counts[10])
 
 void port_backend_counts(unsigned long counts[8])
 {
+	/* round 357: the counts with every queued draw in them (as above) */
+	port_raster_wait();
 	counts[6] = port_target_counts.frames_checked;
 	counts[7] = port_target_counts.frames_different;
 	counts[0] = port_target_counts.software_clears;
@@ -1222,6 +1251,43 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 				"found changed (filled again), textures with no room for a copy (hashed), bytes the copies hold\t%lu, %lu, "
 				"%lu, %lu\n", compared[0], compared[1], compared[2], compared[3]);
 		}
+		{
+			/* round 357 (lane 2's request 7 of its round 242): the
+			   memory compared with the backend's kept copies */
+			unsigned long long compares[6] = {0, 0, 0, 0, 0, 0};
+			if (port_vulkan_on())
+				port_vulkan_memory_compare_counts(compares);
+			PORT_NOTE(file, "the memory compared with the backend's kept copies: textures' compares at a draw and their "
+				"bytes; targets' compares (at their use and the present), of them the depth buffer's (whole), of them "
+				"with a change, and their bytes\t%llu, %llu, %llu, %llu, %llu, %llu\n", compares[0], compares[1],
+				compares[2], compares[3], compares[4], compares[5]);
+		}
+		{
+			/* round 357: the shapes' and pipelines' tables searched */
+			unsigned long long lookups[3] = {0, 0, 0};
+			if (port_vulkan_on())
+				port_vulkan_lookup_counts(lookups);
+			PORT_NOTE(file, "the shapes' and the pipelines' lookups at a draw, entries passed by their key's hash, keys "
+				"compared whole\t%llu, %llu, %llu\n", lookups[0], lookups[1], lookups[2]);
+		}
+		{
+			/* round 357: the textures' compares once an epoch */
+			unsigned long long epochs[4] = {0, 0, 0, 0};
+			if (port_vulkan_on())
+				port_vulkan_texture_epoch_counts(epochs);
+			PORT_NOTE(file, "textures' compares left out (compared or filled in the memory's epoch, which moves on where the "
+				"memory may change), with the epoch's check those it would leave out and of them with a change, the "
+				"epoch\t%llu, %llu, %llu, %llu\n", epochs[0], epochs[1], epochs[2], epochs[3]);
+		}
+		{
+			/* round 359: the levels of detail on the flat stages alone */
+			unsigned long long flat[5] = {0, 0, 0, 0, 0};
+			if (port_vulkan_on())
+				port_vulkan_flat_lod_counts(flat);
+			PORT_NOTE(file, "triangles' levels of detail worked out on the flat stages alone, stages worked out at each "
+				"pixel among them, of those with the logarithm for the count past level 0, with the check triangles "
+				"compared and different\t%llu, %llu, %llu, %llu, %llu\n", flat[0], flat[1], flat[2], flat[3], flat[4]);
+		}
 	}
 	/* round 353 */
 	{
@@ -1261,14 +1327,31 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 	}
 	/* round 352 */
 	{
-		unsigned long reused, reuse_checked, reuse_different, checked, different;
+		unsigned long reused, reuse_checked, reuse_different, checked, different, four_runs, four_lanes;
 		port_stream_reuse_counts(&reused, &reuse_checked, &reuse_different);
 		port_program_check_counts(&checked, &different);
+		port_program_four_counts(&four_runs, &four_lanes);
 		PORT_NOTE(file, "vertices of draws through indices taken from the draw's earlier run of the same index, of "
 			"them run again by the check, of those that differed\t%lu, %lu, %lu\n", reused, reuse_checked,
 			reuse_different);
 		PORT_NOTE(file, "vertices run by the decoded program and by the words' interpreter and compared (the vertex "
 			"plan's check), of them that differed\t%lu, %lu\n", checked, different);
+		/* round 357 */
+		PORT_NOTE(file, "vertices run four at once (draws from the streams): the runs, and the vertices they ran\t"
+			"%lu, %lu\n", four_runs, four_lanes);
+	}
+	/* round 358 */
+	{
+		unsigned long wide, lanes;
+		port_program_wide_counts(&wide, &lanes);
+		PORT_NOTE(file, "scalar steps of the runs four at once: on all four lanes at once, lane by lane\t%lu, %lu\n",
+			wide, lanes);
+	}
+	{
+		unsigned long draws, checked, different;
+		port_stream_plan_counts(&draws, &checked, &different);
+		PORT_NOTE(file, "draws from the streams with their reads worked out once, vertices whose reads were checked "
+			"(the stream plan's check), of them that differed\t%lu, %lu, %lu\n", draws, checked, different);
 	}
 	PORT_NOTE(file, "primitives drawn in memory\t%lu\n", port_target_counts.software_draws);
 	PORT_NOTE(file, "primitives drawn by the drawing backend\t%lu\n", port_target_counts.backend_draws);
@@ -1812,6 +1895,8 @@ static void port_target_present_timed(void)
 	/* round 354: the frame holds every draw queued before the present */
 	port_target_counts.raster_waits_presenting++;
 	port_raster_wait();
+	/* round 357: a present ends the frame's epoch (graphics.h) */
+	port_memory_changes();
 	if (!port_back_buffer_target(&target))
 		return;
 	port_window_copied = 0;

@@ -54,7 +54,7 @@ LINK = os.path.join(ROOT, "port", "link.py")
 BUTTONS = ["a-button", "b-button", "x-button", "y-button", "black-button", "white-button",
            "left-trigger", "right-trigger", "dpad-up", "dpad-down", "dpad-left", "dpad-right",
            "start-button", "back-button", "left-thumb", "right-thumb"]
-ACTIONS = ("press", "down", "up", "stick", "release", "unplug", "plug")
+ACTIONS = ("press", "down", "up", "tap", "stick", "release", "unplug", "plug")
 
 # the run settings every play run starts from: the Vulkan backend and the
 # port's own C files at -O3 make the menus about four times faster than the
@@ -66,13 +66,27 @@ DEFAULT_PORT_OPT = "3"
 
 # ---------------------------------------------------------------- scripts
 
+def read_amount(word):
+    """A time or a hold as the runtime reads it (gamepad_script.c): seconds,
+    or the game's reads of the gamepad with an 'r' after a whole number.
+    Returns (value, clock), clock "seconds" or "reads"; ValueError if
+    neither."""
+    if len(word) >= 2 and word.endswith("r") and word[:-1].isdigit():
+        return int(word[:-1]), "reads"
+    return float(word), "seconds"
+
+
 def read_script(path):
     """Read a gamepad script the way the runtime does (gamepad_script.c):
     one step per line, '#' starts a comment, TIME is seconds or +SECONDS
-    after the step before. Returns (steps, problems); each step is a dict
-    with line, time, action, words and note (the line's comment)."""
+    after the step before, or the game's reads (READSr, +READSr). Returns
+    (steps, problems); each step is a dict with line, time, clock
+    ("seconds" or "reads"), action, words and note (the line's comment).
+    A +TIME on the other clock than the line before counts from the moment
+    that line is made, which only the run knows: its time is None (and so
+    is the time of each +TIME after it on the same clock)."""
     steps, problems = [], []
-    previous = 0.0
+    previous, previous_clock = 0.0, "seconds"
     with open(path) as f:
         for number, raw in enumerate(f, 1):
             text, _, note = raw.rstrip("\n").partition("#")
@@ -80,12 +94,21 @@ def read_script(path):
             if not words:
                 continue
             word = words[0]
+            relative = word.startswith("+")
             try:
-                at = previous + float(word[1:]) if word.startswith("+") else float(word)
+                value, clock = read_amount(word[1:] if relative else word)
             except ValueError:
-                problems.append((number, "the time is not a number: %s" % word))
+                problems.append((number, "the time is not a number (seconds, or reads with an r): %s" % word))
                 continue
-            if at < 0:
+            if not relative:
+                at = value
+            elif previous_clock == clock and previous is not None:
+                at = previous + value
+            elif number == 1 or not steps:
+                at = value  # the script's start: 0 on both clocks
+            else:
+                at = None
+            if at is not None and at < 0:
                 problems.append((number, "a time before the script's start"))
                 continue
             if len(words) < 2 or words[1] not in ACTIONS:
@@ -98,12 +121,12 @@ def read_script(path):
                     bad = "a button the game does not name"
                 elif len(rest) == 2:
                     try:
-                        amount = float(rest[1])
+                        amount = read_amount(rest[1])[0] if action == "press" else float(rest[1])
                         if (action == "press" and amount <= 0) or (action == "down" and not 0 <= amount <= 1):
                             bad = "a hold time or amount out of its range"
                     except ValueError:
                         bad = "an amount that is not a number"
-            elif action == "up":
+            elif action in ("up", "tap"):
                 if len(rest) != 1 or rest[0] not in BUTTONS:
                     bad = "a button the game does not name"
             elif action == "stick":
@@ -117,11 +140,13 @@ def read_script(path):
                         bad = "a stick position that is not a number"
             elif rest:
                 bad = "words after an action that takes none"
+            elif action == "plug" and clock == "reads":
+                bad = "plug takes a time in seconds (the game does not read an empty port)"
             if bad:
                 problems.append((number, bad))
                 continue
-            previous = at
-            steps.append({"line": number, "time": at, "action": action, "words": rest,
+            previous, previous_clock = at, clock
+            steps.append({"line": number, "time": at, "clock": clock, "action": action, "words": rest,
                           "note": note.strip()})
     return steps, problems
 
@@ -444,7 +469,9 @@ def place(text):
             "source": m.group("source") or ""}
 
 
-PAD_RE = re.compile(r"^(?P<script_time>[\d.]+) s \(line (?P<line>\d+)\): (?P<what>.*?)"
+# a step as the runtime logs it; a step timed in the game's reads also
+# gives the read that first sees it (lane 12's round 280: "(line 7, read 601)")
+PAD_RE = re.compile(r"^(?P<script_time>[\d.]+) s \(line (?P<line>\d+)(?:, read (?P<read>\d+))?\): (?P<what>.*?)"
                     r"(?: \(at (?P<run_time>[\d.]+) s of the run\))?$")
 
 
@@ -472,9 +499,14 @@ def summarise(tag_dir, letters, script_steps=()):
     stop = {}
     chain = []
     threads = []
+    ended = None
     for r in rows:
         kind = r[0] if r else ""
-        if kind == "signal" and len(r) >= 4:
+        if kind == "ended" and len(r) >= 2:
+            # lane 7's round 326: how the run ended, its kind in field 1 and
+            # its words in field 2 (Linux and Windows runs alike)
+            ended = {"kind": r[1], "words": r[2] if len(r) > 2 else ""}
+        elif kind == "signal" and len(r) >= 4:
             stop = {"signal": int(r[1]) if r[1].isdigit() else r[1], "at": place(r[2]), "what": r[3]}
         elif kind == "missing" and len(r) >= 5:
             stop = {"missing": r[2], "group": r[1], "called from": place(r[4])}
@@ -490,9 +522,14 @@ def summarise(tag_dir, letters, script_steps=()):
             stop["main stack"] = [place(x) for x in main["stack"].split(" <- ") if x][:16]
     if chain:
         stop["chain"] = chain
+    if not stop and ended:
+        stop = {"text": ended["words"] or ended["kind"]}
     if not stop:
+        # before the ended row: the summary line's words
         m = re.search(r"the run (ended[^;]*|was still going[^;]*)", note)
         stop = {"text": m.group(0) if m else "no stop recorded (run.txt)"}
+    if ended:
+        stop["ended"] = ended
     out["stop"] = stop
     # the gamepad's steps, with the script line's comment
     notes = dict((s["line"], s["note"]) for s in script_steps)
@@ -504,6 +541,8 @@ def summarise(tag_dir, letters, script_steps=()):
                 pad.append({"script second": float(m.group("script_time")), "line": int(m.group("line")),
                             "what": m.group("what"), "run second": float(m.group("run_time"))
                             if m.group("run_time") else None, "note": notes.get(int(m.group("line")), "")})
+                if m.group("read"):
+                    pad[-1]["read"] = int(m.group("read"))
             else:
                 pad.append({"what": r[2].replace(ROOT + os.sep, "")})
     out["gamepad"] = pad
@@ -823,6 +862,8 @@ def report_text(settings, summary, frames):
             s["missing"], s["group"], s["called from"]["text"]))
     else:
         lines.append("stopped: %s" % s.get("text", "?"))
+    if s.get("ended"):
+        lines.append("ended (run.txt's ended row): %s: %s" % (s["ended"]["kind"], s["ended"]["words"]))
     if summary.get("time per frame"):
         lines.append("")
         lines += frame_time_text(summary["time per frame"])
@@ -835,13 +876,14 @@ def report_text(settings, summary, frames):
             lines.append("  %12.1f  %s" % (c["per frame"], c["name"]))
     if summary.get("gamepad"):
         lines.append("")
-        lines.append("gamepad (script second, line, step, run second, the line's note):")
+        lines.append("gamepad (script second, line, step, run second, the game's read for a step timed in "
+                     "reads, the line's note):")
         for p in summary["gamepad"]:
             if "line" in p:
-                lines.append("  %7.2f  line %-3d %-28s %s  %s" % (
+                lines.append("  %7.2f  line %-3d %-28s %s%s  %s" % (
                     p["script second"], p["line"], p["what"],
                     "%7.1f s" % p["run second"] if p["run second"] is not None else "      ?",
-                    p["note"]))
+                    "  read %d" % p["read"] if "read" in p else "", p["note"]))
             else:
                 lines.append("  %s" % p["what"])
     if summary.get("held"):
@@ -927,6 +969,25 @@ def link_command(args, tag, script, port_root, use_frame_file):
 # settings: the game's datagram ports 1000 to 1006 are added to the base,
 # and the sum must be a port number)
 LOOPBACK_BASE_MAX = 65535 - 1006
+
+# The network port bases port/play's own runs take (README, "Network port
+# bases"; lane 13's rounds 242 and 243): the README's two-copy examples and
+# this lane's pairs since round 390. Each base takes the game's ports 1000
+# to 1006 above it, so two bases clash when they are 6 or less apart.
+# port/menus's test can read these to catch a clash before a run.
+PLAY_BASES = (47300, 47400, 47500, 47600, 48720, 48820)
+# bases other lanes' runs take (from their READMEs and requests), which
+# port/play's own runs keep clear of; port/menus still runs through this
+# run.py on its own base, so run.py does not refuse them
+OTHER_LANE_BASES = {48300: "port/menus on main until lane 13's round 243 lands (its menu paths with the "
+                           "native network)",
+                    51300: "port/menus's native-network scripts from lane 13's round 243 on (game ports "
+                           "52300 to 52306)"}
+
+
+def bases_clash(a, b):
+    """Whether two copies' bases share a game port (1000 to 1006 above each)."""
+    return abs(a - b) <= GAME_PORTS[-1] - GAME_PORTS[0]
 
 
 def online_loopback(text):
