@@ -3327,6 +3327,15 @@ real magnitude3d(vector3f const *v);
 // `else` `length_sq3f(&edge)` local 620 (`2905 B, fr=0xb95c, rel=0xec`); on `168`, chaining `vector3f_scale` ties `168`,
 // nested `else` `length_sq3f(&edge)` local 596 (`2876 B, fr=0xb958, rel=0xec`), `vertex <= count - 1` 602 (`2853 B,
 // fr=0xb964, cur=ebx`). Body unchanged at 343.
+// M3 lane 16 r276 (reduced-image screens with 0x120790, 0x2469b0, 0x16a440 and 0x17a380, plus 0x1689b0, 0x1696d0 and
+// 0x1697c0 for the first four, all MATCH each run; control 343 at 2896 B). The side test's dot as `dot3f(&side,
+// &prism->plane.n)` 343 (same code); the side cross as relative x edge with the test `> 0.0f` 346; the two ray results
+// named the other way round 343 (same code); the direction arm's negative cast tested `!hit` with the fallback first 348
+// (2885 B: the normal arm's `*point` load is shared, the stores of the negative hit come out y first and the tail still
+// does not merge); the middle's arguments positive first re-measured 222 (2864 B); that with the tallies interleaved
+// (edge count, edge radius, face count, face radius) and the prism head as `inside`, distance, nearest reset, projection
+// 200 (2864 B, a lead of order forms only; with these the average exits flip to the reciprocal first, retail's are sum
+// first, about forty rows). Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

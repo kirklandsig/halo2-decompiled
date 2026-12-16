@@ -2158,6 +2158,15 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // (same code). A forced-ranking search of 30 single decisions gives 149-159 (the texture in EBP 149), none near: the
 // bitmap still colours last with only ESI free, and the result's getter-region piece takes EBP ahead of it. Body
 // unchanged at 153.
+// M3 lane 16 r276 (reduced-image screens with 0x12c960, 0x12c990 and 0x12ccf0, MATCH each run; control 153 at 661/658
+// B, +0x16). The three retail-shaped forms re-measured on today's base: the shared-texture getter setting its result
+// ahead of the build call (retail's inlined block: `xor edi, edi` ... `mov edi, eax` ahead of the call) 177 (661 B);
+// the throttle as `else if (result && !(bitmap->flags & 0x80)) wait = false;` (retail's byte store) 190 (646 B); both
+// 209 (651 B); both with the default-texture switch ending in `failed = true;` to the single exit 220 (669 B, +0xe); the
+// wait store with that switch 191 (664 B, +0xe). A traced compile of the getter form: the bitmap (14 references, B1 to
+// B54) ranks 4 and takes ESI last for the build call's register argument; the result's main pieces have weighted cost
+// <= 0 and are never coloured, where retail keeps the result in ESI with slot stores and the bitmap in EBP. Body
+// unchanged at 153.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
