@@ -15,7 +15,7 @@
 #include <string.h>
 #include <time.h>
 
-/* The queue holds 200 ms unless HALO2_PORT_SOUND_QUEUE_MS asks for 10 to
+/* The queue holds 200 ms unless HALO2_PORT_SOUND_QUEUE_MS asks for 40 to
    10000, and the host plays half of that (the lead) behind the mixer: the
    thread holds the first frames back until the oldest of them is the lead
    old, and holds them back again after the host has run dry, so a pause of
@@ -29,8 +29,25 @@
    the whole pause at once, in blocks, and the hold ends as soon as a lead's
    worth of it is in (its frames were due long before they came), so the
    host is then as far behind as the pause was, and a pause as long again
-   leaves no gap. */
-enum { default_queue_ms = 200, least_queue_ms = 10, most_queue_ms = 10000 };
+   leaves no gap. The least is four of the device clock's 10 ms blocks: a
+   queue that holds fewer has the thread's next wake come after the queue
+   is full whenever a busy host holds the thread up a little (a minute of
+   blocks every 10 ms, at a load near 120, from a device on the host's
+   clock: 10 ms dropped a fifth of the frames, 20 ms 0.7%, 30 ms up to
+   0.15%, 40 ms none in about twenty runs). A setting that is not a whole
+   number of milliseconds gives the default, and one outside the limits
+   the nearer limit; either is said once on standard error. */
+enum { default_queue_ms = 200, least_queue_ms = 40, most_queue_ms = 10000 };
+/* The default is measured for the whole game, not only for these outputs'
+   tests: the device keeps up through it in the first campaign level on a
+   busy host (on Linux 1,500 s and twice 1,800 s with no dry spell; the
+   Windows build under Wine 1,300 s with none and 1,500 s with one dry
+   spell of a millisecond, the output's thread held up 58 ms at a load
+   near 115), so a script that starts the game may leave
+   HALO2_PORT_SOUND_QUEUE_MS unset where it finds whole_game_queue_ms here
+   (the window's demo script looks for this name), and the output takes
+   its default. */
+enum { whole_game_queue_ms = default_queue_ms };
 /* A hold is looked at again this often (in microseconds), so a burst that
    came during it ends it. */
 enum { hold_check_us = 10000 };
@@ -52,13 +69,18 @@ enum { close_grace_ms = 2000 };
    held its frames back for the lead again (it had run empty) or skipped
    its oldest frames, gives the level to keep. When two windows running
    find the level moved the same way by more than a quarter of the lead (and
-   at least two host writes), the thread leaves out single frames (the
+   at least one host write), the thread leaves out single frames (the
    level grew: the device plays slow) or repeats them (it fell: the device
    plays fast), spread through its writes and at most two in each, at a
    rate of a tenth of the distance beyond an eighth of the lead each second,
    until the level is back within an eighth. A device that keeps the
    host's clock never moves the level that far, so the host gets every
-   frame as the mixer made it. HALO2_PORT_SOUND_FOLLOW=0 turns it off. */
+   frame as the mixer made it. HALO2_PORT_SOUND_FOLLOW=0 turns it off.
+   Through a queue shorter than about 80 ms the host's own buffer holds
+   most of the level, and a device that plays fast takes it down to where
+   the host runs dry now and then; each dry spell gives the level back (the
+   device waits), so the level hardly moves and the drift shows only as
+   short underruns there, which following cannot see. */
 enum { follow_window_frames = 5 * sound_output_rate, follow_most_per_write = 2 };
 static const double follow_gain = 0.1; /* frames a second for each frame of distance */
 struct follow {
@@ -152,7 +174,7 @@ static void follow_restart(struct follow *f)
    against it (under the lock). */
 static void follow_window(struct follow *f)
 {
-    double start = lead / 4.0 > 2.0 * sound_host_period ? lead / 4.0 : 2.0 * sound_host_period;
+    double start = lead / 4.0 > sound_host_period ? lead / 4.0 : sound_host_period;
     double level = f->sum / f->samples;
     f->sum = 0;
     f->samples = f->frames = 0;
@@ -395,14 +417,33 @@ static void queue_close(void)
                 output->name, out, again);
 }
 
+/* The queue's length in milliseconds (HALO2_PORT_SOUND_QUEUE_MS's note):
+   digits only, a value past the most kept past it as it is read. */
+static long queue_setting(void)
+{
+    static int told;
+    const char *text = getenv("HALO2_PORT_SOUND_QUEUE_MS"), *digit = text;
+    if (!text || !*text)
+        return default_queue_ms;
+    long ms = 0;
+    for (; *digit >= '0' && *digit <= '9'; ++digit)
+        ms = ms > most_queue_ms ? ms : ms * 10 + (*digit - '0');
+    int number = digit != text && !*digit;
+    long used = !number ? default_queue_ms
+              : ms < least_queue_ms ? least_queue_ms : ms > most_queue_ms ? most_queue_ms : ms;
+    if ((used != ms || !number) && !told) {
+        fprintf(stderr, "sound: HALO2_PORT_SOUND_QUEUE_MS=%.40s is not a whole number of milliseconds from %d "
+                "to %d, using %ld\n", text, least_queue_ms, most_queue_ms, used);
+        told = 1;
+    }
+    return used;
+}
+
 const struct sound_sink *sound_host_start(const struct sound_host *output)
 {
     static const struct sound_sink sink = {queue_write, queue_close};
-    const char *setting = getenv("HALO2_PORT_SOUND_QUEUE_MS");
     const char *follow = getenv("HALO2_PORT_SOUND_FOLLOW");
-    long ms = setting && *setting ? strtol(setting, NULL, 10) : default_queue_ms;
-    if (ms < least_queue_ms) ms = least_queue_ms;
-    if (ms > most_queue_ms) ms = most_queue_ms;
+    long ms = queue_setting();
     int16_t *queue = malloc((size_t)(ms * sound_output_rate / 1000) * 2 * sizeof(*ring));
     pthread_mutex_lock(&lock);
     int started = 0;

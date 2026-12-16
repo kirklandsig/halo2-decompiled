@@ -74,16 +74,28 @@ static void wave_close(void)
 
 static const struct sound_sink wave_sink = {wave_write, wave_close};
 
+/* The wave file a device of this process wrote last: a device made again
+   goes on with it after the frames it holds, so the file keeps the whole
+   run's sound (a file that is gone by then is made anew). */
+static char wave_path[1024];
+
 void sound_output_open(void)
 {
     const char *path = getenv("HALO2_PORT_SOUND_WAV");
     const char *name = getenv("HALO2_PORT_SOUND_OUTPUT");
     if (path && *path) {
-        bytes = 0;
-        wave_fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
-        if (wave_fd >= 0 && wave_header())
+        int again = !strcmp(path, wave_path);
+        wave_fd = again ? open(path, O_WRONLY | O_CLOEXEC) : -1;
+        if (wave_fd < 0) {
+            bytes = 0;
+            wave_fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+        }
+        if (wave_fd >= 0 && wave_header()) {
             sink = &wave_sink;
-        else {
+            wave_path[0] = 0;
+            if (strlen(path) < sizeof(wave_path))
+                strcpy(wave_path, path);
+        } else {
             if (wave_fd >= 0) close(wave_fd);
             wave_fd = -1;
             fputs("sound: could not open wave output, using silence\n", stderr);

@@ -10,7 +10,11 @@
    host's), tells how much it holds not played yet (the kernel library's
    delay, the server's latency), writes every frame it takes, as raw stereo
    16-bit words, to the file SOUND_STAND_IN_RECORD and its calls, one a
-   line, to that name with ".calls" added; a write that comes after the
+   line, to that name with ".calls" added (with SOUND_STAND_IN_APPEND=1
+   each device opened adds to both, so in a process that opens it more
+   than once each device's frames follow the last one's, and its close
+   line gives how many it took: a library unloaded at each close keeps
+   nothing of its own between devices); a write that comes after the
    device has played everything it took is listed too ("underrun" from the
    kernel library's, "dry" from the others, with how long the device had
    been dry in microseconds, the frames it took before, how long since the
@@ -99,11 +103,13 @@ static void setup(void)
     const char *fail = getenv("SOUND_STAND_IN_FAIL_AFTER");
     const char *hold = getenv("SOUND_STAND_IN_HOLD");
     const char *pace = getenv("SOUND_STAND_IN_PPM");
+    const char *append = getenv("SOUND_STAND_IN_APPEND");
     if (record && *record && !frames_file) {
         char name[1024];
-        frames_file = fopen(record, "wb");
+        int adding = append && !strcmp(append, "1");
+        frames_file = fopen(record, adding ? "ab" : "wb");
         snprintf(name, sizeof(name), "%s.calls", record);
-        calls_file = fopen(name, "w");
+        calls_file = fopen(name, adding ? "a" : "w");
     }
     slow = factor && atoi(factor) > 0 ? (unsigned)atoi(factor) : 1;
     ppm = pace ? strtol(pace, NULL, 10) : 0;
