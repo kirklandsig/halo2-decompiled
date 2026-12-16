@@ -1476,7 +1476,7 @@ TOOL_PACKAGES = {
     "ld.bfd": "binutils", "ld.lld": "lld", "nm": "binutils", "readelf": "binutils",
     "objcopy": "binutils", "objdump": "binutils", "c++filt": "binutils",
     "lld-link": "lld", "llvm-readobj": "llvm", "llvm-dlltool": "llvm", "llvm-nm": "llvm",
-    "llvm-undname": "llvm", "llvm-dwarfdump": "llvm", "opt": "llvm", "strace": "strace",
+    "llvm-objcopy": "llvm", "llvm-undname": "llvm", "llvm-dwarfdump": "llvm", "opt": "llvm", "strace": "strace",
     "wine": "wine",
 }
 
@@ -1560,6 +1560,8 @@ def link_tools(args, probe):
         nm = nm() if nm else find_tool("llvm-nm")
         add("llvm-nm", "the Windows link (--windows): reads the COFF objects' names (llvm-nm, or nm)",
             path=(shutil.which(nm) or nm if nm else "") or "")
+        add("llvm-objcopy", "the Windows link (--windows): copies the game objects that call the sound work call, "
+            "with the call pointed at its counting entry (without it the work call is not counted)", needed=False)
         dlls = probe_attr(probe, "windows_dll_dir", None)
         folder = dlls(args) if dlls else None
         rows.append(("Windows DLLs", folder or "", "a folder of 32-bit Windows DLLs, whose export lists make the "
@@ -6084,6 +6086,19 @@ WINDOWS_DESKTOP_STATUS_RE = re.compile(r"status (-?\d+)")
 # what a run on a desktop of its own must not see: a display to reach
 WINDOWS_DESKTOP_UNSET = ("DISPLAY", "WAYLAND_DISPLAY")
 WINDOWS_OBJECT_FOLDERS = ("obj", "port", "keep")   # what --reuse keeps of windows/ (the objects and their records)
+# the run's settings that name a host file: the Windows program gets each
+# one given as a host path as a path on Wine's drive Z: (windows_run_env),
+# as it gets the HALO2_PORT_DRIVE_<LETTER> folders. HALO2_PORT_XBE names the
+# player's executable, which the port's loader reads in place
+WINDOWS_PATH_SETTINGS = ("HALO2_PORT_GAMEPAD_SCRIPT", "HALO2_PORT_FRAME_FILE", "HALO2_PORT_XBE")
+WINDOWS_DRIVE_PREFIX = "HALO2_PORT_DRIVE_"
+WINDOWS_FIND_EVERY = 0.5           # seconds between two searches for the Windows run's process
+# prctl's option that makes a process the parent of its orphaned
+# descendants: the desktop start's processes are orphans (Wine starts each
+# one a few processes down), and a host that limits tracing to descendants
+# lets link.py read the run's memory only so (WindowsProgressReader)
+PR_SET_CHILD_SUBREAPER = 36
+COFF_I386 = 0x14c                  # a COFF object's machine field for 32-bit x86
 
 # The stand-ins of a Windows run: a function says which name was called and
 # from where, in the words the Linux stand-ins use, and ends the program
@@ -6170,6 +6185,19 @@ def coff_symbols(nm, obj):
         elif len(parts) == 2 and parts[0] == "U":
             undefined.add(parts[1])
     return defined, undefined
+
+
+def coff_undefined(nm, objects, step=200):
+    """[(object, name)] for each name a COFF object of objects refers to and
+    does not define (nm -u -A, step objects a call)."""
+    got, by_path = [], dict((str(o), o) for o in objects)
+    paths = list(by_path)
+    for i in range(0, len(paths), step):
+        for line in run([nm, "-u", "-A"] + paths[i:i + step]).stdout.splitlines():
+            m = re.match(r"^(.*?):\s+U\s+(\S+)$", line)
+            if m and m.group(1) in by_path:
+                got.append((by_path[m.group(1)], m.group(2)))
+    return got
 
 
 def windows_elf_name(name):
@@ -6593,6 +6621,13 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
         return ["windows link: not made: no C library DLL (%s) in %s with a start-up part" % (
             ", ".join(args.windows_library or probe.WINDOWS_C_LIBRARIES), dll_dir)]
 
+    # 4b. the game's sound work call: a counting entry in front of it, in
+    # the link's copies of the game objects that call it (windows_work_call)
+    work_swap, work_entry, work_note = windows_work_call(win, wrun, tools["nm"], game_objects,
+                                                         [o for s_, o in port_objects])
+    for o in work_entry:
+        source_of[o.name] = os.path.relpath(o.with_suffix(".s"), ROOT)
+
     # 5. the link, once for each C library
     force = []
     link_flags, link_flags_from = windows_link_flags(probe)
@@ -6600,8 +6635,8 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
 
     def link(library, image, extra=(), more=()):
         rsp = win / (image.stem + ".rsp")
-        rsp.write_text("\n".join('"%s"' % o for o in pobjs + game_objects + [start["start"], start[library]] +
-                                 list(more)) + "\n")
+        rsp.write_text("\n".join('"%s"' % o for o in pobjs + work_entry + [work_swap.get(o, o) for o in game_objects] +
+                                 [start["start"], start[library]] + list(more)) + "\n")
         return wrun([tools["lld"]] + link_flags + ["/ENTRY:" + rt.WINDOWS_ENTRY,
                                                            "/MAP:" + str(image.with_suffix(".map")),
                                                            "/OUT:" + str(image)] + force + list(extra) +
@@ -6709,6 +6744,7 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
     lines.append("  " + left_out_line(left_out, "windows", allowed))
     for src, other in sorted(scratch.items()):
         lines.append("  %s built from %s in its place (--windows-source)" % (src, other))
+    lines.append("  the game's sound work call: %s" % work_note)
     for library, image, wrong, pulled in per_library:
         mine = [r for r in urows if library in r[6].split(", ")]
         counts = collections.Counter(r[0] for r in mine)
@@ -6731,6 +6767,280 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
                              tables, wdem)
     (win / "link.log").write_text("\n".join(log))
     return lines
+
+
+def windows_work_entry_text(target):
+    """The counting entry's assembly for the msvc target (COFF): the
+    work_call_plan entry's two names with the underscore a COFF object puts
+    in front of a C name, and no ELF directives; it jumps to target, the
+    work call's own COFF name, quoted (a decorated name has '@'). Its
+    feature symbol says it has no exception handlers, as the compiler's
+    objects say it, so an image linked with safe exception handlers takes
+    it too."""
+    return "\n".join([WORK_HEAD, "\t.def\t@feat.00;", "\t.scl\t3;", "\t.type\t0;", "\t.endef",
+                      "\t.globl\t@feat.00", ".set @feat.00, 1",
+                      "\t.text", "\t.globl\t_%s" % WORK_ENTRY, "_%s:" % WORK_ENTRY,
+                      "\tlock incl\t_%s" % WORK_COUNTER, '\tjmp\t"%s"' % target, "\t.data",
+                      "\t.globl\t_%s" % WORK_COUNTER, "\t.p2align\t2", "_%s:" % WORK_COUNTER, "\t.long\t0", ""])
+
+
+def windows_work_call(win, wrun, nm, game_objects, port_objects, work=None):
+    """The game's sound work call in the Windows link, as work_call_plan
+    puts it in an ELF link: ({game object: its copy}, [the entry's object],
+    the summary's words). The game objects that call the work call (work,
+    or sound_work_call's) by a name one port object defines are copied to
+    windows/work-call/ under their own file names, with the call pointed at
+    the entry (llvm-objcopy --redefine-sym); the entry adds one to the
+    counter and jumps on to that name. ({}, [], why not) when it cannot be
+    done: the images are then linked as before."""
+    work = work or sound_work_call()
+    if not work:
+        return {}, [], "not counted (no function of %s has %s's call as its whole body)" % (
+            SOUND_FOLDER, SOUND_PUMP)
+    callers = collections.defaultdict(set)
+    for obj, n in coff_undefined(nm, game_objects):
+        if work_call_name(n, work):
+            callers[n].add(obj)
+    if not callers:
+        return {}, [], "not counted (no game object calls %s)" % work
+    defined = set()
+    for obj in port_objects:
+        defined |= coff_symbols(nm, obj)[0]
+    names = sorted(n for n in callers if n in defined)
+    if len(names) != 1:
+        return {}, [], "not counted (%s defined by a port object)" % (
+            "none of its names (%s) is" % ", ".join(sorted(callers)) if not names else
+            "%d of its names are" % len(names))
+    name = names[0]
+    if '"' in name or not name.isprintable():
+        return {}, [], "not counted (its name %s cannot be named in the entry)" % name
+    objcopy = find_tool("llvm-objcopy")
+    if not objcopy:
+        return {}, [], "not counted (it needs llvm-objcopy)"
+    wdir = win / "work-call"
+    if wdir.exists():
+        shutil.rmtree(wdir)
+    wdir.mkdir(parents=True)
+    src, entry = wdir / "work-call.s", wdir / "work-call.obj"
+    src.write_text(windows_work_entry_text(name))
+    p = wrun(["clang", "--target=i686-pc-windows-msvc", "-c", src, "-o", entry])
+    if p.returncode or not entry.exists():
+        return {}, [], "not counted (the counting entry does not assemble: %s)" % first_error(p.stderr)[2]
+    swap = {}
+    for obj in sorted(callers[name]):
+        copy = wdir / obj.name
+        if copy in swap.values() or wrun([objcopy, "--redefine-sym", "%s=_%s" % (name, WORK_ENTRY), obj,
+                                          copy]).returncode or not copy.exists():
+            return {}, [], "not counted (llvm-objcopy did not copy %s)" % obj.name
+        swap[obj] = copy
+    return swap, [entry], "a counting entry in front of %s for %d game object%s (windows/work-call/)" % (
+        name, len(swap), "" if len(swap) == 1 else "s")
+
+
+def windows_run_env(env):
+    """The run's settings as the Windows program under Wine sees them: each
+    HALO2_PORT_DRIVE_<LETTER> folder and each of WINDOWS_PATH_SETTINGS given
+    as a host path (one that starts with '/') becomes a path on Wine's drive
+    Z:; the rest is left as it is. Changes env in place and returns it."""
+    for name in list(env):
+        if (name.startswith(WINDOWS_DRIVE_PREFIX) or name in WINDOWS_PATH_SETTINGS) and env[name].startswith("/"):
+            env[name] = "Z:" + env[name]
+    return env
+
+
+def windows_end_kind(missing, crashed, interrupted, waited_out, status, said_still):
+    """The Windows run's "ended" row's kind, in the words the Linux run's
+    row uses: missing function, fault (the start-up's crash report),
+    interrupt (Ctrl+C), time limit (the start-up's own end at
+    HALO2_PORT_WINDOWS_SECONDS), exit; and "no status" when a desktop run's
+    status file never came."""
+    if missing:
+        return "missing function"
+    if crashed:
+        return "fault"
+    if interrupted:
+        return "interrupt"
+    if waited_out:
+        return "no status"
+    if status == WINDOWS_TIME_STATUS or said_still:
+        return "time limit"
+    return "exit"
+
+
+def windows_image_process(image, marker):
+    """(pid, base) of the process whose environment holds marker (a
+    NAME=VALUE string the run alone has) and whose memory maps the image's
+    file from its first byte (base, from /proc/PID/maps); None when there
+    is none. So the run's Wine process is found wherever Wine started it:
+    the plain start runs the image in the process link.py starts, the
+    desktop start a few processes down."""
+    real = os.path.realpath(str(image))
+    want = marker.encode()
+    for entry in os.listdir("/proc"):
+        if not entry.isdigit():
+            continue
+        try:
+            with open("/proc/%s/environ" % entry, "rb") as f:
+                if want not in f.read().split(b"\0"):
+                    continue
+            with open("/proc/%s/maps" % entry) as f:
+                for line in f:
+                    parts = line.split(None, 5)
+                    if len(parts) == 6 and int(parts[2], 16) == 0 and parts[5].rstrip("\n") == real:
+                        return int(entry), int(parts[0].split("-")[0], 16)
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+def child_subreaper(on):
+    """Make this process the parent of its orphaned descendants, or stop
+    (prctl's PR_SET_CHILD_SUBREAPER): True when the host took it. An
+    orphan that came while it was on stays this process's child."""
+    try:
+        import ctypes
+        prctl = ctypes.CDLL(None, use_errno=True).prctl
+        return prctl(PR_SET_CHILD_SUBREAPER, 1 if on else 0, 0, 0, 0) == 0
+    except (OSError, AttributeError, TypeError):
+        return False
+
+
+def coff_section(path, name):
+    """The bytes of a COFF object's section of that name, as its file holds
+    them (from the section table after the 20-byte file header), or None
+    when the file has no such section or is no COFF object of this kind."""
+    try:
+        data = Path(path).read_bytes()
+        if struct.unpack_from("<H", data, 0)[0] != COFF_I386:
+            return None
+        count, = struct.unpack_from("<H", data, 2)
+        optional, = struct.unpack_from("<H", data, 16)
+        for i in range(count):
+            at = 20 + optional + 40 * i
+            sname = data[at:at + 8].rstrip(b"\0").decode("ascii", "replace")
+            size, offset = struct.unpack_from("<II", data, at + 16)
+            if sname == name:
+                return data[offset:offset + size] if offset + size <= len(data) else None
+    except (OSError, struct.error):
+        pass
+    return None
+
+
+def windows_progress_fields(probe, win, rows):
+    """[(label, address, struct format)] for the PROGRESS_FIELDS the
+    Windows run's image has (rows: its map's [(address, name)]; a C global
+    is _NAME there), and a note on any it cannot read. Each field's offset
+    and size are the Windows build's own, which may differ from the host's
+    (a 64-bit field is 8-aligned there): a table of them (offsetof, sizeof)
+    is compiled with the probe's command for the port's C files on Windows
+    (WINDOWS_PORT_CC, then over the runtime's stand-in headers, as the
+    Windows step builds those files) and read back from the object's data
+    section (coff_section); nothing is run."""
+    addresses = dict((n, a) for a, n in rows)
+    got, missing = [], []
+    cc = list(getattr(probe, "WINDOWS_PORT_CC", None) or [])
+    host_headers = getattr(probe, "WINDOWS_HOST_HEADERS", None)
+    for folder in sorted(set(f[1] for f in PROGRESS_FIELDS)):
+        fields = [f for f in PROGRESS_FIELDS if f[1] == folder]
+        if not cc or not all("_" + r[5] in addresses for r in fields) or \
+                not (ROOT / folder / fields[0][2]).exists():
+            missing += [r[0] for r in fields]
+            continue
+        hdir = win / "progress"
+        hdir.mkdir(parents=True, exist_ok=True)
+        stem = os.path.basename(folder)
+        src, obj = [os.path.relpath(hdir / (stem + x), ROOT) for x in ("-offsets.c", "-offsets.obj")]
+        (ROOT / src).write_text(
+            "/* generated by port/link.py: the offsets and sizes of the fields --windows-run reads, as the "
+            "Windows build lays them out */\n#include <stddef.h>\n#include \"%s\"\nunsigned int "
+            "port_link_offsets[] = {\n%s};\n" % (fields[0][2], "".join(
+                "\t(unsigned int)offsetof(%s, %s), (unsigned int)sizeof(((%s *)0)->%s),\n" % (r[3], r[4], r[3], r[4])
+                for r in fields)))
+        tries = [cc + ["-I" + folder, "-c", src, "-o", obj]]
+        if host_headers and (ROOT / host_headers).is_dir():
+            tries.append(cc + ["-I" + host_headers, "-I" + folder, "-c", src, "-o", obj])
+        vals = None
+        for cmd in tries:
+            if run(cmd).returncode == 0:
+                table = coff_section(ROOT / obj, ".data")
+                if table is not None and len(table) >= 8 * len(fields):
+                    vals = struct.unpack_from("<%dI" % (2 * len(fields)), table)
+                break
+        if vals is None:
+            missing += [r[0] for r in fields]
+            continue
+        for i, r in enumerate(fields):
+            fmt = {4: "<I", 8: "<Q"}.get(vals[2 * i + 1])
+            if fmt:
+                got.append((r[0], addresses["_" + r[5]] + vals[2 * i], fmt))
+            else:
+                missing.append(r[0])
+    return got, ("not read: " + ", ".join(missing)) if missing else ""
+
+
+class WindowsProgressReader(threading.Thread):
+    """Reads the progress fields of the Windows run's image (fields:
+    [(label, address in the image's map, struct format)]; the devices'
+    counters, windows_progress_fields, and the sound work calls,
+    windows_work_call) from the run's Wine process while it runs, every
+    PROGRESS_INTERVAL seconds, as ProgressReader reads a Linux run's: rows
+    of (seconds, values) when the values changed, from the first read. The
+    process is looked for every WINDOWS_FIND_EVERY seconds until found
+    (windows_image_process, by marker: the run's own HALO2_PORT_ROOT
+    setting). Reading ends when the process has ended (its memory reads
+    nothing) or at stop(); problem says why nothing was read, when nothing
+    was."""
+
+    def __init__(self, image, marker, fields, t0):
+        threading.Thread.__init__(self, daemon=True)
+        self.image, self.marker, self.fields, self.t0 = image, marker, list(fields), t0
+        self.rows, self.done = [], threading.Event()
+        self.pid, self.problem = None, "the run's process was not found"
+
+    def run(self):
+        mem, last, searched, base = None, None, 0.0, None
+        try:
+            while not self.done.wait(PROGRESS_INTERVAL):
+                if mem is None:
+                    if time.time() - searched < WINDOWS_FIND_EVERY:
+                        continue
+                    searched = time.time()
+                    found = windows_image_process(self.image, self.marker)
+                    if found is None:
+                        continue
+                    self.pid, base = found
+                    try:
+                        mem = open("/proc/%d/mem" % self.pid, "rb", buffering=0)
+                    except OSError as e:
+                        self.problem = "the run's process (%d) cannot be read: %s" % (self.pid, e.strerror)
+                        return
+                values, why = [], ""
+                for label, address, fmt in self.fields:
+                    size = struct.calcsize(fmt)
+                    try:
+                        mem.seek(address - WINDOWS_BASE + base)
+                        data = mem.read(size)
+                    except (OSError, ValueError, OverflowError) as e:
+                        data, why = b"", getattr(e, "strerror", None) or str(e)
+                    if len(data) != size:
+                        why = why or "it read %d bytes of %s" % (len(data), label)
+                        break
+                    values.append(struct.unpack(fmt, data)[0])
+                if len(values) != len(self.fields):
+                    if last is None:
+                        self.problem = "the run's process (%d) cannot be read: %s" % (self.pid, why)
+                    return                   # the process has ended
+                self.problem = ""
+                if tuple(values) != last:
+                    last = tuple(values)
+                    self.rows.append((time.time() - self.t0, last))
+        finally:
+            if mem is not None:
+                mem.close()
+
+    def stop(self):
+        self.done.set()
+        self.join(5)
 
 
 def windows_host_path(path):
@@ -6870,14 +7180,24 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
         env["HALO2_PORT_FRAME_FILE"] = str(frame_file)
         if args.frame > 0:
             env["HALO2_PORT_FRAME_NUMBER"] = str(args.frame)
-    for name in list(env):
-        # the user's folders and this run's files as the Windows program sees them
-        if (name.startswith("HALO2_PORT_DRIVE_") or name in ("HALO2_PORT_GAMEPAD_SCRIPT", "HALO2_PORT_FRAME_FILE")) \
-                and env[name].startswith("/"):
-            env[name] = "Z:" + env[name]
+    # the user's folders and files and this run's as the Windows program sees them
+    windows_run_env(env)
+    # what the run reached, read while it goes: the devices' counters as the
+    # Windows build lays them out (windows_progress_fields), and the game's
+    # sound work calls, where the link counts them (windows_work_call)
+    map_rows = windows_map(image.with_suffix(".map"))[0]
+    pfields, pnote = windows_progress_fields(probe, win, map_rows)
+    counter = next((a for a, n in map_rows if n == "_" + WORK_COUNTER), None)
+    if counter is not None:
+        pfields.append((WORK_LABEL, counter, "<I"))
+    reaper = False
     t0 = time.time()
+    reader = WindowsProgressReader(image, "HALO2_PORT_ROOT=" + env["HALO2_PORT_ROOT"], pfields, t0) \
+        if pfields else None
     out_path, err_path = rdir / "stdout.txt", rdir / "stderr.txt"
     where, whole, waited_out, stopped_at = "", None, False, None
+    if reader is not None:
+        reader.start()
     if args.windows_desktop:
         # a desktop of Wine's own with no display driver: the image's output
         # and status come back through files (windows_desktop_start); Wine's
@@ -6891,6 +7211,10 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
         with open(batch, "w", newline="") as f:
             f.write(text)
         status_path = rdir / "status.txt"
+        # the image's process is an orphan a few processes down: link.py its
+        # parent while the run goes, so the counter can be read (a host may
+        # let a process read only its descendants' memory)
+        reaper = reader is not None and child_subreaper(True)
         with open(rdir / "wine-stdout.txt", "wb") as fo, open(rdir / "wine-stderr.txt", "wb") as fe:
             wine_status, stopped_at = windows_wait(cmd, rdir, env, fo, fe, getattr(rt, "no_randomisation", None))
         until = time.time() + WINDOWS_INTERRUPT_WAIT if stopped_at is not None else t0 + seconds + WINDOWS_DESKTOP_GRACE
@@ -6915,6 +7239,10 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
             status, stopped_at = windows_wait([wine, str(image)], rdir, env, fo, fe,
                                               getattr(rt, "no_randomisation", None))
     took = time.time() - t0
+    if reader is not None:
+        reader.stop()
+    if reaper:
+        child_subreaper(False)
     if stopped_at is not None:
         getattr(args, "interrupted", []).append("the Windows run (Ctrl+C after %.0f s)" % stopped_at)
     outs = out_path.read_text(errors="replace").replace("\r", "")
@@ -6989,6 +7317,10 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
     else:
         stop = "ended with exit %s" % status
     rlines.append(("status", str(status), stop, "%.1f s" % took, "" if started else "the start-up did not finish"))
+    # how the run ended, in one row whatever the kind, as the Linux run's
+    # run.txt has it ("ended", kind, the words of the status row)
+    rlines.append(("ended", windows_end_kind(m, c, stopped_at is not None, waited_out, status,
+                                             "still running after" in both), stop, "", ""))
     if args.windows_desktop:
         rlines.append(("desktop", desktop, args.windows_desktop + ", no display driver",
                        "the program's status 0x%08X" % whole if whole is not None else "no status written", ""))
@@ -6996,6 +7328,22 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
     if pads:
         rlines.append(("pad", "runtime", "%d lines; last: %s" % (len(pads), pads[-1]), "", ""))
     note = ""
+    if reader is not None:
+        # what it reached while it ran (WindowsProgressReader), in
+        # progress.tsv and the words of the Linux run's progress row
+        if reader.rows:
+            with open(win / "progress.tsv", "w") as fo:
+                fo.write("seconds\t" + "\t".join(f[0] for f in pfields) + "\n")
+                for t, v in reader.rows:
+                    fo.write("%.2f\t%s\n" % (t, "\t".join(str(x) for x in v)))
+            psum = progress_summary(pfields, reader.rows)[0]
+            rlines.append(("progress", "", psum, "progress.tsv", pnote))
+            note += "; what it reached (windows/progress.tsv): %s%s" % (psum, "; " + pnote if pnote else "")
+        else:
+            rlines.append(("progress", "", "", "", "not read: " + reader.problem + ("; " + pnote if pnote else "")))
+            note += "; what it reached: not read (%s)" % reader.problem
+    elif pnote:
+        rlines.append(("progress", "", "", "", pnote))
     if frame_file is not None:
         fn = frame_numbers(frame_file)
         fnote = "the newest frame: %d x %d, %d pixels not black, %d distinct colours" % fn[:4] if fn \

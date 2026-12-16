@@ -470,6 +470,54 @@ its stack, or still going at the time limit. `--press`, `--pad-script`,
 `--frame` and the `HALO2_PORT_DRIVE_<LETTER>` folders reach the run as
 they do on Linux.
 
+Since round 326 (lane 8's requests), each of `HALO2_PORT_DRIVE_<LETTER>`,
+`HALO2_PORT_GAMEPAD_SCRIPT`, `HALO2_PORT_FRAME_FILE` and `HALO2_PORT_XBE`
+that is given as a host path (one that starts with `/`) reaches the
+program as a path on Wine's drive Z: (`windows_run_env`). So
+`HALO2_PORT_XBE=/path/to/your/copy`, the player's executable that the
+loader reads in place, needs no `Z:` path typed by hand. `windows/run.txt`
+also has the Linux run's `ended` row, `ended<TAB>KIND<TAB>NOTE`. KIND is
+one of missing function, fault (the start-up's crash report), interrupt,
+time limit or exit, or `no status` when a desktop run's status file
+never came. NOTE is the `status` row's words. A reader can take the kind
+from column 2 in both run.txt files.
+
+**The game's sound work call on Windows (round 326).** The Windows link
+puts the ELF links' counting entry ("While the run goes", below) in
+front of the game's sound work call too (`windows_work_call`):
+
+- the game objects that call it are copied to `windows/work-call/`, with
+  the call pointed at the entry (`llvm-objcopy --redefine-sym`);
+- the entry is assembled for the msvc target, with the feature symbol
+  the compiler's objects carry, so it links with or without safe
+  exception handlers;
+- every image of the step is linked with them, so `image-<library>.exe`
+  has the counter (`_port_link_work_calls` in its map) as the run's image
+  does. The summary's line says "the game's sound work call: a counting
+  entry in front of NAME for N game objects", or why not.
+
+During `--windows-run`, link.py finds the run's Wine process by two
+things only that process has: the run's own `HALO2_PORT_ROOT` setting in
+its environment, and the image's file mapped from its first byte
+(`windows_image_process`). It reads the counter every 0.1 s through
+`/proc` (`WindowsProgressReader`), and with it the devices' fields the
+Linux run reads (frames presented, clears, immediate primitives, draw
+calls, the mixer frame). Their offsets are the Windows build's own
+(`windows_progress_fields`): a table of `offsetof` and `sizeof` is
+compiled with the probe's command for the port's C files on Windows and
+read back from the object's data section, never run. They can differ
+from the host's: the mixer frame, a 64-bit field, is at offset 8 there
+and at 4 on Linux. link.py writes `windows/progress.tsv` and a `progress`
+row in `windows/run.txt`, in the Linux run's words ("frames presented N
+(first at ...); ...; the game's sound update (its work call) first at N
+s, M calls by the end"). The seconds count from Wine's start. The plain start runs the image in
+the process link.py starts. The desktop start runs it a few processes
+down, as an orphan, and a host that lets a process read only its
+descendants' memory (ptrace scope 1, as on this machine) refuses that
+read. So link.py makes itself the parent of the run's orphans while a
+desktop run goes (prctl's `PR_SET_CHILD_SUBREAPER`, off again after).
+link.py only reads the run's memory; it writes nothing to it.
+
 **The Windows step comes first (round 322, asked for by the window's
 lane).** The Windows link (and its run under Wine, with `--windows-run`)
 now comes right after the Linux link and its lists, before the Linux run:
@@ -811,7 +859,7 @@ What it writes under `build/port/<tag>/`:
 | `loops.tsv` | with `--loops` or `--game-opt`: the loops of the game's objects, with no call in them, that only another thread's write can end (`wait`) or nothing can (`endless`) (below, "An optimised game build") |
 | `reach.tsv` | with `--reach`: the locals, by-value parameters and globals that code reads or writes past the end of through their address: size, last byte reached, where, the calls that lead there, for a global what the image keeps after it, and the row held to `port/link/reach_known.tsv` (listed and why, new, or reached farther; below, "Variables shorter than their use") |
 | `compare.txt` | with `--compare`: files that now build or no longer build, names new and gone; with loop lists on both sides, the waits that are endless now and the endless loops that are gone |
-| `windows/` | with `--windows`: `obj/`, `keep/` and `port/` (the COFF objects of the game's files, the keep units and the port's own code), the import libraries and their definition files, `image-<library>.exe` with its map and `link-<library>.log` for each C library DLL, `undefined.tsv` (every name an image lacks, in the groups above, with the library it is missing with), `duplicates.tsv` (names defined twice and which definition the image kept), `port-files.tsv` (how each port file was built for Windows, or why not), `codegen-fail.txt`, `link.log` (every command and its output); with `--windows-run` also `stand-ins.c`, `image-run-<library>.exe`, `run.log` and `run.txt`, and with `--windows-desktop` `run/start.bat`, `run/status.txt` and Wine's own output (`run/wine-stdout.txt`, `run/wine-stderr.txt`) |
+| `windows/` | with `--windows`: `obj/`, `keep/` and `port/` (the COFF objects of the game's files, the keep units and the port's own code), the import libraries and their definition files, `image-<library>.exe` with its map and `link-<library>.log` for each C library DLL, `undefined.tsv` (every name an image lacks, in the groups above, with the library it is missing with), `duplicates.tsv` (names defined twice and which definition the image kept), `port-files.tsv` (how each port file was built for Windows, or why not), `codegen-fail.txt`, `link.log` (every command and its output), `work-call/` (the counting entry in front of the game's sound work call and the copies of its callers, round 326); with `--windows-run` also `stand-ins.c`, `image-run-<library>.exe`, `run.log`, `run.txt`, `progress.tsv` (the devices' counters and the sound work calls while it ran) and `progress/` (the tables of the fields' offsets, compiled for Windows), and with `--windows-desktop` `run/start.bat`, `run/status.txt` and Wine's own output (`run/wine-stdout.txt`, `run/wine-stderr.txt`) |
 | `port-left-out.tsv` | every port file a link of this run leaves out, the failing ones first: one that does not compile (the Linux link's, and with `--windows` the Windows link's), with the place and text of the compiler's first error and its log, which fails its link unless `--allow-left-out`; and the files left out by rule (tests, files outside the link's folders, the runtime's Linux-only files in a Windows link) |
 | `summary.txt`, `results.json` | what is printed, and every file's status |
 
@@ -869,6 +917,35 @@ the compiler layer's file opening reaches the platform runtime's path
 mapping by a weak reference (port/README.md, "Linking"). The host link adds
 `-pthread`: the runtimes start threads (the gamepad search, the graphics
 device's vertical blank); on this host's C library it changes nothing.
+
+### Reading a run's run.txt (for harnesses)
+
+`run.txt` (the Linux run) and `windows/run.txt` (the Windows run) are
+tab-separated rows, the kind first; the Linux file's first line is the
+run's note. A harness that wants how a run ended reads one row in either
+file, rather than the note's words:
+
+    ended<TAB>KIND<TAB>NOTE
+
+KIND is `fault`, `missing function`, `signal`, `time limit`, `interrupt`
+or `exit`, and in the Windows file also `no status` (a desktop run whose
+status file never came). NOTE is the note's own words for that end. The
+row is in every Linux run since round 325 and every Windows run since
+round 326; a file without it is an older link.py's. The rows beside it
+keep the details: `missing` (group, name, mangled name, caller),
+`signal`, `stack` and `frame` (a fault's place, the code addresses on its
+stack and its callers by frame pointer), `thread`, `end` (a time limit's
+or Ctrl+C's end through exit), and in the Windows file `status` (the
+program's exit status and the same words), `crash` and `stack`. What a
+run reached is the `progress` row:
+
+    progress<TAB><TAB>WORDS<TAB>progress.tsv<TAB>NOTE
+
+WORDS give the devices' counters and the game's sound work calls, in both
+files (the Windows file's since round 326). The counts by the second are
+in `progress.tsv` beside it. `--watch` values are in `watch.tsv`, with one
+column for each spec in the order given. The script threads are in
+`scripts.tsv`, as deep as `--script-depth` (default 8).
 
 ## Start-up and the run
 
@@ -1152,7 +1229,10 @@ game found none of its own files, which the port does not supply (below).
   M calls by the end" in run.txt's progress line, beside "the mixer first
   moved at ...". The lists (undefined.tsv, port-resolved.tsv) keep the game's
   own name. A link without the count (GCC's, whose objects do not include
-  the caller) says the mixer's move may be the device's clock.
+  the caller) says the mixer's move may be the device's clock. Since round
+  326 the Windows images have the entry too, and `--windows-run` reads the
+  counter from the run's Wine process ("The game's sound work call on
+  Windows", above).
   Each field's offset and size come from a small helper built with the
   device folder's own C command (`progress/`), so a change in a device's
   record is followed, and a field the helper cannot measure is named
@@ -2561,7 +2641,18 @@ file compiles with the port's compiler again, with no define: no fix
 root is needed for a run without data; with the data and a scripted
 gamepad the run reaches the first level's first physics step and, with
 stops 8 and 9 answered (stop 8 by `--stand-in g_484b38`, stop 9 in a
-scratch root), the second level (above). Round 325 measured the rows
+scratch root), the second level (above). Round 326 measured the rows
+marked (326) at its start and end, on main 459a2b6e7 with no define: no
+object and no undefined name moved in any link, and the Linux run images
+were byte for byte the same at the start and the end. The Windows images
+now hold the counting entry in front of the game's sound work call (their
+sizes did not change), and the Windows run (`--windows-run`) reads what
+it reached while it goes ("The game's sound work call on Windows",
+above). The End's two Windows runs of 150 s with the game's data and the
+player's executable, under a load of about 140: the plain start 149
+frames, 3,669 draws, the work call first at 36.28 s and 16 calls; the
+desktop start 152 frames, 4,298 draws, first at 38.98 s and 19 calls;
+both `ended` `time limit`. Round 325 measured the rows
 marked (325) at its start and end, on main 5ada79565 with no define: no
 object and no undefined name moved in any link (the port's compiler 177,
 clang linux 215, GCC 438). The port's compiler's run image has one object
@@ -2680,6 +2771,8 @@ library's newer name) and its scripted gamepad file
 
 | Tree, compiler | Objects | Undefined | not compiled | other signature | not emitted | no source | platform | runtime | helper | Duplicates (strong; weak a strong overrides) | The run (`--run`) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| main, clang msvc-elf (the port's compiler), no define (326) | 1,828 | 177 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 169 | 8 | 0; 1 | the frame loop (1,797 and 1,786 frames in 30 s; `ended` time limit); with the game's data the title screen (Start 429 frames, frame 200 every pixel lit, the work call first at 2.92 s; End 234 frames at a load near 160, frame 200 at 155.9 s with 99.9% lit, the same image; `--game-opt 2` 260 and 220 frames, every pixel lit); both Windows images link with no name missing, with the work call's counter; the Windows data runs above |
+| clang linux and GCC (326) | 1,824 and 339 | 215 and 438 | 28 and 247 | 0 | 0 | 0 and 1 | 0 | 178 and 181 | 9 | 0; 1 and 0; 0 | as in round 325 |
 | main, clang msvc-elf (the port's compiler), no define (325) | 1,828 | 177 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 169 | 8 | 0; 1 | the frame loop (1,793 and 1,777 frames in 30 s; run.txt's `ended` row: time limit); with the game's data the title screen (frame 200 every pixel lit in all four runs of 240 s; Start 268 frames, and 235 with `--game-opt 2`; End 234 and 253, the game's first sound work call at 7.15 s and 5.05 s); the optimised walking run above; both Windows images link with no file left out and no name missing |
 | clang linux and GCC (325) | 1,824 and 339 | 215 and 438 | 28 and 247 | 0 | 0 | 0 and 1 | 0 | 178 and 181 | 9 | 0; 1 and 0; 0 | as in round 324 (`ended`: missing function, at `window_manager_has_listed_dialog` and at `function_12190`) |
 | main, clang msvc-elf (the port's compiler), no define (324) | 1,828 | 177 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 169 | 8 | 0; 1 | the frame loop (1,793 and 1,787 frames in 30 s); with the game's data the title screen (frame 200 every pixel lit in all four runs of 240 s; Start, under a load near 100: 311 frames, and 293 with `--game-opt 2`; End, under a load near 125: 252 and 278); a timed run ends through `exit`, status 5; the Windows step failed at the Start on `port/library/startup.c` (exit 3, no image) and at the End links both images with no file left out and no name missing; the msvcrt image runs under Wine to its time limit, on Wine's desktop and on one with no display driver, and prints the loader's one line |
@@ -3043,7 +3136,13 @@ In order of what each brings in (the port's compiler):
    Linux, `port/link/library_windows_test.py` as Windows programs under
    Wine; "The library's tests on a Windows build", above): a library
    file that builds for Windows and misbehaves there would fail by its
-   check's name.
+   check's name. Since round 326 the Windows run reads the game's sound
+   work calls while it goes, writes the `ended` row as the Linux run does,
+   and gives `HALO2_PORT_XBE` as a `Z:` path ("The game's sound work call
+   on Windows", above), with the devices' progress fields measured as
+   the Windows build lays them out. Not read there yet: the Linux run's
+   other readings from the running program (the threads' places at the
+   time limit, `--sample`, `--watch`, the script threads).
    Left for the crash report: a walk of the stack's frames by the
    start-up itself (lane 12's), which would name the callers of a
    function that keeps no frame pointer.
