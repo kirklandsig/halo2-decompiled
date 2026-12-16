@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-16: 11231 functions match
+
+```
+matched 11231 of 11326 game functions (2580973 of 2786206 bytes, 92.63%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, `0x54590` and `0x185be0` lost (layout coin flips whose matches come and go; their source is unchanged; accepted):
+- Machine 3's batch 670 (#2167): `0x3e5a0` match.
+
 ## 2026-12-16: 11232 functions match
 
 ```

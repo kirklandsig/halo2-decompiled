@@ -160,25 +160,49 @@ unsigned sound_mix_span(const struct sound_format *format, struct sound_player *
     if (remaining < frames)
         frames = (unsigned)remaining;
     if (samples) {
-        uint64_t phase = player->phase;
-        for (unsigned i = 0; i < frames; ++i, phase += player->step) {
-            uint64_t frame = phase / frame_unit;
-            unsigned fraction = phase % frame_unit;
-            int16_t a[2], b[2];
-            sound_sample(format, span, frame, &player->block, a);
+        /* The phase's frame and fraction, carried from one output frame to
+           the next with no 64-bit division (a library call on a 32-bit
+           host, several of them per voice and frame before). */
+        uint64_t frame = player->phase / frame_unit, whole = player->step / frame_unit;
+        unsigned fraction = player->phase % frame_unit, part = player->step % frame_unit;
+        /* A source slower than the output gives the same source frame to
+           output frames in a row: its pair of samples (and the next frame's,
+           once read) is kept for them, and the next frame's is the following
+           frame's first. */
+        uint64_t held = ~(uint64_t)0;
+        int held_next = 0;
+        int16_t a[2], b[2];
+        for (unsigned i = 0; i < frames; ++i) {
+            if (frame != held) {
+                if (held_next && frame == held + 1 && frame < span->frames)
+                    memcpy(a, b, sizeof(a));
+                else
+                    sound_sample(format, span, frame, &player->block, a);
+                held = frame;
+                held_next = 0;
+            }
             double left = a[0], right = a[1];
             if (fraction) {
-                if (frame + 1 < span->frames)
-                    sound_sample(format, span, frame + 1, &player->block, b);
-                else if (next && next->frames)
-                    sound_sample(format, next, 0, &player->block, b);
-                else
-                    memcpy(b, a, sizeof(b));
+                if (!held_next) {
+                    if (frame + 1 < span->frames)
+                        sound_sample(format, span, frame + 1, &player->block, b);
+                    else if (next && next->frames)
+                        sound_sample(format, next, 0, &player->block, b);
+                    else
+                        memcpy(b, a, sizeof(b));
+                    held_next = 1;
+                }
                 double t = (double)fraction / frame_unit;
                 left += (b[0] - a[0]) * t;
                 right += (b[1] - a[1]) * t;
             }
             samples[i] = (struct sound_pair){left, right};
+            frame += whole;
+            fraction += part;
+            if (fraction >= frame_unit) {
+                fraction -= frame_unit;
+                ++frame;
+            }
         }
     }
     player->phase += frames * player->step;

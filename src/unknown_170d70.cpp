@@ -1976,6 +1976,12 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // reused temp 309, + copy-then-square `squares` 281. Diagnostic symbol-count balance (`axis` zero-initialised +
 // `vector3f_assign` diff on HEAD) drops `315 -> 196` (`1464/1464 B`; unparenthesized `tij` 318) while still spilling
 // `forward.i`. Body and header unchanged at 199.
+// M3 lane 15 r237 (H2M_FAST with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590, 0x16ebf0, 0x1701f0, 0x170630 and 0x171d00,
+// all MATCH; control 199). Retail stores the ratio after the forward copy's loads; the other differences sit in the
+// second rotation and its transforms. Forms: the ratio statement ahead of the forward copy 200 (1469 B); each
+// rotation's sine and cosine named ahead of its call (one pair for both) 308 (1481 B); the dot clamp as
+// `if (dot <= limit)` 303 (1466 B); the angle pair declared at the top with the matrix 199 (same score); the closing
+// dot through the existing `dot3f(&view->forward, &original)` 302 (1464 B). Body unchanged at 199.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

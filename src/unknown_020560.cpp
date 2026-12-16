@@ -130,7 +130,8 @@ void function_20e50(long index);
 hash_table *g_51f400;
 extern __int64 g_485aa0;
 s_depth_parameters_13450 g_4850c4;
-real g_5234c8;
+extern real const g_45dbb4;
+real g_5234c8 = g_45dbb4;
 dword g_4b81fc[0xa6];
 D3DPIXELSHADERDEF g_484f68;
 short g_467010 = NONE;
@@ -2501,6 +2502,38 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // counter, `nearest` in memory); on that, delta through `source->entries[nearest]` with samples named after scan 2 565
 // (2111 B), `first` through `source->entries[nearest]` 565 (2111 B), scan 2's distance as length_sq3f(&offset) 628
 // (2057 B); the fallback vector through vector3f_assign 419. Body unchanged at 418.
+// M3 lane GB r169 (48 compiled untried fast trials across 4 batches with all 5 matched peers/caller 0x22750, 0x22c30,
+// 0x24550, 0x146020 and 0x23690 MATCH unless noted, 0 caveats on 0x22cf0; control 418 at 2094/2122 B, +0x2, fr=0x1c;
+// body unchanged). Retail caller setup breakthrough: reordering `function_022750` (`0x22750`) to `(first, second, size,
+// t, out)` (or `(first, second, size, out, t)`) keeps `0x22750` MATCH, matches all three `0x22750` call setups in
+// `0x22cf0` verbatim (`lea edx, [ebp+0x30/0x54]; lea ecx, [ebx+0x30/0x54]; push edx`), and improves sibling caller
+// `0x22850` (`84 -> 80` in fast screen): on HEAD gives `417` (`2094 B`, `-1` under bar; `417` at `al=268, m00=5` with
+// `inline 0x22c30`, `415` at `2099 B` with `if (second) ... else`); on the held `398` base (`source->entries` + late
+// `first` + 2nd-diff `length_sq3f` + `if (second) ... else` + `inline 0x22c30`) reaches `393` (`2124/2122 B, +0x9,
+// fr=0x2c, 580/580 insns, al=188, m00=5, ox28=5`; `392` with `nearest` before `count == 1`), making the entire tail
+// (`0x232f5..0x234ec`) byte-exact; on the held `402` base (`point_offset_along_vector(-1.0f)` +
+// `particle_direction_squared_2b` + `inline 0x22c30`) reaches `397` (`2124/2122 B, +0x9, fr=0x2c, 580/580 insns,
+// al=132, m00=5, ox24=5, w2=1`; `403` with `if (second) ... else`; `408` at `2122/2122 B` with `memcpy` written out),
+// matching every SSE instruction and the entire tail verbatim (only line-7 `mov ecx, [eax+0x84]` and `nearest` vs
+// `opposite` integer colouring remain). Other untried forms: shared 2-caller subtraction helpers in all six component
+// orders on the `393` base (`i,j,k` `393`, `j,i,k` `396`, `j,k,i` `389`, `k,j,i` `389`, `i,k,j` `397`, `k,i,j` `396`;
+// `j,i,k` on `delta` alone `393`; all break `0x22c30` at `13..16`, diagnostic) keep `fr=0x2c` and spill `offset.j`
+// (`+0x28`) or `offset.k` (`+0x2c`), never `offset.i` (`+0x24`), confirming `offset.i`'s `+0` spill requires `delta`'s
+// `+0` store to resolve after `offset`'s; `(to, from, out)` subtraction helper `540` (`fr=0x20`); `j,i,k` on 1-diff
+// `length_sq3f(&offset)` `635` (`fr=0x20`); shared 2-caller `k,j,i` dot expression (either arg order) or two-stage
+// `jk + i` dot tie `398`/`393`, while stepwise `k,j,i` or `j,k,i` dot drop to `540`/`556` (`fr=0x20`, spilling
+// `delta.j`); moving `0x22cf0` into the same translation unit as `0x23690` and `0x24550` emits identical code (`393` /
+// `418`); marking `distance_sq3f` (`0x24550`) `inline` ties `418`/`398` and breaks `0x1ca690` (`1`), and rewriting
+// `0x24550` as `inline` difference plus squared length gives `579`/`549` (`fr=0x20`, breaking `0x1ca690` / `0x24550` /
+// `0x19ec40`); on `393`, a 3-arg byte-stride element getter `540` (`fr=0x20`), pre-loop `fraction` + shared best-distance
+// reset + pre-`if` sample pointer `560` (`fr=0x20`), `samples`-based direct `delta` (`k,i,j` `589`, `i,j,k` `553`,
+// `fr=0x20`), Scan 1 without a `distance` local `760`, combined `&&` with pointer-returning subtraction `393`
+// (`0x22c30:10`), short-circuit dot and two-point distance `703` (`fr=0x1c`), writing out `memcpy` directly `537`
+// (`fr=0x20`), `if (g_5093f4) ... else if (count == 1) ... else` `578` (`577` on `402`), explicit `__cdecl` with
+// `position` first `491` (`0x23690:202`), a loop-local position pointer + direct `offset.j/k/i` `586` (either dot order,
+// spills `offset.k`), typed BSP struct count read, non-const parameters, and `inline` on `0x22cf0` all tie `393`;
+// `i != count` loops disable 4x unrolling (`1687` both, `1215` Scan 2, `898` Scan 1 with `edi=1, w2=1, 0x23690:220`).
+// Body unchanged at 418.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
