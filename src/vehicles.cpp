@@ -6916,6 +6916,10 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // 498 (`2975/2974 B, ins=764/764, al=62, mk=21`, NOT kept: adds an extra compare not in retail's two-compare clamp, grows
 // length away from retail, and gains by positional alignment). Still BLOCKED-BY 0xf8070 (contributor) and the 0xb000597
 // EBX/EBP ranking gap. Body unchanged at 534.
+// M3 lane 5 r335 (H2M_FAST with 0xf78e0, 0xf78b0, 0xf8070, 0x24590, 0xf5d70, 0xe6fe0, 0xd1210 and 0x11d580, all MATCH
+// each run; control 534 at 2974 B, +0xf). In the 0xb000597 arm: the vehicle flags word named once for both 0xf8070
+// tests, the forward-velocity dot named ahead of the moving ratio, the speed chosen by if/else, the first two together,
+// and velocity and speed chosen by one if/else, all 534 (same code). Body unchanged.
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {
