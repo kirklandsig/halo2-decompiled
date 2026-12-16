@@ -5249,6 +5249,11 @@ bool function_1321f0(long index, s_1321f0 const *data);
 // per view and used for the record and the handle 243 (859 B); the radius computed after the three position
 // adjustments 10; the reference's tag index read into a named local used at the NONE test and the lookup 151; the
 // frustum index written inline as the visibility call's argument 76. Body unchanged at 4.
+// M3 lane 1 r258 (fast screen; the reduced image now gives the full image's 4 at +0x6b): the part's type byte named
+// once for both callback subscripts 61; the distance grade read from the entry at both uses (no local) 4; the
+// decoded point declared at function scope 4; the reference count and address read through the code base's tag
+// array record at +0x378 4 (the same code); the position decoded straight into its own local with the returned
+// pointer ignored 152 (803 B: retail copies the returned point). Body unchanged at 4.
 // @retail 0x41640
 void function_41640(void)
 {
@@ -5644,6 +5649,21 @@ typedef char assert_clip_4a1e0[(offsetof(s_clip_context_4a1e0, view.clip) == 0xa
 // 288, both endpoints throughout 430 (loses 0x31170), one origin in corner order 245.
 // A one-caller corner helper 176, with the screen passed by value 213 (frame 0x20, held as
 // patches). The latter restores four integer spans but neither default moves past the return.
+// M3 lane 1 r258 (fast screens; control 196 at 1415 B). Retail's no-resource default block ends with the store of
+// false to 0x4858d0 and jumps to the enabled store, and the other default block jumps to the store of true: the shape
+// of a later `if (resource)` test, threaded into both default copies. The two nested default arms kept, with the
+// resource tail (the true store and the centre copy, else the false store) moved out into its own `if (resource)`
+// after them, 189 (1421 B; the threaded copies appear, but the enabled store and the call are laid out after the
+// no-resource copy); that test written `if (!resource) ... else ...` gives retail's exact layout of the tail (both
+// defaults after the return, jumping back) 194 (positions still shifted by the short mapping block; an arm swap,
+// match-only); one default arm under `resource && ...` with the later test 306 (1309 B, not threaded). Lead, not kept
+// (7, under the keep bar): the later resource test. On it: all four clamps first into named locals, the mapping from
+// them with the short locals 224 (1387 B), with a by-value rectangle copy 229, the x clamps in place on the bounds
+// 223, the shorts read at each use 233; the rectangle read through a pointer (match-only, diagnostic) with the clamps
+// first 175 at retail's 1438 B (with the swapped tail test as well 175: left are the x0/x1 clamp registers, retail's
+// copy of y0 into XMM5 after the tests, and the mapping block's scheduling), the x clamps in place 178, the clip
+// offsets in the clamp locals 181 (1443 B). A forced-ranking search on the 175 form (16 decisions): best single
+// decision 168, so three or more are still needed.
 // @retail 0x4a1e0
 void function_4a1e0(s_view_source *source, s_view_camera *camera, long resource_index,
     s_view_flags *flags, real unused_scale, bool enabled, real scale)
