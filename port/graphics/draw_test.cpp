@@ -35,6 +35,9 @@
 
 extern "C" void *__cdecl malloc(unsigned int size);
 extern "C" int __cdecl memcmp(const void *a, const void *b, unsigned int size);
+/* round 352: the host C library's, for the vertex stage's switches */
+extern "C" char *__cdecl getenv(const char *name);
+extern "C" int __cdecl strcmp(const char *a, const char *b);
 extern "C" int __cdecl strncmp(const char *a, const char *b, unsigned int size);
 extern "C" char *__cdecl strstr(const char *text, const char *part);
 
@@ -752,6 +755,9 @@ int main()
 		streams[1][2] = 16 * sizeof(stream_vertex) + 4;
 		unsigned long drawn0, read0, undrawn0;
 		port_stream_counts(&drawn0, &read0, &undrawn0);
+		/* round 352: the vertices reused within a draw through indices */
+		unsigned long reused0, rerun0, apart0;
+		port_stream_reuse_counts(&reused0, &rerun0, &apart0);
 		D3DDevice_SetVertexShaderInputDirect((D3DVERTEXATTRIBUTEFORMAT *)table, 1, (D3DSTREAM_INPUT *)streams);
 		D3DDevice_SetIndices(NULL, 0);
 		D3DDevice_DrawVertices(D3DPT_QUADLIST, 4, 4);
@@ -766,6 +772,23 @@ int main()
 		static WORD const list[6] = { 12, 13, 14, 12, 14, 15 };
 		D3DDevice_DrawIndexedVertices(D3DPT_TRIANGLELIST, 6, list);
 		expect_rectangle(480, 300, 600, 400, 0xffffffffu, list_color);
+		{
+			/* the strip's four indices are all different; the list's six
+			   name four vertices: its fourth and fifth are taken from the
+			   draw's runs of its first and third (each run again, and
+			   compared, with the vertex plan's check), unless
+			   HALO2_PORT_VERTEX_REUSE=0 runs every one */
+			unsigned long reused1, rerun1, apart1;
+			char const *reuse = getenv("HALO2_PORT_VERTEX_REUSE");
+			char const *plan = getenv("HALO2_PORT_VERTEX_PLAN");
+			bool on = !(reuse && !strcmp(reuse, "0"));
+			bool check = plan && !strcmp(plan, "check");
+			port_stream_reuse_counts(&reused1, &rerun1, &apart1);
+			TEST_CHECK("draw", "a draw through indices runs each index's vertex once: of a list's six indices naming "
+				"four vertices two are the draw's earlier runs, the strip's four all run (none reused with "
+				"HALO2_PORT_VERTEX_REUSE=0; each reused vertex run again and the same with the vertex plan's check)",
+				reused1 - reused0 == (on ? 2u : 0u) && rerun1 - rerun0 == (on && check ? 2u : 0u) && apart1 == apart0);
+		}
 		/* a program of the test's own, in the instruction fields
 		   graphics_program.c decodes: a vector operation that writes
 		   only an output, paired with the reciprocal of v0.w into
