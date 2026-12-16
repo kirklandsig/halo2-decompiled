@@ -133,6 +133,22 @@ unsigned int __attribute__((cdecl)) port_link_test_milliseconds(void);
 int __attribute__((cdecl)) port_link_test_write(const char *path, const void *data, int size);
 int __attribute__((cdecl)) port_link_test_read(const char *path, void *data, int size);
 void __attribute__((cdecl)) port_link_test_exit(int status);
+int __attribute__((cdecl)) port_link_test_setting_number(const char *name, int fallback);
+}
+extern c_class_58d20 *g_510574;     /* the three sessions (network_session_initialize's) */
+
+/* Join mode's frame time (round 247): with PORT_ONLINE_TEST_JOIN_FRAME_MS
+   set, both copies make one frame every that many milliseconds from the
+   moment the client starts its join (the client writes "joining" in the
+   shared folder), as a copy of the whole game drawing slowly does, and the
+   client reports each change of its sessions' join state: the joining
+   session's own timeouts (g_network_configuration, unknown_0662e0.cpp:
+   8000 ms for the channel to the host, 8000 ms more for the membership)
+   count the machine's clock, not frames. Without it, 16 ms. */
+static int join_frame_ms(void)
+{
+	int ms = port_link_test_setting_number("PORT_ONLINE_TEST_JOIN_FRAME_MS", 16);
+	return ms < 1 ? 1 : ms > 10000 ? 10000 : ms;
 }
 
 /* the summary function_64d70 fills (src/unknown_064d70.cpp's layout, the
@@ -285,41 +301,114 @@ static int host(const char *directory)
 	/* answer queries (and in join mode take the client in) until the
 	   client is done */
 	path(file, directory, "done");
+	char joining_file[1024];
+	path(joining_file, directory, "joining");
 	unsigned int start = port_link_test_milliseconds();
+	unsigned int joining_at = 0, limit = 60000;
+	int period = 16;
 	char done[4];
-	long most_members = 0;
-	while (port_link_test_read(file, done, sizeof(done)) < 0 && port_link_test_milliseconds() - start < 60000)
+	long most_members = 0, members_seen = 0;
+	while (port_link_test_read(file, done, sizeof(done)) < 0 && port_link_test_milliseconds() - start < limit)
 	{
 		frame();
-		port_link_test_sleep(16);
+		if (join_mode && !joining_at && port_link_test_read(joining_file, done, sizeof(done)) >= 0)
+		{
+			joining_at = port_link_test_milliseconds();
+			period = join_frame_ms();
+			limit += 30u * (unsigned)period;
+			if (period != 16)
+				printf("host: the client's join started; a frame every %d ms from now\n", period);
+		}
+		port_link_test_sleep(period);
 		c_class_58d20 *session = NULL;
-		if (network_session_manager_get_hosted_session(&session) && session && session->member_count > most_members)
-			most_members = session->member_count;
+		if (network_session_manager_get_hosted_session(&session) && session)
+		{
+			if (session->member_count > most_members)
+				most_members = session->member_count;
+			if (joining_at && session->member_count != members_seen)
+				printf("host: %ld member(s) in the session %u ms into the client's join\n", session->member_count,
+					port_link_test_milliseconds() - joining_at);
+			members_seen = session->member_count;
+		}
 	}
-	check(port_link_test_read(file, done, sizeof(done)) >= 0, "the client finishes within 60 s");
+	check(port_link_test_read(file, done, sizeof(done)) >= 0, "the client finishes within 60 s (and its join's frames)");
 	check(network_session_manager_get_hosted_session(NULL), "the session is still hosted at the end");
 	if (join_mode)
 		check(most_members == 2, "the client joined: the hosted session had two members");
 	return 0;
 }
 
+/* the client's three sessions as a join sees them: the state, and in the
+   joining state (1) its data (s_session_state_joining_data in
+   src/unknown_059ad0.cpp, at value7420): the join's start at +0x1e8, the
+   time the channel to the host connected at +0x1ec (0 until then) and the
+   join requests sent at +0x1f0; and whether the host's membership came
+   (value4c and update_count set, function_617c0 0x617c0) */
+struct join_view
+{
+	long state, connected_after, requests, members;
+	bool membership;
+};
+
+static void join_look(join_view *view)
+{
+	for (int i = 0; i < 3; i++)
+	{
+		c_class_58d20 *session = g_510574 + i;
+		const byte *data = (const byte *)&session->value7420;
+		view[i].state = session->state;
+		view[i].connected_after = 0;
+		view[i].requests = 0;
+		if (session->state == 1)
+		{
+			long began = *(const long *)(data + 0x1e8), connected = *(const long *)(data + 0x1ec);
+			view[i].connected_after = connected ? connected - began : 0;
+			view[i].requests = *(const long *)(data + 0x1f0);
+		}
+		view[i].members = session->member_count;
+		view[i].membership = session->value4c != NONE && session->update_count != NONE;
+	}
+}
+
 /* joins the session at the index of the list as the network squad
    browser does, and checks the client ends up in the host's session */
-static void join(long index, const test_summary *hosted)
+static void join(long index, const test_summary *hosted, const char *directory)
 {
 	s_session_state_joining_view *joining = (s_session_state_joining_view *)&g_527330.state_joining;
+	char file[1024];
+	int period = join_frame_ms();
+	path(file, directory, "joining");
+	port_link_test_write(file, "join", 4);
 	function_199c47(index);
 	stand_in_streams();
 	check(joining->unknown68, "the join starts (function_199c47 0x199c47, network_session_manager_join_description)");
 	unsigned int start = port_link_test_milliseconds();
-	while (joining->unknown104 == 0 && port_link_test_milliseconds() - start < 10000)
+	unsigned int limit = 10000u > 30u * (unsigned)period ? 10000u : 30u * (unsigned)period;
+	join_view last[3], now[3];
+	join_look(last);
+	int frames_made = 0;
+	if (period != 16)
+		printf("client: joining with a frame every %d ms\n", period);
+	while (joining->unknown104 == 0 && port_link_test_milliseconds() - start < limit)
 	{
 		frame();
-		port_link_test_sleep(16);
+		frames_made++;
+		join_look(now);
+		for (int i = 0; i < 3; i++)
+		{
+			if (memcmp(&now[i], &last[i], sizeof(now[i])) != 0)
+				printf("client: frame %d, %u ms into the join: session %d state %ld, channel connected %ld ms after the "
+					"join began, %ld join request(s), %ld member(s), membership %s\n", frames_made,
+					port_link_test_milliseconds() - start, i, now[i].state, now[i].connected_after, now[i].requests,
+					now[i].members, now[i].membership ? "here" : "not yet");
+			last[i] = now[i];
+		}
+		port_link_test_sleep(period);
 	}
 	long result = joining->unknown104;
-	printf("client: the join ended with %ld after %u ms\n", result, port_link_test_milliseconds() - start);
-	check(result == 2, "the join succeeds within 10 s (the joining state's update 0x6fd10 swaps the joined session in: 2)");
+	printf("client: the join ended with %ld after %u ms (%d frames)\n", result, port_link_test_milliseconds() - start,
+		frames_made);
+	check(result == 2, "the join succeeds (the joining state's update 0x6fd10 swaps the joined session in: 2)");
 	c_class_58d20 *session = (c_class_58d20 *)g_527330.session_a;
 	check(session->state == 3 && memcmp(&session->unknown1c, &hosted->id, sizeof(hosted->id)) == 0,
 		"the client's session is the host's (its id) and live (state 3)");
@@ -386,7 +475,7 @@ static int client(const char *directory, bool alone)
 			frames(3500);
 			check(function_199b6a(NONE) == index, "the session is still listed 3.5 s later (the host keeps answering)");
 			if (join_mode)
-				join(index, &hosted);
+				join(index, &hosted, directory);
 		}
 	}
 	function_199b45();

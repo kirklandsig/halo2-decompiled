@@ -7,11 +7,16 @@
    port's own words, from the library's public documentation of its
    version 2 programming interface (its calls are C calls on both hosts).
 
-   What it does: one window of the frame's size (centred, not resizable by
-   the player), the library's own off-screen pixel surface of the window
-   written with each frame and handed to the window system; the library's
-   event queue read for the keys (by position), the mouse's buttons,
-   wheel and relative motion, the focus and the close. The library's own
+   What it does: one window of the frame's size (centred, resizable by the
+   player, and switched to full screen in the desktop's own mode on
+   request; its first size chosen by window.c from the free room of the
+   first display, which the library's usable-bounds call gives, less an
+   allowance for the window's frame), the library's own off-screen pixel surface of the window
+   written with each frame (the picture fitted with bars, window.c) and
+   handed to the window system; the library's event queue read for the
+   keys (by position), the mouse's buttons, wheel and relative motion, the
+   focus, the window's changes of size and uncovered parts, and the
+   close. The library's own
    handlers for the interrupt and termination signals are turned off
    before it starts (its "no signal handlers" setting), so Ctrl+C and the
    port's own signals keep their meaning. Only the video part of the
@@ -19,7 +24,10 @@
    since the runtime reads gamepads itself (port/runtime/gamepad_evdev.c,
    gamepad_windows.c). HALO2_PORT_WINDOW_DRIVER picks the library's video
    driver (its "video driver" setting); the tests use its off-screen and
-   dummy drivers, which open nothing on any display. */
+   dummy drivers, which open nothing on any display. The library keeps
+   the display's screen saver off while its video is started (its own
+   default, which its "allow screen saver" setting turns round); on
+   Windows the process is asked to be aware of the display's density. */
 
 #include <dlfcn.h>
 #include <stdint.h>
@@ -39,11 +47,19 @@
 
 /* the video part of the library, for its start call */
 #define PORT_LIBRARY_VIDEO 0x20u
-/* a window's position: centred on the display */
+/* a window's position: centred on the display (the first) */
 #define PORT_LIBRARY_CENTRED 0x2fff0000
-/* window flags: shown; and, as the window's flags call reports it, the
-   keyboard's focus */
+/* the room left round a window's inside for the frame the window system
+   puts round it (title bar and borders), which the library can tell only
+   once the window is there: an allowance, in pixels */
+#define PORT_LIBRARY_FRAME_WIDTH 16
+#define PORT_LIBRARY_FRAME_HEIGHT 64
+/* window flags: shown, resizable by the player, full screen in the
+   desktop's own mode (no change of the display's mode); and, as the
+   window's flags call reports it, the keyboard's focus */
 #define PORT_LIBRARY_SHOWN 0x4u
+#define PORT_LIBRARY_RESIZABLE 0x20u
+#define PORT_LIBRARY_FULLSCREEN_DESKTOP 0x1001u
 #define PORT_LIBRARY_INPUT_FOCUS 0x200u
 /* pixel formats: 32-bit pixels whose bytes in memory are blue, green, red
    and an unused byte (the first) or alpha (the second), the device's own
@@ -59,6 +75,9 @@
 #define PORT_LIBRARY_BUTTON_DOWN 0x401u
 #define PORT_LIBRARY_BUTTON_UP 0x402u
 #define PORT_LIBRARY_WHEEL 0x403u
+#define PORT_LIBRARY_EXPOSED 3
+#define PORT_LIBRARY_RESIZED 5
+#define PORT_LIBRARY_SIZE_CHANGED 6
 #define PORT_LIBRARY_FOCUS_GAINED 12
 #define PORT_LIBRARY_FOCUS_LOST 13
 #define PORT_LIBRARY_CLOSE 14
@@ -128,6 +147,12 @@ struct port_library_version
 	uint8_t major, minor, patch;
 };
 
+/* a rectangle on the desktop */
+struct port_library_rect
+{
+	int x, y, width, height;
+};
+
 static void *port_library;
 static void *port_library_window;
 static const char *port_library_file;
@@ -138,6 +163,9 @@ static const char *(*port_library_error)(void);
 static int (*port_library_set)(const char *name, const char *value);
 static void *(*port_library_create_window)(const char *title, int x, int y, int width, int height, uint32_t flags);
 static void (*port_library_set_size)(void *window, int width, int height);
+static void (*port_library_get_size)(void *window, int *width, int *height);
+static void (*port_library_minimum_size)(void *window, int width, int height);
+static int (*port_library_set_fullscreen)(void *window, uint32_t flags);
 static struct port_library_surface *(*port_library_window_surface)(void *window);
 static int (*port_library_update_surface)(void *window);
 static int (*port_library_next_event)(union port_library_event *event);
@@ -149,6 +177,7 @@ static int (*port_library_convert)(int width, int height, uint32_t from_format, 
 	uint32_t to_format, void *to, int to_pitch);
 static void (*port_library_version)(struct port_library_version *version);
 static void (*port_library_stop_text)(void); /* optional */
+static int (*port_library_usable)(int display, struct port_library_rect *rect); /* optional */
 
 static unsigned char *port_library_scratch;
 static size_t port_library_scratch_size;
@@ -162,9 +191,11 @@ static void port_library_let_go(void)
 	port_library = NULL;
 }
 
-static int port_library_open(unsigned width, unsigned height, char *why, size_t room)
+static int port_library_open(char *why, size_t room)
 {
 	const char *driver = port_window_setting("HALO2_PORT_WINDOW_DRIVER");
+	struct port_library_rect usable;
+	unsigned width, height, free_width = 0, free_height = 0;
 	port_library_file = port_window_setting("HALO2_PORT_WINDOW_LIBRARY");
 	if (!port_library_file)
 		port_library_file = PORT_WINDOW_LIBRARY_FILE;
@@ -180,6 +211,9 @@ static int port_library_open(unsigned width, unsigned height, char *why, size_t 
 			PORT_LIBRARY_CALL(port_library_set, "SDL_SetHint") &&
 			PORT_LIBRARY_CALL(port_library_create_window, "SDL_CreateWindow") &&
 			PORT_LIBRARY_CALL(port_library_set_size, "SDL_SetWindowSize") &&
+			PORT_LIBRARY_CALL(port_library_get_size, "SDL_GetWindowSize") &&
+			PORT_LIBRARY_CALL(port_library_minimum_size, "SDL_SetWindowMinimumSize") &&
+			PORT_LIBRARY_CALL(port_library_set_fullscreen, "SDL_SetWindowFullscreen") &&
 			PORT_LIBRARY_CALL(port_library_window_surface, "SDL_GetWindowSurface") &&
 			PORT_LIBRARY_CALL(port_library_update_surface, "SDL_UpdateWindowSurface") &&
 			PORT_LIBRARY_CALL(port_library_next_event, "SDL_PollEvent") &&
@@ -198,6 +232,13 @@ static int port_library_open(unsigned width, unsigned height, char *why, size_t 
 	/* before the start: the library's handlers of the interrupt and
 	   termination signals stay off, and a driver asked for is the one */
 	port_library_set("SDL_NO_SIGNAL_HANDLERS", "1");
+#ifdef _WIN32
+	/* Windows: the process aware of the display's density, as the
+	   system's own backend makes it (sizes in the display's pixels, the
+	   picture not enlarged by the system); a version of the library
+	   without the setting leaves it as it is */
+	port_library_set("SDL_WINDOWS_DPI_AWARENESS", "system");
+#endif
 	if (driver)
 		port_library_set("SDL_VIDEODRIVER", driver);
 	if (port_library_start(PORT_LIBRARY_VIDEO) != 0)
@@ -212,8 +253,18 @@ static int port_library_open(unsigned width, unsigned height, char *why, size_t 
 	*(void **)&port_library_stop_text = dlsym(port_library, "SDL_StopTextInput");
 	if (port_library_stop_text)
 		port_library_stop_text();
+	/* the first display's room, less the panels the desktop keeps there
+	   (the library's usable bounds) and the allowance for the frame */
+	*(void **)&port_library_usable = dlsym(port_library, "SDL_GetDisplayUsableBounds");
+	if (port_library_usable && port_library_usable(0, &usable) == 0 && usable.width > PORT_LIBRARY_FRAME_WIDTH &&
+		usable.height > PORT_LIBRARY_FRAME_HEIGHT)
+	{
+		free_width = (unsigned)(usable.width - PORT_LIBRARY_FRAME_WIDTH);
+		free_height = (unsigned)(usable.height - PORT_LIBRARY_FRAME_HEIGHT);
+	}
+	port_window_first_size(free_width, free_height, &width, &height);
 	port_library_window = port_library_create_window("Halo 2 (native port)", PORT_LIBRARY_CENTRED,
-		PORT_LIBRARY_CENTRED, (int)width, (int)height, PORT_LIBRARY_SHOWN);
+		PORT_LIBRARY_CENTRED, (int)width, (int)height, PORT_LIBRARY_SHOWN | PORT_LIBRARY_RESIZABLE);
 	if (!port_library_window)
 	{
 		snprintf(why, room, "the window library could not open a window (%s)", port_library_error());
@@ -221,6 +272,8 @@ static int port_library_open(unsigned width, unsigned height, char *why, size_t 
 		port_library_let_go();
 		return 0;
 	}
+	/* the player may make it small, not nothing */
+	port_library_minimum_size(port_library_window, 64, 48);
 	return 1;
 }
 
@@ -229,35 +282,30 @@ static void port_library_resize(unsigned width, unsigned height)
 	port_library_set_size(port_library_window, (int)width, (int)height);
 }
 
-/* one row of the frame, each pixel repeated scale times, with its fourth
-   byte opaque */
-static void port_library_row(uint32_t *to, const unsigned char *from, unsigned width, unsigned scale, unsigned room)
+static void port_library_size(unsigned *width, unsigned *height)
 {
-	unsigned x, k, at = 0;
-	for (x = 0; x < width && at < room; x++)
-	{
-		uint32_t pixel = (uint32_t)from[4 * x] | (uint32_t)from[4 * x + 1] << 8 | (uint32_t)from[4 * x + 2] << 16 |
-			0xff000000u;
-		for (k = 0; k < scale && at < room; k++)
-			to[at++] = pixel;
-	}
+	int w = 0, h = 0;
+	port_library_get_size(port_library_window, &w, &h);
+	*width = w > 0 ? (unsigned)w : 0;
+	*height = h > 0 ? (unsigned)h : 0;
 }
 
+/* the surface is asked for at each frame: after a change of the window's
+   size the library gives a new one of the new size */
 static int port_library_show(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
-	unsigned scale)
+	struct port_window_picture *picture)
 {
 	struct port_library_surface *surface = port_library_window_surface(port_library_window);
-	unsigned out_width = width * scale, out_height = height * scale, y;
+	unsigned out_width, out_height;
 	uint32_t format;
 	unsigned char *target;
 	size_t target_pitch;
 	int direct;
 	if (!surface || !surface->pixels || !surface->format || surface->width <= 0 || surface->height <= 0)
 		return 0;
-	if (out_width > (unsigned)surface->width)
-		out_width = (unsigned)surface->width;
-	if (out_height > (unsigned)surface->height)
-		out_height = (unsigned)surface->height;
+	out_width = (unsigned)surface->width;
+	out_height = (unsigned)surface->height;
+	port_window_fit(width, height, out_width, out_height, picture);
 	format = surface->format->format;
 	direct = format == PORT_LIBRARY_XRGB32 || format == PORT_LIBRARY_ARGB32;
 	if (direct)
@@ -281,14 +329,7 @@ static int port_library_show(const unsigned char *pixels, unsigned width, unsign
 		target = port_library_scratch;
 		target_pitch = (size_t)out_width * 4;
 	}
-	for (y = 0; y < out_height; y++)
-	{
-		unsigned char *row = target + y * target_pitch;
-		if (y % scale == 0)
-			port_library_row((uint32_t *)row, pixels + (size_t)(y / scale) * pitch, width, scale, out_width);
-		else
-			memcpy(row, row - target_pitch, (size_t)out_width * 4);
-	}
+	port_window_draw(target, target_pitch, pixels, width, height, pitch, picture);
 	if (!direct && port_library_convert((int)out_width, (int)out_height, PORT_LIBRARY_XRGB32, target,
 			(int)target_pitch, format, surface->pixels, surface->pitch) != 0)
 		return 0;
@@ -309,7 +350,10 @@ static void port_library_pump(void)
 			port_window_on_close();
 			break;
 		case PORT_LIBRARY_WINDOW_EVENT:
-			if (event.window.what == PORT_LIBRARY_FOCUS_GAINED)
+			if (event.window.what == PORT_LIBRARY_SIZE_CHANGED || event.window.what == PORT_LIBRARY_RESIZED ||
+				event.window.what == PORT_LIBRARY_EXPOSED)
+				port_window_on_resize();
+			else if (event.window.what == PORT_LIBRARY_FOCUS_GAINED)
 				port_window_on_focus(1);
 			else if (event.window.what == PORT_LIBRARY_FOCUS_LOST)
 				port_window_on_focus(0);
@@ -348,6 +392,11 @@ static int port_library_capture(int on)
 	return port_library_relative_mouse(on ? 1 : 0) == 0;
 }
 
+static int port_library_fullscreen(int on)
+{
+	return port_library_set_fullscreen(port_library_window, on ? PORT_LIBRARY_FULLSCREEN_DESKTOP : 0) == 0;
+}
+
 static int port_library_has_focus(void)
 {
 	return (port_library_window_flags(port_library_window) & PORT_LIBRARY_INPUT_FOCUS) != 0;
@@ -368,5 +417,6 @@ static unsigned port_library_window_id(void)
 }
 
 const struct port_window_backend port_window_library_backend = {
-	"window library", port_library_open, port_library_resize, port_library_show, port_library_pump,
-	port_library_capture, port_library_has_focus, port_library_describe, port_library_window_id};
+	"window library", port_library_open, port_library_resize, port_library_size, port_library_show, port_library_pump,
+	port_library_capture, port_library_has_focus, port_library_fullscreen, port_library_describe,
+	port_library_window_id};

@@ -1779,6 +1779,25 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // walking a pointer down from `&inserted[inserted_count]` 710 (2993 B); `previous_direction` declared at function
 // scope and the frame-map result named once for the `world_start` fallback 625 each (same code). Still BLOCKED-BY
 // 0x2c0d60 and 0x2c0d00. Body unchanged at 625.
+// At +0xa the constant still loads ahead of state. State takes EDI and count takes BP before the
+// actor checks. Against the shared last-input test at 748, one remaining input 754, successor at the
+// end pointer 764, inclusive final index 747, successor available 748. Walking the input range by
+// address 805 also costs 0x270930 its match in preview. Both output paths using the admission count
+// 824, one common write 778. With that write, read at emission 769 or after list setup 844. Carry
+// the count through tracing from admission 802 or emission 836. All six grow the frame.
+// Advance first_output in the trace 625, walk records within that step 725, consume an index when
+// selecting the record 706, consume a fixed interval 717. The slot through avoidance_bit_test 625.
+// Two search attempts in one loop 748, only one call site. Scan the failing list after the step loop
+// on a false result 645 or a failure flag 710. Both capacity exits successful with a comparison of
+// stopped index to input count 802, separate exhaustion return 738, result assigned after scan 705.
+// Skip the final scan on success and return false after it 750. The 710 and 802 delay count to AX
+// but take state in EBX and ESI respectively.
+// M3 lane 6 r327 (fast with 0x270930, 0x30bf0, 0x2104b0, 0x210690, 0x26ccb0, 0x29a190, 0x2c0d00, 0x2c1fb0 and the
+// file's 0x2c3550 to 0x2c4030, all MATCH): both centre-transform loops on a hoisted short list count 647 (2961 B,
+// +0x1); the source radius read into a local first, ahead of the result and pathfinding pointer 746; the copy-out
+// walking a pointer down from `&inserted[inserted_count]` 710 (2993 B); `previous_direction` declared at function
+// scope and the frame-map result named once for the `world_start` fallback 625 each (same code). Still BLOCKED-BY
+// 0x2c0d60 and 0x2c0d00. Body unchanged at 625.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

@@ -3416,6 +3416,13 @@ struct s_unit_event
 // `seat_ejects`, `at_marker` and `already_set` through TEST_FIELD_BIT 420 each (same code); the section kind local as
 // `word` 425; the child-name test written `child_name && child_name != NONE` as the section and seat tests are 421.
 // Body unchanged at 420.
+// M3 lane 15 r233 (fast with 0xdaaa0, 0xdae60 and 0xdb760, all MATCH each run; control 420): a two-use type-mask
+// local in each drop block 420, `info->regions + *region_reference` 420 and `region->permutations + permutation_index`
+// 420 (the same code each); `kind >= 3` 420; `already_set` written into its test 483 (1852 B); `is_child` written
+// into its test 376 at 1868 B, positional only (aligned rows 187 -> 196: it drops retail's store of the bool into the
+// owner argument's dead home, `mov byte [esp+0x54], dl`), not kept. Reading: the allocator ranks the permutation
+// pointer 66 above the region index 58; the entry block counts 17 referenced values (five of them at no cost), and
+// two fewer there would give the index the tie it wins. Body unchanged at 420.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)

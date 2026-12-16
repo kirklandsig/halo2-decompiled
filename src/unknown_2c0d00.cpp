@@ -2153,6 +2153,12 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // inline marker-match helper 865 (`__forceinline`, `3711 B`) / 1208 (plain `inline`, outlined `3433 B`); swapped
 // marker-loop `&&` guards 868 (`3711 B`); non-redundant `bool straight = (actor_index != NONE)` with outer `else
 // straight = true;` 891 (`3750 B, +0xe`). Body unchanged at 702.
+// M3 lane 16 r276 (fast screen with 0x2c0d00, 0x2c1c00, 0x2c1c70, 0x2c1e70 and 0x2c1fb0 MATCH and 0x2c0c40 75 /
+// 0x2c1d90 68 as in the control each run; control 702 at 3727/3731 B, +0x4a): on 702 base, the sphere count guard
+// dropped (the loop's own test covers it) 801 (3716 B); the moving test's first dot tested in place with no `dot`
+// local 865 (3711 B); the type-7 device spheres as one bool assignment of the whole test 833 (3742 B, +0x1); `if
+// (!enabled) continue;` first inside the `priority == 0` block 861 (3712 B); `moving = <second dot> > 2.0f;` under
+// the first dot test 733 (3731 B). Body unchanged at 702.
 // M3 lane 5 r329 (11 fast trials with 0x2c0d00, 0x2c1c00, 0x2c1c70, 0x2c1e70, 0x2c1fb0, 0x2c2060, 0x2c2740,
 // 0x2c2910, 0x2c2a70, 0x2c3030 and 0x25d810 MATCH every run; control 702 at 3727/3731 B, +0x4a): the heading dot's
 // j/k products sort by the two pointer parameters' symbol numbers (numbered from the last parameter: direction 3,
