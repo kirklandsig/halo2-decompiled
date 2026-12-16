@@ -149,7 +149,16 @@ enum
    event devices are then not searched), 0 when it is not */
 int port_gamepad_script_start(void);
 /* the port the scripted gamepad owns, port_gamepad_script_port, is a host
-   call now (host_input.h, round 281, for the window) */
+   call now (host_input.h, round 281, for the window). Every port the
+   script owns, by bit (port 0 is bit 0): the first while its file can be
+   opened, as port_gamepad_script_port, and each pad its lines name (pad
+   N, round 283); before the start the file is read for them at each call,
+   quietly, and from then on the start's answer and the pads of the lines
+   a followed file has added; 0 with no script. port_gamepad_claim leaves
+   them all free */
+unsigned port_gamepad_script_ports(void);
+/* 1 while a gamepad is plugged into the port (any source's) */
+int port_gamepad_connected(int port);
 /* 1 when the game's last XInputGetState of the port gave it the port's
    newest state (the last port_gamepad_set_state), 0 when the state has
    changed since, or the game has not read it: the scripted gamepad's tap

@@ -3108,6 +3108,12 @@ finish:
 // (`mask != unknown20`) 3 (first +0x68); the scan's identity chosen by an if / else in place of the ternary 2; a named
 // player pointer for the ternary's player arm 2 (the two 2s the same code); the arms swapped on `== mask` with the scan
 // first 45 (first +0x79); a player pointer stepped beside the scan's index 8 (first +0x9d). Body unchanged.
+// M3 lane 16 r282 (plain checks, the whole image; 0x53610, 0xc2d00, 0x53de0, 0x55060 and 0x560e0 MATCH each run;
+// control 2, the same pair; the reduced image matches this body with a caveat, so it was not used): the scan's
+// counter declared ahead of the flag (`long i; bool changed = false; for (i = 0; ...)`) 2; the stored identity's
+// pointer declared after the chosen identity's 4 (the pair, and the scan's first two setup moves turn); both bit
+// tests written `(mask & (1 << i)) != 0` 2; the flag a `long` set to 1 2; the chosen identity typed `const dword *` 2.
+// Body unchanged.
 // @retail 0x54590
 void function_54590(void)
 {

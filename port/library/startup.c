@@ -12,15 +12,9 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#ifdef _WIN32
 /* A Windows build reads these headers as the runtime's host layer (port/runtime/windows), which has
-   open, read, lseek and fstat over the C library. It has no open relative to a folder and no read
-   at an offset, so open_in_folder and read_from below have a Windows form each. An open never
-   waits there, a file is regular when its type bits say so, and memchr is the C library's own. */
-#define O_NONBLOCK 0
-#define S_ISREG(mode) (((mode) & S_IFMT) == S_IFREG)
-void *__cdecl memchr(const void *block, int value, size_t size);
-#endif
+   open, pread and fstat over the C library, O_NONBLOCK and S_ISREG, and memchr. It has no open
+   relative to a folder, so open_in_folder below has a Windows form of its own. */
 
 #define g_415440 __identifier("?g_415440@@3JA")
 #define g_415444 __identifier("?g_415444@@3PADA")
@@ -68,14 +62,6 @@ static int open_in_folder(const char *folder, const char *name)
     free(path);
     return fd;
 }
-
-/* The position is set, then read from. Only the start-up routine below holds this file. */
-static ssize_t read_from(int fd, void *out, size_t size, uint32_t offset)
-{
-    if (lseek(fd, (off_t)offset, SEEK_SET) != (off_t)offset)
-        return -1;
-    return read(fd, out, size);
-}
 #else
 static int open_in_folder(const char *folder, const char *name)
 {
@@ -85,11 +71,6 @@ static int open_in_folder(const char *folder, const char *name)
     fd = openat(dir, name, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
     close(dir);
     return fd;
-}
-
-static ssize_t read_from(int fd, void *out, size_t size, uint32_t offset)
-{
-    return pread(fd, out, size, offset);
 }
 #endif
 
@@ -111,7 +92,7 @@ static int read_at(int fd, uint32_t offset, void *out, size_t size)
     if (offset > executable_size || size > executable_size - offset)
         return 0;
     while (size) {
-        ssize_t n = read_from(fd, p, size, offset);
+        ssize_t n = pread(fd, p, size, (off_t)offset);
         if (n < 0 && errno == EINTR)
             continue;
         if (n <= 0)

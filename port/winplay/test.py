@@ -566,9 +566,15 @@ def start_up_lines():
         # the status written as its number or as a name the start-up defines to it
         names = [str(status)] + re.findall(r"^#define (\w+) %d\b" % status, text, re.M)
         return any(re.search(r"\b\w+\(%s\);\s*\}\s*$" % re.escape(name), body) for name in names)
-    crash_body = text[text.index("port_crashed("):text.index("/* ---- exit and on_exit")]
+    def own_body(name, end):
+        # the function's own body, up to its closing brace at a line's
+        # start: a function the start-up adds after it, before the next
+        # section, is not part of it
+        body = text[text.index(name):text.index(end)]
+        return body[:body.index("\n}\n") + 2] if "\n}\n" in body else body
+    crash_body = own_body("port_crashed(", "/* ---- exit and on_exit")
     assert ends_with_status(crash_body, run.CRASH_STATUS), "the crash report's exit status changed"
-    watchdog = text[text.index("port_watchdog("):text.index("/* ---- the entry point")]
+    watchdog = own_body("port_watchdog(", "/* ---- the entry point")
     assert ends_with_status(watchdog, run.TIME_STATUS), "the time limit's exit status changed"
     assert "HALO2_PORT_WINDOWS_SECONDS" in text
     return "the start-up's line before main, its crash line's pieces, the time limit's line and both statuses"
