@@ -3637,6 +3637,13 @@ void function_2818e0(void)
 // andrewnakas lane HO: the same counter-block tie as 0x27dff0 (see the lane HO paragraph above 0x27dff0); here
 // region 48, and the same flags-reload height setting (skip 3) gives a byte MATCH. The method-1 fraction in a named
 // real, `!arg_4` and the method-2 vector `+=` keep 2. Body unchanged.
+// M3 lane 16 r281 (fast screen with 0x27dff0 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x27f530 and 0x2898b0, all MATCH unless noted; control 2 / 2; scores here / 0x27dff0): function_288572's three
+// frame-state saves taken once at the walk helper's top (per pass) instead of per node 381 / 386 (1648 B; 0x285750 413,
+// 0x288570 371); only the saved fraction there 352 / 371 (1660 B; 0x285750 423, 0x288570 278); only the two saved frame
+// indices there 377 / 394 (0x285750 402, 0x288570 344); the blend frame's index, next index and fraction read into named
+// locals at the helper's top and stored from them per node 478 / 501 (1749 B; 0x285750 513, 0x288570 463); both together
+// 467 / 476 (1736 B; 0x285750 477, 0x288570 448). Body unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {
