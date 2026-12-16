@@ -470,6 +470,46 @@ def read_census(run_dir):
     return rows
 
 
+CENSUS_THREADS = re.compile(
+    r"^# drawing threads: shared draws (\d+), drawn alone for their triangles' box (\d+), "
+    r"(?:bands|threads) woken (\d+), "
+    r"the drawing thread's wall ms in (?:its own bands|the bands it took) ([0-9.]+) and waiting for the others ([0-9.]+)"
+    r"(?:, its processor ms in the draws drawn alone for their box ([0-9.]+))?")
+
+
+def census_threads(run_dir):
+    """Round 239: the census file's line on the drawing threads as a whole
+    (graphics_raster.c): the draws shared between the threads, the draws
+    drawn by the drawing thread alone because their triangles' box is
+    small, the threads woken for shared draws, the drawing thread's wall
+    time in the bands it took and waiting for the other threads after
+    them, and its processor time in the draws it drew alone (None in a
+    census without it); None when the census has no such line (the
+    round's first images wrote "bands woken" and "its own bands")."""
+    path = os.path.join(run_dir, "census.tsv")
+    if not os.path.exists(path):
+        return None
+    with open(path, errors="replace") as f:
+        for line in f:
+            m = CENSUS_THREADS.match(line)
+            if m:
+                return {"shared": int(m.group(1)), "alone for the box": int(m.group(2)), "woken": int(m.group(3)),
+                        "own bands ms": float(m.group(4)), "waiting ms": float(m.group(5)),
+                        "alone ms": float(m.group(6)) if m.group(6) else None}
+    return None
+
+
+def census_threads_lines(t):
+    """The drawing threads' line as the table's lines."""
+    return ["The drawing threads (the whole run): %d draws shared, %d drawn by the drawing thread alone for their "
+            "triangles' small box, %d threads woken for the shared draws (%.1f a draw); the drawing thread's wall "
+            "time in the bands it took %.1f s, waiting for the other threads after them %.1f s." % (
+                t["shared"], t["alone for the box"], t["woken"], t["woken"] / float(t["shared"]) if t["shared"] else 0.0,
+                t["own bands ms"] / 1000.0, t["waiting ms"] / 1000.0) +
+            (" Its processor time in the draws it drew alone for their box: %.1f s." % (t["alone ms"] / 1000.0)
+             if t.get("alone ms") is not None else ""), ""]
+
+
 def census_groups(rows):
     """The census by the pixel program's combiner stages and by whether the
     shape's triangles were weighed through 1/w: processor ms, draws,
@@ -665,13 +705,16 @@ def analyse(run_dir, image=None, top=25, out_name="table"):
     census = read_census(run_dir)
     if census:
         lines += census_lines(census)
+    threads_line = census_threads(run_dir)
+    if threads_line:
+        lines += census_threads_lines(threads_line)
     text = "\n".join(lines)
     with open(os.path.join(run_dir, out_name + ".md"), "w") as f:
         f.write(text)
     data = {"settings": settings, "header": header, "windows": per_window,
             "groups": dict(groups), "stages": [[g, s, n] for (g, s), n in stage_rows.items()],
             "functions": [[g, fn, st, n] for (g, fn, st), n in funcs.most_common(200)],
-            "plan check": checked, "census": census}
+            "plan check": checked, "census": census, "census threads": threads_line}
     with open(os.path.join(run_dir, "speed.json"), "w") as f:
         json.dump(data, f, indent=1, sort_keys=True)
     return text

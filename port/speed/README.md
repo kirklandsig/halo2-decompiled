@@ -88,6 +88,12 @@ pixels shaded and written, and the drawing threads' processor time.
   the pixels shaded and the time a pixel, and then the same grouped by the
   number of the pixel program's combiner stages and by whether the draw's
   triangles were weighed through 1/w (perspective) or not (flat).
+- **The drawing threads** (`--census`, round 239): the census file's
+  second line, for the whole run: the draws shared between the threads,
+  the draws the drawing thread drew alone because their triangles' box is
+  small, the threads woken for the shared draws, the drawing thread's
+  wall time in the bands it took and waiting for the other threads after
+  them, and its processor time in the draws it drew alone.
 
 ## How the sampler works
 
@@ -316,3 +322,90 @@ stage's own steps (a twelfth); on the main thread the vertex stage
 processor-seconds in the drawing threads and 0.3 in the main thread; 30
 frames a second on eight processors would need about a sixth of the
 drawing work and a tenth of the main thread's.
+
+## What it found (round 239 of lane 2)
+
+The main thread was the question this round: on the title menus it took
+about 0.31 processor-seconds a frame, and the frame waits on it. About
+0.17 s of it was drawing (its share of each shared draw, and the small
+draws), 0.08 s the vertex stage (`graphics_program.c`) and the rest the
+threads' wake-ups, copies of the draw's pixel state and the maths
+library. But its processor time was only part of its frame: the menus
+make about 270 draw calls a frame, and almost every draw's rectangle is
+the whole target, so almost every draw (text and panels of a few hundred
+pixels too) was shared between the eight threads: 250 to 500 shared draws
+a frame, each waking seven threads and waiting for the slowest. On this
+host, loaded by other builds, a woken thread waits milliseconds for a
+processor, so the main thread spent much of each frame waiting.
+
+The changes, each exact (which thread draws a row changes, never how a
+pixel is drawn), in `graphics_raster.c` and `graphics_pixel.c`, the
+parts headed "round 239":
+
+- **The triangles' box decides the sharing**: a draw is shared only when
+  the union of its triangles' boxes (the same snapped boxes the raster
+  loop works each triangle in, clipped to the rectangle) has at least
+  16,384 pixels and 8 rows; a smaller draw is drawn by the drawing thread
+  alone, waking no thread. 84 to 90% fewer shared draws in a run.
+- Each thread is woken alone (its own condition), and only as many as the
+  draw has bands; each band's copy of the draw's pixel state is made by
+  the thread that draws the band, not by the drawing thread for all.
+- **Bands taken by whichever thread comes first**: a shared draw has up
+  to four bands a thread (32 with eight threads, never more than its
+  blocks of rows), and the threads, the drawing thread among them, take
+  them one at a time from one word (the draw's number, its bands and the
+  next band, changed by compare-and-swap); so a thread the host runs late
+  holds up only the band it took, and the drawing thread draws the bands
+  no other thread has taken before it waits. A band is drawn whole by one
+  thread, its triangles in the draw's order, with its own state and
+  counts, as before.
+- The pixel program's constants go into a band's registers when the band
+  starts, not into every band's at each draw (a draw drawn alone sets one
+  band's).
+- `log2f` of 0 is taken as minus infinity at once: the library's way to it
+  is a slow path that sets the error flags (the triangle's level of
+  detail, on both paths; on the Vulkan main thread the maths library fell
+  from 11.1 to 2.5 ms a frame).
+- Two measurement switches: `HALO2_PORT_RASTER_SHARED` (the box's pixels
+  below which a draw is drawn alone; 16384) and `HALO2_PORT_RASTER_BANDS`
+  (the bands a shared draw may have; four a thread, at most 64). Neither
+  changes a pixel. With the census, its second line counts the drawing
+  threads' work (see "The table").
+
+Side by side on the title menus after the last press (software stage,
+four runs at a time): the start image 0.46 and 0.44 frames a second, the
+end image 0.81 and 0.72 (load about 125 on 32 processors), at the same
+1.4 processor-seconds a frame. Earlier batches: the triangles' box (with
+the wake-ups, the copies and log2f) 1.05 to 1.12 against 1.59 and 1.60
+(load about 70); bands taken by the
+first thread 0.65 against 0.96 and 0.98; 8, 16 and 32 bands 0.78, 0.84 and
+0.90 against the start's 0.51, and 64 bands no better than 32. The share
+threshold at 4,096 pixels gave the same as 16,384, at 65,536 less. On the
+campaign's menus (`campaign.txt`, both images side by side) every screen
+ran faster with the end image (the main menu 0.56 against 0.92 frames a
+second, the difficulty screen 1.28 against 3.08, the level's loading
+screen 4.2 to 4.7 against 5.9 to 6.4), and the end image reached the
+level's first game tick 40 s sooner. The Vulkan backend's frame rate is
+the same (1.31 and 1.30): no draw goes to the software stages there.
+
+The checks: `port/graphics/test.py` gives the same output as with the
+round's starting stage files (every checksum; only the measured times and
+the frame writer's file counts move); the pixel and draw tests' frames
+(fifteen files, one drawing thread and four, five ways) byte-identical
+between the starting stage files and each new state; a whole-game run
+with the plan's check (`HALO2_PORT_PIXEL_PLAN=check`) found no pixel
+different in 248 million; and Vulkan runs with the backend's check found
+no frame different (the only close calls are pixels a step apart where
+the software path blended, which the start image's check run shows too).
+
+What is left: the main thread now draws the small draws and the bands no
+other thread took, so its processor time a frame went up (about 0.31 to
+0.38 s) while its frame went down. In a census run of the end image it
+still waited 3.8 ms for each shared draw (a thread the host stopped in
+the middle of its band). The drawing itself is unchanged: about 1.4
+processor-seconds a frame on the menus, three quarters of it in the pixel
+stage. A frame cannot end before the draw that is drawing returns (the
+device takes the pixels' count from it, and the next call may read or
+clear the target), so the main thread cannot go on while the threads
+draw; drawing behind the main thread needs the device to wait for the
+drawing where it reads or writes a target (the graphics README's owner).

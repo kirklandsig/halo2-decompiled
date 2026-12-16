@@ -2089,7 +2089,10 @@ int port_pixel_lods(struct port_pixel_state const *state, float const dtdx[4][4]
 		uy = dtdy[stage][0] * numbers[0];
 		vy = dtdy[stage][1] * numbers[1];
 		rho = ux * ux + vx * vx > uy * uy + vy * vy ? ux * ux + vx * vx : uy * uy + vy * vy;
-		lods[stage] = port_stage_lod(rho, 0.5f * log2f(rho), numbers);
+		/* round 239 (speed): log2f of 0 is minus infinity, the same
+		   number given at once (the library's way to it is a slow path
+		   that sets the error flags; rho is never -0, a sum of squares) */
+		lods[stage] = port_stage_lod(rho, rho == 0.0f ? -INFINITY : 0.5f * log2f(rho), numbers);
 		if (lods[stage] > 0.25f)
 			past = 1;
 	}
@@ -2296,7 +2299,7 @@ void port_pixel_plan_span_pixel(struct port_pixel_plan *plan, unsigned band, uns
 void port_pixel_plan_span_shade(struct port_pixel_plan *plan, unsigned band, unsigned lanes,
 	struct port_pixel_state const *state, float out[][4]);
 
-#define PORT_PLAN_BANDS 8           /* graphics_raster.c's PORT_RASTER_THREADS */
+#define PORT_PLAN_BANDS 64          /* graphics_raster.c's PORT_RASTER_BANDS (round 239: was its threads, 8) */
 #define PORT_PLAN_C0(stage) (16 + 2 * (stage))
 #define PORT_PLAN_C1(stage) (17 + 2 * (stage))
 #define PORT_PLAN_FINAL_C0 32
@@ -2475,6 +2478,9 @@ struct port_pixel_plan
 	int final_known[6], abc_known, needs_sum, needs_ef;
 	struct port_plan_texture textures[PORT_TEXTURE_STAGES];
 	struct port_plan_band bands[PORT_PLAN_BANDS];
+	/* round 239: the draw's constants in their slots (the slots from
+	   PORT_PLAN_C0(0) on), which each band copies into its own */
+	port_vec constants[PORT_PLAN_SLOTS];
 	int busy;
 	unsigned long draws;
 	/* round 238: the draw's pixels go through the combiners a span at a
@@ -2747,7 +2753,7 @@ struct port_pixel_plan *port_pixel_plan_begin(struct port_pixel_state const *sta
 {
 	struct port_pixel_plan *plan = &port_plan;
 	int mode = port_pixel_plan_mode();
-	DWORD i, stage, band;
+	DWORD i, stage;
 	float k[4];
 	if (!mode || __sync_lock_test_and_set(&plan->busy, 1))
 		return NULL;
@@ -2818,10 +2824,12 @@ struct port_pixel_plan *port_pixel_plan_begin(struct port_pixel_state const *sta
 		   each pixel; nothing sets it while a draw is drawn) */
 		port_word_color(D3D__RenderState[D3DRS_FOGCOLOR] | 0xff000000u, k);
 		plan->fog_color = port_vload(k);
-		/* the constants in each thread's slots */
-		for (band = 0; band < PORT_PLAN_BANDS; band++)
+		/* the constants, worked out once here; round 239 (speed): each
+		   band copies them into its slots when it starts on the draw
+		   (port_pixel_plan_band), so a draw drawn by one thread sets one
+		   band's (before, every band's slots were set here) */
 		{
-			port_vec *r = plan->bands[band].r;
+			port_vec *r = plan->constants;
 			for (i = 0; i < plan->count; i++)
 			{
 				port_word_color(def->PSConstant0[unique_c0 ? i : 0], k);
@@ -2833,18 +2841,10 @@ struct port_pixel_plan *port_pixel_plan_begin(struct port_pixel_state const *sta
 			r[PORT_PLAN_FINAL_C0] = port_vload(k);
 			port_word_color(state->final_constants[1], k);
 			r[PORT_PLAN_FINAL_C1] = port_vload(k);
-			/* round 238: the same constants in the span's slots, each
-			   part in every pixel's lane */
-			for (i = PORT_PLAN_C0(0); i < PORT_PLAN_SLOTS; i++)
-			{
-				int part;
-				for (part = 0; part < 4; part++)
-					plan->bands[band].s[i][part] = port_vsplat(r[i][part]);
-			}
 		}
 		{
 			port_vec known[PORT_PLAN_SLOTS];
-			memcpy(known, plan->bands[0].r, sizeof(known));
+			memcpy(known, plan->constants, sizeof(known));
 			known[PORT_REG_ZERO] = port_vsplat(0.0f);
 			for (i = 0; i < plan->count; i++)
 				port_plan_known_of(&plan->stages[i], known);
@@ -2886,6 +2886,19 @@ void port_pixel_plan_band(struct port_pixel_plan *plan, unsigned band, struct po
 			b->palettes[stage][k].valid = 0;
 			b->alphas[stage][k].valid = 0;
 		}
+	/* round 239 (speed): the draw's constants in the band's slots, and
+	   (round 238) in the span's slots, each part in every pixel's lane */
+	if (plan->program)
+	{
+		unsigned i;
+		int part;
+		for (i = PORT_PLAN_C0(0); i < PORT_PLAN_SLOTS; i++)
+		{
+			b->r[i] = plan->constants[i];
+			for (part = 0; part < 4; part++)
+				b->s[i][part] = port_vsplat(plan->constants[i][part]);
+		}
+	}
 	if (plan->check)
 	{
 		b->shadow = *state;

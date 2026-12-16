@@ -1082,9 +1082,31 @@ static unsigned long port_raster_span_out(struct port_pixel_state *pixel, struct
 }
 
 #define PORT_RASTER_THREADS 8
+/* round 239 (speed): a shared draw's bands: four for each thread, or as
+   many as HALO2_PORT_RASTER_BANDS asks (a measurement), up to
+   PORT_RASTER_BANDS (the threads take them one at a time, so a thread
+   the host runs late leaves less behind for the others to wait on) */
+#define PORT_RASTER_BANDS 64
 #define PORT_RASTER_BAND_ROWS 4
 /* a draw whose rectangle has fewer pixels is drawn by one thread */
 #define PORT_RASTER_SHARED_PIXELS 16384
+
+/* round 239 (speed): a draw whose triangles' box has fewer pixels is drawn
+   by the drawing thread alone: PORT_RASTER_SHARED_PIXELS, or
+   HALO2_PORT_RASTER_SHARED (a measurement: which draws are shared changes
+   which thread draws a pixel, never the pixel) */
+static unsigned long port_raster_shared_pixels(void)
+{
+	static long pixels = -1;
+	if (pixels < 0)
+	{
+		char const *asked = getenv("HALO2_PORT_RASTER_SHARED");
+		pixels = asked && *asked ? strtol(asked, NULL, 10) : PORT_RASTER_SHARED_PIXELS;
+		if (pixels < 0)
+			pixels = PORT_RASTER_SHARED_PIXELS;
+	}
+	return (unsigned long)pixels;
+}
 
 /* round 238 (speed): 1 when any row from TOP to BOTTOM (at or above 0) is
    one of BAND's: rows go round the bands in blocks of
@@ -1524,58 +1546,114 @@ struct port_raster_job
 	DWORD x0, y0, x1, y1, mask;
 	int pixel_on;
 	struct port_pixel_plan *plan;   /* round 237: the draw's compiled pixel program, or none */
+	/* round 239 (speed): the draw's pixel state, which each thread copies
+	   for itself when it starts on the draw (the drawing thread does not
+	   change it while the draw lasts) */
+	struct port_pixel_state const *pixel;
 	/* the drawing thread's floating-point environment: the x87 one, and
 	   the SSE control word (its rounding and flush-to-zero bits, which the
 	   32-bit environment type does not hold) */
 	fenv_t environment;
 	unsigned int sse_control;
-	struct port_raster_state states[PORT_RASTER_THREADS];
-	struct port_raster_counts counts[PORT_RASTER_THREADS];
-	unsigned long written[PORT_RASTER_THREADS];
+	struct port_raster_state states[PORT_RASTER_BANDS];
+	struct port_raster_counts counts[PORT_RASTER_BANDS];
+	unsigned long written[PORT_RASTER_BANDS];
 };
 
 static pthread_mutex_t port_raster_lock = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t port_raster_start = PTHREAD_COND_INITIALIZER, port_raster_done = PTHREAD_COND_INITIALIZER;
+static pthread_cond_t port_raster_done = PTHREAD_COND_INITIALIZER;
 static pthread_mutex_t port_raster_owner = PTHREAD_MUTEX_INITIALIZER;   /* held by the draw the threads work on */
 static struct port_raster_job port_raster_job;
 static unsigned port_raster_bands;            /* 0 not started yet; 1 when there are no other threads */
+static unsigned port_raster_band_limit;       /* round 239: the bands a shared draw may have */
 static unsigned long port_raster_generation;  /* one more for each shared draw */
-static unsigned port_raster_left;             /* threads still on the current draw */
+/* round 239 (speed): each thread is woken alone, and only for a draw with
+   rows of its own: the draw it is to work on, and its wake-up */
+static unsigned long port_raster_go[PORT_RASTER_THREADS];
+static pthread_cond_t port_raster_wake[PORT_RASTER_THREADS];
 static unsigned long port_raster_shared;      /* draws shared between the threads */
 
 /* round 238 (speed): the draws' census (at the end of this file) */
 static int port_census_on(void);
 static unsigned long long port_census_thread_ns(void);
+static unsigned long long port_census_clock_ns(int monotonic);
 static unsigned long long port_census_helper_ns;
+/* round 239 (speed): with the census, the drawing thread's wall time in
+   the bands it took of the shared draws and waiting for the other bands
+   after them, its processor time in the draws it drew alone, and the
+   threads woken */
+static unsigned long long port_census_band_ns, port_census_wait_ns, port_census_alone_ns;
+static unsigned long port_raster_woken;
 
-static void port_raster_work(unsigned band)
+static void port_raster_work(unsigned band, int helper)
 {
 	struct port_raster_job *job = &port_raster_job;
-	unsigned long long started = band && port_census_on() ? port_census_thread_ns() : 0;
+	unsigned long long started = helper && port_census_on() ? port_census_thread_ns() : 0;
 	fesetenv(&job->environment);
 	_mm_setcsr(job->sse_control);
+	/* round 239 (speed): the band's own copy of the draw's pixel state
+	   and its counts from 0, made by the thread that draws the band
+	   (before, the drawing thread made every band's copy before it woke
+	   the threads) */
+	memset(&job->counts[band].c, 0, sizeof(job->counts[band].c));
+	if (job->pixel_on)
+	{
+		job->states[band].s = *job->pixel;
+		job->states[band].s.counts = &job->counts[band].c;
+	}
 	job->written[band] = port_raster_band(job->target, job->triangles, job->count, job->x0, job->y0, job->x1, job->y1,
 		job->mask, job->pixel_on ? &job->states[band].s : NULL, job->pixel_on ? job->plan : NULL, band, job->bands);
 	if (started)
 		__sync_fetch_and_add(&port_census_helper_ns, port_census_thread_ns() - started);
 }
 
+/* round 239 (speed): the bands of a shared draw are taken by whichever
+   thread comes first, the drawing thread among them, one at a time until
+   none is left; so a thread the host has not run yet holds up no band, and
+   the drawing thread draws the bands no other thread has taken before it
+   waits. A band is still drawn whole by one thread, its triangles in the
+   draw's order, with its own state and counts, so every pixel is drawn
+   as before whichever thread takes the band. The word below holds the
+   draw's number (the top 32 bits), its bands (the next 16) and the next
+   band to take (the low 16); a thread woken for an earlier draw finds
+   another number there and takes nothing. The drawing thread changes the
+   job only after every band of the draw is done, and a band taken from
+   the word is one the draw still waits for, so the job a thread reads is
+   its band's. */
+static unsigned long long port_raster_claim __attribute__((aligned(8)));
+static unsigned port_raster_finished;         /* bands of the current draw done */
+
+static void port_raster_take_bands(unsigned long generation, int helper)
+{
+	for (;;)
+	{
+		unsigned long long word = __atomic_load_n(&port_raster_claim, __ATOMIC_SEQ_CST);
+		unsigned band = (unsigned)(word & 0xffffu), bands = (unsigned)((word >> 16) & 0xffffu);
+		if ((unsigned long)(word >> 32) != (generation & 0xffffffffu) || band >= bands)
+			return;
+		if (!__atomic_compare_exchange_n(&port_raster_claim, &word, word + 1, 0, __ATOMIC_SEQ_CST,
+				__ATOMIC_SEQ_CST))
+			continue;
+		port_raster_work(band, helper);
+		pthread_mutex_lock(&port_raster_lock);
+		if (++port_raster_finished == bands)
+			pthread_cond_signal(&port_raster_done);
+		pthread_mutex_unlock(&port_raster_lock);
+	}
+}
+
 static void *port_raster_thread(void *argument)
 {
-	unsigned band = (unsigned)(size_t)argument;
+	unsigned self = (unsigned)(size_t)argument;
 	unsigned long seen = 0;
 	for (;;)
 	{
 		pthread_mutex_lock(&port_raster_lock);
-		while (port_raster_generation == seen)
-			pthread_cond_wait(&port_raster_start, &port_raster_lock);
-		seen = port_raster_generation;
+		while (port_raster_go[self] == seen)
+			pthread_cond_wait(&port_raster_wake[self], &port_raster_lock);
+		seen = port_raster_go[self];
 		pthread_mutex_unlock(&port_raster_lock);
-		port_raster_work(band);
-		pthread_mutex_lock(&port_raster_lock);
-		if (--port_raster_left == 0)
-			pthread_cond_signal(&port_raster_done);
-		pthread_mutex_unlock(&port_raster_lock);
+		port_raster_take_bands(seen, 1);
 	}
 	return NULL;
 }
@@ -1587,9 +1665,11 @@ static void port_raster_start_threads(void)
 {
 	char const *asked = getenv("HALO2_PORT_RASTER_THREADS");
 	long wanted = asked && *asked ? strtol(asked, NULL, 10) : sysconf(_SC_NPROCESSORS_ONLN);
-	unsigned made = 1;
+	unsigned made = 1, i;
 	if (wanted > PORT_RASTER_THREADS)
 		wanted = PORT_RASTER_THREADS;
+	for (i = 0; i < PORT_RASTER_THREADS; i++)
+		pthread_cond_init(&port_raster_wake[i], NULL);
 	while ((long)made < wanted)
 	{
 		pthread_t thread;
@@ -1599,15 +1679,93 @@ static void port_raster_start_threads(void)
 		made++;
 	}
 	port_raster_bands = made;
+	/* round 239: the bands a shared draw may have */
+	asked = getenv("HALO2_PORT_RASTER_BANDS");
+	wanted = asked && *asked ? strtol(asked, NULL, 10) : 4 * (long)made;
+	if (wanted < (long)made)
+		wanted = (long)made;
+	if (wanted > PORT_RASTER_BANDS)
+		wanted = PORT_RASTER_BANDS;
+	port_raster_band_limit = (unsigned)wanted;
 }
+
+/* round 239 (speed): the rows and columns a draw's triangles can reach
+   within the rectangle: the union of the boxes port_raster_band works
+   each triangle's pixels in (the same snapping to the step and the same
+   whole pixels; a triangle the band leaves out for another reason may be
+   in the union, so every pixel the draw can write is in it). 0 when no
+   triangle reaches the rectangle. The box only decides how many threads
+   share the draw: each pixel is drawn the same way by whichever thread. */
+static int port_raster_box(struct port_triangle const *triangles, unsigned count, DWORD x0, DWORD y0, DWORD x1,
+	DWORD y1, long box[4])
+{
+	unsigned t;
+	int found = 0, i;
+	for (t = 0; t < count; t++)
+	{
+		struct port_triangle const *triangle = &triangles[t];
+		long x[3], y[3], left, right, top, bottom;
+		int ok = 1;
+		for (i = 0; i < 3; i++)
+			ok &= port_snap(triangle->x[i], &x[i]) & port_snap(triangle->y[i], &y[i]);
+		if (!ok)
+			continue;
+		left = x[0] < x[1] ? x[0] : x[1];
+		left = left < x[2] ? left : x[2];
+		right = x[0] > x[1] ? x[0] : x[1];
+		right = right > x[2] ? right : x[2];
+		top = y[0] < y[1] ? y[0] : y[1];
+		top = top < y[2] ? top : y[2];
+		bottom = y[0] > y[1] ? y[0] : y[1];
+		bottom = bottom > y[2] ? bottom : y[2];
+		left = left <= 0 ? -((-left) / PORT_RASTER_STEP) : (left + PORT_RASTER_STEP - 1) / PORT_RASTER_STEP;
+		top = top <= 0 ? -((-top) / PORT_RASTER_STEP) : (top + PORT_RASTER_STEP - 1) / PORT_RASTER_STEP;
+		right = right >= 0 ? right / PORT_RASTER_STEP : -((-right + PORT_RASTER_STEP - 1) / PORT_RASTER_STEP);
+		bottom = bottom >= 0 ? bottom / PORT_RASTER_STEP : -((-bottom + PORT_RASTER_STEP - 1) / PORT_RASTER_STEP);
+		if (left < (long)x0)
+			left = (long)x0;
+		if (top < (long)y0)
+			top = (long)y0;
+		if (right > (long)x1 - 1)
+			right = (long)x1 - 1;
+		if (bottom > (long)y1 - 1)
+			bottom = (long)y1 - 1;
+		if (left > right || top > bottom)
+			continue;
+		if (!found)
+		{
+			box[0] = left;
+			box[1] = top;
+			box[2] = right;
+			box[3] = bottom;
+			found = 1;
+			continue;
+		}
+		if (left < box[0])
+			box[0] = left;
+		if (top < box[1])
+			box[1] = top;
+		if (right > box[2])
+			box[2] = right;
+		if (bottom > box[3])
+			box[3] = bottom;
+	}
+	return found;
+}
+
+/* round 239 (speed): the draws drawn by the drawing thread alone because
+   their triangles' box is small, though their rectangle is not */
+static unsigned long port_raster_boxed;
 
 static unsigned long port_raster_draw(struct port_target const *target, struct port_triangle const *triangles,
 	unsigned count, DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel)
 {
 	struct port_raster_job *job = &port_raster_job;
 	unsigned long written = 0, *into, *from;
-	unsigned band, i;
+	unsigned band, i, bands;
 	struct port_pixel_plan *plan;
+	long box[4];
+	unsigned long long timed;
 	if (x1 > target->width)
 		x1 = target->width;
 	if (y1 > target->height)
@@ -1628,6 +1786,22 @@ static unsigned long port_raster_draw(struct port_target const *target, struct p
 		port_pixel_plan_end(plan);
 		return written;
 	}
+	/* round 239 (speed): the same test on the box the triangles can
+	   reach: a draw of a few small triangles (the menus' text and
+	   panels, whose rectangle is the whole target) is drawn here alone,
+	   with no thread woken for it */
+	if (!port_raster_box(triangles, count, x0, y0, x1, y1, box) ||
+		(unsigned long)(box[2] - box[0] + 1) * (unsigned long)(box[3] - box[1] + 1) < port_raster_shared_pixels() ||
+		box[3] - box[1] + 1 < 2 * PORT_RASTER_BAND_ROWS)
+	{
+		timed = port_census_on() ? port_census_thread_ns() : 0;
+		written = port_raster_band(target, triangles, count, x0, y0, x1, y1, mask, pixel, plan, 0, 1);
+		port_pixel_plan_end(plan);
+		port_raster_boxed++;
+		if (timed)
+			port_census_alone_ns += port_census_thread_ns() - timed;
+		return written;
+	}
 	pthread_mutex_lock(&port_raster_lock);
 	if (!port_raster_bands)
 		port_raster_start_threads();
@@ -1640,11 +1814,19 @@ static unsigned long port_raster_draw(struct port_target const *target, struct p
 		port_pixel_plan_end(plan);
 		return written;
 	}
+	/* round 239 (speed): as many bands as the box has blocks of rows, up
+	   to the bands a shared draw may have (four for each thread; the rows
+	   go round the bands the same way whatever their number, and each
+	   pixel is drawn the same by any thread) */
+	bands = (unsigned)((unsigned long)box[3] / PORT_RASTER_BAND_ROWS - (unsigned long)box[1] / PORT_RASTER_BAND_ROWS + 1);
+	if (bands > port_raster_band_limit)
+		bands = port_raster_band_limit;
 	job->plan = plan;
 	job->target = target;
 	job->triangles = triangles;
 	job->count = count;
-	job->bands = port_raster_bands;
+	job->bands = bands;
+	job->pixel = pixel;
 	job->x0 = x0;
 	job->y0 = y0;
 	job->x1 = x1;
@@ -1654,25 +1836,33 @@ static unsigned long port_raster_draw(struct port_target const *target, struct p
 	fegetenv(&job->environment);
 	job->sse_control = _mm_getcsr();
 	for (band = 0; band < job->bands; band++)
-	{
-		memset(&job->counts[band].c, 0, sizeof(job->counts[band].c));
-		if (pixel)
-		{
-			job->states[band].s = *pixel;
-			job->states[band].s.counts = &job->counts[band].c;
-		}
 		job->written[band] = 0;
+	pthread_mutex_lock(&port_raster_lock);
+	port_raster_finished = 0;
+	port_raster_generation++;
+	__atomic_store_n(&port_raster_claim, ((unsigned long long)(port_raster_generation & 0xffffffffu) << 32) |
+		((unsigned long long)job->bands << 16), __ATOMIC_SEQ_CST);
+	for (band = 1; band < job->bands && band < port_raster_bands; band++)
+	{
+		port_raster_go[band] = port_raster_generation;
+		pthread_cond_signal(&port_raster_wake[band]);
+		port_raster_woken++;
+	}
+	pthread_mutex_unlock(&port_raster_lock);
+	timed = port_census_on() ? port_census_clock_ns(1) : 0;
+	port_raster_take_bands(port_raster_generation, 0);
+	if (timed)
+	{
+		unsigned long long now = port_census_clock_ns(1);
+		port_census_band_ns += now - timed;
+		timed = now;
 	}
 	pthread_mutex_lock(&port_raster_lock);
-	port_raster_left = job->bands - 1;
-	port_raster_generation++;
-	pthread_cond_broadcast(&port_raster_start);
-	pthread_mutex_unlock(&port_raster_lock);
-	port_raster_work(0);
-	pthread_mutex_lock(&port_raster_lock);
-	while (port_raster_left)
+	while (port_raster_finished < job->bands)
 		pthread_cond_wait(&port_raster_done, &port_raster_lock);
 	pthread_mutex_unlock(&port_raster_lock);
+	if (timed)
+		port_census_wait_ns += port_census_clock_ns(1) - timed;
 	/* the counts and the pixels written, added up */
 	into = pixel ? (unsigned long *)pixel->counts : NULL;
 	for (band = 0; band < job->bands; band++)
@@ -1875,6 +2065,12 @@ static void port_census_write(void)
 	fprintf(file, "# draws' census: processor ms, share, draws, triangles, rectangle pixels, shaded, written, "
 		"depth out, stencil out, alpha out, triangles through 1/w, triangles with a level of detail a pixel, "
 		"processor ns a shaded pixel, wall ms, shape\n");
+	/* round 239: the drawing threads' work as a whole */
+	fprintf(file, "# drawing threads: shared draws %lu, drawn alone for their triangles' box %lu, threads woken %lu, "
+		"the drawing thread's wall ms in the bands it took %.1f and waiting for the others %.1f, "
+		"its processor ms in the draws drawn alone for their box %.1f\n",
+		port_raster_shared, port_raster_boxed, port_raster_woken, port_census_band_ns / 1e6, port_census_wait_ns / 1e6,
+		port_census_alone_ns / 1e6);
 	for (i = 0; i < n; i++)
 	{
 		struct port_census_row const *r = order[i];
