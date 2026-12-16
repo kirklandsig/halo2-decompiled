@@ -3340,6 +3340,13 @@ void function_1f86a0(long actor_index);
 // empty seat through the selection 141. Far radius between read and copy in the original
 // views 6, EAX then AL but the far store comes first. Target bit before the copy with the
 // other two bits together or apart 150/150, all three apart through the selection 141.
+// M3 lane 16 r277 (reduced-image screens with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3). A
+// forced-ranking search over 12 register picks of the coloured values (the seat, the element index, a seat temporary)
+// found nothing below 3 (best 27): the EDX copy is a rotating temporary, not a coloured value. Forms: the waiting arm's
+// seat read through the head's `unit` local looked up again 3 (same code); the actor pointer as a pointer to const 3
+// (same code); the loop's element as a pointer to const 3 (same code); the fallback's element index assigned inside its
+// `!= NONE` test 3 (same code); the waiting arm's 0x40 bit stored ahead of the root object store 126 (874 B, first
+// +0x51). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
