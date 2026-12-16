@@ -57,7 +57,9 @@
 
 #include "online_host.h"
 #include "online_host_system.h"
+#include "voice_codec.h"
 #include "voice_sound.h"
+#include "../sound/voice_source.h"
 
 /* ---- the last failure, per thread ---- */
 
@@ -73,6 +75,24 @@ int PORT_NET_CALL port_net_fail(int reason) { return port_net_record(reason, 0);
 
 void PORT_NET_CALL port_net_set_last(int reason, int detail)
 {
+	port_net_host_set_last(reason, detail);
+}
+
+/* a port that could not be bound (online_host.h) */
+static unsigned long port_net_bind_failures;
+
+unsigned long PORT_NET_CALL port_net_bind_reports(void) { return port_net_bind_failures; }
+
+void PORT_NET_CALL port_net_report_bind(unsigned game_port, const struct port_net_address *address)
+{
+	int reason = port_net_host_last_reason(), detail = port_net_host_last_detail();
+	port_net_bind_failures++;
+	unsigned host_port = address ? ((unsigned)address->port[0] << 8 | address->port[1]) : 0;
+	char text[96];
+	port_net_host_error_text(detail, text, (int)sizeof(text));
+	fprintf(stderr, "port online: ERROR: cannot bind the game's port %u (the host's port %u): %s\n",
+		game_port, host_port, text);
+	fflush(stderr);
 	port_net_host_set_last(reason, detail);
 }
 
@@ -93,6 +113,11 @@ int port_net_host_last_reason(void) { return port_net_reason; }
 int port_net_host_last_detail(void) { return port_net_detail; }
 int port_net_host_invalid(void) { return EINVAL; }
 int port_net_host_would_wait(void) { return EAGAIN; }
+
+void port_net_host_error_text(int detail, char *text, int size)
+{
+	snprintf(text, (size_t)size, "%s (error %d)", strerror(detail), detail);
+}
 
 /* the reason for the host's error number */
 static int port_net_failed(void)
@@ -971,10 +996,66 @@ static void port_voice_hear(unsigned int talker, const unsigned char *frame)
 	ear->frames++;
 }
 
+/* ---- the speakers (online_host.h, round 250) ----
+   Each talker's frames that carry speech are decoded with a decoder of
+   the talker's own and fed to the sound device's voice source, which
+   plays them only while the game has the talker on (port 4's priority; a
+   voice mail talker is on from the start). A frame the engine gave up
+   (NULL) is filled in by the decoder, as the headset fills it, once the
+   talker has spoken. Every frame goes, whether a headset takes it too or
+   not: the game decides by the priorities which of them plays. */
+static struct port_voice_decoder port_voice_speaker_decoders[PORT_VOICE_TALKERS];
+static unsigned char port_voice_speaker_started[PORT_VOICE_TALKERS];
+static unsigned int port_voice_speaker_frames[PORT_VOICE_TALKERS];
+
+/* a frame of the scripted headset: its marker and a good check word */
+static int port_voice_scripted(const unsigned char *frame)
+{
+	unsigned int port = frame[0] & 3, number = port_voice_get(frame + 1);
+	return (frame[0] & ~3) == PORT_VOICE_MARKER && port_voice_get(frame + 5) == port_voice_check(port, number);
+}
+
+static void port_voice_speak(unsigned int talker, const unsigned char *frame)
+{
+	short samples[PORT_VOICE_CODEC_SAMPLES];
+	if (talker >= PORT_VOICE_TALKERS)
+		return;
+	if (frame ? port_voice_scripted(frame) : !port_voice_speaker_started[talker])
+		return;
+	if (!port_voice_speaker_started[talker])
+	{
+		port_voice_speaker_started[talker] = 1;
+		port_voice_decoder_start(&port_voice_speaker_decoders[talker]);
+	}
+	port_voice_decode(&port_voice_speaker_decoders[talker], frame, samples);
+	sound_voice_feed(talker, (const int16_t *)samples, PORT_VOICE_CODEC_SAMPLES);
+	port_voice_speaker_frames[talker]++;
+}
+
+void PORT_NET_CALL port_voice_speakers_route(unsigned int talker, const void *bins)
+{
+	if (talker < PORT_VOICE_MAIL_EAR)
+		sound_voice_route(talker, (const struct port_dsmixbins *)bins);
+}
+
+void PORT_NET_CALL port_voice_speakers_enable(unsigned int talker, int on)
+{
+	if (talker < PORT_VOICE_MAIL_EAR)
+		sound_voice_enable(talker, on);
+}
+
+unsigned int PORT_NET_CALL port_voice_speakers_fed(unsigned int talker)
+{
+	return talker < PORT_VOICE_TALKERS ? port_voice_speaker_frames[talker] : 0;
+}
+
 void PORT_NET_CALL port_voice_play(unsigned int talker, const unsigned char *frame)
 {
 	if (talker < PORT_VOICE_MAIL_EAR)
+	{
 		port_voice_hear(talker, frame);
+		port_voice_speak(talker, frame);
+	}
 }
 
 int PORT_NET_CALL port_voice_left(unsigned int talker)
@@ -987,7 +1068,10 @@ void PORT_NET_CALL port_voice_play_mail(int port, int speakers, const unsigned c
 	if (port < 0 || port >= PORT_VOICE_PORTS)
 		return;
 	if (speakers)
+	{
 		port_voice_ears[PORT_VOICE_MAIL_EAR + port].speakers++;
+		port_voice_speak((unsigned int)(PORT_VOICE_MAIL_EAR + port), frame);
+	}
 	port_voice_hear((unsigned int)(PORT_VOICE_MAIL_EAR + port), frame);
 }
 
@@ -1200,13 +1284,18 @@ void PORT_NET_CALL port_net_trace(const char *name, const void *frame, unsigned 
 
 static int port_net_packets_state;        /* 0: not read yet, 1: off, 2: on */
 
+/* how many of a datagram's first bytes the trace shows: 16, so a short
+   message shows whole (a channel's close, 12 bytes, ends with its reason:
+   round 248) */
+#define PORT_NET_TRACE_BYTES 16
+
 void PORT_NET_CALL port_net_trace_packet(int what, int s, const struct port_net_frame *frame,
 	const void *buffer, int length, const struct port_net_address *peer, int result)
 {
 	static const char *const kinds[] = { "?", "plain", "secure", "qos-probe", "qos-reply" };
 	static const char *const whats[] = { "send", "recv", "drop (no port header)", "drop (key not registered)",
 		"drop (no room for the sender)", "drop (unknown kind)" };
-	char kind[16], head[8 * 2 + 1], where[32], failed[24];
+	char kind[16], head[PORT_NET_TRACE_BYTES * 2 + 1], where[32], failed[24];
 	const unsigned char *bytes = (const unsigned char *)buffer;
 	int i, shown;
 	if (port_net_packets_state == 0)
@@ -1222,7 +1311,7 @@ void PORT_NET_CALL port_net_trace_packet(int what, int s, const struct port_net_
 		snprintf(kind, sizeof(kind), "%s", kinds[frame->kind]);
 	else
 		snprintf(kind, sizeof(kind), "kind %d", frame ? frame->kind : -1);
-	shown = length > 8 ? 8 : length;
+	shown = length > PORT_NET_TRACE_BYTES ? PORT_NET_TRACE_BYTES : length;
 	for (i = 0; i < shown && bytes; i++)
 		snprintf(head + i * 2, sizeof(head) - (size_t)i * 2, "%02x", bytes[i]);
 	head[bytes && shown > 0 ? shown * 2 : 0] = 0;

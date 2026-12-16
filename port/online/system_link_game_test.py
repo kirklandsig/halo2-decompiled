@@ -35,10 +35,14 @@ of the port's start-up. Then:
    README.md's stop 9); --actions 2 walks both players one
    way without end instead (off the map, on most maps); --actions 3 is
    the varied cycle (forty seconds of game time): the gamepads strafe,
-   crouch, turn and fire on foot, then the host puts each player beside
-   a vehicle, if the map has one, each gamepad takes a seat with its X
-   button, drives and leaves again; every copy's own player must then
-   have sat in a vehicle (give it --map-seconds 60 or more); --actions 4
+   crouch, turn and fire on foot, then the host puts each living player
+   that has no seat beside a vehicle of its own, if the map has one (one
+   nobody rides, near its first place and low), each gamepad takes a
+   seat with its X button, drives and leaves again; a copy's own player
+   that had a try which met those conditions must then have sat in a
+   vehicle (give it --map-seconds 60 or more). In every cycle a copy
+   presses X only while its own player is alive (a dead player's X asks
+   for the game's betrayal boot: README.md, round 248); --actions 4
    is the vehicle fire (thirty seconds of game time a turn): the players
    take turns as the shooter, each put beside a vehicle with a weapon
    until its X button gives it a gunner's seat, the host puts the others

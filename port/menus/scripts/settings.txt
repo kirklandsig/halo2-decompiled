@@ -1,0 +1,24 @@
+# port/menus/scripts/settings.txt: a scripted gamepad (port/runtime's format)
+# for the settings path: lane 3's slow presses to the main menu
+# (campaign-slow.txt's, at 60, 105 and 150 s, once the title screen is up), then
+# the settings entry, each of its two pages (the profiles and the game
+# variants), and B back out of each screen to the main menu. Times are seconds
+# after the game's input start-up; each step's comment names the screen the
+# press is meant for and, in brackets, the screen id the game source gives it
+# (port/menus/README.md). A d-pad press is held 8 s, longer than the slowest
+# menu frame measured, so the game reads it at least once; the runner's gate
+# stops the game once the game has read it twice, so it moves the focus
+# exactly once (port/menus/README.md). The next press comes 12 s after it.
+# menus: --seconds 445
+60    press start-button 8    # title screen [0x9]: start
+105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
+207   press dpad-up 8         # main menu [0x6]: focus up, past the first entry to the last (settings; the list wraps)
+219   press a-button 8        # main menu [0x6]: A on settings
+244   press a-button 8        # settings [0x13]: A on its first entry (the profiles)
+269   press b-button 8        # settings, profiles [0xc1]: B back to the settings
+294   press dpad-down 8       # settings [0x13]: focus to its second entry
+306   press a-button 8        # settings [0x13]: A on its second entry (the game variants)
+331   press b-button 8        # settings, game variants [0x3c]: B back to the settings
+356   press b-button 8        # settings [0x13]: B back to the main menu
+381   press dpad-up 8         # main menu [0x6]: the menu still answers (focus moves up)
