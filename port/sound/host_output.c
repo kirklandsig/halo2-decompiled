@@ -24,8 +24,16 @@
    brought ahead of the clock and a host that plays slower than it. When
    the mixer brings more than fits, the oldest frames give way down to the
    lead, so the host is never further behind than the setting, and after
-   one skip it is back at the lead. */
+   one skip it is back at the lead. A pause of the mixer longer than the
+   lead leaves the host dry for the difference only: the mixer then renders
+   the whole pause at once, in blocks, and the hold ends as soon as a lead's
+   worth of it is in (its frames were due long before they came), so the
+   host is then as far behind as the pause was, and a pause as long again
+   leaves no gap. */
 enum { default_queue_ms = 200, least_queue_ms = 10, most_queue_ms = 10000 };
+/* A hold is looked at again this often (in microseconds), so a burst that
+   came during it ends it. */
+enum { hold_check_us = 10000 };
 /* A queue that stayed empty this much longer than the host's reserve lasts
    (in microseconds) has let the host run dry. */
 enum { idle_margin_us = 10000 };
@@ -135,11 +143,15 @@ static void serve(void)
             holding = 1;
         }
         if (holding && !closing) {
-            /* Only the close cuts this wait short: the mixer's writes do
-               not wake the thread, so they never wait for it. */
+            /* The age is only an estimate while the mixer is still writing
+               a burst (each block looks new as it comes), so the wait is
+               looked at again every hold_check_us. The mixer's writes do
+               not wake the thread, so they never wait for it; the close
+               cuts the wait short. */
             unsigned long age = oldest_age_us();
             if (age < lead_us) {
-                struct timespec deadline = after_us(lead_us - age);
+                unsigned long wait = lead_us - age;
+                struct timespec deadline = after_us(wait < hold_check_us ? wait : hold_check_us);
                 pthread_cond_timedwait(&wake, &lock, &deadline);
                 continue;
             }

@@ -579,6 +579,24 @@ HELD_HOST_MS = 1000
 HELD_HOST_FRAMES = 124800
 HELD_HOST_ARGUMENTS = ["passes", str(HELD_HOST_FRAMES), "20"]
 HELD_HOST_SETTINGS = {"HALO2_PORT_SOUND_QUEUE_MS": "3000", "SOUND_STAND_IN_HOLD": f"15:{HELD_HOST_MS}"}
+# A pause of the mixer longer than the queue's lead (the game's frames,
+# once a sound update each, took 4 to 7 s on Linux in round 252's menus,
+# longer than an 8,000 ms queue's lead of 4 s): a first pass of 0.5 s,
+# then 3 s through a 4,000 ms queue (a lead of 2 s), then passes of 0.5
+# and 2.5 s, each pass's frames spread over 200 ms, as the game's mixer
+# takes a while to render a long pause. The host runs dry once, for about
+# the second the pause is longer than the lead: the queue ends its hold as
+# soon as a lead's worth of the burst is in, where a queue that took the
+# burst's first block for new frames and held it a whole lead more left
+# the host dry for about 2.5 s. The host is then as far behind as the
+# pause was, so the shorter pauses after it leave no gap (a busy machine's
+# hold-ups apart); every frame arrives in order and none is dropped.
+LONG_PAUSE_FRAMES = 456000
+LONG_PAUSE_ARGUMENTS = ["passes", str(LONG_PAUSE_FRAMES), "500,3000,500,2500,500,2500", "200"]
+LONG_PAUSE_SETTINGS = {"HALO2_PORT_SOUND_QUEUE_MS": "4000"}
+LONG_PAUSE_FIRST_FRAMES = 24000
+LONG_PAUSE_SHORTFALL_US = 1000000
+LONG_PAUSE_MOST_US = 1500000
 # The game capture brings up to 1.03 s at once: a 2 s queue keeps it whole.
 WHOLE_QUEUE_MS = "2000"
 # The game's mixer while its frames come slower than one a second (whole-game
@@ -789,6 +807,35 @@ def held_host_check(run, name, dry_note):
             f"{', ' + hold_up_text(others) if others else ''})", problems)
 
 
+def long_pause_check(run, name, dry_note):
+    """A pause longer than the lead (LONG_PAUSE_ARGUMENTS): every frame in
+    order, none dropped, one dry spell after the first pass, shorter than
+    LONG_PAUSE_MOST_US, and any other only a busy machine's hold-up."""
+    problems = []
+    numbers = frame_numbers(run.record)
+    if numbers != list(range(LONG_PAUSE_FRAMES)):
+        problems.append(f"{len(numbers)} frames taken, not the {LONG_PAUSE_FRAMES} sent in order")
+    spells = run.spells(dry_note)
+    long_ = [s for s in spells if s[0] >= LONGEST_HOLD_UP_US]
+    # the first pass brings its 0.5 s, give or take what its pass came late
+    # or early by (under Wine a sleep may end a little early)
+    if len(long_) != 1 or not LONG_PAUSE_FIRST_FRAMES * 9 // 10 <= long_[0][1] < 2 * LONG_PAUSE_FIRST_FRAMES or \
+            long_[0][0] >= LONG_PAUSE_MOST_US:
+        problems.append(f"dry spells (us, frames, since the write before, in hand): {spells[:5]}")
+    others = [s for s in spells if s not in long_]
+    problems += hold_up_problems(others)
+    underruns, dropped = run.counts(name)
+    if dropped or any(not re.fullmatch(rf"sound: {name} output: \d+ underruns, 0 frames dropped", l)
+                      for l in run.stderr):
+        problems.append("messages " + (" | ".join(run.stderr) or "none"))
+    writes = run.value("WRITES")
+    problems += write_problems(writes)
+    gap = f"{long_[0][0] // 1000} ms" if len(long_) == 1 else "?"
+    return (f"{name} a pause longer than the lead ({LONG_PAUSE_FRAMES} frames in order, dry {gap} where the "
+            f"pause outlasted the lead by {LONG_PAUSE_SHORTFALL_US // 1000} ms"
+            f"{', then ' + hold_up_text(others) if others else ', then no gap'}, {write_text(writes)})", problems)
+
+
 class BackgroundRun:
     """A run of outputs_test that goes on while other checks run (the
     minute-long ones), its output in files."""
@@ -935,10 +982,11 @@ def outputs_linux(host, env, log):
         return BackgroundRun([driver, *arguments], out, settings, out / f"run{counter[0]}", record,
                              f"{output} outputs_test {' '.join(arguments)} {extra}")
 
-    slow = {}
+    slow, paused = {}, {}
     for kind in ("alsa", "pulse"):
         slow[kind] = (begin(["passes", str(MINUTE_FRAMES), SLOW_PASSES_MS], kind, HALO2_PORT_SOUND_QUEUE_MS=SLOW_QUEUE_MS),
                       begin(["passes", str(CONTRAST_FRAMES), SLOW_PASSES_MS], kind))
+        paused[kind] = begin(LONG_PAUSE_ARGUMENTS, kind, **LONG_PAUSE_SETTINGS)
 
     def finish():
         for kind, (minute, contrast) in slow.items():
@@ -948,6 +996,10 @@ def outputs_linux(host, env, log):
                     check(label, problems)
             except (OSError, RuntimeError) as error:
                 failures.append(f"{kind} slow passes: {str(error)[-2000:]}")
+            try:
+                check(*long_pause_check(paused[kind].finish(log), kind, dry_note[kind]))
+            except (OSError, RuntimeError) as error:
+                failures.append(f"{kind} long pause: {str(error)[-2000:]}")
     for kind in ("alsa", "pulse"):
         # the mixer's own spans, as the wave capture has them
         result = attempt(OUT / "mixer_test", [], kind)
@@ -1144,6 +1196,7 @@ def windows_outputs(host_env, log):
 
     slow = (begin(["passes", str(MINUTE_FRAMES), SLOW_PASSES_MS], "windows", HALO2_PORT_SOUND_QUEUE_MS=SLOW_QUEUE_MS),
             begin(["passes", str(CONTRAST_FRAMES), SLOW_PASSES_MS], "windows"))
+    paused = begin(LONG_PAUSE_ARGUMENTS, "windows", **LONG_PAUSE_SETTINGS)
 
     def attempt(arguments, output, **extra):
         counter[0] += 1
@@ -1291,6 +1344,10 @@ def windows_outputs(host_env, log):
                 check(label, problems)
         except (OSError, RuntimeError) as error:
             failures.append(f"slow passes: {str(error)[-2000:]}")
+        try:
+            check(*long_pause_check(paused.finish(log), "windows", "dry"))
+        except (OSError, RuntimeError) as error:
+            failures.append(f"long pause: {str(error)[-2000:]}")
         # after the minute-long runs: the burst's runs at once would hold
         # their threads up
         bad = repeated(["burst", "4800"], "auto", REPEAT_RUNS, REPEAT_AT_ONCE)
