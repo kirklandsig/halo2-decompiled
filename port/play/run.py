@@ -10,6 +10,8 @@ files the game opened (game path and result) and where the run stopped
 (function, offset, call chain and source file).
 
     python3 port/play/run.py --script campaign --seconds 600 --every 10 --name first
+    python3 port/play/run.py --script campaign --xbe FILE --name first
+                          # with the player's executable: past the physics start-up (never named)
     python3 port/play/run.py --no-data --seconds 20           # start-up and frame loop only
     python3 port/play/run.py --script campaign --dry-run      # the command and settings, no run
     python3 port/play/run.py --clean                          # delete every kept frame and scratch root
@@ -505,6 +507,10 @@ def summarise(tag_dir, letters, script_steps=()):
             else:
                 pad.append({"what": r[2].replace(ROOT + os.sep, "")})
     out["gamepad"] = pad
+    # each press's frames while held, and the frame pace around it (round 392)
+    held = held_frames(pad, progress)
+    if held:
+        out["held"] = held
     # the files the game opened, by drive, map files by letter
     fl = []
     for r in files:
@@ -518,6 +524,87 @@ def summarise(tag_dir, letters, script_steps=()):
 
 
 # ---------------------------------------------------------------- time per frame
+
+STICK_RE = re.compile(r"^(?P<stick>left|right) stick (?P<x>-?[\d.]+) (?P<y>-?[\d.]+)$")
+
+
+def frame_instants(progress):
+    """The run seconds at which progress.tsv's count of frames presented
+    went up, one entry a frame (several frames between two of its rows
+    come at that row's second)."""
+    key = next((k for k in (progress[0] if progress else {}) if k.startswith("frames")), None)
+    out = []
+    last = None
+    for r in progress if key else ():
+        try:
+            n, t = int(r[key] or 0), float(r["seconds"])
+        except (TypeError, ValueError):
+            continue
+        if last is not None and n > last:
+            out += [t] * (n - last)
+        last = n if last is None or n > last else last
+    return out
+
+
+def held_frames(pad, progress, around=20.0):
+    """For each press in the gamepad's steps (a button down and its up, or
+    a stick pushed and centred again): the frames the game presented while
+    it was held, about the number of the game's reads that saw it (the game
+    reads the gamepad once a pass of its main loop, and in the menus
+    presents one frame a pass); and the frame pace AROUND seconds before
+    and after it: the median and the longest time between two frames, and
+    the shortest time of two frames in a row. A d-pad press moves a menu's
+    focus once when one or two reads see it and again on each read from the
+    third, so at that pace a hold from the longest gap to under the
+    shortest two frames is one move; a stick push moves it on every read
+    that sees it once a frame takes 250 ms or more."""
+    instants = frame_instants(progress)
+    out = []
+    for i, p in enumerate(pad):
+        what, t0 = p.get("what", ""), p.get("run second")
+        if t0 is None or "line" not in p:
+            continue
+        m = STICK_RE.match(what)
+        if what.endswith(" down"):
+            name, done = what[:-5], (lambda q, b=what[:-5]: q.get("what") == b + " up")
+        elif m and (float(m.group("x")) or float(m.group("y"))):
+            name = "%s stick %s %s" % (m.group("stick"), m.group("x"), m.group("y"))
+
+            def done(q, s=m.group("stick")):
+                n = STICK_RE.match(q.get("what", ""))
+                return bool(n) and n.group("stick") == s and not float(n.group("x")) and not float(n.group("y"))
+        else:
+            continue
+        up = next((q for q in pad[i + 1:] if done(q) and q.get("run second") is not None), None)
+        if up is None:
+            continue
+        t1 = up["run second"]
+        near = [t for t in instants if t0 - around <= t <= t1 + around]
+        gaps = [b - a for a, b in zip(near, near[1:])]
+        pairs = [a + b for a, b in zip(gaps, gaps[1:])]
+        out.append({"line": p["line"], "press": name, "from": t0, "to": t1,
+                    "frames": sum(1 for t in instants if t0 < t <= t1),
+                    "median gap": sorted(gaps)[len(gaps) // 2] if gaps else None,
+                    "longest gap": max(gaps) if gaps else None,
+                    "shortest two": min(pairs) if pairs else None,
+                    "note": p.get("note", "")})
+    return out
+
+
+def held_text(held):
+    lines = ["presses and the frames presented while each was held (about the game's reads that saw it: a d-pad",
+             "move needs one or two, a stick push one; the pace 20 s around it: the median and longest time",
+             "between two frames and the shortest two frames in a row, in seconds):"]
+    for h in held:
+        pace = "no frames near it"
+        if h["median gap"] is not None:
+            pace = "pace %.2f / %.2f" % (h["median gap"], h["longest gap"])
+            if h["shortest two"] is not None:
+                pace += " / %.2f" % h["shortest two"]
+        lines.append("  line %-3d %-24s %7.1f to %7.1f s (%4.1f s): %d frames; %s  %s" % (
+            h["line"], h["press"], h["from"], h["to"], h["to"] - h["from"], h["frames"], pace, h["note"]))
+    return lines
+
 
 def chain_places(text):
     """A sample's call chain (link.py's samples.tsv, innermost first) as
@@ -706,6 +793,11 @@ def report_text(settings, summary, frames):
     if settings.get("env") or settings.get("link_args"):
         lines[-1] += "; run settings %s; link.py options %s" % (
             ", ".join(settings.get("env") or []) or "none", " ".join(settings.get("link_args") or []) or "none")
+    if settings.get("cache"):
+        lines[-1] += "; the cache drives z: and n: kept in build/play/cache/%s" % settings["cache"]
+    if settings.get("xbe"):
+        lines[-1] += ("; the player's executable named for the physics library's start-up values (%s; "
+                      "raw fault words left out of the logs)" % XBE_SETTING)
     lines.append("")
     r = summary.get("reached", {})
     if r:
@@ -750,6 +842,9 @@ def report_text(settings, summary, frames):
                     p["note"]))
             else:
                 lines.append("  %s" % p["what"])
+    if summary.get("held"):
+        lines.append("")
+        lines += held_text(summary["held"])
     if frames:
         lines.append("")
         lines.append("frames kept (number, run second, size, pixels not black, colours, checksum, why):")
@@ -881,13 +976,118 @@ def loopback_env(bases):
     return env
 
 
+# the game's cache drives: its copies of the maps (cache%03d files on both),
+# and on z: its preferences and font copies (src/unknown_213890.cpp,
+# src/unknown_214c30.cpp)
+CACHE_DRIVES = ("z", "n")
+
+
+def cache_folder(args):
+    """--cache NAME's folder, build/play/cache/NAME (None without it)."""
+    name = getattr(args, "cache", None)
+    return os.path.join(getattr(args, "out", PLAY_OUT), "cache", name) if name else None
+
+
+def cache_lock(folder):
+    """Takes a kept cache's lock (a folder beside it, NAME.lock, holding
+    the taker's process number), so no two runs use one cache at once;
+    one left by a process that is gone is taken over. Returns the lock's
+    path, or raises SystemExit naming the run that holds it."""
+    lock = folder + ".lock"
+    os.makedirs(os.path.dirname(folder), exist_ok=True)
+    for _ in range(2):
+        try:
+            os.mkdir(lock)
+        except FileExistsError:
+            try:
+                with open(os.path.join(lock, "pid")) as f:
+                    pid = int(f.read().strip() or 0)
+            except (OSError, ValueError):
+                pid = 0
+            alive = False
+            if pid > 0:
+                try:
+                    os.kill(pid, 0)
+                    alive = True
+                except ProcessLookupError:
+                    alive = False
+                except PermissionError:
+                    alive = True
+            if alive and pid != os.getpid():
+                raise SystemExit("run.py: --cache %s is in use by process %d; two runs at once need caches of "
+                                 "their own" % (os.path.basename(folder), pid))
+            shutil.rmtree(lock, ignore_errors=True)
+            continue
+        with open(os.path.join(lock, "pid"), "w") as f:
+            f.write("%d\n" % os.getpid())
+        return lock
+    raise SystemExit("run.py: --cache %s: its lock %s cannot be taken" % (os.path.basename(folder), lock))
+
+
+def cache_unlock(lock):
+    """Gives back a lock cache_lock took (None: nothing)."""
+    if lock:
+        shutil.rmtree(lock, ignore_errors=True)
+
+
+# --xbe FILE: the player's own executable, from which port/library's loader
+# takes the physics library's start-up values at the run's start
+# (port/library/README.md, "Physics start-up"; stop 9 without it). run.py
+# never opens the file, and no report, settings file or kept log names it
+# or holds a value the run took from it: its path is shown as XBE_SHOWN,
+# and link.py's raw words at a fault (the registers and the stack words of
+# run.log, which can hold such values) are taken out of the run's logs.
+XBE_SETTING = "HALO2_PORT_XBE"
+XBE_SHOWN = "(the player's executable)"
+RAW_WORDS_RE = re.compile(r"^port link: (?:registers|stack) ")
+HIDDEN_LOGS = ("run.log", "run.txt", "link.out")
+
+
+def hide_executable(path, xbe):
+    """Rewrites one of the run's logs in place: the executable's path becomes
+    XBE_SHOWN, and each run of link.py's raw register and stack word lines
+    becomes one line that counts them (the call chain by function names
+    stays in run.txt). Returns the number of raw lines taken out."""
+    if not xbe or not os.path.exists(path):
+        return 0
+    with open(path, errors="replace") as f:
+        lines = f.read().split("\n")
+    out, taken, run_len = [], 0, 0
+    for line in lines:
+        if RAW_WORDS_RE.match(line):
+            run_len += 1
+            continue
+        if run_len:
+            out.append("port play: %d lines of raw register and stack words taken out (the player's "
+                       "executable was named)" % run_len)
+            taken += run_len
+            run_len = 0
+        out.append(line.replace(xbe, XBE_SHOWN))
+    if run_len:
+        out.append("port play: %d lines of raw register and stack words taken out (the player's "
+                   "executable was named)" % run_len)
+        taken += run_len
+    with open(path, "w") as f:
+        f.write("\n".join(out))
+    return taken
+
+
 def run_environment(args):
     env = dict(os.environ)
     for name in list(env):
         if name.startswith("HALO2_PORT_DRIVE_"):
             del env[name]
+    env.pop(XBE_SETTING, None)
+    if getattr(args, "xbe", None):
+        env[XBE_SETTING] = args.xbe
     if args.data:
         env["HALO2_PORT_DRIVE_D"] = args.data
+    folder = cache_folder(args)
+    if folder:
+        # the runtime maps a drive named by HALO2_PORT_DRIVE_<LETTER> to that
+        # folder, and link.py never deletes such a folder after a run
+        for letter in CACHE_DRIVES:
+            env["HALO2_PORT_DRIVE_" + letter.upper()] = os.path.join(folder, letter)
     if not getattr(args, "keep_display", False):
         for name in DISPLAY_SETTINGS:
             env.pop(name, None)
@@ -907,9 +1107,18 @@ def clean(out_root=PLAY_OUT):
     gone = 0
     if not os.path.isdir(out_root):
         return 0
+    caches = os.path.join(out_root, "cache")
+    if os.path.isdir(caches):
+        # the kept cache drives (--cache): the game's copies of the user's maps
+        for name in sorted(os.listdir(caches)):
+            p = os.path.join(caches, name)
+            if os.path.isdir(p) and not os.path.islink(p):
+                shutil.rmtree(p)
+                gone += 1
+        shutil.rmtree(caches, ignore_errors=True)
     for name in sorted(os.listdir(out_root)):
         d = os.path.join(out_root, name)
-        if not os.path.isdir(d):
+        if not os.path.isdir(d) or name == "cache":
             continue
         for sub in ("frames", "root"):
             p = os.path.join(d, sub)
@@ -972,6 +1181,14 @@ def main(argv=None):
                          "PORT_ONLINE_ADDRESS=127.0.0.1, this copy's port base BASE and the other copies' "
                          "bases in PORT_ONLINE_LINK_BASES (two copies on one machine: one run.py each, "
                          "the bases swapped)")
+    ap.add_argument("--cache", metavar="NAME",
+                    help="keep the game's cache drives (z: and n:, its copies of the maps) in "
+                         "build/play/cache/NAME from run to run, so a later run finds the maps an earlier one "
+                         "copied there (the lobbies' wait for the map copies); they hold copies of the user's "
+                         "maps: --clean deletes them; two runs at once need names of their own")
+    ap.add_argument("--xbe", default=os.environ.get(XBE_SETTING), metavar="FILE",
+                    help="the player's own executable, for port/library's loader of the physics library's "
+                         "start-up values (default: %s from the environment); never named in a report" % XBE_SETTING)
     ap.add_argument("--env", action="append", default=[], help="NAME=VALUE for the run (repeatable)")
     ap.add_argument("--link-arg", action="append", default=[], help="any other link.py option (repeatable)")
     ap.add_argument("--jobs", type=int, default=12)
@@ -1001,6 +1218,16 @@ def main(argv=None):
         raise SystemExit("run.py: --seconds takes 0 (no limit) or more")
     if not re.match(r"^[\w.-]+$", args.name):
         raise SystemExit("run.py: a run's name is letters, digits, '.', '_' and '-'")
+    if args.cache is not None and not re.match(r"^[\w-]+$", args.cache):
+        raise SystemExit("run.py: a cache's name is letters, digits, '_' and '-'")
+    if any(e.partition("=")[0] == XBE_SETTING for e in args.env):
+        raise SystemExit("run.py: name the player's executable with --xbe, not --env (the report would name it)")
+    if args.xbe == "":
+        args.xbe = None
+    if args.xbe:
+        args.xbe = os.path.abspath(args.xbe)
+        if not args.dry_run and not args.report_only and not os.path.isfile(args.xbe):
+            raise SystemExit("run.py: --xbe names no file")
     loopback = online_loopback(args.online_loopback) if args.online_loopback is not None else []
     if loopback:
         if "--online-native" not in args.link_arg:
@@ -1022,7 +1249,8 @@ def main(argv=None):
                 "seconds": args.seconds, "graphics": args.graphics, "port_opt": args.port_opt,
                 "data": bool(args.data), "stand_ins": args.stand_in, "defines": args.define,
                 "trace": args.trace, "frames": args.frames, "every": args.every, "at": args.at,
-                "env": args.env, "link_args": args.link_arg, "online_loopback": loopback, "steps": len(steps)}
+                "env": args.env, "link_args": args.link_arg, "online_loopback": loopback, "steps": len(steps),
+                "cache": args.cache, "xbe": bool(args.xbe)}
     if args.report_only and os.path.exists(os.path.join(run_dir, "settings.json")):
         # the report of a run already made: its own settings, not today's
         with open(os.path.join(run_dir, "settings.json")) as f:
@@ -1032,6 +1260,7 @@ def main(argv=None):
     if args.dry_run:
         print("command: %s" % " ".join(cmd))
         print("run environment: %s" % ", ".join("%s=%s" % (k, "(the data folder)" if k == "HALO2_PORT_DRIVE_D"
+                                                           else XBE_SHOWN if k == XBE_SETTING
                                                            else env[k]) for k in sorted(env)
                                                  if k.startswith("HALO2_PORT_")
                                                  or any(e.split("=", 1)[0] == k for e in args.env)))
@@ -1047,6 +1276,12 @@ def main(argv=None):
                              "its base plus %d to %d free); give this copy another base" % (
                                  loopback[0], ", ".join(str(b) for b in busy), GAME_PORTS[0], GAME_PORTS[-1]))
 
+    held_lock = None
+    if args.cache and not args.report_only:
+        folder = cache_folder(args)
+        held_lock = cache_lock(folder)
+        for letter in CACHE_DRIVES:
+            os.makedirs(os.path.join(folder, letter), exist_ok=True)
     letters = MapLetters(os.path.join(args.out, "map-letters.tsv"))
     keeper = FrameKeeper(os.path.join(tag_dir, "run", "frame.bmp"), os.path.join(run_dir, "frames"),
                          args.frames, args.every, args.at, args.png)
@@ -1092,6 +1327,7 @@ def main(argv=None):
                 print("run.py: stopped from outside after %.0f s of the run; the run is stopped and its scratch "
                       "root deleted (no report: link.py writes its files only at the end of a run)" % (
                           time.time() - (run_started or launched)))
+                cache_unlock(held_lock)
                 return 130
             finally:
                 signal.signal(signal.SIGTERM, previous)
@@ -1103,9 +1339,11 @@ def main(argv=None):
                      "watch.tsv"):
             src = os.path.join(tag_dir, name)
             if os.path.exists(src) and os.path.getmtime(src) >= launched:
+                hide_executable(src, args.xbe)  # link.py's own copy too
                 shutil.copyfile(src, os.path.join(run_dir, name))
             elif os.path.exists(os.path.join(run_dir, name)):
                 os.unlink(os.path.join(run_dir, name))
+        hide_executable(os.path.join(run_dir, "link.out"), args.xbe)
     frames = []
     for number, second, path, why in keeper.kept:
         try:
@@ -1160,6 +1398,7 @@ def main(argv=None):
         f.write(text)
     print(text, end="")
     print("run.py: report in %s" % os.path.relpath(os.path.join(run_dir, "report.txt"), ROOT))
+    cache_unlock(held_lock)
     return 0
 
 

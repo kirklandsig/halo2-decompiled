@@ -117,6 +117,18 @@ void PORT_NET_CALL port_net_set_last(int reason, int detail);
 int PORT_NET_CALL port_net_socket(int family, int kind);
 int PORT_NET_CALL port_net_close(int s);
 int PORT_NET_CALL port_net_bind(int s, const struct port_net_address *address);
+/* Prints one line to the standard error: the port could not bind the
+   game's port game_port (address: the host's port, the base added), with
+   the host's reason, read from the calling thread's last failure, which
+   it leaves as it was. The game reads no reason from a failed bind
+   (function_b4ed0 0xb4ed0), and network_link_open 0x92bf0 then closes
+   the link's other ports and keeps the link closed, with nothing on the
+   screen; so a copy whose ports another program holds would otherwise
+   say nothing (online_native.cpp calls it for the game's ports and the
+   port's own probe port). */
+void PORT_NET_CALL port_net_report_bind(unsigned game_port, const struct port_net_address *address);
+/* how many such lines this process has printed (for the tests) */
+unsigned long PORT_NET_CALL port_net_bind_reports(void);
 int PORT_NET_CALL port_net_connect(int s, const struct port_net_address *address);
 int PORT_NET_CALL port_net_send(int s, const void *buffer, int length);
 int PORT_NET_CALL port_net_receive(int s, void *buffer, int length);
@@ -248,8 +260,8 @@ void PORT_NET_CALL port_net_trace(const char *name, const void *frame, unsigned 
    the host's socket number; KIND the header's kind (plain, secure,
    qos-probe, qos-reply, or its number); LENGTH the game's bytes after the
    header; PORT the host's port (the game port plus the base of the copy
-   at that end); HEAD the first 8 of the game's bytes in hex; MS the time
-   since the first line of either trace.
+   at that end); HEAD the first 16 of the game's bytes in hex (8 before
+   round 248); MS the time since the first line of either trace.
    A send that fails says so after the length. Without the setting nothing
    is written. */
 #define PORT_NET_TRACE_SEND 0
@@ -363,6 +375,24 @@ int PORT_NET_CALL port_voice_heard_from(unsigned int talker, struct port_voice_h
    listener only the frames meant for it, and none while it is out of
    reach), and "first" is that frame's number */
 void PORT_NET_CALL port_voice_heard_anew(unsigned int talker);
+
+/* the speakers (round 250): the engine's port 4, which the game turns on
+   for a talker with playback priority 0 and off with -1, and gives the
+   talker's mix bins for (function_57eb0 0x57eb0, function_58590 0x58590,
+   function_583c0). The host side passes both on to the sound device's
+   voice source (port/sound/voice_source.h) and feeds it every frame of a
+   talker's that carries speech (port_voice_play), decoded, and the frames
+   of voice mail played on the speakers as talker PORT_VOICE_MAIL_EAR +
+   the port. A frame of the scripted headset carries no speech and is not
+   fed. The talker is the game's (0 to 15); bins is the game's mix bin
+   list, a count and a pointer to that many pairs of a bin and a volume
+   in hundredths of a decibel, or NULL */
+#define PORT_VOICE_SPEAKERS 4
+void PORT_NET_CALL port_voice_speakers_route(unsigned int talker, const void *bins);
+void PORT_NET_CALL port_voice_speakers_enable(unsigned int talker, int on);
+/* the frames fed to the speakers for a talker (0 to 15, or
+   PORT_VOICE_MAIL_EAR and the 3 after it), for the tests */
+unsigned int PORT_NET_CALL port_voice_speakers_fed(unsigned int talker);
 
 /* the engine's counts of how a remote talker's frames came */
 struct port_voice_order

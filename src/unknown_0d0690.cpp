@@ -3755,6 +3755,13 @@ real function_30bf0(vector3f *vector);
 // to eight unused longs 24-41 (best 24: the second with eight). So with the shared helper no symbol count
 // reaches the 2 either; its rows and three cross products sort differently from retail's in this caller.
 // Next: the code selection after the rank sort for the dot's j product, on the 2 base.
+// M3 lane 1 r252 (204). The vector3f_assign form evaluates its three pins right to left (blue first, all stored at the
+// end); retail pins red first and stores each component at once, the per-component form main had before. Per-component
+// pins with the pinned_real products 232 (the pin block is then retail's but for the square), with lighting_pin
+// products 239; that plus the square right after the direction1 negate 119 (moved declaration, match-only), after the
+// limited copy 122; plus the mobile flag started false and set under the test 112 (1871 bytes, first +0x140: every
+// instruction through the colour2 floors equal; left: the angle load hoisted above the blend, the rotation's product
+// operand order, the scale and luminance registers). Held as a patch. Body unchanged.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {

@@ -1249,6 +1249,11 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // test as nested ifs and the body's outer `{ }` block removed 317 each (same code); the live-and-hosted test named
 // once for both transition arms 415 (1570 B); the ratings-flag and player-count `transition = false` arms merged with
 // `||` 424 (1581 B); the members-ready property cleared whole before `kind = 4` 431. Body unchanged at 317.
+// M3 lane 5 r332 (fast screen with 0x58d20, 0x5b040, 0x5b060, 0x5b080, 0x706f0, 0x71e00 and 0x75890, all MATCH): the
+// first two arms as early returns 432 (1589 B, the data getter still expanded); the owner read through the
+// parameter at each use 463 (1610 B); the two session locals declared the other way round 319; the result flag
+// declared inside the outer block 317 (same code); the owner's 0x3c pointer read ahead of the elapsed time 400.
+// Diagnostic only: the data getter under one more test 398 (1589 B). Still BLOCKED-BY 0x5b080. Body unchanged.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

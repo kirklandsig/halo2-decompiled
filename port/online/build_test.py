@@ -70,8 +70,10 @@ NATIVE_SOURCES = ("online_offline.cpp", "online_native.cpp", "online_offline_tes
                   "online_native_test.cpp")
 # both hosts' parts are built on every host: the one that is not this
 # host's is an empty object
+# (voice_speakers_test_stand_in.c stands in for the sound device's voice
+# source, which these programs do not link; port/link.py leaves it out)
 HOST_SOURCES = ("online_host.c", "online_host_windows.c", "voice_codec.c", "voice_sound.c",
-                "voice_sound_windows.c", "online_native_test_host.c")
+                "voice_sound_windows.c", "voice_speakers_test_stand_in.c", "online_native_test_host.c")
 PORT_HOST_SOURCES = HOST_SOURCES[:-1]
 # the sound headset's test runs with this library in front of the host's
 SERVER_SOURCE = "online_native_test_server.c"
