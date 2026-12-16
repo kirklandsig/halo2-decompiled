@@ -1908,6 +1908,12 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // size as function_259d0 over the state's two bounds 847 (3491 B); the three spawn velocities as function_x82e52f(seed)
 // times the state's scale 822 (3483 B); the spawn position and jitter draws as function_259d0(seed, -1.0f, 1.0f) 851
 // (3495 B). Still BLOCKED-BY 0x38390 (the link's inline limit). Body unchanged.
+// M3 lane 16 r280 (fast with 0x38390 MATCH each run; control 822 at 3483 B, +0x17; 0x38390 expands in every form):
+// the volume gather through a named element pointer (four uses) 821 (-1, under the bar); the gather's store and count
+// step as two statements 822 (same code); the frame step read from its global at each of its five uses 822; the drift
+// read from the definition at each of its three uses 832; the velocity divided by the lifetime in place of the
+// reciprocal product 822 (other code in the velocity rows). Still BLOCKED-BY 0x38390 (the link's inline limit). Body
+// unchanged at 822.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

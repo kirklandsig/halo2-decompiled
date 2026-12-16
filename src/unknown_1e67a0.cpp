@@ -2068,6 +2068,11 @@ struct s_physics_initial_state
 // with the moved-away dot as (rotated, goal) 74 (1385 B); that with bit_vector_set on flag bits 1..4 76; with both
 // crosses through cross3f_staged 74; with bit_vector_set and both staged crosses 76; with only the old cross staged 74.
 // The four rotation j/k products still load the axis first at +0x1f3. Body unchanged.
+// M3 lane 16 r280 (fast; control 75 at 1385/1382 B, +0x1f3): the up vector as `&state->up` at its three uses (no
+// pointer local) 111 (1393 B); the velocity rows through the existing vector3f_scale 133 (retail's 1382 B, the
+// rotation still axis-first at +0x1f3), that with no up pointer local 164 (1382 B); the scale read from the
+// speed_scale parameter 390 (1345 B); the component bit tested as `& 2` without the bool conversion 387 (1336 B);
+// the alignment dot with its operands swapped 75 (same code). Body unchanged at 75.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,
