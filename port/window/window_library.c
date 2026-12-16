@@ -19,7 +19,13 @@
    the library makes one), or into the library's own off-screen pixel
    surface of the window, each pixel by this code (the picture fitted
    with bars, window.c), handed to the window system (surface; also
-   auto's way when no accelerated renderer is made); the library's event queue read for the
+   auto's way when no accelerated renderer is made). The picture's filter
+   (HALO2_PORT_WINDOW_FILTER, README.md "Sharp or smooth pixels") is the
+   renderer's scaling of the frame's texture, nearest or linear, and for
+   the sharp filter a pass of the renderer's into a texture at the whole
+   factors' size first; the surface's is window.c's own drawing. While
+   the window is hidden or minimised nothing is drawn. The
+   library's event queue is read for the
    keys (by position), the mouse's buttons, wheel and relative motion, the
    focus, the window's changes of size and uncovered parts, and the
    close. The library's own
@@ -62,8 +68,11 @@
 #define PORT_LIBRARY_FRAME_HEIGHT 64
 /* window flags: shown, resizable by the player, full screen in the
    desktop's own mode (no change of the display's mode); and, as the
-   window's flags call reports it, the keyboard's focus */
+   window's flags call reports it, the keyboard's focus, and the window
+   hidden or minimised */
 #define PORT_LIBRARY_SHOWN 0x4u
+#define PORT_LIBRARY_HIDDEN 0x8u
+#define PORT_LIBRARY_MINIMISED 0x40u
 #define PORT_LIBRARY_RESIZABLE 0x20u
 #define PORT_LIBRARY_FULLSCREEN_DESKTOP 0x1001u
 #define PORT_LIBRARY_INPUT_FOCUS 0x200u
@@ -94,13 +103,18 @@
 /* a wheel event's direction: 1 when the system turns the wheel round */
 #define PORT_LIBRARY_WHEEL_FLIPPED 1u
 /* the 2-D renderer: the kinds asked for (software, or accelerated by the
-   graphics card), a texture the program writes often, no blending, and
-   scaling by the nearest texel */
+   graphics card) and, as its information reports them, its drawing into
+   textures; a texture the program writes often, or one the renderer
+   draws into; no blending; scaling by the nearest texel, or blended from
+   the four texels round a pixel's centre (linear) */
 #define PORT_LIBRARY_RENDER_SOFTWARE 0x1u
 #define PORT_LIBRARY_RENDER_ACCELERATED 0x2u
+#define PORT_LIBRARY_RENDER_TARGETS 0x8u
 #define PORT_LIBRARY_TEXTURE_STREAMING 1
+#define PORT_LIBRARY_TEXTURE_TARGET 2
 #define PORT_LIBRARY_BLEND_NONE 0
 #define PORT_LIBRARY_SCALE_NEAREST 0
+#define PORT_LIBRARY_SCALE_LINEAR 1
 
 /* the start of the library's pixel format record */
 struct port_library_format
@@ -227,17 +241,27 @@ static void (*port_library_render_present)(void *renderer);
 static int (*port_library_read_pixels)(void *renderer, const struct port_library_rect *rect, uint32_t format,
 	void *pixels, int pitch);
 static int (*port_library_texture_scale)(void *texture, int mode); /* optional (newer versions) */
+static int (*port_library_render_target)(void *renderer, void *texture); /* optional: the sharp filter's pass */
 
 static unsigned char *port_library_scratch;
 static size_t port_library_scratch_size;
 
 /* the way frames are drawn: the renderer (with its texture of the frame's
    size, remade when the frame's size changes or the renderer's device was
-   lost), or the window's surface while there is none */
+   lost), or the window's surface while there is none. The frame's texture
+   is scaled linear or by the nearest texel as the filter needs it
+   (port_window_smoothing); for the sharp filter the renderer first draws
+   it into a second texture, its target, at the whole factors' size, each
+   frame pixel repeated, and that texture is drawn linear to the picture.
+   port_library_targets: the renderer draws into textures (the sharp
+   filter's pass; without it the sharp filter is linear) */
 static void *port_library_renderer;
 static void *port_library_texture;
 static unsigned port_library_texture_width, port_library_texture_height;
-static int port_library_texture_lost;
+static int port_library_texture_lost, port_library_texture_linear;
+static void *port_library_target;
+static unsigned port_library_target_width, port_library_target_height;
+static int port_library_targets;
 static char port_library_renderer_name[24];
 /* for tests (port_window_library_keep_drawn): each frame the renderer
    draws read back before it goes to the display */
@@ -295,9 +319,6 @@ static void port_library_choose_drawing(void)
 	}
 #undef PORT_LIBRARY_CALL
 	*(void **)&port_library_texture_scale = dlsym(port_library, "SDL_SetTextureScaleMode");
-	/* the nearest texel when the picture is scaled (the library's default;
-	   set for a version without the texture's own scaling call) */
-	port_library_set("SDL_RENDER_SCALE_QUALITY", "nearest");
 	port_library_renderer = port_library_create_renderer(port_library_window, -1,
 		how && strcmp(how, "software") == 0 ? PORT_LIBRARY_RENDER_SOFTWARE : PORT_LIBRARY_RENDER_ACCELERATED);
 	if (!port_library_renderer)
@@ -313,6 +334,30 @@ static void port_library_choose_drawing(void)
 	memset(&info, 0, sizeof(info));
 	snprintf(port_library_renderer_name, sizeof(port_library_renderer_name), "%s",
 		port_library_renderer_info(port_library_renderer, &info) == 0 && info.name ? info.name : "(unnamed)");
+	/* the sharp filter's pass: the renderer's drawing into a texture */
+	*(void **)&port_library_render_target = dlsym(port_library, "SDL_SetRenderTarget");
+	port_library_targets = port_library_render_target && (info.flags & PORT_LIBRARY_RENDER_TARGETS);
+	if (!port_library_targets && strcmp(port_window_filter_name(), "sharp") == 0)
+		port_window_note("the window library's renderer cannot draw into a texture; the sharp filter is linear there");
+}
+
+/* a texture of the renderer's for the frame (streaming) or the sharp
+   filter's pass (target): 32-bit pixels, no blending, scaled linear or by
+   the nearest texel (the texture's own scaling call where the library has
+   it; else the library's scaling setting, which a texture takes when it is
+   made) */
+static void *port_library_make_texture(int access, unsigned width, unsigned height, int linear)
+{
+	void *texture;
+	port_library_set("SDL_RENDER_SCALE_QUALITY", linear ? "linear" : "nearest");
+	texture = port_library_create_texture(port_library_renderer, PORT_LIBRARY_XRGB32, access, (int)width,
+		(int)height);
+	if (!texture)
+		return NULL;
+	port_library_texture_blend(texture, PORT_LIBRARY_BLEND_NONE);
+	if (port_library_texture_scale)
+		port_library_texture_scale(texture, linear ? PORT_LIBRARY_SCALE_LINEAR : PORT_LIBRARY_SCALE_NEAREST);
+	return texture;
 }
 
 /* the renderer gave up: it is let go, and the window's surface draws from
@@ -326,6 +371,9 @@ static void port_library_renderer_failed(const char *what)
 	if (port_library_texture)
 		port_library_destroy_texture(port_library_texture);
 	port_library_texture = NULL;
+	if (port_library_target)
+		port_library_destroy_texture(port_library_target);
+	port_library_target = NULL;
 	port_library_destroy_renderer(port_library_renderer);
 	port_library_renderer = NULL;
 	port_library_renderer_name[0] = 0;
@@ -480,43 +528,95 @@ static int port_library_show_surface(const unsigned char *pixels, unsigned width
 /* by the renderer: the frame at its own size into the texture (made again
    at another size, or after the renderer's device was lost), the inside
    cleared black, the texture drawn at the picture's place (scaled there
-   by the nearest texel), handed to the display. The inside's size is the
-   renderer's output, in the display's pixels. -1 when the renderer gave
-   up (the surface then draws) */
+   by the nearest texel, or linear by the filter; for the sharp filter
+   drawn first into the target texture at the whole factors' size, which
+   is then drawn linear to the picture), handed to the display. The
+   inside's size is the renderer's output, in the display's pixels. -1
+   when the renderer gave up (the surface then draws) */
 static int port_library_render(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
 	struct port_window_picture *picture)
 {
-	int out_width = 0, out_height = 0;
+	int out_width = 0, out_height = 0, smooth, linear;
+	unsigned factor_x = 1, factor_y = 1;
 	struct port_library_rect to;
 	if (port_library_output_size(port_library_renderer, &out_width, &out_height) != 0 || out_width <= 0 ||
 		out_height <= 0)
 		return 0;
 	port_window_fit(width, height, (unsigned)out_width, (unsigned)out_height, picture);
+	if (port_library_texture_lost && port_library_target)
+	{
+		/* the device was lost: the pass's texture too is made again when
+		   it is next needed */
+		port_library_destroy_texture(port_library_target);
+		port_library_target = NULL;
+	}
+	smooth = port_window_smoothing(width, height, picture->width, picture->height, &factor_x, &factor_y);
+	if (smooth == PORT_WINDOW_SHARP && !port_library_targets)
+		smooth = PORT_WINDOW_LINEAR;
+	if (smooth == PORT_WINDOW_SHARP)
+	{
+		/* the pass's texture: the frame's size times the factors */
+		unsigned target_width = width * factor_x, target_height = height * factor_y;
+		if (port_library_target && (target_width != port_library_target_width ||
+				target_height != port_library_target_height))
+		{
+			port_library_destroy_texture(port_library_target);
+			port_library_target = NULL;
+		}
+		if (!port_library_target)
+		{
+			port_library_target = port_library_make_texture(PORT_LIBRARY_TEXTURE_TARGET, target_width, target_height, 1);
+			port_library_target_width = target_width;
+			port_library_target_height = target_height;
+		}
+		if (!port_library_target)
+		{
+			static char text[200]; /* once: the pass is not tried again */
+			snprintf(text, sizeof(text), "the window library's renderer could not make the sharp filter's texture "
+				"of %u x %u (%s); the sharp filter is linear from now on", target_width, target_height,
+				port_library_error());
+			port_window_note(text);
+			port_library_targets = 0;
+			smooth = PORT_WINDOW_LINEAR;
+		}
+	}
+	linear = smooth == PORT_WINDOW_LINEAR;
 	if (port_library_texture &&
-		(port_library_texture_lost || width != port_library_texture_width || height != port_library_texture_height))
+		(port_library_texture_lost || width != port_library_texture_width || height != port_library_texture_height ||
+			(linear != port_library_texture_linear && !port_library_texture_scale)))
 	{
 		port_library_destroy_texture(port_library_texture);
 		port_library_texture = NULL;
 	}
 	if (!port_library_texture)
 	{
-		port_library_texture = port_library_create_texture(port_library_renderer, PORT_LIBRARY_XRGB32,
-			PORT_LIBRARY_TEXTURE_STREAMING, (int)width, (int)height);
+		port_library_texture = port_library_make_texture(PORT_LIBRARY_TEXTURE_STREAMING, width, height, linear);
 		if (!port_library_texture)
 		{
 			port_library_renderer_failed("make a texture of the frame's size");
 			return -1;
 		}
-		port_library_texture_blend(port_library_texture, PORT_LIBRARY_BLEND_NONE);
-		if (port_library_texture_scale)
-			port_library_texture_scale(port_library_texture, PORT_LIBRARY_SCALE_NEAREST);
 		port_library_texture_width = width;
 		port_library_texture_height = height;
-		port_library_texture_lost = 0;
+		port_library_texture_linear = linear;
 	}
+	else if (linear != port_library_texture_linear)
+	{
+		port_library_texture_scale(port_library_texture, linear ? PORT_LIBRARY_SCALE_LINEAR : PORT_LIBRARY_SCALE_NEAREST);
+		port_library_texture_linear = linear;
+	}
+	port_library_texture_lost = 0;
 	if (port_library_update_texture(port_library_texture, NULL, pixels, (int)pitch) != 0)
 	{
 		port_library_renderer_failed("take the frame");
+		return -1;
+	}
+	if (smooth == PORT_WINDOW_SHARP &&
+		(port_library_render_target(port_library_renderer, port_library_target) != 0 ||
+			port_library_copy(port_library_renderer, port_library_texture, NULL, NULL) != 0 ||
+			port_library_render_target(port_library_renderer, NULL) != 0))
+	{
+		port_library_renderer_failed("draw the sharp filter's pass");
 		return -1;
 	}
 	to.x = (int)picture->x;
@@ -526,7 +626,8 @@ static int port_library_render(const unsigned char *pixels, unsigned width, unsi
 	port_library_viewport(port_library_renderer, NULL);
 	port_library_draw_colour(port_library_renderer, 0, 0, 0, 255);
 	if (port_library_clear(port_library_renderer) != 0 ||
-		(to.width > 0 && to.height > 0 && port_library_copy(port_library_renderer, port_library_texture, NULL, &to) != 0))
+		(to.width > 0 && to.height > 0 && port_library_copy(port_library_renderer,
+			smooth == PORT_WINDOW_SHARP ? port_library_target : port_library_texture, NULL, &to) != 0))
 	{
 		port_library_renderer_failed("draw the picture");
 		return -1;
@@ -557,6 +658,11 @@ static int port_library_render(const unsigned char *pixels, unsigned width, unsi
 static int port_library_show(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
 	struct port_window_picture *picture)
 {
+	/* hidden or minimised: nothing of the window is seen, so nothing is
+	   drawn (the frame is not in the window; the first frame after the
+	   window comes back is drawn whole) */
+	if (port_library_window_flags(port_library_window) & (PORT_LIBRARY_HIDDEN | PORT_LIBRARY_MINIMISED))
+		return 0;
 	if (port_library_renderer)
 	{
 		int drawn = port_library_render(pixels, width, height, pitch, picture);

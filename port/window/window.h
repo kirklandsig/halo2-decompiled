@@ -90,6 +90,8 @@ struct port_window_status
 	unsigned long read_microseconds;        /* the calls before the game's reads of the port */
 	unsigned long worst_frame_microseconds; /* the longest single frame (its showing and events) */
 	char backend[96];         /* which window calls, and the library's video driver */
+	unsigned long undrawn;    /* frames handed to the open window but not drawn: it was hidden or minimised
+	                             (or the drawing failed); not counted in frames */
 };
 void PORT_WINDOW_CALL port_window_read_status(struct port_window_status *status);
 

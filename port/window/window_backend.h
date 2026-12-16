@@ -14,7 +14,17 @@
    picture of the frame's shape (or of HALO2_PORT_WINDOW_ASPECT) that fits
    the window's inside, centred, and the rest is black bars
    (port_window_fit). A backend draws the frame there, by the nearest
-   pixel (port_window_draw), or has the system scale it to that place. */
+   pixel (port_window_draw), or has the system scale it to that place.
+
+   The picture's filter (HALO2_PORT_WINDOW_FILTER, README.md "Sharp or
+   smooth pixels"): nearest (the default: each picture pixel the frame's
+   pixel nearest its centre), linear (each picture pixel blended from the
+   four frame pixels round its centre, weighted by distance) or sharp (the
+   frame first made larger by the largest whole factor that fits the
+   picture, each pixel repeated, then linear from that to the picture's
+   size, so only the seams between the frame's pixels are blended).
+   port_window_smoothing tells a backend what a picture of a given size
+   needs; port_window_draw draws every filter on the processor. */
 #ifndef PORT_WINDOW_BACKEND_H
 #define PORT_WINDOW_BACKEND_H
 
@@ -115,10 +125,28 @@ void port_window_fit(unsigned frame_width, unsigned frame_height, unsigned area_
 	struct port_window_picture *picture);
 
 /* the frame drawn into an area of 32-bit pixels (blue, green, red, the
-   fourth byte opaque) at the picture's place, each of the picture's
-   pixels the frame's pixel nearest its centre, and the bars black */
+   fourth byte opaque) at the picture's place, by the filter (each of the
+   picture's pixels the frame's pixel nearest its centre, or blended as
+   port_window_smoothing says), and the bars black */
 void port_window_draw(unsigned char *area, size_t area_pitch, const unsigned char *pixels, unsigned width,
 	unsigned height, unsigned pitch, const struct port_window_picture *picture);
+
+/* what a picture of the given size needs by HALO2_PORT_WINDOW_FILTER:
+   PORT_WINDOW_NEAREST (the nearest pixel gives it: the nearest filter,
+   linear at the frame's own size, sharp at a whole multiple of the frame
+   both ways), PORT_WINDOW_LINEAR (blended from the frame itself: linear,
+   or sharp where no whole factor above 1 fits), or PORT_WINDOW_SHARP (the
+   frame first made factor_x times wider and factor_y times taller, each
+   pixel repeated, then blended to the picture's size; factor_x by
+   factor_y is never larger than the picture). The factors are 1 but for
+   PORT_WINDOW_SHARP */
+#define PORT_WINDOW_NEAREST 0
+#define PORT_WINDOW_LINEAR 1
+#define PORT_WINDOW_SHARP 2
+int port_window_smoothing(unsigned frame_width, unsigned frame_height, unsigned picture_width,
+	unsigned picture_height, unsigned *factor_x, unsigned *factor_y);
+/* the filter's name (nearest, linear or sharp), for the opening line */
+const char *port_window_filter_name(void);
 
 /* the settings' text (window.c) */
 const char *port_window_setting(const char *name);

@@ -1,7 +1,8 @@
 <!-- port/window: notes for the port's window: what it does, how a player
      turns it on (with the sound, through demo.py), the picture in a
      resized or full-screen window, full
-     screen and the display's size, the keyboard and mouse map, its
+     screen and the display's size, the two ways to draw, the picture's
+     filter (sharp or smooth pixels), the keyboard and mouse map, its
      calls, how it is tested, the checklist for a person at a real
      display, and what it needs from the other port lanes. -->
 
@@ -15,7 +16,7 @@ as before (frames only to the frame file, `port/graphics/README.md`).
 | File | What it is |
 | --- | --- |
 | `window.h` | the calls for the graphics device and other host code (below) |
-| `window.c` | the part both hosts share: the settings, the keyboard and mouse map, the gamepad, the close |
+| `window.c` | the part both hosts share: the settings, the keyboard and mouse map, the gamepad, the close, the picture's fit and its drawing on the processor (each filter: "Sharp or smooth pixels") |
 | `window_library.c` | the window through the host's window library, loaded at run time: the open-source SDL library, version 2 (`libSDL2-2.0.so.0` on Linux, `SDL2.dll` on Windows); the frames drawn by its 2-D renderer on the graphics card or into its surface of the window ("Two ways to draw") |
 | `window_system.c` | Windows only: the window through Windows's own window calls, loaded at run time, when no library DLL is there |
 | `window_backend.h` | what the common part and the two backends share |
@@ -40,7 +41,11 @@ bars where the window's shape differs ("The picture"). The window draws
 with the window library's accelerated 2-D renderer where the library
 makes one, scaling on the graphics card (`--renderer surface` draws each
 pixel on the processor instead, as before round 334: "Two ways to
-draw"). Closing the
+draw"). In full screen or a resized window the picture is not a whole
+multiple of the frame, and its pixels are then of two sizes;
+`--filter sharp` keeps them sharp and blends only the seams between
+them, `--filter linear` blends the whole picture ("Sharp or smooth
+pixels"; the default is the nearest pixel, as before round 335). Closing the
 window, or Ctrl+C in the terminal, ends the run. `demo.py --controls` prints the controls,
 `--dry-run` what it would set and start. It draws with the Vulkan backend
 (`--graphics software` for the software path), keeps the console's
@@ -253,12 +258,13 @@ below). For a run of lane 7's link:
 | `HALO2_PORT_WINDOW_MAP`, `HALO2_PORT_WINDOW_MAP_FILE` | the keyboard and mouse map (below) |
 | `HALO2_PORT_WINDOW_LIBRARY` | the window library's file in place of the default; on Windows `system` takes Windows's own calls |
 | `HALO2_PORT_WINDOW_DRIVER` | the library's video driver (its own name for it); unset, the library picks one |
-| `HALO2_PORT_WINDOW_COUNTS=N` | three lines on the standard error every N frames shown: frames, with the frames a second since the last line (before the first, since the window opened: the rate the game presents at), events, the game's reads of the window's port, and the window's own time since the last line ("The window's own cost"); then the last picture's size and place in the window's inside, whether the window is full screen, the full-screen switches, the frames shown again and the times full screen was put over its display again; then the frame itself: its number, the seconds since the window opened, its size, how many of its pixels are not black (a pixel whose blue, green and red are all 0 is black) and a checksum of its colours (the 32-bit FNV-1a sum of every pixel's blue, green and red in the order of the rows: two frames with the same sum are the same picture). The frame's line is worked out only when a line of counts is due, outside the window's own time (default none) |
+| `HALO2_PORT_WINDOW_COUNTS=N` | three lines on the standard error every N frames shown: frames, with the frames a second since the last line (before the first, since the window opened: the rate the game presents at), events, the game's reads of the window's port, and the window's own time since the last line ("The window's own cost"); then the last picture's size and place in the window's inside, whether the window is full screen, the full-screen switches, the frames shown again, the times full screen was put over its display again and the frames not drawn (the window hidden or minimised); then the frame itself: its number, the seconds since the window opened, its size, how many of its pixels are not black (a pixel whose blue, green and red are all 0 is black) and a checksum of its colours (the 32-bit FNV-1a sum of every pixel's blue, green and red in the order of the rows: two frames with the same sum are the same picture). The frame's line is worked out only when a line of counts is due, outside the window's own time (default none) |
 | `HALO2_PORT_WINDOW_FULLSCREEN=1` | full screen from the first frame (F11 or Alt+Enter still switch; default: a window) |
 | `HALO2_PORT_WINDOW_FULLSCREEN_KEY=K` | the key that switches full screen, a key's name as in the map (`f10`, `key70`, ...), or `none`; default `f11`. Alt+Enter switches whatever this is |
 | `HALO2_PORT_WINDOW_FIT=whole` | the picture only at whole multiples of the frame (sharp pixels, wider bars); default `any`: as large as the window holds |
 | `HALO2_PORT_WINDOW_ASPECT=W:H` | the shape the picture is shown at, two whole numbers from 1 to 100 (`16:9`, `4:3`); default the frame's own (square pixels). For frames meant for a wide screen ("The picture") |
 | `HALO2_PORT_WINDOW_RENDERER` | how the window library's window draws ("Two ways to draw"): `auto` (default) the library's accelerated 2-D renderer, scaling on the graphics card, when the library makes one, else the window's surface; `accelerated` or `software` that renderer (else the surface, with one line); `surface` the window's surface, each pixel by the window's code (the only way before round 334). Windows's own calls ignore it |
+| `HALO2_PORT_WINDOW_FILTER` | the picture's filter where it is not a whole multiple of the frame ("Sharp or smooth pixels"): `nearest` (default) each picture pixel the frame's nearest, so the frame's pixels come out in two sizes; `linear` blended from the four frame pixels round each picture pixel's centre (soft); `sharp` the frame first made larger by the largest whole factor that fits, then blended to the picture's size (sharp pixels of one size, blended only at their seams). Every way to draw takes it; another word gets one line and the nearest pixel |
 
 Without the library, or with no display to open a window on, one line
 on the standard error says so (`port window: no window (...); the run
@@ -279,9 +285,20 @@ driver, the map and the gamepad port.
   the library makes an accelerated renderer; "Two ways to draw"), or
   each pixel is written into the library's own pixel surface of the
   window (its 32-bit formats directly, any other through the library's
-  conversion), which needs no graphics device; the frame's pace is the
+  conversion), which needs no graphics device; the picture's filter
+  (`HALO2_PORT_WINDOW_FILTER`) is the renderer's scaling or the window's
+  own drawing ("Sharp or smooth pixels"); the frame's pace is the
   device's (the game's own frame interval): the renderer never waits for
   the display's refresh.
+- **Hidden or minimised.** While the window is minimised (or hidden) it
+  draws nothing: none of it is seen, and the drawing's work (in full
+  screen on the surface, 8 MB a frame at 1920 x 1080) is saved. Its
+  events are still answered at each frame, so the window comes back at
+  the player's click, and the first frame after it comes back is drawn
+  whole. Such frames are not counted as shown; the counts' picture line
+  and `port_window_read_status` (`undrawn`) count them as not drawn (also
+  a drawing that failed). The library's window tells it by its flags,
+  Windows's own window by its inside's empty size (as before).
 - **The keyboard and mouse as a gamepad.** When the window opens it plugs
   one gamepad into the lowest free port (`port_gamepad_claim`,
   `port/runtime/host_input.h`) and fills it from the keyboard and mouse
@@ -413,7 +430,10 @@ work it out again from these words):
 - Each picture pixel shows the frame's pixel nearest its centre: picture
   column x (from the picture's left) shows frame column
   floor((2x + 1) x frame width / (2 x picture width)), and the same for
-  rows. At a whole factor that is each frame pixel N x N.
+  rows. At a whole factor that is each frame pixel N x N. That is the
+  default filter; `HALO2_PORT_WINDOW_FILTER=linear` or `sharp` blends
+  the frame's pixels instead ("Sharp or smooth pixels"), in the same
+  place and size.
 
 A frame of another size resizes the window while the window still has
 the size the frames gave it (the frame's size times the scale); once the
@@ -450,8 +470,8 @@ The window does not follow the flag by itself: what the game draws with
 it in the port has not been measured.
 
 Not in the window: a change of the display's mode, a picture stretched out
-of its shape, smoothing between pixels (the picture is by the nearest
-pixel, which keeps the frame's pixels sharp at whole factors).
+of its shape. Smoothing between pixels is the filter's, off by default
+("Sharp or smooth pixels").
 
 ## Full screen and the display's size
 
@@ -643,6 +663,90 @@ display the buffer follows the window), so the `renderer` mode keeps
 every later size within its first window's 1280 x 960; the surface has
 no such limit there.
 
+## Sharp or smooth pixels
+
+The game draws 640 x 480 frames. A window at a whole scale shows each
+frame pixel as a square of N x N, but full screen and a resized window
+rarely are a whole multiple: a 1920 x 1080 display holds a picture of
+1440 x 1080, 2.25 times the frame. By the nearest pixel (the default)
+the frame's pixels then come out in two sizes (here three columns of
+the display for every fourth frame pixel, two for the others), which
+shows as uneven lines and a shimmer when the view turns.
+`HALO2_PORT_WINDOW_FILTER` (`demo.py --filter`) picks the picture's
+filter:
+
+| Filter | What the picture is | At a whole scale |
+| --- | --- | --- |
+| `nearest` (default) | each picture pixel the frame's pixel nearest its centre ("The picture") | each frame pixel N x N |
+| `linear` | each picture pixel blended from the four frame pixels round its centre, by its distance from each: soft, with no uneven pixels | blended too (a soft picture) |
+| `sharp` | the frame first made larger by the largest whole factor that fits the picture, each way (each frame pixel repeated), then blended (as `linear`) from that to the picture's size: sharp pixels of one size, blended only along the seams where two of them meet | each frame pixel N x N, as `nearest` |
+
+So at 1440 x 1080 `sharp` makes the frame 1280 x 960 (twice) and blends
+that up by 1.125: each frame pixel is two or three display pixels wide,
+the third a blend of it and its neighbour. Where the picture is smaller
+than twice the frame (a 1024 x 768 display, a small window) `sharp` is
+the same as `linear`; at the frame's own size `linear` is the nearest
+pixel too; where the picture is smaller than the frame both blend it
+down. The place and size of the picture and its bars are those of "The
+picture" whatever the filter.
+
+The rule, which the tests work out again from these words: along each
+axis the picture's n pixels come from the frame's m pixels made k times
+larger (`sharp`: k the picture's size along that axis divided by the
+frame's, rounded down, at least 1; `linear`: k = 1). Picture pixel i
+has its centre at (i + 1/2) x k x m / n in the larger frame, whose
+pixels have their centres at j + 1/2; it is blended from the two larger
+pixels whose centres lie either side of it, by its distance from each
+(before the first centre and after the last, the edge pixel alone), and
+larger pixel j is frame pixel floor(j / k). Across and down together:
+the four frame pixels round the centre, each colour byte blended, the
+fourth byte left out. The window's own drawing (the surface, and
+Windows's own calls) places each centre to the nearest 256th of a
+larger pixel (halves up), blends in 256ths and rounds to the nearest
+byte (halves up): its picture is within half a step of the rule's at
+that place, as the tests check.
+
+Where it is done:
+
+- **The library's 2-D renderer** ("Two ways to draw"): the frame's
+  texture is scaled by the nearest texel or linear (the library's own
+  scaling setting for the texture); for `sharp` the renderer first
+  draws the frame's texture, by the nearest texel, into a second texture
+  at the whole factors' size (1280 x 960 above), which is then drawn
+  linear into the picture: on a graphics card both are small draws. A
+  renderer that cannot draw into a texture (none of the library's own
+  renderers here) makes `sharp` linear, with one line; a second texture
+  it cannot make does the same from then on.
+- **The window's surface** and **Windows's own calls**: the window's own
+  drawing on the processor (`window.c`): each frame row the picture
+  needs is blended across once, and each picture row is blended from
+  two of those; the system's backend hands the blended picture to the
+  window at one to one (the system's own stretch is the nearest pixel).
+
+Measured on this host (round 335, scratch bench, 640 x 480 frames, ms a
+frame by the window's own account, load 50 to 95; the dummy driver for
+the surface, whose hand-over does nothing, so these are the window's
+drawing alone; the off-screen driver's OpenGL renderer on Mesa's
+llvmpipe for the renderer, which draws on the processor here, its
+drawing buffer 3840 x 2880 throughout):
+
+| Inside (picture) | Surface: nearest | Surface: linear | Surface: sharp | Renderer: nearest | Renderer: linear | Renderer: sharp |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1280 x 960 (whole, 2 times) | 0.4 | 6.5 to 6.8 | 0.4 | 10.8 to 12.8 | 12.1 | 10.0 to 12.8 |
+| 1920 x 1080 (1440 x 1080) | 1.4 | 7.5 | 6.3 to 6.7 | 11.6 to 12.1 | 12.8 to 13.1 | 23.1 to 26.4 |
+| 2560 x 1440 (1920 x 1440, whole, 3 times) | 1.9 to 2.6 | 10.3 to 10.8 | 1.7 | | | |
+| 3840 x 2160 (2880 x 2160) | 5.9 to 6.3 | 26.8 to 27.3 | 17.3 to 17.6 | 14.1 to 17.2 | 19.2 to 19.9 | 41.5 to 43.0 |
+
+On the processor a blended picture costs about 3 to 5 ms a frame for
+each million of its pixels here, where the nearest pixel costs about
+one; a whole scale costs nothing more with `sharp`. On llvmpipe
+the renderer's `sharp` pays for its second drawing on the processor
+too; on a graphics card the two draws are the card's, and the
+supervised run's counts lines will show what they cost there (item 17).
+So with Windows's own calls (no library DLL beside the program) `sharp`
+in full screen at 1920 x 1080 adds about 6 ms a frame of the
+processor's; with the library's DLL the graphics card does it.
+
 ## The map
 
 A map line has the form of the gamepad map lines of lane 12's backend
@@ -796,13 +900,14 @@ can both include the header.
 
 | Call | What it does | Tested by |
 | --- | --- | --- |
-| `port_window_present(pixels, width, height, pitch, format)` | shows one presented frame (rows top first, `pitch` bytes apart; format 0x12 or 0x1e), fitted into the window as it is now ("The picture"); the first opens the window and plugs the gamepad in; takes the window's events (and shows the frame again when they changed the window's size). 1 when shown; 0 with no window, or a format it does not show, or a pitch shorter than a row. Call it on the presenting thread, once a frame. | `frames` (both drivers), `frame-file`, `resize`, `fullscreen`, every mode |
+| `port_window_present(pixels, width, height, pitch, format)` | shows one presented frame (rows top first, `pitch` bytes apart; format 0x12 or 0x1e), fitted into the window as it is now ("The picture"); the first opens the window and plugs the gamepad in; takes the window's events (and shows the frame again when they changed the window's size). 1 when shown; 0 with no window, or a format it does not show, or a pitch shorter than a row, or while the window is hidden or minimised (nothing drawn: "What it does"). Call it on the presenting thread, once a frame. | `frames` (both drivers), `frame-file`, `resize`, `fullscreen`, every mode |
 | `port_window_wanted()` | 1 while a window is asked for and has not failed: a caller that must read the frame back first (the Vulkan backend's image) can skip that when it is 0 | `frames`, `off`, `no-library`, `no-display` |
 | `port_window_system_stand_in(name, call)` | (`window_backend.h`, Windows only, for tests) one of the system backend's five calls for the display's place and the free room handed to a stand-in from now on (and at a later opening); `NULL` gives the system's own back; 1 when the name is one of the five | `display-fail`, `display-none`, `cut` (`--wine`) |
 | `port_window_system_asked_again()` | (`window_backend.h`, Windows only, for tests) how many times the system backend asked again for a size the system cut while the display read no size | `cut` (`--wine`) |
 | `port_window_library_renderer()` | (`window_backend.h`) the name of the library's 2-D renderer while it draws the frames, `NULL` while the window's surface does ("Two ways to draw") | `renderer` |
 | `port_window_library_keep_drawn(on)`, `port_window_library_drawn(width, height)` | (`window_backend.h`, for tests) from now on each frame the renderer draws is read back before its hand-over to the display; the last one's pixels and size, `NULL` when none was read | `renderer` |
-| `port_window_read_status(status)` | what the window is doing: off, open, failed or closed, its inside's size and the scale, the last frame's size, the picture's place and size, full screen, whether the player gave the window its size, the full-screen switches, the frames shown again and the times full screen was put over its display again ("Full screen and the display's size"), the gamepad port and the port left to a gamepad script ("A gamepad script beside the window"), focus and capture, frames, events and reads counted, the library's number for the window, the library and driver, and the window's own time by part ("The window's own cost") | every mode; `resize`, `fullscreen`, `cost` |
+| `port_window_smoothing(frame_width, frame_height, picture_width, picture_height, factor_x, factor_y)`, `port_window_filter_name()` | (`window_backend.h`) what a picture of a given size needs by the filter: the nearest pixel (the nearest filter, linear at the frame's own size, sharp at a whole multiple both ways), linear from the frame, or sharp with the whole factors of its first step; and the filter's name for the opening line ("Sharp or smooth pixels") | `filter`, and `filter-linear`, `filter-sharp` (`--wine`) |
+| `port_window_read_status(status)` | what the window is doing: off, open, failed or closed, its inside's size and the scale, the last frame's size, the picture's place and size, full screen, whether the player gave the window its size, the full-screen switches, the frames shown again and the times full screen was put over its display again ("Full screen and the display's size"), the gamepad port and the port left to a gamepad script ("A gamepad script beside the window"), focus and capture, frames, events and reads counted, the library's number for the window, the library and driver, the window's own time by part ("The window's own cost"), and the frames not drawn (`undrawn`: the window hidden or minimised) | every mode; `resize`, `fullscreen`, `cost` |
 
 ## Tests
 
@@ -819,9 +924,10 @@ reaches a display:** each run has the library's off-screen or dummy video
 driver, no `DISPLAY` or `WAYLAND_DISPLAY`, and an empty runtime folder,
 and `test.py` refuses any other driver. The test presents frames as the
 graphics device would and reads them back from the library's surface of
-the window (every mode but `renderer` draws there:
-`HALO2_PORT_WINDOW_RENDERER=surface`), or, in the `renderer` mode, from
-the renderer's drawing just before its hand-over to the display; it puts keyboard, mouse and window events in the library's
+the window (every mode but `renderer` and `filter` draws there:
+`HALO2_PORT_WINDOW_RENDERER=surface`), or, in the `renderer` and
+`filter` modes when a renderer draws, from the renderer's drawing just
+before its hand-over to the display; it puts keyboard, mouse and window events in the library's
 own event queue and reads the gamepad through the same four input calls
 the game makes (start the devices, poll for changes, open a port, read
 its state).
@@ -831,7 +937,7 @@ its state).
 | `off` | without the switch: no frame shown, no gamepad, the library never loaded (the process's memory map), nothing said |
 | `no-library` | the library's file not there: no window, no gamepad, one line, the run goes on |
 | `no-display` | the library's X11 driver with no display: the same, the line says "no display" |
-| `frames` | (off-screen and dummy drivers, scale 2) the window's size, every pixel of three frames read back (a pitch with room after the rows, both formats, a smaller frame resizing the window), a format not shown and a short pitch refused, 300 more frames; the display's screen saver held off while the window is open |
+| `frames` | (off-screen and dummy drivers, scale 2) the window's size, every pixel of three frames read back (a pitch with room after the rows, both formats, a smaller frame resizing the window), a format not shown and a short pitch refused, 300 more frames; the display's screen saver held off while the window is open; the window hidden by the library's own call (the test's drivers cannot minimise a window, and hidden is the same to the window): 10 frames, none drawn and each counted as not drawn, the surface left as it was, a key's press still taken; shown again, the next frame drawn whole |
 | `input` | (both drivers) the gamepad's port and insertion, every default key and button, keys reaching the read with no frame between, both halves held, a key and a button tapped between two reads held at the next one and let go at the one after, the mouse's motion past the dead zone, slower motion smaller, a still mouse centred, the wheel's press over two hand-overs, the focus lost letting go of everything (a key that went down just before it too) and the capture, the focus back |
 | `script`, `script-first`, `script-missing` | a gamepad script (the runtime's own, holding start from 0.3 s to 0.9 s) beside the window: the window takes port 1 and leaves port 0 to the script, when it opens before the game's input start (the whole game's order) and after it; the game sees both gamepads come and none go; over 1.5 s of frames every 10 ms the script's start reaches the game in port 0 and is let go again while the window's port stays at rest, and a key reaches the window's port and not the script's; the opening line names both ports. A script whose file is not there: the window takes port 0, only its gamepad comes |
 | `late-input` | the whole game's order: the window opens at the first frame and the game starts its input after it, so another backend's start takes the runtime's own call before a read; the window's call is kept for its port alone (`port_gamepad_port_calls`), so both reads of that port go through it. A held key reaches the game's read after the frame's events and stays until the next frame's; a key and a button tapped within one frame read as held for that frame and let go after the next; a wheel notch is held for two frames |
@@ -842,7 +948,8 @@ its state).
 | `summary` | (dummy driver) six frames made by rules with `HALO2_PORT_WINDOW_COUNTS=1`: a black frame, a frame with one colour byte at 1, a pattern of the pixel's place twice (with other fourth bytes, other room after the rows and the other format the second time), the pattern at another size, and a frame with three pixels lit in one colour byte each (the blue, the green, the red). Each frame's line is held against numbers `test.py` works out itself in Python from the rule: the frame's number and size, the pixels not black (0, 1, 3, and its own count of the pattern's), the checksum; the same picture gives the same line whatever its fourth bytes, row room and format, and each other picture a checksum of its own; the seconds since the window opened start at the first frame and grow by at least the test's pause after each frame |
 | `resize` | (dummy and off-screen drivers, scale 2; and on the dummy driver with `HALO2_PORT_WINDOW_FIT=whole` and with `HALO2_PORT_WINDOW_ASPECT=16:9`) the window opens at its natural size and follows a frame of another size; the player's sizes (made through the library's own size call, as the window system's would be): 1000 x 500, 400 x 700, 200 x 150 (smaller than the frame), 1001 x 777, every pixel of the picture and the bars checked against the rule of "The picture", a frame of another shape fitted again, the player's resize just before a frame of another size kept; a change of size or an uncovered part in a frame's events shows the frame again at once (and nothing else does); the frames' size given back by the player: the window follows them again |
 | `fullscreen` | (both drivers, and `fullscreen-start`, `fullscreen-key` on the dummy driver) F11: full screen at the display's size, the picture fitted with bars, every pixel; F11 and its release never reach the game; a frame of another size there fitted again; F11 again: the window's own size back; Alt+Enter both ways with Enter not reaching the game, the right Alt with the keypad's Enter, Enter alone A again; two presses between frames leave it as it was; the focus lost with the key down. `HALO2_PORT_WINDOW_FULLSCREEN=1`: full screen from the first frame (and the opening line says so; with `HALO2_PORT_WINDOW_COUNTS=1` the picture lines give the place, full screen and the switches after each frame); `HALO2_PORT_WINDOW_FULLSCREEN_KEY=f10` and `none` |
-| `renderer` | the two ways to draw ("Two ways to draw"), at scale 4, each picture read back as the window draws it (the renderer's before its hand-over, the surface's from the surface) and checked pixel for pixel against the rule of "The picture", a renderer's ties on the edges between frame pixels allowed (counted, none at a whole scale): first, apart from the window's code, whether the library's off-screen driver makes an accelerated renderer on this host (it does here: OpenGL on Mesa's llvmpipe); then `auto` unset and by name, `accelerated`, `software`, `surface` and an unknown word on the drivers where each means something: the way to draw is the one expected (the off-screen driver's accelerated renderer for `auto` and `accelerated` where the host has one; the surface on the dummy driver, which has none, with one line for `accelerated` and none for `auto`; the library's software renderer for `software` on both drivers; one line for the unknown word, then `auto`), the window's line names the renderer while one draws and none while the surface does; the frame with room after its rows and its fourth byte set, the other format, a frame of half the size (the window follows it, the texture made again) and back, the player's sizes (1000 x 500, bars where the frame before had its picture black again, 400 x 700, 200 x 150, 1001 x 777), a change of size in the events and the renderer's lost device and lost targets (each shows the frame again at once, right), full screen by F11 and a frame of another size there, the way back, 200 frames more and the drawing still right with the renderer still drawing |
+| `renderer` | the two ways to draw ("Two ways to draw"), at scale 4, each picture read back as the window draws it (the renderer's before its hand-over, the surface's from the surface) and checked pixel for pixel against the rule of "The picture", a renderer's ties on the edges between frame pixels allowed (counted, none at a whole scale): first, apart from the window's code, whether the library's off-screen driver makes an accelerated renderer on this host (it does here: OpenGL on Mesa's llvmpipe); then `auto` unset and by name, `accelerated`, `software`, `surface` and an unknown word on the drivers where each means something: the way to draw is the one expected (the off-screen driver's accelerated renderer for `auto` and `accelerated` where the host has one; the surface on the dummy driver, which has none, with one line for `accelerated` and none for `auto`; the library's software renderer for `software` on both drivers; one line for the unknown word, then `auto`), the window's line names the renderer while one draws and none while the surface does; the frame with room after its rows and its fourth byte set, the other format, a frame of half the size (the window follows it, the texture made again) and back, the player's sizes (1000 x 500, bars where the frame before had its picture black again, 400 x 700, 200 x 150, 1001 x 777), a change of size in the events and the renderer's lost device and lost targets (each shows the frame again at once, right), full screen by F11 and a frame of another size there, the way back, 200 frames more and the drawing still right with the renderer still drawing; hidden, a frame not drawn; shown again, the next drawn right |
+| `filter` | the picture's filter ("Sharp or smooth pixels"), each run at scale 4 with frames of noise (each colour byte of each pixel from a hash of its place, so a blend of the wrong pixels or at a place half a pixel out is tens of steps from the rule): `linear` and `sharp` drawn by the window's surface (the dummy and the off-screen driver), the off-screen driver's accelerated renderer and the library's software renderer; `sharp` with `HALO2_PORT_WINDOW_ASPECT=16:9` on the surface and the accelerated renderer; `nearest` by the accelerated renderer (the `renderer` mode's rule); an unknown word (one line, then the nearest pixel). Each: the way to draw the one expected; the frame at scale 4, the player's 1000 x 500, 720 x 540, 960 x 720, 400 x 700, 200 x 150, 1001 x 777, 1280 x 400 and 641 x 960 (whole and other factors, `sharp`'s factor 1 to 3, smaller than the frame, a pixel over twice the frame), frames of 640 x 480 and 160 x 120 in the player's 1000 x 750, the renderer's lost device and lost targets, full screen by F11 and back: every pixel read back as the window draws it against the blend worked out again by the test from "Sharp or smooth pixels" (the window's own drawing within half a step of the rule at its place rounded to a 256th; an accelerated renderer within 4 of the exact blend, 1.6 on llvmpipe here; the library's software renderer within 10, 8 here in about one pixel of a hundred, from its coarser weights), the bars black; the renderer drew to the end; the opening line names the filter (`, filter sharp`) and names none for `nearest` |
 | `scale` | `HALO2_PORT_WINDOW_SCALE=auto` (160 x 120 and 320 x 240 frames on the dummy driver, the game's 640 x 480 on the off-screen one; both drivers give a usable area of 1024 x 768, so 1008 x 704 of free room): the scale is the largest whole one whose window fits the room, worked out again by the test from the library's usable area (5, 2 and 1 here: for 320 x 240, scale 3 at 720 high would fit only without the frame's allowance), the window that size and the picture in it, the opening line says so with the same room; a frame of half the size later: the window follows it at the same scale |
 | `close`, `quit` | the window's close and the library's quit: one line, then the program ends by the interrupt signal |
 | `frame-file` | (`--frame-file`) a frame file of the graphics device shown pixel for pixel |
@@ -899,9 +1006,15 @@ again by the test from the system's work area and frame size; 2 there,
 in a work area of 1024 x 768 with a frame of 8 x 34, where 3 would fit
 only without the frame; the window lies inside the work area, centred), `fullscreen-display`
 (full screen kept over the display's own size, "Full screen and the
-display's size"; its hold starts a second program, the `display` mode, on
+display's size"; a minimised window draws nothing, each frame counted as
+not drawn; its hold starts a second program, the `display` mode, on
 another desktop), `display-fail` and `display-none` (each display reading
-made to fail, the same section), `cut` (every display reading made to
+made to fail, the same section), `filter-linear` and `filter-sharp` (the
+`filter` mode with that word: a 160 x 120 frame of noise at scale 2 and
+in the player's 360 x 270, 500 x 360, 333 x 250 and 130 x 100, every
+pixel read back from the window and held within half a step of the
+blend worked out again by the test; the opening line names the filter),
+`cut` (every display reading made to
 fail and the window cut to nothing by the system's own size call, as
 Wine's system cut it: nothing shown and nothing asked while the display
 reads no size; once it reads one, the window asks for its size again at
@@ -946,7 +1059,15 @@ is posted instead). The renderer is tested on the library's off-screen
 driver through OpenGL on the processor (Mesa's llvmpipe) and as the
 library's software renderer, not on a graphics card or on Windows
 (the system's graphics interface, with the library's DLL); nor whether a display's server
-tears or holds the renderer's frames.
+tears or holds the renderer's frames. The filter: a renderer that
+cannot draw into a texture, and a second texture the renderer cannot
+make (both make `sharp` linear, with one line), are not reached (the
+library's own renderers here all draw into textures, and the second
+texture is never larger than the window); nor what the renderer's
+`sharp` costs on a graphics card. A minimised window of the library's:
+the test's drivers cannot minimise one, so the window hidden stands in
+(the same test of the library's flags; Windows's own minimised window is
+tested under Wine).
 
 ## Checklist for the supervised run (a person at a real display)
 
@@ -1127,6 +1248,30 @@ of the next run will carry each stretch's frame rate themselves.
    (a picture split across, which the renderer's no-wait hand-over may
    show), a black or frozen window after a resize or full-screen switch,
    or a line saying the renderer failed.
+17. **Sharp or smooth pixels** ("Sharp or smooth pixels"; round 335). In
+   full screen on a display whose height is not a whole multiple of 480
+   (1080, 1440, 2160), three runs (or one each, switching with the
+   setting between them): `--filter nearest` (the default), `--filter
+   linear` and `--filter sharp`. With `nearest`, the frame's pixels in
+   two sizes (uneven lines, a shimmer as the view turns); with `linear`,
+   a soft picture with none of that; with `sharp`, square pixels of one
+   size with soft seams only. Note which looks best to you, whether the
+   opening line names the filter (`, filter sharp`), and the counts
+   lines' showing a frame with each (the renderer's `sharp` draws twice
+   on the graphics card; with Windows's own calls, `sharp` and `linear`
+   are the processor's, about 6 to 8 ms a frame at 1440 x 1080 here).
+   In a window at the scale it opened at, `sharp` must look exactly as
+   `nearest` does.
+18. **Minimised** ("What it does"; round 335). With
+   `HALO2_PORT_WINDOW_COUNTS=100`, in the menus, minimise the window for
+   about a minute (in full screen, switch out of it first or use the
+   desktop's own key), then bring it back. While minimised the counts'
+   lines stop (no frame is shown) and the processor's use of the game
+   should fall by the window's share (the surface's most, in full
+   screen); the line after the window comes back gives `frames not
+   drawn` near the game's frames a second times the seconds minimised,
+   and the picture is back at once, whole and right. The sound and the
+   game go on meanwhile.
 
 Windows (on a real Windows machine, not tested yet): the same list with
 the Windows image (`port/link.py --windows`, "Measured with the whole
@@ -2091,14 +2236,80 @@ so a display's own numbers are the supervised run's (item 16).
   renderer not made left out, the window's line not naming the
   renderer).
 
+**Fourteenth round (round 335): sharp or smooth pixels, and the window
+hidden.** Main has had the coordinator's port branch since its pull
+request #2166 (2026-12-16), with lane 12's call that the held patch's
+second part asks for; this branch has not merged main yet, so the second
+part waits for that merge ("Requests"). Checked meanwhile on a scratch
+tree of main's `port/` with this round's window and the second part
+made by round 333's script: `port/window/test.py` passed all 861 checks
+natively, and 987 of 992 with `--wine --frame-file FILE --scale 2`. The
+five were all in `fullscreen-display`'s hold (the display read 0 wide
+in 112 of 150 readings while other lanes' Wine programs started in the
+shared prefix, at a load of about 160; "Full screen and the display's
+size"), and that mode passed 3 of 3 run alone.
+
+Two runs of the whole game on this tree (the branch's port with this
+round's window), one after the other: `demo.py --driver offscreen --xbe
+FILE -- --press ...` as in round 334 (the Vulkan path, the link's
+gamepad script pressing into the first campaign level in port 0, the
+window in port 1, no sound), 300 s each, on the window library's
+off-screen driver (its renderer OpenGL on Mesa's llvmpipe) with no
+display variable; the executable named for the port's loader (read in
+place: nothing it holds is printed or kept); the drives emptied by the
+link (0 files left); no picture made. Load average 90 to 137.
+
+| | `--filter sharp --scale 2`, `HALO2_PORT_WINDOW_ASPECT=16:9` | `--filter linear --fullscreen` |
+| --- | --- | --- |
+| The opening line | `1707 x 960 (scale 2)`, `renderer opengl, filter sharp` | `640 x 480 (scale 1, ..., full screen next)`, `renderer opengl, filter linear` |
+| The picture | 1707 x 960, the whole window (whole factors 2 and 2: the frame drawn at 1280 x 960 first, then linear across) | 1024 x 768, the whole display (linear, 1.6 times each way) |
+| Frames presented in 300 s | 1,600 | 1,500 |
+| The window's showing, ms a frame (each line of counts) | 23.9 to 36.4 | 6.9 to 13.9 |
+| The window's own time by the last line of counts | 47.5 s (frame 1,600) | 16.3 s (frame 1,500) |
+| The longest single frame of the window's | 81.8 ms | 67.1 ms |
+| A line of the renderer's or the filter's | none | none |
+| How it ended | the time limit, through the exit-time functions; no fault | the same |
+
+Both went through the menus and the load into the level's opening (the
+letterbox from frame 800 of the first run and 700 of the second, about
+190 s in). The sharp picture has twice the linear one's pixels and is
+drawn twice by the renderer (the frame into the whole factors' texture,
+that texture to the picture); the scratch bench of "Sharp or smooth
+pixels" gives 23 to 26 ms for it at 1920 x 1080 here, all of it
+llvmpipe's work on the processor. What a graphics card makes of it is
+the supervised run's (item 17).
+
+- **The window's tests:** at the end 861 natively and
+  992 with `--wine --frame-file FILE --scale 2`, every check
+  (new: the `filter` mode's ten runs, the Wine `filter-linear` and
+  `filter-sharp`, `demo`'s `--filter` check, and the hidden window's
+  checks in `frames`, `renderer` and the Wine `fullscreen-display`).
+- **Faults put into a copy of the filter's code:** 19 of 19 caught (the
+  filter never applied, the blend's place half a pixel out, the last
+  pixel not held, sharp's factor one too large, the rows' weights turned
+  round, an unblended row not rounded, a column's second pixel left out,
+  green's place one byte off, the two kept lines in one slot, the lines
+  kept from the frame before, sharp read as linear, no line for an
+  unknown word, the opening line not naming the filter, the renderer's
+  texture never linear, the sharp texture scaled by the nearest pixel,
+  the frame drawn in place of the sharp texture, that texture kept at
+  another size, a texture's scaling not changed, the system backend not
+  blending).
+- **Faults put into a copy of the hidden window's code:** 5 of 6 caught
+  (the window drawn as before, hidden left out of the flags' test, the
+  test on the surface's way only, the frames not drawn never counted,
+  the status leaving the count out); not caught: minimised left out of
+  the library's test, which the test's drivers cannot reach ("Not tested
+  here"; Windows's own minimised window is tested under Wine).
+
 ## Requests
 
 Open:
 
 - **The coordinator, the held patch's second part (lane 12's round
-  281):** when lane 12's round 281 reaches main (it is on the
-  coordinator's next port branch, `port-early-depth`, with lane 12's
-  port files to its round 282), run round 333's script for the second
+  281):** on main since the coordinator's port pull request #2166
+  (`port-early-depth`, 2026-12-16), which this branch has not merged
+  yet. When main is merged here, run round 333's script for the second
   part (kept in the lane's build folder; it makes the change on a tree
   and makes nothing where `port/runtime/host_input.h` does not declare
   `port_gamepad_script_port`), then `port/window/test.py` with and
@@ -2106,22 +2317,19 @@ Open:
   `port_gamepad_script_port` for the script's port instead of keeping
   its own copy of the rule, `port_window_script_port`),
   `window_test_windows.c` (the stand-ins define it) and this README.
-  Checked in round 333 on a scratch tree of that branch with this
-  round's files ("Measured with the whole game", twelfth round).
+  Checked again in round 335 on a scratch tree of main's `port/` with
+  this round's window ("Measured with the whole game", fourteenth
+  round).
 - **Lane 11 (`port/sound`), for `demo.py`'s sound queue:** lane 11's
-  round 257 answered round 331's question (below); with its device of
-  round 256 on main the device's own default queue (200 ms) is enough in
-  the level, where `demo.py` now asks for 1000 ms (which also puts the
-  sound 500 ms behind the picture). `demo.py` keeps 1000 ms until that
-  device is on main, then takes the device's default. The question for
-  lane 11: a mark in the sound's files that `demo.py` can read for "the
-  device keeps up in the level" (as it reads `HALO2_PORT_SOUND_TICK_MS`
-  in `mixer.c` for the device's clock), or the word that the default
-  will do on every tree from then on.
+  answer: once its rounds 256 to 259 are on main, `--sound` can leave
+  the queue's setting unset (the device's own default). Rounds 256 and
+  257 are on main (#2166), 258 and 259 not yet, so `demo.py` keeps
+  asking for 1000 ms in the level until the coordinator says they are
+  in.
 
-Answered on the lanes' own branches and on the coordinator's next port
-branch (`port-early-depth`), not on main yet (the window takes them
-when they land):
+On main since the coordinator's port pull request #2166
+(`port-early-depth`, 2026-12-16); the window takes them when main is
+merged here:
 
 - **Lane 12, round 281 (`port/runtime/host_input.h`):** the script's
   port for host code, `int PORT_HOST_CALL port_gamepad_script_port(void)`
@@ -2132,9 +2340,9 @@ when they land):
   for every way a run ends (its kind: a fault, a missing function, a
   signal, the time limit, an interrupt, an exit; and the note's words).
   `demo.py` reads it first, whole, and the note in the first line only
-  where a link writes no such row (main's), so the same `demo.py` reads
-  both; after a time limit or Ctrl+C it adds the `end` row's words on
-  how the game then ended.
+  where a link writes no such row (older links), so the same `demo.py`
+  reads both; after a time limit or Ctrl+C it adds the `end` row's words
+  on how the game then ended.
 - **Lane 7, round 326 (`port/link.py`, `windows_run_env`):** the
   Windows program gets `HALO2_PORT_XBE` as a path on Wine's drive `Z:`
   when it is given as a host path, beside the drives, the script and the
@@ -2148,7 +2356,7 @@ when they land):
   floats, which the x87 build handles very slowly, took about half the
   device's time. Round 256's device keeps them as zero (the device's
   share of a CPU in the level from 25.6% to 6.8%, no dry spell in 2,400
-  s through 1000 ms against 1,958 with main's device).
+  s through 1000 ms against 1,958 with the older device).
 - **Lane 4, round 354 (`port/graphics/graphics_target.c`):** a weak
   `port_raster_finish` that waits for nothing until lane 2's queue
   defines the strong one. The relayed check: the Windows image links
@@ -2167,7 +2375,11 @@ Withdrawn or closed:
   (`windows/run/stdout.txt` and `stderr.txt`, kept after the run; only
   the drives and the frame file are emptied), and `windows/run.log`
   keeps their last 20,000 characters. `demo.py` reads a cut stream whole
-  from there now (round 333), so nothing is needed of lane 7.
+  from there now (round 333), so nothing is needed of lane 7. Lane 7's
+  round 327 (not on main yet) also writes a long stream whole as
+  `run-stdout.txt` and `run-stderr.txt` beside `windows/run.log`, as for
+  the Linux run; `demo.py` keeps reading the run's folder, which every
+  link so far writes, so one reading serves both.
 
 In the window since round 333 (on main since the coordinator's port
 pull request #2163, 2026-12-16):

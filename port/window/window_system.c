@@ -12,7 +12,9 @@
    desktop less its task bar, less the window's frame; the window centred
    in the work area), with a frame the player can drag to resize it, each frame stretched into it by
    the graphics library's device-independent bitmap call (the picture
-   fitted with black bars round it, window.c), the window's messages taken
+   fitted with black bars round it, window.c; with the linear or sharp
+   filter, HALO2_PORT_WINDOW_FILTER, the picture blended by window.c's own
+   drawing at its size and handed over by the same call at one to one), the window's messages taken
    on the presenting thread: the keys by their scan codes (turned into the
    USB HID usages the map uses), the mouse's buttons and wheel, its
    motion from the system's raw input (relative, unaffected by the
@@ -55,6 +57,7 @@
 #include <dlfcn.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "window_backend.h"
@@ -747,11 +750,17 @@ static void port_system_size(unsigned *width, unsigned *height)
 	}
 }
 
+/* the filter's blended picture (port_system_show), kept from one frame to
+   the next */
+static unsigned char *port_system_smooth;
+static size_t port_system_smooth_size;
+
 static int port_system_show(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
 	struct port_window_picture *picture)
 {
 	struct port_system_bitmap header;
 	struct port_system_rect inside;
+	unsigned factor_x, factor_y;
 	void *dc;
 	int drawn;
 	if (pitch % 4 || !port_system_client(port_system_window, &inside) || inside.right <= inside.left ||
@@ -765,6 +774,32 @@ static int port_system_show(const unsigned char *pixels, unsigned width, unsigne
 	header.height = -(int32_t)height;
 	header.planes = 1;
 	header.bits = 32;
+	if (port_window_smoothing(width, height, picture->width, picture->height, &factor_x, &factor_y) !=
+		PORT_WINDOW_NEAREST)
+	{
+		/* the filter's blend: the picture drawn here at its own size (no
+		   bars: the area is the picture), then handed over one to one */
+		struct port_window_picture whole;
+		size_t bytes = (size_t)picture->width * picture->height * 4;
+		if (bytes > port_system_smooth_size)
+		{
+			unsigned char *more = realloc(port_system_smooth, bytes);
+			if (more)
+				port_system_smooth = more, port_system_smooth_size = bytes;
+		}
+		if (bytes <= port_system_smooth_size)
+		{
+			whole.area_width = whole.width = picture->width;
+			whole.area_height = whole.height = picture->height;
+			whole.x = whole.y = 0;
+			port_window_draw(port_system_smooth, (size_t)picture->width * 4, pixels, width, height, pitch, &whole);
+			pixels = port_system_smooth;
+			width = picture->width;
+			height = picture->height;
+			header.width = (int32_t)picture->width;
+			header.height = -(int32_t)picture->height;
+		}
+	}
 	dc = port_system_get_dc(port_system_window);
 	if (!dc)
 		return 0;

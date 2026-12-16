@@ -37,7 +37,9 @@ What it sets for the run, and nothing else of the port's switches:
         HALO2_PORT_WINDOW_FULLSCREEN=1 with --fullscreen,
         HALO2_PORT_WINDOW_RENDERER with --renderer (auto, the window's
         default: the library's accelerated 2-D renderer where it makes
-        one, else the window's surface; README.md, "Two ways to draw")
+        one, else the window's surface; README.md, "Two ways to draw"),
+        HALO2_PORT_WINDOW_FILTER with --filter (nearest, the window's
+        default, linear or sharp; README.md, "Sharp or smooth pixels")
     HALO2_PORT_WINDOW_COUNTS=100 (a line of counts every 100 frames, kept
         in the run's log: the frames a second since the line before and
         the window's own time a frame; the menus present two to three
@@ -66,7 +68,8 @@ HALO2_PORT_WINDOW_MAP_FILE, --map-file), the mouse's sensitivity
 (HALO2_PORT_WINDOW_MOUSE, --mouse) and the picture's settings
 (HALO2_PORT_WINDOW_FIT, HALO2_PORT_WINDOW_ASPECT,
 HALO2_PORT_WINDOW_FULLSCREEN_KEY, HALO2_PORT_WINDOW_RENDERER without
---renderer) pass through; without a map the default
+--renderer, HALO2_PORT_WINDOW_FILTER without --filter) pass through;
+without a map the default
 one applies, which --controls prints. So do the sound's choice of library
 and device (HALO2_PORT_SOUND_PULSE_LIBRARY, HALO2_PORT_SOUND_ALSA_LIBRARY,
 HALO2_PORT_SOUND_ALSA_DEVICE, HALO2_PORT_SOUND_WINDOWS_LIBRARY), which
@@ -179,6 +182,8 @@ SOUND_CLOCK_SETTING = "HALO2_PORT_SOUND_TICK_MS"
 QUEUE_DEFAULT_CLOCK = 1000
 # the window's ways to draw (window_library.c, HALO2_PORT_WINDOW_RENDERER)
 RENDERERS = ("auto", "accelerated", "software", "surface")
+# the picture's filters (window.c, HALO2_PORT_WINDOW_FILTER)
+FILTERS = ("nearest", "linear", "sharp")
 # the window library's video drivers that show nothing anywhere
 SILENT_DRIVERS = ("dummy", "offscreen")
 DISPLAY_NAMES = ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET")
@@ -802,6 +807,10 @@ def main():
     ap.add_argument("--renderer", choices=RENDERERS, help="how the window draws: auto (the default: the window "
                     "library's accelerated 2-D renderer where it makes one, else the window's surface), accelerated, "
                     "software or surface (README.md, \"Two ways to draw\")")
+    ap.add_argument("--filter", choices=FILTERS, help="the picture's filter where it is not a whole multiple of the "
+                    "frame (full screen, a resized window): nearest (the default: square pixels of uneven sizes), "
+                    "linear (blended, soft) or sharp (whole multiples, then blended only at the seams; README.md, "
+                    "\"Sharp or smooth pixels\")")
     ap.add_argument("--sound", nargs="?", const="auto", choices=SOUND_OUTPUTS, metavar="OUTPUT",
                     help="the game's sound through the host (default: off); OUTPUT is auto (the default: the sound "
                          "server, then the kernel's sound library; the system's wave output in the Windows image), "
@@ -883,6 +892,8 @@ def main():
         settings["HALO2_PORT_WINDOW_FULLSCREEN"] = "1"
     if args.renderer:
         settings["HALO2_PORT_WINDOW_RENDERER"] = args.renderer
+    if args.filter:
+        settings["HALO2_PORT_WINDOW_FILTER"] = args.filter
     if args.map_file:
         settings["HALO2_PORT_WINDOW_MAP_FILE"] = os.path.abspath(args.map_file)
     settings.update(sound)

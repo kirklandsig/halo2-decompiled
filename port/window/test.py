@@ -22,7 +22,11 @@ its video part only). The modes:
   no-library   the library's file not there: one line, the run goes on
   no-display   the library's X11 driver with no DISPLAY: one line, the run goes on
   frames       frames presented and read back from the library's surface,
-               on the off-screen and on the dummy driver
+               on the off-screen and on the dummy driver; the window
+               hidden (the library's own call: the test's drivers cannot
+               minimise one) draws nothing and counts the frames as not
+               drawn, its events still answered, and draws the next frame
+               when shown again
   input        keys, mouse buttons, motion, wheel and focus through the
                library's event queue, read as the game reads its gamepad
   late-input   the whole game's order (the window first, the game's input
@@ -71,10 +75,25 @@ its video part only). The modes:
                the frame at scale 4, another format and size, the
                player's sizes with bars, a change of size and the
                renderer's lost device in the events, full screen and
-               back, 200 frames more. The other modes read the picture
-               from the window's surface, so they run with
-               HALO2_PORT_WINDOW_RENDERER=surface; cost runs both ways
-               on the off-screen driver
+               back, 200 frames more, hidden and shown again. The other
+               modes read the picture from the window's surface, so they
+               run with HALO2_PORT_WINDOW_RENDERER=surface; cost runs both
+               ways on the off-screen driver
+  filter       the picture's filter (HALO2_PORT_WINDOW_FILTER, README.md
+               "Sharp or smooth pixels"): linear and sharp each drawn by
+               the window's surface (both drivers), the off-screen
+               driver's accelerated renderer and the library's software
+               renderer, sharp also with HALO2_PORT_WINDOW_ASPECT=16:9;
+               nearest by the accelerated renderer; an unknown word.
+               Frames of noise at scale 4, in eight of the player's sizes
+               (whole and other scales, smaller than the frame), frames
+               of other sizes, the renderer's lost device and targets,
+               full screen and back; every pixel read back as the window
+               draws it and checked against the blend worked out again in
+               the test (within 1.5 for the window's own drawing, 4 for
+               an accelerated renderer, 10 for the library's software
+               renderer, whose weights are coarser); the opening line
+               names the filter, and an unknown word is said once
   scale        HALO2_PORT_WINDOW_SCALE=auto: the largest whole scale whose
                window fits the display's free room (160 x 120 and 320 x 240
                frames on the dummy driver, the game's 640 x 480 on the
@@ -117,8 +136,9 @@ Alt+Enter, and presses Alt alone (the system's menu must not hold the
 window's messages); and with HALO2_PORT_WINDOW_SCALE=auto (scale-auto)
 checks the scale against the work area and the window's place in it;
 fullscreen-display checks that full screen is kept over the display's own
-size (README.md, "Full screen and the display's size"), and during its
-hold starts a second program of Wine's (the display mode) on another
+size (README.md, "Full screen and the display's size") and that a
+minimised window draws nothing (each frame counted as not drawn), and
+during its hold starts a second program of Wine's (the display mode) on another
 desktop, the moment the display can read as another program's.
 display-fail and display-none hand the backend's five calls for the
 display's place and the free room to stand-ins of the test's
@@ -132,7 +152,11 @@ while another program of its prefix started: the window must leave it
 while the display reads no size, ask for its size again once it reads
 one (and say so once), and keep the player's own size. script sets
 HALO2_PORT_GAMEPAD_SCRIPT by its Windows path: the window leaves the
-first port to the script.
+first port to the script. filter-linear and filter-sharp run the filter
+mode with that word: a frame of noise at scale 2 and in four of the
+player's sizes, each pixel read back from the window and checked against
+the blend worked out again in the test (the system backend hands the
+window's own blended drawing to the window one to one).
 
 On a host without the window library the modes that need it are reported
 as skipped and the rest must pass. Also: the window's C files compile for
@@ -193,7 +217,7 @@ WINDOWS_TEST = "window_test_windows.c"
 WINE_C_LIBRARY = "msvcrt"
 WINE_SYSTEM_LIBRARIES = ("kernel32", "ntdll", "winmm")
 WINE_MODES = ("no-display", "frames", "input", "resize", "scale-auto", "fullscreen-display", "display-fail",
-              "display-none", "cut", "script", "close")
+              "display-none", "cut", "script", "filter-linear", "filter-sharp", "close")
 WINDOWS_CLOSE_STATUS = 0xC000013A
 
 # the map lines of the map mode: a gamepad's line (left alone), a first
@@ -375,6 +399,12 @@ def demo_checks(log):
                    not any("HALO2_PORT_WINDOW_RENDERER" in line for line in lines) and pr.returncode == 2 else "FAIL",
                    "demo", "demo.py --renderer surface sets HALO2_PORT_WINDOW_RENDERER=surface; without it nothing is "
                    "set (the window's own auto); another word is refused"))
+    p = run(dry + ["--driver", "dummy", "--filter", "sharp"], log, env=env)
+    pr = run(dry + ["--driver", "dummy", "--filter", "smooth"], log, env=env)
+    checks.append(("PASS" if p.returncode == 0 and "  HALO2_PORT_WINDOW_FILTER=sharp" in p.stdout.splitlines() and
+                   not any("HALO2_PORT_WINDOW_FILTER" in line for line in lines) and pr.returncode == 2 else "FAIL",
+                   "demo", "demo.py --filter sharp sets HALO2_PORT_WINDOW_FILTER=sharp; without it nothing is set "
+                   "(the window's own nearest); another word is refused"))
     checks.append(("PASS" if sum(1 for line in lines if line.startswith("  ") and "  " in line.strip()) >=
                    len(demo.CONTROLS) else "FAIL", "demo", "demo.py prints the controls table"))
     # the tree: demo.py builds in the tree itself, and only where the
@@ -1345,11 +1375,16 @@ def wine_checks(probe, win_objs, log):
         itself (its watchdog at the latest), it is waited for, never stopped"""
         result, errors, status_file = out / (mode + ".out"), out / (mode + ".err"), out / (mode + ".status")
         batch = out / (mode + ".bat")
+        # filter-linear and filter-sharp: the program's filter mode with
+        # that word
+        program_mode = "filter" if mode.startswith("filter-") else mode
         batch.write_text('@echo off\r\n"%s" %s "%s" 2> "%s"\r\necho status %%errorlevel%% > "%s"\r\n' % (
-            windows_path(exe), mode, windows_path(result), windows_path(errors), windows_path(status_file)))
+            windows_path(exe), program_mode, windows_path(result), windows_path(errors), windows_path(status_file)))
         cmd = [wine] + where + ["cmd", "/c", windows_path(batch)]
         mode_env = env
-        if mode in ("scale-auto", "display-fail", "display-none"):
+        if mode.startswith("filter-"):
+            mode_env = dict(env, HALO2_PORT_WINDOW_FILTER=mode[len("filter-"):])
+        elif mode in ("scale-auto", "display-fail", "display-none"):
             mode_env = dict(env, HALO2_PORT_WINDOW_SCALE="auto")
         elif mode == "frames":
             # its 103 frames with a line of counts every 50 (the frame rate
@@ -1430,6 +1465,11 @@ def wine_checks(probe, win_objs, log):
                        for line in error_text.splitlines())
             checks.append(("PASS" if said == 1 else "FAIL", "windows",
                            "cut: one line on the standard error says the window asked for its size again (%d)" % said))
+        if mode.startswith("filter-"):
+            word = mode[len("filter-"):]
+            checks.append(("PASS" if sum(("system's own window calls, filter %s;" % word) in line
+                                         for line in error_text.splitlines()) == 1 else "FAIL", "windows",
+                           "%s: the opening line names the filter" % mode))
         if mode == "script":
             checks.append(("PASS" if "as a gamepad in port 1 (port 0 left to the gamepad script)" in error_text
                            else "FAIL", "windows", "script: the opening line says the window's port and the one "
@@ -1841,9 +1881,11 @@ def main():
                     checks.append(("PASS" if len(pictures) == 2 and "(full screen); full-screen switches 1," in pictures[0]
                                    and pictures[1].startswith("port window: the picture 640 x 400 at 0, 0 in the "
                                                               "window's 640 x 400; full-screen switches 2,")
+                                   and all(line.endswith(", frames not drawn 0") for line in pictures)
                                    else "FAIL", "fullscreen",
                                    "fullscreen-start: with HALO2_PORT_WINDOW_COUNTS=1 the counts give the picture's "
-                                   "place, full screen and the switches after each frame (%d lines)" % len(pictures)))
+                                   "place, full screen, the switches and the frames not drawn (none) after each frame "
+                                   "(%d lines)" % len(pictures)))
             # the two ways to draw (README.md, "Two ways to draw"): each
             # setting on both drivers, the renderer it must give there, and
             # the one line it must say (none: no line of its own). Whether
@@ -1884,6 +1926,42 @@ def main():
                 else:
                     checks.append(("PASS" if not [line for line in own if "render" in line] else "FAIL", "renderer",
                                    "%s: no line of the renderer's" % label))
+            # the picture's filter (README.md, "Sharp or smooth pixels"):
+            # linear and sharp by each way to draw, sharp with another
+            # shape, nearest by the renderer, an unknown word; the
+            # opening line names the filter (none for nearest), and the
+            # unknown word is said once
+            for label, name, setting, word, expect, extra in (
+                    ("filter-sharp-surface-dummy", "dummy", "surface", "sharp", "none", {}),
+                    ("filter-linear-surface-offscreen", "offscreen", "surface", "linear", "none", {}),
+                    ("filter-sharp-accelerated", "offscreen", None, "sharp", offscreen_auto, {}),
+                    ("filter-linear-accelerated", "offscreen", None, "linear", offscreen_auto, {}),
+                    ("filter-sharp-software", "dummy", "software", "sharp", "software", {}),
+                    ("filter-linear-software", "offscreen", "software", "linear", "software", {}),
+                    ("filter-sharp-aspect-surface", "dummy", "surface", "sharp", "none",
+                     {"HALO2_PORT_WINDOW_ASPECT": "16:9"}),
+                    ("filter-sharp-aspect-accelerated", "offscreen", None, "sharp", offscreen_auto,
+                     {"HALO2_PORT_WINDOW_ASPECT": "16:9"}),
+                    ("filter-nearest-accelerated", "offscreen", None, "nearest", offscreen_auto, {}),
+                    ("filter-unknown", "dummy", "surface", "smooth", "none", {})):
+                extra = dict(driver(name), HALO2_PORT_WINDOW_SCALE="4", HALO2_PORT_WINDOW_RENDERER=setting,
+                             HALO2_PORT_WINDOW_FILTER=word, WINDOW_TEST_RENDERER=expect, **extra)
+                c, out, err = run_mode(exe, label, ["filter"], extra, log)
+                checks += [(state, part, "%s: %s" % (label, what)) if part == "filter" else (state, part, what)
+                           for state, part, what in c]
+                notes += ["%s: %s" % (label, line[12:]) for line in out.splitlines()
+                          if line.startswith("NOTE filter: the largest difference")]
+                lines = window_lines(err)
+                opening = [line for line in lines if "keyboard and mouse map" in line]
+                named = word in ("linear", "sharp")
+                checks.append(("PASS" if len(opening) == 1 and (", filter %s;" % word in opening[0]) == named and
+                               (", filter " in opening[0]) == named else "FAIL", "filter",
+                               "%s: the opening line names the filter %s" % (
+                                   label, "(%s)" % word if named else "only when it is not nearest (none here)")))
+                said = [line for line in lines if "HALO2_PORT_WINDOW_FILTER is not" in line]
+                checks.append(("PASS" if len(said) == (1 if word == "smooth" else 0) else "FAIL", "filter",
+                               "%s: %s" % (label, "one line says the word is not a filter's, and the nearest pixel "
+                                           "draws" if word == "smooth" else "no line of the filter's")))
             for label, name, size in (("scale-auto-tiny", "dummy", ["160", "120"]),
                                       ("scale-auto-small", "dummy", ["320", "240"]),
                                       ("scale-auto-game", "offscreen", ["640", "480"])):
@@ -1918,7 +1996,7 @@ def main():
             skipped = ["no window library on this host: no-display", "frames", "input", "late-input", "script",
                        "script-first", "script-missing", "map", "map-file",
                        "beside",
-                       "cost", "rate", "summary", "resize", "fullscreen", "renderer", "scale", "close", "quit",
+                       "cost", "rate", "summary", "resize", "fullscreen", "renderer", "filter", "scale", "close", "quit",
                        "interrupt",
                        "terminate"] + \
                 (["frame-file"] if args.frame_file else [])
