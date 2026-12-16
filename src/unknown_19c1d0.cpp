@@ -1232,6 +1232,11 @@ struct s_flagged_keys
 // ahead of `qsort` (used across Loops 2-3) both tie 51 (400 B, +0x11d, still hoisting `data->high_water_index` into
 // EDI); re-indexing `data->data + data->size * iterator.index` inside the walk scores 135 (399 B, breaking 0x19c190 to
 // 6). Body unchanged at 65.
+// M3 lane 15 r237 (H2M_FAST with 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120,
+// all MATCH; control 65): the flagged arm's key read back from the sorted-keys slot just written (`keys[count - 1]`)
+// 134 (393 B, +0x12); the walk's iterator set up index first and pool last 65 (same code); the datum value named
+// before the search (`long value = datum->value;`) 139 (393 B, +0x0); the flagged stack declared ahead of the key
+// array 65 (same code); one `index` local for both appends 132 (401 B, +0x12). Body unchanged at 65.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {

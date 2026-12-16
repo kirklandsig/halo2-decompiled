@@ -14,7 +14,7 @@
 # at least once; the runner's gate stops the game once the game has read it
 # twice, so it moves the focus exactly once (port/menus/README.md). The next
 # press comes 12 s after it.
-# menus: --seconds 533 --tag menus-online --online-loopback 48300 --env PORT_ONLINE_BROADCAST=127.255.255.255
+# menus: --seconds 533 --tag menus-online --online-loopback 51300 --env PORT_ONLINE_BROADCAST=127.255.255.255
 60    press start-button 8    # title screen [0x9]: start
 105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
 150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)

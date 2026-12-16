@@ -2773,6 +2773,11 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // and the guidance angle product written into both the sine and cosine calls 976 (the same code each);
 // `collision.unknown24 = NONE;` at the top of the loop body 1011. Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged
 // at 976.
+// M3 lane 16 r278 (fast screen with 0xfaa30, 0x24590 and 0xfc330, MATCH each run; control 976 at 4682 B, +0x2): the
+// collision count as `long` 1017 (4663 B); `hit_player` declared ahead of `remaining` 976; the collision record declared
+// first 976; one function-scope contrail index for the head block and the tail block 976 (same code each); the
+// collision's 0x800 flag set ahead of the velocity blend 972 (4682 B, under the keep bar, an order picked by score: not
+// kept), with the 0.3 normal test moved up beside it 976. Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {

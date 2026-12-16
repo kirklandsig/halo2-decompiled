@@ -16,19 +16,19 @@ source.
 | `online_offline.cpp` | The stand-ins: one definition for every function of the three libraries that the game's objects call. There are 148 with the console's socket set and 147 when the compiler layer gives the host's. With `PORT_ONLINE_NATIVE` defined, it leaves out the families that `online_native.cpp` does. |
 | `online_native.cpp` | Native networking, built only with `PORT_ONLINE_NATIVE`: start-up and the link, the title address, the socket calls, the secure network layer's keys, addresses and connections, the quality-of-service probes between machines, the online service's start-up and its probe (an answer that reached no one, round 249), the accounts and sign-in (round 247), and the voice engine (60 names with the console's socket set, 59 with the host's; 21 of them are the voice engine's), plus `port_voice_order_of`, the engine's counts of a talker's frame order for the tests. Built as a game file is built, so each definition has the game's declaration and decorated name. |
 | `online_host.h` | The boundary between the two sides of the native code: plain C calls, with the convention written out, and structures with the same layout in both ABIs (an address, the header in front of each datagram, what a headset heard from a talker, and the engine's counts of a talker's frame order), the accounts setting and the datagram trace (round 247). |
-| `online_host.c` | The host side: the same calls carried out on the host's sockets, the port's network settings (see below), the host's random source, the worse link a test can ask for, the online service trace (round 245), the accounts setting and the datagram trace (round 247), the error line for a port it cannot bind (round 249), the headset the voice engine talks and listens through (the scripted one, or the sound one below), and the speakers (round 250: each talker's frames of speech decoded and fed to the sound device's voice source, `port/sound/voice_source.h`, with the game's playback priority and mix bins for port 4 passed on). It has two parts: the shared part, the same on every host, and the host's part for a POSIX host. Built as host code (`RUNTIME_CC` in `build_test.py`). It is empty without `PORT_ONLINE_NATIVE`. |
+| `online_host.c` | The host side: the same calls carried out on the host's sockets, the port's network settings (see below), the host's random source, the worse link a test can ask for, the online service trace (round 245), the accounts setting and the datagram trace (round 247), the error line for a port it cannot bind (round 249), the headset the voice engine talks and listens through (the scripted one, or the sound one below), and the speakers (round 250: each talker's frames of speech decoded and fed to the sound device's voice source, `port/sound/voice_source.h`, with the game's playback priority and mix bins for port 4 passed on; round 251: whether the game has a talker on there, and what the voice source still holds of it, for the tests). It has two parts: the shared part, the same on every host, and the host's part for a POSIX host. Built as host code (`RUNTIME_CC` in `build_test.py`). It is empty without `PORT_ONLINE_NATIVE`. |
 | `online_host_system.h` | What the shared part of `online_host.c` asks of each host's part: the socket calls themselves, each thread's last failure, the interfaces, the process's number and a pause. |
 | `online_host_windows.c` | The host's part for a Windows host (round 243), on the system's socket library, which it loads at run time and calls through pointers (see "On Windows" below). Empty on any other host and without `PORT_ONLINE_NATIVE`. |
 | `voice_sound.h`, `voice_sound.c` | The sound headset: a microphone and an earpiece, each the host's own sound or a sound file, for `online_host.c`'s headset calls. The host's sound is four calls (`port_voice_device_open`, `_read`, `_write`, `_close`); this file has them for a POSIX host, on the sound server's client library. Host code, and empty without `PORT_ONLINE_NATIVE`. |
-| `voice_sound_windows.c` | The same four calls for a Windows host (round 243): the system's wave devices, found at run time. Empty on any other host and without `PORT_ONLINE_NATIVE`. |
+| `voice_sound_windows.c` | The same four calls for a Windows host (round 243): the system's wave devices, found at run time through the runtime's host layer (`port/runtime/host_wave.h`, round 253). Empty on any other host and without `PORT_ONLINE_NATIVE`. |
 | `voice_codec.h`, `voice_codec.c` | The port's own speech codec for it: 20 ms of speech in the nine bytes a headset's frame holds. Host code, and empty without `PORT_ONLINE_NATIVE`. |
-| `voice_speakers_test_stand_in.c` | The tests' stand-in for the sound device's voice source (round 250), for `build_test.py`'s two programs, which link the host side without the sound device: it records what the host side asks of the speakers. Its name keeps it out of `port/link.py`'s image, which links the sound device itself. |
+| `voice_speakers_test_stand_in.c` | The tests' stand-in for the sound device's voice source (round 250), for `build_test.py`'s two programs, which link the host side without the sound device: it records what the host side asks of the speakers, and has no mixer, so a talker holds what it was fed (round 251). Its name keeps it out of `port/link.py`'s image, which links the sound device itself. |
 | `online_offline_test.cpp` | The offline test: calls every stand-in and checks the answers the game depends on, and the record of online service calls (below). It runs 158 checks with the console's socket set and 157 with the host's. With `PORT_ONLINE_NATIVE` it runs 103, checking that every family not yet native still answers offline. |
 | `online_service_calls.h` | The online service stand-ins that record their calls, by address and name, for the tests that read the record. |
 | `online_service_test.cpp`, `online_service_test.py` | The online service past start-up, through the game's own code: one copy of the whole game with the switch on starts up with its link up, makes every sign-in, presence and service call it makes after start-up, the way its screens and frame make them, and checks that each answer leaves it offline cleanly (66 checks). The script builds it with `system_link_test.py`'s steps and runs it. |
-| `online_native_test.cpp`, `online_native_test_host.c`, `online_native_test_server.c` | The native test: 284 checks on the loopback interface, making the calls the way the game's callers do, including the accounts and sign-in (17, round 247), the online service's probe (4, round 249), a session's host and a client in two processes (with a port another socket holds: 2, round 249), the speakers (11, round 250), the system link broadcasts, and the voice engine driven as the game's voice code drives it (90 checks: the frames, their order when they come shuffled, voice mail as the voice message screen records and plays it, and the sound headset with sound files and with a sound server) and the worse link (10). The host file plays the far end of a TCP connection, which the game never does itself, sets the port's settings, makes and reads the sound files and starts the second process (a fork on a POSIX host; on Windows the program is started again, with what the client needs in its environment). The server file is a stand-in for the host's sound library, built as a library the test names: the sound server's client library on a POSIX host, the wave devices' on Windows. So the test never opens a real microphone. |
+| `online_native_test.cpp`, `online_native_test_host.c`, `online_native_test_server.c` | The native test: 286 checks on the loopback interface, making the calls the way the game's callers do, including the accounts and sign-in (17, round 247), the online service's probe (4, round 249), a session's host and a client in two processes (with a port another socket holds: 2, round 249), the speakers (13, rounds 250 and 251), the system link broadcasts, and the voice engine driven as the game's voice code drives it (90 checks: the frames, their order when they come shuffled, voice mail as the voice message screen records and plays it, and the sound headset with sound files and with a sound server) and the worse link (10). The host file plays the far end of a TCP connection, which the game never does itself, sets the port's settings, makes and reads the sound files and starts the second process (a fork on a POSIX host; on Windows the program is started again, with what the client needs in its environment). The server file is a stand-in for the host's sound library, built as a library the test names: the sound server's client library on a POSIX host, the wave devices' on Windows. So the test never opens a real microphone. |
 | `system_link_test.cpp`, `system_link_test_host.c`, `system_link_test.py` | The system link test: copies of the whole game (`port/link.py --online-native`) find each other on the loopback network through the game's own code, a host's session answering a client's system link search. In join mode the client then joins the session as the network squad browser does, with a stand-in for the one piece the port build lacks (the network's memory stage, named in the test and below), and checks that each stream names the message types by the object's address (round 250). The script links the game, builds the test in place of the port's start-up (its `build_program`, which the online service and game tests use too), and runs five copies. With `PORT_ONLINE_TEST_JOIN_FRAME_MS` the join runs at a slower frame (round 247, "Why a join fails" below). With `--windows` the copies are Windows programs under Wine (its `build_windows_program`, which the other two tests use too), and with `--mixed` some are and some are not (see "The whole game as a Windows program"). `system_link_test_host.c` is the whole-game tests' host side (sleeping, the clock, files, and a fault report that names every code address on the stack, which the game test uses, with a fix-up of aligned SSE moves at addresses not on a 16-byte boundary: stop 10). It has a Windows part, where the fix-up is the runtime's own. |
-| `system_link_game_test.cpp`, `system_link_game_test.py` | A system link game played through the game's own code, with the game's maps on each copy's `d:` drive (the user's own copy, read only): a host and one to three clients, each a copy of the whole game that runs the game's whole start-up and its main loop's pass without the drawing; one more copy loads the main menu as the game does first. In the map every copy walks its own player with a scripted gamepad; the host checks that every player walks on the ground, and each client that it has the players where the host has them and that the host has its own player's walk. The host then ends the game, takes the session back to the lobby and starts a second game. Each copy prints the steps it reaches and a `stop:` line where it stops (below), and counts the game's betrayal boot requests it sees in the map (round 250: none may come). |
+| `system_link_game_test.cpp`, `system_link_game_test.py` | A system link game played through the game's own code, with the game's maps on each copy's `d:` drive (the user's own copy, read only): a host and one to three clients, each a copy of the whole game that runs the game's whole start-up and its main loop's pass without the drawing; one more copy loads the main menu as the game does first. In the map every copy walks its own player with a scripted gamepad; the host checks that every player walks on the ground, and each client that it has the players where the host has them and that the host has its own player's walk. The host then ends the game, takes the session back to the lobby and starts a second game. Each copy prints the steps it reaches and a `stop:` line where it stops (below), and counts the game's betrayal boot requests it sees in the map (round 250: none may come). With `--speak FILE --speakers` the last client has no headset, and its game must play the host's talk on its speakers, through the sound device (round 251). The script asks `port/link.py` for its stand-in for stop 5, so with the player's executable in `HALO2_PORT_XBE` the test runs on the game source as it is (round 252). |
 | `menu_run.py` | Copies of the whole game with the port's own start-up (`port/link.py`'s run image), driven through the game's menus on the loopback network (round 245; "The online service from the menus" below). Each copy follows a plan of presses made when it shows the screen a press is for: the runner reads the screens from the copy's memory (the window manager's screen objects, named by their classes' tables in the image) and tells `menu_pad.c` what to press. It keeps each copy's output with times, its frames as pictures, and a summary: the screens, the presses, the online service calls in order with the game functions that made them, the maps each copy's cache holds (round 246), and where the copy stopped. A run can start each copy with another run's map cache (`--root-from RUN/COPY --root-files GLOB`) and end once given cache slots hold finished copies (`--until-cached`). `--join-failures 1` stops a plan at its first failed join, and the plan `xbox-live-sign-in` signs a profile in with one of the port's accounts (round 247); `xbox-live-sign-in-cancel`, `-troubleshooter` and `-continue` answer what the game shows after it (round 248). The summary gives each copy's frame times, also over each join, and `--end-after-join` ends a run soon after its join (round 248). |
 | `menu_pad.c` | The gamepad for `menu_run.py`: with `PORT_ONLINE_MENU_PAD` naming a file, a thread plugs one gamepad in and makes each press a line added to the file asks for, through the runtime's backend calls: a hold of some seconds, or a tap that is down for exactly one of the game's reads of the gamepad (the menus repeat a dpad direction held 250 ms); a tap of up to four buttons in turn, each going down at the read the one before is let go (round 248: a move and a choice together). Host code; without the variable it does nothing. |
 | `build_test.py` | Builds the code and the tests: game files with `port/probe.py`'s command, host files with `RUNTIME_CC`. It links them with the host's C library, runs the tests, and lists the names defined. With `--windows` it builds both tests as Windows programs instead, the way the port's Windows build builds this folder, and with `--wine` it runs them under Wine. |
@@ -1059,6 +1059,211 @@ sound device's own voice source takes them. Main's mixer does not yet
 call `sound_voice_mix`, so the speakers' voice is fed but not heard
 until lane 11's mixer step is on main.
 
+## The speakers heard, in the lobby and in the map (round 251)
+
+Round 250 fed the speakers' voice to the sound device's voice source;
+main's mixer did not take it yet. Lane 11's mixer step (one call to
+`sound_voice_mix` in `port/sound/mixer.c`, on lane 11's branch) makes it
+heard. The game test now checks it: `--speak FILE --speakers` gives the
+last client no headset at all.
+
+Where the game sends a talker with no headset there (`src/network_voice.cpp`):
+
+- In the lobby, `function_57960` (0x57960): a local player's route is a
+  headset (1) only when the player has one (`voice_get_unknownEE`,
+  `function_57d60` 0x57d60); with none it is the radio (2), and
+  `function_57eb0` (0x57eb0) gives the talker bins 0 to 2 on port 4 and
+  priority 0 there. The profile's "voice through TV" (port state 1) gives
+  the same; only port state 3 gives none.
+- In the map, `function_56df0` (0x56df0): a talker in reach is routed by
+  its place (3): `function_58590` (0x58590) gives port 4 the bins from the
+  talker's place (`function_586f0` 0x586f0). That goes to the speakers
+  whether the listener has a headset or not.
+
+What the copy with no headset checks: the game has the talker on at the
+speakers (`port_voice_speakers_on`, in the map with the bins it gave:
+`port_voice_speakers_bins`), every frame of the talk is fed
+(`port_voice_speakers_fed`), and at the end the voice source holds none
+of it (`port_voice_speakers_held`, which is `sound_voice_held`: it goes
+down only while the sound device's mixer takes the voice source). Its
+sound device writes its whole output to `speakers.wav`
+(`HALO2_PORT_SOUND_WAV`). The script compares how loud that is with the
+file every 20 ms, as it does an earpiece's, at 0.6 of 1 or better, since
+the game's own sound is in it too. The sound files are deleted once they
+are judged. With map frames long enough (`--map-seconds 20` for a 4 s
+file) and no `--actions`, the host speaks again in the map: after 10 s
+the gamepads rest, the host puts the others just inside its reach
+(`voice_place`, as for `--voice`; it waits until the talk begins for its
+own player to have a unit on foot), and it talks from 12 s on. Where it
+finds no level ground inside the reach a player stays where it was, so
+each copy judges by where its player stood while the host talked, as the
+voice turns do. Inside the reach the checks above apply. Outside it,
+nothing of the talk may be fed to the speakers or held there, since the
+talker's game sends a listener out of reach nothing. At the edge the
+copy only prints.
+
+The runs used a scratch tree: this branch, lane 11's `port/sound` and
+lane 12's `port/runtime` from their branches, and round 242's stops 5 and
+6 patch. They spoke round 242's 4 s speech file on the first
+multiplayer map by name, in one game.
+
+| Run | Copies | The copy with no headset, in the lobby | Its whole output against the file | The copy with no headset, in the map |
+| --- | --- | --- | --- | --- |
+| S1 | host, 2 clients | talker on in 342 of 342 frames; 207 frames fed; the voice source held at most 846 samples, 0 at the end | 0.96 (the earpiece client: 0.97) | (no map talk) |
+| S2 | host, 1 client with no headset | 341 of 341; 207; 996, 0 | 0.95 | (no map talk) |
+| S3 | host, 3 clients | 341 of 341; 207; 1092, 0 | 0.95 (the earpieces: 0.97, 0.97) | (no map talk) |
+| S4 | host, 2 clients, 20 s in the map | 341 of 341; 207; 803, 0 | 0.97 | 5.9 from the talker: on in 170 of 170 frames, bins 0, 1, 4 and 2 (-110 to -789); 206 fed; held at most 487, 0 at the end |
+| S5 | as S4 | as S4 | 0.95 (the earpiece: 0.97) | not placed (no level ground), 15.25 away: the first form of the map check failed: its game rightly took nobody as talking |
+| S6 | as S4, the reach rule | as S4 | 0.99 (the earpiece: 0.97) | outside, 31.7 away (the host's player had no unit on foot at 10 s): nothing fed, nothing held |
+| S7 | host, 3 clients, 20 s in the map | as S4 | 0.97 (the earpieces: 0.97, 0.99) | inside, 7.4 away: on 171 of 171, 4 bins; 206 fed; 0 held at the end |
+| S8 | as S4, the host waits for a unit | as S4 | 0.97 (the earpiece: 0.98) | inside, 9.1 away: on 170 of 170, bins 0, 4, 5 and 2 (-1696 to -2345); 206 fed; 0 held at the end |
+| S9 | as S7, the host waits for a unit | as S4 | 0.97 (the earpieces: 0.99, 0.99) | inside, 8.4 away: on 170 of 170, 4 bins; 206 fed; 0 held at the end |
+| L1 | as S8, over the worse link (`--lag 50,20,10`) | 340 of 340; 207; 1134, 0 | 0.96 (the earpiece: 0.99) | inside, 8.5 away: on 171 of 171, 4 bins; 205 frames came and 208 were fed (the decoder fills a frame given up); held at most 2585, 0 at the end |
+| P1 | host, 2 clients, round 243's 167 s passage | 10074 of 10074; 8242 (all the microphone gave); 1008, 0 | 0.97 in its 16 parts of ten seconds (the worst 0.94), every part at the whole's place; 0.97 as a whole (the earpiece: 0.98 in parts, parts within 20 ms) | (no map talk) |
+| C1 | as S1, with main's `port/sound` | on, 207 fed, but **8000 held at the end** (the source's whole second): fail | **0.39**: fail | (no map talk) |
+| C2 | as S4, with main's `port/sound` | the same: 8000 held, fail | **0.30**: fail | on, 4 bins, 206 fed, **8000 held**: fail |
+
+- So the speakers are heard with lane 11's mixer step, in the lobby on
+  the radio's bins and in the map at the bins the game gives from the
+  talker's place. Without the step the talk is fed and never played (C1,
+  C2). Until that step is on main, `--speakers` fails on main in exactly
+  those checks.
+- The voice source keeps time with the talk: over the passage of 167 s
+  it never held more than 126 ms, and no part of the output moved from
+  the whole's place, where an earpiece's queue moves parts by up to
+  20 ms. A long file's output is judged in parts of ten seconds, as an
+  earpiece's is.
+- A client with a headset has the talker off on the speakers in the
+  lobby (0 frames on: the headset takes it). In the map, inside the
+  reach, it had the talker on there as well (168 to 170 frames of 170,
+  with its own bins): the game plays a talker in reach on the speakers
+  for everyone near it. Outside the reach the game had nothing fed. The
+  no-headset copy kept the lobby's radio bins on there, with nothing to
+  play.
+- In the same scratch tree, with lane 12's round 279 voice patch applied
+  to `voice_sound_windows.c` (on `port/runtime/host_wave.h`), the game's
+  Windows images link with 0 names missing, and `build_test.py --windows`
+  builds and links both tests. They were not run under Wine this round.
+
+## The speakers on the port's next merge, and the game source as it is (round 252)
+
+Main still had neither lane 11's mixer step nor lane 12's
+`port/runtime/host_wave.h`. The coordinator's next port merge has both,
+with this folder as of round 250. The runs below took that merge's
+`port/` with this folder (round 251) laid over it, and lane 12's round
+279 voice patch on `voice_sound_windows.c`. The patch needs
+`host_wave.h`, so this folder does not have it yet. Since round 250, no
+file has been changed by both the merge and this folder.
+
+The game source as it is. Earlier rounds' map runs used round 242's
+scratch patch for stops 5 and 6. Neither stop needs it now:
+
+- link.py's own stand-in passes stop 5: `--stand-in g_484b38` (stop 8
+  in `port/link/README.md`);
+- the port's loader passes stop 6: it reads the physics library's
+  start-up values in place from the player's executable, named in
+  `HALO2_PORT_XBE` (stop 9 there).
+
+The game test's script now asks link.py for that stand-in itself
+(`--no-stand-in` leaves it out). After the run it prints a note for any
+copy that had no start-up values, and for any copy whose image has no
+stand-in (an earlier link kept by `--reuse`). A Windows copy gets
+`HALO2_PORT_XBE` as Z: and the path, as it gets the others.
+
+The runs spoke round 242's 4 s speech file on the first multiplayer map
+by name, in one game. The client columns are the copy with no headset
+(`--speakers`): in the lobby, how many frames the game had the talker on
+at the speakers, how many frames were fed, and what the voice source held
+at most and at the end; then how closely its whole output follows the
+file.
+
+| Run | Tree | Copies | Lobby | Output against the file | In the map |
+| --- | --- | --- | --- | --- | --- |
+| S1 | the merge, with the stops patch | host, 2 clients, 20 s in the map | 340 of 340; 207; 915, 0 | 0.98 (the earpiece: 0.97) | inside, 8.68 away: on in 170 of 170, bins 0, 4, 5 and 2 (-1029 to -1637); 205 fed; held at most 450, 0 at the end |
+| S2 | the same | host, 3 clients | 341 of 341; 206; 916, 0 | 0.95 (the earpieces: 0.99, 0.99) | inside, 7.91: 169 of 169; 206; 541, 0 |
+| L1 | the same, `--lag 50,20,10` | host, 2 clients | 340 of 340; 207; 1203, 0 | 0.94 (0.98) | inside, 8.49: 171 of 171; 208 fed; 1975, 0 |
+| P1 | the same, round 243's 167 s passage, 10 s in the map | host, 2 clients | 10093 of 10093; 8244 (all of it); 1150, 0 | 0.97 in 16 parts (the worst 0.95, all within 20 ms of the whole's place); 0.95 as a whole | (no map talk) |
+| M1 | the merge, the game source as it is (the stand-in and `HALO2_PORT_XBE`) | host, 2 clients | 341 of 341; 207; 910, 0 | 0.94 (0.97) | inside, 8.78: 170 of 170; 205; 440, 0 |
+| C1 | this branch as it is (main's `port/sound`), the game source as it is | host, 2 clients | 341 of 341; 207; **8000, 8000**: fail | **0.39**: fail | inside, 8.77: 170 of 170; 206; **8000 held**: fail |
+| C2 | as C1, without `--speakers` | host, 2 clients (both earpieces) | (none) | the earpieces: 0.97, 0.97 | pass |
+
+- On the merge, the speakers pass in the lobby, in the map, with three
+  clients, over the worse link and over the long passage, as they did
+  in round 251's scratch tree. They pass on the game source as it is
+  too (M1). So once the merge is on main, `--speakers` passes on main
+  itself, given the player's executable.
+- On this branch as it is, the game test runs on the game source with
+  nothing patched (C2 passes). `--speakers` fails only in its two
+  "played it all" checks and the output comparison (C1), until the
+  mixer step is on main.
+- The script's new default and its notes, checked on this branch:
+  - without `HALO2_PORT_XBE`, every copy is noted as having no start-up
+    values, and the host faults in `function_31c7d0` (0x31c7d0) on the
+    map's first tick: stop 6 (N1);
+  - a fresh link with no `--link-arg` has the stand-in in all four
+    copies and passes (N2, with the executable);
+  - an image linked without the stand-in and kept by `--reuse` is noted
+    (N3, in the scratch tree, whose stops patch let it pass all the
+    same).
+- A client with an earpiece had the talker on at the speakers in the
+  map as well (S1: 168 of 170 frames), as in round 251.
+- In P1 the earpiece's parts were within -20 to +40 ms of the whole's
+  place (the worst part 0.80, 0.97 over all the parts). The machine's
+  load was 80 to 135 throughout. The speakers' parts stayed within
+  20 ms.
+- With the voice patch, the merge's Windows images link with 0 names
+  missing (both C libraries), and `build_test.py --windows` builds and
+  links both tests. They were not run under Wine. `port/library/startup.c`,
+  which did not build for Windows in round 251, builds there now.
+
+## The speakers on main, and the headset on the host layer's wave calls (round 253)
+
+The port merge is on main now: lane 11's mixer step, lane 12's
+`port/runtime/host_wave.h` and this folder as of round 250. This folder
+(rounds 251 and 252) merged into it with no file changed on both sides.
+
+Lane 12's round 279 voice patch is applied: `voice_sound_windows.c` no
+longer loads the multimedia library and looks up its 13 wave calls
+itself. It asks the runtime's host layer for them
+(`port_host_wave_calls`) and uses the host layer's forms of a sound and
+of a block, so the forms are declared once. The headset needs both of
+the table's sets whole (the seven microphone calls and the six earpiece
+calls); with either set short it stays silent, as it did when the
+library was missing. The host layer keeps a library once loaded, which
+the old code did too.
+
+The runs used the tree as it is: main, this folder, the patch, and
+nothing patched in the game source. The physics start-up values were
+read in place from the player's executable (`HALO2_PORT_XBE`), and the
+test asked link.py for its stand-in. Each run spoke round 242's 4 s
+speech file on the first multiplayer map by name, with a host and two
+clients, 20 s in the map and one game (`--speak FILE --speakers
+--clients 2 --one-game --map-seconds 20`). The columns are as in round
+252's table, for the client with no headset.
+
+| Run | Copies | Lobby | Output against the file | In the map | Result |
+| --- | --- | --- | --- | --- | --- |
+| A1 | POSIX programs | 339 of 339; 207; 743, 0 | 0.98 (the earpiece: 0.99) | inside, 7.94 away: on in 170 of 170, bins 1, 4, 5 and 2; 207 fed; 702, 0 | pass (menu 3, host 33, clients 31 and 38) |
+| W1 | Windows programs under Wine (`--windows`, msvcrt) | 315 of 315; 208; 1009, 0 | 0.95 (the earpiece: 0.97) | inside, 8.24: on in 163 of 163, bins 0, 1, 5 and 2; 206 fed; 963, 0 | pass (the same checks; every copy ended by itself, exit 0) |
+
+- `--speakers` passes on main itself now, with nothing patched in the
+  game source. In round 252 it failed on this branch's tree, which had
+  main's old mixer (8000 held, 0.39).
+- The client with an earpiece had the talker on at the speakers in the
+  map as well (A1: 166 of 169 frames; W1: 164 of 167), and on in no
+  lobby frame, as in rounds 251 and 252.
+- The Windows build of the port's own code now has 72 of its 73 files:
+  only the Linux gamepad backend is left out, by rule.
+  `port/library/startup.c` builds there now. Both Windows images link
+  with 0 names missing.
+- `build_test.py --windows --wine` runs both tests under Wine with the
+  patch, using either C library: 103 and 286 checks pass. The native test
+  speaks through the stand-in wave library (`port_test_wave.dll`), so
+  it checks the patched headset on the host layer's loader. The
+  microphone sends only the words, and both words are heard through
+  it. When the stand-in has nothing to record from or play on, the
+  headset is silent.
+
 ## A system link game, as far as it goes
 
 `system_link_game_test.py` runs three copies of the whole game, each with
@@ -1112,7 +1317,8 @@ there because of stop 9), `--actions 2` (every player walks one way without
 end: a fall, a death and a respawn on most maps), `--actions 3` (the
 varied actions, below), `--actions 4` (the vehicle fire, below), `--voice`
 (every copy has a headset and talks, in the lobby and in the map;
-below), `--speak FILE` (the sound headset, below), `--lag D,J,L` (a worse
+below), `--speak FILE` (the sound headset, below; with `--speakers` the
+last client has none and hears through the speakers), `--lag D,J,L` (a worse
 link between the copies, below), `--late` (the last client joins when the
 game is on, below), `--vanish client|host` (a machine goes without a word,
 below), `--no-client-stick` (the clients plug no gamepad in and their
@@ -1546,9 +1752,13 @@ same on both.
 
 Where they stop, in order (rounds 228 to 235). The game source's fixes
 for stops 2, 7 and 8 are on main (as game-build changes, or changes the
-checker's listings do not see); stops 5 and 6 are answered only in a
-scratch copy of the tree, so on main's tree the game test stops at 5 or
-6 in its first frames in a map. Stop 9 is retail's own behaviour with a
+checker's listings do not see); stops 5 and 6 were answered only in a
+scratch copy of the tree, so on main's tree the game test stopped at 5 or
+6 in its first frames in a map. Since round 252 neither needs that copy:
+the test links with link.py's stand-in for stop 5, and the port's loader
+reads stop 6's start-up values from the player's executable
+(`HALO2_PORT_XBE`). With both, the test passes on main's tree with the
+game source as it is (round 252's C2). Stop 9 is retail's own behaviour with a
 gamepad that does nothing at all; the test now moves the stick after
 each jump. Stop 10 is written as a patch for the game source's owner;
 since round 236 the test also answers it on the port's side, with the
@@ -2176,8 +2386,13 @@ game's objects name these calls.
   (files, threads, waits, the clock, the last error, memory): host code
   here imports none of them. The clock, the environment, the threads, the
   locks and the loader come from the runtime's host layer, which reaches
-  the system under other names. The random source and the wave devices
-  are found at run time as the sockets are. `voice_codec.c` only computes.
+  the system under other names. The random source is found at run time as
+  the sockets are. The wave devices' calls come from the runtime's host
+  layer too (`port_host_wave_calls` in `port/runtime/host_wave.h`, since
+  round 253): it loads a library once for the whole program and keeps
+  it. The sound device's output still has its own loader
+  (`port/sound/wave_calls.c`); once it moves onto the host layer's, the
+  two share one copy. `voice_codec.c` only computes.
 
 A Windows host's sockets differ from a POSIX host's in a few ways, and
 the game must see none of them:
@@ -2201,7 +2416,9 @@ samples a second of 16 bits on one channel. Four blocks of 20 ms wait at
 the microphone and at most three at the earpiece, and the host part looks
 every 2 ms for a block that is done. `PORT_ONLINE_HEADSET_LIBRARY` names
 another library with the same 13 calls, which is how the test stands in
-for them.
+for them. The headset needs both of the host layer's sets whole (the
+seven microphone calls and the six earpiece calls); with either set short
+it stays silent, as it does when the library is not there.
 
 `build_test.py --native` checks the name rule on every build: it lists
 what each host object refers to (`host-names.txt`) and fails if one of
@@ -2209,9 +2426,9 @@ them is a C name the game side defines. Today the host objects refer to
 none of the 114. `build_test.py --windows` checks it on the Windows
 objects (none of the 116), and reads each program's link map: the five
 names must be the port's own, and none may be imported. Under Wine both
-tests pass with either C library (104 and 250 checks). No real Windows
-machine has run them: Wine's sockets do not send the notice named above,
-so that path is unproven.
+tests pass with either C library (103 and 286 checks, round 253). No
+real Windows machine has run them: Wine's sockets do not send the notice
+named above, so that path is unproven.
 
 ### The whole game as a Windows program (round 244)
 
@@ -2330,6 +2547,9 @@ Output goes to the tag's `windows` folder.
     python3 port/online/system_link_game_test.py --drive-d DIR --map NAME --map-seconds 100 --actions 4   # the vehicle fire, three turns
     python3 port/online/system_link_game_test.py --drive-d DIR --map-seconds 62 --voice   # voice: the lobby, then three rounds of turns in the map
     python3 port/online/system_link_game_test.py --drive-d DIR --one-game --speak FILE   # the host speaks a sound file in the lobby
+    python3 port/online/system_link_game_test.py --drive-d DIR --one-game --clients 2 --speak FILE --speakers   # the last client hears it on the speakers
+    HALO2_PORT_XBE=FILE python3 port/online/system_link_game_test.py --drive-d DIR --one-game   # the game source as it is: the physics start-up values from FILE (round 252)
+    python3 port/online/system_link_game_test.py --drive-d DIR --no-stand-in   # without link.py's stand-in for stop 5
     python3 port/online/system_link_game_test.py --drive-d DIR --lag 50,20,10   # over a worse link
     python3 port/online/system_link_game_test.py --drive-d DIR --one-game --clients 2 --vanish host   # the host goes without a word
     python3 port/online/system_link_game_test.py --drive-d DIR --one-game --clients 2 --late   # the last client joins the game under way

@@ -4794,6 +4794,19 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // `track_count > i` 496. Reading: this build cuts the track pointer into seven short pieces (none spans the loop)
 // while the track definition keeps one 29-reference web in EBP; retail keeps the track whole in EBP. Body unchanged at
 // 495.
+// M3 lane GB r168 (14 untried compiled fast trials with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070, 0x21cf80, 0x21a050,
+// 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 all MATCH every run, 0 caveats; control 495 at 2504/2518 B, +0x4, fr=0x3c,
+// al=458, mk=127; body unchanged): on main, chained `next_state = field_c_4 = ...` through either a reference-returning
+// or value-returning 1-byte phase wrapper ties 495 (identical code, proving retail's start-arm `field_c_4` reload needs
+// separate assignments with the reference-returning wrapper); `start_sound_index` local 590 (2518/2518 B, fr=0x3c); merged
+// playback `function_126df0` with ternary duration 628 (2520 B, fr=0x40); 4-float fill helper on `listener_gains` alone
+// (keeping raw `gains[4]`) 712 (2518 B, fr=0x3c); file-local inline old-end fade helper 783 (2397 B, left out of line
+// under `/Ob1`). On the reference-returning phase + interleaved-impulse base: chained phase assignments 592 (2508 B,
+// fr=0x3c, 767/767 insns, no start reload); stop-arm re-indexing keeping `end_flags` 612 (2522 B, fr=0x40, track in EBP,
+// start reload kept) and without `end_flags` 724 (2575 B); file-local inline track-state helpers 675 (2496 B, mk=119);
+// guard-scoped `alternate` alone 695 (2488 B, mk=114); guard-scoped `alternate` + track-state helpers + `start_sound_index`
+// + local impulse bit-set struct without `end_flags` 676 (2497 B, +0x1c, fr=0x3c, mk=111); combined `start_sound_index` +
+// inline fade + merged playback 769 (2410 B; + guard `alternate` and chained phase 779). Body unchanged at 495.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

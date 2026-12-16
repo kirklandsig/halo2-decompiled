@@ -44,11 +44,13 @@ What it sets for the run, and nothing else of the port's switches:
     with --sound: HALO2_PORT_SOUND_OUTPUT (auto: the sound server, then the
         kernel's sound library, on Windows the system's wave output; or one
         of them by name) and HALO2_PORT_SOUND_QUEUE_MS (--sound-queue; by
-        default the largest queue the tree's sound takes, at most 2000 ms:
-        the game hands its sound over in bursts while its frames are slow,
-        and a smaller queue loses most of it; port/sound/README.md, "Host
-        outputs: timing"); its wave file switch taken out (the file would
-        take the sound's place)
+        default the largest queue the tree's sound takes, at most 1000 ms
+        where the sound device renders on its own clock, as lane 11's
+        measures of the first level on a busy host advise, else at most
+        2000 ms: without the clock the game hands its sound over in bursts
+        while its frames are slow, and a smaller queue loses most of it;
+        port/sound/README.md, "Host outputs: timing"); its wave file switch
+        taken out (the file would take the sound's place)
     without --sound: the sound's switches taken out, so the sound stays off
     HALO2_PORT_XBE with --xbe (below; else the environment's passes through)
     a scripted gamepad and the frame file taken out of the environment:
@@ -88,12 +90,20 @@ table of the frames its lines of counts tell (each line's frame: the
 seconds since the window opened, the frames a second since the line
 before, the pixels that are not black and a checksum of the colours, so
 the load's screen, a black frame, a still picture and a moving one can be
-told apart, and two runs compared, without a picture kept), the
+told apart, and two runs compared, without a picture kept), the run's
+stretches by those rows (black, the same picture, changing pictures, each
+with its frames a second: a long level run in a few lines), with the
+whole table written beside the log as frames.tsv (--frames LOG prints a
+kept log's again), the
 first level's (the stand-in, the loader's word), the sound's with --sound,
 and last how the run ended: the link's own note of it (port/link.py's
 run.txt: a fault and where, a signal, the time limit, Ctrl+C, an exit
-status) and what the run's log adds to it (stop 9 and --xbe after a memory
-fault with no start-up values; the window's close; the time limit).
+status; its "ended" row where the link writes one, else the note in its
+first line; after the time limit or Ctrl+C, its "end" row's words on how
+the game then ended) and what the run's log adds to it (stop 9 and --xbe after a memory
+fault with no start-up values; the window's close; the time limit). The
+link keeps only the last part of a long stream in run.log and the whole
+of it beside it (run-stderr.txt); demo.py reads it whole from there.
 
 The graphics device hands each presented frame to the window itself
 (port/graphics/graphics_target.c). In a tree whose device does not (no
@@ -152,6 +162,15 @@ SOUND_OUTPUTS = ("auto", "pulse", "alsa", "windows")
 # read (port/sound/host_output.c), and the most demo.py asks for by default
 QUEUE_LIMITS = (10, 2000)
 QUEUE_DEFAULT_MOST = 2000
+# the sound device's own clock (port/sound/mixer.c, lane 11's round 254):
+# while a host output plays, the device renders every 10 ms whatever the
+# game's frame time, so the queue need only cover the host's own hold-ups;
+# lane 11 measured the first level on a busy host through 1000 ms with no
+# gap (200 ms: 246 short ones). Without the clock the game hands its sound
+# over once a frame, and the queue must outlast its longest frame: 2000 ms.
+# The setting at 0 turns the clock off
+SOUND_CLOCK_SETTING = "HALO2_PORT_SOUND_TICK_MS"
+QUEUE_DEFAULT_CLOCK = 1000
 # the window library's video drivers that show nothing anywhere
 SILENT_DRIVERS = ("dummy", "offscreen")
 DISPLAY_NAMES = ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET")
@@ -182,6 +201,12 @@ RUN_END_RE = re.compile(r"^the run (?:stopped|ended|was interrupted|was still go
 # run.log)": the words before that are kept
 RUN_STILL_RE = re.compile(r"^the run was (?:still going|interrupted \(Ctrl\+C\)) after [\d.]+ s")
 RUN_FAULT_RE = re.compile(r"^the run stopped at signal %d\b" % signal.SIGSEGV)
+# a link that writes it says the same in a row of run.txt of its own,
+# whatever the kind: "ended", the kind (a fault, a missing function, a
+# signal, the time limit, an interrupt, an exit) and the note's words; and
+# after the time limit or Ctrl+C an "end" row: how the game ended after
+# the signal (through its exit-time functions, at once, or killed)
+ENDED_ROW, AFTER_ROW = "ended", "end"
 # the lines of a run's log that go with its end: the loader's when it did
 # not find the start-up values (port/library), the window's when it was
 # closed (window.c)
@@ -194,6 +219,25 @@ FRAME_RE = re.compile(r"^port window: frame (\d+), ([\d.]+) s after the window o
                       r"(\d+) of (\d+) pixels not black, checksum ([0-9a-f]{8})$")
 # the most rows of the frames' table: the first and the last of a longer run
 FRAME_ROWS_FIRST, FRAME_ROWS_LAST = 20, 40
+# the link keeps the last characters of each of a run's streams in
+# run.log, and writes a longer stream whole beside it, naming the file in
+# that stream's heading (port/link.py, write_run_log): "(its last N
+# characters; the whole of it in run-stderr.txt)". A long run's window
+# lines, its opening line and the first level's lines are then only whole
+# there
+WHOLE_STREAM_RE = re.compile(r"its last (\d+) characters; the whole of it in (run-std(?:out|err)\.txt)")
+# a run's stretches: rows in a row that are black, the same picture as the
+# row before, or changing pictures (the most listed: the first and the last
+# of a longer run); and the file beside the run's log that keeps the whole
+# table, a row for every line of counts
+STRETCH_BLACK, STRETCH_SAME, STRETCH_CHANGING = "black", "the same picture", "changing pictures"
+STRETCH_ROWS_FIRST, STRETCH_ROWS_LAST = 20, 20
+# a stretch of changing pictures ends where the share of pixels not black
+# moves by more than this many points from the row before: the menus'
+# full picture, the load's screen and the opening's letterbox are then
+# stretches of their own
+STRETCH_SHARE_STEP = 10.0
+FRAMES_FILE = "frames.tsv"
 
 
 def queue_limits(root):
@@ -211,19 +255,56 @@ def queue_limits(root):
     return int(least.group(1)), int(most.group(1))
 
 
-def sound_settings(output, queue, environment, limits):
+def sound_clock(root, environment):
+    """whether the tree's sound device renders on its own clock while a
+    host output plays (port/sound/mixer.c reads SOUND_CLOCK_SETTING), and
+    the environment does not turn it off (the setting at 0)"""
+    try:
+        text = (root / "port" / "sound" / "mixer.c").read_text(errors="replace")
+    except OSError:
+        return False
+    return SOUND_CLOCK_SETTING in text and environment.get(SOUND_CLOCK_SETTING, "").strip() != "0"
+
+
+def sound_settings(output, queue, environment, limits, clock=False):
     """the sound's settings for the run, or an error's text: off (output
     None) sets nothing; else the output named and the queue (--sound-queue,
     else the environment's HALO2_PORT_SOUND_QUEUE_MS, else the most the
-    tree takes up to QUEUE_DEFAULT_MOST)"""
+    tree takes up to QUEUE_DEFAULT_CLOCK with the device's own clock, up to
+    QUEUE_DEFAULT_MOST without it)"""
     if output is None:
         return {}
     if queue is None:
-        queue = environment.get("HALO2_PORT_SOUND_QUEUE_MS") or str(min(limits[1], QUEUE_DEFAULT_MOST))
+        queue = environment.get("HALO2_PORT_SOUND_QUEUE_MS") or \
+            str(min(limits[1], QUEUE_DEFAULT_CLOCK if clock else QUEUE_DEFAULT_MOST))
     if not queue.isdigit() or not limits[0] <= int(queue) <= limits[1]:
         return "the sound's queue (--sound-queue, or HALO2_PORT_SOUND_QUEUE_MS) is a whole number of milliseconds " \
                "from %d to %d (this tree's sound, port/sound/host_output.c), not %s" % (limits[0], limits[1], queue)
     return {"HALO2_PORT_SOUND_OUTPUT": output, "HALO2_PORT_SOUND_QUEUE_MS": str(int(queue))}
+
+
+def log_text(log, began=0.0):
+    """a run's log for demo.py's reading: (its text, the files read
+    whole). The link's run.log, with each stream it cut put back whole from
+    the file its heading names (WHOLE_STREAM_RE), when that file was
+    written since the run began; a stream whose file is older, missing or
+    does not end with the part run.log kept stays cut. Read as single
+    bytes, as the link writes them"""
+    text = log.read_text(encoding="latin-1")
+    read = []
+    for keep, name in WHOLE_STREAM_RE.findall(text):
+        whole_file = log.with_name(name)
+        try:
+            if whole_file.stat().st_mtime < began:
+                continue
+            whole = whole_file.read_text(encoding="latin-1")
+        except OSError:
+            continue
+        tail = whole[-int(keep):]
+        if len(whole) > int(keep) and tail and text.count(tail) == 1:
+            text = text.replace(tail, whole, 1)
+            read.append(whole_file)
+    return text, read
 
 
 def run_lines(text):
@@ -255,9 +336,10 @@ def frame_rows(text):
     return rows
 
 
-def frame_table(rows):
+def frame_table(rows, whole=False):
     """the frames' table for a person: a heading and a row a frame, the
-    first FRAME_ROWS_FIRST and the last FRAME_ROWS_LAST of a longer run.
+    first FRAME_ROWS_FIRST and the last FRAME_ROWS_LAST of a longer run
+    (every row when whole).
     A row says when the frame is black, and when it is the same picture
     as the row before (the same checksum: nothing moved, or the game
     stood still)"""
@@ -272,10 +354,97 @@ def frame_table(rows):
             number, seconds, "%.2f" % rate if rate is not None else "-", "%d of %d" % (lit, width * height),
             checksum, note))
         before = checksum
-    if len(made) > FRAME_ROWS_FIRST + FRAME_ROWS_LAST:
+    if not whole and len(made) > FRAME_ROWS_FIRST + FRAME_ROWS_LAST:
         made = made[:FRAME_ROWS_FIRST] + ["  ... (%d rows left out)" % (len(made) - FRAME_ROWS_FIRST - FRAME_ROWS_LAST)] + \
             made[-FRAME_ROWS_LAST:]
     return lines + made
+
+
+def row_kind(row, before):
+    """what a row of the frames' table shows: black (no pixel lit), the
+    same picture as the row before (its checksum), or a changing picture"""
+    if row[5] == 0:
+        return STRETCH_BLACK
+    if before is not None and before[6] == row[6]:
+        return STRETCH_SAME
+    return STRETCH_CHANGING
+
+
+def row_share(row):
+    """a row's share of pixels not black, in percent"""
+    return 100.0 * row[5] / (row[3] * row[4]) if row[3] * row[4] else 0.0
+
+
+def frame_stretches(rows):
+    """a run's stretches by the rows of its frames' table: rows in a row of
+    one kind (row_kind), a stretch of changing pictures also ending where
+    the share of pixels not black moves by more than STRETCH_SHARE_STEP
+    points from the row before. [(kind, the first row, the last row, how
+    many rows, the frames a second over the stretch, the least and the
+    most share of its frames' pixels not black in percent)]; the rate runs
+    from the row before the stretch (for the first, from the window's
+    opening: frame 0 at 0 s) to the stretch's last row, None over no
+    time"""
+    runs = []
+    for i, row in enumerate(rows):
+        kind = row_kind(row, rows[i - 1] if i else None)
+        if runs and runs[-1][0] == kind and not (
+                kind == STRETCH_CHANGING and abs(row_share(row) - row_share(rows[i - 1])) > STRETCH_SHARE_STEP):
+            runs[-1][2] = i
+        else:
+            runs.append([kind, i, i])
+    stretches = []
+    for kind, first, last in runs:
+        frame, seconds = (rows[first - 1][0], rows[first - 1][1]) if first else (0, 0.0)
+        span = rows[last][1] - seconds
+        rate = (rows[last][0] - frame) / span if span > 0 else None
+        shares = [row_share(row) for row in rows[first:last + 1]]
+        stretches.append((kind, rows[first], rows[last], last - first + 1, rate, min(shares), max(shares)))
+    return stretches
+
+
+def share_text(share):
+    """a share of pixels not black, in percent, to a tenth: "0" for none,
+    and a share that rounds to none but is not, "<0.1" (a few pixels)"""
+    return "0" if share == 0 else "<0.1" if share < 0.05 else "%.1f" % share
+
+
+def stretch_table(rows):
+    """the stretches' table for a person: a heading and a line a stretch
+    (its frames and seconds, first to last, its rows, its frames a second,
+    the share of pixels not black, what it shows), the first
+    STRETCH_ROWS_FIRST and the last STRETCH_ROWS_LAST of a longer run"""
+    stretches = frame_stretches(rows)
+    if not stretches:
+        return []
+    lines = ["%-19s  %-21s  %5s  %8s  %-16s  %s" % ("frames", "seconds", "rows", "a second", "not black", "what")]
+    made = []
+    for kind, first, last, count, rate, least, most in stretches:
+        frames = "%d" % first[0] if count == 1 else "%d to %d" % (first[0], last[0])
+        seconds = "%.2f" % first[1] if count == 1 else "%.2f to %.2f" % (first[1], last[1])
+        share = "%s %%" % share_text(least) if share_text(least) == share_text(most) else \
+            "%s to %s %%" % (share_text(least), share_text(most))
+        made.append("%-19s  %-21s  %5d  %8s  %-16s  %s" % (frames, seconds, count,
+                                                          "%.2f" % rate if rate is not None else "-", share, kind))
+    if len(made) > STRETCH_ROWS_FIRST + STRETCH_ROWS_LAST:
+        made = made[:STRETCH_ROWS_FIRST] + ["  ... (%d stretches left out)" % (
+            len(made) - STRETCH_ROWS_FIRST - STRETCH_ROWS_LAST)] + made[-STRETCH_ROWS_LAST:]
+    return lines + made
+
+
+def frames_file_text(rows):
+    """the whole frames' table as tab-separated text, a heading and a row
+    for every line of counts: the frame, the seconds since the window
+    opened, the frames a second since the line before (empty when the
+    counts line is missing), the frame's width and height, its pixels not
+    black, its checksum and what it shows (row_kind)"""
+    lines = ["frame\tseconds\ta second\twidth\theight\tnot black\tchecksum\twhat"]
+    for i, row in enumerate(rows):
+        number, seconds, rate, width, height, lit, checksum = row
+        lines.append("%d\t%.2f\t%s\t%d\t%d\t%d\t%s\t%s" % (
+            number, seconds, "%.2f" % rate if rate is not None else "", width, height, lit, checksum,
+            row_kind(row, rows[i - 1] if i else None)))
+    return "\n".join(lines) + "\n"
 
 
 def level_lines(text):
@@ -305,15 +474,25 @@ def run_reports(out, began):
 
 
 def run_end(text):
-    """how the run ended, from the link's run.txt: the note of its first
-    line that says it (a time limit's or an interrupt's cut before where
-    the game was at that moment); from the Windows program's run.txt, its
-    status row. None when the file does not say"""
+    """how the run ended, from the link's run.txt: its "ended" row's note
+    where it has one (the whole note: a refusal of the runtime's after a
+    signal, say), else the note of its first line that says it; a time
+    limit's or an interrupt's cut before where the game was at that
+    moment, with the "end" row's words on how the game then ended. From
+    the Windows program's run.txt, its status row. None when the file
+    does not say"""
     lines = text.splitlines()
-    for note in (lines[0].split("; ") if lines else []):
-        if RUN_END_RE.match(note):
-            still = RUN_STILL_RE.match(note)
-            return still.group(0) if still else note
+    rows = [line.split("\t") for line in lines[1:]]
+    notes = [fields[2] for fields in rows if fields[0] == ENDED_ROW and len(fields) >= 3 and fields[1] and
+             fields[2].strip()]
+    notes += [note for note in (lines[0].split("; ") if lines else []) if RUN_END_RE.match(note)]
+    if notes:
+        note = notes[0]
+        still = RUN_STILL_RE.match(note)
+        if not still:
+            return note
+        after = [fields[2] for fields in rows if fields[0] == AFTER_ROW and len(fields) >= 3 and fields[2].strip()]
+        return still.group(0) + ("; " + after[0] if after else "")
     for line in lines:
         fields = line.split("\t")
         if fields[0] == "status" and len(fields) >= 3 and fields[1]:
@@ -342,6 +521,32 @@ def run_end_lines(end, log):
     elif end.startswith("the run was still going"):
         lines.append("the run's time limit (--seconds) ended it")
     return lines
+
+
+def print_frames(logs):
+    """--frames: the frames' table, every row, and the stretches of each
+    earlier run's log named. 0 when each log could be read and had lines
+    of counts; 1 when one had none; 2 when one could not be read"""
+    status = 0
+    for name in logs:
+        try:
+            text, read = log_text(pathlib.Path(name))
+        except OSError as e:
+            print("demo.py: %s: %s" % (name, e.strerror), file=sys.stderr)
+            status = 2
+            continue
+        rows = frame_rows(text)
+        print("the frames of %s:" % name)
+        for whole in read:
+            print("  (its stream read whole from %s: the log keeps only its last part)" % whole)
+        if not rows:
+            print("  none: no line of counts with its frame's line (the window's HALO2_PORT_WINDOW_COUNTS)")
+            status = max(status, 1)
+            continue
+        print("\n".join("  " + line for line in frame_table(rows, whole=True)))
+        print("its stretches:")
+        print("\n".join("  " + line for line in stretch_table(rows)))
+    return status
 
 
 def controls_table():
@@ -483,6 +688,59 @@ def run_link(command, tree, env, out):
             signal.signal(number, handler)
 
 
+def report_run(out, began, sound):
+    """what demo.py prints after a run, from the link's output folder out
+    (the logs and reports written since began): the window's own lines, the
+    frames' table and the run's stretches (the whole table written beside
+    the log, FRAMES_FILE), the first level's lines, the sound's lines when
+    the sound was on, and last how the run ended"""
+    for log in run_logs(out, began):
+        text, read = log_text(log, began)
+        window, said = run_lines(text)
+        print("the window's own lines in the run's log (%s):" % log)
+        for whole in read:
+            print("  (its stream read whole from %s: the log keeps only its last part)" % whole)
+        print("\n".join("  " + line for line in window) or "  none: the window did not open")
+        rows = frame_rows(text)
+        if rows:
+            # what the window showed over the run, by its lines of counts:
+            # the rows, the stretches, and the whole table in a file
+            # beside the log
+            print("the frames the window's lines of counts tell (seconds since the window opened; frames a second "
+                  "since the line before):")
+            print("\n".join("  " + line for line in frame_table(rows)))
+            print("the run's stretches by those rows (black, the same picture as the row before, changing "
+                  "pictures; frames a second over the stretch):")
+            print("\n".join("  " + line for line in stretch_table(rows)))
+            table_file = log.with_name(FRAMES_FILE)
+            try:
+                table_file.write_text(frames_file_text(rows))
+                print("  the whole table, a row for every line of counts: %s" % table_file)
+            except OSError as e:
+                print("  the whole table could not be written to %s: %s" % (table_file, e.strerror))
+        level = level_lines(text)
+        if level:
+            # the stand-in's line, and the loader's when the start-up values
+            # were not found (the first level then stops at stop 9)
+            print("the first level's lines in the run's log:")
+            print("\n".join("  " + line for line in level))
+        if sound:
+            # the output's choice or its failure, and its losses at the end
+            # (a run stopped at its time limit prints no end-of-run line)
+            print("the sound's lines in the run's log:")
+            print("\n".join("  " + line for line in said) or "  none (the sound device was not made, or a host "
+                                                              "output named on its own opened without a word)")
+    for report in run_reports(out, began):
+        # the last thing said: why the window went away (the link's own
+        # note of the run's end, and what the run's log adds to it)
+        log = report.with_name("run.log")
+        ended = run_end_lines(run_end(report.read_text(errors="replace")),
+                              log_text(log, began)[0] if log.is_file() else "")
+        if ended:
+            print("how the run ended (the link's report, %s):" % report)
+            print("\n".join("  " + line for line in ended))
+
+
 def main():
     ap = argparse.ArgumentParser(description="builds the whole game with the port's link and runs it in the port's "
                                              "window (the largest scale that fits the display, sound off, "
@@ -502,8 +760,9 @@ def main():
                          "server, then the kernel's sound library; the system's wave output in the Windows image), "
                          "pulse, alsa or windows")
     ap.add_argument("--sound-queue", metavar="MS", help="with --sound, the sound's queue in milliseconds (default: "
-                                                        "the largest the tree's sound takes, at most %d)" %
-                                                        QUEUE_DEFAULT_MOST)
+                                                        "the largest the tree's sound takes, at most %d where the "
+                                                        "sound device renders on its own clock, else at most %d)" %
+                                                        (QUEUE_DEFAULT_CLOCK, QUEUE_DEFAULT_MOST))
     ap.add_argument("--xbe", metavar="FILE", help="your copy of the game's executable, from which the port reads the "
                                                   "physics library's start-up values, which the first level needs "
                                                   "(default: HALO2_PORT_XBE, else %s at the root of the data folder)"
@@ -518,6 +777,9 @@ def main():
                                                   "(default: a fresh one that is deleted after the run)")
     ap.add_argument("--tag", default=TAG, help="the link's output folder under build/port (default %s)" % TAG)
     ap.add_argument("--controls", action="store_true", help="print the default controls and stop")
+    ap.add_argument("--frames", nargs="+", metavar="LOG", help="print the frames' table, every row, and the "
+                                                                "stretches of an earlier run's log (the link's "
+                                                                "run.log), and stop")
     ap.add_argument("--dry-run", action="store_true", help="print what would run, and its settings, and stop")
     ap.add_argument("link", nargs="*", metavar="LINK-OPTION", help="after --: more options for port/link.py")
     args = ap.parse_args()
@@ -525,6 +787,8 @@ def main():
     if args.controls:
         print("\n".join(controls_table()))
         return 0
+    if args.frames:
+        return print_frames(args.frames)
     data = args.data or os.environ.get("HALO2_PORT_DRIVE_D")
     if not data or not os.path.isdir(os.path.join(data, "maps")):
         print("demo.py: --data (or HALO2_PORT_DRIVE_D) must name the folder that holds the game's maps folder",
@@ -542,7 +806,7 @@ def main():
               "port_window_present in port/graphics), so there would be nothing to show; run it in a tree whose "
               "device does (main since the port's window call landed)", file=sys.stderr)
         return 2
-    sound = sound_settings(args.sound, args.sound_queue, os.environ, queue_limits(ROOT))
+    sound = sound_settings(args.sound, args.sound_queue, os.environ, queue_limits(ROOT), sound_clock(ROOT, os.environ))
     if isinstance(sound, str):
         print("demo.py: " + sound, file=sys.stderr)
         return 2
@@ -625,37 +889,7 @@ def main():
     status = run_link(command, ROOT, env, ROOT / "build" / "port" / args.tag)
     if status < 0:
         status = 128 - status       # the link ended by a signal: the shell's number for it
-    for log in run_logs(ROOT / "build" / "port" / args.tag, began):
-        window, said = run_lines(log.read_text(errors="replace"))
-        print("the window's own lines in the run's log (%s):" % log)
-        print("\n".join("  " + line for line in window) or "  none: the window did not open")
-        table = frame_table(frame_rows(log.read_text(errors="replace")))
-        if table:
-            # what the window showed over the run, by its lines of counts
-            print("the frames the window's lines of counts tell (seconds since the window opened; frames a second "
-                  "since the line before):")
-            print("\n".join("  " + line for line in table))
-        level = level_lines(log.read_text(errors="replace"))
-        if level:
-            # the stand-in's line, and the loader's when the start-up values
-            # were not found (the first level then stops at stop 9)
-            print("the first level's lines in the run's log:")
-            print("\n".join("  " + line for line in level))
-        if sound:
-            # the output's choice or its failure, and its losses at the end
-            # (a run stopped at its time limit prints no end-of-run line)
-            print("the sound's lines in the run's log:")
-            print("\n".join("  " + line for line in said) or "  none (the sound device was not made, or a host "
-                                                              "output named on its own opened without a word)")
-    for report in run_reports(ROOT / "build" / "port" / args.tag, began):
-        # the last thing said: why the window went away (the link's own
-        # note of the run's end, and what the run's log adds to it)
-        log = report.with_name("run.log")
-        ended = run_end_lines(run_end(report.read_text(errors="replace")),
-                              log.read_text(errors="replace") if log.is_file() else "")
-        if ended:
-            print("how the run ended (the link's report, %s):" % report)
-            print("\n".join("  " + line for line in ended))
+    report_run(ROOT / "build" / "port" / args.tag, began, sound)
     return status
 
 

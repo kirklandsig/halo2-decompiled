@@ -1376,6 +1376,13 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // `particle_direction_squared_2b(&qr)`, in-place `*= 0.5f` ramp and output halves, and `ticks += 0.5f` (2 trials, NOT
 // kept: one-caller helper and match-only forms): `MIN` clamp on `f` 719 (`2865 B, +0x1d`); `f = third3` `if`-clamp +
 // `n += rem / e` + `rem_ticks` 684 (`2886 B, +0x1d`). Body unchanged at 567.
+// M3 lane 15 r237 (H2M_FAST with 0x1eb6f0, 0x1eb640, 0x1ed4a0, 0x30bf0 and 0x1ecf50, all MATCH; control 567). Retail
+// selects the first clamp's 12/8 factor (`mov al, [esi+0xc]`, then the 12/8 constant load) ahead of the 0.375
+// product and compares the product with the rate times the factor. Forms: that factor declared ahead of the first
+// clamp's product 679 (2858 B); ahead of all three clamps' products 718 (2855 B); the activation block's fast byte
+// read once into a `bool fast` local 716 (2876 B); the alignment dot as `dot3f(a, d)` 567 (same score); the first two
+// hoists with the `fast` local 714 (2862 B). Each form that changes how the first block reads the fast byte takes the
+// caller 0x1eb6f0 from MATCH to 22. Body unchanged at 567.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,
