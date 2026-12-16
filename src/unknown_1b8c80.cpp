@@ -1553,6 +1553,10 @@ extern "C" void _ReadWriteBarrier(void);
 // scored 15 with the payload before indexing, 46 after, 39 with an optional point. At 15
 // the load is in place but ECX and EDX swap. With that lookup, copy_vector scored 34,
 // real_point3d_set 44, a saved kind 40, the mask at both uses 39, the whole target 15.
+// M3 lane 5 r330 (fast screen with 0x1ba3f0 and 0x1ba5c0, both MATCH each run; control 6), all with the barrier: the
+// point copied through a named `point3f *` destination 9 (205 B); the state local `s_slot_4c const *` 6; the flags test
+// through the slot cast in place, the state local kept for the point 6; the 0x86 and 0x50c arms nested in a plain
+// `else` 6; the point read through a `point3f const &` bound in the flags arm 6 (the 6s the same code). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
