@@ -148,6 +148,21 @@ int port_window_smoothing(unsigned frame_width, unsigned frame_height, unsigned 
 /* the filter's name (nearest, linear or sharp), for the opening line */
 const char *port_window_filter_name(void);
 
+/* the wait for the display's refresh (HALO2_PORT_WINDOW_VSYNC, README.md
+   "Waiting for the display's refresh"): 1 when the setting asks for it
+   (read before a backend's open). A backend whose drawing has the wait
+   says so (waits 1, with the display's refresh rate in hertz, 0 when not
+   known) once it is set up at the opening, and again (waits 0) when it no
+   longer has it (the renderer gave up); one whose drawing has none says
+   why in a note. It hands over the seconds each drawn frame's hand-over
+   took while the wait was on (port_window_on_waited, a part of the
+   showing's time: the wait, and any drawing the backend's renderer does
+   at its hand-over), timed with port_window_clock (seconds, steady) */
+int port_window_refresh_wanted(void);
+void port_window_on_refresh_wait(int waits, int hertz);
+void port_window_on_waited(double seconds);
+double port_window_clock(void);
+
 /* the settings' text (window.c) */
 const char *port_window_setting(const char *name);
 

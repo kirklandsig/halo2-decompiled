@@ -94,6 +94,19 @@ its video part only). The modes:
                an accelerated renderer, 10 for the library's software
                renderer, whose weights are coarser); the opening line
                names the filter, and an unknown word is said once
+  vsync        the wait for the display's refresh (HALO2_PORT_WINDOW_VSYNC,
+               README.md "Waiting for the display's refresh"): the
+               library's software renderer on both drivers waits, by its
+               own clock at the display's rate (31 frames timed: no faster
+               than the refresh, by the test's clock and in the window's
+               waiting hand-overs); the off-screen driver's accelerated
+               renderer takes the wait (its buffer is never shown, so the
+               time is not checked); the window's surface cannot wait and
+               says so once; 0 and an unknown word (said once) wait for
+               nothing. The opening line names the wait and the rate, the
+               counts lines give the waiting hand-overs' time while the
+               wait is asked for, a hidden window waits for nothing, and
+               the picture is right after it is shown again
   scale        HALO2_PORT_WINDOW_SCALE=auto: the largest whole scale whose
                window fits the display's free room (160 x 120 and 320 x 240
                frames on the dummy driver, the game's 640 x 480 on the
@@ -156,7 +169,9 @@ first port to the script. filter-linear and filter-sharp run the filter
 mode with that word: a frame of noise at scale 2 and in four of the
 player's sizes, each pixel read back from the window and checked against
 the blend worked out again in the test (the system backend hands the
-window's own blended drawing to the window one to one).
+window's own blended drawing to the window one to one). vsync runs the
+frames mode with HALO2_PORT_WINDOW_VSYNC=1: the system's calls add no
+wait for the display's refresh, and one line says so.
 
 On a host without the window library the modes that need it are reported
 as skipped and the rest must pass. Also: the window's C files compile for
@@ -187,10 +202,12 @@ WINDOW = ROOT / "port" / "window"
 OUT = ROOT / "build" / "port" / "window"
 
 # the window's host code: the host's own 32-bit ABI, the stack realigned on
-# entry (the game's code keeps it 4-byte aligned, as Microsoft's ABI does).
+# entry (the game's code keeps it 4-byte aligned, as Microsoft's ABI does),
+# floating point in the SSE registers as the port's link builds every port
+# C object on Linux (not the x87 stack, clang's default for this target).
 # A literal list: the port's link reads it (port/link.py, folder_c_command)
-RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-g", "-mstackrealign", "-Wall", "-Wextra",
-              "-Wno-unused-parameter", "-Iport/platform"]
+RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-g", "-mstackrealign", "-msse2",
+              "-mfpmath=sse", "-Wall", "-Wextra", "-Wno-unused-parameter", "-Iport/platform"]
 LINK = ["clang", "--target=i686-linux-gnu", "-no-pie"]
 GAME_STD = "gnu++11"
 LIBRARY = "libSDL2-2.0.so.0"
@@ -208,7 +225,7 @@ CLEARED = ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "SDL_VIDEODRIVER", "S
            "SDL_GAMECONTROLLERCONFIG", "SDL_GAMECONTROLLERCONFIG_FILE", "SDL_GAMECONTROLLER_IGNORE_DEVICES",
            "SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT", "HALO2_PORT_GAMEPAD_MAP", "HALO2_PORT_GAMEPAD_MAP_FILE",
            "HALO2_PORT_GAMEPAD_SCRIPT", "HALO2_PORT_GAMEPAD_SWAP_XY", "HALO2_PORT_GAMEPADS",
-           "SDL_VIDEO_ALLOW_SCREENSAVER")
+           "SDL_VIDEO_ALLOW_SCREENSAVER", "SDL_RENDER_VSYNC")
 
 # --wine: the Windows test program, the C library DLL it links against,
 # the system DLLs its objects import from, its modes, and the status of a
@@ -217,7 +234,7 @@ WINDOWS_TEST = "window_test_windows.c"
 WINE_C_LIBRARY = "msvcrt"
 WINE_SYSTEM_LIBRARIES = ("kernel32", "ntdll", "winmm")
 WINE_MODES = ("no-display", "frames", "input", "resize", "scale-auto", "fullscreen-display", "display-fail",
-              "display-none", "cut", "script", "filter-linear", "filter-sharp", "close")
+              "display-none", "cut", "script", "filter-linear", "filter-sharp", "vsync", "close")
 WINDOWS_CLOSE_STATUS = 0xC000013A
 
 # the map lines of the map mode: a gamepad's line (left alone), a first
@@ -405,6 +422,12 @@ def demo_checks(log):
                    not any("HALO2_PORT_WINDOW_FILTER" in line for line in lines) and pr.returncode == 2 else "FAIL",
                    "demo", "demo.py --filter sharp sets HALO2_PORT_WINDOW_FILTER=sharp; without it nothing is set "
                    "(the window's own nearest); another word is refused"))
+    p = run(dry + ["--driver", "dummy", "--vsync"], log, env=env)
+    pv = run(dry + ["--driver", "dummy", "--vsync=2"], log, env=env)
+    checks.append(("PASS" if p.returncode == 0 and "  HALO2_PORT_WINDOW_VSYNC=1" in p.stdout.splitlines() and
+                   not any("HALO2_PORT_WINDOW_VSYNC" in line for line in lines) and pv.returncode == 2 else "FAIL",
+                   "demo", "demo.py --vsync sets HALO2_PORT_WINDOW_VSYNC=1; without it nothing is set (no wait); it "
+                   "takes no value"))
     checks.append(("PASS" if sum(1 for line in lines if line.startswith("  ") and "  " in line.strip()) >=
                    len(demo.CONTROLS) else "FAIL", "demo", "demo.py prints the controls table"))
     # the tree: demo.py builds in the tree itself, and only where the
@@ -893,6 +916,79 @@ def demo_sound(log, demo, env):
     checks.append(("PASS" if queues == ["1000", "2000", "2000"] else "FAIL", "demo",
                    "demo.py --sound's dry run in a made-up tree: a queue of 1000 ms where its sound has the clock, "
                    "2000 ms with the clock's setting at 0 and where it has none (%s)" % ", ".join(map(str, queues))))
+    # lane 11's round 260: a host output whose own default is measured for
+    # the whole game (the name whole_game_queue_ms in its host_output.c).
+    # demo.py then leaves the queue unset on Linux, and keeps 1000 ms for
+    # the Windows image; this tree's own reading first
+    named = re.search(r"\bwhole_game_queue_ms\b", source) is not None
+    own = re.search(r"\bdefault_queue_ms\s*=\s*(\d+)", source)
+    tree_default = (int(own.group(1)) if own else 0) if named else None
+    checks.append(("PASS" if demo.output_default_queue(ROOT) == tree_default else "FAIL", "demo",
+                   "demo.py reads whether the tree's host output has a default queue measured for the whole game: "
+                   "%s" % ("%d ms" % tree_default if tree_default else "the name, no number" if named else
+                           "no (demo.py sets the queue itself)")))
+    whole = OUT / "demo-sound-whole-tree"
+    shutil.rmtree(whole, ignore_errors=True)
+    (whole / "port" / "sound").mkdir(parents=True)
+    (whole / "port" / "sound" / "host_output.c").write_text(
+        "enum { default_queue_ms = 250, least_queue_ms = 40, most_queue_ms = 10000 };\n"
+        "enum { whole_game_queue_ms = default_queue_ms };\n")
+    measured = demo.output_default_queue(whole)
+    (whole / "port" / "sound" / "host_output.c").write_text(
+        "enum { least_queue_ms = 40, most_queue_ms = 10000 };\nenum { whole_game_queue_ms = 200 };\n")
+    unnumbered = demo.output_default_queue(whole)
+    (whole / "port" / "sound" / "host_output.c").write_text(
+        "enum { default_queue_ms = 200, least_queue_ms = 40, most_queue_ms = 10000 };\n"
+        "/* not_whole_game_queue_ms */\n")
+    lookalike = demo.output_default_queue(whole)
+    absent = demo.output_default_queue(whole / "none")
+    shutil.rmtree(whole)
+    forty = (40, 10000)
+    checks.append(("PASS" if measured == 250 and unnumbered == 0 and lookalike is None and absent is None and
+                   demo.sound_settings("auto", None, {}, forty, True, 250) == {"HALO2_PORT_SOUND_OUTPUT": "auto"} and
+                   demo.sound_settings("pulse", None, {}, forty, False, 0) == {"HALO2_PORT_SOUND_OUTPUT": "pulse"} and
+                   queue("auto", None, {}, forty, True, 250, True) == "1000" and
+                   queue("windows", None, {}, forty, True, 250, False) == "1000" and
+                   queue("auto", None, {}, forty, False, 250, True) == "2000" and
+                   queue("auto", None, {"HALO2_PORT_SOUND_QUEUE_MS": "600"}, forty, True, 250) == "600" and
+                   queue("auto", "300", {}, forty, True, 250) == "300" and
+                   isinstance(queue("auto", "20", {}, forty, True, 250), str) and
+                   queue("auto", None, {}, forty, True, None) == "1000" and
+                   demo.windows_image(["--windows"]) and demo.windows_image(["--press", "x", "--windows-run", "900"]) and
+                   demo.windows_image(["--windows-run=900"]) and not demo.windows_image(["--press", "windows"]) and
+                   not demo.windows_image(["--windows-library", "msvcrt"]) and not demo.windows_image([])
+                   else "FAIL", "demo",
+                   "with a host output whose default is measured for the whole game (whole_game_queue_ms, read "
+                   "only as a whole name, its default_queue_ms read when given) demo.py leaves the queue unset; the "
+                   "Windows image (the link's --windows or --windows-run, alone or with =, after --) and the "
+                   "windows output keep 1000 ms (2000 without the clock); the environment's queue and --sound-queue "
+                   "still rule and are still held to the limits; a tree without the name keeps 1000 ms"))
+    tree = OUT / "demo-sound-whole-run-tree"
+    shutil.rmtree(tree, ignore_errors=True)
+    (tree / "port" / "window").mkdir(parents=True)
+    (tree / "port" / "sound").mkdir(parents=True)
+    shutil.copy(WINDOW / "demo.py", tree / "port" / "window" / "demo.py")
+    (tree / "port" / "sound" / "host_output.c").write_text(
+        "enum { default_queue_ms = 200, least_queue_ms = 40, most_queue_ms = 10000 };\n"
+        "enum { whole_game_queue_ms = default_queue_ms };\n")
+    (tree / "port" / "sound" / "mixer.c").write_text('static const char *tick = "HALO2_PORT_SOUND_TICK_MS";\n')
+    said = []
+    for extra in ([], ["--", "--windows", "--windows-run", "900"], ["--sound-queue", "500"]):
+        p = subprocess.run([sys.executable, "port/window/demo.py", "--dry-run", "--data", str(data), "--driver", "dummy",
+                            "--sound"] + extra, cwd=tree, capture_output=True, text=True, errors="replace", env=quiet)
+        log.append("$ (in %s) demo.py --dry-run --sound %s\n%s%s" % (tree, " ".join(extra), p.stdout, p.stderr))
+        line = next((line for line in p.stdout.splitlines() if line.startswith("  the sound: ")), "")
+        said.append((p.returncode, settings(p).get("HALO2_PORT_SOUND_QUEUE_MS"), settings(p).get("HALO2_PORT_SOUND_OUTPUT"),
+                     line))
+    shutil.rmtree(tree)
+    checks.append(("PASS" if said[0][:3] == (0, None, "auto") and
+                   said[0][3] == "  the sound: on, through the host's auto output, with the output's own default "
+                                 "queue (200 ms, measured for the whole game)" and
+                   said[1][:3] == (0, "1000", "auto") and said[1][3].endswith("with a queue of 1000 ms") and
+                   said[2][:3] == (0, "500", "auto") else "FAIL", "demo",
+                   "demo.py --sound's dry run in a made-up tree whose output names whole_game_queue_ms: no queue set "
+                   "and the output's 200 ms said; with the Windows image after --, 1000 ms; --sound-queue 500 kept "
+                   "(%s)" % ", ".join(str(row[1]) for row in said)))
     made_up = "\n".join(["link: building"] + ["port window: line %d" % i for i in range(12)] +
                         ["sound: auto output: alsa", "port graphics: other", "sound: alsa output: 3 underruns, 0 frames "
                          "dropped", "  sound: not at the start"])
@@ -1376,8 +1472,8 @@ def wine_checks(probe, win_objs, log):
         result, errors, status_file = out / (mode + ".out"), out / (mode + ".err"), out / (mode + ".status")
         batch = out / (mode + ".bat")
         # filter-linear and filter-sharp: the program's filter mode with
-        # that word
-        program_mode = "filter" if mode.startswith("filter-") else mode
+        # that word; vsync: its frames mode with the wait asked for
+        program_mode = "filter" if mode.startswith("filter-") else "frames" if mode == "vsync" else mode
         batch.write_text('@echo off\r\n"%s" %s "%s" 2> "%s"\r\necho status %%errorlevel%% > "%s"\r\n' % (
             windows_path(exe), program_mode, windows_path(result), windows_path(errors), windows_path(status_file)))
         cmd = [wine] + where + ["cmd", "/c", windows_path(batch)]
@@ -1390,6 +1486,8 @@ def wine_checks(probe, win_objs, log):
             # its 103 frames with a line of counts every 50 (the frame rate
             # by the Windows clock)
             mode_env = dict(env, HALO2_PORT_WINDOW_COUNTS="50")
+        elif mode == "vsync":
+            mode_env = dict(env, HALO2_PORT_WINDOW_COUNTS="50", HALO2_PORT_WINDOW_VSYNC="1")
         elif mode == "script":
             script = out / "gamepad-script.txt"
             script.write_text(SCRIPT_LINES)
@@ -1470,6 +1568,22 @@ def wine_checks(probe, win_objs, log):
             checks.append(("PASS" if sum(("system's own window calls, filter %s;" % word) in line
                                          for line in error_text.splitlines()) == 1 else "FAIL", "windows",
                            "%s: the opening line names the filter" % mode))
+        if mode == "vsync":
+            # the system's calls add no wait: one line says so, the opening
+            # line names none, and the counts give no waiting time
+            lines = [line for line in error_text.splitlines() if line.startswith("port window: ")]
+            said = [line for line in lines if "the system's own window calls add no wait for the display's refresh"
+                    in line]
+            opening = [line for line in lines if "keyboard and mouse map" in line]
+            counts = [line for line in lines if " frames shown (" in line]
+            checks.append(("PASS" if len(said) == 1 and len(opening) == 1 and "refresh" not in opening[0] and
+                           len(counts) == 2 and all(line.endswith("; of the showing, the hand-over that waits for "
+                                                                  "the display's refresh 0.000 ms a frame")
+                                                    for line in counts)
+                           else "FAIL", "windows",
+                           "vsync: with HALO2_PORT_WINDOW_VSYNC=1 one line says the system's own calls add no wait "
+                           "for the display's refresh, the opening line names none, and the two lines of counts "
+                           "give no time waiting (%d, %d)" % (len(said), len(counts))))
         if mode == "script":
             checks.append(("PASS" if "as a gamepad in port 1 (port 0 left to the gamepad script)" in error_text
                            else "FAIL", "windows", "script: the opening line says the window's port and the one "
@@ -1538,6 +1652,66 @@ def default_signals():
     that send it would then measure the shell, not the window."""
     signal.signal(signal.SIGINT, signal.SIG_DFL)
     signal.signal(signal.SIGTERM, signal.SIG_DFL)
+
+
+def vsync_runs(exe, driver, offscreen_auto, accelerates, log):
+    """the vsync mode's six runs and the checks of their lines: (checks,
+    notes). driver(name) gives a run's environment for a driver"""
+    checks, notes = [], []
+    # the wait for the display's refresh (README.md, "Waiting for
+    # the display's refresh"): the library's software renderer
+    # waits by its own clock at the display's rate (timed), the
+    # off-screen driver's accelerated renderer takes the wait (its
+    # buffer is never shown: not timed), the surface has none (one
+    # line), off and an unknown word wait for nothing; the opening
+    # line names the wait and the rate the window told, and the
+    # counts line gives the waiting hand-overs' time while the wait
+    # is asked for, and only then
+    for label, name, setting, value, expect, refresh, timed, said in (
+            ("vsync-software-dummy", "dummy", "software", "1", "software", "waits", "1", None),
+            ("vsync-software-offscreen", "offscreen", "software", "1", "software", "waits", "1", None),
+            ("vsync-accelerated", "offscreen", None, "1", offscreen_auto,
+             "waits" if accelerates else "none", "0",
+             None if accelerates else "the window's surface cannot wait for the display's refresh"),
+            ("vsync-surface", "dummy", "surface", "1", "none", "none", "0",
+             "the window's surface cannot wait for the display's refresh"),
+            ("vsync-off", "dummy", "software", "0", "software", "none", "0", None),
+            ("vsync-unknown", "dummy", "software", "yes", "software", "none", "0",
+             "HALO2_PORT_WINDOW_VSYNC is not 0 or 1; no wait for the display's refresh")):
+        extra = dict(driver(name), HALO2_PORT_WINDOW_SCALE="2", HALO2_PORT_WINDOW_RENDERER=setting,
+                     HALO2_PORT_WINDOW_VSYNC=value, HALO2_PORT_WINDOW_COUNTS="10", WINDOW_TEST_RENDERER=expect,
+                     WINDOW_TEST_REFRESH=refresh, WINDOW_TEST_REFRESH_TIMED=timed)
+        c, out, err = run_mode(exe, label, ["vsync"], extra, log)
+        checks += [(state, part, "%s: %s" % (label, what)) if part == "vsync" else (state, part, what)
+                   for state, part, what in c]
+        notes += ["%s: %s" % (label, line[12:]) for line in out.splitlines() if line.startswith("NOTE vsync: ")]
+        lines = window_lines(err)
+        opening = [line for line in lines if "keyboard and mouse map" in line]
+        rate = re.search(r"waits (\d) at (\d+) Hz", out)
+        hertz = int(rate.group(2)) if rate else -1
+        words = ", waiting for the display's refresh%s;" % (" (%d Hz)" % hertz if hertz > 0 else "")
+        checks.append(("PASS" if len(opening) == 1 and rate and (words in opening[0]) == (refresh == "waits") and
+                       ("refresh" in opening[0]) == (refresh == "waits") else "FAIL", "vsync",
+                       "%s: the opening line %s" % (label, "names the wait and the rate the window told (%s)" % (
+                           "%d Hz" % hertz if hertz > 0 else "none") if refresh == "waits" else
+                           "says nothing of a wait")))
+        # the wait's own lines: the opening and the counts apart
+        own = [line for line in lines if ("refresh" in line or "VSYNC" in line) and line not in opening and
+               " frames shown (" not in line]
+        checks.append(("PASS" if (len(own) == 1 and said in own[0] if said else not own) else "FAIL", "vsync",
+                       "%s: %s" % (label, "one line says so (%s)" % said if said else "no line of the wait's")))
+        counts = [line for line in lines if " frames shown (" in line]
+        waiting = [re.search(r"showing ([\d.]+) ms a frame, .*; of the showing, the hand-over that waits for the "
+                             r"display's refresh ([\d.]+) ms a frame$", line) for line in counts]
+        waiting = [(float(m.group(1)), float(m.group(2))) for m in waiting if m]
+        checks.append(("PASS" if len(counts) == 3 and len(waiting) == (3 if value == "1" else 0) and
+                       all(wait <= show for show, wait in waiting) else "FAIL",
+                       "vsync", "%s: the counts lines (3) %s" % (
+                           label, "end with the waiting hand-overs' time a frame since the line before, within the "
+                                  "showing's (%s)" % ", ".join("%.3f of %.3f ms" % (wait, show)
+                                                                for show, wait in waiting)
+                           if value == "1" else "say nothing of a wait")))
+    return checks, notes
 
 
 def run_mode(exe, label, args, extra, log, expect_signal=None):
@@ -1962,6 +2136,9 @@ def main():
                 checks.append(("PASS" if len(said) == (1 if word == "smooth" else 0) else "FAIL", "filter",
                                "%s: %s" % (label, "one line says the word is not a filter's, and the nearest pixel "
                                            "draws" if word == "smooth" else "no line of the filter's")))
+            c, n = vsync_runs(exe, driver, offscreen_auto, accelerates, log)
+            checks += c
+            notes += n
             for label, name, size in (("scale-auto-tiny", "dummy", ["160", "120"]),
                                       ("scale-auto-small", "dummy", ["320", "240"]),
                                       ("scale-auto-game", "offscreen", ["640", "480"])):
@@ -1996,7 +2173,7 @@ def main():
             skipped = ["no window library on this host: no-display", "frames", "input", "late-input", "script",
                        "script-first", "script-missing", "map", "map-file",
                        "beside",
-                       "cost", "rate", "summary", "resize", "fullscreen", "renderer", "filter", "scale", "close", "quit",
+                       "cost", "rate", "summary", "resize", "fullscreen", "renderer", "filter", "vsync", "scale", "close", "quit",
                        "interrupt",
                        "terminate"] + \
                 (["frame-file"] if args.frame_file else [])

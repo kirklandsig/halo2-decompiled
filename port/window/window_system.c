@@ -32,7 +32,9 @@
    picture not enlarged by the system), and the display is kept on while
    the window is open (the system's execution state, on the presenting
    thread, which lives as long as the run).
-   The capture holds the pointer inside the window and hides it. test.py compiles it for
+   The capture holds the pointer inside the window and hides it. No wait
+   for the display's refresh is added (HALO2_PORT_WINDOW_VSYNC: one note):
+   the desktop's compositor shows the picture whole. test.py compiles it for
    Windows and, with --wine, runs it under Wine on a desktop that has no
    display driver (window_test_windows.c): the window, its frames read
    back, the keys, buttons, wheel, focus and close, the player's resizing,
@@ -721,6 +723,12 @@ static int port_system_open(char *why, size_t room)
 	mouse.target = port_system_window;
 	if (!port_system_register_raw(&mouse, 1, sizeof(mouse)))
 		port_window_note("the system gives no raw mouse input; the mouse's motion does not reach the game");
+	/* HALO2_PORT_WINDOW_VSYNC: the bitmap call hands the picture to the
+	   desktop's compositor (always on since Windows 8), which shows each
+	   window's picture whole at the display's refresh; nothing here waits */
+	if (port_window_refresh_wanted())
+		port_window_note("the system's own window calls add no wait for the display's refresh (the desktop's "
+			"compositor shows each picture whole); the frames are shown as they come");
 	return 1;
 }
 

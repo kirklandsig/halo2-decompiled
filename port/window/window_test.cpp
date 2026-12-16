@@ -101,6 +101,9 @@ static int (__cdecl *g_screen_saver_on)(void);
    window) */
 static void (__cdecl *g_hide)(void *window);
 static void (__cdecl *g_show)(void *window);
+/* the mode of the display a window is on (its refresh rate, for the wait
+   for the display's refresh) */
+static int (__cdecl *g_window_mode)(void *window, library_mode *mode);
 
 static const char *library_file()
 {
@@ -123,6 +126,7 @@ static bool load_library()
 	*(void **)&g_screen_saver_on = host_dlsym(g_library, "SDL_IsScreenSaverEnabled");
 	*(void **)&g_hide = host_dlsym(g_library, "SDL_HideWindow");
 	*(void **)&g_show = host_dlsym(g_library, "SDL_ShowWindow");
+	*(void **)&g_window_mode = host_dlsym(g_library, "SDL_GetWindowDisplayMode");
 	return g_push && g_window_from_id && g_window_surface && g_set_size && g_desktop_mode && g_window_flags;
 }
 
@@ -944,6 +948,98 @@ static void mode_renderer()
 		(port_window_library_renderer() != 0) == (name != 0));
 	printf("NOTE renderer: %ld picture pixels whose centre lies on an edge between two frame pixels came from the "
 		"other side of it\n", g_near);
+}
+
+/* ---- the wait for the display's refresh (HALO2_PORT_WINDOW_VSYNC,
+   README.md "Waiting for the display's refresh") ----
+
+   test.py names the renderer the run must have (WINDOW_TEST_RENDERER, as
+   in the renderer mode) and whether its hand-overs must wait
+   (WINDOW_TEST_REFRESH: waits, or none) and, where they wait, whether the
+   wait can be timed on this driver (WINDOW_TEST_REFRESH_TIMED: 1 for the
+   library's software renderer, which waits by its own clock at the
+   display's rate; the off-screen driver's accelerated renderer takes the
+   wait, but its drawing buffer is never shown, so nothing waits there).
+   The display's refresh rate the window told is printed for test.py,
+   which finds it in the opening line. */
+static void mode_vsync()
+{
+	enum { FRAMES = 30 };
+	struct port_window_status status;
+	const char *expect = host_getenv("WINDOW_TEST_RENDERER");
+	const char *refresh = host_getenv("WINDOW_TEST_REFRESH");
+	const char *timed = host_getenv("WINDOW_TEST_REFRESH_TIMED");
+	bool waits = refresh && test_same(refresh, "waits");
+	start_input();
+	int shown = present(320, 240, 31);
+	port_window_read_status(&status);
+	const char *name = port_window_library_renderer();
+	printf("NOTE vsync: renderer %s; waits %d at %d Hz; the window: %s\n", name ? name : "none (the window's surface)",
+		status.refresh_wait, status.refresh_hertz, status.backend);
+	TEST_CHECK("vsync", "the first frame opens the window and is shown", shown == 1 &&
+		status.state == PORT_WINDOW_OPEN && status.frames == 1);
+	bool as_expected = expect && (test_same(expect, "none") ? name == 0 :
+		test_same(expect, "accelerated") ? (name != 0 && !test_same(name, "software")) :
+		(name != 0 && test_same(name, expect)));
+	TEST_CHECK("vsync", "the way to draw is the one the setting and the driver give", as_expected);
+	TEST_CHECK("vsync", waits ? "the window's drawing waits for the display's refresh" :
+		"the window's drawing does not wait for the display's refresh", status.refresh_wait == (waits ? 1 : 0));
+	/* the rate the library gives for the window's display, asked here
+	   apart from the window's code (0 where it knows none) */
+	library_mode display;
+	test_fill(&display, 0, sizeof(display));
+	int rate = g_window_mode && g_window_mode(test_window(), &display) == 0 && display.rate > 0 &&
+		display.rate < 1000 ? display.rate : 0;
+	printf("NOTE vsync: the library gives the window's display a refresh rate of %d Hz (0: none)\n", rate);
+	TEST_CHECK("vsync", "the refresh rate the window tells is the library's for the window's display, and only "
+		"with the wait", status.refresh_hertz == (waits ? rate : 0));
+	unsigned long first_show = status.show_microseconds, first_wait = status.wait_microseconds;
+	double began = host_seconds(HOST_CLOCK_STEADY);
+	for (int i = 0; i < FRAMES; i++)
+		shown += present(320, 240, 32 + (unsigned int)i);
+	double took = host_seconds(HOST_CLOCK_STEADY) - began;
+	port_window_read_status(&status);
+	unsigned long waited = status.wait_microseconds - first_wait, showing = status.show_microseconds - first_show;
+	printf("NOTE vsync: %d frames took %.1f ms by the test's clock; the window's showing %.1f ms, of which its "
+		"hand-overs while waiting %.1f ms\n", (int)FRAMES, took * 1e3, showing / 1e3, waited / 1e3);
+	TEST_CHECK("vsync", "every frame shown", shown == FRAMES + 1 && status.frames == FRAMES + 1);
+	if (waits)
+	{
+		TEST_CHECK("vsync", "the hand-overs' time is counted apart, as a part of the showing's",
+			waited > 0 && waited <= showing && status.wait_microseconds <= status.show_microseconds);
+		if (timed && test_same(timed, "1"))
+		{
+			/* at the display's rate (60 Hz when the library knows none), 30
+			   frames span at least about 29 refreshes: a fifth of that is
+			   left for the clocks' own steps */
+			double hertz = status.refresh_hertz > 0 ? status.refresh_hertz : 60.0;
+			double least = (FRAMES - 1) / hertz * 0.8;
+			TEST_CHECK("vsync", "the frames come no faster than the display's refresh (by the test's clock, and in "
+				"the window's waiting hand-overs)", took >= least && waited >= least * 1e6 * 0.9);
+		}
+	}
+	else
+		TEST_CHECK("vsync", "no time counted as waiting", status.wait_microseconds == 0);
+	/* hidden: nothing drawn, so no hand-over and no wait */
+	if (g_hide && g_show)
+	{
+		unsigned long before = status.wait_microseconds, undrawn = status.undrawn;
+		g_hide(test_window());
+		for (int i = 0; i < 5; i++)
+			present(320, 240, 70 + (unsigned int)i);
+		port_window_read_status(&status);
+		TEST_CHECK("vsync", "hidden: nothing drawn and no wait", status.undrawn == undrawn + 5 &&
+			status.wait_microseconds == before);
+		g_show(test_window());
+		port_window_library_keep_drawn(1);
+		shown = present(320, 240, 80);
+		port_window_read_status(&status);
+		TEST_CHECK("vsync", "shown again: drawn right, and the wait as before", shown == 1 &&
+			status.refresh_wait == (waits ? 1 : 0) && (waits ? status.wait_microseconds > before :
+			status.wait_microseconds == 0) && shown_right(320, 240, 320 * 4, true));
+	}
+	else
+		TEST_CHECK("vsync", "the library's calls to hide and show a window are there", false);
 }
 
 /* ---- the picture's filter (README.md, "Sharp or smooth pixels"), worked
@@ -2042,6 +2138,8 @@ int main(int argc, char **argv)
 			mode_renderer();
 		else if (test_same(mode, "filter"))
 			mode_filter();
+		else if (test_same(mode, "vsync"))
+			mode_vsync();
 		else if (test_same(mode, "rate"))
 			mode_rate();
 		else if (test_same(mode, "summary"))

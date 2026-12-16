@@ -6,9 +6,9 @@
    only; plain C over the runtime's host layer (port/runtime/windows). On
    Linux this file is empty.
 
-   The runtime's gamepad slots are stand-ins here: the four calls window.c
-   makes (plug a port in, claim a port, give its state, the call before a
-   read of its port) are defined below, so the test reads
+   The runtime's gamepad slots are stand-ins here: the five calls window.c
+   makes (the script's port, plug a port in, claim a port, give its state,
+   the call before a read of its port) are defined below, so the test reads
    the very state the window hands the runtime and needs none of the
    runtime's input code. The system's calls the test itself makes (find
    the window, read a pixel, post a message, move the focus) are loaded at
@@ -106,6 +106,18 @@ void PORT_HOST_CALL port_gamepad_connect(int port)
 {
 	if (port >= 0 && port < 4)
 		test_pad.plugged |= 1u << port;
+}
+
+/* the scripted gamepad's port, as the runtime's call: the first while
+   HALO2_PORT_GAMEPAD_SCRIPT names a file that opens, else -1 */
+int PORT_HOST_CALL port_gamepad_script_port(void)
+{
+	const char *path = getenv("HALO2_PORT_GAMEPAD_SCRIPT");
+	FILE *file = path && *path ? fopen(path, "rb") : NULL;
+	if (!file)
+		return -1;
+	fclose(file);
+	return 0;
 }
 
 /* the lowest free port, as the runtime's claim */

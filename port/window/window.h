@@ -92,6 +92,12 @@ struct port_window_status
 	char backend[96];         /* which window calls, and the library's video driver */
 	unsigned long undrawn;    /* frames handed to the open window but not drawn: it was hidden or minimised
 	                             (or the drawing failed); not counted in frames */
+	int refresh_wait;         /* 1 while each drawn frame's hand-over waits for the display's refresh
+	                             (HALO2_PORT_WINDOW_VSYNC=1, and the way of drawing has the wait) */
+	int refresh_hertz;        /* the display's refresh rate the backend told then, 0 when not known */
+	unsigned long wait_microseconds; /* the hand-overs' whole time while that wait was on: the wait,
+	                                    and the drawing a renderer leaves to its hand-over (a part of
+	                                    show_microseconds) */
 };
 void PORT_WINDOW_CALL port_window_read_status(struct port_window_status *status);
 

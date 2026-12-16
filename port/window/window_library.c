@@ -23,7 +23,11 @@
    (HALO2_PORT_WINDOW_FILTER, README.md "Sharp or smooth pixels") is the
    renderer's scaling of the frame's texture, nearest or linear, and for
    the sharp filter a pass of the renderer's into a texture at the whole
-   factors' size first; the surface's is window.c's own drawing. While
+   factors' size first; the surface's is window.c's own drawing. With
+   HALO2_PORT_WINDOW_VSYNC=1 the renderer is asked to wait for the
+   display's refresh at each hand-over (the library's call that sets it
+   for a renderer, or, in versions without that call, the renderer made
+   with it); the window's surface has no such wait (one note). While
    the window is hidden or minimised nothing is drawn. The
    library's event queue is read for the
    keys (by position), the mouse's buttons, wheel and relative motion, the
@@ -103,12 +107,14 @@
 /* a wheel event's direction: 1 when the system turns the wheel round */
 #define PORT_LIBRARY_WHEEL_FLIPPED 1u
 /* the 2-D renderer: the kinds asked for (software, or accelerated by the
-   graphics card) and, as its information reports them, its drawing into
+   graphics card, and its hand-over waiting for the display's refresh)
+   and, as its information reports them, that wait and its drawing into
    textures; a texture the program writes often, or one the renderer
    draws into; no blending; scaling by the nearest texel, or blended from
    the four texels round a pixel's centre (linear) */
 #define PORT_LIBRARY_RENDER_SOFTWARE 0x1u
 #define PORT_LIBRARY_RENDER_ACCELERATED 0x2u
+#define PORT_LIBRARY_RENDER_REFRESH 0x4u
 #define PORT_LIBRARY_RENDER_TARGETS 0x8u
 #define PORT_LIBRARY_TEXTURE_STREAMING 1
 #define PORT_LIBRARY_TEXTURE_TARGET 2
@@ -185,6 +191,16 @@ struct port_library_rect
 	int x, y, width, height;
 };
 
+/* a display's mode: its pixel format, size, refresh rate in hertz (0 when
+   not known) and the driver's own data */
+struct port_library_mode
+{
+	uint32_t format;
+	int width, height;
+	int refresh_rate;
+	void *driver_data;
+};
+
 /* what the library tells of a renderer: its name, its kinds (the flags
    above), the texture formats it takes, its largest texture */
 struct port_library_renderer_info
@@ -242,6 +258,10 @@ static int (*port_library_read_pixels)(void *renderer, const struct port_library
 	void *pixels, int pitch);
 static int (*port_library_texture_scale)(void *texture, int mode); /* optional (newer versions) */
 static int (*port_library_render_target)(void *renderer, void *texture); /* optional: the sharp filter's pass */
+/* optional (newer versions): the renderer's wait for the display's
+   refresh set once it is made; the window's display's mode */
+static int (*port_library_refresh_wait)(void *renderer, int on);
+static int (*port_library_window_mode)(void *window, struct port_library_mode *mode);
 
 static unsigned char *port_library_scratch;
 static size_t port_library_scratch_size;
@@ -262,6 +282,9 @@ static int port_library_texture_lost, port_library_texture_linear;
 static void *port_library_target;
 static unsigned port_library_target_width, port_library_target_height;
 static int port_library_targets;
+/* the renderer's hand-over waits for the display's refresh
+   (HALO2_PORT_WINDOW_VSYNC) */
+static int port_library_waits;
 static char port_library_renderer_name[24];
 /* for tests (port_window_library_keep_drawn): each frame the renderer
    draws read back before it goes to the display */
@@ -277,6 +300,38 @@ static void port_library_let_go(void)
 	if (port_library)
 		dlclose(port_library);
 	port_library = NULL;
+}
+
+/* HALO2_PORT_WINDOW_VSYNC=1 with a renderer: its hand-over waits for the
+   display's refresh when the library's call that sets it says yes (or, in
+   a version without the call, when the renderer made with the wait reports
+   it); window.c is told, with the display's refresh rate when the library
+   gives it. Otherwise one note says the frames go without the wait */
+static void port_library_wait_for_refresh(void)
+{
+	struct port_library_renderer_info info;
+	struct port_library_mode mode;
+	static char text[200]; /* once: the renderer is made once */
+	int hertz = 0;
+	memset(&info, 0, sizeof(info));
+	if (port_library_refresh_wait)
+		port_library_waits = port_library_refresh_wait(port_library_renderer, 1) == 0;
+	else
+		port_library_waits = port_library_renderer_info(port_library_renderer, &info) == 0 &&
+			(info.flags & PORT_LIBRARY_RENDER_REFRESH);
+	if (!port_library_waits)
+	{
+		snprintf(text, sizeof(text), "the window library's renderer cannot wait for the display's refresh (%s); "
+			"the frames are shown as they come", port_library_refresh_wait ? port_library_error() :
+			"it did not take the wait");
+		port_window_note(text);
+		return;
+	}
+	memset(&mode, 0, sizeof(mode));
+	if (port_library_window_mode && port_library_window_mode(port_library_window, &mode) == 0 &&
+		mode.refresh_rate > 0 && mode.refresh_rate < 1000)
+		hertz = mode.refresh_rate;
+	port_window_on_refresh_wait(1, hertz);
 }
 
 /* HALO2_PORT_WINDOW_RENDERER: auto (unset: an accelerated renderer when
@@ -319,8 +374,14 @@ static void port_library_choose_drawing(void)
 	}
 #undef PORT_LIBRARY_CALL
 	*(void **)&port_library_texture_scale = dlsym(port_library, "SDL_SetTextureScaleMode");
+	*(void **)&port_library_refresh_wait = dlsym(port_library, "SDL_RenderSetVSync");
+	*(void **)&port_library_window_mode = dlsym(port_library, "SDL_GetWindowDisplayMode");
+	/* the wait for the display's refresh: set by its own call once the
+	   renderer is made (the library's software renderer takes it only so),
+	   or, in a version without that call, asked for in the making */
 	port_library_renderer = port_library_create_renderer(port_library_window, -1,
-		how && strcmp(how, "software") == 0 ? PORT_LIBRARY_RENDER_SOFTWARE : PORT_LIBRARY_RENDER_ACCELERATED);
+		(how && strcmp(how, "software") == 0 ? PORT_LIBRARY_RENDER_SOFTWARE : PORT_LIBRARY_RENDER_ACCELERATED) |
+		(port_window_refresh_wanted() && !port_library_refresh_wait ? PORT_LIBRARY_RENDER_REFRESH : 0u));
 	if (!port_library_renderer)
 	{
 		if (asked)
@@ -331,6 +392,8 @@ static void port_library_choose_drawing(void)
 		}
 		return;
 	}
+	if (port_window_refresh_wanted())
+		port_library_wait_for_refresh();
 	memset(&info, 0, sizeof(info));
 	snprintf(port_library_renderer_name, sizeof(port_library_renderer_name), "%s",
 		port_library_renderer_info(port_library_renderer, &info) == 0 && info.name ? info.name : "(unnamed)");
@@ -364,10 +427,14 @@ static void *port_library_make_texture(int access, unsigned width, unsigned heig
    now on (one note) */
 static void port_library_renderer_failed(const char *what)
 {
-	static char text[200]; /* once: there is no renderer after it */
+	static char text[240]; /* once: there is no renderer after it */
 	snprintf(text, sizeof(text), "the window library's renderer could not %s (%s); the window's surface draws the "
-		"frames from now on", what, port_library_error());
+		"frames from now on%s", what, port_library_error(),
+		port_library_waits ? ", with no wait for the display's refresh" : "");
 	port_window_note(text);
+	if (port_library_waits)
+		port_window_on_refresh_wait(0, 0);
+	port_library_waits = 0;
 	if (port_library_texture)
 		port_library_destroy_texture(port_library_texture);
 	port_library_texture = NULL;
@@ -463,6 +530,9 @@ static int port_library_open(char *why, size_t room)
 	/* the player may make it small, not nothing */
 	port_library_minimum_size(port_library_window, 64, 48);
 	port_library_choose_drawing();
+	if (port_window_refresh_wanted() && !port_library_renderer)
+		port_window_note("the window's surface cannot wait for the display's refresh (only the window library's "
+			"renderer can: HALO2_PORT_WINDOW_RENDERER); the frames are shown as they come");
 	return 1;
 }
 
@@ -651,7 +721,15 @@ static int port_library_render(const unsigned char *pixels, unsigned width, unsi
 			port_library_drawn_height = (unsigned)out_height;
 		}
 	}
-	port_library_render_present(port_library_renderer);
+	if (port_library_waits)
+	{
+		/* the hand-over waits for the display's refresh: its time apart */
+		double began = port_window_clock();
+		port_library_render_present(port_library_renderer);
+		port_window_on_waited(port_window_clock() - began);
+	}
+	else
+		port_library_render_present(port_library_renderer);
 	return 1;
 }
 
