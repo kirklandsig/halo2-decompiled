@@ -36,11 +36,13 @@ asked for in a lobby (the network session's countdown, or the session
 manager past its pre-game state).
 
 A d-pad move is a tap (the runtime's `TIME tap BUTTON`: down for exactly
-one of the game's reads, so it moves the focus once at any frame rate).
-port/play/run.py's script reader knows no tap, so the runner hands it a
-copy of the script with each tap line turned into a comment and the
-runtime's followed file (HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW=1), and appends
-the tap lines, with their own times, once the game runs. A held d-pad
+one of the game's reads, so it moves the focus once at any frame rate); a
+step of a second gamepad has the pad word (`TIME pad 2 ACTION ...`). When
+port/play/run.py's script reader knows neither form (it knows taps since
+lane 3's round 395, the pad word not yet), the runner hands it a copy of
+the script with each such line turned into a comment and the runtime's
+followed file (HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW=1), and appends those
+lines, with their own times, once the game runs. A held d-pad
 press (a script from elsewhere) still has the gate: once the game has
 read it twice the runner stops the game process (SIGSTOP) until the
 script has let the button go, then lets it go on (SIGCONT).
@@ -124,12 +126,27 @@ DEFAULTS = {"seconds": 300.0, "tag": "menus", "sample": 2.0, "every": 3.0}
 # slowest menu frame measured (round 239: 7 s)
 GATED_DPAD_HOLD = 6.0
 
-# a tap: TIME tap BUTTON, with TIME in seconds after the script's start
-# (the runner appends it to the followed copy once the game runs, so a
-# '+' time would count from that moment, and a time in reads is not
-# needed: the tap itself is one read)
-TAP_RE = re.compile(r"^\s*(?P<time>\S+)\s+tap\b(?P<rest>[^#]*)(?:#(?P<note>.*))?$")
-TAP_COMMENT = "# tap, appended by port/menus/run.py once the game runs: "
+# A line port/play/run.py's reader cannot read but the runtime can: a tap
+# (TIME tap BUTTON, while port/play's reader knows no tap) or a step of
+# another gamepad (TIME pad N ACTION ..., lane 12's round 283, while the
+# reader knows no pad word). The runner hands port/play a copy with such
+# lines turned into comments and the runtime's followed file, and appends
+# the lines once the game runs, so their TIME is seconds after the
+# script's start (a '+' time would count from the append; a tap is one
+# read, so a time in reads is not needed). A form port/play's reader
+# knows goes to it as it is (reader_knows).
+HELD_RE = re.compile(r"^\s*(?P<time>\S+)\s+(?P<pad>pad\s+(?P<n>\S+)\s+)?(?P<action>[^\s#]+)(?P<rest>[^#]*)"
+                     r"(?:#(?P<note>.*))?$")
+HELD_COMMENT = "# held back, appended by port/menus/run.py once the game runs: "
+# a sample line of each form, for the test of what port/play's reader knows
+FORMS = {"tap": "1 tap a-button", "pad": "1 pad 2 press a-button 8"}
+HELD_ACTIONS = ("press", "down", "up", "tap", "stick", "release", "unplug", "plug", "mark")
+PADS = 4
+# the runtime's log names a step of another pad "pad N: WHAT"
+PAD_PREFIX_RE = re.compile(r"^pad (?P<n>[1-4]): (?P<what>.*)$")
+# the runtime source's mark of the pad word (lane 12's round 283)
+RUNTIME_SCRIPT = os.path.join(ROOT, "port", "runtime", "gamepad_script.c")
+RUNTIME_PAD_MARK = '"pad"'
 FOLLOW_ENV = "HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW=1"
 
 NOTE_RE = re.compile(r"\[(?P<id>0x[0-9a-fA-F]+|\d+|any)\]")
@@ -382,74 +399,164 @@ def expected_screen(note):
     return int(m.group("id"), 0)
 
 
-def split_taps(path, buttons):
-    """A script's lines with every tap line turned into a comment (so
-    port/play/run.py's reader, which knows no tap, reads the rest), its taps
-    as steps ({line, time, action 'tap', words [button], note, text}), and
-    the problems of its tap lines."""
+def reader_knows(play, form):
+    """Whether port/play/run.py's reader (PLAY) reads a line of FORM
+    ('tap' or 'pad', FORMS) with no problem: such lines go to it as they
+    are, the others are held back (split_held)."""
+    known = play.__dict__.setdefault("_menus_forms", {})
+    if form not in known:
+        fd, tmp = tempfile.mkstemp(suffix=".txt", prefix="menus-form-")
+        try:
+            with os.fdopen(fd, "w") as f:
+                f.write(FORMS[form] + "\n")
+            steps, problems = play.read_script(tmp)
+            known[form] = bool(steps) and not problems
+        finally:
+            os.unlink(tmp)
+    return known[form]
+
+
+def pad_of(raw):
+    """The gamepad (1 to 4) a script line gives its step to: its pad word's
+    number, else 1."""
+    m = HELD_RE.match(raw or "")
+    if m and m.group("pad") and m.group("n").isdigit():
+        return int(m.group("n"))
+    return 1
+
+
+def held_step(number, m, buttons):
+    """A held-back line's step (HELD_RE's match M of line NUMBER) read the
+    way the runtime reads it (port/runtime's gamepad script), or None and
+    the problem."""
+    word = m.group("time")
+    try:
+        at = float(word)
+        if word.startswith("+") or not at >= 0 or at == float("inf"):
+            raise ValueError
+    except ValueError:
+        return None, ("a held-back line's time is not seconds after the script's start (the runner appends it "
+                      "once the game runs: no '+' or reads)")
+    pad = 1
+    if m.group("pad") or m.group("action") == "pad":
+        n = m.group("n") or ""
+        if not m.group("pad") or not n.isdigit() or not 1 <= int(n) <= PADS:
+            return None, "pad takes a number from 1 to 4 and an action"
+        pad = int(n)
+    action, rest = m.group("action"), m.group("rest").split()
+    bad = None
+    if action not in HELD_ACTIONS:
+        bad = "no action the runtime knows"
+    elif action in ("press", "down"):
+        if not rest or rest[0] not in buttons or len(rest) > 2:
+            bad = "a button the game does not name" if action == "down" or len(rest) <= 2 else \
+                "a press takes a button and a hold time"
+        elif len(rest) == 2:
+            try:
+                amount = float(rest[1])
+                if (action == "press" and not amount > 0) or (action == "down" and not 0 <= amount <= 1):
+                    bad = "a hold time or amount out of its range"
+            except ValueError:
+                bad = "an amount that is not a number (a held-back press's hold is seconds)"
+    elif action in ("up", "tap"):
+        if len(rest) != 1 or rest[0] not in buttons:
+            bad = "a tap takes one button the game names" if action == "tap" else "a button the game does not name"
+    elif action == "stick":
+        if len(rest) != 3 or rest[0] not in ("left", "right"):
+            bad = "a stick step needs left or right and two positions"
+        else:
+            try:
+                if any(not abs(float(v)) <= 1 for v in rest[1:]):
+                    bad = "a stick position outside -1 to 1"
+            except ValueError:
+                bad = "a stick position that is not a number"
+    elif rest:
+        bad = "words after an action that takes none"
+    if bad:
+        return None, bad
+    return {"line": number, "time": at, "clock": "seconds", "action": action, "words": rest, "pad": pad,
+            "note": (m.group("note") or "").strip(), "text": m.group(0).strip()}, None
+
+
+def split_held(path, play):
+    """A script's lines with every line port/play's reader (PLAY) cannot
+    read turned into a comment (a tap while it knows no tap, a pad word
+    while it knows none), those lines as steps ({line, time, action, words,
+    pad, note, text}), and their problems."""
     with open(path) as f:
         lines = f.read().splitlines()
-    taps, problems, out = [], [], []
+    knows_tap, knows_pad = reader_knows(play, "tap"), reader_knows(play, "pad")
+    held, problems, out = [], [], []
     for number, raw in enumerate(lines, 1):
-        m = TAP_RE.match(raw)
-        if not m or raw.lstrip().startswith("#"):
-            out.append(raw)
-            continue
-        out.append(TAP_COMMENT + raw.strip())
-        rest = m.group("rest").split()
-        try:
-            at = float(m.group("time"))
-            if m.group("time").startswith("+") or at < 0:
-                raise ValueError
-        except ValueError:
-            problems.append((number, "a tap's time is not seconds after the script's start (the runner appends "
-                                     "it once the game runs: no '+' or reads)"))
-            continue
-        if len(rest) != 1 or rest[0] not in buttons:
-            problems.append((number, "a tap takes one button the game names"))
-            continue
-        taps.append({"line": number, "time": at, "action": "tap", "words": rest,
-                     "note": (m.group("note") or "").strip(), "text": raw.strip()})
-    return out, taps, problems
+        m = HELD_RE.match(raw)
+        if m and not raw.lstrip().startswith("#"):
+            is_pad = bool(m.group("pad")) or m.group("action") == "pad"
+            if (is_pad and not knows_pad) or (m.group("action") == "tap" and not is_pad and not knows_tap):
+                out.append(HELD_COMMENT + raw.strip())
+                step, why = held_step(number, m, play.BUTTONS)
+                if why:
+                    problems.append((number, why))
+                else:
+                    held.append(step)
+                continue
+        out.append(raw)
+    return out, held, problems
 
 
 def read_steps(play, path):
-    """A script's steps and problems: its taps read here, the rest by
-    port/play/run.py's reader (on a copy with the taps as comments, line
-    for line)."""
-    out, taps, problems = split_taps(path, play.BUTTONS)
-    if not taps:
+    """A script's steps and problems: the lines port/play/run.py's reader
+    knows read by it (on a copy with the others as comments, line for
+    line), the others here (split_held). Each step has its pad (1 to 4)."""
+    with open(path) as f:
+        raw = f.read().splitlines()
+    out, held, problems = split_held(path, play)
+    if not held and not problems:
         steps, more = play.read_script(path)
-        return steps, list(problems) + list(more)
-    fd, tmp = tempfile.mkstemp(suffix=".txt", prefix="menus-steps-")
-    try:
-        with os.fdopen(fd, "w") as f:
-            f.write("\n".join(out) + "\n")
-        steps, more = play.read_script(tmp)
-    finally:
-        os.unlink(tmp)
-    steps = sorted(list(steps) + taps, key=lambda s: s["line"])
+    else:
+        fd, tmp = tempfile.mkstemp(suffix=".txt", prefix="menus-steps-")
+        try:
+            with os.fdopen(fd, "w") as f:
+                f.write("\n".join(out) + "\n")
+            steps, more = play.read_script(tmp)
+        finally:
+            os.unlink(tmp)
+    steps = [dict(s) for s in steps]
+    for s in steps:
+        if "pad" not in s:
+            s["pad"] = pad_of(raw[s["line"] - 1]) if 0 < s["line"] <= len(raw) else 1
+    steps = sorted(steps + held, key=lambda s: s["line"])
     return steps, list(problems) + list(more)
 
 
-def play_copy(path, buttons, out_dir, write=True):
-    """The script as port/play/run.py gets it: with no taps, the script
-    itself and no taps; else a copy in OUT_DIR with the taps as comments
-    (line for line), and the tap lines the runner appends once the game
-    runs, with the copy's line number each will have ({copy line: script
-    line}). Without WRITE (a dry run) the copy is named, not written: a
-    run in progress may be following the copy of the same name."""
-    out, taps, _ = split_taps(path, buttons)
-    if not taps:
+def play_copy(path, play, out_dir, write=True):
+    """The script as port/play/run.py gets it: when its reader reads every
+    line, the script itself and nothing held back; else a copy in OUT_DIR
+    with the held-back lines as comments (line for line), and those lines,
+    which the runner appends once the game runs, with the copy's line
+    number each will have ({copy line: script line}). Without WRITE (a dry
+    run) the copy is named, not written: a run in progress may be following
+    the copy of the same name."""
+    out, held, _ = split_held(path, play)
+    if not held:
         return os.path.abspath(path), [], {}
     copy = os.path.abspath(os.path.join(out_dir, os.path.basename(path)))
     if write:
         os.makedirs(out_dir, exist_ok=True)
         with open(copy, "w") as f:
             f.write("\n".join(out) + "\n")
-    lines = ["%s\n" % t["text"] for t in taps]
-    line_map = dict((len(out) + i + 1, t["line"]) for i, t in enumerate(taps))
+    lines = ["%s\n" % t["text"] for t in held]
+    line_map = dict((len(out) + i + 1, t["line"]) for i, t in enumerate(held))
     return copy, lines, line_map
+
+
+def runtime_knows_pad(path=RUNTIME_SCRIPT):
+    """Whether the tree's runtime reads the pad word (its gamepad script's
+    source names it), or None when there is no source to look at."""
+    try:
+        with open(path) as f:
+            return RUNTIME_PAD_MARK in f.read()
+    except OSError:
+        return None
 
 
 def check_script(play, path):
@@ -468,11 +575,13 @@ def check_script(play, path):
             problems.append((s["line"], "a step with no comment naming its screen"))
         elif expected_screen(s["note"]) is None:
             problems.append((s["line"], "a step whose comment gives no screen id in brackets"))
+        if s["time"] is None:
+            continue  # a +TIME after a line on another clock: only the run knows it
         if s["time"] < last:
             problems.append((s["line"], "a step before the step above it"))
         last = s["time"]
     presses = [s for s in steps if s["action"] == "press"]
-    if not presses or presses[0]["words"][0] != "start-button":
+    if not presses or presses[0]["words"][0] != "start-button" or presses[0].get("pad", 1) != 1:
         problems.append((0, "the first press is not start (lane 3's presses to the main menu)"))
     _, sp = script_settings(path)
     problems += sp
@@ -762,19 +871,20 @@ def state_at(watch, second):
 # ---------------------------------------------------------------- tables
 
 def claim_reads(pad, reads):
-    """Each press's read: the first read of its button the game made at or
-    after the press came (half a second of slack between the two clocks)
-    and before the next press of the same button."""
+    """Each press's read: the first read of its button on its gamepad the
+    game made at or after the press came (half a second of slack between
+    the two clocks) and before the next press of the same button there."""
     claimed, out = set(), []
     for i, p in enumerate(pad):
-        button = p["what"].split()[0]
+        button, gamepad = press_button(p), p.get("pad", 0)
         at = p.get("run second")
-        nxt = next((q.get("run second") for q in pad[i + 1:] if q["what"].split()[0] == button
-                    and q.get("run second") is not None), None)
+        nxt = next((q.get("run second") for q in pad[i + 1:] if press_button(q) == button
+                    and q.get("pad", 0) == gamepad and q.get("run second") is not None), None)
         found = None
         if at is not None:
             for j, r in enumerate(reads):
-                if j in claimed or r["button"] != button or r["second"] < at - 0.5:
+                if (j in claimed or r["button"] != button or r.get("gamepad", 0) != gamepad
+                        or r["second"] < at - 0.5):
                     continue
                 if nxt is not None and r["second"] >= nxt - 0.5:
                     break
@@ -789,22 +899,43 @@ def claim_reads(pad, reads):
 TAP_WHAT_RE = re.compile(r"^(\S+) tap\b")
 
 
+def split_pad(what):
+    """A runtime step's text without its pad prefix ('pad 2: a-button
+    down'), and the gamepad's index (0 to 3, as the game's input states
+    count them): the first's when there is no prefix."""
+    m = PAD_PREFIX_RE.match(what or "")
+    if m:
+        return int(m.group("n")) - 1, m.group("what")
+    return 0, what or ""
+
+
+def press_button(p):
+    """A press's button (its step's text without the pad prefix)."""
+    if p.get("button"):
+        return p["button"]
+    return (split_pad(p.get("what", ""))[1].split() or [""])[0]
+
+
 def pad_presses(report, line_map=None):
     """The run report's gamepad steps that put a button down (a press's
-    down, a tap), each with its script line: an appended tap's line in the
-    followed copy is LINE_MAP's ({copy line: script line}); a tap's step
-    reads 'BUTTON tap'."""
+    down, a tap), each with its script line, its gamepad (0 to 3) and its
+    button: an appended line's number in the followed copy is LINE_MAP's
+    ({copy line: script line}); a tap's step reads 'BUTTON tap', a step of
+    another pad 'pad N: BUTTON ...'."""
     line_map = dict((int(k), v) for k, v in (line_map or {}).items())
     out = []
     for p in report.get("summary", {}).get("gamepad", []):
         what = p.get("what", "")
         if "line" not in p:
             continue
-        m = TAP_WHAT_RE.match(what)
+        pad, bare = split_pad(what)
+        prefix = "pad %d: " % (pad + 1) if pad else ""
+        m = TAP_WHAT_RE.match(bare)
         if m:
-            p = dict(p, what="%s tap" % m.group(1))
-        elif not what.endswith(" down"):
+            p = dict(p, what="%s%s tap" % (prefix, m.group(1)))
+        elif not bare.endswith(" down"):
             continue
+        p = dict(p, pad=pad, button=(bare.split() or [""])[0])
         if p["line"] in line_map:
             p = dict(p, line=line_map[p["line"]])
         out.append(p)
@@ -816,14 +947,15 @@ TAP_UP_RE = re.compile(r"^(\S+) up \(read by the game\)$")
 
 def tap_releases(report, line_map=None):
     """{(script line, button): [run seconds]} of the runtime's releases of
-    taps ('BUTTON up (read by the game)', made once the game's read has
-    seen the tap down): the evidence that the game read a tap the runner's
-    poll did not see counted (a count of 1 lasts one frame; two reads under
-    10 ms apart end it before the next poll)."""
+    taps ('BUTTON up (read by the game)', 'pad N: ...' for another pad;
+    made once the game's read has seen the tap down): the evidence that the
+    game read a tap the runner's poll did not see counted (a count of 1
+    lasts one frame; two reads under 10 ms apart end it before the next
+    poll)."""
     line_map = dict((int(k), v) for k, v in (line_map or {}).items())
     out = {}
     for p in report.get("summary", {}).get("gamepad", []):
-        m = TAP_UP_RE.match(p.get("what", ""))
+        m = TAP_UP_RE.match(split_pad(p.get("what", ""))[1])
         if m and "line" in p and p.get("run second") is not None:
             out.setdefault((line_map.get(p["line"], p["line"]), m.group(1)), []).append(p["run second"])
     return out
@@ -846,10 +978,11 @@ def press_rows(report, watch, names, steps, reads=(), progress=(), saves=(), lin
         last = watch[-1][0] if watch else 0.0
         if reads:
             last = max(last, max(r["second"] for r in reads))
-        pad = [{"line": s["line"], "run second": s["time"], "what": "%s %s (script time)" % (
-                    s["words"][0], "tap" if s["action"] == "tap" else "down"),
-                "note": s["note"]} for s in steps
-               if s["action"] in ("press", "tap") and s["words"] and s["time"] <= last]
+        pad = [{"line": s["line"], "run second": s["time"], "what": "%s%s %s (script time)" % (
+                    "pad %d: " % s["pad"] if s.get("pad", 1) != 1 else "", s["words"][0],
+                    "tap" if s["action"] == "tap" else "down"), "note": s["note"], "pad": s.get("pad", 1) - 1,
+                "button": s["words"][0]} for s in steps
+               if s["action"] in ("press", "tap") and s["words"] and s["time"] is not None and s["time"] <= last]
     frames = sorted(report.get("frames", []), key=lambda f: f["second"])
     reached = report.get("summary", {}).get("reached", {})
     # with no report, the run was read until the newest of the runner's own
@@ -861,7 +994,7 @@ def press_rows(report, watch, names, steps, reads=(), progress=(), saves=(), lin
     rows = []
     for i, p in enumerate(pad):
         at = p.get("run second")
-        button = p["what"].split()[0]
+        button = press_button(p)
         nxt = next((q.get("run second") for q in pad[i + 1:] if q.get("run second") is not None), None)
         until = nxt if nxt is not None else end
         before = state_at(watch, at) if at is not None else None
@@ -899,7 +1032,7 @@ def press_rows(report, watch, names, steps, reads=(), progress=(), saves=(), lin
                 if fr["second"] < until:
                     frame = fr
         row = {"line": p["line"], "script second": p.get("script second"), "run second": at,
-               "step": p["what"], "note": notes.get(p["line"], p.get("note", "")),
+               "step": p["what"], "pad": p.get("pad", 0) + 1, "note": notes.get(p["line"], p.get("note", "")),
                "expected": expect, "screen before": describe(before[1], before[2], names)
                if before else "not read yet", "top before": top, "as expected": verdict,
                "screen after": describe(after[1], after[2], names) if after else "not read yet",
@@ -1001,7 +1134,7 @@ def table_text(name, settings, rows, order, report, extra=None):
     if extra.get("paused"):
         lines.append("the gate held the game %.1f s in all" % extra["paused"])
     if extra.get("taps"):
-        lines.append("taps: %d appended to the followed script at %.1f s of the run" % (
+        lines.append("held-back lines (taps, other pads): %d appended to the followed script at %.1f s of the run" % (
             len(extra["taps"].get("lines") or {}), extra["taps"].get("second") or 0.0))
     if extra.get("saves"):
         lines.append("save folders on the writable drives (second: count): %s" % ", ".join(
@@ -1702,13 +1835,18 @@ def main(argv=None):
     ap.add_argument("--table-only", action="store_true", help="write the tables again from the last runs")
     ap.add_argument("--clean", action="store_true", help="delete the menu runs' frames and scratch roots")
     ap.add_argument("--play", default=PLAY_RUN, help=argparse.SUPPRESS)
+    # the port/play run.py whose script reader reads the scripts (default:
+    # --play when it is a run.py, else this tree's)
+    ap.add_argument("--reader", default=None, help=argparse.SUPPRESS)
+    # the runtime's gamepad script source (whether it reads the pad word)
+    ap.add_argument("--runtime", default=RUNTIME_SCRIPT, help=argparse.SUPPRESS)
     ap.add_argument("--out", default=None, help=argparse.SUPPRESS)
     ap.add_argument("--menus-out", default=MENUS_OUT, help=argparse.SUPPRESS)
     ap.add_argument("--port-out", default=os.path.join(ROOT, "build", "port"), help=argparse.SUPPRESS)
     ap.add_argument("--src", default=SRC, help=argparse.SUPPRESS)
     args = ap.parse_args(argv)
 
-    play = load_play_run(args.play if os.path.basename(args.play) == "run.py" else PLAY_RUN)
+    play = load_play_run(args.reader or (args.play if os.path.basename(args.play) == "run.py" else PLAY_RUN))
     play_out = args.out or PLAY_OUT
     gated = not args.no_gate
     if args.clean:
@@ -1758,6 +1896,12 @@ def main(argv=None):
     if args.check:
         print("menus/run.py: %d scripts read with no problem" % len(paths))
         return 0
+    padded = [os.path.basename(p) for p, s in checked if any(x.get("pad", 1) != 1 for x in s)]
+    if padded and not args.dry_run and not args.table_only and runtime_knows_pad(args.runtime) is False:
+        print("menus/run.py: %s give steps to another gamepad (pad N), which this tree's runtime does not read "
+              "(port/runtime/gamepad_script.c, lane 12's round 283); run them from a tree that has it "
+              "(port/menus/README.md, 'A second player')" % ", ".join(padded))
+        return 1
     names = screen_names(args.src)
     results = []
     lock = threading.Lock()
@@ -1788,7 +1932,7 @@ def main(argv=None):
         own, _ = script_settings(path)
         if path in spread_tags:
             own = dict(own, **{"--tag": [spread_tags[path]]})
-        copy, tap_lines, line_map = play_copy(path, play.BUTTONS, os.path.join(args.menus_out, "run-scripts"),
+        copy, tap_lines, line_map = play_copy(path, play, os.path.join(args.menus_out, "run-scripts"),
                                               write=not (args.dry_run or args.table_only))
         cmd, settings = play_command(args, copy, name, own, gated, follow=bool(tap_lines))
         if tap_lines:

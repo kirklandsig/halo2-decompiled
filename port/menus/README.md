@@ -2,7 +2,7 @@
      (settings, game variants and every game type's options, split screen
      and system link to their lobbies and the lobbies' own settings, game
      options and squad privacy, two copies joining one system link game,
-     the online entry, profiles and each of their edit pages, B back out),
+     a second player signing in on a second gamepad, the online entry, profiles and each of their edit pages, B back out),
      a runner that plays
      them through port/play's harness and tables the screens each press
      reached (and, on request, every frame's pixel counts), and its test. -->
@@ -18,7 +18,9 @@ game options; never its start), system link to its lobby and that
 lobby's settings, game options (also after a game type change) and squad
 privacy, a second copy that finds a system link game in its games list,
 joins its lobby and leaves it (and the host leaving with the member still
-in), the online entry (which must fail politely with no network
+in), a second player on a second gamepad (split screen, and a system link
+lobby of three copies, with its squad leader screen),
+the online entry (which must fail politely with no network
 service), making, picking and deleting profiles (and the delete the game
 refuses, the signed-in profile's), each page of a profile's edit menu
 (also each page of its controller and multiplayer settings), and B back
@@ -30,7 +32,7 @@ image and changes no game file.
 | File | What it is for |
 | --- | --- |
 | `scripts/*.txt` | one scripted gamepad per path, in the runtime's format (port/runtime/README.md, "A scripted gamepad"); each starts with port/play's three presses to the main menu |
-| `run.py` | the runner: plays each script through port/play/run.py, reads the game's screens and its reads of each press while the run goes, stops a run that reaches a campaign screen or asks a lobby for a game start (the guard), gives the game each d-pad tap through the runtime's followed script (one tap, one move; round 245), and writes a table per path under `build/menus/` |
+| `run.py` | the runner: plays each script through port/play/run.py, reads the game's screens and its reads of each press while the run goes, stops a run that reaches a campaign screen or asks a lobby for a game start (the guard), gives the game each line port/play's reader cannot read (a tap while it knows none, round 245; a second gamepad's step, round 246) through the runtime's followed script, and writes a table per path under `build/menus/` |
 | `test.py` | checks the scripts and the runner with no game data present |
 
 ## Running it
@@ -45,6 +47,7 @@ headless anyway):
     python3 port/menus/run.py settings --look    # keep each run's frames (PNG) to look at
     python3 port/menus/run.py settings --every-frame   # every frame's pixel counts (no picture kept)
     python3 port/menus/run.py join-host join-guest --parallel   # two copies: one hosts, the other joins
+    python3 port/menus/run.py join-host-squad join-guest-two join-guest-third --parallel  # three copies (a second pad: below)
     python3 port/menus/run.py --dpad-hold auto   # d-pad holds scaled from the newest runs' frame time
     python3 port/menus/run.py --no-gate --dpad-hold 3.5   # no gate: d-pad held 3.5 s (2 to 3.5 s a frame)
     python3 port/menus/run.py --parallel         # one thread per link tag
@@ -74,6 +77,14 @@ in threads of their own, so both games start within a second or two when
 both images are built (build them first: a copy whose image is still
 linking starts late, and the joining copy's move waits for the host's
 lobby). Two pairs share the tags and bases, so run them one after another.
+The three-copy lobby (`join-host-squad.txt`, `join-guest-two.txt`,
+`join-guest-third.txt`; round 246) adds a third tag and base (menus-e on
+51700), and each copy names the other two (`--online-loopback
+51500,51600,51700` and so on; port/play takes a list): run the three with
+`--parallel` once each tag has an image (a first build of a tag takes
+about 6 minutes and every run relinks for about 2, so a tag that has never
+been built starts minutes behind the others; a 5 s run of port/play on the
+tag with `--no-data` builds it).
 SIGTERM to the runner ends it the way the guard ends a run: each run in
 progress lets its game go on (a gate's stop ends) and stops its port/play
 run through port/play/run.py's own SIGTERM path, the tables it has are
@@ -183,19 +194,25 @@ reads (the gamepad state call for the first port, once per main loop pass in
 `function_124950`, which the menus' update follows in the same pass), so
 the game counts it down one frame and moves once, at any frame rate; a tap
 waits while an earlier tap's release has not been read, so two taps never
-merge. port/play/run.py's script reader (lane 3's) knows no tap and refuses
-a script with one, so the runner reads the taps itself (`split_taps`: a
-tap's time is seconds after the script's start, its one word a button the
-game names) and gives port/play a copy of the script
-(`build/menus/run-scripts/NAME.txt`) with each tap line turned into a
-comment, line for line, and the runtime's follow setting
+merge. port/play/run.py's script reader on main (lane 3's, up to its
+round 394) knows no tap and refuses a script with one; lane 3's round 395
+taught it taps (on its branch, not yet on main). So the runner first asks
+port/play's reader which forms it knows (`reader_knows`: it reads a
+one-line sample of each). A line of a form it knows goes to it as it is;
+the runner reads the others itself (`split_held`: the line's time is
+seconds after the script's start, a tap's one word a button the game
+names) and gives port/play a copy of the script
+(`build/menus/run-scripts/NAME.txt`) with each of those lines turned into
+a comment, line for line, and the runtime's follow setting
 (`HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW=1`, through port/play's `--env`). Once
-the game process runs, the runner appends the tap lines as the script has
-them to that copy; the runtime reads them within 50 ms, each at its own
-time, which is well ahead of the first (the first move comes 200 s or more
-after the input start-up). The run report names an appended tap by its
-line in the copy; the table maps it back to the script's line
-(`pad_presses`) and names the step `BUTTON tap`.
+the game process runs, the runner appends the held-back lines as the
+script has them to that copy; the runtime reads them within 50 ms, each
+at its own time, which is well ahead of the first (the first move comes
+200 s or more after the input start-up). The run report names an appended
+line by its line in the copy; the table maps it back to the script's line
+(`pad_presses`) and names the step `BUTTON tap`. With lane 3's round 395
+the scripts that only tap go to port/play as they are (no copy, no follow
+setting); round 246 ran one that way (below).
 
 A tap of A is allowed right after a d-pad tap, under 4 s after it (test.py):
 the runtime makes it once the move's release has been read, two reads
@@ -219,7 +236,42 @@ default) leaves it off and the runner's own readings make the table.
 presses); `--dpad-hold auto` scales the holds of held d-pad presses from
 the newest three menu runs' frame time.
 
-## The tables
+## A second player
+
+Lane 12's round 283 gave the runtime's scripted gamepad the pad word
+(port/runtime/README.md, "A scripted gamepad"): `TIME pad N ACTION ...`
+gives the step to the gamepad in port N (1 to 4); a line without it is the
+first pad's. A pad other than the first is out until its first step, which
+plugs it in (the game sees an insertion at its next device check), so each
+script here plugs the second pad in (`190 pad 2 plug`) well before its
+first press. The runtime logs such a step as `pad N: WHAT`; the tables
+take the pad from that prefix (`split_pad`), name the step
+`pad 2: BUTTON down` and claim for it the game's read of that pad's
+button only (the input counts the runner reads hold four pads,
+`INPUT_STATE_SIZE` apart, `claim_reads`).
+
+No port/play reader knows the pad word yet, so the runner holds pad lines
+back and appends them once the game runs (as the taps above). A tree whose
+runtime has no pad word (main up to 192cb4391) would report each such line
+and leave it out, so the runner refuses to run a script with pad steps
+there (`runtime_knows_pad` looks for the pad word in
+`port/runtime/gamepad_script.c`); `--check` and `--dry-run` still work.
+Until lane 12's round 283 reaches main, run the second-player scripts from
+a scratch tree that has it: this tree's `port`, `src`, `include` and
+`config` (`git archive HEAD`), with the files of lane 12's round 283
+commit (port/README.md and six port/runtime files) and, for taps without
+the followed copy, lane 3's round 395 (port/play) laid over them, then
+this folder copied in, and `python3 port/menus/run.py NAME ...` from that
+tree's root (round 246's tree is `build/menus/preview/`; its tables are
+under its own `build/menus/`).
+
+The scripts:
+
+| Script | Path |
+| --- | --- |
+| `split-screen-two.txt` | split screen with two players: the second pad's A on the sign-in screen (0x1e) opens its own profile choice (0xa, `function_1905bf`), a new profile and its name keyboard (0xa7), after which the game opens the new profile's edit menu (0x26) in the main window (`finish_profile_create`: the profile is signed in, then `function_237713`); the second pad's B closes it (the first pad's presses do nothing there: the menu is the second player's), and the first pad's A goes on to the lobby (0xe) with two players; the second player's B there signs it out (two signed in: `function_251242`), the first player's B leaves |
+| `join-host-squad.txt`, `join-guest-two.txt`, `join-guest-third.txt` | three copies (bases 51500, 51600 and 51700; each names the other two; never at the same time as the join pairs, which take the first two): `join-guest-two` signs a second player in the same way (its edit menu too) and both guests join the host's game, so its session has three members; with one player of its own, the host's B opens the squad leader screen (0xb1, `function_2511b6` and `function_2512f8`), its B closes it, its B opens it again and A on its first entry makes that player's copy the lobby's leader (`function_19a179`; `function_19a7e9` after it only stops a running countdown, `function_19a902`), and the host stays as a member: its B then gives the choice dialog 0x8b and up, A leave; then the guest's second player signs out, the third copy leaves through the choice dialog (two copies in) and the last guest's B leaves with no dialog |
+
 
 `build/menus/NAME.txt` (and `.tsv`, `.json`):
 
@@ -393,6 +445,68 @@ from the script, marked `(script time)`.
   checks it against port/play's files; round 243 found lane 3's running
   copies on 48300 and 48400, which no port/play file names).
 
+## What round 246 reached
+
+Every run of this round was made from the preview tree (`build/menus/preview/`:
+this tree with lane 12's round 283 and lane 3's round 395 laid over it, as
+"A second player" says), on the user's data, with no fault, no crash and no
+stop by the guard.
+
+- **Taps straight through port/play.** With lane 3's round 395 reader the
+  scripts that only tap went to port/play as they are: `split-screen.txt`
+  ran with no copy and no follow setting, 12 of 12 presses on the screen
+  their comments name, each of its three taps read once (one frame down,
+  one move). Only the pad lines are held back now.
+- **A second player on split screen** (`split-screen-two.txt`): 17 of 17
+  presses on the screens named. The second pad's A on the sign-in screen
+  (0x1e) opened its own profile choice (0xa) over it, A a name keyboard
+  (0xa7), start made a second profile (the save folders went 1 > 2) and the
+  game opened the new profile's edit menu (0x26) in the main window
+  (`finish_profile_create`: the profile is signed in and its edit menu
+  opens). The first pad's A there did nothing (the menu is the second
+  player's: in the first runs, without the second pad's B on it, it stayed
+  up until that pad's next B, 49 s later on split screen and 355 s later on
+  the system link guest); the second pad's B closed it, back to 0x1e with
+  two signed in. A: the lobby (0xe) with one member and two players; the
+  second player's B: one player (`function_251242` signed it out, the
+  lobby stayed); the first player's B: online task (0xb6), sign-in, and B
+  straight to the main menu (one signed in).
+- **Two copies with three players** (the first try at 0xb1): the guest
+  signed its second player in the same way and joined the host's game
+  (0xcc, then the lobby; the host's session: two members, three players).
+  The host's B gave the choice dialog 0x8b, not 0xb1: `function_199f34`,
+  which `function_2511b6` names `players`, returns the session's member
+  count (`network_session_get_membership`'s sixth result), so the squad
+  leader screen needs three copies whatever their players.
+- **Three copies, the squad leader screen** (`join-host-squad.txt`,
+  `join-guest-two.txt`, `join-guest-third.txt`, run together; 20 of 20, 20
+  of 20 and 17 of 17 presses on the screens named). The third copy joined
+  first, then the two-player guest: the host's session had three members
+  and four players. The host's B opened 0xb1 (new: 47 of the 75 ids the
+  source names now reached), its B closed it, its B opened it again and A
+  on its first entry closed it with the host still in the lobby: the A
+  makes the chosen player's copy the lobby's leader (`function_19a179`,
+  through `network_session_interface_kick_player`, whose name does not fit
+  what the run shows: no member or player left), and `function_19a7e9`
+  after it only stops a running countdown (`function_19a902`). A first run
+  showed the leader moved: the third copy's B then opened 0xb1 itself, and
+  the host's B gave the member's choice dialog 0x8b. With the final
+  scripts the host's B gave 0x8b, up and A left (its session 0 / 7, 0 / 4,
+  0 / 0); the two-player guest's session went to state 8 and under a
+  second later to 5, the hosting state, with two members (the session
+  moved to it), and the third copy stayed a member. Its B then gave 0x8b
+  (two copies in), up and A left; the last guest, alone (one member, one
+  player), left on B with no dialog. Each copy then went B out to the
+  main menu and its sign-out choice. The first run also lost its host at
+  its time limit with two guests in: one guest's session went through
+  states 9, 8 and 7 to 5 (hosting, two members), the other back to 3 (a
+  member): the game moves the session to a guest when its host is gone.
+
+The screens reached over rounds 239 to 246: 47 of the 75 ids the source
+names (0xb1 new). The other 28 need Xbox Live (14), a game start (9), the
+campaign (lane 3's: 3), the start-up legal notice (0xcb), or a menu entry
+this build does not have (0x11).
+
 ## What round 245 reached
 
 Every path ran on the user's data with its d-pad moves as taps and no gate
@@ -445,14 +559,17 @@ three entries only when its `extended` is set, which nothing in the
 source does (its constructor clears it; `handle_item` has no case for a
 third entry). 0xe7 (`c_session_joining_screen`) opens when a game is
 starting (`function_19b1c9`, menu 4), not on a join; 0xb1 (the squad
-leader screen) opens on the host's B with three or more players in the
-lobby (`function_2512f8`), two copies give two.
+leader screen) opens on the host's B with three or more members in the
+session (`function_2512f8`; round 246 found that `function_199f34`, which
+`function_2511b6` names `players`, gives the session's member count, the
+copies, not its players: two copies with three players give the choice
+dialog 0x8b), two copies give two.
 
 The screens reached over rounds 239 to 245: 46 of the 75 ids the source
 names (0xcc new). The other 29 need what a menu path cannot give: Xbox
 Live (0x15, 0x1b, 0x1f, 0x22, 0x24, 0xba, 0xc0, 0xd2, 0xd3, 0xd7, 0xd8,
 0xd9, 0xe6, 0xec), a game start (0xe7, and in a game 0x10, 0x12, 0x2d,
-0xb9, 0xc3, 0xc4, 0xc6, 0xc8), three players in a lobby (0xb1), the
+0xb9, 0xc3, 0xc4, 0xc6, 0xc8), three copies in a lobby (0xb1), the
 campaign (lane 3's: 0xb, 0xc, 0xd1), the window manager's `value08`
 (0xcb, the legal notice at start-up), or a menu entry this build does not
 have (0x11).
@@ -597,10 +714,12 @@ doubled with the frame time.
 
 `python3 port/menus/test.py` (Python 3, standard library; clang for seven
 checks). It clears every `HALO2_PORT_DRIVE_*` setting first and needs no
-game data. 25 checks:
+game data. 26 checks, which pass with this tree's port/play reader and
+with lane 3's round 395 reader (round 246 ran them in both):
 
-- every script reads with no problem (its taps with the runner's reader,
-  the rest with lane 3's, the runtime's format), has a first comment line,
+- every script reads with no problem (the lines port/play's reader cannot
+  read with the runner's reader, the rest with lane 3's, the runtime's
+  format), has a first comment line,
   names a screen id in brackets on every step, keeps time order, and starts
   with port/play's three presses (the first no earlier than lane 3's);
 - every d-pad move is a tap (no held d-pad press or `down`), with a time
@@ -627,8 +746,9 @@ game data. 25 checks:
   counts from the source's own mask tables (`g_440c38`, `g_440c40`);
 - the session rule's words: a countdown flag on a live session or the
   manager past its pre-game state is a start, a lobby at rest is not;
-- the dry run's commands: each names the script's run copy and the
-  follow setting, and a dry run writes no run copy (a run in progress may
+- the dry run's commands: a script with a line port/play's reader cannot
+  read names its run copy and the follow setting, one it reads whole goes
+  as it is, and a dry run writes no run copy (a run in progress may
   be following the copy of that name: round 245's first test pass, made
   while runs went, rewrote them; no run lost a tap, as each table shows);
   gated runs without link.py's sampler, ungated ones with it (refused
@@ -639,11 +759,22 @@ game data. 25 checks:
 - `--dpad-hold`'s script copies (on a script of held d-pad presses: only
   their holds change, a tap stays), and `--dpad-hold auto` scaled from a
   stand-in progress table;
-- the taps: a stand-in harness and game; port/play gets a copy whose tap
-  lines are comments (lane 3's reader reads it with no problem) and the
-  follow setting; once the game runs the runner appends the tap lines as
-  the script has them, and the table maps the report's lines in the copy
-  back to the script's and names each step `BUTTON tap`;
+- the taps and a second pad's steps: a stand-in harness and game, and a
+  stand-in reader that knows neither; port/play gets a copy whose tap and
+  pad lines are comments (the reader reads it with no problem) and the
+  follow setting; once the game runs the runner appends those lines as the
+  script has them, and the table maps the report's lines in the copy back
+  to the script's, names each step `BUTTON tap` or `pad 2: BUTTON ...` and
+  gives each press its pad;
+- the second player: the runner's reader of pad lines (seconds only, a
+  pad from 1 to 4, the runtime's actions and their words; six refused
+  lines), each step's pad, and with a reader that knows taps only the pad
+  lines held back (the copy differs from the script on those lines only);
+  every script with a second pad plugs it in first, after the first pad's
+  first press; the runner refuses a pad script when the tree's runtime has
+  no pad word (and still makes the dry run, writing nothing); the
+  runtime's `pad N: ` prefix gives a logged step its pad, and a pad-2
+  press claims pad 2's read of its button, never the first pad's;
 - a whole runner pass against a stand-in for port/play/run.py: the press
   table's screens, verdicts and frame numbers, the screens in order, the
   stop, the summary, and the frame folder deleted; and the same for two
