@@ -1305,6 +1305,14 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // `__forceinline` combined motion/position helper with negated bounds (with or without inner bool membership helper)
 // 205 (`1244 B, +0x8`, NOT kept: one-caller helpers, expands `0x1c4a80`). Still BLOCKED-BY `0xb7430` (`/Ob1`). Body
 // unchanged at 262.
+// M3 lane 1 r255 (reduced-image screens; the 14 matched peers checked on the first form, all MATCH): the held form
+// with a one-caller shape-check helper, a two-call motion helper (velocity call with the position NULL, position call
+// with the output NULL), a two-use zero pointer, a pointer to the output velocity and the shifted 0x20 bit scores 2 at
+// 1164/1164 B (first +0x29c). The two left are the position reloads after 0xb87b0: ours z, y, x, retail x, y, z (same
+// registers). The x, y and z coordinates are split together and their pieces come out numbered z, y, x, and reloads go
+// in ascending number. On that form: the position written z, y, x 161; as a braced initialiser 2; through the existing
+// vector3f_add_scaled 2; the rate read ahead of the declaration 2; the position declared ahead of the first motion
+// call 2. Not kept (one-caller helpers without a match). Body unchanged at 262.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

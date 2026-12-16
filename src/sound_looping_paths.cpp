@@ -2106,6 +2106,11 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // detail tag as one conditional initialiser 449 (3311 B); the inside-repair block without its outer bit-4/bit-2 guard
 // (the other sound formed unconditionally) 756 (3302 B, +0x27); the first two together 954 (3351 B); the other sound
 // formed ahead of the distance store 784 (3301 B). Body unchanged at 302.
+// M3 lane 16 r280 (fast; control 302 at 3327 B, +0x2a6): the new target's floor stored as a field copy
+// (`decibels.value = g_44a0b4.value`) 581 (3246 B); the inside repair's bit-4/bit-2 guard as one `flags & 6` test
+// 756 (3302 B); the duplicate scan as a plain loop that sets the flag and breaks 940 (3302 B); the muted test as
+// `!g_509420` 302 (same code); the choice slot taken by post-increment (`&choices.elements[choices.count++]`) 796
+// (3334 B). Still BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged at 302.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

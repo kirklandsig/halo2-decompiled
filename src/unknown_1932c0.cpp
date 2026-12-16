@@ -48,10 +48,19 @@ struct s_game_variant_globals
 	dword flags;
 	word count;
 	word state;
+	/* the rest of the pending message request (include/pending_messages.h,
+	   0x2c bytes in all) that the online file calls read and write */
+	long unknown0c;
+	long unknown10;
+	long values[3];
+	long pending_index;
+	void *data;
+	long size;
 };
 
 extern struct s_46dd64 g_46dd64;
-s_game_variant_globals g_47d8f4 = { (dword)&g_46dd64, 0, 4, 0 };
+/* retail's data at 0x47d8f4 (docs/unknown_06bff0.md, Data) */
+s_game_variant_globals g_47d8f4 = { (dword)&g_46dd64, 0, 4, 0, 0, NONE, { NONE, NONE, 0 }, NONE, 0, 0 };
 s_surface_description g_551ae8[16];
 // @retail 0x001932c0
 long function_1932c0(s_surface_description* p)
