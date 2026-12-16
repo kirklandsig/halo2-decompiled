@@ -1172,10 +1172,10 @@ screens are from the graphics device's frame file
 Every environment variable the port's code reads, by folder; each
 folder's README says more. None changes the game's source: they choose
 the host's way of doing a thing, turn on a measurement or a check, or
-name a file or a folder. Unset is the default. Switches marked *branch*
-were on the named lane's branch, not yet on main, when this table was
-written (2026-12-16); the test programs' own (`HALO2_PORT_TEST_*`) are
-left out.
+name a file or a folder. Unset is the default. Every switch here is on
+main (2026-12-16: the port pull request #2163 brought the last ones the
+table had marked as on a lane's branch); the test programs' own
+(`HALO2_PORT_TEST_*`) are left out.
 
 | Switch | Folder | What it does |
 | --- | --- | --- |
@@ -1191,7 +1191,7 @@ left out.
 | `HALO2_PORT_GAMEPAD_MAP`, `HALO2_PORT_GAMEPAD_MAP_FILE` | `runtime/` | mapping lines for pads of another layout, in SDL's game controller format |
 | `HALO2_PORT_GAMEPAD_SWAP_XY` | `runtime/` | `1`: X and Y swapped, for drivers that name the face buttons by position |
 | `HALO2_PORT_GAMEPAD_LIBRARY` | `runtime/` | on Windows, another library with the system gamepad library's calls |
-| `HALO2_PORT_GAMEPAD_SCRIPT` | `runtime/` | a file of timed presses for a gamepad in the first port: times in seconds or in the game's reads, exact taps |
+| `HALO2_PORT_GAMEPAD_SCRIPT` | `runtime/` | a file of timed presses for a gamepad in the first port, and with `pad N` in the other three: times in seconds, in the game's reads or its ticks, or at a level's start; exact taps |
 | `HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW` | `runtime/` | `1`: lines added to that file while the game runs become steps |
 | `HALO2_PORT_WINDOWS_SECONDS` | `runtime/` (Windows start-up) | a time limit: the program ends itself with status 5 |
 | `HALO2_PORT_GRAPHICS` | `graphics/` | `vulkan`: draw with the host's graphics card (default the software device) |
@@ -1199,19 +1199,19 @@ left out.
 | `HALO2_PORT_GRAPHICS_TIMES` | `graphics/` | a file with a row of the backend's times per presented frame |
 | `HALO2_PORT_RASTER_THREADS` | `graphics/` | how many threads share a large draw in the software stage (1: none) |
 | `HALO2_PORT_PIXEL_PLAN` | `graphics/` (lane 2) | unset or `1`: each draw's pixel program compiled once; `0`: the interpreter alone; `check`: both, compared bit for bit |
-| `HALO2_PORT_PIXEL_SPAN` | `graphics/` (lane 2, *branch*) | unset or `1`: the compiled program shades four pixels of a row at once; `0`: one at a time |
-| `HALO2_PORT_RASTER_CENSUS` | `graphics/` (lane 2, *branch*) | a file the software stage rewrites every two seconds: its draws counted by shape, with their pixels and time (a measurement only) |
-| `HALO2_PORT_RASTER_SHARED` | `graphics/` (lane 2, *branch*) | the pixels of a draw's triangles' box below which the drawing thread draws it alone (default 16,384; a measurement switch, no pixel changes) |
-| `HALO2_PORT_RASTER_BANDS` | `graphics/` (lane 2, *branch*) | the bands a shared draw may have, taken by the threads in turn (default four a thread, at most 64; no pixel changes) |
-| `HALO2_PORT_VERTEX_PLAN` | `graphics/` (lane 4, *branch*) | unset: each vertex program instruction decoded once; `0`: the words' interpreter; `check`: both, compared bit for bit |
-| `HALO2_PORT_VERTEX_REUSE` | `graphics/` (lane 4, *branch*) | `0`: every index of an indexed draw runs its vertex again (default: once a draw) |
-| `HALO2_PORT_VULKAN_DEPTH_COLOUR` | `graphics/` (lane 4, *branch*) | `0`: the depth buffer read as a colour texture goes through memory (default: made on the host device) |
-| `HALO2_PORT_VULKAN_TEXTURE_COMPARE` | `graphics/` (lane 4, *branch*) | `0`: a texture's bytes hashed at every draw (default: compared with a copy) |
-| `HALO2_PORT_VULKAN_WIDE_INTEGERS` | `graphics/` (lane 4, *branch*) | `0`: the host device's 64-bit shader integers left off |
-| `HALO2_PORT_VULKAN_CLEAR_SOME` | `graphics/` (lane 4, *branch*) | `0`: a clear of some of a pixel's channels (the back buffer's alpha alone) goes through the memory, as before (default: drawn on the host device's image) |
-| `HALO2_PORT_VULKAN_SHADOW_RAW` | `graphics/` (lane 4, *branch*) | `0`: a shadow map's raw depths for the texel reader go through the memory, as before (default: made on the host device) |
-| `HALO2_PORT_VULKAN_DEPTH_CARRY` | `graphics/` (lane 4, *branch*) | `0`: a depth image under another target is copied back through the memory, as before (default: its words made on the host device and carried) |
-| `HALO2_PORT_FRAME_NOTES` | `graphics/` (lane 4, *branch*) | `1`: the frame file's notes without the picture |
+| `HALO2_PORT_PIXEL_SPAN` | `graphics/` (lane 2) | unset or `1`: the compiled program shades four pixels of a row at once; `0`: one at a time |
+| `HALO2_PORT_RASTER_CENSUS` | `graphics/` (lane 2) | a file the software stage rewrites every two seconds: its draws counted by shape, with their pixels and time (a measurement only) |
+| `HALO2_PORT_RASTER_SHARED` | `graphics/` (lane 2) | the pixels of a draw's triangles' box below which the drawing thread draws it alone (default 16,384; a measurement switch, no pixel changes) |
+| `HALO2_PORT_RASTER_BANDS` | `graphics/` (lane 2) | the bands a shared draw may have, taken by the threads in turn (default four a thread, at most 64; no pixel changes) |
+| `HALO2_PORT_VERTEX_PLAN` | `graphics/` (lane 4) | unset: each vertex program instruction decoded once; `0`: the words' interpreter; `check`: both, compared bit for bit |
+| `HALO2_PORT_VERTEX_REUSE` | `graphics/` (lane 4) | `0`: every index of an indexed draw runs its vertex again (default: once a draw) |
+| `HALO2_PORT_VULKAN_DEPTH_COLOUR` | `graphics/` (lane 4) | `0`: the depth buffer read as a colour texture goes through memory (default: made on the host device) |
+| `HALO2_PORT_VULKAN_TEXTURE_COMPARE` | `graphics/` (lane 4) | `0`: a texture's bytes hashed at every draw (default: compared with a copy) |
+| `HALO2_PORT_VULKAN_WIDE_INTEGERS` | `graphics/` (lane 4) | `0`: the host device's 64-bit shader integers left off |
+| `HALO2_PORT_VULKAN_CLEAR_SOME` | `graphics/` (lane 4) | `0`: a clear of some of a pixel's channels (the back buffer's alpha alone) goes through the memory, as before (default: drawn on the host device's image) |
+| `HALO2_PORT_VULKAN_SHADOW_RAW` | `graphics/` (lane 4) | `0`: a shadow map's raw depths for the texel reader go through the memory, as before (default: made on the host device) |
+| `HALO2_PORT_VULKAN_DEPTH_CARRY` | `graphics/` (lane 4) | `0`: a depth image under another target is copied back through the memory, as before (default: its words made on the host device and carried) |
+| `HALO2_PORT_FRAME_NOTES` | `graphics/` (lane 4) | `1`: the frame file's notes without the picture |
 | `HALO2_PORT_VULKAN_DEVICE` | `graphics/` | the host device to use, by name |
 | `HALO2_PORT_VULKAN_HOST_BLEND`, `HALO2_PORT_VULKAN_HOST_WEIGHING` | `graphics/` | set to anything: the blend, and the weighing of colours and coordinates, left to the host device as before round 342 (default: the pixel stage's shaders do both) |
 | `HALO2_PORT_VULKAN_IMAGE_COPIES`, `HALO2_PORT_VULKAN_PRESENT_WAIT`, `HALO2_PORT_VULKAN_RING_PARTS`, `HALO2_PORT_VULKAN_RING_ROOM` | `graphics/` | the backend's ways before rounds 350 and 351, and the rings' parts and size (for its tests) |
@@ -1222,6 +1222,7 @@ left out.
 | `HALO2_PORT_SOUND_OUTPUT`, `HALO2_PORT_SOUND_ALSA_DEVICE`, `HALO2_PORT_SOUND_QUEUE_MS` | `sound/` | the host's sound output (`pulse`, `alsa`, Windows's), its device, and the queue's length |
 | `HALO2_PORT_SOUND_PULSE_LIBRARY`, `HALO2_PORT_SOUND_ALSA_LIBRARY`, `HALO2_PORT_SOUND_WINDOWS_LIBRARY` | `sound/` | another library with the same calls in the host's place (the tests' stand-ins) |
 | `HALO2_PORT_SOUND_WAV` | `sound/` | the game's sound written to a wave file |
+| `HALO2_PORT_SOUND_TICK_MS` | `sound/` | how often the device's own thread renders while a host output plays (default 10 ms, 1 to 1,000; `0`: only at the game's calls, as before) |
 | `HALO2_PORT_WINDOW` and the `HALO2_PORT_WINDOW_*` switches | `window/` | the window on the host's display, the keyboard and mouse as a gamepad, and their settings (`window/README.md`) |
 | `HALO2_PORT_LINK_PAD` | `link/` | the link's own scripted pad (`--press`) |
 
@@ -1792,7 +1793,8 @@ round 278 found fails more often without X while dead.
 ### Map L: lane 14's test with no X while dead (2026-12-16, round 280)
 
 Lane 14's round 248 made its system link game test hold back X while
-its copy's player is dead (on its branch; main does not have it yet).
+its copy's player is dead (then on its branch; main has it since pull
+request #2163, 2026-12-16, and round 283 below ran main's).
 This round ran that test as it is there (its seven files in
 `port/online/` over this round's tree, nothing else of its branch) with
 the same build as rounds 277 to 279 (-O2, every type check, round 274's
@@ -1813,6 +1815,38 @@ The most team kills one console made in a run was 3 in 2 runs, 2 in 5
 and 1 in 5. The two failing runs failed only the seat check (a copy's own
 player takes a seat with its gamepad; the host's copy once, a client's
 once), against 14 of 22 in round 278's scratch copies.
+
+### Map L: main's test (2026-12-16, round 283)
+
+Main took lane 14's test with pull request #2163: no X while the copy's
+player is dead, and round 250's count of the betrayal boot's requests and
+windows on each copy (a request fails the test). This round ran main's
+test as it is in the tree, with the build of rounds 277 to 280 (-O2,
+every type check, round 274's patches that main has not taken), map L,
+game type 5, actions 3, 70 s a game, three clients, one run at a time,
+and no scratch prints (the test counts the boot's requests itself).
+
+The first three tries failed on every copy at the map's first ticks (a
+fourth I stopped): a read through a null pointer in `function_31c100`,
+the first physics step's stop (stop 8 above: `g_484b38` not set).
+Rounds 272 to 280's roots took a scratch copy of that file that sets the
+global from round 272's root, which round 282's clean-up deleted.
+`link.py --stand-in g_484b38` points the global at a zero-filled record
+of its own (`link/stand_ins.cpp`), and with it every run went on.
+
+| Runs (round 283) | Runs | Pass | Failing checks | Boot windows (runs) | Boot requests | Boots |
+| --- | --- | --- | --- | --- | --- | --- |
+| main's test, `--stand-in g_484b38` | 10 | 10 | 0 | 6 (2) | 0 | 0 |
+
+**Ten of ten passed**, every check on every copy: 54 on each client's
+copy (53 on one client's in one run, where one check did not apply), 49
+on the host's and 3 on the menu's. The seat check failed in none, where
+round 280's failed in 2 runs of 12. The boot window opened 6 times, in 2
+runs, 3 at once in each: in the run's first game, on three copies within
+two ticks of each other (game time 640 to 642), and not on the fourth.
+Round 280 saw the window only in second games. No copy pressed X while
+its player was dead, so no window led to a request (0 on every copy) and
+no machine dropped.
 
 ## Waits on plain memory
 

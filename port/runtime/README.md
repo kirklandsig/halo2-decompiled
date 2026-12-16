@@ -151,7 +151,7 @@ and counts its tests ("C calls for the port's host code").
 | Header | Call | For |
 | --- | --- | --- |
 | `host_paths.h` | `port_host_path(console_path, host_path, size)` | the compiler layer's `fopen`: the game opens `d:\launch.txt` (game_loop.cpp, mode `"r"`), and streams with `"rb"` (unknown_2d7880.cpp) and `"wb"` (unknown_2d7aa0.cpp) through the C library. Mapping the name first puts those files where CreateFileA puts the same console path. 0, or -1 with `errno` set (`EINVAL`, `ENAMETOOLONG`). |
-| `host_input.h` | `port_gamepad_connect`, `_disconnect`, `_claim`, `_set_state`, `_rumble` | an input backend: plug a gamepad into one of the game's four ports, give its state in the game's terms, read the rumble the game asked for. While `HALO2_PORT_GAMEPAD_SCRIPT` names a file that can be opened (since round 281; before, while it was set at all), `port_gamepad_claim` never hands out the scripted gamepad's port (the first), even before the script starts (round 278, lane 4's round 350: the window claimed port 0 at the game's first frame, before `XInitDevices` started the script there, and its idle state hid the script's presses; the window now gets port 1; "A scripted gamepad", below) |
+| `host_input.h` | `port_gamepad_connect`, `_disconnect`, `_claim`, `_set_state`, `_rumble` | an input backend: plug a gamepad into one of the game's four ports, give its state in the game's terms, read the rumble the game asked for. While `HALO2_PORT_GAMEPAD_SCRIPT` names a file that can be opened (since round 281; before, while it was set at all), `port_gamepad_claim` never hands out the scripted gamepad's port (the first; since round 283 also the port of each pad its file names, `pad N`), even before the script starts (round 278, lane 4's round 350: the window claimed port 0 at the game's first frame, before `XInitDevices` started the script there, and its idle state hid the script's presses; the window now gets port 1; "A scripted gamepad", below) |
 | `host_input.h` | `port_gamepad_backend_calls(before_read, send_rumble)` | a backend that polls its devices gives the runtime two calls: one made before each read of a port by the game (so the game reads the device's state of that moment), one that sends the rumble speeds on |
 | `host_input.h` | `port_gamepad_port_calls(port, before_read)` | (round 278, lane 8's request for the window) a call before a read kept for one port, for a source of input that owns that port alone beside a backend that holds the calls above: the game's own gamepad read of that port makes it first (after the handle check), then the backend's. `port_gamepad_disconnect` of the port takes it away, as NULL does; a port out of range is left alone. So the window's keyboard reaches the game fresh at each read beside the Windows gamepad backend, and on Linux beside the event-device backend, with neither taking the other's slot. `input_test.cpp` checks the order, that another port's read does not make it, and both ways it is taken away, on both hosts |
 | `host_input.h` | `port_gamepad_stop_rumble()` | sets all four ports' rumble to zero and has the backend send it: for the program's way out, where a motor would otherwise keep turning. The runtime calls it itself when the program ends through `exit` (registered with `atexit` by the first `XInitDevices`, so it runs before the port's end of a run, which `port/link/start.cpp` registers before the game's main function; since 2026-12-13, tested by `input_test.cpp` on both hosts). After that stop the motors stay stopped: a speed the game asks for later is taken and not sent, since the game's thread may still be running while another thread ends the program (after Ctrl+C on Windows); `input_test.cpp` asks for speeds from an exit-time function that runs after the stop, on both hosts, and the check fails when the stop is not made final |
@@ -1126,7 +1126,7 @@ the C library's file calls through `port_host_path` (above).
 | input | input.c | XInitDevices, XGetDeviceChanges, XInputOpen, XInputClose, XInputGetCapabilities, XInputGetState, XInputSetState |
 | gamepads | gamepad_evdev.c | the host's event devices behind the input calls, with maps for pads of other layouts (no game name of its own) |
 | Windows gamepads | gamepad_windows.c | the system's gamepad library behind the input calls, on Windows (no game name of its own) |
-| scripted gamepad | gamepad_script.c | a file of timed presses replayed into the first port (`HALO2_PORT_GAMEPAD_SCRIPT`; no game name of its own) |
+| scripted gamepad | gamepad_script.c | a file of timed presses replayed into the first port, and into the others a file names (`HALO2_PORT_GAMEPAD_SCRIPT`; one game name, the time globals' pointer `g_510c54`, defined weakly for steps timed on the game's ticks) |
 | aligned SSE moves | sse_fixup.c, host_faults.h | the fix-up of the aligned moves that fault on an address that is not aligned, on both hosts (no game name of its own) |
 | Windows host | host_windows.h, host_windows.c | the POSIX calls the runtime's files make, on Windows, without any of the game's names (no game name of its own) |
 
@@ -1406,6 +1406,9 @@ step per line, `#` starts a comment:
     +3r   tap dpad-down            # 3 of the game's reads after the line before
     +2r   press a-button 4r        # down for exactly 4 reads
     600r  tap start-button         # after the game's 600th read since the start
+    700   pad 2 tap a-button       # the second port's gamepad (plugged in here)
+    level mark                     # the next level's start (its tick 0)
+    +525t tap a-button             # that level's tick 525
 
 Buttons are the game's own names (its text parser's list): `a-button`,
 `b-button`, `x-button`, `y-button`, `black-button`, `white-button`,
@@ -1489,6 +1492,81 @@ line added while the script runs, with its `+0.4` counted from when it
 was read, a line without its end not read until the end comes, a time
 that has passed made at once, and `+0r` before the next read; and that
 `plug` in reads, a hold of `0r` and `2.5r` are refused.
+
+**A second pad, and up to four** (round 283, lane 13's round 243
+request, for a second player on the split-screen sign-in). `pad N` (1 to
+4) between a step's time and its action gives the step to the gamepad
+in port N: `300 pad 2 tap a-button`. Without it a step is the first
+pad's, as before. A pad other than the first is out until its first
+step, which plugs it into its port (the game sees an insertion at its
+next check for device changes, as for the first) unless that step is `plug`
+or `unplug` itself. Each pad keeps its own state and its own taps: a tap
+waits only for the last tap on its own pad, and goes up once the game
+has read that pad's port. The reads that times in reads count are still
+the first pad's (the game reads every port with a gamepad in one pass a
+frame), so only the first pad's `plug` is refused in reads. The log
+names the pad (`... (line 31): pad 2: a-button tap ...`, `pad 2 plugged
+in (its first step)`). The ports of the pads a file names are the
+script's from the program's start, as the first is: `port_gamepad_claim`
+leaves them free (`port_gamepad_script_ports()` in runtime.h gives them
+by bit; before the start it reads the file quietly for them), so a
+window that claims at the game's first frame takes the next port after
+them. A pad named only by lines a followed file adds later is the
+script's from then on; if another source holds its port by then, the
+script shares it and its log says so.
+
+**Times on the game's ticks, and a level's start** (round 283, lane 3's
+round 394 request: the tutorial's look tests begin at about tick 525 of
+the second level in every run, at 3 to 17 ticks a second on this
+machine, so a time in seconds had to wait to 660 s to be sure). A time or
+a hold with a `t` after a whole number counts the game's ticks: its game
+time, `game_time` in the game's time globals (`include/globals.h`), which
+the game counts from 0 in each level and the script adds up level by
+level since its start. `level` is the start of the next level after the
+line before was made: the moment the game sets its time globals up for a
+new level (the main menu's among them), at that level's tick 0; `levelN`
+is the start of the Nth level since the script started (a level the
+script starts in counts as level 1), made at once when that level has
+begun already. `mark` is an action that changes nothing, a time for the
+next line to count from. So `level mark` and then `+525t tap a-button`
+taps at that level's tick 525 however slow its frames are; `+30t` after
+a step counts 30 ticks from when that step was made (from its time when
+that is in ticks too, as `+3r` after a step in reads); `press a-button
+90t` holds the button for 90 ticks. A slow frame runs several ticks at
+once, so a step is made at the first look at or past its tick, and the
+log gives the tick it was made at. A level that goes back to an earlier
+tick (a saved state restored) is not a new level; its replayed ticks
+count again. The script reads the game's tick at each of the game's
+reads of a pad and every 10 ms while a step waits on it, and counts the
+levels from its start (every 50 ms) when its file has a step timed on the
+game or is followed; each level's start is in the log (`... 235.70 s:
+level 3 began (the game's tick count set up again; its tick 0 when seen,
+6,102 ticks counted)`), and a step on the game gives its level and tick
+(`... (line 40, tick 525 of level 3): a-button tap ...`). The runtime
+names the game's pointer to its time globals, `g_510c54`, by its
+Microsoft name, as port/library names the globals it fills, and defines
+it weakly, null: in the game's image the game's own definition (the same
+four zero bytes, which the game fills at its start-up) takes its place,
+and in a program without the game (the runtime's other tests) it stays
+null and such steps never come. Not a weak reference: GNU ld takes a
+name with `@@` for a symbol version, and an undefined one stops the link
+of every program without the name (round 283's first try; a weak
+definition links with GNU ld and lld-link either way, checked in a
+scratch program, and either way the game and the script read one
+pointer). A GCC-built game names the pointer `g_510c54`, so there the
+script's stays null.
+
+`gamepad_script_test.cpp` checks both on each host: pad 2 plugged in by
+its first step (an insertion on the second port alone), its tap read on
+that port, taps at one time on two pads each seen by its own pad, its
+unplug, and a claim before the start given the third port when the file
+names pad 2; and, with time globals of its own under the game's name,
+`level1` made at once once level 1 has begun, `level mark` made at level
+2's start and `+3t` after it not at that level's tick 2 but at its tick
+3, `+5t` reached through a level that goes back to an earlier tick (not
+counted as a new level), and the refusals (`pad 5`, `pad` with no
+number, `level0`, `+level`, `2.5t`, the first pad's `plug` in reads, a
+mark with more words).
 
 **Who owns the first port.** While `HALO2_PORT_GAMEPAD_SCRIPT` names a
 file that can be opened, the script owns the first port from the
