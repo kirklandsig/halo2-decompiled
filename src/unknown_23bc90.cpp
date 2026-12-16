@@ -395,8 +395,13 @@ real function_23c980(s_camera_tracks_23c300 const *camera, real angle, bool alte
 bool function_cb810(long unit_index, vector3f *vector);
 real function_187130(long player_index);
 real g_47136c = 1.f;
-real g_55e484;
-real g_55e488;
+extern real const g_45dc54, g_45e098;
+
+// retail sets these at start-up (0x3782a0, 0x3782c0) from the constants at
+// 0x45dc54 and 0x45e098: the first-person field of view's range, 1 to 110
+// degrees
+real g_55e484 = g_45dc54;
+real g_55e488 = g_45e098;
 struct s_camera_player_23c110
 {
     byte unknown00[0x2c];

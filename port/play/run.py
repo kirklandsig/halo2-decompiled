@@ -799,6 +799,8 @@ def report_text(settings, summary, frames):
         lines[-1] += ("; the player's executable named for the physics library's start-up values (%s; "
                       "raw fault words left out of the logs)" % XBE_SETTING)
     lines.append("")
+    if summary.get("failed"):
+        lines += ["failed: the game's port could not be bound: %s" % summary["failed"], ""]
     r = summary.get("reached", {})
     if r:
         lines.append("reached: %s frames presented (the last at %.1f s of the run), %s draw calls, "
@@ -988,46 +990,118 @@ def cache_folder(args):
     return os.path.join(getattr(args, "out", PLAY_OUT), "cache", name) if name else None
 
 
-def cache_lock(folder):
-    """Takes a kept cache's lock (a folder beside it, NAME.lock, holding
-    the taker's process number), so no two runs use one cache at once;
-    one left by a process that is gone is taken over. Returns the lock's
-    path, or raises SystemExit naming the run that holds it."""
-    lock = folder + ".lock"
-    os.makedirs(os.path.dirname(folder), exist_ok=True)
+def lock_holder(lock):
+    """The process number a lock folder names when that process is alive
+    and is not this one, else None (no lock, no number, or a process that
+    is gone)."""
+    try:
+        with open(os.path.join(lock, "pid")) as f:
+            pid = int(f.read().strip() or 0)
+    except (OSError, ValueError):
+        return None
+    if pid <= 0 or pid == os.getpid():
+        return None
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return None
+    except PermissionError:
+        pass
+    return pid
+
+
+def take_lock(lock, refusal):
+    """Takes a lock: a folder made by one process at a time, holding the
+    taker's process number; one left by a process that is gone is taken
+    over. Returns the lock's path, or raises SystemExit with refusal (a
+    text with one %d, the holder's process number)."""
+    os.makedirs(os.path.dirname(lock), exist_ok=True)
     for _ in range(2):
         try:
             os.mkdir(lock)
         except FileExistsError:
-            try:
-                with open(os.path.join(lock, "pid")) as f:
-                    pid = int(f.read().strip() or 0)
-            except (OSError, ValueError):
-                pid = 0
-            alive = False
-            if pid > 0:
-                try:
-                    os.kill(pid, 0)
-                    alive = True
-                except ProcessLookupError:
-                    alive = False
-                except PermissionError:
-                    alive = True
-            if alive and pid != os.getpid():
-                raise SystemExit("run.py: --cache %s is in use by process %d; two runs at once need caches of "
-                                 "their own" % (os.path.basename(folder), pid))
+            pid = lock_holder(lock)
+            if pid is not None:
+                raise SystemExit("run.py: " + refusal % pid)
             shutil.rmtree(lock, ignore_errors=True)
             continue
         with open(os.path.join(lock, "pid"), "w") as f:
             f.write("%d\n" % os.getpid())
         return lock
-    raise SystemExit("run.py: --cache %s: its lock %s cannot be taken" % (os.path.basename(folder), lock))
+    raise SystemExit("run.py: the lock %s cannot be taken" % lock)
+
+
+def cache_lock(folder):
+    """Takes a kept cache's lock (a folder beside it, NAME.lock), so no two
+    runs use one cache at once. Returns the lock's path, or raises
+    SystemExit naming the run that holds it."""
+    return take_lock(folder + ".lock", "--cache %s is in use by process %%d; two runs at once need caches of "
+                                       "their own" % os.path.basename(folder))
 
 
 def cache_unlock(lock):
-    """Gives back a lock cache_lock took (None: nothing)."""
+    """Gives back a lock cache_lock or run_locks took (None: nothing)."""
     if lock:
         shutil.rmtree(lock, ignore_errors=True)
+
+
+# Since round 394 (lane 6's round 330): two runs at once with one --tag
+# share link.py's folder (build/port/TAG: its objects, its image, its run
+# files and the frame file), and two with one --name share the run's folder
+# and its scratch root, so each would read or delete the other's. A live
+# run holds a lock on its tag and one on its name (folders under
+# build/play/locks/, as --cache's), and a second run asking for either is
+# refused before anything is built; --clean leaves a live run's folders.
+LOCKS = "locks"
+
+
+def run_lock_paths(out_root, name, tag):
+    """The two locks a run takes: its name's and its tag's."""
+    locks = os.path.join(out_root, LOCKS)
+    return os.path.join(locks, "name-%s.lock" % name), os.path.join(locks, "tag-%s.lock" % tag)
+
+
+def run_locks(out_root, name, tag):
+    """Takes a run's name and tag locks (both or neither). Returns their
+    paths, or raises SystemExit naming the run that holds one."""
+    name_lock, tag_lock = run_lock_paths(out_root, name, tag)
+    held = [take_lock(name_lock, "--name %s is in use by process %%d (a run going now); two runs at once need "
+                                 "names of their own" % name)]
+    try:
+        held.append(take_lock(tag_lock, "--tag %s is in use by process %%d (a run going now); two runs at once "
+                                        "need tags of their own (each shares link.py's folder build/port/TAG)"
+                                        % tag))
+    except SystemExit:
+        cache_unlock(held[0])
+        raise
+    return held
+
+
+def run_is_live(out_root, name):
+    """True when a run going now holds the name's lock."""
+    return lock_holder(os.path.join(out_root, LOCKS, "name-%s.lock" % name)) is not None
+
+
+# Lane 14's round 249: port/online prints this line on the run's standard
+# error when the game's port cannot be bound; such a run has failed (its
+# copies cannot find each other), whatever else it reached. link.py keeps
+# the run's standard error in run.log (its last part) and, when longer,
+# whole in run-stderr.txt.
+BIND_FAILURE = "port online: ERROR: cannot bind the game's port"
+
+
+def bind_failure(folders, since=0.0):
+    """The first bind-failure line in run-stderr.txt or run.log of the
+    folders, files older than since (an earlier run's) left out; or None."""
+    for folder in folders:
+        for name in ("run-stderr.txt", "run.log"):
+            path = os.path.join(folder, name)
+            if os.path.exists(path) and os.path.getmtime(path) >= since:
+                with open(path, encoding="latin-1") as f:
+                    for text in f:
+                        if BIND_FAILURE in text:
+                            return text.strip()
+    return None
 
 
 # --xbe FILE: the player's own executable, from which port/library's loader
@@ -1108,17 +1182,28 @@ def clean(out_root=PLAY_OUT):
     if not os.path.isdir(out_root):
         return 0
     caches = os.path.join(out_root, "cache")
+    live_caches = 0
     if os.path.isdir(caches):
         # the kept cache drives (--cache): the game's copies of the user's maps
+        # (since round 394 not one a run going now holds)
         for name in sorted(os.listdir(caches)):
             p = os.path.join(caches, name)
-            if os.path.isdir(p) and not os.path.islink(p):
-                shutil.rmtree(p)
-                gone += 1
-        shutil.rmtree(caches, ignore_errors=True)
+            if name.endswith(".lock") or not os.path.isdir(p) or os.path.islink(p):
+                continue
+            if lock_holder(p + ".lock") is not None:
+                live_caches += 1
+                print("run.py: --clean: the cache %s is in use by a run going now; kept" % name)
+                continue
+            shutil.rmtree(p)
+            gone += 1
+        if not live_caches:
+            shutil.rmtree(caches, ignore_errors=True)
     for name in sorted(os.listdir(out_root)):
         d = os.path.join(out_root, name)
-        if not os.path.isdir(d) or name == "cache":
+        if not os.path.isdir(d) or name in ("cache", LOCKS):
+            continue
+        if run_is_live(out_root, name):
+            print("run.py: --clean: the run %s is going now; its frames and scratch root kept" % name)
             continue
         for sub in ("frames", "root"):
             p = os.path.join(d, sub)
@@ -1276,10 +1361,17 @@ def main(argv=None):
                              "its base plus %d to %d free); give this copy another base" % (
                                  loopback[0], ", ".join(str(b) for b in busy), GAME_PORTS[0], GAME_PORTS[-1]))
 
-    held_lock = None
+    held_lock, run_held = None, []
+    if not args.report_only:
+        run_held = run_locks(args.out, args.name, tag)
     if args.cache and not args.report_only:
         folder = cache_folder(args)
-        held_lock = cache_lock(folder)
+        try:
+            held_lock = cache_lock(folder)
+        except SystemExit:
+            for lock in run_held:
+                cache_unlock(lock)
+            raise
         for letter in CACHE_DRIVES:
             os.makedirs(os.path.join(folder, letter), exist_ok=True)
     letters = MapLetters(os.path.join(args.out, "map-letters.tsv"))
@@ -1327,7 +1419,8 @@ def main(argv=None):
                 print("run.py: stopped from outside after %.0f s of the run; the run is stopped and its scratch "
                       "root deleted (no report: link.py writes its files only at the end of a run)" % (
                           time.time() - (run_started or launched)))
-                cache_unlock(held_lock)
+                for lock in [held_lock] + run_held:
+                    cache_unlock(lock)
                 return 130
             finally:
                 signal.signal(signal.SIGTERM, previous)
@@ -1372,6 +1465,9 @@ def main(argv=None):
                 frames.append(counts)
     base = run_dir if os.path.exists(os.path.join(run_dir, "run.txt")) else tag_dir
     summary = summarise(base, letters, steps)
+    failed = bind_failure([base]) if args.report_only else bind_failure([run_dir, tag_dir], launched)
+    if failed:
+        summary["failed"] = failed
     samples = read_tsv(os.path.join(base, "samples.tsv"))
     if samples:
         start = args.profile_from
@@ -1398,7 +1494,11 @@ def main(argv=None):
         f.write(text)
     print(text, end="")
     print("run.py: report in %s" % os.path.relpath(os.path.join(run_dir, "report.txt"), ROOT))
-    cache_unlock(held_lock)
+    for lock in [held_lock] + run_held:
+        cache_unlock(lock)
+    if failed:
+        print("run.py: the run failed: the game's port could not be bound (port/online's line on standard error)")
+        return 1
     return 0
 
 

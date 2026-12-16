@@ -62,7 +62,8 @@ struct s_2f800_size
 	short width, height;
 };
 
-real g_5234dc;
+extern real const g_45e628;
+real g_5234dc = g_45e628;
 
 struct s_2f970_view
 {
@@ -1901,6 +1902,13 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // one quotient loop 929, one product loop after selecting the inverse 931. All grow the frame to 0xd8.
 // Using vector3f_assign in each arm before or after the lifetime store 835/835, sharing the middle
 // product after gravity 871. These restore the call and ret 4 but are short and raise 0x36b50 to 249.
+// M3 lane 15 r235 (H2M_FAST with 0x38390, 0x28580, 0x391f0 and 0x12de70, MATCH each run, 0x36b50 242; control 822 at
+// 3483/3483 B, +0x17; 0x38390 expands in every form). One group of draws at a time through the existing random
+// helpers on the second seed, the rest as main has them: the live arm's new lifetime as function_259d0(seed, 0.1f,
+// 0.8f) 846 (3499 B); the three jitter draws as function_259d0(seed, -1.0f, 1.0f) 857 (3499 B); the spawn lifetime and
+// size as function_259d0 over the state's two bounds 847 (3491 B); the three spawn velocities as function_x82e52f(seed)
+// times the state's scale 822 (3483 B); the spawn position and jitter draws as function_259d0(seed, -1.0f, 1.0f) 851
+// (3495 B). Still BLOCKED-BY 0x38390 (the link's inline limit). Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

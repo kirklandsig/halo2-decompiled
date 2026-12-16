@@ -2098,6 +2098,14 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // `loop_path_fade_time(target->source)` 302 and the gain as `portal + (level - portal) * blend` 302 (the same code
 // each); the gain written in each arm of `inside` 592 (+0x27). Still BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged
 // at 302.
+// M3 lane 5 r333 (fast with 0x18bb80, 0x188f90 and 0x18a5a0 MATCH; control 302). With addresses masked 288 rows differ,
+// in runs: the blend block's fraction register, the portal load ahead of the `inside` branch, the used/existing
+// clears, the target loop (NONE against 0x100 in EBX), and both fade-scan approaches (retail loads the home and adds
+// the pinned delta into it; ours adds the home into the delta's register), the tail a one-row shift. Forms: the
+// primary as one conditional assignment (`primary = inside && choices.count ? ... : NONE;`) 956 (3354 B, +0x7); the
+// detail tag as one conditional initialiser 449 (3311 B); the inside-repair block without its outer bit-4/bit-2 guard
+// (the other sound formed unconditionally) 756 (3302 B, +0x27); the first two together 954 (3351 B); the other sound
+// formed ahead of the distance store 784 (3301 B). Body unchanged at 302.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
