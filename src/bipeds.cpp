@@ -9038,6 +9038,14 @@ void __stdcall function_b8600(long object_index, long unknown);
 // in b87b0 all leave 2; a real global store in b87b0 31; an unreferenced taker of g_4e0300's address 65. 0x16a8e0 (343,
 // the tree's only unmatched member) already has retail's calls and non-stack stores. Still BLOCKED-BY b87b0's call-tree
 // summary; body unchanged at 474.
+// AC781. Single-result lead without the pool copy, object_header_get for the move or throughout 2 each,
+// function_a7a30 for notification with either lookup 41, function_b7430 called 346. One position and velocity
+// helper sharing the force argument 587 with linear velocity or 583 with both, 583 each through function_a7a30.
+// Selecting the reset by an absent velocity and passing position availability kept function_1c4a80 out of line.
+// Linear only 78, both velocities 2, separate velocity operation 2. With both, memcpy of the position 2,
+// copy_vector 159, real_point3d_set 148, common receiver 2, scoped disconnect and reconnect 2 with either receiver.
+// The 2s swap base and index at 0xe2b5c and 0xe2c14. NOT kept: private helper, branch-set result and
+// declaration order need a match. Held as a patch.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {

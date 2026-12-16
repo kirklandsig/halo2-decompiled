@@ -2354,6 +2354,18 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // `left` projection 59 (`3047 B`; `j,i,k` projection alone 70, `j,k,i` `d2` alone 77, without high-normal `facing` 81);
 // `function_146650() - prev == 1` 68 (`3047 B`); `cross3f_staged` on flying #4 alone 243 (`3052 B`); dropping Arm-3
 // `limited` 496 (`3063 B`). Body unchanged at 110.
+// M3 lane 5 r329 (about 60 fast trials with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460,
+// 0x1f2a80, 0x1f19c0 and 0x146650 MATCH every run; control 110 at 3047/3047 B, +0xd): the held 23 lead re-measures 23
+// (+0x65). Its six product flips follow the inline pointer symbols' phase: in Arm 1's cross, `a->i * b->k` and
+// `a->j * b->i` sort by symbol phase (a.i 1 below b.k 2; a.j and b.i both 0, stable). Unused padding locals on the
+// lead (diagnostic only, top or bottom alike) give K=1 246, 2 478, 3 117 (+0x2c0, the same block pattern as Arm 3
+// through vector3d_from_points3d), 4 267, 5 58, 6 414, 7 41; K=3 plus a five-local always-inline probe at Arm 3's head
+// 17 (+0x9c1, only the low-normal block left), at the ground branch's start 19, at the tail 168. On HEAD: the contact
+// flags as a bitfield record 99 (3048 B, the same code as the earlier form without `!= 0`); a two-site file-local
+// planar rotation helper 441 (313 on the lead); a low-normal `normal` pointer local 387 (3048 B); a low-normal `-d`
+// from a named dot 97 (3048 B, a sign flip where retail subtracts from 0.0f); swapped low-normal dot operands,
+// `-dot3f(...)`, `forward` before `left`, Arm 3 `desired` before `magnitude`, Arm 1 `scaled` before `left` and the
+// low-normal add through point_offset_along_vector all tie 110. Body unchanged at 110.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
