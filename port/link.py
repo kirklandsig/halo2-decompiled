@@ -59,6 +59,15 @@ unresolved symbols allowed, and write under build/port/<tag>/:
                                 layer, the runtimes and devices,
                                 port/online, port/link; tests left out)
                                 defines; those objects join every link
+  port-left-out.tsv             every port file a link of this run leaves
+                                out, the failing ones first: a file that
+                                does not compile (for the Linux link, or
+                                with --windows for Windows), with the place
+                                and text of the compiler's first error and
+                                its log; and the files left out by rule (a
+                                test by its name, a file a folder deeper,
+                                and in a Windows link the runtime's files
+                                that are not in its Windows list)
   shadows.tsv                   names a game object or the port's own code
                                 defines that the host's runtime also defines
                                 (in an executable an object's definition
@@ -232,7 +241,11 @@ was still going 10 s later). Ctrl+C during the run ends it the same way (the
 run itself ignores the terminal's interrupt, which only link.py takes): the
 report of where it was, run.txt and run.log, the run's folder emptied, then
 the link's lists and summary, and link.py exits with status 130; a second
-Ctrl+C while the run ends kills it. The run's console drives are a fresh run/root/ under
+Ctrl+C while the run ends kills it. From the run's start until run.txt is
+written the interrupt is noted, never raised (InterruptNotes), so one that
+comes as the run ends by itself, or while its report is written, changes
+nothing in the report: the run's own end is reported, and link.py still
+exits with 130. The run's console drives are a fresh run/root/ under
 the tag's folder (the platform runtime's HALO2_PORT_ROOT; --port-root names
 another), so the start-up's files stay out of the user's data folder;
 run.txt ends with what the run left in each drive, and then the drive
@@ -277,6 +290,18 @@ so a new tag can start from a copy of another tag's obj/ (and windows/obj/,
 windows/keep/, windows/port/). The port's own code joins every link: each
 port/<folder>/*.c and *.cpp (tests left out); a file one folder deeper
 (port/<folder>/<sub>/) stays out of the image.
+
+A port file that does not compile is left out of its link, and an image
+without it may link with no name missing (a file that only registers a
+start-up step is called by no one). So link.py names every such file, with
+the place and text of the compiler's first error (the summary and
+port-left-out.tsv), and fails the step: the run image is not linked or run
+(the Linux link's lists are still written), with --windows the Windows
+image is not linked, and link.py exits with status 3 after its lists.
+--allow-left-out lets a link go on without the file, still named. The
+compiler layer's file and the runtime's own are needed by every Windows
+image, whatever the flag. Files left out by rule are listed too and fail
+nothing.
 """
 
 import argparse
@@ -949,8 +974,84 @@ def build_port_sources(args, compile_cmd, objdir):
         else:
             f, ln, msg = first_error(p.stderr)
             results.append({"file": src, "status": "failed", "error": msg,
-                            "where": "%s:%d" % (f, ln) if f else ""})
+                            "where": "%s:%d" % (f, ln) if f else "",
+                            "log": os.path.relpath(pdir / (obj.stem + ".log"), ROOT)})
     return results
+
+
+# ------------------------------------------------- port files left out of a link
+
+LEFT_OUT_COLUMNS = ("link", "file", "left out because", "fails the link", "where",
+                    "the compiler's first error", "log")
+LEFT_OUT_TEST = "a test, by its name (*_test.*, *_test_*.*)"
+LEFT_OUT_FOLDER = "outside the link's folders (port/<folder>/ only, not deeper)"
+LEFT_OUT_COMPILE = "does not compile"
+LEFT_OUT_LINKS = {"linux": "Linux", "windows": "Windows"}     # a row's link, as the summary writes it
+
+
+def port_files_by_rule(used=(), root=None):
+    """The port's C and C++ files that a link leaves out by rule, whatever
+    they hold: [(file, why)]: a test (is_port_test, its name) or a file
+    outside PORT_SOURCE_GLOBS (not in a folder of port/, or deeper). used:
+    files of those the link takes anyway (the Windows start-up's parts).
+    root: the tree (default the repository's)."""
+    root = Path(root) if root is not None else ROOT
+    inside = set()
+    for pat in PORT_SOURCE_GLOBS:
+        inside.update(os.path.relpath(h, root) for h in glob.glob(str(root / pat)))
+    rows = []
+    for h in sorted(glob.glob(str(root / "port" / "**" / "*.c"), recursive=True) +
+                    glob.glob(str(root / "port" / "**" / "*.cpp"), recursive=True)):
+        rel = os.path.relpath(h, root)
+        if rel in used:
+            continue
+        if is_port_test(rel):
+            rows.append((rel, LEFT_OUT_TEST))
+        elif rel not in inside:
+            rows.append((rel, LEFT_OUT_FOLDER))
+    return rows
+
+
+def left_out_failing(rows, link=None):
+    """Of port-left-out.tsv's rows, the ones that fail a link (a file that
+    does not compile), of one link or of every link."""
+    return [r for r in rows if r[3] == "yes" and (link is None or r[0] == link)]
+
+
+def left_out_named(rows):
+    """The failing rows in words: each file with the place and text of the
+    compiler's first error."""
+    return "; ".join("%s (%s%s)" % (r[1], r[4] + ": " if r[4] else "", (r[5] or "?")[:200]) for r in rows)
+
+
+def left_out_rules(rows, link):
+    """A link's files left out by rule, counted by rule, in words."""
+    rules = collections.Counter(r[2] for r in rows if r[0] == link and r[3] != "yes")
+    return "; ".join("%d %s" % (n, why) for why, n in sorted(rules.items())) or "none"
+
+
+def left_out_line(rows, link, allowed):
+    """One summary line for a link's rows: the files that do not compile, by
+    name with the first error, and the files left out by rule, counted by
+    rule (port-left-out.tsv names each)."""
+    failing = left_out_failing(rows, link)
+    by_rule = left_out_rules(rows, link)
+    if not failing:
+        return "port files left out of the %s link: none that fails it; by rule: %s (port-left-out.tsv)" % (
+            LEFT_OUT_LINKS[link], by_rule)
+    return "port files left out of the %s link: %d DO NOT COMPILE: %s; %s; by rule: %s (port-left-out.tsv)" % (
+        LEFT_OUT_LINKS[link], len(failing), left_out_named(failing),
+        "%s lets the link go on without them" % LEFT_OUT_FLAG if allowed else
+        "the link FAILS (%s lets it go on without them)" % LEFT_OUT_FLAG, by_rule)
+
+
+def write_left_out(path, rows):
+    """port-left-out.tsv: every port file a link of this run leaves out, the
+    failing ones first."""
+    with open(path, "w") as f:
+        f.write("\t".join(LEFT_OUT_COLUMNS) + "\n")
+        for r in sorted(rows, key=lambda r: (r[3] != "yes", r[0], r[1])):
+            f.write("\t".join(str(x).replace("\t", " ").replace("\n", " ") for x in r) + "\n")
 
 
 UNRESOLVED_RE = re.compile(r"undefined references? to `(.+?)'(?: follow)?$", re.M)
@@ -2568,6 +2669,14 @@ TIME_LINE_RE = re.compile(r"^port link: time limit: the run ends through exit, s
 INTERRUPT_STATUS = 130
 WINDOWS_INTERRUPT_WAIT = 30
 WINDOWS_WAIT_STEP = 0.5            # windows_wait looks for a noted Ctrl+C this often
+RUN_WAIT_STEP = 0.25               # run_image_wait looks for the run's end and a noted Ctrl+C this often
+# A port file that does not compile is left out of a link. link.py names it
+# with the compiler's first error (port-left-out.tsv, the summary) and, unless
+# --allow-left-out, fails the step: the Windows image is not linked, the run
+# image is not linked or run, and link.py exits with this status after its
+# lists (Ctrl+C's status comes first).
+LEFT_OUT_STATUS = 3
+LEFT_OUT_FLAG = "--allow-left-out"
 PAGE_FAULT_TRAP = 14               # the processor's page fault; its error code says the access
 PROTECTION_TRAP = 13               # a general protection fault: the processor gives no address
 INVALID_OPCODE_TRAP = 6            # an instruction the processor does not run (ud2 among them)
@@ -4063,7 +4172,7 @@ def time_end_note(ended, errs):
 
 
 def run_image(image, cwd, seconds, extra=(), env=None, threads=None, trace=None, progress=None, maps=None,
-              sampler=None, stamps=None, counters=None, ended=None):
+              sampler=None, stamps=None, counters=None, ended=None, notes=None):
     """Run a run image: (exit status, or None at the time limit; standard
     output; standard error). At the time limit the run gets TIME_SIGNAL,
     which the stand-ins' handler reports as it does a fault (where the run
@@ -4094,33 +4203,87 @@ def run_image(image, cwd, seconds, extra=(), env=None, threads=None, trace=None,
     Ctrl+C: the run is started with the terminal's interrupt ignored (an
     ignored signal stays ignored in the program it starts), so only link.py
     takes it; the run then ends as at the time limit, and ended gets
-    "interrupted", the seconds the run had gone. Any other way out of here
-    while the run goes kills it first, so no run is left behind."""
+    "interrupted", the seconds the run had gone. While the run goes the
+    interrupt is noted, never raised (notes: the caller's InterruptNotes,
+    or one of this call's own), so one that comes at the moment the run
+    ends by itself cannot lose the run's status: the run's own end is
+    returned, ended stays empty, and the interrupt is left in the caller's
+    notes (notes.take) or, with no notes of the caller's, raised as
+    KeyboardInterrupt once the run's end is collected. Any other way out
+    of here while the run goes kills it first, so no run is left behind."""
     cmd = [str(image)] + list(extra)
     if trace:
         cmd = [find_tool("strace") or "strace", "-f", "-qq", "-e", "trace=" + ",".join(TRACE_CALLS),
                "-e", "signal=none", "-s", "4096", "-o", str(trace)] + cmd
-    held = hold_interrupt()
+    own = notes is None
+    if own:
+        notes = InterruptNotes()
+    passed_on = False
     try:
-        proc = subprocess.Popen(cmd, cwd=str(cwd), stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, env=dict(ENV, **(env or {})),
-                                stdin=subprocess.DEVNULL)
-    except OSError as e:
-        return None, "", str(e)
-    finally:
-        release_interrupt(held)
-    finished = False
-    try:
-        result = run_image_wait(proc, seconds, threads, trace, progress, maps, sampler, stamps, counters, ended)
-        finished = True
+        held = hold_interrupt()
+        try:
+            proc = subprocess.Popen(cmd, cwd=str(cwd), stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE, env=dict(ENV, **(env or {})),
+                                    stdin=subprocess.DEVNULL)
+        except OSError as e:
+            return None, "", str(e)
+        finally:
+            release_interrupt(held)
+        finished = False
+        try:
+            result = run_image_wait(proc, seconds, threads, trace, progress, maps, sampler, stamps, counters,
+                                    ended, notes)
+            finished = True
+        finally:
+            if not finished and proc.poll() is None:
+                kill_run(proc, trace)
+                try:
+                    proc.wait(5)
+                except subprocess.TimeoutExpired:
+                    pass
+        # a Ctrl+C noted as the run ended by itself: the caller's to read
+        # (notes.take), or, with no notes of the caller's, passed on below
+        passed_on = own and bool(notes.take())
         return result
     finally:
-        if not finished and proc.poll() is None:
-            kill_run(proc, trace)
-            try:
-                proc.wait(5)
-            except subprocess.TimeoutExpired:
-                pass
+        if own:
+            notes.close()
+            if passed_on:
+                raise KeyboardInterrupt
+
+
+class InterruptNotes(object):
+    """Ctrl+C noted, not raised, from here to close(): the terminal's
+    interrupt only adds its time to .times. Python's own handler raises
+    KeyboardInterrupt wherever the main thread is; raised just after a wait
+    had collected a program's end, it loses the program's status (Python
+    then reads 0), so a wait that must keep the status polls .times
+    instead. Only Python's own handler is replaced, and only on the main
+    thread (.noting says whether); any other handler, or an ignored
+    interrupt, stays as it is."""
+
+    def __init__(self):
+        self.times = []
+        self.taken = 0
+        main = threading.current_thread() is threading.main_thread()
+        self.before = signal.getsignal(signal.SIGINT) if main else None
+        self.noting = self.before is signal.default_int_handler
+        if self.noting:
+            signal.signal(signal.SIGINT, self.note)
+
+    def note(self, signum, frame):
+        self.times.append(time.time())
+
+    def take(self):
+        """The times of the interrupts noted since the last take."""
+        new = self.times[self.taken:]
+        self.taken += len(new)
+        return new
+
+    def close(self):
+        if self.noting:
+            self.noting = False
+            signal.signal(signal.SIGINT, self.before)
 
 
 def hold_interrupt():
@@ -4160,9 +4323,12 @@ def kill_run(proc, traced):
         pass
 
 
-def run_image_wait(proc, seconds, threads, trace, progress, maps, sampler, stamps, counters, ended):
+def run_image_wait(proc, seconds, threads, trace, progress, maps, sampler, stamps, counters, ended, notes=None):
     """run_image's wait for its started run, and its end at the time limit
-    or at Ctrl+C."""
+    or at Ctrl+C. The wait goes in steps of RUN_WAIT_STEP and reads notes
+    (InterruptNotes) between them, so no interrupt is raised inside a wait:
+    at the run's own end its status and output are whole whatever came at
+    that moment, and a Ctrl+C noted then stays in notes for the caller."""
     t0 = time.time()
     if sampler is not None:
         sampler.last = t0           # the first sample one interval after the start
@@ -4184,17 +4350,37 @@ def run_image_wait(proc, seconds, threads, trace, progress, maps, sampler, stamp
         for s in streams:
             s.join(5)
         return streams[0].text(), streams[1].text()
-    timed_out = False
-    try:
-        outs, errs = communicate(seconds)
-    except subprocess.TimeoutExpired:
-        timed_out = True
-    except KeyboardInterrupt:
-        # Ctrl+C: the run (which ignores it) ends as at the time limit
-        timed_out = True
-        if ended is not None:
-            ended["interrupted"] = time.time() - t0
+    pressed = []                    # the times of the Ctrl+C that ended the last wait
+
+    def wait(limit):
+        """The run's output at its end; None at the limit (seconds; None:
+        no limit) or at a noted Ctrl+C, whose times pressed then holds. The
+        run's end comes first: a step that collects it returns it."""
+        del pressed[:]
+        until = None if limit is None else time.time() + limit
+        try:
+            while True:
+                step = RUN_WAIT_STEP if until is None else min(RUN_WAIT_STEP, until - time.time())
+                if step <= 0:
+                    return None
+                try:
+                    return communicate(step)
+                except subprocess.TimeoutExpired:
+                    pass
+                if notes is not None:
+                    pressed.extend(notes.take())
+                if pressed:
+                    return None
+        except KeyboardInterrupt:
+            # a handler that is not the notes' raised it (the caller's own)
+            pressed.append(time.time())
+            return None
+    got = wait(seconds)
+    timed_out = got is None
     if timed_out:
+        if pressed and ended is not None:
+            # Ctrl+C: the run (which ignores it) ends as at the time limit
+            ended["interrupted"] = max(0.0, pressed[0] - t0)
         # a second Ctrl+C waits while the run is read and signalled
         held = hold_interrupt()
         try:
@@ -4219,9 +4405,9 @@ def run_image_wait(proc, seconds, threads, trace, progress, maps, sampler, stamp
                     snap = stop_and_snapshot(pid, snap)
                 threads.extend(snap)
             if maps is not None:
-                got = read_maps(pid)
-                if got:
-                    maps[:] = got
+                got_maps = read_maps(pid)
+                if got_maps:
+                    maps[:] = got_maps
             if pid != proc.pid:
                 try:
                     os.kill(pid, TIME_SIGNAL)
@@ -4232,17 +4418,18 @@ def run_image_wait(proc, seconds, threads, trace, progress, maps, sampler, stamp
         finally:
             release_interrupt(held)
         t_signal = time.time()
-        try:
-            outs, errs = communicate(TIME_GRACE)
+        got = wait(TIME_GRACE)
+        if got is not None:
             if ended is not None:
                 ended.update(status=proc.returncode, seconds=time.time() - t_signal, killed=False)
-        except (subprocess.TimeoutExpired, KeyboardInterrupt) as e:
+        else:
             # still going TIME_GRACE seconds after the signal, or a second Ctrl+C
+            again = bool(pressed)
             kill_run(proc, trace)
-            outs, errs = communicate(None)
+            got = communicate(None)
             if ended is not None:
-                ended.update(status=None, seconds=time.time() - t_signal, killed=True,
-                             again=isinstance(e, KeyboardInterrupt))
+                ended.update(status=None, seconds=time.time() - t_signal, killed=True, again=again)
+    outs, errs = got
     if reader is not None:
         reader.done.set()
         reader.join(5)
@@ -5961,14 +6148,21 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
     with concurrent.futures.ThreadPoolExecutor(max(1, args.jobs)) as ex:
         port_done = list(ex.map(port_one, jobs))
     port_kind, port_objects = {}, []
+    failed = {}                                  # {source: (where, the compiler's first error)}
     for src, obj, kind, p in port_done:
+        failed_log = win / "port" / (obj.stem + ".log")
         if p is None or p.returncode == 0:
             port_kind[src] = kind
             port_objects.append((src, obj))
+            if failed_log.exists():
+                failed_log.unlink()                  # of an earlier build (--reuse keeps the folder)
             continue
         header = re.search(r"'([\w./]+)' file not found", p.stderr)
+        f_, ln_, msg_ = first_error(p.stderr)
+        failed[src] = ("%s:%d" % (f_, ln_) if f_ else "", msg_ or "?")
         no_build[src] = "needs <%s>" % header.group(1) if header else \
-            "does not compile: %s" % (first_error(p.stderr)[2] or "?")[:160]
+            "does not compile: %s" % (msg_ or "?")[:160]
+        failed_log.write_text(p.stderr)
     # the runtime's objects first, then the compiler layer's, the other C files' and the C++ files'
     order = ("the runtime", "the compiler", "C, ", "C++")
     port_objects.sort(key=lambda so: (next(i for i, k in enumerate(order) if port_kind[so[0]].startswith(k)),
@@ -5976,17 +6170,49 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
     with open(win / "port-files.tsv", "w") as f:
         f.write("file\tWindows build\tnote\n")
         for src in sorted(set(port_kind) | set(no_build)):
-            f.write("%s\t%s\t%s\n" % (src, "built" if src in port_kind else "none",
-                                      port_kind.get(src) or no_build[src]) if src not in scratch else
+            note = port_kind.get(src) or no_build[src]
+            if src in failed and failed[src][0]:
+                note += " (%s)" % failed[src][0]
+            f.write("%s\t%s\t%s\n" % (src, "built" if src in port_kind else "none", note)
+                    if src not in scratch else
                     "%s\t%s\t%s\n" % (src, "built" if src in port_kind else "none",
-                                      "from %s in its place (--windows-source); %s" % (
-                                          scratch[src], port_kind.get(src) or no_build[src])))
+                                      "from %s in its place (--windows-source); %s" % (scratch[src], note)))
     for s_, o_ in port_objects:
         source_of[o_.name] = s_
-    for needed in [compat] + runtime_files:
-        if needed in no_build:
-            (win / "link.log").write_text("\n".join(log))
-            return ["windows link: not made: %s %s (windows/link.log)" % (needed, no_build[needed])]
+    # the port files this link leaves out (port-left-out.tsv): the ones that
+    # do not compile for Windows fail it unless --allow-left-out, and the
+    # compiler layer's file and the runtime's own fail it either way; the
+    # rest are left out by rule (the runtime's Linux-only files, tests,
+    # files a folder deeper that are no part of the start-up)
+    left_out = getattr(args, "left_out", [])
+    for src in sorted(no_build):
+        if src in failed:
+            left_out.append(("windows", src, LEFT_OUT_COMPILE + " for Windows", "yes", failed[src][0],
+                             failed[src][1], os.path.relpath(win / "port" / (obj_of(src).stem + ".log"), ROOT)))
+        else:
+            left_out.append(("windows", src, no_build[src], "no", "", "", ""))
+    start_files = [n if n.startswith("port/") else "port/runtime/" + n
+                   for n in [rt.WINDOWS_START] + list(rt.WINDOWS_START_LIBRARY.values())]
+    left_out.extend(("windows", f, why, "no", "", "", "") for f, why in port_files_by_rule(start_files))
+    failing = left_out_failing(left_out, "windows")
+    allowed = bool(getattr(args, "allow_left_out", False))
+    needed = [r for r in failing if r[1] in [compat] + runtime_files]
+    if needed:
+        # no image without these, whatever the flag: the step fails
+        args.left_out_needed = getattr(args, "left_out_needed", []) + [r[1] for r in needed]
+    if needed or (failing and not allowed):
+        (win / "link.log").write_text("\n".join(log))
+        rows_ = needed or failing
+        return ["windows link: failed, not linked: %d port file%s not compile for Windows%s: %s (%s; "
+                "windows/port-files.tsv, windows/link.log, port-left-out.tsv)" % (
+                    len(rows_), " does" if len(rows_) == 1 else "s do",
+                    ", and the image cannot do without %s" % ("it" if len(rows_) == 1 else "them")
+                    if needed else " and would be left out of the image", left_out_named(rows_),
+                    "the compiler layer's file and the runtime's own are needed by every Windows image"
+                    if needed else "%s links the image without %s" % (
+                        LEFT_OUT_FLAG, "it" if len(rows_) == 1 else "them")),
+                "  port files left out of the Windows link by rule: %s (port-left-out.tsv)" %
+                left_out_rules(left_out, "windows")]
 
     # 3. the start-up: its entry file and the part for each C library DLL
     start = {}
@@ -6124,6 +6350,7 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
         "; ".join("%s %d" % kv for kv in sorted(kinds.items())),
         "; no Windows build yet: " + ", ".join("%s (%s)" % kv for kv in sorted(no_build.items()))
         if no_build else ""))
+    lines.append("  " + left_out_line(left_out, "windows", allowed))
     for src, other in sorted(scratch.items()):
         lines.append("  %s built from %s in its place (--windows-source)" % (src, other))
     for library, image, wrong, pulled in per_library:
@@ -6192,16 +6419,12 @@ def windows_wait(cmd, cwd, env, stdout, stderr, preexec_fn):
     for up to WINDOWS_INTERRUPT_WAIT seconds more (a second Ctrl+C ends
     that wait) and never stopped from here: (its status, or None when it had
     not ended; the seconds the wait had gone when the interrupt came).
-    While it waits, Ctrl+C is only noted (a handler of its own in place of
-    Python's, which raises): an exception raised just after the wait had
-    collected the program's end, as when the interrupt ends the program,
-    would lose its status (Python then reads 0)."""
-    noted = []
-    main = threading.current_thread() is threading.main_thread()
-    before = signal.getsignal(signal.SIGINT) if main else None
-    noting = before is signal.default_int_handler
-    if noting:
-        signal.signal(signal.SIGINT, lambda signum, frame: noted.append(time.time()))
+    While it waits, Ctrl+C is only noted (InterruptNotes, in place of
+    Python's handler, which raises): an exception raised just after the
+    wait had collected the program's end, as when the interrupt ends the
+    program, would lose its status (Python then reads 0)."""
+    notes = InterruptNotes()
+    noted = notes.times
     try:
         proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr,
                                 preexec_fn=preexec_fn)
@@ -6217,8 +6440,7 @@ def windows_wait(cmd, cwd, env, stdout, stderr, preexec_fn):
             if noted and (len(noted) > 1 or time.time() - noted[0] > WINDOWS_INTERRUPT_WAIT):
                 return None, at
     finally:
-        if noting:
-            signal.signal(signal.SIGINT, before)
+        notes.close()
 
 
 def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, elf_data, tables, wdem):
@@ -6658,6 +6880,17 @@ def replaced_in_image(image, rows, tables, port_built, unlink):
 # virtual functions the port writes under its Microsoft name gets the
 # Itanium table the game's objects name, one jump a slot through the
 # port's (linux_names).
+# The other way round (round 323): a C++ function the port's own code calls
+# by its Microsoft name that no object of the link defines, while the
+# game's objects call the same function under its Itanium name: the page
+# allocator of port/library releases an object the game allocated with
+# operator delete's Microsoft name, which the compiler layer defines only
+# for a compiler that writes such a label. The Microsoft name then jumps
+# to the definition the game's objects get: the port's own for the game
+# (GAME_RUNTIME_PREFIX + the name) when there is one, else the host's. So
+# the port's release pairs with the game's allocation in this link. Only a
+# plain function the Microsoft name declares __cdecl (the host's
+# convention), matched by its name and parameters.
 
 LINUX_NAMES_ARITY = 24      # the most parameters a checked declaration may have
 
@@ -6765,6 +6998,13 @@ def linux_names(args, compile_cmd, out, built, port_built, tables, host, jobs):
     a game file emits (port/library's network page allocator). A class with
     a virtual destructor is not bridged: the two layouts count its slots
     differently.
+    The other way round, a plain __cdecl C++ function the port's own code
+    calls by its Microsoft name that no object defines is bridged to the
+    function the game's objects call for it under its Itanium name: the
+    port's own definition for the game (GAME_RUNTIME_PREFIX + the name)
+    when there is one, else the host's (operator delete in the page
+    allocator of port/library, which releases an object the game
+    allocated).
     Returns (rows, the bridge's result row for port_built or None, note,
     renames: {Microsoft name of a datum: its Linux name}).
     rows: (name, demangled, what it is bridged to, convention, bytes,
@@ -6774,16 +7014,45 @@ def linux_names(args, compile_cmd, out, built, port_built, tables, host, jobs):
         shutil.rmtree(ldir)
     port_objs = set(r["object"] for r in port_built)
     obj_src = {r["object"]: r["file"] for r in built}
+    port_src = {r["object"]: r["file"] for r in port_built}
     defined, refs = set(), collections.defaultdict(set)
+    port_refs = collections.defaultdict(set)    # Microsoft names of C++ functions the port's own code names
     for obj, syms in tables.items():
         for name, t, size in syms:
             if t in UNDEF_TYPES:
                 if obj not in port_objs:
                     refs[name].add(obj)
+                elif name.startswith("?"):
+                    port_refs[name].add(obj)
             else:
                 defined.add(name)
     missing = sorted(n for n in refs if n not in defined)
     hosted = set(n for n in missing if n in host.runtime or n in host.helper)
+    # the other way round: a Microsoft name only the port's own code calls
+    # and nothing defines, whose function the game's objects call under its
+    # Itanium name (the host's, or the port's own definition for the game)
+    back = []      # (Microsoft name, demangled, the game's name, the jump's target, where that is defined)
+    port_lacks = sorted(n for n in port_refs if n not in defined)
+    game_z = sorted(n for n in refs if n.startswith("_Z") and
+                    (n in hosted or GAME_RUNTIME_PREFIX + n in defined))
+    if port_lacks and game_z:
+        bdem = demangle_all(game_z + port_lacks)
+        by_sig = collections.defaultdict(list)
+        for n in game_z:
+            k = sig_key(bdem.get(n, n), False)
+            if k:
+                by_sig[k].append(n)
+        for m in port_lacks:
+            d = bdem.get(m, m)
+            if d == m or not re.search(r"\b__cdecl\b", d) or re.match(r"^(public|private|protected): ", d):
+                continue
+            hits = by_sig.get(sig_key(d, True), [])
+            if len(hits) == 1:
+                lin = hits[0]
+                own = GAME_RUNTIME_PREFIX + lin
+                back.append((m, d, lin, own if own in defined else lin,
+                             "the port's own definition for the game, %s" % own if own in defined else
+                             "the host's %s" % (host.runtime.get(lin) or host.helper.get(lin) or "runtime")))
     missing = [n for n in missing if n not in hosted]
     # what the port's own code defines under a Microsoft name
     ms_c = collections.defaultdict(list)     # identifier -> [(name, cc, bytes)]
@@ -6847,7 +7116,7 @@ def linux_names(args, compile_cmd, out, built, port_built, tables, host, jobs):
                 if other in defined:
                     cand.append([n, dem.get(n, n), other, None, None, "variant"])
                 break
-    if not cand and not vtables and not vtables_not:
+    if not cand and not vtables and not vtables_not and not back:
         return [], None, "linux names: none to bridge (no name the game lacks is one the port defines under " \
             "a Microsoft name)", {}
     ldir.mkdir(parents=True, exist_ok=True)
@@ -7027,6 +7296,11 @@ def linux_names(args, compile_cmd, out, built, port_built, tables, host, jobs):
         elif status == "bridged":
             thunks.append((n, m))
     thunks = variants + cdtors + thunks
+    for m, d, lin, target, where in back:
+        rows[m] = (m, d, target, CC_NAMES[1], "", ", ".join(sorted(port_src.get(o, o) for o in port_refs[m])[:4]),
+                   "", "the port's own code calls it by this name; the game's objects call the same function "
+                   "as %s (%s)" % (lin, where), "bridged")
+        thunks.append((m, target))
     for lin, m, slots in vtables + vtables_not:
         objs = ", ".join(sorted(set(obj_src.get(o, o) for o, syms in tables.items() if o not in port_objs
                                     for nm, t, sz in syms if nm == lin))[:4])
@@ -7043,7 +7317,9 @@ def linux_names(args, compile_cmd, out, built, port_built, tables, host, jobs):
                 "# other variant of a constructor or destructor, and for each class whose table of",
                 "# virtual functions the port writes the Itanium table the game's objects name (its",
                 "# two leading words zero, then one jump a slot through the port's table), for a",
-                "# Linux-named link (linux-names.tsv says why each one is here)", "\t.text"]
+                "# Linux-named link; and from a Microsoft name only the port's own code calls to",
+                "# the function the game's objects call for it (linux-names.tsv says why each one",
+                "# is here)", "\t.text"]
         for lin, m, slots in vtables:
             for k in range(slots):
                 body += ["\t.p2align\t2", ".Lport_link_slot_%d_%d:" % (vtables.index((lin, m, slots)), k),
@@ -7082,17 +7358,24 @@ def linux_names(args, compile_cmd, out, built, port_built, tables, host, jobs):
                               if r[8] != "bridged")
     vnames = set(n for n, m in variants)
     tnames = set(t[0] for t in vtables)
+    bnames = set(b[0] for b in back)
     ok = [r for r in out_rows if r[8] == "bridged"]
     mem = [r for r in ok if r[3] == "a member call"]
     data = [r for r in ok if r[0] in renames.values()]
+    backed = [r for r in ok if r[0] in bnames]
     note = "linux names: %d of %d names the game lacks bridged: %d C and %d C++ names the port defines under a " \
         "Microsoft name (%d of them members, %d data, by name; checked in %d game files), %d constructor or " \
-        "destructor variants, %d tables of virtual functions%s (linux-names.tsv)" % (
-            nb, len(out_rows), sum(1 for r in ok if r[0] == r[1]),
-            sum(1 for r in ok if r[0] != r[1] and r[0] not in vnames and r[0] not in tnames), len(mem),
+        "destructor variants, %d tables of virtual functions%s%s (linux-names.tsv)" % (
+            nb - len(backed), len(out_rows) - len(bnames), sum(1 for r in ok if r[0] == r[1]),
+            sum(1 for r in ok if r[0] != r[1] and r[0] not in vnames and r[0] not in tnames
+                and r[0] not in bnames), len(mem),
             len(data), len(units), len(vnames), len(tnames),
             "" if not why else "; not bridged: " + ", ".join("%d %s" % (v, k.replace("not bridged: ", ""))
-                                                             for k, v in why.most_common()))
+                                                             for k, v in why.most_common()),
+            "" if not backed else "; the other way round, %d Microsoft name%s only the port's own code calls "
+            "bridged to the function the game's objects call: %s" % (
+                len(backed), "" if len(backed) == 1 else "s",
+                ", ".join("%s to %s" % (r[1], r[2]) for r in backed)))
     return out_rows, result, note, renames
 
 
@@ -7289,6 +7572,14 @@ def main():
                          "out of its environment); such a start has no standard output to read, so a batch "
                          "file sends the image's output and its exit status to files (windows/run/)"
                          % WINDOWS_DESKTOP_SIZE)
+    ap.add_argument(LEFT_OUT_FLAG, action="store_true",
+                    help="go on when a port file does not compile and is left out of a link. Without it "
+                         "such a file fails the step: the run image is not linked or run, with --windows "
+                         "the Windows image is not linked, and link.py exits with %d after its lists. "
+                         "Either way the summary and port-left-out.tsv name each file left out, with the "
+                         "place and text of the compiler's first error; files left out by rule (tests, "
+                         "files a folder deeper, the runtime's Linux-only files in a Windows link) are "
+                         "listed there too and fail nothing" % LEFT_OUT_STATUS)
     ap.add_argument("--stand-in", action="append", default=[], metavar="NAME",
                     help="a stand-in for a game global nothing in the source sets, from "
                          "port/link/stand_ins.cpp (repeatable; the names it offers: %s); it gives the "
@@ -7311,6 +7602,9 @@ def main():
     # the runs Ctrl+C ended (the Linux run, the Windows run): link.py then
     # finishes its lists and summary and exits with INTERRUPT_STATUS
     args.interrupted = interrupted = []
+    # the port files each link leaves out (port-left-out.tsv's rows); one
+    # that does not compile fails its step unless --allow-left-out
+    args.left_out = left_out = []
     offered = stand_ins_offered()
     unknown = [n for n in args.stand_in if n not in offered]
     if unknown:
@@ -7459,6 +7753,16 @@ def main():
         say("port sources: %d built of %d%s (%s)" % (len(port_built), len(port_results),
                                                    ", C files at -O" + args.port_opt if args.port_opt else "",
                                                    ", ".join(r["file"] for r in port_results)))
+        # the files this link leaves out: the ones that do not compile (they
+        # fail the link unless --allow-left-out), and the ones left out by rule
+        for r in port_results:
+            if r["status"] != "built":
+                left_out.append(("linux", r["file"], LEFT_OUT_COMPILE, "yes", r.get("where", ""), r["error"],
+                                 r.get("log", "")))
+        left_out.extend(("linux", f, why, "no", "", "", "") for f, why in port_files_by_rule())
+        if left_out_failing(left_out, "linux"):
+            say(left_out_line(left_out, "linux", args.allow_left_out))
+    linux_refused = bool(left_out_failing(left_out, "linux")) and not args.allow_left_out
     if args.stand_in:
         say("stand-ins asked (%s): %s" % (STAND_INS_FILE, ", ".join(args.stand_in)))
 
@@ -7955,7 +8259,19 @@ def main():
     run_lines = []
     counters = None     # --count-calls: the run's counts of the game's C runtime calls
     left = set()        # the names the run image leaves at address 0
-    if host_missing is not None:
+    if linux_refused:
+        # an image without a port file is not the port: none is linked or
+        # run, and one an earlier link of this tag left does not stay
+        failing = left_out_failing(left_out, "linux")
+        for stale in ("image-run.elf", "run.txt", "run.log"):
+            if (out / stale).exists():
+                (out / stale).unlink()
+        run_note = "not linked%s: %d port file%s left out of the link, which FAILS it: %s (%s links and " \
+            "runs the image without %s)" % (
+                " and not run" if args.run is not None else "", len(failing),
+                " is" if len(failing) == 1 else "s are", left_out_named(failing), LEFT_OUT_FLAG,
+                "it" if len(failing) == 1 else "them")
+    if host_missing is not None and not linux_refused:
         grouped = dict((r[2], r[0]) for r in rows)
         decided = {}
         unsure = []
@@ -8142,6 +8458,7 @@ def main():
                     renv["HALO2_PORT_FRAME_NUMBER"] = str(args.frame)
             t_run = time.time()
             snaps = []
+            late_note = ""
             trace = None
             if args.trace_files:
                 if find_tool("strace") or shutil.which("strace"):
@@ -8166,12 +8483,16 @@ def main():
                 if caddr is not None:
                     counters = {"address": caddr, "count": len(runtime_rows)}
             ended = {}
+            # Ctrl+C is noted, never raised, from the run's start until
+            # run.txt is written: during the run it ends the run (run_image);
+            # at the moment the run ends by itself, or while the report is
+            # written and the run's folder emptied, it changes nothing in
+            # them, and link.py still ends with INTERRUPT_STATUS
+            notes = InterruptNotes()
             status, outs, errs = run_image(rimage, rdir, args.run, env=renv, threads=snaps, trace=trace,
                                            progress=(pfields, prows), maps=maps_seen, sampler=sampler,
-                                           stamps=stamps, counters=counters, ended=ended)
-            # Ctrl+C waits while the run's report is written and its folder
-            # emptied (released once run.txt is written)
-            report_held = hold_interrupt()
+                                           stamps=stamps, counters=counters, ended=ended, notes=notes)
+            at_end = notes.take()
             # what ended the run from here: the time limit, or Ctrl+C (which
             # ends it the same way, and link.py with INTERRUPT_STATUS)
             if ended.get("interrupted") is not None:
@@ -8181,6 +8502,13 @@ def main():
             else:
                 stopped_by = "the time limit"
                 still_going = "the run was still going after %.0f s" % args.run
+                if at_end:
+                    # the run's own end is what the report below gives
+                    late_note = "Ctrl+C came %.1f s after the run's start, as the run ended: the report is of " \
+                        "the run's own end, and link.py exits with %d" % (max(0.0, at_end[0] - t_run),
+                                                                           INTERRUPT_STATUS)
+                    interrupted.append("link.py (Ctrl+C %.1f s after the run's start, as the run ended)" %
+                                       max(0.0, at_end[0] - t_run))
             proot_show = os.path.relpath(proot, ROOT) if str(proot).startswith(str(ROOT)) else "--port-root"
             whole_note = write_run_log(out, "%s (in %s, drives in %s), %.1f s, exit %s%s" % (
                 os.path.relpath(rimage, ROOT), os.path.relpath(rdir, ROOT), proot_show, time.time() - t_run,
@@ -8394,11 +8722,16 @@ def main():
                 if gone:
                     run_note += "; " + gone + " (--keep-run-files keeps them)"
                     run_lines.append(("deleted", "", gone, proot_show, ""))
+            if late_note:
+                run_note += "; " + late_note
+                run_lines.append(("interrupt", "Ctrl+C", late_note, "", ""))
             with open(out / "run.txt", "w") as fo:
                 fo.write(run_note + "\n")
                 for r in run_lines:
                     fo.write("\t".join(r) + "\n")
-            release_interrupt(report_held)
+            notes.close()
+            if notes.take() and not interrupted:
+                interrupted.append("link.py (Ctrl+C while the run's report was written)")
     with open(out / "port-resolved.tsv", "w") as f:
         f.write("symbol\tmangled\tdefined by\tgame objects\n")
         for n in port_resolved:
@@ -8780,6 +9113,8 @@ def main():
                                               ", ".join(
                          r["file"] + ("" if r["status"] == "built" else " FAILED: " + r["error"])
                          for r in port_results), len(port_resolved)))
+    if port_results:
+        lines.append(left_out_line(left_out, "linux", args.allow_left_out))
     if linux_note:
         lines.append(linux_note)
     if replace_note:
@@ -8849,6 +9184,24 @@ def main():
     lines.extend(loop_lines)
     lines.extend(compare_lines[:1 + len(GROUPS)])
     lines.extend(windows_lines)
+    write_left_out(out / "port-left-out.tsv", left_out)
+    failing = left_out_failing(left_out)
+    # a file every Windows image needs fails the step whatever the flag
+    left_out_fails = bool(failing) and (not args.allow_left_out or bool(getattr(args, "left_out_needed", [])))
+    if failing:
+        links = sorted(set(r[0] for r in failing))
+        lines.append("%s: %d port file%s left out of the %s link%s: %s (port-left-out.tsv)%s" % (
+            "failed" if left_out_fails else "port files left out (%s lets the link go on)" % LEFT_OUT_FLAG,
+            len(set(r[1] for r in failing)), " is" if len(set(r[1] for r in failing)) == 1 else "s are",
+            " and the ".join(LEFT_OUT_LINKS[l] for l in links), "" if len(links) == 1 else "s",
+            left_out_named(failing) if len(links) == 1 else
+            "; ".join("%s link: %s" % (LEFT_OUT_LINKS[l], left_out_named(left_out_failing(left_out, l)))
+                      for l in links),
+            "; link.py exits with %d (%s)" % (
+                LEFT_OUT_STATUS, "%s lets a link go on without them" % LEFT_OUT_FLAG
+                if not args.allow_left_out else
+                "every Windows image needs %s" % ", ".join(getattr(args, "left_out_needed", [])))
+            if left_out_fails else ""))
     if interrupted:
         lines.append("interrupted (Ctrl+C): %s; the lists above are whole, link.py exits with %d" % (
             "; ".join(interrupted), INTERRUPT_STATUS))
@@ -8860,7 +9213,10 @@ def main():
                    "flags": flag_source, "command": syntax_cmd, "files": results,
                    "link": link_note, "host_link": host_note, "undefined_by_group": dict(by_group),
                    "port_sources": port_results, "port_resolved": len(port_resolved),
-                   "run": run_note, "interrupted": interrupted, "kept": sum(1 for r in keep_rows if r[3].startswith("kept")),
+                   "run": run_note, "interrupted": interrupted,
+                   "left_out": [dict(zip(LEFT_OUT_COLUMNS, r)) for r in left_out],
+                   "left_out_fails": left_out_fails,
+                   "kept": sum(1 for r in keep_rows if r[3].startswith("kept")),
                    "shadows": shadows, "host_check": len(host_check),
                    "replaced": [r[0] for r in replace_rows if r[5].startswith("replaced")],
                    "game_runtime": dict((r[0], {"defined by": r[4] or r[5], "game objects": len(r[2]),
@@ -8868,7 +9224,7 @@ def main():
                                                 counters.get("counts") else None})
                                         for i, r in enumerate(runtime_rows))}, f, indent=1)
     sys.stdout.write(summary)
-    return INTERRUPT_STATUS if interrupted else 0
+    return INTERRUPT_STATUS if interrupted else LEFT_OUT_STATUS if left_out_fails else 0
 
 
 if __name__ == "__main__":

@@ -99,6 +99,17 @@ call, and links it with port/link.py's generated stand-ins three times:
            the object is older than its inputs, its text changed or the
            record is gone; and the Windows run's wait (windows_wait) at
            Ctrl+C: the program's own status, never stopped from here
+  leftout  the port files a link leaves out (round 323): on a made-up
+           tree, a test and a file a folder deeper are left out by rule
+           and a file in a folder of port/ is not (port_files_by_rule);
+           a file that does not compile is named with the place and text of
+           the compiler's first error, fails its link unless
+           --allow-left-out, and comes first in port-left-out.tsv. And a
+           Ctrl+C that comes as a run ends by itself (InterruptNotes,
+           run_image): a run that ends with status 7 at the very interrupt
+           link.py gets keeps that status in every try (never 0), with the
+           interrupt left in the caller's notes or, with none, passed on
+           once the run's end is collected
   standin  --stand-in: port/link/stand_ins.cpp compiled as link.py
            compiles it, with and without the stand-in asked, and linked
            with a game file that declares the global as the game does and
@@ -228,6 +239,7 @@ Files go to build/port/link-test/. Exit status 0 when every check passes.
 """
 
 import argparse
+import collections
 import importlib.util
 import json
 import os
@@ -602,6 +614,7 @@ extern "C" unsigned long __stdcall port_test_bridge_s(unsigned long a, unsigned 
 extern "C" unsigned long __fastcall port_test_bridge_f(unsigned long a, unsigned long b, unsigned long c);
 extern "C" unsigned long __stdcall port_test_bridge_bad(unsigned long a);
 unsigned long __stdcall port_test_bridge_cpp(unsigned long a, char const *b);
+extern "C" unsigned long __cdecl port_test_bridge_release(void *block);
 #define PORT_TEST_SP(v) __asm__ __volatile__("movl %%esp, %0" : "=r"(v))
 unsigned long (__stdcall *volatile port_test_bridge_kept)(unsigned long);
 extern "C" int __cdecl port_test_bridge_main(int argc, char **argv) __asm__("main");
@@ -628,6 +641,13 @@ extern "C" int __cdecl port_test_bridge_main(int argc, char **argv)
 			line[18 + i * 5 + 3 - k] = "0123456789abcdef"[(v[i] >> (4 * k)) & 15];
 	if (sp0 != sp1 || sp2 != sp3 || sp4 != sp5)
 		line[33] = 'D', line[34] = 'I', line[35] = 'F', line[36] = 'F';
+	// the other way round: the game names operator delete (never called
+	// here), and the port's code releases a block by its Microsoft name
+	static char block[8];
+	if (argc > 99)
+		operator delete(block);
+	if (PORT_TEST_BRIDGE_CPP && port_test_bridge_release(block) != 0x51)
+		line[33] = 'B', line[34] = 'A', line[35] = 'C', line[36] = 'K';
 	write(1, line, sizeof(line) - 1);
 	return 0;
 }
@@ -651,6 +671,14 @@ unsigned long __attribute__((stdcall)) bridge_cpp(unsigned long a, char const *b
 {
 	return a * 256 + (unsigned char)b[2];
 }
+/* the other way round: this file releases a block by operator delete's
+   Microsoft name, as port/library's page allocator does, and defines the
+   game's operator delete as port/link/game_runtime.c does for a
+   Linux-named link (the prefix and the Itanium name) */
+static unsigned long bridge_released;
+void port_game__ZdlPv(void *block) { bridge_released = 0x50 + (block != 0); }
+extern void bridge_ms_delete(void *block) __asm__("??3@YAXPAX@Z");
+unsigned long port_test_bridge_release(void *block) { bridge_ms_delete(block); return bridge_released; }
 """
 
 # the members (Linux names): a game file with an object whose table it
@@ -2443,6 +2471,131 @@ def check_reuse(link, out):
     return 0
 
 
+LEFTOUT_TRIES = 6           # runs that end by themselves at the interrupt link.py gets
+# a run that, unlike a run image, takes the interrupt itself and ends at
+# once with status 7: its own end at the very moment link.py is interrupted
+LEFTOUT_PROGRAM = ("import signal, sys, time\n"
+                   "signal.signal(signal.SIGINT, lambda *a: sys.exit(7))\n"
+                   "sys.stdout.write('ready\\n'); sys.stdout.flush()\n"
+                   "time.sleep(30)\n")
+
+
+def check_leftout(link, out):
+    """Round 323: the port files a link leaves out (port_files_by_rule on a
+    made-up tree; the failing rows' words and port-left-out.tsv), and a
+    Ctrl+C that comes as a run ends by itself (InterruptNotes; run_image
+    with the caller's notes and with none). The number of failures (0 or
+    1)."""
+    if not hasattr(link, "port_files_by_rule") or not hasattr(link, "InterruptNotes"):
+        print("FAIL leftout: port/link.py has no port_files_by_rule or no InterruptNotes")
+        return 1
+    ldir = out / "leftout"
+    if ldir.exists():
+        shutil.rmtree(ldir)
+    fails = []
+    # 1. by rule, on a made-up tree
+    made = ["port/a/in.c", "port/a/in.cpp", "port/a/in_test.c", "port/a/in_test_host.cpp", "port/a/b/deep.c",
+            "port/a/b/deep_test.c", "port/top.c", "port/a/not.h"]
+    for rel in made:
+        (ldir / rel).parent.mkdir(parents=True, exist_ok=True)
+        (ldir / rel).write_text("\n")
+    got = dict(link.port_files_by_rule(root=ldir))
+    want = {"port/a/in_test.c": link.LEFT_OUT_TEST, "port/a/in_test_host.cpp": link.LEFT_OUT_TEST,
+            "port/a/b/deep_test.c": link.LEFT_OUT_TEST, "port/a/b/deep.c": link.LEFT_OUT_FOLDER,
+            "port/top.c": link.LEFT_OUT_FOLDER}
+    if got != want:
+        fails.append("port_files_by_rule: %s (expected %s)" % (sorted(got.items()), sorted(want.items())))
+    if "port/a/b/deep.c" in dict(link.port_files_by_rule(["port/a/b/deep.c"], root=ldir)):
+        fails.append("port_files_by_rule: a file the link takes anyway (used) is listed")
+    # 2. the rows' words and the list
+    rows = [("windows", "port/a/in_test.c", link.LEFT_OUT_TEST, "no", "", "", ""),
+            ("windows", "port/a/in.c", link.LEFT_OUT_COMPILE + " for Windows", "yes", "port/a/in.c:12",
+             "use of undeclared identifier 'x'", "build/port/t/windows/port/port__a__in.log"),
+            ("linux", "port/a/in_test.c", link.LEFT_OUT_TEST, "no", "", "", "")]
+    if [r[1] for r in link.left_out_failing(rows)] != ["port/a/in.c"] or link.left_out_failing(rows, "linux"):
+        fails.append("left_out_failing: %s, linux %s" % (link.left_out_failing(rows),
+                                                         link.left_out_failing(rows, "linux")))
+    named = link.left_out_named(link.left_out_failing(rows))
+    if named != "port/a/in.c (port/a/in.c:12: use of undeclared identifier 'x')":
+        fails.append("left_out_named: %r" % named)
+    refused = link.left_out_line(rows, "windows", False)
+    allowed = link.left_out_line(rows, "windows", True)
+    quiet = link.left_out_line(rows, "linux", False)
+    if named not in refused or "FAILS" not in refused or "1 " + link.LEFT_OUT_TEST not in refused:
+        fails.append("left_out_line, refused: %r" % refused)
+    if named not in allowed or "FAILS" in allowed or link.LEFT_OUT_FLAG not in allowed:
+        fails.append("left_out_line, allowed: %r" % allowed)
+    if "none that fails it" not in quiet or "1 " + link.LEFT_OUT_TEST not in quiet:
+        fails.append("left_out_line, nothing failing: %r" % quiet)
+    link.write_left_out(ldir / "port-left-out.tsv", rows)
+    lines = (ldir / "port-left-out.tsv").read_text().splitlines()
+    if lines[0].split("\t") != list(link.LEFT_OUT_COLUMNS) or len(lines) != 4 or \
+            lines[1].split("\t")[:4] != ["windows", "port/a/in.c", link.LEFT_OUT_COMPILE + " for Windows", "yes"]:
+        fails.append("port-left-out.tsv: %r" % lines[:2])
+    # 3. InterruptNotes: Python's handler replaced and put back; an ignored interrupt left alone
+    before = signal.signal(signal.SIGINT, signal.default_int_handler)
+    try:
+        notes = link.InterruptNotes()
+        signal.pthread_kill(threading.main_thread().ident, signal.SIGINT)
+        time.sleep(0.05)
+        first, again = notes.take(), notes.take()
+        notes.close()
+        back = signal.getsignal(signal.SIGINT) is signal.default_int_handler
+        if not notes.times or len(first) != 1 or again or not back:
+            fails.append("InterruptNotes: noted %s, taken %s then %s, Python's handler back: %s" % (
+                notes.times, first, again, back))
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        ignored = link.InterruptNotes()
+        kept = signal.getsignal(signal.SIGINT) is signal.SIG_IGN
+        ignored.close()
+        if ignored.noting or not kept or signal.getsignal(signal.SIGINT) is not signal.SIG_IGN:
+            fails.append("InterruptNotes: an ignored interrupt is not left as it is")
+        # 4. Ctrl+C as the run ends by itself: the run's own status, in every try
+        program = ldir / "ends_at_interrupt.py"
+        program.write_text(LEFTOUT_PROGRAM)
+        seen = collections.Counter()
+        for i in range(LEFTOUT_TRIES):
+            own_notes = i % 2 == 0
+            signal.signal(signal.SIGINT, signal.default_int_handler)
+            notes = link.InterruptNotes() if own_notes else None
+            timer = threading.Timer(0.8 + 0.05 * i, press_ctrl_c, [link])
+            ended = {}
+            timer.start()
+            try:
+                status, outs, err = link.run_image(sys.executable, ldir, 30, extra=[str(program)], ended=ended,
+                                                   notes=notes)
+                late = notes.take() if notes is not None else []
+            except KeyboardInterrupt:
+                status, late = "passed on", []
+            finally:
+                timer.cancel()
+                if notes is not None:
+                    notes.close()
+            if status == 7 and not ended and own_notes and len(late) == 1:
+                seen["the run's own end, status 7, the interrupt left in the caller's notes"] += 1
+            elif status == "passed on" and not own_notes and not ended:
+                seen["with no notes of the caller's: the interrupt passed on once the run's end was collected"] += 1
+            elif status is None and ended.get("interrupted") is not None and ended.get("status") in (
+                    7, -link.TIME_SIGNAL) and not ended.get("killed"):
+                seen["the interrupt first, then the run's end (status %s)" % ended["status"]] += 1
+            else:
+                fails.append("try %d (%s): a run that ends with 7 at the interrupt reads status %s, ended %s, "
+                             "notes %s" % (i + 1, "the caller's notes" if own_notes else "no notes", status,
+                                           ended, late))
+    finally:
+        signal.signal(signal.SIGINT, before if before is not None else signal.SIG_DFL)
+    shutil.rmtree(ldir)
+    if fails:
+        print("FAIL leftout: " + "; ".join(fails))
+        return 1
+    print("ok   leftout: a test and a file a folder deeper are left out by rule, a file in a folder of port/ is "
+          "not; a file that does not compile is named with the place and text of the compiler's first error, "
+          "fails its link unless %s and comes first in port-left-out.tsv; Ctrl+C is noted, not raised, and "
+          "Python's handler put back; a run that ends by itself (status 7) at the interrupt, %d tries: %s" % (
+              link.LEFT_OUT_FLAG, LEFTOUT_TRIES, "; ".join("%d %s" % (n, k) for k, n in sorted(seen.items()))))
+    return 0
+
+
 def check_bridge(link, compile_cmd, out, drv, asm, compiler):
     """A Linux-named link's bridge (port/link.py's linux_names): the game
     file's calls reach the port's Microsoft-named definitions through the
@@ -2482,6 +2635,13 @@ def check_bridge(link, compile_cmd, out, drv, asm, compiler):
     want = {"port_test_bridge_s": "bridged", "port_test_bridge_f": "bridged"}
     if cpp:
         want["_Z20port_test_bridge_cppmPKc"] = "bridged"
+        # the other way round: the Microsoft name the port file calls, to the game's operator delete
+        want["??3@YAXPAX@Z"] = "bridged"
+    back = dict((r[0], r[2]) for r in rows).get("??3@YAXPAX@Z")
+    if cpp and back != link.GAME_RUNTIME_PREFIX + "_ZdlPv":
+        print("FAIL bridge: operator delete's Microsoft name is bridged to %s (expected the game's, %s)" % (
+            back, link.GAME_RUNTIME_PREFIX + "_ZdlPv"))
+        return 1
     if any(status.get(k) != v for k, v in want.items()) or \
             not status.get("port_test_bridge_bad", "").startswith("not bridged: the game calls it as __stdcall, 4 bytes"):
         print("FAIL bridge: the rows say %s" % status)
@@ -2506,7 +2666,9 @@ def check_bridge(link, compile_cmd, out, drv, asm, compiler):
         return 1
     print("ok   bridge: %d names bridged (a standard call, a fast call%s), each call's result and the stack "
           "pointer as the call's own; the one declared with 4 bytes against the port's @8 not bridged" % (
-              len(want), ", a C++ standard call" if cpp else "; no llvm-undname, so no C++ name"))
+              len(want), ", a C++ standard call; and the other way round operator delete's Microsoft name, "
+              "which only the port file calls, to the game's operator delete" if cpp
+              else "; no llvm-undname, so no C++ name"))
     return 0
 
 
@@ -3944,6 +4106,8 @@ def main():
     failures += check_windows(link, out)
     # reuse: --reuse's comparison of commands and times, and the Windows run's wait at Ctrl+C
     failures += check_reuse(link, out)
+    # leftout: the port files a link leaves out, and Ctrl+C as a run ends by itself
+    failures += check_leftout(link, out)
     # output: a long standard output kept whole beside run.log
     failures += check_output(link, out)
     # cleanup: the run's generated files deleted once read, and the frame's numbers
