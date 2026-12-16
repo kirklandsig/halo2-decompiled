@@ -43,6 +43,11 @@ static D3DSurface *g_back;
 static D3DSurface *g_depth;
 static DWORD g_width = 640, g_height = 480;
 static DWORD *g_expected;
+/* the copy of the front buffer (round 349: the device flips as the
+   console does, so after a Swap the back buffer is the other memory and
+   the frame presented is the front buffer's; the two copies change places
+   at every Swap) */
+static DWORD *g_shown;
 static unsigned char *g_read;
 static int g_frames;
 
@@ -158,6 +163,9 @@ static void present(void)
 	g_frames++;
 	printf("frame %d %lu %lu %08lx\n", g_frames, (unsigned long)g_width, (unsigned long)g_height,
 		(unsigned long)checksum((unsigned char const *)g_expected, g_width * g_height * 4));
+	DWORD *shown = g_shown;
+	g_shown = g_expected;
+	g_expected = shown;
 }
 
 /* ---- the comparisons ---- */
@@ -176,6 +184,24 @@ static bool memory_holds_expected(void)
 	for (DWORD y = 0; y < g_height && same; y++)
 		same = memcmp((BYTE *)locked.pBits + y * locked.Pitch, g_expected + y * g_width, g_width * 4) == 0;
 	D3DSurface_UnlockRect(g_back);
+	return same;
+}
+
+/* the front buffer's memory through a lock (the backend's image comes to
+   it first) against the copy of the frame last presented */
+static bool shown_holds_expected(void)
+{
+	D3DSurface *front = NULL;
+	D3DLOCKED_RECT locked;
+	bool same = true;
+	D3DDevice_GetBackBuffer(-1, D3DBACKBUFFER_TYPE_MONO, &front);
+	if (!front)
+		return false;
+	D3DSurface_LockRect(front, &locked, NULL, 0);
+	for (DWORD y = 0; y < g_height && same; y++)
+		same = memcmp((BYTE *)locked.pBits + y * locked.Pitch, g_shown + y * g_width, g_width * 4) == 0;
+	D3DSurface_UnlockRect(front);
+	D3DResource_Release(front);
 	return same;
 }
 
@@ -214,9 +240,10 @@ int main()
 	bool checking = drawing && strstr(backend, "checked") != NULL;
 	printf("backend %s\n", backend);
 	g_expected = (DWORD *)malloc(640 * 480 * 4);
+	g_shown = (DWORD *)malloc(640 * 480 * 4);
 	g_read = (unsigned char *)malloc(640 * 480 * 4);
 	for (DWORD i = 0; i < 640 * 480; i++)
-		g_expected[i] = 0;
+		g_expected[i] = g_shown[i] = 0;
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &g_back);
 	D3DDevice_GetDepthStencilSurface(&g_depth);
 	D3DDevice_SetRenderTarget(g_back, g_depth);
@@ -304,7 +331,7 @@ int main()
 		TEST_CHECK("draw", "register 0 ends a vertex; four bytes in register 9 are red, green, blue and alpha; "
 			"a quad of two vertices draws nothing", backend_holds_expected());
 		present();
-		TEST_CHECK("draw", "the first frame, byte for byte", backend_holds_expected());
+		TEST_CHECK("draw", "the first frame, byte for byte", shown_holds_expected());
 	}
 
 	/* ---- frame 2: the write mask, the viewport, the target's edges,
@@ -439,13 +466,14 @@ int main()
 			backend_holds_expected() && after.undrawn == before.undrawn &&
 			(drawing ? after.backend == before.backend + 2 : after.software == before.software + 2));
 		present();
-		TEST_CHECK("draw", "the second frame, byte for byte", backend_holds_expected());
+		TEST_CHECK("draw", "the second frame, byte for byte", shown_holds_expected());
 	}
 
 	/* ---- frame 3: the game reads what was drawn (a lock) and writes
 	   into it; a draw after that keeps the game's pixels ---- */
 	{
-		TEST_CHECK("draw", "the back buffer's memory holds the draws, through a lock", memory_holds_expected());
+		TEST_CHECK("draw", "the back buffer's memory holds what was drawn into it (since the flip, the first frame's), "
+			"through a lock", memory_holds_expected());
 		D3DLOCKED_RECT locked;
 		D3DSurface_LockRect(g_back, &locked, NULL, 0);
 		for (DWORD y = 300; y < 340; y++)
@@ -460,7 +488,7 @@ int main()
 		expect_rectangle(200, 320, 260, 360, 0xffffffffu, 0xff808080);
 		TEST_CHECK("draw", "a draw after the game's own pixels keeps them around it", backend_holds_expected());
 		present();
-		TEST_CHECK("draw", "the third frame, byte for byte", backend_holds_expected());
+		TEST_CHECK("draw", "the third frame, byte for byte", shown_holds_expected());
 	}
 
 	/* ---- frame 4 (the frame file): a grid of 192 quads of 40 x 40 with
@@ -477,7 +505,7 @@ int main()
 			}
 		TEST_CHECK("draw", "192 quads on whole pixels, byte for byte", backend_holds_expected());
 		present();
-		TEST_CHECK("draw", "the fourth frame, byte for byte", backend_holds_expected());
+		TEST_CHECK("draw", "the fourth frame, byte for byte", shown_holds_expected());
 	}
 
 	/* ---- frame 5: triangles with corners anywhere (whole, half and
@@ -548,16 +576,16 @@ int main()
 		}
 		draw_counts counts = read_draw_counts();
 		TEST_CHECK("draw", "every vertex ran through the program with no operation it did not know", counts.faults == 0);
-		present();
-		/* what the backend holds against the memory, through a lock: the
-		   same frame; with the check the memory is the software
+		/* what the backend holds against the memory, through a lock, right
+		   before the frame is presented (after the Swap the back buffer is
+		   the other memory): the same frame; with the check the memory is the software
 		   rasteriser's, and the two weigh blended colours each in its own
 		   way */
 		unsigned long apart = 0;
 		int most = 0;
 		if (port_backend_read_back_buffer(g_read, bytes) == bytes)
 		{
-			printf("drawn %d %08lx\n", g_frames, (unsigned long)checksum(g_read, bytes));
+			printf("drawn %d %08lx\n", g_frames + 1, (unsigned long)checksum(g_read, bytes));
 			D3DLOCKED_RECT locked;
 			D3DSurface_LockRect(g_back, &locked, NULL, 0);
 			for (DWORD y = 0; y < 480; y++)
@@ -580,7 +608,7 @@ int main()
 		}
 		else
 			apart = ~0ul;
-		printf("apart %d %lu pixels, by at most %d\n", g_frames, apart, most);
+		printf("apart %d %lu pixels, by at most %d\n", g_frames + 1, apart, most);
 		/* where the backend's pixel stage weighs the colours in the
 		   software path's steps, every draw goes through it (graphics_target.c)
 		   and the two frames are the same, byte for byte */
@@ -588,6 +616,7 @@ int main()
 			"the software rasteriser's frame, the same where the backend weighs in its steps, else at most a few "
 			"blended pixels one step apart)",
 			checking && !port_vulkan_weighs() ? apart <= 31 && most <= 1 : apart == 0);
+		present();
 	}
 
 	/* ---- frame 6: the push words the game writes itself ---- */
@@ -669,7 +698,7 @@ int main()
 		}
 		present();
 		TEST_CHECK("draw", "function_23ed30's constant colour and inline positions, function_1ef70's end word: drawn by the "
-			"frame's end", backend_holds_expected());
+			"frame's end", shown_holds_expected());
 		draw_counts after = read_draw_counts();
 		TEST_CHECK("draw", "the push words were all read and run (none passed over), 12 vertices",
 			after.read > before.read && after.passed == before.passed && after.runs == before.runs + 12);
@@ -790,11 +819,11 @@ int main()
 		port_stream_counts(&drawn1, &read1, &undrawn1);
 		TEST_CHECK("draw", "D3DDevice_DrawVertices and D3DDevice_DrawIndexedVertices read the vertices from the streams "
 			"(the buffer word's data, the stride, the offset, the table's stream and place) and draw a quad from a "
-			"first vertex, a strip and a list through indices", backend_holds_expected());
+			"first vertex, a strip and a list through indices", shown_holds_expected());
 		TEST_CHECK("draw", "three stream draws drawn (14 vertices read), the one whose buffer the device cannot read "
 			"counted and not drawn", drawn1 == drawn0 + 3 && read1 == read0 + 14 && undrawn1 == undrawn0 + 1);
 		TEST_CHECK("draw", "a scalar result paired with a vector operation that writes only an output goes to "
-			"temporary 1 (the test's own program places its quad through it)", backend_holds_expected());
+			"temporary 1 (the test's own program places its quad through it)", shown_holds_expected());
 		printf("stream draws %lu vertices %lu undrawn %lu\n", drawn1, read1, undrawn1);
 	}
 
@@ -816,6 +845,7 @@ int main()
 		D3DResource_Release(g_depth);
 		D3DDevice_Release();
 	}
+	test_window_line();
 	printf("done %d failures\n", test_failures);
 	return test_failures ? 1 : 0;
 }

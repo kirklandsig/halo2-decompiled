@@ -112,19 +112,27 @@ char *__cdecl fgets(char *line, int size, FILE *file);
 int __cdecl fgetc(FILE *file);
 int __cdecl fseek(FILE *file, long offset, int origin);
 long __cdecl ftell(FILE *file);
-/* the standard output only through printf (msvcrt.dll's; a header's form
-   of stdout differs between C libraries, as stderr's does) */
+/* the standard output: the C library's own stream, the one its printf
+   writes to, so a text sent to stdout and printf's keep their order. Each
+   C library DLL gives that stream its own way, so the start-up's part for
+   the DLL (windows/start_msvcrt.c, windows/start_ucrtbase.c) returns it:
+   a program that uses stdout links that part, as every Windows program of
+   the port does */
 int __cdecl printf(const char *format, ...);
+FILE *__cdecl port_windows_c_library_stdout(void);
+#define stdout (port_windows_c_library_stdout())
 /* a header's form of stderr differs between C libraries, so here stderr
-   is a marker: fprintf and fputs write a text for it to the C library's
-   handle 2 (port_host_error_text; fprintf's text is cut at 1 KB there),
-   and pass any other stream on to the C library. The formats are the
-   Windows C library's (msvcrt.dll knows no %zu). */
+   is a marker: fprintf, fputs and fputc write a text for it to the C
+   library's handle 2 (port_host_error_text; fprintf's text is cut at 1 KB
+   there), and pass any other stream on to the C library. The formats are
+   the Windows C library's (msvcrt.dll knows no %zu). */
 #define stderr ((FILE *)0)
 int port_host_fprintf(FILE *stream, const char *format, ...);
 #define fprintf port_host_fprintf
 int port_host_fputs(const char *text, FILE *stream);
 #define fputs port_host_fputs
+int port_host_fputc(int character, FILE *stream);
+#define fputc port_host_fputc
 
 /* snprintf with C99's answer (the length the whole text needs, and the
    buffer always ended); the C library's _vsnprintf ends nothing when the
@@ -489,6 +497,8 @@ static inline float port_host_expf(float x) { return (float)exp(x); }
 static inline float port_host_logf(float x) { return (float)log(x); }
 static inline float port_host_sinf(float x) { return (float)sin(x); }
 static inline float port_host_cosf(float x) { return (float)cos(x); }
+static inline float port_host_asinf(float x) { return (float)asin(x); }
+static inline float port_host_log10f(float x) { return (float)log10(x); }
 /* 2 to a power, exact for a whole power (host_windows.c; not written as
    pow(2, x), which the compiler turns into a call of the C library's
    exp2, and msvcrt.dll has none) */
@@ -511,6 +521,8 @@ long port_host_lrintf(float x);
 #define logf port_host_logf
 #define sinf port_host_sinf
 #define cosf port_host_cosf
+#define asinf port_host_asinf
+#define log10f port_host_log10f
 #define exp2 port_host_exp2
 #define exp2f port_host_exp2f
 #define log2 port_host_log2
