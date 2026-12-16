@@ -4751,6 +4751,12 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // the two final flag bits as TEST_FIELD_BIT(flags & 2) and (flags & 4), a const track definition pointer and
 // `start_with_fade` through TEST_FIELD_BIT 495 each (same code); the lookup identifier preset to `identifier` and
 // replaced under `if (combine_sources)` 567. Body unchanged at 495.
+// M3 lane 15 r233 (fast, control 495 at 2504/2518 B, +0x4): the energy loop's squares written as
+// `(gains[i] * gain) * (gains[i] * gain)` 495, `definition->tracks + i` 495 and the lookup identifier as an if/else
+// 495 (the same code each); `state == 0 || state == 1` for the shift test 625 (2500 B); the loop test written
+// `track_count > i` 496. Reading: this build cuts the track pointer into seven short pieces (none spans the loop)
+// while the track definition keeps one 29-reference web in EBP; retail keeps the track whole in EBP. Body unchanged at
+// 495.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

@@ -1921,6 +1921,13 @@ long function_10f5f0(long object_index);
 // `-=` 561 each and the name list initialised in its declaration 561 (the same code). Retail 0xb77d0 takes the object
 // index in ESI and the angular velocity in EAX and pushes only the linear velocity (`ret 4`); 16 matched functions call
 // it. Still BLOCKED-BY 0xb77d0.
+// M3 lane 5 r331 (reduced-image screen; control 561 at 2264 B): the point sum's count, total and index declared at
+// the top of the simulated arm 561 (the same code); `changed` declared first 564; the flags_c0 local dropped for a field
+// read at each use 567; the kill-volume rate and damping ahead of the bounds reads 597 (2228 B). With 0xb77d0's
+// own-parameter address read taken out (a plain local copy of the pointer, or a const-qualified parameter), this
+// function scores 558 and 512 (the second with a reduced-image caveat on 0x2056e0), but 0xb77d0 then takes the linear
+// velocity in ECX and tail-calls 0xbba20 where retail pushes it and returns with `ret 4` (MATCH -> 56 both ways), so
+// neither is keepable. Still BLOCKED-BY 0xb77d0. Body unchanged.
 // @retail 0xefde0
 bool __stdcall function_efde0(long vehicle_index)
 {
@@ -4191,6 +4198,11 @@ real g_47ff30 = 2.5f;
 // ahead of its forward 673; its scale set after the two axes 673; its left from the copied rows 722 (3274 B); from
 // the vehicle's up and the copied forward 736 (3265 B); the desired transform's up copied ahead of its left 672 (the
 // same code). Body unchanged.
+// M3 lane 5 r331 (reduced-image screen; control 672 at 3244 B): the up vector's first two rows as
+// `-facing->k * facing->i` 709 (3220 B); a named friction coefficient (definition +0x27c) for all three friction
+// calls 718; the three directional force scalars computed forward, up, left 715; each friction passed straight to
+// vector3f_add_scaled 679 (3232 B); the rotation, axis and angle declared with the velocities at the top 672 (the same
+// code). Body unchanged.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -8391,6 +8403,11 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // addresses the vehicle's fields from EBP. Forms: the cross through the vehicle's forward 948 and the forward row
 // copied from the vehicle 948 (the same code); the cross ahead of the two row copies 1127; the cross on the copied up
 // with the forward pointer 966; on the vehicle's up with the copied forward 1144 (5075 B). Body unchanged.
+// M3 lane 5 r331 (reduced-image screen; control 948 at 5094 B). Lane 15 r229's held lead form (late speed, bool
+// boosting, do/while reversal, MAX/MIN lift, block-scoped difference matrix, torque through vector3f_scale) re-measured
+// on main: 1047 (5114 B, first difference +0x33). On it: the target rows through vector3f_scale, `drift` at function
+// scope, the strafe velocity and acceleration at function scope, the slip's two products in the other order, a named
+// torque scale: 1047 each (the same code). Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {
