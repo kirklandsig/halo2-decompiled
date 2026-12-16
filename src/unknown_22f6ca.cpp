@@ -988,6 +988,11 @@ void function_22fba9(c_class_1473c9 *screen)
 // local shared by all five loops, declared at the pane block's top, 23; the pane pointer `const` 23; the flag `bool const`
 // 23 (the 23s the same code); every loop on its own `for`-scoped counter 73; the shared result local with `long i = 0;`
 // above the pane lookup 25. Body unchanged.
+// M3 lane 5 r330 (fast screen; control 23 at 416 B): the pane declared in the `if` condition with `long i = 0;` at the
+// block's top 66; that with `long i = 0;` above the `if` 25; the text and model results declared in their `if`
+// conditions 23; the model's alone 23; the bitmap loop as a `while` with `i++` at its end 23 (the 23s the same code).
+// Allocator view unchanged: the screen's model-loop pieces are never coloured, so the push base is a scratch copy of
+// ESI. Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

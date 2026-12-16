@@ -1844,6 +1844,12 @@ void function_1e3b60(long actor_index);
 // M3 lane 13 r237 (fast screen with 0x262ba0, control 404, and 0x263210 and 0x265680, MATCH each run): five forms of
 // 0x262ba0's loop flags, prior state and case 2 (listed in its note, 0x262ba0 402 to 433) 25 here in every form; the
 // index is still pushed for 0x262ba0. Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 5 r330 (fast screen with 0x1e36d0 and 0x1e3860, both MATCH each run; control 25): the published-actor store
+// ahead of the lookup 25; the reset's fresh lookup and its stores in their own `{}` block 25; the swarm tests written
+// `!= 0` 25; the parameter `long const` 25; the actor pointer `byte *const` 25 (all the same code: the only real
+// difference is still the pushed argument to 0x262ba0, retail's `mov eax, ebx`). Retail's 0x262ba0 expands 0x2641c0
+// (no call to it; its 0x28fa60 call and a reuse of the cached masked actor offset sit in 0x262ba0), which this build
+// keeps out of line through its existing noinline declaration. Body unchanged; still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {

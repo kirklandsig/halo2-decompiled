@@ -1939,6 +1939,11 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // (same code). On that form the helper's `tij` as `(t * axis->j) * axis->i` 315, unparenthesised `t * axis->i *
 // axis->j` 316 (1456 B; 324 without the initialiser; 0x22850 114 on all three); dropping `limit`, `half` or `inv` (one,
 // two or all three) 308-349. Helper and body unchanged at 199.
+// M3 lane 5 r330 (fast screen with 0x1726d0 and 0x170fd0, both MATCH each run; control 199 at 1468/1464 B, +0x2a): the
+// half angle as `0.5f * view->vertical_field_of_view` 199; the first tangent's argument as `0.5f * view->field_of_view`
+// 199; the matrix declared ahead of the forward copy 199 (the three the same code); the ratio stored at the very end,
+// after the deviation, 347 (+0x9); re-measured on this base: the deviation through `sqrt(length_sq3f(&diff))` 199 (same
+// code), the clamp as `dot = dot > limit ? dot : limit;` 303 (1466 B). Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {
