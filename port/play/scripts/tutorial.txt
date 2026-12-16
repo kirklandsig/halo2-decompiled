@@ -1,0 +1,209 @@
+# port/play/scripts/tutorial.txt: a scripted gamepad (port/runtime's format)
+# that takes the game through the menus to the first campaign level (the
+# presses of campaign.txt, at its times), lets the first level's opening play
+# to its end, and then plays the start of the second level, whose tutorial
+# waits for the player (round 393; run.py --xbe names the player's
+# executable). Look phase, 470 to 582 s: the look stick down for 2 s, then
+# up for 2 s, every 20 s (three look tests pass on looking down, up, down);
+# at 592 s down for 1.8 s, which brings the view from straight up to about
+# level (the pitch moves 27 to 60 degrees a second at this pace). Walk phase,
+# 600 to 830 s: the move stick forward in legs of 4, 4, 8, 8, 12, 12, ... 24 s,
+# each followed by the action button (x-button) held 1 s and a turn right on
+# the look stick (half a second): a square spiral. Its first leg passes the
+# walk test (a volume in front of the start); the spiral then comes near the
+# place the next test wants (round 393's runs: within 2.5 of it at 612 and
+# 742 s; it is 5.4 from the start, to the right). Action phase, from 835 s:
+# the action button held 1 s, then a small turn right, every 8 s: the next
+# test waits for a device group's value, which a control the player uses
+# near a place of the level can set.
+# Times are seconds after the game's input start-up; each line's comment
+# names the screen or the level's test it is meant for.
+30      press start-button 8       # title screen: start
+55      press a-button 8           # choose profile: A on the new profile (the first entry)
+80      press start-button 8       # profile name keyboard: start (ends it with the offered name)
+105     press a-button 8           # main menu: A on its first entry (campaign)
+130     press a-button 8           # campaign options: A on the first entry (a new campaign)
+155     press a-button 8           # select level: A on the only level offered (the first)
+180     press a-button 8           # choose difficulty: A on the entry offered (the second of four)
+205     press a-button 8           # spare: moves on a screen that came late (the load ignores it)
+230     press a-button 8           # spare: as above
+255     press a-button 8           # spare: as above
+470     stick right 0 -1           # second level, look test: look down
+472     stick right 0 0            # second level, look test: centred
+480     stick right 0 1            # second level, look test: look up
+482     stick right 0 0            # second level, look test: centred
+490     stick right 0 -1           # second level, look test: look down
+492     stick right 0 0            # second level, look test: centred
+500     stick right 0 1            # second level, look test: look up
+502     stick right 0 0            # second level, look test: centred
+510     stick right 0 -1           # second level, look test: look down
+512     stick right 0 0            # second level, look test: centred
+520     stick right 0 1            # second level, look test: look up
+522     stick right 0 0            # second level, look test: centred
+530     stick right 0 -1           # second level, look test: look down
+532     stick right 0 0            # second level, look test: centred
+540     stick right 0 1            # second level, look test: look up
+542     stick right 0 0            # second level, look test: centred
+550     stick right 0 -1           # second level, look test: look down
+552     stick right 0 0            # second level, look test: centred
+560     stick right 0 1            # second level, look test: look up
+562     stick right 0 0            # second level, look test: centred
+570     stick right 0 -1           # second level, look test: look down
+572     stick right 0 0            # second level, look test: centred
+580     stick right 0 1            # second level, look test: look up
+582     stick right 0 0            # second level, look test: centred
+592     stick right 0 -1           # second level: look down to about level
+593.8   stick right 0 0            # second level: centred
+600     stick left 0 1             # second level, walk tests: forward 4 s
+604     stick left 0 0             # second level, walk tests: stop
+604.5   press x-button 1           # second level, device test: the action button
+606.5   stick right 1 0            # second level, walk tests: a turn right
+607     stick right 0 0            # second level, walk tests: centred
+608     stick left 0 1             # second level, walk tests: forward 4 s
+612     stick left 0 0             # second level, walk tests: stop
+612.5   press x-button 1           # second level, device test: the action button
+614.5   stick right 1 0            # second level, walk tests: a turn right
+615     stick right 0 0            # second level, walk tests: centred
+616     stick left 0 1             # second level, walk tests: forward 8 s
+624     stick left 0 0             # second level, walk tests: stop
+624.5   press x-button 1           # second level, device test: the action button
+626.5   stick right 1 0            # second level, walk tests: a turn right
+627     stick right 0 0            # second level, walk tests: centred
+628     stick left 0 1             # second level, walk tests: forward 8 s
+636     stick left 0 0             # second level, walk tests: stop
+636.5   press x-button 1           # second level, device test: the action button
+638.5   stick right 1 0            # second level, walk tests: a turn right
+639     stick right 0 0            # second level, walk tests: centred
+640     stick left 0 1             # second level, walk tests: forward 12 s
+652     stick left 0 0             # second level, walk tests: stop
+652.5   press x-button 1           # second level, device test: the action button
+654.5   stick right 1 0            # second level, walk tests: a turn right
+655     stick right 0 0            # second level, walk tests: centred
+656     stick left 0 1             # second level, walk tests: forward 12 s
+668     stick left 0 0             # second level, walk tests: stop
+668.5   press x-button 1           # second level, device test: the action button
+670.5   stick right 1 0            # second level, walk tests: a turn right
+671     stick right 0 0            # second level, walk tests: centred
+672     stick left 0 1             # second level, walk tests: forward 16 s
+688     stick left 0 0             # second level, walk tests: stop
+688.5   press x-button 1           # second level, device test: the action button
+690.5   stick right 1 0            # second level, walk tests: a turn right
+691     stick right 0 0            # second level, walk tests: centred
+692     stick left 0 1             # second level, walk tests: forward 16 s
+708     stick left 0 0             # second level, walk tests: stop
+708.5   press x-button 1           # second level, device test: the action button
+710.5   stick right 1 0            # second level, walk tests: a turn right
+711     stick right 0 0            # second level, walk tests: centred
+712     stick left 0 1             # second level, walk tests: forward 20 s
+732     stick left 0 0             # second level, walk tests: stop
+732.5   press x-button 1           # second level, device test: the action button
+734.5   stick right 1 0            # second level, walk tests: a turn right
+735     stick right 0 0            # second level, walk tests: centred
+736     stick left 0 1             # second level, walk tests: forward 20 s
+756     stick left 0 0             # second level, walk tests: stop
+756.5   press x-button 1           # second level, device test: the action button
+758.5   stick right 1 0            # second level, walk tests: a turn right
+759     stick right 0 0            # second level, walk tests: centred
+760     stick left 0 1             # second level, walk tests: forward 24 s
+784     stick left 0 0             # second level, walk tests: stop
+784.5   press x-button 1           # second level, device test: the action button
+786.5   stick right 1 0            # second level, walk tests: a turn right
+787     stick right 0 0            # second level, walk tests: centred
+788     stick left 0 1             # second level, walk tests: forward 24 s
+812     stick left 0 0             # second level, walk tests: stop
+812.5   press x-button 1           # second level, device test: the action button
+814.5   stick right 1 0            # second level, walk tests: a turn right
+815     stick right 0 0            # second level, walk tests: centred
+835     press x-button 1           # second level, device test: the action button
+839     stick right 1 0            # second level, device test: a small turn right
+839.25  stick right 0 0            # second level, device test: centred
+843     press x-button 1           # second level, device test: the action button
+847     stick right 1 0            # second level, device test: a small turn right
+847.25  stick right 0 0            # second level, device test: centred
+851     press x-button 1           # second level, device test: the action button
+855     stick right 1 0            # second level, device test: a small turn right
+855.25  stick right 0 0            # second level, device test: centred
+859     press x-button 1           # second level, device test: the action button
+863     stick right 1 0            # second level, device test: a small turn right
+863.25  stick right 0 0            # second level, device test: centred
+867     press x-button 1           # second level, device test: the action button
+871     stick right 1 0            # second level, device test: a small turn right
+871.25  stick right 0 0            # second level, device test: centred
+875     press x-button 1           # second level, device test: the action button
+879     stick right 1 0            # second level, device test: a small turn right
+879.25  stick right 0 0            # second level, device test: centred
+883     press x-button 1           # second level, device test: the action button
+887     stick right 1 0            # second level, device test: a small turn right
+887.25  stick right 0 0            # second level, device test: centred
+891     press x-button 1           # second level, device test: the action button
+895     stick right 1 0            # second level, device test: a small turn right
+895.25  stick right 0 0            # second level, device test: centred
+899     press x-button 1           # second level, device test: the action button
+903     stick right 1 0            # second level, device test: a small turn right
+903.25  stick right 0 0            # second level, device test: centred
+907     press x-button 1           # second level, device test: the action button
+911     stick right 1 0            # second level, device test: a small turn right
+911.25  stick right 0 0            # second level, device test: centred
+915     press x-button 1           # second level, device test: the action button
+919     stick right 1 0            # second level, device test: a small turn right
+919.25  stick right 0 0            # second level, device test: centred
+923     press x-button 1           # second level, device test: the action button
+927     stick right 1 0            # second level, device test: a small turn right
+927.25  stick right 0 0            # second level, device test: centred
+931     press x-button 1           # second level, device test: the action button
+935     stick right 1 0            # second level, device test: a small turn right
+935.25  stick right 0 0            # second level, device test: centred
+939     press x-button 1           # second level, device test: the action button
+943     stick right 1 0            # second level, device test: a small turn right
+943.25  stick right 0 0            # second level, device test: centred
+947     press x-button 1           # second level, device test: the action button
+951     stick right 1 0            # second level, device test: a small turn right
+951.25  stick right 0 0            # second level, device test: centred
+955     press x-button 1           # second level, device test: the action button
+959     stick right 1 0            # second level, device test: a small turn right
+959.25  stick right 0 0            # second level, device test: centred
+963     press x-button 1           # second level, device test: the action button
+967     stick right 1 0            # second level, device test: a small turn right
+967.25  stick right 0 0            # second level, device test: centred
+971     press x-button 1           # second level, device test: the action button
+975     stick right 1 0            # second level, device test: a small turn right
+975.25  stick right 0 0            # second level, device test: centred
+979     press x-button 1           # second level, device test: the action button
+983     stick right 1 0            # second level, device test: a small turn right
+983.25  stick right 0 0            # second level, device test: centred
+987     press x-button 1           # second level, device test: the action button
+991     stick right 1 0            # second level, device test: a small turn right
+991.25  stick right 0 0            # second level, device test: centred
+995     press x-button 1           # second level, device test: the action button
+999     stick right 1 0            # second level, device test: a small turn right
+999.25  stick right 0 0            # second level, device test: centred
+1003    press x-button 1           # second level, device test: the action button
+1007    stick right 1 0            # second level, device test: a small turn right
+1007.25 stick right 0 0            # second level, device test: centred
+1011    press x-button 1           # second level, device test: the action button
+1015    stick right 1 0            # second level, device test: a small turn right
+1015.25 stick right 0 0            # second level, device test: centred
+1019    press x-button 1           # second level, device test: the action button
+1023    stick right 1 0            # second level, device test: a small turn right
+1023.25 stick right 0 0            # second level, device test: centred
+1027    press x-button 1           # second level, device test: the action button
+1031    stick right 1 0            # second level, device test: a small turn right
+1031.25 stick right 0 0            # second level, device test: centred
+1035    press x-button 1           # second level, device test: the action button
+1039    stick right 1 0            # second level, device test: a small turn right
+1039.25 stick right 0 0            # second level, device test: centred
+1043    press x-button 1           # second level, device test: the action button
+1047    stick right 1 0            # second level, device test: a small turn right
+1047.25 stick right 0 0            # second level, device test: centred
+1051    press x-button 1           # second level, device test: the action button
+1055    stick right 1 0            # second level, device test: a small turn right
+1055.25 stick right 0 0            # second level, device test: centred
+1059    press x-button 1           # second level, device test: the action button
+1063    stick right 1 0            # second level, device test: a small turn right
+1063.25 stick right 0 0            # second level, device test: centred
+1067    press x-button 1           # second level, device test: the action button
+1071    stick right 1 0            # second level, device test: a small turn right
+1071.25 stick right 0 0            # second level, device test: centred
+1075    press x-button 1           # second level, device test: the action button
+1079    stick right 1 0            # second level, device test: a small turn right
+1079.25 stick right 0 0            # second level, device test: centred

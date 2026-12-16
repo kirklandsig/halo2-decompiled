@@ -2170,6 +2170,19 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // `unit_object` local for the location copy and the raised point through point_offset_along_vector tie 702; a `long`
 // object count 892 (3731 B); `aligned` before `straight` 704, `actor` before `self_unit` 704, `location` or
 // `object_indices` declared at the top 702. Body unchanged at 702.
+// M3 lane GB r167 (14 untried compiled fast trials on the 702 base with all 12 matched peers 0x2c0d00, 0x2c1c00,
+// 0x2c1c70, 0x2c1e70, 0x2c1fb0, 0x2c2060, 0x2c2740, 0x2c2910, 0x2c2a70, 0x2c3030, 0x25d810 and 0x29a190 MATCH every
+// run; control 702 at 3727/3731 B, +0x4a, 921/921 insns, al=148; body unchanged): `distance_squared` before
+// `object_radius` with `!(distance_squared <= r*r)` ties 702 (3727 B, al=155), and combined with 1-expr sphere
+// `squared` + `!(squared <= r*r)` + direction-first sphere dot + grouped `moving | (sphere_flags | obstacle_flags)`
+// scores 699 (-3 under bar, 3727 B, alone or with combined `||` sphere Z-guards); combined `||` sphere Z-guards alone
+// and offset-first marker up dot + direction-first left dot tie 702 (3727 B); a moving-vehicle bool in the vehicle
+// actor check scores 701 (3727 B, -1 under bar, al=147); a shared radius-plus-inflation local 794
+// (3731 B, +0x1); vehicle `vector3d_from_points3d` + `dot3f(direction, &delta)` (or `dot3f_kij`) + direct `+0x248`
+// + direction-first velocity dot 850 each (3726 B, al=132, -16 aligned diffs while flipping marker-loop alignment);
+// keeping `vehicle_index` with `dot3f`/`dot3f_kij` 860 each (3715 B; + sphere/object bundle 859); object
+// `vector3d_from_points3d` + `distance_squared` before `object_radius` 860 (3715 B); dropping `team` in the vehicle
+// check 865 (3711 B). Body unchanged at 702.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

@@ -3340,6 +3340,17 @@ real magnitude3d(vector3f const *v);
 // (2914 B); `fabsf(distance)` in the use-normal test 606 (2909 B); both averages through real_point3d_set(out,
 // sum.x / count, ...) 343 (same code); `s_prism const *prism` 343 (same code); direct `return true`/`return false`
 // exits in place of the result flag 658 (2917 B, +0x13). Body unchanged at 343.
+// M3 lane GB r167 (14 untried compiled fast trials across 2 batches with 0x120790, 0x2469b0, 0x1689b0, 0x1696d0 and
+// 0x1697c0 MATCH every run, plus 8-peer control with 0x16a440, 0x17a380 and 0xc2d00 MATCH and 0 caveats; control 343
+// at 2896/2882 B, +0x2e, fr=0xb964; body unchanged): uninitialized `real separation;` set to `0.0f` inside `if
+// (inside)` (either order with `closest = projected`) drops 343 -> 338 (2896 B, matching all 5 post-loop
+// `inside`/`radius` reload instructions verbatim; -5 under keep bar, NOT kept; reversed `if (!inside)` 347); `0.5f *
+// (negative + positive)`, `vector3f_add(&ray, point)` in all three fallbacks, reversed `<` min-radius comparisons, and
+// declaring `negative` ahead of `positive` all tie 343 (2896 B, same code); split add-then-multiply `middle` 363
+// (2908 B); a 3-site file-local ray-cast-or-add helper sharing `hit` 549 (2909 B) or with a local `hit` 649 (2933 B);
+// `point_offset_along_vector` ray fallbacks 569 (2978 B); false-initialized `use_normal` set `true` in both arms 599
+// (2902 B); `radius <= 0.0f` early return keeping `result` for the rest 646 (2899 B); 3-component `for` loop on both
+// average exits 658 (2934 B). Body unchanged at 343.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

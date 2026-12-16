@@ -1065,6 +1065,17 @@ void function_11bed0(s_location *location, point3f const *point);
 // out-of-line scan 0x16bc00 as well as the head 130 (165 B); the walk as a `for` over the absolute index with the
 // element formed in the body 100 (191 B), the same with both steps through the inline scan 106 (239 B); the pool read
 // from the global at each use 77 (same code). Still BLOCKED-BY 0x11bed0's inline decision (calibration).
+// andrewnakas lanes HP and HS (reduced image, control 77; LTCG inline-decision trace). The one semantic difference
+// is 0x11bed0 expanded here where retail calls it: size 86, cost 81, site frequency 4.5, final 60 (< 71). The cost
+// follows 0x11bed0's generated code, not its spelling: same-code forms (the leaf half through 0x11be90, 0x11be90 in
+// both arms) keep 86 and 0x11bed0 MATCH; code-changing forms move it (if/else cluster store 75, early-return 90,
+// ternary argument 75 with 0x11bed0 35). With retail's cost equal to ours, retail's call needs a site frequency of
+// 1.59 or less (0x1d48f0's site is 2.46 and retail calls there too); every loop shape here is 2.5 or more at the
+// audible test, and only two more 50/50 tests reach it (the redundant `&& data && sound` form). 0x11bed0 is not
+// never-inlined in retail: 46 calls in 41 functions, plus expanded copies in 0x21dde0 (at 0x21de3b), 0x16cee0,
+// 0x16f280 and 0x17c0e0, so `#pragma auto_inline(off)` on it costs 0x11bed0 19, 0x125920 11, 0x14a280 14, 0x1697c0
+// 111, 0x17c0e0 137, 0x1e1500 42 and 0x21dde0 137 (an /Ob0 or /Ob1 file region works through the same eligibility).
+// The lever has to be this site's frequency. Body unchanged.
 // M3 lane GA r165 (28 untried compiled fast trials across 2 batches on the `for`-increment datum walk with all 12
 // matched peers 0x11bed0, 0x11be90, 0x16bc00, 0x219cc0, 0x219d90, 0x21cf80, 0x21a1e0, 0x125920, 0x14a280, 0x1d48f0,
 // 0x21dde0 and 0x21cc60 MATCH every run, 0 caveats on 0x21a100; control 77 at 217/217 B, +0x1, al=79, mk=62; body

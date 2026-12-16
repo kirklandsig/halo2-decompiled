@@ -1,11 +1,95 @@
-/* Render elapsed host time once for all voices, including packet and loop boundaries. */
+/* Render elapsed host time once for all voices, including packet and loop
+   boundaries, on the game's calls and, while a host output plays, on the
+   device's own clock between them. */
+#define _GNU_SOURCE
 #include "state.h"
+#include "voice_source.h"
 #include <math.h>
+#include <pthread.h>
+#include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
 
 static int running, rendering;
 static unsigned session;
 static uint64_t last_ns, clock_fraction;
+
+/* The device's clock. The console's sound hardware plays between the
+   game's calls; here the device renders only when it is called, and the
+   game updates its sound once a frame, so a frame longer than a host
+   output's lead left the host dry. While a host output plays, a thread of
+   the device's own therefore takes the device's lock every tick (10 ms,
+   or HALO2_PORT_SOUND_TICK_MS from 1 to 1000; 0 leaves the rendering to
+   the game's calls), which renders the time since the last call, as any
+   of the game's calls does first. It delivers no completion callbacks:
+   those stay on the game's own thread, at its work call, which delivers
+   every completion seen since its last call. A wave file or no output
+   has no clock thread, so the mixer's pace there is the game's. The
+   thread starts with the first host output and stays for the rest of the
+   process, waiting while none plays (under Wine a process that ends while
+   one of its threads is starting or ending is now and then ended with a
+   fault of Wine's own; a thread that waits does not cause it). */
+enum { default_tick_ms = 10, most_tick_ms = 1000 };
+static pthread_mutex_t tick_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t tick_wake = PTHREAD_COND_INITIALIZER;
+static unsigned tick_ms; /* 0: the thread waits */
+static int tick_started;
+
+static void *tick_thread(void *unused)
+{
+    (void)unused;
+    pthread_mutex_lock(&tick_lock);
+    for (;;) {
+        while (!tick_ms)
+            pthread_cond_wait(&tick_wake, &tick_lock);
+        struct timespec pause = {tick_ms / 1000, (long)(tick_ms % 1000) * 1000000};
+        pthread_mutex_unlock(&tick_lock);
+        nanosleep(&pause, NULL);
+        pthread_mutex_lock(&tick_lock);
+        if (tick_ms) {
+            pthread_mutex_unlock(&tick_lock);
+            sound_lock();
+            sound_unlock();
+            pthread_mutex_lock(&tick_lock);
+        }
+    }
+    return NULL;
+}
+
+static unsigned tick_setting(void)
+{
+    const char *text = getenv("HALO2_PORT_SOUND_TICK_MS");
+    if (!text || !*text)
+        return default_tick_ms;
+    char *end;
+    unsigned long ms = strtoul(text, &end, 10);
+    if (*end || *text == '-')
+        return default_tick_ms;
+    return ms > most_tick_ms ? most_tick_ms : (unsigned)ms;
+}
+
+/* Under the device's lock, as the mixer starts or stops. */
+static void set_tick(unsigned ms)
+{
+    pthread_mutex_lock(&tick_lock);
+    if (ms && !tick_started) {
+        pthread_t thread;
+        tick_started = pthread_create(&thread, NULL, tick_thread, NULL) == 0;
+        if (tick_started) {
+#ifdef __linux__
+            /* named, so a run's per-thread figures can tell it apart */
+            pthread_setname_np(thread, "sound clock");
+#endif
+            pthread_detach(thread);
+        } else {
+            fputs("sound: no clock thread, rendering on the game's calls only\n", stderr);
+            ms = 0;
+        }
+    }
+    tick_ms = ms;
+    pthread_cond_signal(&tick_wake);
+    pthread_mutex_unlock(&tick_lock);
+}
 
 void sound_mix_start(void)
 {
@@ -18,12 +102,15 @@ void sound_mix_start(void)
         clock_fraction = sound_device.frame = 0;
         ++session;
         running = 1;
+        if (sound_output_live())
+            set_tick(tick_setting());
     }
 }
 
 void sound_mix_stop(void)
 {
     running = 0;
+    set_tick(0);
     sound_output_close();
 }
 
@@ -118,6 +205,7 @@ static void render(unsigned count)
         sound_buffer_mix(b, mix, count);
     for (LPDIRECTSOUNDSTREAM s = sound_device.streams; s; s = s->next)
         sound_stream_mix(s, mix, count);
+    sound_voice_mix(mix, count);
     if (mix) {
         sound_bus_mix(mix, count);
         int16_t stereo[2 * sound_block_frames];

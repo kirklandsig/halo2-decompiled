@@ -30,6 +30,8 @@ From the worktree root, with Python 3, clang, nm and addr2line (no Wine):
     python3 port/speed/run.py --name a --image build/speed/title-sw/image-run.elf --graphics software --seconds 150
                                                      # a kept image run again (no link), e.g. two side by side
     python3 port/speed/run.py --compare a b          # kept runs side by side, window by window
+    python3 port/speed/run.py --name c --image build/speed/title-sw/image-run.elf --graphics software --census
+                                                     # with the draws counted by shape (below)
     python3 port/speed/test.py                       # the checks (no data needed)
 
 The data folder is `HALO2_PORT_DRIVE_D` (or `--data`), read only, as
@@ -49,7 +51,10 @@ device's share of them) and the compiled shaders' processor time a frame.
 `--notes` keeps the graphics device's frame notes beside the samples
 (counts: the draws each path drew, the draws the Vulkan backend left to
 the software path and why) and deletes the frame's picture: a frame of
-the user's data is never kept.
+the user's data is never kept. `--census` has the software raster stage
+count the run's draws by shape (`HALO2_PORT_RASTER_CENSUS`, the file the
+stage rewrites every two seconds): for each shape the draws, triangles,
+pixels shaded and written, and the drawing threads' processor time.
 
 ## The table
 
@@ -74,6 +79,21 @@ the user's data is never kept.
   pixel stage printed (pixels shaded both by the draw's compiled pixel
   program and by the interpreter, how many differed, the bytes written
   compared) and the number of differences it reported.
+- **Draws by shape** (`--census`): a shape is what decides a draw's cost
+  in the software stages: the target's size and write mask, the pixel
+  program or the fixed stages, the number of texture stages, fog, the
+  blend's factors and operation, the alpha test, the depth and stencil
+  tests, and each texture stage's mode, format kind, filters and layout.
+  The table lists the shapes by the drawing threads' processor time, with
+  the pixels shaded and the time a pixel, and then the same grouped by the
+  number of the pixel program's combiner stages and by whether the draw's
+  triangles were weighed through 1/w (perspective) or not (flat).
+- **The drawing threads** (`--census`, round 239): the census file's
+  second line, for the whole run: the draws shared between the threads,
+  the draws the drawing thread drew alone because their triangles' box is
+  small, the threads woken for the shared draws, the drawing thread's
+  wall time in the bands it took and waiting for the other threads after
+  them, and its processor time in the draws it drew alone.
 
 ## How the sampler works
 
@@ -216,3 +236,176 @@ threads' time, spread over its many small steps), the raster loop (about
 a sixth), the texture reads (a fifth over the formats' readers), the
 level of detail at each pixel (a twentieth) and, on the main thread, the
 vertex stage (`graphics_program.c`, a fifth of that thread).
+
+## What it found (round 238 of lane 2)
+
+The census (`--census`) on the title menus, with the round's starting
+stages: 79 shapes, 46,301 draws and 286 million pixels shaded in 150
+seconds, 379 ns of the drawing threads' time a shaded pixel. One shape,
+drawn once a frame over the whole 640 x 480 target (two triangles, eight
+combiner stages, four 32-bit textures in rows read with the linear
+filter), had 23% of the time alone; the 3D draws with four combiner
+stages and coordinates through 1/w another 27%; the rest spread over
+shapes of one to eight stages. A 3D draw has about 160 triangles, and
+each of the eight drawing threads set up every triangle of it.
+
+The changes, each exact (the same single-precision steps on the same
+values in the same order, so every pixel is the same), in
+`graphics_pixel.c` and `graphics_raster.c`, the parts headed "round 238":
+
+- **Spans**: groups of four pixels of a row go through the draw's
+  compiled program together. Each pixel's level of detail and texture
+  reads are taken as before when the raster loop reaches it; when four are
+  waiting (or at the row's end) the combiners run on the four at once,
+  each part of a register a vector of the four pixels' values, and then
+  each pixel is finished in its turn (the alpha test, the blend, the late
+  tests, the depth and stencil writes, the bytes). `HALO2_PORT_PIXEL_SPAN=0`
+  shades a pixel at a time as in round 237; with
+  `HALO2_PORT_PIXEL_PLAN=check` each pixel of a span is compared with the
+  interpreter's.
+- A drawing thread skips the setup of a triangle that has no rows of its
+  own (the first thread still sets up every triangle, so the counts stay
+  the same).
+- The level of detail of the four texture stages in one vector each step.
+- A cube map's faces' levels made once a draw and read through the plan's
+  readers (before, each cube read went through the general sampler).
+- Only the registers a span's program reads are cleared for it, and its
+  constants are set out once a draw for each drawing thread.
+- The colour word's four bytes worked out at once.
+- **The row's columns**: before a row's pixels are tested, the three edges
+  give the columns where each can be 0 or more (in double, widened by a
+  column); only those are walked, and each still goes through the exact
+  edge tests, so the same pixels are drawn in the same order.
+- A bilinear read whose weight is 0 skips the texels it leaves out. No
+  gain was measured on the menus (their full-screen draw's coordinates
+  rarely fall on a texel), but it costs nothing measurable either.
+- The texture stage chooses a level and calls the level's reader in line
+  (one call a read in place of two), a texture coordinate's division by a
+  q of 1 is skipped (a division by 1 gives back what it divides), and a
+  span's colours are copied out at a known size (no library call).
+- In the bilinear and point readers a coordinate above 0 (and below
+  2^23) takes its texel's place straight from one conversion: there the
+  floor is the truncation. Before, the place waited for the floor's float
+  and a second conversion.
+
+Tried and left out: the floor of the two coordinates in a vector, without
+branches, made every bilinear reader slower (the branches it replaced are
+well predicted, so the processor ran ahead to the texel reads; the
+branch-free form made each read's address wait for the conversions), and
+the conversion of a texel's bytes by a division in place of the table,
+which is exact but no faster on this host.
+
+Side by side on the title menus (software stage, four runs at a time so
+that each sees the same load), after the last press: the round's start
+1.71 processor-seconds a frame, the end 1.46 (15% less), 0.44 against
+0.46 frames a second at that load; earlier batches gave 14%, 12% and 10%
+less for earlier images. A frame's samples in the pixel stage fell by
+18% and in the raster stage by 10% (the loop itself by 40%; part of that
+moved into the span's finish, which is in the raster stage too). In the
+census, the drawing threads' time a shaded pixel went from 373 to 312
+ns, the full-screen draw's from 351 to 252. The checks: `port/graphics/test.py` passes with
+every frame checksum unchanged; the pixel and draw tests' frames
+(fifteen files, one drawing thread and four) byte-identical between the
+round's starting stages, spans, a pixel at a time, the interpreter and the
+check; whole-game check runs of the round's images with no pixel
+different (26,000 to 48,500 draws, 179 to 312 million pixels each; the
+end image's 48,500 draws and 312 million pixels), and Vulkan check runs
+with no frame different.
+
+What is left on the menus, largest first, in the drawing threads: the
+texture readers (a quarter of the run over the formats, mostly their
+table reads and weighing), the span's combiners (a fifth, spread over the
+program's many small steps), the raster loop with the pixels' finish (a
+sixth), the level of detail (a tenth with its helpers) and the texture
+stage's own steps (a twelfth); on the main thread the vertex stage
+(`graphics_program.c`). A frame of this screen now takes about 1.15
+processor-seconds in the drawing threads and 0.3 in the main thread; 30
+frames a second on eight processors would need about a sixth of the
+drawing work and a tenth of the main thread's.
+
+## What it found (round 239 of lane 2)
+
+The main thread was the question this round: on the title menus it took
+about 0.31 processor-seconds a frame, and the frame waits on it. About
+0.17 s of it was drawing (its share of each shared draw, and the small
+draws), 0.08 s the vertex stage (`graphics_program.c`) and the rest the
+threads' wake-ups, copies of the draw's pixel state and the maths
+library. But its processor time was only part of its frame: the menus
+make about 270 draw calls a frame, and almost every draw's rectangle is
+the whole target, so almost every draw (text and panels of a few hundred
+pixels too) was shared between the eight threads: 250 to 500 shared draws
+a frame, each waking seven threads and waiting for the slowest. On this
+host, loaded by other builds, a woken thread waits milliseconds for a
+processor, so the main thread spent much of each frame waiting.
+
+The changes, each exact (which thread draws a row changes, never how a
+pixel is drawn), in `graphics_raster.c` and `graphics_pixel.c`, the
+parts headed "round 239":
+
+- **The triangles' box decides the sharing**: a draw is shared only when
+  the union of its triangles' boxes (the same snapped boxes the raster
+  loop works each triangle in, clipped to the rectangle) has at least
+  16,384 pixels and 8 rows; a smaller draw is drawn by the drawing thread
+  alone, waking no thread. 84 to 90% fewer shared draws in a run.
+- Each thread is woken alone (its own condition), and only as many as the
+  draw has bands; each band's copy of the draw's pixel state is made by
+  the thread that draws the band, not by the drawing thread for all.
+- **Bands taken by whichever thread comes first**: a shared draw has up
+  to four bands a thread (32 with eight threads, never more than its
+  blocks of rows), and the threads, the drawing thread among them, take
+  them one at a time from one word (the draw's number, its bands and the
+  next band, changed by compare-and-swap); so a thread the host runs late
+  holds up only the band it took, and the drawing thread draws the bands
+  no other thread has taken before it waits. A band is drawn whole by one
+  thread, its triangles in the draw's order, with its own state and
+  counts, as before.
+- The pixel program's constants go into a band's registers when the band
+  starts, not into every band's at each draw (a draw drawn alone sets one
+  band's).
+- `log2f` of 0 is taken as minus infinity at once: the library's way to it
+  is a slow path that sets the error flags (the triangle's level of
+  detail, on both paths; on the Vulkan main thread the maths library fell
+  from 11.1 to 2.5 ms a frame).
+- Two measurement switches: `HALO2_PORT_RASTER_SHARED` (the box's pixels
+  below which a draw is drawn alone; 16384) and `HALO2_PORT_RASTER_BANDS`
+  (the bands a shared draw may have; four a thread, at most 64). Neither
+  changes a pixel. With the census, its second line counts the drawing
+  threads' work (see "The table").
+
+Side by side on the title menus after the last press (software stage,
+four runs at a time): the start image 0.46 and 0.44 frames a second, the
+end image 0.81 and 0.72 (load about 125 on 32 processors), at the same
+1.4 processor-seconds a frame. Earlier batches: the triangles' box (with
+the wake-ups, the copies and log2f) 1.05 to 1.12 against 1.59 and 1.60
+(load about 70); bands taken by the
+first thread 0.65 against 0.96 and 0.98; 8, 16 and 32 bands 0.78, 0.84 and
+0.90 against the start's 0.51, and 64 bands no better than 32. The share
+threshold at 4,096 pixels gave the same as 16,384, at 65,536 less. On the
+campaign's menus (`campaign.txt`, both images side by side) every screen
+ran faster with the end image (the main menu 0.56 against 0.92 frames a
+second, the difficulty screen 1.28 against 3.08, the level's loading
+screen 4.2 to 4.7 against 5.9 to 6.4), and the end image reached the
+level's first game tick 40 s sooner. The Vulkan backend's frame rate is
+the same (1.31 and 1.30): no draw goes to the software stages there.
+
+The checks: `port/graphics/test.py` gives the same output as with the
+round's starting stage files (every checksum; only the measured times and
+the frame writer's file counts move); the pixel and draw tests' frames
+(fifteen files, one drawing thread and four, five ways) byte-identical
+between the starting stage files and each new state; a whole-game run
+with the plan's check (`HALO2_PORT_PIXEL_PLAN=check`) found no pixel
+different in 248 million; and Vulkan runs with the backend's check found
+no frame different (the only close calls are pixels a step apart where
+the software path blended, which the start image's check run shows too).
+
+What is left: the main thread now draws the small draws and the bands no
+other thread took, so its processor time a frame went up (about 0.31 to
+0.38 s) while its frame went down. In a census run of the end image it
+still waited 3.8 ms for each shared draw (a thread the host stopped in
+the middle of its band). The drawing itself is unchanged: about 1.4
+processor-seconds a frame on the menus, three quarters of it in the pixel
+stage. A frame cannot end before the draw that is drawing returns (the
+device takes the pixels' count from it, and the next call may read or
+clear the target), so the main thread cannot go on while the threads
+draw; drawing behind the main thread needs the device to wait for the
+drawing where it reads or writes a target (the graphics README's owner).

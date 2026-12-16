@@ -12,7 +12,7 @@ changes no game file.
 
 | File | What it is for |
 | --- | --- |
-| `run.py` | the run harness: builds the port with port/link.py (or reuses its objects), runs it on the user's own copy of the game's data with a gamepad script (with a time limit, or none until it is stopped), keeps the frames asked for, and writes a short run report under `build/play/NAME/`: with link.py's sampler, the time per frame by game call, and from the kept frames' notes the graphics device's work per frame; `--online-loopback` gives a copy port/online's native families on the loopback address with a port base of its own (two copies on one machine play a system link game), and refuses a base whose game ports another process holds (round 391); the map letters' key is shared safely by runs side by side (round 391) |
+| `run.py` | the run harness: builds the port with port/link.py (or reuses its objects), runs it on the user's own copy of the game's data with a gamepad script (with a time limit, or none until it is stopped), keeps the frames asked for, and writes a short run report under `build/play/NAME/`: with link.py's sampler, the time per frame by game call, and from the kept frames' notes the graphics device's work per frame; `--online-loopback` gives a copy port/online's native families on the loopback address with a port base of its own (two copies on one machine play a system link game), and refuses a base whose game ports another process holds (round 391); the map letters' key is shared safely by runs side by side (round 391); since round 392 the report gives each press's frames while held, and `--cache NAME` keeps the game's cache drives from run to run |
 | `scripts/campaign.txt` | the scripted gamepad that presses through the menus to the first campaign level (Vulkan, `--port-opt 3`, no file trace) |
 | `scripts/campaign-slow.txt` | the same presses farther apart, for the software pixel stage or a run under the file trace |
 | `scripts/title.txt` | start-up to the title screen and the profile choice only (a short run that checks the data and the first press) |
@@ -21,6 +21,8 @@ changes no game file.
 | `scripts/system-link.txt` | the same through the system-link entry, for the build with port/online's native families on a loopback address |
 | `scripts/system-link-host.txt` | the hosting copy of a two-copy system link run on one machine: a new system-link game's lobby, and its start once the other copy is in it |
 | `scripts/system-link-join.txt` | the joining copy of the same run: the list of games found, and a join of the hosting copy's game |
+| `scripts/system-link-host-slow.txt`, `scripts/system-link-join-slow.txt` | the same two copies paced for main's graphics device (round 392): presses 45 s apart from 60 s, longer d-pad holds, and the join's A right after its move |
+| `scripts/tutorial.txt` | campaign.txt's presses, then the start of the second campaign level, whose tutorial waits for the player to look and to walk (round 393, with the player's executable named: `--xbe`): the look stick down and up in turn, a square spiral of walks, then the action button |
 | `test.py` | checks the harness and the scripts with no game data present |
 
 Nothing of the game's data is in this folder or written by it into the
@@ -57,10 +59,23 @@ terminal each, started together; each needs a tag of its own):
     python3 port/play/run.py --script system-link-join --online-loopback 47400,47300 \
         --seconds 2400 --every 15 --png --stand-in g_484b38 --no-trace --name join
 
+On main's graphics device (menu frames of 1 to 5 s with two copies at
+once) the two use the slow scripts instead, with a longer limit
+(round 392, "Two copies on main's device"):
+
+    python3 port/play/run.py --script system-link-host-slow --online-loopback 47300,47400 \
+        --seconds 900 --every 15 --png --stand-in g_484b38 --no-trace --name host
+    python3 port/play/run.py --script system-link-join-slow --online-loopback 47400,47300 \
+        --seconds 900 --every 15 --png --stand-in g_484b38 --no-trace --name join
+
 Each copy takes its base plus the game's ports 1000 to 1006, so the bases
 must be ones no other run on the machine uses (other lanes copy these
 examples: pick others). Since round 391 run.py refuses a run whose own
 base has one of those ports in use, before anything is built or run.
+On main's device the lobby then waits a long time for the game's map
+copies (stop S1, "Two copies on main's device"); `--cache host` and
+`--cache join` (one name per copy) keep each copy's cache drives for the
+next run, which then skips that wait.
 
 The game's data is the folder that holds the user's copy of the disc's
 `maps` folder: `--data DIR`, or `HALO2_PORT_DRIVE_D` from the environment
@@ -72,6 +87,25 @@ drive folders the run made once it has their numbers, and run.py deletes
 what is left. link.py runs in a process group of its own: when run.py is
 stopped (SIGTERM, Ctrl-C) it stops that group, link.py and the game's run
 both, and deletes the scratch root itself, since link.py then cannot.
+
+**The player's executable** (round 393). The physics library takes
+start-up values that port/library's loader reads, at the run's start,
+from the player's own copy of the game's executable
+(port/library/README.md, "Physics start-up"); without them every path
+stops in the level's first game tick (stop 9). `--xbe FILE` (or
+`HALO2_PORT_XBE` in the caller's environment) hands that file to the run
+as `HALO2_PORT_XBE`. run.py never opens it, and nothing it writes names
+it or holds a value the run took from it: the dry run, the settings and
+the report show it as "(the player's executable)", and after the run
+the raw words link.py writes at a fault (the registers and the stack
+words of `run.log`, which could hold such values) are taken out of
+link.py's own `run.log` and the copy beside the report, a line counting
+them in their place; the fault's place and its call chain by function
+names (`run.txt`) stay. `--env` cannot name it, and a run without
+`--xbe` gets no `HALO2_PORT_XBE`.
+
+    python3 port/play/run.py --script campaign --seconds 900 --every 10 --png \
+        --stand-in g_484b38 --no-trace --xbe FILE --cache camp --name first
 
 What run.py passes to port/link.py: `--compiler clang` (the port's
 compiler, msvc-elf), `--reuse` (an object whose command is unchanged is
@@ -109,6 +143,15 @@ describe them in words, and delete them (`--clean`); never keep one.
   caller;
 - each gamepad step with the run second it reached the game and the
   comment of its script line (the screen it is meant for);
+- since round 392, **each press's frames while held**: for every press
+  (a button's down to its up, a stick's push to its centring), the
+  frames the game presented in that time, which are about the number of
+  the game's reads of the gamepad that saw it (one read a pass of its
+  main loop, one frame a pass in the menus), and the pace 20 s around it
+  (the median and the longest time between two frames, and the shortest
+  two frames in a row). A d-pad press that three or more reads saw moved
+  the focus more than once, and one that no read saw was lost
+  ("Two copies on main's device" below);
 - with `--sample` (link.py's sampler), **the time per frame**: the frames
   the game presented between two run seconds (`--profile-from`, by
   default 10 s after the gamepad's last step, and `--profile-to`, by
@@ -194,6 +237,9 @@ reached the game.
 | `system-link.txt` | the fourth entry to a new system-link game's lobby (native families on a loopback address) | main-menu.txt's three, A on the sign-in offer at 130 s, three d-pad downs held 4 s at 170, 210 and 250 s, then A at 290, 330, 370 and 410 s |
 | `system-link-host.txt` | the hosting copy of two on one machine (`--online-loopback`; faster frames): a new system-link game's lobby, started once the other copy is in it | start, A, start, A (the sign-in offer) at 20, 45, 70 and 95 s, held 4 s; two d-pad ups of 0.6 s at 120 and 145 s (the main menu wraps round to system link); A at 170, 195 and 220 s (system link, its profile choice, a new game); A on the lobby at 400 s |
 | `system-link-join.txt` | the joining copy: the list of games found and a join of the hosting copy's game | the host's steps to 195 s; the left stick down for 0.24 s at 300 s (to the second entry, the host's game); A at 325 s |
+| `system-link-host-slow.txt` | the hosting copy on main's graphics device (round 392) | start, A, start, A (the sign-in offer) at 60, 105, 150 and 195 s, held 8 s; two d-pad ups of 3.5 s at 240 and 285 s; A at 330, 375 and 420 s (system link, its profile choice, a new game); A on the lobby at 600 s |
+| `system-link-join-slow.txt` | the joining copy on main's graphics device (round 392) | the host's steps to 375 s; a d-pad down of 1 s at 480 s (to the host's game); A at 481.6 s |
+| `tutorial.txt` | the menus to the first level, its opening, and the second level's first tests (round 393; `--xbe`) | campaign.txt's ten presses at its times; the look stick down for 2 s and up for 2 s every 20 s from 470 to 582 s, then down for 1.8 s at 592 s (the view back to about level); from 600 s a square spiral: the move stick forward for 4, 4, 8, 8, ... 24 s, each leg followed by the action button (X) held 1 s and a turn right of 0.5 s on the look stick; from 835 s the action button held 1 s and a small turn right, every 8 s |
 
 Start and A both move a screen on in these menus (on the profile list
 start selects too, and the name keyboard opens with its finishing key
@@ -450,7 +496,9 @@ own port base (`PORT_ONLINE_PORT_BASE`) and the other copy's base
 390 ran them with lane 4's round 349 device from a scratch copy of the
 port (not on main yet), so the menus drew 1.5 to 6 frames a second. On
 main's device the menus draw about a third as fast, so the steps' times
-and the d-pad presses would need stretching there (not tried).
+and the d-pad presses need stretching there: since round 392,
+`system-link-host-slow.txt` and `system-link-join-slow.txt` ("Two copies
+on main's device" below).
 
 What the two copies did (round 390's fourth pair, with these scripts;
 the fifth, the same scripts again, did the same to within a second;
@@ -538,7 +586,118 @@ through the game's own menus from the title to the shared game's first
 tick, where the physics library's start-up values (stop 9) end it as
 they end every other path.
 
-## Faster frames: lane 4's round 349 device (round 390)
+## Two copies on main's device (round 392)
+
+Lane 4's faster device is not on main yet, so round 392 paced the two
+copies for main's: `system-link-host-slow.txt` and
+`system-link-join-slow.txt`, the same screens and presses as the faster
+pair. Every pair ran on this branch's build (main's device, the Vulkan
+backend on the host's software Vulkan device, `--port-opt 3`, no file
+trace, `--stand-in g_484b38`), both copies started together, at a
+machine load of 80 to 170 from other lanes, with stop J1 stood in for
+by the scratch wrapper of round 391 ("Past the join").
+
+**The pace.** With two copies at once on main's device, the title came
+between 16 and 46 s (so the first press is at 60 s, as in
+`campaign-slow.txt`); each menu screen came within 10 to 20 s of its
+press, so the presses are 45 s apart. The menus' frames, from the
+report's new section (each press's frames while held, "The report"
+above):
+
+| Screen | Time between two frames (two copies at once) |
+| --- | --- |
+| the title, the profile choice, the keyboard, the sign-in offer | 1 to 6.5 s (median 1.4 to 4.5) |
+| the main menu | 1.0 to 3.9 s in the second pair (median 2.0); 2.0 to 5.2 s in the third (median 2.3 to 3.3); up to 6.2 s in the fifth (load 160) |
+| system link's profile choice | 0.6 to 1.2 s |
+| the list of games found | 0.5 to 2.1 s (median 0.7 to 0.8) |
+| a system-link lobby (the host's) | 1.2 to 3.2 s (median 2.0) |
+
+**The main menu's moves.** A d-pad press moves the focus on the first
+read that sees it down, not on the second (its time down, counted at
+most 100 ms a read, is then under 250 ms: `function_1907bf`), and
+again on every read from the third (`function_1907d6`,
+`function_190a3d`). So a press is one move only when one or two reads
+see it: a hold no shorter than the longest frame and shorter than the
+shortest two frames in a row. On the main menu with two copies that
+window is empty (frames of up to 4 to 6 s, and two frames in a row in
+as little as 2 s), so no hold is one move every time. Replayed against
+the eight copies' measured main-menu frames of the second to fifth
+pairs, a hold of 2.5 s is one move in 82 tries of 100 on average, 3 s
+and 3.5 s in 87, 4 s in 84; the best hold grows with the machine's load
+(2.5 to 3 s at a load of 80 to 100, 4.5 to 5 s at 160). Each press must
+land on both copies:
+
+| Pair | Hold | What the two moves did |
+| --- | --- | --- |
+| second | 3 s | the first press one frame on both, one move; the second three frames on both (the two copies' frames came fast at the same moment), two moves: both opened split screen |
+| third | 2.5 s | one and two frames on both: both on system link |
+| fourth | 3 s | two and one frames on both: both on system link |
+| fifth | 3 s, load 160 | one frame, then none on both (frames of 4.7 to 5.2 s around it): the second move lost, both on the last entry |
+| sixth | 3.5 s | one and one frame on the host, two and two on the joining copy: both on system link |
+| seventh | 3.5 s | two and two frames on the host, one and two on the joining copy: both on system link |
+
+The scripts hold 3.5 s.
+
+**The list of games found, and its focus.** The list has the new-game
+entry first and the hosting copy's game second, and wraps round. Its
+frames take 0.5 to 1.1 s, where a stick push of under 250 ms is seen
+by no read half the time, so the move is a d-pad press of 1 s (one or
+two reads at that pace; 97 to 99 tries of 100 in the replay). In the
+third pair the move (then 0.9 s) focused the host's game: the frames at
+5 and 20 s after it showed it focused, with its game type, map and the
+host's player at the right. But by 35 s after it the focus was back on
+the new-game entry, with no press, and the joining copy's A at 45 s
+made a game of its own. In the fourth pair (the move 1 s, A 5 s
+after it) the frame just after the move showed the host's game focused,
+and A still made a new game: the focus had gone back within 5 s.
+
+The cause is the search's timing against main's frame pace, not a game
+fault. The system link search (`function_b2ea0`,
+`src/unknown_0b3570.cpp`), in the joining copy, broadcasts a query
+every 1,500 ms and clears a game it has not heard from for more than
+2,000 ms. The hosting copy answers once a frame, and its lobby's frames
+took 1.3 to 3.2 s (median 2.0) in the fourth pair, so now and then its
+game is cleared from the results until its next answer. The list is
+made again on each of its updates from those results
+(`function_252ed8`, `src/unknown_250155.cpp`): when its count of games
+has changed, its rows are given again and the focus is set again to the
+entry focused before, which a moment before was the cleared game, so
+the focus lands on the new-game entry and stays there when the game
+comes back. At the console's pace (answers many times a second) a game
+is never cleared. So the joining copy's A now comes 0.6 s after the
+d-pad is let go: a later read than the move's (both on one read would
+take A first and skip the move), and as soon after the move as that
+allows. Lane 4's faster device answers several times a second, and
+round 391's pair joined with A 25 s after the move.
+
+**The lobby's wait for the map copies (stop S1).** Once the host
+starts the game, its lobby waits until every player has the map in its
+cache partition. The game copies maps from `d:` into its cache at 1 MB
+every two passes of its main loop (round 389: `function_2141f0`), so at
+main's lobby pace of about 2 s a frame a map of several hundred MB
+takes most of an hour; in the fourth pair the host's lobby still waited
+at its 900 s limit (frames of 1.2 to 2.9 s from 620 to 900 s). Round
+389 measured about 1,400 s for one copy at 1 frame a second. Since
+round 392 run.py's `--cache NAME` keeps the game's two cache drives
+(`z:` and `n:`, where the game keeps its map copies as `cache%03d`
+files and, on `z:`, its preferences) in `build/play/cache/NAME` from
+run to run, through `HALO2_PORT_DRIVE_Z` and `HALO2_PORT_DRIVE_N` (link.py
+never deletes a drive named that way), so a later run finds the maps an
+earlier one copied. The game keeps the copies only while its stored
+preferences (on `z:`) stay the same: a changed preference deletes every
+cache file (`function_2136c0`), so `z:` is kept with `n:`. The profiles
+(`u:`) and `t:` stay in the run's fresh root, so the menus are the same;
+`n:` also holds the game's two saved-game buffers, kept with it. Each
+copy needs a cache of its own (a lock refuses a second live run), a run
+that wanders into the settings screen should not keep its cache (its
+presses there can change the preferences), and the kept drives hold
+copies of the user's maps: `--clean` deletes them. The game takes them:
+the seventh pair, on the caches the sixth left, wrote no cache file,
+its lobby did not wait, and both copies were at the first tick 25 s
+after the host's start (625 s into the run, against 3,106 s on new
+caches). Its start-up check of the cache files (`function_213970`)
+found them whole.
+
 
 Lane 4's round 349 (on its branch, not on main yet) makes Swap flip the
 back and front buffers and keeps a draw's render pass open across draws.
@@ -683,6 +842,21 @@ setting first:
   60 s after the joining copy's A, and the joining copy's list move a
   push of the left stick of under 250 ms, at least 60 s after the host's
   new game;
+- the two-copy scripts for main's device (round 392): the faster pair's
+  screens and presses, the same steps at the same times to the
+  system-link profile choice, the first press at 55 s or later, presses
+  40 s apart or more, start and A held 6 s or more, the main menu's two
+  moves up each a d-pad press of 2 to 4 s, the joining copy's list move
+  one d-pad press down of 0.5 to 1.5 s at least 45 s after the host's new
+  game, its A 0.5 to 2 s after the move is let go, and the host's start
+  at least 90 s after that A;
+- the tutorial script (round 393): campaign.txt's presses at its times
+  first, nothing in the level before the last spare is let go and a
+  minute has passed, a look phase with the look stick down and up four
+  times or more each (no turn in it), a walk phase whose legs never get
+  shorter, each push of either stick centred before the next and both
+  centred at the end, the turns only after the first walk, and the
+  action button (X) only after the last walk, nothing else pressed;
 - `--online-loopback`: `--online-native` passed once, the loopback
   address, this copy's base and the other bases in the run's
   environment, a later `--env` of the same name winning, and bad lists
@@ -709,6 +883,24 @@ setting first:
   shares under each game function, of each call into the port and of the
   innermost port function, a stale sample left out) and the work per
   frame from made-up frame notes;
+- each press's frames while held (round 392), from made-up frame counts:
+  a button's down paired with its own up and a stick's push with its
+  centring, several frames between two rows counted at that row's
+  second, the pace around the press, presses with no up left out, and
+  the report's section;
+- `--cache` (round 392): the cache drives `z:` and `n:` pointed at
+  `build/play/cache/NAME` in the run's environment, kept from one run to
+  the next (the second run finds what the first left), nothing made by a
+  dry run, bad names refused, the lock given back after a run, a lock
+  held by a live process refused and one left by a gone process taken
+  over, and `--clean` deleting the kept drives but not the reports;
+- `--xbe` (round 393), against a stand-in link that names the file it was
+  given and writes raw fault words: the run gets `HALO2_PORT_XBE`, and no
+  dry-run line, settings file, report or log (the copies and link.py's
+  own) names the file or keeps the raw register and stack words; `--env`
+  cannot name it, a missing file is refused, and a run without `--xbe`
+  gets no `HALO2_PORT_XBE`, even one from the environment, and keeps its
+  raw words;
 - the frame counts and the PNG copy (top row first), and the map letters
   (stable from run to run, past Z);
 - the map letters side by side (round 391): eight processes letter the
@@ -717,6 +909,159 @@ setting first:
   an old key that names a map twice keeps the first letter and gives the
   next map the letter after the last in the file, and a lock left over
   from a killed run is taken over.
+
+## Past the physics start-up (round 393)
+
+Main has Codex lane B's loader since 2026-12-15 (port/library/README.md,
+"Physics start-up"), and `--xbe` hands it the player's own executable,
+so stop 9 is gone: every run of round 393 went past the first level's
+first game tick, through the first level and into the second, with no
+fault. The settings of every run below: main's graphics device with the
+Vulkan backend, `--port-opt 3`, no file trace, `--stand-in g_484b38`
+(stop 8), `--xbe`. Described by kind and count only.
+
+**The first level** is its opening alone: from the load's end (about
+190 to 200 s into a `campaign.txt` run) a letterboxed 3D scene plays
+for about 195 s of game time (game time 5,732 at its end, the same as
+port/link/README.md's measurements of round 306) and ends by itself:
+the spare A presses that come during it do not cut it short. The frames
+come at 1 to 5 a second.
+
+**The second level's start.** A loading screen (one line of progress
+text on a dark background) from about 400 s, a letterboxed opening of
+a few seconds with a one-line chapter caption at the lower right, and
+from about 437 s the player's view: a still picture of a wall and a
+floor, 5 frames a second. From about 470 s a circle comes and goes at
+the lower left, where the heads-up display's motion tracker sits (the
+display's parts come on one by one). The level waits for the player:
+its tutorial thread (script 76 in link.py's `scripts.tsv`, with
+`--sample`) tests, in order:
+
+1. three look tests (port/link/README.md, item 13): the player's unit
+   sees an object within a few degrees, or looks down past a threshold;
+   then up; then down again. The look stick pushed fully down or up for
+   2 s passes each: in round 393's run t1 the presses at 470, 480 and
+   490 s passed the three tests, which had been waiting since 466.7,
+   473.3 and 484.0 s. **The tests branch after the third**: the thread
+   compares two of the level's globals (script function 17, `>=`, of
+   globals 17 and 18, which the level's other look threads keep) and goes
+   on either to the walk test (item 2; runs t1, t2b and t3) or to a test
+   of the player's view on another object within 5 degrees, with a script
+   of its own beside it (t4, from 504.5 s to the limit; port/link/README.md
+   saw the same, its item 13). In that branch the player's unit did not
+   move at all (5.4 from the place of item 3 all run, the walks pushing
+   the move stick), and its pitch went to -85 degrees from 607 s. The
+   pushes and their times were the same in t3 and t4; what the two globals
+   count, and so which push decides the branch, is not known yet.
+2. a walk test: the players inside the level's first trigger volume
+   (script function 33). It waited from 528.1 s, and the first push of
+   the move stick forward, at 660 s, passed it at once (661.6 s): the
+   volume is in front of the player's start.
+3. a test of the players' distance to the level's cutscene flag 1
+   (`objects_distance_to_flag`, script function 115,
+   `src/unknown_29f5b0.cpp:750`) against 2.5, polled every 30 ticks,
+   with a hint script every 150 s or so. Walks of 10 s forward with a
+   quarter turn between them, round and round, never came within 2.5
+   of the flag by t1's limit (1,150 s). Watched in run t2b (below): the
+   player's unit is object 166, and the flag is 5.4 from its start, about
+   a right angle to the right of its first walk. A square spiral of
+   walks (4, 4, 8, 8, ... 24 s, a turn right after each) came within
+   1.75 of it (flat distance) at 741 s, and the test passed then; in t3
+   its second leg did, at 612 s. A turn
+   of the look stick held 0.5 s turned the player by 30 to 160 degrees
+   from one turn to the next (the game reads the stick once a frame, and
+   frames come 0.1 to 0.5 s apart), so a walk aimed at the place from the
+   start cannot be written in seconds; the spiral does not need to aim.
+4. a test of a device group's value (`device_group_get`, script function
+   259, against 1.0 with script function 13), from 762 s in t2b and from
+   624 s in t3, polled every tick to the limit (900 and 1,100 s), with no
+   other script thread changing it: the group's value (watched) stayed 0.
+   The same loop gives a hint (a navigation point for the first player,
+   script function 220) while the players are farther than 2.5 from an
+   object of the level (`objects_distance_to_object`, script function
+   114, with script function 15, `>`): the next step waits for the player
+   to go to a control and use it. port/link/README.md's runs of round 307
+   stopped at the same test (its item 14). In t3 the action button (X)
+   from 815 s did not set it: by then the spiral had taken the player 4
+   or more from the place of the third test, and the view was straight
+   up (below).
+
+The look phase leaves the view where its last push left it: in t3 the
+player's unit's pitch (its facing at +0x18c of the object) stayed at
++85.5 degrees, straight up at the ceiling, from 583 s to the limit, so
+every frame of the walks is a dark, nearly even picture. A push held 2 s
+moved the pitch 55 to 120 degrees (27 to 60 a second); since round 393's
+last change `tutorial.txt` pushes down for 1.8 s after its last look up.
+
+How to watch the player (`--watch`, link.py's sampler; each a chain of
+the game's globals, `src/unknown_29f5b0.cpp` and `src/unknown_0b58c0.cpp`
+give the layouts): the player's unit index
+`g_4e8c24->0x44->0x2c` (the players' pool, its data, the first player's
+unit); an object's place `g_4e0300->0x44->OFFSET->0x64` (and `0x68`,
+`0x6c`), where OFFSET is 12 times the object's index (its low 16 bits)
+plus 8 (the object headers' pool, its data, the header's object); its
+facing at `0x18c` to `0x194` of the same object; cutscene flag N's place
+`g_4e0350->0x1e4->0x5c` for N = 1 (`0x24` + `0x38` N; the scenario, its
+flags); device group N's value `g_4e0328->0x44->0x4c` for N = 6 (4 + 12 N).
+A watch cannot take its offset from another watch, so round 393 watched
+the place of every object header up to 511 once (1,030 watches, sampled
+every 4 s; 2,054 every second slowed the menus threefold) to find the
+player's unit, then only that one. The places are the level's data:
+port/play keeps them under `build/` and reports distances and angles
+only.
+
+## How far a run gets (round 393, 2026-12-15)
+
+On this branch (round 392's with main c9db9c772 merged: the physics
+library's loader is on main), with `--xbe`, `--stand-in g_484b38`, main's
+graphics device (Vulkan), `--port-opt 3` and no file trace, at a machine
+load of 100 to 140. No run of the round stopped at a fault: each went
+to its time limit.
+
+| Run | Script, settings | Furthest point |
+| --- | --- | --- |
+| c1 | `campaign.txt`, 900 s, `--cache camp` (cold) | the first level's opening to its end (about 396 s), the second level from about 437 s, its tutorial waiting on its first look test; 4,490 frames |
+| t1 | round 393's first `tutorial.txt` (walks of 10 s with quarter turns), 1,150 s, `--sample 1`, the cache warm | the three look tests and the walk test passed (by 492 and 662 s); the test of the place (flag 1) not passed by the limit; 4,749 frames |
+| t2b | the look phase and a square spiral of walks, 900 s, `--sample 4`, 1,030 watches | the look tests, the walk test (604 s) and the test of the place (742 s) passed; the device group test from 762 s to the limit; 4,274 frames |
+| t3 | `tutorial.txt` with the spiral and an action phase from 815 s, 1,100 s, 10 watches at `--sample 2` | the look tests (492 s), the walk test (604 s) and the place test (612 s) passed; the device group test from 624 s to the limit; 6,099 frames |
+| t4 | round 393's last `tutorial.txt` (the view levelled at 592 s, the action button after every leg), the same watches | the look tests passed, then the other branch (a view test on another object) from 504.5 s to the limit; the player never moved; 5,139 frames |
+| mvvk, l2sw | `campaign.txt`, 600 s, side by side, cold caches of their own: main's Vulkan backend against lane 2's software pixel stage with its spans on (a scratch copy of the port with lane 2's two graphics files) | both in the second level: Vulkan from about 406 s (3.7 frames a second there; the menus 3.2), the software stage from about 506 s (1.2; the menus 1.2) |
+
+**What is left before the second level plays on** (the first level is
+its opening alone, and it plays): the look tests' branch (which of the
+two the tutorial takes after its third look test), the tutorial's device
+group test (item 4 of "Past the physics start-up"), and, for a script
+that lands the
+same in every run, steps keyed to the game's own state rather than to
+seconds (port/runtime's scripted gamepad; requests in round 393's
+report).
+
+## How far a run gets (round 392, 2026-12-15)
+
+On this branch (round 391's with main merged at cbd799bc6; neither the
+physics library's loader nor the join's game-source fix is on main),
+with `--stand-in g_484b38`, main's graphics device and the scratch J1
+wrapper:
+
+- System link, two copies, `system-link-host-slow.txt` and
+  `system-link-join-slow.txt` (the sixth pair): both copies through
+  the game's own menus, the search and the join to one pregame lobby
+  with two players (by about 485 s), and the host's start at 600 s;
+  then the lobby's wait for the map copies (stop S1) on both, about
+  2,500 s at 1.2 to 4.4 s a frame (the joining copy's copies were done
+  6 minutes before the host's). **Both copies reached the multiplayer
+  level's first game tick and stop 9**: the host at 3,106.3 s (frame
+  1461), the joining copy at 3,118.3 s (frame 1587), in
+  `function_31c7d0`+0x63 under the same physics step as the campaign's.
+  This is the whole two-copy path on main's device, with the same stops
+  as round 391's on lane 4's device.
+- The same pair again on the caches the sixth left (`--cache`, the
+  seventh pair): the same menus and join, and no wait in the lobby;
+  both copies at the first tick and stop 9 about 25 s after the host's
+  start, at 624.9 s (frame 334) and 611.6 s (frame 399) of their runs.
+- Of the five pairs before it, one lost a main-menu move, one doubled
+  one, and two lost the join to the list's focus ("Two copies on main's
+  device").
 
 ## How far a run gets (round 391, 2026-12-15)
 
