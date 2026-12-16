@@ -433,10 +433,25 @@ void port_target_clear(DWORD flags, D3DCOLOR color, float z, DWORD stencil)
 		   the clear is done there as well; 0: the backend is off */
 	}
 	/* in memory: the headless device, and a clear of some channels only
-	   (the backend's clear writes all four); with the backend on, the
-	   image's pixels come to the memory first and go back afterwards */
+	   (the backend's clear writes all four) where the backend cannot draw
+	   it (round 353, below); with the backend on, the image's pixels come
+	   to the memory first and go back afterwards */
 	else if (port_vulkan_on())
-		port_vulkan_memory_access(target.physical, PORT_DOWNLOAD_CLEAR);
+	{
+		/* round 353: on the image too, through the drawing pipeline of
+		   the clear's channels (port_vulkan_clear_some); else (the
+		   switch off, no image) counted by kind for the notes */
+		int done = mask ? port_vulkan_clear_some(&target, x0, y0, x1 - x0, y1 - y0, mask, color) : 0;
+		if (done)
+			port_target_counts.backend_clears++;
+		if (done == 1)
+			return;
+		if (!done)
+		{
+			port_vulkan_clear_kind(target.physical, mask);
+			port_vulkan_memory_access(target.physical, PORT_DOWNLOAD_CLEAR);
+		}
+	}
 	port_software_clear(&target, x0, y0, x1 - x0, y1 - y0, mask, color);
 	port_target_counts.software_clears++;
 }
@@ -1167,6 +1182,16 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 			PORT_NOTE(file, "depth buffers made colour bytes on the host device for a draw that reads them as a texture, "
 				"such reads left to the way through the memory\t%lu, %lu\n", depth_colour[0], depth_colour[1]);
 		}
+		/* round 353 */
+		{
+			unsigned long raw[4] = {0, 0, 0, 0};
+			if (port_vulkan_on())
+				port_vulkan_shadow_raw_counts(raw);
+			PORT_NOTE(file, "shadow maps' raw depths made on the host device for a draw that reads a depth target "
+				"through the shadow compare, such reads left to the way through the memory, reads of raw depths made "
+				"at an earlier draw (the map unchanged), reads of depth buffer words made at an earlier draw\t%lu, "
+				"%lu, %lu, %lu\n", raw[0], raw[1], raw[2], raw[3]);
+		}
 		{
 			unsigned long compared[4] = {0, 0, 0, 0};
 			if (port_vulkan_on())
@@ -1175,6 +1200,20 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 				"found changed (filled again), textures with no room for a copy (hashed), bytes the copies hold\t%lu, %lu, "
 				"%lu, %lu\n", compared[0], compared[1], compared[2], compared[3]);
 		}
+	}
+	/* round 353 */
+	{
+		char kinds[1536];
+		kinds[0] = 0;
+		if (port_vulkan_on())
+			port_vulkan_back_kinds_text(kinds, sizeof(kinds));
+		PORT_NOTE(file, "copies back for a texture read of a target's memory, a clear of some channels or an image parked "
+			"for another target over its memory, by kind\t%s\n",
+			kinds[0] ? kinds : "none");
+		PORT_NOTE(file, "clears of some channels drawn on the host device (no copy back)\t%lu\n",
+			port_vulkan_on() ? port_vulkan_clear_some_done() : 0ul);
+		PORT_NOTE(file, "depth images parked for another target over their memory with their words carried on the "
+			"host device (no copy back)\t%lu\n", port_vulkan_on() ? port_vulkan_depth_carried() : 0ul);
 	}
 	PORT_NOTE(file, "frame files written\t%lu\n", port_target_counts.frames_written);
 	/* round 352 */

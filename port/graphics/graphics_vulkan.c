@@ -86,6 +86,7 @@ PORT_VULKAN_SIZE(VkImageCreateInfo, 68, 68)
 PORT_VULKAN_SIZE(VkImageViewCreateInfo, 64, 72)
 PORT_VULKAN_SIZE(VkBufferCreateInfo, 36, 40)
 PORT_VULKAN_SIZE(VkBufferImageCopy, 56, 56)
+PORT_VULKAN_SIZE(VkBufferCopy, 24, 24)
 PORT_VULKAN_SIZE(VkImageCopy, 68, 68)
 PORT_VULKAN_SIZE(VkImageMemoryBarrier, 60, 64)
 PORT_VULKAN_SIZE(VkFramebufferCreateInfo, 40, 48)
@@ -268,7 +269,15 @@ struct port_vulkan_image
 	   image's view when it was made */
 	VkFramebuffer both_framebuffer;
 	VkImageView both_depth_view;
+	/* round 353: a stamp taken anew (from port_vk_change_clock) whenever
+	   the image may be written: it is moved to any layout but the two that
+	   are only read (port_vk_layout), and so at its making. A copy made
+	   from the image on the host device (a shadow map's raw depths,
+	   port_vk_depth_colour) holds while the stamp it was made at is the
+	   image's */
+	unsigned long changes;
 };
+static unsigned long port_vk_change_clock;
 /* round 349: 8 are enough: two runs side by side with 8 and 32 found no
    image retired for room on the levels (every one retired for another
    target over its memory), and the same frames a second. Round 351: 24,
@@ -1196,6 +1205,9 @@ static void port_vk_layout(struct port_vulkan_image *image, uint32_t layout)
 	int i;
 	if (image->layout == layout)
 		return;
+	/* round 353: every layout but these two may be written in */
+	if (layout != VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL && layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
+		image->changes = ++port_vk_change_clock;
 	which[0] = image->layout;
 	which[1] = layout;
 	for (i = 0; i < 2; i++)
@@ -1341,6 +1353,7 @@ static int port_vk_image_create(struct port_vulkan_image *image, struct port_tar
 	image->height = target->height;
 	image->pitch = target->pitch;
 	image->layout = VK_IMAGE_LAYOUT_UNDEFINED;
+	image->changes = ++port_vk_change_clock;   /* round 353: a new image */
 	/* the memory has the pixels: they go to the image before its first use */
 	image->memory_newer = 1;
 
@@ -2025,7 +2038,11 @@ static int port_vk_copy_back(struct port_vulkan_image *image, int why)
 /* an image is parked: another target comes over its memory. What it drew
    goes into the carry buffer where the memory has it (recorded: no wait),
    or, for an image that cannot be carried, back to the memory */
-static void port_vk_image_park(struct port_vulkan_image *image)
+/* round 353: the copies back by kind (below, with the texture reads) */
+static void port_vk_back_kind_retired(struct port_vulkan_image const *image, struct port_target const *target);
+static int port_vk_depth_carry(struct port_vulkan_image *image);
+
+static void port_vk_image_park(struct port_vulkan_image *image, struct port_target const *target)
 {
 	DWORD end = image->physical + image->pitch * image->height;
 	if (image->image_newer && port_vulkan_state > 0)
@@ -2044,8 +2061,11 @@ static void port_vk_image_park(struct port_vulkan_image *image)
 			port_vk_carry_busy_add(image->physical, end);
 			port_vk_carry_count[PORT_CARRY_PARKED]++;
 		}
-		else
+		else if (!port_vk_depth_carry(image))   /* round 353: a depth image's words carried */
+		{
+			port_vk_back_kind_retired(image, target);
 			port_vk_copy_back(image, PORT_DOWNLOAD_RETIRED);
+		}
 		image->image_newer = 0;
 	}
 	image->parked = 1;
@@ -2151,11 +2171,13 @@ static struct port_vulkan_image *port_vk_image_of(struct port_target const *targ
 			{
 				/* round 351: it stays, parked; what it drew is carried
 				   on (port_vk_image_park) */
-				port_vk_image_park(image);
+				port_vk_image_park(image, target);
 				if (!oldest_parked || image->used_at < oldest_parked->used_at)
 					oldest_parked = image;
 				continue;
 			}
+			if (image->image_newer && !image->parked && port_vulkan_state > 0)
+				port_vk_back_kind_retired(image, target);
 			port_vk_image_retire(image, PORT_DOWNLOAD_RETIRED);
 			if (!slot)
 				slot = image;
@@ -2789,6 +2811,11 @@ static DWORD port_vk_half_viewport(struct port_target const *target)
 
 static int port_vulkan_draw_timed(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
 	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask);
+/* round 353: set while a clear of some channels draws its rectangle
+   (port_vulkan_clear_some): no visibility test counts it (the drawing
+   thread's alone, as every draw and clear is) */
+static int port_vk_clearing;
+static unsigned long port_vk_clear_some_count;   /* clears of some channels done so */
 
 /* round 349: the backend's recording of a draw: its time (its textures',
    pipelines', memory's and waits' are parts of their own: graphics_time.c) */
@@ -2809,8 +2836,9 @@ static int port_vulkan_draw_timed(struct port_target const *target, struct port_
 	int done = 0;
 	VkFlags write = ((mask & 0x00ff0000u) ? 1u : 0) | ((mask & 0x0000ff00u) ? 2u : 0) | ((mask & 0x000000ffu) ? 4u : 0) |
 		((mask & 0xff000000u) ? 8u : 0);
-	/* the visibility test the draw counts for (0: none) */
-	unsigned long serial = port_visibility_serial();
+	/* the visibility test the draw counts for (0: none; round 353: none
+	   for a clear's rectangle, port_vulkan_clear_some) */
+	unsigned long serial = port_vk_clearing ? 0 : port_visibility_serial();
 	pthread_mutex_lock(&port_vulkan_lock);
 	/* the viewport is at most 4096 wide, which every device takes */
 	image = port_vulkan_state > 0 && port_vk_half_viewport(target) <= 2048 ? port_vk_image_of(target, 1) : NULL;
@@ -2913,6 +2941,68 @@ static int port_vulkan_draw_timed(struct port_target const *target, struct port_
 		}
 	}
 	pthread_mutex_unlock(&port_vulkan_lock);
+	return done;
+}
+
+/* round 353: a clear of some channels (mask: the colour word's bytes it
+   writes, not all four; graphics_target.c's port_target_clear) on the
+   target's image, so its pixels need not come to the memory and go back
+   (before, a copy back with a wait each: 138 in round 352's final run).
+   The host device's clear writes all four channels, so the rectangle is
+   drawn instead: two triangles with the clear's colour through the
+   drawing pipeline of that colour write mask (no blend), which keeps the
+   other channels. The rectangle's corners are whole pixels and the draw's
+   scissor is the rectangle, so it covers the pixels the software clear
+   writes and no others; each colour byte goes as the byte over 255, which
+   comes back as that byte (as port_vulkan_clear's colour). With the check
+   the kept copy of the memory gets the rectangle from the software
+   rasteriser (port_vulkan_draw), the same bytes, and the caller clears the
+   memory too. Returns as port_vulkan_clear: 0 not done (the backend off,
+   or no image), 1 done, 2 done with the check. */
+int port_vulkan_clear_some(struct port_target const *target, DWORD x, DWORD y, DWORD width, DWORD height, DWORD mask,
+	D3DCOLOR color)
+{
+	static int on = -1;
+	struct port_triangle rectangle[2];
+	float colour[4], left = (float)x, top = (float)y, right = (float)(x + width), bottom = (float)(y + height);
+	int i, done;
+	/* HALO2_PORT_VULKAN_CLEAR_SOME=0: through the memory, as before */
+	if (on < 0)
+	{
+		char const *v = getenv("HALO2_PORT_VULKAN_CLEAR_SOME");
+		on = !(v && v[0] == '0' && !v[1]);
+	}
+	if (!on || port_vulkan_state <= 0)
+		return 0;
+	if (!width || !height)
+		return 1;
+	colour[0] = (float)((color >> 16) & 0xff) / 255.0f;
+	colour[1] = (float)((color >> 8) & 0xff) / 255.0f;
+	colour[2] = (float)(color & 0xff) / 255.0f;
+	colour[3] = (float)(color >> 24) / 255.0f;
+	memset(rectangle, 0, sizeof(rectangle));
+	rectangle[0].x[0] = left, rectangle[0].y[0] = top;
+	rectangle[0].x[1] = right, rectangle[0].y[1] = top;
+	rectangle[0].x[2] = right, rectangle[0].y[2] = bottom;
+	rectangle[1].x[0] = left, rectangle[1].y[0] = top;
+	rectangle[1].x[1] = right, rectangle[1].y[1] = bottom;
+	rectangle[1].x[2] = left, rectangle[1].y[2] = bottom;
+	for (i = 0; i < 3; i++)
+	{
+		rectangle[0].z[i] = rectangle[1].z[i] = 0.5f;
+		rectangle[0].w[i] = rectangle[1].w[i] = 1.0f;
+		memcpy(rectangle[0].color[i], colour, sizeof(colour));
+		memcpy(rectangle[1].color[i], colour, sizeof(colour));
+	}
+	port_vk_clearing = 1;
+	done = port_vulkan_draw(target, rectangle, 2, x, y, x + width, y + height, mask);
+	port_vk_clearing = 0;
+	if (done)
+	{
+		pthread_mutex_lock(&port_vulkan_lock);
+		port_vk_clear_some_count++;
+		pthread_mutex_unlock(&port_vulkan_lock);
+	}
 	return done;
 }
 
@@ -3019,6 +3109,9 @@ struct port_vulkan_texture
 	                                        a target, made on the host device for a draw into that target */
 	struct port_vulkan_image const *snapshot_of;  /* the target it was last copied from, */
 	unsigned long snapshot_at;           /* and the draw it was copied for */
+	unsigned long snapshot_changes;      /* round 353: and the target's change stamp then */
+	int raw_depths;                      /* round 353: a shadow map's raw depths (a float a texel, read in all
+	                                        four parts: port_vk_depth_colour) */
 };
 static struct port_vulkan_texture port_vk_textures[PORT_VULKAN_TEXTURES];
 static size_t port_vk_texture_total;
@@ -3477,6 +3570,8 @@ enum
 	PORT_DC_PW0, PORT_DC_PW, PORT_DC_CHIB, PORT_DC_S2Z, PORT_DC_MLE, PORT_DC_BOTH, PORT_DC_CHI, PORT_DC_SUM,
 	PORT_DC_DF0, PORT_DC_DF1, PORT_DC_GE1, PORT_DC_DF2, PORT_DC_ZERO, PORT_DC_NAN, PORT_DC_BAD, PORT_DC_DF,
 	PORT_DC_ISF, PORT_DC_DEPTH, PORT_DC_DSH, PORT_DC_WORD, PORT_DC_OI, PORT_DC_PO,
+	/* round 353: the raw depths (a float word a pixel) for a shadow map */
+	PORT_DC_FLT, PORT_DC_FB, PORT_DC_RAWB, PORT_DC_ISRAW, PORT_DC_DFLT, PORT_DC_DRAW, PORT_DC_OUTW,
 	PORT_DC_BOUND
 };
 #define PORT_DC_CONSTANT(id, value) PORT_SPIRV_OP(4, 43), PORT_DC_UINT, (id), (value)
@@ -3502,6 +3597,7 @@ static uint32_t const port_spirv_depth_words[] = {
 	PORT_SPIRV_OP(3, 33), PORT_DC_FN, PORT_DC_VOID,
 	PORT_SPIRV_OP(4, 21), PORT_DC_UINT, 32, 0,            /* a 32-bit whole number, unsigned */
 	PORT_SPIRV_OP(2, 20), PORT_DC_BOOL,
+	PORT_SPIRV_OP(3, 22), PORT_DC_FLT, 32,                /* round 353: a 32-bit float */
 	PORT_SPIRV_OP(4, 23), PORT_DC_V3, PORT_DC_UINT, 3,
 	PORT_SPIRV_OP(4, 32), PORT_DC_PTR_IN_V3, 1, PORT_DC_V3,
 	PORT_SPIRV_OP(3, 29), PORT_DC_ARRAY, PORT_DC_UINT,
@@ -3568,14 +3664,22 @@ static uint32_t const port_spirv_depth_words[] = {
 	PORT_DC_BINARY(172, PORT_DC_BOOL, PORT_DC_NAN, PORT_DC_BITS, PORT_DC_C7F800000),
 	PORT_DC_BINARY(166, PORT_DC_BOOL, PORT_DC_BAD, PORT_DC_ZERO, PORT_DC_NAN),
 	PORT_DC_SELECT(PORT_DC_DF, PORT_DC_BAD, PORT_DC_C0, PORT_DC_DF2),
-	PORT_DC_BINARY(171, PORT_DC_BOOL, PORT_DC_ISF, PORT_DC_FLOAT, PORT_DC_C0),
+	PORT_DC_BINARY(199, PORT_DC_UINT, PORT_DC_FB, PORT_DC_FLOAT, PORT_DC_C1),
+	PORT_DC_BINARY(171, PORT_DC_BOOL, PORT_DC_ISF, PORT_DC_FB, PORT_DC_C0),
 	PORT_DC_SELECT(PORT_DC_DEPTH, PORT_DC_ISF, PORT_DC_DF, PORT_DC_DI),
 	/* the word, to out + i */
 	PORT_DC_BINARY(196, PORT_DC_UINT, PORT_DC_DSH, PORT_DC_DEPTH, PORT_DC_C8),
 	PORT_DC_BINARY(197, PORT_DC_UINT, PORT_DC_WORD, PORT_DC_DSH, PORT_DC_ST),
+	/* round 353: with push constant 1's value 2 set, the depth as a float's
+	   bits in its place (a shadow map's raw depths) */
+	PORT_DC_BINARY(199, PORT_DC_UINT, PORT_DC_RAWB, PORT_DC_FLOAT, PORT_DC_C2),
+	PORT_DC_BINARY(171, PORT_DC_BOOL, PORT_DC_ISRAW, PORT_DC_RAWB, PORT_DC_C0),
+	PORT_SPIRV_OP(4, 112), PORT_DC_FLT, PORT_DC_DFLT, PORT_DC_DEPTH,
+	PORT_SPIRV_OP(4, 124), PORT_DC_UINT, PORT_DC_DRAW, PORT_DC_DFLT,
+	PORT_DC_SELECT(PORT_DC_OUTW, PORT_DC_ISRAW, PORT_DC_DRAW, PORT_DC_WORD),
 	PORT_DC_BINARY(128, PORT_DC_UINT, PORT_DC_OI, PORT_DC_OUT, PORT_DC_I),
 	PORT_SPIRV_OP(6, 65), PORT_DC_PTR_UINT, PORT_DC_PO, PORT_DC_BUFFER, PORT_DC_C0, PORT_DC_OI,
-	PORT_SPIRV_OP(3, 62), PORT_DC_PO, PORT_DC_WORD,
+	PORT_SPIRV_OP(3, 62), PORT_DC_PO, PORT_DC_OUTW,
 	PORT_SPIRV_OP(1, 253),
 	PORT_SPIRV_OP(1, 56)
 };
@@ -3596,7 +3700,10 @@ static VkDeviceSize port_vk_dc_size;
    buffers made colour bytes on the host device, reads of the depth
    buffer's memory as a texture left to the way through the memory (a
    texture of another shape, or no compute shaders) */
-static unsigned long port_vk_dc_count[2];
+static unsigned long port_vk_dc_count[6];
+/* round 353: [2] shadow maps' raw depths made on the host device, [3] such
+   reads left to the way through the memory, [4] reads of raw depths made
+   at an earlier draw, [5] the same of a depth buffer's words */
 
 static int port_vk_dc_ready(void)
 {
@@ -3753,10 +3860,10 @@ static struct port_vulkan_texture *port_vk_depth_colour(struct port_sampler cons
 	VkMemoryRequirements requirements;
 	VkBufferImageCopy regions[2], region;
 	uint32_t pixels = held->width * held->height, groups = (pixels + 63) / 64, pushed[3];
-	int i;
+	int i, raw = format == PORT_SHADOW_FORMAT;
 	if (!port_vk_dc_ready() || !port_vk_dc_room((VkDeviceSize)groups * 144 * 4))
 	{
-		port_vk_dc_count[1]++;
+		port_vk_dc_count[raw ? 3 : 1]++;
 		return NULL;
 	}
 	for (i = 0; i < PORT_VULKAN_TEXTURES && !texture; i++)
@@ -3772,7 +3879,10 @@ static struct port_vulkan_texture *port_vk_depth_colour(struct port_sampler cons
 		memset(&image_info, 0, sizeof(image_info));
 		image_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
 		image_info.imageType = VK_IMAGE_TYPE_2D;
-		image_info.format = VK_FORMAT_B8G8R8A8_UNORM;
+		/* round 353: a shadow map's raw depths: a float a texel, the view
+		   reading it in all four parts, as the software path's texel read
+		   gives a depth texture's (PORT_SHADOW_RAW) */
+		image_info.format = raw ? VK_FORMAT_R32_SFLOAT : VK_FORMAT_B8G8R8A8_UNORM;
 		image_info.extent.width = held->width;
 		image_info.extent.height = held->height;
 		image_info.extent.depth = 1;
@@ -3786,8 +3896,11 @@ static struct port_vulkan_texture *port_vk_depth_colour(struct port_sampler cons
 		memset(&view_info, 0, sizeof(view_info));
 		view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
 		view_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
-		view_info.format = VK_FORMAT_B8G8R8A8_UNORM;
-		if (format == 0x1e)
+		view_info.format = image_info.format;
+		if (raw)
+			view_info.components.r = view_info.components.g = view_info.components.b = view_info.components.a =
+				VK_COMPONENT_SWIZZLE_R;
+		else if (format == 0x1e)
 			view_info.components.a = VK_COMPONENT_SWIZZLE_ONE;
 		view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 		view_info.subresourceRange.levelCount = 1;
@@ -3812,6 +3925,7 @@ static struct port_vulkan_texture *port_vk_depth_colour(struct port_sampler cons
 		texture->used = 1;
 		texture->filled = 1;
 		texture->depth_colour = 1;
+		texture->raw_depths = raw;
 		texture->format = s->format;
 		texture->width = held->width;
 		texture->height = held->height;
@@ -3828,6 +3942,15 @@ static struct port_vulkan_texture *port_vk_depth_colour(struct port_sampler cons
 	   image first */
 	if (!port_vk_bring_memory(held) || !port_vk_begin())
 		return NULL;
+	/* round 353: made from the image as it is now, at an earlier draw (a
+	   shadow map is read by every draw of a light pass) */
+	if (texture->snapshot_of == held && texture->snapshot_changes == held->changes)
+	{
+		texture->snapshot_at = draw;
+		texture->used_at = draw;
+		port_vk_dc_count[raw ? 4 : 5]++;
+		return texture;
+	}
 	port_vk_close_pass();
 	/* the buffer's words are free to write (what an earlier conversion
 	   recorded read or wrote them first, in the order given) */
@@ -3847,7 +3970,7 @@ static struct port_vulkan_texture *port_vk_depth_colour(struct port_sampler cons
 	/* the words: after the depths (64 a group) and the stencils (16 words
 	   a group) */
 	pushed[0] = groups * 80;
-	pushed[1] = port_vk_depth_float ? 1 : 0;
+	pushed[1] = (port_vk_depth_float ? 1u : 0u) | (raw ? 2u : 0u);   /* round 353: 2, the raw depths */
 	pushed[2] = pixels;
 	vkCmdBindPipeline(port_vk_commands, VK_PIPELINE_BIND_POINT_COMPUTE, port_vk_dc_pipeline);
 	vkCmdBindDescriptorSets(port_vk_commands, VK_PIPELINE_BIND_POINT_COMPUTE, port_vk_dc_layout, 0, 1, &port_vk_dc_set,
@@ -3873,10 +3996,86 @@ static struct port_vulkan_texture *port_vk_depth_colour(struct port_sampler cons
 	port_vk_texture_layout(texture, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 	texture->snapshot_of = held;
 	texture->snapshot_at = draw;
+	texture->snapshot_changes = held->changes;
 	texture->used_at = draw;
 	port_vk_pixel_count[PORT_VKP_TARGET_READS]++;
-	port_vk_dc_count[0]++;
+	port_vk_dc_count[raw ? 2 : 0]++;
 	return texture;
+}
+
+/* round 353: a parked depth image's words carried. What it drew goes
+   into the carry buffer where the memory has it, as the words a copy
+   back gives: the depth buffer's words, made from the depth image on the
+   host device by the compute shader (as port_vk_depth_colour makes them),
+   then copied into the carry buffer, all recorded with no wait. Before, a
+   depth image could not be carried and came back to the memory with a
+   wait whenever another target came over its memory (the title menus
+   put a 160 x 120 colour target over the first light pass's 512 x 512
+   shadow map in every frame). Not with the check (the memory keeps its
+   own copy) or for an image whose rows do not lie as the memory's. 1 when
+   carried; HALO2_PORT_VULKAN_DEPTH_CARRY=0 keeps the copy back. */
+static unsigned long port_vk_depth_carried;
+
+static int port_vk_depth_carry(struct port_vulkan_image *image)
+{
+	static int on = -1;
+	DWORD end = image->physical + image->pitch * image->height;
+	uint32_t pixels = image->width * image->height, groups = (pixels + 63) / 64, pushed[3];
+	VkBufferImageCopy regions[2];
+	VkBufferCopy copy;
+	if (on < 0)
+	{
+		char const *v = getenv("HALO2_PORT_VULKAN_DEPTH_CARRY");
+		on = !(v && v[0] == '0' && !v[1]);
+	}
+	if (!on || !image->depth || image->swizzled || image->shadow || image->pitch != image->width * 4 ||
+		image->physical >= PORT_VULKAN_CARRY_BYTES ||
+		(uint64_t)image->pitch * image->height > PORT_VULKAN_CARRY_BYTES - image->physical)
+		return 0;
+	if (!port_vk_carry_ready() || !port_vk_dc_ready() || !port_vk_dc_room((VkDeviceSize)groups * 144 * 4) ||
+		!port_vk_begin() || !port_vk_ranges_add(&port_vk_carried, image->physical, end))
+		return 0;
+	port_vk_close_pass();
+	/* the buffer's words are free to write (as port_vk_depth_colour) */
+	port_vk_dc_barrier(VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+		VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+		VK_ACCESS_TRANSFER_WRITE_BIT);
+	port_vk_layout(image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+	port_vk_copy_regions(image, regions);
+	port_time_count(PORT_COUNT_COPIES);
+	port_vk_close_pass();
+	vkCmdCopyImageToBuffer(port_vk_commands, image->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, port_vk_dc_buffer, 2,
+		regions);
+	port_vk_dc_barrier(VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
+		VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
+	/* the words, as the memory holds them (no raw depths) */
+	pushed[0] = groups * 80;
+	pushed[1] = port_vk_depth_float ? 1u : 0u;
+	pushed[2] = pixels;
+	vkCmdBindPipeline(port_vk_commands, VK_PIPELINE_BIND_POINT_COMPUTE, port_vk_dc_pipeline);
+	vkCmdBindDescriptorSets(port_vk_commands, VK_PIPELINE_BIND_POINT_COMPUTE, port_vk_dc_layout, 0, 1, &port_vk_dc_set,
+		0, NULL);
+	vkCmdPushConstants(port_vk_commands, port_vk_dc_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushed), pushed);
+	vkCmdDispatch(port_vk_commands, groups, 1, 1);
+	/* the words written, and what earlier commands did with the carry
+	   buffer done, before the words go there */
+	port_vk_dc_barrier(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
+		VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+		VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT);
+	memset(&copy, 0, sizeof(copy));
+	copy.srcOffset = (VkDeviceSize)pushed[0] * 4;
+	copy.dstOffset = image->physical;
+	copy.size = (VkDeviceSize)pixels * 4;
+	port_time_count(PORT_COUNT_COPIES);
+	vkCmdCopyBuffer(port_vk_commands, port_vk_dc_buffer, port_vk_carry, 1, &copy);
+	/* for the commands after (an image filled over the carried bytes) and
+	   the host's read when they come to the memory */
+	port_vk_dc_barrier(VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
+		VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_HOST_BIT,
+		VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_HOST_READ_BIT);
+	port_vk_carry_busy_add(image->physical, end);
+	port_vk_depth_carried++;
+	return 1;
 }
 
 /* a render target the game reads as a texture, where the texture is the
@@ -3896,6 +4095,32 @@ static struct port_vulkan_texture *port_vk_target_texture(struct port_sampler co
 	VkImageViewCreateInfo view_info;
 	DWORD format = port_format_linear_of(s->format);
 	int i;
+	/* round 353: a shadow map: a depth target read as a depth texture of
+	   its own size and pitch through the shadow compare, whose depths
+	   port_vk_texture_of asks for raw (PORT_SHADOW_RAW): the raw depths are
+	   made from the depth image on the host device, as the depth buffer's
+	   words are (port_vk_depth_colour), so the image need not come to the
+	   memory (before, a copy back with a wait for each map a light pass
+	   drew: 104 in a run of 1,200 s, all on the title menus and the first
+	   level's start).
+	   HALO2_PORT_VULKAN_SHADOW_RAW=0 keeps the way through the memory. */
+	if (held && held->depth && s->format == PORT_SHADOW_FORMAT && s->shadow_function == PORT_SHADOW_RAW &&
+		!s->cube && !s->volume && held->physical == s->physical && held->width == s->width &&
+		held->height == s->height)
+	{
+		static int on = -1;
+		if (on < 0)
+		{
+			char const *v = getenv("HALO2_PORT_VULKAN_SHADOW_RAW");
+			on = !(v && v[0] == '0' && !v[1]);
+		}
+		if (!on || !s->linear || s->swizzled || s->mip_reads || held->pitch != s->pitch)
+		{
+			port_vk_dc_count[3]++;
+			return NULL;
+		}
+		return port_vk_depth_colour(s, held, draw, PORT_SHADOW_FORMAT);
+	}
 	if (!held || s->cube || s->volume || s->palette || (format != 0x12 && format != 0x1e) ||
 		held->physical != s->physical || held->width != s->width || held->height != s->height)
 		return NULL;
@@ -4157,6 +4382,107 @@ static void port_vk_texture_keep(struct port_vulkan_texture *texture, struct por
 	}
 }
 
+/* round 353: the copies back to the memory that a texture read of a render
+   target's memory and a clear of some channels asked for, by kind, for
+   the notes (port_vulkan_back_kinds_text): the first eight kinds seen,
+   each with its count, and the copies of any later kind together. What
+   the title menus still copied back after round 352's depth buffer read
+   as colour bytes on the host device. */
+struct port_vk_back_kind
+{
+	int what;                            /* PORT_DOWNLOAD_TEXTURE or PORT_DOWNLOAD_CLEAR */
+	DWORD target_width, target_height, target_pitch;
+	int target_depth, target_swizzled;
+	/* a texture read: the texture's place within the target's memory and
+	   its shape; a clear: the channels' mask in format */
+	DWORD offset, format, width, height, pitch, levels;
+	int linear, swizzled, cube, volume, palette;
+	/* an image parked or retired with its pixels newer for another target
+	   over its memory: that target's place (offset, from the image's
+	   start), shape (width, height, pitch) and kind */
+	int other_depth, other_swizzled;
+	unsigned long count;
+};
+#define PORT_VK_BACK_KINDS 8
+static struct port_vk_back_kind port_vk_back_kinds[PORT_VK_BACK_KINDS];
+static unsigned long port_vk_back_kinds_other;
+
+static void port_vk_back_kind_add(struct port_vk_back_kind *added);
+
+static void port_vk_back_kind_count(int what, struct port_vulkan_image const *held, struct port_sampler const *s,
+	DWORD mask)
+{
+	struct port_vk_back_kind kind;
+	memset(&kind, 0, sizeof(kind));
+	kind.what = what;
+	kind.target_width = held->width;
+	kind.target_height = held->height;
+	kind.target_pitch = held->pitch;
+	kind.target_depth = held->depth;
+	kind.target_swizzled = held->swizzled;
+	if (s)
+	{
+		kind.offset = s->physical - held->physical;
+		kind.format = s->format;
+		kind.width = s->width;
+		kind.height = s->height;
+		kind.pitch = s->pitch;
+		kind.levels = s->mip_reads ? (s->mip_levels ? s->mip_levels : 1) : 1;
+		kind.linear = s->linear;
+		kind.swizzled = s->swizzled;
+		kind.cube = s->cube;
+		kind.volume = s->volume;
+		kind.palette = s->palette != NULL;
+	}
+	else
+		kind.format = mask;
+	port_vk_back_kind_add(&kind);
+}
+
+/* an image parked or retired with its pixels newer, for another target
+   over its memory: its pixels come to the memory (a copy back) */
+static void port_vk_back_kind_retired(struct port_vulkan_image const *image, struct port_target const *target)
+{
+	struct port_vk_back_kind kind;
+	memset(&kind, 0, sizeof(kind));
+	kind.what = PORT_DOWNLOAD_RETIRED;
+	kind.target_width = image->width;
+	kind.target_height = image->height;
+	kind.target_pitch = image->pitch;
+	kind.target_depth = image->depth;
+	kind.target_swizzled = image->swizzled;
+	kind.offset = target->physical - image->physical;
+	kind.width = target->width;
+	kind.height = target->height;
+	kind.pitch = target->pitch;
+	kind.other_depth = target->depth;
+	kind.other_swizzled = target->swizzled;
+	port_vk_back_kind_add(&kind);
+}
+
+static void port_vk_back_kind_add(struct port_vk_back_kind *added)
+{
+	struct port_vk_back_kind kind = *added;
+	int i;
+	for (i = 0; i < PORT_VK_BACK_KINDS; i++)
+	{
+		struct port_vk_back_kind *entry = &port_vk_back_kinds[i];
+		if (!entry->count)
+		{
+			kind.count = 1;
+			*entry = kind;
+			return;
+		}
+		kind.count = entry->count;
+		if (!memcmp(entry, &kind, sizeof(kind)))
+		{
+			entry->count++;
+			return;
+		}
+	}
+	port_vk_back_kinds_other++;
+}
+
 /* the texture a stage reads, its image holding what the memory holds now;
    NULL when the backend cannot take it. draw: this draw's number (a
    texture it reads is not let go for another of its stages). Round 352:
@@ -4206,6 +4532,7 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 	held = port_vk_image_at(s->physical);
 	if (held && !held->shadow && held->image_newer)
 	{
+		port_vk_back_kind_count(PORT_DOWNLOAD_TEXTURE, held, s, 0);
 		if (!port_vk_copy_back(held, PORT_DOWNLOAD_TEXTURE))
 			return NULL;
 		held->image_newer = 0;
@@ -5178,6 +5505,74 @@ void port_vulkan_memory_access(DWORD physical, int why)
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
+/* round 353: a clear of some channels (mask: the colour word's bytes it
+   writes) is about to be done in the memory: counted by kind when the
+   image's pixels must come to the memory for it (port_vk_back_kinds) */
+void port_vulkan_clear_kind(DWORD physical, DWORD mask)
+{
+	struct port_vulkan_image *image;
+	pthread_mutex_lock(&port_vulkan_lock);
+	image = port_vulkan_state > 0 ? port_vk_image_at(physical) : NULL;
+	if (image && !image->shadow && image->image_newer)
+		port_vk_back_kind_count(PORT_DOWNLOAD_CLEAR, image, NULL, mask);
+	pthread_mutex_unlock(&port_vulkan_lock);
+}
+
+/* round 353: the kinds as the notes' text: one entry for each kind, "; "
+   between them */
+void port_vulkan_back_kinds_text(char *text, size_t room)
+{
+	size_t used = 0;
+	int i, n;
+	if (!room)
+		return;
+	text[0] = 0;
+	pthread_mutex_lock(&port_vulkan_lock);
+	for (i = 0; i < PORT_VK_BACK_KINDS && port_vk_back_kinds[i].count; i++)
+	{
+		struct port_vk_back_kind const *k = &port_vk_back_kinds[i];
+		if (k->what == PORT_DOWNLOAD_RETIRED)
+			n = snprintf(text + used, room - used, "%s%lu: a %lu x %lu %s image (pitch %lu%s), newer than the memory, "
+				"parked or retired for a %lu x %lu %s target (pitch %lu%s) at +0x%lx",
+				used ? "; " : "", k->count, (unsigned long)k->target_width, (unsigned long)k->target_height,
+				k->target_depth ? "depth" : "colour", (unsigned long)k->target_pitch,
+				k->target_swizzled ? ", swizzled" : "", (unsigned long)k->width, (unsigned long)k->height,
+				k->other_depth ? "depth" : "colour", (unsigned long)k->pitch, k->other_swizzled ? ", swizzled" : "",
+				(unsigned long)k->offset);
+		else if (k->what == PORT_DOWNLOAD_CLEAR)
+			n = snprintf(text + used, room - used, "%s%lu: a clear of the bytes %08lx of a %lu x %lu target (pitch %lu%s)",
+				used ? "; " : "", k->count, (unsigned long)k->format, (unsigned long)k->target_width,
+				(unsigned long)k->target_height, (unsigned long)k->target_pitch, k->target_swizzled ? ", swizzled" : "");
+		else
+			n = snprintf(text + used, room - used, "%s%lu: a texture read of a %lu x %lu %s target (pitch %lu%s) at "
+				"+0x%lx, format 0x%02lx, %lu x %lu, pitch %lu, %s%s%s%s%s, %lu level%s",
+				used ? "; " : "", k->count, (unsigned long)k->target_width, (unsigned long)k->target_height,
+				k->target_depth ? "depth" : "colour", (unsigned long)k->target_pitch,
+				k->target_swizzled ? ", swizzled" : "", (unsigned long)k->offset, (unsigned long)k->format,
+				(unsigned long)k->width, (unsigned long)k->height, (unsigned long)k->pitch,
+				k->swizzled ? "swizzled" : "in rows", k->linear ? ", linear coordinates" : "", k->cube ? ", cube" : "",
+				k->volume ? ", volume" : "", k->palette ? ", palette" : "", (unsigned long)k->levels,
+				k->levels == 1 ? "" : "s");
+		if (n < 0 || (size_t)n >= room - used)
+			break;
+		used += (size_t)n;
+	}
+	if (port_vk_back_kinds_other && used < room)
+		snprintf(text + used, room - used, "%s%lu of other kinds", used ? "; " : "", port_vk_back_kinds_other);
+	pthread_mutex_unlock(&port_vulkan_lock);
+	if (!text[0])
+		snprintf(text, room, "none");
+}
+
+unsigned long port_vulkan_clear_some_done(void)
+{
+	unsigned long n;
+	pthread_mutex_lock(&port_vulkan_lock);
+	n = port_vk_clear_some_count;
+	pthread_mutex_unlock(&port_vulkan_lock);
+	return n;
+}
+
 void port_vulkan_memory_read(DWORD physical)
 {
 	struct port_vulkan_image *image;
@@ -5645,6 +6040,31 @@ void port_vulkan_depth_colour_counts(unsigned long counts[2])
 	pthread_mutex_lock(&port_vulkan_lock);
 	counts[0] = port_vk_dc_count[0];
 	counts[1] = port_vk_dc_count[1];
+	pthread_mutex_unlock(&port_vulkan_lock);
+}
+
+/* round 353: depth images parked with their words carried on the host
+   device (no copy back) */
+unsigned long port_vulkan_depth_carried(void)
+{
+	unsigned long count;
+	pthread_mutex_lock(&port_vulkan_lock);
+	count = port_vk_depth_carried;
+	pthread_mutex_unlock(&port_vulkan_lock);
+	return count;
+}
+
+/* round 353: shadow maps' raw depths made on the host device, such reads
+   left to the way through the memory, reads of raw depths made at an
+   earlier draw (the map unchanged since), and reads of a depth buffer's
+   words made at an earlier draw */
+void port_vulkan_shadow_raw_counts(unsigned long counts[4])
+{
+	pthread_mutex_lock(&port_vulkan_lock);
+	counts[0] = port_vk_dc_count[2];
+	counts[1] = port_vk_dc_count[3];
+	counts[2] = port_vk_dc_count[4];
+	counts[3] = port_vk_dc_count[5];
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 

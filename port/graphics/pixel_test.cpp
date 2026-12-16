@@ -1227,6 +1227,123 @@ int main()
 			(unsigned long)wrong, (unsigned long)first_got, (unsigned long)first_wanted);
 	}
 
+	/* ---- round 353: a depth target's image parked for a colour target
+	   over its memory, as the title menus put a 160 x 120 colour target
+	   over the first light pass's 512 x 512 shadow map in every frame:
+	   the memory beneath keeps the depth target's words where the colour
+	   target does not draw. A 64 x 32 depth target over a texture's memory
+	   gets two clears (all of it, then a rectangle) and is locked once for
+	   its words, then gets the same two clears again; a 64 x 16 colour
+	   target over the same memory (the depth target's first 16 rows) gets
+	   a quad, with no clear. A lock of the memory then holds the quad's
+	   colour where it drew and the depth target's words everywhere else.
+	   With the backend on, the depth image's words are carried on the host
+	   device when the colour target comes: no image comes to the memory
+	   before the lock ---- */
+	{
+		D3DTexture *memory = D3DDevice_CreateTexture2(64, 32, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
+		static D3DSurface depth_surface, colour_surface, strip_surface;
+		static DWORD depth_words[64 * 32];
+		D3DLOCKED_RECT locked;
+		unsigned long carried_before = port_vulkan_depth_carried(), carried_after = carried_before;
+		unsigned long targets_before[8], targets_drawn[8];
+		bool words = memory != NULL;
+		DWORD wrong = 0, first_got = 0, first_wanted = 0;
+		memset(&depth_surface, 0, sizeof(depth_surface));
+		depth_surface.Common = 0x50001;
+		depth_surface.Data = memory ? memory->Data : 0;
+		depth_surface.Format = 0x12e29;
+		depth_surface.Size = (3u << 24) | (31u << 12) | 63u;
+		colour_surface = depth_surface;
+		colour_surface.Format = 0x11229;
+		strip_surface = colour_surface;
+		strip_surface.Size = (3u << 24) | (15u << 12) | 63u;
+		port_backend_counts(targets_before);
+		memcpy(targets_drawn, targets_before, sizeof(targets_drawn));
+		if (memory)
+		{
+			for (int pass = 0; pass < 2; pass++)
+			{
+				D3DDevice_SetRenderTarget(&colour_surface, &depth_surface);
+				set_viewport(0, 0, 64, 32);
+				D3DDevice_Clear(0, NULL, 1 | 2, 0, 0.25f, 0x5a);
+				set_viewport(16, 8, 32, 16);
+				D3DDevice_Clear(0, NULL, 1 | 2, 0, 0.75f, 0xa5);
+				if (pass == 0)
+				{
+					/* the depth target's words, as a lock gives them */
+					D3DDevice_SetRenderTarget(g_back, g_depth);
+					D3DTexture_LockRect(memory, 0, &locked, NULL, 0);
+					for (int y = 0; y < 32; y++)
+						memcpy(depth_words + y * 64, (BYTE const *)locked.pBits + y * locked.Pitch, 64 * 4);
+					D3DTexture_UnlockRect(memory, 0);
+				}
+			}
+			port_backend_counts(targets_before);
+			carried_before = port_vulkan_depth_carried();
+			D3DDevice_SetRenderTarget(&strip_surface, NULL);
+			set_viewport(0, 0, 64, 16);
+			D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
+			D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
+			D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+			D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+			D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+			D3DDevice_SetTexture(0, NULL);
+			set_text_registers(1.0f, 1.0f);
+			plain_program(0, 4);
+			solid(8, 2, 24, 6, 0xff3366cc);
+			D3DDevice_SetRenderTarget(g_back, g_depth);
+			set_viewport(0, 0, g_width, g_height);
+			carried_after = port_vulkan_depth_carried();
+			port_backend_counts(targets_drawn);
+			D3DTexture_LockRect(memory, 0, &locked, NULL, 0);
+			for (int y = 0; y < 32; y++)
+				for (int x = 0; x < 64; x++)
+				{
+					DWORD got = ((DWORD const *)((BYTE const *)locked.pBits + y * locked.Pitch))[x];
+					bool in_quad = x >= 8 && x < 24 && y >= 2 && y < 6;
+					DWORD wanted = in_quad ? 0xff3366ccu : depth_words[y * 64 + x];
+					bool same = got == wanted;
+					if (in_quad)
+					{
+						same = true;
+						for (int shift = 0; shift < 32; shift += 8)
+						{
+							int a = (int)((got >> shift) & 0xff), b = (int)((wanted >> shift) & 0xff);
+							if (a - b > 1 || b - a > 1)
+								same = false;
+						}
+					}
+					if (!same)
+					{
+						if (!wrong++)
+						{
+							first_got = got;
+							first_wanted = wanted;
+						}
+						words = false;
+					}
+				}
+			D3DTexture_UnlockRect(memory, 0);
+			/* the two depth clears differ, so the words do */
+			words = words && depth_words[0] != depth_words[10 * 64 + 20];
+			D3DDevice_SetRenderState(D3DRS_CULLMODE, 0x901);
+			plain_program(3, 8);
+			D3DResource_Release(memory);
+		}
+		TEST_CHECK("pixel", drawing && !checking ? "a depth target's image parked for a colour target over its memory: "
+			"the memory holds the colour target's quad where it drew and the depth target's words elsewhere, the depth "
+			"image's words carried on the host device, with no image copied to the memory before the lock" :
+			"a depth target's image parked for a colour target over its memory: the memory holds the colour target's "
+			"quad where it drew and the depth target's words elsewhere",
+			words && (drawing && !checking ? carried_after == carried_before + 1 &&
+				targets_drawn[4] == targets_before[4] : carried_after == carried_before));
+		printf("note a depth image parked: words carried on the host device %lu, images copied to the memory before the "
+			"lock %lu; %lu words wrong (the first %08lx, wanted %08lx)\n", carried_after - carried_before,
+			targets_drawn[4] - targets_before[4], (unsigned long)wrong, (unsigned long)first_got,
+			(unsigned long)first_wanted);
+	}
+
 	/* ---- round 352: a texture whose bytes are written again between two
 	   draws of a frame, through the pointer its lock gave before the first
 	   (no call of the device's between), as the game may write a texture
@@ -2582,6 +2699,63 @@ int main()
 					"and each pixel the software path reads)",
 					same && kinds_after[5] == kinds[5] + 8 &&
 						(drawing && !checking ? kinds_after[6] == kinds[6] : kinds_after[6] >= kinds[6] + 8 * 36));
+				{
+					/* round 353: the map drawn again (the quad at w 6000 now)
+					   and read with no lock between, as the game's light
+					   passes do: in front of 6000 lit, behind it 0, and two
+					   draws reading it. With the backend on, its raw depths
+					   are made from the depth image on the host device once
+					   (the second draw reads what the first made: the map is
+					   unchanged), and no image comes to the memory for the
+					   reads */
+					unsigned long raw_before[4], raw_after[4], targets_before[8], targets_after[8];
+					port_vulkan_shadow_raw_counts(raw_before);
+					port_backend_counts(targets_before);
+					D3DDevice_SetTexture(0, NULL);
+					D3DDevice_SetRenderTarget(&colour_surface, &depth_surface);
+					set_viewport(0, 0, 64, 32);
+					D3DDevice_Clear(0, NULL, 1 | 2, 0, 1.0f, 0);
+					D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0);
+					D3DDevice_SetRenderState(D3DRS_ZENABLE, 2);
+					D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+					D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 1);
+					plain_program(0, 4);
+					quad(0, 0, 32, 32, 6000, 6000, 0xffffffff);
+					D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
+					D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+					D3DDevice_SetRenderTarget(g_back, g_depth);
+					set_viewport(0, 0, g_width, g_height);
+					plain_program(2, 8);
+					sampler_states(0, 1);
+					D3DDevice_SetTexture(0, (D3DBaseTexture *)&map);
+					D3DDevice_SetRenderState(D3DRS_SHADOWFUNC, 0x204);
+					static float const again[2][4] = {
+						{ 10.5f, 10.5f, 5000.0f, 1.0f },     /* in front of the quad's 6000 now: lit */
+						{ 10.5f, 10.5f, 7000.0f, 1.0f } };   /* behind it: 0 */
+					static DWORD const again_colours[2] = { 0xffffffffu, 0 };
+					for (int i = 0; i < 2; i++)
+					{
+						float const place[4][4] = { { again[i][0], again[i][1], again[i][2], again[i][3] } };
+						coordinate_quad(326.0f + 8.0f * (float)i, 110, 332.0f + 8.0f * (float)i, 118, place);
+						expect_rectangle(326 + 8 * i, 110, 332 + 8 * i, 118, 0xffffffffu, again_colours[i]);
+					}
+					D3DDevice_SetRenderState(D3DRS_SHADOWFUNC, 0x200);
+					port_vulkan_shadow_raw_counts(raw_after);
+					port_backend_counts(targets_after);
+					bool again_same = backend_holds_expected();
+					if (!again_same)
+						show_difference("shadow map drawn again");
+					TEST_CHECK("pixel", drawing ? "a shadow map drawn again and read with no lock between: in front of its "
+						"new depth lit, behind it 0; its raw depths made on the host device once for the two draws, with "
+						"no image copied to the memory for the reads" : "a shadow map drawn again and read with no lock "
+						"between: in front of its new depth lit, behind it 0",
+						again_same && (drawing ? raw_after[0] == raw_before[0] + 1 && raw_after[2] == raw_before[2] + 1 &&
+							raw_after[1] == raw_before[1] && targets_after[4] == targets_before[4] :
+							raw_after[0] == raw_before[0]));
+					printf("note the shadow map read again: raw depths made on the host device %lu, read again unchanged "
+						"%lu, left to the memory %lu, images copied to the memory %lu\n", raw_after[0] - raw_before[0],
+						raw_after[2] - raw_before[2], raw_after[1] - raw_before[1], targets_after[4] - targets_before[4]);
+				}
 				D3DDevice_SetTexture(0, NULL);
 				if (memory)
 					D3DResource_Release(memory);
@@ -3911,7 +4085,8 @@ int main()
 			/* the backend's pixel stage: with the backend on every draw
 			   through the pixel stage is the backend's, none left to the
 			   software path: since round 346 the shadow map's quad (round
-			   344) and the light passes' casters (rounds 345 and 346), whose
+			   344, and since round 353 its second drawing) and the light
+			   passes' casters (rounds 345 and 346), whose
 			   colour target lies over their depth buffer with the colour
 			   writes off, are drawn in the depth buffer's pass alone (as are
 			   the visibility tests' three draws, which write no colour
@@ -3926,11 +4101,11 @@ int main()
 			port_vulkan_pixel_counts(c);
 			TEST_CHECK("pixel", drawing ? "the backend drew every draw through the pixel stage (textures, programs, "
 				"blends, the alpha, depth and stencil tests, 1/w, the shadow compare), leaving none to the software path; "
-				"the eleven draws that write no colour in the depth buffer's pass alone: the shadow map's quad and the "
+				"the twelve draws that write no colour in the depth buffer's pass alone: the shadow map's two quads and the "
 				"light passes' seven caster draws (their colour target over their depth buffer) and the visibility "
 				"tests' three" :
 				"without the backend no draw goes through its pixel stage",
-				drawing ? c[0] > 50 && c[1] + c[2] + c[3] + c[4] + c[5] == 0 && c[30] == 11 : c[0] == 0 && c[30] == 0);
+				drawing ? c[0] > 50 && c[1] + c[2] + c[3] + c[4] + c[5] == 0 && c[30] == 12 : c[0] == 0 && c[30] == 0);
 			TEST_CHECK("pixel", "with the check, the frames one step apart in more than a few pixels: frame 5's alone "
 				"where the host device blends, none where the shaders blend themselves (and weigh: some where the "
 				"host device weighs); no depth buffer a depth step apart (the test's depths come out exact)",

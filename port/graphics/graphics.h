@@ -1049,11 +1049,29 @@ void port_vulkan_carry_counts(unsigned long counts[7]);
    draw that reads the depth buffer's memory as a colour texture, and such
    reads left to the way through the memory */
 void port_vulkan_depth_colour_counts(unsigned long counts[2]);
+/* round 353: shadow maps' raw depths made on the host device for a draw
+   that reads a depth target through the shadow compare, such reads left
+   to the way through the memory, reads of raw depths made at an earlier
+   draw (the map unchanged since), and the same of a depth buffer's words */
+void port_vulkan_shadow_raw_counts(unsigned long counts[4]);
+/* round 353: depth images parked with their words carried on the host
+   device (no copy back) */
+unsigned long port_vulkan_depth_carried(void);
 /* round 352: the textures' bytes compared at a draw with the copy kept
    from their last filling, of them found changed (the image filled
    again), textures with no room for a copy (the hash for them), and the
    bytes the copies hold now */
 void port_vulkan_texture_compare_counts(unsigned long counts[4]);
+/* round 353: a clear of some channels about to be done in the memory
+   (counted by kind), and the copies back by kind as the notes' text */
+void port_vulkan_clear_kind(DWORD physical, DWORD mask);
+void port_vulkan_back_kinds_text(char *text, size_t room);
+/* round 353: a clear of some channels (mask: the colour word's bytes it
+   writes) drawn on the target's image: 0 not done, 1 done, 2 done with the
+   check (the memory is cleared too); and how many were done so */
+int port_vulkan_clear_some(struct port_target const *target, DWORD x, DWORD y, DWORD width, DWORD height, DWORD mask,
+	D3DCOLOR color);
+unsigned long port_vulkan_clear_some_done(void);
 /* round 350: the present's part of the backend: the memory's newer pixels
    to the back buffer's image, with window set a copy of the image into a
    buffer of host memory for the window recorded with the frame's commands

@@ -145,6 +145,10 @@ extern "C" void __cdecl port_vulkan_carry_counts(unsigned long counts[7]);
 /* round 352: depth buffers made colour bytes on the host device for a
    draw that reads them as a texture, such reads left to the memory */
 extern "C" void __cdecl port_vulkan_depth_colour_counts(unsigned long counts[2]);
+/* round 353: shadow maps' raw depths made on the host device, such reads
+   left to the memory, raw depths and depth words read again unchanged */
+extern "C" void __cdecl port_vulkan_shadow_raw_counts(unsigned long counts[4]);
+extern "C" unsigned long __cdecl port_vulkan_depth_carried(void);
 /* round 352: textures compared with their kept copy at a draw, of them
    found changed, textures with no copy (hashed), bytes kept */
 extern "C" void __cdecl port_vulkan_texture_compare_counts(unsigned long counts[4]);

@@ -820,11 +820,26 @@ def run_frame_tests(objs, log, report, require_vulkan):
                     status = 1
             if mode == "headless-newest":
                 # without a frame number the first frame is written, then
-                # the newest at most once a second: one of the test's frames
+                # the newest at most once a second: one of the test's frames.
+                # Round 353 (lane 2's request): a frame the test has no copy
+                # of (draw_test.cpp's frame 5: its "frame 5" line is the
+                # test's own copy, not the picture) is known by its "drawn N"
+                # line, the checksum of what the backend held right before
+                # that frame was presented; the size is that frame's
+                shown = dict(frames)
+                for line in drawn[mode]:
+                    m = re.match(r"^drawn (\d+) ([0-9a-f]{8})$", line)
+                    if m and int(m.group(1)) in frames:
+                        shape = frames[int(m.group(1))]
+                        shown[-int(m.group(1))] = (shape[0], shape[1], int(m.group(2), 16))
                 held = picture is not None and any(
-                    picture[:2] == shape[:2] and checksum(picture[2]) == shape[2] for shape in frames.values())
+                    picture[:2] == shape[:2] and checksum(picture[2]) == shape[2] for shape in shown.values())
+                which = [n for n, shape in sorted(shown.items(), key=lambda kv: abs(kv[0]))
+                         if picture is not None and picture[:2] == shape[:2] and checksum(picture[2]) == shape[2]]
                 report.append("frame file without a number (%s, headless): %s" % (
-                    test, "holds a frame the test presented, byte for byte" if held else "FAILS"))
+                    test, "holds a frame the test presented, byte for byte (%s)" % (
+                        "frame %d by its drawn line" % -which[0] if which[0] < 0 else "frame %d" % which[0])
+                    if held else "FAILS"))
                 if not held:
                     status = 1
                 continue

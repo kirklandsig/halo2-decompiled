@@ -151,6 +151,7 @@ typedef uint32_t VkBool32;
 #define VK_SHADER_STAGE_VERTEX_BIT 0x1
 #define VK_SHADER_STAGE_FRAGMENT_BIT 0x10
 #define VK_FORMAT_R32G32B32A32_SFLOAT 109
+#define VK_FORMAT_R32_SFLOAT 100        /* round 353: a shadow map's raw depths */
 #define VK_VERTEX_INPUT_RATE_VERTEX 0
 #define VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST 3
 #define VK_POLYGON_MODE_FILL 0
@@ -164,6 +165,7 @@ typedef uint32_t VkBool32;
 /* what a barrier waits for and lets through */
 #define VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT 0x4
 #define VK_ACCESS_HOST_WRITE_BIT 0x4000
+#define VK_ACCESS_HOST_READ_BIT 0x2000          /* round 353 */
 #define VK_ACCESS_COLOR_ATTACHMENT_READ_BIT 0x80
 #define VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT 0x100
 #define VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT 0x200
@@ -429,6 +431,7 @@ typedef struct VkImageCreateInfo
 
 typedef struct VkComponentMapping { uint32_t r, g, b, a; } VkComponentMapping;   /* 0: each as it is */
 #define VK_COMPONENT_SWIZZLE_ONE 2
+#define VK_COMPONENT_SWIZZLE_R 3        /* round 353 */
 
 typedef struct VkImageSubresourceRange
 {
@@ -480,6 +483,15 @@ typedef struct VkBufferImageCopy
 	VkOffset3D imageOffset;
 	VkExtent3D imageExtent;
 } VkBufferImageCopy;
+
+/* round 353: bytes of one buffer copied into another (a parked depth
+   image's words into the carry buffer) */
+typedef struct VkBufferCopy
+{
+	VkDeviceSize srcOffset;
+	VkDeviceSize dstOffset;
+	VkDeviceSize size;
+} VkBufferCopy;
 
 /* an image's pixels copied into another image (round 351: a render target
    read as a texture by a draw into it) */
@@ -1136,6 +1148,7 @@ typedef struct VkMemoryBarrier
 	X(vkCmdCopyBufferToImage, void, (VkCommandBuffer, VkBuffer, VkImage, uint32_t, uint32_t, const VkBufferImageCopy *)) \
 	X(vkCmdCopyImageToBuffer, void, (VkCommandBuffer, VkImage, uint32_t, VkBuffer, uint32_t, const VkBufferImageCopy *)) \
 	X(vkCmdCopyImage, void, (VkCommandBuffer, VkImage, uint32_t, VkImage, uint32_t, uint32_t, const VkImageCopy *)) \
+	X(vkCmdCopyBuffer, void, (VkCommandBuffer, VkBuffer, VkBuffer, uint32_t, const VkBufferCopy *)) \
 	X(vkCreateComputePipelines, VkResult, (VkDevice, VkPipelineCache, uint32_t, const VkComputePipelineCreateInfo *, \
 		const void *, VkPipeline *)) \
 	X(vkCmdDispatch, void, (VkCommandBuffer, uint32_t, uint32_t, uint32_t)) \
