@@ -1773,6 +1773,12 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // fr=0x1f84`); and two-site whole-list obstacle transform loop helper 845 (`2851 B, +0x1, fr=0x1f84`, always-inline)
 // and 1094 (`2611 B, +0x1, fr=0x1f6c`, plain inline, stays out of line). Still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
 // Body unchanged at 625.
+// M3 lane 6 r327 (fast with 0x270930, 0x30bf0, 0x2104b0, 0x210690, 0x26ccb0, 0x29a190, 0x2c0d00, 0x2c1fb0 and the
+// file's 0x2c3550 to 0x2c4030, all MATCH): both centre-transform loops on a hoisted short list count 647 (2961 B,
+// +0x1); the source radius read into a local first, ahead of the result and pathfinding pointer 746; the copy-out
+// walking a pointer down from `&inserted[inserted_count]` 710 (2993 B); `previous_direction` declared at function
+// scope and the frame-map result named once for the `world_start` fallback 625 each (same code). Still BLOCKED-BY
+// 0x2c0d60 and 0x2c0d00. Body unchanged at 625.
 // At +0xa the constant still loads ahead of state. State takes EDI and count takes BP before the
 // actor checks. Against the shared last-input test at 748, one remaining input 754, successor at the
 // end pointer 764, inclusive final index 747, successor available 748. Walking the input range by

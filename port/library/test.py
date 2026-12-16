@@ -2,6 +2,7 @@
 import argparse
 import importlib.util
 import os
+import runpy
 from pathlib import Path
 import subprocess
 import sys
@@ -12,7 +13,7 @@ OUT = ROOT / "build" / "port" / "library"
 RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-m32", "-std=c99", "-O1",
               "-mstackrealign", "-fms-extensions"]
 SECTIONS = ["-ffunction-sections", "-fdata-sections"]
-FAMILIES = ("movie", "compression", "pages")
+FAMILIES = ("movie", "compression", "pages", "startup")
 SOURCES = {"movie": ("movie",), "compression": ("encode", "blocks", "checksum"), "pages": ("pages",)}
 CALLERS = {"movie": ("unknown_155ea0", "unknown_01e930", "unknown_03d380"),
            "compression": ("unknown_199560", "unknown_2cb5b0", "unknown_2cc9d0"),
@@ -111,6 +112,17 @@ def measure(family, game, base, log):
     return count
 
 
+def measure_startup(game, base, log):
+    native = compile_one(RUNTIME_CC + ["-Wall", "-Wextra", "-Werror"], LIBRARY / "startup.c", log)
+    units = ("unknown_31c520", "unknown_31c540", "unknown_31c7d0", "unknown_31c940", "unknown_3724f0")
+    callers = [compile_one(game, ROOT / "src" / (name + ".cpp"), log) for name in units]
+    runtime = compile_one(RUNTIME_CC + ["-I" + str(base / "platform")], base / "compat/msvc_runtime.c", log)
+    fixture = compile_one(game, LIBRARY / "startup_test.cpp", log)
+    binary = link("startup", [native, fixture, *callers, runtime], log)
+    cases = runpy.run_path(str(LIBRARY / "startup_test.py"))
+    return cases["measure"](binary, OUT)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port-base", type=Path, default=ROOT / "port")
@@ -128,9 +140,13 @@ def main():
     with (OUT / "test.log").open("w") as log:
         try:
             for family in FAMILIES[:FAMILIES.index(args.through) + 1]:
-                count = measure(family, game, base, log)
+                if family == "startup":
+                    count, detail = measure_startup(game, base, log)
+                else:
+                    count = measure(family, game, base, log)
+                    detail = f"{IMPORT_COUNTS[family]} game imports"
                 total += count
-                result.append(f"{family}: {count} checks passed, {IMPORT_COUNTS[family]} game imports")
+                result.append(f"{family}: {count} checks passed, {detail}")
         except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
             print("\n".join([*result, str(error)]), file=sys.stderr)
             return 1

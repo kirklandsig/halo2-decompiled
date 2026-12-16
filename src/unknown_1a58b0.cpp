@@ -1079,7 +1079,7 @@ short function_1a78a0(long actor_index, long argument, short level)
 
 /* the choice of a kind 1 handler: the best action of all */
 // @retail 0x1a79e0
-short __stdcall function_1a79e0(long actor_index, short level, bool active)
+short __stdcall function_1a79e0(long actor_index, short level, t_slot_choice_argument active)
 {
 	short count = 0;
 	s_slot *slot = actor_slot_get(actor_index, level);

@@ -7,9 +7,22 @@
    Each plays at the pace of a real device on the host's clock (slower with
    SOUND_STAND_IN_SLOW=N), writes every frame it takes, as raw stereo
    16-bit words, to the file SOUND_STAND_IN_RECORD and its calls, one a
-   line, to that name with ".calls" added. SOUND_STAND_IN_REFUSE=alsa,
+   line, to that name with ".calls" added; a write that comes after the
+   device has played everything it took is listed too ("underrun" from the
+   kernel library's, "dry" from the others, with how long the device had
+   been dry in microseconds, the frames it took before, how long since the
+   output's write before it, and the most the device held in hand after
+   any of the output's last ten writes, both in microseconds: so a dry
+   spell shows whether the output had its reserve with the device and was
+   then held up longer than that, or kept too little). SOUND_STAND_IN_REFUSE=alsa,
    pulse or wave refuses the device; SOUND_STAND_IN_FAIL_AFTER=N fails
-   every write after the first N. */
+   every write after the first N; SOUND_STAND_IN_HOLD=N:MS holds the
+   write after the first N up for MS milliseconds before the device looks
+   at it (the output's thread held up, as a busy machine does now and then,
+   at a known moment). The wave device's own thread, like a
+   system library's, stays after the device is closed: it is started with
+   the first device and runs this library's code every millisecond until
+   the process ends. */
 #ifndef _WIN32
 #define _GNU_SOURCE
 #endif
@@ -28,6 +41,18 @@ static unsigned slow;
 static unsigned long fail_after, writes, taken;
 static uint64_t play_end; /* when everything taken will have played, in microseconds */
 static int started;
+/* A paused device (the wave calls') plays nothing and keeps its place:
+   what it takes then plays from the restart on. */
+static int paused;
+static uint64_t paused_at;
+/* When the output's previous write came (0: none yet), and what the device
+   held in hand after each of its last writes, in microseconds. */
+static uint64_t last_write;
+enum { in_hand_writes = 10 };
+static unsigned long in_hand[in_hand_writes];
+static unsigned in_hand_next;
+/* SOUND_STAND_IN_HOLD: the write after hold_after is held hold_ms. */
+static unsigned long hold_after, hold_ms, writes_seen;
 
 /* Microseconds on the monotonic clock; the sums below stay 32 bits wide
    where they divide, so the Windows build needs no division helper. */
@@ -58,6 +83,7 @@ static void setup(void)
     const char *record = getenv("SOUND_STAND_IN_RECORD");
     const char *factor = getenv("SOUND_STAND_IN_SLOW");
     const char *fail = getenv("SOUND_STAND_IN_FAIL_AFTER");
+    const char *hold = getenv("SOUND_STAND_IN_HOLD");
     if (record && *record && !frames_file) {
         char name[1024];
         frames_file = fopen(record, "wb");
@@ -69,6 +95,28 @@ static void setup(void)
     writes = taken = 0;
     play_end = 0;
     started = 0;
+    last_write = 0;
+    memset(in_hand, 0, sizeof(in_hand));
+    in_hand_next = 0;
+    hold_after = hold_ms = writes_seen = 0;
+    if (hold && *hold) {
+        char *end;
+        hold_after = strtoul(hold, &end, 10);
+        hold_ms = *end == ':' ? strtoul(end + 1, NULL, 10) : 0;
+    }
+}
+
+/* SOUND_STAND_IN_HOLD's one held write (on the output's thread). */
+static void held_up(void)
+{
+    if (hold_ms && ++writes_seen == hold_after + 1) {
+        char line[64];
+        snprintf(line, sizeof(line), "hold %lu %lu", hold_ms, taken);
+        note(line);
+        /* one sleep: under Wine a millisecond's sleep lasts up to a few */
+        const struct timespec pause = {(time_t)(hold_ms / 1000), (long)(hold_ms % 1000) * 1000000};
+        nanosleep(&pause, NULL);
+    }
 }
 
 static int refused(const char *kind)
@@ -102,13 +150,23 @@ static unsigned long ahead(void)
     return left / slow * (rate / 1000) / 1000;
 }
 
-#ifndef STAND_IN_PULSE
-/* A device that was given frames and has played them all has run dry. */
-static int ran_dry(void)
+/* A device that was given frames and has played them all has run dry:
+   listed as what, how long ago (us) and after how many frames. */
+static int ran_dry(const char *what)
 {
-    return started && now_us() > play_end;
+    uint64_t now = now_us();
+    if (!started || paused || now <= play_end)
+        return 0;
+    char line[128];
+    uint64_t dry = now - play_end, gap = last_write ? now - last_write : 0;
+    unsigned long most = 0;
+    for (unsigned i = 0; i < in_hand_writes; ++i)
+        most = in_hand[i] > most ? in_hand[i] : most;
+    snprintf(line, sizeof(line), "%s %lu %lu %lu %lu", what, dry > 4000000000u ? 4000000000ul : (unsigned long)dry,
+             taken, gap > 4000000000u ? 4000000000ul : (unsigned long)gap, most);
+    note(line);
+    return 1;
 }
-#endif
 
 /* Frames play after the ones already taken; a device that waits for room
    takes them when they fit in its buffer (or it is empty). */
@@ -116,11 +174,16 @@ static void take(const void *data, unsigned frames, unsigned long room)
 {
     while (room && ahead() && ahead() + frames > room)
         pause_ms();
-    uint64_t now = now_us();
+    uint64_t now = paused ? paused_at : now_us();
     play_end = (play_end > now ? play_end : now) + (unsigned long)frames * slow * 1000 / (rate / 1000);
     started = 1;
     taken += frames;
-    if (frames_file)
+    /* a paused device holds all it took; a playing one what is still to play */
+    uint64_t held_us = play_end - now;
+    in_hand[in_hand_next] = held_us > 4000000000u ? 4000000000ul : (unsigned long)held_us;
+    in_hand_next = (in_hand_next + 1) % in_hand_writes;
+    last_write = paused ? now_us() : now;
+    if (frames_file && data)
         fwrite(data, 4, frames, frames_file);
 }
 
@@ -176,13 +239,13 @@ int snd_pcm_set_params(struct stand_in_stream *s, int format, int access, unsign
 
 long snd_pcm_writei(struct stand_in_stream *s, const void *data, unsigned long frames)
 {
+    held_up();
     if (s->dry)
         return -EPIPE;
     if (failing())
         return -EIO;
-    if (ran_dry()) {
+    if (ran_dry("underrun")) {
         s->dry = 1;
-        note("underrun");
         return -EPIPE;
     }
     take(data, (unsigned)frames, buffer_frames);
@@ -255,8 +318,10 @@ int pa_simple_write(struct stand_in_connection *c, const void *data, size_t byte
 {
     (void)c;
     (void)error;
+    held_up();
     if (failing())
         return -1;
+    ran_dry("dry");
     take(data, (unsigned)(bytes / 4), buffer_frames);
     return 0;
 }
@@ -303,16 +368,26 @@ static uint64_t due[64];
 static unsigned held_count;
 static int running;
 static pthread_t player;
+static int player_started;
 static int token;
 
-/* The device's own thread marks each block done when its time has come. */
+/* The device's own thread marks each block done when its time has come,
+   and lists it ("late", microseconds and the frames taken by then) when
+   it was held up 20 ms or more past that time. It never ends: so a
+   program that unloads this library while it runs (as the output did
+   before it kept its library) loses the code from under it at once. */
 static void *play(void *unused)
 {
     (void)unused;
     pthread_mutex_lock(&lock);
-    while (running) {
+    for (;;) {
         uint64_t now = now_us();
-        while (held_count && now >= due[0]) {
+        while (running && held_count && !paused && now >= due[0]) {
+            if (now - due[0] >= 20000) {
+                char line[64];
+                snprintf(line, sizeof(line), "late %lu %lu", (unsigned long)(now - due[0]), taken);
+                note(line);
+            }
             held[0]->state = (held[0]->state & ~(uint32_t)block_held) | block_done;
             memmove(held, held + 1, (held_count - 1) * sizeof(held[0]));
             memmove(due, due + 1, (held_count - 1) * sizeof(due[0]));
@@ -322,7 +397,6 @@ static void *play(void *unused)
         pause_ms();
         pthread_mutex_lock(&lock);
     }
-    pthread_mutex_unlock(&lock);
     return NULL;
 }
 
@@ -339,10 +413,17 @@ unsigned __stdcall stand_in_open(void **device, unsigned which, const struct sta
         finish("refused");
         return 1;
     }
-    held_count = 0;
-    running = 1;
-    if (pthread_create(&player, NULL, play, NULL))
+    if (!player_started && !pthread_create(&player, NULL, play, NULL)) {
+        pthread_detach(player);
+        player_started = 1;
+    }
+    if (!player_started)
         return 1;
+    pthread_mutex_lock(&lock);
+    held_count = 0;
+    paused = 0;
+    running = 1;
+    pthread_mutex_unlock(&lock);
     *device = &token;
     return 0;
 }
@@ -376,16 +457,20 @@ unsigned __stdcall stand_in_write(void *device, struct stand_in_block *block, un
         return answer_bad;
     if (!(block->state & block_prepared))
         return answer_unprepared;
+    held_up();
     if (failing())
         return 1;
     pthread_mutex_lock(&lock);
-    if (ran_dry())
-        note("dry");
+    ran_dry("dry");
     block->state = (block->state & ~(uint32_t)block_done) | block_held;
-    take(block->samples, block->size / 4, 0);
+    take(NULL, block->size / 4, 0);
     held[held_count] = block;
     due[held_count++] = play_end;
     pthread_mutex_unlock(&lock);
+    /* recorded outside the lock, so the device's thread never waits for
+       the file (only the output's one thread writes) */
+    if (frames_file)
+        fwrite(block->samples, 4, block->size / 4, frames_file);
     return 0;
 }
 
@@ -397,18 +482,52 @@ unsigned __stdcall stand_in_reset(void *device)
         held[i]->state = (held[i]->state & ~(uint32_t)block_held) | block_done;
     held_count = 0;
     play_end = now_us();
+    paused = 0;
     pthread_mutex_unlock(&lock);
     note("reset");
+    return 0;
+}
+
+/* A device paused after it played all it had was dry until then. */
+unsigned __stdcall stand_in_pause(void *device)
+{
+    (void)device;
+    pthread_mutex_lock(&lock);
+    ran_dry("dry");
+    if (!paused) {
+        paused = 1;
+        paused_at = now_us();
+    }
+    pthread_mutex_unlock(&lock);
+    note("pause");
+    return 0;
+}
+
+/* What was due after the pause began is due that much later. */
+unsigned __stdcall stand_in_restart(void *device)
+{
+    (void)device;
+    pthread_mutex_lock(&lock);
+    if (paused) {
+        uint64_t shift = now_us() - paused_at;
+        for (unsigned i = 0; i < held_count; ++i)
+            due[i] += shift;
+        if (play_end > paused_at)
+            play_end += shift;
+        paused = 0;
+    }
+    pthread_mutex_unlock(&lock);
+    note("restart");
     return 0;
 }
 
 unsigned __stdcall stand_in_close(void *device)
 {
     (void)device;
+    /* the device's thread stays, and marks nothing more */
     pthread_mutex_lock(&lock);
     running = 0;
     pthread_mutex_unlock(&lock);
-    pthread_join(player, NULL);
     finish("close");
     return 0;
 }
