@@ -35,7 +35,8 @@ What it writes under build/port/<tag>/menu-run/<name>/ (or --out):
   it showed, the presses, and the online service calls in the order the
   game first made them: when, from which game functions, and how many
   (the count the trace last showed: the first 16 calls and then each
-  power of two, so "at least").
+  power of two, so "at least"), and the port's error lines (a game port
+  the copy could not bind: online_host.c's port_net_report_bind).
 
 Usage, from any directory:
 
@@ -89,6 +90,7 @@ ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 TIME_SIGNAL = signal.SIGTERM        # link.py's run: the stand-ins' handler reports where the run was
 KILL_AFTER = 10
 TRACE_RE = re.compile(r"port online: call (\w+) from ((?:0x[0-9a-f]{8}(?: <- )?)+|\?), call (\d+), at (\d+) ms")
+ERROR_RE = re.compile(r"port online: ERROR: ")
 FAULT_RE = re.compile(r"port link: signal 0x([0-9a-f]{8}) at 0x([0-9a-f]{8}), address 0x([0-9a-f]{8})")
 FRAME_RE = re.compile(r"port link: frame 0x([0-9a-f]{8})")
 STEP_RE = re.compile(r"port runtime: gamepad script: (.*)")
@@ -914,6 +916,11 @@ def summarise(copy, names, seconds):
         out.append("    %7.1f s  %-38s %-12s from %s" % (
             t, key[0], "%d" % count if count <= 16 else "at least %d" % count,
             " <- ".join(names.where(a - 1) for a in key[1]) or "?"))
+    errors = [(t, l.strip()) for t, l in copy.lines if ERROR_RE.search(l)]
+    if errors:
+        out.append("  the port's error lines (a port the copy could not bind, round 249): %d" % len(errors))
+        for t, l in errors:
+            out.append("    %7.1f s  %s" % (t, l[l.find("port online:"):]))
     return out
 
 
@@ -1088,8 +1095,8 @@ def main():
         th = threading.Thread(target=c.reader, args=(c.proc.stderr, start), daemon=True)
         th.start()
         threads.append(th)
-        print("copy %s: pid %d, port base %d, others %s" % (c.name, c.proc.pid, bases[i], others or "none"),
-              flush=True)
+        print("copy %s: pid %d, port base %s, others %s" % (c.name, c.proc.pid, env["PORT_ONLINE_PORT_BASE"],
+                                                             env.get("PORT_ONLINE_LINK_BASES") or "none"), flush=True)
 
     next_frame = start + args.frame_every
     ended_why = None

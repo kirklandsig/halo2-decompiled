@@ -117,6 +117,18 @@ void PORT_NET_CALL port_net_set_last(int reason, int detail);
 int PORT_NET_CALL port_net_socket(int family, int kind);
 int PORT_NET_CALL port_net_close(int s);
 int PORT_NET_CALL port_net_bind(int s, const struct port_net_address *address);
+/* Prints one line to the standard error: the port could not bind the
+   game's port game_port (address: the host's port, the base added), with
+   the host's reason, read from the calling thread's last failure, which
+   it leaves as it was. The game reads no reason from a failed bind
+   (function_b4ed0 0xb4ed0), and network_link_open 0x92bf0 then closes
+   the link's other ports and keeps the link closed, with nothing on the
+   screen; so a copy whose ports another program holds would otherwise
+   say nothing (online_native.cpp calls it for the game's ports and the
+   port's own probe port). */
+void PORT_NET_CALL port_net_report_bind(unsigned game_port, const struct port_net_address *address);
+/* how many such lines this process has printed (for the tests) */
+unsigned long PORT_NET_CALL port_net_bind_reports(void);
 int PORT_NET_CALL port_net_connect(int s, const struct port_net_address *address);
 int PORT_NET_CALL port_net_send(int s, const void *buffer, int length);
 int PORT_NET_CALL port_net_receive(int s, void *buffer, int length);

@@ -76,6 +76,24 @@ void PORT_NET_CALL port_net_set_last(int reason, int detail)
 	port_net_host_set_last(reason, detail);
 }
 
+/* a port that could not be bound (online_host.h) */
+static unsigned long port_net_bind_failures;
+
+unsigned long PORT_NET_CALL port_net_bind_reports(void) { return port_net_bind_failures; }
+
+void PORT_NET_CALL port_net_report_bind(unsigned game_port, const struct port_net_address *address)
+{
+	int reason = port_net_host_last_reason(), detail = port_net_host_last_detail();
+	port_net_bind_failures++;
+	unsigned host_port = address ? ((unsigned)address->port[0] << 8 | address->port[1]) : 0;
+	char text[96];
+	port_net_host_error_text(detail, text, (int)sizeof(text));
+	fprintf(stderr, "port online: ERROR: cannot bind the game's port %u (the host's port %u): %s\n",
+		game_port, host_port, text);
+	fflush(stderr);
+	port_net_host_set_last(reason, detail);
+}
+
 #ifndef _WIN32
 
 /* ======== the host's part, for a POSIX host (online_host_system.h) ======== */
@@ -93,6 +111,11 @@ int port_net_host_last_reason(void) { return port_net_reason; }
 int port_net_host_last_detail(void) { return port_net_detail; }
 int port_net_host_invalid(void) { return EINVAL; }
 int port_net_host_would_wait(void) { return EAGAIN; }
+
+void port_net_host_error_text(int detail, char *text, int size)
+{
+	snprintf(text, (size_t)size, "%s (error %d)", strerror(detail), detail);
+}
 
 /* the reason for the host's error number */
 static int port_net_failed(void)

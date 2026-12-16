@@ -679,6 +679,23 @@ static void qos(void)
 	check(XNetQosRelease(probe) == 0 && XNetQosRelease(data_only) == 0, "XNetQosRelease: 0 (qos_release forgets them)");
 	check(XNetQosRelease(probe) != 0, "a result released twice: 1");
 
+	/* the online service's probe (qos_service_lookup 0x7b5e0, which
+	   function_2bb04e 0x2bb04e starts while a sign-in task's status is 1):
+	   no service, so a result complete at once, its one target not
+	   contacted; the game counts it as done, takes no measurement from it
+	   and releases it (function_2bb0e9 0x2bb0e9), so it does not start a
+	   new probe the next frame */
+	XNQOS *service = NULL, *service_again = NULL;
+	check(XNetQosServiceLookup(0, 0, &service) == 0 && service && service->cxnqos == 1 && service->cxnqosPending == 0,
+		"the service's probe: 0, a result with nothing pending (qos_is_complete)");
+	check(service && qos_status(service, 0) == 3 && !(service->axnqosinfo[0].bFlags & XNET_XNQOSINFO_TARGET_CONTACTED) &&
+		service->axnqosinfo[0].cProbesXmit == 0 && service->axnqosinfo[0].cbData == 0,
+		"its target complete, not contacted (3): no measurement (qos_target_result)");
+	check(XNetQosServiceLookup(0, 0, &service_again) == 0 && service_again && service_again != service,
+		"a second call: a result of its own");
+	check(XNetQosRelease(service) == 0 && XNetQosRelease(service_again) == 0 && XNetQosRelease(service) != 0,
+		"both released, each once");
+
 	/* clean-up completes what is pending */
 	XNQOS *pending = NULL;
 	check(XNetQosLookup(1, addresses, kids, keys, 0, 0, 0, 8, 16384, 0, 0, &pending) == 0 && pending &&
@@ -796,6 +813,18 @@ static void peers(void)
 	long s = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
 	test_socket_address any = test_ipv4(0, 1000);
 	check(s != -1 && bind(s, (const sockaddr *)&any, 0x10) == 0, "the host's port 1000");
+
+	/* a port another socket holds (lane 3's round 391: a copy that got only
+	   some of its ports printed nothing): the bind fails with the host's own
+	   reason, which function_b4ed0 0xb4ed0 reads and drops, and the port
+	   prints one error line for it */
+	long taken = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
+	unsigned long reports = port_net_bind_reports();
+	int reason = 0;
+	check(taken != -1 && bind(taken, (const sockaddr *)&any, 0x10) == -1 && (reason = WSAGetLastError()) != 0 &&
+		reason != WSAEWOULDBLOCK && reason != WSAEHOSTUNREACH, "port 1000 again: the bind fails, with the host's reason");
+	check(port_net_bind_reports() == reports + 1, "and one error line is printed for it");
+	closesocket(taken);
 
 	/* a datagram without the port's header is not the port's */
 	char buffer[32];

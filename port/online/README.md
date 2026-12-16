@@ -14,18 +14,18 @@ source.
 | File | What it is |
 | --- | --- |
 | `online_offline.cpp` | The stand-ins: one definition for every function of the three libraries that the game's objects call. There are 148 with the console's socket set and 147 when the compiler layer gives the host's. With `PORT_ONLINE_NATIVE` defined, it leaves out the families that `online_native.cpp` does. |
-| `online_native.cpp` | Native networking, built only with `PORT_ONLINE_NATIVE`: start-up and the link, the title address, the socket calls, the secure network layer's keys, addresses and connections, the quality-of-service probes between machines, the online service's start-up, the accounts and sign-in (round 247), and the voice engine (59 names with the console's socket set, 58 with the host's; 21 of them are the voice engine's), plus `port_voice_order_of`, the engine's counts of a talker's frame order for the tests. Built as a game file is built, so each definition has the game's declaration and decorated name. |
+| `online_native.cpp` | Native networking, built only with `PORT_ONLINE_NATIVE`: start-up and the link, the title address, the socket calls, the secure network layer's keys, addresses and connections, the quality-of-service probes between machines, the online service's start-up and its probe (an answer that reached no one, round 249), the accounts and sign-in (round 247), and the voice engine (60 names with the console's socket set, 59 with the host's; 21 of them are the voice engine's), plus `port_voice_order_of`, the engine's counts of a talker's frame order for the tests. Built as a game file is built, so each definition has the game's declaration and decorated name. |
 | `online_host.h` | The boundary between the two sides of the native code: plain C calls, with the convention written out, and structures with the same layout in both ABIs (an address, the header in front of each datagram, what a headset heard from a talker, and the engine's counts of a talker's frame order), the accounts setting and the datagram trace (round 247). |
-| `online_host.c` | The host side: the same calls carried out on the host's sockets, the port's network settings (see below), the host's random source, the worse link a test can ask for, the online service trace (round 245), the accounts setting and the datagram trace (round 247), and the headset the voice engine talks and listens through (the scripted one, or the sound one below). It has two parts: the shared part, the same on every host, and the host's part for a POSIX host. Built as host code (`RUNTIME_CC` in `build_test.py`). It is empty without `PORT_ONLINE_NATIVE`. |
+| `online_host.c` | The host side: the same calls carried out on the host's sockets, the port's network settings (see below), the host's random source, the worse link a test can ask for, the online service trace (round 245), the accounts setting and the datagram trace (round 247), the error line for a port it cannot bind (round 249), and the headset the voice engine talks and listens through (the scripted one, or the sound one below). It has two parts: the shared part, the same on every host, and the host's part for a POSIX host. Built as host code (`RUNTIME_CC` in `build_test.py`). It is empty without `PORT_ONLINE_NATIVE`. |
 | `online_host_system.h` | What the shared part of `online_host.c` asks of each host's part: the socket calls themselves, each thread's last failure, the interfaces, the process's number and a pause. |
 | `online_host_windows.c` | The host's part for a Windows host (round 243), on the system's socket library, which it loads at run time and calls through pointers (see "On Windows" below). Empty on any other host and without `PORT_ONLINE_NATIVE`. |
 | `voice_sound.h`, `voice_sound.c` | The sound headset: a microphone and an earpiece, each the host's own sound or a sound file, for `online_host.c`'s headset calls. The host's sound is four calls (`port_voice_device_open`, `_read`, `_write`, `_close`); this file has them for a POSIX host, on the sound server's client library. Host code, and empty without `PORT_ONLINE_NATIVE`. |
 | `voice_sound_windows.c` | The same four calls for a Windows host (round 243): the system's wave devices, found at run time. Empty on any other host and without `PORT_ONLINE_NATIVE`. |
 | `voice_codec.h`, `voice_codec.c` | The port's own speech codec for it: 20 ms of speech in the nine bytes a headset's frame holds. Host code, and empty without `PORT_ONLINE_NATIVE`. |
-| `online_offline_test.cpp` | The offline test: calls every stand-in and checks the answers the game depends on, and the record of online service calls (below). It runs 158 checks with the console's socket set and 157 with the host's. With `PORT_ONLINE_NATIVE` it runs 104, checking that every family not yet native still answers offline. |
+| `online_offline_test.cpp` | The offline test: calls every stand-in and checks the answers the game depends on, and the record of online service calls (below). It runs 158 checks with the console's socket set and 157 with the host's. With `PORT_ONLINE_NATIVE` it runs 103, checking that every family not yet native still answers offline. |
 | `online_service_calls.h` | The online service stand-ins that record their calls, by address and name, for the tests that read the record. |
 | `online_service_test.cpp`, `online_service_test.py` | The online service past start-up, through the game's own code: one copy of the whole game with the switch on starts up with its link up, makes every sign-in, presence and service call it makes after start-up, the way its screens and frame make them, and checks that each answer leaves it offline cleanly (66 checks). The script builds it with `system_link_test.py`'s steps and runs it. |
-| `online_native_test.cpp`, `online_native_test_host.c`, `online_native_test_server.c` | The native test: 267 checks on the loopback interface, making the calls the way the game's callers do, including the accounts and sign-in (17, round 247), a session's host and a client in two processes, the system link broadcasts, and the voice engine driven as the game's voice code drives it (90 checks: the frames, their order when they come shuffled, voice mail as the voice message screen records and plays it, and the sound headset with sound files and with a sound server) and the worse link (10). The host file plays the far end of a TCP connection, which the game never does itself, sets the port's settings, makes and reads the sound files and starts the second process (a fork on a POSIX host; on Windows the program is started again, with what the client needs in its environment). The server file is a stand-in for the host's sound library, built as a library the test names: the sound server's client library on a POSIX host, the wave devices' on Windows. So the test never opens a real microphone. |
+| `online_native_test.cpp`, `online_native_test_host.c`, `online_native_test_server.c` | The native test: 273 checks on the loopback interface, making the calls the way the game's callers do, including the accounts and sign-in (17, round 247), the online service's probe (4, round 249), a session's host and a client in two processes (with a port another socket holds: 2, round 249), the system link broadcasts, and the voice engine driven as the game's voice code drives it (90 checks: the frames, their order when they come shuffled, voice mail as the voice message screen records and plays it, and the sound headset with sound files and with a sound server) and the worse link (10). The host file plays the far end of a TCP connection, which the game never does itself, sets the port's settings, makes and reads the sound files and starts the second process (a fork on a POSIX host; on Windows the program is started again, with what the client needs in its environment). The server file is a stand-in for the host's sound library, built as a library the test names: the sound server's client library on a POSIX host, the wave devices' on Windows. So the test never opens a real microphone. |
 | `system_link_test.cpp`, `system_link_test_host.c`, `system_link_test.py` | The system link test: copies of the whole game (`port/link.py --online-native`) find each other on the loopback network through the game's own code, a host's session answering a client's system link search. In join mode the client then joins the session as the network squad browser does, with stand-ins for two pieces the port build lacks (named in the test and below). The script links the game, builds the test in place of the port's start-up (its `build_program`, which the online service and game tests use too), and runs five copies. With `PORT_ONLINE_TEST_JOIN_FRAME_MS` the join runs at a slower frame (round 247, "Why a join fails" below). With `--windows` the copies are Windows programs under Wine (its `build_windows_program`, which the other two tests use too), and with `--mixed` some are and some are not (see "The whole game as a Windows program"). `system_link_test_host.c` is the whole-game tests' host side (sleeping, the clock, files, and a fault report that names every code address on the stack, which the game test uses, with a fix-up of aligned SSE moves at addresses not on a 16-byte boundary: stop 10). It has a Windows part, where the fix-up is the runtime's own. |
 | `system_link_game_test.cpp`, `system_link_game_test.py` | A system link game played through the game's own code, with the game's maps on each copy's `d:` drive (the user's own copy, read only): a host and one to three clients, each a copy of the whole game that runs the game's whole start-up and its main loop's pass without the drawing; one more copy loads the main menu as the game does first. In the map every copy walks its own player with a scripted gamepad; the host checks that every player walks on the ground, and each client that it has the players where the host has them and that the host has its own player's walk. The host then ends the game, takes the session back to the lobby and starts a second game. Each copy prints the steps it reaches and a `stop:` line where it stops (below). |
 | `menu_run.py` | Copies of the whole game with the port's own start-up (`port/link.py`'s run image), driven through the game's menus on the loopback network (round 245; "The online service from the menus" below). Each copy follows a plan of presses made when it shows the screen a press is for: the runner reads the screens from the copy's memory (the window manager's screen objects, named by their classes' tables in the image) and tells `menu_pad.c` what to press. It keeps each copy's output with times, its frames as pictures, and a summary: the screens, the presses, the online service calls in order with the game functions that made them, the maps each copy's cache holds (round 246), and where the copy stopped. A run can start each copy with another run's map cache (`--root-from RUN/COPY --root-files GLOB`) and end once given cache slots hold finished copies (`--until-cached`). `--join-failures 1` stops a plan at its first failed join, and the plan `xbox-live-sign-in` signs a profile in with one of the port's accounts (round 247); `xbox-live-sign-in-cancel`, `-troubleshooter` and `-continue` answer what the game shows after it (round 248). The summary gives each copy's frame times, also over each join, and `--end-after-join` ends a run soon after its join (round 248). |
@@ -679,7 +679,9 @@ running. With status 1 that starts the service probe
 has no target pending (`qos_is_complete`). The port answers the service
 probe call with a failure (`online_offline.cpp`: no service to probe), so
 the probe's handle stays NONE and the next frame starts it again. The
-dialog never closes; the game does not give up on its own.
+dialog never closes; the game does not give up on its own. (Round 249
+changed the native answer to a probe that reached no one, which ends
+this wait: "The service probe's answer" below.)
 
 So with the cache fixed, a menu sign-in with one of the port's accounts
 ends at the network problems dialog, and both of its answers work (back
@@ -809,6 +811,113 @@ after the move's. In the P runs every press made a join or met a
 browser that had just dropped the host's game (P6's first, P7's first
 two: the frames show the list without the game right after the press,
 round 245's `function_b2ea0` item): no press was lost to the focus.
+
+## The service probe's answer, joins with the stream types fixed, and ports that are taken (round 249)
+
+### The service probe call
+
+The online service's probe has one caller in the game,
+`qos_service_lookup` (0x7b5e0), and that has one, `function_2bb04e`
+(0x2bb04e), which the sign-in screen's callback (`function_24b869`)
+calls every frame. While the sign-in task's status is 1 (connected) and
+the probe's handle (`g_475338`) is NONE, it starts the probe and reports
+"running"; once there is a handle it reports "running" until the probe
+has no target pending, then `function_2bb0e9` passes the first target's
+measurement on (only if the target was contacted) and releases the
+probe. The call's result is tested only for 0. So a failed call leaves
+the handle at NONE and the next frame starts the probe again: nothing in
+the game counts the tries or limits their time, and no kind of failure
+from the call can stop it.
+
+What the game's code does allow is a probe that ends without reaching
+anyone: the call returns 0 with a result whose one target is complete
+and not contacted, nothing pending. That is the port's native answer
+now (round 249; it was a failure). The game counts the probe as done
+at the next frame, takes no measurement from it (so it asks for no NAT
+type), releases it, and lets the sign-in task's own status and users
+decide the rest. It needs no socket and sends nothing; it is how the
+port's probes between machines already end for a target that does not
+answer. Offline the transport never starts, and `qos_service_lookup`
+does not call it at all (its gate, `g_4cf8d4`, is set only when the
+transport starts), so the offline answer stays a failure.
+
+No sign-in in the repository reaches status 1 (the native sign-in task
+ends in status 4), so the game does not reach the call yet. Two runs on
+scratch trees outside the repository show the difference. Each tree has
+round 248's presence cache fix and round 248's scratch answers (the
+sign-in task ends connected, the logged-on users call gives the account,
+the service information call answers S_OK), none of which is in the
+repository. One copy each, plan `xbox-live-sign-in-continue`:
+
+| Run | The probe's answer | The probe calls | Stop |
+| --- | --- | --- | --- |
+| S1 | this round's (complete, not contacted) | one, 1.5 s after the status became 1; the handle set at the next frame and released 2 s later | `task_succeeded` 2 s after the call; the profile screen; with A, the Xbox Live menu, to the end (no fault) |
+| S2 | the old failure (traced) | one a frame from 2 s after the status became 1: the 32nd at 180.6 s, the 64th at 226.4 s, the 128th at 292.8 s; the handle never set | "Signing into Xbox Live, please wait..." from 117.9 s to the run's limit (400 s) |
+
+S1 differs from round 248's S6 only in what the probe gives: the game
+takes no measurement from it and makes no NAT type call. The sign-in
+goes through either way, as the game's own code decides it.
+
+### Joins with batch 666's fix
+
+Batch 666 (pull request #2153) gives `network_stream_allocate` the
+message types' own address (`&g_528000.collection`) in place of
+retail's (0x528588). It reached main during round 249 (86ae462bf), after
+the first runs, and this branch was not merged with main in the round.
+So the joins ran on two scratch trees, each this branch's tree with some
+game files replaced: J1 to J8 with that one line changed, M1 to M4 with
+main's 23 files of batch 666 (main's source as it is). All without
+`--stand-in-stream-types`, two copies from the title each run, one run
+at a time:
+
+| Run | Load | Result | Client / host frame over the join (s) | Whole run, host / client (s) | Channel connected after the join began |
+| --- | --- | --- | --- | --- | --- |
+| J1 | 78-77 | joined, first press | 0.55 / 0.57 | 0.77 / 0.76 | 0.43 s |
+| J2 | 77-55 | joined, first press | 0.44 / 0.47 | 0.66 / 0.61 | 0.36 s |
+| J3 | 55-38 | joined, first press | 0.25 / 0.21 | 0.38 / 0.38 | 0.19 s |
+| J4 | 38-50 | joined, first press | 0.32 / 0.33 | 0.42 / 0.39 | 0.29 s |
+| J5 | 60-127 | joined, first press | 0.70 / 0.79 | 1.20 / 1.09 | 0.58 s |
+| J6 | 127-93 | joined, first press | 0.67 / 0.70 | 0.98 / 0.91 | 0.55 s |
+| J7 | 93-93 | joined, second press (the first met a browser that had just dropped the host's game, round 245's item, and made a game of its own) | 0.74 / 0.86 | 0.91 / 0.87 | 0.74 s |
+| J8 | 93-95 | joined, first press | 0.80 / 0.87 | 1.02 / 0.93 | 0.81 s |
+| M1 | 127-102 | joined, first press | 0.87 / 1.02 | 1.18 / 1.10 | 0.74 s |
+| M2 | 102-100 | joined, first press | 0.74 / 0.74 | 1.10 / 1.12 | 0.63 s |
+| M3 | 100-150 | joined, first press (4 requests, the last 4.5 s after the join began) | 1.14 / 1.35 | 1.52 / 1.34 | 1.03 s |
+| M4 | 150-128 | joined, first press | 1.02 / 1.28 | 1.82 / 1.64 | 0.89 s |
+
+All twelve joined, with no fault: the fix alone carries the join's
+stream messages. `system_link_test.py` passes on both trees (8, 13, 7,
+10 and 19 checks): on main's source as it is in the repository, and on
+the first tree with its own stand-in switched off. The frames are much
+shorter than round 248's (0.21 to 1.35 s over a join against 1.60 to
+3.64 s), from the speed work on the port's drawing merged since and, in
+J1 to J4, a less loaded machine (J5 to J8 and M1 to M4 ran at round
+248's load, 93 to 150). M3, at load 150 and 1.1 to 1.35 s a frame,
+needed four requests, the most of any run; it still joined well inside
+round 248's two host-side limits (2 s for the channel, 6 s for the
+joining machine). The tests' stand-ins stay until main has the fix;
+after it they do nothing, as no stream holds 0x528588 then.
+
+### A port the copy cannot bind
+
+Lane 3's round 391 found a pair of copies that failed with no message:
+another run held some of the host's ports, and the joiner never saw the
+host's game. The game reads no reason from a failed bind
+(`function_b4ed0`), and `network_link_open` (0x92bf0) then closes the
+link's other ports and leaves the link closed, with nothing on the
+screen. The game opens the link once, at its network start-up
+(`network_link_initialize`; the other caller, `function_08e090`, has
+no caller in retail), so the link stays closed for the whole run. The port now prints a line for it (`online_host.c`'s
+`port_net_report_bind`, from the game's bind and from the port's own
+probe port; see "Settings"). Run B1: one copy with its base's game port
+1001 held by another program: at 0.2 s,
+
+    port online: ERROR: cannot bind the game's port 1001 (the host's port 27101): Address already in use (error 98)
+
+and nothing else; the game itself went on to make a game and show its
+lobby (140.9 s), which no other copy could have found. `menu_run.py`'s
+summary lists such lines for each copy. The native test checks the
+line with a port another socket holds (2 checks).
 
 ## A system link game, as far as it goes
 
@@ -1796,6 +1905,15 @@ time the secure layer starts up:
   are 31000 to 31006 on the host.
   Copies of the port that play together need the same base, unless they
   only reach each other through secure addresses, which carry the base.
+  A port the host will not give (another program, or another copy with
+  the same base, holds it) is printed on the standard error (round 249):
+  `port online: ERROR: cannot bind the game's port 1001 (the host's
+  port 31001): ...` with the host's reason. The game reads no reason
+  from a failed bind and shows nothing: `network_link_open` closes the
+  link's other ports and leaves the link closed, so such a copy can
+  neither host nor see a system link game. The port's own QoS port is
+  printed once a start-up. `menu_run.py` lists these lines in its
+  summary.
 - `PORT_ONLINE_BROADCAST`: where a broadcast goes, an IPv4 address in
   dotted form. Without it: 127.255.255.255 when the host address is a
   127 one, otherwise the broadcast address of the interface that has the
