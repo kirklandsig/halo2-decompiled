@@ -2816,6 +2816,12 @@ void function_27dd10(void)
 // scale arm with the fraction named for orientation_scale_blend 2 / 2 (0x288570 120); both 2 / 2 (0x288570 120);
 // root_offset_scale with the inherited offset named ahead of the product 2 / 62; the saved frame index typed `long`
 // 2 / 2 (same code). Body unchanged.
+// M3 lane 16 r276 (reduced-image screen with 0x281b60 and the six matched walk users 0x285750, 0x288570, 0x289580,
+// 0x28aaa0, 0x27f530 and 0x2898b0, all MATCH each run; control 2 / 2; scores here / 0x281b60): method 2's translation
+// add through the existing vector3f_add (header included) 2 / 4; method 1's translation and scale arms through
+// interpolate_real 159 / 2 (the older 159 re-measured); method 1's rotation weight in a named `real` passed to
+// quaternion_blend 2 / 2 (same code); the sampler through compute_orientations_split_index_last 29 (first +0x1f) and
+// through compute_orientations_component_count 4. Body unchanged.
 // F645. Restoring the current frame, next frame or next with fraction after decode
 // 116/403/403, after interpolation 83/83/91. Using compute_component_orientations
 // only for rotation, translation or scale 4/2/2, for both later passes 2, for rotation
@@ -2823,6 +2829,17 @@ void function_27dd10(void)
 // reloads. Applying a negative weight to the current error in scale, destination
 // translation or decoded translation 54/166/49, both translations 185, all 194.
 // Giving rotation its own index, flag cursor or both across the count clamp 20/37/41.
+// andrewnakas lane HO (reduced image, control 2 at +0x276; forced builds with the setter gate opened at the previous
+// function). The two swapped stack reloads sit in pass 0's counter block (g_5044b4 load, inc, store; scheduler
+// region 47 here, 48 in 0x281b60): `mov ecx <- [count home]` and `mov ebx <- [flags home]` both have height 2, one
+// successor and the load bonus (priority 35), and the tie goes to code-generation order, which is the allocator's
+// reload insertion order (ascending candidate id: count piece 24, flags piece 52). Setting the flags reload's height
+// 2 -> 3 (node word 0x50002 -> 0x50003) gives a byte MATCH here and in 0x281b60; lowering the count reload's height
+// leaves 2. So the decision is the allocator's numbering, not the scheduler: retail numbers pass 0's flags piece
+// below the count's (matched 0x285750 gets that because a float value in its rotation arm is numbered and dropped
+// before the first integer split). Same code (2): the method-1 rotation fraction in a named real, the counter as `=
+// g_5044b4 + 1`, `local_2 = local_2 >> 1`, `!arg_4`, the method-2 vector `+=`; worse: the bit test as `% 2` 438, the
+// group end as an if 208, the inner bound compare reversed 10, the outer 8. Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3610,6 +3627,9 @@ void function_2818e0(void)
 // scale case first and the rotation case last 2 / 2; the blend-method chain tested from 4 down to 1 2 / 2 (0x285750 17);
 // the bit test written `(local_2 & 1) == 1` 2 / 2 (0x288570 3, 0x289580 78); the in-place flag `bool const` 2 / 2 (the
 // 2s the same code). Body unchanged.
+// andrewnakas lane HO: the same counter-block tie as 0x27dff0 (see the lane HO paragraph above 0x27dff0); here
+// region 48, and the same flags-reload height setting (skip 3) gives a byte MATCH. The method-1 fraction in a named
+// real, `!arg_4` and the method-2 vector `+=` keep 2. Body unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {

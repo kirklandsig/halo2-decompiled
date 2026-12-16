@@ -2093,6 +2093,11 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // `loop_path_logarithmic` 578 (`3327 B`); single-result `sound_inside_gain` 742 (`3302 B, +0x27`); single-return
 // `if/else if` `loop_path_pin` 771 (`3302 B, +0x27`); ternary `primary` assignment 956 (`3354 B, +0x7`). Still
 // BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged at 302.
+// M3 lane 15 r233 (fast with 0x18bb80, 0x188f90 and 0x18a5a0 MATCH; control 302): `portal` read at the top of the
+// choice loop body 385 (+0x27); the blended gain named once for both stores 305; the step from
+// `loop_path_fade_time(target->source)` 302 and the gain as `portal + (level - portal) * blend` 302 (the same code
+// each); the gain written in each arm of `inside` 592 (+0x27). Still BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged
+// at 302.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
