@@ -66,6 +66,16 @@ static pthread_mutex_t port_input_lock = PTHREAD_MUTEX_INITIALIZER;
    gamepad in */
 static void (PORT_HOST_CALL *port_gamepad_before_read)(int port);
 static void (PORT_HOST_CALL *port_gamepad_send_rumble)(void);
+/* the call before a read kept for each port (port_gamepad_port_calls);
+   lock held */
+static void (PORT_HOST_CALL *port_gamepad_port_before_read[PORT_GAMEPAD_PORTS])(int port);
+/* each port's changes of state (port_gamepad_set_state) since the program
+   started, and the change the game's last read of the port gave it: the
+   scripted gamepad's tap waits for a read of its press
+   (port_gamepad_state_read). Kept apart from the slots, which a plug-in
+   clears, so the numbers only grow; lock held */
+static unsigned long port_gamepad_changes[PORT_GAMEPAD_PORTS];
+static unsigned long port_gamepad_read_change[PORT_GAMEPAD_PORTS];
 
 /* ---- the backend's side ---- */
 
@@ -94,16 +104,19 @@ void PORT_HOST_CALL port_gamepad_disconnect(int port)
 		port_gamepad_removals |= 1u << port;
 		port_gamepad_insertions &= ~(1u << port);
 	}
+	port_gamepad_port_before_read[port] = NULL;
 	pthread_mutex_unlock(&port_input_lock);
 }
 
 int PORT_HOST_CALL port_gamepad_claim(void)
 {
 	int port, result = -1;
+	/* the scripted gamepad's port stays its own (host_input.h) */
+	int script_port = port_gamepad_script_port();
 	pthread_mutex_lock(&port_input_lock);
 	for (port = 0; port < PORT_GAMEPAD_PORTS; port++)
 	{
-		if (!port_gamepads[port].connected)
+		if (!port_gamepads[port].connected && port != script_port)
 		{
 			memset(&port_gamepads[port], 0, sizeof(port_gamepads[port]));
 			port_gamepads[port].connected = 1;
@@ -132,7 +145,19 @@ void PORT_HOST_CALL port_gamepad_set_state(int port, WORD buttons, const BYTE an
 	/* the first word counts the changes (the port's choice; the game does
 	   not read it) */
 	port_gamepads[port].state.port_unknown00++;
+	port_gamepad_changes[port]++;
 	pthread_mutex_unlock(&port_input_lock);
+}
+
+int port_gamepad_state_read(int port)
+{
+	int read;
+	if (port < 0 || port >= PORT_GAMEPAD_PORTS)
+		return 0;
+	pthread_mutex_lock(&port_input_lock);
+	read = port_gamepad_read_change[port] == port_gamepad_changes[port];
+	pthread_mutex_unlock(&port_input_lock);
+	return read;
 }
 
 void PORT_HOST_CALL port_gamepad_rumble(int port, WORD *left, WORD *right)
@@ -150,6 +175,15 @@ void PORT_HOST_CALL port_gamepad_backend_calls(void (PORT_HOST_CALL *before_read
 {
 	port_gamepad_before_read = before_read;
 	port_gamepad_send_rumble = send_rumble;
+}
+
+void PORT_HOST_CALL port_gamepad_port_calls(int port, void (PORT_HOST_CALL *before_read)(int port))
+{
+	if (port < 0 || port >= PORT_GAMEPAD_PORTS)
+		return;
+	pthread_mutex_lock(&port_input_lock);
+	port_gamepad_port_before_read[port] = before_read;
+	pthread_mutex_unlock(&port_input_lock);
 }
 
 void PORT_HOST_CALL port_gamepad_stop_rumble(void)
@@ -298,16 +332,25 @@ DWORD WINAPI port_XInputGetState(HANDLE device, XINPUT_STATE *state)
 {
 	int port = port_device_port(device);
 	DWORD result = (DWORD)E_FAIL;
+	void (PORT_HOST_CALL *port_call)(int port);
 	if (port < 0)
 		return result;
-	/* a backend that reads when asked brings the port up to date first (it
-	   may also find the gamepad gone and take it out) */
+	/* the port's own call first (port_gamepad_port_calls), then the
+	   backend's: each brings the port up to date (the backend may also find
+	   the gamepad gone and take it out). Both are made outside the lock,
+	   since they set the state through it */
+	pthread_mutex_lock(&port_input_lock);
+	port_call = port_gamepad_port_before_read[port];
+	pthread_mutex_unlock(&port_input_lock);
+	if (port_call)
+		port_call(port);
 	if (port_gamepad_before_read)
 		port_gamepad_before_read(port);
 	pthread_mutex_lock(&port_input_lock);
 	if (port_gamepads[port].connected)
 	{
 		*state = port_gamepads[port].state;
+		port_gamepad_read_change[port] = port_gamepad_changes[port];
 		result = ERROR_SUCCESS;
 	}
 	pthread_mutex_unlock(&port_input_lock);

@@ -23,12 +23,14 @@
    - "system": no stand-in; the backend loads the system's own library and
      the test passes on whatever gamepads the host has (usually none);
    - "crash" and "timed": a stand-in gamepad's motors running, then the
-     program ends with no exit-time function: a crash, which the
-     start-up's crash report ends with status 3, or the start-up's time
-     limit (HALO2_PORT_WINDOWS_SECONDS), status 5. The start-up stops the
-     motors first (port_windows_gamepads_motors_off), and the stand-in
-     library hears the zero speeds: the test's last lines, "done ok"
-     among them, are written from the library's call. */
+     program ends: by a crash, which the start-up's crash report ends with
+     status 3 and no exit-time function, or by the start-up's time limit
+     (HALO2_PORT_WINDOWS_SECONDS), status 5, through exit. Either way the
+     start-up stops the motors first (port_windows_gamepads_motors_off),
+     and the stand-in library hears the zero speeds: the test's last
+     lines, "done ok" among them, are written from the library's call
+     (after the time limit a second time, from the runtime's own stop at
+     exit). */
 
 /* ---- what both sides share: the stand-in's gamepads ---- */
 

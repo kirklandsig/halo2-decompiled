@@ -84,11 +84,13 @@
 #ifdef _WIN32
 #include "host_windows.h" /* getenv, strcmp, memcpy, write */
 #else
+#include <pthread.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/uio.h>
+#include <time.h>
 #include <ucontext.h>
 #include <unistd.h>
 #endif
@@ -695,6 +697,54 @@ int PORT_HOST_CALL port_sse_fixup_install(void)
 	ours.sa_flags = SA_SIGINFO | SA_ONSTACK;
 	sigemptyset(&ours.sa_mask);
 	return sigaction(SIGSEGV, &ours, NULL) == 0;
+}
+
+/* ---- the program's own interrupt (host_faults.h), Linux's half; the
+   Windows one is the start-up's (windows/start.c) ---- */
+
+/* Ctrl+C at a terminal sends the interrupt signal, whose action ends the
+   run: the system's default (the port sets no handler of its own; the
+   process ends at once, with no exit-time function), or a handler the
+   program has set. The call sends the same signal to its own process
+   (never to its process group). An action of "ignore" (a run started in
+   the background by a shell without job control has it) is set back to
+   the default first, and the calling thread lets the signal in, so the
+   run ends however the program's other threads hold it off. With the
+   default action the process has ended before kill returns; should it
+   not have in two seconds, it ends with the shell's status for the
+   signal, 130. With a handler of the program's own, that handler runs as
+   at Ctrl+C, and the call returns. */
+void PORT_HOST_CALL port_host_interrupt(void)
+{
+	static const char line[] = "port runtime: an interrupt from the program (port_host_interrupt); the program "
+		"ends as at Ctrl+C (the interrupt signal)\n";
+	struct sigaction now;
+	sigset_t interrupt;
+	int waited, handled = 0;
+	if (sigaction(SIGINT, NULL, &now) == 0)
+	{
+		if (!(now.sa_flags & SA_SIGINFO) && now.sa_handler == SIG_IGN)
+		{
+			now.sa_handler = SIG_DFL;
+			sigaction(SIGINT, &now, NULL);
+		}
+		handled = (now.sa_flags & SA_SIGINFO) ? now.sa_sigaction != NULL : now.sa_handler != SIG_DFL;
+	}
+	/* the line is a courtesy: a failed write changes nothing */
+	if (write(2, line, sizeof(line) - 1) < 0)
+		;
+	sigemptyset(&interrupt);
+	sigaddset(&interrupt, SIGINT);
+	pthread_sigmask(SIG_UNBLOCK, &interrupt, NULL);
+	kill(getpid(), SIGINT);
+	if (handled)
+		return;
+	for (waited = 0; waited < 200; waited++)
+	{
+		struct timespec step = {0, 10000000L};
+		nanosleep(&step, NULL);
+	}
+	_exit(128 + SIGINT);
 }
 
 #endif
