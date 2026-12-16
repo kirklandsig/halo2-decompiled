@@ -3333,6 +3333,13 @@ void function_1f86a0(long actor_index);
 // 20; the default arm written as `else { byte flags = ...; if (!(flags & 0x20)) { ...; flags | 0x29 stored } }` 141
 // (first +0x51: AL stays busy over the load, EDX again); `__assume` of a valid joint index ahead of the 0x1f86a0
 // call, as a diagnostic only, 228 (first +0x11). Body unchanged.
+// F648 on the result-before-release form. Typed slot data with both radii as bounds 146,
+// holding the object across the lower or upper bound 146/179, across the slot seat clear 40.
+// Rider seat through the enclosing record 2, held as a patch. Only the result order gains.
+// Lower radius between read and copy through the selection or its enclosing record 141/141,
+// empty seat through the selection 141. Far radius between read and copy in the original
+// views 6, EAX then AL but the far store comes first. Target bit before the copy with the
+// other two bits together or apart 150/150, all three apart through the selection 141.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

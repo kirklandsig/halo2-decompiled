@@ -1,0 +1,27 @@
+# port/play/scripts/system-link-join.txt: a scripted gamepad (port/runtime's format)
+# for the joining copy of a two-copy system link run on one machine: start-up,
+# the native build's sign-in offer, the main menu's system-link entry, the list
+# of games found, and a join of the game the hosting copy
+# (system-link-host.txt, started at the same time) made; the hosting copy then
+# starts the game. The same build and settings as the host's, with a port
+# base of its own (README.md, "System link with two copies"). The list of
+# games found has the new-game entry first and every game found after it
+# (function_252ed8), so one move down focuses the hosting copy's game. Timing
+# and d-pad presses as system-link-host.txt to the list; the join waits until
+# the hosting copy's lobby has had time to answer the list's search. The list
+# draws several frames a second and wraps round, so a d-pad press there spans
+# several reads and can move twice, back to the first entry (round 390); its
+# move is a push of the left stick for under 250 ms instead: the menus move on
+# the read where the stick crosses its threshold and again only once 250 ms
+# of the menus' clock have passed (function_190a3d).
+20    press start-button 4    # title screen: start
+45    press a-button 4        # choose profile: A on the new profile (the first entry)
+70    press start-button 4    # profile name keyboard: start (ends it with the offered name)
+95    press a-button 4        # online sign-in offer (native build): A on the first option (no sign-in); the main menu follows
+120   press dpad-up 0.8       # main menu: up one entry (from the first, round to the last, settings)
+145   press dpad-up 0.8       # main menu: up one more (to the fourth, system link)
+170   press a-button 4        # main menu: A on the fourth entry (system link)
+195   press a-button 4        # system link's profile choice: A (the first player joins)
+300   stick left 0 -1         # the list of games found: the left stick down, one entry (from the new-game entry to the hosting copy's game)
++0.24 stick left 0 0          # the list of games found: the stick back to the centre, under 250 ms later
+325   press a-button 4        # the list of games found: A on the hosting copy's game (join it); its pregame lobby follows
