@@ -197,6 +197,8 @@ BOOL WINAPI port_D3DResource_IsBusy(struct D3DResource *resource)
 	(void)resource;
 	/* round 354: finished with everything means every queued draw drawn */
 	port_raster_wait();
+	/* round 357: the game may write the memory now (graphics.h) */
+	port_memory_changes();
 	return FALSE;
 }
 
@@ -207,6 +209,7 @@ void WINAPI port_D3DResource_BlockUntilNotBusy(struct D3DResource *resource)
 {
 	(void)resource;
 	port_raster_wait();
+	port_memory_changes();   /* round 357 (graphics.h) */
 }
 
 /* D3D::BlockOnResource(resource): function_13d80 waits on the back buffer
@@ -215,6 +218,7 @@ void __stdcall port_BlockOnResource(struct D3DResource *resource)
 {
 	(void)resource;
 	port_raster_wait();
+	port_memory_changes();   /* round 357 (graphics.h) */
 }
 
 /* ---- locks ---- */
@@ -229,6 +233,7 @@ static void port_lock(struct D3DPixelContainer const *container, DWORD face, UIN
 	/* round 354: the game reads or writes the bits after a lock: every
 	   queued software draw is drawn first */
 	port_raster_wait();
+	port_memory_changes();   /* round 357 (graphics.h) */
 	if (!locked)
 		return;
 	locked->pBits = NULL;
@@ -265,6 +270,8 @@ void WINAPI port_D3DTexture_UnlockRect(struct D3DTexture *texture, UINT level)
 {
 	(void)texture;
 	(void)level;
+	/* round 357: what the game wrote is in the memory (graphics.h) */
+	port_memory_changes();
 }
 
 /* D3DCubeTexture_LockRect(texture, face, level, locked, rectangle, flags):
@@ -284,6 +291,7 @@ void WINAPI port_D3DCubeTexture_UnlockRect(struct D3DCubeTexture *texture, D3DCU
 	(void)texture;
 	(void)face;
 	(void)level;
+	port_memory_changes();   /* round 357 (graphics.h) */
 }
 
 /* D3DVolumeTexture_LockBox(texture, level, locked, box, flags):
@@ -298,6 +306,7 @@ void WINAPI port_D3DVolumeTexture_LockBox(struct D3DVolumeTexture *texture, UINT
 	(void)box;
 	(void)flags;
 	port_raster_wait();
+	port_memory_changes();   /* round 357 (graphics.h) */
 	if (!locked)
 		return;
 	locked->pBits = NULL;
@@ -310,6 +319,7 @@ void WINAPI port_D3DVolumeTexture_UnlockBox(struct D3DVolumeTexture *texture, UI
 {
 	(void)texture;
 	(void)level;
+	port_memory_changes();   /* round 357 (graphics.h) */
 }
 
 /* D3DPalette_Lock2(palette, flags): function_1d3f0 copies
@@ -320,6 +330,7 @@ D3DCOLOR *WINAPI port_D3DPalette_Lock2(struct D3DPalette *palette, DWORD flags)
 	(void)flags;
 	/* round 354: a queued draw may still read the colours */
 	port_raster_wait();
+	port_memory_changes();   /* round 357 (graphics.h) */
 	if (!palette || !palette->Data)
 		return NULL;
 	return (D3DCOLOR *)port_video_pointer(palette->Data);
@@ -329,6 +340,7 @@ PORT_GFX_EXPORT(D3DPalette_Unlock, "_D3DPalette_Unlock@4");
 void WINAPI port_D3DPalette_Unlock(struct D3DPalette *palette)
 {
 	(void)palette;
+	port_memory_changes();   /* round 357 (graphics.h) */
 }
 
 /* ---- surfaces ---- */
@@ -412,6 +424,7 @@ PORT_GFX_EXPORT(D3DSurface_UnlockRect, "_D3DSurface_UnlockRect@4");
 void WINAPI port_D3DSurface_UnlockRect(struct D3DSurface *surface)
 {
 	(void)surface;
+	port_memory_changes();   /* round 357 (graphics.h) */
 }
 
 /* D3D::PixelJar::FindSurfaceWithinTexture(container, face, level, bits,

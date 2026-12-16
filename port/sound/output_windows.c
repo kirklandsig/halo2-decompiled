@@ -112,6 +112,17 @@ static int wave_play(const int16_t *stereo, unsigned frames)
     return 1;
 }
 
+/* The frames handed over and not played yet, a block at a time (the
+   queue follows the device's clock with it). */
+static unsigned wave_holding(void)
+{
+    unsigned frames = 0;
+    for (unsigned i = 0; i < wave_blocks; ++i)
+        if (handed[i] && !finished(&blocks[i]))
+            frames += blocks[i].length / 4;
+    return frames;
+}
+
 /* After a run that played, the blocks still out are waited for in their
    order; then the device gives back whatever it holds and is closed. The
    library stays loaded. */
@@ -136,7 +147,8 @@ static void wave_finish(int played)
    calls to load in its place (the sound test's stand-in). */
 const struct sound_sink *sound_windows_open(void)
 {
-    static const struct sound_host host = {"windows", wave_play, wave_finish, 0, wave_blocks * sound_host_period};
+    static const struct sound_host host = {"windows", wave_play, wave_finish, 0, wave_blocks * sound_host_period,
+                                           wave_holding};
     const struct port_wave_format shape = {PORT_WAVE_PLAIN, 2, sound_output_rate, sound_output_rate * 4, 4, 16, 0};
     wave = port_host_wave_calls(getenv("HALO2_PORT_SOUND_WINDOWS_LIBRARY"));
     device = NULL;

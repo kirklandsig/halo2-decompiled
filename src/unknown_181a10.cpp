@@ -2014,6 +2014,22 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // 242 (`1243 B`); aggregate `results[key].normal = contact->normal` 273 (`1243 B`); `origin.z/y/x` writes with
 // `origin.n[2..0]` reads and mixed `origin.n[0]` + `.y`/`.z` writes both 304 (`1243 B, fr=0x40, mk=73`, matching
 // retail's `z, y, x` load schedule while keeping `origin` contiguous). Body unchanged at 238.
+// M3 lane GB r171 (23 untried compiled fast trials + 1 repro across 2 batches checking all 12 matched peers 0x1829b0,
+// 0x1821d0, 0x182800, 0x183670, 0x182020, 0x182b90, 0x181db0, 0x183da0, 0x14a300, 0x1cf280, 0x1cf300 and 0x1ee410
+// MATCH every run, 0 caveats on 0x1822f0; control 238 at 1247/1243 B, +0x2, fr=0x40; body unchanged): on HEAD (7):
+// `plane.n.*`-first instance normal products, anonymous `plane.i/j/k` union fields, and `(data << 3) - 8` key offset
+// all tie 238 (`1247 B`, same code); direct `results[key].position` member stores (in `x,y,z` or `z,y,x` order,
+// dropping `real_point3d_set`) 289 (`1245 B`); direct `results[key].normal.i/j/k` member stores 299 (`1243 B`); both
+// together 314 (`1243 B`). On the clean exact-length 232 base (`0x182020`-style direct-data clamp + node parent/shape
+// accessors + direct kind-24 `second->shape->data`, repro 232 at `1243/1243 B`, -6 under bar; 16): `plane.n.*`-first
+// products, anonymous `plane.i/j/k` fields, and two early tail returns tie 232 (`1243 B`, same code); `for`-loop root
+// walk and node type/entity accessors tie 232 (`1243 B`); `component == component_index` 233 (`1243 B`); inline array-
+// member `n[2..0]` or reference `z,y,x` `origin` helpers with `plane_distance_to_point` 242 (`1254 B, fr=0x40`);
+// inline `n[0..2]` or reference-returning `x,y,z` `origin` helpers with direct reads 243 (`1255 B, fr=0x40`, all still
+// keeping `origin` contiguous); direct `position.x/y/z` stores (alone or with `plane.n.*`-first and `(data << 3) - 8`)
+// 267 (`1244 B`); direct `normal.i/j/k` stores 270 (`1243 B`); `distance >= results[key].fraction` 305 (`1243 B`); both
+// direct publish stores 315 (`1243 B`); paired `n[2..0]` `origin` and `n[1],n[0],n[2]` `hit` helpers with aggregate
+// publish 328 (`1256 B, fr=0x40`). Body unchanged at 238.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

@@ -25,10 +25,21 @@ static struct pa_simple *connection;
 static int (*write_bytes)(struct pa_simple *, const void *, size_t, int *);
 static int (*drain)(struct pa_simple *, int *);
 static void (*disconnect)(struct pa_simple *);
+/* The time until the last frame written plays, in microseconds; all ones
+   on a failure. */
+static uint64_t (*latency)(struct pa_simple *, int *);
 
 static int pulse_play(const int16_t *stereo, unsigned frames)
 {
     return write_bytes(connection, stereo, frames * 2 * sizeof(*stereo), NULL) >= 0;
+}
+
+/* The frames written and not played yet, from the server's latency (the
+   queue follows the device's clock with it); unknown without the call. */
+static unsigned pulse_holding(void)
+{
+    uint64_t us = latency ? latency(connection, NULL) : ~(uint64_t)0;
+    return us < 10000000u ? (unsigned)((unsigned long)us * (sound_output_rate / 1000) / 1000) : sound_host_unknown;
 }
 
 static void pulse_finish(int played)
@@ -45,7 +56,8 @@ static void pulse_finish(int played)
    to load in its place (the sound test's stand-in). */
 const struct sound_sink *sound_pulse_open(void)
 {
-    static const struct sound_host host = {"pulse", pulse_play, pulse_finish, sound_host_reserve, sound_host_reserve};
+    static const struct sound_host host = {"pulse", pulse_play, pulse_finish, sound_host_reserve, sound_host_reserve,
+                                           pulse_holding};
     const char *path = getenv("HALO2_PORT_SOUND_PULSE_LIBRARY");
     library = dlopen(path && *path ? path : "libpulse-simple.so.0", RTLD_NOW | RTLD_LOCAL);
     if (!library)
@@ -56,6 +68,7 @@ const struct sound_sink *sound_pulse_open(void)
     write_bytes = dlsym(library, "pa_simple_write");
     drain = dlsym(library, "pa_simple_drain");
     disconnect = dlsym(library, "pa_simple_free");
+    latency = dlsym(library, "pa_simple_get_latency");
     if (connect && write_bytes && drain && disconnect) {
         const struct pulse_spec format = {pulse_s16le, sound_output_rate, 2};
         const struct pulse_buffer buffer = {~0u, sound_host_reserve * 2 * sizeof(int16_t), ~0u, ~0u, ~0u};

@@ -466,7 +466,8 @@ struct s_match_result_data
     long properties[7];
 };
 struct s_qos_target { XNKID kid; XNKEY key; XNADDR xna; };
-extern byte g_4771c8[0x2580];
+struct s_presence_name_cache;
+extern s_presence_name_cache g_4771c8; /* online_presence_cache.h */
 #if !GAME_BUILD
 extern dword g_54d5b8;
 #endif
@@ -499,7 +500,7 @@ void c_y_menu_player_selected_screen::v3()
 	XUID *user = selection_get_xuid(&selection);
 	ascii_string_to_unicode(function_148956((s_window_manager_text *)&selection), name, 16);
 	XUID group;
-	if (function_8c150(g_4771c8, 0, (unsigned __int64 *)user, group_name, &group.qwUserID) && group.qwUserID)
+	if (function_8c150(&g_4771c8, 0, (unsigned __int64 *)user, group_name, &group.qwUserID) && group.qwUserID)
 	{
 		format.load(0x220006bd);
 		function_1630e0(formatted, format.text, name, group_name);

@@ -316,7 +316,6 @@ void function_24a190(void *arg_0)
 	function_24c0c4((c_widget *)local_0);
 }
 
-extern byte g_54eae8[4][0xc70];
 extern long g_470a60;
 bool function_8d7c0();
 void function_120df0(long arg_0, wchar_t const *arg_1);
@@ -358,7 +357,7 @@ void c_list_24a64d::function_24a30e(s_controller_reference **arg_0, long *arg_1)
 				}
 				else
 				{
-					s_player_slot_profile *local_4 = (s_player_slot_profile *)g_54eae8[(*arg_0)->controller_index];
+					s_player_slot_profile *local_4 = player_slot_profile_get((*arg_0)->controller_index);
 					local_4->initialize((*arg_0)->controller_index);
 					local_4->set_profile_index(local_0->index);
 					function_120df0((*arg_0)->controller_index, (wchar_t const *)local_1.name);
