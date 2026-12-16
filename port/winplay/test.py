@@ -33,7 +33,9 @@ values into it, read by the harness from outside; --pad live's parts
 layout, the steps on the record, its records found by its export table)
 and two whole runs whose stand-in Wine maps a stand-in library's file and
 plays a level whose look tests the harness answers from the camera, once
-with the look stick inverted; and the comparison of two runs' frames. Nothing here reads the game's data: every HALO2_PORT_*
+with the look stick inverted; the device answer (--answer-device) against
+a stand-in level whose control the harness walks to, faces and uses; and
+the comparison of two runs' frames. Nothing here reads the game's data: every HALO2_PORT_*
 setting is cleared first. Python 3, standard library only; scratch files
 go to a temporary folder under build/winplay, and the stand-in Wine's
 prefix (a few empty entries: a prefix may not be inside the checkout) to
@@ -1080,8 +1082,8 @@ def left_out_images():
 
 @check
 def watch_pieces():
-    """--watch's parts: its specs (the camera's name for two, a bad kind
-    or form refused), a global's address in the map by its C++ or C name
+    """--watch's parts: its specs (the camera's name for two, the sound
+    work count's for one, a bad kind or form refused), a global's address in the map by its C++ or C name
     and never a longer name's, a program's header read from its file, the
     second script's steps found in a run's script copy (numbered in each
     round, steps at the same second with no span but the last), and what
@@ -1094,6 +1096,10 @@ def watch_pieces():
     rows = [(0x401000, "?g_xy@@3HA"), (0x402000, "?g_x@@3Us_x@@A"), (0x403000, "_g_c"), (0x404000, "?g_x2@@3HA")]
     assert run.symbol_address(rows, "g_x") == 0x402000 and run.symbol_address(rows, "g_c") == 0x403000
     assert run.symbol_address(rows, "g_y") is None
+    # lane 7's count of the game's sound work calls: a C name in the map
+    got, bad = run.watch_specs(["sound-work"])
+    assert [g[0] for g in got] == ["port_link_work_calls:u32"] and not bad, got
+    assert run.symbol_address([(0x405000, "_port_link_work_calls")], "port_link_work_calls") == 0x405000
     d = scratch()
     try:
         exe = os.path.join(d, "a.exe")
@@ -1378,6 +1384,691 @@ def view_answer_rules():
     return "%d pushes unanswered before the view tilted; met on the second push after" % len(
         still_camera_answer(False)[1])
 
+class DeviceWorld:
+    """A stand-in level for the device answer: a player whose eyes, turn
+    and up-down angle the right stick moves and whose place the left stick
+    moves, one step for each of the game's reads (a frame every FRAME
+    seconds); a control with a bounding sphere, whose front faces the
+    flag, 0.49 from it; and the action button setting the device group
+    when the game would take the control as its target (a segment one
+    unit long from the eyes along the view meets the sphere, from the
+    front). The pad reads the lines the harness adds as port/runtime does:
+    "+0" at the next read, "+Nr" N reads after the line before was made,
+    a press held its reads; each step made is noted by its line. TURN is
+    the turn angle a read of the stick fully right makes (negative: the
+    stick turns the other way); PITCH as much up for the stick up."""
+
+    FRAME = 0.2
+
+    def __init__(self, start, turn=-6.0, pitch=4.0, kind=8, walk=0.06, yaw=0.0, position=1.0, switched_at=None,
+                 flag_side=0.0, forward=True, switch_within=None):
+        import math
+        self.math = math
+        self.centre, self.radius = [10.0, 5.0, 1.0], 0.3
+        self.front = 200.0      # the control's front faces this turn angle; the flag is 0.49 from it, FLAG_SIDE
+                                # degrees round from the front
+        self.forward = forward  # the control's forward vector is read
+        a = math.radians(self.front + flag_side)
+        self.flag = [self.centre[0] + 0.49 * math.cos(a), self.centre[1] + 0.49 * math.sin(a), 0.4]
+        self.eye, self.yaw, self.pitch = list(start), yaw, 0.0
+        self.turn, self.pitch_read, self.kind, self.walk = turn, pitch, kind, walk
+        self.sticks = {"left": (0.0, 0.0), "right": (0.0, 0.0)}
+        self.queue = []         # [(line, action, words, reads after the line before)]
+        self.wait = 0           # reads before the queue's first step is made
+        self.made_lines, self.ready = {}, True
+        self.held, self.held_line = 0, None
+        self.group, self.uses = 0.0, 0
+        self.position = position    # the control's position group's value: usable only at 1.0
+        self.switched_at = switched_at  # and set to 1.0 at this second (the level's script switches it on)
+        self.switch_within = switch_within  # or once the player stands this near its centre, on its front
+        self.reads, self.t = 0, 0.0
+
+    def second(self, now=None):
+        return now
+
+    def play(self, now, steps):
+        for step in steps:
+            when = step[4] if len(step) > 4 and step[4] else "+0"
+            n = int(when[1:-1]) if when.endswith("r") else 0
+            if not self.queue:
+                self.wait = n
+            self.queue.append((step[0], step[1], step[2], n))
+        return [step[0] for step in steps]
+
+    def direction(self):
+        m = self.math
+        p, y = m.radians(self.pitch), m.radians(self.yaw)
+        return [m.cos(p) * m.cos(y), m.cos(p) * m.sin(y), m.sin(p)]
+
+    def _note(self, line):
+        self.made_lines[line] = (self.t, self.made_lines.get(line, (0, 0))[1] + 1)
+
+    def target_taken(self):
+        """function_11e5e0 and function_1078f0's tests, as the game makes
+        them for the action button's target."""
+        d = self.direction()
+        delta = [e - c for e, c in zip(self.eye, self.centre)]
+        c = sum(x * x for x in delta) - self.radius ** 2
+        if c >= 0:
+            b = sum(x * y for x, y in zip(delta, d))
+            if b >= 0:
+                return False
+            disc = b * b - c
+            e = -1.0 - b
+            if disc <= 0 or (e >= 0 and disc <= e * e):
+                return False
+        a = self.math.radians(self.front)
+        return d[0] * self.math.cos(a) + d[1] * self.math.sin(a) <= 0.0
+
+    def read(self):
+        """One of the game's reads: the steps due are made, then the
+        sticks and the action button act for a frame."""
+        self.reads += 1
+        self.t = round(self.t + self.FRAME, 3)
+        if self.switched_at is not None and self.t >= self.switched_at:
+            self.position = 1.0
+        if self.switch_within is not None:
+            m = self.math
+            dx, dy = self.eye[0] - self.centre[0], self.eye[1] - self.centre[1]
+            side = (m.degrees(m.atan2(dy, dx)) - self.front + 180.0) % 360.0 - 180.0
+            if m.hypot(dx, dy) <= self.switch_within and abs(side) <= 30.0:
+                self.position = 1.0
+        while self.queue:
+            if self.wait > 0:
+                self.wait -= 1
+                if self.wait > 0:
+                    break
+            line, action, words, _ = self.queue.pop(0)
+            if action == "stick":
+                self.sticks[words[0]] = (float(words[1]), float(words[2]))
+            elif action == "press":
+                self.held, self.held_line = int(words[1].rstrip("r")), line
+            self._note(line)
+            if self.queue:
+                self.wait = self.queue[0][3]
+                if self.wait:
+                    break
+        rx, ry = self.sticks["right"]
+        lx, ly = self.sticks["left"]
+        dead = lambda v: 0.0 if abs(v) < 0.3 else v
+        self.yaw = (self.yaw + dead(rx) * self.turn + 180.0) % 360.0 - 180.0
+        self.pitch = max(-85.0, min(85.0, self.pitch + dead(ry) * self.pitch_read))
+        m = self.math
+        y = m.radians(self.yaw)
+        step = [dead(ly) * m.cos(y) + dead(lx) * m.sin(y), dead(ly) * m.sin(y) - dead(lx) * m.cos(y)]
+        moved = [self.eye[0] + step[0] * self.walk, self.eye[1] + step[1] * self.walk]
+        # the control's body stops the player 0.4 from its centre
+        if ((moved[0] - self.centre[0]) ** 2 + (moved[1] - self.centre[1]) ** 2) ** 0.5 >= 0.4:
+            self.eye[0], self.eye[1] = moved
+        if self.held:
+            if self.target_taken() and self.kind == 8 and self.position == 1.0:
+                self.group = 1.0
+                self.uses += 1
+            self.held -= 1
+            if not self.held:
+                self._note(self.held_line)
+
+    def values(self):
+        # by device_specs()'s roles: point, direction, flag, type, centre,
+        # radius, place, forward, device flags, position group (a handle:
+        # group 151 with a salt), power group, control flags, group flags,
+        # group
+        a = self.math.radians(self.front)
+        # (the level's control's forward tilts down: laid flat it is 0.71
+        # long)
+        forward = [0.71 * self.math.cos(a), 0.71 * self.math.sin(a), -0.71] if self.forward else None
+        return [list(self.eye), self.direction(), list(self.flag), self.kind, list(self.centre), self.radius,
+                [self.centre[0], self.centre[1], 0.4], forward, 0,
+                0x5a5a0000 + 151, 0x5a5b0000 + 6, 0, 0, self.group]
+
+
+class DeviceWatcher:
+    """The run's watcher as the device answer reads a group through it:
+    the world's position group's value and flags."""
+
+    def __init__(self, world, gone_at=None):
+        self.world, self.mem, self.asked = world, True, []
+        self.gone_at = gone_at      # from this second every read fails, as at a run's end
+
+    def value(self, spec):
+        self.asked.append(spec[0])
+        if self.gone_at is not None and self.world.t >= self.gone_at:
+            return None
+        return self.world.position if spec[3] == "f32" else 0
+
+
+DEVICE_COLS = {"point": 0, "direction": 1, "flag": 2, "type": 3, "centre": 4, "radius": 5, "place": 6,
+               "forward": 7, "device flags": 8, "position group": 9, "power group": 10, "control flags": 11,
+               "group flags": 12, "group": 13}
+
+
+def device_answer_world(limit=400.0, inverted=False, gone_at=None, **world):
+    """The view answer in its walk, with the device answer, polled against
+    a DeviceWorld that starts the player 1.8 from the flag: (world,
+    answer)."""
+    w = DeviceWorld([8.0, 4.0, 1.6], **world)
+    # the player 1.75 from the flag, from the same side whichever side of
+    # the control the flag is on
+    import math
+    dx, dy = 8.0 - w.flag[0], 4.0 - w.flag[1]
+    n = math.hypot(dx, dy)
+    w.eye = [w.flag[0] + 1.75 * dx / n, w.flag[1] + 1.75 * dy / n, 1.6]
+    d = run.DeviceAnswer(dict(DEVICE_COLS))
+    d.watcher = DeviceWatcher(w, gone_at)
+    a = run.ViewAnswer(0.0, camera=(0, 1), device=d)
+    a.phase, a.inverted, a.next_at = "walk", inverted, 1e9
+    a.frame_time = DeviceWorld.FRAME
+    samples, t, next_read = [], 0.0, 0.0
+    while t < limit and d.state != "done":
+        w.read()
+        t = w.t
+        if t >= next_read:
+            samples.append((t, w.values()))
+            next_read = round(t + 0.5, 3)
+        a.poll(w, t, t, samples)
+    return w, a
+
+
+@check
+def device_answer():
+    """The device answer (--answer-device) against a stand-in level: the
+    spiral stops near the flag, the player walks to the control's front,
+    turns the view onto it and presses the action button until the group
+    reads 1.0; the stick's turn way and the reads' sizes are learnt (a turn
+    stick that turns the other way, a look inverted, a slower walk), and an
+    object that is not a control is left alone (back to the spiral). The
+    pushes are timed in reads ("+Nr") and judged once their end is noted."""
+    import math
+    notes = []
+    for name, kw in (("normal", {}), ("the turn stick the other way", {"turn": 6.0}),
+                     ("the look inverted", {"pitch": -4.0, "inverted": True}),
+                     ("a slow walk, the view turned away", {"walk": 0.02, "yaw": 150.0}),
+                     ("the flag 128 degrees off the front", {"flag_side": 128.0}),
+                     ("no forward read, the flag in front", {"forward": False})):
+        inverted = kw.pop("inverted", False)
+        w, a = device_answer_world(inverted=inverted, **kw)
+        d = a.device
+        assert d.state == "done" and w.group == 1.0, (name, d.state, d.rows[-6:])
+        assert a.phase == "device" and d.set_at is not None and d.presses >= 1, (name, d.summary())
+        assert w.uses >= 1 and math.hypot(w.eye[0] - w.centre[0], w.eye[1] - w.centre[1]) < 1.3, name
+        assert any(r["what"].startswith("forward") for r in d.rows), name
+        assert all(r["phase"] == "device" for r in d.rows), name
+        notes.append("%s: set at %.0f s, %d pushes" % (name, d.set_at, len(d.rows)))
+        s = d.summary()
+        assert s["group first read"] == 0.0 and s["group highest"] == 1.0 and s["group indices"] == (151, 6), s
+        assert s["position group value"] == 1.0 and s["usable from run second"] is not None, s
+        assert d.watcher.asked[:2] == ["g_4e0328->0x44->0x718:f32", "g_4e0328->0x44->0x716:u16"], d.watcher.asked[:2]
+        text = "\n".join(run.answer_text(dict(a.summary(), **{"walks from run second": 1.0})))
+        assert "the group set at run second" in text and "| Run second | What | Answered | Turned |" in text, text
+        assert "The device answer (--answer-device, object 79, group 6)" in text, text
+    # with no forward read and the flag off the front, the flag's side
+    # fails the facing test and the stand points turn about the control
+    # until one is in front
+    w, a = device_answer_world(limit=900.0, flag_side=128.0, forward=False)
+    assert a.device.state == "done" and a.device.stand >= 3, (a.device.state, a.device.stand)
+    # a control whose position group is not 1.0 cannot be used: the player
+    # waits in front of it, facing it, with no press, then tries the next
+    # stand point, nearer, and the report says so
+    w, a = device_answer_world(limit=200.0, position=0.0)
+    d = a.device
+    assert d.state in ("face", "go") and w.group == 0.0 and d.presses == 0 and d.usable_at is None, d.summary()
+    assert d.stand >= 1 and any(r["what"].startswith("waiting: the control's position group reads 0") for r in d.rows)
+    assert any(r["what"].startswith("not usable after 6") for r in d.rows), [r["what"] for r in d.rows]
+    assert d.summary()["seconds waited"] > 100, d.summary()["seconds waited"]
+    text = "\n".join(run.answer_text(a.summary()))
+    assert "never usable by the reads" in text and "value 0.0" in text, text
+    # switched on only nearer than the first stand point (round 334's last
+    # batch): the next stand point after the wait, then one press
+    w, a = device_answer_world(limit=400.0, position=0.0, switch_within=0.65)
+    d = a.device
+    assert d.state == "done" and w.group == 1.0 and d.stand >= 1 and d.presses == 1, d.summary()
+    assert d.usable_at > 60.0 and any(r["what"].startswith("not usable after") for r in d.rows), d.summary()
+    # the reads failing at the run's end are never taken for usable: no
+    # press, no "usable" row, the last value kept
+    w, a = device_answer_world(limit=150.0, position=0.0, gone_at=40.0)
+    d = a.device
+    assert d.presses == 0 and d.usable_at is None and d.summary()["position group value"] == 0.0, d.summary()
+    assert not any(r["what"].startswith("the control usable") for r in d.rows), [r["what"] for r in d.rows]
+    # switched on later (round 334's runs: 332 to 540 s after the place
+    # test): the first press after it sets the group
+    w, a = device_answer_world(limit=300.0, position=0.0, switched_at=120.0)
+    d = a.device
+    assert d.state == "done" and w.group == 1.0 and d.presses == 1 and d.usable_at >= 119.0, d.summary()
+    assert d.set_at - d.usable_at < 5.0 and any(r["what"].startswith("the control usable after") for r in d.rows)
+    # --device-near: a hand-over from farther (the player starts 1.75 from
+    # the flag; a 1.0 hand-over waits, a 6.0 one takes over at once)
+    w = DeviceWorld([0.0, 0.0, 1.6])
+    d = run.DeviceAnswer(dict(DEVICE_COLS), near_flag=1.0)
+    w.eye = [w.flag[0] + 1.75, w.flag[1], 1.6]
+    samples = [(0.5, w.values())]
+    assert not d.near(samples, 0.5) and run.DeviceAnswer(dict(DEVICE_COLS), near_flag=6.0).near(samples, 0.5)
+    # an object that is not a control: the device answer stops, the spiral
+    # goes on
+    w, a = device_answer_world(limit=30.0, kind=5)
+    assert a.device.state == "not a control" and a.phase == "walk" and w.group == 0.0, a.device.rows
+    assert "type 5" in a.device.problem
+    # the pushes the pad was given are timed in reads, each with a note
+    w, a = device_answer_world()
+    timed = [line for line, n in a.notes.items() if n.startswith("the device:")]
+    assert timed and all(line in w.made_lines for line in timed), "a step not made"
+    # the watches the answer adds: lane 3's chains for object 79, group 6
+    # and flag 1
+    specs = run.device_specs()
+    assert specs["flag"] == "g_4e0350->0x1e4->0x5c:f32x3" and specs["group"] == "g_4e0328->0x44->0x4c:f32", specs
+    assert specs["centre"] == "g_4e0300->0x44->0x3bc->0x30:f32x3" and specs["type"] == "g_4e0300->0x44->0x3b7:u8"
+    got, bad = run.watch_specs(list(specs.values()))
+    assert not bad and len(got) == len(specs), bad
+    return "; ".join(notes)
+
+
+class FollowWorld(DeviceWorld):
+    """DeviceWorld with the level's guide (round 336): it stands at its
+    first place, then from LEAVES seconds walks the way's corners at SPEED
+    a second; its place reads at the origin while GONE (no object yet).
+    BOX: [x0, y0, x1, y1], a block the player cannot walk into."""
+
+    def __init__(self, start, guide=(12.0, 2.0), way=(), leaves=1e9, speed=0.4, box=None, gone=False, **world):
+        DeviceWorld.__init__(self, start, **world)
+        self.guide = [guide[0], guide[1], 1.0]
+        self.way, self.leaves, self.speed, self.box, self.gone = [list(p) for p in way], leaves, speed, box, gone
+
+    def read(self):
+        before = list(self.eye)
+        DeviceWorld.read(self)
+        b = self.box
+        if b and b[0] <= self.eye[0] <= b[2] and b[1] <= self.eye[1] <= b[3]:
+            self.eye = before
+        if self.t >= self.leaves and self.way:
+            left = self.speed * DeviceWorld.FRAME
+            while left > 0 and self.way:
+                tx, ty = self.way[0]
+                dx, dy = tx - self.guide[0], ty - self.guide[1]
+                n = (dx * dx + dy * dy) ** 0.5
+                if n <= left:
+                    self.guide[0], self.guide[1] = tx, ty
+                    self.way.pop(0)
+                    left -= n
+                else:
+                    self.guide[0] += dx / n * left
+                    self.guide[1] += dy / n * left
+                    left = 0
+
+    def values(self):
+        return DeviceWorld.values(self) + [[0.0, 0.0, 0.0] if self.gone else list(self.guide), 0]
+
+    def to_guide(self):
+        return ((self.eye[0] - self.guide[0]) ** 2 + (self.eye[1] - self.guide[1]) ** 2) ** 0.5
+
+
+FOLLOW_COLS = {"point": 0, "direction": 1, "guide": 14, "guide type": 15}
+
+
+def follow_world_run(limit=300.0, near=None, press=False, buttons=("x-button",), every=None, **world):
+    """The view answer with its device answer done (the group set), and
+    the follow answer, polled against a FollowWorld that starts the player
+    at the origin facing turn angle 0: (world, answer)."""
+    w = FollowWorld([0.0, 0.0, 1.6], **world)
+    d = run.DeviceAnswer(dict(DEVICE_COLS))
+    d.state, d.set_at = "done", 0.0
+    f = run.FollowAnswer(dict(FOLLOW_COLS), near=near or run.FOLLOW_NEAR, press=press, buttons=buttons,
+                         every=every or run.FOLLOW_PRESS_EVERY)
+    a = run.ViewAnswer(0.0, camera=(0, 1), device=d)
+    a.follow = f
+    a.phase, a.next_at = "device", 1e9
+    a.frame_time = DeviceWorld.FRAME
+    samples, t, next_read = [], 0.0, 0.0
+    while t < limit:
+        w.read()
+        t = w.t
+        if t >= next_read:
+            samples.append((t, w.values()))
+            next_read = round(t + 0.5, 3)
+        a.poll(w, t, t, samples)
+    return w, a
+
+
+@check
+def follow_answer():
+    """--answer-follow (round 336): once the device answer is done, the
+    player walks after the guide while it is farther than 1.5 (flat) and
+    turns the view onto it when near; the turn stick's way and the reads'
+    sizes are learnt as in the device answer, two blocked walks make a step
+    aside, and a guide whose place reads at the origin is not followed.
+    The option needs --answer-device, adds the guide's watches and is kept
+    in the settings."""
+    import math
+    notes = []
+    for name, kw in (("standing 4 away, to the right", {"guide": (2.0, -3.5)}),
+                     ("standing behind", {"guide": (-4.0, 0.5)}),
+                     ("the turn stick the other way", {"guide": (3.0, 3.0), "turn": 6.0}),
+                     ("walking off along two legs", {"guide": (3.0, 0.0), "way": [(8.0, 0.0), (8.0, 6.0)],
+                                                     "leaves": 40.0}),
+                     ("a slow walk", {"guide": (0.0, 5.0), "walk": 0.02}),
+                     ("a block on the way", {"guide": (6.0, 0.0), "box": [2.5, -0.5, 3.0, 0.5]})):
+        w, a = follow_world_run(**kw)
+        f = a.follow
+        s = f.summary()
+        assert f.state == "near" and w.to_guide() <= run.FOLLOW_FAR, (name, f.state, w.to_guide(), f.rows[-6:])
+        yaw = math.degrees(math.atan2(w.guide[1] - w.eye[1], w.guide[0] - w.eye[0]))
+        assert abs(run.off(w.yaw, yaw)) <= run.FOLLOW_FACE + 6.0, (name, w.yaw, yaw)
+        assert s["walks"] >= 1 and s["guide read"] and s["began at run second"] is not None, (name, s)
+        assert all(r["phase"] == "follow" for r in f.rows) and a.device.state == "done", name
+        notes.append("%s: near at %.0f s, %d walks, %d turns, %d aside" % (
+            name, next(r["run second"] for r in f.rows if r["what"] == "near the guide"), s["walks"], s["turns"],
+            s["steps aside"]))
+        if "way" in kw:
+            assert s["guide path"] > 9.0 and len(s["guide moves"]) > 5 and s["times near"] >= 2, s
+        if "box" in kw:
+            assert s["steps aside"] >= 1, s
+    # the pushes the pad was given are timed in reads, each with a note
+    timed = [line for line, n in a.notes.items() if n.startswith("the follow:")]
+    assert timed and all(line in w.made_lines for line in timed), "a step not made"
+    # no guide read (its place at the origin): no push at all
+    w, a = follow_world_run(limit=60.0, guide=(3.0, 0.0), gone=True)
+    s = a.follow.summary()
+    assert not a.follow.rows and not s["guide read"] and s["walks"] == 0 and w.to_guide() > 2.9, s
+    text = "\n".join(run.answer_text(dict(a.summary(), **{"walks from run second": 1.0})))
+    assert "The follow answer (--answer-follow, object 168): began at run second" in text, text
+    assert "The guide's place was never read" in text, text
+    # a fault of the follow answer's ends the follow, not the run
+    w, a = follow_world_run(limit=20.0, guide=(3.0, 0.0))
+    a.follow.act = None
+    a.follow.push = None
+    a.poll(w, 21.0, 21.0, [(21.0, w.values())])
+    assert a.follow.problem and "TypeError" in a.follow.problem, a.follow.problem
+    text = "\n".join(run.answer_text(dict(a.summary(), **{"walks from run second": 1.0})))
+    assert "the follow answer stopped at run second 21: TypeError" in text, text
+    # --follow-press: the action button every 10 s once near and facing
+    # it, never while walking
+    w, a = follow_world_run(limit=120.0, guide=(3.0, 2.0), press=True)
+    f = a.follow
+    presses = [r for r in f.rows if r["what"].startswith("the action button")]
+    near_at = next(r["run second"] for r in f.rows if r["what"] == "near the guide")
+    # (the last press may not be judged yet at the limit)
+    assert len(presses) >= 5 and len(presses) <= f.summary()["presses"] <= len(presses) + 1, f.summary()
+    assert all(r["run second"] >= near_at for r in presses), (near_at, presses[:2])
+    assert all(b["run second"] - a_["run second"] >= run.FOLLOW_PRESS_EVERY - 0.5
+               for a_, b in zip(presses, presses[1:])), presses
+    assert w.held_line is not None and w.held_line in w.made_lines, "a press not made"
+    text = "\n".join(run.answer_text(dict(a.summary(), **{"walks from run second": 1.0})))
+    assert "%d presses of the action button" % f.summary()["presses"] in text, text
+    # an object under the player (nearer than 0.3): no turn or tilt onto
+    # it, the presses still come
+    w, a = follow_world_run(limit=60.0, guide=(0.1, 0.1), press=True)
+    s = a.follow.summary()
+    assert s["turns"] == 0 and not any(r["what"].startswith(("a turn", "the view")) for r in a.follow.rows), \
+        a.follow.rows[:4]
+    assert s["presses"] >= 5 and a.follow.state == "near", s
+    # --follow-buttons: the buttons in turn, at --follow-press-every
+    w, a = follow_world_run(limit=80.0, guide=(2.0, 0.0), press=True, buttons=("a-button", "left-thumb"), every=5.0)
+    got = a.follow.summary()["pressed"]
+    assert len(got) >= 8 and [b for _, b in got[:4]] == ["a-button", "left-thumb"] * 2, got
+    assert all(t2 - t1 >= 4.5 for (t1, _), (t2, _) in zip(got, got[1:])), got
+    text = "\n".join(run.answer_text(dict(a.summary(), **{"walks from run second": 1.0})))
+    assert "presses of the buttons a-button left-thumb in turn" in text, text
+    # a farther --follow-near stops sooner
+    w, a = follow_world_run(guide=(6.0, 0.0), near=4.0)
+    assert a.follow.state == "near" and 3.0 < w.to_guide() <= 4.5, w.to_guide()
+    text = "\n".join(run.answer_text(dict(a.summary(), **{"walks from run second": 1.0})))
+    assert "| Run second | What | Turned | Up-down | Moved | To the guide | Guide moved |" in text, text
+    # the watches: the guide's place and type by its header (12 bytes
+    # each, the object at +8, the type at +3)
+    specs = run.follow_specs()
+    assert specs == {"guide": "g_4e0300->0x44->0x7e8->0x64:f32x3", "guide type": "g_4e0300->0x44->0x7e3:u8"}, specs
+    got, bad = run.watch_specs(list(specs.values()))
+    assert not bad and len(got) == 2, bad
+    stage = Stage()
+    try:
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--answer-device", "--answer-follow", "--follow-near", "2.5"),
+                                   stage.env())
+        assert status == 0 and "then the follow answer's (object 168, near 2.5)" in out, out + err
+        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        assert settings["answer_follow"] == {"object": 168, "near": 2.5, "press": False, "buttons": ["x-button"],
+                                             "every": 10.0}, settings["answer_follow"]
+        assert all(spec in settings["watch"] for spec in specs.values()), settings["watch"]
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--answer-follow"), stage.env())
+        assert status != 0 and "--answer-follow needs --answer-device" in err, err
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--answer-device", "--answer-follow", "--follow-object", "68",
+                                              "--follow-press"), stage.env())
+        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        assert status == 0 and settings["answer_follow"] == {"object": 68, "near": 1.5, "press": True,
+                                                             "buttons": ["x-button"], "every": 10.0}, out + err
+        assert "g_4e0300->0x44->0x338->0x64:f32x3" in settings["watch"] and "the action button)" in out, out
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--answer-device", "--follow-press"), stage.env())
+        assert status != 0 and "--follow-press needs --answer-follow" in err, err
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--answer-device", "--answer-follow", "--follow-press",
+                                              "--follow-buttons", "a-button,left-thumb", "--follow-press-every", "20"),
+                                   stage.env())
+        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        assert status == 0 and settings["answer_follow"]["buttons"] == ["a-button", "left-thumb"] and \
+            settings["answer_follow"]["every"] == 20.0 and "the buttons a-button left-thumb in turn" in out, out + err
+        for bad in (["--follow-buttons", "start-button"], ["--follow-buttons", ","], ["--follow-press-every", "1"]):
+            status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                                  "--answer-device", "--answer-follow", "--follow-press", *bad),
+                                       stage.env())
+            assert status != 0 and ("--follow-buttons names" in err or "--follow-press-every is" in err), (bad, err)
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--answer-device", "--answer-follow", "--follow-near", "0.1"),
+                                   stage.env())
+        assert status != 0 and "--follow-near is a distance" in err, err
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--answer-device"), stage.env())
+        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        assert status == 0 and settings["answer_follow"] is None, settings
+    finally:
+        stage.close()
+    return "; ".join(notes)
+
+
+@check
+def pad_step_forms():
+    """The runtime's step notes in each form the harness reads (round
+    336, lane 12's relay): a step timed in seconds, one timed in reads, and
+    the two forms of a step timed in the level's ticks; a line that is not
+    a step note is not taken for one."""
+    head = "port runtime: gamepad script: 12.50 s "
+    for extra in ("", ", read 40", ", tick 300 of level 2", ", level 2, its tick 300"):
+        m = run.PAD_STEP_RE.match(head + "(line 7%s): a-button down" % extra)
+        assert m and m.group(1) == "12.50" and m.group(2) == "7" and m.group(3) == "a-button down", extra
+    for text in (head + "(line x): a-button down", "port runtime: gamepad script: 3.00 s: the script ended (4 steps)",
+                 head + "(line 7, read 4: a-button down"):
+        assert not run.PAD_STEP_RE.match(text), text
+    lines = [(10.0, head + "(line 7, tick 300 of level 2): a-button down"),
+             (11.0, head + "(line 7, level 2, its tick 300): a-button up")]
+    assert run.presses(lines, 5.0) == [(5.0, 6.0, 7)] and run.first_down(lines, 5.0) == 5.0
+    return "4 forms read, 3 other lines left"
+
+
+class LookWorld(DeviceWorld):
+    """DeviceWorld with the second level's four look tests (round 335):
+    from TESTS_FROM seconds, test k waits for the pitch at or past 15
+    degrees its way (up, down, up, down), GAP reads after the one before
+    passed. Global 17 counts an answer made with the look stick let go or
+    held the asked way, global 18 one made with the stick held against the
+    waiting test (a push run on into the next test), each setting the
+    other to 0; their slots read with other bits above the count, as the
+    level's do. WALL: the move stick does nothing while the player faces
+    within 45 degrees of turn angle 0. SECOND_VIEW: every third read of
+    the camera is a view 57 away, turned. SCENE_UNTIL: a scene's camera
+    until then; SKIPPABLE_FROM: an A press from then ends the scene."""
+
+    def __init__(self, start, tests_from=10.0, gap=3, wall=False, second_view=False, pitch_at=0.0, scene_until=0.0,
+                 skippable_from=None, **world):
+        DeviceWorld.__init__(self, start, **world)
+        self.pitch = pitch_at
+        self.scene_until = scene_until     # until then the camera is a scene's, its point still, tilting on its own
+        self.skippable_from = skippable_from    # and from then an A press ends the scene (the tests 2 s later)
+        self.a_lines, self.skipped_at = set(), None
+        self.tests_from, self.gap, self.wall, self.second_view = tests_from, gap, wall, second_view
+        self.test, self.g17, self.g18, self.wait_reads = 0, 0, 0, 0
+        self.passes = []
+
+    def play(self, now, steps):
+        for step in steps:
+            if step[1] == "press" and step[2][0] == "a-button":
+                self.a_lines.add(step[0])
+        return DeviceWorld.play(self, now, steps)
+
+    def read(self):
+        before = list(self.eye)
+        DeviceWorld.read(self)
+        if self.wall and abs(self.yaw) <= 45.0:
+            self.eye = before
+        if self.skippable_from is not None and self.skippable_from <= self.t < self.scene_until and \
+                any(line in self.made_lines for line in self.a_lines):
+            self.skipped_at, self.scene_until, self.tests_from = self.t, self.t, self.t + 2.0
+        self.a_lines -= set(self.made_lines)
+        if self.t < self.tests_from or self.test >= 4:
+            return
+        if self.wait_reads > 0:
+            self.wait_reads -= 1
+            return
+        want = (1, -1, 1, -1)[self.test]
+        if self.sticks["right"][1] * want <= -0.3:
+            self.g17, self.g18, way = 0, self.g18 + 1, "inverted"
+        elif self.pitch * want >= 15.0:
+            self.g17, self.g18, way = self.g17 + 1, 0, "normal"
+        else:
+            return
+        self.passes.append((self.t, way))
+        self.test += 1
+        self.wait_reads = self.gap
+
+    def values(self):
+        v = DeviceWorld.values(self)
+        self.calls = getattr(self, "calls", 0) + 1
+        if self.t < self.scene_until:
+            p = self.math.radians(-((self.t * 7.0) % 50.0))
+            v[0], v[1] = [3.0, 3.0, 3.0], [self.math.cos(p), 0.0, self.math.sin(p)]
+        if self.second_view and self.calls % 3 == 0:
+            v[0], v[1] = [self.eye[0] + 57.0, self.eye[1] + 3.0, self.eye[2] + 9.0], [0.0, 0.8, -0.6]
+        return v + [-0x10000 + self.g17, 0x3f800000 + self.g18 if self.g18 else -0x10000]
+
+
+def look_world_run(limit=300.0, skip=False, **world):
+    """The view answer by the counts against a LookWorld, from its look
+    phase to its first walk of the spiral: (world, answer)."""
+    w = LookWorld([0.0, 0.0, 1.6], **world)
+    a = run.ViewAnswer(0.0, camera=(0, 1), counts=(14, 15))
+    a.skip = skip
+    a.frame_time = DeviceWorld.FRAME
+    a.phase, a.next_at = "look", 0.0
+    samples, t, next_read = [], 0.0, 0.0
+    while t < limit and a.phase != "walk":
+        w.read()
+        t = w.t
+        if t >= next_read:
+            samples.append((t, w.values()))
+            next_read = round(t + 0.5, 3)
+        a.poll(w, t, t, samples)
+    return w, a
+
+
+@check
+def look_counts():
+    """--look-by counts (round 335): the four look tests answered by taps
+    of a few reads, each judged by the level's globals 17 and 18, never
+    held on into the next test; the normal path, then walk tries with a
+    turn between two that did not walk; the render view's second view
+    dropped; the counts' watches added, and refused with --pad live."""
+    notes = []
+    for case in ({}, {"pitch": 20.0, "gap": 1}, {"pitch": 1.5}, {"pitch_at": 40.0}, {"tests_from": 60.0},
+                 {"second_view": True}, {"wall": True}, {"pitch": -4.0}, {"scene_until": 40.0, "tests_from": 42.0},
+                 {"skip": True, "scene_until": 250.0, "tests_from": 252.0, "skippable_from": 20.0}):
+        w, a = look_world_run(**case)
+        s = a.summary()
+        # (an inverted look's stick: each answer fits the inverted look,
+        # and the level sets it so)
+        way = "inverted" if case.get("pitch", 4.0) < 0 else "normal"
+        assert [p[1] for p in w.passes] == [way] * 4, (case, w.passes, a.rows[-6:])
+        assert s["branch"] == way and s["look answers"] == 4 and a.phase == "walk", (case, s)
+        assert [p["way"] for p in s["passes"]] == [way] * 4 and \
+            [p["asked"] for p in s["passes"]] == ["up", "down", "up", "down"], (case, s["passes"])
+        assert s["walks from run second"] is not None and w.passes[-1][0] <= s["walks from run second"] + 1.0, case
+        taps = [r for r in a.rows if r["phase"] == "look" and r.get("stick") is not None]
+        assert taps and max(int(r["what"].split(", ")[1].split()[0]) for r in taps) <= run.LOOK_TAP_MOST, case
+        if case.get("pitch_at"):
+            assert w.passes[0][0] <= 10.5, w.passes      # met as it began: no tap needed
+        if case.get("tests_from") and not case.get("scene_until"):
+            held = [r for r in a.rows if "held for the count" in (r.get("what") or "")]
+            assert held and held[0]["run second"] < 60.0, a.rows[:6]
+        if case.get("second_view"):
+            assert s["second-view reads dropped"] >= 10, s["second-view reads dropped"]
+        if case.get("wall"):
+            turns = [r for r in a.rows if r["phase"] == "turn"]
+            tries = [r for r in a.rows if r["phase"] == "try"]
+            assert turns and tries[0]["answered"] is False and tries[-1]["answered"] is True, a.rows[-6:]
+        if case.get("pitch", 4.0) < 0:
+            assert a.inverted, "the stick's way not learnt"
+        if case.get("scene_until"):
+            # a scene's camera tilting on its own as the taps come does not
+            # turn the stick's way over (round 335's first batch)
+            assert not a.inverted and not any("the stick's way" in (r.get("way") or "") for r in a.rows), a.rows[:8]
+        if case.get("skip"):
+            # --skip-scenes: an A press ends a long scene soon after it can,
+            # and the presses stop once a tap moves the view
+            assert w.skipped_at is not None and w.skipped_at <= 26.0 and w.passes[0][0] < 60.0, (w.skipped_at, w.passes)
+            assert s["skip presses"] >= 4 and a.control_seen and \
+                not [line for line in w.made_lines if line in w.a_lines], s["skip presses"]
+            assert s["skip presses"] <= 2 + int(w.passes[0][0] / run.SKIP_EVERY), s["skip presses"]
+        notes.append("%s: %d taps" % (",".join("%s=%s" % kv for kv in sorted(case.items())) or "plain", len(taps)))
+    # the slots' other bits: the count is the low 16 bits, signed
+    assert run.short16(-0x10000 + 2) == 2 and run.short16(0x40400003) == 3 and run.short16(0xffff) == -1 and \
+        run.short16(None) is None
+    # a count set back and counted again is one pass
+    a = run.ViewAnswer(0.0, camera=(0, 1), counts=(0, 1))
+    for g17, g18 in ((0, 0), (1, 0), (2, 0), (0, 1), (1, 0)):
+        a.note_counts([(1.0, [g17, g18])])
+    assert [p["way"] for p in a.passes] == ["normal", "normal", "inverted", "normal"], a.passes
+    # the keeper: a cut to a new place is kept once four reads agree on it
+    k = run.ViewKeeper((0, 1))
+    seq = [[1.0, 1.0, 1.0]] * 3 + [[58.0, 1.0, 1.0], [1.1, 1.0, 1.0]] + [[200.0, 1.0, 1.0]] * 5
+    k.update([(i, [p, [0.0, 1.0, 0.0]]) for i, p in enumerate(seq)])
+    assert k.kept == [True] * 3 + [False, True] + [True] * 5 and k.dropped == 1, k.kept
+    # the watches added with --pad follow; refused with --pad live
+    stage = Stage()
+    try:
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view"),
+                                   stage.env())
+        assert status == 0 and "the look tests by the level's counts" in out, out + err
+        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        assert all(spec in settings["watch"] for spec in run.LOOK_COUNTS) and settings["look_by"] == "counts", \
+            settings
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "live", "--answer-view",
+                                              "--look-by", "counts"), stage.env())
+        assert status != 0 and "--look-by counts needs --pad follow" in err, err
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--look-by", "camera", "--skip-scenes"), stage.env())
+        assert status != 0 and "--skip-scenes needs --look-by counts" in err, err
+        # --device-near: how near the flag the spiral hands over, kept in
+        # the settings; a distance under 0.5 refused
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--answer-device", "--device-near", "6"), stage.env())
+        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        assert status == 0 and settings["answer_device"]["near"] == 6.0, settings["answer_device"]
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--answer-device", "--device-near", "0.1"), stage.env())
+        assert status != 0 and "--device-near is a distance" in err, err
+        # (6 is the default since round 336: the device answer takes over
+        # as the walk begins)
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--answer-device"), stage.env())
+        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        assert status == 0 and settings["answer_device"]["near"] == 6.0 == run.DEVICE_NEAR, settings["answer_device"]
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--look-by", "camera"), stage.env())
+        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        assert status == 0 and not any(spec in settings["watch"] for spec in run.LOOK_COUNTS), settings
+    finally:
+        stage.close()
+    return "; ".join(notes)
+
+
 @check
 def live_run():
     """A whole run with --pad live --answer-view against a stand-in Wine
@@ -1541,6 +2232,9 @@ def follow_run():
         # (on a busy machine a walk try can come out short: one more look
         # push then comes between two tries, and is answered too)
         assert game["tests"] == 3 and a["look answers"] >= 3 and a["walks from run second"] is not None, (game, a)
+        # (--look-by counts is the default with --pad follow; the stand-in's
+        # map has no script globals, so the camera judges)
+        assert report["settings"]["look_by"] == "counts" and a["look by"] == "camera", (report["settings"], a)
         looks = [r for r in a["rows"] if r["phase"] == "look" and r["answered"]]
         assert [r["what"] for r in looks[:3]] == ["the view down", "the view up", "the view down"], looks
         assert game["x"] > 5.5 and a["spiral walks"] >= 1, (game["x"], a)
@@ -1552,6 +2246,9 @@ def follow_run():
             added = f.read().splitlines()[1:]
         assert added[0].startswith("+0 stick right 0 -1") and "# look test 1: the view down" in added[0], added[:2]
         assert "which it follows" in text and "and said it follows it" in text and "The view answer" in text, text
+        # the menus' presses are the first script's: the lines the answer
+        # adds (after the copy's first line here) are not counted there
+        assert report["settings"]["script_lines"] == 1, report["settings"].get("script_lines")
         # the second script, a round at a time
         second = os.path.join(stage.dir, "second.txt")
         with open(second, "w") as f:
