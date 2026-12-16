@@ -3153,6 +3153,26 @@ def check_windows(link, out):
                                            "00400000"):
         print("FAIL windows: the stand-ins' report is not read back: %s" % (m.groups() if m else None))
         return 1
+    # --windows-desktop: the command and the batch file that start the image
+    # on a desktop of Wine's own with no display driver, a percent sign in
+    # the folder's name doubled for cmd; the status read back; the size
+    rdir = out / "windows desktop %run"
+    cmd, batch, text = link.windows_desktop_start("wine", rdir / "image-run.exe", rdir, "800x600", "port-test")
+    zdir = "Z:" + str(rdir).replace("/", "\\")
+    qdir = zdir.replace("%", "%%")
+    want_cmd = ["wine", "explorer", "/desktop=port-test,800x600,null", "cmd", "/c", zdir + "\\start.bat"]
+    want_text = "@echo off\r\ncd /d \"%s\"\r\n\"%s\\image-run.exe\" > \"%s\\stdout.txt\" 2> \"%s\\stderr.txt\"\r\n" \
+                "echo status %%errorlevel%% > \"%s\\status.txt\"\r\n" % ((qdir,) * 5)
+    statuses = [(link.windows_desktop_status(t), want) for t, want in
+                (("status 5 \r\n", 5), ("status -1073741510 \r\n", 0xC000013A), ("", None), ("status \r\n", None))]
+    sizes = [(z, bool(link.WINDOWS_DESKTOP_SIZE_RE.match(z)), want) for z, want in
+             (("1920x1080", True), ("800x600", True), ("0x600", False), ("800X600", False), ("800x600x2", False),
+              ("800", False))]
+    if cmd != want_cmd or batch != rdir / "start.bat" or text != want_text \
+            or any(got != want for got, want in statuses) or any(got != want for z, got, want in sizes) \
+            or not link.WINDOWS_DESKTOP_SIZE_RE.match(link.WINDOWS_DESKTOP_SIZE):
+        print("FAIL windows: the desktop start: %s; %r; %s; %s" % (cmd, text, statuses, sizes))
+        return 1
     nm = link.find_tool("llvm-nm")
     functions = [("_port_missing_c", "port_missing_c", "platform"),
                  ("_port_missing_std@8", "port_missing_std", "platform"),
@@ -3164,7 +3184,8 @@ def check_windows(link, out):
         if nm else None
     if q is None or (q.returncode != 0 and re.search(r"unknown target|No available targets", q.stderr)):
         print("ok   windows: COFF names as ELF names (%d), the map read back, a tree with no probe told what it "
-              "lacks (%d names), the linker's flags from the probe; the stand-ins and the start-up for a COFF "
+              "lacks (%d names), the linker's flags from the probe, the desktop start's command, batch file "
+              "and status; the stand-ins and the start-up for a COFF "
               "target: skipped (no %s)" % (
                   len(names), len(lacking), "llvm-nm" if not nm else "Windows target in clang"))
         return 0
@@ -3194,7 +3215,8 @@ def check_windows(link, out):
         print("FAIL windows: port/link/start.cpp's main by object format: %s" % mains)
         return 1
     print("ok   windows: COFF names as ELF names (%d), the map read back, a tree with no probe told what it "
-          "lacks (%d names), the linker's flags from the probe; the stand-ins for a COFF target define %d "
+          "lacks (%d names), the linker's flags from the probe, the desktop start's command, batch file and "
+          "status; the stand-ins for a COFF target define %d "
           "functions and %d globals under their "
           "names and leave only %s undefined; port/link/start.cpp defines main in an ELF object, _main in a "
           "COFF one" % (len(names), len(lacking), len(functions), len(globals_), ", ".join(sorted(undefined))))

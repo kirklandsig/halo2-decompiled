@@ -259,7 +259,8 @@ folder lists what each image lacks. The recipe is port/README.md's ("What
 a Windows build of the port needs"), and its pieces are read from
 port/probe.py and port/runtime/test.py, not kept here (windows_link below).
 --windows-run runs that image under Wine with stand-ins, in a prefix that
-needs no update.
+needs no update; with --windows-desktop on a desktop of Wine's own with no
+display driver, where its windows open and nothing reaches a display.
 """
 
 import argparse
@@ -1231,7 +1232,9 @@ def link_tools(args, probe):
                      "Windows link's import libraries (--windows-dlls DIR; the default is Wine's, which on "
                      "Debian and Ubuntu the package libwine:i386 has)", True))
     if getattr(args, "windows_run", None) is not None:
-        add("wine", "runs the Windows image (--windows-run)")
+        add("wine", "runs the Windows image (--windows-run%s)" % (
+            "; with --windows-desktop on a desktop of its own, through its explorer and cmd"
+            if getattr(args, "windows_desktop", None) else ""))
     if getattr(args, "trace_files", False):
         add("strace", "records the files a run opens (--trace-files; without it the run goes untraced)",
             needed=False)
@@ -1289,6 +1292,8 @@ def link_options_text(args):
         text += " --game-opt " + args.game_opt
     if getattr(args, "windows_run", None) is not None:
         text += " --windows-run"
+    if getattr(args, "windows_desktop", None):
+        text += " --windows-desktop"
     return text
 
 
@@ -5306,6 +5311,12 @@ WINDOWS_BASE = 0x400000            # the image base the linker gives a 32-bit pr
 WINDOWS_TIME_STATUS = 5            # the start-up's exit status when HALO2_PORT_WINDOWS_SECONDS ends a run
 WINDOWS_CRASH_STATUS = 3           # and its crash report's
 WINDOWS_GLOBAL_FLOOR = 65536       # a missing global whose size no Linux object gives
+WINDOWS_DESKTOP_SIZE = "1920x1080"  # --windows-desktop's size when none is given
+WINDOWS_DESKTOP_SIZE_RE = re.compile(r"^[1-9][0-9]{1,4}x[1-9][0-9]{1,4}$")
+WINDOWS_DESKTOP_GRACE = 300        # seconds a desktop run's status is waited for past its time limit
+WINDOWS_DESKTOP_STATUS_RE = re.compile(r"status (-?\d+)")
+# what a run on a desktop of its own must not see: a display to reach
+WINDOWS_DESKTOP_UNSET = ("DISPLAY", "WAYLAND_DISPLAY")
 
 # The stand-ins of a Windows run: a function says which name was called and
 # from where, in the words the Linux stand-ins use, and ends the program
@@ -5797,6 +5808,42 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
     return lines
 
 
+def windows_host_path(path):
+    """A host path as a Windows program under Wine names it (drive Z:,
+    backslashes)."""
+    return "Z:" + str(path).replace("/", "\\")
+
+
+def windows_desktop_start(wine, image, rdir, size, name):
+    """--windows-desktop: (the command, the batch file, its text) that start
+    the image on a desktop of Wine's own with no display driver: Wine's
+    explorer opens the desktop (explorer /desktop=NAME,SIZE,null) and runs
+    cmd there with the batch file, which runs the image in rdir. A program
+    started so has no standard output or error its starter can read, so
+    the batch sends the image's to rdir's stdout.txt and stderr.txt (the
+    files the plain start writes) and writes the image's exit status to
+    status.txt ("status N", cmd's errorlevel: the whole status, signed).
+    A percent sign in a path is doubled, as cmd reads the batch."""
+    def quoted(path):
+        return '"%s"' % windows_host_path(path).replace("%", "%%")
+    batch = rdir / "start.bat"
+    text = "\r\n".join([
+        "@echo off",
+        "cd /d " + quoted(rdir),
+        "%s > %s 2> %s" % (quoted(image), quoted(rdir / "stdout.txt"), quoted(rdir / "stderr.txt")),
+        "echo status %%errorlevel%% > %s" % quoted(rdir / "status.txt"),
+    ]) + "\r\n"
+    cmd = [wine, "explorer", "/desktop=%s,%s,null" % (name, size), "cmd", "/c", windows_host_path(batch)]
+    return cmd, batch, text
+
+
+def windows_desktop_status(text):
+    """The image's whole exit status from the batch's status file (an
+    unsigned 32-bit number), or None when the file has none."""
+    m = WINDOWS_DESKTOP_STATUS_RE.search(text or "")
+    return int(m.group(1)) & 0xffffffff if m else None
+
+
 def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, elf_data, tables, wdem):
     """--windows-run SECONDS: the image for one C library DLL linked once
     more with a stand-in for every missing name (a function says its name
@@ -5807,8 +5854,14 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
     host's address randomisation off, the output in files (a pipe can
     outlive the program), HALO2_PORT_ROOT a fresh folder, and the time
     limit the start-up's own (HALO2_PORT_WINDOWS_SECONDS: the program ends
-    itself; a Wine process is never stopped from here). Returns the
-    summary's lines; windows/run.log and run.txt keep the run."""
+    itself; a Wine process is never stopped from here). With
+    --windows-desktop the image starts on a desktop of Wine's own with no
+    display driver (windows_desktop_start), where its windows open and
+    nothing reaches a display (the display's variables are taken out of
+    its environment); its output and status come back through files, and
+    the status file is waited for up to the time limit and
+    WINDOWS_DESKTOP_GRACE more. Returns the summary's lines;
+    windows/run.log and run.txt keep the run."""
     functions, globals_ = [], []
     types = {}
     for syms in tables.values():
@@ -5866,14 +5919,53 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
             env[name] = "Z:" + env[name]
     t0 = time.time()
     out_path, err_path = rdir / "stdout.txt", rdir / "stderr.txt"
-    with open(out_path, "wb") as fo, open(err_path, "wb") as fe:
-        status = subprocess.run([wine, str(image)], cwd=rdir, env=env, stdin=subprocess.DEVNULL, stdout=fo,
-                                stderr=fe, preexec_fn=getattr(rt, "no_randomisation", None)).returncode
+    where, whole, waited_out = "", None, False
+    if args.windows_desktop:
+        # a desktop of Wine's own with no display driver: the image's output
+        # and status come back through files (windows_desktop_start); Wine's
+        # explorer returns when the batch has ended, and the status file is
+        # still waited for, never anything stopped
+        for name in WINDOWS_DESKTOP_UNSET:
+            env.pop(name, None)
+        desktop = "halo2-port-run-%d" % os.getpid()
+        where = " on a desktop with no display driver (%s, %s)" % (desktop, args.windows_desktop)
+        cmd, batch, text = windows_desktop_start(wine, image, rdir, args.windows_desktop, desktop)
+        with open(batch, "w", newline="") as f:
+            f.write(text)
+        status_path = rdir / "status.txt"
+        with open(rdir / "wine-stdout.txt", "wb") as fo, open(rdir / "wine-stderr.txt", "wb") as fe:
+            wine_status = subprocess.run(cmd, cwd=rdir, env=env, stdin=subprocess.DEVNULL, stdout=fo, stderr=fe,
+                                         preexec_fn=getattr(rt, "no_randomisation", None)).returncode
+        while True:
+            whole = windows_desktop_status(status_path.read_text(errors="replace")) \
+                if status_path.exists() else None
+            if whole is not None or time.time() - t0 > seconds + WINDOWS_DESKTOP_GRACE:
+                break
+            time.sleep(0.5)
+        waited_out = whole is None
+        # the plain start's status is the low byte a Linux parent gets
+        status = whole & 0xff if whole is not None else None
+        for path in (out_path, err_path):
+            if not path.exists():
+                path.write_bytes(b"")
+    else:
+        with open(out_path, "wb") as fo, open(err_path, "wb") as fe:
+            status = subprocess.run([wine, str(image)], cwd=rdir, env=env, stdin=subprocess.DEVNULL, stdout=fo,
+                                    stderr=fe, preexec_fn=getattr(rt, "no_randomisation", None)).returncode
     took = time.time() - t0
     outs = out_path.read_text(errors="replace").replace("\r", "")
     errs = err_path.read_text(errors="replace").replace("\r", "")
-    (win / "run.log").write_text("%s under Wine, %.1f s, exit %s\n--- standard output\n%s\n--- standard error\n%s\n"
-                                 % (image.name, took, status, outs[-RUN_LOG_KEEP:], errs[-RUN_LOG_KEEP:]))
+    if args.windows_desktop:
+        wine_errs = (rdir / "wine-stderr.txt").read_text(errors="replace").replace("\r", "")
+        head_line = "%s under Wine%s, %.1f s, exit %s (the program's status %s; Wine's explorer exit %s)" % (
+            image.name, where, took, status, "0x%08X" % whole if whole is not None else "not written",
+            wine_status)
+        tail = "\n--- Wine's own standard error\n%s\n" % wine_errs[-RUN_LOG_KEEP:]
+    else:
+        head_line = "%s under Wine, %.1f s, exit %s" % (image.name, took, status)
+        tail = ""
+    (win / "run.log").write_text("%s\n--- standard output\n%s\n--- standard error\n%s\n%s"
+                                 % (head_line, outs[-RUN_LOG_KEEP:], errs[-RUN_LOG_KEEP:], tail))
     rows, _ = windows_map(image.with_suffix(".map"))
     keys = [a for a, n in rows]
     mdem = dict(wdem)
@@ -5905,11 +5997,17 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
         if len(inside) > 1:
             stop += "; the image's addresses on its stack: " + ", ".join(
                 windows_where(rows, keys, mdem, a - 1) for a in inside[1:5])
+    elif waited_out:
+        stop = "no status after %.0f s: the batch on the desktop did not end (Wine's own standard error is in " \
+               "run.log); nothing was stopped" % took
     elif status == WINDOWS_TIME_STATUS or "still running after" in both:
         stop = "still going after %d s (the start-up ended it)" % seconds
     else:
         stop = "ended with exit %s" % status
     rlines.append(("status", str(status), stop, "%.1f s" % took, "" if started else "the start-up did not finish"))
+    if args.windows_desktop:
+        rlines.append(("desktop", desktop, args.windows_desktop + ", no display driver",
+                       "the program's status 0x%08X" % whole if whole is not None else "no status written", ""))
     pads = RUNTIME_PAD_RE.findall(both)
     if pads:
         rlines.append(("pad", "runtime", "%d lines; last: %s" % (len(pads), pads[-1]), "", ""))
@@ -5931,8 +6029,8 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
     with open(win / "run.txt", "w") as f:
         for r in rlines:
             f.write("\t".join(r) + "\n")
-    return [head + " under Wine, %.1f s, exit %s: %s%s%s; the drives after the run: %s%s (windows/run.log, run.txt)" % (
-        took, status, "" if started else "(the start-up did not finish) ", stop, note, drives,
+    return [head + " under Wine%s, %.1f s, exit %s: %s%s%s; the drives after the run: %s%s (windows/run.log, run.txt)" % (
+        where, took, status, "" if started else "(the start-up did not finish) ", stop, note, drives,
         "" if args.keep_run_files else " (deleted)")]
 
 
@@ -6773,6 +6871,13 @@ def main():
                          "missing name and run it under Wine for SECONDS (default 30; the program ends "
                          "itself), in a prefix that needs no update; windows/run.txt says where it "
                          "stopped. The run's drive folders are deleted after it")
+    ap.add_argument("--windows-desktop", nargs="?", const=WINDOWS_DESKTOP_SIZE, default=None, metavar="WxH",
+                    help="with --windows-run: start the image on a desktop of Wine's own with no display "
+                         "driver (Wine's explorer /desktop=NAME,WxH,null; default %s), where the program's "
+                         "windows open and nothing reaches a display (DISPLAY and WAYLAND_DISPLAY are taken "
+                         "out of its environment); such a start has no standard output to read, so a batch "
+                         "file sends the image's output and its exit status to files (windows/run/)"
+                         % WINDOWS_DESKTOP_SIZE)
     ap.add_argument("--stand-in", action="append", default=[], metavar="NAME",
                     help="a stand-in for a game global nothing in the source sets, from "
                          "port/link/stand_ins.cpp (repeatable; the names it offers: %s); it gives the "
@@ -6798,6 +6903,13 @@ def main():
         sys.exit("--stand-in: %s not offered by %s (it offers: %s)" % (
             ", ".join(unknown), STAND_INS_FILE, ", ".join(offered) or "none"))
     args.stand_in = [n for i, n in enumerate(args.stand_in) if n not in args.stand_in[:i]]
+    if args.windows_desktop is not None:
+        if args.windows_run is None or not args.windows:
+            sys.exit("--windows-desktop goes with --windows and --windows-run: it says where that run starts "
+                     "the image")
+        if not WINDOWS_DESKTOP_SIZE_RE.match(args.windows_desktop):
+            sys.exit("--windows-desktop %s: the desktop's size is WIDTHxHEIGHT in pixels, for example %s" % (
+                args.windows_desktop, WINDOWS_DESKTOP_SIZE))
 
     t0 = time.time()
     probe = load_probe()

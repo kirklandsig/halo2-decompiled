@@ -149,7 +149,13 @@ Linux build (port/README.md, "Linking"; "The Windows image", below). On
 a Windows PC the Windows Subsystem for Linux (an Ubuntu inside it)
 should build it with the Linux steps, with `--windows-dlls` naming
 the Windows folder of 32-bit DLLs as that Ubuntu sees it; that was not
-checked either.
+checked either. On the Linux host the Windows program can be tried
+under Wine before it is copied (package `wine`, in a Wine prefix that is
+up to date): `python3 port/link.py --compiler clang --tag play --windows
+--windows-library msvcrt --windows-run 60` builds and runs it for 60 s
+(with the steps' `HALO2_PORT_DRIVE_D`); `--windows-desktop` runs it on a
+desktop of Wine's own with no display driver, so nothing shows even on a
+host with a display ("The Windows image", below).
 
 ## Running it
 
@@ -166,6 +172,9 @@ From any checkout, with Python 3 and the compilers (no Wine):
     python3 port/link.py --compiler clang --windows               # the same sources as a Windows program too (below)
     python3 port/link/link_test.py                                # link.py's own test (also --compiler gcc, --target linux; --no-game-reach)
     python3 port/link.py --compiler clang --windows --check-tools # the tools those options need (every link checks them first)
+    python3 port/link.py --compiler clang --windows --windows-run 60 --windows-desktop
+                                                                  # the Windows program under Wine (needs Wine), on a desktop
+                                                                  # of Wine's own with no display driver (below)
 
 With the game's own files (the user's copy of the disc's maps folder, read
 only, never part of this repository):
@@ -189,8 +198,9 @@ none for writing on `d:`; the summary gives no byte total for a drive the
 user's folder stands in for.
 
 **The regression runs.** Each round that changes the link runs these at
-its start and end (rounds 317 to 320; the third since round 318; since
-round 320 on main with no define and with `--run 180`), on an otherwise
+its start and end (rounds 317 to 321; the third since round 318; since
+round 320 on main with no define and with `--run 180`, round 321 with
+`--run 240` at a load of 57 to 100), on an otherwise
 unchanged tree, and says where each ends; the times are round 320's
 Start runs', on a machine other lanes' runs kept busy (a load of 40 to
 75), for the whole command (compiling, linking, the run, reading it); a
@@ -216,7 +226,9 @@ frame 200 every pixel lit, in 278 s and 271 s). With the load that high,
 Start, at 180 s under a load of 42 to 77, reached 247 and 244 frames; its
 End, under a load of 73 to 104, only 187 and 198 in 180 s, and 236 and
 238 (frame 200 every pixel lit) when it ran both again with `--run 240`:
-near a load of 100, `--run 240`.
+near a load of 100, `--run 240`. Round 321's Start, at 240 s under a
+load of 57 to 100: 265 and 255 frames, 34,464 and 32,040 draws, frame 200
+every pixel lit (3,278 and 3,252 colours), in 328 s and 330 s.
 
 What a data run is held to is where it ends and frame 200's numbers in
 `run.txt`: its size, how many of its pixels are lit (not black: every one
@@ -384,9 +396,50 @@ says where it stopped: the first missing function and its caller by the
 image's map, the start-up's crash report with the image's addresses on
 its stack, or still going at the time limit. `--press`, `--pad-script`,
 `--frame` and the `HALO2_PORT_DRIVE_<LETTER>` folders reach the run as
-they do on Linux. `--windows-source PORTFILE=FILE` builds a scratch form
-of a port file in its place, to measure a file that has no Windows build
-yet without changing it.
+they do on Linux.
+
+`--windows-desktop [WxH]` (with `--windows-run`; round 321, asked for by
+the window's lane) starts the image on a desktop of Wine's own with no
+display driver, `explorer /desktop=NAME,WxH,null` (default 1920x1080),
+where the program's windows open, take drawing and get their messages,
+and nothing reaches a display: `DISPLAY` and `WAYLAND_DISPLAY` are taken
+out of the run's environment. A program started so has no standard
+output or error its starter can read, so the start goes through a batch
+file (`windows/run/start.bat`) that sends the image's output to the files
+the plain start writes (`windows/run/stdout.txt`, `stderr.txt`) and its
+exit status to `windows/run/status.txt`; Wine's explorer returns when the
+batch has ended, and link.py still waits for that file, up to the time
+limit and 300 s more, and stops nothing. `run.log`'s first line names the
+desktop, the program's whole status and the explorer's, and `run.txt` has
+a `desktop` row. The rest of the run (stand-ins, drives, frame file,
+where it stopped) is the plain start's. With `HALO2_PORT_WINDOW=1` the
+window (`port/window/`) opens there through Windows's own calls once the
+graphics device hands it frames (lane 4's call); on Wine's ordinary
+desktop it cannot open when the host has no display, and on a host
+with a display it would open on that display.
+
+Round 321 measured it on main (the msvcrt image, 0 stand-ins, Wine 10.0,
+no display variable in any run). Without data, 30 s: the start-up
+finished and the program ended itself at its time limit (status
+0x00000005, 33.5 s), as the plain start does. With the game's data,
+`HALO2_PORT_WINDOW=1 HALO2_PORT_WINDOW_SCALE=2` and a scratch copy of
+`port/graphics/graphics_target.c` with the call `port/window/README.md`
+asks lane 4 for (built in its place with `--windows-source`; nothing of
+it is in the tree), 150 s: on the desktop with no display driver the
+window opened through Windows's own window calls (the library's DLL is
+not there), 1280 x 960, the keyboard and mouse as port 0's gamepad, and
+showed 150 frames; on Wine's ordinary desktop the same image said its one
+line ("no display: the system could not open a window") and ran on
+without one. Each run ended itself at 150 s with status 5. The newest
+frame moves with the machine's load (the game under Wine is near one
+frame a second here): about 31,700 of its pixels lit in the first pair
+of runs, and in the End's pair, at a lower load, the title screen with
+every pixel lit (3,398 and 3,239 colours); the data folder's listing was
+the same before and after.
+
+`--windows-source PORTFILE=FILE` builds a scratch form of a port file in
+its place, to measure a file that has no Windows build yet without
+changing it.
 
 A tree whose probe or runtime test lacks one of the names above gets one
 line saying which, and no Windows link (main before lane 12's round 266
@@ -470,9 +523,9 @@ renamed link fixes), `--no-linux-names` and `--no-member-tables` (to
 measure what the bridge and the replaced tables of a Linux-named link fix,
 "Linux names (the bridge)" below), `--no-host-link`, `--no-types`, `--reuse`,
 `--windows`, `--windows-library NAME`, `--windows-dlls DIR`,
-`--windows-source PORTFILE=FILE` and `--windows-run [SECONDS]` (the
-Windows image, below). Without port/probe.py it uses a copy of the
-probe's GCC command.
+`--windows-source PORTFILE=FILE`, `--windows-run [SECONDS]` and
+`--windows-desktop [WxH]` (the Windows image, below). Without
+port/probe.py it uses a copy of the probe's GCC command.
 
 What it writes under `build/port/<tag>/`:
 
@@ -510,7 +563,7 @@ What it writes under `build/port/<tag>/`:
 | `loops.tsv` | with `--loops` or `--game-opt`: the loops of the game's objects, with no call in them, that only another thread's write can end (`wait`) or nothing can (`endless`) (below, "An optimised game build") |
 | `reach.tsv` | with `--reach`: the locals, by-value parameters and globals that code reads or writes past the end of through their address: size, last byte reached, where, the calls that lead there, for a global what the image keeps after it, and the row held to `port/link/reach_known.tsv` (listed and why, new, or reached farther; below, "Variables shorter than their use") |
 | `compare.txt` | with `--compare`: files that now build or no longer build, names new and gone; with loop lists on both sides, the waits that are endless now and the endless loops that are gone |
-| `windows/` | with `--windows`: `obj/`, `keep/` and `port/` (the COFF objects of the game's files, the keep units and the port's own code), the import libraries and their definition files, `image-<library>.exe` with its map and `link-<library>.log` for each C library DLL, `undefined.tsv` (every name an image lacks, in the groups above, with the library it is missing with), `duplicates.tsv` (names defined twice and which definition the image kept), `port-files.tsv` (how each port file was built for Windows, or why not), `codegen-fail.txt`, `link.log` (every command and its output); with `--windows-run` also `stand-ins.c`, `image-run-<library>.exe`, `run.log` and `run.txt` |
+| `windows/` | with `--windows`: `obj/`, `keep/` and `port/` (the COFF objects of the game's files, the keep units and the port's own code), the import libraries and their definition files, `image-<library>.exe` with its map and `link-<library>.log` for each C library DLL, `undefined.tsv` (every name an image lacks, in the groups above, with the library it is missing with), `duplicates.tsv` (names defined twice and which definition the image kept), `port-files.tsv` (how each port file was built for Windows, or why not), `codegen-fail.txt`, `link.log` (every command and its output); with `--windows-run` also `stand-ins.c`, `image-run-<library>.exe`, `run.log` and `run.txt`, and with `--windows-desktop` `run/start.bat`, `run/status.txt` and Wine's own output (`run/wine-stdout.txt`, `run/wine-stderr.txt`) |
 | `summary.txt`, `results.json` | what is printed, and every file's status |
 
 Groups, decided only by where each name is or is not defined:
@@ -2085,8 +2138,13 @@ file compiles with the port's compiler again, with no define: no fix
 root is needed for a run without data; with the data and a scripted
 gamepad the run reaches the first level's first physics step and, with
 stops 8 and 9 answered (stop 8 by `--stand-in g_484b38`, stop 9 in a
-scratch root), the second level (above). Round 320 measured the rows
-marked (320) at its start and end on main as it is, with no define: the
+scratch root), the second level (above). Round 321 measured the rows
+marked (321) at its start, on main 1405fa302 with no define: the port's
+compiler and clang linux as round 320; GCC one name each way (main moved
+the Havok allocator `g_4798b0` from `src/unknown_2d6fc0.cpp`, which GCC
+compiles, to `src/unknown_146a20.cpp`, which it cannot read). Round 320
+measured the rows marked (320) at its start and end on main as it is,
+with no define: the
 port's compiler builds 1,828 objects and lacks 174 names, none of them
 named by a game object; that is round 319's 170 with the define and 4
 host C library names more (`kill`, `pthread_self`, `sigaddset`,
@@ -2159,6 +2217,9 @@ library's newer name) and its scripted gamepad file
 
 | Tree, compiler | Objects | Undefined | not compiled | other signature | not emitted | no source | platform | runtime | helper | Duplicates (strong; weak a strong overrides) | The run (`--run`) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| main, clang msvc-elf (the port's compiler), no define (321) | 1,828 | 174 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 166 | 8 | 0; 1 | the frame loop; with the game's data the title screen (frame 200 every pixel lit, 255 and 265 frames in 240 s at the Start, `--game-opt 2` and unoptimised); a timed run ends through `exit`, status 5; both Windows images link with no name missing, and the msvcrt image runs under Wine on a desktop with no display driver (`--windows-desktop`) to its time limit |
+| main, clang linux, with the bridge, no define (321) | 1,824 | 212 (30 named by game objects) | 28 | 0 | 0 | 0 | 0 | 175 | 9 | 0; 1 | stops 0.7 s in at `window_manager_has_listed_dialog` (stop 2; off the list since round 320) |
+| main, GCC, `GCC_OBJECT_FLAGS`, with the bridge (321) | 339 | 436 (248 named by game objects) | 247 | 0 | 0 | 1 | 1 (`operator delete`, named only by the port's own code: item 10 of "What the link needs next") | 178 | 9 | 0; 0 | stops at `function_12190` (main+0x39); against round 320, main moved `g_4798b0`'s definition into a file GCC cannot read (one not-compiled name more) and `__dso_handle` left the game objects (one helper less) |
 | main, clang msvc-elf (the port's compiler), no define (320) | 1,828 | 174 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 166 | 8 | 0; 1 | the frame loop; with the game's data the title screen (frame 200 every pixel lit, 244 to 247 frames in 180 s at the Start, unoptimised and `--game-opt 2`; at the End, under a load near 100, 236 and 238 in 240 s); a timed run ends through `exit`, status 5; both Windows images link with no name missing |
 | main, clang linux, with the bridge, no define (320) | 1,824 | 212 (30 named by game objects) | 28 | 0 | 0 | 0 | 0 | 175 | 9 | 0; 1 | stops 0.7 s in at `window_manager_has_listed_dialog` (stop 2; off the list since round 320) |
 | main, GCC, `GCC_OBJECT_FLAGS`, with the bridge (320) | 339 | 436 (248 named by game objects) | 246 | 0 | 0 | 1 | 1 (`operator delete`, named only by the port's own code: item 10 of "What the link needs next") | 178 | 10 | 0; 0 | stops at `function_12190` (not compiled) |
@@ -2477,7 +2538,9 @@ In order of what each brings in (the port's compiler):
 6. The Windows image's run. Both images link on main with no name
    missing (round 310, "The Windows image" above); `--windows-run` under
    Wine, in a prefix that needs no update, says how far the game gets
-   there.
+   there, and since round 321 `--windows-desktop` runs it on a desktop of
+   Wine's own with no display driver, where the window can open with no
+   display (round 321's measures: "Current numbers").
 7. The five variables shorter than their use ("Variables shorter than
    their use" above), in the game source: two of them are written past in
    today's build whenever their code runs. link_test.py's `gamereach`
@@ -2533,6 +2596,10 @@ In order of what each brings in (the port's compiler):
     `port/library/pages.c` for the pairing.
 11. The player's build ("Building and running the port", above): the
     window waits on the graphics device's call (`port/window/README.md`,
-    "Requests", lane 4), and the Windows steps are checked as far as the
-    build, on Linux; a run on a Windows PC, and a build in the Windows
-    Subsystem for Linux, are not.
+    "Requests", lane 4; not on main at round 321's end), and the Windows
+    steps are checked as far as the build, on Linux; a run on a Windows
+    PC, and a build in the Windows Subsystem for Linux, are not. With
+    that call in a scratch copy, the Windows program's window opens under
+    Wine on a desktop with no display driver (`--windows-desktop`, round
+    321), so once the call is on main the steps can say a window opens,
+    after one check from a fresh copy.
