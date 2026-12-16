@@ -1236,6 +1236,15 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // (`1596 B`); guarded `if (local_16.field_c > 0)` identity `for` loop 334 (`1597 B, 465/463 insns`); positive `!field_360`
 // and `player_count ==` (alone or with `local_19 == local_18`) `if/else` readiness arms 424 each (`1581 B`). Still
 // BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary. Body unchanged at 317.
+// F648. At +0x7 the state and owner trade EBP and EBX. Retail counts hits at ESP+0x18,
+// here +0x1c. Signed countdown through typed rows with a saved or live count 428/428,
+// outstanding entries 418, missing flag starting from the sign 308, held as a patch.
+// NOT kept: flag set on a miss and separate cursor, frame 0x3e0 instead of 0x3e4.
+// Indexed flag 432, missed count with negative check indexed or typed 428/417,
+// indexed outstanding count 423. Match and group mask as one result 413, including
+// population 423, those three guarding the hit result 429, separate mask result 334.
+// One final mode choice 482, pending mode from reset sites 559, choice after a
+// conditional deadline 371, pending mode set on publication 457.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {
