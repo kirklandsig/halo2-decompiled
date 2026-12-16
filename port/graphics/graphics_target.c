@@ -1380,6 +1380,8 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 			"\t%lu\n", port_vulkan_weighing_shapes());
 		PORT_NOTE(file, "of them, shapes that blend a pixel with the target's in the software path's steps"
 			"\t%lu\n", port_vulkan_blending_shapes());
+		PORT_NOTE(file, "of them, shapes that test the depth early, before the pixel's colours (round 355)"
+			"\t%lu\n", port_vulkan_depth_reading_shapes());
 	}
 	{
 		unsigned long c[PORT_VULKAN_PIXEL_COUNTS];

@@ -1191,7 +1191,28 @@ struct port_shader_key
 	   device's blend unit, or no blend (graphics_vulkan.c sets it) */
 	int blend;
 	DWORD blend_source, blend_destination, blend_operation;
+	/* round 355 (lane 2's request 1 of its round 240): the early depth
+	   test. The draw's depth compare function (0x201 to 0x204 or 0x206)
+	   where the shader works out its own depth (depth 1 or 2), reads the
+	   depth buffer's stored word at its pixel (an input attachment of the
+	   depth part alone, binding 7, in the order the pixels are drawn)
+	   and leaves the pixel out before its weighing and its texture reads
+	   when the pixel is sure to fail the test (by more than
+	   PORT_DEPTH_READ_MARGIN steps: the stored word comes back as a
+	   fraction, which the shader takes back to steps). The host device's
+	   own test after it then fails the pixel as well, so no pixel
+	   changes. 0: no early test. graphics_vulkan.c sets it, in the pass
+	   with the colour image, on a host device that reads the depth
+	   attachment in order, where the stencil leaves a pixel that fails
+	   the depth test as it was (the stencil test off, or keep both when
+	   the stencil test fails and when the depth test does) */
+	DWORD depth_read;
 };
+/* the steps a stored depth word read back may lie from its own value:
+   1 where the host turns it into a fraction by a product with the
+   nearest float to one over the largest word (every 24-bit value
+   checked), 0 where it divides once; the early test takes 2 */
+#define PORT_DEPTH_READ_MARGIN 2
 void port_shader_key_of(struct port_pixel_state const *state, struct port_shader_key *key);
 /* a pixel stage triangle in the corners' buffer (graphics_vulkan.c writes
    it; the vertex shader reads its corners and its record, and the
@@ -1299,6 +1320,8 @@ unsigned long port_vulkan_weighing_shapes(void);
 /* how many blend the pixel with the target's themselves (port_shader_key's
    blend) */
 unsigned long port_vulkan_blending_shapes(void);
+/* round 355: how many test the depth early (port_shader_key's depth_read) */
+unsigned long port_vulkan_depth_reading_shapes(void);
 
 /* ---- the visibility tests (graphics_visibility.c) ----
 
