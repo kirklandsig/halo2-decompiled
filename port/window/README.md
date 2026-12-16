@@ -154,14 +154,16 @@ that in `port/sound/host_output.c` with the name `whole_game_queue_ms`
 (lane 11's round 260, on its branch until the next port pull request).
 Where the tree's file has that name, `demo.py --sound` leaves the queue
 unset and the output takes its own default (the dry run says so, with
-its number); a run of the Windows image (the link's `--windows` or
-`--windows-run` after `--`, or `--sound windows`) still asks for 1000
-ms, since the Windows image under Wine on a busy host had one dry spell
-of under a millisecond in 1,500 s at the default. A tree without the
-name keeps the 1000 ms above. `demo.py` reads the queue's limits from
-`port/sound/host_output.c` (the least and the most it names; they differ
-between trees) and refuses other values; the environment's queue is
-kept when `--sound-queue` is not given. The sound's library and device
+its number), and so does a run of the Windows image (the link's
+`--windows` or `--windows-run` after `--`, or `--sound windows`) since
+round 338: the Windows image's one dry spell of a millisecond or two in
+1,500 s under Wine came from the test's stand-in device running 15 to
+20 parts in a million fast, and with that fixed (lane 11's round 261)
+it ran the level 1,500 s through the default with none. A tree without
+the name keeps the 1000 ms above, the Windows image too. `demo.py`
+reads the queue's limits from `port/sound/host_output.c` (the least and
+the most it names; they differ between trees) and refuses other values;
+the environment's queue is kept when `--sound-queue` is not given. The sound's library and device
 settings (`HALO2_PORT_SOUND_ALSA_DEVICE` and the library names) pass
 through. After the run `demo.py` prints the sound's lines from the run's
 log: auto's choice (`sound: auto output: pulse`), an output that could
@@ -1097,7 +1099,7 @@ its state).
 | `scale` | `HALO2_PORT_WINDOW_SCALE=auto` (160 x 120 and 320 x 240 frames on the dummy driver, the game's 640 x 480 on the off-screen one; both drivers give a usable area of 1024 x 768, so 1008 x 704 of free room): the scale is the largest whole one whose window fits the room, worked out again by the test from the library's usable area (5, 2 and 1 here: for 320 x 240, scale 3 at 720 high would fit only without the frame's allowance), the window that size and the picture in it, the opening line says so with the same room; a frame of half the size later: the window follows it at the same scale |
 | `close`, `quit` | the window's close and the library's quit: one line, then the program ends by the interrupt signal |
 | `frame-file` | (`--frame-file`) a frame file of the graphics device shown pixel for pixel |
-| `demo` | (no build, no run) `demo.py`'s controls table holds the default map's pairs, all of them, and names the full-screen keys; its dry run sets the window on at the largest scale that fits the display (`auto`), passes `--scale 3` on as it is and refuses `--scale 0`, adds no compile flag to the link, sets full screen only with `--fullscreen`, `HALO2_PORT_WINDOW_RENDERER` only with `--renderer` (and refuses a word that is not one of its four), takes the sound's switch and a scripted gamepad out, refuses to start with no display, and with `--driver dummy` takes the display's variable out; the tree: it builds in the tree itself when the graphics device calls the window, and where it does not (a made-up tree) a run is refused with one line and nothing built while the dry run says so; the first level: the link's stand-in for stop 8 passed once while the tree's link offers it (read with the link's own reader, and both forms of the file's test), left out with `--no-stand-ins`, not doubled when given after `--`; where the game source fills the block itself (made-up game files in a made-up tree whose link offers the stand-in): a registration's record that takes `&g_484b38` found with its file and line, in `src/*.cpp` and in `include/*.h`, and not in a comment, a string, a logical and, a field's address through it or a longer name; the dry run then leaves the stand-in out and names the place, passes it with only the look-alikes, and passes one given after `--` once, as given, with one note that the game's own block is then not made; the physics library's start-up values: `--xbe`'s file set as `HALO2_PORT_XBE`, a file that is not there refused, the environment's passed through, the loader's own find at the data folder's root named, none found said (stop 9), a tree with no loader said (made-up empty files only); the sound: off without `--sound` (its switch, its wave file and its queue taken out), `--sound` sets the auto output with the largest queue the tree's sound takes up to 1000 ms where the tree's sound device has its own clock and 2000 ms where it does not (the limits read from `port/sound/host_output.c` and the clock from `port/sound/mixer.c`, each checked against the test's own reading; in made-up trees: 1000 with the clock, the tree's most below that, 2000 without it or with the clock's setting at 0) and takes the wave file out, an output and a queue named are passed on, the environment's queue kept unless `--sound-queue` is given, a queue outside the limits or not a number, a queue without `--sound` and an unknown output refused; another tree's limits (lane 11's queue up to 10000 ms) taken, its own when the file cannot be read; the window's and the sound's lines and the first level's (the link's stand-in, the loader's word on the start-up values) picked out of a made-up run log, from the run's log and the Windows program's, each only when written since the run began; how a run ended: the link's own note picked out of made-up reports in the link's words (a fault, a signal, Ctrl+C, the time limit in both its forms, an exit, a missing function, the Windows program's status row; none from a report that does not say, from a later row or from a note that only holds the words), and the link's `ended` row read whole before the first line's note (a signal's note with the runtime's refusal after it; an empty row passed over), with the `end` row's words after a time limit's, what `demo.py` adds to it (stop 9 and `--xbe` only after a memory fault in a run whose loader found no start-up values; the close only after the interrupt signal in a run whose window said it was closed; `--seconds` at the time limit), the reports read only when written since the run began, and end to end with a stand-in link in a made-up tree: after a run that stops in a fault `demo.py`'s last three lines are the heading, the link's note and the hint, and after a link that fails before any run nothing is said of an older run's end; its ways out, with stand-ins for the link and the game: an interrupt sent to its process group reaches the game alone and the link goes on to its own end; with a link that starts the game with the interrupt ignored and ends the run itself (lane 7's since its round 322) it reaches the link, which ends the game as at its time limit and goes on to its own end; and with no game yet it stops the link; the frames table: one row for each frame line of the window's counts with the frames a second since the row before (none in the first row), a black frame and the same picture twice told by their columns, a line that only looks like a frame line left out, the frame lines kept out of the window's first and last four lines; a table of 90 rows cut to its first 20 and last 40 with a line that says 30 rows were left out; the run's stretches: rows in a row that are black, the same picture or changing pictures (split where the share lit moves by more than 10 points from the row before, and not by a slow drift of less each row), each with its frames, seconds, rows, frames a second from the row before it (from the window's opening for the first, worked out again by the test) and its least and most share of pixels not black (a few lit pixels said as under a tenth of a percent, not none), 50 stretches cut to their first and last 20 with a line that says 10 were left out; the whole table as tab-separated text, a row for each line of counts with what it shows; `--frames LOG` on made-up logs (the whole table of 90 rows and its stretches; a log with no lines of counts status 1, one that cannot be read status 2, the others still printed); and after a made-up run (a run's log and a Windows program's beside the link's report) the stretches after the table, the whole table written beside each log and named, and the run's end still said last; a made-up long run whose standard error the link cut (its last part in `run.log`, the whole in `run-stderr.txt`, named in the stream's heading): the stream read whole after the run and with `--frames` and said so, the opening line, all 30 frames, the loader's line and the stop-9 hint after a fault there, and a whole file older than the run or not ending with the kept part not read; the same for a made-up long Windows run (its last part in `windows/run.log` under a heading that does not say so, the program's whole stream with its carriage returns in `windows/run/stderr.txt`, with and without Wine's own stream after it in the log): the stream read whole, all 30 frames and the opening line, the standard output that was not cut left as it is, and a whole file older than the run or not ending with the kept part not read |
+| `demo` | (no build, no run) `demo.py`'s controls table holds the default map's pairs, all of them, and names the full-screen keys; its dry run sets the window on at the largest scale that fits the display (`auto`), passes `--scale 3` on as it is and refuses `--scale 0`, adds no compile flag to the link, sets full screen only with `--fullscreen`, `HALO2_PORT_WINDOW_RENDERER` only with `--renderer` (and refuses a word that is not one of its four), takes the sound's switch and a scripted gamepad out, refuses to start with no display, and with `--driver dummy` takes the display's variable out; the tree: it builds in the tree itself when the graphics device calls the window, and where it does not (a made-up tree) a run is refused with one line and nothing built while the dry run says so; the first level: the link's stand-in for stop 8 passed once while the tree's link offers it (read with the link's own reader, and both forms of the file's test), left out with `--no-stand-ins`, not doubled when given after `--`; where the game source fills the block itself (made-up game files in a made-up tree whose link offers the stand-in): a registration's record that takes `&g_484b38` found with its file and line, in `src/*.cpp` and in `include/*.h`, and not in a comment, a string, a logical and, a field's address through it or a longer name; the dry run then leaves the stand-in out and names the place, passes it with only the look-alikes, and passes one given after `--` once, as given, with one note that the game's own block is then not made; the physics library's start-up values: `--xbe`'s file set as `HALO2_PORT_XBE`, a file that is not there refused, the environment's passed through, the loader's own find at the data folder's root named, none found said (stop 9), a tree with no loader said (made-up empty files only); the sound: off without `--sound` (its switch, its wave file and its queue taken out), `--sound` sets the auto output with the largest queue the tree's sound takes up to 1000 ms where the tree's sound device has its own clock and 2000 ms where it does not (the limits read from `port/sound/host_output.c` and the clock from `port/sound/mixer.c`, each checked against the test's own reading; in made-up trees: 1000 with the clock, the tree's most below that, 2000 without it or with the clock's setting at 0) and takes the wave file out, an output and a queue named are passed on, the environment's queue kept unless `--sound-queue` is given, a queue outside the limits or not a number, a queue without `--sound` and an unknown output refused; another tree's limits (lane 11's queue up to 10000 ms) taken, its own when the file cannot be read; where the tree's host output marks its own default as measured for the whole game (`whole_game_queue_ms` in `port/sound/host_output.c`; this tree's reading checked against the test's own, then made-up trees: the name and its number read, a look-alike name not), no queue set and the output's own default named in the dry run's sound line, for the Windows image after `--` (`--windows`, `--windows-run=N`) and `--sound windows` as on Linux, the environment's queue and `--sound-queue` still ruling, and a tree without the name keeping 1000 ms (2000 without the clock) for the windows output too; the window's and the sound's lines and the first level's (the link's stand-in, the loader's word on the start-up values) picked out of a made-up run log, from the run's log and the Windows program's, each only when written since the run began; how a run ended: the link's own note picked out of made-up reports in the link's words (a fault, a signal, Ctrl+C, the time limit in both its forms, an exit, a missing function, the Windows program's status row; none from a report that does not say, from a later row or from a note that only holds the words), and the link's `ended` row read whole before the first line's note (a signal's note with the runtime's refusal after it; an empty row passed over), with the `end` row's words after a time limit's, what `demo.py` adds to it (stop 9 and `--xbe` only after a memory fault in a run whose loader found no start-up values; the close only after the interrupt signal in a run whose window said it was closed; `--seconds` at the time limit), the reports read only when written since the run began, and end to end with a stand-in link in a made-up tree: after a run that stops in a fault `demo.py`'s last three lines are the heading, the link's note and the hint, and after a link that fails before any run nothing is said of an older run's end; its ways out, with stand-ins for the link and the game: an interrupt sent to its process group reaches the game alone and the link goes on to its own end; with a link that starts the game with the interrupt ignored and ends the run itself (lane 7's since its round 322) it reaches the link, which ends the game as at its time limit and goes on to its own end; and with no game yet it stops the link; the frames table: one row for each frame line of the window's counts with the frames a second since the row before (none in the first row), a black frame and the same picture twice told by their columns, a line that only looks like a frame line left out, the frame lines kept out of the window's first and last four lines; a table of 90 rows cut to its first 20 and last 40 with a line that says 30 rows were left out; the run's stretches: rows in a row that are black, the same picture or changing pictures (split where the share lit moves by more than 10 points from the row before, and not by a slow drift of less each row), each with its frames, seconds, rows, frames a second from the row before it (from the window's opening for the first, worked out again by the test) and its least and most share of pixels not black (a few lit pixels said as under a tenth of a percent, not none), 50 stretches cut to their first and last 20 with a line that says 10 were left out; the whole table as tab-separated text, a row for each line of counts with what it shows; `--frames LOG` on made-up logs (the whole table of 90 rows and its stretches; a log with no lines of counts status 1, one that cannot be read status 2, the others still printed); and after a made-up run (a run's log and a Windows program's beside the link's report) the stretches after the table, the whole table written beside each log and named, and the run's end still said last; a made-up long run whose standard error the link cut (its last part in `run.log`, the whole in `run-stderr.txt`, named in the stream's heading): the stream read whole after the run and with `--frames` and said so, the opening line, all 30 frames, the loader's line and the stop-9 hint after a fault there, and a whole file older than the run or not ending with the kept part not read; the same for a made-up long Windows run (its last part in `windows/run.log` under a heading that does not say so, the program's whole stream with its carriage returns in `windows/run/stderr.txt`, with and without Wine's own stream after it in the log): the stream read whole, all 30 frames and the opening line, the standard output that was not cut left as it is, and a whole file older than the run or not ending with the kept part not read |
 | `windows` | (`--wine`) the Windows backend on the system's own calls, under Wine with no display (below) |
 
 Also: the window's C files compile for Windows with the port's Windows
@@ -1336,7 +1338,7 @@ of the next run will carry each stretch's frame rate themselves.
    Without `--sound` nothing must sound. In the level (item 13) the
    sound must stay whole at its default queue: lane 11's runs on a busy
    host had no gap through 1000 ms with the clock, nor through the
-   output's own 200 ms on Linux.
+   output's own 200 ms on Linux and in the Windows image under Wine.
 13. **The first level** (a run with `--xbe FILE` naming your copy of the
    game's executable, or with it at the root of the data folder as
    `default.xbe`; the dry run must say where the physics library's
@@ -2583,6 +2585,75 @@ also had the frame rate in the title, named in its opening line.
   caught by the build alone, as an unused function, so a second copy
   keeps the function named and is caught by the checks.
 
+**Seventeenth round (round 338): the Windows image's sound through the
+output's own default queue.** Lane 11's round 261 relay: with its
+test's stand-in device no longer running fast, the Windows image ran the
+first level 1,500 s under Wine through the output's own default (200
+ms) with no dry spell, so `demo.py --sound windows` (and any run of the
+Windows image) now leaves the queue to the output where the tree's
+sound marks `whole_game_queue_ms`, as on Linux ("One command", the
+sound). Main's sound has no such name yet, so this was checked in a
+scratch tree: this worktree's `port/` with lane 11's round 261
+`port/sound` (read from its branch), the rest of the tree linked.
+
+- **The dry runs there:** `--sound`, `--sound -- --windows
+  --windows-run 900`, `--sound windows -- --windows` and `--sound
+  windows` each set no queue and said "the output's own default queue
+  (200 ms, measured for the whole game)".
+- **The whole game's Windows image through `demo.py --driver dummy
+  --sound windows --xbe FILE --seconds 5 -- --press ... --windows
+  --windows-library msvcrt --windows-run 960 --windows-desktop`**
+  (counts every 20 frames; the executable read in place by the loader,
+  nothing it holds printed or kept; the drives emptied by the link, 0
+  files left; no picture made). The sound went only to lane 11's
+  wave-call stand-in library, built from that tree's own source (it
+  plays at a real device's pace on the host's clock and lists its dry
+  spells), named by `HALO2_PORT_SOUND_WINDOWS_LIBRARY`; Wine's own sound
+  drivers were off for the process, and the Linux sound libraries were
+  named as missing files, so nothing could sound. UTC 15:01 to 15:23,
+  load 92 to 123:
+  - the game's Windows program's own environment (read from the running
+    process): the windows output named, and no queue setting, so the
+    output took its default;
+  - 71 of 72 port files built for Windows (not the event-device
+    gamepad), 0 stand-ins; 964.4 s under Wine, ended by its time limit,
+    no fault;
+  - the sound: the device opened once and played to the end: 46,030,463
+    frames (959.0 s at 48,000 a second, at the stand-in's pace to 0.0
+    parts in a million), **no dry spell**, and no line of the output's
+    own losses at its close (none lost, none dropped); the stand-in's
+    own device thread was held up 20 ms or more by the busy host 43
+    times (22.8 ms on average, 30.7 at most), each covered by the
+    queue; the mixer first moved at 4.45 s and the game's sound update
+    ran 3,245 times;
+  - the frames: 3,406 presented, 1,172,081 draw calls; the opening's
+    letterbox from about frame 1,600 (307 s) and the level from about
+    frame 2,080 (524 s) to the end at about 3 frames a second (round
+    333's 600 s run without sound: the level from about 560 s at 3.3 to
+    3.5);
+  - the window in port 1 beside the script in port 0, 3,211 reads of it
+    by frame 3,400, each through its call; the frame rate in the title
+    named in the opening line.
+- **The 5 s Linux run before it** (the same command; `windows` is no
+  Linux output, so its sound was silence, as its one line said) ended
+  at its time limit as the exit began, by a fault in code the link
+  could not name (outside the image and every library it names), on a
+  thread other than the main one, 5 s into the menus; round 333's same
+  5 s run ended through the exit-time functions. One
+  occurrence, not in the window's code; noted for the graphics lane
+  (the report's requests).
+- **The window's tests:** every check passes, natively and with
+  `--wine` (the report's numbers); `demo`'s checks of the whole-game
+  queue now hold the Windows image after `--`, `--windows-run=N` and
+  `--sound windows` to the output's default, and a tree without the
+  name to 1000 ms for the windows output too.
+- **Faults put into a copy of `demo.py`'s rule** (in a scratch copy of
+  the tree): 5 of 5 caught by the `demo` checks, with the copy as it is
+  passing every one: round 337's rule (the windows output keeps its
+  queue), the Windows image after `--` keeping its queue, the name
+  ignored, the environment's queue ignored where the name is, and a
+  tree without the name taking the default.
+
 ## Requests
 
 Open:
@@ -2620,11 +2691,20 @@ Open:
 - **Lane 11 (`port/sound`), for `demo.py`'s sound queue:** lane 11's
   round 260 marks its output's whole-game default in
   `port/sound/host_output.c` (`whole_game_queue_ms`); `demo.py` reads
-  that name since round 336 and then leaves the queue unset, except for
-  the Windows image, which keeps 1000 ms ("One command", the sound). On
-  lane 11's branch until the next port pull request; main's tree has no
-  such name, so `demo.py` keeps asking for 1000 ms there. Nothing more
-  is needed of lane 11.
+  that name since round 336 and then leaves the queue unset, and since
+  round 338 for the Windows image too (lane 11's round 261: "One
+  command", the sound). On lane 11's branch until the next port pull
+  request (rounds 258 to 261); main's tree has no such name, so
+  `demo.py` keeps asking for 1000 ms there, and takes the output's
+  default with no edit once they land. Nothing more is needed of lane
+  11.
+
+Done in round 338:
+
+- **Lane 11, round 261 (relayed):** `demo.py` leaves the sound's queue
+  to the output for the Windows image too where the tree marks
+  `whole_game_queue_ms` (above, and "Measured with the whole game",
+  seventeenth round).
 
 Done in round 336:
 

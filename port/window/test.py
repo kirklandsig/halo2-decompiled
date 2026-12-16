@@ -132,7 +132,9 @@ its video part only). The modes:
 Also checked without a build or a run of the game: demo.py's controls
 table against the default map, what its dry run would set (the sound off
 unless --sound, and with it lane 11's host output and a queue within the
-limits the tree's sound takes; the link's stand-in for stop 8, left out
+limits the tree's sound takes, or none where the output's own default
+is measured for the whole game, the Windows image's too; the link's
+stand-in for stop 8, left out
 where the game source fills the block itself, read in made-up game
 files; the frame rate in the title on by default; and where the
 physics library's start-up values come from), its refusal in a tree
@@ -1014,8 +1016,9 @@ def demo_sound(log, demo, env):
                    "2000 ms with the clock's setting at 0 and where it has none (%s)" % ", ".join(map(str, queues))))
     # lane 11's round 260: a host output whose own default is measured for
     # the whole game (the name whole_game_queue_ms in its host_output.c).
-    # demo.py then leaves the queue unset on Linux, and keeps 1000 ms for
-    # the Windows image; this tree's own reading first
+    # demo.py then leaves the queue unset, for the Windows image too since
+    # lane 11's round 261 (no dry spell under Wine through the default);
+    # this tree's own reading first
     named = re.search(r"\bwhole_game_queue_ms\b", source) is not None
     own = re.search(r"\bdefault_queue_ms\s*=\s*(\d+)", source)
     tree_default = (int(own.group(1)) if own else 0) if named else None
@@ -1043,22 +1046,24 @@ def demo_sound(log, demo, env):
     checks.append(("PASS" if measured == 250 and unnumbered == 0 and lookalike is None and absent is None and
                    demo.sound_settings("auto", None, {}, forty, True, 250) == {"HALO2_PORT_SOUND_OUTPUT": "auto"} and
                    demo.sound_settings("pulse", None, {}, forty, False, 0) == {"HALO2_PORT_SOUND_OUTPUT": "pulse"} and
-                   queue("auto", None, {}, forty, True, 250, True) == "1000" and
-                   queue("windows", None, {}, forty, True, 250, False) == "1000" and
-                   queue("auto", None, {}, forty, False, 250, True) == "2000" and
+                   demo.sound_settings("windows", None, {}, forty, True, 250) ==
+                   {"HALO2_PORT_SOUND_OUTPUT": "windows"} and
+                   demo.sound_settings("windows", None, {}, forty, False, 0) ==
+                   {"HALO2_PORT_SOUND_OUTPUT": "windows"} and
+                   queue("windows", None, {}, forty, True, None) == "1000" and
+                   queue("windows", None, {}, forty, False, None) == "2000" and
                    queue("auto", None, {"HALO2_PORT_SOUND_QUEUE_MS": "600"}, forty, True, 250) == "600" and
+                   queue("windows", None, {"HALO2_PORT_SOUND_QUEUE_MS": "700"}, forty, True, 250) == "700" and
                    queue("auto", "300", {}, forty, True, 250) == "300" and
                    isinstance(queue("auto", "20", {}, forty, True, 250), str) and
                    queue("auto", None, {}, forty, True, None) == "1000" and
-                   demo.windows_image(["--windows"]) and demo.windows_image(["--press", "x", "--windows-run", "900"]) and
-                   demo.windows_image(["--windows-run=900"]) and not demo.windows_image(["--press", "windows"]) and
-                   not demo.windows_image(["--windows-library", "msvcrt"]) and not demo.windows_image([])
+                   not hasattr(demo, "windows_image")
                    else "FAIL", "demo",
                    "with a host output whose default is measured for the whole game (whole_game_queue_ms, read "
-                   "only as a whole name, its default_queue_ms read when given) demo.py leaves the queue unset; the "
-                   "Windows image (the link's --windows or --windows-run, alone or with =, after --) and the "
-                   "windows output keep 1000 ms (2000 without the clock); the environment's queue and --sound-queue "
-                   "still rule and are still held to the limits; a tree without the name keeps 1000 ms"))
+                   "only as a whole name, its default_queue_ms read when given) demo.py leaves the queue unset, "
+                   "for the windows output as for the others (lane 11's round 261), with or without the clock; "
+                   "the environment's queue and --sound-queue still rule and are still held to the limits; a tree "
+                   "without the name keeps 1000 ms (2000 without the clock), the windows output too"))
     tree = OUT / "demo-sound-whole-run-tree"
     shutil.rmtree(tree, ignore_errors=True)
     (tree / "port" / "window").mkdir(parents=True)
@@ -1069,7 +1074,8 @@ def demo_sound(log, demo, env):
         "enum { whole_game_queue_ms = default_queue_ms };\n")
     (tree / "port" / "sound" / "mixer.c").write_text('static const char *tick = "HALO2_PORT_SOUND_TICK_MS";\n')
     said = []
-    for extra in ([], ["--", "--windows", "--windows-run", "900"], ["--sound-queue", "500"]):
+    for extra in ([], ["--", "--windows", "--windows-run", "900"], ["--sound-queue", "500"], ["windows"],
+                  ["windows", "--", "--windows-run=900"]):
         p = subprocess.run([sys.executable, "port/window/demo.py", "--dry-run", "--data", str(data), "--driver", "dummy",
                             "--sound"] + extra, cwd=tree, capture_output=True, text=True, errors="replace", env=quiet)
         log.append("$ (in %s) demo.py --dry-run --sound %s\n%s%s" % (tree, " ".join(extra), p.stdout, p.stderr))
@@ -1077,14 +1083,17 @@ def demo_sound(log, demo, env):
         said.append((p.returncode, settings(p).get("HALO2_PORT_SOUND_QUEUE_MS"), settings(p).get("HALO2_PORT_SOUND_OUTPUT"),
                      line))
     shutil.rmtree(tree)
-    checks.append(("PASS" if said[0][:3] == (0, None, "auto") and
-                   said[0][3] == "  the sound: on, through the host's auto output, with the output's own default "
-                                 "queue (200 ms, measured for the whole game)" and
-                   said[1][:3] == (0, "1000", "auto") and said[1][3].endswith("with a queue of 1000 ms") and
-                   said[2][:3] == (0, "500", "auto") else "FAIL", "demo",
+    own_line = "  the sound: on, through the host's %s output, with the output's own default queue (200 ms, " \
+               "measured for the whole game)"
+    checks.append(("PASS" if said[0][:3] == (0, None, "auto") and said[0][3] == own_line % "auto" and
+                   said[1][:3] == (0, None, "auto") and said[1][3] == own_line % "auto" and
+                   said[2][:3] == (0, "500", "auto") and said[2][3].endswith("with a queue of 500 ms") and
+                   said[3][:3] == (0, None, "windows") and said[3][3] == own_line % "windows" and
+                   said[4][:3] == (0, None, "windows") and said[4][3] == own_line % "windows" else "FAIL", "demo",
                    "demo.py --sound's dry run in a made-up tree whose output names whole_game_queue_ms: no queue set "
-                   "and the output's 200 ms said; with the Windows image after --, 1000 ms; --sound-queue 500 kept "
-                   "(%s)" % ", ".join(str(row[1]) for row in said)))
+                   "and the output's 200 ms said, with the Windows image after -- too, and with --sound windows "
+                   "alone and with --windows-run=900 after --; --sound-queue 500 kept (%s)"
+                   % ", ".join(str(row[1]) for row in said)))
     made_up = "\n".join(["link: building"] + ["port window: line %d" % i for i in range(12)] +
                         ["sound: auto output: alsa", "port graphics: other", "sound: alsa output: 3 underruns, 0 frames "
                          "dropped", "  sound: not at the start"])
