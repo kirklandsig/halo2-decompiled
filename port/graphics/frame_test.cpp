@@ -430,8 +430,13 @@ int main()
 		clear_viewport(320, 60, 320, 180, 0x10, 0x5a000000 | 0x00a50000);
 		clear_viewport(0, 240, 320, 180, 0x60, 0x00123456);
 		counts masked = read_counts();
-		TEST_CHECK("frame", "a clear of some channels is done in memory with either backend",
-			masked.software_clears == after.software_clears + 3 && masked.backend_clears == after.backend_clears);
+		/* round 353: with the drawing backend on, on its image through the
+		   drawing pipeline of the clear's channels, with no copy back (and
+		   with the check in memory too); on the headless device in memory */
+		TEST_CHECK("frame", "a clear of some channels is drawn on the backend's image with no copy back (in memory too "
+			"with the check), and done in memory on the headless device",
+			masked.software_clears == after.software_clears + (!drawing || checking ? 3 : 0) &&
+			masked.backend_clears == after.backend_clears + (drawing ? 3 : 0) && masked.downloads == after.downloads);
 		bool same = game_writes_rectangle(300, 200, 340, 260, 1, true);
 		TEST_CHECK("frame", "clears of one and two channels change those bytes of each pixel only", same);
 		present();
