@@ -1237,6 +1237,16 @@ struct s_flagged_keys
 // 134 (393 B, +0x12); the walk's iterator set up index first and pool last 65 (same code); the datum value named
 // before the search (`long value = datum->value;`) 139 (393 B, +0x0); the flagged stack declared ahead of the key
 // array 65 (same code); one `index` local for both appends 132 (401 B, +0x12). Body unchanged at 65.
+// M3 lane GA r169 (13 untried compiled fast trials with all 18 matched peers in this file MATCH every run, 0 caveats;
+// control 65 at 400/393 B, +0x91; body unchanged): on clean 65 base (9 trials), chained `count = flagged.count = 0`,
+// `flagged.count = count`, signed `char` entry flags, Loop-2 `s_level_datum &` reference, Loop-2 `value = keys[i]`
+// local, `bool found = (binary_search_4byte(...) != NONE)`, and `s_record_pool *const data` parameter all tie 65
+// (`400 B`, same code); `entry->key + 1 != 0` scores 113 (`401 B, +0x34`); ternary flagged index scores 140 (`401 B,
+// +0x11`). On the match-only key-before-count 51 base (+0x11d, 4 trials, all still hoisting `data->high_water_index`
+// into EDI): `bool found != NONE` and conditional pool pointer assignment inside an inline guard without a helper or
+// local iterator copy both tie 51 (`400 B`); a force-inline guard setting `iterator->data` directly without a local
+// copy scores 50 (`398 B`, folding `add edi, [ebx+0x44]`); an outer `iterator.index + 1 < data->high_water_index`
+// `while` guard scores 82 (`419 B, +0x114`). Body unchanged at 65.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {
