@@ -2019,6 +2019,12 @@ void swarm_leader_detach(long actor_index);
 // loads); on the 4 form with the handler named and its stop tested and called through it 297 (996 B, +0x2), also with
 // the helper __forceinline 297; the 4 form with the helper __forceinline 4. The handler-named 4 form without the
 // helper re-measured 297. The helper is expanded in every case and changes no row. Body unchanged.
+// M3 lane 16 r280 (fast and plain with 0x1e1a00's file and its callers, all MATCH; control 59 at 974/980 B, +0x40):
+// the three-entry clear loop as a plain `for` in place of `do ... while (++i < 3)` 58 (a loop-shape change, match-only, so not kept; on the listed 4 form
+// still 4). The memory walk's release through the named entry pointer (`memory->type = NONE`) 294 (990 B), on the
+// 4 form 304. With the for loop at 58: `actor != other` 57 (a compare order, match-only); the definition bit in a named bool 58; the
+// unit byte tested as `!*(byte *)(unit + 0xaa)` 58; the slot loop's handler in a const pointer local 58 (on the 4
+// form 4). The 4 form still has only the slot loop's `lea` ahead of the handler loads.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

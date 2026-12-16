@@ -1738,6 +1738,12 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // length); between the left cross and the normalize 557 (2842 B); the face and direction tables declared const 290
 // (same code); the sphere depth stored after the fourth projection 535 (2830 B); the two false flags stored after the
 // forward cross 581 (2830 B). Body unchanged.
+// M3 lane 1 r256 (H2M_FAST with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH; control 290): `entry` and
+// `i` declared at function scope and assigned in the loop 290; one file-local inline kind test taking a 16-bit kind for
+// all nine `(short)...kind == 0` tests in this file 290 (0xc2c50 then 1 in the screen); the four cone corners through the
+// existing point2f_set 290; the entry's first 0x90 bytes (orthogonal flag through flag8c) nested as their own camera
+// record, read as `entry->camera.` and passed to 0x163db0 as `&entry->camera`, 290; the cone scale, half extents and
+// edges declared first and assigned afterwards 290 (the same code each). Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {
