@@ -130,10 +130,56 @@ extern "C" unsigned long __cdecl port_vulkan_blending_shapes(void);
    pixels and frames by how far apart (graphics.h; the same count) */
 #define PORT_VULKAN_PIXEL_COUNTS 31
 extern "C" void __cdecl port_vulkan_pixel_counts(unsigned long counts[PORT_VULKAN_PIXEL_COUNTS]);
+/* round 351: the targets that share memory (graphics.h): images parked
+   with their pixels carried, images filled over carried bytes, times
+   carried bytes came to the memory, parked images taken up again, targets
+   not filled because their first use cleared all of them, copies of a
+   target made for a draw into it that reads it as a texture, times a
+   ring's part was used up and the commands went on without a wait */
+extern "C" void __cdecl port_vulkan_carry_counts(unsigned long counts[7]);
 /* the visibility tests: ended, read, read with the check's two counts
    apart, the largest difference, the backend's queries made, read and
    lost, ended with no clear before (graphics.h; the same count) */
 #define PORT_VISIBILITY_COUNTS 8
 extern "C" void __cdecl port_visibility_counts(unsigned long counts[PORT_VISIBILITY_COUNTS]);
+
+/* round 350: the window (port/window), which the device hands each
+   presented frame (graphics_target.c, port_window_frame). A frame test
+   prints its state at the end, before its "done" line: "window <state>
+   <frames shown> <width> <height> <scale> <loaded>" (state 0 off, 1
+   open, 2 failed, 3 closed; loaded 1 when the window library's file is
+   in the process's memory map); test.py checks that it is off with no
+   frame shown and nothing loaded in every run without the switch, and in
+   its window runs (the library's dummy driver, no display) that it
+   showed every presented frame */
+#include "../window/window.h"
+extern "C" void *__cdecl fopen(const char *path, const char *mode);
+extern "C" char *__cdecl fgets(char *line, int size, void *file);
+extern "C" int __cdecl fclose(void *file);
+static inline int test_window_library_loaded(void)
+{
+	char line[512];
+	int loaded = 0;
+	void *maps = fopen("/proc/self/maps", "r");
+	if (!maps)
+		return -1;
+	while (fgets(line, sizeof(line), maps))
+	{
+		const char *at;
+		for (at = line; *at; at++)
+			if (at[0] == 'l' && at[1] == 'i' && at[2] == 'b' && at[3] == 'S' && at[4] == 'D' && at[5] == 'L' &&
+				at[6] == '2')
+				loaded = 1;
+	}
+	fclose(maps);
+	return loaded;
+}
+static inline void test_window_line(void)
+{
+	struct port_window_status status;
+	port_window_read_status(&status);
+	printf("window %d %lu %u %u %u %d\n", status.state, status.frames, status.width, status.height, status.scale,
+		test_window_library_loaded());
+}
 
 #endif
