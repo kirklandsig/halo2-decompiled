@@ -3327,6 +3327,10 @@ real magnitude3d(vector3f const *v);
 // `else` `length_sq3f(&edge)` local 620 (`2905 B, fr=0xb95c, rel=0xec`); on `168`, chaining `vector3f_scale` ties `168`,
 // nested `else` `length_sq3f(&edge)` local 596 (`2876 B, fr=0xb958, rel=0xec`), `vertex <= count - 1` 602 (`2853 B,
 // fr=0xb964, cur=ebx`). Body unchanged at 343.
+// M3 lane 6 r327 (fast, control 343): the separation through the existing distance_sq3f(&projected, &clamped) 611
+// (2914 B); `fabsf(distance)` in the use-normal test 606 (2909 B); both averages through real_point3d_set(out,
+// sum.x / count, ...) 343 (same code); `s_prism const *prism` 343 (same code); direct `return true`/`return false`
+// exits in place of the result flag 658 (2917 B, +0x13). Body unchanged at 343.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
