@@ -3865,6 +3865,20 @@ HS_NODE_NEXT, HS_NODE_VALUE = 8, 0x10                          # s_hs_expression
 HS_TREE_DEPTH, HS_TREE_ARGUMENTS, HS_TREE_NODES_LEVEL = 8, 16, 32
 HS_TREE_NODES = HS_TREE_DEPTH * HS_TREE_NODES_LEVEL
 HS_TREE_MOST = 64
+# --script-body: a script's whole body, read from the scenario's script
+# block (include/hs_scheduler.h's s_hs_scenario and s_hs_script, which the
+# runtime starts a script's thread from): the scenario's global (read when
+# the image has it; the script threads do not need it), the script count
+# and block's offsets in the scenario, a script's size and where its type,
+# return type and root node are (the expression its thread evaluates
+# first); and how much of a body is read: levels of calls, arguments of one
+# call and nodes in all (the runtime's most nodes), and the most scripts a
+# scenario is taken to have
+SCENARIO_GLOBAL = "g_4e0350"
+HS_SCENARIO_SCRIPT_COUNT, HS_SCENARIO_SCRIPTS = 0x1b8, 0x1bc
+HS_SCRIPT_SIZE, HS_SCRIPT_TYPE = 0x28, 0x20                    # s_hs_script; type, return_type, root at 0x20
+HS_BODY_DEPTH, HS_BODY_ARGUMENTS, HS_BODY_NODES = 200, 4096, 0x9000
+HS_SCRIPTS_MOST = 0x8000
 
 
 def set_script_depth(depth):
@@ -3875,7 +3889,8 @@ def set_script_depth(depth):
 
 def script_globals(image):
     """{name: address} of SCRIPT_GLOBALS in the image (a Microsoft name
-    or a plain one), or {} when it lacks any of them."""
+    or a plain one), and of SCENARIO_GLOBAL when the image has it (for
+    --script-body), or {} when it lacks any of SCRIPT_GLOBALS."""
     p = subprocess.run([find_tool("nm") or "nm", str(image)], capture_output=True, text=True, errors="replace")
     got = {}
     for line in p.stdout.splitlines():
@@ -3883,9 +3898,48 @@ def script_globals(image):
         if len(parts) != 3 or parts[1] not in "BbDdGgSs":
             continue
         m = re.match(r"^\??(g_[0-9a-f]{6})(?:$|[^\w])", parts[2])
-        if m and m.group(1) in SCRIPT_GLOBALS:
+        if m and (m.group(1) in SCRIPT_GLOBALS or m.group(1) == SCENARIO_GLOBAL):
             got[m.group(1)] = int(parts[0], 16)
-    return got if len(got) == len(SCRIPT_GLOBALS) else {}
+    return got if all(n in got for n in SCRIPT_GLOBALS) else {}
+
+
+def hs_expression(node_at, evaluator, index, depth, budget, arguments=None):
+    """The expression at node index as the runtime walks it (a call's
+    value is its name node, whose next is the first argument, each
+    argument's next the one after it): ('call', function index, evaluator
+    address, [arguments]), ('script', index, [arguments]), ('global',
+    index), ('value', type, value) or ('...',) where a limit (depth levels
+    of calls, arguments of one call, default HS_TREE_ARGUMENTS, and the
+    nodes left in budget[0]) or an unreadable node cuts it. node_at(index)
+    gives a node's bytes or None; evaluator(function index) the address of
+    the function's evaluator or None."""
+    most = HS_TREE_ARGUMENTS if arguments is None else arguments
+    nb = node_at(index) if budget[0] > 0 else None
+    if nb is None:
+        return ("...",)
+    budget[0] -= 1
+    fi, nflags = struct.unpack_from("<h", nb, 2)[0], nb[6]
+    value = struct.unpack_from("<i", nb, HS_NODE_VALUE)[0]
+    if nflags & 1:
+        return ("global", value & 0xffff) if nflags & 4 else ("value", fi, value & 0xffffffff)
+    args = []
+    if depth > 0:
+        name = node_at(value)
+        nxt = struct.unpack_from("<i", name, HS_NODE_NEXT)[0] if name else -1
+        seen = set()
+        while nxt != -1 and nxt not in seen:
+            if len(args) >= most:
+                args.append(("...",))
+                break
+            seen.add(nxt)
+            args.append(hs_expression(node_at, evaluator, nxt, depth - 1, budget, arguments))
+            nb2 = node_at(nxt)
+            nxt = struct.unpack_from("<i", nb2, HS_NODE_NEXT)[0] if nb2 else -1
+    else:
+        args.append(("...",))
+    if nflags & 2:
+        return ("script", fi, args)
+    return ("call", fi, evaluator(fi), args)
 
 
 def read_scripts(read_mem, addrs):
@@ -3918,40 +3972,12 @@ def read_scripts(read_mem, addrs):
         nb = read_mem(ndata + (index & 0xffff) * HS_NODE_SIZE, HS_NODE_SIZE) if index != -1 else None
         return nb if nb and len(nb) == HS_NODE_SIZE else None
 
-    def tree(index, depth, budget):
-        """The expression at node index as the runtime walks it (a call's
-        value is its name node, whose next is the first argument, each
-        argument's next the one after it): ('call', function index,
-        evaluator address, [arguments]), ('script', index, [arguments]),
-        ('global', index), ('value', type, value) or ('...',) where a
-        limit (depth, arguments, nodes) or an unreadable node cuts it."""
-        nb = node_at(index) if budget[0] > 0 else None
-        if nb is None:
-            return ("...",)
-        budget[0] -= 1
-        fi, nflags = struct.unpack_from("<h", nb, 2)[0], nb[6]
-        value = struct.unpack_from("<i", nb, HS_NODE_VALUE)[0]
-        if nflags & 1:
-            return ("global", value & 0xffff) if nflags & 4 else ("value", fi, value & 0xffffffff)
-        args = []
-        if depth > 0:
-            name = node_at(value)
-            nxt = struct.unpack_from("<i", name, HS_NODE_NEXT)[0] if name else -1
-            seen = set()
-            while nxt != -1 and nxt not in seen:
-                if len(args) >= HS_TREE_ARGUMENTS:
-                    args.append(("...",))
-                    break
-                seen.add(nxt)
-                args.append(tree(nxt, depth - 1, budget))
-                nb2 = node_at(nxt)
-                nxt = struct.unpack_from("<i", nb2, HS_NODE_NEXT)[0] if nb2 else -1
-        else:
-            args.append(("...",))
-        if nflags & 2:
-            return ("script", fi, args)
+    def evaluator(fi):
         entry = u32(addrs["g_4744e0"] + 4 * fi) if 0 <= fi < 0x1000 else None
-        return ("call", fi, u32(entry + 4) if entry else None, args)
+        return u32(entry + 4) if entry else None
+
+    def tree(index, depth, budget):
+        return hs_expression(node_at, evaluator, index, depth, budget)
     for i in range(len(raw) // HS_THREAD_SIZE):
         base = i * HS_THREAD_SIZE
         salt, kind, flags, script, sleep, _, frame = struct.unpack_from("<hBBiiiI", raw, base)
@@ -3978,6 +4004,199 @@ def read_scripts(read_mem, addrs):
             frame = nxt
         threads.append(((salt & 0xffff) << 16 | i, kind, script, sleep, flags, frames))
     return game_time, threads
+
+
+def read_script_bodies(read_mem, addrs, wanted, cache=None):
+    """(the scenario's script count, {index: (type, return type, root
+    node, nodes read, expression)}, the script block's key: its address,
+    count and a checksum of its bytes) of the scripts wanted (a list of
+    indexes, or None for every one), each read whole from the scenario's
+    script block as the runtime walks it (hs_expression, to HS_BODY_DEPTH
+    levels of calls, HS_BODY_ARGUMENTS arguments a call and HS_BODY_NODES
+    nodes a body); an index at or past the count is left out. None when the
+    image lacks the scenario's global, or the scenario or the runtime's
+    nodes are not set up (or not as the headers say). The scenario's block
+    and the nodes in use are each read at once; with a cache (a dict kept
+    between reads) bodies whose blocks read the same as last time are not
+    walked again."""
+    def u32(a):
+        b = read_mem(a, 4)
+        return struct.unpack("<I", b)[0] if b and len(b) == 4 else None
+
+    def s32(a):
+        v = u32(a)
+        return v - (1 << 32) if v is not None and v >= 0x80000000 else v
+    if SCENARIO_GLOBAL not in addrs:
+        return None
+    scenario, nodes = u32(addrs[SCENARIO_GLOBAL]), u32(addrs["g_4f9394"])
+    if not scenario or not nodes or u32(nodes + POOL_SIZE) != HS_NODE_SIZE:
+        return None
+    count, block = s32(scenario + HS_SCENARIO_SCRIPT_COUNT), u32(scenario + HS_SCENARIO_SCRIPTS)
+    high, ndata = s32(nodes + POOL_HIGH_WATER), u32(nodes + POOL_DATA)
+    if count is None or not 0 <= count <= HS_SCRIPTS_MOST or (count and not block) or \
+            not ndata or high is None or not 0 <= high <= HS_BODY_NODES:
+        return None
+    sraw = read_mem(block, count * HS_SCRIPT_SIZE) if count else b""
+    nraw = read_mem(ndata, high * HS_NODE_SIZE) if high else b""
+    if sraw is None or len(sraw) != count * HS_SCRIPT_SIZE or nraw is None:
+        return None
+    scripts_key = (block, count, zlib.crc32(sraw))
+    key = scripts_key + (ndata, len(nraw), zlib.crc32(nraw))
+    if cache is not None and cache.get("key") == key:
+        return cache["got"]
+
+    def node_at(index):
+        i = index & 0xffff
+        return nraw[i * HS_NODE_SIZE:(i + 1) * HS_NODE_SIZE] if index != -1 and \
+            (i + 1) * HS_NODE_SIZE <= len(nraw) else None
+    evaluators = {}
+
+    def evaluator(fi):
+        if fi not in evaluators:
+            entry = u32(addrs["g_4744e0"] + 4 * fi) if 0 <= fi < 0x1000 else None
+            evaluators[fi] = u32(entry + 4) if entry else None
+        return evaluators[fi]
+    got = {}
+    for i in (range(count) if wanted is None else wanted):
+        if not 0 <= i < count:
+            continue
+        stype, rtype, root = struct.unpack_from("<hhi", sraw, i * HS_SCRIPT_SIZE + HS_SCRIPT_TYPE)
+        budget = [HS_BODY_NODES]
+        expr = hs_expression(node_at, evaluator, root, HS_BODY_DEPTH, budget, HS_BODY_ARGUMENTS)
+        got[i] = (stype, rtype, root & 0xffffffff, HS_BODY_NODES - budget[0], expr)
+    if cache is not None:
+        cache["key"], cache["got"] = key, (count, got, scripts_key)
+    return count, got, scripts_key
+
+
+def hs_type_names():
+    """The script value types' names by number, as the game's source names
+    them (include/hs.h's e_hs_type, each without its _hs_type_ prefix), or
+    {} when the header cannot be read so."""
+    try:
+        text = (ROOT / "include" / "hs.h").read_text(errors="replace")
+    except OSError:
+        return {}
+    m = re.search(r"enum\s+e_hs_type\s*\{(.*?)\}", text, re.S)
+    if not m:
+        return {}
+    names, n = {}, 0
+    for item in re.sub(r"/\*.*?\*/|//[^\n]*", "", m.group(1), flags=re.S).split(","):
+        item = item.strip()
+        if not item:
+            continue
+        e = re.match(r"^_hs_type_(\w+)\s*(?:=\s*(0x[0-9a-fA-F]+|\d+))?$", item)
+        if not e:
+            return {}
+        if e.group(2):
+            n = int(e.group(2), 0)
+        names[n] = e.group(1)
+        n += 1
+    return names
+
+
+def hs_value_text(vtype, value, types):
+    """A constant of a script as its type reads it (types: hs_type_names):
+    a real as a float, a boolean, a short or long integer in decimal, any
+    other value in hex, each after its type's name."""
+    name = types.get(vtype, "type %d" % vtype)
+    if name == "real":
+        return "real %g" % struct.unpack("<f", struct.pack("<I", value & 0xffffffff))[0]
+    if name == "boolean":
+        return "boolean %s" % ("true" if value & 0xff else "false")
+    if name == "short_integer":
+        v = value & 0xffff
+        return "short_integer %d" % (v - 0x10000 if v >= 0x8000 else v)
+    if name == "long_integer":
+        return "long_integer %d" % (value - (1 << 32) if value >= 0x80000000 else value)
+    return "%s 0x%x" % (name, value)
+
+
+def script_body_lines(expr, name_of, types, indent="  "):
+    """A script's body (hs_expression's form) as lines, one a node, each
+    call's arguments below it one step in: a call by its evaluator's name
+    (name_of(address), or ?) and function index, a script call by its
+    index, a global by its index, a constant by its type and value, '...'
+    where a limit or an unreadable node cut it."""
+    lines = []
+
+    def walk(t, level):
+        pad = indent * level
+        if t[0] == "call":
+            lines.append("%s%s (function %d)" % (pad, name_of(t[2]) if t[2] else "?", t[1]))
+        elif t[0] == "script":
+            lines.append("%sscript %d" % (pad, t[1]))
+        elif t[0] == "global":
+            lines.append("%sglobal 0x%x" % (pad, t[1]))
+            return
+        elif t[0] == "value":
+            lines.append(pad + hs_value_text(t[1], t[2], types))
+            return
+        else:
+            lines.append(pad + "...")
+            return
+        for a in t[-1]:
+            walk(a, level + 1)
+    walk(expr, 1)
+    return lines
+
+
+def script_body_list(texts):
+    """--script-body's values read: (sorted indexes, or None for 'all';
+    or an error in words). Each value is 'all' or a comma list of script
+    indexes (decimal, or hex with 0x)."""
+    got = set()
+    for text in texts:
+        for item in text.split(","):
+            item = item.strip()
+            if item == "all":
+                return None, None
+            try:
+                n = int(item, 0)
+            except ValueError:
+                return None, "'%s' is not a script's index (a whole number, or all)" % item
+            if not 0 <= n < HS_SCRIPTS_MOST:
+                return None, "%d is not a script's index (0 to %d)" % (n, HS_SCRIPTS_MOST - 1)
+            got.add(n)
+    return sorted(got), None
+
+
+def script_bodies(args):
+    """A new ScriptBodies for a run when --script-body asks for one (its
+    values read by script_body_list), else None."""
+    texts = getattr(args, "script_body", None)
+    if not texts:
+        return None
+    wanted, wrong = script_body_list(texts)
+    return None if wrong else ScriptBodies(wanted)
+
+
+class ScriptBodies:
+    """--script-body at each sample: the bodies wanted (indexes, or None
+    for all), read with read_script_bodies, and the rows kept (seconds,
+    game time, script count, index, body) when a body is first read,
+    differs from the last read of its index, or the scenario's script
+    block reads otherwise than at the last read (another map: then every
+    body is kept again, the same ones too, so each map's are all there); a
+    sample whose read fails keeps nothing."""
+
+    def __init__(self, wanted):
+        self.wanted, self.rows, self.last, self.reads, self.counts = wanted, [], {}, 0, set()
+        self.cache, self.block = {}, None
+
+    def take(self, read_mem, addrs, seconds, game_time):
+        got = read_script_bodies(read_mem, addrs, self.wanted, self.cache) if addrs else None
+        if got is None:
+            return
+        self.reads += 1
+        count, bodies, block = got
+        self.counts.add(count)
+        another = block != self.block
+        self.block = block
+        for i in sorted(bodies):
+            if another or self.last.get(i) != bodies[i]:
+                self.last[i] = bodies[i]
+                self.rows.append((seconds, game_time, count, i, bodies[i]))
 
 
 WATCH_NUMBER_RE = re.compile(r"0x[0-9a-fA-F]+|\d+")
@@ -4297,14 +4516,15 @@ class Sampler:
     (seconds, [(thread id, is the main thread, system call number or None,
     stack pointer, instruction pointer, call chain)], (game time, script
     threads) or None, the frame file's (picture checksum, pixels not black)
-    or None)."""
+    or None). With bodies (a ScriptBodies, --script-body) each sample
+    also reads the scripts' bodies asked for."""
 
-    def __init__(self, image, every, unlink=None, sym_obj=None, frame_file=None, watch=()):
+    def __init__(self, image, every, unlink=None, sym_obj=None, frame_file=None, watch=(), bodies=None):
         self.every, self.frame_file = every, frame_file
         self.code = ImageCode(image, unlink, sym_obj)
         self.script_addrs = script_globals(image)
         self.watches, self.watch_bad, self.watch_why = watch_globals(image, watch) if watch else ([], [], {})
-        self.watched = []
+        self.watched, self.bodies = [], bodies
         self.samples, self.last, self.stops = [], 0.0, 0
 
     def due(self, now):
@@ -4350,6 +4570,8 @@ class Sampler:
                 chain = self.code.call_chain(sp, pc, data, read_mem) if sp is not None else []
                 rows.append((tid, is_main, nr, sp, pc, chain))
             scripts = read_scripts(read_mem, self.script_addrs) if self.script_addrs else None
+            if self.bodies is not None:
+                self.bodies.take(read_mem, self.script_addrs, seconds, scripts[0] if scripts else None)
             if self.watches:
                 self.watched.append((seconds, read_watches(read_mem, self.watches)))
             if mem is not None:
@@ -4371,6 +4593,50 @@ class Sampler:
             except OSError:
                 pass
         self.samples.append((seconds, rows, scripts, picture))
+
+
+def write_script_bodies(out, bodies, code, addrs):
+    """script-bodies.txt: each body --script-body read (a ScriptBodies'
+    rows), with the sample it was read at, the script's count, type, return
+    type and root node, then its nodes (script_body_lines); and the indexes
+    asked for that no sample read. Returns run.txt's words for it."""
+    types = hs_type_names()
+
+    def name_of(addr):
+        fn = code.function(addr)
+        return fn[1].split("(")[0].split()[-1] if fn else "?"
+    asked = "every script" if bodies.wanted is None else \
+        "script%s %s" % ("" if len(bodies.wanted) == 1 else "s", ", ".join(str(i) for i in bodies.wanted))
+    read = sorted(set(r[3] for r in bodies.rows))
+    never = [] if bodies.wanted is None else [i for i in bodies.wanted if i not in read]
+    counts = sorted(bodies.counts)
+    had = "%d" % counts[0] if len(counts) == 1 else "%d to %d" % (counts[0], counts[-1]) if counts else ""
+    if bodies.reads:
+        why = "the scenario had %s scripts" % had
+    elif SCENARIO_GLOBAL not in (addrs or {}):
+        why = "the image lacks %s, the scenario's global, or the script runtime's" % SCENARIO_GLOBAL
+    else:
+        why = "no sample found the scenario's scripts and the runtime's nodes set up"
+    with open(out / "script-bodies.txt", "w") as f:
+        f.write("The scripts' bodies (--script-body: %s), read from the scenario's script block at each sample as "
+                "the runtime walks them. A body is written when first read, again whenever it reads otherwise, and "
+                "every body again when the script block does (another map). One node a line, a call's arguments one step in below it: a call by its "
+                "evaluator's name and function index, a script call by its index, a global by its index, a "
+                "constant by its type (include/hs.h) and value; '...' where a limit (%d levels of calls, %d "
+                "arguments a call, %d nodes a body) or an unreadable node cut it.\n" % (
+                    asked, HS_BODY_DEPTH, HS_BODY_ARGUMENTS, HS_BODY_NODES))
+        for seconds, gt, count, i, (stype, rtype, root, n, expr) in bodies.rows:
+            f.write("\n== script %d of %d, read at %.2f s (game time %s): type %d, returns %s, root node 0x%08x, "
+                    "%d nodes\n" % (i, count, seconds, "unknown" if gt is None else gt, stype,
+                                    types.get(rtype, "type %d" % rtype), root, n))
+            f.write("\n".join(script_body_lines(expr, name_of, types)) + "\n")
+        if never:
+            f.write("\nNever read: script%s %s (%s)\n" % ("" if len(never) == 1 else "s",
+                                                     ", ".join(str(i) for i in never), why))
+    return "the scripts' bodies (script-bodies.txt, %s asked): %d bodies written, of %d script%s, read at %d samples%s%s" % (
+        asked, len(bodies.rows), len(read), "" if len(read) == 1 else "s", bodies.reads,
+        "; %s" % why if bodies.reads or not bodies.rows else "",
+        "; never read: %s" % ", ".join(str(i) for i in never) if never else "")
 
 
 def write_samples(out, sampler, where, game_code):
@@ -4501,6 +4767,11 @@ def write_samples(out, sampler, where, game_code):
             len(srows), len(live))
         note += "; " + snote
         lines.append(("samples", "script threads", snote, "scripts.tsv", ""))
+    bodies = getattr(sampler, "bodies", None)
+    if bodies is not None:
+        bnote = write_script_bodies(out, bodies, code, sampler.script_addrs)
+        note += "; " + bnote
+        lines.append(("samples", "script bodies", bnote, "script-bodies.txt", ""))
     if sampler.watches or sampler.watch_bad:
         # the watched values: a row each time one changes
         changes = [0] * len(sampler.watches)
@@ -6255,6 +6526,132 @@ WINDOWS_MISSING_RE = re.compile(r"port link: missing ([\w-]+): (.*) \[(.*)\]\npo
                                 r"0x([0-9a-f]{8}) \(image base 0x([0-9a-f]{8})\)")
 WINDOWS_CRASH_RE = re.compile(r"port windows: crash: exception 0x([0-9a-f]+) at 0x([0-9a-f]+) \(image base "
                               r"0x([0-9a-f]+)\)(?:; (reading|writing) 0x([0-9a-f]+))?(?:; stack: ([0-9a-fx ]+))?")
+# the Windows start-up's lines at its time limit (port/runtime/windows/
+# start.c): the main thread's place with the callers it found on its stack;
+# and, from lane 12's round 284 on, every thread's place: a line before
+# them (their count, the stack words each gives), a line a thread (its id,
+# whether it is the main thread, its instruction and stack pointers, its
+# stack's top and its words from the stack pointer up; or that it could not
+# be opened or read), a line after them (the lines written), or a line that
+# says they could not be listed or were not done in time.
+# port/runtime/test.py's WINDOWS_THREAD_LINE is the start-up's own pattern.
+WINDOWS_MAIN_PLACE_RE = re.compile(r"^port windows: the main thread at (?:0x([0-9a-f]{8}) \(image base "
+                                   r"0x([0-9a-f]{8})\)(?:; stack: ((?:0x[0-9a-f]{8} ?)+))?|(an unknown place .*))$",
+                                   re.M)
+WINDOWS_PLACES_HEAD_RE = re.compile(r"^port windows: the threads at the time limit: (\d+) .*?up to (\d+) stack "
+                                    r"words each.*$", re.M)
+WINDOWS_PLACES_END_RE = re.compile(r"^port windows: the threads' places end \(lines written: (\d+)\)$", re.M)
+WINDOWS_PLACES_FAILED_RE = re.compile(r"^port windows: the threads' places(?::| were) .*$", re.M)
+WINDOWS_PLACE_RE = re.compile(
+    r"^port windows: thread 0x([0-9a-f]{8})( \(the main thread\))?(?: at 0x([0-9a-f]{8}) \(image base "
+    r"0x([0-9a-f]{8})\); stack pointer 0x([0-9a-f]{8}), top (0x[0-9a-f]{8}|unknown)(?:; stack words:(?:((?: "
+    r"0x[0-9a-f]{8})+)| none \(([^)]*)\)))?| (could not be opened \(.*\))| at (an unknown place \(.*\)))$", re.M)
+WINDOWS_PLACE_FRAMES = 24           # the image's return addresses a thread's row gives, as the Linux run's
+WINDOWS_STACK_WORDS_SETTING = "HALO2_PORT_WINDOWS_STACK_WORDS"   # the start-up's words a thread (at most 4,096)
+
+
+def windows_thread_places(text, rows, keys, dem, code):
+    """run.txt's rows and the summary's words for the threads' places the
+    Windows start-up writes at its time limit (WINDOWS_PLACE_RE and the
+    lines around it), or, from a start-up that writes only the main
+    thread's line, for that line: a 'thread' row a thread, as the Linux run
+    writes its threads at its time limit (its id, '(main)' after the main
+    thread's; where it was, by the image's map, or outside the image; the
+    image's return addresses on its stack, innermost first: the stack words
+    in the image's range, rebased from where Wine put it, that follow a
+    call in the image's bytes (code: pe_reader's, or None to take every
+    such word); its stack pointer, top and words), and a 'thread' row when
+    the counts before, in and after the lines disagree or the places were
+    not read. dem ({name: demangled}) gets the names used. ([], '') when
+    the text has none of these lines."""
+    def rebase(word, base):
+        return word - base + WINDOWS_BASE if 0 <= word - base < 0x4000000 else None
+
+    def callers(words, base):
+        got = []
+        for w in words:
+            a = rebase(w, base)
+            if a is not None and (code is None or follows_call(code(a - WINDOWS_BASE - 7, 7))):
+                got.append(a)
+        return got
+
+    def demangle_at(addresses):
+        want = set()
+        for a in addresses:
+            i = bisect.bisect_right(keys, a)
+            if i > 0 and rows[i - 1][1] not in dem:
+                want.add(rows[i - 1][1])
+        if want:
+            dem.update(demangle_all(sorted(want)))
+
+    def name(addresses):
+        demangle_at([a - 1 for a in addresses])
+        out = []
+        for a in addresses:
+            w = windows_where(rows, keys, dem, a - 1)
+            if not out or out[-1] != w:
+                out.append(w)
+        return out
+
+    def place(pc, base):
+        a = rebase(pc, base)
+        if a is None:
+            return "at 0x%08x (outside the image)" % pc
+        demangle_at([a])
+        return "at " + windows_where(rows, keys, dem, a)
+    places = list(WINDOWS_PLACE_RE.finditer(text))
+    heads, ends = WINDOWS_PLACES_HEAD_RE.findall(text), WINDOWS_PLACES_END_RE.findall(text)
+    failed = WINDOWS_PLACES_FAILED_RE.findall(text)
+    lines = [l for l in text.split("\n") if l.startswith("port windows: thread ")]
+    out, main_note = [], None
+    if places or heads or ends or failed or lines:
+        for m in places:
+            tid, is_main = int(m.group(1), 16), bool(m.group(2))
+            label = "0x%08x%s" % (tid, " (main)" if is_main else "")
+            if m.group(9) or m.group(10):
+                out.append(("thread", label, m.group(9) or m.group(10), "", ""))
+                continue
+            pc, base, sp = int(m.group(3), 16), int(m.group(4), 16), int(m.group(5), 16)
+            words = [int(w, 16) for w in (m.group(7) or "").split()]
+            frames = name(callers(words, base))
+            where = place(pc, base)
+            detail = "stack pointer 0x%08x, top %s; %s" % (
+                sp, m.group(6), "%d stack words, %d of them the image's return addresses" % (
+                    len(words), len(callers(words, base))) if m.group(7) else
+                "no stack words (%s)" % m.group(8) if m.group(8) else "no stack words asked")
+            out.append(("thread", label, where, " <- ".join(frames[:WINDOWS_PLACE_FRAMES]), detail))
+            if is_main:
+                main_note = "the main thread %s%s" % (where, ", with the image's return addresses on its stack "
+                                                       "(innermost first): %s" % " <- ".join(frames[:8])
+                                                       if frames else "")
+        said = int(heads[0][0]) if heads else None
+        ended = int(ends[0]) if ends else None
+        if len(heads) != 1 or len(ends) != 1 or said != len(lines) or ended != len(lines) or \
+                len(places) != len(lines):
+            out.append(("thread", "count", "%s said before them, %d lines (%d in their form), %s said after them" % (
+                said if said is not None else "nothing", len(lines), len(places),
+                ended if ended is not None else "nothing"), "", ""))
+        for f in failed:
+            out.append(("thread", "not read", f[len("port windows: "):], "", ""))
+        note = "the threads' places at the time limit (windows/run.txt): %d threads%s%s%s" % (
+            len(places), ", up to %s stack words each" % heads[0][1] if heads else "",
+            "; " + main_note if main_note else "", "; " + "; ".join(r[2] for r in out[-len(failed):])
+            if failed else "")
+        return out, note
+    m = WINDOWS_MAIN_PLACE_RE.search(text)
+    if not m:
+        return [], ""
+    if m.group(4):
+        out.append(("thread", "main", m.group(4), "", "the main thread's line (no other thread's place)"))
+        return out, "the main thread at the time limit: %s" % m.group(4)
+    pc, base = int(m.group(1), 16), int(m.group(2), 16)
+    where = place(pc, base)
+    frames = name(callers([int(w, 16) for w in (m.group(3) or "").split()], base))
+    out.append(("thread", "main", where, " <- ".join(frames[:WINDOWS_PLACE_FRAMES]),
+                "the main thread's line (no other thread's place)"))
+    return out, "the main thread at the time limit %s%s (the start-up gives no other thread's place)" % (
+        where, ", the image's return addresses on its stack (innermost first): %s" % " <- ".join(frames[:8])
+        if frames else "")
 
 
 def windows_link_flags(probe):
@@ -7142,19 +7539,21 @@ class WindowsSampler:
     put the image (at). The process is never stopped (a Wine process is
     never stopped from here), so one sample's values are read a moment
     apart, and no thread's place is read (threads False: write_samples
-    writes a row a sample)."""
+    writes a row a sample). With bodies (ScriptBodies, --script-body) the
+    scripts' bodies asked for too."""
     threads = False
     stops = 0
 
-    def __init__(self, map_file, every, frame_file=None, watch=()):
+    def __init__(self, map_file, every, frame_file=None, watch=(), bodies=None):
         self.every, self.frame_file = every, frame_file
         rows = windows_map(map_file)[0]
         names = windows_globals(map_file)
         self.code = WindowsCode(rows)
-        self.script_addrs = dict((n, names[n]) for n in SCRIPT_GLOBALS) \
+        self.script_addrs = dict((n, names[n]) for n in SCRIPT_GLOBALS + (SCENARIO_GLOBAL,) if n in names) \
             if all(n in names for n in SCRIPT_GLOBALS) else {}
         self.watches, self.watch_bad, self.watch_why = watch_globals(None, watch, names) if watch else ([], [], {})
         self.watched, self.samples, self.last, self.delta = [], [], 0.0, 0
+        self.bodies = bodies
 
     def at(self, base):
         """The image is at base in the run's process: the globals moved
@@ -7173,6 +7572,8 @@ class WindowsSampler:
     def take(self, read_mem, seconds):
         self.last = time.time()
         scripts = read_scripts(read_mem, self.script_addrs) if self.script_addrs else None
+        if self.bodies is not None:
+            self.bodies.take(read_mem, self.script_addrs, seconds, scripts[0] if scripts else None)
         if self.watches:
             self.watched.append((seconds, read_watches(read_mem, self.watches)))
         picture = None
@@ -7394,6 +7795,10 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
     seconds = max(1, int(args.windows_run))
     env = dict(os.environ, WINEDEBUG="-all", LC_ALL="C", HALO2_PORT_ROOT="Z:" + str(root),
                HALO2_PORT_WINDOWS_SECONDS=str(seconds))
+    # each thread's stack words at the time limit: as many as the Linux run
+    # reads (THREAD_STACK_BYTES), unless the environment asks for its own
+    # (a start-up before lane 12's round 284 reads no such setting)
+    env.setdefault(WINDOWS_STACK_WORDS_SETTING, str(THREAD_STACK_BYTES // 4))
     script = pad_script(args.press)
     if args.pad_script:
         env["HALO2_PORT_GAMEPAD_SCRIPT"] = str(Path(args.pad_script).resolve())
@@ -7418,8 +7823,8 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
         pfields.append((WORK_LABEL, counter, "<I"))
     # --sample: the game time, the script threads, the --watch values and
     # the frame file's picture, read from the same process while it runs
-    sampler = WindowsSampler(image.with_suffix(".map"), args.sample, frame_file, args.watch) \
-        if getattr(args, "sample", None) else None
+    sampler = WindowsSampler(image.with_suffix(".map"), args.sample, frame_file, args.watch,
+                             script_bodies(args)) if getattr(args, "sample", None) else None
     reaper = False
     t0 = time.time()
     reader = WindowsProgressReader(image, "HALO2_PORT_ROOT=" + env["HALO2_PORT_ROOT"], pfields, t0, sampler) \
@@ -7560,6 +7965,11 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
     if pads:
         rlines.append(("pad", "runtime", "%d lines; last: %s" % (len(pads), pads[-1]), "", ""))
     note = ""
+    # the threads' places the start-up wrote at its time limit
+    trows, tnote = windows_thread_places(errs, rows, keys, mdem, pe_reader(image))
+    rlines.extend(trows)
+    if tnote:
+        note += "; " + tnote
     if reader is not None and pfields:
         # what it reached while it ran (WindowsProgressReader), in
         # progress.tsv and the words of the Linux run's progress row
@@ -8681,6 +9091,13 @@ def main():
                          ":SIZE reads SIZE bytes as a whole number (default 4, at most 8), :float one "
                          "float (:float2 to :float4 that many in a row), :double one double; watch.tsv, "
                          "a row each time a value changes (repeatable)")
+    ap.add_argument("--script-body", action="append", default=[], metavar="N[,N...]|all",
+                    help="with --sample: also read the whole body of each script named by its index in the "
+                         "scenario's script block (decimal, or hex with 0x; all: every script), at each "
+                         "sample, as the runtime walks it: script-bodies.txt (in windows/ for the Windows "
+                         "run), each body when first read and again whenever it reads otherwise (another "
+                         "map). A script that never sleeps never shows in scripts.tsv; this reads it by "
+                         "its index (repeatable, or a comma list)")
     ap.add_argument("--script-depth", type=int, default=HS_TREE_DEPTH, metavar="N",
                     help="with --sample: how many levels of calls scripts.tsv shows of the expression a "
                          "script thread evaluates (default %d, at most %d; %d nodes a level, %d arguments "
@@ -8778,6 +9195,12 @@ def main():
             sys.exit("--watch %s: %s" % (spec, e))
         if label:
             labels[label] = (i, kind)
+    if args.script_body:
+        wrong = script_body_list(args.script_body)[1]
+        if wrong:
+            sys.exit("--script-body: %s" % wrong)
+        if not args.sample:
+            sys.exit("--script-body goes with --sample: the bodies are read at the samples")
     if not 1 <= args.script_depth <= HS_TREE_MOST:
         sys.exit("--script-depth %d: the levels shown are 1 to %d" % (args.script_depth, HS_TREE_MOST))
     set_script_depth(args.script_depth)
@@ -9683,7 +10106,7 @@ def main():
                 for name, t, size in osyms:
                     if t in STRONG_TYPES or t in WEAK_TYPES or t in "tw":
                         sym_obj.setdefault(name, obj_src.get(obj, obj))
-            sampler = Sampler(rimage, args.sample, unlink, sym_obj, frame_file, args.watch) \
+            sampler = Sampler(rimage, args.sample, unlink, sym_obj, frame_file, args.watch, script_bodies(args)) \
                 if args.sample else None
             stamps = []
             if count_obj:

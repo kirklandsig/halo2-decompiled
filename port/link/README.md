@@ -377,6 +377,38 @@ debugger read another process's memory). Each sample has:
   indexes nested more than four deep) stops link.py before anything is
   built, with the reason; one whose global the image lacks, or whose index
   names such a watch, is listed after the run as not read, with why.
+- with `--script-body N[,N...]` or `--script-body all` (round 329, lane
+  3's request), **the whole body of each script named by its index** in
+  the scenario's script block (decimal, or hex with `0x`; repeatable).
+  A script that never sleeps is never caught in a thread, so it never
+  shows in `scripts.tsv` at any `--script-depth`; this reads it by index.
+  The scenario is `g_4e0350`, its script count and block at 0x1b8 and
+  0x1bc, each script 0x28 bytes with its type, return type and root node
+  at 0x20, 0x22 and 0x24 (`include/hs_scheduler.h`'s `s_hs_scenario` and
+  `s_hs_script`, which the runtime starts a script's thread from); the
+  body is the expression at the root node, walked as `scripts.tsv` walks
+  a thread's (a call's name node, whose next is its first argument) to 200
+  levels, 4,096 arguments a call and the runtime's 36,864 nodes. At each
+  sample the scenario's block and the nodes in use are read at once, and
+  walked again only when they read otherwise. `script-bodies.txt` has each
+  body when first read and again whenever it reads otherwise, and every
+  body again when the scenario's script block itself reads otherwise
+  (another map: two levels can share a body at the same index, node for
+  node, and each map's are then all listed under its own count), with the
+  second and game time it was read at, the scenario's count, the
+  script's type, return type (by `include/hs.h`'s type names) and root
+  node, and the nodes read; then one node a line, a call's arguments one
+  step in below it: a call by its evaluator's name and function index, a
+  script call by its index (ask for that index too to read it), a global by
+  its index, a constant by its type and value (a real as a float, a
+  boolean, a short or long integer in decimal, any other in hex, all 32
+  bits of it: an object name's index, for one, can show 0xffff in its high
+  half, as the node holds it), `...`
+  where a limit or an unreadable node cut it. Indexes no sample read are
+  listed last, with the scenario's counts. Script names are not read.
+  `--script-body` without `--sample` is refused before anything is built.
+  Through port/play's `run.py`: `--sample 5 --link-arg=--script-body=59,61`
+  (the file is then in `build/port/TAG/`, beside the files run.py copies).
 
 `samples.tsv` has one row a thread a sample (with the game time and the
 picture on the main thread's row), `scripts.tsv` one row each time a
@@ -535,11 +567,49 @@ player's unit and its place:
 
 A Wine process is never stopped from here, so the Windows run is read
 while it goes: one sample's values are read a moment apart, and the
-threads' places are not read (the Linux run stops its program for them).
-The files are the Linux run's, in `windows/`: `samples.tsv` (a row a
-sample: the seconds, the game time, the picture), `scripts.tsv` and
-`watch.tsv`, and `windows/run.txt` gets the same `samples` rows (game
-time, script threads, watched). The seconds count from Wine's start.
+threads' places are not read at the samples (the Linux run stops its
+program for them). The files are the Linux run's, in `windows/`:
+`samples.tsv` (a row a sample: the seconds, the game time, the picture),
+`scripts.tsv`, `watch.tsv` and, with `--script-body`, `script-bodies.txt`
+(round 329), and `windows/run.txt` gets the same `samples` rows (game
+time, script threads, watched, script bodies). The seconds count from
+Wine's start.
+
+**The threads' places at the Windows time limit (round 329).** The
+Windows start-up writes where the main thread is when its time limit
+comes (`port windows: the main thread at ...; stack: ...`, the image's
+return addresses it found on its stack), and, from lane 12's round 284 on,
+every thread's place: a line before them (their count and the stack words
+each gives, `HALO2_PORT_WINDOWS_STACK_WORDS`, 256 unless set), a line a
+thread (its id, the main thread marked, its instruction and stack
+pointers, its stack's top and its words from the stack pointer up; or
+that it could not be opened or read) and a line after them with the lines
+written (port/runtime/test.py's `WINDOWS_THREAD_LINE` is the full form).
+link.py's Windows run asks for 4,096 words a thread, the 16 KB the Linux
+run reads of each thread at its time limit, unless the environment sets
+`HALO2_PORT_WINDOWS_STACK_WORDS` itself: in round 329's first run with
+lane 12's start-up, the start-up's own 256 words (1 KB) held four of the
+main thread's callers, all in the pixel stage's large frames, where its
+own line (the whole stack) held the game's.
+link.py reads them from the program's standard error
+(`windows_thread_places`) into `windows/run.txt`'s `thread` rows, in the
+Linux run's columns:
+
+    thread<TAB>ID[ (main)]<TAB>at PLACE<TAB>CALLERS<TAB>DETAIL
+
+PLACE is the function and offset by the image's map, rebased from where
+Wine put the image (or `0x... (outside the image)`: a Wine or system
+library's code); CALLERS the image's return addresses on its stack,
+innermost first and at most 24: the words in the image's range that follow
+a call in the image's bytes, as the crash report's are taken (the others
+are data or stale); DETAIL the stack pointer, its top and how many words
+there were. A thread that could not be read has its reason in the PLACE
+column. A `thread` row `count` says the counts before, in and after the
+lines disagree, and a row `not read` gives a line saying the places could
+not be listed or were not done in time. The summary gives the main
+thread's place and its first eight callers. A start-up that writes only
+the main thread's line (main before lane 12's round 284) gives one row,
+`thread<TAB>main<TAB>at PLACE<TAB>CALLERS<TAB>the main thread's line`.
 
 **The Windows run's streams (rounds 327 and 328).** `windows/run.log`
 keeps the last 20,000 characters of each of the program's streams, as the
@@ -912,7 +982,7 @@ What it writes under `build/port/<tag>/`:
 | `run/`, `run/root/` | with `--run`: the run's folder, and the folder its console drives map to (each drive a folder named by its letter; the drive folders the run made are deleted once `run.txt` has their numbers, unless `--keep-run-files`) |
 | `run/frame.bmp`, `frame-counts.tsv` | with `--frame`: the frame file and its counts file, deleted once `run.txt` has their numbers unless `--keep-run-files`; a copy of the counts |
 | `run/gamepad-script.txt` | with `--press`: the presses as the runtime's scripted gamepad reads them |
-| `samples.tsv`, `scripts.tsv`, `watch.tsv` | with `--sample`: each thread's place and call chain at each sample (with the game time and the picture), the game's script threads' changes, and (`--watch`) the watched values' changes |
+| `samples.tsv`, `scripts.tsv`, `watch.tsv`, `script-bodies.txt` | with `--sample`: each thread's place and call chain at each sample (with the game time and the picture), the game's script threads' changes, (`--watch`) the watched values' changes, and (`--script-body`, round 329) the whole bodies of the scripts asked for by index |
 | `run-stdout.txt`, `run-stderr.txt` | with `--run`, when a stream is longer than `run.log` keeps (its last 20,000 characters): the whole of it, each byte as the run wrote it (the prints a scratch root adds to the game's code); deleted by a later run of the tag whose stream fits |
 | `run.log`, `run.txt`, `run-order.tsv` | with `--run`: the run's output, where it stopped (the code addresses on its stack; at a fault, what kind of access, or for a fault with no address the faulting instruction; at the time limit, every thread, what it waited in and the image's code on its stack), the files it opened (with `--trace-files`), what it left in each drive, and (`--run-through`) the missing functions in the order the game first calls them |
 | `progress.tsv`, `progress/` | with `--run`: what the run reached, read from the port's devices while it ran: frames presented, clears, immediate primitives, draw calls (lane 4's device) and the sound mixer's frame (lane B's), a row each time one changed; and the helpers that measured the fields' offsets |
@@ -920,7 +990,7 @@ What it writes under `build/port/<tag>/`:
 | `loops.tsv` | with `--loops` or `--game-opt`: the loops of the game's objects, with no call in them, that only another thread's write can end (`wait`) or nothing can (`endless`) (below, "An optimised game build") |
 | `reach.tsv` | with `--reach`: the locals, by-value parameters and globals that code reads or writes past the end of through their address: size, last byte reached, where, the calls that lead there, for a global what the image keeps after it, and the row held to `port/link/reach_known.tsv` (listed and why, new, or reached farther; below, "Variables shorter than their use") |
 | `compare.txt` | with `--compare`: files that now build or no longer build, names new and gone; with loop lists on both sides, the waits that are endless now and the endless loops that are gone |
-| `windows/` | with `--windows`: `obj/`, `keep/` and `port/` (the COFF objects of the game's files, the keep units and the port's own code), the import libraries and their definition files, `image-<library>.exe` with its map and `link-<library>.log` for each C library DLL, `undefined.tsv` (every name an image lacks, in the groups above, with the library it is missing with), `duplicates.tsv` (names defined twice and which definition the image kept), `port-files.tsv` (how each port file was built for Windows, or why not), `codegen-fail.txt`, `link.log` (every command and its output), `work-call/` (the counting entry in front of the game's sound work call and the copies of its callers, round 326); with `--windows-run` also `stand-ins.c`, `image-run-<library>.exe`, `run.log`, `run.txt`, `progress.tsv` (the devices' counters and the sound work calls while it ran) and `progress/` (the tables of the fields' offsets, compiled for Windows), `run/stdout.txt`, `run/stderr.txt` (the program's streams whole; `run.log` keeps each one's last 20,000 characters), with `--sample` `samples.tsv`, `scripts.tsv` and `watch.tsv` (round 327), and with `--windows-desktop` `run/start.bat`, `run/status.txt` and Wine's own output (`run/wine-stdout.txt`, `run/wine-stderr.txt`) |
+| `windows/` | with `--windows`: `obj/`, `keep/` and `port/` (the COFF objects of the game's files, the keep units and the port's own code), the import libraries and their definition files, `image-<library>.exe` with its map and `link-<library>.log` for each C library DLL, `undefined.tsv` (every name an image lacks, in the groups above, with the library it is missing with), `duplicates.tsv` (names defined twice and which definition the image kept), `port-files.tsv` (how each port file was built for Windows, or why not), `codegen-fail.txt`, `link.log` (every command and its output), `work-call/` (the counting entry in front of the game's sound work call and the copies of its callers, round 326); with `--windows-run` also `stand-ins.c`, `image-run-<library>.exe`, `run.log`, `run.txt`, `progress.tsv` (the devices' counters and the sound work calls while it ran) and `progress/` (the tables of the fields' offsets, compiled for Windows), `run/stdout.txt`, `run/stderr.txt` (the program's streams whole; `run.log` keeps each one's last 20,000 characters), with `--sample` `samples.tsv`, `scripts.tsv` and `watch.tsv` (round 327) and `script-bodies.txt` (`--script-body`, round 329), and with `--windows-desktop` `run/start.bat`, `run/status.txt` and Wine's own output (`run/wine-stdout.txt`, `run/wine-stderr.txt`) |
 | `port-left-out.tsv` | every port file a link of this run leaves out, the failing ones first: one that does not compile (the Linux link's, and with `--windows` the Windows link's), with the place and text of the compiler's first error and its log, which fails its link unless `--allow-left-out`; and the files left out by rule (tests, files outside the link's folders, the runtime's Linux-only files in a Windows link) |
 | `summary.txt`, `results.json` | what is printed, and every file's status |
 
@@ -997,7 +1067,9 @@ keep the details: `missing` (group, name, mangled name, caller),
 `signal`, `stack` and `frame` (a fault's place, the code addresses on its
 stack and its callers by frame pointer), `thread`, `end` (a time limit's
 or Ctrl+C's end through exit), and in the Windows file `status` (the
-program's exit status and the same words), `crash` and `stack`. What a
+program's exit status and the same words), `crash`, `stack` and, since
+round 329, `thread` (the threads' places at its time limit, in the Linux
+file's columns: "The threads' places at the Windows time limit"). What a
 run reached is the `progress` row:
 
     progress<TAB><TAB>WORDS<TAB>progress.tsv<TAB>NOTE
@@ -1006,9 +1078,11 @@ WORDS give the devices' counters and the game's sound work calls, in both
 files (the Windows file's since round 326). The counts by the second are
 in `progress.tsv` beside it. `--watch` values are in `watch.tsv`, with one
 column for each spec in the order given. The script threads are in
-`scripts.tsv`, as deep as `--script-depth` (default 8). With `--sample`
-the Windows run writes the same three files in `windows/` since round 327
-(no thread's place: "Samples and watches on Windows"). A stream of the
+`scripts.tsv`, as deep as `--script-depth` (default 8), and the bodies
+`--script-body` asks for in `script-bodies.txt` (round 329). With
+`--sample` the Windows run writes the same files in `windows/` since round
+327 (no thread's place at the samples: "Samples and watches on Windows").
+A stream of the
 Linux run longer than `run.log` keeps is whole in `run-stdout.txt` or
 `run-stderr.txt` beside it, and the stream's heading in `run.log` names
 the file ("its last 20000 characters; the whole of it in
@@ -2710,7 +2784,23 @@ file compiles with the port's compiler again, with no define: no fix
 root is needed for a run without data; with the data and a scripted
 gamepad the run reaches the first level's first physics step and, with
 stops 8 and 9 answered (stop 8 by `--stand-in g_484b38`, stop 9 in a
-scratch root), the second level (above). Round 328 measured the rows
+scratch root), the second level (above). Round 329 measured the rows
+marked (329) at its start and end, on main 192cb4391 with no define: no
+object and no undefined name moved in any link between them. Against
+round 328's End the port's compiler's link and GCC's each lack one
+runtime name fewer (`floorf`: a port file on main stopped calling it).
+The run machinery gained `--script-body` (the scenario's scripts by
+index, in both runs) and the threads' places at the Windows time limit
+("The threads' places at the Windows time limit", above). The End's two
+Windows runs of 150 s (the game's data, the player's executable,
+`--sample 5`, three watches and `--script-body all`, under a load of
+about 130): the plain start 335 frames, 55,233 draws, the work call
+first at 3.74 s and 201 calls; the desktop start 355 frames, 60,312
+draws, first at 6.26 s and 217 calls; both `ended` `time limit`, with the
+menus' 2 scripts' bodies and the main thread's place (main's start-up
+writes the main thread's line only). A port/play run into the second
+level (560 s) read every script of maps A, C and D: 2, 165 and 77.
+Round 328 measured the rows
 marked (328) at its start and end, on main e9b6fc59e with no define: no
 object moved in any link. Between them the port's own C files went to
 SSE2 arithmetic on Linux ("The port's C files in SSE2", below), so 53
@@ -2868,6 +2958,8 @@ library's newer name) and its scripted gamepad file
 
 | Tree, compiler | Objects | Undefined | not compiled | other signature | not emitted | no source | platform | runtime | helper | Duplicates (strong; weak a strong overrides) | The run (`--run`) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| main, clang msvc-elf (the port's compiler), no define (329), Start and End | 1,828 | 173 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 165 (`floorf` gone with main's merge) | 8 | 0; 1 | the frame loop (1,782 and 1,772 frames in 30 s; `ended` time limit); with the game's data the title screen (357 and 440 frames in 240 s, `--game-opt 2` 355 and 427, at a load of 100 to 160; frame 200 every pixel lit in all four); both Windows images link with no name missing (8,903,168 bytes each) |
+| clang linux and GCC (329), Start and End | 1,824 and 339 | 212 and 434 | 28 and 247 | 0 | 0 | 0 and 1 | 0 | 175 and 177 | 9 | 0; 1 and 0; 0 | as in round 328 |
 | main, clang msvc-elf (the port's compiler), no define, the port's C files in SSE2 (328), End | 1,828 | 174 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 166 (`fmax` and `fmin` gone: SSE2 does them inline) | 8 | 0; 1 | the frame loop (1,789 frames in 30 s; `ended` time limit); with the game's data the title screen (400 frames in 240 s, `--game-opt 2` 556, at a load of 65 to 110; frame 200 every pixel lit in both); both Windows images link with no name missing (8,897,536 and 8,898,560 bytes, the same: the Windows build was SSE2 already) |
 | the same at the Start, the port's C files x87 but port/graphics' (328) | 1,828 | 176 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 168 | 8 | 0; 1 | as round 327's End; the data runs 332 and 290 frames at a load near 150, frame 200 every pixel lit |
 | clang linux and GCC (328), End; at the Start | 1,824 and 339 | 212 and 435; 214 and 437 | 28 and 247 | 0 | 0 | 0 and 1 | 0 | 175 and 178; 177 and 180 | 9 | 0; 1 and 0; 0 | as in round 327 |
@@ -3286,10 +3378,12 @@ In order of what each brings in (the port's compiler):
    and `--watch` too (the game time, the script threads, the watched
    values, the pictures; "Samples and watches on Windows", above); its
    streams are whole in its run folder (`windows/run/`; round 328 took
-   out round 327's second copy beside `run.log`). Not read there yet: the threads' places
-   (at each sample and at the time limit), which the Linux run reads with
-   its program stopped; a Wine process is never stopped from here, so
-   they would need the start-up to write them itself.
+   out round 327's second copy beside `run.log`). Since round 329 it
+   reads the threads' places the start-up writes at its time limit
+   (lane 12's round 284; until that reaches main, the main thread's own
+   line): "The threads' places at the Windows time limit", above. Not read
+   there: the threads' places at each sample, which the Linux run reads
+   with its program stopped (a Wine process is never stopped from here).
    Left for the crash report: a walk of the stack's frames by the
    start-up itself (lane 12's), which would name the callers of a
    function that keeps no frame pointer.

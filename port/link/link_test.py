@@ -62,7 +62,15 @@ call, and links it with port/link.py's generated stand-ins three times:
            game's headers lay out the script runtime: the game time, the
            sleeping thread, its script and the function its frame evaluates;
            and the watched values (--watch): a field through a global's
-           pointer, a global's own value, and a name the image lacks
+           pointer, a global's own value, and a name the image lacks; and
+           the scenario's scripts by index (--script-body 0,1,2,5, round
+           329): three bodies read whole once each, script 5 never (past
+           the scenario's three)
+  bodies   --script-body from a made-up memory (round 329): every script
+           and some by index; a body that reads the same is neither walked
+           nor written again, one with a new constant is written again; a
+           real, a long, a call by its evaluator's name, a script call;
+           a sample before the scenario is set up reads nothing
   alignment every global keeps its object's alignment in the image
            (port/link.py's alignment.tsv), a 16-byte aligned one listed
   files    port/link.py's file trace (--trace-files): a traced run's opens
@@ -193,6 +201,14 @@ call, and links it with port/link.py's generated stand-ins three times:
            process holds, the game time through its pointer, a name the
            map lacks listed as not read; and samples.tsv, watch.tsv and
            run.txt's samples rows from write_samples
+  winplaces the threads' places the Windows start-up writes at its time
+           limit (round 329; lane 12's round 284 lines), from made-up lines
+           and a made-up map with the image moved: a row a thread (main
+           marked; where; the image's return addresses on its stack, the
+           words that follow no call left out), a count row, places not
+           done, and the main thread's own line when it is the only one;
+           the lines match port/runtime/test.py's WINDOWS_THREAD_LINE once
+           that is in the tree
   bridge   a Linux-named link (GCC, clang's linux target) only: a game
            file calls a standard call, a fast call and a C++ standard call
            by their Linux names, and port code defines them under their
@@ -399,12 +415,18 @@ static void __attribute__((noinline)) port_test_evaluate(void) { port_test_spin_
 static port_test_function port_test_function_3 = {0, 0, port_test_evaluate};
 port_test_function *g_4744e0[4] = {0, 0, 0, &port_test_function_3};
 static unsigned char port_test_threads[2 * 0x418];
-static unsigned char port_test_nodes[14 * 0x14];
+static unsigned char port_test_nodes[22 * 0x14];
 static port_test_pool port_test_thread_pool, port_test_node_pool;
 static port_test_time port_test_clock;
 port_test_pool *g_4f9384 = &port_test_thread_pool;
 port_test_pool *g_4f9394 = &port_test_node_pool;
 port_test_time *g_510c54 = &port_test_clock;
+/* the scenario's script block (include/hs_scheduler.h, s_hs_scenario and
+   s_hs_script): its count at 0x1b8 and records at 0x1bc; a record's type,
+   return type and root node at 0x20 (--script-body) */
+static unsigned char port_test_scenario[0x240];
+static unsigned char port_test_script_block[3 * 0x28];
+void *g_4e0350 = port_test_scenario;
 
 /* --watch's indexes and number kinds: four records of three floats, a
    pointer to them, an index with a salt in its high half, the game's none
@@ -435,7 +457,7 @@ static void port_test_scripts(void)
 	port_test_thread_pool.high_water = 2;
 	port_test_thread_pool.data = port_test_threads;
 	port_test_node_pool.size = 0x14;
-	port_test_node_pool.high_water = 14;
+	port_test_node_pool.high_water = 22;
 	port_test_node_pool.data = port_test_nodes;
 	port_test_clock.game_time = 40;
 	unsigned char *t = port_test_threads + 0x418;
@@ -450,6 +472,28 @@ static void port_test_scripts(void)
 		port_test_node(1 + 2 * level, 3, 1, level < 5 ? 4 + 2 * level : 13, 0); /* the name; the argument */
 	}
 	port_test_node(13, 0, 1, -1, 7);     /* a value, the last argument */
+	/* three scripts: 0, the thread's call chain from node 2; 1, a call of
+	   function 3 (name node 15) with a real 0.5 (type 6), a boolean true
+	   (5), a short -2 (7), a global 0x8003 and a call of script 0 (name
+	   node 21); 2, no root node */
+	port_test_node(14, 3, 0, -1, 15);
+	port_test_node(15, 3, 1, 16, 0);
+	port_test_node(16, 6, 1, 17, 0x3f000000);
+	port_test_node(17, 5, 1, 18, 1);
+	port_test_node(18, 7, 1, 19, 0xfffe);
+	port_test_node(19, 0, 5, 20, 0x8003);
+	port_test_node(20, 0, 2, -1, 21);
+	port_test_node(21, 0, 1, -1, 0);
+	*(long *)(port_test_scenario + 0x1b8) = 3;
+	*(unsigned char **)(port_test_scenario + 0x1bc) = port_test_script_block;
+	static const long roots[3] = {0x00720002, 0x007e000e, -1};
+	for (int i = 0; i < 3; i++)
+	{
+		unsigned char *script = port_test_script_block + i * 0x28;
+		*(short *)(script + 0x20) = (short)i;
+		*(short *)(script + 0x22) = 4;
+		*(long *)(script + 0x24) = roots[i];
+	}
 }
 
 /* three frames deep, still running at the time limit (--sample) */
@@ -3692,7 +3736,8 @@ def check_sample(link, out, image, unlink):
     game's none as an index (no value), floats and a double, a global the
     image lacks and a watch whose index names it (not read, with why); and
     the specs watch_parse refuses (WATCH_REFUSED)."""
-    sampler = link.Sampler(image, 0.2, unlink, {}, watch=WATCH_SPECS)
+    bodies = link.ScriptBodies([0, 1, 2, 5])
+    sampler = link.Sampler(image, 0.2, unlink, {}, watch=WATCH_SPECS, bodies=bodies)
     status, outs, err = link.run_image(image, out, 1.5, ["deep"], sampler=sampler)
     code = sampler.code
     want = ["port_test_deep_a", "port_test_calls", "main"]
@@ -3751,6 +3796,17 @@ def check_sample(link, out, image, unlink):
             "until tick 100 (+60)" not in text or full not in text:
         print("FAIL sample: %d samples (exit %s); %s; %s" % (len(sampler.samples), status, bad[:2], note[:300]))
         return 1
+    # --script-body 0,1,2,5: each body once (they never change), whole;
+    # script 5 is past the scenario's three
+    btext = (sdir / "script-bodies.txt").read_text() if (sdir / "script-bodies.txt").exists() else ""
+    chain = "\n".join("  " * (1 + i) + "port_test_evaluate (function 3)" for i in range(6)) + \
+        "\n" + "  " * 7 + "unparsed 0x7\n"
+    if [r[3] for r in bodies.rows] != [0, 1, 2] or bodies.reads != len(sampler.samples) or \
+            any(not re.search(w, btext) for w in BODY_WANT) or chain not in btext or \
+            "script bodies" not in [r[1] for r in lines]:
+        print("FAIL sample: --script-body read %s in %d of %d samples; script-bodies.txt: %r" % (
+            [r[3] for r in bodies.rows], bodies.reads, len(sampler.samples), btext[-700:]))
+        return 1
     # --script-depth 4: the same thread's expression cut below the fourth level
     depth = link.HS_TREE_DEPTH
     link.set_script_depth(4)
@@ -3774,6 +3830,130 @@ def check_sample(link, out, image, unlink):
                   code.function(a - 1)[1] + " (%s)" % how for a, how in chain[:3]),
               code.function(sampler.samples[0][2][1][0][5][0][2])[1], texts[0][3], len(WATCH_BAD),
               len(WATCH_REFUSED)))
+    print("ok   sample: --script-body 0,1,2,5: scripts 0, 1 and 2 read whole once in %d samples (script 0 six "
+          "calls deep, script 1 a real, a boolean, a short, a global and a script call, script 2 no root), "
+          "script 5 never (the scenario has 3)" % bodies.reads)
+    return 0
+
+
+# script-bodies.txt's lines for the test program's scenario (patterns)
+BODY_WANT = [r"== script 0 of 3, read at [0-9.]+ s \(game time 40\): type 0, returns void, root node 0x00720002, "
+             r"7 nodes\n",
+             r"== script 1 of 3, read at [0-9.]+ s \(game time 40\): type 1, returns void, root node 0x007e000e, "
+             r"6 nodes\n  port_test_evaluate \(function 3\)\n    real 0\.5\n    boolean true\n    short_integer -2\n"
+             r"    global 0x8003\n    script 0\n",
+             r"== script 2 of 3, read at [0-9.]+ s \(game time 40\): type 2, returns void, root node 0xffffffff, "
+             r"0 nodes\n  \.\.\.\n",
+             r"\nNever read: script 5 \(the scenario had 3 scripts\)\n$"]
+
+
+class BodyMemory:
+    """A made-up process memory for check_script_bodies: little-endian
+    words and bytes at addresses, read as read_scripts' read_mem reads
+    (None where nothing was put), with a count of the reads."""
+
+    def __init__(self):
+        self.bytes, self.reads = {}, 0
+
+    def put(self, addr, data):
+        for i, b in enumerate(data):
+            self.bytes[addr + i] = b
+
+    def word(self, addr, value):
+        self.put(addr, struct.pack("<I", value & 0xffffffff))
+
+    def read(self, addr, n):
+        self.reads += 1
+        got = [self.bytes.get(addr + i) for i in range(n)]
+        return bytes(got) if None not in got else None
+
+
+def check_script_bodies(link):
+    """--script-body with no run (round 329, lane 3's request): every
+    script (all) and some by index, read from a made-up memory laid out as
+    include/hs_scheduler.h says: the scenario's count and block, each
+    record's type, return type and root, the nodes' pool; a body that
+    reads the same again is neither walked again nor written again, one
+    that changes (a new constant) is written again, every one is written
+    again when the script block's bytes differ (another map with the same
+    bodies), and an index past the
+    count is never read; script_body_list's refusals; a sample before the
+    scenario is set up reads nothing. The number of failures (0 or 1)."""
+    mem = BodyMemory()
+    addrs = {"g_4f9384": 0x1000, "g_4f9394": 0x1004, "g_510c54": 0x1008, "g_4744e0": 0x1100,
+             link.SCENARIO_GLOBAL: 0x1010}
+    mem.word(0x1010, 0)
+    for name in ("g_4f9384", "g_4f9394", "g_510c54", "g_4744e0"):
+        mem.word(addrs[name], 0)
+    early = link.ScriptBodies(None)
+    early.take(mem.read, addrs, 0.5, None)
+    # the nodes: script 0 a call of function 9 (name node 1) with a real
+    # 2.5 and a long -70000; script 1 a call of script 0 (name node 5)
+    nodes = [(9, 0, -1, 1), (9, 1, 2, 0), (6, 1, 3, 0x40200000), (8, 1, -1, -70000), (0, 2, -1, 5), (0, 1, -1, 0)]
+    mem.word(0x1004, 0x3000)
+    mem.word(0x3000 + link.POOL_SIZE, link.HS_NODE_SIZE)
+    mem.word(0x3000 + link.POOL_HIGH_WATER, len(nodes))
+    mem.word(0x3000 + link.POOL_DATA, 0x4000)
+    for i, (fi, flags, nxt, value) in enumerate(nodes):
+        mem.put(0x4000 + i * link.HS_NODE_SIZE, struct.pack("<hhhBBiii", i, fi, 0, flags, 0, nxt, 0, value))
+    # the function table is the global itself (as read_scripts reads it);
+    # function 9's entry gives its evaluator at +4
+    mem.word(0x1100 + 4 * 9, 0x6000)
+    mem.word(0x6004, 0x7700)
+    mem.word(0x1010, 0x2000)
+    mem.word(0x2000 + link.HS_SCENARIO_SCRIPT_COUNT, 2)
+    mem.word(0x2000 + link.HS_SCENARIO_SCRIPTS, 0x2400)
+    for i, (stype, rtype, root) in enumerate([(1, 6, 0x00010000), (3, 4, 0x00020004)]):
+        mem.put(0x2400 + i * link.HS_SCRIPT_SIZE, bytes(link.HS_SCRIPT_TYPE) + struct.pack("<hhi", stype, rtype, root))
+    every, some = link.ScriptBodies(None), link.ScriptBodies([1, 7])
+    every.take(mem.read, addrs, 1.0, 30)
+    some.take(mem.read, addrs, 1.0, 30)
+    walked = every.cache.get("got")
+    every.take(mem.read, addrs, 2.0, 60)
+    again = every.cache.get("got") is walked
+    mem.put(0x4000 + 2 * link.HS_NODE_SIZE + link.HS_NODE_VALUE, struct.pack("<I", 0x3f800000))
+    every.take(mem.read, addrs, 3.0, 90)
+    some.take(mem.read, addrs, 3.0, 90)
+    # another map whose scripts read as these do: the script block's own
+    # bytes differ (a record's first byte), so every body is written again
+    mem.put(0x2400 + link.HS_SCRIPT_SIZE, b"m")
+    every.take(mem.read, addrs, 4.0, 5)
+    some.take(mem.read, addrs, 4.0, 5)
+
+    class Code:
+        def function(self, addr):
+            return (addr, "void __cdecl port_test_nine(void)", None) if addr == 0x7700 else None
+    out = ROOT / "build" / "port" / "link-test" / "bodies"
+    out.mkdir(parents=True, exist_ok=True)
+    note = link.write_script_bodies(out, every, Code(), addrs)
+    text = (out / "script-bodies.txt").read_text()
+    snote = link.write_script_bodies(out, some, Code(), addrs)
+    stext = (out / "script-bodies.txt").read_text()
+    enote = link.write_script_bodies(out, early, Code(), addrs)
+    first = "== script 0 of 2, read at 1.00 s (game time 30): type 1, returns real, root node 0x00010000, 3 nodes\n" \
+            "  port_test_nine (function 9)\n    real 2.5\n    long_integer -70000\n"
+    changed = "== script 0 of 2, read at 3.00 s (game time 90): type 1, returns real, root node 0x00010000, 3 nodes\n" \
+              "  port_test_nine (function 9)\n    real 1\n    long_integer -70000\n"
+    call = "== script 1 of 2, read at 1.00 s (game time 30): type 3, returns void, root node 0x00020004, 1 nodes\n" \
+           "  script 0\n"
+    refused = [link.script_body_list(t)[1] for t in (["x"], ["3,-1"], ["0x8000"])]
+    if [(r[0], r[3]) for r in every.rows] != [(1.0, 0), (1.0, 1), (3.0, 0), (4.0, 0), (4.0, 1)] or not again or \
+            first not in text or changed not in text or call not in text or "Never read" in text or \
+            [(r[0], r[3]) for r in some.rows] != [(1.0, 1), (4.0, 1)] or call not in stext or \
+            "Never read: script 7 (the scenario had 2 scripts)" not in stext or \
+            "5 bodies written, of 2 scripts, read at 4 samples" not in note or "never read: 7" not in snote or \
+            early.rows or early.reads or "no sample found the scenario" not in enote or \
+            link.script_body_list(["all", "4"]) != (None, None) or \
+            link.script_body_list(["4,2", "4"]) != ([2, 4], None) or None in refused:
+        print("FAIL bodies: rows %s, %s; walked again %s; refused %s; %s; %s; %r" % (
+            every.rows and [(r[0], r[3]) for r in every.rows], [(r[0], r[3]) for r in some.rows], not again,
+            refused, note, snote, text[-600:]))
+        return 1
+    print("ok   bodies: every script and some by index from a made-up memory: a body read the same is not walked "
+          "or written again, one with a new constant is, and every one is again when the script block reads "
+          "otherwise (another map); a real, a long, a function by its evaluator's name, a "
+          "script call; an index past the count is never read; a sample before the scenario reads nothing; %d "
+          "values refused" % len(refused))
     return 0
 
 
@@ -4268,6 +4448,125 @@ def winsample_map(base):
     for section, offset, name in rows:
         lines.append(" %04x:%08x       %-40s %016x     made-up.obj" % (section, offset, name, base + offset))
     return "\n".join(lines) + "\n"
+
+
+# winplaces: the Windows start-up's lines at its time limit (lane 12's round
+# 284 form, port/runtime/test.py's WINDOWS_THREAD_LINE), with the image at
+# 0x10000000: the main thread in port_test_function with two return
+# addresses among its words (one a data address, one Wine's), a thread
+# outside the image whose one word follows no call, one that could not be
+# opened; and the main thread's own line before them
+WINPLACES_BASE = 0x10000000
+WINPLACES_LINES = [
+    "port windows: still running after 60 s; the program ends itself through exit",
+    "port windows: the main thread at 0x10000015 (image base 0x10000000); stack: 0x10000085 0x10000018",
+    "port windows: the threads at the time limit: 3 (the time limit's own two left out), each held still in turn; "
+    "up to 256 stack words each, from the stack pointer up",
+    "port windows: thread 0x00000024 (the main thread) at 0x10000015 (image base 0x10000000); stack pointer "
+    "0x0032fe00, top 0x00340000; stack words: 0x00000001 0x10000085 0x10001010 0x7bc30000 0x10000018",
+    "port windows: thread 0x00000030 at 0x7bc3a0b1 (image base 0x10000000); stack pointer 0x0062fe00, top "
+    "0x00640000; stack words: 0x10000090",
+    "port windows: thread 0x00000031 could not be opened (it may have ended)",
+    "port windows: the threads' places end (lines written: 3)"]
+
+
+def check_windows_places(link, out):
+    """The threads' places the Windows start-up writes at its time limit
+    (round 329, lane 12's round 284 lines), read with no Windows program
+    run, by the made-up map of the winsample image (code at 0x10 and 0x80)
+    and made-up image bytes where only the words at +0x18 and +0x85 follow a
+    call: a row a thread (its id, main marked; where it was, rebased from
+    0x10000000; the image's return addresses on its stack, the data word
+    and the word that follows no call left out; its stack pointer, top and
+    words), the summary's words; a count row when the line after them is
+    missing; a row for places not done in time; and, from a start-up that
+    writes only the main thread's line, its one row. Each made-up line
+    matches port/runtime/test.py's WINDOWS_THREAD_LINE when the tree's
+    runtime test has it. The number of failures (0 or 1)."""
+    if not hasattr(link, "windows_thread_places"):
+        print("ok   winplaces: skipped (port/link.py has no windows_thread_places)")
+        return 0
+    wdir = out / "winplaces"
+    shutil.rmtree(wdir, ignore_errors=True)
+    wdir.mkdir(parents=True)
+    map_file = wdir / "image-run.map"
+    map_file.write_text(winsample_map(link.WINDOWS_BASE))
+    rows = link.windows_map(map_file)[0]
+    keys = [a for a, n in rows]
+
+    def code(rva, n):
+        return b"\0\0\xe8\0\0\0\0" if n == 7 and rva + 7 in (0x18, 0x85) else b"\0" * n
+    text = "\n".join(WINPLACES_LINES) + "\n"
+    dem = {}
+    got, note = link.windows_thread_places(text, rows, keys, dem, code)
+    main_r = [r for r in got if r[1] == "0x00000024 (main)"]
+    other = [r for r in got if r[1] == "0x00000030"]
+    gone = [r for r in got if r[1] == "0x00000031"]
+    bad = []
+    if len(got) != 3 or not main_r or not other or not gone:
+        bad.append("rows %s" % (got,))
+    else:
+        m = main_r[0]
+        if not re.match(r"^at .*port_test_function.*\+0x5$", m[2]) or \
+                not re.match(r"^.*port_test_c_function.*\+0x4 <- .*port_test_function.*\+0x7$", m[3]) or \
+                m[4] != "stack pointer 0x0032fe00, top 0x00340000; 5 stack words, 2 of them the image's return " \
+                        "addresses":
+            bad.append("the main thread's row %s" % (m,))
+        if other[0][2] != "at 0x7bc3a0b1 (outside the image)" or other[0][3] != "" or \
+                "1 stack words, 0 of them" not in other[0][4]:
+            bad.append("the other thread's row %s" % (other[0],))
+        if gone[0][2] != "could not be opened (it may have ended)":
+            bad.append("the thread that ended %s" % (gone[0],))
+    if "3 threads, up to 256 stack words each; the main thread at " not in note or \
+            "port_test_c_function" not in note:
+        bad.append("the note %r" % note)
+    # the line after them missing, or a count before them that is not the
+    # lines': a count row; places not done in time
+    short, snote = link.windows_thread_places("\n".join(WINPLACES_LINES[:-1]) + "\n", rows, keys, dem, code)
+    if [r for r in short if r[1] == "count"] != [("thread", "count", "3 said before them, 3 lines (3 in their form), "
+                                                  "nothing said after them", "", "")]:
+        bad.append("with no line after them %s" % ([r for r in short if r[1] == "count"],))
+    four = "\n".join([WINPLACES_LINES[2].replace("limit: 3 ", "limit: 4 ")] + WINPLACES_LINES[3:]) + "\n"
+    if [r for r in link.windows_thread_places(four, rows, keys, dem, code)[0] if r[1] == "count"] != \
+            [("thread", "count", "4 said before them, 3 lines (3 in their form), 3 said after them", "", "")]:
+        bad.append("with 4 said before 3 lines: no count row")
+    late, lnote = link.windows_thread_places(
+        "\n".join(WINPLACES_LINES[:3]) + "\nport windows: the threads' places were not done in 10 s; the process "
+        "ends at once\n", rows, keys, dem, code)
+    if ("thread", "not read", "the threads' places were not done in 10 s; the process ends at once", "", "") \
+            not in late or "not done in 10 s" not in lnote:
+        bad.append("places not done %s, %r" % (late, lnote))
+    # a start-up that writes the main thread's line only
+    alone, anote = link.windows_thread_places("\n".join(WINPLACES_LINES[:2]) + "\n", rows, keys, dem, code)
+    if len(alone) != 1 or alone[0][1] != "main" or "port_test_function" not in alone[0][2] or \
+            not re.match(r"^.*port_test_c_function.*\+0x4 <- .*port_test_function.*\+0x7$", alone[0][3]) or \
+            "no other thread's place" not in anote:
+        bad.append("the main thread's line alone %s, %r" % (alone, anote))
+    unknown, unote = link.windows_thread_places(
+        "port windows: the main thread at an unknown place (its registers could not be read)\n", rows, keys, dem, code)
+    if unknown != [("thread", "main", "an unknown place (its registers could not be read)", "",
+                    "the main thread's line (no other thread's place)")]:
+        bad.append("an unknown place %s" % (unknown,))
+    nothing = link.windows_thread_places("port windows: still running after 60 s\n", rows, keys, dem, code)
+    if nothing != ([], ""):
+        bad.append("no places %s" % (nothing,))
+    # the start-up's own pattern, when this tree's runtime test has it
+    probe = link.load_probe()
+    rt = probe.load_runtime_test() if probe is not None and hasattr(probe, "load_runtime_test") else None
+    pattern = getattr(rt, "WINDOWS_THREAD_LINE", None)
+    if pattern is not None:
+        unmatched = [l for l in WINPLACES_LINES if l.startswith("port windows: thread ") and not pattern.match(l)]
+        if unmatched:
+            bad.append("lines not in the start-up's form: %s" % unmatched)
+    if bad:
+        print("FAIL winplaces: %s" % "; ".join(bad))
+        return 1
+    print("ok   winplaces: the threads' places at the time limit, by a made-up map with the image moved: the main "
+          "thread with 2 return addresses of 5 words, a thread outside the image, one that ended; a count row, "
+          "places not done, the main thread's line alone and at an unknown place; %s" % (
+              "the made-up lines in port/runtime/test.py's own form" if pattern is not None else
+              "port/runtime/test.py has no WINDOWS_THREAD_LINE yet (lane 12's round 284), its form not checked"))
+    return 0
 
 
 WINWORK_GAME = r"""
@@ -4974,6 +5273,8 @@ def main():
     # sample: a run sampled while it goes (--sample)
     if image is not None:
         failures += check_sample(link, out, image, unlink)
+    # bodies: --script-body's reading and file, from a made-up memory
+    failures += check_script_bodies(link)
     # exit: the end of a run skips the game's exit-time destructors (port/link/start.cpp)
     failures += check_exit(link, compile_cmd, out, drv, ms_names and not args.no_rename)
     # timeend: a run at the time limit ends through exit (port/link/time_limit.c)
@@ -5008,6 +5309,8 @@ def main():
     failures += check_windows_work(link, out)
     # winsample: the Windows run's samples (--sample, --watch) and its long streams whole
     failures += check_windows_sample(link, out)
+    # winplaces: the threads' places the Windows start-up writes at its time limit
+    failures += check_windows_places(link, out)
     # reuse: --reuse's comparison of commands and times, and the Windows run's wait at Ctrl+C
     failures += check_reuse(link, out)
     # leftout: the port files a link leaves out, and Ctrl+C as a run ends by itself
