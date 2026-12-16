@@ -1,9 +1,10 @@
 /* Optional stereo playback on a Windows host through the wave calls of the
-   system's multimedia library, loaded at run time (wave_calls.c). Windows
-   only. */
+   system's multimedia library, loaded at run time by the port's one
+   loader of those calls, the runtime's (port_host_wave_calls,
+   port/runtime/host_wave.h). Windows only. */
 #ifdef _WIN32
 #include "host_output.h"
-#include "wave_calls.h"
+#include "../runtime/host_wave.h"
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -15,12 +16,13 @@
    back two seconds later means the device has stopped. */
 enum { wave_blocks = 10, wave_patience_ms = 2000 };
 
-/* The library stays loaded once loaded (wave_calls.h says why), so the
-   output keeps only its calls and its device. */
-static const struct sound_wave_calls *wave;
+/* The loader keeps the library loaded for the rest of the process (a
+   library's own thread may still be in its code after its close has
+   returned), so the output keeps only its calls and its device. */
+static const struct port_wave_calls *wave;
 static void *device;
 
-static struct sound_wave_block blocks[wave_blocks];
+static struct port_wave_block blocks[wave_blocks];
 static int16_t samples[wave_blocks][2 * sound_host_period];
 static int handed[wave_blocks]; /* with the system and not yet taken back */
 static unsigned next;
@@ -31,9 +33,9 @@ static int started;
 static int paused;
 
 /* The system writes the state from a thread of its own. */
-static int finished(const struct sound_wave_block *block)
+static int finished(const struct port_wave_block *block)
 {
-    return (*(const volatile uint32_t *)&block->state & sound_wave_done) != 0;
+    return (*(const volatile unsigned long *)&block->flags & PORT_WAVE_DONE) != 0;
 }
 
 /* Takes a block back once the system is done with it, looking every
@@ -55,7 +57,7 @@ static int take_back(unsigned index)
 
 static int wave_play(const int16_t *stereo, unsigned frames)
 {
-    struct sound_wave_block *block = &blocks[next];
+    struct port_wave_block *block = &blocks[next];
     if (!take_back(next))
         return 0;
     /* Every block handed over has played: the device ran dry before this one. */
@@ -70,8 +72,8 @@ static int wave_play(const int16_t *stereo, unsigned frames)
     }
     memcpy(samples[next], stereo, frames * 2 * sizeof(*stereo));
     memset(block, 0, sizeof(*block));
-    block->samples = (char *)samples[next];
-    block->size = frames * 2 * sizeof(*stereo);
+    block->data = (char *)samples[next];
+    block->length = frames * 2 * sizeof(*stereo);
     if (wave->out_prepare(device, block, sizeof(*block)))
         return 0;
     if (wave->out_write(device, block, sizeof(*block))) {
@@ -135,12 +137,13 @@ static void wave_finish(int played)
 const struct sound_sink *sound_windows_open(void)
 {
     static const struct sound_host host = {"windows", wave_play, wave_finish, 0, wave_blocks * sound_host_period};
-    const struct sound_wave_shape shape = {sound_wave_plain, 2, sound_output_rate, sound_output_rate * 4, 4, 16, 0};
-    wave = sound_wave_calls(getenv("HALO2_PORT_SOUND_WINDOWS_LIBRARY"));
+    const struct port_wave_format shape = {PORT_WAVE_PLAIN, 2, sound_output_rate, sound_output_rate * 4, 4, 16, 0};
+    wave = port_host_wave_calls(getenv("HALO2_PORT_SOUND_WINDOWS_LIBRARY"));
     device = NULL;
-    if (!wave || !wave->out_open || !wave->out_prepare || !wave->out_unprepare || !wave->out_write ||
-        !wave->out_reset || !wave->out_close || !wave->out_pause || !wave->out_restart ||
-        wave->out_open(&device, SOUND_WAVE_DEFAULT_DEVICE, &shape, 0, 0, sound_wave_no_notice) || !device)
+    /* the output's whole set, and the pause and restart that hold a new
+       device still; no notice (0) at the open */
+    if (!wave || !wave->output || !wave->out_pause || !wave->out_restart ||
+        wave->out_open(&device, PORT_WAVE_DEFAULT_DEVICE, &shape, 0, 0, 0) || !device)
         return NULL;
     memset(handed, 0, sizeof(handed));
     next = 0;

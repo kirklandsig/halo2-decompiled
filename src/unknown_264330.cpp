@@ -1798,6 +1798,16 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // Independent timed and target request bits cleared on query failure 455, separate query result 437, bits
 // derived at the query with either result form 476/445, success arm first 455. The 437 has the 0xa0 frame and
 // 1616 bytes but still takes the actor on the stack and calls 0x2641c0. None kept.
+// M3 lane 16 r278 (fast screen with 0x263210, 0x264330, 0x265680, 0x264b50, 0x264210 and 0x2641c0, MATCH each run,
+// 0x1e34e0 25 throughout; control 404 at 1624/1616 B). Readings: ours keeps the masked prop index in a frame cell of its
+// own (+0x28) for the loop tail's prop fetch, where retail masks the index again there; and after the current-target
+// block ours jumps straight into the sampling block (the flag is known true), where retail stores the flag and tests it
+// again. Forms: case 3's decrement as `(view[0x69] ? 2 : 0)` plus one off the current target 451 (1600 B, frame 0xa0;
+// main's conditional already gives retail's `neg; sbb; and` and `setne; lea`); the sampler's failure clearing `sample`
+// with the update test in its else arm 460 (1652 B); the prior state as a short with the two flags declared bare and
+// cleared by one chained assignment 406; the maximum test written maximum first 405; case 3's count test as `> 1` 404.
+// Body unchanged; still BLOCKED-BY 0x2641c0 (expanded here in retail, called from 0x264210) and the
+// release site's 0x25c820 expansion.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

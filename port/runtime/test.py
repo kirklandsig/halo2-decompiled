@@ -84,7 +84,8 @@ RANKED = [
 # plain C calls the runtime gives the port's other host code (no game
 # name, the C calling convention on both sides): the console-path mapping
 # the compiler layer's fopen uses (host_paths.h), and from host_input.h
-# the Linux gamepad backend's stream attach, the scripted gamepad's check,
+# the Linux gamepad backend's stream attach, the scripted gamepad's check
+# and its port,
 # the calls of a backend that reads when asked, the call before a read kept
 # for one port, and the stop of every
 # motor (the Windows backend's own report, port_windows_gamepad_library,
@@ -95,7 +96,7 @@ RANKED = [
 # host_faults.h the fix-up of aligned SSE moves put in front of a fault
 # handler set later, its count, and the program's own interrupt (Linux's
 # half here; the Windows start-up's test runs Windows's)
-HOST_CALLS = ["port_host_path", "port_evdev_attach", "port_gamepad_script_check",
+HOST_CALLS = ["port_host_path", "port_evdev_attach", "port_gamepad_script_check", "port_gamepad_script_port",
               "port_gamepad_backend_calls", "port_gamepad_port_calls", "port_gamepad_stop_rumble",
               "port_host_map_twin", "port_host_unmap_twin", "port_host_physical_protect_call",
               "port_sse_fixup_install", "port_sse_fixup_moves", "port_host_interrupt"]
