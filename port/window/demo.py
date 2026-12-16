@@ -98,7 +98,9 @@ kept log's again), the
 first level's (the stand-in, the loader's word), the sound's with --sound,
 and last how the run ended: the link's own note of it (port/link.py's
 run.txt: a fault and where, a signal, the time limit, Ctrl+C, an exit
-status) and what the run's log adds to it (stop 9 and --xbe after a memory
+status; its "ended" row where the link writes one, else the note in its
+first line; after the time limit or Ctrl+C, its "end" row's words on how
+the game then ended) and what the run's log adds to it (stop 9 and --xbe after a memory
 fault with no start-up values; the window's close; the time limit). The
 link keeps only the last part of a long stream in run.log and the whole
 of it beside it (run-stderr.txt); demo.py reads it whole from there.
@@ -199,6 +201,12 @@ RUN_END_RE = re.compile(r"^the run (?:stopped|ended|was interrupted|was still go
 # run.log)": the words before that are kept
 RUN_STILL_RE = re.compile(r"^the run was (?:still going|interrupted \(Ctrl\+C\)) after [\d.]+ s")
 RUN_FAULT_RE = re.compile(r"^the run stopped at signal %d\b" % signal.SIGSEGV)
+# a link that writes it says the same in a row of run.txt of its own,
+# whatever the kind: "ended", the kind (a fault, a missing function, a
+# signal, the time limit, an interrupt, an exit) and the note's words; and
+# after the time limit or Ctrl+C an "end" row: how the game ended after
+# the signal (through its exit-time functions, at once, or killed)
+ENDED_ROW, AFTER_ROW = "ended", "end"
 # the lines of a run's log that go with its end: the loader's when it did
 # not find the start-up values (port/library), the window's when it was
 # closed (window.c)
@@ -466,15 +474,25 @@ def run_reports(out, began):
 
 
 def run_end(text):
-    """how the run ended, from the link's run.txt: the note of its first
-    line that says it (a time limit's or an interrupt's cut before where
-    the game was at that moment); from the Windows program's run.txt, its
-    status row. None when the file does not say"""
+    """how the run ended, from the link's run.txt: its "ended" row's note
+    where it has one (the whole note: a refusal of the runtime's after a
+    signal, say), else the note of its first line that says it; a time
+    limit's or an interrupt's cut before where the game was at that
+    moment, with the "end" row's words on how the game then ended. From
+    the Windows program's run.txt, its status row. None when the file
+    does not say"""
     lines = text.splitlines()
-    for note in (lines[0].split("; ") if lines else []):
-        if RUN_END_RE.match(note):
-            still = RUN_STILL_RE.match(note)
-            return still.group(0) if still else note
+    rows = [line.split("\t") for line in lines[1:]]
+    notes = [fields[2] for fields in rows if fields[0] == ENDED_ROW and len(fields) >= 3 and fields[1] and
+             fields[2].strip()]
+    notes += [note for note in (lines[0].split("; ") if lines else []) if RUN_END_RE.match(note)]
+    if notes:
+        note = notes[0]
+        still = RUN_STILL_RE.match(note)
+        if not still:
+            return note
+        after = [fields[2] for fields in rows if fields[0] == AFTER_ROW and len(fields) >= 3 and fields[2].strip()]
+        return still.group(0) + ("; " + after[0] if after else "")
     for line in lines:
         fields = line.split("\t")
         if fields[0] == "status" and len(fields) >= 3 and fields[1]:

@@ -109,8 +109,13 @@ display's place and the free room to stand-ins of the test's
 give a place of the test's, and check each step of the display's rule:
 the free room and full screen's place from the step that still gives
 one, the last reading that gave a size when none does, full screen
-refused while none ever has. script sets HALO2_PORT_GAMEPAD_SCRIPT by its
-Windows path: the window leaves the first port to the script.
+refused while none ever has. cut makes those calls fail and cuts the
+window to nothing with the system's own size call, as Wine's system did
+while another program of its prefix started: the window must leave it
+while the display reads no size, ask for its size again once it reads
+one (and say so once), and keep the player's own size. script sets
+HALO2_PORT_GAMEPAD_SCRIPT by its Windows path: the window leaves the
+first port to the script.
 
 On a host without the window library the modes that need it are reported
 as skipped and the rest must pass. Also: the window's C files compile for
@@ -171,7 +176,7 @@ WINDOWS_TEST = "window_test_windows.c"
 WINE_C_LIBRARY = "msvcrt"
 WINE_SYSTEM_LIBRARIES = ("kernel32", "ntdll", "winmm")
 WINE_MODES = ("no-display", "frames", "input", "resize", "scale-auto", "fullscreen-display", "display-fail",
-              "display-none", "script", "close")
+              "display-none", "cut", "script", "close")
 WINDOWS_CLOSE_STATUS = 0xC000013A
 
 # the map lines of the map mode: a gamepad's line (left alone), a first
@@ -444,18 +449,47 @@ def demo_end(log, demo, env, data, fake):
         "the Windows program": ("status\t5\tstill going after 300 s (the start-up ended it)\t304.2 s\t\ndesktop\tx\n",
                                 "the Windows program ended with status 5: still going after 300 s (the start-up "
                                 "ended it)"),
+        # the link's own row of it (round 325 of port/link.py): read before
+        # the first line's notes, whole, whatever the first line says
+        "the ended row": (DEMO_END_HEAD + "stand-ins asked\nthread\t1 (main)\tx\t\t\nended\tfault\t" +
+                          DEMO_END_FAULT + "\t\t\n", DEMO_END_FAULT),
+        "the ended row's whole note": (DEMO_END_HEAD + "the run ended by signal 6 (run.log); the port runtime "
+                                       "refused made_up\nended\tsignal\tthe run ended by signal 6 (run.log); "
+                                       "the port runtime refused made_up of 0x1, called from made_up_caller+0x47\t\t\n",
+                                       "the run ended by signal 6 (run.log); the port runtime refused made_up of 0x1, "
+                                       "called from made_up_caller+0x47"),
+        "the time limit and its end row": (DEMO_END_HEAD + "the run was still going after 5 s: at the time limit it "
+                                           "was in 0x1 (outside the image's code)\nend\ttime limit\tthen it ended "
+                                           "through exit with the exit-time functions (exit 5, 1.1 s after the "
+                                           "signal)\t\t\nended\ttime limit\tthe run was still going after 5 s: at "
+                                           "the time limit it was in 0x1 (outside the image's code); then it ended "
+                                           "through exit\t\t\n",
+                                           "the run was still going after 5 s; then it ended through exit with the "
+                                           "exit-time functions (exit 5, 1.1 s after the signal)"),
+        "the time limit, its ended row first": (DEMO_END_HEAD + "the run was still going after 5 s (stopped; "
+                                                "run.log)\nended\ttime limit\tthe run was still going after 5 s "
+                                                "(stopped; run.log); then the handler ended it at once\t\t\nend\t"
+                                                "time limit\tthen the handler ended it at once, with no exit-time "
+                                                "function (exit 3)\t\t\n",
+                                                "the run was still going after 5 s; then the handler ended it at once, "
+                                                "with no exit-time function (exit 3)"),
+        "an empty ended row": (DEMO_END_HEAD + "the run ended with exit 0 (run.log)\nended\texit\t\t\t\n",
+                               "the run ended with exit 0 (run.log)"),
         "no run": (DEMO_END_HEAD + "not run", None),
         "nothing": ("", None),
         # only the first line's notes say it: a later row that quotes one does not
         "a later row": ("image-run.elf linked, 1 bytes\nsignal\t11\t" + DEMO_END_FAULT + "\n", None),
+        # the first line is the link's notes, never a row
+        "a first line made like the row": ("ended\tfault\t" + DEMO_END_FAULT + "\t\t\n", None),
         # a note that only holds the words is not the run's end
         "words inside a note": (DEMO_END_HEAD + "stand-ins asked; where the run stopped at signal 11 is not said", None),
     }
     wrong = [name for name, (text, want) in notes.items() if demo.run_end(text) != want]
     checks.append(("PASS" if not wrong else "FAIL", "demo",
-                   "how a run ended, from the link's report: the first line's own note of it for %d kinds of end "
-                   "(%s), a time limit's and an interrupt's cut before where the game was, the Windows program's "
-                   "status row, and none where the report does not say%s" % (
+                   "how a run ended, from the link's report: its ended row, whole, before the first line's own "
+                   "note (an empty one passed over), for %d kinds of end (%s), a time limit's and an interrupt's "
+                   "cut before where the game was with the end row's words after it, the Windows program's status "
+                   "row, and none where the report does not say%s" % (
                        sum(1 for _, want in notes.values() if want), ", ".join(
                            name for name, (_, want) in notes.items() if want),
                        "; wrong: " + ", ".join(wrong) if wrong else "")))
@@ -1318,6 +1352,11 @@ def wine_checks(probe, win_objs, log):
             checks.append(("PASS" if said == 1 and "as the display's free room is not known" in error_text else "FAIL",
                            "windows", "display-none: the opening line says the free room is not known, and one "
                                       "line says full screen cannot be had (%d)" % said))
+        if mode == "cut":
+            said = sum("the system cut the window's size while the display read no size" in line
+                       for line in error_text.splitlines())
+            checks.append(("PASS" if said == 1 else "FAIL", "windows",
+                           "cut: one line on the standard error says the window asked for its size again (%d)" % said))
         if mode == "script":
             checks.append(("PASS" if "as a gamepad in port 1 (port 0 left to the gamepad script)" in error_text
                            else "FAIL", "windows", "script: the opening line says the window's port and the one "
