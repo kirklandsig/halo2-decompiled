@@ -1,0 +1,34 @@
+# port/menus/scripts/join-host.txt: a scripted gamepad in port/runtime's format
+# for the hosting copy of a two-copy system link join on one machine (run with
+# join-guest.txt at the same time: python3 port/menus/run.py join-host
+# join-guest --parallel; each copy has a link tag and a port base of its own,
+# and each names the other's base, port/play's --online-loopback BASE,OTHER).
+# Lane 3's slow presses to the main menu (campaign-slow.txt's, at 60, 105 and
+# 150 s, once the title screen is up), the online account choice, system link
+# and a new game's lobby (as system-link-native.txt), where it waits, never
+# starting the game, while the other copy finds its game in the games list,
+# joins it and leaves again. Then B leaves the lobby, B back out of the games
+# list and the sign-in to the main menu, B there (the sign-out dialog) and B
+# again (the profile stays signed in). The runner's guard stops the run if the
+# lobby is ever asked to start a game (the session's countdown). Times are
+# seconds after the game's input start-up; each step's comment names the screen
+# the press is meant for and, in brackets, the screen id the game source gives
+# it (port/menus/README.md). A d-pad move is a tap: down for exactly one of the
+# game's reads, so it moves the focus once at any frame rate (the runner
+# appends the taps to the followed script once the game runs;
+# port/menus/README.md).
+# menus: --seconds 760 --tag menus-c --online-loopback 51500,51600
+60    press start-button 8    # title screen [0x9]: start
+105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
+207   press a-button 8        # online account choice [0x14]: A on its first entry (go on without signing in)
+232   tap dpad-up             # main menu [0x6]: focus up to the last entry (settings; the list wraps)
+257   tap dpad-up             # main menu [0x6]: focus up to the fourth entry (system link)
+269   press a-button 8        # main menu [0x6]: A on system link
+294   press a-button 8        # sign-in [0x1e]: A goes on (the first controller is signed in)
+319   press a-button 8        # system link games [0xd]: A on its first entry (a new game); the lobby follows
+630   press b-button 8        # system link lobby [0xe]: B leaves the lobby (the other copy has left it)
+655   press b-button 8        # system link games [0xd]: B back to the sign-in
+680   press b-button 8        # sign-in [0x1e]: B back to the main menu
+705   press b-button 8        # main menu [0x6]: B asks whether to sign out (a dialog)
+730   press b-button 8        # dialog, sign out [0x7]: B keeps the profile signed in
