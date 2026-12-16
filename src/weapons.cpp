@@ -5018,6 +5018,13 @@ struct s_weapon_projectile_creation
 // tracer set by one test (`== 0.0f || counter++ >= limit`) 1114; the actor's rejected target cleared once under
 // one negated test 734 (same score, main's two clears kept); the player flag, one tracer test and one clear
 // together 1109 (5185 B). Body unchanged.
+// m3 lane 5 r336 (fast screen, same peers, control 734). The unit's actor read declared after the type flag:
+// the actor stays in a register across the unlinked path (no reload), and the frame becomes retail's 0x1e98
+// with the opening rows matching up to +0x8b, but 829 (5189 B: the dual and synchronize bytes take +0x11/+0x10
+// against retail's +0x12/+0x11 and the unit index stays at +0x5c against +0x3c); with the aim flag also
+// declared ahead of it 830. The actor read after the type lookup but before the flag 734 (same code), the type
+// lookup first 734 (same code). The marker selection as a named bool under the count and bit tests 734 (same
+// code), on the 829 form 829. Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {

@@ -1837,6 +1837,12 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // Forms: one `dword options` local for the four record bits 422 (4268 B); bits 25/26 declared right after bits 2/1
 // (ahead of the rigid-body lookup) 407 (4261 B), the same with the options local 407, with bit 1 ahead of bit 2 398.
 // Body unchanged at 381.
+// M3 lane 16 r280 (fast; control 381 at 4262/4259 B, +0x14): Block 1's time-step limit as field times step 381 (same
+// code); Block 1's clamp without the one-use difference local (`MIN(local_38, local_36 - local_35)`) 379 (-2, under the
+// bar), also without the gravity-step local 379, with the field-first limit 379, the clamp added on the left 381;
+// Block 3's dot through dot3f 381 (same code); Block 3's scale through the file's three-row scale helper 623
+// (4260 B); Block 2's projected velocity through that helper 381 (same code); Block 1's absolute limit declared ahead
+// of its test 388; Block 4's clamp length as field times step 381. Body unchanged at 381.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
