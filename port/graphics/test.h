@@ -78,6 +78,14 @@ extern "C" void __cdecl port_stream_counts(unsigned long *drawn, unsigned long *
    check, those that differed */
 extern "C" void __cdecl port_stream_reuse_counts(unsigned long *reused, unsigned long *checked,
 	unsigned long *different);
+/* round 357: runs of four vertices at once, and the vertices they ran */
+extern "C" void __cdecl port_program_four_counts(unsigned long *runs, unsigned long *lanes);
+/* round 358: the four-lane runs' scalar steps on all lanes at once and
+   lane by lane; the stream draws whose reads were worked out once, the
+   vertices the stream plan's check read both ways, those that differed */
+extern "C" void __cdecl port_program_wide_counts(unsigned long *wide, unsigned long *lanes);
+extern "C" void __cdecl port_stream_plan_counts(unsigned long *draws, unsigned long *checked,
+	unsigned long *different);
 
 /* the frame's pixels (host C calls of the device's own, graphics.h):
    "headless" or "vulkan: <host device>"; the back buffer's pixels as the
@@ -156,6 +164,13 @@ extern "C" unsigned long __cdecl port_vulkan_depth_carried(void);
 /* round 352: textures compared with their kept copy at a draw, of them
    found changed, textures with no copy (hashed), bytes kept */
 extern "C" void __cdecl port_vulkan_texture_compare_counts(unsigned long counts[4]);
+/* round 357: the textures' compares the memory's epoch left out, with its
+   check (HALO2_PORT_VULKAN_TEXTURE_EPOCH=check) those it would leave out
+   and of them with a change, and the epoch (graphics.h) */
+extern "C" void __cdecl port_vulkan_texture_epoch_counts(unsigned long long counts[4]);
+/* round 359: the triangles' levels of detail on the flat stages alone
+   (HALO2_PORT_VULKAN_FLAT_LODS) and with its check, compared */
+extern "C" void __cdecl port_vulkan_flat_lod_counts(unsigned long long counts[5]);
 /* the visibility tests: ended, read, read with the check's two counts
    apart, the largest difference, the backend's queries made, read and
    lost, ended with no clear before (graphics.h; the same count) */

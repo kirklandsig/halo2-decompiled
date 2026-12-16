@@ -1,37 +1,38 @@
 # port/menus/scripts/profile-pages.txt: a scripted gamepad (port/runtime's
-# format) for the profile edit menu's last three pages (profile-edit.txt
-# takes its first three): lane 3's slow presses to the main menu
+# format) for the profile edit menu's last three pages (profile-edit.txt takes
+# its first three): lane 3's slow presses to the main menu
 # (campaign-slow.txt's, at 60, 105 and 150 s, once the title screen is up),
 # then the settings, the profile list, the signed-in profile's actions, its
-# edit menu, three downs to its fourth entry, then each of the last three
-# pages (c_player_profile_edit_list::handle_item: the voice mask, appearing
-# offline, the subtitles) and B back to the edit menu after each, and B back
-# out of each screen to the main menu. Times are seconds after the game's
-# input start-up; each step's comment names the screen the press is meant for
-# and, in brackets, the screen id the game source gives it
-# (port/menus/README.md). A d-pad press is held 8 s and the runner's gate
-# makes it move the focus exactly once (port/menus/README.md).
+# edit menu, three downs to its fourth entry, then each of the last three pages
+# (c_player_profile_edit_list::handle_item: the voice mask, appearing offline,
+# the subtitles) and B back to the edit menu after each, and B back out of each
+# screen to the main menu. Times are seconds after the game's input start-up;
+# each step's comment names the screen the press is meant for and, in brackets,
+# the screen id the game source gives it (port/menus/README.md). A d-pad move
+# is a tap: down for exactly one of the game's reads, so it moves the focus
+# once at any frame rate (the runner appends the taps to the followed script
+# once the game runs; port/menus/README.md).
 # menus: --seconds 730
 60    press start-button 8    # title screen [0x9]: start
 105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
 150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
-210   press dpad-up 8         # main menu [0x6]: focus up, past the first entry to the last (settings; the list wraps)
+210   tap dpad-up             # main menu [0x6]: focus up, past the first entry to the last (settings; the list wraps)
 222   press a-button 8        # main menu [0x6]: A on settings
 247   press a-button 8        # settings [0x13]: A on its first entry (the profiles)
 272   press a-button 8        # settings, profiles [0xc1]: A on the focused profile (the signed-in one)
 297   press a-button 8        # profile actions [0xc2]: A on the first action (edit)
-322   press dpad-down 8       # profile edit menu [0x26]: focus to its second entry
-347   press dpad-down 8       # profile edit menu [0x26]: focus to its third entry
-372   press dpad-down 8       # profile edit menu [0x26]: focus to its fourth entry
+322   tap dpad-down           # profile edit menu [0x26]: focus to its second entry
+347   tap dpad-down           # profile edit menu [0x26]: focus to its third entry
+372   tap dpad-down           # profile edit menu [0x26]: focus to its fourth entry
 384   press a-button 8        # profile edit menu [0x26]: A on the fourth entry (the voice mask)
 409   press b-button 8        # voice mask [0x36]: B back to the edit menu
-434   press dpad-down 8       # profile edit menu [0x26]: focus to its fifth entry
+434   tap dpad-down           # profile edit menu [0x26]: focus to its fifth entry
 446   press a-button 8        # profile edit menu [0x26]: A on the fifth entry (appear offline)
 471   press b-button 8        # appear offline [0x3a]: B back to the edit menu
-496   press dpad-down 8       # profile edit menu [0x26]: focus to its sixth entry
+496   tap dpad-down           # profile edit menu [0x26]: focus to its sixth entry
 508   press a-button 8        # profile edit menu [0x26]: A on the sixth entry (the subtitles)
 533   press b-button 8        # subtitles [0xf2]: B back to the edit menu
 558   press b-button 8        # profile edit menu [0x26]: B leaves the edit
 583   press b-button 8        # settings, profiles [0xc1]: B back to the settings
 608   press b-button 8        # settings [0x13]: B back to the main menu
-633   press dpad-up 8         # main menu [0x6]: the menu still answers (focus moves up)
+633   tap dpad-up             # main menu [0x6]: the menu still answers (focus moves up)

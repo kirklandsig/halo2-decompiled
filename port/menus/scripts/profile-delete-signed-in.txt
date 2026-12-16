@@ -1,31 +1,31 @@
 # port/menus/scripts/profile-delete-signed-in.txt: a scripted gamepad in
-# port/runtime's format for a delete the game refuses: the signed-in
-# profile's. Lane 3's slow presses to the main menu (campaign-slow.txt's, at
-# 60, 105 and 150 s, once the title screen is up), then the settings and
-# their profile list (0xc1), which focuses the signed-in profile
-# (function_249fcc); A on it opens its actions (0xc2), one up reaches delete
-# (the third and last action; the list wraps), and A there gives the OK
-# dialog 0x57 for a profile signed in (c_actions_list::handle_item,
-# function_2ba953) in place of the actions (round 243's first run: the
-# actions closed as the dialog opened), which closes only with A, back to
-# the profile list. Then B back out of the profile list and the settings to
-# the main menu; the profile stays (the save folders' count does not
-# change). No level is started.
-# Times are seconds after the game's input start-up; each step's comment
-# names the screen the press is meant for and, in brackets, the screen id
-# the game source gives it (port/menus/README.md). A d-pad press is held 8 s
-# and the runner's gate makes it move the focus exactly once.
+# port/runtime's format for a delete the game refuses: the signed-in profile's.
+# Lane 3's slow presses to the main menu (campaign-slow.txt's, at 60, 105 and
+# 150 s, once the title screen is up), then the settings and their profile list
+# (0xc1), which focuses the signed-in profile (function_249fcc); A on it opens
+# its actions (0xc2), one up reaches delete (the third and last action; the
+# list wraps), and A there gives the OK dialog 0x57 for a profile signed in
+# (c_actions_list::handle_item, function_2ba953) in place of the actions (round
+# 243's first run: the actions closed as the dialog opened), which closes only
+# with A, back to the profile list. Then B back out of the profile list and the
+# settings to the main menu; the profile stays (the save folders' count does
+# not change). No level is started. Times are seconds after the game's input
+# start-up; each step's comment names the screen the press is meant for and, in
+# brackets, the screen id the game source gives it (port/menus/README.md). A
+# d-pad move is a tap: down for exactly one of the game's reads, so it moves
+# the focus once at any frame rate (the runner appends the taps to the followed
+# script once the game runs; port/menus/README.md).
 # menus: --seconds 427
 60    press start-button 8    # title screen [0x9]: start
 105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
 150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
-210   press dpad-up 8         # main menu [0x6]: focus up, past the first entry to the last (settings; the list wraps)
+210   tap dpad-up             # main menu [0x6]: focus up, past the first entry to the last (settings; the list wraps)
 222   press a-button 8        # main menu [0x6]: A on settings
 247   press a-button 8        # settings [0x13]: A on its first entry (the profiles)
 272   press a-button 8        # settings, profiles [0xc1]: A on the signed-in profile (focused when the list opens)
-297   press dpad-up 8         # profile actions [0xc2]: focus up from the first action to the last (delete; the list wraps)
+297   tap dpad-up             # profile actions [0xc2]: focus up from the first action to the last (delete; the list wraps)
 309   press a-button 8        # profile actions [0xc2]: A on delete (the profile is signed in: OK dialog 0x57)
 334   press a-button 8        # dialog, signed in [0x8]: A closes it (back to the profiles)
 359   press b-button 8        # settings, profiles [0xc1]: B back to the settings
 384   press b-button 8        # settings [0x13]: B back to the main menu
-409   press dpad-up 8         # main menu [0x6]: the menu still answers (focus moves up)
+409   tap dpad-up             # main menu [0x6]: the menu still answers (focus moves up)
