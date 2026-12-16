@@ -2073,6 +2073,13 @@ struct s_item_flags_view_10b850
 // 748 (the same code alone and together); `settled = false` declared beside the velocity copy, ahead of the carrier
 // call (retail stores it there) 746; that with the collision record and its NONE word declared there too 747. Still
 // BLOCKED-BY 0x16a040. Body unchanged.
+// M3 lane 16 r283 (fast screen with 0x10b360, 0x109a00, 0x10c880, 0x10d710 and 0x10d5f0, MATCH each run; control 748 at
+// 4096 B, frame 0x14c against 0x12c). Retail's entry tests store their results in stack bytes never read again (bit 8 and
+// bit 29 at +8, the attach bit at +0x10, the slot the carrier result takes next). Forms: the ray and the collision call
+// in their own block with the call's result in a bool 797 (4098 B); the rate read at each use (no `dt`) 868 (4136 B);
+// the bit-29 set through bit_vector_set 854 (4097 B); the definition looked up after the active test 763 (4098 B,
+// +0x0); the collision record and its NONE word declared ahead of the carrier call (retail stores the word there) 747.
+// Still BLOCKED-BY 0x16a040. Body unchanged.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

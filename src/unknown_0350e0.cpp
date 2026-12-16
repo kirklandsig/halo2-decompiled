@@ -2615,6 +2615,12 @@ void function_0222d0(D3DRENDERSTATETYPE state, dword value);
 // the pair unchanged); the two camera dot products named ahead of the arc tangent 64 (2286 B); the sine and cosine
 // defaults under one `angle != 0.0f` test 107 (2272 B); one `bool upright` read by both selections 102; the fade clamp
 // named ahead of the vertex call 9 (same code). Body unchanged at 281.
+// M3 lane 16 r283 (fast screen with 0x2f2d0, 0x2df00 and 0x2e3f0, MATCH each run; control 281). Lane 11 r244's
+// own-file form rebuilt at 15 (2285 B, +0xed; left: the expanded 0x20d80's clamp, whose file is held by another lane
+// this round, the 0x2f2d0 argument setup order, the 0.0/1.0 reloads after the vertex call and the saved count's store).
+// For the 0.0/1.0 pair, on the 15: the vertex value through clamp_2e9e0 22; sine and cosine with the arms the other way
+// round (`angle != 0.0f ? ... : 0.0f`) 27; sine and cosine as one declaration 15; through sinf/cosf 15; sine and cosine
+// declared at the loop's top and assigned in place 15 (the pair unchanged in each). Body unchanged at 281.
 // @retail 0x2e9e0
 long __stdcall function_2e9e0(byte const *context, s_2e3f0_record const *record)
 {
@@ -3843,6 +3849,12 @@ static void clamp_cached_input(s_cached_input_entry *entry)
 // gate as the existing 0x13cb40 call 100 (1327 B, the decay remainder's sum forwarded into XMM3). Re-measured on main's
 // body: pass 3 as a plain index loop 369 (1335 B, its head aligned with a jump over the pad). Nothing above adds the two
 // early-dropped candidates the state needs ahead of its split. Body unchanged at 245.
+// M3 lane 16 r283 (fast screen with 0x4b160, MATCH each run; lane 13 r238's hand-gate recipe rebuilt at 2, 1324 B,
+// +0x205: only the state/first reload pair after pass 4's swap). On the 2: pass 1's swap target as the array itself
+// (`state->entries`) 2; the swap helper taking two references at all four sites 2; the count test and the gate as two
+// nested ifs 2; the output's fourth word copied as a dword from the entry's value 2; the swap helper __forceinline 2
+// (same code each: none adds an early-dropped candidate or takes a piece from the constants split ahead of the state).
+// Body unchanged at 245.
 // @retail 0x4ac30
 long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output, long limit, real step)
 {
@@ -7234,6 +7246,12 @@ void function_4a780();
 // five exits it is then retail's code (the constant 1 in EBX, the result byte read back at every failure exit, ESI/EDI
 // pushed after the early exits); with the fifth output declared first and the two depth stores exchanged on top 230 (161
 // differences left: the diamonds' zero register, the dot's k, j, i, both cross arms and the box block). Body unchanged.
+// M3 lane 16 r283 (fast screen with 0x335e0, MATCH each run; control 261 at 1886 B, +0x5d, frame 0xb40 as retail's;
+// the first rows that differ are the two extent outputs' slots, radial at +0x20 where retail has +0x24). `largest` as
+// one ternary 261 (same code); the origin read from the object at both uses (no `origin` pointer) 332 (1896 B, +0x89);
+// the second point read from the frame at each use (no reference) 332 (1896 B: the length is retail's, but the five
+// exits still fold the result to `xor al, al` and the box block moves); the projection buffer and count declared beside
+// the shape 261 (same code); the radius sum written i, j, k 261 (same code). Body unchanged.
 // @retail 0x32350
 bool __stdcall function_32350(long index, real input_alpha)
 {

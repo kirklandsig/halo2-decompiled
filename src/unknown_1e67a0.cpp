@@ -2099,6 +2099,14 @@ struct s_physics_initial_state
 // 122 (`1382 B`; + preset `moved_away` 165; with reference-to-copy + preset 119 at `1385 B`). Non-folding 8-local
 // 32-term arena diagnostics (not counted): 75 on the kept base, 123 without `state_up` + staged + preset. Rotation
 // `j`/`k` products still load the axis first at `+0x1f3`. Body unchanged at 75.
+// M3 lane 16 r283 (fast screen with 0x1e5af0 and 0x118700, MATCH each run; control 75 at 1385 B, +0x1f3). Reading of the
+// last reassociation pass: the axis loads through the state's up pointer rank 0x10008 (i), 0x14008 (j) and 0x18008
+// (k), the rotated copy's components about 0x11f00 to 0x11fa0, so the i product takes the vector first and the j and k
+// products the axis first; retail takes the vector first in all three. Forms: the up pointer declared ahead of the
+// rotated copy 131 (1382 B: the i products turn axis-first as well); the rotated copy declared after the rotation angle
+// and the up pointer 155 (1396 B); the copy taken from the forward parameter 167 (1391 B); the two turning tests as
+// nested ifs 75 (same code); the rotated vector declared at the function's top and assigned in place 75 (same code);
+// the rotated vector set member by member 190 (1388 B). Body unchanged at 75.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,
