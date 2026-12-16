@@ -1468,6 +1468,115 @@ static void pad_varied(unsigned int c, bool seated, bool asks, s_pad_state *pad)
 	}
 }
 
+bool function_11c470(long trigger_volume_index, point3f const *point);
+
+/* the kill volume a unit put on the ground at a place would stand in, or
+   NONE (round 256: on map B a place the rays took as level ground killed
+   the player put there on the next tick, so its turn's talker had no
+   unit). The game tests a unit's centre against the scenario's list of
+   kill volumes (function_1ec500 0x1ec500: the list's count at 0x230 of
+   the scenario and its trigger volume indices at 0x234; a volume whose
+   bit is set in g_51e9c8 is off), one volume a tick; the test asks the
+   game's own test of a point in a trigger volume (function_11c470
+   0x11c470) for every volume that is on, at heights up to 1 above the
+   ground */
+static long kill_volume_at(const real *ground)
+{
+	if (!g_4e0350 || !g_51e9c8)
+		return NONE;
+	byte *scenario = (byte *)g_4e0350;
+	long count = *(long *)(scenario + 0x230);
+	short *volumes = *(short **)(scenario + 0x234);
+	long trigger_volumes = *(long *)(scenario + 0x108);
+	for (long index = 0; volumes && index < count && index < 256; index++)
+	{
+		short volume = volumes[index];
+		if ((g_51e9c8->bits[index >> 5] & (1u << (index & 31))) || volume < 0 || volume >= trigger_volumes)
+			continue;
+		for (int step = 0; step < 4; step++)
+		{
+			point3f point;
+			point.x = ground[0];
+			point.y = ground[1];
+			point.z = ground[2] + 0.1f + 0.3f * (real)step;
+			if (function_11c470(volume, &point))
+				return volume;
+		}
+	}
+	return NONE;
+}
+
+/* ---- the places the host gives in the seat tries and the vehicle fire
+   keep the voice turns' rules (round 257): no place in a kill volume, and
+   none within PLACE_APART of a player that stays where it is or of a
+   place given before it in the same go (place_refused). Round 256 found
+   both faults in the voice turns' places on map B, where a player put in
+   a kill volume lost its unit on the next tick ---- */
+static const real PLACE_APART = 2.0f;	/* as VOICE_APART */
+enum
+{
+	PLACE_TAKEN,
+	PLACE_KILL_VOLUME,
+	PLACE_NEAR_PLAYER,	/* within PLACE_APART of a player that stays */
+	PLACE_NEAR_PLACE,	/* within PLACE_APART of a place given before it */
+	PLACE_REASONS
+};
+static bool ground_at(real x, real y, real z, real *ground_z);
+
+/* whether a unit put on the ground at a place keeps the rules: from the
+   players whose moving[] is false (moving[] marks the one to be put there
+   and the others put in the same go) and from the given places;
+   PLACE_TAKEN, or why not (the kill volume in *volume) */
+static int place_refused(const real *place, const bool *moving, real given[][3], long given_count, long *volume)
+{
+	*volume = kill_volume_at(place);
+	if (*volume != NONE)
+		return PLACE_KILL_VOLUME;
+	for (long j = 0; j < SAMPLED_PLAYERS; j++)
+	{
+		real there[3];
+		if (!moving[j] && player_unit_position(j, there) && separation(there, place) < PLACE_APART)
+			return PLACE_NEAR_PLAYER;
+	}
+	for (long k = 0; k < given_count; k++)
+		if (separation(given[k], place) < PLACE_APART)
+			return PLACE_NEAR_PLACE;
+	return PLACE_TAKEN;
+}
+
+/* the places refused in a game, by reason, and the goes that left a
+   player with no place (this copy's host: the seat tries' and the fire's
+   places beside a vehicle, and the fire's places in front of one) */
+static long beside_refused[PLACE_REASONS];
+static long beside_unplaced;
+static long front_ways_refused[PLACE_REASONS];
+static long front_unplaced;
+static real refused_first[3];	/* the first place refused for a kill volume in the game, */
+static long refused_volume = NONE;	/* and its trigger volume */
+
+static void note_refused(long *refused, int reason, const real *place, long volume)
+{
+	refused[reason]++;
+	if (reason == PLACE_KILL_VOLUME && refused_volume == NONE)
+	{
+		memcpy(refused_first, place, sizeof(refused_first));
+		refused_volume = volume;
+	}
+}
+
+/* the host's totals of the game, at its end */
+static void place_rules_report(void)
+{
+	printf("%sthe place rules: %ld places beside a vehicle refused (%ld in a kill volume, %ld within %.0f of a player that stays, %ld of a place given before it), %ld times a player was not put; %ld ways in front of a vehicle refused (%ld in a kill volume, %ld near a player that stays), %ld fires with nobody put\n",
+		who, beside_refused[PLACE_KILL_VOLUME] + beside_refused[PLACE_NEAR_PLAYER] + beside_refused[PLACE_NEAR_PLACE],
+		beside_refused[PLACE_KILL_VOLUME], beside_refused[PLACE_NEAR_PLAYER], PLACE_APART, beside_refused[PLACE_NEAR_PLACE],
+		beside_unplaced, front_ways_refused[PLACE_KILL_VOLUME] + front_ways_refused[PLACE_NEAR_PLAYER],
+		front_ways_refused[PLACE_KILL_VOLUME], front_ways_refused[PLACE_NEAR_PLAYER], front_unplaced);
+	if (refused_volume != NONE)
+		printf("%s  the first place refused for a kill volume: (%.3f %.3f %.3f), trigger volume %ld\n", who, refused_first[0],
+			refused_first[1], refused_first[2], refused_volume);
+}
+
 /* the host, while the gamepads ask for a seat: at the start of each try
    every player whose unit rides in nothing is put beside a vehicle, facing
    it, the way the game's own teleporters move a unit (teleporters.cpp:
@@ -1478,7 +1587,10 @@ static void pad_varied(unsigned int c, bool seated, bool asks, s_pad_state *pad)
    a seat in round 235's runs first. A try at another vehicle is a long
    way off, which matters for a client's player: in one of those runs the
    host's short moves of one (0.7 round the same vehicle) did not hold,
-   the unit was back at its place in the next frame (why is not known) */
+   the unit was back at its place in the next frame (why is not known).
+   A place of the table that breaks the rules (place_refused) is passed
+   over for the next one; when all 24 do, the player is not put in this
+   try. placed_try is the last try that dealt with the player, put or not */
 static long placed_try[SAMPLED_PLAYERS];
 static long placed_count[SAMPLED_PLAYERS];
 static real placed_where[SAMPLED_PLAYERS][3];
@@ -1486,9 +1598,12 @@ static long vehicles_seen;
 
 /* puts player i's unit beside a vehicle, facing it: the place is the k-th
    of the table (a side, in eighths of a turn from the vehicle's left, and
-   a distance from its origin); slot and count only go into the line it
-   prints */
-static void put_beside_vehicle(long i, long unit_index, long vehicle, long k, long this_try, long slot, long count)
+   a distance from its origin), or the first after it that keeps the rules
+   (place_refused, with moving[] and the places given in this go, to which
+   it adds its own); slot and count only go into the line it prints.
+   Whether the player was put */
+static bool put_beside_vehicle(long i, long unit_index, long vehicle, long k, long this_try, long slot, long count,
+	const bool *moving, real given[][3], long *given_count)
 {
 	static const struct { byte side; real distance; } places[24] =
 	{
@@ -1499,7 +1614,7 @@ static void put_beside_vehicle(long i, long unit_index, long vehicle, long k, lo
 	byte *object = object_data(vehicle);
 	long ticks = g_510c54 ? g_510c54->game_time : 0;
 	if (!object)
-		return;
+		return false;
 	point3f centre, place;
 	vector3f forward;
 	real now[3] = {0.0f, 0.0f, 0.0f}, off = 0.0f;
@@ -1508,12 +1623,55 @@ static void put_beside_vehicle(long i, long unit_index, long vehicle, long k, lo
 			(now[1] - placed_where[i][1]) * (now[1] - placed_where[i][1])));
 	function_b9dd0(vehicle, &centre);
 	const real *vehicle_forward = (const real *)(object + 0x70);
-	long side = places[k % 24].side;
-	real distance = places[k % 24].distance;
-	double angle = atan2((double)vehicle_forward[1], (double)vehicle_forward[0]) + 1.5707963 +
-		(double)side * 0.7853982;
-	place.x = centre.x + distance * (real)cos(angle);
-	place.y = centre.y + distance * (real)sin(angle);
+	long side = 0, refused[PLACE_REASONS] = {0, 0, 0, 0};
+	real distance = 0.0f, ground[3] = {0.0f, 0.0f, 0.0f}, first_killing[3] = {0.0f, 0.0f, 0.0f};
+	double angle = 0.0;
+	long first_volume = NONE, skipped = 0;
+	bool found = false;
+	placed_try[i] = this_try;
+	for (long n = 0; n < 24 && !found; n++)
+	{
+		side = places[(k + n) % 24].side;
+		distance = places[(k + n) % 24].distance;
+		angle = atan2((double)vehicle_forward[1], (double)vehicle_forward[0]) + 1.5707963 + (double)side * 0.7853982;
+		ground[0] = centre.x + distance * (real)cos(angle);
+		ground[1] = centre.y + distance * (real)sin(angle);
+		/* the ground under it, or (none within 4 under the vehicle's
+		   origin and 1 above it) the height of the origin */
+		if (!ground_at(ground[0], ground[1], centre.z, &ground[2]))
+			ground[2] = centre.z;
+		long volume = NONE;
+		int reason = place_refused(ground, moving, given, *given_count, &volume);
+		if (reason == PLACE_TAKEN)
+		{
+			found = true;
+			break;
+		}
+		if (reason == PLACE_KILL_VOLUME && first_volume == NONE)
+		{
+			memcpy(first_killing, ground, sizeof(first_killing));
+			first_volume = volume;
+		}
+		refused[reason]++;
+		skipped++;
+		note_refused(beside_refused, reason, ground, volume);
+	}
+	if (skipped)
+		printf("%splayer %ld: %ld places beside vehicle 0x%lx were refused in try %ld: %ld in a kill volume, %ld within %.0f of a player that stays, %ld within it of a place given before it%s\n",
+			who, i, skipped, (unsigned long)vehicle, this_try, refused[PLACE_KILL_VOLUME], refused[PLACE_NEAR_PLAYER],
+			PLACE_APART, refused[PLACE_NEAR_PLACE], found ? "" : "; none was left, it is not put in this try");
+	if (first_volume != NONE)
+		printf("%s  the first place in a kill volume: (%.3f %.3f %.3f), trigger volume %ld\n", who, first_killing[0],
+			first_killing[1], first_killing[2], first_volume);
+	if (!found)
+	{
+		beside_unplaced++;
+		return false;
+	}
+	memcpy(given[*given_count], ground, sizeof(ground));
+	(*given_count)++;
+	place.x = ground[0];
+	place.y = ground[1];
 	place.z = centre.z + 0.3f;
 	forward.i = -(real)cos(angle);
 	forward.j = -(real)sin(angle);
@@ -1527,8 +1685,8 @@ static void put_beside_vehicle(long i, long unit_index, long vehicle, long k, lo
 	placed_where[i][0] = place.x;
 	placed_where[i][1] = place.y;
 	placed_where[i][2] = place.z;
-	placed_try[i] = this_try;
 	placed_count[i]++;
+	return true;
 }
 
 static void place_by_vehicles(long this_try, long only, bool armed = false)
@@ -1539,14 +1697,23 @@ static void place_by_vehicles(long this_try, long only, bool armed = false)
 		vehicles_seen = count;
 	if (!count)
 		return;
+	bool moving[SAMPLED_PLAYERS];
+	long units[SAMPLED_PLAYERS];
+	real given[SAMPLED_PLAYERS][3];
+	long given_count = 0;
 	for (long i = 0; i < SAMPLED_PLAYERS; i++)
 	{
 		long parent = NONE;
-		long unit_index = player_unit(i, &parent);
-		if (unit_index == NONE || parent != NONE || placed_try[i] == this_try || (only != NONE && i != only))
+		units[i] = player_unit(i, &parent);
+		moving[i] = units[i] != NONE && parent == NONE && placed_try[i] != this_try && (only == NONE || i == only);
+	}
+	for (long i = 0; i < SAMPLED_PLAYERS; i++)
+	{
+		if (!moving[i])
 			continue;
 		long k = placed_count[i];
-		put_beside_vehicle(i, unit_index, vehicles[(i + k) % count], k / count, this_try, (i + k) % count, count);
+		put_beside_vehicle(i, units[i], vehicles[(i + k) % count], k / count, this_try, (i + k) % count, count, moving, given,
+			&given_count);
 	}
 }
 
@@ -1674,13 +1841,38 @@ static long vehicle_rider(long vehicle)
 	return NONE;
 }
 
-/* the host, at the start of each seat try: each seatless living player
-   (in an order that turns with the tries, so a player left over is
-   another one each time) beside a vehicle of its own from seat_vehicles */
+/* the vehicles given to a player in the seat try under way: one player
+   to a vehicle for the whole try. The host calls place_by_free_vehicles
+   in every frame of a try, and until round 257 a player left over in its
+   first frame was put beside a vehicle given in it in the next frame, one
+   a frame (round 257, map L: four players beside one vehicle in four
+   frames) */
+static long seat_given_try = NONE;
+static long seat_given[MAXIMUM_VEHICLES];
+static long seat_given_count;
+
+/* the host, in each frame of a seat try: each seatless living player not
+   yet dealt with in the try (in an order that turns with the tries, so a
+   player left over is another one each time) beside a vehicle of its own
+   from seat_vehicles, one not given in this try; one whose vehicle has no
+   place that keeps the rules is not put */
 static void place_by_free_vehicles(long this_try)
 {
-	long vehicles[MAXIMUM_VEHICLES];
-	long count = seat_vehicles(vehicles);
+	long free_vehicles[MAXIMUM_VEHICLES], vehicles[MAXIMUM_VEHICLES];
+	long free_count = seat_vehicles(free_vehicles), count = 0;
+	if (seat_given_try != this_try)
+	{
+		seat_given_try = this_try;
+		seat_given_count = 0;
+	}
+	for (long v = 0; v < free_count; v++)
+	{
+		bool given_before = false;
+		for (long g = 0; g < seat_given_count && !given_before; g++)
+			given_before = seat_given[g] == free_vehicles[v];
+		if (!given_before)
+			vehicles[count++] = free_vehicles[v];
+	}
 	long seatless[SAMPLED_PLAYERS], units[SAMPLED_PLAYERS], waiting = 0;
 	for (long i = 0; i < SAMPLED_PLAYERS; i++)
 	{
@@ -1691,11 +1883,18 @@ static void place_by_free_vehicles(long this_try)
 		seatless[waiting] = i;
 		units[waiting++] = unit_index;
 	}
+	bool moving[SAMPLED_PLAYERS] = {false, false, false, false};
+	real given[SAMPLED_PLAYERS][3];
+	long given_count = 0;
+	for (long j = 0; j < waiting && j < count; j++)
+		moving[seatless[(j + this_try) % waiting]] = true;
 	for (long j = 0; j < waiting && j < count; j++)
 	{
 		long w = (j + this_try) % waiting;
 		long i = seatless[w];
-		put_beside_vehicle(i, units[w], vehicles[j], placed_count[i], this_try, j, count);
+		if (put_beside_vehicle(i, units[w], vehicles[j], placed_count[i], this_try, j, count, moving, given, &given_count) &&
+			seat_given_count < MAXIMUM_VEHICLES)
+			seat_given[seat_given_count++] = vehicles[j];
 	}
 }
 
@@ -1849,7 +2048,7 @@ struct s_fire_cycle
 	long objects_most;
 	long shot_frames;	/* frames of the fire with a barrel of the vehicle's weapon firing */
 	long target;		/* the player the shooter aims at, the nearest at the fire's first frame (or NONE) */
-	long placed;		/* the host put the others in front (how many) */
+	long placed;		/* the host put the others in front (how many; -1: no way kept the place rules) */
 	long judged;		/* the fire's end was seen (silent_vehicles) */
 	long units[SAMPLED_PLAYERS];	/* each other player's unit when the fire began, or NONE */
 	real shield_start[SAMPLED_PLAYERS];
@@ -1963,7 +2162,13 @@ static bool ground_at(real x, real y, real z, real *ground_z)
    a vehicle stopped the line to the right-hand place, and the left-hand
    one was clear). When no way out is clear at that distance, the same ways are
    tried at each farther one of FIRE_AHEAD; when none is clear at any, the
-   others stand at the first distance in the vehicle's forward */
+   others stand at the first distance in the vehicle's forward. Since
+   round 257 every place also keeps the place rules (place_refused): a
+   way with a place in a kill volume or within PLACE_APART of a player
+   that stays is passed over like one that is not clear; when no way is
+   clear, the forward is taken only if its places keep the rules, or else
+   the first way with the ground there whose places do, and when none
+   does nobody is put (the cycle's placed is -1) */
 static bool shot_line_clear(long shooter, long vehicle, const point3f *centre, real distance, real x, real y, real across,
 	real ground_z, s_ray_hit *what = NULL)
 {
@@ -1981,6 +2186,40 @@ static bool shot_line_clear(long shooter, long vehicle, const point3f *centre, r
 	return !collision_ray(SHOT_RAY, &from, &along, vehicle, player_unit(shooter, NULL), NULL, what);
 }
 
+/* the fire's place t of count in front of a vehicle: FIRE_APART apart
+   across the way (x, y) at a distance from the vehicle's origin, moved
+   shift to the side; on the ground under it, or at ground_z when there is
+   none within 4 */
+static void front_place(const point3f *centre, real x, real y, real distance, real shift, long t, long count, real ground_z,
+	real *place)
+{
+	real across = shift + ((real)t - (real)(count - 1) * 0.5f) * FIRE_APART;
+	place[0] = centre->x + x * distance - y * across;
+	place[1] = centre->y + y * distance + x * across;
+	if (!ground_at(place[0], place[1], ground_z, &place[2]))
+		place[2] = ground_z;
+}
+
+/* whether all of a way's places keep the rules (place_refused; they are
+   FIRE_APART from each other already): PLACE_TAKEN, or why the first that
+   does not is refused, and where it is */
+static int front_way_refused(const point3f *centre, real x, real y, real distance, real shift, long count, real ground_z,
+	const bool *moving, real *where, long *volume)
+{
+	for (long t = 0; t < count; t++)
+	{
+		real place[3];
+		front_place(centre, x, y, distance, shift, t, count, ground_z, place);
+		int reason = place_refused(place, moving, NULL, 0, volume);
+		if (reason != PLACE_TAKEN)
+		{
+			memcpy(where, place, sizeof(place));
+			return reason;
+		}
+	}
+	return PLACE_TAKEN;
+}
+
 static long place_before_vehicle(long shooter, long vehicle)
 {
 	static const int turns[8] = {0, 1, -1, 2, -2, 3, -3, 4};
@@ -1995,11 +2234,17 @@ static long place_before_vehicle(long shooter, long vehicle)
 	real fx = 1.0f, fy = 0.0f, ground_z = centre.z, distance = FIRE_AHEAD[0], shift = 0.0f;
 	int chosen = -1;
 	long others[SAMPLED_PLAYERS], count = 0;
+	bool moving[SAMPLED_PLAYERS] = {false, false, false, false};
+	long refused[PLACE_REASONS] = {0, 0, 0, 0}, first_volume = NONE;
+	real first_killing[3] = {0.0f, 0.0f, 0.0f};
 	for (long i = 0; i < SAMPLED_PLAYERS; i++)
 	{
 		long parent = NONE;
 		if (i != shooter && player_unit(i, &parent) != NONE && parent == NONE)
+		{
+			moving[i] = true;
 			others[count++] = i;
+		}
 	}
 	for (int a = 0; a < FIRE_DISTANCES && chosen < 0; a++)
 	{
@@ -2018,6 +2263,20 @@ static long place_before_vehicle(long shooter, long vehicle)
 						shifts[m] + ((real)t - (real)(count - 1) * 0.5f) * FIRE_APART, z);
 				if (!clear)
 					continue;
+				real where[3];
+				long volume = NONE;
+				int reason = front_way_refused(&centre, x, y, FIRE_AHEAD[a], shifts[m], count, z, moving, where, &volume);
+				if (reason != PLACE_TAKEN)
+				{
+					refused[reason]++;
+					note_refused(front_ways_refused, reason, where, volume);
+					if (reason == PLACE_KILL_VOLUME && first_volume == NONE)
+					{
+						memcpy(first_killing, where, sizeof(first_killing));
+						first_volume = volume;
+					}
+					continue;
+				}
 				chosen = d;
 				fx = x;
 				fy = y;
@@ -2027,15 +2286,62 @@ static long place_before_vehicle(long shooter, long vehicle)
 			}
 		}
 	}
+	/* when no way is clear: the vehicle's forward at the first distance as
+	   before, if its places keep the rules, or else the first way (in the
+	   same order) with the ground there whose places do, its lines not
+	   clear; when none does, nobody is put */
+	real hx = (real)cos(heading), hy = (real)sin(heading);
+	bool unclear_turned = false, put = true;
 	if (chosen < 0)
 	{
-		fx = (real)cos(heading);
-		fy = (real)sin(heading);
+		fx = hx;
+		fy = hy;
+		real where[3];
+		long volume = NONE;
+		int reason = front_way_refused(&centre, fx, fy, distance, 0.0f, count, ground_z, moving, where, &volume);
+		if (reason != PLACE_TAKEN)
+		{
+			refused[reason]++;
+			note_refused(front_ways_refused, reason, where, volume);
+			if (reason == PLACE_KILL_VOLUME && first_volume == NONE)
+			{
+				memcpy(first_killing, where, sizeof(first_killing));
+				first_volume = volume;
+			}
+			put = false;
+			for (int a = 0; a < FIRE_DISTANCES && !put; a++)
+				for (int d = 0; d < 8 && !put; d++)
+				{
+					double angle = heading + (double)turns[d] * 0.7853982;
+					real x = (real)cos(angle), y = (real)sin(angle);
+					for (int m = 0; m < 3 && !put; m++)
+					{
+						real z = 0.0f;
+						if (!ground_at(centre.x + x * FIRE_AHEAD[a] - y * shifts[m], centre.y + y * FIRE_AHEAD[a] + x * shifts[m], centre.z, &z) ||
+							front_way_refused(&centre, x, y, FIRE_AHEAD[a], shifts[m], count, z, moving, where, &volume) != PLACE_TAKEN)
+							continue;
+						put = unclear_turned = true;
+						fx = x;
+						fy = y;
+						ground_z = z;
+						distance = FIRE_AHEAD[a];
+						shift = shifts[m];
+					}
+				}
+		}
 	}
+	if (refused[PLACE_KILL_VOLUME] + refused[PLACE_NEAR_PLAYER])
+		printf("%sthe ways out from vehicle 0x%lx refused by the place rules: %ld with a place in a kill volume, %ld with one within %.0f of a player that stays\n",
+			who, (unsigned long)vehicle, refused[PLACE_KILL_VOLUME], refused[PLACE_NEAR_PLAYER], PLACE_APART);
+	if (first_volume != NONE)
+		printf("%s  the first place in a kill volume: (%.3f %.3f %.3f), trigger volume %ld\n", who, first_killing[0],
+			first_killing[1], first_killing[2], first_volume);
 	/* the vehicle's nose up (or down, below 0) in degrees: a weapon its
 	   driver fires points where the vehicle points (round 238) */
 	double nose = asin(vehicle_forward[2] < -1.0f ? -1.0 : vehicle_forward[2] > 1.0f ? 1.0 : (double)vehicle_forward[2]) * 57.29578;
 	printf("%sthe way out from vehicle 0x%lx: %s, at %.0f, %.0f to the side (its nose %.1f degrees up)\n", who, (unsigned long)vehicle,
+		!put ? "none is clear and none keeps the place rules: nobody is put" :
+		unclear_turned ? "none is clear, and its forward breaks the place rules: the first way that keeps them, not clear" :
 		chosen < 0 ? "none is clear, its forward" : chosen == 0 ? "its forward, clear" : "an eighth of a turn or more off its forward, clear",
 		distance, shift, nose);
 	for (int a = 0; chosen < 0 && a < FIRE_DISTANCES; a++)
@@ -2043,7 +2349,7 @@ static long place_before_vehicle(long shooter, long vehicle)
 		/* what stops the forward lines, at each distance: the level, or an
 		   object (a body or a weapon a killed player left there is one) */
 		real z = centre.z;
-		if (!ground_at(centre.x + fx * FIRE_AHEAD[a], centre.y + fy * FIRE_AHEAD[a], centre.z, &z))
+		if (!ground_at(centre.x + hx * FIRE_AHEAD[a], centre.y + hy * FIRE_AHEAD[a], centre.z, &z))
 		{
 			printf("%s  at %.0f ahead: no ground\n", who, FIRE_AHEAD[a]);
 			continue;
@@ -2053,7 +2359,7 @@ static long place_before_vehicle(long shooter, long vehicle)
 			s_ray_hit what;
 			memset(&what, 0, sizeof(what));
 			real across = ((real)t - (real)(count - 1) * 0.5f) * FIRE_APART;
-			if (shot_line_clear(shooter, vehicle, &centre, FIRE_AHEAD[a], fx, fy, across, z, &what))
+			if (shot_line_clear(shooter, vehicle, &centre, FIRE_AHEAD[a], hx, hy, across, z, &what))
 				printf("%s  at %.0f ahead, %.1f to the side: clear\n", who, FIRE_AHEAD[a], across);
 			else if (what.object_index != NONE)
 			{
@@ -2067,18 +2373,22 @@ static long place_before_vehicle(long shooter, long vehicle)
 					FIRE_AHEAD[a], across, what.type, what.t * 100.0f, what.point[0], what.point[1], what.point[2]);
 		}
 	}
+	if (!put)
+	{
+		front_unplaced++;
+		return -1;
+	}
 	for (long t = 0; t < count; t++)
 	{
 		long unit_index = player_unit(others[t], NULL);
 		real across = shift + ((real)t - (real)(count - 1) * 0.5f) * FIRE_APART;
 		point3f place;
 		vector3f forward;
-		real z = ground_z;
-		place.x = centre.x + fx * distance - fy * across;
-		place.y = centre.y + fy * distance + fx * across;
-		if (!ground_at(place.x, place.y, ground_z, &z))
-			z = ground_z;
-		place.z = z + 0.3f;
+		real ground[3];
+		front_place(&centre, fx, fy, distance, shift, t, count, ground_z, ground);
+		place.x = ground[0];
+		place.y = ground[1];
+		place.z = ground[2] + 0.3f;
 		forward.i = -fx;
 		forward.j = -fy;
 		forward.k = 0.0f;
@@ -2796,44 +3106,6 @@ struct s_voice_turn
 
 static s_voice_turn voice_turns[VOICE_TURNS];
 static long voice_turn_count;
-
-bool function_11c470(long trigger_volume_index, point3f const *point);
-
-/* the kill volume a unit put on the ground at a place would stand in, or
-   NONE (round 256: on map B a place the rays took as level ground killed
-   the player put there on the next tick, so its turn's talker had no
-   unit). The game tests a unit's centre against the scenario's list of
-   kill volumes (function_1ec500 0x1ec500: the list's count at 0x230 of
-   the scenario and its trigger volume indices at 0x234; a volume whose
-   bit is set in g_51e9c8 is off), one volume a tick; the test asks the
-   game's own test of a point in a trigger volume (function_11c470
-   0x11c470) for every volume that is on, at heights up to 1 above the
-   ground */
-static long kill_volume_at(const real *ground)
-{
-	if (!g_4e0350 || !g_51e9c8)
-		return NONE;
-	byte *scenario = (byte *)g_4e0350;
-	long count = *(long *)(scenario + 0x230);
-	short *volumes = *(short **)(scenario + 0x234);
-	long trigger_volumes = *(long *)(scenario + 0x108);
-	for (long index = 0; volumes && index < count && index < 256; index++)
-	{
-		short volume = volumes[index];
-		if ((g_51e9c8->bits[index >> 5] & (1u << (index & 31))) || volume < 0 || volume >= trigger_volumes)
-			continue;
-		for (int step = 0; step < 4; step++)
-		{
-			point3f point;
-			point.x = ground[0];
-			point.y = ground[1];
-			point.z = ground[2] + 0.1f + 0.3f * (real)step;
-			if (function_11c470(volume, &point))
-				return volume;
-		}
-	}
-	return NONE;
-}
 
 /* whether a place is VOICE_APART from every player but the one to be put
    there and the talker, and from the places given before it in this turn */
@@ -3622,6 +3894,12 @@ static void in_the_map(const char *directory)
 	memset(boot_flag_on, 0, sizeof(boot_flag_on));
 	memset(boot_window_on, 0, sizeof(boot_window_on));
 	seat_tries = seat_waits = seat_dead = seat_lost = 0;
+	memset(beside_refused, 0, sizeof(beside_refused));
+	memset(front_ways_refused, 0, sizeof(front_ways_refused));
+	beside_unplaced = front_unplaced = 0;
+	refused_volume = NONE;
+	seat_given_try = NONE;
+	seat_given_count = 0;
 	safe_walk_held = 0;
 	safe_walk_told = false;
 	safe_walk_off = false;
@@ -3726,6 +4004,8 @@ static void in_the_map(const char *directory)
 		if (seat_lost)
 			printf("%sthe seat tries lost: %ld that met every condition at their first press, then the vehicle went to another player (the last to player %ld; -1: nobody, it left its place or this copy's player died) before this copy's player sat; not counted above\n",
 				who, seat_lost, seat_lost_to);
+		if (hosting)
+			place_rules_report();
 		if (vehicles_seen > 0)
 		{
 			if (!own_seat && seat_tries)
@@ -3847,6 +4127,7 @@ static void in_the_map(const char *directory)
 			}
 			printf("%sthe vehicle fire: %ld cycles, %ld with the shooter in a seat, %ld of those fired, %ld hurt another player; "
 				"%ld vehicles on this copy\n", who, own_fire.count, sat, fired, hurt, vehicles_seen);
+			place_rules_report();
 			if (vehicles_seen > 0)
 			{
 				check(sat > 0 && fired > 0, "a cycle's shooter takes a seat in a vehicle with its gamepad and fires from it (a barrel of its weapon fires)");

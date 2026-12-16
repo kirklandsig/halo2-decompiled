@@ -28,7 +28,7 @@ source.
 | `online_service_test.cpp`, `online_service_test.py` | The online service past start-up, through the game's own code: one copy of the whole game with the switch on starts up with its link up, makes every sign-in, presence and service call it makes after start-up, the way its screens and frame make them, and checks that each answer leaves it offline cleanly (66 checks). The script builds it with `system_link_test.py`'s steps and runs it. |
 | `online_native_test.cpp`, `online_native_test_host.c`, `online_native_test_server.c` | The native test: 286 checks on the loopback interface, making the calls the way the game's callers do, including the accounts and sign-in (17, round 247), the online service's probe (4, round 249), a session's host and a client in two processes (with a port another socket holds: 2, round 249), the speakers (13, rounds 250 and 251), the system link broadcasts, and the voice engine driven as the game's voice code drives it (90 checks: the frames, their order when they come shuffled, voice mail as the voice message screen records and plays it, and the sound headset with sound files and with a sound server) and the worse link (10). The host file plays the far end of a TCP connection, which the game never does itself, sets the port's settings, makes and reads the sound files and starts the second process (a fork on a POSIX host; on Windows the program is started again, with what the client needs in its environment). The server file is a stand-in for the host's sound library, built as a library the test names: the sound server's client library on a POSIX host, the wave devices' on Windows. So the test never opens a real microphone. Since round 255 it also takes the sound device's output (any rate, one or two channels, and on Windows the output's pause and restart), so one copy of it can serve a whole game's sound output and headset at once (`system_link_game_test.py --host-sound`), and it numbers every stream it opens in one count for the process. |
 | `system_link_test.cpp`, `system_link_test_host.c`, `system_link_test.py` | The system link test: copies of the whole game (`port/link.py --online-native`) find each other on the loopback network through the game's own code, a host's session answering a client's system link search. In join mode the client then joins the session as the network squad browser does, with a stand-in for the one piece the port build lacks (the network's memory stage, named in the test and below), and checks that each stream names the message types by the object's address (round 250). The script links the game, builds the test in place of the port's start-up (its `build_program`, which the online service and game tests use too), and runs five copies. With `PORT_ONLINE_TEST_JOIN_FRAME_MS` the join runs at a slower frame (round 247, "Why a join fails" below). With `--windows` the copies are Windows programs under Wine (its `build_windows_program`, which the other two tests use too), and with `--mixed` some are and some are not (see "The whole game as a Windows program"). `system_link_test_host.c` is the whole-game tests' host side (sleeping, the clock, files, and a fault report that names every code address on the stack, which the game test uses, with a fix-up of aligned SSE moves at addresses not on a 16-byte boundary: stop 10). It has a Windows part, where the fix-up is the runtime's own. |
-| `system_link_game_test.cpp`, `system_link_game_test.py` | A system link game played through the game's own code, with the game's maps on each copy's `d:` drive (the user's own copy, read only): a host and one to three clients, each a copy of the whole game that runs the game's whole start-up and its main loop's pass without the drawing; one more copy loads the main menu as the game does first. In the map every copy walks its own player with a scripted gamepad; the host checks that every player walks on the ground, and each client that it has the players where the host has them and that the host has its own player's walk. The host then ends the game, takes the session back to the lobby and starts a second game. Each copy prints the steps it reaches and a `stop:` line where it stops (below), and counts the game's betrayal boot requests it sees in the map (round 250: none may come). With `--speak FILE --speakers` the last client has no headset, and its game must play the host's talk on its speakers, through the sound device (round 251). With `--host-sound` every copy's sound output and headset play through the host's own sound calls, one library serving both (round 255). With `--voice` every copy's walk keeps off drops, and the host's places for the voice turns keep 2 from the other players and out of the map's kill volumes (round 256). The script asks `port/link.py` for its stand-in for stop 5, so with the player's executable in `HALO2_PORT_XBE` the test runs on the game source as it is (round 252). |
+| `system_link_game_test.cpp`, `system_link_game_test.py` | A system link game played through the game's own code, with the game's maps on each copy's `d:` drive (the user's own copy, read only): a host and one to three clients, each a copy of the whole game that runs the game's whole start-up and its main loop's pass without the drawing; one more copy loads the main menu as the game does first. In the map every copy walks its own player with a scripted gamepad; the host checks that every player walks on the ground, and each client that it has the players where the host has them and that the host has its own player's walk. The host then ends the game, takes the session back to the lobby and starts a second game. Each copy prints the steps it reaches and a `stop:` line where it stops (below), and counts the game's betrayal boot requests it sees in the map (round 250: none may come). With `--speak FILE --speakers` the last client has no headset, and its game must play the host's talk on its speakers, through the sound device (round 251). With `--host-sound` every copy's sound output and headset play through the host's own sound calls, one library serving both (round 255). With `--voice` every copy's walk keeps off drops, and the host's places for the voice turns keep 2 from the other players and out of the map's kill volumes (round 256). With `--actions 3` and `--actions 4` the host's places beside a vehicle and in front of one keep the same two rules, and a seat try gives each vehicle to one player for the whole try (round 257). The script asks `port/link.py` for its stand-in for stop 5, so with the player's executable in `HALO2_PORT_XBE` the test runs on the game source as it is (round 252). |
 | `menu_run.py` | Copies of the whole game with the port's own start-up (`port/link.py`'s run image), driven through the game's menus on the loopback network (round 245; "The online service from the menus" below). Each copy follows a plan of presses made when it shows the screen a press is for: the runner reads the screens from the copy's memory (the window manager's screen objects, named by their classes' tables in the image) and tells `menu_pad.c` what to press. It keeps each copy's output with times, its frames as pictures, and a summary: the screens, the presses, the online service calls in order with the game functions that made them, the maps each copy's cache holds (round 246), and where the copy stopped. A run can start each copy with another run's map cache (`--root-from RUN/COPY --root-files GLOB`) and end once given cache slots hold finished copies (`--until-cached`). `--join-failures 1` stops a plan at its first failed join, and the plan `xbox-live-sign-in` signs a profile in with one of the port's accounts (round 247); `xbox-live-sign-in-cancel`, `-troubleshooter` and `-continue` answer what the game shows after it (round 248). The summary gives each copy's frame times, also over each join, and `--end-after-join` ends a run soon after its join (round 248). |
 | `menu_pad.c` | The gamepad for `menu_run.py`: with `PORT_ONLINE_MENU_PAD` naming a file, a thread plugs one gamepad in and makes each press a line added to the file asks for, through the runtime's backend calls: a hold of some seconds, or a tap that is down for exactly one of the game's reads of the gamepad (the menus repeat a dpad direction held 250 ms); a tap of up to four buttons in turn, each going down at the read the one before is let go (round 248: a move and a choice together). Host code; without the variable it does nothing. |
 | `build_test.py` | Builds the code and the tests: game files with `port/probe.py`'s command, host files with `RUNTIME_CC` (with SSE2 floating point since round 256, as the port's link builds them). It links them with the host's C library, runs the tests, and lists the names defined. With `--windows` it builds both tests as Windows programs instead, the way the port's Windows build builds this folder, and with `--wine` it runs them under Wine. |
@@ -1497,6 +1497,84 @@ The final test also passed a `--speak --speakers --host-sound` run (A2,
 map A): the earpiece 0.97 and the speakers' output 0.95 against the
 file, with 38 checks on the speakers' client.
 
+## The seat tries' and the vehicle fire's places (round 257)
+
+Round 256's two rules for the voice turns' places now hold for every
+place the host gives in `--actions 3` (the seat tries) and `--actions 4`
+(the vehicle fire). One test (`place_refused`) takes the ground under
+a place and refuses it when:
+
+- **a kill volume** holds it: the same test of the game's kill volume
+  list as the voice turns use (`kill_volume_at`). Under a place beside
+  a vehicle it takes the ground the ray finds below, or the height of
+  the vehicle's origin when the ray finds none.
+- **another player** is within 2 of it: a player who stays where it is
+  (one not being put in the same go), or a place given before it in the
+  same go.
+
+**Beside a vehicle** (a seat try's places, and the fire's shooter
+before it sits): the place is the next of the table as before, but one
+that breaks a rule is passed over for the one after it. When all 24
+places beside that vehicle do, the player is not put in that try. The
+host prints how many places it passed over and why. **In front of a
+vehicle** (the fire's other players): a way out with a place that
+breaks a rule is passed over, as one whose line is not clear is. When
+no way is clear, the vehicle's forward is taken as before only if its
+places keep the rules. Otherwise the first way with the ground there
+whose places keep them is taken, its lines not clear. When there is no
+such way, nobody is put, and the cycle records that. At the end of each
+game the host prints its totals: "the place rules: ...".
+
+**One player to a vehicle for the whole try.** The first run (S1L
+below) showed a flaw in the seat tries that the apart rule only hid.
+The host deals with the seatless players in every frame of a try, not
+only in its first one. A player left over in the first frame (more
+seatless players than free low vehicles) was put beside a vehicle
+already given, in the next frame, one player a frame. In S1L's first
+game four players were put beside one vehicle in four frames, and the
+host passed over 42 places that were within 2 of a player there. The
+players beside one vehicle all held X, one got in, and the others had
+lost tries. Round 250's nine runs on map B (lane 12's map L) with the
+same settings show the same thing: 11 of their 18 games had a vehicle
+given twice in a try (33 such puts, up to four players at one vehicle),
+and the copies counted 33 lost tries. Now a vehicle given in a try is
+given to nobody else in that try, so a player left over waits for the
+next try, as this README has said since round 248. In the seven seat
+runs after that (six on map B, one on map M), no vehicle was given
+twice. In the six on map B the copies counted 8 lost tries (1.3 a run,
+against 3.7 a run in round 250's nine) and 43 tries that met every
+condition (7.2 a run, against 6).
+
+The runs: four copies (`--clients 3`) unless the table says three,
+each copy reading the player's executable in place (`HALO2_PORT_XBE`),
+on one POSIX link of the game source as it is. The seat runs had two games of 70 s, the fire runs one
+game of 100 s (three cycles). "Given twice" counts the puts beside a
+vehicle already given in the same try (from the host's lines). "Lost"
+is the copies' lost tries, summed.
+
+| Run | Map | The test | Checks (host, clients) | Places refused | Given twice | Lost tries | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| round 250's G1 to G9 | B, variant 5 | round 250's | | (no rules) | 33 in 11 of 18 games | 33 (0 to 8 a run) | |
+| S1L | B, variant 5 | the place rules | 49, 54, 54, 54 | 50, all within 2 of a player but 1 | 6 in 2 of 2 games (up to 4 at one vehicle) | 7 | pass |
+| S2L | B, variant 5 | and one player to a vehicle a try | 49, 54, 54, 54 | 4 | 0 | 2 | pass |
+| S3M | M | the same | 49, 54, 54, 54 | 0 | 0 | 0 | pass |
+| S4L | B, variant 5 | the same | 49, 54, 53, 54 | 2 | 0 | 1 | pass |
+| S5L | B, variant 5 | the same | 49, 54, 54, 54 | 8 | 0 | 1 | pass |
+| S6L to S8L | B, variant 5 | the same | 49, 54, 54, 54 each | 4, 5, 5 | 0 | 1, 2, 1 | pass |
+| F1L | B | the place rules (the one-vehicle change does not touch the fire) | 31, 30, 30, 30 | 0 | | | pass: 3 of 3 cycles fired and hurt |
+| F2E | E | the same as F1L | 31, 30, 30, 30 | 2 (beside the vehicle, within 2 of a player) | | | pass: 3 of 3 |
+| F3K | K | the same as F1L | 31, 30, 30, 30 | 0 | | | pass: 3 of 3 |
+| V1B | B, `--voice`, three copies, 85 s | the final file (the voice turns' code moved, not changed) | 56, 47, 47 | | | | pass: no turn with a unit missing |
+
+In all, the host refused 80 places beside a vehicle: 72 within 2 of a
+player who stayed and 8 within 2 of a place given before it. None was
+refused for a kill volume on these maps, no way in front of a vehicle
+was refused, every player found a place, and no player lost its unit
+within 2 s of being put in any run. On map M (two low vehicles) the two players left over now
+wait in every try. Round 248 saw the other side of this there: the
+copies of players 2 and 3 found the same two vehicles beside their
+players, held X and never sat.
+
 ## A system link game, as far as it goes
 
 `system_link_game_test.py` runs three copies of the whole game, each with
@@ -1573,9 +1651,17 @@ below) the vehicles a try may use are those that no player rides, that
 stand within 3 of their first place, and that are low: their first place
 is no more than 2 above the lowest vehicle's. A player left over when
 there are fewer such vehicles than seatless players waits for the next
-try; the order turns with the tries. Each place is the next of a table
+try; the order turns with the tries. (Until round 257 that held only in
+a try's first frame: the host deals with the seatless players in every
+frame of a try, and a player left over was put in the next frame beside
+a vehicle already given. Now a vehicle given in a try goes to nobody
+else in that try.) Each place is the next of a table
 of sides and distances (0.9, 1.3 or 1.8 from the vehicle's origin; which
-place gets a seat depends on the kind of vehicle). Each copy whose own
+place gets a seat depends on the kind of vehicle). Since round 257 a
+place of the table that is in a kill volume, or within 2 of a player
+who stays where it is or of a place given before it in the try, is
+passed over for the next one; when all 24 are, the player is not put in
+that try ("The seat tries' and the vehicle fire's places" above). Each copy whose own
 player is alive and seatless turns it to face the nearest such vehicle
 within 3 (`function_1874b0`, 0x1874b0) and then holds its X button for
 0.6 s; with no such vehicle beside it, X stays up. Twelve seconds of
@@ -1648,7 +1734,12 @@ right. When no way out is clear at 8, the same ways are tried at 12 and
 then at 16 (round 239), and the first clear one is taken; when none is
 clear at any of the three, the others stand 8 in the vehicle's forward,
 and the host prints what stops each forward line (the level, or an
-object, with where). The line that says which way was taken gives the
+object, with where). Since round 257 a way with a place in a kill volume,
+or within 2 of a player who stays where it is, is passed over as one that
+is not clear is. The forward of the last case is taken only if its
+places keep those rules; if they do not, the first way with the ground
+there whose places do is taken (its lines not clear), and when there is
+none, nobody is put. The line that says which way was taken gives the
 vehicle's nose pitch too: a weapon its driver fires points where the
 vehicle points. On map E nobody was hurt before the line was
 tested; with the test, the ray found the line ahead of the vehicle
