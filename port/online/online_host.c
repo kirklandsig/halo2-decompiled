@@ -1200,13 +1200,18 @@ void PORT_NET_CALL port_net_trace(const char *name, const void *frame, unsigned 
 
 static int port_net_packets_state;        /* 0: not read yet, 1: off, 2: on */
 
+/* how many of a datagram's first bytes the trace shows: 16, so a short
+   message shows whole (a channel's close, 12 bytes, ends with its reason:
+   round 248) */
+#define PORT_NET_TRACE_BYTES 16
+
 void PORT_NET_CALL port_net_trace_packet(int what, int s, const struct port_net_frame *frame,
 	const void *buffer, int length, const struct port_net_address *peer, int result)
 {
 	static const char *const kinds[] = { "?", "plain", "secure", "qos-probe", "qos-reply" };
 	static const char *const whats[] = { "send", "recv", "drop (no port header)", "drop (key not registered)",
 		"drop (no room for the sender)", "drop (unknown kind)" };
-	char kind[16], head[8 * 2 + 1], where[32], failed[24];
+	char kind[16], head[PORT_NET_TRACE_BYTES * 2 + 1], where[32], failed[24];
 	const unsigned char *bytes = (const unsigned char *)buffer;
 	int i, shown;
 	if (port_net_packets_state == 0)
@@ -1222,7 +1227,7 @@ void PORT_NET_CALL port_net_trace_packet(int what, int s, const struct port_net_
 		snprintf(kind, sizeof(kind), "%s", kinds[frame->kind]);
 	else
 		snprintf(kind, sizeof(kind), "kind %d", frame ? frame->kind : -1);
-	shown = length > 8 ? 8 : length;
+	shown = length > PORT_NET_TRACE_BYTES ? PORT_NET_TRACE_BYTES : length;
 	for (i = 0; i < shown && bytes; i++)
 		snprintf(head + i * 2, sizeof(head) - (size_t)i * 2, "%02x", bytes[i]);
 	head[bytes && shown > 0 ? shown * 2 : 0] = 0;

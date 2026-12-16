@@ -1333,8 +1333,9 @@ static long find_vehicles(long *vehicles, bool armed = false)
 }
 
 /* the gamepad in the varied cycle; seated is whether this copy's own
-   player rides in something */
-static void pad_varied(unsigned int c, bool seated, s_pad_state *pad)
+   player rides in something, and asks whether it holds X in a seat try
+   (alive, seatless, beside a vehicle a try may use: face_seat_vehicle) */
+static void pad_varied(unsigned int c, bool seated, bool asks, s_pad_state *pad)
 {
 	if (c < 2000)
 	{
@@ -1395,7 +1396,7 @@ static void pad_varied(unsigned int c, bool seated, s_pad_state *pad)
 	else if (c < VARIED_SEAT_TO)
 	{
 		unsigned int t = (c - VARIED_SEAT_FROM) % VARIED_TRY;
-		if (!seated && t >= VARIED_TRY_PRESS && t < VARIED_TRY_LET_GO)
+		if (asks && t >= VARIED_TRY_PRESS && t < VARIED_TRY_LET_GO)
 			pad->analog[2] = 255;
 	}
 	else if (c < VARIED_DRIVE_TO)
@@ -1450,7 +1451,11 @@ static long placed_count[SAMPLED_PLAYERS];
 static real placed_where[SAMPLED_PLAYERS][3];
 static long vehicles_seen;
 
-static void place_by_vehicles(long this_try, long only, bool armed = false)
+/* puts player i's unit beside a vehicle, facing it: the place is the k-th
+   of the table (a side, in eighths of a turn from the vehicle's left, and
+   a distance from its origin); slot and count only go into the line it
+   prints */
+static void put_beside_vehicle(long i, long unit_index, long vehicle, long k, long this_try, long slot, long count)
 {
 	static const struct { byte side; real distance; } places[24] =
 	{
@@ -1458,9 +1463,45 @@ static void place_by_vehicles(long this_try, long only, bool armed = false)
 		{2, 0.9f}, {0, 1.8f}, {1, 0.9f}, {5, 1.3f}, {6, 1.3f}, {2, 1.8f}, {4, 1.8f}, {1, 1.8f},
 		{7, 0.9f}, {3, 0.9f}, {5, 0.9f}, {6, 0.9f}, {3, 1.8f}, {5, 1.8f}, {6, 1.8f}, {7, 1.8f}
 	};
+	byte *object = object_data(vehicle);
+	long ticks = g_510c54 ? g_510c54->game_time : 0;
+	if (!object)
+		return;
+	point3f centre, place;
+	vector3f forward;
+	real now[3] = {0.0f, 0.0f, 0.0f}, off = 0.0f;
+	if (placed_count[i] && placed_try[i] == this_try - 1 && player_unit_position(i, now))
+		off = (real)sqrt((double)((now[0] - placed_where[i][0]) * (now[0] - placed_where[i][0]) +
+			(now[1] - placed_where[i][1]) * (now[1] - placed_where[i][1])));
+	function_b9dd0(vehicle, &centre);
+	const real *vehicle_forward = (const real *)(object + 0x70);
+	long side = places[k % 24].side;
+	real distance = places[k % 24].distance;
+	double angle = atan2((double)vehicle_forward[1], (double)vehicle_forward[0]) + 1.5707963 +
+		(double)side * 0.7853982;
+	place.x = centre.x + distance * (real)cos(angle);
+	place.y = centre.y + distance * (real)sin(angle);
+	place.z = centre.z + 0.3f;
+	forward.i = -(real)cos(angle);
+	forward.j = -(real)sin(angle);
+	forward.k = 0.0f;
+	function_b9a50(unit_index);
+	function_b75a0(unit_index, &place, &forward, g_4687b0, NULL, false);
+	if (placed_count[i] < 6 || placed_count[i] % 8 == 0)
+		printf("%splayer %ld is put beside vehicle 0x%lx (%ld of %ld here, at %.3f %.3f %.3f): side %ld, %.1f away, at game time %ld (try %ld; it stood %.2f from its last place)\n",
+			who, i, (unsigned long)vehicle, slot, count, centre.x, centre.y, centre.z, side,
+			distance, ticks, placed_count[i], off);
+	placed_where[i][0] = place.x;
+	placed_where[i][1] = place.y;
+	placed_where[i][2] = place.z;
+	placed_try[i] = this_try;
+	placed_count[i]++;
+}
+
+static void place_by_vehicles(long this_try, long only, bool armed = false)
+{
 	long vehicles[MAXIMUM_VEHICLES];
 	long count = find_vehicles(vehicles, armed);
-	long ticks = g_510c54 ? g_510c54->game_time : 0;
 	if (count > vehicles_seen)
 		vehicles_seen = count;
 	if (!count)
@@ -1472,40 +1513,189 @@ static void place_by_vehicles(long this_try, long only, bool armed = false)
 		if (unit_index == NONE || parent != NONE || placed_try[i] == this_try || (only != NONE && i != only))
 			continue;
 		long k = placed_count[i];
-		long vehicle = vehicles[(i + k) % count];
-		byte *object = object_data(vehicle);
-		if (!object)
-			continue;
-		point3f centre, place;
-		vector3f forward;
-		real now[3] = {0.0f, 0.0f, 0.0f}, off = 0.0f;
-		if (k && placed_try[i] == this_try - 1 && player_unit_position(i, now))
-			off = (real)sqrt((double)((now[0] - placed_where[i][0]) * (now[0] - placed_where[i][0]) +
-				(now[1] - placed_where[i][1]) * (now[1] - placed_where[i][1])));
-		function_b9dd0(vehicle, &centre);
-		const real *vehicle_forward = (const real *)(object + 0x70);
-		long side = places[(k / count) % 24].side;
-		real distance = places[(k / count) % 24].distance;
-		double angle = atan2((double)vehicle_forward[1], (double)vehicle_forward[0]) + 1.5707963 +
-			(double)side * 0.7853982;
-		place.x = centre.x + distance * (real)cos(angle);
-		place.y = centre.y + distance * (real)sin(angle);
-		place.z = centre.z + 0.3f;
-		forward.i = -(real)cos(angle);
-		forward.j = -(real)sin(angle);
-		forward.k = 0.0f;
-		function_b9a50(unit_index);
-		function_b75a0(unit_index, &place, &forward, g_4687b0, NULL, false);
-		if (k < 6 || k % 8 == 0)
-			printf("%splayer %ld is put beside vehicle 0x%lx (%ld of %ld here, at %.3f %.3f %.3f): side %ld, %.1f away, at game time %ld (try %ld; it stood %.2f from its last place)\n",
-				who, i, (unsigned long)vehicle, (i + k) % count, count, centre.x, centre.y, centre.z, side,
-				distance, ticks, k, off);
-		placed_where[i][0] = place.x;
-		placed_where[i][1] = place.y;
-		placed_where[i][2] = place.z;
-		placed_try[i] = this_try;
-		placed_count[i]++;
+		put_beside_vehicle(i, unit_index, vehicles[(i + k) % count], k / count, this_try, (i + k) % count, count);
 	}
+}
+
+/* ---- the varied cycle's seat tries (round 248, after lane 12's round
+   277): a check of the game's seats, not of the schedule. Lane 12 found
+   two things in four-player games on map L. A player killed by a
+   teammate who presses X while dead asks the game to boot the killer's
+   machine (retail's own betrayal boot, game_engine_boot_player), and
+   when the killer was the host's player the host booted itself; the test
+   held X on every seatless copy, dead or not. And the seat check failed
+   on where the schedule put the players: two of the five vehicles stand
+   raised and are seldom entered from the places used, and in the second
+   window the low ones were ridden or driven off. So now:
+   - every copy presses X only while its own player is alive (pad_frame,
+     in every action cycle);
+   - the host puts each seatless living player beside a vehicle of its
+     own (one player to a vehicle) that nobody rides, that stands within
+     SEAT_HOME of its first place, and that is low (its first place no
+     more than SEAT_RAISED above the lowest vehicle's); a player left
+     over waits for the next try;
+   - a copy holds X in a try only while its player is alive, seatless and
+     within SEAT_NEAR of such a vehicle, and the seat check counts a miss
+     only when the player had such a try and never sat;
+   - a try whose vehicle goes to another player (a placed player beside
+     the same vehicle got in first), leaves its place, or whose player
+     dies before it sits is a lost try, printed apart and not a miss. */
+enum
+{
+	SEAT_FIRST_PLACES = 64
+};
+#define SEAT_HOME 3.0f		/* how far a vehicle may be from its first place */
+#define SEAT_RAISED 2.0f	/* how much higher than the lowest vehicle's first place a raised one starts */
+#define SEAT_NEAR 3.0f		/* how close the player must be to the vehicle */
+static long first_vehicles[SEAT_FIRST_PLACES];
+static real first_places[SEAT_FIRST_PLACES][3];
+static long first_count;
+static long seat_tries;		/* this copy's tries that met every condition */
+static long seat_try_last;
+static long seat_waits;		/* tries with the player alive and seatless, no such vehicle beside it */
+static long seat_wait_last;
+static long seat_dead;		/* tries with the player dead (no unit): the X button stays up */
+static long seat_dead_last;
+static long seat_try_vehicle;	/* the vehicle of the try's first press, until the player sits */
+static long seat_lost;		/* tries that met every condition at their first press, then lost the vehicle before the player sat */
+static long seat_lost_to;	/* the player riding the last lost vehicle, or NONE */
+
+/* each vehicle's first place on this copy (the vehicles that ride in
+   nothing, as the copy first sees them) */
+static void note_vehicle_places(void)
+{
+	long vehicles[MAXIMUM_VEHICLES];
+	long count = find_vehicles(vehicles);
+	for (long v = 0; v < count; v++)
+	{
+		bool known = false;
+		for (long k = 0; k < first_count && !known; k++)
+			known = first_vehicles[k] == vehicles[v];
+		if (known || first_count >= SEAT_FIRST_PLACES)
+			continue;
+		point3f centre;
+		function_b9dd0(vehicles[v], &centre);
+		first_vehicles[first_count] = vehicles[v];
+		first_places[first_count][0] = centre.x;
+		first_places[first_count][1] = centre.y;
+		first_places[first_count][2] = centre.z;
+		first_count++;
+	}
+}
+
+/* the vehicles a seat try may use, in the order the copy finds them:
+   ridden by no player, within SEAT_HOME of their first place, and low */
+static long seat_vehicles(long *out)
+{
+	long vehicles[MAXIMUM_VEHICLES];
+	long count = find_vehicles(vehicles), found = 0;
+	if (count > vehicles_seen)
+		vehicles_seen = count;
+	real lowest = 0.0f;
+	for (long k = 0; k < first_count; k++)
+		if (k == 0 || first_places[k][2] < lowest)
+			lowest = first_places[k][2];
+	for (long v = 0; v < count; v++)
+	{
+		long k = 0;
+		while (k < first_count && first_vehicles[k] != vehicles[v])
+			k++;
+		if (k == first_count || first_places[k][2] > lowest + SEAT_RAISED)
+			continue;
+		bool ridden = false;
+		for (long i = 0; i < SAMPLED_PLAYERS && !ridden; i++)
+		{
+			long parent = NONE;
+			ridden = player_unit(i, &parent) != NONE && parent == vehicles[v];
+		}
+		point3f centre;
+		function_b9dd0(vehicles[v], &centre);
+		real dx = centre.x - first_places[k][0], dy = centre.y - first_places[k][1], dz = centre.z - first_places[k][2];
+		if (ridden || dx * dx + dy * dy + dz * dz > SEAT_HOME * SEAT_HOME)
+			continue;
+		out[found++] = vehicles[v];
+	}
+	return found;
+}
+
+/* whether a vehicle is still one a seat try may use (seat_vehicles) */
+static bool seat_vehicle_free(long vehicle)
+{
+	long vehicles[MAXIMUM_VEHICLES];
+	long count = seat_vehicles(vehicles);
+	for (long k = 0; k < count; k++)
+		if (vehicles[k] == vehicle)
+			return true;
+	return false;
+}
+
+/* the player riding a vehicle, or NONE */
+static long vehicle_rider(long vehicle)
+{
+	for (long i = 0; i < SAMPLED_PLAYERS; i++)
+	{
+		long parent = NONE;
+		if (player_unit(i, &parent) != NONE && parent == vehicle)
+			return i;
+	}
+	return NONE;
+}
+
+/* the host, at the start of each seat try: each seatless living player
+   (in an order that turns with the tries, so a player left over is
+   another one each time) beside a vehicle of its own from seat_vehicles */
+static void place_by_free_vehicles(long this_try)
+{
+	long vehicles[MAXIMUM_VEHICLES];
+	long count = seat_vehicles(vehicles);
+	long seatless[SAMPLED_PLAYERS], units[SAMPLED_PLAYERS], waiting = 0;
+	for (long i = 0; i < SAMPLED_PLAYERS; i++)
+	{
+		long parent = NONE;
+		long unit_index = player_unit(i, &parent);
+		if (unit_index == NONE || parent != NONE || placed_try[i] == this_try)
+			continue;
+		seatless[waiting] = i;
+		units[waiting++] = unit_index;
+	}
+	for (long j = 0; j < waiting && j < count; j++)
+	{
+		long w = (j + this_try) % waiting;
+		long i = seatless[w];
+		put_beside_vehicle(i, units[w], vehicles[j], placed_count[i], this_try, j, count);
+	}
+}
+
+/* this copy's own player, alive and seatless in a seat try: turned
+   towards the nearest vehicle of seat_vehicles within SEAT_NEAR; that
+   vehicle, or NONE */
+static long face_seat_vehicle(long own, long local_index)
+{
+	long vehicles[MAXIMUM_VEHICLES];
+	long count = seat_vehicles(vehicles), chosen = NONE;
+	real position[3];
+	if (own == NONE || local_index == NONE || !player_unit_position(own, position))
+		return NONE;
+	real best = SEAT_NEAR;
+	vector3f forward;
+	for (long k = 0; k < count; k++)
+	{
+		point3f centre;
+		function_b9dd0(vehicles[k], &centre);
+		real dx = centre.x - position[0], dy = centre.y - position[1];
+		real d = (real)sqrt((double)(dx * dx + dy * dy));
+		if (d < best && d > 0.01f)
+		{
+			best = d;
+			forward.i = dx / d;
+			forward.j = dy / d;
+			forward.k = 0.0f;
+			chosen = vehicles[k];
+		}
+	}
+	if (chosen != NONE)
+		function_1874b0(local_index, &forward);
+	return chosen;
 }
 
 /* this copy's own player, as it asks for a seat: turned towards the
@@ -2794,24 +2984,64 @@ static void pad_frame(unsigned int milliseconds, bool hosting, long acting)
 {
 	s_pad_state pad;
 	memset(&pad, 0, sizeof(pad));
+	long local_index = NONE, parent = NONE;
+	long own = own_player(&local_index);
+	/* alive: the player has a unit (a dead one has none until it comes
+	   back: function_14d3a0 takes X from such a player as its betrayal
+	   boot's request) */
+	bool alive = own != NONE && player_unit(own, &parent) != NONE;
+	if (acting == 3)
+		note_vehicle_places();
 	if (acting == 3 && milliseconds >= 10000)
 	{
 		unsigned int c = varied_phase();
-		long local_index = NONE, parent = NONE;
-		long own = own_player(&local_index);
-		bool seated = own != NONE && player_unit(own, &parent) != NONE && parent != NONE;
+		bool seated = alive && parent != NONE, asks = false;
 		if (c >= VARIED_SEAT_FROM && c < VARIED_SEAT_TO)
 		{
 			/* which try this is, counted from the game's start: one a
 			   VARIED_TRY */
 			long ticks = g_510c54 ? g_510c54->game_time : 0;
 			long this_try = (ticks - 300) / (VARIED_CYCLE * 30 / 1000) * 16 + (long)((c - VARIED_SEAT_FROM) / VARIED_TRY) + 1;
+			unsigned int t = (c - VARIED_SEAT_FROM) % VARIED_TRY;
+			bool pressing = t >= VARIED_TRY_PRESS && t < VARIED_TRY_LET_GO;
 			if (hosting)
-				place_by_vehicles(this_try, NONE);
-			if (!seated)
-				face_nearest_vehicle(own, local_index);
+				place_by_free_vehicles(this_try);
+			long faced = NONE;
+			if (alive && !seated)
+				faced = face_seat_vehicle(own, local_index);
+			asks = faced != NONE;
+			if (seated && seat_try_last == this_try)
+				seat_try_vehicle = NONE;	/* it sat: the try stands */
+			if (pressing && asks && seat_try_last != this_try)
+			{
+				seat_tries++;
+				seat_try_last = this_try;
+				seat_try_vehicle = faced;
+			}
+			else if (pressing && seat_try_last == this_try && seat_try_vehicle != NONE && !seated &&
+				(!alive || !seat_vehicle_free(seat_try_vehicle)))
+			{
+				/* the vehicle of the try's first press went to another
+				   player (or left its place, or this copy's player died)
+				   before this copy's player sat: the try no longer met
+				   every condition */
+				seat_tries--;
+				seat_lost++;
+				seat_lost_to = vehicle_rider(seat_try_vehicle);
+				seat_try_vehicle = NONE;
+			}
+			else if (pressing && alive && !seated && !asks && seat_wait_last != this_try && seat_try_last != this_try)
+			{
+				seat_waits++;
+				seat_wait_last = this_try;
+			}
+			else if (pressing && !alive && seat_dead_last != this_try)
+			{
+				seat_dead++;
+				seat_dead_last = this_try;
+			}
 		}
-		pad_varied(c, seated, &pad);
+		pad_varied(c, seated, asks, &pad);
 	}
 	else if (acting == 4 && milliseconds >= 10000)
 		pad_fire(hosting, &pad);
@@ -2831,6 +3061,10 @@ static void pad_frame(unsigned int milliseconds, bool hosting, long acting)
 		host_stick(milliseconds, &pad);
 	else
 		client_stick(milliseconds, &pad);
+	/* X only while this copy's own player is alive (round 248, lane 12's
+	   round 277: a dead player's X asks for the betrayal boot) */
+	if (!alive)
+		pad.analog[2] = 0;
 	port_gamepad_set_state(0, pad.buttons, pad.analog, pad.left_x, pad.left_y, pad.right_x, pad.right_y);
 }
 
@@ -2882,6 +3116,10 @@ static void in_the_map(const char *directory)
 	memset(placed_try, 0, sizeof(placed_try));
 	memset(placed_count, 0, sizeof(placed_count));
 	vehicles_seen = 0;
+	first_count = 0;
+	seat_tries = seat_waits = seat_dead = seat_lost = 0;
+	seat_try_last = seat_wait_last = seat_dead_last = NONE;
+	seat_try_vehicle = seat_lost_to = NONE;
 	memset(voice_turns, 0, sizeof(voice_turns));
 	voice_turn_count = 0;
 	memset(&own_fire, 0, sizeof(own_fire));
@@ -2958,11 +3196,19 @@ static void in_the_map(const char *directory)
 				own_seat = sat;
 		}
 		printf("%sthe vehicles: %ld on this copy when the gamepads asked for a seat\n", who, vehicles_seen);
+		printf("%sthe seat tries: %ld with this copy's player alive and seatless beside a vehicle nobody rode, near its first place and low, the X button down; %ld alive and seatless with no such vehicle beside it, and %ld dead, the X button up in both\n",
+			who, seat_tries, seat_waits, seat_dead);
+		if (seat_lost)
+			printf("%sthe seat tries lost: %ld that met every condition at their first press, then the vehicle went to another player (the last to player %ld; -1: nobody, it left its place or this copy's player died) before this copy's player sat; not counted above\n",
+				who, seat_lost, seat_lost_to);
 		if (vehicles_seen > 0)
 		{
-			if (!own_seat)
-				printf("%sstop: this copy's player %ld got no seat in a vehicle (put beside one, its X button held)\n", who, own);
-			check(own_seat > 0, "this copy's own player takes a seat in a vehicle with its gamepad (put beside one, the X button held)");
+			if (!own_seat && seat_tries)
+				printf("%sstop: this copy's player %ld got no seat in a vehicle in %ld tries that met every condition\n", who, own, seat_tries);
+			else if (!own_seat)
+				printf("%sthis copy's player %ld had no try that met every condition: no miss is counted\n", who, own);
+			check(own_seat > 0 || seat_tries == 0,
+				"this copy's own player takes a seat in a vehicle with its gamepad, if it had a try that met every condition (alive and seatless beside a free low vehicle near its first place, the X button held)");
 		}
 	}
 	if (acting == 4)

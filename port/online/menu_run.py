@@ -60,7 +60,10 @@ is for a measurement only (StreamTypesStandIn).
 The runner also logs each copy's map cache slots (CacheSlots: the map a
 slot's file holds, once its copy has finished) to <copy>/cache.txt and the
 summary; --until-cached SLOTS ends the run once every copy holds a finished
-copy in each of those slots (0 and 1 on z:, 2 to 5 on n:). --last-stay
+copy in each of those slots (0 and 1 on z:, 2 to 5 on n:). The summary
+gives each copy's frame times (FrameTimes, round 248), over the run, each
+minute and each join; --end-after-join SECONDS ends the run that long
+after a copy's join step has ended. --last-stay
 SECONDS changes the last wait of every plan; --taps makes every press a
 tap (menu_pad.c), which the game's next read of the gamepad is sure to
 see. A TERM or INT signal to the
@@ -248,8 +251,8 @@ class Screens:
 #       the browser), B goes back until the main menu is alone and the plan
 #       makes its main menu choice again, from item ITEM
 #   ("join", SCREEN): in the system link browser (SCREEN), the found game
-#       under the first item ("Create New Game"): a dpad-down tap and an A
-#       tap together, as the browser takes focus back to the first item
+#       under the first item ("Create New Game"): one tap of dpad-down and
+#       A, A at the read after the move's, as the browser takes focus back to the first item
 #       each time the number of games found changes (function_252ed8), and
 #       a slow copy's search drops a found game for an update now and then
 #       (function_b2ea0: an entry with no reply for 2 s goes). When the
@@ -284,6 +287,13 @@ TO_SYSTEM_LINK = TO_MAIN_MENU + [
     ("press", "c_4way_signin_screen", "a-button", 2),            # sign in / go on
     ("expect", "c_network_squad_browser_screen", 2),
 ]
+# the Xbox Live item with the first of the port's accounts (round 247:
+# PORT_ONLINE_ACCOUNTS, listed after "Don't Sign In"): the sign-in task
+TO_SIGN_IN = TO_MAIN_MENU + [
+    ("menu", 1),                                                 # Xbox Live
+    ("move", "c_gamertag_select_screen", "dpad-down", 1),        # onto the first account
+    ("press", "c_gamertag_select_screen", "a-button", 2),        # sign in with it
+]
 PLANS = {
     "system-link-host": TO_SYSTEM_LINK + [
         ("press", "c_network_squad_browser_screen", "a-button", 2),   # the first item: create a game
@@ -306,14 +316,30 @@ PLANS = {
         ("press", "c_gamertag_select_screen", "a-button", 2),        # the first item
         ("stay", 60),
     ],
-    # the Xbox Live item with the first of the port's accounts (round 247:
-    # PORT_ONLINE_ACCOUNTS, listed after "Don't Sign In"): the sign-in task
-    # and what the game makes of its end
-    "xbox-live-sign-in": TO_MAIN_MENU + [
-        ("menu", 1),                                                 # Xbox Live
-        ("move", "c_gamertag_select_screen", "dpad-down", 1),        # onto the first account
-        ("press", "c_gamertag_select_screen", "a-button", 2),        # sign in with it
+    # the sign-in and what the game makes of its end (round 248, with the
+    # presence cache whole: the network problems dialog)
+    "xbox-live-sign-in": TO_SIGN_IN + [
         ("stay", 90),
+    ],
+    # the sign-in, then the game's failure dialog ("network problems": the
+    # troubleshooter or cancel, round 248) answered with its second item,
+    # where the focus starts
+    "xbox-live-sign-in-cancel": TO_SIGN_IN + [
+        ("press", "c_dialog_choice_screen", "a-button", 2),          # cancel
+        ("stay", 90),
+    ],
+    # the same, answered with its first item: the troubleshooter
+    "xbox-live-sign-in-troubleshooter": TO_SIGN_IN + [
+        ("move", "c_dialog_choice_screen", "dpad-up", 1),            # onto the first item
+        ("press", "c_dialog_choice_screen", "a-button", 2),          # start the troubleshooter
+        ("stay", 90),
+    ],
+    # a sign-in that ends connected (only with answers no service gives
+    # here: round 248's scratch runs), then A on the profile screen that
+    # follows it ("press A to continue")
+    "xbox-live-sign-in-continue": TO_SIGN_IN + [
+        ("press", "c_4way_signin_screen", "a-button", 2),            # go on with the signed-in profile
+        ("stay", 120),
     ],
 }
 
@@ -336,6 +362,8 @@ class Planner:
         self.join = None           # a "join" step under way: its phase, the screens and the time at its A
         self.join_tries = 0
         self.join_failures = 0
+        self.join_windows = []     # (from, to, how it ended) of each join: its A to its result
+        self.join_ended = None     # when the join step ended (joined, or the plan stopped in it)
         self.tries = 0
 
     def note(self, t, text):
@@ -475,16 +503,20 @@ class Planner:
         if self.join is None:
             if not settled or browser not in screens or lobby in screens:
                 return
+            # one tap of the two (menu_pad.c): A goes down at the read after the move's, so the
+            # browser's list has no time to change in between (round 248: with two taps, three
+            # reads apart, the focus was often back on the first item when A came)
             with open(self.pad_file, "a") as f:
-                f.write("tap dpad-down\ntap a-button\n")
+                f.write("tap dpad-down a-button\n")
             self.join_tries += 1
-            self.note(t, "tap dpad-down, tap a-button (join %d: the game under the first item)" % self.join_tries)
+            self.note(t, "tap dpad-down a-button (join %d: the game under the first item)" % self.join_tries)
             self.join = ["sent", screens, t]
             return
         phase, before, at = self.join
         if phase == "sent":
             if screens == before or not settled:
                 if t - at >= CHANGE_WAIT * 2:
+                    self.join_windows.append((at, t, "no change"))
                     self.join = None          # nothing came of it: again
                 return
             if lobby not in screens:
@@ -492,9 +524,11 @@ class Planner:
                     # the join failed: the game went back to the main menu with a message (round 246,
                     # g4: the key given up 13 s after the host had made the client's address)
                     self.join_failures += 1
+                    self.join_windows.append((at, t, "failed"))
                     if self.join_failures >= JOIN_FAILURES:
                         self.note(t, "join %d failed (a message on the main menu), failure %d: the plan stops"
                                   % (self.join_tries, self.join_failures))
+                        self.join_ended = t
                         self.index = len(self.steps)
                         return
                     self.note(t, "join %d failed: a message on the main menu" % self.join_tries)
@@ -504,14 +538,18 @@ class Planner:
             created = [lt for lt, line in list(self.copy.lines)
                        if lt >= at - 1 and "port online: call XNetCreateKey " in line]
             if not created:
+                self.join_windows.append((at, t, "joined"))
                 self.note(t, "join %d: in a lobby, with no key made: joined" % self.join_tries)
                 history.setdefault(self.copy.name, {}).setdefault("=joined", t)
+                self.join_ended = t
                 self.join = None
                 self.index += 1
                 return
+            self.join_windows.append((at, t, "a game of its own"))
             if self.join_tries >= JOIN_TRIES:
                 self.note(t, "join %d: a game of its own (a key made at %.1f s) %d times: the plan stops"
                           % (self.join_tries, created[0], self.join_tries))
+                self.join_ended = t
                 self.index = len(self.steps)
                 return
             self.note(t, "join %d: a game of its own (a key made at %.1f s): the game found had left the list"
@@ -647,6 +685,75 @@ class Watch:
                         f.write("%8.1f %s %s\n" % (t, spec, words))
         except OSError:
             pass
+
+
+# ---------------------------------------------------------------- frame times
+
+# The copy's frames (round 248): menu_pad.c counts the game's reads of its
+# gamepad (menu_pad_reads), which the game makes once a frame (its input
+# update, XInputGetState for the port); the runner reads the count with the
+# screens, once a second, and the summary gives the seconds a frame over the
+# whole run, each minute and each join (from the join's A to its end).
+READS_SYMBOL = "menu_pad_reads"
+
+
+class FrameTimes:
+    def __init__(self, image):
+        out = subprocess.run(["nm", "-n", "--defined-only", image], capture_output=True, text=True).stdout
+        self.address = None
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) == 3 and parts[1] in "bBdD" and parts[2] == READS_SYMBOL:
+                self.address = int(parts[0], 16)
+        self.samples = {}         # copy -> [(seconds, reads)]
+
+    def look(self, copy, t):
+        if self.address is None:
+            return
+        try:
+            with open("/proc/%d/mem" % copy.proc.pid, "rb", buffering=0) as mem:
+                mem.seek(self.address)
+                data = mem.read(4)
+        except OSError:
+            return
+        if len(data) == 4:
+            self.samples.setdefault(copy.name, []).append((t, struct.unpack("<I", data)[0]))
+
+    def between(self, name, t0, t1):
+        """(frames, seconds a frame) from t0 to t1, from the first and last
+        samples inside; (0, None) when there are none or no frame came."""
+        inside = [(t, n) for t, n in self.samples.get(name, []) if t0 <= t <= t1]
+        if len(inside) < 2 or inside[-1][1] <= inside[0][1]:
+            return 0, None
+        frames = inside[-1][1] - inside[0][1]
+        return frames, (inside[-1][0] - inside[0][0]) / frames
+
+    def lines(self, name, joins=()):
+        samples = [(t, n) for t, n in self.samples.get(name, []) if n > 0]
+        if self.address is None:
+            return ["  frame times: the image has no %s" % READS_SYMBOL]
+        if len(samples) < 2:
+            return ["  frame times: no frame counted"]
+        t0, t1 = samples[0][0], samples[-1][0]
+        frames, each = self.between(name, t0, t1)
+        out = ["  frame times (the game's reads of its gamepad, one a frame): %d frames from %.0f to %.0f s, "
+               "%s s a frame" % (frames, t0, t1, "%.2f" % each if each else "-")]
+        minutes = []
+        m = t0
+        while m < t1:
+            n, e = self.between(name, m, min(m + 60, t1))
+            minutes.append("%.2f" % e if e else "-")
+            m += 60
+        out.append("    each minute from %.0f s: %s" % (t0, " ".join(minutes)))
+        for start, end, result, others in joins:
+            n, e = self.between(name, start, end)
+            text = "    join from %.1f to %.1f s (%s): %d frames here, %s s a frame" % (
+                start, end, result, n, "%.2f" % e if e else "-")
+            for other in others:
+                on, oe = self.between(other, start, end)
+                text += "; %s %d frames, %s s a frame" % (other, on, "%.2f" % oe if oe else "-")
+            out.append(text)
+        return out
 
 
 # ---------------------------------------------------------------- cache slots
@@ -835,6 +942,9 @@ def main():
     ap.add_argument("--join-failures", type=int, default=JOIN_FAILURES, metavar="N",
                     help="the plan's join step stops at the Nth failed join (the main menu back with a "
                          "message; default %d); 1: no second try, the failure stays on the screen" % JOIN_FAILURES)
+    ap.add_argument("--end-after-join", type=float, metavar="SECONDS",
+                    help="end the run SECONDS after a copy's join step has ended (joined, or the plan "
+                         "stopped in it), for runs that measure joins")
     ap.add_argument("--taps", action="store_true",
                     help="make every press of a plan a tap: down for one of the game's reads, which a hold "
                          "shorter than a frame is not sure to be")
@@ -928,6 +1038,7 @@ def main():
     stand_in = StreamTypesStandIn(image) if args.stand_in_stream_types else None
     watch = Watch(image, args.watch) if args.watch else None
     cache = CacheSlots()
+    frame_times = FrameTimes(image)
     asked = []                    # a TERM or INT signal to the runner: end the run as the time limit does
 
     def ask_end(signum, frame):
@@ -999,6 +1110,7 @@ def main():
                 if watch is not None:
                     watch.look(c, t)
                 cache.look(c, t)
+                frame_times.look(c, t)
                 shown = screens.read(c.proc.pid)
                 if shown is None:
                     continue
@@ -1021,6 +1133,12 @@ def main():
             args.seconds = now - start
         if until and not ended_why and all(cache.holds(c, until) for c in copies):
             ended_why = "every copy's cache holds slots %s: the run ends at %.0f s" % (args.until_cached, now - start)
+            print("  " + ended_why, flush=True)
+            args.seconds = now - start
+        joins = [c.planner.join_ended for c in copies if c.planner and c.planner.join_ended is not None]
+        if args.end_after_join is not None and joins and not ended_why and \
+                now - start >= min(joins) + args.end_after_join:
+            ended_why = "a join step ended at %.0f s: the run ends at %.0f s" % (min(joins), now - start)
             print("  " + ended_why, flush=True)
             args.seconds = now - start
         if asked and not ended_why:
@@ -1067,6 +1185,8 @@ def main():
     for c in copies:
         cache.look(c, time.time() - start)
         lines += summarise(c, names, args.seconds)
+        lines += frame_times.lines(c.name, [w + ([o.name for o in copies if o is not c],)
+                                            for w in (c.planner.join_windows if c.planner else [])])
         held = cache.log.get(c.name, [])
         lines.append("  map cache slots (each change: the map its finished copy holds): %d" % len(held))
         for t, slot, name in held:

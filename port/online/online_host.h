@@ -248,8 +248,8 @@ void PORT_NET_CALL port_net_trace(const char *name, const void *frame, unsigned 
    the host's socket number; KIND the header's kind (plain, secure,
    qos-probe, qos-reply, or its number); LENGTH the game's bytes after the
    header; PORT the host's port (the game port plus the base of the copy
-   at that end); HEAD the first 8 of the game's bytes in hex; MS the time
-   since the first line of either trace.
+   at that end); HEAD the first 16 of the game's bytes in hex (8 before
+   round 248); MS the time since the first line of either trace.
    A send that fails says so after the length. Without the setting nothing
    is written. */
 #define PORT_NET_TRACE_SEND 0
