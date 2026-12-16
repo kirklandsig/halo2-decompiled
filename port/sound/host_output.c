@@ -40,6 +40,42 @@ enum { idle_margin_us = 10000 };
 /* Closing waits this long for the thread beyond the sound still queued. */
 enum { close_grace_ms = 2000 };
 
+/* Following the device's own clock. A sound card plays by a clock of its
+   own, a little fast or slow against the host's (tens of parts in a
+   million are usual, a few thousand are seen), so the queue drains or
+   fills at that rate: through the default 200 ms, a device a thousand
+   parts in a million off would run dry, or have the oldest frames skipped,
+   about every 100 s. The thread watches the level, what is queued plus
+   what the host still holds (as far as the output can tell), averaged
+   over windows of 5 s of the frames it hands on (four leads, when that is
+   longer); the first window after the host starts, or after the queue
+   held its frames back for the lead again (it had run empty) or skipped
+   its oldest frames, gives the level to keep. When two windows running
+   find the level moved the same way by more than a quarter of the lead (and
+   at least two host writes), the thread leaves out single frames (the
+   level grew: the device plays slow) or repeats them (it fell: the device
+   plays fast), spread through its writes and at most two in each, at a
+   rate of a tenth of the distance beyond an eighth of the lead each second,
+   until the level is back within an eighth. A device that keeps the
+   host's clock never moves the level that far, so the host gets every
+   frame as the mixer made it. HALO2_PORT_SOUND_FOLLOW=0 turns it off. */
+enum { follow_window_frames = 5 * sound_output_rate, follow_most_per_write = 2 };
+static const double follow_gain = 0.1; /* frames a second for each frame of distance */
+struct follow {
+    int settled;            /* the level to keep is known */
+    double level;           /* that level, in frames */
+    double sum;             /* this window's levels, added up */
+    unsigned long samples;  /* how many */
+    unsigned long frames;   /* the frames handed on in this window */
+    int strikes;            /* windows running beyond the start: + the level grew, - it fell */
+    int active;
+    double rate;            /* frames left out (+) or repeated (-) for each frame handed on */
+    double owed;            /* left out (+) or repeated (-) still to come */
+};
+static int follow_on;
+static int skipped; /* the oldest frames gave way: the level starts again */
+static unsigned long left_out, repeated;
+
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t wake = PTHREAD_COND_INITIALIZER;   /* frames, the close or an output, for the thread */
 static pthread_cond_t ended = PTHREAD_COND_INITIALIZER;  /* the thread is done with its output */
@@ -104,6 +140,71 @@ static void drop_oldest(unsigned frames)
     first = (first + frames) % capacity;
     count -= frames;
     add(&dropped, frames);
+    skipped = 1;
+}
+
+static void follow_restart(struct follow *f)
+{
+    memset(f, 0, sizeof(*f));
+}
+
+/* The end of a window: its mean level is the level to keep, or is held
+   against it (under the lock). */
+static void follow_window(struct follow *f)
+{
+    double start = lead / 4.0 > 2.0 * sound_host_period ? lead / 4.0 : 2.0 * sound_host_period;
+    double level = f->sum / f->samples;
+    f->sum = 0;
+    f->samples = f->frames = 0;
+    if (!f->settled) {
+        f->level = level;
+        f->settled = 1;
+        return;
+    }
+    double off = level - f->level, distance = off < 0 ? -off : off;
+    if (!f->active) {
+        int way = distance <= start ? 0 : off > 0 ? 1 : -1;
+        if (!way || (way > 0) != (f->strikes > 0))
+            f->strikes = way;
+        else
+            f->strikes += way;
+        f->active = f->strikes >= 2 || f->strikes <= -2;
+    } else if (distance < start / 2) {
+        f->active = f->strikes = 0;
+        f->owed = 0;
+    }
+    f->rate = f->active ? (off > 0 ? 1 : -1) * (distance - start / 2) * follow_gain / sound_output_rate : 0;
+}
+
+/* Takes in frames from the head of the queue into chunk as out frames:
+   the same, or with in - out of them left out, or out - in repeated,
+   spread evenly through them (under the lock). in is more than the
+   frames changed. */
+static void gather(int16_t *chunk, unsigned in, unsigned out)
+{
+    int16_t from[2 * (sound_host_period + follow_most_per_write)];
+    int16_t *to = in == out ? chunk : from;
+    unsigned part = capacity - first < in ? capacity - first : in;
+    memcpy(to, ring + 2 * first, part * 2 * sizeof(*ring));
+    memcpy(to + 2 * part, ring, (in - part) * 2 * sizeof(*ring));
+    first = (first + in) % capacity;
+    count -= in;
+    if (in == out)
+        return;
+    unsigned changes = in > out ? in - out : out - in, next = 1, at = in / (changes + 1), made = 0;
+    for (unsigned i = 0; i < in; ++i) {
+        int here = next <= changes && i == at;
+        if (here)
+            at = ++next * in / (changes + 1);
+        if (here && in > out)
+            continue;
+        for (int times = here ? 2 : 1; times; --times, ++made)
+            memcpy(chunk + 2 * made, from + 2 * i, 2 * sizeof(*chunk));
+    }
+    if (in > out)
+        add(&left_out, changes);
+    else
+        add(&repeated, changes);
 }
 
 void sound_host_underrun(void)
@@ -123,8 +224,11 @@ static void serve(void)
     unsigned long streamed = 0; /* frames since the host's reserve last ran out */
     unsigned long dry_us = frames_us(host->reserve) + idle_margin_us;
     unsigned long lead_us = frames_us(lead);
+    unsigned long window = 4ul * lead > follow_window_frames ? 4ul * lead : follow_window_frames;
     int holding = 1; /* the host is dry: the next frames wait for the lead */
     const struct sound_host *output = host; /* the same until the close is done */
+    struct follow follow;
+    follow_restart(&follow);
     for (;;) {
         uint64_t idle = count ? 0 : monotonic_us();
         while (!count && !closing) {
@@ -156,21 +260,55 @@ static void serve(void)
                 continue;
             }
             holding = 0;
+            follow_restart(&follow);
         }
+        if (skipped) {
+            /* the oldest frames gave way: the level starts again (a host
+               that ran dry while it was fed, its thread or write held up,
+               keeps its level: no frame was lost, and the device is only
+               behind by the time it was dry) */
+            skipped = 0;
+            follow_restart(&follow);
+        }
+        /* this write's frames: as queued, or with frames left out (change
+           above 0) or repeated (below 0) */
         unsigned frames = count < sound_host_period ? count : sound_host_period;
-        unsigned part = capacity - first < frames ? capacity - first : frames;
-        memcpy(chunk, ring + 2 * first, part * 2 * sizeof(*ring));
-        memcpy(chunk + 2 * part, ring, (frames - part) * 2 * sizeof(*ring));
-        first = (first + frames) % capacity;
-        count -= frames;
+        int change = 0;
+        if (follow.active) {
+            follow.owed += follow.rate * frames;
+            if (follow.owed > 2 * follow_most_per_write)
+                follow.owed = 2 * follow_most_per_write;
+            if (follow.owed < -2 * follow_most_per_write)
+                follow.owed = -2 * follow_most_per_write;
+            change = follow.owed >= follow_most_per_write ? follow_most_per_write
+                   : follow.owed <= -follow_most_per_write ? -follow_most_per_write
+                   : (int)follow.owed;
+            unsigned most = (unsigned)(sound_host_period + change), changes = change < 0 ? -change : change;
+            unsigned in = count < most ? count : most;
+            if (change && in > changes) {
+                follow.owed -= change;
+                frames = in - change;
+            } else {
+                change = 0;
+            }
+        }
+        gather(chunk, frames + change, frames);
         pthread_mutex_unlock(&lock);
         int ok = output->play(chunk, frames);
+        unsigned host_has = ok && follow_on && output->holding ? output->holding() : 0;
         pthread_mutex_lock(&lock);
         if (!ok) {
             failed = 1;
             break;
         }
         add(&streamed, frames);
+        if (follow_on && host_has != sound_host_unknown && !closing) {
+            follow.sum += (double)count + host_has;
+            ++follow.samples;
+            follow.frames += frames;
+            if (follow.frames >= window)
+                follow_window(&follow);
+        }
     }
     finished = 1;
     pthread_cond_broadcast(&ended);
@@ -234,7 +372,7 @@ static void queue_close(void)
     while (!finished && pthread_cond_timedwait(&ended, &lock, &deadline) != ETIMEDOUT)
         ;
     int done = finished, played = !failed;
-    unsigned long lost = underruns, gone = dropped;
+    unsigned long lost = underruns, gone = dropped, out = left_out, again = repeated;
     const struct sound_host *output = host;
     int16_t *queued = ring;
     if (done) {
@@ -252,12 +390,16 @@ static void queue_close(void)
     }
     if (lost || gone)
         fprintf(stderr, "sound: %s output: %lu underruns, %lu frames dropped\n", output->name, lost, gone);
+    if (out || again)
+        fprintf(stderr, "sound: %s output: followed the device's clock: %lu frames left out, %lu repeated\n",
+                output->name, out, again);
 }
 
 const struct sound_sink *sound_host_start(const struct sound_host *output)
 {
     static const struct sound_sink sink = {queue_write, queue_close};
     const char *setting = getenv("HALO2_PORT_SOUND_QUEUE_MS");
+    const char *follow = getenv("HALO2_PORT_SOUND_FOLLOW");
     long ms = setting && *setting ? strtol(setting, NULL, 10) : default_queue_ms;
     if (ms < least_queue_ms) ms = least_queue_ms;
     if (ms > most_queue_ms) ms = most_queue_ms;
@@ -277,7 +419,9 @@ const struct sound_sink *sound_host_start(const struct sound_host *output)
             first = count = 0;
             newest_us = 0;
             closing = failed = finished = starved = 0;
-            underruns = dropped = 0;
+            underruns = dropped = left_out = repeated = 0;
+            skipped = 0;
+            follow_on = !(follow && !strcmp(follow, "0"));
             ++outputs;
             pthread_cond_broadcast(&wake);
             started = 1;

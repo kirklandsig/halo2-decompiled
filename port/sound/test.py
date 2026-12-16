@@ -522,7 +522,8 @@ OUTPUT_FILES = ("output.c", "host_output.c", "pulse.c", "alsa.c", "output_window
 OUTPUT_VARIABLES = ("HALO2_PORT_SOUND_PULSE_LIBRARY", "HALO2_PORT_SOUND_ALSA_LIBRARY", "HALO2_PORT_SOUND_ALSA_DEVICE",
                     "HALO2_PORT_SOUND_WINDOWS_LIBRARY", "HALO2_PORT_SOUND_QUEUE_MS", "SOUND_STAND_IN_RECORD",
                     "SOUND_STAND_IN_SLOW", "SOUND_STAND_IN_REFUSE", "SOUND_STAND_IN_FAIL_AFTER",
-                    "SOUND_STAND_IN_HOLD", "HALO2_PORT_SOUND_TICK_MS")
+                    "SOUND_STAND_IN_HOLD", "HALO2_PORT_SOUND_TICK_MS", "SOUND_STAND_IN_PPM",
+                    "HALO2_PORT_SOUND_FOLLOW")
 STAND_IN_CC = ["clang", "--target=i686-linux-gnu", "-m32", "-std=c99", "-O1", "-shared", "-fPIC", "-Wall", "-Wextra",
                "-Werror", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64"]
 # The Windows stand-in: a DLL whose calls test.py exports under the names
@@ -610,6 +611,34 @@ SLOW_PASSES_MS = "1250,1700,1100,1450,1350"
 MINUTE_FRAMES = 60 * 48000
 SLOW_QUEUE_MS = "4000"
 CONTRAST_FRAMES = 15 * 48000
+# A device whose own clock is off the host's (the stand-in's
+# SOUND_STAND_IN_PPM; real cards are tens of parts in a million off, a few
+# thousand at most): DRIFT_PPM fast and as slow, a minute of numbered
+# frames brought every 10 ms, as the device's clock brings them, through
+# the default queue. Followed (host_output.c), the stream stays whole:
+# every frame in order but for single frames repeated (the fast device) or
+# left out (the slow one), DRIFT_LEAST_SHARE of the drift or more and no
+# more than all of it with DRIFT_SPARE_FRAMES, the counts said at the end,
+# nothing dropped and no gap but a busy machine's hold-ups. (The queue
+# starts after two 5 s windows beyond a quarter of its lead, about 20 s in,
+# and then keeps about 2,000 frames from where it settled, so 65 to 72% of
+# the drift was followed at a load of 200.) Not followed
+# (HALO2_PORT_SOUND_FOLLOW=0), the same minute runs the fast device dry
+# from about 33 s on (24 underruns through the kernel library) and has
+# about 4,800 of the oldest frames skipped for the slow one (at about 47 s).
+DRIFT_PPM = 3000
+DRIFT_FRAMES = MINUTE_FRAMES
+DRIFT_ARGUMENTS = ["passes", str(DRIFT_FRAMES), "10"]
+DRIFT_LEAST_SHARE = 0.5
+# The wave output's device takes the whole default lead (its ten blocks,
+# 100 ms), so through the default queue a fast device's drift comes out of
+# the device's own reserve; under Wine at a load near 200 a held-up thread
+# then ran it dry before the queue had started to follow (about 20 s in at
+# DRIFT_PPM), and each refill to ten blocks put the level back where it
+# had settled (one run in two followed nothing). Through 400 ms the queue
+# keeps 100 ms of its own ahead of the device for the drift to come from.
+DRIFT_WINDOWS_QUEUE_MS = "400"
+DRIFT_SPARE_FRAMES = 1000
 # Wine's own wave calls are run with every Wine sound driver switched off
 # for the process, so nothing can play on the machine, and once more with
 # only the kernel sound library's driver, on a configuration of that library
@@ -927,6 +956,56 @@ def slow_pass_checks(minute, contrast, name, calls_wanted, dry_note):
     return results
 
 
+def drift_check(run, name, ppm, dry_note, followed):
+    """A minute from a device DRIFT_PPM off the host's clock (DRIFT_PPM's
+    note): the frames the stand-in took, by their numbers, and what the
+    output said at the end. The minute's record is deleted once read."""
+    numbers = frame_numbers(run.record)
+    run.record.unlink(missing_ok=True)
+    steps = {}
+    for a, b in zip(numbers, numbers[1:]):
+        steps[b - a] = steps.get(b - a, 0) + 1
+    underruns, dropped = run.counts(name)
+    spells = run.spells(dry_note)
+    followed_lines = [re.fullmatch(rf"sound: {name} output: followed the device's clock: (\d+) frames left out, "
+                                   r"(\d+) repeated", l) for l in run.stderr]
+    told = [m for m in followed_lines if m]
+    others = [l for l, m in zip(run.stderr, followed_lines) if not m]
+    way = "fast" if ppm > 0 else "slow"
+    problems = []
+    if not numbers or numbers[0] != 0 or numbers[-1] != DRIFT_FRAMES - 1:
+        problems.append(f"{len(numbers)} frames, from {numbers[:1]} to {numbers[-1:]}")
+    if followed:
+        drift = abs(ppm) * DRIFT_FRAMES // 1000000
+        step = 0 if ppm > 0 else 2
+        changed = steps.get(step, 0)
+        if set(steps) - {1, step}:
+            problems.append(f"steps between frames {sorted(steps.items())[:6]}")
+        if not DRIFT_LEAST_SHARE * drift <= changed <= drift + DRIFT_SPARE_FRAMES:
+            problems.append(f"{changed} frames {'repeated' if ppm > 0 else 'left out'} for a drift of {drift}")
+        said = (0, changed) if ppm > 0 else (changed, 0)
+        if len(told) != 1 or tuple(map(int, told[0].groups())) != said:
+            problems.append("said " + " | ".join(run.stderr))
+        if dropped or any(not re.fullmatch(rf"sound: {name} output: \d+ underruns, 0 frames dropped", l)
+                          for l in others) or (others and not spells):
+            problems.append("reported " + " | ".join(others))
+        problems += hold_up_problems(spells)
+        label = (f"{name} a device {abs(ppm)} parts in a million {way}, followed ({changed} of a drift of {drift} "
+                 f"frames {'repeated' if ppm > 0 else 'left out'}, {hold_up_text(spells)})")
+    else:
+        if told:
+            problems.append("followed: " + " | ".join(run.stderr))
+        if any(b <= a for a, b in zip(numbers, numbers[1:])):
+            problems.append("frames out of order")
+        if ppm > 0 and not (underruns and spells):
+            problems.append(f"no dry spell ({underruns} underruns, {len(spells)} seen)")
+        if ppm < 0 and not dropped:
+            problems.append("nothing skipped")
+        label = (f"{name} the same device, not followed ({underruns} underruns, {dropped} frames dropped, "
+                 f"{len(spells)} dry spells seen)")
+    return label, problems
+
+
 def outputs_linux(host, env, log):
     """The two Linux outputs and the selection, against stand-ins."""
     out = OUT / "outputs"
@@ -988,6 +1067,11 @@ def outputs_linux(host, env, log):
         slow[kind] = (begin(["passes", str(MINUTE_FRAMES), SLOW_PASSES_MS], kind, HALO2_PORT_SOUND_QUEUE_MS=SLOW_QUEUE_MS),
                       begin(["passes", str(CONTRAST_FRAMES), SLOW_PASSES_MS], kind))
         paused[kind] = begin(LONG_PAUSE_ARGUMENTS, kind, **LONG_PAUSE_SETTINGS)
+    # a device fast and slow against the host's clock, followed (and not, through the kernel library)
+    drifting = [(kind, ppm, followed, begin(DRIFT_ARGUMENTS, kind, SOUND_STAND_IN_PPM=str(ppm),
+                                             **({} if followed else {"HALO2_PORT_SOUND_FOLLOW": "0"})))
+                for kind in ("alsa", "pulse") for ppm in (DRIFT_PPM, -DRIFT_PPM)
+                for followed in ((True, False) if kind == "alsa" else (True,))]
 
     def finish():
         for kind, (minute, contrast) in slow.items():
@@ -1001,6 +1085,11 @@ def outputs_linux(host, env, log):
                 check(*long_pause_check(paused[kind].finish(log), kind, dry_note[kind]))
             except (OSError, RuntimeError) as error:
                 failures.append(f"{kind} long pause: {str(error)[-2000:]}")
+        for kind, ppm, followed, drifted in drifting:
+            try:
+                check(*drift_check(drifted.finish(log), kind, ppm, dry_note[kind], followed))
+            except (OSError, RuntimeError) as error:
+                failures.append(f"{kind} drift {ppm}: {str(error)[-2000:]}")
     for kind in ("alsa", "pulse"):
         # the mixer's own spans, as the wave capture has them
         result = attempt(OUT / "mixer_test", [], kind)
@@ -1198,6 +1287,8 @@ def windows_outputs(host_env, log):
     slow = (begin(["passes", str(MINUTE_FRAMES), SLOW_PASSES_MS], "windows", HALO2_PORT_SOUND_QUEUE_MS=SLOW_QUEUE_MS),
             begin(["passes", str(CONTRAST_FRAMES), SLOW_PASSES_MS], "windows"))
     paused = begin(LONG_PAUSE_ARGUMENTS, "windows", **LONG_PAUSE_SETTINGS)
+    drifting = [(ppm, begin(DRIFT_ARGUMENTS, "windows", SOUND_STAND_IN_PPM=str(ppm),
+                            HALO2_PORT_SOUND_QUEUE_MS=DRIFT_WINDOWS_QUEUE_MS)) for ppm in (DRIFT_PPM, -DRIFT_PPM)]
 
     def attempt(arguments, output, **extra):
         counter[0] += 1
@@ -1349,6 +1440,11 @@ def windows_outputs(host_env, log):
             check(*long_pause_check(paused.finish(log), "windows", "dry"))
         except (OSError, RuntimeError) as error:
             failures.append(f"long pause: {str(error)[-2000:]}")
+        for ppm, drifted in drifting:
+            try:
+                check(*drift_check(drifted.finish(log), "windows", ppm, "dry", True))
+            except (OSError, RuntimeError) as error:
+                failures.append(f"drift {ppm}: {str(error)[-2000:]}")
         # after the minute-long runs: the burst's runs at once would hold
         # their threads up
         bad = repeated(["burst", "4800"], "auto", REPEAT_RUNS, REPEAT_AT_ONCE)
