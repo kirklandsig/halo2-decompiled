@@ -1737,6 +1737,26 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // run; control 363 at 1787 B): the keyword `inline` on one callee's definition at a time (it stays out of line, so this
 // function loses that callee's register summary): on 0x142700 403; on 0x1427f0 363; on 0x1428b0 403; on 0x1429d0 363;
 // on 0x17e490 363; on decal_placement_copy 363; on 0x17ee20 363. Body unchanged.
+// M3 lane 16 r282 (fast screens with this file's functions, 0x22bbca, 0x17a8a0 and 0x23aad0, the matched ones MATCH
+// each run; control 363). On the held lead rebuilt from its recipe above (245 at +0x4e): the copy helper's parameters
+// as (out, in) returning `out` (retail's call sets ECX = source before EAX = destination) 189, 0x17ed70 still MATCH;
+// with that, the axes ray through vector3f_scale 160 at +0x21. Left there: the two -1 entry stores, the neighbour
+// loop's XMM registers and products, and the axes ray products. Axes on the 189 form: length computed in the loop
+// 190, that with vector3f_scale 161; the probe record declared at the loop's top 191, with length in the loop 192;
+// the ray rows ahead of the origin rows 191; a named axis pointer 190 (retail's +0x74 base, the i and j products
+// length-first), that with length in the loop 191. Neighbour on the 160 form: the existing scale_particle_vector_2b
+// with a named length or the product inline 160/160 (same code); the origin rows y, z, x 166 (the loads take
+// retail's xmm3/xmm1/xmm2, the products stay length-first); the ray rows j, k, i 159; both 161; the ray rows k, j,
+// i 166; the products with `search_radius * 2.0f` written in each row 215 (1802 B), with rows y, z, x 218; the
+// neighbour direction a loop-local vector (the first one scoped to the head) 160 (same code), with length declared
+// beside it 160 (all three products in place), with length where it is 189, declared ahead of the neighbour record
+// 189. Reading: the compiler orders a product's operands by a rank, higher first; the direction's fields rank below
+// length, so each product copies length and multiplies, where retail's j and k products are in place (their fields
+// rank above length) and its i product is not. Head on the 160 form: world_hit, excluded and cluster above the seed
+// test (retail's store position) in two orders and as one declaration 403/403/403, with the indices typed dword 403
+// (1791 B: the -1, shared with the collision query's -1 arguments, takes EBP from the vector). On main's body: the
+// copy helper (out, in) returning `out` with the axes ray through vector3f_scale 357 (under 8), that with the bool
+// parameter and the mesh record pointer 404 (1772 B). Body unchanged.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)
