@@ -1726,6 +1726,12 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // locally 582 or into the corners after planar_scale 492. Horizontal dot_product2d for forward 595,
 // paired components on every row 890, stepwise 903. Initialize the cone scale or inverse scale at 1
 // before the inputs and divide later 562/560, perspective at -1 494. Input pair via planar_scale 483.
+// M3 lane 15 r232 (fast screen with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290
+// at 2830 B): the sphere arm's two false flags stored plane flag first 292; the left normalize through normalize_inline
+// with the cone width and height read into named locals 536 (2817 B); the forward cross through the file's
+// cross_product_c1a80(up, left, forward) with the cone half extents written into the four edge expressions 509 (2812 B);
+// that with normalize_inline for the left vector 423 (2827 B); the forward cross helper with the cone width and height
+// as named locals 509 (2812 B). Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {

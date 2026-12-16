@@ -1991,6 +1991,12 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // surface masked before its shift `(data & 0x1fff0000) >> 16` 238 (same code); the entry as `(word)data` 304 (1243 B,
 // retail's length); the key adjust's shape-pointer test ahead of the kind test 242 (1248 B); the masked surface with the
 // word entry 304 (1243 B). Body unchanged at 238.
+// M3 lane 15 r232 (fast screens with 0x1829b0, 0x1821d0, 0x182800 and 0x183670, all MATCH; control 238 at 1247/1243 B,
+// +0x2): the origin point set member by member z, y, x through a `point3f const *position` local, the hit kept as an
+// aggregate copy, 311 (1247 B); that plus the hit set y, x, z and published by aggregate assignment 346 (1247 B); both set
+// x, y, z with the aggregate publish 349 (1248 B); the root's two tests as two returns 238 (same code, re-measured); the
+// final block's two tests nested 238 (same code); the transform pointer declared beside the instance, ahead of the plane
+// call, 238 (same code). Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

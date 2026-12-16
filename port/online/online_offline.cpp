@@ -28,6 +28,9 @@
 
 #include "xhv.h"   /* xonline.h, xtl_net.h and xtl.h come with it */
 #include <time.h>
+#ifdef PORT_ONLINE_NATIVE
+#include "online_host.h"   /* the online service trace, port_net_trace */
+#endif
 
 /* ---- private helpers -------------------------------------------------- */
 
@@ -318,7 +321,15 @@ int __stdcall XNetQosServiceLookup(DWORD zero0, DWORD zero1, XNQOS **result)
    (online_service_test.cpp). It keeps each function's address, which the
    test compares with the addresses of the functions it knows, so no name
    is added to the objects. port_online_offline_calls copies the record
-   out; it is a C name, called with the host's convention. */
+   out; it is a C name, called with the host's convention.
+
+   With the switch on, each recorded call also goes to the online service
+   trace (port_net_trace, online_host.h): with PORT_ONLINE_TRACE set, a
+   whole-game run writes the call's name, the return addresses in the
+   game's code of the call and of the calls that led to it, and its count
+   on the standard error, so a run through the menus shows which calls
+   the game makes, from where and in what order (README.md, "The online
+   service from the menus"). */
 
 namespace
 {
@@ -331,26 +342,46 @@ const int port_call_record_size = 128;
 port_call_record port_call_records[port_call_record_size];
 int port_call_record_count;
 
-void port_note_call(const void *function)
+void port_note_call(const void *function, const char *name, const void *frame)
 {
-	for (int i = 0; i < port_call_record_count; i++)
+	unsigned long count = 1;
+	int i;
+	for (i = 0; i < port_call_record_count; i++)
 	{
 		if (port_call_records[i].function == function)
 		{
-			port_call_records[i].count++;
-			return;
+			count = ++port_call_records[i].count;
+			break;
 		}
 	}
-	if (port_call_record_count < port_call_record_size)
+	if (i == port_call_record_count && port_call_record_count < port_call_record_size)
 	{
 		port_call_records[port_call_record_count].function = function;
 		port_call_records[port_call_record_count].count = 1;
 		port_call_record_count++;
 	}
+#ifdef PORT_ONLINE_NATIVE
+	port_net_trace(name, frame, count);
+#else
+	(void)name; (void)frame; (void)count;
+#endif
 }
 }
 
-#define PORT_CALLED(function) port_note_call((const void *)&function)
+/* in the stand-in's own body, so the trace's frame chain starts with its
+   caller's place in the game's code */
+#define PORT_CALLED(function) port_note_call((const void *)&function, #function, __builtin_frame_address(0))
+
+#ifdef PORT_ONLINE_NATIVE
+/* the same record for the online service calls online_native.cpp answers
+   natively (the accounts and sign-in, round 247), so the record and the
+   trace show every online service call past start-up as before; a C name,
+   called with the host's convention */
+extern "C" void __cdecl port_online_note_call(const void *function, const char *name, const void *frame)
+{
+	port_note_call(function, name, frame);
+}
+#endif
 
 /* copies up to maximum entries of the record (the functions and their
    counts), in the order of the first calls, and returns how many there
@@ -378,6 +409,12 @@ HRESULT __stdcall XOnlineStartup(const XONLINE_STARTUP_PARAMS *parameters) { (vo
 HRESULT __stdcall XOnlineCleanup(void) { return S_OK; }
 #endif
 
+/* The accounts and sign-in (XOnlineLogon, XOnlineLogonTaskGetResults,
+   XOnlineGetUsers, XOnlineTaskContinue and XOnlineTaskClose) are
+   online_native.cpp's with the switch on (round 247): the same answers
+   while the port has no accounts, and a sign-in task that ends without a
+   service for an account it has. */
+#ifndef PORT_ONLINE_NATIVE
 /* sign-in: function_6c8b0 0x6c8b0, from the slot profile's sign_in_live
    0x24b824, once the transport has started (so only with the switch on).
    The failure and no task: it frees the task slot it took (function_6b640),
@@ -396,6 +433,7 @@ HRESULT __stdcall XOnlineLogon(const XONLINE_USER *users, const DWORD *services,
 /* online_task_get_logon_status 0x6cd50, only for a sign-in task with a
    handle, which never exists; a failure is its default case, 10 */
 HRESULT __stdcall XOnlineLogonTaskGetResults(XONLINETASK_HANDLE task) { PORT_CALLED(XOnlineLogonTaskGetResults); (void)task; return port_offline_failure; }
+#endif
 
 /* nobody signed in: online_get_logon_users 0x6ced0 (from the screens and
    function_190001's paths) leaves its four users cleared, and
@@ -403,6 +441,7 @@ HRESULT __stdcall XOnlineLogonTaskGetResults(XONLINETASK_HANDLE task) { PORT_CAL
    after a sign-in succeeds */
 XONLINE_USER *__stdcall XOnlineGetLogonUsers(void) { PORT_CALLED(XOnlineGetLogonUsers); return NULL; }
 
+#ifndef PORT_ONLINE_NATIVE
 /* no accounts on this machine: online_get_users 0x6c800 (the gamertag
    select screen, 0x24ae45) returns the count, 0; a failure would also give
    0. Its callers' arrays hold 16 users; nothing is written. */
@@ -414,6 +453,7 @@ HRESULT __stdcall XOnlineGetUsers(XONLINE_USER *users, DWORD *count)
 		*count = 0;
 	return S_OK;
 }
+#endif
 
 /* function_6c8b0's second path and function_6cc10 0x6cc10 (sign-out), both
    only while a sign-in task exists (g_467214 not NONE), which it never
@@ -463,8 +503,10 @@ DWORD __stdcall XOnlineGetNatType(void) { PORT_CALLED(XOnlineGetNatType); return
    game"); a native service will compare with the game's own title */
 BOOL __stdcall XOnlineTitleIdIsSameTitle(DWORD title_id) { PORT_CALLED(XOnlineTitleIdIsSameTitle); (void)title_id; return FALSE; }
 
-/* tasks: none ever starts */
+/* tasks: none ever starts (with the switch on, only a sign-in task of
+   online_native.cpp's, which has these two there) */
 
+#ifndef PORT_ONLINE_NATIVE
 /* online_task_continue 0x6c670, only for a task with a handle and behind
    the sign-in test; a failure would mark the task failed and finished
    (online_task_update 0x6c450) */
@@ -472,6 +514,7 @@ HRESULT __stdcall XOnlineTaskContinue(XONLINETASK_HANDLE task) { PORT_CALLED(XOn
 
 /* function_6b640 0x6b640, only for a task with a handle */
 HRESULT __stdcall XOnlineTaskClose(XONLINETASK_HANDLE task) { PORT_CALLED(XOnlineTaskClose); (void)task; return S_OK; }
+#endif
 
 /* the task-starting calls: each fails and hands back no task, and the game
    frees its slot (function_6b640) */

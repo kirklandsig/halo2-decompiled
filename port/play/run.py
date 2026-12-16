@@ -13,6 +13,9 @@ files the game opened (game path and result) and where the run stopped
     python3 port/play/run.py --no-data --seconds 20           # start-up and frame loop only
     python3 port/play/run.py --script campaign --dry-run      # the command and settings, no run
     python3 port/play/run.py --clean                          # delete every kept frame and scratch root
+    python3 port/play/run.py --script system-link-host --online-loopback 47300,47400 --name host &
+    python3 port/play/run.py --script system-link-join --online-loopback 47400,47300 --name join
+                                                              # two copies on one machine: a system link game
 
 Everything it writes goes under build/ (git ignores it). The data folder is
 only read: the run's d: drive points at it (HALO2_PORT_DRIVE_D), and the
@@ -31,6 +34,7 @@ import os
 import re
 import shutil
 import signal
+import socket
 import struct
 import subprocess
 import sys
@@ -279,34 +283,112 @@ LETTERS_FILE = os.path.join(PLAY_OUT, "map-letters.tsv")
 CACHE_RE = re.compile(r"^cache\d+\.map$", re.IGNORECASE)
 
 
+def letter_label(n):
+    """The n-th letter label from 0: A to Z, then AA, AB and so on."""
+    label = ""
+    while True:
+        label = chr(ord("A") + n % 26) + label
+        n = n // 26 - 1
+        if n < 0:
+            return label
+
+
+def label_index(label):
+    """letter_label's inverse; -1 for anything that is not a label."""
+    if not label or not all("A" <= c <= "Z" for c in label):
+        return -1
+    n = 0
+    for c in label:
+        n = n * 26 + ord(c) - ord("A") + 1
+    return n - 1
+
+
+# How long a run waits for the key's lock, and the age at which a lock is
+# taken to be left over from a run that was killed while it held it (the
+# lock is held for one read and one short write).
+LETTERS_LOCK_WAIT = 60.0
+LETTERS_LOCK_STALE = 30.0
+
+
+class LettersLock:
+    """The map letters' key is shared by every run of a worktree, and two
+    runs started together (two copies of a system link game) letter the
+    same maps at the same moment. A new letter is given under this lock: a
+    folder beside the key, which os.mkdir makes for one process only on
+    every host. A lock older than LETTERS_LOCK_STALE is removed."""
+
+    def __init__(self, path):
+        self.path = path + ".lock"
+
+    def __enter__(self):
+        os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
+        start = time.time()
+        while True:
+            try:
+                os.mkdir(self.path)
+                return self
+            except FileExistsError:
+                try:
+                    if time.time() - os.stat(self.path).st_mtime > LETTERS_LOCK_STALE:
+                        os.rmdir(self.path)
+                        continue
+                except OSError:
+                    continue      # let go of meanwhile: try again at once
+                if time.time() - start > LETTERS_LOCK_WAIT:
+                    raise SystemExit("run.py: the map letters' key is locked (%s): remove the folder "
+                                     "if no other run is going" % self.path)
+                time.sleep(0.02)
+
+    def __exit__(self, *exc):
+        try:
+            os.rmdir(self.path)
+        except OSError:
+            pass
+        return False
+
+
 class MapLetters:
     """Map files named by letter: map A, map B, ... in the order runs first
-    opened them; the key (name to letter) is kept in build/play only."""
+    opened them; the key (name to letter) is kept in build/play only. Runs
+    side by side share the key: a name not yet in it is looked for again
+    in the file under LettersLock, and given the letter after the last one
+    in use there, so two runs never give one letter to two maps or two
+    letters to one map."""
 
     def __init__(self, path=LETTERS_FILE):
         self.path = path
         self.key = {}
-        if os.path.exists(path):
-            with open(path) as f:
-                for line in f:
-                    parts = line.rstrip("\n").split("\t")
-                    if len(parts) == 2:
-                        self.key[parts[1]] = parts[0]
+        self.last = -1       # the highest letter the file gives (to any line)
+        self.read()
+
+    def read(self):
+        """The key's file as it is now. A name the file gives twice (a key
+        two runs wrote at once before round 391) keeps its first letter,
+        and no later map gets either letter again."""
+        if not os.path.exists(self.path):
+            return
+        with open(self.path) as f:
+            for line in f:
+                parts = line.rstrip("\n").split("\t")
+                if len(parts) == 2 and parts[1] and label_index(parts[0]) >= 0:
+                    self.key.setdefault(parts[1], parts[0])
+                    self.last = max(self.last, label_index(parts[0]))
 
     def letter(self, name):
         base = os.path.basename(name).lower()
         if base not in self.key:
-            n = len(self.key)
-            label = ""
-            while True:
-                label = chr(ord("A") + n % 26) + label
-                n = n // 26 - 1
-                if n < 0:
-                    break
-            self.key[base] = label
-            os.makedirs(os.path.dirname(self.path), exist_ok=True)
-            with open(self.path, "a") as f:
-                f.write("%s\t%s\n" % (label, base))
+            with LettersLock(self.path):
+                self.read()          # another run may have lettered it meanwhile
+                if base not in self.key:
+                    label = letter_label(self.last + 1)
+                    line = ("%s\t%s\n" % (label, base)).encode("utf-8")
+                    fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+                    try:
+                        os.write(fd, line)
+                    finally:
+                        os.close(fd)
+                    self.key[base] = label
+                    self.last += 1
         return "map " + self.key[base]
 
     def path_of(self, path, drive="d"):
@@ -435,6 +517,163 @@ def summarise(tag_dir, letters, script_steps=()):
     return out
 
 
+# ---------------------------------------------------------------- time per frame
+
+def chain_places(text):
+    """A sample's call chain (link.py's samples.tsv, innermost first) as
+    places; a return address link.py marks as possibly stale ('?') is left
+    out."""
+    out = []
+    for part in text.split(" <- "):
+        part = part.strip()
+        if not part or part.endswith("?"):
+            continue
+        out.append(place(part))
+    return out
+
+
+def short_name(p):
+    """A function's name without its return type and arguments."""
+    name = p.get("function", p.get("text", "?"))
+    if "(" in name:
+        name = name[:name.index("(")]
+    return name.split(" ")[-1] if " " in name else name
+
+
+def is_game(p):
+    return p.get("source", "").startswith("src/")
+
+
+def frames_at(progress, second):
+    """The frames presented by a run second (progress.tsv's last row at or
+    before it)."""
+    key = next((k for k in (progress[0] if progress else {}) if k.startswith("frames")), None)
+    if key is None:
+        return None
+    n = 0
+    for r in progress:
+        if float(r["seconds"]) > second:
+            break
+        n = int(r[key] or 0)
+    return n
+
+
+def frame_time(samples, progress, start, end=None, top=12):
+    """Where the main thread's time went per presented frame between run
+    seconds START and END, from link.py's --sample rows: the window's frames
+    and seconds, and for each group the share of the main thread's samples
+    and the milliseconds per frame that share is. Groups: the game function
+    each sample is in or under (inclusive), the game's call into the port
+    (the innermost game function and its offset, and the port function the
+    sample is in), and what the thread was doing (running or waiting)."""
+    rows = [r for r in samples if "(main)" in r.get("thread", "")]
+    if end is None and rows:
+        end = float(rows[-1]["seconds"])
+    rows = [r for r in rows if start <= float(r["seconds"]) <= (end if end is not None else 0)]
+    f0, f1 = frames_at(progress, start), frames_at(progress, end or 0)
+    if not rows or f0 is None or f1 is None or f1 <= f0 or end <= start:
+        return None
+    seconds, frames = end - start, f1 - f0
+    per_frame = 1000.0 * seconds / frames
+    n = len(rows)
+    inclusive, boundary, doing, inner_port, depth = {}, {}, {}, {}, {}
+    for r in rows:
+        chain = chain_places(r.get("calls (innermost first; ? a return address that may be stale)", ""))
+        at = place(r.get("at", ""))
+        if "function" in at:
+            chain = [at] + chain
+        seen = set()
+        for i, p in enumerate(chain):
+            if is_game(p):
+                name = short_name(p)
+                if name not in seen:
+                    seen.add(name)
+                    inclusive[name] = inclusive.get(name, 0) + 1
+                    depth[name] = max(depth.get(name, 0), len(chain) - i)
+        game = next((p for p in chain if is_game(p)), None)
+        port = [p for p in chain[:chain.index(game)] if "function" in p] if game else \
+            [p for p in chain if "function" in p]
+        if game is None:
+            key = "no game function on the stack"
+        elif not port and chain and chain[0] is game:
+            key = "%s+%s itself (game code)" % (short_name(game), game["offset"])
+        else:
+            key = "%s+%s -> %s" % (short_name(game), game["offset"],
+                                   short_name(port[-1]) if port else "outside the image's code")
+        boundary[key] = boundary.get(key, 0) + 1
+        if port:
+            inner_port[short_name(port[0])] = inner_port.get(short_name(port[0]), 0) + 1
+        what = r.get("doing", "?").split(" (")[0]
+        doing[what] = doing.get(what, 0) + 1
+
+    def table(d):
+        return [{"name": k, "samples": v, "share": round(100.0 * v / n, 1),
+                 "ms per frame": round(per_frame * v / n, 1)}
+                for k, v in sorted(d.items(), key=lambda kv: (-kv[1], kv[0]))[:top]]
+    # the frame loop's own callers, in (nearly) every sample: named once
+    always = sorted((k for k, v in inclusive.items() if v >= 0.95 * n), key=lambda k: depth.get(k, 0))
+    for k in always:
+        del inclusive[k]
+    return {"from": start, "to": end, "seconds": round(seconds, 2), "frames": frames,
+            "frames per second": round(frames / seconds, 2), "ms per frame": round(per_frame, 1),
+            "samples": n, "in every sample": always, "doing": table(doing),
+            "under game function": table(inclusive),
+            "game call into the port": table(boundary), "innermost port function": table(inner_port)}
+
+
+def note_counts(path):
+    """The graphics device's counters in a frame's note (the frame file's
+    name with .txt added): {label: number} for each line whose value is one
+    whole number, in the note's order, and the frame's number."""
+    counts, frame = {}, None
+    try:
+        with open(path) as f:
+            for line in f:
+                label, _, value = line.rstrip("\n").partition("\t")
+                if label == "frame" and value.isdigit():
+                    frame = int(value)
+                elif value.isdigit():
+                    counts[label] = int(value)
+    except OSError:
+        return None, {}
+    return frame, counts
+
+
+def work_per_frame(notes, start, end=None):
+    """The device's work per presented frame between two kept frames' notes
+    (the first and the last kept from run second START to END): each
+    counter that moved, per frame. notes: [(run second, note path)]."""
+    inside = sorted((s, p) for s, p in notes if s >= start and (end is None or s <= end))
+    if len(inside) < 2:
+        return None
+    f0, c0 = note_counts(inside[0][1])
+    f1, c1 = note_counts(inside[-1][1])
+    if f0 is None or f1 is None or f1 <= f0:
+        return None
+    frames = f1 - f0
+    rows = [{"name": k, "per frame": round((c1[k] - c0[k]) / float(frames), 1)}
+            for k in c1 if k in c0 and c1[k] != c0[k]]
+    return {"from frame": f0, "to frame": f1, "frames": frames, "counters": rows}
+
+
+def frame_time_text(ft):
+    lines = ["time per frame (the main thread's samples from %.1f to %.1f s of the run: %d frames in %.1f s, "
+             "%.2f a second, %.1f ms each; %d samples):" % (ft["from"], ft["to"], ft["frames"], ft["seconds"],
+                                                           ft["frames per second"], ft["ms per frame"],
+                                                           ft["samples"])]
+    if ft["in every sample"]:
+        lines.append("  in 95%% of the samples or more (outermost first): %s" % " -> ".join(ft["in every sample"]))
+    for title, key in (("what the main thread was doing", "doing"),
+                       ("under each game function (inclusive)", "under game function"),
+                       ("the game's call into the port (game function+offset -> port function called)",
+                        "game call into the port"),
+                       ("the innermost port function", "innermost port function")):
+        lines.append("  %s:" % title)
+        for t in ft[key]:
+            lines.append("    %5.1f%%  %7.1f ms  %s" % (t["share"], t["ms per frame"], t["name"]))
+    return lines
+
+
 def game_path(f):
     drive = f["drive"].rstrip(":") or "?"
     return "%s:\\%s" % (drive, f["path"].replace("/", "\\"))
@@ -464,6 +703,9 @@ def report_text(settings, summary, frames):
                      settings["port_opt"], "yes" if settings["data"] else "no",
                      ", ".join(settings["stand_ins"]) or "none", ", ".join(settings["defines"]) or "none",
                      "on" if settings["trace"] else "off"))
+    if settings.get("env") or settings.get("link_args"):
+        lines[-1] += "; run settings %s; link.py options %s" % (
+            ", ".join(settings.get("env") or []) or "none", " ".join(settings.get("link_args") or []) or "none")
     lines.append("")
     r = summary.get("reached", {})
     if r:
@@ -487,6 +729,16 @@ def report_text(settings, summary, frames):
             s["missing"], s["group"], s["called from"]["text"]))
     else:
         lines.append("stopped: %s" % s.get("text", "?"))
+    if summary.get("time per frame"):
+        lines.append("")
+        lines += frame_time_text(summary["time per frame"])
+    w = summary.get("work per frame")
+    if w:
+        lines.append("")
+        lines.append("the graphics device's work per frame (its notes of frames %d and %d, %d frames apart):" % (
+            w["from frame"], w["to frame"], w["frames"]))
+        for c in w["counters"]:
+            lines.append("  %12.1f  %s" % (c["per frame"], c["name"]))
     if summary.get("gamepad"):
         lines.append("")
         lines.append("gamepad (script second, line, step, run second, the line's note):")
@@ -542,9 +794,19 @@ def stop_group(proc):
     proc.wait()
 
 
+# --seconds 0: link.py's run takes a time limit, so a run with none gets one
+# it never reaches (ten years); run.py's own stop (Ctrl-C, SIGTERM) ends it
+NO_LIMIT_SECONDS = 10 * 365 * 24 * 3600
+
+# the host's display settings: taken out of the run's environment, so
+# nothing the run loads can open a window (port/play's runs are headless)
+DISPLAY_SETTINGS = ("DISPLAY", "WAYLAND_DISPLAY")
+
+
 def link_command(args, tag, script, port_root, use_frame_file):
     cmd = [sys.executable, args.link, "--compiler", "clang", "--tag", tag, "--jobs", str(args.jobs),
-           "--reuse", "--port-opt", args.port_opt, "--run", "%g" % args.seconds,
+           "--reuse", "--port-opt", args.port_opt, "--run",
+           "%g" % args.seconds if args.seconds else str(NO_LIMIT_SECONDS),
            "--port-root", port_root, "--stack-words", "256"]
     if args.trace:
         cmd.append("--trace-files")
@@ -564,6 +826,61 @@ def link_command(args, tag, script, port_root, use_frame_file):
     return cmd
 
 
+# --online-loopback: the highest port base a copy may take (port/online's
+# settings: the game's datagram ports 1000 to 1006 are added to the base,
+# and the sum must be a port number)
+LOOPBACK_BASE_MAX = 65535 - 1006
+
+
+def online_loopback(text):
+    """The bases of --online-loopback: this copy's first, then the other
+    copies' on the same machine. Each a number up to LOOPBACK_BASE_MAX, no
+    two the same (two copies on one machine cannot share a base)."""
+    try:
+        bases = [int(x) for x in text.split(",") if x.strip()]
+    except ValueError:
+        raise SystemExit("run.py: --online-loopback takes port bases, a comma list of numbers")
+    if not bases or any(b < 0 or b > LOOPBACK_BASE_MAX for b in bases):
+        raise SystemExit("run.py: --online-loopback: each base is 0 to %d" % LOOPBACK_BASE_MAX)
+    if len(set(bases)) != len(bases):
+        raise SystemExit("run.py: --online-loopback: copies on one machine need bases of their own")
+    return bases
+
+
+# The game's datagram ports, each added to a copy's base (port/online's
+# settings), and the address port/online binds them on.
+GAME_PORTS = range(1000, 1007)
+GAME_PORTS_ADDRESS = "0.0.0.0"
+
+
+def ports_in_use(base, address=GAME_PORTS_ADDRESS):
+    """The ports of a copy's base that another process holds now. A copy
+    whose port is taken does not get it: round 391's first pair had a host
+    that held one of the five ports a lobby holds, and the other copy's
+    search never found its game (the next pair, on bases of its own,
+    did). So a run with --online-loopback checks its own base first."""
+    busy = []
+    for port in GAME_PORTS:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            s.bind((address, base + port))
+        except OSError:
+            busy.append(base + port)
+        finally:
+            s.close()
+    return busy
+
+
+def loopback_env(bases):
+    """port/online's settings for a copy on the loopback address
+    (port/online/README.md, "Settings"): nothing it sends leaves the
+    machine, and its broadcasts reach the other copies' bases too."""
+    env = ["PORT_ONLINE_ADDRESS=127.0.0.1", "PORT_ONLINE_PORT_BASE=%d" % bases[0]]
+    if bases[1:]:
+        env.append("PORT_ONLINE_LINK_BASES=" + ",".join(str(b) for b in bases[1:]))
+    return env
+
+
 def run_environment(args):
     env = dict(os.environ)
     for name in list(env):
@@ -571,6 +888,9 @@ def run_environment(args):
             del env[name]
     if args.data:
         env["HALO2_PORT_DRIVE_D"] = args.data
+    if not getattr(args, "keep_display", False):
+        for name in DISPLAY_SETTINGS:
+            env.pop(name, None)
     if args.graphics == "vulkan":
         env["HALO2_PORT_GRAPHICS"] = "vulkan"
     else:
@@ -618,7 +938,9 @@ def main(argv=None):
     ap.add_argument("--tag", help="link.py's tag, build/port/TAG (default: play-NAME); runs at the same time "
                                   "need tags of their own")
     ap.add_argument("--script", help="a gamepad script of port/play/scripts (its name) or a path")
-    ap.add_argument("--seconds", type=float, default=120, help="the run's time limit (default 120)")
+    ap.add_argument("--seconds", type=float, default=120,
+                    help="the run's time limit (default 120); 0: no limit, the run goes until run.py is "
+                         "stopped (Ctrl-C or SIGTERM), for a supervised run that waits on a screen")
     ap.add_argument("--data", default=os.environ.get("HALO2_PORT_DRIVE_D"),
                     help="the folder that holds the user's maps folder, the run's d: (default: "
                          "$HALO2_PORT_DRIVE_D); only read")
@@ -634,9 +956,22 @@ def main(argv=None):
     ap.add_argument("--every", type=float, help="keep the newest frame every SECONDS of the run")
     ap.add_argument("--at", default="", help="run seconds at which to keep the newest frame, a comma list")
     ap.add_argument("--png", action="store_true", help="a PNG copy beside each kept frame, to look at")
-    ap.add_argument("--sample", type=float, help="link.py's --sample")
+    ap.add_argument("--sample", type=float, help="link.py's --sample; the report then gives the time per frame "
+                                                 "by game call")
+    ap.add_argument("--profile-from", type=float, help="with --sample: the run second the time per frame starts "
+                                                       "from (default: 10 s after the gamepad's last step)")
+    ap.add_argument("--profile-to", type=float, help="with --sample: the run second it ends at (default: the "
+                                                     "last sample)")
+    ap.add_argument("--keep-display", action="store_true",
+                    help="keep DISPLAY and WAYLAND_DISPLAY for the run (by default run.py takes them out of "
+                         "the run's environment, so nothing of the run can open a window)")
     ap.add_argument("--watch", action="append", default=[], help="link.py's --watch (repeatable)")
     ap.add_argument("--no-trace", dest="trace", action="store_false", help="no file trace (strace slows the run)")
+    ap.add_argument("--online-loopback", metavar="BASE[,OTHER...]",
+                    help="port/online's native families on the loopback address: link.py's --online-native, "
+                         "PORT_ONLINE_ADDRESS=127.0.0.1, this copy's port base BASE and the other copies' "
+                         "bases in PORT_ONLINE_LINK_BASES (two copies on one machine: one run.py each, "
+                         "the bases swapped)")
     ap.add_argument("--env", action="append", default=[], help="NAME=VALUE for the run (repeatable)")
     ap.add_argument("--link-arg", action="append", default=[], help="any other link.py option (repeatable)")
     ap.add_argument("--jobs", type=int, default=12)
@@ -662,8 +997,15 @@ def main(argv=None):
         raise SystemExit("run.py: --frames and --at take comma lists of numbers")
     if args.exact_frame and len(args.frames) != 1:
         raise SystemExit("run.py: --exact-frame takes one frame number")
+    if args.seconds < 0:
+        raise SystemExit("run.py: --seconds takes 0 (no limit) or more")
     if not re.match(r"^[\w.-]+$", args.name):
         raise SystemExit("run.py: a run's name is letters, digits, '.', '_' and '-'")
+    loopback = online_loopback(args.online_loopback) if args.online_loopback is not None else []
+    if loopback:
+        if "--online-native" not in args.link_arg:
+            args.link_arg = args.link_arg + ["--online-native"]
+        args.env = loopback_env(loopback) + args.env  # a later --env of the same name wins
     tag = args.tag or "play-" + args.name
     script = find_script(args.script)
     steps, problems = read_script(script) if script else ([], [])
@@ -680,14 +1022,30 @@ def main(argv=None):
                 "seconds": args.seconds, "graphics": args.graphics, "port_opt": args.port_opt,
                 "data": bool(args.data), "stand_ins": args.stand_in, "defines": args.define,
                 "trace": args.trace, "frames": args.frames, "every": args.every, "at": args.at,
-                "steps": len(steps)}
+                "env": args.env, "link_args": args.link_arg, "online_loopback": loopback, "steps": len(steps)}
+    if args.report_only and os.path.exists(os.path.join(run_dir, "settings.json")):
+        # the report of a run already made: its own settings, not today's
+        with open(os.path.join(run_dir, "settings.json")) as f:
+            settings = json.load(f)
+        kept_script = os.path.join(ROOT, settings["script"]) if settings.get("script") else None
+        steps = read_script(kept_script)[0] if kept_script and os.path.exists(kept_script) else []
     if args.dry_run:
         print("command: %s" % " ".join(cmd))
         print("run environment: %s" % ", ".join("%s=%s" % (k, "(the data folder)" if k == "HALO2_PORT_DRIVE_D"
                                                            else env[k]) for k in sorted(env)
-                                                 if k.startswith("HALO2_PORT_")))
+                                                 if k.startswith("HALO2_PORT_")
+                                                 or any(e.split("=", 1)[0] == k for e in args.env)))
+        print("display settings: %s" % ("kept" if args.keep_display else "taken out (%s)" % ", ".join(
+            DISPLAY_SETTINGS)))
         print("settings: %s" % json.dumps(settings, sort_keys=True))
         return 0
+
+    if loopback and not args.report_only:
+        busy = ports_in_use(loopback[0])
+        if busy:
+            raise SystemExit("run.py: --online-loopback %d: port %s in use by another process (a copy needs "
+                             "its base plus %d to %d free); give this copy another base" % (
+                                 loopback[0], ", ".join(str(b) for b in busy), GAME_PORTS[0], GAME_PORTS[-1]))
 
     letters = MapLetters(os.path.join(args.out, "map-letters.tsv"))
     keeper = FrameKeeper(os.path.join(tag_dir, "run", "frame.bmp"), os.path.join(run_dir, "frames"),
@@ -709,7 +1067,7 @@ def main(argv=None):
             proc = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
                                     stdin=subprocess.DEVNULL, start_new_session=True)
             previous = signal.signal(signal.SIGTERM, stop_signal)
-            limit = launched + args.seconds + 3600
+            limit = launched + args.seconds + 3600 if args.seconds else None
             try:
                 while proc.poll() is None:
                     time.sleep(0.25)
@@ -717,17 +1075,24 @@ def main(argv=None):
                         run_started = time.time()
                     if run_started is not None and keeper.wanted():
                         keeper.poll(time.time() - run_started)
-                    if time.time() > limit:
+                    if limit is not None and time.time() > limit:
                         stop_group(proc)
                         break
             except (KeyboardInterrupt, Stopped):
                 # stopped from outside: the run's drive folders (the game's
-                # cache copies of the user's maps among them) go now, as
-                # link.py would have deleted them after a whole run
+                # cache copies of the user's maps among them) and link.py's
+                # frame file go now, as link.py would have deleted them after
+                # a whole run
                 stop_group(proc)
                 if os.path.isdir(port_root):
                     shutil.rmtree(port_root)
-                raise
+                for leftover in ("frame.bmp", "frame.bmp.txt"):
+                    if os.path.exists(os.path.join(rdir, leftover)):
+                        os.unlink(os.path.join(rdir, leftover))
+                print("run.py: stopped from outside after %.0f s of the run; the run is stopped and its scratch "
+                      "root deleted (no report: link.py writes its files only at the end of a run)" % (
+                          time.time() - (run_started or launched)))
+                return 130
             finally:
                 signal.signal(signal.SIGTERM, previous)
         # the scratch root: link.py deletes the drive folders the run made;
@@ -749,17 +1114,45 @@ def main(argv=None):
             continue
         counts.update({"number": number, "second": second, "file": os.path.relpath(path, ROOT), "why": why})
         frames.append(counts)
+    kept_list = os.path.join(run_dir, "frames.tsv")
+    if not args.report_only:
+        # the kept frames' run seconds, for a report written again later
+        with open(kept_list, "w") as f:
+            f.write("frame\tsecond\twhy\n")
+            for number, second, path, why in keeper.kept:
+                f.write("%d\t%.2f\t%s\n" % (number, second, why))
     if args.report_only and os.path.isdir(os.path.join(run_dir, "frames")):
+        known = dict((int(r["frame"]), r) for r in read_tsv(kept_list) if r.get("frame", "").isdigit())
         for name in sorted(os.listdir(os.path.join(run_dir, "frames"))):
             m = re.match(r"frame-(\d+)\.bmp$", name)
             if m:
                 path = os.path.join(run_dir, "frames", name)
                 counts = frame_numbers(path)
-                counts.update({"number": int(m.group(1)), "second": 0.0, "file": os.path.relpath(path, ROOT),
-                               "why": "kept before"})
+                row = known.get(int(m.group(1)), {})
+                counts.update({"number": int(m.group(1)), "second": float(row.get("second", 0) or 0),
+                               "file": os.path.relpath(path, ROOT), "why": row.get("why", "kept before")})
                 frames.append(counts)
-    summary = summarise(run_dir if os.path.exists(os.path.join(run_dir, "run.txt")) else tag_dir,
-                        letters, steps)
+    base = run_dir if os.path.exists(os.path.join(run_dir, "run.txt")) else tag_dir
+    summary = summarise(base, letters, steps)
+    samples = read_tsv(os.path.join(base, "samples.tsv"))
+    if samples:
+        start = args.profile_from
+        if start is None:
+            seconds = [p["run second"] for p in summary.get("gamepad", []) if p.get("run second") is not None]
+            start = (max(seconds) if seconds else 0.0) + 10.0
+        ft = frame_time(samples, read_tsv(os.path.join(base, "progress.tsv")), start, args.profile_to)
+        if ft:
+            summary["time per frame"] = ft
+    notes = [(f["second"], os.path.join(ROOT, f["file"]) + ".txt") for f in frames
+             if os.path.exists(os.path.join(ROOT, f["file"]) + ".txt")]
+    if notes:
+        start = args.profile_from
+        if start is None:
+            seconds = [p["run second"] for p in summary.get("gamepad", []) if p.get("run second") is not None]
+            start = (max(seconds) if seconds else 0.0) + 10.0
+        work = work_per_frame(notes, start, args.profile_to)
+        if work:
+            summary["work per frame"] = work
     with open(os.path.join(run_dir, "report.json"), "w") as f:
         json.dump({"settings": settings, "summary": summary, "frames": frames}, f, indent=1, sort_keys=True)
     text = report_text(settings, summary, frames)
