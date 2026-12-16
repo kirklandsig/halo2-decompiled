@@ -2017,6 +2017,15 @@ struct s_physics_initial_state
 // first +0x2: both helpers stay out of line and the frame grows to 0x3c); the old side dot alone through dot3f_kij 74 (only
 // the side-dot tail reorders, 71 rows marked; a one-point gain, not kept); the new side dot alone through dot3f_kij 76.
 // The rotation's j and k products still load the axis first at +0x1f3. Body unchanged.
+// The branch displacement differs at +0x1f3. The axis loads first in four products from
+// +0x2a3. Component setters for the two axes 351, all four directions 432, all seven input
+// records 420, also default velocity 478. Horizontal dot plus vertical term via dot_product2d
+// or dot_product2d_stepwise on the two side dots 76/100, all four projections 101/160.
+// Scaled velocity as an aggregate 204, vector3f_assign into a separate value 183 or into
+// the sample 216, scaling the sample in a loop 225. The 216 uses eight j and k memory
+// multiplies where retail uses four. The movement provider's channel_valid on the input
+// or stored animation 129/140, with s_source_a 137/116. With vector3f_assign into velocity
+// using a named scale or field reads, input animation 131/192, stored animation 145/208.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,
