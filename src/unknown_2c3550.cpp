@@ -1803,6 +1803,11 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // walking a pointer down from `&inserted[inserted_count]` 710 (2993 B); `previous_direction` declared at function
 // scope and the frame-map result named once for the `world_start` fallback 625 each (same code). Still BLOCKED-BY
 // 0x2c0d60 and 0x2c0d00. Body unchanged at 625.
+// M3 lane 15 r236 (fast screen with the 12 matched peers MATCH each run; control 625 at 2986/2986 B, +0xa): the
+// state-point obstacle's group stored before its flags 627; the walked node's height stored first in the previous
+// point 713; the step's frame index as long 716; the transformed height cleared first in both centre loops 718; the
+// segment delta's height cleared before the planar difference 689. Body unchanged; still BLOCKED-BY 0x2c0d60 and
+// 0x2c0d00.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

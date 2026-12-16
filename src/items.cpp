@@ -2055,6 +2055,19 @@ struct s_item_flags_view_10b850
 // al=693`); swapped flow `collision.type == 1 && (collision.value_58 & 0x20)` 855 (`4096 B`); `length > 0.0f` in flow
 // 858 (`4096 B`); `slow && !(collision.value_58 & 0x20)`-first settle guard 861 (`4096 B`); direct `if (value_13a <
 // 254) value_13a++` bounce-count clamp 874 (`4141 B, fr=0x158`). Still BLOCKED-BY 0x16a040. Body unchanged at 748.
+// M3 lane GA r167 (12 untried compiled fast trials on the 748 base with all 15 matched peers 0x10b190, 0x10b360,
+// 0x10b4d0, 0x10c880, 0x10ca80, 0x10d5f0, 0x10d710, 0x109a00, 0x146320, 0x168f40, 0x1697c0, 0x181db0, 0x170d70,
+// 0x1ecf50 and 0x1eb550 MATCH every run, 0 caveats; control 748 at 4096/4096 B, +0x2, fr=0x14c, ins=878/877, eq=130,
+// al=670, mk=544; body unchanged): member-assigned `position` and `ray`, constant-first bounce/flow correction products
+// (`-1.4f * dot`, `-1.8f * dot`, `1.8f * lift`), and reversed `floor`/`slow` compares with `short material` all tie 748
+// (`4096 B`, identical code); `carrier_delta`-first explicit velocity addition 751 (`4113 B, eq=143, al=654`); existing
+// `real_point3d_set` on both nudges 759 (`4112 B, eq=134`) and on predicted `position` plus both nudges 796 (`4102 B`);
+// existing `basis_dot_xzy` at `slow` and `bounce` dots 784 (`4106 B`); multi-use `sine`/`cosine` locals across the four
+// spin calls 840 (`4075 B`, hoists `1.0f - cosine` above the marker copy); existing `vector3f_assign` on `ray` 844
+// (`4138 B, fr=0x158`); case-4 separate type lookup and `ITEM_GET` without `header` 844 (`4138 B, fr=0x158`); inline
+// no-gravity test without reusing `update_position` 857 (`4096 B`, folds to `test byte, 4`); re-indexed `ITEM_GET` on
+// bit 29 872 (`4106 B`, emits direct memory OR with an extra pool reload). Still BLOCKED-BY 0x16a040. Body unchanged at
+// 748.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

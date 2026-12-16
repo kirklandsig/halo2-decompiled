@@ -3198,6 +3198,16 @@ static __forceinline long player_round_ticks(real value)
 // seat-arm clears through `actions` 649 each, the seat `accepted` assigned in each arm 649 and the lunge offset as a
 // `vector3f` 649 (the same code each). Still BLOCKED-BY contributor `0xccd20` and `0xe68c0`'s file flags. Body
 // unchanged at 649.
+// M3 lane 16 r278 (fast screen with 0x151c10, 0x151c90, 0x151940, 0x151aa0, 0x151b80, 0xccd20 and 0x14d3a0, MATCH each
+// run; control 649 at 2740 B). Reading: retail stores into no argument home; ours packs the idle flags and the rounding
+// inputs into the dead player-index and input homes, and holds `first` in EDI through the activity calls where retail
+// keeps it in its rounding cell (re-read for the last clamp) and gives EDI to unit_index, so retail's first packing
+// needs the extra cell. Forms: the record's flags word declared without its bitfield overlay 649 (the six flag-using
+// peers MATCH; the leftover after each set is still the field address); the decayed count clamped by `if (ticks < 0)
+// ticks = 0;` alone 657 (2733 B); the lunge cooldown through the file's player_round_ticks 649 and the two idle limits
+// through it 649 (the same code each); the no-parent reset as two statements 649 (a repeat of r322's form); the record
+// getter written as a byte offset times 0x21c 649 (its 16 other users MATCH). Body unchanged; still BLOCKED-BY
+// contributor `0xccd20` expanding here and `0xe68c0`'s file flags.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

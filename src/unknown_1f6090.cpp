@@ -1046,6 +1046,16 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // NONE test through `actor`, only the call's argument through `actor_get` 1509 (same code); `distance` declared with the
 // head's locals 1509 (same code); the 0x6d1 flag cleared first and set under the test 1573 (7132 B); the block lookup's
 // index read through `actor_get` 1581 (7120 B). Body unchanged.
+// M3 lane GA r166 (13 untried compiled fast trials across 2 batches with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590,
+// 0x26d100, 0x1f8660, 0x1f50e0, 0x146650, 0x1fa600 and 0xe70b0 MATCH every run; control 1509 at 7132/7132 B, +0x2,
+// fr=0x1ac, 79/77 calls; body unchanged): re-reading `entry->surface_index` in the `action == 0` `else` path and
+// duplicating `actor->unknown5d0 = false` into both `unknown4ac` sub-arms tie 1509 (`7132 B`); throttle `scale`
+// ternaries 1576 (`7132 B`); kind-1 `ai_properties` `shift` ternary and pending-jump `if/else` dropping `jumped` alone
+// both 1578 (`7132 B`); dropping `unit_index` in the entry-requests block, nested weave `if` dropping the comma
+// expression with `short ticks`, and `switch (axis)` after `axis = override_axis` all 1591 (`7120 B`); dropping
+// `unit_index` in the `unknown225` block (alone or in all three blocks), existing `vector3f_add` for the timed-jump
+// target, and two `point2f` copies for the pending-jump tail all 1596 (`7116 B`); shared target-clear bool across
+// kind-1 and kind-4 1620 (`7092 B, c=78/77`). Body unchanged at 1509.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

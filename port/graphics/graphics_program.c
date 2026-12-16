@@ -231,7 +231,7 @@ static int port_program_run_words(float const inputs[PORT_VERTEX_REGISTERS][4], 
 		/* temporary 12 is the position output */
 		memcpy(temporaries[12], outputs[0], sizeof(outputs[0]));
 		if (indexed)
-			constant_index += (long)floorf(address);
+			constant_index += (long)port_floorf(address);
 		constant = constant_index >= 0 && constant_index < PORT_VERTEX_CONSTANTS ?
 			port_graphics.vertex_constants[constant_index] : NULL;
 		{
@@ -281,8 +281,8 @@ static int port_program_run_words(float const inputs[PORT_VERTEX_REGISTERS][4], 
 		case 3: scalar[0] = scalar[1] = scalar[2] = scalar[3] = port_rcc(s); break;
 		case 4: scalar[0] = scalar[1] = scalar[2] = scalar[3] = 1.0f / sqrtf(fabsf(s)); break;
 		case 5:
-			scalar[0] = exp2f(floorf(s));
-			scalar[1] = s - floorf(s);
+			scalar[0] = exp2f(port_floorf(s));
+			scalar[1] = s - port_floorf(s);
 			scalar[2] = exp2f(s);
 			scalar[3] = 1.0f;
 			break;
@@ -294,7 +294,7 @@ static int port_program_run_words(float const inputs[PORT_VERTEX_REGISTERS][4], 
 			}
 			else
 			{
-				float e = floorf(log2f(fabsf(s)));
+				float e = port_floorf(log2f(fabsf(s)));
 				scalar[0] = e;
 				scalar[1] = fabsf(s) / exp2f(e);
 				scalar[2] = log2f(fabsf(s));
@@ -502,7 +502,7 @@ static int port_program_run_steps(float const inputs[PORT_VERTEX_REGISTERS][4], 
 			memcpy(temporaries[12], outputs[0], sizeof(outputs[0]));
 		constant_index = step->constant_index;
 		if (step->indexed)
-			constant_index += (long)floorf(address);
+			constant_index += (long)port_floorf(address);
 		{
 			static float const zero[4];
 			constant = constant_index >= 0 && constant_index < PORT_VERTEX_CONSTANTS ?
@@ -556,8 +556,8 @@ static int port_program_run_steps(float const inputs[PORT_VERTEX_REGISTERS][4], 
 		case 4: s = c[0]; scalar[0] = scalar[1] = scalar[2] = scalar[3] = 1.0f / sqrtf(fabsf(s)); break;
 		case 5:
 			s = c[0];
-			scalar[0] = exp2f(floorf(s));
-			scalar[1] = s - floorf(s);
+			scalar[0] = exp2f(port_floorf(s));
+			scalar[1] = s - port_floorf(s);
 			scalar[2] = exp2f(s);
 			scalar[3] = 1.0f;
 			break;
@@ -570,7 +570,7 @@ static int port_program_run_steps(float const inputs[PORT_VERTEX_REGISTERS][4], 
 			}
 			else
 			{
-				float e = floorf(log2f(fabsf(s)));
+				float e = port_floorf(log2f(fabsf(s)));
 				scalar[0] = e;
 				scalar[1] = fabsf(s) / exp2f(e);
 				scalar[2] = log2f(fabsf(s));

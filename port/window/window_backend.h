@@ -76,6 +76,9 @@ extern const struct port_window_backend port_window_system_backend;
    handed to a stand-in of the test's from now on and at a later opening;
    NULL gives the system's own back. 1 when the name is one of the five */
 int port_window_system_stand_in(const char *name, void *call);
+/* for tests of the system's backend: how many times the window asked
+   again for a size the system cut while the display read no size */
+unsigned long port_window_system_asked_again(void);
 #endif
 
 /* events, from the backend's pump (on the presenting thread) */

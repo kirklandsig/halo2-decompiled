@@ -1254,6 +1254,17 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // parameter at each use 463 (1610 B); the two session locals declared the other way round 319; the result flag
 // declared inside the outer block 317 (same code); the owner's 0x3c pointer read ahead of the elapsed time 400.
 // Diagnostic only: the data getter under one more test 398 (1589 B). Still BLOCKED-BY 0x5b080. Body unchanged.
+// M3 lane GA r166 (10 untried compiled fast trials with all 12 matched peers 0x5b080, 0x5b040, 0x5b060, 0x58d20,
+// 0x706f0, 0x71e00, 0x71ff0, 0x72140, 0x71480, 0x6d380, 0x6d4c0 and 0x75890 MATCH every run; control 317 at
+// 1597/1589 B, +0x7, fr=0x3e4, 53/52 calls; body unchanged): nesting the early `field_358` / max-players check,
+// splitting the state-0 `||` into `if`/`else if`, reading the configuration global through a const pointer in the
+// state-0 check, nesting `else` around the `function_1934b0` check, nesting the `function_193470` fallback inside
+// `if (!local_25)`, and declaring `local_23` as `unsigned __int64` directly all tie 317 (`1597 B`, same code);
+// inlining the deadline sum (`arg_0+0x974` ahead of `local_8+0x59c`) without `local_27` and testing `local_14.kind == 0`
+// (alone or with the nested `function_193470` fallback) 314 (`1597 B, al=182, mk=96`, -3 under keep bar); splitting
+// `local_21 == 0x7fffffff || local_21 > local_17` into `if`/`else if` 415 (`1589/1589 B, +0x2, fr=0x3e0`); direct
+// `local_12 = (arg_0->mode == 3)` at `local_28` 441 (`1613 B`). Still BLOCKED-BY 0x5b080's expansion at this site and
+// 0x75890's `/Ob1` boundary. Body unchanged at 317.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

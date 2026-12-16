@@ -19,7 +19,7 @@
 # press is meant for and, in brackets, the screen id the game source gives it
 # (port/menus/README.md). A d-pad press is held 8 s and the runner's gate
 # makes it move the focus exactly once.
-# menus: --seconds 756 --tag menus-online --online-loopback 48300 --env PORT_ONLINE_BROADCAST=127.255.255.255
+# menus: --seconds 756 --tag menus-online --online-loopback 51300 --env PORT_ONLINE_BROADCAST=127.255.255.255
 60    press start-button 8    # title screen [0x9]: start
 105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
 150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)

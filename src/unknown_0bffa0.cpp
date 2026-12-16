@@ -1732,6 +1732,12 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // cross_product_c1a80(up, left, forward) with the cone half extents written into the four edge expressions 509 (2812 B);
 // that with normalize_inline for the left vector 423 (2827 B); the forward cross helper with the cone width and height
 // as named locals 509 (2812 B). Body unchanged.
+// M3 lane 15 r235 (H2M_FAST with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290 at
+// 2830 B, +0x33). Statement places in the sphere arm around the two crosses (moved statements, match-only) and one
+// qualifier: the matrix position and scale stored between the normalize and the forward cross 484 (2840 B, retail's
+// length); between the left cross and the normalize 557 (2842 B); the face and direction tables declared const 290
+// (same code); the sphere depth stored after the fourth projection 535 (2830 B); the two false flags stored after the
+// forward cross 581 (2830 B). Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {
