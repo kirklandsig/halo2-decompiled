@@ -128,6 +128,7 @@
 #include <unistd.h>
 
 #include "runtime.h"
+#include "host_faults.h" /* port_host_fault_stack */
 
 /* the game's digital button bits and analog button bytes (above) are in
    runtime.h: PORT_PAD_ and PORT_ANALOG_ */
@@ -1502,6 +1503,7 @@ static void *port_evdev_thread(void *unused)
 {
 	long long searched = 0;
 	(void)unused;
+	port_host_fault_stack(); /* a stack overflow here is reported too */
 	for (;;)
 	{
 		struct pollfd fds[PORT_EVDEV_MAX + 1];

@@ -45,7 +45,8 @@
      page is committed, as Wine commits a whole stack). The stand-in
      library hears the zero speeds, from a thread that is neither the
      main thread nor the one that overflowed, and the status is the crash
-     report's 3;
+     report's 3. The thread that overflows waits until the main thread
+     has written its check of the thread's start;
    - "interrupt-twice" and "close": the same stand-in gamepad's motors
      running, and an exit-time function of the test's own registered after
      the runtime's motor stop at exit, so it runs before that stop. Then a
@@ -410,6 +411,11 @@ static void check_stack_room(const char *guarantee_what, const char *guard_what)
 }
 
 static volatile int g_overflow_never;
+/* set by the main thread once its own check of the thread's start is
+   written: until then the thread that overflows waits (round 290: in
+   round 290's first measurement the ucrtbase.dll run lost that line, the
+   program ending before the main thread wrote it) */
+static volatile long g_overflow_go;
 
 /* each call keeps 1,000 bytes of variables and uses its callee's result
    (no tail call), until the stack is gone */
@@ -431,6 +437,8 @@ static DWORD __stdcall overflow_thread(void *unused)
 	check_stack_room("a thread the runtime starts keeps 16 KB at its stack's bottom for a stack overflow's report "
 		"(its stack guarantee)", "a thread the runtime starts: where that place of its stack is committed, it is a "
 		"guard page");
+	while (!g_overflow_go)
+		Sleep(1);
 	return (DWORD)overflow_stack(0);
 }
 
@@ -481,6 +489,7 @@ static int run_way_out(const char *mode, void *library)
 		HANDLE thread = CreateThread(NULL, 0x4000, overflow_thread, NULL, 0, NULL);
 		TEST_CHECK("CreateThread", "starts the thread that overflows", thread != NULL);
 		_flushall();
+		g_overflow_go = 1;
 	}
 	Sleep(30000);
 	TEST_CHECK("port_windows_gamepads_motors_off", "the program ends before the test does", false);

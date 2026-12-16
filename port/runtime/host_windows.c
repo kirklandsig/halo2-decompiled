@@ -11,6 +11,7 @@
 
 #include "host_windows.h"
 #include "host_wave.h"
+#include "host_faults.h" /* port_host_fault_stack */
 
 /* ---- the host's calls (kernel32.dll, ntdll.dll; standard calls) ---- */
 
@@ -845,6 +846,15 @@ static void *port_threads_changed; /* CONDITION_VARIABLE */
    thread before its routine runs; a weak name, null in a library built
    with the host layer and no start-up, whose threads keep none */
 void __cdecl port_windows_stack_room(void) __attribute__((weak));
+
+/* host_faults.h's alternate signal stack for a stack overflow's report
+   is Linux's (sse_fixup.c); on Windows the start-up keeps its room on the
+   main thread before main and on each thread started here, so there is
+   nothing to do: 1 when the program has the start-up, 0 without it */
+int PORT_HOST_CALL port_host_fault_stack(void)
+{
+	return port_windows_stack_room != NULL;
+}
 
 static void port_thread_run(struct port_thread_record *record)
 {

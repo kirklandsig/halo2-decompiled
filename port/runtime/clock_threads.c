@@ -36,6 +36,7 @@
 #endif
 
 #include "runtime.h"
+#include "host_faults.h" /* port_host_fault_stack */
 
 /* ---- the clock ---- */
 
@@ -175,7 +176,12 @@ static void port_thread_release(struct port_thread *thread)
 static void *port_thread_start(void *argument)
 {
 	struct port_thread *thread = (struct port_thread *)argument;
-	DWORD exit_code = thread->routine(thread->parameter);
+	DWORD exit_code;
+	/* an alternate signal stack, so a stack overflow on the game's thread
+	   is reported (host_faults.h; nothing to do on Windows, where the host
+	   layer's thread start keeps the start-up's room) */
+	port_host_fault_stack();
+	exit_code = thread->routine(thread->parameter);
 	pthread_mutex_lock(&thread->lock);
 	thread->exit_code = exit_code;
 	thread->finished = 1;
