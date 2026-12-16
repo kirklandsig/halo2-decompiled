@@ -4991,6 +4991,12 @@ PRIVATE __forceinline point2f motion_project_point(point3f const *point)
 // through a pointer 524, old in `previous` 535 (0x58). None lowers 486, so none is kept. Next: what lets the link
 // expand 0x142570 here and not in 0x2907d0 (its file's inline setting stops it today), then retail's 0x38 frame
 // (view, range and the count in homes) on that base.
+// M3 lane 5 r333 (fast screen with 0x36b50 242 and 0x259d0 MATCH each run; control 486 at 2036 B; body unchanged).
+// Stack homes: retail's locals sit at esp+0x0e..0x47 (17 reads and writes of one dword at +0x20); ours spread to
+// +0x6c with eight dwords written once and read once at +0x38..+0x54 (the by-value projection results and copies).
+// The moved point through the existing point_offset_along_vector 556 (1964 B); with the cycle bit from the flags'
+// low byte 554 (1966 B); with the divisor read at both uses 559 (1961 B); with the size store as if/else 558 (1961 B);
+// with all three 546 (1973 B). None lowers 486. Still BLOCKED-BY 0x142570's file inline setting (see above).
 // @retail 0x37260
 bool __stdcall function_37260(byte *state, real step, byte const *parameters)
 {
