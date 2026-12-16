@@ -494,6 +494,47 @@ def span_levels(run_dir):
     return dict(zip(("spans", "redone"), (int(v) for v in last.groups())))
 
 
+SETUP_CHECK = re.compile(r"graphics: raster setup check: (?:at the end, )?(\d+) steps \((\d+) different\), (\d+) texture "
+                         r"planes \((\d+) different, (\d+) redone one at a time\), (\d+) level-of-detail planes "
+                         r"\((\d+) different, (\d+) redone one at a time\)")
+LEVELS_CHECK = re.compile(r"graphics: triangle levels check: (?:at the end, )?(\d+) triangles' levels worked out both "
+                          r"ways, (\d+) different; (\d+) stages' logarithms left out")
+
+
+def setup_check(run_dir):
+    """Round 245: the check of the triangles' setup in a run's log (a run
+    with HALO2_PORT_RASTER_SETUP=check: graphics_raster.c works each
+    triangle's corner steps, texture planes and level-of-detail planes
+    both ways, graphics_pixel.c its levels, and they count the calls whose
+    bits differ): the last counts of each line, or None when the run had
+    no such check."""
+    setup = levels = None
+    for name in ("run.out", "run.txt"):
+        path = os.path.join(run_dir, name)
+        if not os.path.exists(path):
+            continue
+        with open(path, errors="replace") as f:
+            for line in f:
+                if line.startswith("graphics: raster setup check:"):
+                    m = SETUP_CHECK.search(line)
+                    if m:
+                        setup = m
+                elif line.startswith("graphics: triangle levels check:"):
+                    m = LEVELS_CHECK.search(line)
+                    if m:
+                        levels = m
+    if not setup and not levels:
+        return None
+    out = {}
+    if setup:
+        out.update(zip(("steps", "steps different", "texture planes", "texture planes different",
+                        "texture planes redone", "lod planes", "lod planes different", "lod planes redone"),
+                       (int(v) for v in setup.groups())))
+    if levels:
+        out.update(zip(("levels", "levels different", "logarithms left out"), (int(v) for v in levels.groups())))
+    return out
+
+
 def span_summary(d, span):
     """Round 243: a kept run's frames, seconds and processor-seconds over a
     part of the run (span: START, END in seconds), from its slices (the
@@ -971,6 +1012,26 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
         lines.append("| --- | --- | --- | --- |")
         lines.append("| %d | %d | %d | %d |" % (coded["draws"], coded["left"], coded["spans"], coded["different"]))
         lines.append("")
+    setup = setup_check(run_dir)
+    if setup:
+        lines.append("## The triangles' setup check (HALO2_PORT_RASTER_SETUP=check, round 245)")
+        lines.append("")
+        lines.append("Each triangle's corner steps, texture planes, level-of-detail planes and levels worked out both "
+                     "the round's way and the way before it, compared bit for bit (the last counts the run printed; "
+                     "redone: the four-lane form handed the triangle back for a value that was not a number):")
+        lines.append("")
+        lines.append("| Part | Compared | Different | Redone one at a time |")
+        lines.append("| --- | --- | --- | --- |")
+        if "steps" in setup:
+            lines.append("| corner steps | %d | %d | - |" % (setup["steps"], setup["steps different"]))
+            lines.append("| texture planes | %d | %d | %d |" % (setup["texture planes"], setup["texture planes different"],
+                                                              setup["texture planes redone"]))
+            lines.append("| level-of-detail planes | %d | %d | %d |" % (setup["lod planes"], setup["lod planes different"],
+                                                                      setup["lod planes redone"]))
+        if "levels" in setup:
+            lines.append("| triangles' levels (%d stages' logarithms left out) | %d | %d | - |" % (
+                setup["logarithms left out"], setup["levels"], setup["levels different"]))
+        lines.append("")
     census = read_census(run_dir)
     if census:
         lines += census_lines(census)
@@ -985,7 +1046,8 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
     data = {"settings": settings, "header": header, "windows": per_window, "slices": per_slice,
             "groups": dict(groups), "stages": [[g, s, n] for (g, s), n in stage_rows.items()],
             "functions": [[g, fn, st, n] for (g, fn, st), n in funcs.most_common(200)],
-            "plan check": checked, "code check": coded, "census": census, "census threads": threads_line}
+            "plan check": checked, "code check": coded, "census": census, "census threads": threads_line,
+            "setup check": setup}
     with open(os.path.join(run_dir, "speed.json"), "w") as f:
         json.dump(data, f, indent=1, sort_keys=True)
     return text

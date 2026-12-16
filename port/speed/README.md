@@ -132,6 +132,14 @@ nothing is copied), or the run stops at the level's first game tick.
   stage printed beside the check's: the spans whose levels of detail it
   worked out at once (a pixel a lane), and how many of them it redid
   pixel by pixel because a rho or a coordinate was not a number.
+- **The triangles' setup check** (round 245): in a run with
+  `HALO2_PORT_RASTER_SETUP=check`, the last counts the raster and pixel
+  stages printed: the corners' steps, the texture planes and the
+  level-of-detail planes worked out both the old way and the new, how
+  many differed in any bit, and how many the four-lane form handed back
+  to the old one (a value that was not a number); and the triangles'
+  levels worked out both ways, how many differed, and how many stages'
+  logs were left out because the stage's rule does not read them.
 - **Draws by shape** (`--census`): a shape is what decides a draw's cost
   in the software stages: the target's size and write mask, the pixel
   program or the fixed stages, the number of texture stages, fog, the
@@ -816,3 +824,95 @@ stage four vertices at once (`HALO2_PORT_VERTEX_FOUR`, on, against
 frame (-49%) and the main thread from 69.3 to 55.9 ms; the run's work
 a frame went from 0.681 to 0.655 processor-seconds (-4%) and its
 frames a second from 1.97 to 2.05.
+
+## What it found (round 245 of lane 2)
+
+The host's load was between 130 and 185 on 32 processors. As in round
+244, each measure is from runs side by side in one batch, over the
+first level's steady scene (510 to 780 s of a 780 s campaign run,
+summed with `--compare --span 510-780`), where the view draws about 700
+draws and 24,000 triangles a frame.
+
+**The triangles' setup** (`graphics_raster.c`, the part headed "round
+245 (speed): the triangles' setup", and `port_pixel_lods`): the steps
+each triangle takes once before its pixels, on the software path's
+drawing threads and, for every draw the Vulkan backend draws, on the
+game's own thread.
+- The corners' steps (sixteenths of a pixel) come from the SSE unit's
+  conversion in line, where they were a call to the C library's
+  conversion. This is taken only when both the x87 and the SSE units
+  round to the nearest (the start-up's rounding, which the game
+  keeps); then the two give the same whole number for every value a
+  step takes. Any other rounding goes through the library as before.
+- The texture planes and the level-of-detail planes are worked out
+  four numbers at once, a coordinate a lane, with the old steps'
+  operands. Where both operands of an SSE step are not a number, the
+  result keeps the first one's, and the compiler may swap a step's
+  operands. So where any number the four lanes give is not a number,
+  the triangle is worked again one number at a time; every other
+  triangle's steps had numbers, which give the same bits either way.
+- The triangle's levels take the log of rho only for the stages whose
+  rule reads it.
+- A triangle's divisions by w and by its area are made only in the
+  bands that hold its rows.
+- Each public call keeps only the default form in line; the old form
+  and the check are functions of their own.
+
+`HALO2_PORT_RASTER_SETUP=0` gives the old forms; `check` works both and
+compares them bit for bit (the run's table "The triangles' setup
+check"). On the Vulkan path's main thread, lane 2's files fell from 10.1
+to 8.6 ms of processor time a frame (b6; b8: 10.8 to 8.4): the texture
+planes from 1.9 to 0.7 ms, the level-of-detail planes from 1.4 to 1.0,
+the steps with the library's conversion from 1.5 to 1.1. The levels'
+own time did not fall measurably there. On the software path the
+band walk rose by 3 to 4 ms a frame, which is the steps' conversion
+moved into it from the library (about 3.4% of the band walk at the
+start), so the two are about even there.
+
+**Wrapped textures' edges through the block reads**
+(`port_plan_bilinear_of`): with the wrap address mode on a texture
+whose width or height is a power of two, a bilinear read's whole-texel
+place is folded into the texture before the test of whether its four
+texels lie inside. Reads near a tiled texture's edge now go through
+the quad and pair block reads, where they went through the texel
+reader a texel at a time; only a read across the last column or row
+still does. The fold is the wrap's own address, and is taken only
+where both weights are numbers. `HALO2_PORT_PIXEL_WRAP=0` turns it off.
+With the DXT5 alpha's four indices of a row read as one word, the DXT5
+block reads fell from 120 to 102 ms of processor time a frame, the
+DXT1 reads from 42 to 37 and the swizzled 32-bit reads from 39 to 36
+(b6). The palette builder runs more often (2 to 6 ms), because more
+reads go through the block reads.
+
+**Tried, not kept: the palette and alpha builders four lanes at once.**
+Exact (every alpha table and every palette the same under eight
+rounding and flush modes) and two to three times faster on their own,
+but no gain in the whole game. Inlined into the DXT5 reader, the new
+palette builder made the reader half as long again and slower; kept
+out of line, the block reads and builders together took 180 to 182 ms
+a frame against 178 to 179 with the old builders.
+
+**The software path's work a frame** fell by 0.4% to 3.9% in nine pairs
+of runs over six batches, 2.0% on average (b6: 0.831 to 0.799 and to
+0.816 processor-seconds; b8: 0.803 to 0.800, 0.806 to 0.798). Frames a second did not move measurably at
+this load: the process got 0.5 to 0.8 processors.
+
+**Every frame unchanged.** Whole campaign runs with
+`HALO2_PORT_PIXEL_PLAN=check` and `HALO2_PORT_RASTER_SETUP=check` found
+no pixel, step, plane or level different: for example 1,905,228,417
+pixels shaded both ways and 1,251,077,706 corner steps (b8), and on
+the Vulkan path 47,185,920 triangles' planes and levels (b8). The bench
+programs' frames, drawn nine ways (the old files, the new defaults,
+each switch off, each check, a pixel at a time and the interpreter)
+with one and four drawing threads, were byte-identical, and the
+graphics tests' checksums were unchanged.
+
+**Lane 4's early depth test** on the round's starting files: the
+Vulkan path's work a frame in the steady scene was 1.235
+processor-seconds with it off (`HALO2_PORT_VULKAN_DEPTH_READ=0`) and
+0.682 with it on (-45%); frames a second rose from 1.71 to 2.14.
+
+**Where the software path's time goes now** (b6, the steady scene, all
+threads): the raster stage's bands 14%, the DXT5 block reads 13%, the
+texture stages' loop 9%, the span's levels of detail 9%, the DXT1
+block reads 5%, the 32-bit swizzled reads 5%, the span's output 4%.

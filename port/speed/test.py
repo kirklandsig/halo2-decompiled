@@ -386,6 +386,36 @@ def test_span_levels():
     shutil.rmtree(base, ignore_errors=True)
 
 
+def test_setup_check():
+    """Round 245: the triangles' setup check read from a made-up run log
+    in the stage's own wording (the last counts of each of its two lines,
+    a periodic line then the one at the end), none for a run without it."""
+    base = os.path.join(OUT, "setup-check")
+    shutil.rmtree(base, ignore_errors=True)
+    os.makedirs(os.path.join(base, "with"))
+    os.makedirs(os.path.join(base, "without"))
+    with open(os.path.join(base, "with", "run.out"), "w") as f:
+        f.write("graphics: raster setup check: 600 steps (0 different), 100 texture planes (0 different, 1 redone one "
+                "at a time), 90 level-of-detail planes (0 different, 2 redone one at a time)\n"
+                "graphics: triangle levels check: 100 triangles' levels worked out both ways, 0 different; 250 "
+                "stages' logarithms left out\n"
+                "other output\n"
+                "graphics: raster setup check: at the end, 6000 steps (1 different), 1000 texture planes (2 "
+                "different, 3 redone one at a time), 900 level-of-detail planes (4 different, 5 redone one at a "
+                "time)\n"
+                "graphics: triangle levels check: at the end, 1000 triangles' levels worked out both ways, 6 "
+                "different; 2500 stages' logarithms left out\n")
+    with open(os.path.join(base, "without", "run.out"), "w") as f:
+        f.write("graphics: pixel span levels: 40 spans worked out at once, 0 of them redone pixel by pixel\n")
+    got = run.setup_check(os.path.join(base, "with"))
+    check("the triangles' setup check (round 245): the last counts of both lines",
+          got == {"steps": 6000, "steps different": 1, "texture planes": 1000, "texture planes different": 2,
+                  "texture planes redone": 3, "lod planes": 900, "lod planes different": 4, "lod planes redone": 5,
+                  "levels": 1000, "levels different": 6, "logarithms left out": 2500}, str(got))
+    check("the triangles' setup check: none in a run without it", run.setup_check(os.path.join(base, "without")) is None)
+    shutil.rmtree(base, ignore_errors=True)
+
+
 def test_code_stage():
     """Round 243: samples in the mapping graphics_pixel.c names for its
     machine code are the software pixel stage's (lane 2's), apart from
@@ -560,6 +590,7 @@ def main():
     test_plan_check()
     test_code_check()
     test_span_levels()
+    test_setup_check()
     test_code_stage()
     test_compare_span()
     test_census()

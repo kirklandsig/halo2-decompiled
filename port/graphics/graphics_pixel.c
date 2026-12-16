@@ -2079,7 +2079,113 @@ float port_stage_lod(float rho, float half_log, float const numbers[8])
 	return nearest >= 1.0f ? nearest : 0.25f;
 }
 
+/* round 245 (speed): HALO2_PORT_RASTER_SETUP (graphics_raster.c's part
+   headed "round 245"): unset or 1, a triangle's levels take the base 2
+   logarithm only where the stage's rule reads it (port_stage_lod reads
+   half_log where the level bias is not 0, for the minifying test, and
+   where a stage that reads its levels is minified; for any other stage,
+   a stage that is off among them, the level is 0 or 0.25 whatever it is);
+   0, at every stage, as before; check, both, compared (the counts on the
+   error output, "graphics: triangle levels check: ...") */
+static int port_lods_mode_value = -1;
+static unsigned long port_lods_counts[3];   /* triangles compared, different, logs left out */
+
+static __attribute__((noinline)) int port_lods_mode_read(void)
+{
+	char const *asked = getenv("HALO2_PORT_RASTER_SETUP");
+	int mode = asked && strcmp(asked, "0") == 0 ? 0 : asked && strcmp(asked, "check") == 0 ? 2 : 1;
+	port_lods_mode_value = mode;
+	return mode;
+}
+
+static inline __attribute__((always_inline)) int port_lods_mode(void)
+{
+	int mode = port_lods_mode_value;
+	return mode >= 0 ? mode : port_lods_mode_read();
+}
+
+static void port_lods_report(char const *when)
+{
+	fprintf(stderr, "graphics: triangle levels check: %s%lu triangles' levels worked out both ways, %lu different; "
+		"%lu stages' logarithms left out\n", when, port_lods_counts[0], port_lods_counts[1], port_lods_counts[2]);
+}
+
+__attribute__((destructor)) static void port_lods_last_report(void)
+{
+	if (port_lods_mode_value == 2 && port_lods_counts[0])
+		port_lods_report("at the end, ");
+}
+
+static int port_pixel_lods_one(struct port_pixel_state const *state, float const dtdx[4][4], float const dtdy[4][4],
+	float lods[PORT_TEXTURE_STAGES]);
+
+/* the levels with the logarithm only where it is read; *skipped counts
+   the stages left without it */
+static inline __attribute__((always_inline)) int port_pixel_lods_read(struct port_pixel_state const *state,
+	float const dtdx[4][4], float const dtdy[4][4], float lods[PORT_TEXTURE_STAGES], unsigned *skipped)
+{
+	DWORD stage;
+	int past = 0;
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+	{
+		float numbers[8], ux, vx, uy, vy, rho, half_log = 0.0f;
+		if (port_pixel_mode_looks_up(state->texture_modes[stage]))
+		{
+			lods[stage] = 0.0f;
+			continue;
+		}
+		port_stage_lod_numbers(&state->samplers[stage], numbers);
+		ux = dtdx[stage][0] * numbers[0];
+		vx = dtdx[stage][1] * numbers[1];
+		uy = dtdy[stage][0] * numbers[0];
+		vy = dtdy[stage][1] * numbers[1];
+		rho = ux * ux + vx * vx > uy * uy + vy * vy ? ux * ux + vx * vx : uy * uy + vy * vy;
+		/* port_stage_lod's reads of half_log: the bias's test, then the
+		   level of a minified stage that reads its levels */
+		if (numbers[2] != 0.0f || (numbers[5] > 0.5f && (numbers[6] > 0.5f || rho > 1.0f)))
+			half_log = rho == 0.0f ? -INFINITY : 0.5f * log2f(rho);
+		else
+			++*skipped;
+		lods[stage] = port_stage_lod(rho, half_log, numbers);
+		if (lods[stage] > 0.25f)
+			past = 1;
+	}
+	return past;
+}
+
+/* the form before round 245, and the check of both (mode 0 or 2), out
+   of the default's way */
+static __attribute__((noinline)) int port_pixel_lods_other(int mode, struct port_pixel_state const *state,
+	float const dtdx[4][4], float const dtdy[4][4], float lods[PORT_TEXTURE_STAGES])
+{
+	int past = port_pixel_lods_one(state, dtdx, dtdy, lods);
+	if (mode == 2)
+	{
+		unsigned skipped = 0;
+		float read[PORT_TEXTURE_STAGES];
+		int past_read = port_pixel_lods_read(state, dtdx, dtdy, read, &skipped);
+		unsigned long compared = __atomic_add_fetch(&port_lods_counts[0], 1, __ATOMIC_RELAXED), different = 0;
+		__atomic_add_fetch(&port_lods_counts[2], skipped, __ATOMIC_RELAXED);
+		if (past_read != past || memcmp(read, lods, sizeof(read)) != 0)
+			different = __atomic_add_fetch(&port_lods_counts[1], 1, __ATOMIC_RELAXED);
+		if ((different && different <= 20) || (compared & 0xfffffu) == 0)
+			port_lods_report("");
+	}
+	return past;
+}
+
 int port_pixel_lods(struct port_pixel_state const *state, float const dtdx[4][4], float const dtdy[4][4],
+	float lods[PORT_TEXTURE_STAGES])
+{
+	int mode = port_lods_mode();
+	unsigned skipped = 0;
+	if (mode == 1)
+		return port_pixel_lods_read(state, dtdx, dtdy, lods, &skipped);
+	return port_pixel_lods_other(mode, state, dtdx, dtdy, lods);
+}
+
+/* the form before round 245 */
+static int port_pixel_lods_one(struct port_pixel_state const *state, float const dtdx[4][4], float const dtdy[4][4],
 	float lods[PORT_TEXTURE_STAGES])
 {
 	DWORD stage;
@@ -2619,6 +2725,23 @@ static int port_pixel_span_lods_mode(void)
 	return mode;
 }
 
+/* round 245 (speed): HALO2_PORT_PIXEL_WRAP: unset or 1, the bilinear
+   readers bring a coordinate the wrap mode takes back into a level whose
+   size is a power of two there before they choose how to read the four
+   texels (port_plan_bilinear_of); 0, as before. Set when a draw's plan
+   begins (port_pixel_plan_begin) */
+static int port_plan_wrap_value = -1;
+
+static int port_pixel_wrap_mode(void)
+{
+	if (port_plan_wrap_value < 0)
+	{
+		char const *asked = getenv("HALO2_PORT_PIXEL_WRAP");
+		port_plan_wrap_value = asked && strcmp(asked, "0") == 0 ? 0 : 1;
+	}
+	return port_plan_wrap_value;
+}
+
 /* 1 when lrintf (the x87 unit's rounding on the 32-bit host) and a float
    added to 2^23 (the unit floats are added in) both round to the nearest,
    ties to even: the start-up's rounding, which the game keeps */
@@ -2848,6 +2971,7 @@ struct port_pixel_plan *port_pixel_plan_begin(struct port_pixel_state const *sta
 		return NULL;
 	plan->check = mode == 2;
 	plan->nearest = port_pixel_rounds_nearest();
+	port_pixel_wrap_mode();
 	plan->program = state->program;
 	plan->fog = state->fog;
 	plan->looks_up = 0;
@@ -3217,17 +3341,22 @@ static inline __attribute__((always_inline)) void port_plan_block_quad(struct po
 	}
 	else if (kind == PORT_TEXEL_DXT5)
 	{
-		unsigned a0 = block[0], a1 = block[1], bitpos = 3 * ((y & 3) * 4 + (x & 3)), i;
-		unsigned long long bits = 0;
+		/* round 245 (speed): the two rows' 24 bits of the index bytes
+		   from one 32-bit word (row r's 12 bits start at bit 12r: byte
+		   3r / 2, less a half byte on an odd row; the word ends by the
+		   block's ninth byte at most), not a 64-bit number from the six
+		   bytes, which the 32-bit host shifts in pieces: the same bits */
+		unsigned a0 = block[0], a1 = block[1], row = y & 3, shift = 3 * (x & 3);
+		uint32_t word;
 		struct port_plan_alphas *alphas = &b->alphas[stage][slot];
-		for (i = 0; i < 6; i++)
-			bits |= (unsigned long long)block[2 + i] << (8 * i);
+		memcpy(&word, block + 2 + ((3 * row) >> 1), sizeof(word));
+		word >>= 4 * (row & 1);
 		if (!alphas->valid || alphas->ends != (a0 | (a1 << 8)))
 			port_plan_alphas_of(alphas, a0, a1);
-		out[0][3] = alphas->values[(unsigned)(bits >> bitpos) & 7];
-		out[1][3] = alphas->values[(unsigned)(bits >> (bitpos + 3)) & 7];
-		out[2][3] = alphas->values[(unsigned)(bits >> (bitpos + 12)) & 7];
-		out[3][3] = alphas->values[(unsigned)(bits >> (bitpos + 15)) & 7];
+		out[0][3] = alphas->values[(word >> shift) & 7];
+		out[1][3] = alphas->values[(word >> (shift + 3)) & 7];
+		out[2][3] = alphas->values[(word >> (shift + 12)) & 7];
+		out[3][3] = alphas->values[(word >> (shift + 15)) & 7];
 	}
 }
 
@@ -3410,6 +3539,23 @@ static inline __attribute__((always_inline)) port_vec port_plan_bilinear_of(stru
 	}
 	a = fu - iu;
 	b = fv - iv;
+	/* round 245 (speed): a coordinate the wrap mode brings back into a
+	   level whose size is a power of two (port_address: its low bits) with
+	   its neighbour after it (not the level's last texel), for weights
+	   that are numbers: the four texels are side by side there, and are
+	   read as inside the level (below), not each through the address
+	   modes as at the edge. They are the same four texels, weighed with
+	   the same steps: the edge's sums and the lines below' are one, the
+	   texel values finite and never -0 (round 238), and with the weights
+	   numbers every step has numbers. HALO2_PORT_PIXEL_WRAP=0: at the
+	   edge as before */
+	if (port_plan_wrap_value == 1 && a == a && b == b)
+	{
+		if (l->s.address_u == 1 && !(l->s.width & (l->s.width - 1)))
+			i = (long)((DWORD)i & (l->s.width - 1));
+		if (l->s.address_v == 1 && !(l->s.height & (l->s.height - 1)))
+			j = (long)((DWORD)j & (l->s.height - 1));
+	}
 	if ((unsigned long)i < l->s.width - 1 && (unsigned long)j < l->s.height - 1)
 	{
 		DWORD x = (DWORD)i, y = (DWORD)j;

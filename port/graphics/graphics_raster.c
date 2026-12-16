@@ -316,7 +316,7 @@ void port_eye_counts(unsigned long counts[2])
    -2e9 and 3e9, spread across the whole map (round 345). One bound at a
    time: lo 1 keeps z w >= 0, lo 0 keeps z w <= largest w; a corner on
    neither side of a bound (w and z w both 0) has no window place, and the
-   rasteriser drops its triangle (port_snap). */
+   rasteriser drops its triangle (port_snap_with). */
 static unsigned port_clip_depth_bound(struct port_triangle const *triangles, unsigned count, struct port_triangle *out,
 	int lo, float largest)
 {
@@ -389,7 +389,7 @@ unsigned port_clip_depth_range(struct port_triangle const *triangles, unsigned c
    both paths draw the pieces made here, from the same corners. The
    headless device draws them too: the picture does not depend on which
    path draws, and a corner too far out for the rasteriser's steps
-   (port_snap) no longer drops its triangle.
+   (port_snap_with) no longer drops its triangle.
 
    The cut is made before the division, as the near plane's is: a corner's
    x, y and z times its w, and w, and its outputs change evenly along an
@@ -714,25 +714,132 @@ unsigned port_assemble(D3DPRIMITIVETYPE primitive, struct port_vertex_out const 
 	return made;
 }
 
+/* ---- round 245 (speed): the triangles' setup ----
+
+   The steps each triangle goes through once before its pixels, on the
+   software path's drawing threads and, for every draw the drawing backend
+   takes, on the game's own thread (graphics_vulkan.c reads the triangle's
+   texture planes, levels of detail, level-of-detail planes and corner
+   steps from here): the corners' steps without the library's conversion,
+   and the planes four numbers at once, a coordinate a lane.
+
+   The planes are exact: each lane goes through the one-at-a-time code's
+   steps with the same operands. Where both operands of a step are not a
+   number the result keeps the first one's, and the compiler may swap a
+   step's operands, so a lane could keep the other one; a value that is
+   not a number reaches the planes it is part of, so where any number the
+   four-lane code gives is not a number the triangle is worked again one
+   number at a time. Every other triangle's steps had numbers alone, which
+   give the same bits whichever operand comes first.
+
+   HALO2_PORT_RASTER_SETUP: unset or 1, this round's forms; 0, the forms
+   before it; check, each call works both and compares their bits (the
+   counts on the error output: "graphics: raster setup check: ..." every
+   2^20 triangles, at a difference and at the end), and keeps the old
+   form's numbers. */
+static int port_setup_mode_value = -1;
+
+static __attribute__((noinline)) int port_setup_mode_read(void)
+{
+	char const *asked = getenv("HALO2_PORT_RASTER_SETUP");
+	int mode = asked && strcmp(asked, "0") == 0 ? 0 : asked && strcmp(asked, "check") == 0 ? 2 : 1;
+	port_setup_mode_value = mode;
+	return mode;
+}
+
+static inline __attribute__((always_inline)) int port_setup_mode(void)
+{
+	int mode = port_setup_mode_value;
+	return mode >= 0 ? mode : port_setup_mode_read();
+}
+
+/* the check's counts: for each kind (the steps, the texture planes, the
+   level-of-detail planes) the calls compared, those different, and those
+   the four-lane form handed back (a value that was not a number); several
+   drawing threads add to them */
+enum { PORT_SETUP_SNAP, PORT_SETUP_TEXTURE, PORT_SETUP_LOD, PORT_SETUP_KINDS };
+static unsigned long port_setup_counts[PORT_SETUP_KINDS][3];
+
+static void port_setup_report(char const *when)
+{
+	fprintf(stderr, "graphics: raster setup check: %s%lu steps (%lu different), %lu texture planes (%lu different, "
+		"%lu redone one at a time), %lu level-of-detail planes (%lu different, %lu redone one at a time)\n", when,
+		port_setup_counts[PORT_SETUP_SNAP][0], port_setup_counts[PORT_SETUP_SNAP][1],
+		port_setup_counts[PORT_SETUP_TEXTURE][0], port_setup_counts[PORT_SETUP_TEXTURE][1],
+		port_setup_counts[PORT_SETUP_TEXTURE][2], port_setup_counts[PORT_SETUP_LOD][0],
+		port_setup_counts[PORT_SETUP_LOD][1], port_setup_counts[PORT_SETUP_LOD][2]);
+}
+
+static void port_setup_checked(int kind, int same, int handed_back)
+{
+	unsigned long compared = __atomic_add_fetch(&port_setup_counts[kind][0], 1, __ATOMIC_RELAXED);
+	unsigned long different = same ? 0 : __atomic_add_fetch(&port_setup_counts[kind][1], 1, __ATOMIC_RELAXED);
+	if (handed_back)
+		__atomic_add_fetch(&port_setup_counts[kind][2], 1, __ATOMIC_RELAXED);
+	if ((different && different <= 20) || (kind == PORT_SETUP_LOD && (compared & 0xfffffu) == 0))
+		port_setup_report("");
+}
+
+__attribute__((destructor)) static void port_setup_last_report(void)
+{
+	if (port_setup_mode_value == 2 && port_setup_counts[PORT_SETUP_SNAP][0])
+		port_setup_report("at the end, ");
+}
+
+/* 1 when the x87 unit (the 32-bit host library's lrintf converts there)
+   and the SSE unit both round to the nearest, ties to even, the start-up's
+   rounding, which the game keeps: then the SSE unit's conversion gives
+   lrintf's whole number for any number in a long's range, tiny ones
+   included (to 0 either way, whether or not the SSE unit takes them as 0) */
+static inline int port_raster_both_nearest(void)
+{
+	unsigned short control;
+	__asm__ __volatile__("fnstcw %0" : "=m"(control));
+	return !(control & 0x0c00u) && !(_mm_getcsr() & 0x6000u);
+}
+
 /* ---- rasterising ---- */
 
-/* a place in the window to the fixed-point step: the centre at the whole
-   step; 0 when it is too far out (or not a number) to work on */
-static int port_snap(float value, long *out)
+/* round 245 (speed): the library's conversion of a place in steps, and
+   with the check on the SSE unit's beside it, compared (out of line: the
+   path where the units do not both round to the nearest, or the round's
+   forms are off) */
+static __attribute__((noinline)) long port_snap_library(float steps)
 {
-	float offset;
+	long out = lrintf(steps);
+	if (port_setup_mode() == 2 && port_raster_both_nearest())
+		port_setup_checked(PORT_SETUP_SNAP, out == (long)_mm_cvtss_si32(_mm_set_ss(steps)), 0);
+	return out;
+}
+
+/* round 245 (speed): 1 when the SSE unit's conversion may stand for the
+   library's (the round's forms on, both units rounding to the nearest) */
+static inline __attribute__((always_inline)) int port_snap_fast(void)
+{
+	return port_setup_mode() == 1 && port_raster_both_nearest();
+}
+
+/* a place in the window to the fixed-point step: the centre at the whole
+   step; 0 when it is too far out (or not a number) to work on. Round 245
+   (speed): fast as port_snap_fast gives it, taken once a draw's band by
+   the rasteriser, the SSE unit's conversion (below 2^28 in size: a long's
+   range) instead of the library's call */
+static inline __attribute__((always_inline)) int port_snap_with(float value, long *out, int fast)
+{
+	float offset, steps;
 	if (!(fabsf(value) < 1048576.0f))
 		return 0;
 	/* in single precision (the build keeps floats in SSE registers, so
 	   nothing is held wider), then to the nearest step, ties to even */
 	offset = value - 0.5f;
-	*out = lrintf(offset * (float)PORT_RASTER_STEP);
+	steps = offset * (float)PORT_RASTER_STEP;
+	*out = fast ? (long)_mm_cvtss_si32(_mm_set_ss(steps)) : port_snap_library(steps);
 	return 1;
 }
 
 int port_raster_snap(float value, long *out)
 {
-	return port_snap(value, out);
+	return port_snap_with(value, out, port_snap_fast());
 }
 
 /* the edge from a to b at p: positive on the side the triangle is when its
@@ -814,8 +921,10 @@ static float const *port_part(struct port_triangle const *triangle, int corner, 
 /* the texture coordinates' planes alone, with the arithmetic the
    rasteriser's loop below uses for every part (the same single-precision
    steps in the same order, so the drawing backend's level of detail for a
-   triangle is the software path's bit for bit) */
-void port_triangle_texture_planes(struct port_triangle const *triangle, float dtdx[4][4], float dtdy[4][4])
+   triangle is the software path's bit for bit); the form before round
+   245, one number at a time (out of line: the four-lane form's rare
+   fallback) */
+static __attribute__((noinline)) void port_texture_planes_one(struct port_triangle const *triangle, float dtdx[4][4], float dtdy[4][4])
 {
 	float fx[3], fy[3];
 	int i, c;
@@ -836,6 +945,88 @@ void port_triangle_texture_planes(struct port_triangle const *triangle, float dt
 			dtdy[(c - 4) / 4][(c - 4) % 4] = (da20 * dx01 - dx20 * da01) * inverse;
 		}
 	}
+}
+
+/* round 245 (speed): four floats from memory, one float four times, and
+   whether any lane is not a number */
+static inline port_raster_vec port_setup_load(float const *p)
+{
+	port_raster_vec v;
+	memcpy(&v, p, sizeof(v));
+	return v;
+}
+
+static inline port_raster_vec port_setup_splat(float x)
+{
+	port_raster_vec v = { x, x, x, x };
+	return v;
+}
+
+static inline port_raster_ivec port_setup_nan(port_raster_vec v)
+{
+	return (port_raster_ivec)(v != v);
+}
+
+static inline int port_setup_any(port_raster_ivec v)
+{
+	return _mm_movemask_ps((__m128)v) != 0;
+}
+
+/* round 245 (speed): port_texture_planes_one's planes a stage at a time,
+   its four coordinates a lane each, through the same steps; 0 (the
+   planes to be worked again one at a time) where any is not a number */
+static inline __attribute__((always_inline)) int port_texture_planes_four(struct port_triangle const *triangle,
+	float dtdx[4][4], float dtdy[4][4])
+{
+	float fx0 = triangle->x[0] - 0.5f, fx1 = triangle->x[1] - 0.5f, fx2 = triangle->x[2] - 0.5f;
+	float fy0 = triangle->y[0] - 0.5f, fy1 = triangle->y[1] - 0.5f, fy2 = triangle->y[2] - 0.5f;
+	float dx01 = fx0 - fx1, dy01 = fy0 - fy1, dx20 = fx2 - fx0, dy20 = fy2 - fy0;
+	float twice = dx01 * dy20 - dx20 * dy01;
+	float inverse = twice != 0.0f ? 1.0f / twice : 0.0f;
+	port_raster_vec vdx01 = port_setup_splat(dx01), vdy01 = port_setup_splat(dy01);
+	port_raster_vec vdx20 = port_setup_splat(dx20), vdy20 = port_setup_splat(dy20);
+	port_raster_vec vinverse = port_setup_splat(inverse);
+	port_raster_ivec nan = { 0, 0, 0, 0 };
+	int stage;
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+	{
+		port_raster_vec t0 = port_setup_load(triangle->texture[0][stage]);
+		port_raster_vec da01 = t0 - port_setup_load(triangle->texture[1][stage]);
+		port_raster_vec da20 = port_setup_load(triangle->texture[2][stage]) - t0;
+		port_raster_vec across = (da01 * vdy20 - vdy01 * da20) * vinverse;
+		port_raster_vec down = (da20 * vdx01 - vdx20 * da01) * vinverse;
+		nan |= port_setup_nan(across) | port_setup_nan(down);
+		memcpy(dtdx[stage], &across, sizeof(across));
+		memcpy(dtdy[stage], &down, sizeof(down));
+	}
+	return !port_setup_any(nan);
+}
+
+/* the form before round 245, and the check of both (mode 0 or 2), out
+   of the default's way */
+static __attribute__((noinline)) void port_texture_planes_other(int mode, struct port_triangle const *triangle,
+	float dtdx[4][4], float dtdy[4][4])
+{
+	port_texture_planes_one(triangle, dtdx, dtdy);
+	if (mode == 2)
+	{
+		float x4[4][4], y4[4][4];
+		int kept = port_texture_planes_four(triangle, x4, y4);
+		port_setup_checked(PORT_SETUP_TEXTURE, !kept || (memcmp(x4, dtdx, sizeof(x4)) == 0 &&
+			memcmp(y4, dtdy, sizeof(y4)) == 0), !kept);
+	}
+}
+
+void port_triangle_texture_planes(struct port_triangle const *triangle, float dtdx[4][4], float dtdy[4][4])
+{
+	int mode = port_setup_mode();
+	if (mode != 1)
+	{
+		port_texture_planes_other(mode, triangle, dtdx, dtdy);
+		return;
+	}
+	if (!port_texture_planes_four(triangle, dtdx, dtdy))
+		port_texture_planes_one(triangle, dtdx, dtdy);
 }
 
 /* the depth's plane with the depth on w: one over w through the three
@@ -901,8 +1092,9 @@ void port_triangle_z_plane(struct port_triangle const *triangle, struct port_pix
    or through a dot product (its level at each pixel always). Where the
    corners' w are not all above 0 (and the depth is not on w, which reads
    the same plane), one over w is taken as 1: the planes are then the
-   coordinates' own. */
-int port_triangle_lod_planes(struct port_triangle const *triangle, struct port_pixel_state const *state,
+   coordinates' own. The form before round 245, one number at a time
+   (out of line: the four-lane form's rare fallback). */
+static __attribute__((noinline)) int port_lod_planes_one(struct port_triangle const *triangle, struct port_pixel_state const *state,
 	struct port_lod_planes *planes)
 {
 	float fx[3], fy[3], d[3];
@@ -951,6 +1143,120 @@ int port_triangle_lod_planes(struct port_triangle const *triangle, struct port_p
 			}
 	}
 	return 1;
+}
+
+/* round 245 (speed): port_lod_planes_one's planes a stage at a time, its
+   four coordinates a lane each, the three corners' one over w in one
+   division (each lane's quotient is the one division's), and the plane of
+   one over w (port_triangle_depth_plane's steps) from them; the stages
+   and the reads as before. 0 where the triangle has no such planes, -1
+   (the planes to be worked again one at a time) where any number is not
+   a number, else 1. */
+static inline __attribute__((always_inline)) int port_lod_planes_four(struct port_triangle const *triangle,
+	struct port_pixel_state const *state, struct port_lod_planes *planes)
+{
+	DWORD stage, reads = 0;
+	int through_w;
+	planes->stages = 0;
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+		if (state->samplers[stage].on)
+			reads |= 1u << stage;
+	planes->needs = port_pixel_lookup_needs(state->texture_modes, reads);
+	if (port_triangle_perspective(triangle))
+		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+			if ((reads & (1u << stage)) && !port_pixel_mode_looks_up(state->texture_modes[stage]))
+				planes->stages |= 1u << stage;
+	if (!planes->stages && !planes->needs)
+		return 0;
+	through_w = state->depth == 2 || (triangle->w[0] > 0.0f && triangle->w[1] > 0.0f && triangle->w[2] > 0.0f);
+	{
+		float fx0 = triangle->x[0] - 0.5f, fx1 = triangle->x[1] - 0.5f, fx2 = triangle->x[2] - 0.5f;
+		float fy0 = triangle->y[0] - 0.5f, fy1 = triangle->y[1] - 0.5f, fy2 = triangle->y[2] - 0.5f;
+		float dx01 = fx0 - fx1, dy01 = fy0 - fy1, dx20 = fx2 - fx0, dy20 = fy2 - fy0;
+		float twice = dx01 * dy20 - dx20 * dy01;
+		float inverse = twice != 0.0f ? 1.0f / twice : 0.0f;
+		port_raster_vec vdx01 = port_setup_splat(dx01), vdy01 = port_setup_splat(dy01);
+		port_raster_vec vdx20 = port_setup_splat(dx20), vdy20 = port_setup_splat(dy20);
+		port_raster_vec vinverse = port_setup_splat(inverse), d = port_setup_splat(1.0f);
+		port_raster_ivec nan = { 0, 0, 0, 0 };
+		if (through_w)
+		{
+			port_raster_vec w = { triangle->w[0], triangle->w[1], triangle->w[2], 1.0f };
+			float da01, da20;
+			d = d / w;
+			da01 = d[0] - d[1];
+			da20 = d[2] - d[0];
+			planes->q[0] = d[0];
+			planes->q[1] = (da01 * dy20 - dy01 * da20) * inverse;
+			planes->q[2] = (da20 * dx01 - dx20 * da01) * inverse;
+			if (planes->q[1] != planes->q[1] || planes->q[2] != planes->q[2])
+				return -1;
+		}
+		else
+		{
+			planes->q[0] = 1.0f;
+			planes->q[1] = planes->q[2] = 0.0f;
+		}
+		planes->q[3] = fx0;
+		planes->q[4] = fy0;
+		{
+			port_raster_vec d0 = port_setup_splat(d[0]), d1 = port_setup_splat(d[1]), d2 = port_setup_splat(d[2]);
+			for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+			{
+				port_raster_vec p0 = port_setup_load(triangle->texture[0][stage]) * d0;
+				port_raster_vec p1 = port_setup_load(triangle->texture[1][stage]) * d1;
+				port_raster_vec p2 = port_setup_load(triangle->texture[2][stage]) * d2;
+				port_raster_vec da01 = p0 - p1, da20 = p2 - p0;
+				port_raster_vec across = (da01 * vdy20 - vdy01 * da20) * vinverse;
+				port_raster_vec down = (da20 * vdx01 - vdx20 * da01) * vinverse;
+				/* the three planes' numbers coordinate by coordinate: at
+				   the first corner, across, down */
+				port_raster_vec low = __builtin_shufflevector(p0, across, 0, 4, 1, 5);
+				port_raster_vec high = __builtin_shufflevector(p0, across, 2, 6, 3, 7);
+				port_raster_vec middle = __builtin_shufflevector(low, down, 3, 5, 3, 5);
+				port_raster_vec out[3];
+				out[0] = __builtin_shufflevector(low, down, 0, 1, 4, 2);
+				out[1] = __builtin_shufflevector(middle, high, 0, 1, 4, 5);
+				out[2] = __builtin_shufflevector(down, high, 2, 6, 7, 3);
+				nan |= port_setup_nan(p0) | port_setup_nan(across) | port_setup_nan(down);
+				memcpy(planes->p[stage], out, sizeof(out));
+			}
+		}
+		if (port_setup_any(nan))
+			return -1;
+	}
+	return 1;
+}
+
+/* the form before round 245, and the check of both (mode 0 or 2), out
+   of the default's way */
+static __attribute__((noinline)) int port_lod_planes_other(int mode, struct port_triangle const *triangle,
+	struct port_pixel_state const *state, struct port_lod_planes *planes)
+{
+	int made = port_lod_planes_one(triangle, state, planes);
+	if (mode == 2)
+	{
+		struct port_lod_planes four;
+		int made_four;
+		memcpy(&four, planes, sizeof(four));
+		made_four = port_lod_planes_four(triangle, state, &four);
+		/* the planes are only read where some are made (the stages and
+		   the reads always) */
+		port_setup_checked(PORT_SETUP_LOD, made_four < 0 || (made_four == made && four.stages == planes->stages &&
+			four.needs == planes->needs && (!made || (memcmp(four.q, planes->q, sizeof(four.q)) == 0 &&
+			memcmp(four.p, planes->p, sizeof(four.p)) == 0))), made_four < 0);
+	}
+	return made;
+}
+
+int port_triangle_lod_planes(struct port_triangle const *triangle, struct port_pixel_state const *state,
+	struct port_lod_planes *planes)
+{
+	int mode = port_setup_mode(), made;
+	if (mode != 1)
+		return port_lod_planes_other(mode, triangle, state, planes);
+	made = port_lod_planes_four(triangle, state, planes);
+	return made >= 0 ? made : port_lod_planes_one(triangle, state, planes);
 }
 
 int port_triangle_perspective(struct port_triangle const *triangle)
@@ -1191,6 +1497,9 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 	/* round 237 (speed): the bytes without the library call where the
 	   rounding allows (the thread's rounding is the draw's, set before) */
 	int nearest = port_pixel_rounds_nearest(), checking = 0;
+	/* round 245 (speed): the corners' steps through the SSE unit's
+	   conversion, the units' rounding read once for the band */
+	int snap_fast = port_snap_fast();
 	/* round 238 (speed): the pixels waiting in the span (a draw's pixels
 	   go a span at a time when its plan says so) */
 	int span = 0;
@@ -1242,7 +1551,7 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 			!(triangle->w[0] > 0.0f && triangle->w[1] > 0.0f && triangle->w[2] > 0.0f))
 			continue;
 		for (i = 0; i < 3; i++)
-			ok &= port_snap(triangle->x[i], &x[i]) & port_snap(triangle->y[i], &y[i]);
+			ok &= port_snap_with(triangle->x[i], &x[i], snap_fast) & port_snap_with(triangle->y[i], &y[i], snap_fast);
 		if (!ok)
 			continue;
 		area = port_edge(x[0], y[0], x[1], y[1], x[2], y[2]);
@@ -1254,14 +1563,8 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 			order[1] = 2;
 			order[2] = 1;
 		}
-		if (perspective)
-		{
-			for (i = 0; i < 3; i++)
-				over_w[i] = 1.0f / triangle->w[i];
-			over_area = 1.0f / (float)(area < 0 ? -area : area);
-			if (band == 0)
-				port_pixel_counts.perspective++;
-		}
+		if (perspective && band == 0)
+			port_pixel_counts.perspective++;
 		/* the pixels whose centres the triangle's box holds, within the
 		   rectangle */
 		left = x[0] < x[1] ? x[0] : x[1];
@@ -1295,6 +1598,15 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 		   each pixel are the draw's) */
 		if (band != 0 && !port_raster_band_rows(top, bottom, band, bands))
 			continue;
+		/* round 245 (speed): one over each corner's w and over the area
+		   only for a triangle with pixels in this thread's rows (they were
+		   worked out before the box, for every triangle) */
+		if (perspective)
+		{
+			for (i = 0; i < 3; i++)
+				over_w[i] = 1.0f / triangle->w[i];
+			over_area = 1.0f / (float)(area < 0 ? -area : area);
+		}
 		/* the colour's planes: a part at a pixel is the first corner's
 		   plus dadx and dady times the pixel's distance from it (the
 		   centre at the whole pixel) */
@@ -1794,14 +2106,14 @@ static int port_raster_box(struct port_triangle const *triangles, unsigned count
 	DWORD y1, long box[4])
 {
 	unsigned t;
-	int found = 0, i;
+	int found = 0, i, fast = port_snap_fast();
 	for (t = 0; t < count; t++)
 	{
 		struct port_triangle const *triangle = &triangles[t];
 		long x[3], y[3], left, right, top, bottom;
 		int ok = 1;
 		for (i = 0; i < 3; i++)
-			ok &= port_snap(triangle->x[i], &x[i]) & port_snap(triangle->y[i], &y[i]);
+			ok &= port_snap_with(triangle->x[i], &x[i], fast) & port_snap_with(triangle->y[i], &y[i], fast);
 		if (!ok)
 			continue;
 		left = x[0] < x[1] ? x[0] : x[1];
