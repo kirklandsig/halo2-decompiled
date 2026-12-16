@@ -48,7 +48,11 @@
    added up by part (opening, showing a frame, a frame's events, the call
    before a read), so a frame rate measurement can leave the window out:
    port_window_read_status gives the sums, and HALO2_PORT_WINDOW_COUNTS=N
-   prints them every N frames (README.md, "The window's own cost"). */
+   prints them every N frames (README.md, "The window's own cost"), with
+   a line that tells the frame itself: when it came, how many of its
+   pixels are not black and a checksum of its colours, so a run's log
+   shows which screen the game was at and two runs' frames can be
+   compared without a picture kept (port_window_frame_summary). */
 
 #ifdef _WIN32
 #include <pthread.h> /* the runtime's host layer (port/runtime/windows) */
@@ -421,8 +425,9 @@ static struct
 	double counted_show, counted_events, counted_read;
 	unsigned long counted_frames, counted_reads;
 	/* when the last line of counts was written (before the first one,
-	   when the window opened): the line's frame rate is counted from it */
-	double counted_at;
+	   when the window opened): the line's frame rate is counted from it;
+	   and when the window opened, for the frame's line */
+	double counted_at, opened_at;
 	unsigned char keys[PORT_WINDOW_KEYS];
 	unsigned char buttons[8];
 	/* a key or button that went down since the state was last handed to
@@ -1341,6 +1346,41 @@ static int port_window_open(unsigned width, unsigned height)
 
 /* ---- the frame ---- */
 
+/* what a line of counts tells of the frame just shown: the pixels whose
+   three colour bytes are not all zero, and a checksum of every pixel's
+   colour bytes in the order of the rows (blue, green, red; the fourth
+   byte left out, as the window leaves it out): the 32-bit FNV-1a sum,
+   which starts at 2166136261 and for each byte is xor-ed with it and then
+   multiplied by 16777619. Two frames with the same sum are the same
+   picture for every purpose here */
+struct port_window_summary
+{
+	unsigned width, height;
+	unsigned long lit, checksum;
+};
+
+static void port_window_frame_summary(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
+	struct port_window_summary *summary)
+{
+	unsigned long sum = 2166136261ul, lit = 0;
+	unsigned x, y;
+	for (y = 0; y < height; y++)
+	{
+		const unsigned char *pixel = pixels + (size_t)y * pitch;
+		for (x = 0; x < width; x++, pixel += 4)
+		{
+			lit += (pixel[0] | pixel[1] | pixel[2]) != 0;
+			sum = ((sum ^ pixel[0]) * 16777619ul) & 0xfffffffful;
+			sum = ((sum ^ pixel[1]) * 16777619ul) & 0xfffffffful;
+			sum = ((sum ^ pixel[2]) * 16777619ul) & 0xfffffffful;
+		}
+	}
+	summary->width = width;
+	summary->height = height;
+	summary->lit = lit;
+	summary->checksum = sum;
+}
+
 /* the line of counts (HALO2_PORT_WINDOW_COUNTS=N, every N frames shown;
    lock held): the totals, with the frames shown a second since the last
    line (before the first one, since the window opened: the rate the game
@@ -1350,8 +1390,9 @@ static int port_window_open(unsigned width, unsigned height)
    a read for the call before reads, and the longest frame of the run;
    then the last picture's place in the window's inside, full screen or
    not, the switches, the frames shown again and the times full screen was
-   put over its display again */
-static void port_window_counts(void)
+   put over its display again; then the frame itself (its summary, and
+   the seconds since the window opened) */
+static void port_window_counts(const struct port_window_summary *summary)
 {
 	unsigned long frames = port_window.frames - port_window.counted_frames;
 	unsigned long reads = port_window.reads - port_window.counted_reads;
@@ -1373,6 +1414,9 @@ static void port_window_counts(void)
 		port_window.picture.height, port_window.picture.x, port_window.picture.y, port_window.picture.area_width,
 		port_window.picture.area_height, port_window.fullscreen ? " (full screen)" : "", port_window.switches,
 		port_window.redraws, port_window.refits);
+	fprintf(stderr, "port window: frame %lu, %.2f s after the window opened: %u x %u, %lu of %lu pixels not black, "
+		"checksum %08lx\n", port_window.frames, now - port_window.opened_at, summary->width, summary->height,
+		summary->lit, (unsigned long)summary->width * summary->height, summary->checksum);
 	port_window.counted_at = now;
 	port_window.counted_frames = port_window.frames;
 	port_window.counted_reads = port_window.reads;
@@ -1384,9 +1428,10 @@ static void port_window_counts(void)
 int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, unsigned height, unsigned pitch,
 	unsigned format)
 {
-	int shown, state, redraw;
+	int shown, state, redraw, counts;
 	double before_show, after_show, after_events, redraw_time = 0;
 	struct port_window_picture picture;
+	struct port_window_summary summary;
 	if (!port_window_wanted())
 		return 0;
 	if (format != PORT_WINDOW_FORMAT_LINEAR_A && format != PORT_WINDOW_FORMAT_LINEAR_B)
@@ -1414,7 +1459,7 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
 		if (port_window.fullscreen_at_start)
 			port_window_switch(1);
 		port_window.open_time = port_window_now() - began;
-		port_window.counted_at = began + port_window.open_time;
+		port_window.counted_at = port_window.opened_at = began + port_window.open_time;
 	}
 	else if (state != PORT_WINDOW_OPEN)
 		return 0;
@@ -1456,6 +1501,12 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
 		redraw_time = port_window_now() - after_events;
 		after_events += redraw_time;
 	}
+	/* a line of counts is due with this frame (the frames are counted on
+	   this thread alone): its summary, made outside the lock and outside
+	   the window's own time */
+	counts = shown && port_window.counts_every && (port_window.frames + 1) % port_window.counts_every == 0;
+	if (counts)
+		port_window_frame_summary((const unsigned char *)pixels, width, height, pitch, &summary);
 	pthread_mutex_lock(&port_window_lock);
 	if (shown)
 	{
@@ -1468,8 +1519,8 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
 	port_window.events_time += after_events - after_show - redraw_time;
 	if (after_events - before_show > port_window.worst_frame)
 		port_window.worst_frame = after_events - before_show;
-	if (shown && port_window.counts_every && port_window.frames % port_window.counts_every == 0)
-		port_window_counts();
+	if (counts)
+		port_window_counts(&summary);
 	pthread_mutex_unlock(&port_window_lock);
 	return shown;
 }

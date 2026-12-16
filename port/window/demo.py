@@ -83,7 +83,12 @@ root of the data folder. Without them the menus play and the first
 level's load ends at its first physics step: the window shows the load's
 screen to its end, a fade to black, and goes away with the game.
 
-After a run demo.py prints the window's own lines of the run's log, the
+After a run demo.py prints the window's own lines of the run's log, a
+table of the frames its lines of counts tell (each line's frame: the
+seconds since the window opened, the frames a second since the line
+before, the pixels that are not black and a checksum of the colours, so
+the load's screen, a black frame, a still picture and a moving one can be
+told apart, and two runs compared, without a picture kept), the
 first level's (the stand-in, the loader's word), the sound's with --sound,
 and last how the run ended: the link's own note of it (port/link.py's
 run.txt: a fault and where, a signal, the time limit, Ctrl+C, an exit
@@ -182,6 +187,13 @@ RUN_FAULT_RE = re.compile(r"^the run stopped at signal %d\b" % signal.SIGSEGV)
 # closed (window.c)
 VALUES_NOT_FOUND = "start-up values were not found"
 WINDOW_CLOSED = "port window: the window was closed"
+# the window's lines of counts (window.c, port_window_counts): the totals
+# with the frames a second since the line before, and the frame's own line
+COUNTS_RE = re.compile(r"^port window: (\d+) frames shown \(([\d.]+) a second over the last (\d+)\)")
+FRAME_RE = re.compile(r"^port window: frame (\d+), ([\d.]+) s after the window opened: (\d+) x (\d+), "
+                      r"(\d+) of (\d+) pixels not black, checksum ([0-9a-f]{8})$")
+# the most rows of the frames' table: the first and the last of a longer run
+FRAME_ROWS_FIRST, FRAME_ROWS_LAST = 20, 40
 
 
 def queue_limits(root):
@@ -216,11 +228,54 @@ def sound_settings(output, queue, environment, limits):
 
 def run_lines(text):
     """the window's lines and the sound's in a run's log: the window's
-    first four and last four, and every line of the sound's"""
+    first four and last four (the frames' own lines apart: frame_rows
+    takes those), and every line of the sound's"""
     lines = text.splitlines()
-    window = [line for line in lines if line.startswith("port window: ")]
+    window = [line for line in lines if line.startswith("port window: ") and not FRAME_RE.match(line)]
     sound = [line for line in lines if line.startswith("sound: ")]
     return window[:4] + (["..."] if len(window) > 8 else []) + window[4:][-4:], sound
+
+
+def frame_rows(text):
+    """the frames the window's lines of counts tell, in a run's log:
+    [(frame, seconds since the window opened, frames a second since the
+    line before or None, width, height, pixels not black, checksum)]; the
+    rate comes from the counts line of the same frame"""
+    rates, rows = {}, []
+    for line in text.splitlines():
+        counts = COUNTS_RE.match(line)
+        if counts:
+            rates[int(counts.group(1))] = float(counts.group(2))
+            continue
+        frame = FRAME_RE.match(line)
+        if frame:
+            number = int(frame.group(1))
+            rows.append((number, float(frame.group(2)), rates.get(number), int(frame.group(3)), int(frame.group(4)),
+                         int(frame.group(5)), frame.group(7)))
+    return rows
+
+
+def frame_table(rows):
+    """the frames' table for a person: a heading and a row a frame, the
+    first FRAME_ROWS_FIRST and the last FRAME_ROWS_LAST of a longer run.
+    A row says when the frame is black, and when it is the same picture
+    as the row before (the same checksum: nothing moved, or the game
+    stood still)"""
+    if not rows:
+        return []
+    lines = ["%7s  %9s  %9s  %-17s  %s" % ("frame", "seconds", "a second", "not black", "checksum")]
+    before = None
+    made = []
+    for number, seconds, rate, width, height, lit, checksum in rows:
+        note = "  black" if lit == 0 else "  the same picture as the row before" if checksum == before else ""
+        made.append("%7d  %9.2f  %9s  %-17s  %s%s" % (
+            number, seconds, "%.2f" % rate if rate is not None else "-", "%d of %d" % (lit, width * height),
+            checksum, note))
+        before = checksum
+    if len(made) > FRAME_ROWS_FIRST + FRAME_ROWS_LAST:
+        made = made[:FRAME_ROWS_FIRST] + ["  ... (%d rows left out)" % (len(made) - FRAME_ROWS_FIRST - FRAME_ROWS_LAST)] + \
+            made[-FRAME_ROWS_LAST:]
+    return lines + made
 
 
 def level_lines(text):
@@ -574,6 +629,12 @@ def main():
         window, said = run_lines(log.read_text(errors="replace"))
         print("the window's own lines in the run's log (%s):" % log)
         print("\n".join("  " + line for line in window) or "  none: the window did not open")
+        table = frame_table(frame_rows(log.read_text(errors="replace")))
+        if table:
+            # what the window showed over the run, by its lines of counts
+            print("the frames the window's lines of counts tell (seconds since the window opened; frames a second "
+                  "since the line before):")
+            print("\n".join("  " + line for line in table))
         level = level_lines(log.read_text(errors="replace"))
         if level:
             # the stand-in's line, and the loader's when the start-up values

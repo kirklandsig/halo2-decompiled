@@ -41,6 +41,12 @@ its video part only). The modes:
   rate         the frames a second in the window's lines of counts
                (HALO2_PORT_WINDOW_COUNTS), against the test's own clock and
                against the pause the test leaves between its frames
+  summary      the frame's line in the counts: its number, the seconds
+               since the window opened, its size, its pixels that are not
+               black and the checksum of its colours, against numbers this
+               script works out itself for frames made by a rule (black,
+               one pixel, a pattern; the fourth bytes and the rows' room
+               must not count)
   resize       the player's resizing (the library's own size call, as the
                window system's would be): the picture keeps its shape with
                black bars, every pixel checked; the window follows the
@@ -751,6 +757,48 @@ def demo_sound(log, demo, env):
                    else "FAIL", "demo",
                    "after a run demo.py prints the window's first and last four lines of the run's log and every "
                    "line of the sound's (its choice of output, its losses)"))
+    # the frames' table: the lines of counts with their frame's own line
+    def counts_group(frame, seconds, rate, lit, checksum):
+        return ["port window: %d frames shown (%.2f a second over the last 100), 3 events, 0 reads of port 0; the "
+                "window's own time: showing 1.000 ms a frame" % (frame, rate),
+                "port window: the picture 640 x 480 at 0, 0 in the window's 640 x 480; full-screen switches 0",
+                "port window: frame %d, %.2f s after the window opened: 640 x 480, %d of 307200 pixels not black, "
+                "checksum %s" % (frame, seconds, lit, checksum)]
+    groups = [(100, 2.5, 40.0, 307200, "0000aaaa"), (200, 70.25, 1.48, 62000, "0000bbbb"), (300, 80.0, 10.26, 0, "811c9dc5"),
+              (400, 90.0, 10.0, 0, "811c9dc5"), (500, 190.5, 1.0, 230400, "0000cccc"), (600, 200.0, 10.53, 230400, "0000cccc")]
+    counted = "\n".join(["port window: 640 x 480 (scale 1), the opening line"] +
+                        [line for group in groups for line in counts_group(*group)] +
+                        ["port window: frame 700, 1.00 s after the window opened: 640 x 480, 5 of 307200 pixels not "
+                         "black, checksum 0000dddd and more",
+                         "a note: port window: frame 800, 2.00 s after the window opened: 640 x 480, 5 of 307200 "
+                         "pixels not black, checksum 0000ffff", "sound: auto output: alsa"])
+    rows = demo.frame_rows(counted)
+    table = demo.frame_table(rows)
+    window, _ = demo.run_lines(counted)
+    checks.append(("PASS" if rows == [(f, t, r, 640, 480, lit, c) for f, t, r, lit, c in groups] and
+                   len(table) == 7 and table[0].split() == ["frame", "seconds", "a", "second", "not", "black", "checksum"] and
+                   table[1].split() == ["100", "2.50", "40.00", "307200", "of", "307200", "0000aaaa"] and
+                   table[3].endswith("811c9dc5  black") and table[4].endswith("811c9dc5  black") and
+                   table[5].split()[:3] == ["500", "190.50", "1.00"] and
+                   table[6].endswith("0000cccc  the same picture as the row before") and
+                   not any("s after the window opened" in line and "checksum" in line and "and more" not in line
+                           for line in window) and len(window) == 9 and
+                   demo.frame_table([]) == [] and demo.frame_rows(made_up) == [] else "FAIL", "demo",
+                   "after a run demo.py prints a table of the frames the window's lines of counts tell: a row for "
+                   "each line's frame (the seconds since the window opened, the frames a second of the counts line "
+                   "of the same frame, the pixels not black, the checksum), a black frame and a picture seen again "
+                   "said so, a line that only looks like a frame's or only holds one left out, and the frames' lines kept out of the "
+                   "window's first and last four"))
+    many = demo.frame_table([(n * 100, n * 10.0, 5.0, 640, 480, n, "%08x" % n) for n in range(1, 91)])
+    lone = demo.frame_table([(100, 2.0, None, 640, 480, 7, "0000eeee")])
+    checks.append(("PASS" if len(many) == 1 + demo.FRAME_ROWS_FIRST + 1 + demo.FRAME_ROWS_LAST and
+                   many[demo.FRAME_ROWS_FIRST].split()[0] == "2000" and "30 rows left out" in many[demo.FRAME_ROWS_FIRST + 1] and
+                   many[demo.FRAME_ROWS_FIRST + 2].split()[0] == "5100" and many[-1].split()[0] == "9000" and
+                   lone[1].split() == ["100", "2.00", "-", "7", "of", "307200", "0000eeee"] else "FAIL", "demo",
+                   "the frames' table of a long run keeps its first %d and last %d rows and says how many it left "
+                   "out; a frame's line with no counts line beside it has no rate, and a frame with a few pixels "
+                   "lit is not called black" % (
+                       demo.FRAME_ROWS_FIRST, demo.FRAME_ROWS_LAST)))
     stand = "port link: stand-in: g_484b38 points at a zero-filled record of 64 bytes (stop 8: the physics solver's " \
             "scratch block)"
     loader = "Physics library start-up values were not found. Set HALO2_PORT_XBE."
@@ -1026,6 +1074,18 @@ def wine_checks(probe, win_objs, log):
                            "frames: with HALO2_PORT_WINDOW_COUNTS=50 the lines of counts give the frames a second "
                            "over each 50 frames by the Windows clock (%s)" % (
                                ", ".join("%.2f" % rate for _, rate, _ in rates) or "no line")))
+            # frames 50 and 100 are the test's 160 x 120 frame of seed 31
+            # (window_test_windows.c, make_frame): its numbers worked out here
+            lit, total = frame_summary(160, 120, lambda x, y: ((x + 31) & 255, (y * 3 + 31) & 255, (x * 5 + y * 7) & 255))
+            frames = frame_lines(error_text.splitlines())
+            checks.append(("PASS" if [line[0] for line in frames] == [50, 100] and
+                           all(line[2:] == (160, 120, lit, 160 * 120, total) for line in frames) and
+                           0 <= frames[0][1] <= frames[1][1] else "FAIL", "windows",
+                           "frames: each line of counts tells its frame: the number, the seconds since the window "
+                           "opened, 160 x 120, and this script's own count of pixels not black and checksum for "
+                           "the test's frame (%s)" % (", ".join(
+                               "frame %d at %.2f s: %d not black, %08x" % (line[0], line[1], line[4], line[6])
+                               for line in frames) or "no line")))
         if mode == "no-display":
             lines = [line for line in error_text.splitlines() if line.startswith("port window: ")]
             checks.append(("PASS" if len(lines) == 1 and "no display" in lines[0] else "FAIL", "windows",
@@ -1144,6 +1204,87 @@ RATE_NOTE_RE = re.compile(r"^NOTE rate: frames (\d+) to (\d+) took (\d+) us by t
 RATE_SLACK = 0.25
 
 
+# the frame's line in the counts ("frame N, T s after the window opened:
+# W x H, L of P pixels not black, checksum C") and the summary mode's own
+# account of each frame (window_test.cpp, mode_summary)
+FRAME_RE = re.compile(r"^port window: frame (\d+), ([\d.]+) s after the window opened: (\d+) x (\d+), "
+                      r"(\d+) of (\d+) pixels not black, checksum ([0-9a-f]{8})$")
+SUMMARY_NOTE_RE = re.compile(r"^NOTE summary: frame (\d+) rule (\d+) size (\d+) x (\d+) pause (\d+) us")
+SUMMARY_RULES = {
+    # each rule's blue, green and red at a pixel (window_test.cpp, summary_frame)
+    0: lambda x, y: (0, 0, 0),
+    1: lambda x, y: (1 if (x, y) == (5, 7) else 0, 0, 0),
+    2: lambda x, y: ((x * 3 + y) & 255, (x ^ y) & 255, (x * y) & 255),
+    3: lambda x, y: (1 if (x, y) == (5, 7) else 0, 2 if (x, y) == (6, 7) else 0, 128 if (x, y) == (7, 7) else 0),
+}
+
+
+def frame_summary(width, height, colours):
+    """a frame's summary as the window's line gives it, worked out here:
+    the pixels whose three colour bytes are not all zero, and the 32-bit
+    FNV-1a sum of every pixel's blue, green and red in the order of the
+    rows (it starts at 2166136261; each byte is xor-ed in and the sum then
+    multiplied by 16777619). colours(x, y) gives a pixel's three bytes"""
+    lit, total = 0, 2166136261
+    for y in range(height):
+        for x in range(width):
+            pixel = colours(x, y)
+            lit += 1 if any(pixel) else 0
+            for byte in pixel:
+                total = ((total ^ byte) * 16777619) & 0xffffffff
+    return lit, total
+
+
+def frame_lines(lines):
+    """the frame's lines among a run's: [(frame, seconds, width, height,
+    pixels not black, pixels, checksum)]"""
+    return [(int(m.group(1)), float(m.group(2)), int(m.group(3)), int(m.group(4)), int(m.group(5)), int(m.group(6)),
+             int(m.group(7), 16)) for m in map(FRAME_RE.match, lines) if m]
+
+
+def summary_checks(out, err):
+    """the summary mode: six frames made by rules with a line of counts
+    at each. The window's line for each frame is held against this
+    script's own numbers for the rule; the same picture with other fourth
+    bytes, other room after its rows and the other format must give the
+    same line; and the seconds since the window opened never go back and
+    grow by at least the pause the test leaves after each frame"""
+    said = frame_lines(window_lines(err))
+    made = [(int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4)), int(m.group(5)) * 1e-6)
+            for m in map(SUMMARY_NOTE_RE.match, out.splitlines()) if m]
+    checks = [("PASS" if len(made) == 6 and [line[0] for line in said] == [frame for frame, _, _, _, _ in made] and
+               [line[2:4] + line[5:6] for line in said] == [(w, h, w * h) for _, _, w, h, _ in made] else "FAIL",
+               "summary", "HALO2_PORT_WINDOW_COUNTS=1 gives a line for each frame with its number, its size and its "
+               "pixels (%d lines for %d frames)" % (len(said), len(made)))]
+    if len(said) != len(made) or len(made) != 6:
+        return checks
+    mine = [frame_summary(w, h, SUMMARY_RULES[rule]) for _, rule, w, h, _ in made]
+    checks.append(("PASS" if [line[4] for line in said] == [lit for lit, _ in mine] and
+                   [lit for lit, _ in mine][:2] == [0, 1] and mine[-1][0] == 3 else "FAIL", "summary",
+                   "each line's pixels not black are the frame's: none of a black frame, one of a frame with one "
+                   "colour byte at 1, three of a frame with three pixels lit in one colour byte each (the blue, "
+                   "the green, the red), and this script's own count of a pattern's (%s against %s)" % (
+                       ", ".join(str(line[4]) for line in said), ", ".join(str(lit) for lit, _ in mine))))
+    checks.append(("PASS" if [line[6] for line in said] == [total for _, total in mine] else "FAIL", "summary",
+                   "each line's checksum is this script's own for the frame's colours (%s against %s)" % (
+                       ", ".join("%08x" % line[6] for line in said), ", ".join("%08x" % total for _, total in mine))))
+    same = [i for i, (_, rule, w, h, _) in enumerate(made) if (rule, w, h) == (2, 64, 48)]
+    kinds = set((rule, w, h) for _, rule, w, h, _ in made)
+    checks.append(("PASS" if len(same) == 2 and said[same[0]][2:] == said[same[1]][2:] and
+                   len(set(line[6] for line in said)) == len(kinds) else "FAIL", "summary",
+                   "the fourth byte of a pixel, the room after a row and the frame's format do not count (the same "
+                   "picture twice: the same line), and each other picture has a checksum of its own (%d pictures, %d "
+                   "checksums)" % (len(kinds), len(set(line[6] for line in said)))))
+    seconds = [line[1] for line in said]
+    pause = made[0][4]
+    checks.append(("PASS" if 0 <= seconds[0] < 5 and
+                   all(later - earlier >= pause * 0.98 for earlier, later in zip(seconds, seconds[1:])) and
+                   seconds[-1] < 60 else "FAIL", "summary",
+                   "each line's seconds since the window opened: from the first frame's on, each at least the test's "
+                   "pause of %.2f s after the one before (%s)" % (pause, ", ".join("%.2f" % t for t in seconds))))
+    return checks
+
+
 def rate_checks(out, err):
     """the rate mode: frames presented a known pause apart with a line of
     counts every 30. Each line's frames a second is held against the
@@ -1161,7 +1302,8 @@ def rate_checks(out, err):
                [(first, to) for first, to, _, _ in took] == [(1, 30), (31, 60), (61, 90)] else "FAIL", "rate",
                "HALO2_PORT_WINDOW_COUNTS=30 gives a line every 30 frames with the frames a second over those 30 "
                "(%d lines for 90 frames)" % len(said))]
-    if len(said) != 3 or len(took) != 3:
+    if checks[0][0] != "PASS":
+        # other lines than the three expected: nothing to hold the rates against
         return checks
     most = [last / ((last - (1 if i == 0 else 0)) * pause) for i, ((_, _, last), (_, _, _, pause))
             in enumerate(zip(said, took))]
@@ -1332,6 +1474,9 @@ def main():
             checks += c + rate_checks(out, err)
             notes += [line[5:] for line in out.splitlines() if line.startswith("NOTE rate: ")]
             notes += [line for line in window_lines(err) if RATE_RE.match(line)]
+            c, out, err = run_mode(exe, "summary", ["summary"], dict(driver("dummy"), HALO2_PORT_WINDOW_COUNTS="1"), log)
+            checks += c + summary_checks(out, err)
+            notes += [line for line in window_lines(err) if FRAME_RE.match(line)]
             scaled = {"HALO2_PORT_WINDOW_SCALE": "2"}
             for label, name, extra in (("resize-dummy", "dummy", {}), ("resize-offscreen", "offscreen", {}),
                                        ("resize-whole", "dummy", {"HALO2_PORT_WINDOW_FIT": "whole"}),
@@ -1394,7 +1539,8 @@ def main():
             skipped = ["no window library on this host: no-display", "frames", "input", "late-input", "script",
                        "script-first", "script-missing", "map", "map-file",
                        "beside",
-                       "cost", "rate", "resize", "fullscreen", "scale", "close", "quit", "interrupt", "terminate"] + \
+                       "cost", "rate", "summary", "resize", "fullscreen", "scale", "close", "quit", "interrupt",
+                       "terminate"] + \
                 (["frame-file"] if args.frame_file else [])
     if args.wine and not win_problems:
         c, wine_notes, why_not = wine_checks(probe, win_objs, log)

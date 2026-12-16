@@ -1272,6 +1272,62 @@ static void mode_rate()
 	TEST_CHECK("rate", "every frame was shown", shown == FRAMES && status.frames == FRAMES);
 }
 
+/* the frame's line in the counts (HALO2_PORT_WINDOW_COUNTS=1: when the
+   frame came, its pixels that are not black, a checksum of its colours).
+   Each frame here follows a rule test.py knows, and test.py works the
+   numbers out itself: rule 0 is black, rule 1 one pixel with one colour
+   byte at 1, rule 2 a pattern of the pixel's place, rule 3 three pixels
+   lit in one colour byte each. The fourth bytes and
+   the room after the rows differ from frame to frame and must not count;
+   a NOTE line says what each frame was. */
+static void summary_frame(unsigned int width, unsigned int height, unsigned int pitch, int rule, unsigned char fourth,
+	unsigned char room)
+{
+	memset(g_frame, room, (size_t)pitch * height);
+	for (unsigned int y = 0; y < height; y++)
+		for (unsigned int x = 0; x < width; x++)
+		{
+			unsigned char *p = g_frame + y * pitch + x * 4;
+			p[0] = rule == 2 ? (unsigned char)(x * 3 + y) : (unsigned char)((rule == 1 || rule == 3) && x == 5 && y == 7);
+			p[1] = rule == 2 ? (unsigned char)(x ^ y) : (unsigned char)(rule == 3 && x == 6 && y == 7 ? 2 : 0);
+			p[2] = rule == 2 ? (unsigned char)(x * y) : (unsigned char)(rule == 3 && x == 7 && y == 7 ? 0x80 : 0);
+			p[3] = fourth;
+		}
+}
+
+static void mode_summary()
+{
+	static const struct
+	{
+		unsigned int width, height, room;
+		int rule;
+		unsigned char fourth, filler;
+		unsigned int format;
+	} frames[] = {
+		{64, 48, 0, 0, 0xff, 0xff, PORT_WINDOW_FORMAT_LINEAR_A},
+		{64, 48, 12, 1, 0x00, 0xee, PORT_WINDOW_FORMAT_LINEAR_A},
+		{64, 48, 12, 2, 0x5a, 0x11, PORT_WINDOW_FORMAT_LINEAR_A},
+		{64, 48, 0, 2, 0xa5, 0x00, PORT_WINDOW_FORMAT_LINEAR_B},
+		{32, 24, 4, 2, 0x01, 0x77, PORT_WINDOW_FORMAT_LINEAR_A},
+		{64, 48, 0, 3, 0x80, 0x00, PORT_WINDOW_FORMAT_LINEAR_B},
+	};
+	enum { FRAMES = sizeof(frames) / sizeof(frames[0]), PAUSE_US = 50000 };
+	start_input();
+	int shown = 0;
+	for (int i = 0; i < FRAMES; i++)
+	{
+		unsigned int pitch = frames[i].width * 4 + frames[i].room;
+		summary_frame(frames[i].width, frames[i].height, pitch, frames[i].rule, frames[i].fourth, frames[i].filler);
+		shown += port_window_present(g_frame, frames[i].width, frames[i].height, pitch, frames[i].format);
+		printf("NOTE summary: frame %d rule %d size %u x %u pause %d us\n", i + 1, frames[i].rule, frames[i].width,
+			frames[i].height, (int)PAUSE_US);
+		host_usleep(PAUSE_US);
+	}
+	struct port_window_status status;
+	port_window_read_status(&status);
+	TEST_CHECK("summary", "every frame was shown", shown == FRAMES && status.frames == FRAMES);
+}
+
 static void mode_close(bool quit)
 {
 	start_input();
@@ -1383,6 +1439,8 @@ int main(int argc, char **argv)
 			mode_cost();
 		else if (test_same(mode, "rate"))
 			mode_rate();
+		else if (test_same(mode, "summary"))
+			mode_summary();
 		else if (test_same(mode, "resize"))
 			mode_resize();
 		else if (test_same(mode, "fullscreen"))
