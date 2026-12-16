@@ -1,28 +1,27 @@
 # port/menus/scripts/online-native.txt: a scripted gamepad (port/runtime's
 # format) for the online entry with the port's native network on the loopback
-# address (port/online's native families, through port/play's --online-loopback,
-# on a port base no other lane uses: the link is up but the online service
-# answers offline): lane 3's slow presses to the main menu
+# address (port/online's native families, through port/play's
+# --online-loopback, on a port base no other lane uses: the link is up but the
+# online service answers offline): lane 3's slow presses to the main menu
 # (campaign-slow.txt's, at 60, 105 and 150 s, once the title screen is up; with
 # the link up the game first offers an online account: A goes on without one),
-# then the online entry, which must fail politely (it offers the account
-# choice again, and A there goes back to the main menu), B on the main menu
-# (the sign-out dialog) and B there (the profile stays signed in). Times are
-# seconds after the game's input start-up; each step's comment names the
-# screen the press is meant for and, in brackets, the screen id the game
-# source gives it (port/menus/README.md). A d-pad press is held 8 s, longer
-# than the slowest menu frame measured, so the game reads it at least once;
-# the runner's gate stops the game once the game has read it twice, so it
-# moves the focus exactly once (port/menus/README.md). The next press comes 12
-# s after it.
+# then the online entry, which must fail politely (it offers the account choice
+# again, and A there goes back to the main menu), B on the main menu (the
+# sign-out dialog) and B there (the profile stays signed in). Times are seconds
+# after the game's input start-up; each step's comment names the screen the
+# press is meant for and, in brackets, the screen id the game source gives it
+# (port/menus/README.md). A d-pad move is a tap: down for exactly one of the
+# game's reads, so it moves the focus once at any frame rate (the runner
+# appends the taps to the followed script once the game runs;
+# port/menus/README.md). The next press comes 12 s after it.
 # menus: --seconds 425 --tag menus-online --online-loopback 51300 --env PORT_ONLINE_BROADCAST=127.255.255.255
 60    press start-button 8    # title screen [0x9]: start
 105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
 150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
 207   press a-button 8        # online account choice [0x14]: A on its first entry (go on without signing in)
-232   press dpad-down 8       # main menu [0x6]: focus to the second entry (online)
+232   tap dpad-down           # main menu [0x6]: focus to the second entry (online)
 244   press a-button 8        # main menu [0x6]: A on the online entry
 269   press a-button 8        # online account choice [0x14]: A on its first entry (no account): the main menu
 294   press b-button 8        # main menu [0x6]: B asks whether to sign out (a dialog)
 319   press b-button 8        # dialog, sign out [0x7]: B keeps the profile signed in
-369   press dpad-up 8         # main menu [0x6]: the menu still answers (focus moves up)
+369   tap dpad-up             # main menu [0x6]: the menu still answers (focus moves up)
