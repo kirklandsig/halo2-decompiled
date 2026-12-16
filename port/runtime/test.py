@@ -106,10 +106,14 @@ HOST_CALLS = ["port_host_path", "port_evdev_attach", "port_gamepad_script_check"
 # and the host's code may assume 16 bytes, so each runtime function
 # realigns it on entry. 64-bit file offsets and times: the game's files
 # and saves can pass 2 GB (unknown_1a08d0.cpp seeks with a high word), and
-# a 32-bit time ends in 2038.
+# a 32-bit time ends in 2038. -msse2 -mfpmath=sse: float and double
+# arithmetic in the SSE unit, not the x87 (the target's own processor, the
+# i686, has no SSE), as port/link.py builds every port C file since lane
+# 7's round 328 and as the game's own files are built; the tests then build
+# the code the link runs (round 285).
 RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-g",
-              "-mstackrealign", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64", "-Wall", "-Wextra", "-Wno-unused-parameter",
-              "-Iport/platform"]
+              "-mstackrealign", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64", "-msse2", "-mfpmath=sse",
+              "-Wall", "-Wextra", "-Wno-unused-parameter", "-Iport/platform"]
 
 # a game object: the port's clang command, taken from port/probe.py's own
 # command() (the msvc-elf target, gnu++11, the fastcall default, the whole
@@ -394,7 +398,27 @@ def dashboard_line_checks(output, errors, mode):
              "parameters and the page the reason names")]
 
 
-ERROR_CHECKS = {"sse_fixup_test.cpp": fixup_report_checks, "console_test.cpp": dashboard_line_checks}
+# the crash report's line after a stack overflow (windows/start.c, written
+# by the filter's own thread): the exception, its address and twelve
+# callers (a function that calls itself fills the stack with them)
+OVERFLOW_LINE_RE = re.compile(r"^port windows: crash: exception 0xc00000fd at 0x[0-9a-f]{8} \(image base "
+                              r"0x[0-9a-f]{8}\); stack: 0x[0-9a-f]{8}(?: 0x[0-9a-f]{8}){11}$")
+
+
+def overflow_report_checks(output, errors, mode):
+    """In the gamepad test's stack overflow ways: the crash report is one
+    line on the standard error, the exception's with its callers, and
+    nothing of the filter's fallback (the filter's own thread wrote it and
+    ended the program)."""
+    if mode not in ("overflow", "overflow-thread"):
+        return []
+    lines = [line for line in errors.replace("\r", "").splitlines() if line.startswith("port windows: crash: ")]
+    return [("PASS" if len(lines) == 1 and OVERFLOW_LINE_RE.match(lines[0]) else "FAIL", "port_windows_stack_room",
+             "the stack overflow's report is one line, the exception's with its callers (%d lines)" % len(lines))]
+
+
+ERROR_CHECKS = {"sse_fixup_test.cpp": fixup_report_checks, "console_test.cpp": dashboard_line_checks,
+                "gamepad_windows_test.cpp": overflow_report_checks}
 
 
 def run_family(name, test, objs, log):
@@ -432,7 +456,8 @@ def run_family(name, test, objs, log):
         compat_runtime = ROOT / COMPAT / "msvc_runtime.c"
         if compat_runtime.exists():
             compat_obj = OUT / "compat_msvc_runtime.o"
-            p = run(["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-c", str(compat_runtime), "-o", str(compat_obj)], log)
+            p = run(["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-msse2", "-mfpmath=sse", "-mstackrealign",
+                     "-c", str(compat_runtime), "-o", str(compat_obj)], log)
             if p.returncode != 0:
                 print("%s: the compiler layer's msvc_runtime.c did not compile" % name)
                 print(p.stderr.strip()[-3000:])
@@ -493,11 +518,14 @@ def run_family(name, test, objs, log):
 # host_windows.h in place of POSIX (only the compiler's own headers): every
 # file but the Linux event-device backend (gamepad_evdev.c), with the
 # Windows gamepad backend in its place (gamepad_windows.c). port/probe.py
-# --windows-link takes this list for the whole game's Windows link.
+# --windows-link takes this list for the whole game's Windows link. Float
+# arithmetic in the SSE unit (-msse2 -mfpmath=sse), as on Linux (RUNTIME_CC)
+# and in the Windows build of the port's other C files (round 285; clang's
+# i686-pc-windows-msvc picks a processor with no SSE).
 WINDOWS_RUNTIME = ["clock_threads.c", "errors.c", "handles.c", "files.c", "paths.c", "times.c", "memory.c",
                    "console.c", "input.c", "gamepad_script.c", "gamepad_windows.c", "host_windows.c", "sse_fixup.c"]
-WINDOWS_CC = ["clang", "--target=i686-pc-windows-msvc", "-std=c99", "-O1", "-Wall", "-Wextra",
-              "-Wno-unused-parameter", "-Iport/platform"]
+WINDOWS_CC = ["clang", "--target=i686-pc-windows-msvc", "-std=c99", "-O1", "-msse2", "-mfpmath=sse",
+              "-Wall", "-Wextra", "-Wno-unused-parameter", "-Iport/platform"]
 WINDOWS_TEST = "namesakes_test.cpp"
 # the other tests run as Windows programs: (family, test)
 WINDOWS_MORE_TESTS = [("the scripted gamepad", "gamepad_script_test.cpp"), ("input", "input_test.cpp"),
@@ -538,6 +566,14 @@ WINDOWS_TEST_RUNS = {
                                             "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
         ("the time limit's motor stop", {"HALO2_PORT_TEST_MODE": "timed", "HALO2_PORT_WINDOWS_SECONDS": "5",
                                           "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
+        ("the main thread's stack overflow's motor stop", {"HALO2_PORT_TEST_MODE": "overflow",
+                                                           "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
+        ("a game thread's stack overflow's motor stop", {"HALO2_PORT_TEST_MODE": "overflow-thread",
+                                                         "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
+        ("a second Ctrl+C's motor stop", {"HALO2_PORT_TEST_MODE": "interrupt-twice",
+                                           "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
+        ("the console's closing's motor stop", {"HALO2_PORT_TEST_MODE": "close",
+                                                 "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
     ],
     # the fix-up's test, and its way out: a fault the fix-up leaves, with
     # no handler of the test's, ends in the start-up's crash report
@@ -547,8 +583,14 @@ WINDOWS_TEST_RUNS = {
     ],
 }
 # a run that must end with another status than 0, by its mode: the
-# start-up's crash report ends a program with 3, its time limit with 5
-WINDOWS_TEST_STATUS = {"crash": 3, "timed": 5}
+# start-up's crash report ends a program with 3 (a stack overflow's too),
+# its time limit with 5, a console event with the system's 0xc000013a (the
+# host sees its lowest byte)
+WINDOWS_TEST_STATUS = {"crash": 3, "timed": 5, "overflow": 3, "overflow-thread": 3, "interrupt-twice": 0xC000013A,
+                       "close": 0xC000013A}
+# the Windows test runs test.py types Ctrl+C in, by mode, as
+# WINDOWS_START_PRESSES: the line it waits for and how many times
+WINDOWS_TEST_PRESSES = {"interrupt-twice": ("waiting for Ctrl+C", 2)}
 # the script of the gamepad test's script run: one press early, which the
 # test waits for, and a step long after the test has ended, so the
 # script's thread is asleep, neither starting nor ending, when the
@@ -585,6 +627,21 @@ WINDOWS_START_TEST = "windows/start_test.c"
 # the one Windows's default handler gives; a Linux host sees a Wine
 # program's status through the host's own, which keeps its lowest byte
 WINDOWS_CONSOLE_EVENT_STATUS = 0xC000013A
+# a thread's line at the time limit (start.c, port_thread_place): its id,
+# whether it is the main thread, its instruction and stack pointers, its
+# stack's top and its words from the stack pointer up (group 2); or a
+# thread that ended or could not be read
+WINDOWS_THREAD_LINE = re.compile(
+    r"^port windows: thread 0x[0-9a-f]{8}( \(the main thread\))?(?: at 0x[0-9a-f]{8} \(image base 0x[0-9a-f]{8}\); "
+    r"stack pointer 0x[0-9a-f]{8}, top (?:0x[0-9a-f]{8}|unknown)(?:; stack words:((?: 0x[0-9a-f]{8})+| none \(the "
+    r"stack pointer is outside the thread's stack\)))?| could not be opened \(it may have ended\)| at an unknown "
+    r"place \((?:its registers could not be read|it could not be held still)\))$")
+WINDOWS_THREADS_HEAD = re.compile(r"^port windows: the threads at the time limit: (\d+) \(the time limit's own two left "
+                                  r"out\), each held still in turn; up to (\d+) stack words each, from the stack "
+                                  r"pointer up$")
+WINDOWS_THREADS_END = re.compile(r"^port windows: the threads' places end \(lines written: (\d+)\)$")
+# the word the start-up test's waiting thread keeps on its stack (timed-threads)
+WINDOWS_THREAD_MARK = "0x7e57c0de"
 WINDOWS_START_RUNS = [
     ("", {}, 7,
      ["checks failed: 0", "exit-time atexit registered after on_exit", "exit-time on_exit status 7 data ok",
@@ -602,6 +659,10 @@ WINDOWS_START_RUNS = [
     # one that crashed, main and the start-up
     ("crash-deep", {}, 3, [], [], [re.compile(r"^port windows: crash: exception 0xc0000005 at .*; stack: "
                                               r"0x[0-9a-f]{8}(?: 0x[0-9a-f]{8}){4,}$")]),
+    # a stack overflow of the main thread: the line with its callers, once
+    # (by the filter's own thread, in the room the start-up kept; checked
+    # below)
+    ("overflow", {}, 3, [], [], [OVERFLOW_LINE_RE]),
     ("abort", {}, 3, [], [], None),
     ("timed", {"HALO2_PORT_WINDOWS_SECONDS": "1"}, 5,
      ["exit-time thread: another", "exit-time atexit registered after on_exit", "exit-time on_exit status 5 data ok",
@@ -609,6 +670,26 @@ WINDOWS_START_RUNS = [
      ["port windows: still running after 1 s; the program ends itself through exit",
       re.compile(r"^port windows: the main thread at 0x[0-9a-f]{8} \(image base 0x[0-9a-f]{8}\); stack: "
                  r"0x[0-9a-f]{8}(?: 0x[0-9a-f]{8})+$")]),
+    # every thread's place at the limit (lane 7's round 327 request): the
+    # main thread's line and the waiting thread's with its word (and the
+    # lines' count and form, below)
+    ("timed-threads", {"HALO2_PORT_WINDOWS_SECONDS": "1"}, 5,
+     ["ok the marked thread waits", "exit-time thread: another", "exit-time atexit registered after on_exit",
+      "exit-time on_exit status 5 data ok", "exit-time atexit registered before on_exit"],
+     ["the time limit did not come"],
+     ["port windows: still running after 1 s; the program ends itself through exit",
+      "port windows: the threads at the time limit: ", "up to 256 stack words each",
+      re.compile(r"^port windows: thread 0x[0-9a-f]{8} \(the main thread\) at 0x[0-9a-f]{8} \(image base "
+                 r"0x[0-9a-f]{8}\); stack pointer 0x[0-9a-f]{8}, top 0x[0-9a-f]{8}; stack words(?:: 0x[0-9a-f]{8})"
+                 r"(?: 0x[0-9a-f]{8})+$"),
+      re.compile(r"^port windows: thread 0x[0-9a-f]{8} at .*; stack words: .*" + WINDOWS_THREAD_MARK),
+      "port windows: the threads' places end ("]),
+    ("timed-words", {"HALO2_PORT_WINDOWS_SECONDS": "1", "HALO2_PORT_WINDOWS_STACK_WORDS": "3"}, 5,
+     ["ok the marked thread waits", "exit-time thread: another", "exit-time on_exit status 5 data ok"],
+     ["the time limit did not come"],
+     ["port windows: still running after 1 s; the program ends itself through exit", "up to 3 stack words each",
+      re.compile(r"^port windows: thread 0x[0-9a-f]{8} \(the main thread\) at .*; stack words: 0x[0-9a-f]{8} "
+                 r"0x[0-9a-f]{8} 0x[0-9a-f]{8}$")]),
     ("timed-hang", {"HALO2_PORT_WINDOWS_SECONDS": "1"}, 5,
      ["exit-time thread: another", "exit-time function begins and does not finish"],
      ["exit-time function done", "exit-time on_exit status 5 data ok", "the time limit did not come"],
@@ -685,6 +766,10 @@ WINDOWS_START_TRACE_STOP = ("getenv", r'[0-9a-f]{8} "HALO2_PORT_TEST_VALUE"')
 WINDOWS_START_TRACE = {
     "msvcrt": [
         ("SetUnhandledExceptionFilter", r"[0-9a-f]{8}", None),
+        ("NtQueryVirtualMemory", r"ffffffff,[0-9a-f]{8},00000000,[0-9a-f]{8},0000001c,00000000", "00000000"),
+        ("SetThreadStackGuarantee", r"[0-9a-f]{8}", "00000001"),
+        ("NtQueryVirtualMemory", r"ffffffff,[0-9a-f]{4}4000,00000000,[0-9a-f]{8},0000001c,00000000", "00000000"),
+        ("NtProtectVirtualMemory", r"ffffffff,[0-9a-f]{8},[0-9a-f]{8},00000104,[0-9a-f]{8}", "00000000"),
         ("timeBeginPeriod", r"00000001", "00000000"),
         ("__set_app_type", r"00000001", None),
         ("__getmainargs", r"[0-9a-f]{8},[0-9a-f]{8},[0-9a-f]{8},00000000,[0-9a-f]{8}", "00000000"),
@@ -693,6 +778,10 @@ WINDOWS_START_TRACE = {
     ],
     "ucrtbase": [
         ("SetUnhandledExceptionFilter", r"[0-9a-f]{8}", None),
+        ("NtQueryVirtualMemory", r"ffffffff,[0-9a-f]{8},00000000,[0-9a-f]{8},0000001c,00000000", "00000000"),
+        ("SetThreadStackGuarantee", r"[0-9a-f]{8}", "00000001"),
+        ("NtQueryVirtualMemory", r"ffffffff,[0-9a-f]{4}4000,00000000,[0-9a-f]{8},0000001c,00000000", "00000000"),
+        ("NtProtectVirtualMemory", r"ffffffff,[0-9a-f]{8},[0-9a-f]{8},00000104,[0-9a-f]{8}", "00000000"),
         ("timeBeginPeriod", r"00000001", "00000000"),
         ("_set_app_type", r"00000001", None),
         ("_set_abort_behavior", r"00000000,00000002", None),
@@ -774,6 +863,36 @@ def start_trace_problems(calls, library):
             problems.append("call %d is %s(%s) returning %s, not %s with %s returning %s"
                             % (i + 1, seen[i][0], seen[i][1], seen[i][2], want[i][0], want[i][1] or "nothing",
                                want[i][2] or "anything"))
+    return problems
+
+
+def thread_places_problems(lines):
+    """What is wrong with the threads' places a timed start-up test run
+    wrote on its standard error (start.c, port_threads_places): the count
+    before them, the lines and the count after them must agree, every
+    line must have its form (WINDOWS_THREAD_LINE), the main thread must be
+    listed once, and no line may give more words than the count before
+    them says."""
+    problems = []
+    heads = [m for m in (WINDOWS_THREADS_HEAD.match(l) for l in lines) if m]
+    ends = [m for m in (WINDOWS_THREADS_END.match(l) for l in lines) if m]
+    places = [l for l in lines if l.startswith("port windows: thread ")]
+    if len(heads) != 1 or len(ends) != 1:
+        return ["the threads' places: %d lines before them and %d after, not one each" % (len(heads), len(ends))]
+    count, words = int(heads[0].group(1)), int(heads[0].group(2))
+    if not count or count != len(places) or count != int(ends[0].group(1)):
+        problems.append("the threads' places: %d said before them, %d lines, %s said after them"
+                        % (count, len(places), ends[0].group(1)))
+    bad = [l for l in places if not WINDOWS_THREAD_LINE.match(l)]
+    if bad:
+        problems.append("the threads' places: %d lines not in their form, the first: %s" % (len(bad), bad[0][:200]))
+    main = [l for l in places if " (the main thread) " in l]
+    if len(main) != 1:
+        problems.append("the threads' places: the main thread listed %d times, not once" % len(main))
+    many = [l for l in places if WINDOWS_THREAD_LINE.match(l) and WINDOWS_THREAD_LINE.match(l).group(2)
+            and len(re.findall(r"0x[0-9a-f]{8}", WINDOWS_THREAD_LINE.match(l).group(2))) > words]
+    if many:
+        problems.append("the threads' places: %d lines give more than %d words" % (len(many), words))
     return problems
 
 
@@ -1208,9 +1327,19 @@ def run_windows(args):
                     (test_root / "script.txt").write_text(WINDOWS_TEST_SCRIPT)
                     test_env["HALO2_PORT_GAMEPAD_SCRIPT"] = "Z:" + str(test_root / "script.txt")
             mode = extra.get("HALO2_PORT_TEST_MODE")
-            output, code = run_under_wine([wine, str(exe)], log, out / (stem + (".%s" % mode if mode else "") + ".out"),
-                                          env=test_env, timeout=600,
-                                          preexec_fn=no_randomisation if test in FIXED_LAYOUT else None)
+            typed_problem = []
+            if mode in WINDOWS_TEST_PRESSES:
+                wait_line, presses = WINDOWS_TEST_PRESSES[mode]
+                output, code, typed = run_under_wine_terminal(
+                    [wine, str(exe)], log, out / (stem + ".%s.out" % mode), wait_line, presses, env=test_env,
+                    before_start=no_randomisation if test in FIXED_LAYOUT else None)
+                if typed != presses:
+                    typed_problem = ["Ctrl+C typed %d times, not %d" % (typed, presses)]
+            else:
+                output, code = run_under_wine([wine, str(exe)], log,
+                                              out / (stem + (".%s" % mode if mode else "") + ".out"),
+                                              env=test_env, timeout=600,
+                                              preexec_fn=no_randomisation if test in FIXED_LAYOUT else None)
             results = {}
             for line in output.splitlines():
                 m = re.match(r"^(PASS|FAIL) (\S+) (.*)$", line)
@@ -1236,9 +1365,9 @@ def run_windows(args):
                         report.append("  FAIL %s: %s" % (n, what))
             # a run whose checks all passed can still fail as a whole: the
             # wrong status, or no "done ok" (it ended before its last line)
-            whole = (["exit %s, not %d" % (code, WINDOWS_TEST_STATUS.get(mode, 0))]
-                     if code != WINDOWS_TEST_STATUS.get(mode, 0) else []) + \
-                (["no line 'done ok'"] if "\ndone ok" not in "\n" + output else [])
+            want_status = WINDOWS_TEST_STATUS.get(mode, 0) & 0xff
+            whole = (["exit %s, not %d" % (code, want_status)] if code != want_status else []) + \
+                (["no line 'done ok'"] if "\ndone ok" not in "\n" + output else []) + typed_problem
             if whole and not bad:
                 report.append("  FAIL %s%s: %s" % (family, ", %s" % shows if shows else "", "; ".join(whole)))
             status = status or (1 if bad or not checks or whole else 0)
@@ -1347,6 +1476,7 @@ def run_windows(args):
                 run_env = dict(env, HALO2_PORT_TEST_VALUE="start", HALO2_PORT_TEST_LIBRARY=library)
                 run_env.pop("HALO2_PORT_TEST_MODE", None)
                 run_env.pop("HALO2_PORT_WINDOWS_SECONDS", None)
+                run_env.pop("HALO2_PORT_WINDOWS_STACK_WORDS", None)
                 run_env.update(extra)
                 if mode:
                     run_env["HALO2_PORT_TEST_MODE"] = mode
@@ -1387,6 +1517,11 @@ def run_windows(args):
                                     % errors.count("(port_host_interrupt)"))
                 if mode == "timed-return" and "still running" in errors:
                     problems.append("the time limit spoke after main had returned")
+                if mode == "overflow" and errors.count("port windows: crash: ") != 1:
+                    problems.append("%d crash lines on the standard error, not one (the filter's fallback spoke)"
+                                    % errors.count("port windows: crash: "))
+                if mode in ("timed-threads", "timed-words"):
+                    problems += thread_places_problems(errors.splitlines())
                 start_runs += 1
                 if problems:
                     report.append("  FAIL the start-up, %s, %s: %s" % (exe.stem, mode or "checks", "; ".join(problems)))

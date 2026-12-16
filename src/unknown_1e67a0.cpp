@@ -2068,6 +2068,37 @@ struct s_physics_initial_state
 // with the moved-away dot as (rotated, goal) 74 (1385 B); that with bit_vector_set on flag bits 1..4 76; with both
 // crosses through cross3f_staged 74; with bit_vector_set and both staged crosses 76; with only the old cross staged 74.
 // The four rotation j/k products still load the axis first at +0x1f3. Body unchanged.
+// M3 lane GA r170 (58 untried compiled fast trials across 6 batches + 2 arena diagnostics, 0 caveats on 0x1e5bb0;
+// control 75 at 1385/1382 B, +0x1f3, 364/364 insns; body unchanged): on the 75 base, a file-local pointer-returning
+// rotation helper (capturing its return pointer), a file-local pointer-returning cross helper, `fabs(angle - 0.0f) <
+// 0.0001f`, a file-local rotation helper with `cross_i` inlined, a file-local rotation helper with versine first, a
+// file-local inline bit-1 test on `s_havok_component`, a filled POD mode union in `s_physics_initial_state`, and
+// `__forceinline` dot/cross/rotation copies all tie 75 (`1385 B`); direct `alignment` dot 83 (`1391 B`), reverse
+// `cross_k/j/i` rotation 92 (`1385 B`), a file-local inline channel-validity test 129 (`1371 B`), a file-local
+// `(j+k)+i`-grouped rotation dot 129 (`1371 B`), a typed physics-component view with `havok_component_get` 133
+// (`1382 B`; + `component_time_step()` 137), a file-local sine-and-cosine helper (sin-first or cos-first) 137
+// (`1382 B`), double-precision angle product 152 (`1371 B`), `j/k/i`-staged stores or no-cross-locals rotation 177
+// (`1375 B`), aggregate-cross rotation 190 (`1370 B`), `__forceinline` output-struct rotation 198 (`1397 B`; plain
+// inline stays out of line at 418), in-place `scale_particle_vector_2b` on `movement` 200 (`1382 B`), direct tail
+// dots 203 (`1382 B, +0x2`), direct cross rows 209 (`1389 B, +0x2`), a file-local inline angle-zero test 248
+// (`1333 B`, drops `[ebp+4]/[ebp+8]` to `0x10008`), a file-local value-returning flag helper on bits 0..4 / all 6
+// 357 / 350 (`+0x3a`), and a template 2-arg datum lookup 383 (`1358 B, +0x4`, out of line). Combined real inline
+// accessors (`havok_component_get`, physics view, flag methods 0..4 + bit 6, channel validity, `component_time_step()`)
+// score 77 (`1386 B`, moving `rotated.{i,j,k}` past `projection` without crossing `0x14008`; without
+// `component_time_step()` 219 at `1336 B`), and adding 11 inline scalar setters, 4/7 input vector setters, both
+// `cross3f_staged`, or cross-TU `rotate_vector_146320` all tie 77 (`1386 B`). Without `state_up` (direct `&state->up`,
+// single-exit): cross-TU `rotate_vector_146320` 111 (`1393 B`), `dot3f_kij` on `old_cross` side dot 112 (`1393 B`),
+// channel-validity test 92 (`1382 B`), combined accessors 113 (`1394 B`; + preset `moved_away` 110; + 11 scalar and 7
+// vector setters 133, + `old_cross` staged + preset 170), `bit_vector_set` 1..4 + scalar setters 133 (`1382 B`, same
+// with `old_cross` staged), pointer-returning rotation 134 (`1382 B`), sine-and-cosine helper 150 (`1397 B`), direct
+// tail dots 190 (`1397 B`); on the reference-to-copy preset base, no-`vector_k` rotation 152 (`1382 B`) and
+// `bit_vector_set` 1..4 188 (`1367 B`). Retail caller parameter order with direct typed `s_biped_physics_output *` and
+// `s_animation_state *` parameters (dropping both cast locals; caller `0x118700` `MATCH` every run): with `state_up`
+// 131 (`1382 B`), + `sine`/`cosine` locals 74 (`1385 B, mk=23`, -1 under bar and one-use trig locals, not kept), +
+// `bit_vector_set` 1..4 134 (`1382 B`), direct output only 142 (`1397 B`; without `state_up` 145), without `state_up`
+// 122 (`1382 B`; + preset `moved_away` 165; with reference-to-copy + preset 119 at `1385 B`). Non-folding 8-local
+// 32-term arena diagnostics (not counted): 75 on the kept base, 123 without `state_up` + staged + preset. Rotation
+// `j`/`k` products still load the axis first at `+0x1f3`. Body unchanged at 75.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

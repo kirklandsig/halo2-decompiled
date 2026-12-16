@@ -1,25 +1,32 @@
 # port/menus/scripts/profile-pick.txt: a scripted gamepad (port/runtime's
-# format) for signing out and picking a profile the player already has: lane
-# 3's slow presses to the main menu (campaign-slow.txt's, at 60, 105 and 150 s,
-# once the title screen is up; the first profile made at the start), B there
-# and the sign-out dialog's other choice (sign out) taken, the title screen
-# again, and the profile list, where the profile made before is picked this
-# time. Times are seconds after the game's input start-up; each step's comment
-# names the screen the press is meant for and, in brackets, the screen id the
-# game source gives it (port/menus/README.md). A d-pad press is held 8 s,
-# longer than the slowest menu frame measured, so the game reads it at least
-# once; the runner's gate stops the game once the game has read it twice, so
-# it moves the focus exactly once (port/menus/README.md). The next press comes
-# 12 s after it.
-# menus: --seconds 420
+# format) for signing out and picking a profile the player already has: lane 3's
+# slow presses to the main menu (campaign-slow.txt's, at 60, 105 and 150 s, once
+# the title screen is up; the first profile made at the start), B there and the
+# sign-out dialog's other choice (sign out) taken, the title screen again, and
+# the profile list, where the profile made before is picked this time. The list
+# has three entries here: the new-profile entry, the profile made before and one
+# built-in profile; it opens with the focus on the profile the controller used
+# last (function_249fcc), and it wraps at both ends (round 247's runs: one down
+# gave the built-in profile, two downs, five, eight and one up the new-profile
+# entry, three downs the profile made before; rounds 242 to 246 took one down,
+# the built-in profile), so three downs come back round to it and A picks it.
+# Times are seconds after the game's input start-up; each step's comment names
+# the screen the press is meant for and, in brackets, the screen id the game
+# source gives it (port/menus/README.md). A d-pad move is a tap: down for
+# exactly one of the game's reads, so it moves the focus once at any frame rate
+# (the runner appends the taps to the followed script once the game runs;
+# port/menus/README.md). The next press comes 12 s after it.
+# menus: --seconds 440
 60    press start-button 8    # title screen [0x9]: start
 105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
 150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
 210   press b-button 8        # main menu [0x6]: B asks whether to sign out
-235   press dpad-up 8         # dialog, sign out [0x7]: focus to the other choice (sign out)
+235   tap dpad-up             # dialog, sign out [0x7]: focus to the other choice (sign out)
 247   press a-button 8        # dialog, sign out [0x7]: A on the focused choice
 272   press start-button 8    # title screen [0x9]: start
-297   press dpad-down 8       # choose profile [0xa]: focus to the second entry (the profile made before)
-309   press a-button 8        # choose profile [0xa]: A picks it
-334   press dpad-down 8       # main menu [0x6]: the menu answers the picked profile (focus moves down)
-346   press dpad-up 8         # main menu [0x6]: focus back up
+297   tap dpad-down           # choose profile [0xa]: focus down from the profile made before (the built-in profile)
+303   tap dpad-down           # choose profile [0xa]: focus down again (the list wraps: the new-profile entry)
+309   tap dpad-down           # choose profile [0xa]: focus down again (back to the profile made before)
+321   press a-button 8        # choose profile [0xa]: A picks it
+346   tap dpad-down           # main menu [0x6]: the menu answers the picked profile (focus moves down)
+358   tap dpad-up             # main menu [0x6]: focus back up

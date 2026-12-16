@@ -1864,6 +1864,11 @@ void function_1e3b60(long actor_index);
 // which neither a guarded loop nor more switch cases reach. `#pragma auto_inline(off)` on 0x25c820 leaves this at 25
 // (0x262ba0 450) and costs 0x25c570 128, 0x25d580 86, 0x25dac0 103 and 0x263210 53: retail expands 0x25c820 in those
 // four and calls it only at 0x26309f. Body unchanged.
+// M3 lane 16 r281: BLOCKED-BY 0x262ba0 (its actor index stays a stack argument). Measured from 0x262ba0's side (fast,
+// with 0x264330, 0x265680, 0x263210 and 0x264210 MATCH each run): `#pragma inline_depth(0)` around both 0x25c820 calls
+// 25 (0x262ba0 450, 1580 B); around case 1's call only 25 (0x262ba0 404, same code); both plus the walk through the
+// existing 0x26be00/0x26be30 25 (0x262ba0 497, 1556 B); both plus the sample and update flags at function scope 25
+// (0x262ba0 450); all three together 25 (0x262ba0 497). Body unchanged.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {

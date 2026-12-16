@@ -2730,6 +2730,12 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // caller loses that callee's register summary): on 0x213800 7; on the write 0x1a1050 7; on the resize 0x1a1310 7; on
 // the size query 0x1a15f0 7; on the close 0x1a1550 7; on all four file operations 7; on the two queue helpers
 // 0x1208b0 and 0x1209c0 7; on 0x2138f0 7 (the 7s the same code). Body unchanged.
+// M3 lane 16 r281 (fast screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7 at
+// 930 B; allocator trace: the write's flags temporary priority 40 takes EAX with every scratch register free, `valid`'s
+// web holds EAX from the checksum block to the join, priority 228): the type loop's check as `valid = false;` then
+// `if (valid_types[type]) valid = ...` 68 (932 B); the two file-time pointer locals dropped (both passed in the call) 7
+// (same code); the type-check guard as `index != 0 && index != 1 && valid` 79 (932 B); the cache-file pointer declared
+// after the path buffer 7 (same code); `valid` declared at the loop body's top 7 (same code). Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {

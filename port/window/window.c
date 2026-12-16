@@ -22,12 +22,15 @@
    and started past the game's own dead zone (9000 on each axis:
    unknown_1248b0.cpp's input_thumbstick_dead_zone), so the slowest motion
    already turns. The state goes to the runtime just before each of the
-   game's reads of the port (port_gamepad_backend_calls) and after each
-   frame's events. A key or button pressed and let go again between two
-   hand-overs still reads as held at the next one, so a tap shorter than
-   a frame reaches the game (port_window_give_state). A gamepad script of
-   the runtime's keeps its port: the window takes the next one
-   (port_window_script_port).
+   game's reads of the window's port (port_gamepad_port_calls, a call for
+   that port alone, so a gamepad backend's own call stays in place) and
+   after each frame's events. A key or button pressed and let go again
+   between two hand-overs still reads as held at the next one, so a tap
+   shorter than a frame reaches the game (port_window_give_state). A
+   gamepad script of the runtime's keeps its port: the window takes the
+   next one (port_window_script_port: the runtime's
+   port_gamepad_script_port, whose port its port_gamepad_claim leaves
+   free).
 
    The picture. The window can be resized by the player and switched to
    full screen (HALO2_PORT_WINDOW_FULLSCREEN=1 at the start; the key F11,
@@ -36,8 +39,15 @@
    drawn as the largest picture of that shape the window's inside holds
    (HALO2_PORT_WINDOW_FIT=whole: the largest whole multiple of the frame),
    centred, by the nearest pixel, with black bars round it
-   (port_window_fit, port_window_draw). A change of the window's size
-   seen in a frame's events shows that frame again at once.
+   (port_window_fit, port_window_draw); HALO2_PORT_WINDOW_FILTER=linear or
+   sharp blends the frame's pixels where the picture is not a whole
+   multiple of the frame (port_window_smoothing, port_window_draw_smooth).
+   A change of the window's size seen in a frame's events shows that frame
+   again at once. HALO2_PORT_WINDOW_VSYNC=1 asks the backend to wait for
+   the display's refresh as it hands each drawn frame over (README.md,
+   "Waiting for the display's refresh"): the library's renderer can, the
+   window's surface and the system's own calls cannot (each says so once);
+   the time of that hand-over is counted apart (port_window_on_waited).
 
    Threads. The backends' calls are made on the thread that presents (the
    window belongs to it). The runtime's call before a read may come on
@@ -74,6 +84,7 @@
 #include "window.h"
 #include "window_backend.h"
 #include "../runtime/host_input.h"
+#include "../runtime/host_faults.h"
 
 /* ---- settings ---- */
 
@@ -411,6 +422,12 @@ static struct
 	   key for it, a switch asked for by a key, a redraw asked for by the
 	   window's events, and the counts */
 	int fit_whole, fullscreen, fullscreen_at_start, switch_asked, redraw;
+	/* HALO2_PORT_WINDOW_FILTER: PORT_WINDOW_NEAREST, _LINEAR or _SHARP */
+	int filter;
+	/* HALO2_PORT_WINDOW_VSYNC: the wait for the display's refresh asked
+	   for; the backend's drawing waits now (port_window_on_refresh_wait),
+	   at the rate in hertz it told (0: not known) */
+	int refresh_wanted, refresh_wait, refresh_hertz;
 	unsigned aspect_width, aspect_height, fullscreen_key;
 	struct port_window_picture picture;
 	unsigned long switches, redraws, refits;
@@ -418,11 +435,18 @@ static struct
 	unsigned long counts_every;
 	double hook_seen;
 	unsigned long frames, events, reads;
+	/* frames the backend did not draw while the window was open: hidden
+	   or minimised (or a drawing that failed) */
+	unsigned long undrawn;
 	/* seconds inside the window's calls: the open, the frames' showing,
 	   the frames' events, the calls before reads; the longest frame (its
 	   showing and events); and the sums at the last line of counts */
 	double open_time, show_time, events_time, read_time, worst_frame;
 	double counted_show, counted_events, counted_read;
+	/* seconds of the showing spent in hand-overs that wait for the
+	   display's refresh (port_window_on_waited: the wait, and the drawing
+	   a renderer leaves to its hand-over), and at the last line */
+	double wait_time, counted_wait;
 	unsigned long counted_frames, counted_reads;
 	/* when the last line of counts was written (before the first one,
 	   when the window opened): the line's frame rate is counted from it;
@@ -453,6 +477,16 @@ static struct
 	int binding_count;
 	char map_name[64];
 	char describe[96];
+	/* HALO2_PORT_WINDOW_TITLE_RATE: the game's frame rate in the title,
+	   once a second (port_window_title_rate): asked for; when the title
+	   was last given a rate (before the first, when the window opened) and
+	   the frames handed to the window by then; the times it was given one,
+	   the last rate's frames and seconds, and the title as last set */
+	int title_wanted;
+	double title_at;
+	unsigned long title_frames_at, title_updates, title_frames;
+	double title_seconds;
+	char title[64];
 } port_window;
 
 static double port_window_now(void)
@@ -801,24 +835,12 @@ void port_window_on_focus(int gained)
 	port_window_capture(gained);
 }
 
-#ifdef _WIN32
-/* the start-up's way for Ctrl+C (port/runtime/windows/start.c): a thread
-   of the program's own calls exit with the status the system's default
-   gives, while the game's thread goes on until the process ends */
-#define PORT_WINDOW_INTERRUPT_STATUS 0xc000013aul
-static void *port_window_end(void *unused)
-{
-	(void)unused;
-	exit((int)PORT_WINDOW_INTERRUPT_STATUS);
-	return NULL;
-}
-#endif
-
-/* the player closed the window: the run ends as Ctrl+C ends it. On Linux
-   that is the system's default for the interrupt signal (the port sets no
-   handler for it: port/link/start.cpp, port/runtime/README.md), so the
-   signal goes to the process with its default action back in place; on
-   Windows it is the start-up's handler's way (above) */
+/* the player closed the window: the run ends as Ctrl+C ends it, through
+   the runtime's port_host_interrupt (host_faults.h): on Linux the
+   interrupt signal with its default action (the port sets no handler for
+   it: port/link/start.cpp, port/runtime/README.md), on Windows the
+   start-up's Ctrl+C way (exit on a thread of its own, the status the
+   system's default gives) */
 void port_window_on_close(void)
 {
 	pthread_mutex_lock(&port_window_lock);
@@ -831,37 +853,11 @@ void port_window_on_close(void)
 	pthread_mutex_unlock(&port_window_lock);
 #ifdef _WIN32
 	fputs("port window: the window was closed; the program ends through exit, as at Ctrl+C\n", stderr);
-	fflush(stderr);
-	{
-		pthread_t thread;
-		pthread_attr_t attributes;
-		pthread_attr_init(&attributes);
-		pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED);
-		if (pthread_create(&thread, &attributes, port_window_end, NULL) != 0)
-			exit((int)PORT_WINDOW_INTERRUPT_STATUS);
-		pthread_attr_destroy(&attributes);
-	}
 #else
 	fputs("port window: the window was closed; the program ends as at Ctrl+C (the interrupt signal)\n", stderr);
-	fflush(stderr);
-	{
-		sigset_t interrupt;
-		int waited;
-		signal(SIGINT, SIG_DFL);
-		sigemptyset(&interrupt);
-		sigaddset(&interrupt, SIGINT);
-		pthread_sigmask(SIG_UNBLOCK, &interrupt, NULL);
-		kill(getpid(), SIGINT);
-		/* the signal ends the process; should every thread hold it off,
-		   the same status by hand */
-		for (waited = 0; waited < 200; waited++)
-		{
-			struct timespec step = {0, 10000000L};
-			nanosleep(&step, NULL);
-		}
-		_exit(128 + SIGINT);
-	}
 #endif
+	fflush(stderr);
+	port_host_interrupt();
 }
 
 /* ---- the picture ---- */
@@ -962,6 +958,256 @@ static const unsigned *port_window_columns(unsigned frame_width, unsigned pictur
 #define PORT_WINDOW_BLACK 0xff000000u
 #define PORT_WINDOW_PIXEL(p) ((unsigned)(p)[0] | (unsigned)(p)[1] << 8 | (unsigned)(p)[2] << 16 | PORT_WINDOW_BLACK)
 
+/* ---- the wait for the display's refresh (HALO2_PORT_WINDOW_VSYNC) ---- */
+
+int port_window_refresh_wanted(void)
+{
+	return port_window.refresh_wanted;
+}
+
+void port_window_on_refresh_wait(int waits, int hertz)
+{
+	pthread_mutex_lock(&port_window_lock);
+	port_window.refresh_wait = waits ? 1 : 0;
+	port_window.refresh_hertz = waits && hertz > 0 ? hertz : 0;
+	pthread_mutex_unlock(&port_window_lock);
+}
+
+void port_window_on_waited(double seconds)
+{
+	pthread_mutex_lock(&port_window_lock);
+	port_window.wait_time += seconds;
+	pthread_mutex_unlock(&port_window_lock);
+}
+
+double port_window_clock(void)
+{
+	return port_window_now();
+}
+
+/* ---- the filter (HALO2_PORT_WINDOW_FILTER) ---- */
+
+const char *port_window_filter_name(void)
+{
+	return port_window.filter == PORT_WINDOW_SHARP ? "sharp" :
+		port_window.filter == PORT_WINDOW_LINEAR ? "linear" : "nearest";
+}
+
+int port_window_smoothing(unsigned frame_width, unsigned frame_height, unsigned picture_width,
+	unsigned picture_height, unsigned *factor_x, unsigned *factor_y)
+{
+	unsigned across, down;
+	*factor_x = *factor_y = 1;
+	if (!frame_width || !frame_height || !picture_width || !picture_height || port_window.filter == PORT_WINDOW_NEAREST)
+		return PORT_WINDOW_NEAREST;
+	if (port_window.filter == PORT_WINDOW_LINEAR)
+		return picture_width == frame_width && picture_height == frame_height ? PORT_WINDOW_NEAREST :
+			PORT_WINDOW_LINEAR;
+	/* sharp: the largest whole factor each way that the picture holds (1
+	   where the picture is smaller than the frame) */
+	across = picture_width / frame_width;
+	down = picture_height / frame_height;
+	if (!across)
+		across = 1;
+	if (!down)
+		down = 1;
+	if (across * frame_width == picture_width && down * frame_height == picture_height)
+		return PORT_WINDOW_NEAREST;
+	if (across == 1 && down == 1)
+		return PORT_WINDOW_LINEAR;
+	*factor_x = across;
+	*factor_y = down;
+	return PORT_WINDOW_SHARP;
+}
+
+/* one picture pixel along an axis: the two frame pixels it is blended
+   from (their numbers along the axis) and the second one's weight in
+   256ths (0: the first alone) */
+struct port_window_tap
+{
+	unsigned first, second, weight;
+};
+
+/* the taps of an axis: count picture pixels from size frame pixels, each
+   frame pixel first repeated factor times (sharp; 1 for linear). A
+   picture pixel's centre i + 1/2 falls at (i + 1/2) * size * factor /
+   count in the magnified frame, whose pixels' centres are at j + 1/2: it
+   is blended from the two magnified pixels whose centres are either side
+   of it, by its distance from each (the place rounded to a 256th of a
+   magnified pixel); before the first centre and after the last, the edge
+   pixel alone. The magnified pixel j is the frame's j / factor. The sums
+   need 64 bits (a picture of 16384 from a magnified frame of 16384) */
+static void port_window_taps(unsigned size, unsigned factor, unsigned count, struct port_window_tap *taps)
+{
+	unsigned long long magnified = (unsigned long long)size * factor;
+	unsigned i;
+	for (i = 0; i < count; i++)
+	{
+		long long at = (long long)(((2ull * i + 1) * magnified * 256 + count) / (2ull * count)) - 128;
+		unsigned long long first = at < 0 ? 0 : (unsigned long long)at >> 8;
+		unsigned weight = at < 0 ? 0 : (unsigned)(at & 255);
+		unsigned long long second = first + 1;
+		if (first >= magnified - 1)
+		{
+			first = second = magnified - 1;
+			weight = 0;
+		}
+		taps[i].first = (unsigned)(first / factor);
+		taps[i].second = (unsigned)(second / factor);
+		taps[i].weight = taps[i].first == taps[i].second ? 0 : weight;
+	}
+}
+
+/* the blended drawing's tables, kept from one frame to the next while
+   the sizes stay: the columns' and rows' taps (each made for a size, a
+   factor and a count), and two lines of a frame row blended across, each
+   tagged with the frame row it holds during one drawing. A line holds two
+   words a picture pixel: blue and red at 256 times their value (0 to
+   65280) in the low and high halves of the first, green so in the second;
+   blue and red are blended together in one word, as neither half can
+   reach the other */
+static struct
+{
+	struct port_window_tap *columns, *rows;
+	unsigned column_room, row_room;
+	unsigned column_made[3], row_made[3];
+	unsigned *lines[2];
+	unsigned line_room, line_row[2];
+} port_window_smooth;
+
+static const struct port_window_tap *port_window_smooth_taps(struct port_window_tap **taps, unsigned *room,
+	unsigned made[3], unsigned size, unsigned factor, unsigned count)
+{
+	if (*taps && made[0] == size && made[1] == factor && made[2] == count)
+		return *taps;
+	if (count > *room)
+	{
+		struct port_window_tap *more = realloc(*taps, count * sizeof(**taps));
+		if (!more)
+			return NULL;
+		*taps = more;
+		*room = count;
+	}
+	port_window_taps(size, factor, count, *taps);
+	made[0] = size;
+	made[1] = factor;
+	made[2] = count;
+	return *taps;
+}
+
+/* the frame's row blended across into one of the two lines (the one that
+   does not hold the row keep, which the drawing still needs) */
+static const unsigned *port_window_smooth_line(const unsigned char *pixels, unsigned pitch, unsigned row,
+	unsigned keep, unsigned across)
+{
+	const struct port_window_tap *columns = port_window_smooth.columns;
+	const unsigned char *from = pixels + (size_t)row * pitch;
+	unsigned *line;
+	unsigned slot, x;
+	if (port_window_smooth.line_row[0] == row)
+		return port_window_smooth.lines[0];
+	if (port_window_smooth.line_row[1] == row)
+		return port_window_smooth.lines[1];
+	slot = port_window_smooth.line_row[0] == keep ? 1 : 0;
+	line = port_window_smooth.lines[slot];
+	for (x = 0; x < across; x++)
+	{
+		const unsigned char *a = from + 4 * columns[x].first;
+		const unsigned weight = columns[x].weight;
+		const unsigned first_br = (unsigned)a[0] | (unsigned)a[2] << 16;
+		if (!weight)
+		{
+			line[2 * x] = first_br << 8;
+			line[2 * x + 1] = (unsigned)a[1] << 8;
+		}
+		else
+		{
+			const unsigned char *b = from + 4 * columns[x].second;
+			const unsigned second_br = (unsigned)b[0] | (unsigned)b[2] << 16;
+			line[2 * x] = first_br * (256 - weight) + second_br * weight;
+			line[2 * x + 1] = (unsigned)a[1] * (256 - weight) + (unsigned)b[1] * weight;
+		}
+	}
+	port_window_smooth.line_row[slot] = row;
+	return line;
+}
+
+/* the picture blended (port_window_smoothing's linear or sharp, with its
+   factors) into the area, the bars black: each picture row from the two
+   frame rows its taps name, each blended across once per drawing. 0 when
+   the tables cannot be had (the nearest pixel then draws) */
+static int port_window_draw_smooth(unsigned char *area, size_t area_pitch, const unsigned char *pixels,
+	unsigned width, unsigned height, unsigned pitch, const struct port_window_picture *picture, unsigned factor_x,
+	unsigned factor_y)
+{
+	const unsigned area_width = picture->area_width, area_height = picture->area_height;
+	const unsigned left = picture->x, top = picture->y, across = picture->width, down = picture->height;
+	const unsigned right = left + across, bottom = top + down;
+	const struct port_window_tap *columns, *rows;
+	unsigned y, x;
+	columns = port_window_smooth_taps(&port_window_smooth.columns, &port_window_smooth.column_room,
+		port_window_smooth.column_made, width, factor_x, across);
+	rows = port_window_smooth_taps(&port_window_smooth.rows, &port_window_smooth.row_room,
+		port_window_smooth.row_made, height, factor_y, down);
+	if (!columns || !rows)
+		return 0;
+	if (across > port_window_smooth.line_room)
+	{
+		unsigned *first = realloc(port_window_smooth.lines[0], (size_t)across * 2 * sizeof(unsigned));
+		unsigned *second;
+		if (!first)
+			return 0;
+		port_window_smooth.lines[0] = first;
+		second = realloc(port_window_smooth.lines[1], (size_t)across * 2 * sizeof(unsigned));
+		if (!second)
+			return 0;
+		port_window_smooth.lines[1] = second;
+		port_window_smooth.line_room = across;
+	}
+	/* a new frame: no line holds a row of it yet */
+	port_window_smooth.line_row[0] = port_window_smooth.line_row[1] = ~0u;
+	for (y = 0; y < area_height; y++)
+	{
+		unsigned *row = (unsigned *)(area + y * area_pitch);
+		const unsigned *upper, *lower;
+		unsigned weight;
+		if (y < top || y >= bottom)
+		{
+			for (x = 0; x < area_width; x++)
+				row[x] = PORT_WINDOW_BLACK;
+			continue;
+		}
+		weight = rows[y - top].weight;
+		upper = port_window_smooth_line(pixels, pitch, rows[y - top].first, rows[y - top].second, across);
+		for (x = 0; x < left; x++)
+			row[x] = PORT_WINDOW_BLACK;
+		if (!weight)
+			/* each half rounded to its byte: (v + 128) / 256 */
+			for (x = 0; x < across; x++)
+			{
+				const unsigned br = upper[2 * x] + 0x00800080u;
+				row[left + x] = (br >> 8 & 0xffu) | (br >> 8 & 0xff0000u) | ((upper[2 * x + 1] + 128) & 0xff00u) |
+					PORT_WINDOW_BLACK;
+			}
+		else
+		{
+			const unsigned other = 256 - weight;
+			lower = port_window_smooth_line(pixels, pitch, rows[y - top].second, rows[y - top].first, across);
+			for (x = 0; x < across; x++)
+			{
+				const unsigned up = upper[2 * x], down = lower[2 * x];
+				const unsigned blue = ((up & 0xffffu) * other + (down & 0xffffu) * weight + 32768) >> 16;
+				const unsigned red = ((up >> 16) * other + (down >> 16) * weight + 32768) >> 16;
+				const unsigned green = (upper[2 * x + 1] * other + lower[2 * x + 1] * weight + 32768) >> 16;
+				row[left + x] = blue | green << 8 | red << 16 | PORT_WINDOW_BLACK;
+			}
+		}
+		for (x = right; x < area_width; x++)
+			row[x] = PORT_WINDOW_BLACK;
+	}
+	return 1;
+}
+
 void port_window_draw(unsigned char *area, size_t area_pitch, const unsigned char *pixels, unsigned width,
 	unsigned height, unsigned pitch, const struct port_window_picture *picture)
 {
@@ -974,9 +1220,15 @@ void port_window_draw(unsigned char *area, size_t area_pitch, const unsigned cha
 	   multiple): each frame pixel made once and repeated; otherwise the
 	   column table */
 	const unsigned factor = width && across % width == 0 ? across / width : 0;
-	const unsigned *columns = factor ? NULL : port_window_columns(width, across);
-	unsigned y, x, last = 0;
+	const unsigned *columns;
+	unsigned y, x, last = 0, factor_x, factor_y;
 	int any = 0;
+	/* blended by the filter where the nearest pixel does not give the
+	   picture (and the tables can be had) */
+	if (port_window_smoothing(width, height, across, down, &factor_x, &factor_y) != PORT_WINDOW_NEAREST &&
+		port_window_draw_smooth(area, area_pitch, pixels, width, height, pitch, picture, factor_x, factor_y))
+		return;
+	columns = factor ? NULL : port_window_columns(width, across);
 	for (y = 0; y < area_height; y++)
 	{
 		unsigned *row = (unsigned *)(area + y * area_pitch);
@@ -1175,6 +1427,22 @@ static void port_window_ask(void)
 	port_window.fit_whole = value && strcmp(value, "whole") == 0;
 	if (value && !port_window.fit_whole && strcmp(value, "any") != 0)
 		port_window_note("HALO2_PORT_WINDOW_FIT is not any or whole; the picture is as large as the window holds");
+	value = port_window_setting("HALO2_PORT_WINDOW_FILTER");
+	port_window.filter = PORT_WINDOW_NEAREST;
+	if (value && strcmp(value, "linear") == 0)
+		port_window.filter = PORT_WINDOW_LINEAR;
+	else if (value && strcmp(value, "sharp") == 0)
+		port_window.filter = PORT_WINDOW_SHARP;
+	else if (value && strcmp(value, "nearest") != 0)
+		port_window_note("HALO2_PORT_WINDOW_FILTER is not nearest, linear or sharp; the nearest pixel");
+	value = port_window_setting("HALO2_PORT_WINDOW_VSYNC");
+	port_window.refresh_wanted = value && strcmp(value, "1") == 0;
+	if (value && !port_window.refresh_wanted && strcmp(value, "0") != 0)
+		port_window_note("HALO2_PORT_WINDOW_VSYNC is not 0 or 1; no wait for the display's refresh");
+	value = port_window_setting("HALO2_PORT_WINDOW_TITLE_RATE");
+	port_window.title_wanted = value && strcmp(value, "1") == 0;
+	if (value && !port_window.title_wanted && strcmp(value, "0") != 0)
+		port_window_note("HALO2_PORT_WINDOW_TITLE_RATE is not 0 or 1; the title shows no frame rate");
 	value = port_window_setting("HALO2_PORT_WINDOW_ASPECT");
 	if (value)
 	{
@@ -1251,20 +1519,16 @@ void port_window_first_size(unsigned free_width, unsigned free_height, unsigned 
    port/runtime/gamepad_script.c): its first port, plugged in at the game's
    input start, which in a whole-game run comes after the first frame;
    -1 when no script is set or its file cannot be read (the script then
-   plugs nothing in: the same test of the file as the script's own) */
+   plugs nothing in). The runtime's own call gives it (host_input.h), so
+   the rule is the script's alone */
 static int port_window_script_port(void)
 {
-	const char *path = port_window_setting("HALO2_PORT_GAMEPAD_SCRIPT");
-	FILE *file = path ? fopen(path, "r") : NULL;
-	if (!file)
-		return -1;
-	fclose(file);
-	return 0;
+	return port_gamepad_script_port();
 }
 
 static int port_window_open(unsigned width, unsigned height)
 {
-	char why[200], text[400], room[120];
+	char why[200], text[480], room[120], refresh[64];
 	unsigned window_width, window_height;
 	const char *library = port_window_setting("HALO2_PORT_WINDOW_LIBRARY");
 	int opened = 0;
@@ -1309,21 +1573,16 @@ static int port_window_open(unsigned width, unsigned height)
 	   for the script, whose own plug-in at the game's input start then
 	   finds it plugged and keeps it, so the state the window gives after
 	   every frame never covers the script's presses (README.md, "A
-	   gamepad script beside the window"). The runtime's call before each
-	   read, unless Windows's gamepad backend holds it (its gamepads would
-	   then lose their read at the game's call and their stop at exit;
-	   README.md, "Requests") */
+	   gamepad script beside the window"). The runtime's call before
+	   each read of the window's port (one call per port, so the gamepad
+	   backends keep their own call and their stop at exit) */
 	port_window.script_port = port_window_script_port();
 	if (port_window.script_port >= 0)
 		port_gamepad_connect(port_window.script_port);
 	port_window.port = port_gamepad_claim();
-#ifdef _WIN32
-	port_window.hook = port_windows_gamepad_library() == NULL;
-#else
-	port_window.hook = 1;
-#endif
+	port_window.hook = port_window.port >= 0;
 	if (port_window.hook)
-		port_gamepad_backend_calls(port_window_before_read, NULL);
+		port_gamepad_port_calls(port_window.port, port_window_before_read);
 	port_window.sampled = port_window_now();
 	room[0] = 0;
 	if (port_window.scale_auto && port_window.free_width && port_window.free_height)
@@ -1331,10 +1590,20 @@ static int port_window_open(unsigned width, unsigned height)
 			port_window.free_width, port_window.free_height);
 	else if (port_window.scale_auto)
 		snprintf(room, sizeof(room), ", as the display's free room is not known");
-	snprintf(text, sizeof(text), "%u x %u (scale %u%s%s), %s; keyboard and mouse map \"%s\" (%d bindings) %s",
+	/* the wait for the display's refresh, when the backend's drawing has
+	   it (asked for and not had: the backend said why) */
+	refresh[0] = 0;
+	if (port_window.refresh_wait && port_window.refresh_hertz)
+		snprintf(refresh, sizeof(refresh), ", waiting for the display's refresh (%d Hz)", port_window.refresh_hertz);
+	else if (port_window.refresh_wait)
+		snprintf(refresh, sizeof(refresh), ", waiting for the display's refresh");
+	snprintf(text, sizeof(text), "%u x %u (scale %u%s%s), %s%s%s%s%s; keyboard and mouse map \"%s\" (%d bindings) %s",
 		window_width, window_height, port_window.scale, room,
-		port_window.fullscreen_at_start ? ", full screen next" : "", port_window.describe, port_window.map_name, port_window.binding_count,
-		port_window.port >= 0 ? "as a gamepad" : "unplugged: the four gamepad ports are taken");
+		port_window.fullscreen_at_start ? ", full screen next" : "", port_window.describe,
+		port_window.filter != PORT_WINDOW_NEAREST ? ", filter " : "",
+		port_window.filter != PORT_WINDOW_NEAREST ? port_window_filter_name() : "", refresh,
+		port_window.title_wanted ? ", the game's frame rate in its title" : "", port_window.map_name,
+		port_window.binding_count, port_window.port >= 0 ? "as a gamepad" : "unplugged: the four gamepad ports are taken");
 	if (port_window.port >= 0)
 		snprintf(text + strlen(text), sizeof(text) - strlen(text), " in port %d", port_window.port);
 	if (port_window.script_port >= 0)
@@ -1389,8 +1658,9 @@ static void port_window_frame_summary(const unsigned char *pixels, unsigned widt
    as milliseconds a frame for the showing and the events and microseconds
    a read for the call before reads, and the longest frame of the run;
    then the last picture's place in the window's inside, full screen or
-   not, the switches, the frames shown again and the times full screen was
-   put over its display again; then the frame itself (its summary, and
+   not, the switches, the frames shown again, the times full screen was
+   put over its display again and the frames not drawn (the window hidden
+   or minimised); then the frame itself (its summary, and
    the seconds since the window opened) */
 static void port_window_counts(const struct port_window_summary *summary)
 {
@@ -1398,22 +1668,31 @@ static void port_window_counts(const struct port_window_summary *summary)
 	unsigned long reads = port_window.reads - port_window.counted_reads;
 	double now = port_window_now();
 	double since = now - port_window.counted_at;
+	char waiting[120];
+	/* with the wait for the display's refresh asked for: the part of the
+	   showing spent in hand-overs that wait for it (the wait, and the
+	   drawing a renderer leaves to its hand-over) */
+	waiting[0] = 0;
+	if (port_window.refresh_wanted)
+		snprintf(waiting, sizeof(waiting), "; of the showing, the hand-over that waits for the display's refresh "
+			"%.3f ms a frame",
+			frames ? (port_window.wait_time - port_window.counted_wait) * 1e3 / frames : 0.0);
 	fprintf(stderr, "port window: %lu frames shown (%.2f a second over the last %lu), %lu events, %lu reads of "
 		"port %d; the window's own time: "
 		"showing %.3f ms a frame, events %.3f ms a frame, before reads %.1f us a read (%lu reads), "
-		"longest frame %.3f ms; %.3f s in all\n",
+		"longest frame %.3f ms; %.3f s in all%s\n",
 		port_window.frames, since > 0 ? frames / since : 0.0, frames, port_window.events, port_window.reads,
 		port_window.port,
 		frames ? (port_window.show_time - port_window.counted_show) * 1e3 / frames : 0.0,
 		frames ? (port_window.events_time - port_window.counted_events) * 1e3 / frames : 0.0,
 		reads ? (port_window.read_time - port_window.counted_read) * 1e6 / reads : 0.0, reads,
 		port_window.worst_frame * 1e3,
-		port_window.open_time + port_window.show_time + port_window.events_time + port_window.read_time);
+		port_window.open_time + port_window.show_time + port_window.events_time + port_window.read_time, waiting);
 	fprintf(stderr, "port window: the picture %u x %u at %u, %u in the window's %u x %u%s; full-screen switches %lu, "
-		"frames shown again %lu, full screen fitted to its display again %lu\n", port_window.picture.width,
-		port_window.picture.height, port_window.picture.x, port_window.picture.y, port_window.picture.area_width,
-		port_window.picture.area_height, port_window.fullscreen ? " (full screen)" : "", port_window.switches,
-		port_window.redraws, port_window.refits);
+		"frames shown again %lu, full screen fitted to its display again %lu, frames not drawn %lu\n",
+		port_window.picture.width, port_window.picture.height, port_window.picture.x, port_window.picture.y,
+		port_window.picture.area_width, port_window.picture.area_height, port_window.fullscreen ? " (full screen)" : "",
+		port_window.switches, port_window.redraws, port_window.refits, port_window.undrawn);
 	fprintf(stderr, "port window: frame %lu, %.2f s after the window opened: %u x %u, %lu of %lu pixels not black, "
 		"checksum %08lx\n", port_window.frames, now - port_window.opened_at, summary->width, summary->height,
 		summary->lit, (unsigned long)summary->width * summary->height, summary->checksum);
@@ -1423,6 +1702,39 @@ static void port_window_counts(const struct port_window_summary *summary)
 	port_window.counted_show = port_window.show_time;
 	port_window.counted_events = port_window.events_time;
 	port_window.counted_read = port_window.read_time;
+	port_window.counted_wait = port_window.wait_time;
+}
+
+/* the game's frame rate in the window's title (HALO2_PORT_WINDOW_TITLE_RATE=1,
+   README.md "The frame rate in the title"): once at least a second has
+   gone by the window's clock since the title was last given a rate (or
+   since the window opened), the frames handed to the window since then
+   (this one too), drawn or not (a hidden window still counts the game's
+   frames), over that time. On the presenting thread, after the frame's
+   events; a backend that cannot set the title ends it (its note says
+   why) */
+static void port_window_title_rate(void)
+{
+	unsigned long handed = port_window.frames + port_window.undrawn + 1;
+	double now = port_window_now(), since = now - port_window.title_at;
+	char text[sizeof(port_window.title)];
+	if (since < 1.0)
+		return;
+	snprintf(text, sizeof(text), "%s, %.1f frames a second", PORT_WINDOW_TITLE,
+		(handed - port_window.title_frames_at) / since);
+	if (port_window.backend->title(text))
+	{
+		pthread_mutex_lock(&port_window_lock);
+		memcpy(port_window.title, text, sizeof(text));
+		port_window.title_updates++;
+		port_window.title_frames = handed - port_window.title_frames_at;
+		port_window.title_seconds = since;
+		pthread_mutex_unlock(&port_window_lock);
+	}
+	else
+		port_window.title_wanted = 0;
+	port_window.title_at = now;
+	port_window.title_frames_at = handed;
 }
 
 int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, unsigned height, unsigned pitch,
@@ -1460,6 +1772,10 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
 			port_window_switch(1);
 		port_window.open_time = port_window_now() - began;
 		port_window.counted_at = port_window.opened_at = began + port_window.open_time;
+		port_window.title_at = port_window.opened_at;
+		pthread_mutex_lock(&port_window_lock);
+		snprintf(port_window.title, sizeof(port_window.title), "%s", PORT_WINDOW_TITLE);
+		pthread_mutex_unlock(&port_window_lock);
 	}
 	else if (state != PORT_WINDOW_OPEN)
 		return 0;
@@ -1487,6 +1803,8 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
 	shown = port_window.backend->show((const unsigned char *)pixels, width, height, pitch, &picture);
 	after_show = port_window_now();
 	port_window_events(0);
+	if (port_window.title_wanted)
+		port_window_title_rate();
 	after_events = port_window_now();
 	/* the window's size changed in these events (the player, or the
 	   full-screen key), or a part of it was uncovered: the same frame
@@ -1515,6 +1833,8 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
 		if (redraw)
 			port_window.redraws++;
 	}
+	else
+		port_window.undrawn++;
 	port_window.show_time += after_show - before_show + redraw_time;
 	port_window.events_time += after_events - after_show - redraw_time;
 	if (after_events - before_show > port_window.worst_frame)
@@ -1567,6 +1887,16 @@ void PORT_WINDOW_CALL port_window_read_status(struct port_window_status *status)
 	status->worst_frame_microseconds = (unsigned long)(port_window.worst_frame * 1e6);
 	memcpy(status->backend, port_window.describe, sizeof(status->backend));
 	status->backend[sizeof(status->backend) - 1] = 0;
+	status->undrawn = port_window.undrawn;
+	status->refresh_wait = port_window.refresh_wait;
+	status->refresh_hertz = port_window.refresh_hertz;
+	status->wait_microseconds = (unsigned long)(port_window.wait_time * 1e6);
+	status->title_rate = port_window.title_wanted;
+	status->title_updates = port_window.title_updates;
+	status->title_frames = port_window.title_frames;
+	status->title_microseconds = (unsigned long)(port_window.title_seconds * 1e6);
+	memcpy(status->title, port_window.title, sizeof(status->title));
+	status->title[sizeof(status->title) - 1] = 0;
 	pthread_mutex_unlock(&port_window_lock);
 	if (status->state == PORT_WINDOW_OPEN || status->state == PORT_WINDOW_CLOSED)
 		status->window_id = port_window.backend->window_id();
