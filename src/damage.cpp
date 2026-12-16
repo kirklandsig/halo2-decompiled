@@ -4886,6 +4886,13 @@ enum
 // four declarations in the orders not yet listed: friendly, shield, body, definition 309; definition, shield, body,
 // friendly 313 (first difference +0x1c); shield, friendly, body, definition 309; definition, friendly, shield, body
 // 313; shield, body, friendly, definition 309 (the 309s the same code). Body unchanged.
+// M3 lane 15 r238 (reduced-image screens with 0xd9b60, 0xdb210, 0xd8cb0 and 0xd82e0, all MATCH each run; control 309
+// at 1885 B). Re-measured: the first pass's flag assigned 0x200 in place of the or 310; `i < object_count - 1` 304
+// (1884 B); the definition through a named tag pointer plus 0x10 309 and the accumulator declared at function scope 309
+// (both the same code). New: region_absorbs assigned from its condition 332 (1883 B); the reported block's shield test
+// as two compares in place of MAX 265 (1880 B, but aligned rows 92 -> 108 and register-masked 20 -> 36: retail selects
+// the larger of the two amounts with `movaps` and makes one compare, so the shorter body is farther from retail).
+// Body unchanged.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
