@@ -14,12 +14,15 @@
    same way), so each device's stream can be checked sample for sample
    in what the output took. Prints, for test.py: THREADS (the process's
    threads before the first device, with the first and with the third,
-   on Linux; "none" elsewhere), OPEN (each device's number and whether a
-   host output plays), EXTRA (whether it still plays after the second
-   reference was given back), RELEASED (the device's number, whether an
-   output still plays, and how long the release took in microseconds),
-   SESSION (each device's number and its time from creation to release
-   or to the end, in microseconds), then DONE as the program ends. It
+   on Linux; "none" elsewhere), OPEN (each device's number, whether a
+   host output plays and how long the creation call took in
+   microseconds: under Wine the first opens the wave library), EXTRA
+   (whether it still plays after the second reference was given back),
+   RELEASED (the device's number, whether an output still plays, and how
+   long the release took in microseconds), SESSION (each device's number
+   and its time from the creation call's return to the release or to the
+   end, in microseconds: the device's clock starts inside that call,
+   after the output has opened), then DONE as the program ends. It
    builds for Linux and, with the port's Windows command, for Windows. */
 #define _GNU_SOURCE
 #include "checks.h"
@@ -113,14 +116,17 @@ static LPDIRECTSOUNDBUFFER play(int16_t *samples, unsigned frames)
     return b;
 }
 
-static LPDIRECTSOUND make(unsigned number)
+/* The device, made; made is when its creation call returned. */
+static LPDIRECTSOUND make(unsigned number, uint64_t *made)
 {
     LPDIRECTSOUND sound = NULL;
+    uint64_t asked = monotonic_us();
     if (DirectSoundCreate(NULL, &sound, NULL) != S_OK || !sound) {
         printf("FAIL no device %u\n", number);
         exit(1);
     }
-    printf("OPEN %u %d\n", number, sound_output_live());
+    *made = monotonic_us();
+    printf("OPEN %u %d %llu\n", number, sound_output_live(), (unsigned long long)(*made - asked));
     return sound;
 }
 
@@ -149,8 +155,8 @@ static int order(void)
     fill(third_sound, long_frames, third_left, third_right);
     print_threads("before");
     /* 1: the device, a second reference to it, a sound cut by the release */
-    uint64_t made = monotonic_us();
-    LPDIRECTSOUND sound = make(1), extra = NULL;
+    uint64_t made;
+    LPDIRECTSOUND sound = make(1, &made), extra = NULL;
     print_threads("first");
     if (DirectSoundCreate(NULL, &extra, NULL) != S_OK || extra != sound) {
         printf("FAIL no second reference\n");
@@ -166,8 +172,7 @@ static int order(void)
     release(sound, 1, made);
     pause_ms(300);
     /* 2: the device again, a sound played whole */
-    made = monotonic_us();
-    sound = make(2);
+    sound = make(2, &made);
     LPDIRECTSOUNDBUFFER b = play(second_sound, short_frames);
     if (!b) {
         printf("FAIL no buffer 2\n");
@@ -178,8 +183,7 @@ static int order(void)
     release(sound, 2, made);
     /* 3: the device a third time, never released: the program's end
        closes it */
-    made = monotonic_us();
-    sound = make(3);
+    sound = make(3, &made);
     print_threads("third");
     if (!play(third_sound, long_frames)) {
         printf("FAIL no buffer 3\n");

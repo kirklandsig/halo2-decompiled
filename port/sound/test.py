@@ -671,20 +671,29 @@ EDGE_MOST_QUEUE_MS = "10000"
 EDGE_LEAST_QUEUE_MS = "40"
 EDGE_SLOW_PPM = -1000
 # Through the least queue the slow device's level has used most of the
-# queue's spare 20 ms by the time the following starts (two windows past
-# one host write's distance, about 20 s in), so a thread the machine holds
-# up then for 18 ms or so has the queue skip its oldest frames: in a full
-# test at a load near 136 one run had two skips of about a lead (962 and
-# 1,089 frames) beside 4 dry spells and 903 frames left out. Such skips
-# pass when a dry spell was seen and they are the frames the output says
-# it dropped; the following must then have left out EDGE_SKIPPED_SHARE of
-# the drift (none with the following off), and what was left out and
-# skipped together no more than the drift, the dry spells' frames and
-# DRIFT_SPARE_FRAMES. (A device that ran dry is behind by the spell, so the
-# level is that much higher, and the following and the skips take that out
-# too: in a full test at a load near 171 one run left out 1,917 frames and
-# skipped 2,089 beside 6 dry spells of 38 ms in all, 1,824 frames.)
-EDGE_SKIPPED_SHARE = 0.25
+# queue's spare 20 ms by the time the following starts (two windows past one
+# host write's distance, about 20 s in), so a thread the machine holds up
+# then for 18 ms or so has the queue skip its oldest frames: in a full test
+# at a load near 136 one run had two skips of about a lead (962 and 1,089
+# frames) beside 4 dry spells and 903 frames left out. Such skips pass when
+# a dry spell was seen and they are the frames the output says it dropped. A
+# skip cuts the queue to its lead and the following takes its level again
+# from the next window, so, as from the start of a run, it leaves nothing
+# out until the end of the third to fifth window of 5 s (15 to 25 s after
+# the skip in eighteen runs at a load near 180, three of them with a skip),
+# at most EDGE_REARM_FRAMES; the following must then have left out
+# DRIFT_LEAST_SHARE of the drift that came after that (none with the
+# following off). In a full test at a load near 181 one run had three skips
+# beside 3 dry spells and left out 153 frames, too few for a last skip
+# earlier than about 30 s in (until 2026-12-16 the check asked a quarter of
+# the whole minute's drift, 720 frames, which a skip late in the minute
+# leaves no time for). What was left out and skipped together must be no
+# more than the drift, the dry spells' frames and DRIFT_SPARE_FRAMES. (A
+# device that ran dry is behind by the spell, so the level is that much
+# higher, and the following and the skips take that out too: in a full test
+# at a load near 171 one run left out 1,917 frames and skipped 2,089 beside
+# 6 dry spells of 38 ms in all, 1,824 frames.)
+EDGE_REARM_FRAMES = 25 * (MINUTE_FRAMES // 60)
 # The stand-ins time each write the device takes. With no drift asked for,
 # each write's time once dropped its part of a microsecond, so through the
 # wave output's short blocks (its device holds the whole lead, so the queue
@@ -1118,10 +1127,11 @@ def edge_drift_check(run, name, ppm, queue_ms, dry_note):
     problems = []
     if not numbers or numbers[0] != 0 or numbers[-1] != DRIFT_FRAMES - 1:
         problems.append(f"{len(numbers)} frames, from {numbers[:1]} to {numbers[-1:]}")
-    # through the least queue, skips the machine's hold-ups caused (EDGE_SKIPPED_SHARE's note): steps of more than
+    # through the least queue, skips the machine's hold-ups caused (EDGE_REARM_FRAMES' note): steps of more than
     # one left-out frame, together the frames the output says it dropped, with a dry spell seen
     skips = {step: count for step, count in steps.items() if step > 2}
     skipped = sum((step - 1) * count for step, count in skips.items())
+    last_skip = max((a for a, b in zip(numbers, numbers[1:]) if b - a > 2), default=None)
     excused = queue_ms != EDGE_MOST_QUEUE_MS and dropped and spells and skipped == dropped
     if (dropped and not excused) or (others and not spells) or \
             any(not re.fullmatch(rf"sound: {name} output: \d+ underruns, {dropped if excused else 0} frames dropped", l)
@@ -1138,16 +1148,22 @@ def edge_drift_check(run, name, ppm, queue_ms, dry_note):
         changed = steps.get(2, 0)
         if set(steps) - {1, 2} - (set(skips) if excused else set()):
             problems.append(f"steps between frames {sorted(steps.items())[:6]}")
-        share = EDGE_SKIPPED_SHARE if excused else DRIFT_LEAST_SHARE
+        # after a skip, only the drift that comes once the following has its level again is owed
+        owed = drift
+        if excused:
+            owed = drift * max(0, DRIFT_FRAMES - last_skip - EDGE_REARM_FRAMES) // DRIFT_FRAMES
         dry_frames = sum(s[0] for s in spells) * (MINUTE_FRAMES // 60) // 1000000 if excused else 0
-        if not share * drift <= changed or \
+        if not DRIFT_LEAST_SHARE * owed <= changed or \
                 changed + (skipped if excused else 0) > drift + dry_frames + DRIFT_SPARE_FRAMES:
-            problems.append(f"{changed} frames left out for a drift of {drift}")
-        if len(told) != 1 or tuple(map(int, told[0].groups())) != (changed, 0):
+            problems.append(f"{changed} frames left out for a drift of {drift}"
+                            f"{f' ({owed} owed after the last skip)' if excused else ''}")
+        # the output says what it followed when it left anything out
+        if [tuple(map(int, t.groups())) for t in told] != ([(changed, 0)] if changed else []):
             problems.append("said " + " | ".join(run.stderr))
         label = (f"{name} the least queue ({queue_ms} ms), a device {abs(ppm)} parts in a million {way}, followed "
                  f"({changed} of a drift of {drift} frames left out"
-                 f"{f', {skipped} skipped at a hold-up' if excused else ''}, {hold_up_text(spells)})")
+                 f"{f', {skipped} skipped at a hold-up, the last {last_skip / (MINUTE_FRAMES // 60):.1f} s in' if excused else ''}, "
+                 f"{hold_up_text(spells)})")
     return label, problems
 
 
@@ -2134,12 +2150,16 @@ def clock_windows(env, log):
 # from its first frame, sample for sample: cut by the release (at least
 # ORDER_LEAST_CUT_S of it), whole and then silence, cut by the end; they
 # must be ORDER_LEAST_SHARE of the device's time or more (it renders from
-# its creation to its release), and the stand-in's calls each device's
-# open and its drain and close, nothing between (the stand-in adds each
-# device's to its files: SOUND_STAND_IN_APPEND). A wave file
-# (HALO2_PORT_SOUND_WAV) takes the three devices' frames one after
-# another (until 2026-12-16 a device made again started the file anew),
-# and starts no thread.
+# its clock's start, inside the creation call once the output has opened,
+# to its release, so its time is taken from the creation call's return:
+# until 2026-12-16 it was taken from before the call, and under Wine,
+# where the first open loads the wave library, a full test at a load near
+# 150 with nothing else under Wine had the first device give 24,726 frames
+# in 554 ms, 93%), and the stand-in's calls each device's open and its
+# drain and close, nothing between (the stand-in adds each device's to its
+# files: SOUND_STAND_IN_APPEND). A wave file (HALO2_PORT_SOUND_WAV) takes
+# the three devices' frames one after another (until 2026-12-16 a device
+# made again started the file anew), and starts no thread.
 ORDER_CALLS = {"alsa": (["open default 0 1", "wait 0", "shape 2 3 2 48000 1 50000"], "drain", "close"),
                "pulse": (["connect -|Halo 2|-|Game sound 1 3 48000 2 - 9600"], "drain", "free"),
                "windows": (["open 4294967295 1 2 48000 192000 4 16 0 0 0 0"], "reset", "close")}
@@ -2273,9 +2293,11 @@ def order_problems(result, name, data, live):
             problems.append("said " + " | ".join(result.stderr))
         gaps = "no thread"
     release = [int(fields.get(("RELEASED", str(k)), ["", "0"])[1]) // 1000 for k in (1, 2)]
+    opens = [fields.get(("OPEN", str(k)), []) for k in range(1, ORDER_DEVICES + 1)]
+    opens = "/".join(str(int(o[1]) // 1000) if len(o) > 1 and o[1].isdigit() else "?" for o in opens)
     words = (f"{' + '.join(map(str, played))} frames of the three sounds (cut, whole, cut) in "
-             f"{' + '.join(str(len(d) // 4) for d in devices)}, releases {release[0]} and {release[1]} ms, "
-             f"threads {'/'.join(threads)}, {gaps}")
+             f"{' + '.join(str(len(d) // 4) for d in devices)}, opens {opens} ms, releases {release[0]} and "
+             f"{release[1]} ms, threads {'/'.join(threads)}, {gaps}")
     return problems, words
 
 
