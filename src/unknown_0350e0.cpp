@@ -7683,6 +7683,16 @@ void function_4a780();
 // moves, match-only): the two depth stores exchanged 259 (retail's store order and plane registers); the box in
 // retail's store order (half extents j, k, i, then the left vector, forward, centre and position, up, scale last)
 // 266, with the extents i, j, k 261 (110 rows unpaired), with up ahead of the centre 266. Body unchanged.
+// M3 lane 1 r256 (H2M_FAST, control 261): the whole body as one nested single exit with the special arm's two draw
+// calls in an if/else chain 364 (1811 B, the exits merge); the light-frame global typed as the frame record (members in
+// place of byte offsets for the origin copy, forward, up, endpoint, position and the alpha slot at +0x74) 360 (1872 B,
+// the dot then sums i, j, k); literal false/true returns with no result byte 398 (1867 B, first +0x2); either extent
+// output renamed (same-size slots by name) 261 each (same code: names do not order these two slots); the two early
+// guards with one common return after the special arm re-measured 453 (listed). The held single exit (the special arm
+// as the transition, then the continuation byte tested for the draw) re-measured 236 at 1896 B: from the pass to the
+// five exits it is then retail's code (the constant 1 in EBX, the result byte read back at every failure exit, ESI/EDI
+// pushed after the early exits); with the fifth output declared first and the two depth stores exchanged on top 230 (161
+// differences left: the diamonds' zero register, the dot's k, j, i, both cross arms and the box block). Body unchanged.
 // @retail 0x32350
 bool __stdcall function_32350(long index, real input_alpha)
 {
