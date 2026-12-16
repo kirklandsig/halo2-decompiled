@@ -80,7 +80,24 @@ static int wave_play(const int16_t *stereo, unsigned frames)
     }
     handed[next] = 1;
     started = 1;
+    unsigned written = next;
     next = (next + 1) % wave_blocks;
+    if (!paused) {
+        /* The device holds only the block just handed over: this thread
+           (or the write) was held up past every block before it, so the
+           device ran dry or is about to. Counted as an underrun, and held
+           paused until it has all its blocks again, so the reserve comes
+           back (a device left playing would get its blocks one at a time,
+           each just after the one before had played, while the thread
+           stays slow). */
+        int earlier = 0;
+        for (unsigned i = 0; i < wave_blocks; ++i)
+            earlier |= i != written && handed[i] && !finished(&blocks[i]);
+        if (!earlier) {
+            sound_host_underrun();
+            paused = !wave->out_pause(device);
+        }
+    }
     if (paused) {
         /* the blocks waiting to play (a paused device finishes none) */
         unsigned out = 0;

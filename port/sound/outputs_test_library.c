@@ -10,9 +10,16 @@
    line, to that name with ".calls" added; a write that comes after the
    device has played everything it took is listed too ("underrun" from the
    kernel library's, "dry" from the others, with how long the device had
-   been dry in microseconds and the frames it took before). SOUND_STAND_IN_REFUSE=alsa,
+   been dry in microseconds, the frames it took before, how long since the
+   output's write before it, and the most the device held in hand after
+   any of the output's last ten writes, both in microseconds: so a dry
+   spell shows whether the output had its reserve with the device and was
+   then held up longer than that, or kept too little). SOUND_STAND_IN_REFUSE=alsa,
    pulse or wave refuses the device; SOUND_STAND_IN_FAIL_AFTER=N fails
-   every write after the first N. The wave device's own thread, like a
+   every write after the first N; SOUND_STAND_IN_HOLD=N:MS holds the
+   write after the first N up for MS milliseconds before the device looks
+   at it (the output's thread held up, as a busy machine does now and then,
+   at a known moment). The wave device's own thread, like a
    system library's, stays after the device is closed: it is started with
    the first device and runs this library's code every millisecond until
    the process ends. */
@@ -38,6 +45,14 @@ static int started;
    what it takes then plays from the restart on. */
 static int paused;
 static uint64_t paused_at;
+/* When the output's previous write came (0: none yet), and what the device
+   held in hand after each of its last writes, in microseconds. */
+static uint64_t last_write;
+enum { in_hand_writes = 10 };
+static unsigned long in_hand[in_hand_writes];
+static unsigned in_hand_next;
+/* SOUND_STAND_IN_HOLD: the write after hold_after is held hold_ms. */
+static unsigned long hold_after, hold_ms, writes_seen;
 
 /* Microseconds on the monotonic clock; the sums below stay 32 bits wide
    where they divide, so the Windows build needs no division helper. */
@@ -68,6 +83,7 @@ static void setup(void)
     const char *record = getenv("SOUND_STAND_IN_RECORD");
     const char *factor = getenv("SOUND_STAND_IN_SLOW");
     const char *fail = getenv("SOUND_STAND_IN_FAIL_AFTER");
+    const char *hold = getenv("SOUND_STAND_IN_HOLD");
     if (record && *record && !frames_file) {
         char name[1024];
         frames_file = fopen(record, "wb");
@@ -79,6 +95,28 @@ static void setup(void)
     writes = taken = 0;
     play_end = 0;
     started = 0;
+    last_write = 0;
+    memset(in_hand, 0, sizeof(in_hand));
+    in_hand_next = 0;
+    hold_after = hold_ms = writes_seen = 0;
+    if (hold && *hold) {
+        char *end;
+        hold_after = strtoul(hold, &end, 10);
+        hold_ms = *end == ':' ? strtoul(end + 1, NULL, 10) : 0;
+    }
+}
+
+/* SOUND_STAND_IN_HOLD's one held write (on the output's thread). */
+static void held_up(void)
+{
+    if (hold_ms && ++writes_seen == hold_after + 1) {
+        char line[64];
+        snprintf(line, sizeof(line), "hold %lu %lu", hold_ms, taken);
+        note(line);
+        /* one sleep: under Wine a millisecond's sleep lasts up to a few */
+        const struct timespec pause = {(time_t)(hold_ms / 1000), (long)(hold_ms % 1000) * 1000000};
+        nanosleep(&pause, NULL);
+    }
 }
 
 static int refused(const char *kind)
@@ -119,9 +157,13 @@ static int ran_dry(const char *what)
     uint64_t now = now_us();
     if (!started || paused || now <= play_end)
         return 0;
-    char line[96];
-    uint64_t dry = now - play_end;
-    snprintf(line, sizeof(line), "%s %lu %lu", what, dry > 4000000000u ? 4000000000ul : (unsigned long)dry, taken);
+    char line[128];
+    uint64_t dry = now - play_end, gap = last_write ? now - last_write : 0;
+    unsigned long most = 0;
+    for (unsigned i = 0; i < in_hand_writes; ++i)
+        most = in_hand[i] > most ? in_hand[i] : most;
+    snprintf(line, sizeof(line), "%s %lu %lu %lu %lu", what, dry > 4000000000u ? 4000000000ul : (unsigned long)dry,
+             taken, gap > 4000000000u ? 4000000000ul : (unsigned long)gap, most);
     note(line);
     return 1;
 }
@@ -136,6 +178,11 @@ static void take(const void *data, unsigned frames, unsigned long room)
     play_end = (play_end > now ? play_end : now) + (unsigned long)frames * slow * 1000 / (rate / 1000);
     started = 1;
     taken += frames;
+    /* a paused device holds all it took; a playing one what is still to play */
+    uint64_t held_us = play_end - now;
+    in_hand[in_hand_next] = held_us > 4000000000u ? 4000000000ul : (unsigned long)held_us;
+    in_hand_next = (in_hand_next + 1) % in_hand_writes;
+    last_write = paused ? now_us() : now;
     if (frames_file && data)
         fwrite(data, 4, frames, frames_file);
 }
@@ -192,6 +239,7 @@ int snd_pcm_set_params(struct stand_in_stream *s, int format, int access, unsign
 
 long snd_pcm_writei(struct stand_in_stream *s, const void *data, unsigned long frames)
 {
+    held_up();
     if (s->dry)
         return -EPIPE;
     if (failing())
@@ -270,6 +318,7 @@ int pa_simple_write(struct stand_in_connection *c, const void *data, size_t byte
 {
     (void)c;
     (void)error;
+    held_up();
     if (failing())
         return -1;
     ran_dry("dry");
@@ -408,6 +457,7 @@ unsigned __stdcall stand_in_write(void *device, struct stand_in_block *block, un
         return answer_bad;
     if (!(block->state & block_prepared))
         return answer_unprepared;
+    held_up();
     if (failing())
         return 1;
     pthread_mutex_lock(&lock);

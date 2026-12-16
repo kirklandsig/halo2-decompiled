@@ -520,7 +520,8 @@ def output_checks(env, log):
 OUTPUT_FILES = ("output.c", "host_output.c", "pulse.c", "alsa.c", "output_windows.c", "wave_calls.c")
 OUTPUT_VARIABLES = ("HALO2_PORT_SOUND_PULSE_LIBRARY", "HALO2_PORT_SOUND_ALSA_LIBRARY", "HALO2_PORT_SOUND_ALSA_DEVICE",
                     "HALO2_PORT_SOUND_WINDOWS_LIBRARY", "HALO2_PORT_SOUND_QUEUE_MS", "SOUND_STAND_IN_RECORD",
-                    "SOUND_STAND_IN_SLOW", "SOUND_STAND_IN_REFUSE", "SOUND_STAND_IN_FAIL_AFTER")
+                    "SOUND_STAND_IN_SLOW", "SOUND_STAND_IN_REFUSE", "SOUND_STAND_IN_FAIL_AFTER",
+                    "SOUND_STAND_IN_HOLD")
 STAND_IN_CC = ["clang", "--target=i686-linux-gnu", "-m32", "-std=c99", "-O1", "-shared", "-fPIC", "-Wall", "-Wextra",
                "-Werror", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64"]
 # The Windows stand-in: a DLL whose calls test.py exports under the names
@@ -530,20 +531,54 @@ WINDOWS_STAND_IN_EXPORTS = {"waveOutOpen": "_stand_in_open@24", "waveOutPrepareH
                             "waveOutUnprepareHeader": "_stand_in_unprepare@12", "waveOutWrite": "_stand_in_write@12",
                             "waveOutReset": "_stand_in_reset@4", "waveOutClose": "_stand_in_close@4",
                             "waveOutPause": "_stand_in_pause@4", "waveOutRestart": "_stand_in_restart@4"}
-# A write of the mixer's may take at most this long while the host is slow.
+# A write of the mixer's only copies its block into the queue, so it takes
+# well under LONGEST_WRITE_US, however slow the host. A busy machine holds
+# the mixer's thread up now and then, most under Wine (at a load near 100,
+# a write of 79 to 155 ms in runs of 400 to 550, and up to 41 ms in a
+# minute's 11,000), so a
+# run may have one write in a hundred over that (at least one), a minute
+# one in a thousand, and no write LONGEST_WRITE_EVER_US or more: the
+# held-host check holds the host twice as long, so a mixer that waited
+# for it would fail there.
 LONGEST_WRITE_US = 20000
-# Over a minute's 11,000 writes a busy machine holds the mixer's thread up
-# now and then (most under Wine): there, one write in a thousand may take
-# longer than that, none over 100 ms.
+LONG_WRITES_PER_HUNDRED = 1
 LONG_WRITES_PER_THOUSAND = 1
-LONGEST_WRITE_EVER_US = 100000
-# Under Wine on a machine shared with other work (one Wine server for all
-# of it), a thread of the program, the stand-in DLL's own device thread
-# among them, is now and then held up 45 to 90 ms: about one minute in
-# three the stand-in ran dry once, for a millisecond or two, past the wave
-# output's 100 ms of blocks. The Windows minute allows such spells up to
-# this long; the Linux minutes allow none.
-WINE_HELD_UP_US = 5000
+LONGEST_WRITE_EVER_US = 500000
+# What each output keeps with its host ahead of what plays (its reserve,
+# in microseconds): the server's target fill and the kernel library's
+# latency, 50 ms; the wave output's ten blocks of 10 ms. A host runs dry
+# only when the output's thread, or under Wine the stand-in DLL's own
+# device thread that gives the blocks back, is held up about that long.
+# The stand-in lists, with each dry spell, how long since the output's
+# write before it and the most it held in hand after any of the output's
+# last ten writes. On a busy machine that happens now and then: at a load
+# near 100 (the machine's own, or twelve busy loops sharing the program's
+# four CPUs) a Windows minute ran dry 0 to 3 times, 1 to 35 ms each; with
+# the program's threads given a CPU only every 12 to 25 ms (twelve busy
+# loops on its two CPUs) 1 to 91 times, up to 98 ms each and 644 ms in
+# all, the stand-in's own device thread late 20 ms or more up to 403
+# times. So
+# a minute's dry spells pass as hold-ups when each is under
+# LONGEST_HOLD_UP_US and all together under HOLD_UPS_TOTAL_US; a queue
+# that held its frames back again after a dry spell would hold them for
+# its lead, 2 s in the minute.
+OUTPUT_RESERVE_US = {"alsa": 50000, "pulse": 50000, "windows": 100000}
+LONGEST_HOLD_UP_US = 200000
+HOLD_UPS_TOTAL_US = 1000000
+# The held host: the output's sixteenth host write held up HELD_HOST_MS
+# (from about 1.65 s, once the wave device plays: it is held paused until
+# it has its ten blocks, and a paused device is never dry) while the mixer
+# brings numbered frames every 20 ms for 2.6 s through a 3,000 ms queue (a
+# lead of 1.5 s; 2.5 s queued at most, so nothing is dropped): the mixer's
+# writes stay short, every frame reaches the host in order, and the
+# stand-in shows one dry spell, which came HELD_HOST_MS or more after the
+# write before it, with at least IN_HAND_SHARE of the output's reserve in
+# hand before it.
+IN_HAND_SHARE = 0.6
+HELD_HOST_MS = 1000
+HELD_HOST_FRAMES = 124800
+HELD_HOST_ARGUMENTS = ["passes", str(HELD_HOST_FRAMES), "20"]
+HELD_HOST_SETTINGS = {"HALO2_PORT_SOUND_QUEUE_MS": "3000", "SOUND_STAND_IN_HOLD": f"15:{HELD_HOST_MS}"}
 # The game capture brings up to 1.03 s at once: a 2 s queue keeps it whole.
 WHOLE_QUEUE_MS = "2000"
 # The game's mixer while its frames come slower than one a second (whole-game
@@ -638,6 +673,13 @@ class OutputRun:
         """The stand-in's dry spells: (microseconds, frames taken before)."""
         return [tuple(map(int, c.split()[1:3])) for c in self.calls if (c.split() or [""])[0] == note]
 
+    def spells(self, note):
+        """The stand-in's dry spells with their hold-up fields: (dry,
+        frames taken before, since the write before, most in hand), all
+        but the frames in microseconds."""
+        return [tuple(map(int, c.split()[1:5])) for c in self.calls
+                if (c.split() or [""])[0] == note and len(c.split()) >= 5]
+
     def plain_calls(self):
         """The calls without the dry spells, the recoveries and the wave
         device's pauses until it has its blocks."""
@@ -651,6 +693,51 @@ class OutputRun:
             if match:
                 return int(match[1]), int(match[2])
         return 0, 0
+
+
+def write_problems(writes, per=100, allowed=LONG_WRITES_PER_HUNDRED):
+    """The mixer's writes (outputs_test's WRITES line: how many, the
+    longest, those over LONGEST_WRITE_US): `allowed` in `per` over that (at
+    least one), none LONGEST_WRITE_EVER_US or longer."""
+    if not writes or len(writes) < 3:
+        return ["no WRITES line"]
+    count, longest, slow = int(writes[0]), int(writes[1]), int(writes[2])
+    problems = []
+    if slow > max(1, count * allowed // per):
+        problems.append(f"{slow} of {count} writes over {LONGEST_WRITE_US // 1000} ms")
+    if longest >= LONGEST_WRITE_EVER_US:
+        problems.append(f"a write took {longest} us")
+    return problems
+
+
+def write_text(writes):
+    """The mixer's writes in words, for a check's label."""
+    if not writes or len(writes) < 3:
+        return "no writes"
+    text = f"longest write {writes[1]} us"
+    return text if writes[2] == "0" else text + f", {writes[2]} of {writes[0]} over {LONGEST_WRITE_US // 1000} ms"
+
+
+def hold_up_problems(spells):
+    """Dry spells a busy machine may cause (OUTPUT_RESERVE_US's note):
+    each under LONGEST_HOLD_UP_US, all together under HOLD_UPS_TOTAL_US."""
+    problems = []
+    long_ = [s for s in spells if s[0] >= LONGEST_HOLD_UP_US]
+    if long_:
+        problems.append(f"dry spells of {LONGEST_HOLD_UP_US // 1000} ms or more (us, frames, since the write "
+                        f"before, in hand): {long_[:5]}")
+    if sum(s[0] for s in spells) >= HOLD_UPS_TOTAL_US:
+        problems.append(f"{len(spells)} dry spells, {sum(s[0] for s in spells)} us in all: {spells[:5]}")
+    return problems
+
+
+def hold_up_text(spells):
+    """Dry spells in words, for a check's label."""
+    if not spells:
+        return "no gap"
+    return (f"{len(spells)} dry spell{'s' if len(spells) > 1 else ''} while the machine held a thread up "
+            f"({sum(s[0] for s in spells) // 1000} ms in all, the longest {max(s[0] for s in spells)} us; "
+            f"in hand before each {min(s[3] for s in spells) // 1000} to {max(s[3] for s in spells) // 1000} ms)")
 
 
 def drop_check(run, name, total):
@@ -667,9 +754,39 @@ def drop_check(run, name, total):
         problems.append("frames out of order or the newest missing")
     if len(numbers) + dropped != total:
         problems.append(f"{len(numbers)} taken + {dropped} dropped != {total}")
-    if longest is None or longest > LONGEST_WRITE_US:
-        problems.append(f"a write took {longest} us")
+    problems += write_problems(writes)
     return problems, dropped, longest
+
+
+def held_host_check(run, name, dry_note):
+    """The held host (HELD_HOST_MS): the mixer's writes stay short, every
+    frame reaches the host in order, the stand-in shows the hold as one
+    dry spell, with the output's reserve in hand before it, and the output
+    counts it (but the server's: its simple library reports no underrun,
+    and its queue never ran empty); any other dry spell passes only as a
+    busy machine's hold-up (OUTPUT_RESERVE_US's note)."""
+    problems = []
+    if run.frames != numbered(0, HELD_HOST_FRAMES):
+        problems.append(f"{len(run.frames)} frames taken, not the {HELD_HOST_FRAMES} sent in order")
+    hold = [c for c in run.calls if c.startswith("hold ")]
+    spells = run.spells(dry_note)
+    held = [s for s in spells if s[2] >= HELD_HOST_MS * 1000]
+    if len(hold) != 1:
+        problems.append(f"the host was held {len(hold)} times")
+    if len(held) != 1 or held[0][3] < IN_HAND_SHARE * OUTPUT_RESERVE_US[name]:
+        problems.append(f"dry spells (us, frames, since the write before, in hand): {spells[:5]}")
+    others = [s for s in spells if s not in held]
+    problems += hold_up_problems(others)
+    underruns, dropped = run.counts(name)
+    if dropped or not (0 if name == "pulse" else 1) <= underruns <= len(spells) or \
+            any(not re.fullmatch(rf"sound: {name} output: \d+ underruns, 0 frames dropped", l) for l in run.stderr):
+        problems.append("messages " + (" | ".join(run.stderr) or "none"))
+    problems += write_problems(run.value("WRITES"))
+    writes = run.value("WRITES")
+    return (f"{name} host held {HELD_HOST_MS} ms in a write ({HELD_HOST_FRAMES} frames in order, "
+            f"{write_text(writes)}, the dry spell {held[0][0] // 1000 if held else '?'} ms with "
+            f"{held[0][3] // 1000 if held else '?'} ms in hand, {underruns} underrun{'s' if underruns != 1 else ''}"
+            f"{', ' + hold_up_text(others) if others else ''})", problems)
 
 
 class BackgroundRun:
@@ -695,11 +812,12 @@ class BackgroundRun:
         return OutputRun(texts[0], texts[1], self.record, parse=False)
 
 
-def slow_pass_checks(minute, contrast, name, calls_wanted, dry_note, held_up_us=0):
+def slow_pass_checks(minute, contrast, name, calls_wanted, dry_note):
     """The minute through the slow queue: every frame, sample for sample,
-    no gap the stand-in saw (under Wine, none over held_up_us: see
-    WINE_HELD_UP_US), nothing reported, short mixer writes. The
-    quarter minute through the default queue: one underrun a pass after
+    no gap the stand-in saw but a busy machine's hold-ups
+    (OUTPUT_RESERVE_US's note), nothing else reported, short mixer writes
+    (LONGEST_WRITE_US's note). The quarter minute through the default
+    queue: one underrun a pass after
     the first, the same count the stand-in saw, the clock kept (frames in
     order, the newest last, taken + dropped = sent)."""
     results = []
@@ -711,10 +829,12 @@ def slow_pass_checks(minute, contrast, name, calls_wanted, dry_note, held_up_us=
         problems.append(f"{len(data) // 4} frames taken, first difference at frame {at}")
     gaps = minute.dry(dry_note)
     late = [int(c.split()[1]) for c in minute.calls if c.startswith("late ")]
-    if [g for g in gaps if g[0] > held_up_us]:
-        problems.append(f"the stand-in ran dry {len(gaps)} times (us, after frame: {gaps[:5]})")
-    gap_text = (f"{len(gaps)} dry spells of at most {max(g[0] for g in gaps)} us while the machine held a thread up"
-                if gaps else "no gap") + (f", the stand-in's own device thread late up to {max(late) // 1000} ms" if late else "")
+    spells = minute.spells(dry_note)
+    if len(spells) != len(gaps):
+        problems.append(f"dry spells without their hold-up fields: {gaps[:5]}")
+    problems += hold_up_problems(spells)
+    gap_text = hold_up_text(spells) + \
+        (f", the stand-in's own device thread late up to {max(late) // 1000} ms" if late else "")
     if minute.stderr and not (gaps and all(re.fullmatch(rf"sound: {name} output: \d+ underruns, 0 frames dropped", l)
                                            for l in minute.stderr)):
         problems.append("reported " + " | ".join(minute.stderr))
@@ -727,9 +847,7 @@ def slow_pass_checks(minute, contrast, name, calls_wanted, dry_note, held_up_us=
     writes, passes = minute.value("WRITES"), minute.value("PASSES")
     longest = int(writes[1]) if writes else None
     slow = int(writes[2]) if writes and len(writes) > 2 else None
-    if longest is None or slow is None or longest > LONGEST_WRITE_EVER_US or \
-            slow * 1000 > LONG_WRITES_PER_THOUSAND * int(writes[0]):
-        problems.append(f"writes {writes}: {slow} over {LONGEST_WRITE_US} us, the longest {longest} us")
+    problems += write_problems(writes, 1000, LONG_WRITES_PER_THOUSAND)
     count = int(passes[0]) if passes else 0
     rate = count / 60
     results.append((f"{name} a minute at {rate:.2f} passes a second through a {SLOW_QUEUE_MS} ms queue "
@@ -740,14 +858,23 @@ def slow_pass_checks(minute, contrast, name, calls_wanted, dry_note, held_up_us=
     underruns, dropped = contrast.counts(name)
     passes = contrast.value("PASSES")
     count = int(passes[0]) if passes else 0
+    # each pass's dry spell lasts most of a pass; a shorter one is a busy
+    # machine's hold-up (OUTPUT_RESERVE_US's note), which the output may
+    # not see when it came while its thread or its host write was held up
+    spells = contrast.spells(dry_note)
     seen = len(contrast.dry(dry_note))
+    passes_dry = [s for s in spells if s[0] >= LONGEST_HOLD_UP_US]
+    others = [s for s in spells if s[0] < LONGEST_HOLD_UP_US]
     if any(b <= a for a, b in zip(numbers, numbers[1:])) or not numbers or numbers[-1] != CONTRAST_FRAMES - 1:
         problems.append("frames out of order or the newest missing")
     if len(numbers) + dropped != CONTRAST_FRAMES:
         problems.append(f"{len(numbers)} taken + {dropped} dropped != {CONTRAST_FRAMES}")
-    if underruns != seen or underruns < count - 2:
-        problems.append(f"{underruns} underruns reported, {seen} seen by the stand-in, {count} passes")
+    if len(spells) != seen or len(passes_dry) < count - 2 or not len(passes_dry) <= underruns <= seen:
+        problems.append(f"{underruns} underruns reported, {seen} seen by the stand-in ({len(passes_dry)} of "
+                        f"{LONGEST_HOLD_UP_US // 1000} ms or more), {count} passes")
+    problems += hold_up_problems(others)
     results.append((f"{name} default queue at the same passes ({underruns} underruns in {count} passes, "
+                    f"{seen} seen by the stand-in{' (' + hold_up_text(others) + ')' if others else ''}, "
                     f"{dropped} of {CONTRAST_FRAMES} frames dropped)", problems))
     return results
 
@@ -869,6 +996,9 @@ def outputs_linux(host, env, log):
         result = attempt(driver, ["burst", "24000"], kind, SOUND_STAND_IN_SLOW="4", HALO2_PORT_SOUND_QUEUE_MS="50")
         problems, dropped, longest = drop_check(result, kind, 24000)
         check(f"{kind} slow host ({dropped} of 24000 frames dropped, longest write {longest} us)", problems)
+        # the host held up in one write: the mixer never waits for it
+        check(*held_host_check(attempt(driver, HELD_HOST_ARGUMENTS, kind, **HELD_HOST_SETTINGS), kind,
+                               dry_note[kind]))
         # a host that fails: the mixer's next write stops the output with one
         # line; the frames before the failure were taken
         result = attempt(driver, ["gap"], kind, SOUND_STAND_IN_FAIL_AFTER="3")
@@ -1063,6 +1193,7 @@ def windows_outputs(host_env, log):
     result = attempt(["burst", "24000"], "windows", SOUND_STAND_IN_SLOW="4", HALO2_PORT_SOUND_QUEUE_MS="50")
     problems, dropped, longest = drop_check(result, "windows", 24000)
     check(f"slow host ({dropped} of 24000 frames dropped, longest write {longest} us)", problems)
+    check(*held_host_check(attempt(HELD_HOST_ARGUMENTS, "windows", **HELD_HOST_SETTINGS), "windows", "dry"))
     result = attempt(["gap"], "windows", SOUND_STAND_IN_FAIL_AFTER="3")
     check("failing host stops the output",
           [] if "STOPPED" in result.stdout and result.stderr == ["sound: output stopped, using silence"] and
@@ -1143,11 +1274,10 @@ def windows_outputs(host_env, log):
         if dropped or any(not re.fullmatch(r"sound: windows output: \d+ underruns, 0 frames dropped", l)
                           for l in result.stderr):
             problems.append("messages " + " | ".join(result.stderr))
-        if longest is None or longest > LONGEST_WRITE_US:
-            problems.append(f"a write took {longest} us")
+        problems += write_problems(writes)
         counts.append(underruns)
         check(f"Wine's wave calls, null device: the mixer's {name} {'at its own pace' if paced else 'at once'} "
-              f"({frames} frames, longest write {longest} us, {underruns} underruns)", problems)
+              f"({frames} frames, {write_text(writes)}, {underruns} underruns)", problems)
     result = attempt(["silent", "burst", "4800"], "auto", **null_device)
     check("Wine's wave calls, null device: auto takes windows",
           [] if result.stderr[:1] == ["sound: auto output: windows"] and result.value("ACTIVE") == ["1"] and
@@ -1157,7 +1287,7 @@ def windows_outputs(host_env, log):
     def finish():
         try:
             for label, problems in slow_pass_checks(slow[0].finish(log), slow[1].finish(log), "windows",
-                                                    [opened, "reset", "close {}"], "dry", WINE_HELD_UP_US):
+                                                    [opened, "reset", "close {}"], "dry"):
                 check(label, problems)
         except (OSError, RuntimeError) as error:
             failures.append(f"slow passes: {str(error)[-2000:]}")
