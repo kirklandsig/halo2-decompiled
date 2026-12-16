@@ -44,6 +44,9 @@ lld-link) and Wine:
     python3 port/winplay/run.py --script campaign --seconds 450 --every 10 --stand-in g_484b38 \
         --xbe FILE --xbe-beside --name beside     # the executable beside the data, not named: the
                                                   # loader's own search
+    python3 port/winplay/run.py --script campaign --script-hold 8 --then walk --then-repeat \
+        --seconds 1200 --xbe FILE --watch camera --name where   # the render camera read every second:
+                                                  # where the player is and which way the view points
     python3 port/winplay/run.py --no-data --seconds 20   # start-up and the frame loop only
     python3 port/winplay/run.py --script campaign --dry-run   # the commands and settings, no run
     python3 port/winplay/run.py --compare first build/play/first/report.json   # against a Linux run
@@ -187,12 +190,43 @@ the steps of the later rounds. The second script's presses are not
 counted among the presses the menus can have taken. `scripts/walk.txt` is
 one 60 s round of sticks alone (no button, so it does no harm on a menu,
 a loading screen or a scene): the view up 10 s and down 10 s, back toward
-level, forward 14 s, a turn, forward 14 s. Whether the pad moved the
-picture is read from the kept frames: the counts of pixels that differ
+level, forward 14 s, a turn, forward 14 s; `scripts/look-walk.txt` has
+the same steps in a round of 20 s (the view up 3 s, down 3 s, forward
+8 s). Whether the pad moved the player is read best with `--watch camera`
+(below); from the kept frames, only by the counts of pixels that differ
 and of colour values far apart from the kept frame before (below,
 **Frames**), laid on the round's steps and against a run without the
-second script. What round 330's runs showed is under **How far a run
+second script. What rounds 330 and 331's runs showed is under **How far a run
 gets**.
+
+**Reading the game's own values (`--watch`).** Frames say little in a
+level whose first-person view is drawn as a few flat colour fields, so
+`--watch SPEC` reads a global of the game from the run while it goes,
+from outside, as port/link.py's `--watch` reads a Linux run: the Wine
+process that holds the image is one of the run's own processes, so the
+harness finds it (the one whose memory has the image's header at the
+image's base, among the processes of the run's session) and reads
+`/proc/<pid>/mem` at the address the image's map gives, every
+`--watch-every` seconds (default 1). Nothing is written to the game and
+nothing is stopped. A spec is the global's name in the game's source,
+then steps (`+OFFSET` adds to the address, `->OFFSET` reads the pointer
+there and adds OFFSET), then `:KIND` (`u8`, `u16`, `u32`, `i32`, `u64`,
+`f32`, or `f32x3` for three floats; default `u32`). `camera` is two
+specs: the render camera's point and first vector
+(`g_render_view_storage`, `include/camera_storage.h`), which in a level
+are where the player's view is and which way it points. Every read goes
+to `watch.tsv`; the report counts each spec's reads, changes and distinct
+values, takes three floats as a direction when every read is one unit
+long and as a point otherwise (its path, leaving out a step of 10 or
+more between two reads, which is a cut, and how far it got from its first
+read), and leaves out the idle reads: the camera holds a point of zeros
+and the first axis between two views (a menu's, the title's), and the
+reads alternate with it there. With `--then`, the report also gives each
+step of the second script its spans (from the step to the next, numbered
+within a round from the run's own script copy): how far the point went
+inside each and how the direction turned (up-down and to the side, in
+degrees, the third float being up), with how many spans moved or turned.
+`--report-only` sums `watch.tsv` up again.
 
 The report says which delay and hold were used and why, when the title
 screen's first frame came and the frame before its pause, how long after
@@ -335,6 +369,18 @@ scratch folder, write what a build and a run write:
   passed, the folder is gone after the run and after `--clean`, what the
   links point at is untouched, and the executable is not named in the
   report, the dry run or a traced run's file table;
+- `--watch`: its specs (the `camera` name for two, a bad kind or form
+  refused before anything runs), a global's address in the map by its
+  C++ or C name and never a longer name's, an image's header read from
+  its file, the second script's steps found in a run's script copy
+  (numbered in each round; of steps at the same second only the last has
+  a span), and the summary: a point's path inside a span, a direction's
+  turn up, idle reads counted apart, a jump left out, `watch.tsv` read
+  back; and a whole run whose stand-in Wine maps the image's file as a
+  program would and writes the camera's values at the map's address as
+  the second script's sticks play: the harness finds the process by the
+  header, the forward step has a path and the view-up step a turn up, a
+  global the map lacks is named, and `--report-only` gives the same;
 - a crash read by the image's map (function, offset, source file, the
   access; of the stack's words only those in the image's code that follow
   a call), the report written again, a crash before the game's main, a
@@ -347,7 +393,7 @@ scratch folder, write what a build and a run write:
   traced run's table, with the channel's lines out of the kept output;
 - the comparison of two runs' frames, a port/play report among them.
 
-## How far a run gets (rounds 328 to 330, 2026-12-15 and 16)
+## How far a run gets (rounds 328 to 331, 2026-12-15 and 16)
 
 Wine 10.0 with no display, the Vulkan backend (through Wine to the host's
 software Vulkan driver), the image of `port/link.py --port-opt 3
@@ -473,6 +519,43 @@ Linux 3,807 to 4,719).
 - *A time-based script cannot follow the level.* What the level asks
   for comes at no fixed second and depends on what was done before; the
   repeated round gets the view test done in every run, and no further.
+
+**Round 331: the player's position, read from the run.** The loader is
+on main since round 330 but its file still has no Windows build there:
+main's images (8,832,512 and 8,833,024 bytes, no name missing; the link's
+list says the loader's file "does not compile") stop at stop 9, frame 735
+at 272.4 s (`msvcrt`) and 736 at 276.7 s (`ucrtbase`). Images with a
+Windows form of that file in its place (`port/link.py --windows-source`,
+a scratch build; no file of this folder) pass it with both libraries,
+with the executable named or beside the data. Every level run below read
+the render camera every second (`--watch camera`).
+
+- *The player walks, with both C libraries, as on Linux.* In the level the
+  camera's point is where the player's eyes are. In the runs where the
+  forward steps move it, it goes 0.5 to 8.9 units in a 14 s step, and the
+  player stops at the same place in both builds, 9.87 to 9.96 units from
+  where the level put them. In the runs where they do not, it stays
+  within 0.25 units of that place to the limit (the eyes moving as the
+  view tilts), while the view still answers the right stick and the turn
+  in every round.
+- *Whether a run walks is the level's doing, and no library difference
+  is shown.* The level opens with a view test, and what it makes of a
+  time-based script depends on where the script's round is when it asks;
+  the level gives the controls 640 to 830 s into a run (by the machine's
+  load), so moving the second script by 10, 20 or 30 s does not move it to
+  a known point of the round. The test also sets whether the view is
+  inverted, and the runs that walked are the runs it left normal (6 of 7;
+  12 of the 13 that did not walk ended inverted). Of 20 Windows runs in
+  the level 5 walked: `msvcrt` 1 of 12, `ucrtbase` 4 of 8; but side by
+  side the libraries went alike (one batch walked in 4 of 5 runs, its
+  `msvcrt` run among them, the next in none of 8, two of them
+  `ucrtbase`), and the `msvcrt` run walked as the others did, to the same
+  place. Both Linux runs walked.
+- *An optimised game build with function_16eff0's change from the
+  coordinator* (src/unknown_03d380.cpp's commit ahead of main, in a
+  scratch tree; 5.0 MB each) goes through the load with both libraries,
+  where main's optimised image faults, and plays the level to a 1,200 s
+  limit with no fault.
 
 **An optimised game build** (`--link-arg=--game-opt --link-arg=2`, 4.5 MB
 each).
@@ -612,16 +695,25 @@ on a busy machine does not say which build is faster there.
   report names twelve. The harness leaves the 7 out. At the time limit
   the start-up cannot say where the main thread is.
 - *The optimised game build's fault* (above): the game source's short
-  variable in `function_16eff0`.
-- *The loader's Windows build* (above; not on main yet): six names its
+  variable in `function_16eff0` (a change is on its way to main; round
+  331 found it right with both libraries).
+- *The loader's Windows build* (above; on main without one): six names its
   file needs that the Windows runtime's headers do not have, and a link
-  that leaves the file out without a warning in its summary.
+  that leaves the file out without a warning in its summary. A run's
+  report now names the port files its image lacks or has from a scratch
+  form, and `--allow-left-out` passes link.py's flag of that name on when
+  the link knows it.
+- *A script that answers the level* (port/runtime's scripted gamepad).
+  The level's view test asks at no fixed second; a script that waited for
+  what the game shows, or a script file the run read again as it grew
+  (so a harness that reads the camera could add the next steps), would
+  get the player walking in every run.
 
 **What is left before the Windows build reaches the first level:** what
 is left for the Linux build (port/play/README.md): stop 8 in the game
 source (until then `--stand-in g_484b38`), and the physics library's
-start-up values (stop 9): the loader on main, with a Windows build of its
-file. With both, in this round's scratch test, the Windows image plays
-the first level's opening and reaches the second level with either C
-library. Nothing of the Windows start-up, the Windows runtime or Wine
-stands in the way.
+start-up values (stop 9): a Windows build of the loader's file on main.
+With both, in the scratch tests of rounds 329 to 331, the Windows image
+plays the first level's opening, reaches the second level and walks in it
+with either C library. Nothing of the Windows start-up, the Windows
+runtime or Wine stands in the way.

@@ -26,8 +26,10 @@ files by game path with map files by letter and never by name, the scratch
 folders deleted, the data folder found unchanged, both C libraries'
 images and their comparison); a program that outlives its limit stopped
 by the harness, and the harness stopped from outside; the file trace's
-reader on lines of Wine's file channel; and the comparison of two runs'
-frames. Nothing here reads the game's data: every HALO2_PORT_*
+reader on lines of Wine's file channel; --watch's parts and a whole run
+whose stand-in Wine holds the image's file mapped and writes the camera's
+values into it, read by the harness from outside; and the comparison of
+two runs' frames. Nothing here reads the game's data: every HALO2_PORT_*
 setting is cleared first. Python 3, standard library only; scratch files
 go to a temporary folder under build/winplay, and the stand-in Wine's
 prefix (a few empty entries: a prefix may not be inside the checkout) to
@@ -99,6 +101,18 @@ with open(os.environ["FAKE_LINK_CALLS"], "a") as f:
     f.write(" ".join(args) + "\n")
 if "--fail" in args:
     sys.exit(1)
+# the link's list of port files; FAKE_LEFT_OUT names one that does not
+# compile for Windows: lane 7's link then makes no image without the flag
+left = os.environ.get("FAKE_LEFT_OUT")
+with open(os.path.join(win, "port-files.tsv"), "w") as f:
+    f.write("file\tWindows build\tnote\nport/runtime/files.c\tbuilt\tC\n"
+            "port/runtime/gamepad_evdev.c\tnone\ta Linux backend (not in the runtime's Windows list)\n")
+    if left:
+        f.write("%s\tnone\tdoes not compile: use of undeclared identifier 'X'\n" % left)
+if left and "--allow-left-out" not in args:
+    print("windows link: failed, not linked: 1 port file does not compile for Windows and would be left out of "
+          "the image: %s (--allow-left-out links the image without it)" % left)
+    sys.exit(3)
 # one section of code at 0x401000, 0x3000 bytes, kept at file offset 0x400,
 # and one of data with nothing kept in the file at 0x404000, 0x2000 bytes
 code = bytearray(0x3000)
@@ -123,6 +137,8 @@ for library in ("msvcrt", "ucrtbase"):
         f.write(" 0001:00000000       _main                      0000000000401000     port__link__start.obj\n")
         f.write(" 0001:00000200       ?function_example@@YAXXZ   0000000000401200     %s.obj\n" % source)
         f.write(" 0001:00002000       ?caller_example@@YAXXZ     0000000000403000     %s.obj\n" % source)
+        f.write(" 0001:00002100       ?g_render_view_storage@@3Us_render_view_storage@@A 0000000000403100     "
+                "%s.obj\n" % source)
         f.write(" 0002:00000000       ?g_example@@3HA            0000000000404000     %s.obj\n" % source)
     print("  %s.dll: image-%s.exe linked, 13312 bytes; 0 names missing (none)" % (library, library))
 '''
@@ -236,6 +252,48 @@ if mode == "steps" and script:
                 sys.stderr.write("port runtime: gamepad script: %.2f s (line %d): %s\n" % (
                     at, n, " ".join(words[1:])))
     script = None
+if mode == "watch" and script:
+    # the image's file mapped as a program's copy of it (the harness finds
+    # its header there), and the camera's two values at the map's address
+    # of g_render_view_storage written as the script's sticks play: the
+    # left stick moves the point, the right stick's up turns the direction
+    # up; held at the idle values until the first step
+    import math, mmap
+    image = open(args[0], "rb")
+    view = mmap.mmap(image.fileno(), 0, access=mmap.ACCESS_COPY)
+    at = 0x3100
+    steps = []
+    with open(host(script)) as f:
+        for n, text in enumerate(f, 1):
+            words = text.split("#")[0].split()
+            if len(words) >= 2 and words[0][0] != "+":
+                steps.append((float(words[0]), n, words[1:]))
+    began = last = time.time()
+    limit = float(os.environ["HALO2_PORT_WINDOWS_SECONDS"])
+    x, up, left, right, i = 1.0, 0.0, 0.0, 0.0, 0
+    struct.pack_into("<6f", view, at, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+    while time.time() - began < limit:
+        now = time.time()
+        x, up, last = x + left * (now - last), up + right * 30.0 * (now - last), now
+        while i < len(steps) and steps[i][0] <= now - began:
+            t, n, words = steps[i]
+            if words[0] == "stick" and len(words) == 4:
+                if words[1] == "left":
+                    left = float(words[3])
+                else:
+                    right = float(words[3])
+            elif words[0] == "release":
+                left = right = 0.0
+            sys.stderr.write("port runtime: gamepad script: %.2f s (line %d): %s\n" % (t, n, " ".join(words)))
+            sys.stderr.flush()
+            i += 1
+        if i:
+            r = math.radians(up)
+            struct.pack_into("<6f", view, at, x, 2.0, 3.0, math.cos(r), 0.0, math.sin(r))
+        time.sleep(0.05)
+    sys.stderr.write("port windows: still running after %s s; the program ends itself\n"
+                     % os.environ["HALO2_PORT_WINDOWS_SECONDS"])
+    sys.exit(5)
 for i, number in enumerate((1, 5, 9)):
     if frame:
         picture(number)
@@ -798,6 +856,235 @@ def second_script():
     finally:
         stage.close()
     return "3 rounds in a copy, 2 runs, %d of the harness's scripts" % len(names)
+
+
+@check
+def left_out_images():
+    """A port file that does not compile for Windows: a link that refuses
+    the image without --allow-left-out stops the harness with the link's
+    own line and the flag named, before Wine runs; with the flag the link
+    is asked for the image, the build's note keeps it (an image built
+    without it is built anew), and the report calls the image a scratch
+    one and names the file, not a file left out by rule; an older link
+    that knows no such flag is not given it; an image with no list says
+    nothing of it."""
+    stage = Stage()
+    try:
+        env = dict(stage.env(), FAKE_LEFT_OUT="port/library/example.c")
+        status, o, err = capture(stage.argv("--no-data", "--name", "refused"), env)
+        assert status != 0 and "the link made no msvcrt image (exit 3" in err and \
+            "windows link: failed, not linked: 1 port file" in err and "with --allow-left-out the harness" in err, err
+        assert not os.path.exists(stage.seen), "Wine ran without an image"
+        status, o, err = capture(stage.argv("--no-data", "--allow-left-out", "--name", "allowed"), env)
+        assert status == 0, err + o
+        with open(stage.calls) as f:
+            calls = f.read().splitlines()
+        assert "--allow-left-out" not in calls[0].split() and "--allow-left-out" in calls[1].split(), calls
+        report, text = stage.report("allowed"), stage.text("allowed")
+        assert report["settings"]["left_out"] == [{"file": "port/library/example.c", "why": "left out: does not "
+                                                   "compile: use of undeclared identifier 'X'"}], report["settings"]
+        assert "a scratch image: port files left out of it or built from a scratch form: port/library/example.c" \
+            in text and "gamepad_evdev" not in text, text
+        note = os.path.join(stage.port_out, "winplay", "windows", "winplay-build.json")
+        with open(note) as f:
+            assert json.load(f).get("allow_left_out") is True
+        status, o, err = capture(stage.argv("--no-data", "--name", "plain"), stage.env())
+        assert status == 0, err + o
+        with open(stage.calls) as f:
+            assert len(f.read().splitlines()) == 3, "an image built with --allow-left-out was used without it"
+        report, text = stage.report("plain"), stage.text("plain")
+        assert report["settings"]["left_out"] == [] and "a scratch image" not in text, text
+        # an older link: no such flag in its text, the file left out by itself
+        old_link = os.path.join(stage.dir, "old_link.py")
+        with open(stage.link) as f:
+            body = f.read().replace('if left and "--allow-left-out" not in args:', "if False:").replace(
+                "--allow-left-out", "the flag")
+        assert "--allow-left-out" not in body
+        with open(old_link, "w") as f:
+            f.write(body)
+        os.chmod(old_link, 0o755)
+        status, o, err = capture(stage.argv("--no-data", "--allow-left-out", "--link", old_link, "--tag", "old",
+                                            "--name", "older"), env)
+        assert status == 0, err + o
+        with open(stage.calls) as f:
+            last = f.read().splitlines()[-1].split()
+        assert "--allow-left-out" not in last and "old" in last, last
+        assert stage.report("older")["settings"]["left_out"][0]["file"] == "port/library/example.c"
+        # a scratch form built in a file's place counts too; a list's absence says nothing
+        d = os.path.join(stage.dir, "img")
+        os.makedirs(d)
+        with open(os.path.join(d, run.PORT_FILES_NAME), "w") as f:
+            f.write("file\tWindows build\tnote\nport/library/a.c\tbuilt\tfrom x.c in its place "
+                    "(--windows-source); C\nport/library/b.c\tnone\tneeds <x.h>\n")
+        got = run.image_left_out(os.path.join(d, "image-msvcrt.exe"))
+        assert got == [("port/library/a.c", "built from a scratch form: from x.c in its place (--windows-source)"),
+                       ("port/library/b.c", "left out: needs <x.h>")], got
+        assert run.image_left_out(os.path.join(stage.dir, "nowhere", "image-msvcrt.exe")) == []
+    finally:
+        stage.close()
+    return "a refusal, 3 links, 1 older link"
+
+
+@check
+def watch_pieces():
+    """--watch's parts: its specs (the camera's name for two, a bad kind
+    or form refused), a global's address in the map by its C++ or C name
+    and never a longer name's, a program's header read from its file, the
+    second script's steps found in a run's script copy (numbered in each
+    round, steps at the same second with no span but the last), and what
+    a run's values did in each step's span: a point's path inside it, a
+    direction's turn, the idle reads apart and a jump left out."""
+    got, bad = run.watch_specs(["camera", "g_x->0x44+8:u16", "g_x:f64", "g x"])
+    assert [g[0] for g in got] == ["g_render_view_storage:f32x3", "g_render_view_storage+0xc:f32x3",
+                                   "g_x->0x44+8:u16"] and bad == ["g_x:f64", "g x"], (got, bad)
+    assert got[2][2] == [(True, 0x44), (False, 8)] and got[2][3] == "u16", got[2]
+    rows = [(0x401000, "?g_xy@@3HA"), (0x402000, "?g_x@@3Us_x@@A"), (0x403000, "_g_c"), (0x404000, "?g_x2@@3HA")]
+    assert run.symbol_address(rows, "g_x") == 0x402000 and run.symbol_address(rows, "g_c") == 0x403000
+    assert run.symbol_address(rows, "g_y") is None
+    d = scratch()
+    try:
+        exe = os.path.join(d, "a.exe")
+        head = bytearray(0x200)
+        head[0:2] = b"MZ"
+        struct.pack_into("<I", head, 0x3c, 0x80)
+        head[0x80:0x84] = b"PE\0\0"
+        head[0x84:0x86] = b"\x4c\x01"
+        with open(exe, "wb") as f:
+            f.write(bytes(head))
+        at, sig = run.image_header(exe)
+        assert at == 0x80 and sig[:6] == b"PE\0\0\x4c\x01" and len(sig) == 60, (at, sig)
+        with open(exe, "wb") as f:
+            f.write(b"not a program")
+        assert run.image_header(exe) == (None, None)
+        # the steps of a copy with a second script of two rounds
+        second = os.path.join(d, "second.txt")
+        with open(second, "w") as f:
+            f.write("# a comment\n0 stick left 0 1 # forward\n\n4 stick left 0 0\n4 stick right 0 1 # up\n"
+                    "8 release\n")
+        then = {"path": second, "at": 10.0, "length": 10.0, "rounds": 2}
+        copy = os.path.join(d, "copy.txt")
+        run.delayed_script(None, 0, copy, 0, then)
+        own = run.then_steps(copy)
+        assert sorted(own.values()) == [(r, k, t) for r in (1, 2) for k, t in
+                                        ((1, "stick left 0 1 # forward"), (2, "stick left 0 0"),
+                                         (3, "stick right 0 1 # up"), (4, "release"))], own
+        with open(copy) as f:
+            lines = f.read().splitlines()
+        for n, (r, k, t) in own.items():
+            assert lines[n - 1].split(None, 1)[1] == t, (n, lines[n - 1], t)
+        line_of = dict(((r, k), n) for n, (r, k, _) in own.items())
+        pad = []
+        for r in (1, 2):
+            base = 10.0 * r
+            pad += [{"run second": base, "line": line_of[(r, 1)], "what": "left stick 0.00 1.00"},
+                    {"run second": base + 4, "line": line_of[(r, 2)], "what": "left stick 0.00 0.00"},
+                    {"run second": base + 4, "line": line_of[(r, 3)], "what": "right stick 0.00 1.00"},
+                    {"run second": base + 8, "line": line_of[(r, 4)], "what": "release"}]
+        pad.insert(0, {"what": "a line of the runtime's own"})
+        spans = run.pad_spans(pad, copy)
+        assert [(a, b, o[:2]) for a, b, _, _, o in spans][:4] == [(10.0, 14.0, (1, 1)), (14.0, 14.0, (1, 2)),
+                                                                  (14.0, 18.0, (1, 3)), (18.0, 20.0, (1, 4))], spans
+        # the values: idle to 10 s, the point moves 0.5 a second while the
+        # left stick is forward (one jump of 50 in round 2), the direction
+        # turns up 5 degrees a second while the right stick is up
+        import math
+        samples, x, up = [], 1.0, 0.0
+        for t in range(0, 30):
+            sec = t + 0.5
+            if sec < 10:
+                samples.append((sec, [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 7]))
+                continue
+            phase = sec % 10
+            if phase < 4:
+                x += 0.5 + (50.0 if sec == 22.5 else 0.0)
+            elif phase < 8:
+                up += 5.0
+            r = math.radians(up)
+            samples.append((sec, [[x, 2.0, 3.0], [math.cos(r), 0.0, math.sin(r)], 7]))
+        w = run.watch_summary(["p:f32x3", "d:f32x3", "n:u32"], samples, spans, 2, {"image base": "0x400000"})
+        p, dr, n = w["specs"]
+        assert p["kind"] == "point" and dr["kind"] == "direction" and "kind" not in n, w["specs"]
+        assert p["idle"] == 10 and p["read"] == 20 and n["read"] == 30 and n["distinct"] == 1, (p, n)
+        assert p["jumps"] == 1 and abs(p["path"] - 0.5 * 6) < 1e-6 and p["moving reads"] == 6, p
+        by = dict((e["step"], e) for e in w["second script steps"])
+        assert sorted(by) == [1, 3, 4], by
+        fwd, look = by[1]["per spec"], by[3]["per spec"]
+        assert fwd["p:f32x3"]["moved"] == 2 and fwd["p:f32x3"]["jumps"] == 1 and fwd["d:f32x3"]["turned"] == 0, fwd
+        assert look["p:f32x3"]["moved"] == 0 and look["d:f32x3"]["up"] == 2 and \
+            abs(look["d:f32x3"]["up-down change, median"] - 15.0) < 0.1, look
+        assert by[1]["line"] == "stick left 0 1 # forward", by[1]
+        text = "\n".join(run.watch_text(w))
+        assert "| 1 | `stick left 0 1 # forward` | 2 | moved in 2 of 2" in text and "1 jumps left out" in text, text
+        assert "(10 of them idle" in text, text
+        # watch.tsv read back as it was written
+        table = os.path.join(d, "watch.tsv")
+        run.write_watch_table(table, [("p:f32x3",), ("d:f32x3",), ("n:u32",)], samples[:12] + [(40.0, [None] * 3)])
+        specs, back = run.read_watch_table(table)
+        assert specs == ["p:f32x3", "d:f32x3", "n:u32"] and len(back) == 13 and back[-1] == (40.0, [None] * 3)
+        assert back[11][1][0] == [round(samples[11][1][0][0], 4), 2.0, 3.0] and back[11][1][2] == 7, back[11]
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    return "4 specs, 3 steps with spans, 13 rows read back"
+
+
+@check
+def watched_run():
+    """A whole run with --watch camera: the stand-in Wine maps the image's
+    file as a program would and writes the camera's values at the map's
+    address as the second script's sticks play; the harness finds the
+    process by the image's header, reads the values from outside while
+    the run goes, writes watch.tsv, and the report gives the forward
+    step a path and the view-up step a turn up; --report-only gives the
+    same; a bad spec stops the harness before anything runs."""
+    stage = Stage()
+    try:
+        status, o, err = capture(stage.argv("--dry-run", "--no-data", "--watch", "camera", "--watch", "g_x:f64"),
+                                 stage.env())
+        assert status != 0 and "--watch g_x:f64" in err, err
+        status, o, err = capture(stage.argv("--dry-run", "--no-data", "--watch", "camera", "--watch-every", "0"),
+                                 stage.env())
+        assert status != 0 and "--watch-every" in err, err
+        assert not os.path.exists(stage.seen), "something ran"
+        second = os.path.join(stage.dir, "second.txt")
+        with open(second, "w") as f:
+            f.write("0 stick left 0 1 # forward\n1.5 stick left 0 0\n1.5 stick right 0 1 # the view up\n"
+                    "3 release\n")
+        status, o, err = capture(stage.argv("--no-data", "--then", second, "--then-at", "0.5", "--watch", "camera",
+                                            "--watch", "g_example", "--watch", "g_no_such_global", "--watch-every",
+                                            "0.1", "--seconds", "5", "--name", "watched"),
+                                 dict(stage.env("watch"), HALO2_PORT_WINDOWS_SECONDS="4.5"))
+        assert status == 0, err + o
+        report, text = stage.report("watched"), stage.text("watched")
+        w = report["summary"]["watch"]
+        assert w["where"]["pid found"] and w["where"]["image base"] and w["missing"] == ["g_no_such_global"], w
+        assert report["settings"]["watch"] == ["camera", "g_example", "g_no_such_global"], report["settings"]
+        point, direction, example, nothing = w["specs"]
+        assert point["kind"] == "point" and direction["kind"] == "direction" and point["read"] >= 4, w["specs"]
+        assert example["read"] >= 4 and nothing["read"] == 0, (example, nothing)
+        by = dict((e["step"], e) for e in w["second script steps"])
+        fwd, look = by[1]["per spec"], by[3]["per spec"]
+        assert fwd["g_render_view_storage:f32x3"]["moved"] == 1 and \
+            0.5 < fwd["g_render_view_storage:f32x3"]["median"] < 2.0, fwd
+        assert look["g_render_view_storage:f32x3"]["moved"] == 0 and \
+            look["g_render_view_storage+0xc:f32x3"]["up"] == 1, look
+        assert "Watched values" in text and "not in the image's map: g_no_such_global" in text, text
+        table = os.path.join(stage.out, "watched", "watch.tsv")
+        specs, samples = run.read_watch_table(table)
+        assert specs == ["g_render_view_storage:f32x3", "g_render_view_storage+0xc:f32x3", "g_example",
+                         "g_no_such_global"] and len(samples) >= 8, (specs, len(samples))
+        status, o, err = capture(stage.argv("--no-data", "--report-only", "--name", "watched"), stage.env())
+        assert status == 0, err + o
+        again = stage.report("watched")["summary"]["watch"]
+        def counts(steps):
+            return [(e["step"], e["line"], e["spans"], sorted((k, c.get("moved"), c.get("up"), c["spans read"])
+                                                              for k, c in e["per spec"].items())) for e in steps]
+        assert counts(again["second script steps"]) == counts(w["second script steps"]) and \
+            again["missing"] == w["missing"] and again["where"] == w["where"], again
+    finally:
+        stage.close()
+    return "%d reads, the forward step moved %.2f, the view-up step turned %+.1f degrees" % (
+        len(samples), fwd["g_render_view_storage:f32x3"]["median"],
+        look["g_render_view_storage+0xc:f32x3"]["up-down change, median"])
 
 
 @check
