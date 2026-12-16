@@ -78,7 +78,11 @@ With --wine the Windows test also resizes the window (the system's own
 size call, as the player's drag), switches full screen with F11 and
 Alt+Enter, and presses Alt alone (the system's menu must not hold the
 window's messages); and with HALO2_PORT_WINDOW_SCALE=auto (scale-auto)
-checks the scale against the work area and the window's place in it.
+checks the scale against the work area and the window's place in it;
+fullscreen-display checks that full screen is kept over the display's own
+size (README.md, "Full screen and the display's size"), and during its
+hold starts a second program of Wine's (the display mode) on another
+desktop, the moment the display can read as another program's.
 
 On a host without the window library the modes that need it are reported
 as skipped and the rest must pass. Also: the window's C files compile for
@@ -127,7 +131,8 @@ LOADED_NAME_RE = re.compile(r"^(?:__imp_)?_?(SDL_\w+|RegisterClassExA|CreateWind
 CLEARED = ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "SDL_VIDEODRIVER", "SDL_VIDEO_DRIVER",
            "SDL_GAMECONTROLLERCONFIG", "SDL_GAMECONTROLLERCONFIG_FILE", "SDL_GAMECONTROLLER_IGNORE_DEVICES",
            "SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT", "HALO2_PORT_GAMEPAD_MAP", "HALO2_PORT_GAMEPAD_MAP_FILE",
-           "HALO2_PORT_GAMEPAD_SCRIPT", "HALO2_PORT_GAMEPAD_SWAP_XY", "HALO2_PORT_GAMEPADS")
+           "HALO2_PORT_GAMEPAD_SCRIPT", "HALO2_PORT_GAMEPAD_SWAP_XY", "HALO2_PORT_GAMEPADS",
+           "SDL_VIDEO_ALLOW_SCREENSAVER")
 
 # --wine: the Windows test program, the C library DLL it links against,
 # the system DLLs its objects import from, its modes, and the status of a
@@ -135,7 +140,7 @@ CLEARED = ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "SDL_VIDEODRIVER", "S
 WINDOWS_TEST = "window_test_windows.c"
 WINE_C_LIBRARY = "msvcrt"
 WINE_SYSTEM_LIBRARIES = ("kernel32", "ntdll", "winmm")
-WINE_MODES = ("no-display", "frames", "input", "resize", "scale-auto", "close")
+WINE_MODES = ("no-display", "frames", "input", "resize", "scale-auto", "fullscreen-display", "close")
 WINDOWS_CLOSE_STATUS = 0xC000013A
 
 # the map lines of the map mode: a gamepad's line (left alone), a first
@@ -310,6 +315,39 @@ def demo_checks(log):
                    "FAIL", "demo", "demo.py --fullscreen sets HALO2_PORT_WINDOW_FULLSCREEN=1"))
     checks.append(("PASS" if sum(1 for line in lines if line.startswith("  ") and "  " in line.strip()) >=
                    len(demo.CONTROLS) else "FAIL", "demo", "demo.py prints the controls table"))
+    # the tree the build is made in: this tree itself once the graphics
+    # device calls the window (README.md, "Requests"), else the scratch tree
+    in_tree = demo.device_hands_frames(ROOT)
+    said = next((line for line in lines if line.startswith("port window demo: ")), "")
+    checks.append(("PASS" if ("built in this tree" in said) == in_tree and
+                   ("built in a scratch tree" in said) == (not in_tree) else "FAIL", "demo",
+                   "demo.py's dry run says where it builds: %s (the graphics device here %s the window)" % (
+                       "this tree" if in_tree else "a scratch tree", "calls" if in_tree else "does not call")))
+    target = (ROOT / "port" / "graphics" / "graphics_target.c").read_text()
+    added = demo.with_window_call(target)
+    fake = OUT / "demo-fake-tree"
+    if fake.exists():
+        shutil.rmtree(fake)
+    (fake / "port" / "graphics").mkdir(parents=True)
+    if added is not None:
+        (fake / "port" / "graphics" / "graphics_target.c").write_text(added)
+    body = added[added.find(demo.CALL_BEFORE):] if added else ""
+    body = body[:body.find("\n}\n") + 3] if body else ""
+    if in_tree:
+        checks.append(("PASS" if "port_window_present" in target else "FAIL", "demo",
+                       "the graphics device calls the window: demo.py builds in this tree and adds nothing"))
+    else:
+        checks.append(("PASS" if added is not None and added.count(demo.CALL_HELPER) == 1 and
+                       body.count(demo.CALL_LINE) == 1 and
+                       body.find(demo.CALL_AFTER + demo.CALL_LINE) >= 0 and
+                       demo.device_hands_frames(fake) else "FAIL", "demo",
+                       "the scratch tree's device: the window's helper once, its call once in port_target_present "
+                       "right after the frame file's, and demo.py would then build in that tree itself"))
+    checks.append(("PASS" if demo.with_window_call("void other(void)\n{\n}\n") is None and
+                   not demo.device_hands_frames(OUT / "demo-no-such-tree") else "FAIL", "demo",
+                   "demo.py adds nothing to a device it does not recognise, and finds no call where there is no "
+                   "device"))
+    shutil.rmtree(fake)
     shutil.rmtree(data)
     p = run([sys.executable, "port/window/demo.py", "--dry-run", "--data", str(OUT / "demo-data"), "--driver", "dummy"],
             log, env=env)
@@ -473,25 +511,32 @@ def wine_checks(probe, win_objs, log):
     assert "DISPLAY" not in env and "WAYLAND_DISPLAY" not in env
     notes = []
     desktop = "port-window-test-%d" % os.getpid()
-    for mode in WINE_MODES:
+
+    def start(mode, where):
+        """starts one mode of the Windows test under Wine; the program ends
+        itself (its watchdog at the latest), it is waited for, never stopped"""
         result, errors, status_file = out / (mode + ".out"), out / (mode + ".err"), out / (mode + ".status")
         batch = out / (mode + ".bat")
         batch.write_text('@echo off\r\n"%s" %s "%s" 2> "%s"\r\necho status %%errorlevel%% > "%s"\r\n' % (
             windows_path(exe), mode, windows_path(result), windows_path(errors), windows_path(status_file)))
-        # the modes with a window: a desktop of Wine's own with no display
-        # driver; no-display: Wine's ordinary desktop, which has no display here
-        where = [] if mode == "no-display" else ["explorer", "/desktop=%s,800x600,null" % desktop]
         cmd = [wine] + where + ["cmd", "/c", windows_path(batch)]
         mode_env = dict(env, HALO2_PORT_WINDOW_SCALE="auto") if mode == "scale-auto" else env
         with open(out / (mode + ".wine.out"), "wb") as o, open(out / (mode + ".wine.err"), "wb") as e:
-            subprocess.run(cmd, cwd=ROOT, env=mode_env, stdin=subprocess.DEVNULL, stdout=o, stderr=e)
-        # the program ends itself (its watchdog at the latest); it is waited
-        # for, never stopped
+            process = subprocess.Popen(cmd, cwd=ROOT, env=mode_env, stdin=subprocess.DEVNULL, stdout=o, stderr=e)
+        return mode, cmd, process, result, errors, status_file
+
+    def finish(started):
+        mode, cmd, process, result, errors, status_file = started
         waited = 0.0
         while not status_file.exists() and waited < 150:
             time.sleep(0.5)
             waited += 0.5
         time.sleep(0.2)
+        try:
+            process.wait(timeout=60)
+        except subprocess.TimeoutExpired:
+            notes.append("windows under Wine, %s: Wine's command had not returned 60 s after the program's status "
+                         "(left running)" % mode)
         text = result.read_text(errors="replace").replace("\r", "") if result.exists() else ""
         error_text = errors.read_text(errors="replace").replace("\r", "") if errors.exists() else ""
         m = re.search(r"status (-?\d+)", status_file.read_text(errors="replace")) if status_file.exists() else None
@@ -517,6 +562,36 @@ def wine_checks(probe, win_objs, log):
             lines = [line for line in error_text.splitlines() if line.startswith("port window: ")]
             checks.append(("PASS" if len(lines) == 1 and "no display" in lines[0] else "FAIL", "windows",
                            "no-display: one line on the standard error says so (%d)" % len(lines)))
+        return text
+
+    for mode in WINE_MODES:
+        # the modes with a window: a desktop of Wine's own with no display
+        # driver; no-display: Wine's ordinary desktop, which has no display here
+        where = [] if mode == "no-display" else ["explorer", "/desktop=%s,800x600,null" % desktop]
+        started = start(mode, where)
+        if mode == "fullscreen-display":
+            # during its hold, another program of Wine's on another desktop
+            # of another size: the moment a program starts in the same
+            # prefix is when the display can read as another's (README.md,
+            # "Full screen and the display's size")
+            result, status_file = started[3], started[5]
+            waited = 0.0
+            while waited < 150 and not status_file.exists() and not (
+                    result.exists() and "hold begins" in result.read_text(errors="replace")):
+                time.sleep(0.2)
+                waited += 0.2
+            other = None
+            if result.exists() and "hold begins" in result.read_text(errors="replace"):
+                time.sleep(1.5)
+                other = start("display", ["explorer", "/desktop=%s-other,1600x900,null" % desktop])
+            finish(started)
+            if other:
+                finish(other)
+            else:
+                checks.append(("FAIL", "windows", "fullscreen-display: the hold began, so the second program could "
+                                                  "start during it"))
+        else:
+            finish(started)
     return checks, notes, None
 
 

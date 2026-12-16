@@ -1,8 +1,8 @@
 <!-- port/window: notes for the port's window: what it does, how a player
-     turns it on, the picture in a resized or full-screen window, the
-     keyboard and mouse map, its calls, how it is tested, the checklist for
-     a person at a real display, and what it needs from the other port
-     lanes. -->
+     turns it on, the picture in a resized or full-screen window, full
+     screen and the display's size, the keyboard and mouse map, its
+     calls, how it is tested, the checklist for a person at a real
+     display, and what it needs from the other port lanes. -->
 
 # The port's window
 
@@ -113,7 +113,7 @@ call is lane 4's to add: "Requests" below). For a run of lane 7's link:
 | `HALO2_PORT_WINDOW_MAP`, `HALO2_PORT_WINDOW_MAP_FILE` | the keyboard and mouse map (below) |
 | `HALO2_PORT_WINDOW_LIBRARY` | the window library's file in place of the default; on Windows `system` takes Windows's own calls |
 | `HALO2_PORT_WINDOW_DRIVER` | the library's video driver (its own name for it); unset, the library picks one |
-| `HALO2_PORT_WINDOW_COUNTS=N` | two lines on the standard error every N frames shown: frames, events, the game's reads of the window's port, and the window's own time since the last line ("The window's own cost"); then the last picture's size and place in the window's inside, whether the window is full screen, the full-screen switches and the frames shown again (default none) |
+| `HALO2_PORT_WINDOW_COUNTS=N` | two lines on the standard error every N frames shown: frames, events, the game's reads of the window's port, and the window's own time since the last line ("The window's own cost"); then the last picture's size and place in the window's inside, whether the window is full screen, the full-screen switches, the frames shown again and the times full screen was put over its display again (default none) |
 | `HALO2_PORT_WINDOW_FULLSCREEN=1` | full screen from the first frame (F11 or Alt+Enter still switch; default: a window) |
 | `HALO2_PORT_WINDOW_FULLSCREEN_KEY=K` | the key that switches full screen, a key's name as in the map (`f10`, `key70`, ...), or `none`; default `f11`. Alt+Enter switches whatever this is |
 | `HALO2_PORT_WINDOW_FIT=whole` | the picture only at whole multiples of the frame (sharp pixels, wider bars); default `any`: as large as the window holds |
@@ -159,6 +159,19 @@ driver, the map and the gamepad port.
   One line says so first. The library's own handlers of the interrupt and
   termination signals are turned off before it starts, so Ctrl+C and the
   port's own signals (lane 7's time limit) keep their meaning.
+- **The display kept on and sharp.** While the window is open the
+  display does not go to its screen saver or sleep for want of the
+  user's input (a gamepad's does not count as the user's there): the
+  library keeps the screen saver off while its video is started (its
+  own default; `SDL_VIDEO_ALLOW_SCREENSAVER=1` turns it round), and on
+  Windows the system's own backend sets the presenting thread's
+  execution state (from now on, the display required). On Windows the
+  process is marked aware of the display's density when the window opens
+  (the system's own backend by the system's call, the library by its
+  density setting), so on a display scaled to 125 % or more the window's
+  sizes are the display's own pixels and the system does not enlarge and
+  soften the picture; `HALO2_PORT_WINDOW_SCALE=auto` then counts the
+  display's own pixels too.
 
 The library's video part only is started: its joystick and game
 controller parts stay off, so a real gamepad is read once, by the
@@ -189,7 +202,8 @@ may then resize it by its edges (or
 maximise it), and switch full screen with F11 (`HALO2_PORT_WINDOW_FULLSCREEN_KEY`)
 or Alt+Enter; `HALO2_PORT_WINDOW_FULLSCREEN=1` starts in full screen.
 Full screen is the whole display the window is on in the desktop's own
-mode (the display's mode is never changed); leaving it gives the window
+mode (the display's mode is never changed), kept over the display's own
+size ("Full screen and the display's size"); leaving it gives the window
 its size and place back. The full-screen keys are the window's own: they
 never reach the game, nor does Enter while an Alt key is held.
 
@@ -234,6 +248,77 @@ it in the port has not been measured.
 Not in the window: a change of the display's mode, a picture stretched out
 of its shape, smoothing between pixels (the picture is by the nearest
 pixel, which keeps the frame's pixels sharp at whole factors).
+
+## Full screen and the display's size
+
+Full screen covers the display the window is on, at the display's own
+size. With the window library that is the library's own full-screen mode
+on the desktop's mode. With Windows's own calls (`window_system.c`) the
+display's place and size are read this way, first that gives one:
+
+1. the display the system names for the window (the nearest one, by the
+   system's monitor calls);
+2. the desktop window's rectangle (the main display);
+3. the screen's width and height from the system's metrics;
+4. when none of them gives a size, the last reading that gave one (a
+   reading is taken when the window opens). Under Wine every call above
+   failed at once for one reading while another program started (the
+   test's hold read "0 x 0" in three runs); a switch in that moment would
+   otherwise be refused.
+
+The window is then **kept over that display**: after each frame's events,
+while full screen and not minimised, the window's place and size are
+compared with the display's read again. When they differ and the display
+has read the same for a quarter of a second (250 ms), the window is put
+over the display again; when the system tells of a change of the
+display's settings (its display-change message), at once. A display's
+size that lasts (a change of resolution, the window moved to another
+display) is followed; one that reads otherwise only for a moment is not.
+Each time counts in `port_window_read_status`'s `refits` and in the
+counts' picture line ("full screen fitted to its display again N"). The
+free room for `HALO2_PORT_WINDOW_SCALE=auto` comes from the work area, or
+from steps 2 and 3 when the work area is empty.
+
+Why, from measurements on this host (2026-12-15, Wine 10.0, desktops of
+Wine's own with no display driver, all in one prefix):
+
+- The size of "the display" is one figure that all the programs of a
+  Wine prefix share, not the desktop's: 1024 x 768 whatever size the
+  desktop is asked at.
+- In small programs of mine (no C library) the screen's width metric
+  read 0 at about half of all readings (every 100 to 300 ms it changed
+  between 0 and 1024), the height never; in the window's test program
+  it read 0 at 0 to 2 of 150 readings in a 6 s hold. The desktop window's
+  rectangle read 1024 x 768 every time in both; the system named no
+  display for a window, and the display-mode and main-display calls
+  failed.
+- When another Wine program started in the same prefix (on another
+  desktop, at another size), every one of those calls in a running
+  program read 1920 x 826, a size none of the test's programs asked for:
+  in most runs for one reading (less than 200 ms), then 1024 x 768 again;
+  in one run of two programs on desktops asked at 1920 x 1080 and
+  800 x 600, from then to the end of both (15 s more in the longer one),
+  every source agreeing and the width metric steady. No display-change
+  message came either way. A full-screen switch that fell in such a
+  moment took 1920 x 826 (round 324's one run with that inside); it now
+  goes back to the display's size a quarter of a second after the
+  moment. A size that holds is the display's for every one of the
+  system's calls, and full screen follows it.
+
+`test.py --wine` checks it (`fullscreen-display`): six switches, each
+over the display's own size; the window left 100 x 60 larger than the
+display (as the moment above leaves it) is not put back at once but is
+after the quarter second, counted once, the frame shown fitted; the
+display-change message puts it back at the next frame; a minimised
+window is left minimised; then a hold of 6 s in full screen while
+`test.py` starts another program of Wine's on another desktop, after
+which the window is over the display's own size. The hold reports how
+many readings were not the display's size (one or two in each run
+here) and how many times the window was put back (none: the moments
+were shorter than the quarter second). Step 4 is not made to happen by
+the test (no call can be made to fail on purpose there); in three runs the
+test's own reading, by the same steps 1 to 3, failed at the hold's
+moment.
 
 ## The map
 
@@ -366,7 +451,7 @@ can both include the header.
 | --- | --- | --- |
 | `port_window_present(pixels, width, height, pitch, format)` | shows one presented frame (rows top first, `pitch` bytes apart; format 0x12 or 0x1e), fitted into the window as it is now ("The picture"); the first opens the window and plugs the gamepad in; takes the window's events (and shows the frame again when they changed the window's size). 1 when shown; 0 with no window, or a format it does not show, or a pitch shorter than a row. Call it on the presenting thread, once a frame. | `frames` (both drivers), `frame-file`, `resize`, `fullscreen`, every mode |
 | `port_window_wanted()` | 1 while a window is asked for and has not failed: a caller that must read the frame back first (the Vulkan backend's image) can skip that when it is 0 | `frames`, `off`, `no-library`, `no-display` |
-| `port_window_read_status(status)` | what the window is doing: off, open, failed or closed, its inside's size and the scale, the last frame's size, the picture's place and size, full screen, whether the player gave the window its size, the full-screen switches and the frames shown again, the gamepad port, focus and capture, frames, events and reads counted, the library's number for the window, the library and driver, and the window's own time by part ("The window's own cost") | every mode; `resize`, `fullscreen`, `cost` |
+| `port_window_read_status(status)` | what the window is doing: off, open, failed or closed, its inside's size and the scale, the last frame's size, the picture's place and size, full screen, whether the player gave the window its size, the full-screen switches, the frames shown again and the times full screen was put over its display again ("Full screen and the display's size"), the gamepad port, focus and capture, frames, events and reads counted, the library's number for the window, the library and driver, and the window's own time by part ("The window's own cost") | every mode; `resize`, `fullscreen`, `cost` |
 
 ## Tests
 
@@ -393,7 +478,7 @@ its state).
 | `off` | without the switch: no frame shown, no gamepad, the library never loaded (the process's memory map), nothing said |
 | `no-library` | the library's file not there: no window, no gamepad, one line, the run goes on |
 | `no-display` | the library's X11 driver with no display: the same, the line says "no display" |
-| `frames` | (off-screen and dummy drivers, scale 2) the window's size, every pixel of three frames read back (a pitch with room after the rows, both formats, a smaller frame resizing the window), a format not shown and a short pitch refused, 300 more frames |
+| `frames` | (off-screen and dummy drivers, scale 2) the window's size, every pixel of three frames read back (a pitch with room after the rows, both formats, a smaller frame resizing the window), a format not shown and a short pitch refused, 300 more frames; the display's screen saver held off while the window is open |
 | `input` | (both drivers) the gamepad's port and insertion, every default key and button, keys reaching the read with no frame between, both halves held, a key and a button tapped between two reads held at the next one and let go at the one after, the mouse's motion past the dead zone, slower motion smaller, a still mouse centred, the wheel's press over two hand-overs, the focus lost letting go of everything (a key that went down just before it too) and the capture, the focus back |
 | `late-input` | the whole game's order: the window opens at the first frame and the game starts its input after it, so another backend's start takes the runtime's call before a read and no read goes through the window's call. A held key reaches the game's read after the frame's events and stays until the next frame's; a key and a button tapped within one frame read as held for that frame and let go after the next; a wheel notch is held for two frames |
 | `map`, `map-file` | the last keyboard line rules over an earlier one and a gamepad line, keys and buttons it does not bind do nothing, `keyN`, `mouse5`, a turned-round axis, two pairs reported; a map file's line |
@@ -426,14 +511,16 @@ messages posted to them, and nothing reaches any display. `test.py
 (plain C over the runtime's host layer, the runtime's four gamepad calls
 as stand-ins that keep the state the window hands over) with the
 runtime's `host_windows.c` and the port's Windows start-up, against
-import libraries made from the export lists of Wine's DLLs, and runs six
+import libraries made from the export lists of Wine's DLLs, and runs seven
 modes: `no-display` on the ordinary desktop (the system refuses the
 window: one line, the run goes on, no gamepad plugged in; the line names
 both backends, the library's DLL first), and on the desktop without a
 driver `frames` (the system backend opens after the library's DLL is not
 found, the window's inside is the frame's size times the scale, every
 pixel of three frames read back from the window, a resize, a format and
-a pitch refused, 100 more frames), `input` (keys by their scan codes,
+a pitch refused, 100 more frames; the process marked aware of the
+display's density when the window opens and not before, the display
+kept on by the presenting thread's execution state), `input` (keys by their scan codes,
 also the extended ones, a repeat left out, the three buttons, the wheel,
 the focus lost and back with the capture held and let go), `resize` (the
 window has a frame the player can drag; it follows a frame of another
@@ -447,9 +534,15 @@ hold the window's messages in the system menu's loop), `scale-auto`
 largest whole one whose window and frame fit the work area, worked out
 again by the test from the system's work area and frame size; 2 there,
 in a work area of 1024 x 768 with a frame of 8 x 34, where 3 would fit
-only without the frame; the window lies inside the work area, centred) and `close`
-(one line, then the program's status is the one the system's Ctrl+C
-gives, 0xC000013A). The program ends itself (a watchdog of its own after
+only without the frame; the window lies inside the work area, centred), `fullscreen-display`
+(full screen kept over the display's own size, "Full screen and the
+display's size"; its hold starts a second program, the `display` mode, on
+another desktop) and `close` (one line, then the program's status is the
+one the system's Ctrl+C gives, 0xC000013A). The checks that expect full
+screen wait for it up to a second (frames every 40 ms), so a switch that
+falls in a moment the display reads as another's still passes once the
+window is over the display's own size; the expected size is read by the
+same rule as the backend's. The program ends itself (a watchdog of its own after
 90 s), nothing of Wine is ever stopped, and the run happens only in a
 prefix that needs no update. Not reached this way: the mouse's raw
 motion (that desktop is not the one the system's input goes to, so
@@ -466,7 +559,12 @@ through the library's or the system's own size call, which is what a
 drag ends in, but not the stream of sizes during one), full screen on a
 second display, and the free room on a real desktop (the test drivers
 and Wine's desktop have no panels, so the room there is the display
-less the frame's allowance or the window's frame).
+less the frame's allowance or the window's frame). The display's
+density and the display kept on are checked as the calls made (the
+process's density mark, the thread's execution state, the library's
+screen-saver state), not as what a real display then does; a real change
+of the display's resolution is not made (the system's message for it
+is posted instead).
 
 ## Checklist for the supervised run (a person at a real display)
 
@@ -524,14 +622,28 @@ which on a real display include the hand-over to the display's server).
 9. **A high-density display** (scaled 150 % or 200 %): the window's size
    and the picture's sharpness, and whether the scale chosen fits (the
    free room is in the library's or the system's units, which such a
-   display may scale; on Windows the program does not declare itself
-   aware of the display's density, so the system may enlarge the whole
-   window and soften the picture).
-10. **Record:** the opening line; two or three counts lines (the window's
+   display may scale on Linux; on Windows the process is marked aware of
+   the display's density, so the sizes there are the display's own pixels
+   and the picture should be as sharp as on an unscaled display: check
+   that it is, and that the window is not twice the expected size).
+10. **The display stays on.** Play with a real gamepad alone (no key or
+   mouse touched) for longer than the display's own idle time (its
+   screen saver or its sleep, often 5 or 10 minutes): the display must
+   stay on. Then leave the game (close the window) and check that the
+   display's idle time works again.
+11. **Full screen fills the display exactly.** In full screen the counts'
+   picture line gives the window's inside: it must be the display's own
+   resolution (on Windows with a scaled display too), and "full screen
+   fitted to its display again" must stay 0 unless the display's
+   resolution was changed during the run (change it once, in the
+   desktop's settings, while in full screen: the window must cover the
+   display at the new resolution within a second, the count one more).
+12. **Record:** the opening line; two or three counts lines (the window's
    own time a frame on a real display, against the dummy driver's 1.6 to
    2.9 ms in the whole game) and the picture lines after them (the
-   picture's place and size, "(full screen)" while it is, the switches);
-   the frame rate the game reaches; anything above that did not hold.
+   picture's place and size, "(full screen)" while it is, the switches,
+   the times full screen was put over its display again); the frame rate
+   the game reaches; anything above that did not hold.
 
 Windows (on a real Windows machine, not tested yet): the same list with
 the Windows image (`port/link.py --windows`, "Measured with the whole
@@ -539,7 +651,10 @@ game"), with and without the window library's DLL beside the program
 (without it the system's own window calls are used); also that Alt alone
 or F10 does not freeze the picture (the system menu's keyboard entry is
 turned off) and that the mouse's motion arrives (the system's raw input,
-not reachable under Wine here).
+not reachable under Wine here); with two displays of different density
+scales, full screen on each (the process is aware of one density for the
+whole desktop, so on the other display the system may scale the
+picture).
 
 ## Measured with the whole game (2026-12-15)
 
@@ -661,60 +776,60 @@ path: the tree built the 1,828 game files with no compile flag of
   window an inside of 1920 x 826 instead (the picture fitted into it,
   1101 x 826 at 409, 0); the same run again gave 1024 x 768.
 
+**Fourth round (round 325): lane 4's call, and the display's size.**
+
+- **Lane 4's round 350**, its `port/graphics` as committed (the device
+  calls the window itself), with this round's `port/`, in a scratch
+  tree: `demo.py --driver dummy --seconds 120` said "built in this
+  tree", built 68 of 68 port sources with no flag of its own, and ran:
+  the window opened at the first frame ("640 x 480 (scale 1, the largest
+  that fits the display's free 1008 x 704)", a gamepad in port 0), the
+  device presented 386 frames in the 120 s and the counts lines after
+  100, 200 and 300 of them gave 0.62 to 0.88 ms a frame for the showing
+  (Vulkan path, its copy a frame behind), 0 switches and 0 times put
+  back over the display; the run went on to the time limit and the link
+  deleted the run's drives.
+- **Main's `port/graphics`** (no call yet), this tree's `demo.py
+  --driver dummy --seconds 60`: "built in a scratch tree", 67 of 67 port
+  sources; the window opened the same way, the device presented 173
+  frames, the counts after 100 gave 0.39 ms a frame for the showing
+  (its own read-back), and the link deleted the run's drives.
+- **The 1920 x 826 full screen** of round 324 is explained in "Full
+  screen and the display's size": the size Wine gives for the display is
+  shared by the prefix's programs and read as 1920 x 826 while another
+  program started; the switch had fallen in such a moment.
+
 ## Requests
 
 - **Lane 4 (`port/graphics/graphics_target.c`, `port_target_present`),
-  being added in lane 4's current round:** on 2026-12-15 lane 4's work in
-  progress had the call in this form (its helper the same, inside its new
-  timing of the present); a copy of that `port/graphics` with this round's
-  `port/` built and ran the whole game in the window through `demo.py`,
-  which built in that tree itself ("Measured with the whole game"). Once
-  it is on main the scratch tree's code in `demo.py` can go. The call,
-  after `port_frame_file(&target);`:
+  in lane 4's round 350 (committed on its branch, not yet on main):**
+  the device hands each presented frame to `port_window_present` (its
+  `port_window_frame`, after the frame file's write; on the Vulkan path
+  from a copy the present's own commands make, a frame behind while
+  presents do not wait). A tree with that `port/graphics` and this
+  round's `port/` built and ran the whole game in the window through
+  `demo.py`, which built in that tree itself ("Measured with the whole
+  game"). Once it is on main, `demo.py` builds in the tree itself with
+  no change (it looks for the call, and `test.py`'s `demo` checks say
+  which tree it chose), and its scratch-tree code can go. The form this
+  README asked for before, which `demo.py` still adds to a scratch copy
+  of the device while main has no call (`demo.py`'s `CALL_HELPER`), is:
+  after `port_frame_file(&target);`
 
       port_window_frame(&target);
 
   with, above `port_target_present`, `#include "../window/window.h"` and
-
-      /* the window (port/window): the frame as the frame file has it */
-      static void port_window_frame(struct port_target const *target)
-      {
-          static unsigned char *pixels;
-          static size_t room;
-          size_t bytes = (size_t)target->width * target->height * 4;
-          if (!port_window_wanted())
-              return;
-          if (!port_vulkan_on())
-          {
-              port_window_present(target->bits, target->width, target->height, target->pitch, target->format);
-              return;
-          }
-          if (bytes > room)
-          {
-              unsigned char *more = realloc(pixels, bytes);
-              if (!more)
-                  return;
-              pixels = more;
-              room = bytes;
-          }
-          if (port_backend_read_back_buffer(pixels, (unsigned)room) == bytes)
-              port_window_present(pixels, target->width, target->height, target->width * 4, target->format);
-      }
-
-  (the headless path hands over the back buffer's memory as it is; the
-  Vulkan path reads the image back as the frame file does, only while a
-  window is wanted).
-- **Lane 4 (`port/graphics/graphics_time.c`, in its work in progress):**
-  `static __thread int port_time_mine;` (after the comment "the measured
-  thread") makes the Windows image need the system's thread-local index,
-  which the port's Windows link does not give (`port/link.py --windows`
-  puts in 2 stand-ins for it, and the image stops in its first
-  `port_time_enter` at 0.5 s under Wine). On Windows the runtime's own
-  thread values serve, as `port/runtime/errors.c` does
-  (`port_host_set_thread_value`), or a plain variable holding the
-  measured thread's id from the runtime's thread call. With a scratch
-  plain `static int` on Windows the image ran ("Measured with the whole
-  game").
+  a `port_window_frame` that hands the back buffer's memory as it is on
+  the headless path, and on the Vulkan path the image read back as the
+  frame file does, only while `port_window_wanted()` is 1.
+- **Lane 4 (`port/graphics/graphics_time.c`), being done in lane 4's
+  round 351 (seen in its work in progress, 2026-12-15):** the measured
+  thread kept in a plain static (a host thread id) instead of
+  `static __thread int port_time_mine;`, which the port's Windows link
+  cannot give (2 stand-ins; the Windows image stopped in its first
+  `port_time_enter`). Round 350's committed file still has the
+  thread-local variable, so the whole game's Windows image with the
+  window waits for round 351.
 - **Lane 7 (`port/link.py`), from round 323, still open:** (a) an option
   for `--windows-run` to start the image on a desktop of Wine's with no
   display driver (`explorer /desktop=NAME,SIZE,null`, the image's output
@@ -723,10 +838,16 @@ path: the tree built the 1,828 game files with no compile flag of
   `run_image`, around `outs, errs = communicate(seconds)`: on an
   interrupt, send the run the interrupt, collect its output and go on to
   the report and the emptying of the run's folder, instead of a
-  traceback (`demo.py` works without either). New: `demo.py`'s default
-  run is an hour, and a link with `--windows` runs the Linux image for
-  that hour before it builds the Windows one; a note in `--windows`'s
-  help, or the Windows step ahead of the Linux run, would save a wait.
+  traceback (`demo.py` works without either). (a) is being added in
+  lane 7's current round (`--windows-desktop`, its default size
+  1920 x 1080); note for it: on this host's Wine the size a desktop is
+  asked at does not change the display the program sees (1024 x 768
+  whatever the size), and while another Wine program starts in the same
+  prefix the display can read as 1920 x 826 ("Full screen and the
+  display's size"). Also: `demo.py`'s default run is an hour, and a link
+  with `--windows` runs the Linux image for that hour before it builds
+  the Windows one; a note in `--windows`'s help, or the Windows step
+  ahead of the Linux run, would save a wait.
 - **Lane 12 (`port/runtime/input.c`):** the runtime has one slot for the
   call before a read (`port_gamepad_backend_calls`), and the Windows
   gamepad backend also fills it; whichever backend comes second takes it

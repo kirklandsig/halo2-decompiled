@@ -14,12 +14,15 @@
    the window, read a pixel, post a message, move the focus) are loaded at
    run time, as the backend loads its own.
 
-   One mode a run (the first argument): frames, input, resize (the
+   One mode a run (the first argument): frames (also the process marked
+   aware of the display's density and the display kept on), input, resize (the
    player's resizing made with the system's own size call, full screen
    by F11 and Alt+Enter, Alt alone), scale-auto (HALO2_PORT_WINDOW_SCALE=
    auto: the largest scale whose window fits the work area, the window
-   centred there), close, and no-display (on a desktop where the system
-   refuses a window). Each check
+   centred there), fullscreen-display (full screen kept over the display's
+   own size), display (the display as another program reads it, during
+   fullscreen-display's hold), close, and no-display (on a desktop where
+   the system refuses a window). Each check
    writes "PASS <part> <what>" or "FAIL <part> <what>" to the file the
    second argument names (a program started on another desktop has no
    standard output the test's script could read). A thread ends the
@@ -168,13 +171,22 @@ static int32_t (TEST_SYSTEM_CALL *system_get_long)(void *window, int index);
 static int (TEST_SYSTEM_CALL *system_metric)(int index);
 static int (TEST_SYSTEM_CALL *system_parameter)(uint32_t what, uint32_t number, void *value, uint32_t update);
 static int (TEST_SYSTEM_CALL *system_window_rect)(void *window, struct test_rect *rect);
+static void *(TEST_SYSTEM_CALL *system_monitor_of)(void *window, uint32_t flags);
+static int (TEST_SYSTEM_CALL *system_monitor_info)(void *monitor, void *info);
+static void *(TEST_SYSTEM_CALL *system_desktop)(void);
+static int (TEST_SYSTEM_CALL *system_show_window)(void *window, int how);
+static int (TEST_SYSTEM_CALL *system_iconic)(void *window);
+static uint32_t (TEST_SYSTEM_CALL *system_ticks)(void);
+static int (TEST_SYSTEM_CALL *system_density_aware)(void);
+static uint32_t (TEST_SYSTEM_CALL *system_execution_state)(uint32_t state);
 
 static void *test_window;
 
 static int load_system(void)
 {
-	void *user = dlopen("user32.dll", RTLD_NOW), *graphics = dlopen("gdi32.dll", RTLD_NOW);
-	if (!user || !graphics)
+	void *user = dlopen("user32.dll", RTLD_NOW), *graphics = dlopen("gdi32.dll", RTLD_NOW),
+		*kernel = dlopen("kernel32.dll", RTLD_NOW);
+	if (!user || !graphics || !kernel)
 		return 0;
 #define TEST_FIND(library, pointer, name) (*(void **)&(pointer) = dlsym(library, name)) != NULL
 	return TEST_FIND(user, system_find_window, "FindWindowA") && TEST_FIND(user, system_get_dc, "GetDC") &&
@@ -184,8 +196,49 @@ static int load_system(void)
 		TEST_FIND(user, system_place, "SetWindowPos") && TEST_FIND(user, system_adjust, "AdjustWindowRectEx") &&
 		TEST_FIND(user, system_get_long, "GetWindowLongA") && TEST_FIND(user, system_metric, "GetSystemMetrics") &&
 		TEST_FIND(user, system_parameter, "SystemParametersInfoA") &&
-		TEST_FIND(user, system_window_rect, "GetWindowRect");
+		TEST_FIND(user, system_window_rect, "GetWindowRect") &&
+		TEST_FIND(user, system_monitor_of, "MonitorFromWindow") &&
+		TEST_FIND(user, system_monitor_info, "GetMonitorInfoA") &&
+		TEST_FIND(user, system_desktop, "GetDesktopWindow") && TEST_FIND(user, system_show_window, "ShowWindow") &&
+		TEST_FIND(user, system_iconic, "IsIconic") && TEST_FIND(kernel, system_ticks, "GetTickCount") &&
+		TEST_FIND(user, system_density_aware, "IsProcessDPIAware") &&
+		TEST_FIND(kernel, system_execution_state, "SetThreadExecutionState");
 #undef TEST_FIND
+}
+
+/* the display's place on the desktop, by README.md's rule ("Full screen
+   and the display's size"): the display the system names for the window
+   (the nearest), else the desktop window's rectangle, else the screen's
+   metrics. 1 when one of them gave a size */
+static int display_rect(struct test_rect *rect)
+{
+	struct
+	{
+		uint32_t size;
+		struct test_rect whole, work;
+		uint32_t flags;
+	} monitor;
+	void *display = test_window ? system_monitor_of(test_window, 2) : NULL;
+	memset(&monitor, 0, sizeof(monitor));
+	monitor.size = sizeof(monitor);
+	if (display && system_monitor_info(display, &monitor) && monitor.whole.right > monitor.whole.left &&
+		monitor.whole.bottom > monitor.whole.top)
+	{
+		*rect = monitor.whole;
+		return 1;
+	}
+	memset(rect, 0, sizeof(*rect));
+	if (system_window_rect(system_desktop(), rect) && rect->right > rect->left && rect->bottom > rect->top)
+		return 1;
+	rect->left = rect->top = 0;
+	rect->right = system_metric(0);
+	rect->bottom = system_metric(1);
+	return rect->right > 0 && rect->bottom > 0;
+}
+
+static int same_rect(const struct test_rect *a, const struct test_rect *b)
+{
+	return a->left == b->left && a->top == b->top && a->right == b->right && a->bottom == b->bottom;
 }
 
 /* the messages the backend reads (window_system.c names them the same way) */
@@ -309,7 +362,15 @@ static long compare_fitted(unsigned width, unsigned height, unsigned pitch)
 	fit_y = (area_height - fit_height) / 2;
 	if (status.width != area_width || status.height != area_height || status.picture_x != fit_x ||
 		status.picture_y != fit_y || status.picture_width != fit_width || status.picture_height != fit_height)
+	{
+		char text[240];
+		snprintf(text, sizeof(text), "the picture: the window's inside %u x %u, the status's %u x %u with the picture "
+			"%u x %u at %u, %u; the rule's %u x %u at %u, %u", area_width, area_height, status.width, status.height,
+			status.picture_width, status.picture_height, status.picture_x, status.picture_y, fit_width, fit_height,
+			fit_x, fit_y);
+		test_line("NOTE", "picture", text);
 		return (long)area_width * area_height;
+	}
 	dc = system_get_dc(test_window);
 	if (!dc)
 		return -1;
@@ -333,6 +394,13 @@ static long compare_fitted(unsigned width, unsigned height, unsigned pitch)
 			}
 		}
 	system_release_dc(test_window, dc);
+	if (wrong)
+	{
+		char text[160];
+		snprintf(text, sizeof(text), "the picture: %ld of the %u x %u inside's pixels differ from the rule's", wrong,
+			area_width, area_height);
+		test_line("NOTE", "picture", text);
+	}
 	return wrong;
 }
 
@@ -347,7 +415,8 @@ static void mode_frames(void)
 	struct port_window_status status;
 	unsigned pitch = 320 * 4 + 64;
 	char text[300];
-	int shown, i;
+	int shown, i, aware_before = system_density_aware();
+	uint32_t kept_state;
 	test_check("port_window_wanted", "HALO2_PORT_WINDOW=1 asks for a window", port_window_wanted() == 1);
 	make_frame(320, 240, pitch, 0);
 	shown = port_window_present(test_frame, 320, 240, pitch, PORT_WINDOW_FORMAT_LINEAR_A);
@@ -364,6 +433,17 @@ static void mode_frames(void)
 		return;
 	test_check("port_window_present", "the window's inside is the frame's size times HALO2_PORT_WINDOW_SCALE (2)",
 		status.width == 640 && status.height == 480 && status.scale == 2 && client_is(640, 480));
+	/* the process aware of the display's density from the window's opening
+	   (not before it), and the display kept on: the execution state the
+	   window set on this, the presenting thread, given back by setting
+	   the same again */
+	test_check("port_window_present", "the process is marked aware of the display's density when the window opens "
+		"(not before)", aware_before == 0 && system_density_aware() != 0);
+	kept_state = system_execution_state(0x80000002u);
+	snprintf(text, sizeof(text), "the execution state the window left: 0x%08x", (unsigned)kept_state);
+	test_line("NOTE", "frames", text);
+	test_check("port_window_present", "the display is kept on while the window is open (the execution state: "
+		"continuous, display required)", kept_state == 0x80000002u);
 	test_check("port_window_present", "the window holds the frame, each pixel 2 x 2 (the rows' room and the fourth "
 		"byte left out)", compare_window(320, 240, pitch, 2) == 0);
 	make_frame(320, 240, 320 * 4, 77);
@@ -565,15 +645,39 @@ static int present_sized(unsigned width, unsigned height, unsigned seed)
 #define TEST_STYLE_CAPTION 0x00c00000u
 #define TEST_STYLE_SIZING 0x00040000u
 
+/* the window's place against the display's, both read now */
+static int over_display(void)
+{
+	struct test_rect display, at;
+	return display_rect(&display) && system_window_rect(test_window, &at) && same_rect(&display, &at);
+}
+
+/* frames (every 40 ms) until the window lies over the display, at most
+   for the time given: the milliseconds it took, or -1. The first frame
+   is the switch's own; the rest give the window the settle time when a
+   switch fell in a moment the display read as another's (README.md) */
+static int present_until_over(unsigned width, unsigned height, unsigned seed, unsigned most)
+{
+	unsigned waited = 0;
+	present_sized(width, height, seed);
+	while (!over_display())
+	{
+		if (waited >= most)
+			return -1;
+		test_sleep(40);
+		waited += 40;
+		present_sized(width, height, seed);
+	}
+	return (int)waited;
+}
+
 /* the player's resizing, full screen by F11 and Alt+Enter, and Alt alone */
 static void mode_resize(void)
 {
 	struct port_window_status status;
-	struct test_rect outer;
-	int screen_width = system_metric(0), screen_height = system_metric(1);
-	/* a frame that fits the display at a whole factor (4 across, bars above
-	   and below), where the system's stretch is exact */
-	unsigned full_width = (unsigned)screen_width / 4, full_height = (unsigned)screen_height / 6;
+	struct test_rect outer, display;
+	int screen_width, screen_height;
+	unsigned full_width, full_height;
 	uint32_t style;
 	char text[200];
 	if (!present_sized(160, 120, 1))
@@ -587,6 +691,13 @@ static void mode_resize(void)
 		test_check("resize", "the system has a window of the backend's class", 0);
 		return;
 	}
+	/* a frame that fits the display at a whole factor (4 across, bars above
+	   and below), where the system's stretch is exact */
+	display_rect(&display);
+	screen_width = display.right - display.left;
+	screen_height = display.bottom - display.top;
+	full_width = (unsigned)screen_width / 4;
+	full_height = (unsigned)screen_height / 6;
 	snprintf(text, sizeof(text), "the desktop is %d x %d", screen_width, screen_height);
 	test_line("NOTE", "resize", text);
 	style = (uint32_t)system_get_long(test_window, TEST_STYLE_INDEX);
@@ -641,7 +752,7 @@ static void mode_resize(void)
 	read_pad();
 	test_check("fullscreen", "F11 is the window's: it does not reach the game", nothing_held());
 	post_key(SCAN_F11, 0, 0);
-	present_sized(full_width, full_height, 5);
+	present_until_over(full_width, full_height, 5, 1000);
 	port_window_read_status(&status);
 	style = (uint32_t)system_get_long(test_window, TEST_STYLE_INDEX);
 	snprintf(text, sizeof(text), "full screen: inside %u x %u, picture %u x %u at %u, %u", status.width, status.height,
@@ -668,10 +779,17 @@ static void mode_resize(void)
 	test_check("fullscreen", "Alt+Enter: Enter does not reach the game as A", nothing_held());
 	post_alt_key(SCAN_ENTER, 0x0d, 0);
 	post_alt_key(SCAN_ALT, 0x12, 0);
-	present_sized(full_width, full_height, 7);
-	port_window_read_status(&status);
-	test_check("fullscreen", "Alt+Enter: full screen", status.fullscreen == 1 && status.switches == 3 &&
-		client_is(screen_width, screen_height));
+	{
+		int waited = present_until_over(full_width, full_height, 7, 1000), inside = client_is(screen_width, screen_height);
+		port_window_read_status(&status);
+		test_check("fullscreen", "Alt+Enter: full screen", status.fullscreen == 1 && status.switches == 3 && inside);
+		if (!(status.fullscreen == 1 && status.switches == 3 && inside))
+		{
+			snprintf(text, sizeof(text), "Alt+Enter: full screen %d, switches %lu, waited %d ms, inside %u x %u",
+				status.fullscreen, status.switches, waited, status.width, status.height);
+			test_line("NOTE", "fullscreen", text);
+		}
+	}
 	post_alt_key(SCAN_ALT, 0x12, 1);
 	post_alt_key(SCAN_ENTER, 0x0d, 1);
 	post_alt_key(SCAN_ENTER, 0x0d, 0);
@@ -713,11 +831,7 @@ static void mode_scale_auto(void)
 	int room_width, room_height, side_gap, top_gap;
 	char text[240];
 	if (!system_parameter(0x30u, 0, &work, 0) || work.right <= work.left || work.bottom <= work.top)
-	{
-		work.left = work.top = 0;
-		work.right = system_metric(0);
-		work.bottom = system_metric(1);
-	}
+		display_rect(&work); /* no window yet: the desktop window's rectangle, or the metrics */
 	frame.left = frame.top = frame.right = frame.bottom = 0;
 	system_adjust(&frame, 0x00cf0000u, 0, 0);
 	room_width = (work.right - work.left) - (frame.right - frame.left);
@@ -754,6 +868,226 @@ static void mode_scale_auto(void)
 	test_check("scale", "auto: the window lies inside the work area, centred in it",
 		outer.left >= work.left && outer.top >= work.top && outer.right <= work.right && outer.bottom <= work.bottom &&
 		side_gap >= -1 && side_gap <= 1 && top_gap >= -1 && top_gap <= 1);
+}
+
+/* full screen kept over the display (README.md, "Full screen and the
+   display's size"): six switches, each ending over the display; the
+   window left off the display (as a switch leaves it when it falls in a
+   moment the display reads as another program's) is put back once that
+   has held for the settle time, and not at once; a change of the display's settings the system tells of
+   puts it back at once; a minimised window is left alone; full screen
+   off gives the window back as it was. Then a hold: full screen for
+   HOLD_MS with frames every 40 ms, the display read at each, while test.py
+   starts another program of Wine's on another desktop (the moment it
+   starts is when the display can read as another's), and the window over
+   the display at the end. */
+#define TEST_HOLD_MS 6000
+#define TEST_SETTLE_MS 250
+
+/* the window left off the display, as a switch in a moment the display
+   read as another's leaves it: 100 x 60 larger than the display, at its
+   corner (not the 1920 x 826 seen under Wine, so that a moment of that
+   reading during the check cannot pass for the display) */
+static void place_off_display(const struct test_rect *display)
+{
+	system_place(test_window, NULL, display->left, display->top, display->right - display->left + 100,
+		display->bottom - display->top + 60, 0x0004u | 0x0010u);
+}
+
+/* the window against the display as the test read it at the step's start */
+static int over_rect(const struct test_rect *display)
+{
+	struct test_rect at;
+	return system_window_rect(test_window, &at) && same_rect(display, &at);
+}
+
+static void mode_fullscreen_display(void)
+{
+	struct port_window_status status;
+	struct test_rect display, before, at;
+	int pair, on_ok = 0, off_ok = 0, waited, most_waited = 0, odd_readings = 0, readings = 0, zero_width = 0;
+	unsigned long refits;
+	unsigned elapsed, w, h;
+	char text[300];
+	if (!present_sized(160, 120, 1))
+	{
+		test_check("display", "the window opens", 0);
+		return;
+	}
+	test_window = system_find_window("port window", NULL);
+	if (!test_window)
+	{
+		test_check("display", "the system has a window of the backend's class", 0);
+		return;
+	}
+	/* frames a quarter of the display each way: full screen at a whole
+	   factor, where the system's stretch is exact */
+	display_rect(&display);
+	w = (unsigned)(display.right - display.left) / 4;
+	h = (unsigned)(display.bottom - display.top) / 4;
+	if (w > 640 || h > 480 || w * 4 != (unsigned)(display.right - display.left) ||
+		h * 4 != (unsigned)(display.bottom - display.top))
+	{
+		test_check("display", "the display is four times a frame the test can make", 0);
+		return;
+	}
+	present_sized(w, h, 1);
+	system_window_rect(test_window, &before);
+	snprintf(text, sizeof(text), "the display %ld x %ld at %ld, %ld", (long)(display.right - display.left),
+		(long)(display.bottom - display.top), (long)display.left, (long)display.top);
+	test_line("NOTE", "display", text);
+
+	/* six switches: F11 three times on and three times off */
+	for (pair = 0; pair < 3; pair++)
+	{
+		post_key(SCAN_F11, 1, 0);
+		post_key(SCAN_F11, 0, 0);
+		waited = present_until_over(w, h, 2, 1000);
+		port_window_read_status(&status);
+		display_rect(&display);
+		if (waited >= 0 && status.fullscreen == 1 && client_is(display.right - display.left, display.bottom - display.top))
+			on_ok++;
+		if (waited > most_waited)
+			most_waited = waited;
+		post_key(SCAN_F11, 1, 0);
+		post_key(SCAN_F11, 0, 0);
+		present_sized(w, h, 3);
+		port_window_read_status(&status);
+		system_window_rect(test_window, &at);
+		if (status.fullscreen == 0 && same_rect(&at, &before))
+			off_ok++;
+	}
+	snprintf(text, sizeof(text), "six switches: on %d of 3 over the display's own size, off %d of 3 as before; "
+		"the longest wait for the display's size %d ms", on_ok, off_ok, most_waited);
+	test_check("display", text, on_ok == 3 && off_ok == 3 && most_waited <= 2 * TEST_SETTLE_MS + 80);
+
+	/* left off the display: back after the settle time, not at once */
+	post_key(SCAN_F11, 1, 0);
+	post_key(SCAN_F11, 0, 0);
+	present_until_over(w, h, 4, 1000);
+	display_rect(&display);
+	port_window_read_status(&status);
+	refits = status.refits;
+	{
+		/* the frame right after, and one 100 ms later; the second tells
+		   only while less than the settle time has passed (a host as busy
+		   as several Wine programs at once can sleep longer) */
+		uint32_t began;
+		unsigned first, second;
+		int first_ok, second_ok;
+		place_off_display(&display);
+		began = system_ticks();
+		present_sized(w, h, 5);
+		port_window_read_status(&status);
+		first = system_ticks() - began;
+		first_ok = !over_rect(&display) && status.refits == refits && status.fullscreen == 1;
+		test_sleep(100);
+		present_sized(w, h, 5);
+		second = system_ticks() - began;
+		port_window_read_status(&status);
+		second_ok = second + 20 >= TEST_SETTLE_MS || (!over_rect(&display) && status.refits == refits);
+		test_check("display", "full screen left off the display (100 x 60 larger): not put back at once (the next "
+			"frame, and one 100 ms later)", first_ok && second_ok && first < TEST_SETTLE_MS);
+		if (!first_ok || !second_ok || first >= TEST_SETTLE_MS || second + 20 >= TEST_SETTLE_MS)
+		{
+			snprintf(text, sizeof(text), "not at once: the next frame %u ms after (%s), the later one %u ms after (%s)",
+				first, first_ok ? "still off" : "put back", second, second + 20 >= TEST_SETTLE_MS ? "too late to tell" :
+				second_ok ? "still off" : "put back");
+			test_line("NOTE", "display", text);
+		}
+	}
+	test_sleep(TEST_SETTLE_MS + 50);
+	present_sized(w, h, 5);
+	port_window_read_status(&status);
+	{
+		int over = over_rect(&display);
+		long wrong = compare_fitted(w, h, w * 4);
+		test_check("display", "once that has held for the settle time: over the display again, counted once, the "
+			"frame shown fitted to it", over && status.refits == refits + 1 && status.redraws > 0 && wrong == 0);
+		if (!over || status.refits != refits + 1 || wrong)
+		{
+			snprintf(text, sizeof(text), "over the display %d, put back %lu times, frames shown again %lu, pixels "
+				"apart %ld", over, status.refits - refits, status.redraws, wrong);
+			test_line("NOTE", "display", text);
+		}
+	}
+
+	/* the system tells of a change of the display's settings: at once */
+	place_off_display(&display);
+	system_post(test_window, 0x7e, 32, (intptr_t)((display.right - display.left) & 0xffff) |
+		(intptr_t)((display.bottom - display.top) & 0xffff) << 16);
+	present_sized(w, h, 6);
+	port_window_read_status(&status);
+	test_check("display", "a change of the display's settings told by the system: over the display at the next frame",
+		over_rect(&display) && status.refits == refits + 2);
+
+	/* minimised: left alone */
+	system_show_window(test_window, 6);
+	for (elapsed = 0; elapsed < 2 * TEST_SETTLE_MS; elapsed += 40)
+	{
+		present_sized(w, h, 7);
+		test_sleep(40);
+	}
+	port_window_read_status(&status);
+	test_check("display", "a minimised full-screen window is left minimised (not put back over the display)",
+		system_iconic(test_window) && status.refits == refits + 2);
+	system_show_window(test_window, 9);
+	waited = present_until_over(w, h, 8, 1000);
+	test_check("display", "restored: over the display again", waited >= 0);
+
+	/* the hold, while test.py starts another program of Wine's */
+	port_window_read_status(&status);
+	refits = status.refits;
+	test_line("NOTE", "display", "hold begins");
+	for (elapsed = 0; elapsed < TEST_HOLD_MS; elapsed += 40)
+	{
+		struct test_rect now;
+		present_sized(w, h, 9);
+		readings++;
+		zero_width += system_metric(0) == 0;
+		if (!display_rect(&now) || !same_rect(&now, &display))
+		{
+			if (!odd_readings)
+			{
+				snprintf(text, sizeof(text), "during the hold the display read %ld x %ld at %ld ms",
+					(long)(now.right - now.left), (long)(now.bottom - now.top), (long)elapsed);
+				test_line("NOTE", "display", text);
+			}
+			odd_readings++;
+		}
+		test_sleep(40);
+	}
+	waited = present_until_over(w, h, 9, 1000);
+	port_window_read_status(&status);
+	display_rect(&at);
+	snprintf(text, sizeof(text), "hold of %d ms: %d of %d readings of the display were not %ld x %ld (the screen's "
+		"width metric alone read 0 at %d); full screen put over the display again %lu times", TEST_HOLD_MS, odd_readings,
+		readings, (long)(display.right - display.left), (long)(display.bottom - display.top), zero_width,
+		status.refits - refits);
+	test_line("NOTE", "display", text);
+	test_check("display", "after the hold: over the display's own size", waited >= 0 && same_rect(&at, &display) &&
+		client_is(display.right - display.left, display.bottom - display.top));
+
+	post_key(SCAN_F11, 1, 0);
+	post_key(SCAN_F11, 0, 0);
+	present_sized(w, h, 10);
+	system_window_rect(test_window, &at);
+	port_window_read_status(&status);
+	test_check("display", "full screen off: the window's frame, size and place as before", status.fullscreen == 0 &&
+		same_rect(&at, &before));
+}
+
+/* another program of Wine's, started by test.py during the hold above:
+   the display as it reads here, on another desktop */
+static void mode_display(void)
+{
+	struct test_rect display;
+	char text[200];
+	int got = display_rect(&display);
+	snprintf(text, sizeof(text), "the display read here: %ld x %ld", got ? (long)(display.right - display.left) : 0L,
+		got ? (long)(display.bottom - display.top) : 0L);
+	test_line("NOTE", "display", text);
+	test_check("display", "the second program reads a display", got);
 }
 
 static void mode_no_display(void)
@@ -804,6 +1138,10 @@ int main(int argc, char **argv)
 		mode_resize();
 	else if (strcmp(mode, "scale-auto") == 0)
 		mode_scale_auto();
+	else if (strcmp(mode, "fullscreen-display") == 0)
+		mode_fullscreen_display();
+	else if (strcmp(mode, "display") == 0)
+		mode_display();
 	else if (strcmp(mode, "close") == 0)
 		mode_close();
 	else if (strcmp(mode, "no-display") == 0)

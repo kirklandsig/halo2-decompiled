@@ -18,19 +18,27 @@
    motion from the system's raw input (relative, unaffected by the
    pointer's speed settings), the focus, changes of size and parts to
    paint again, and the close. Full screen is the window without its frame
-   over the whole of the display it is on (the display's mode unchanged);
+   over the whole of the display it is on (the display's mode unchanged),
+   kept there: a display size that differs from the window's and holds
+   for a quarter of a second, or a change of the display's settings the
+   system tells of, puts it over the display again (port_system_keep_full);
    off, the window gets its frame, size and place back. The system's menu
    is not entered from the keyboard (Alt or F10 alone would otherwise hold
    the window's messages in the menu's own loop); Alt+F4 still closes.
+   The process is marked aware of the display's density before the
+   window's size is chosen (sizes in the display's own pixels, the
+   picture not enlarged by the system), and the display is kept on while
+   the window is open (the system's execution state, on the presenting
+   thread, which lives as long as the run).
    The capture holds the pointer inside the window and hides it. test.py compiles it for
    Windows and, with --wine, runs it under Wine on a desktop that has no
    display driver (window_test_windows.c): the window, its frames read
    back, the keys, buttons, wheel, focus and close, the player's resizing,
-   full screen by F11 and Alt+Enter, Alt alone. The raw mouse motion and a
-   real display are not reached there (nor the system's display list:
-   Wine's desktop without a display driver names no display for the
-   window, so full screen there takes the main display's size from the
-   system's metrics). */
+   full screen by F11 and Alt+Enter, Alt alone, full screen kept over the
+   display. The raw mouse motion and a real display are not reached there
+   (nor the system's display list: Wine's desktop without a display driver
+   names no display for the window, so full screen there takes the main
+   display's place from the desktop window's rectangle). */
 
 #ifdef _WIN32
 
@@ -128,6 +136,9 @@ struct port_system_raw_input
 #define PORT_SYSTEM_DEFAULT_PLACE ((int)0x80000000u)
 #define PORT_SYSTEM_SHOW 5
 #define PORT_SYSTEM_WORK_AREA 0x30u             /* the system parameter: the main display's work area */
+#define PORT_SYSTEM_NO_ACTIVATE 0x0010u
+#define PORT_SYSTEM_SETTLE_MS 250u               /* a display size held this long is the display's (README.md) */
+#define PORT_SYSTEM_KEEP_DISPLAY_ON 0x80000002u  /* the execution state: from now on (continuous), the display required */
 #define PORT_SYSTEM_REMOVE 1                   /* take a message off the queue */
 #define PORT_SYSTEM_ARROW ((const char *)(uintptr_t)32512)
 #define PORT_SYSTEM_SIZE_ONLY 0x16u              /* keep the place, the order and the activation */
@@ -145,7 +156,7 @@ enum
 	PORT_SYSTEM_ALT_KEY_DOWN = 0x104, PORT_SYSTEM_ALT_KEY_UP = 0x105, PORT_SYSTEM_LEFT_DOWN = 0x201,
 	PORT_SYSTEM_LEFT_UP = 0x202, PORT_SYSTEM_RIGHT_DOWN = 0x204, PORT_SYSTEM_RIGHT_UP = 0x205,
 	PORT_SYSTEM_MIDDLE_DOWN = 0x207, PORT_SYSTEM_MIDDLE_UP = 0x208, PORT_SYSTEM_WHEEL = 0x20a,
-	PORT_SYSTEM_SIDE_DOWN = 0x20b, PORT_SYSTEM_SIDE_UP = 0x20c
+	PORT_SYSTEM_SIDE_DOWN = 0x20b, PORT_SYSTEM_SIDE_UP = 0x20c, PORT_SYSTEM_DISPLAY_CHANGE = 0x7e
 };
 
 /* ---- the calls ---- */
@@ -154,6 +165,15 @@ static void *port_system_user, *port_system_graphics, *port_system_kernel;
 static void *port_system_window;
 static int port_system_hidden, port_system_full;
 static struct port_system_rect port_system_before_full;
+/* full screen kept over its display: the display's size that differs from
+   the window's, since when (the system's milliseconds), and a change of
+   the display's settings told by the system */
+static int port_system_waiting, port_system_display_changed;
+static struct port_system_rect port_system_waiting_rect;
+static uint32_t port_system_waiting_since;
+/* the last display reading that gave a size, for a moment when none does */
+static int port_system_display_known;
+static struct port_system_rect port_system_last_display;
 
 static void *(PORT_SYSTEM_CALL *port_system_module)(const char *name);
 static uint16_t (PORT_SYSTEM_CALL *port_system_register)(const struct port_system_class *window_class);
@@ -192,6 +212,11 @@ static int (PORT_SYSTEM_CALL *port_system_monitor_info)(void *monitor, struct po
 static int (PORT_SYSTEM_CALL *port_system_fill)(void *dc, int x, int y, int width, int height, uint32_t operation);
 static int (PORT_SYSTEM_CALL *port_system_metric)(int index);
 static int (PORT_SYSTEM_CALL *port_system_parameter)(uint32_t what, uint32_t number, void *value, uint32_t update);
+static void *(PORT_SYSTEM_CALL *port_system_desktop)(void);
+static int (PORT_SYSTEM_CALL *port_system_iconic)(void *window);
+static int (PORT_SYSTEM_CALL *port_system_density_aware)(void);
+static uint32_t (PORT_SYSTEM_CALL *port_system_execution_state)(uint32_t state);
+static uint32_t (PORT_SYSTEM_CALL *port_system_ticks)(void);
 
 /* a key's scan code (set 1, as the key messages give it) to its USB HID
    usage; extended codes (the extended bit set) in the second table */
@@ -280,6 +305,11 @@ static intptr_t PORT_SYSTEM_CALL port_system_procedure(void *window, uint32_t me
 		if (port_system_hidden)
 			port_system_clip_to_window();
 		break;
+	case PORT_SYSTEM_DISPLAY_CHANGE:
+		/* the display's settings changed: full screen is put over it again
+		   at the next frame's events, at once */
+		port_system_display_changed = 1;
+		break;
 	case PORT_SYSTEM_PAINT:
 		/* a part uncovered: the frame again at the next present (the
 		   default procedure marks it painted) */
@@ -357,6 +387,53 @@ static void port_system_let_go(void)
 	port_system_user = port_system_graphics = port_system_kernel = NULL;
 }
 
+/* the main display's place on the desktop: the desktop window's
+   rectangle, or the system's metrics when that is empty. (Under Wine's
+   desktop without a display driver the width metric can read 0, at about
+   half of all readings in a small program, the desktop window's
+   rectangle never; README.md, "Full screen and the display's size".) */
+static int port_system_main_display(struct port_system_rect *whole)
+{
+	whole->left = whole->top = whole->right = whole->bottom = 0;
+	if (port_system_window_rect(port_system_desktop(), whole) && whole->right > whole->left &&
+		whole->bottom > whole->top)
+		return 1;
+	whole->left = whole->top = 0;
+	whole->right = port_system_metric(0);
+	whole->bottom = port_system_metric(1);
+	return whole->right > 0 && whole->bottom > 0;
+}
+
+/* the display the window is on, its place on the desktop; when the
+   system names no display for the window (Wine's desktop without a
+   display driver names none), the main display; when no call gives a
+   size at all (under Wine, for a moment while another program of the
+   prefix starts, every one of them can fail at once), the last reading
+   that gave one */
+static int port_system_display(struct port_system_rect *whole)
+{
+	struct port_system_monitor monitor;
+	void *display = port_system_monitor_of(port_system_window, PORT_SYSTEM_NEAREST_MONITOR);
+	memset(&monitor, 0, sizeof(monitor));
+	monitor.size = sizeof(monitor);
+	if (display && port_system_monitor_info(display, &monitor) && monitor.whole.right > monitor.whole.left &&
+		monitor.whole.bottom > monitor.whole.top)
+		*whole = monitor.whole;
+	else if (!port_system_main_display(whole))
+	{
+		*whole = port_system_last_display;
+		return port_system_display_known;
+	}
+	port_system_last_display = *whole;
+	port_system_display_known = 1;
+	return 1;
+}
+
+static int port_system_same(const struct port_system_rect *a, const struct port_system_rect *b)
+{
+	return a->left == b->left && a->top == b->top && a->right == b->right && a->bottom == b->bottom;
+}
+
 static int port_system_open(char *why, size_t room)
 {
 	struct port_system_class window_class;
@@ -402,13 +479,26 @@ static int port_system_open(char *why, size_t room)
 			PORT_SYSTEM_FIND(port_system_user, port_system_monitor_info, "GetMonitorInfoA") &&
 			PORT_SYSTEM_FIND(port_system_graphics, port_system_fill, "PatBlt") &&
 			PORT_SYSTEM_FIND(port_system_user, port_system_metric, "GetSystemMetrics") &&
-			PORT_SYSTEM_FIND(port_system_user, port_system_parameter, "SystemParametersInfoA")))
+			PORT_SYSTEM_FIND(port_system_user, port_system_parameter, "SystemParametersInfoA") &&
+			PORT_SYSTEM_FIND(port_system_user, port_system_desktop, "GetDesktopWindow") &&
+			PORT_SYSTEM_FIND(port_system_user, port_system_iconic, "IsIconic") &&
+			PORT_SYSTEM_FIND(port_system_kernel, port_system_ticks, "GetTickCount")))
 	{
 		snprintf(why, room, "the system's window libraries lack a call the window needs");
 		port_system_let_go();
 		return 0;
 	}
 #undef PORT_SYSTEM_FIND
+	/* two calls the window does without when the system lacks them: the
+	   process marked aware of the display's density, before any size is
+	   read, so that sizes are the display's own pixels and the system
+	   does not enlarge and soften the picture on a scaled display; and
+	   the display kept on while the window is open (a gamepad's input
+	   does not count as the user's for the display's idle time) */
+	*(void **)&port_system_density_aware = dlsym(port_system_user, "SetProcessDPIAware");
+	*(void **)&port_system_execution_state = dlsym(port_system_kernel, "SetThreadExecutionState");
+	if (port_system_density_aware)
+		port_system_density_aware();
 	instance = port_system_module(NULL);
 	memset(&window_class, 0, sizeof(window_class));
 	window_class.size = sizeof(window_class);
@@ -423,14 +513,10 @@ static int port_system_open(char *why, size_t room)
 		return 0;
 	}
 	/* the free room: the main display's work area (or, when the system
-	   does not give it, the main display's size) less the window's frame */
-	if (!port_system_parameter(PORT_SYSTEM_WORK_AREA, 0, &work, 0) || work.right <= work.left ||
-		work.bottom <= work.top)
-	{
-		work.left = work.top = 0;
-		work.right = port_system_metric(0);
-		work.bottom = port_system_metric(1);
-	}
+	   does not give it, the main display's place) less the window's frame */
+	if ((!port_system_parameter(PORT_SYSTEM_WORK_AREA, 0, &work, 0) || work.right <= work.left ||
+			work.bottom <= work.top) && !port_system_main_display(&work))
+		work.left = work.top = work.right = work.bottom = 0;
 	rect.left = rect.top = rect.right = rect.bottom = 0;
 	port_system_adjust(&rect, PORT_SYSTEM_STYLE, 0, 0);
 	free_width = (work.right - work.left) - (rect.right - rect.left);
@@ -462,6 +548,12 @@ static int port_system_open(char *why, size_t room)
 		return 0;
 	}
 	port_system_show_window(port_system_window, PORT_SYSTEM_SHOW);
+	{
+		struct port_system_rect display;
+		port_system_display(&display); /* a first reading kept for a moment when none can be had */
+	}
+	if (port_system_execution_state)
+		port_system_execution_state(PORT_SYSTEM_KEEP_DISPLAY_ON);
 	/* the mouse's motion as raw input, to this window */
 	mouse.usage_page = 1;
 	mouse.usage = 2;
@@ -533,12 +625,58 @@ static int port_system_show(const unsigned char *pixels, unsigned width, unsigne
 	return drawn;
 }
 
+/* full screen kept over its display (after each frame's events, while
+   full screen and not minimised): when the display's place and size
+   differ from the window's, the window is put over the display once the
+   display has read the same for PORT_SYSTEM_SETTLE_MS, or at once after
+   the system told of a change of the display's settings. Under Wine the
+   display's size is shared by the programs of one prefix and can read as
+   another program's for a moment (README.md); a moment is not followed, a
+   size that holds is, so a switch made in such a moment ends over the
+   display's own size all the same. */
+static void port_system_keep_full(void)
+{
+	struct port_system_rect display, at;
+	uint32_t now;
+	int changed = port_system_display_changed;
+	port_system_display_changed = 0;
+	if (!port_system_full || port_system_iconic(port_system_window) || !port_system_display(&display) ||
+		!port_system_window_rect(port_system_window, &at))
+		return;
+	if (port_system_same(&display, &at))
+	{
+		port_system_waiting = 0;
+		return;
+	}
+	now = port_system_ticks();
+	if (!changed)
+	{
+		if (!port_system_waiting || !port_system_same(&display, &port_system_waiting_rect))
+		{
+			port_system_waiting = 1;
+			port_system_waiting_rect = display;
+			port_system_waiting_since = now;
+			return;
+		}
+		if (now - port_system_waiting_since < PORT_SYSTEM_SETTLE_MS)
+			return;
+	}
+	port_system_waiting = 0;
+	port_system_place(port_system_window, NULL, display.left, display.top, display.right - display.left,
+		display.bottom - display.top, PORT_SYSTEM_KEEP_ORDER | PORT_SYSTEM_NO_ACTIVATE);
+	if (port_system_hidden)
+		port_system_clip_to_window();
+	port_window_on_refit();
+}
+
 static void port_system_pump(void)
 {
 	struct port_system_message message;
 	int taken;
 	for (taken = 0; taken < 4096 && port_system_peek(&message, NULL, 0, 0, PORT_SYSTEM_REMOVE); taken++)
 		port_system_dispatch(&message);
+	if (port_system_full)
+		port_system_keep_full();
 }
 
 static int port_system_capture(int on)
@@ -560,28 +698,6 @@ static int port_system_capture(int on)
 	return 1;
 }
 
-/* the display the window is on, its place on the desktop; when the
-   system names no display for the window (Wine's desktop without a
-   display driver names none), the main display, from the system's
-   metrics */
-static int port_system_display(struct port_system_rect *whole)
-{
-	struct port_system_monitor monitor;
-	void *display = port_system_monitor_of(port_system_window, PORT_SYSTEM_NEAREST_MONITOR);
-	memset(&monitor, 0, sizeof(monitor));
-	monitor.size = sizeof(monitor);
-	if (display && port_system_monitor_info(display, &monitor) && monitor.whole.right > monitor.whole.left &&
-		monitor.whole.bottom > monitor.whole.top)
-	{
-		*whole = monitor.whole;
-		return 1;
-	}
-	whole->left = whole->top = 0;
-	whole->right = port_system_metric(0);
-	whole->bottom = port_system_metric(1);
-	return whole->right > 0 && whole->bottom > 0;
-}
-
 /* full screen: the window without its frame over the whole display it
    is on; off: the frame, size and place it had */
 static int port_system_fullscreen(int on)
@@ -594,6 +710,7 @@ static int port_system_fullscreen(int on)
 		if (!port_system_display(&whole))
 			return 0;
 		port_system_full = 1;
+		port_system_waiting = port_system_display_changed = 0;
 		port_system_set_long(port_system_window, PORT_SYSTEM_STYLE_INDEX,
 			(int32_t)(PORT_SYSTEM_POPUP | PORT_SYSTEM_VISIBLE));
 		port_system_place(port_system_window, NULL, whole.left, whole.top, whole.right - whole.left,

@@ -24,7 +24,10 @@
    since the runtime reads gamepads itself (port/runtime/gamepad_evdev.c,
    gamepad_windows.c). HALO2_PORT_WINDOW_DRIVER picks the library's video
    driver (its "video driver" setting); the tests use its off-screen and
-   dummy drivers, which open nothing on any display. */
+   dummy drivers, which open nothing on any display. The library keeps
+   the display's screen saver off while its video is started (its own
+   default, which its "allow screen saver" setting turns round); on
+   Windows the process is asked to be aware of the display's density. */
 
 #include <dlfcn.h>
 #include <stdint.h>
@@ -229,6 +232,13 @@ static int port_library_open(char *why, size_t room)
 	/* before the start: the library's handlers of the interrupt and
 	   termination signals stay off, and a driver asked for is the one */
 	port_library_set("SDL_NO_SIGNAL_HANDLERS", "1");
+#ifdef _WIN32
+	/* Windows: the process aware of the display's density, as the
+	   system's own backend makes it (sizes in the display's pixels, the
+	   picture not enlarged by the system); a version of the library
+	   without the setting leaves it as it is */
+	port_library_set("SDL_WINDOWS_DPI_AWARENESS", "system");
+#endif
 	if (driver)
 		port_library_set("SDL_VIDEODRIVER", driver);
 	if (port_library_start(PORT_LIBRARY_VIDEO) != 0)

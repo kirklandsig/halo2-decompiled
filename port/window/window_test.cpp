@@ -90,6 +90,7 @@ static void (__cdecl *g_set_size)(void *window, int width, int height);
 static int (__cdecl *g_desktop_mode)(int display, library_mode *mode);
 static unsigned int (__cdecl *g_window_flags)(void *window);
 static int (__cdecl *g_usable)(int display, library_rect *rect);
+static int (__cdecl *g_screen_saver_on)(void);
 
 static const char *library_file()
 {
@@ -109,6 +110,7 @@ static bool load_library()
 	*(void **)&g_desktop_mode = host_dlsym(g_library, "SDL_GetDesktopDisplayMode");
 	*(void **)&g_window_flags = host_dlsym(g_library, "SDL_GetWindowFlags");
 	*(void **)&g_usable = host_dlsym(g_library, "SDL_GetDisplayUsableBounds");
+	*(void **)&g_screen_saver_on = host_dlsym(g_library, "SDL_IsScreenSaverEnabled");
 	return g_push && g_window_from_id && g_window_surface && g_set_size && g_desktop_mode && g_window_flags;
 }
 
@@ -436,6 +438,8 @@ static void mode_frames()
 		status.width == 1280 && status.height == 960 && status.scale == 2);
 	TEST_CHECK("port_window_present", "the library's surface holds the frame, each pixel 2 x 2 (the rows' room "
 		"and the fourth byte left out)", compare_window(640, 480, pitch, 2) == 0);
+	TEST_CHECK("port_window_present", "the display's screen saver is held off while the window is open (the "
+		"library's own default, not turned round)", g_screen_saver_on && g_screen_saver_on() == 0);
 	printf("NOTE backend: %s\n", status.backend);
 	make_frame(640, 480, 640 * 4, 77);
 	shown = port_window_present(g_frame, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_B);

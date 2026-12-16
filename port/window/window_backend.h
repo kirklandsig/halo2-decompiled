@@ -79,6 +79,7 @@ void port_window_on_wheel(int steps);                 /* positive away from the 
 void port_window_on_focus(int gained);
 void port_window_on_close(void);
 void port_window_on_resize(void);                     /* the inside changed size, or a part of it was uncovered */
+void port_window_on_refit(void);                      /* full screen put over its display again (counted) */
 void port_window_on_event(void);                      /* counts every event handled */
 
 /* the window's first inside size (window.c: the first frame's size times

@@ -407,7 +407,7 @@ static struct
 	int fit_whole, fullscreen, fullscreen_at_start, switch_asked, redraw;
 	unsigned aspect_width, aspect_height, fullscreen_key;
 	struct port_window_picture picture;
-	unsigned long switches, redraws;
+	unsigned long switches, redraws, refits;
 	int port, hook, focused, capture_wanted, captured, capture_on;
 	unsigned long counts_every;
 	double hook_seen;
@@ -702,6 +702,14 @@ void port_window_on_key(unsigned key, int down)
 void port_window_on_resize(void)
 {
 	pthread_mutex_lock(&port_window_lock);
+	port_window.redraw = 1;
+	pthread_mutex_unlock(&port_window_lock);
+}
+
+void port_window_on_refit(void)
+{
+	pthread_mutex_lock(&port_window_lock);
+	port_window.refits++;
 	port_window.redraw = 1;
 	pthread_mutex_unlock(&port_window_lock);
 }
@@ -1307,7 +1315,8 @@ static int port_window_open(unsigned width, unsigned height)
    as milliseconds a frame for the showing and the events and microseconds
    a read for the call before reads, and the longest frame of the run;
    then the last picture's place in the window's inside, full screen or
-   not, the switches and the frames shown again */
+   not, the switches, the frames shown again and the times full screen was
+   put over its display again */
 static void port_window_counts(void)
 {
 	unsigned long frames = port_window.frames - port_window.counted_frames;
@@ -1322,9 +1331,10 @@ static void port_window_counts(void)
 		port_window.worst_frame * 1e3,
 		port_window.open_time + port_window.show_time + port_window.events_time + port_window.read_time);
 	fprintf(stderr, "port window: the picture %u x %u at %u, %u in the window's %u x %u%s; full-screen switches %lu, "
-		"frames shown again %lu\n", port_window.picture.width, port_window.picture.height, port_window.picture.x,
-		port_window.picture.y, port_window.picture.area_width, port_window.picture.area_height,
-		port_window.fullscreen ? " (full screen)" : "", port_window.switches, port_window.redraws);
+		"frames shown again %lu, full screen fitted to its display again %lu\n", port_window.picture.width,
+		port_window.picture.height, port_window.picture.x, port_window.picture.y, port_window.picture.area_width,
+		port_window.picture.area_height, port_window.fullscreen ? " (full screen)" : "", port_window.switches,
+		port_window.redraws, port_window.refits);
 	port_window.counted_frames = port_window.frames;
 	port_window.counted_reads = port_window.reads;
 	port_window.counted_show = port_window.show_time;
@@ -1442,6 +1452,7 @@ void PORT_WINDOW_CALL port_window_read_status(struct port_window_status *status)
 	status->fullscreen = port_window.fullscreen;
 	status->switches = port_window.switches;
 	status->redraws = port_window.redraws;
+	status->refits = port_window.refits;
 	if (port_window.state == PORT_WINDOW_OPEN || port_window.state == PORT_WINDOW_CLOSED)
 	{
 		unsigned width, height;

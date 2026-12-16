@@ -67,6 +67,9 @@ struct port_window_status
 	int player_sized;         /* 1 when the window no longer has the size the frames gave it */
 	unsigned long switches;   /* full-screen switches made (on and off) */
 	unsigned long redraws;    /* frames shown again at once because the window changed size or was uncovered */
+	unsigned long refits;     /* full screen put over its display again: the display's size changed, or the
+	                             window was left off it (the system's backend, README.md "Full screen and the
+	                             display's size") */
 	int port;                 /* the gamepad port the keyboard and mouse fill; -1 none */
 	int focused;              /* the window has the keyboard focus (by its events) */
 	int capture_wanted;       /* the mouse should be captured (focus, and capture on) */

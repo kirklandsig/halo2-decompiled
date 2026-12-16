@@ -154,6 +154,18 @@ def device_hands_frames(root):
                for p in sorted((root / "port" / "graphics").glob("*.c")))
 
 
+def with_window_call(text):
+    """the device's present (graphics_target.c's text) with the window's
+    helper put before port_target_present and its call after the frame
+    file's; None when the text is not as expected"""
+    present = text.find(CALL_BEFORE)
+    call = text.find(CALL_AFTER, present) if present >= 0 else -1
+    if present < 0 or call < 0:
+        return None
+    call += len(CALL_AFTER)
+    return text[:present] + CALL_HELPER + text[present:call] + CALL_LINE + text[call:]
+
+
 def scratch_tree():
     """build/port/window/demo-tree: links to the game's source, a copy of
     port/ (file times kept, so the link's --reuse still holds) and the one
@@ -169,13 +181,10 @@ def scratch_tree():
         shutil.rmtree(tree / "port")
     shutil.copytree(ROOT / "port", tree / "port", ignore=shutil.ignore_patterns("__pycache__"))
     target = tree / "port" / "graphics" / "graphics_target.c"
-    text = target.read_text()
-    present = text.find(CALL_BEFORE)
-    call = text.find(CALL_AFTER, present) if present >= 0 else -1
-    if present < 0 or call < 0:
+    text = with_window_call(target.read_text())
+    if text is None:
         return None
-    call += len(CALL_AFTER)
-    target.write_text(text[:present] + CALL_HELPER + text[present:call] + CALL_LINE + text[call:])
+    target.write_text(text)
     return tree
 
 
