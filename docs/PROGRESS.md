@@ -5,6 +5,26 @@ The newest entry comes first.
 ## 2026-12-16: 11231 functions match
 
 ```
+matched 11231 of 11326 game functions (2579961 of 2786206 bytes, 92.60%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2173: `0x4c690` match.
+
+## 2026-12-16: 11230 functions match
+
+```
+matched 11230 of 11326 game functions (2579084 of 2786206 bytes, 92.57%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- Machine 3's batch 673 (#2175): no new matches.
+
+## 2026-12-16: 11231 functions match
+
+```
 matched 11231 of 11326 game functions (2580973 of 2786206 bytes, 92.63%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
