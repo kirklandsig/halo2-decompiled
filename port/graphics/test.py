@@ -160,6 +160,17 @@ HASH_MODE = "vulkan-hash"
 # draws on w, less or equal and equal, among them): some in the runs on
 # Vulkan with it, none without
 EARLY_OFF_MODE = "vulkan-no-early-depth"
+# round 356 (lane 8's request of its round 331): the frame file without a
+# number holds whatever frame the once-a-second write last landed on, so
+# under load it can be any frame. It is now checked as the frame its notes
+# name (the notes and the picture are written together, one frame's), by
+# that frame's line or its "drawn" line, with the notes' size (a frame
+# such as pixel_test.cpp's fifth has a drawn line and no frame line). This
+# run writes, by number, the first frame of each test known only by its
+# drawn line (draw_test.cpp's and pixel_test.cpp's fifth), and puts it
+# through the same check, so that path is tested on every run, not only
+# when the timing lands on it; tests with no such frame have no such run
+DRAWN_MODE = "headless-drawn"
 
 # a game object: the port's clang command, taken from port/probe.py's own
 # command() (the msvc-elf target, gnu++11, the fastcall default, the whole
@@ -521,6 +532,61 @@ def checksum(data):
     return value
 
 
+def drawn_lines(output):
+    """a test's "drawn N <checksum>" lines: {N: checksum}, the checksum of
+    what the backend held right before frame N was presented"""
+    found = {}
+    for line in output.splitlines():
+        m = re.match(r"^drawn (\d+) ([0-9a-f]{8})$", line)
+        if m:
+            found[int(m.group(1))] = int(m.group(2), 16)
+    return found
+
+
+def only_drawn(frames, drawn):
+    """the frames the test knows only by their drawn line (none, or another
+    checksum, on their frame line), lowest first"""
+    return sorted(n for n, value in drawn.items() if n not in frames or frames[n][2] != value)
+
+
+def frame_file_known(frame_file, picture, frames, drawn):
+    """round 356 (lane 8's request of its round 331): whether a frame file
+    holds, byte for byte, the frame its notes name (the notes beside it
+    and the picture are written together, one frame's): by that frame's
+    line (size and checksum), or by its drawn line (checksum) with the
+    notes' size. Returns (held, number, how)"""
+    notes = pathlib.Path(str(frame_file) + ".txt")
+    lines = notes.read_text().splitlines() if notes.exists() else []
+    number = next((int(line.split("\t")[1]) for line in lines if line.startswith("frame\t")), 0)
+    size = next((tuple(int(x) for x in line.split("\t")[1].split(" x ")) for line in lines
+                 if line.startswith("size\t")), None)
+    if picture is None or not number or size is None or picture[:2] != size:
+        return False, number, "FAILS (frame %d in the notes, size %r, picture %r)" % (
+            number, size, picture[:2] if picture else None)
+    value = checksum(picture[2])
+    if number in frames and frames[number][:2] == size and frames[number][2] == value:
+        return True, number, "its frame line"
+    if number in drawn and drawn[number] == value:
+        return True, number, "its drawn line"
+    line = frames.get(number)
+    return False, number, "FAILS (frame %d: %d x %d %08x; its frame line %s, its drawn line %s)" % (
+        number, picture[0], picture[1], value, "%d x %d %08x" % line if line else "none",
+        "%08x" % drawn[number] if number in drawn else "none")
+
+
+def frame_file_presented(picture, frames, drawn):
+    """round 356: the frames of the test a picture is, byte for byte, by
+    their frame line (size and checksum) or their drawn line (checksum,
+    with the size every frame line of the test gives), lowest first"""
+    if picture is None:
+        return []
+    sizes = set(shape[:2] for shape in frames.values())
+    value = checksum(picture[2])
+    return sorted(n for n in set(frames) | set(drawn)
+                  if (n in frames and frames[n][:2] == picture[:2] and frames[n][2] == value) or
+                  (n in drawn and drawn[n] == value and sizes == {picture[:2]}))
+
+
 def run_frame_tests(objs, log, report, require_vulkan):
     """frame_test.cpp on the headless device and with the Vulkan backend
     on; returns 0 when every check passes, both frame files hold the frame
@@ -539,11 +605,15 @@ def run_frame_tests(objs, log, report, require_vulkan):
         depth_words = {}
         window_off = []
         early = {}
+        # round 356: the frames the headless run knows only by their drawn
+        # line (DRAWN_MODE writes the first of them)
+        by_drawn = []
         for mode in ("headless", "headless-one-thread", "vulkan", "vulkan-check", "vulkan-host-blend", "headless-newest",
-                     "vulkan-refused", TURNS_MODE) + WINDOW_MODES + EVERY_MODES + VERTEX_MODES + (NOTES_MODE,
-                                                                                                    HASH_MODE,
-                                                                                                    EARLY_OFF_MODE):
+                     DRAWN_MODE, "vulkan-refused", TURNS_MODE) + WINDOW_MODES + EVERY_MODES + VERTEX_MODES + (
+                         NOTES_MODE, HASH_MODE, EARLY_OFF_MODE):
             if (mode in EVERY_MODES or mode == NOTES_MODE) and stem != "frame_test":
+                continue
+            if mode == DRAWN_MODE and not by_drawn:
                 continue
             if mode in (HASH_MODE, EARLY_OFF_MODE) and stem != "pixel_test":
                 continue
@@ -595,7 +665,7 @@ def run_frame_tests(objs, log, report, require_vulkan):
             # whose frame must be the same bytes
             env["HALO2_PORT_RASTER_THREADS"] = "1" if mode == "headless-one-thread" else "4"
             if mode != "headless-newest" and mode not in EVERY_MODES and mode != NOTES_MODE:
-                env["HALO2_PORT_FRAME_NUMBER"] = str(FRAME_FILE_NUMBER)
+                env["HALO2_PORT_FRAME_NUMBER"] = str(by_drawn[0] if mode == DRAWN_MODE else FRAME_FILE_NUMBER)
             if mode in EVERY_MODES or mode == NOTES_MODE:
                 env["HALO2_PORT_FRAME_FILE_SECONDS"] = "0"
             if mode == NOTES_MODE:
@@ -845,6 +915,9 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 report.append("vertex stage (%s, %s): %s" % (test, mode, what))
                 if not fine:
                     status = 1
+            if mode == "headless":
+                # round 356: the frames known only by their drawn line
+                by_drawn = only_drawn(frames, drawn_lines(result["output"]))
             if mode == "headless-newest":
                 # without a frame number the first frame is written, then
                 # the newest at most once a second: one of the test's frames.
@@ -852,22 +925,45 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 # of (draw_test.cpp's frame 5: its "frame 5" line is the
                 # test's own copy, not the picture) is known by its "drawn N"
                 # line, the checksum of what the backend held right before
-                # that frame was presented; the size is that frame's
-                shown = dict(frames)
-                for line in drawn[mode]:
-                    m = re.match(r"^drawn (\d+) ([0-9a-f]{8})$", line)
-                    if m and int(m.group(1)) in frames:
-                        shape = frames[int(m.group(1))]
-                        shown[-int(m.group(1))] = (shape[0], shape[1], int(m.group(2), 16))
-                held = picture is not None and any(
-                    picture[:2] == shape[:2] and checksum(picture[2]) == shape[2] for shape in shown.values())
-                which = [n for n, shape in sorted(shown.items(), key=lambda kv: abs(kv[0]))
-                         if picture is not None and picture[:2] == shape[:2] and checksum(picture[2]) == shape[2]]
-                report.append("frame file without a number (%s, headless): %s" % (
-                    test, "holds a frame the test presented, byte for byte (%s)" % (
-                        "frame %d by its drawn line" % -which[0] if which[0] < 0 else "frame %d" % which[0])
-                    if held else "FAILS"))
+                # that frame was presented. Round 356 (lane 8's request of its
+                # round 331, the line failing under load): the file is
+                # checked as the frame its notes name, by that frame's line
+                # or its drawn line, with the notes' size (pixel_test.cpp's
+                # frame 5 has a drawn line and no frame line, so round 353's
+                # rule, which took the size from the frame line, failed it)
+                shown = drawn_lines(result["output"])
+                held, number, how = frame_file_known(frame_file, picture, frames, shown)
+                said = "holds frame %d of %d presented (the frame its notes name), byte for byte, by %s" % (
+                    number, max(list(frames) + list(shown) + [0]), how)
                 if not held:
+                    # the writer puts the picture in place, then the notes;
+                    # at exit it is given at most 5 s to finish
+                    # (port_frame_writer_finish), so on a very loaded host the
+                    # notes can be the frame before the picture's: then any
+                    # frame the test presented
+                    other = frame_file_presented(picture, frames, shown)
+                    if other:
+                        held = True
+                        said = "holds frame %d of %d presented, byte for byte, the notes beside it frame %d's (the " \
+                            "writer still had the picture's notes at exit)" % (
+                                other[0], max(list(frames) + list(shown) + [0]), number)
+                report.append("frame file without a number (%s, headless): %s" % (test, said if held else how))
+                if not held:
+                    status = 1
+                continue
+            if mode == DRAWN_MODE:
+                # round 356: the first frame known only by its drawn line,
+                # written by number and put through the check above, as if
+                # the once-a-second write had landed on it
+                held, number, how = frame_file_known(frame_file, picture, frames, drawn_lines(result["output"]))
+                fine = held and number == by_drawn[0] and how == "its drawn line" and result["status"] == 0 and \
+                    result["done"]
+                report.append("frame file at a frame known only by its drawn line (%s, headless): %s" % (
+                    test, "frame %d, the first of the frames it knows only by their drawn line (%s), passes the "
+                    "check of the frame file without a number, by its drawn line and its notes' size" % (
+                        number, ", ".join(str(n) for n in by_drawn))
+                    if fine else "FAILS (frame %d of %r: %s, exit %s)" % (number, by_drawn, how, result["status"])))
+                if not fine:
                     status = 1
                 continue
             if mode in EVERY_MODES:

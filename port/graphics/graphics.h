@@ -723,14 +723,15 @@ int port_pixel_shade(struct port_pixel_state const *state, float const diffuse[4
 int port_pixel_finish(struct port_pixel_state const *state, float color[4], DWORD destination);
 /* round 352, for lane 2's compiled pixel program (graphics_pixel.c, its
    round 237; graphics_raster.c calls it): made once a draw from the
-   state, a band's part of it per drawing thread (PORT_RASTER_THREADS
-   bands at most), and a pixel through it as through port_pixel_shade,
-   port_pixel_lods_at and port_pixel_finish. The mode is
+   state, a band's part of it per band (PORT_RASTER_BANDS at most,
+   graphics_raster.c's), and a pixel through it as through
+   port_pixel_shade, port_pixel_lods_at and port_pixel_finish. The mode is
    HALO2_PORT_PIXEL_PLAN's; port_pixel_rounds_nearest whether the host
    rounds a channel's byte to the nearest, ties to even. Declared here so
    the two files need no declarations of their own; the definitions are
-   lane 2's. */
-#define PORT_RASTER_THREADS 8
+   lane 2's. Round 356 (lane 2's request 6 of its round 241): no thread
+   count here any more (nothing read it; since lane 2's round 239 a plan's
+   parts are the raster's bands, not its threads). */
 struct port_pixel_plan;
 int port_pixel_plan_mode(void);
 struct port_pixel_plan *port_pixel_plan_begin(struct port_pixel_state const *state);
@@ -750,7 +751,13 @@ int port_pixel_rounds_nearest(void);
    plan shades a row's pixels a span at a time; a pixel of the span given
    in its lane (its textures read and its inputs kept), and the span's
    pixels shaded together, each pixel's colour into out by lane. The
-   definitions are lane 2's. */
+   definitions are lane 2's. Round 356 (lane 2's request 3 of its round
+   241): with the span's width (PORT_RASTER_SPAN pixels, the same value
+   graphics_raster.c defines) and whether spans are on at all
+   (port_pixel_span_mode, HALO2_PORT_PIXEL_SPAN's answer), so lane 2's
+   two files can drop their own declarations. */
+#define PORT_RASTER_SPAN 4
+int port_pixel_span_mode(void);
 int port_pixel_plan_spans(struct port_pixel_plan const *plan);
 void port_pixel_plan_span_pixel(struct port_pixel_plan *plan, unsigned band, unsigned lane,
 	struct port_pixel_state const *state, float const diffuse[4], float const specular[4], float const texture[4][4],
