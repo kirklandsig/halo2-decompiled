@@ -57,10 +57,11 @@
    worked exactly as by one thread, its tests, blend and writes in the
    draw's order, and the target's bytes are the same. The threads:
    HALO2_PORT_RASTER_THREADS (1 for none), else the host's processors, at
-   most PORT_RASTER_THREADS. */
+   most PORT_RASTER_THREADS_AT_MOST. */
 
 #define _GNU_SOURCE
 #include <fenv.h>
+#include <limits.h>
 #include <math.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -723,6 +724,7 @@ int port_pixel_plan_shade(struct port_pixel_plan *plan, unsigned band, struct po
 	float const diffuse[4], float const specular[4], float const texture[4][4], float fog, float out[4]);
 void port_pixel_plan_lods_at(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state *state,
 	struct port_lod_planes const *planes, float column, float row, float lods[PORT_TEXTURE_STAGES]);
+void port_pixel_plan_lods_triangle(struct port_pixel_plan *plan, unsigned band, struct port_lod_planes const *planes);
 int port_pixel_plan_finish(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state,
 	float color[4], DWORD destination);
 void port_pixel_plan_bytes(struct port_pixel_plan *plan, unsigned band, int same);
@@ -1081,7 +1083,9 @@ static unsigned long port_raster_span_out(struct port_pixel_state *pixel, struct
 	return written;
 }
 
-#define PORT_RASTER_THREADS 8
+/* round 241 (speed): up to 16 threads (was 8, as PORT_RASTER_THREADS);
+   every pixel is drawn the same way by whichever thread takes its band */
+#define PORT_RASTER_THREADS_AT_MOST 16
 /* round 239 (speed): a shared draw's bands: four for each thread, or as
    many as HALO2_PORT_RASTER_BANDS asks (a measurement), up to
    PORT_RASTER_BANDS (the threads take them one at a time, so a thread
@@ -1290,6 +1294,10 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 				lod_per_pixel = port_triangle_lod_planes(triangle, pixel, &lod_planes);
 				if (lod_per_pixel && band == 0)
 					port_pixel_counts.lod_per_pixel++;
+				/* round 240 (speed): the planes set out once for the
+				   plan's level of detail at each pixel */
+				if (lod_per_pixel && plan)
+					port_pixel_plan_lods_triangle(plan, band, &lod_planes);
 				/* the depth's plane: the window z (weighed on the screen as
 				   the colours), or one over w, which is what the screen
 				   weighs evenly for w */
@@ -1380,6 +1388,19 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 				continue;
 			for (i = 0; i < 3; i++)
 				row_edge[i] -= (long long)first * edge_step[i];
+			/* round 241 (speed): an edge's value goes from its value at the
+			   row's first column to its value at the last, one step a
+			   column; when every one of them fits a 32-bit whole number, the
+			   weights below convert it as one (the same number rounded the
+			   same way, without the 64-bit conversion's trip through memory) */
+			int narrow = 1;
+			for (i = 0; i < 3; i++)
+			{
+				long long at_first = row_edge[i] - edge_step[i];
+				long long at_last = row_edge[i] - (long long)(last - first + 1) * edge_step[i];
+				if (at_first < INT_MIN || at_first > INT_MAX || at_last < INT_MIN || at_last > INT_MAX)
+					narrow = 0;
+			}
 			for (column = left + first; column <= left + last; column++)
 			{
 				float value[4], share[3] = { 0.0f, 0.0f, 0.0f };
@@ -1413,7 +1434,9 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 								continue;
 							}
 						}
-						depth = d <= 0.0f ? 0 : d >= 16777215.0f ? 16777215u : (DWORD)(d + 0.5f);
+						/* round 241 (speed): below 16777215.5 the conversion
+						   through a signed whole number cuts the same */
+						depth = d <= 0.0f ? 0 : d >= 16777215.0f ? 16777215u : (DWORD)(int)(d + 0.5f);
 					}
 					depth_word = (DWORD *)(pixel->depth_bits + (size_t)row * pixel->depth_pitch) + column;
 					if (port_close_map && pixel->depth && (depth == (*depth_word >> 8) + 1 || depth + 1 == (*depth_word >> 8)))
@@ -1427,7 +1450,8 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 					   opposite it over the area) times its 1/w, over the sum */
 					float sum;
 					for (i = 0; i < 3; i++)
-						share[order[(i + 2) % 3]] = (float)edge[i] * over_area * over_w[order[(i + 2) % 3]];
+						share[order[(i + 2) % 3]] = (narrow ? (float)(int)edge[i] : (float)edge[i]) * over_area *
+							over_w[order[(i + 2) % 3]];
 					sum = share[0] + share[1] + share[2];
 					sum = sum > 0.0f ? 1.0f / sum : 0.0f;
 					for (i = 0; i < 3; i++)
@@ -1569,8 +1593,8 @@ static unsigned port_raster_band_limit;       /* round 239: the bands a shared d
 static unsigned long port_raster_generation;  /* one more for each shared draw */
 /* round 239 (speed): each thread is woken alone, and only for a draw with
    rows of its own: the draw it is to work on, and its wake-up */
-static unsigned long port_raster_go[PORT_RASTER_THREADS];
-static pthread_cond_t port_raster_wake[PORT_RASTER_THREADS];
+static unsigned long port_raster_go[PORT_RASTER_THREADS_AT_MOST];
+static pthread_cond_t port_raster_wake[PORT_RASTER_THREADS_AT_MOST];
 static unsigned long port_raster_shared;      /* draws shared between the threads */
 
 /* round 238 (speed): the draws' census (at the end of this file) */
@@ -1660,15 +1684,15 @@ static void *port_raster_thread(void *argument)
 
 /* the threads, the first time a draw could share: as many as
    HALO2_PORT_RASTER_THREADS asks, or the host's processors, at most
-   PORT_RASTER_THREADS (the drawing thread among them) */
+   PORT_RASTER_THREADS_AT_MOST (the drawing thread among them) */
 static void port_raster_start_threads(void)
 {
 	char const *asked = getenv("HALO2_PORT_RASTER_THREADS");
 	long wanted = asked && *asked ? strtol(asked, NULL, 10) : sysconf(_SC_NPROCESSORS_ONLN);
 	unsigned made = 1, i;
-	if (wanted > PORT_RASTER_THREADS)
-		wanted = PORT_RASTER_THREADS;
-	for (i = 0; i < PORT_RASTER_THREADS; i++)
+	if (wanted > PORT_RASTER_THREADS_AT_MOST)
+		wanted = PORT_RASTER_THREADS_AT_MOST;
+	for (i = 0; i < PORT_RASTER_THREADS_AT_MOST; i++)
 		pthread_cond_init(&port_raster_wake[i], NULL);
 	while ((long)made < wanted)
 	{

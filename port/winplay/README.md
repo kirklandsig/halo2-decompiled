@@ -16,6 +16,7 @@ file.
 | --- | --- |
 | `run.py` | the run harness: builds the Windows image with port/link.py (or uses one built before with the same settings), runs it under Wine in a prefix of its own with no display, keeps the frames asked for, and writes a short run report under `build/winplay/NAME/` |
 | `test.py` | checks the harness with no game data, no Windows image and no Wine |
+| `scripts/look-walk.txt` | walk.txt's steps in a round of 20 s (the view up 3 s, down 3 s, forward 8 s) |
 | `scripts/walk.txt` | a second gamepad script for `--then`: what the pad does once a campaign level has given the player the controls (the view up and down, then forward, a turn, forward); sticks only |
 
 It reads and calls port/play's files and never changes them: the gamepad
@@ -47,6 +48,10 @@ lld-link) and Wine:
     python3 port/winplay/run.py --script campaign --script-hold 8 --then walk --then-repeat \
         --seconds 1200 --xbe FILE --watch camera --name where   # the render camera read every second:
                                                   # where the player is and which way the view points
+    python3 port/winplay/run.py --pad follow --answer-view --script campaign --script-hold 8 \
+        --seconds 1500 --stand-in g_484b38 --xbe FILE --name answer   # the runtime's own script
+                                                  # reader follows the run's copy, and the harness
+                                                  # adds the level's look tests' answers to it
     python3 port/winplay/run.py --no-data --seconds 20   # start-up and the frame loop only
     python3 port/winplay/run.py --script campaign --dry-run   # the commands and settings, no run
     python3 port/winplay/run.py --compare first build/play/first/report.json   # against a Linux run
@@ -160,7 +165,16 @@ not changed.
   before its pause: in the one run whose press had that frame alone, the
   title took it. So an unattended run does not spend its whole time
   limit on a lost first press. This needs the frame notes: ask for a
-  frame (`--every 10`).
+  frame (`--every 10`). Only a pause that begins before the script's
+  second press went down is taken for the title's: the menus took that
+  press, so a later pause is a load's. (Round 333: with the port pull
+  request's images the start's pause lasted 2.5 to 5.0 s where it was
+  seen (17 runs), close to the rule's 2.5 s, and in three runs of the
+  first batch none was seen: those were started again 200 s on, from a
+  pause in the first level's load, after the menus had taken every
+  press. Such a run is now not started again, and its title time is not
+  noted; 4 later runs with `auto` found the title at 9.1 to 10.3 s and
+  were not started again.)
 - `--script-delay SECONDS` is used as it is, and such a run is never
   started again; `0` runs port/play's own times.
 - `--script-hold SECONDS` holds every press that long or longer (default
@@ -226,7 +240,132 @@ step of the second script its spans (from the step to the next, numbered
 within a round from the run's own script copy): how far the point went
 inside each and how the direction turned (up-down and to the side, in
 degrees, the third float being up), with how many spans moved or turned.
-`--report-only` sums `watch.tsv` up again.
+`--report-only` sums `watch.tsv` up again: each read's run second is kept
+to the millisecond, in the watcher as in the table, so a read taken just
+after a step falls in the same span both times (round 333: with tenths of
+a second in the table, the coordinator's busy-machine run of the test
+summed one read into the step before; the report's own numbers were
+right).
+
+**The harness at the pad (`--pad live`, `--pad follow`, `--answer-view`).**
+On main the runtime reads a script once, at the game's start, so a
+script cannot wait for the game. With `--pad live` the harness plays the gamepad itself, from
+outside, the way `--watch` reads the game. The Windows gamepad backend
+(`port/runtime/gamepad_windows.c`) loads the library that
+`HALO2_PORT_GAMEPAD_LIBRARY` names in place of the system's, and
+port/runtime's own test has a stand-in for that library
+(`gamepad_windows_test.cpp` built with its library define): its four
+gamepads are records in the library's own memory that nothing but a
+test sets. The harness builds that stand-in as `port/runtime/test.py`
+builds it for its test (the source file, the define and the export list
+come from test.py's `WINDOWS_TEST_LIBRARIES`, read without running
+test.py), once, into `build/winplay/pad-library/` (again when the source
+or the table changes; `--pad-library FILE` uses a file built elsewhere).
+The run gets the library and no script. The harness finds the library
+in the run's process (a mapping whose PE header has an export table
+naming the records), notes the record's address, plugs the first
+gamepad in, and writes its buttons, triggers and sticks through
+`/proc/<pid>/mem` as the steps of the run's script copy come due: the
+same steps, at the same seconds counted from the moment it found the
+library (the game's `XInitDevices` loads it), each time's steps as one
+state, a press as a down and an up. The record's layout (the fields and
+their types, so their offsets) and the button bits are read from the
+stand-in's source; the game's button names map to the library's as
+`gamepad_windows.c` maps them back (the white button is the left bumper,
+the black the right; the triggers are bytes). Each step goes into the
+run's lines as the runtime's script reader writes it, so the report's
+gamepad list, presses and frames-while-down read the same. Nothing of
+the game is written: only the stand-in library's gamepad record, as a
+gamepad's own driver would. The report says when the library was found,
+how many of the script's steps were made and how many writes there were.
+Linux hosts only (`/proc`), and only a process the harness started.
+
+`--pad follow` uses the runtime's own script reader instead, once it can
+follow its file (port/runtime's round 280: with
+`HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW=1` it reads the file again every 50 ms
+from the end of its last whole line, each line added becomes a step, and
+a `+TIME` on it counts from the moment it was read). The run reads a copy
+of the first script (`gamepad-script.txt` in the run's folder, never
+port/play's own file) with that setting, and the harness adds lines to
+the copy as the run goes: the second script (`--then`) a round at a
+time, the first round once the runtime has noted the first script's last
+step, each next round once it has noted the round before's last step,
+each under its heading. A round's times are on the runtime's own clock
+(the script's seconds, which the runtime's notes give): the first round
+starts as far after the second the runtime made the first script's last
+step at as `--then-at` (or the 10 s gap) puts it, and each next one a
+script length after the one before, so the rounds keep their length and
+do not drift, and no round is written ahead (a round's first step whose
+time has just passed when it is read is made at once). Rounds timed
+from each read instead (`+TIME` from the read) drifted 0.25 s a round in
+round 333's first runs (3.1 and 3.3 s over 20 rounds); on the runtime's
+clock 13 rounds came 59.8 to 60.2 s apart, 0.03 and 0.18 s off over 12
+rounds, with both C libraries. The view answer's steps (`--answer-view`) are added as it
+chooses them, each a line made at once (`+0 stick right 0 -1  # look test
+1: the view down`). The runtime makes and notes every step itself, on
+the game's own gamepad path, so nothing is written into the run's
+process, no stand-in library is built, and the same runs would work on
+a Windows host; only the camera is still read through `/proc` for the
+answer. The harness reads port/runtime's `gamepad_script.c` for the
+setting's name and refuses `--pad follow` when it is not there (main's
+runtime until the port pull request that carries round 280 lands); it
+waits for the runtime's line that it reads the copy and says whether
+that line said it follows it. The report says when the runtime read the
+copy, how many lines and steps the harness added (and rounds of the
+second script), and how many steps the runtime noted. Where the live pad
+writes a record the game reads at its next frame, a followed line is
+read within 50 ms; both move the same steps, so the answer below works
+with either.
+
+`--answer-view` (with `--pad follow` or `--pad live`, in place of `--then`) answers the
+second campaign level's look tests from the camera once the first script
+is over (10 s after its last step), then walks. The level opens with
+three look tests (port/play's README, round 393: the view down, then up,
+then down again; a push of the look stick held 2 s passes each), and it
+takes the view going the wrong way while a test waits as a wish for the
+other way round: in round 331's runs the view went from normal to
+inverted and back in the middle of one push, and a script of fixed
+seconds met the tests at a bad moment again and again. Between the tests
+the view is held still. So the answer pushes for one view direction at a
+time and goes on to the next only once the view has gone the way asked
+and got there: a push held 2 s, judged 1.5 s after it ends, the next 4 s
+later; when frames come slowly each is longer (the push 2.5 frame times
+at least, its judging 2, the stillness before it 2, the frame time taken
+from the run's newest frame notes: in a busy level the game draws under a
+frame a second and reads the stick and moves the camera late). A push
+moved the view when the camera's up-down angle changed by 30 degrees or
+more (a 2 s push moved it 70 to 171 in the level; a scene's camera tilted
+6 to 22 in a push) while its point stayed within 0.6 (the eyes move up to
+0.25 as the view tilts; a scene's camera flies), the view turned less
+than 5 degrees to the side, and the camera was still before the push
+(under 1 degree and 0.05 between reads) and still again at its end. A
+push that moved the view the way asked and left it 20 degrees or more
+that way answered its test; one that moved it that way but less far is
+made again (a test still waiting when the next push comes the other way
+takes it as a wish for inverted look: round 332's first runs; one test
+waited on with the view at -15 degrees, one was met at +21). A push that
+moved the view the other way shows that the stick is inverted, and the
+next push for the same direction takes the stick's other way. A view
+that does not move and already points 60 degrees or more the way asked,
+twice, has its test met. A view held 60 degrees the other way, twice,
+before any push has shown the stick's way, gets the stick's other way
+next. Both only once a push has tilted the view 30 degrees with its
+point still (the player's view): before that, a menu's camera held
+steep and still was taken as the first test met, in 6 of 8 runs of
+round 332's second batch. After the three it pushes the move stick forward 4 s; once the
+camera's point moves 0.5 or more, the player walks, and the harness
+walks a square spiral (4, 4, 8, 8, ... 24 s, a full turn right of 0.5 s
+after each, as port/play's tutorial script) to the time limit; until
+then it pushes the look stick once more, the view's way in turn, between
+two tries. With the live pad its steps are noted in the run's lines
+from line 100001 on, and with a followed script they are the copy's own
+lines after the first script's, each with what it was for; the report has a table of every push (the
+stick's way, whether it was the view's answer and which way the view
+went, the up-down change, how far the point moved) and `answer.tsv` the
+same. The camera is watched and found among the watched values by its
+name, whatever else is watched (`--watch camera` is added, read every
+0.5 s unless `--watch-every` says); a frame is kept every 60 s when no
+frame is asked for, for the frame notes.
 
 The report says which delay and hold were used and why, when the title
 screen's first frame came and the frame before its pause, how long after
@@ -306,7 +445,8 @@ setting first. Stand-ins for port/link.py and for Wine, written into a
 scratch folder, write what a build and a run write:
 
 - the harness's copies of the Windows start-up's lines and exit statuses
-  are what `port/runtime/windows/start.c` writes, and its crash and
+  are what `port/runtime/windows/start.c` writes (an exit status as its
+  number or as a name the file defines to it), and its crash and
   missing-function patterns and the options it passes are port/link.py's
   (each skipped when the file is not there);
 - the dry run's commands and environment: no display, the harness's own
@@ -346,7 +486,8 @@ scratch folder, write what a build and a run write:
   title's first; a press that goes down in the pause and is still down
   at the title's first frame is not; a delay given as a number is run as
   it is, and the report says the press came before its screen and was
-  not taken, and why;
+  not taken, and why; and a run started again with a followed script
+  reads the new copy and still follows it (both runs' settings);
 - `--xbe`: the player's executable reaches the run spelled for `Z:`,
   is found unchanged, and is not named in the report or the dry run, a
   line of the run that names it included; the loader's line when it
@@ -380,7 +521,47 @@ scratch folder, write what a build and a run write:
   program would and writes the camera's values at the map's address as
   the second script's sticks play: the harness finds the process by the
   header, the forward step has a path and the view-up step a turn up, a
-  global the map lacks is named, and `--report-only` gives the same;
+  global the map lacks is named, and `--report-only` gives the same, its
+  spans to the read (passes 12 of 12 run at once on a busy machine);
+- `--pad live`: port/runtime/test.py's table entry for the stand-in
+  library read without running the file (another file's table, and one
+  with no entry), the gamepad record's offsets and the button bits read
+  from the stand-in's source (a record without its buttons refused), a
+  script's steps in the runtime's order (a press as a down and an up),
+  each step on the record as `gamepad_script.c` makes it, with the
+  runtime's note, and a library's records found through its PE export
+  table in memory (no image where there is none); skipped when
+  port/runtime's files are not there;
+- `--pad live --answer-view`: two whole runs whose stand-in Wine maps the
+  image's file and a file laid out as the stand-in library is in memory,
+  and plays a level with three look tests (the view down, up, down; held
+  still a second after each), the second with the look stick inverted:
+  the run gets the library and no script, the harness finds the library
+  and plays the first script's press on the record (the stand-in sees
+  its button and the gamepad plugged in), answers the three tests in
+  order (in the inverted level after a push that moved the view the
+  other way, and one at the far end that did not move it), tries the
+  move stick and walks; the report has the steps with their notes and
+  the answer's table, and `answer.tsv` its rows; `--answer-view` without
+  `--pad follow` or `--pad live`, or with `--then`, is refused;
+- `--pad follow`: port/runtime's source read for the setting (refused
+  without it), a second script's round moved to its start on the
+  script's clock with its heading (comments in the first round only, a
+  `+TIME` line kept), the answer's steps added as lines made at once with
+  their notes and their lines given back, the pad ready once the
+  runtime's line says it reads the copy and a runtime that does not say
+  it follows it named; and two whole runs against a stand-in Wine whose
+  script reader follows the run's copy as port/runtime's does (the lines
+  added since its last read, `+TIME` from that read): the first with the
+  first script's press and the view answer, the same level as
+  `--pad live`'s (the copy has the answer's lines, the report the
+  steps with their notes and the reader's own count), the second with a
+  repeated second script added a round at a time (the rounds about a
+  second apart, as the script's length, with no drift over the run, the
+  first at `--then-at`, each under its heading);
+- the view answer's rule for a view already there, without a run: a
+  camera held still and steep is not the first test met before a push
+  has tilted the view, and is after;
 - a crash read by the image's map (function, offset, source file, the
   access; of the stack's words only those in the image's code that follow
   a call), the report written again, a crash before the game's main, a
@@ -393,13 +574,13 @@ scratch folder, write what a build and a run write:
   traced run's table, with the channel's lines out of the kept output;
 - the comparison of two runs' frames, a port/play report among them.
 
-## How far a run gets (rounds 328 to 331, 2026-12-15 and 16)
+## How far a run gets (rounds 328 to 333, 2026-12-15 and 16)
 
 Wine 10.0 with no display, the Vulkan backend (through Wine to the host's
 software Vulkan driver), the image of `port/link.py --port-opt 3
 --windows` on main as it was (1,828 objects, no name missing with either
 C library; 8.3 MB each), port/play's `campaign.txt`. The machine was busy
-with other work in all three rounds (load 55 to 140 on 32 processors), so
+with other work in every round (load 55 to 178 on 32 processors), so
 every time below moves by tens of seconds from run to run.
 
 **On main, both C libraries' images reach the furthest point the Linux
@@ -557,6 +738,117 @@ the render camera every second (`--watch camera`).
   where main's optimised image faults, and plays the level to a 1,200 s
   limit with no fault.
 
+**Round 332: the harness at the pad.** Main's images (8,832,512 and
+8,833,024 bytes, no name missing; the link's list again says the
+loader's file "does not compile") stop at stop 9: frame 736 at 280.4 s
+(`msvcrt`) and 734 at 272.7 s (`ucrtbase`). Images with the loader's
+Windows form built in its place (lane 7's, as their round 324 has it;
+a scratch build, no file of this folder) pass it with both libraries in
+every run, and in the level the harness played the gamepad itself and
+answered the look tests from the camera (`--pad live --answer-view`;
+1,500 s each, the executable named, a frame every 10 s):
+
+- *Where the answer keeps up, the player walks, with both libraries and
+  optimised.* In the first batch (load 70 to 90) 5 of 6 runs walked
+  (`msvcrt` 3 of 3, `ucrtbase` 2 of 3, the optimised pair among them).
+  In the four that took nothing for a test before the level, the three
+  tests were answered 15 s after the level gave the controls (651 to
+  726 s into the run) and the player walked 57 to 74 s after them, the
+  spiral taking them 5.2 to 9.9 units from the level's start along 121
+  to 148 units of path.
+- *Where it does not, the level waits.* What failed in this round's runs
+  was mostly the harness's count of the tests parting from the level's,
+  each time for a cause now fixed (port/play also found a second branch
+  after the third look test, where the player never moves, so some runs
+  may have been in that): a scene's camera tilting 6 to 22 degrees
+  taken as a test (then 5 degrees were enough), a menu's camera held
+  steep and still taken as the first test met (6 of 8 runs of the second
+  batch, at load up to 178), pushes too short when the level draws under
+  a frame a second (the second batch: 2,146 to 2,423 frames at 1,500 s
+  against 3,794 to 4,797 in the first; 1 of 8 walked), and the camera
+  read from the wrong watched value when more were watched (a third
+  batch).
+- *With every fix, every run walked.* The last batch (load 115 to 135,
+  two runs of each library, port/play's watch chains read as well) took
+  nothing for a test before the level: the controls came 686 to 738 s
+  into the runs, the three tests were answered 15 to 61 s later (one
+  run's level took the first push as a wish for inverted look, and the
+  harness took the stick's other way from the next), the walk came 42
+  to 76 s after the third, and the spiral took the player 5.0 to 8.7
+  units from the start along 80 to 132 units of path (2,927 to 4,059
+  frames at 1,500 s). In 3 of the 4 it came within 2.5 units of the
+  level's flag 1 (port/play's place test; for up to 121 s at a time),
+  and device group 6 stayed at 0 to the end in all 4: the runs reach
+  the tutorial's device group test, where port/play's Linux runs wait
+  too (port/play/README.md, round 393).
+- *The optimised build on main's source* (`--game-opt 2`, 5.0 MB each,
+  `function_16eff0`'s change now on main) goes through the load with
+  both libraries and walks in the level (from 746 and 800 s), with no
+  scratch tree.
+- *port/play's watch chains* (round 393) read the level as port/play
+  gives it for Linux: the player's unit 5.36 to 5.40 units from the
+  level's flag 1 at the start in every run, its place within 0.19 of the
+  camera's point, device group 6 at 0 in the level.
+
+**Round 333: the port pull request's images, and the runtime's followed
+script.** Main's port folders are as they were in round 332, and main's
+images (8,833,024 and 8,834,048 bytes, no name missing; the link's list
+again says the loader's file "does not compile") stop at stop 9 with both
+libraries: frame 734 at 254.4 s (`msvcrt`) and 737 at 248.1 s
+(`ucrtbase`), side by side, 0 of 9 presses lost. The coordinator's
+pending port pull request has lane 7's Windows form of the loader's file
+and port/runtime's followed script (round 280). Its images were built in a
+scratch tree of that branch with this folder in it and main's game source:
+8,912,896 and 8,913,408 bytes (optimised, `--game-opt 2`: 5,110,784 and
+5,111,296), no name missing, and the loader's file built "over the
+runtime's stand-in headers". They pass stop 9 with both libraries in
+every run: 17 runs of 1,000 to 1,500 s, at a load of 40 to 170 on 32
+processors (130 to 160 most of the time), and none faulted. The executable was named and every press
+was held 8 s, a frame kept every 10 s, and port/play's watch chains read
+every second. They also get further sooner than round 332's images: the
+title's first frame at 6.5 to 13.3 s (frame 138 to 143), the second
+level's controls at 476 to 528 s (round 332's images: 651 to 738 s at a
+load of 70 to 135), and 4.7 to 7.2 frames a second in the level. At
+1,500 s they had drawn 6,538 to 8,983 frames (round 332: 2,146 to
+4,797).
+
+- *The followed script answers the level as the live pad does.* With
+  `--pad follow --answer-view` 8 of 8 runs walked: four of the plain
+  build, two optimised and two with the `auto` delay, `msvcrt` 4 of 4
+  and `ucrtbase` 4 of 4. With `--pad live --answer-view` 4 of 5 walked.
+  In the 13 runs the three look tests were answered 15 to 46 s after the
+  controls, and none took a camera for a test before the level. The
+  walk came 7 to 25 s after the third answer, and the spiral took the
+  player 9.8 to 10.0 units from the start in 11 of the 12 that walked
+  (5.0 in the other). In the one that did not walk (`ucrtbase`,
+  optimised, live pad), 58 tries of the move stick after the third answer
+  left the unit 5.32 to 5.53 from flag 1. This is port/play's second
+  branch after the third look test, where the player never moves.
+- *The tutorial's place test, then its device group test, with both
+  libraries.* In 11 of the 13 the player's unit came within 2.5 of flag 1
+  (first at 580 to 1,287 s; nearest 0.27 to 1.24). Device group 6 stayed
+  at 0 from the controls to the limit in every run. This is where
+  port/play's Linux runs wait too.
+- *A time-based second script on the runtime's clock.* With `--then walk
+  --then-repeat` and no answer, rounds timed from each read (the first
+  form) drifted 0.25 s a round, and neither run of that batch walked (the
+  unit 5.40 from flag 1 to the end). Rounds on the runtime's own clock
+  came 59.8 to 60.2 s apart. Both runs of that batch walked from the same
+  second, 558.6 s, and came within 2.5 of flag 1 at 618 s. Whether a
+  time-based run walks is still the level's timing against the round's
+  (round 331); the two batches do not show the clock deciding it.
+- *The same pictures as the Linux build.* A Linux run of the same tree
+  (port/play, `campaign.txt`, 1,500 s, 6,215 frames, still going at its
+  limit) shares 3 to 5 kept pictures, to the byte, with each of the 9
+  Windows runs compared:
+  the black start, the still screen between the levels (307,200 pixels
+  lit, 29 colours), the second level's most kept picture (1,668 colours;
+  8 of 9 runs compared) or another view of it, and a picture of the
+  level's letterbox in 4.
+- *Both C libraries alike.* In each batch the two libraries' runs passed
+  the same points within the run-to-run spread (the two followed runs on
+  the runtime's clock walked from the same second).
+
 **An optimised game build** (`--link-arg=--game-opt --link-arg=2`, 4.5 MB
 each).
 
@@ -694,26 +986,39 @@ on a busy machine does not say which build is faster there.
   into the image's data), so the report names one caller where the Linux
   report names twelve. The harness leaves the 7 out. At the time limit
   the start-up cannot say where the main thread is.
-- *The optimised game build's fault* (above): the game source's short
-  variable in `function_16eff0` (a change is on its way to main; round
-  331 found it right with both libraries).
+- *The optimised game build's fault* (above) is gone: the game source's
+  change to `function_16eff0` is on main, and in round 332 the optimised
+  image of main's source went through the load with both libraries.
 - *The loader's Windows build* (above; on main without one): six names its
   file needs that the Windows runtime's headers do not have, and a link
   that leaves the file out without a warning in its summary. A run's
   report now names the port files its image lacks or has from a scratch
   form, and `--allow-left-out` passes link.py's flag of that name on when
-  the link knows it.
-- *A script that answers the level* (port/runtime's scripted gamepad).
-  The level's view test asks at no fixed second; a script that waited for
-  what the game shows, or a script file the run read again as it grew
-  (so a harness that reads the camera could add the next steps), would
-  get the player walking in every run.
+  the link knows it. Lane 7's form is in the coordinator's port pull
+  request; it builds over the runtime's stand-in headers there, and its
+  images passed stop 9 in every run of round 333.
+- *A script that answers the level.* The level's view test asks at no
+  fixed second, so a time-based script (port/runtime's scripted gamepad)
+  gets through it in some runs only. Since round 332 the harness answers
+  it itself from the camera (`--pad live --answer-view`, through
+  port/runtime's stand-in gamepad library). Since round 333 it can also
+  answer through the runtime's own script reader (`--pad follow
+  --answer-view`, once the port pull request lands). The harness's reading of
+  the camera on a machine so busy that the level draws under a frame a
+  second is still untried with the round 332 rules: round 333's level drew
+  4.7 to 7.2 frames a second.
+- *The tutorial's device group test* (port/play). Every run that reaches
+  it waits there. port/play has not yet named the control it wants, and
+  the harness answers it once it has.
 
 **What is left before the Windows build reaches the first level:** what
 is left for the Linux build (port/play/README.md): stop 8 in the game
 source (until then `--stand-in g_484b38`), and the physics library's
-start-up values (stop 9): a Windows build of the loader's file on main.
-With both, in the scratch tests of rounds 329 to 331, the Windows image
-plays the first level's opening, reaches the second level and walks in it
-with either C library. Nothing of the Windows start-up, the Windows
-runtime or Wine stands in the way.
+start-up values (stop 9): a Windows build of the loader's file on main
+(in the coordinator's port pull request). With both, in the scratch
+tests of rounds 329 to 333, the Windows image plays the first level's
+opening, reaches the second level, answers its look tests, walks in it
+and passes the tutorial's place test, with either C library, optimised
+or not. It then waits at the device group test, as the Linux build does.
+Nothing of the Windows start-up, the Windows runtime or Wine stands in
+the way.

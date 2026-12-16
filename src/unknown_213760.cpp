@@ -2725,6 +2725,11 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // the close's validity test repeated inside its wrapper, 114 (917 B: the close's copy still coalesces); the checksum as
 // `valid &= stored == read;` 75. Diagnostic on the by-value write wrapper form: 1 to 40 unused initialised locals ahead
 // of the body all leave 114, so the coalesced close copy is not a symbol-count threshold. Body unchanged.
+// M3 lane 1 r254 (fast screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run, and each changed
+// callee MATCH; control 7 at 930 B). The keyword `inline` on a callee's one definition (it stays out of line, so this
+// caller loses that callee's register summary): on 0x213800 7; on the write 0x1a1050 7; on the resize 0x1a1310 7; on
+// the size query 0x1a15f0 7; on the close 0x1a1550 7; on all four file operations 7; on the two queue helpers
+// 0x1208b0 and 0x1209c0 7; on 0x2138f0 7 (the 7s the same code). Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {

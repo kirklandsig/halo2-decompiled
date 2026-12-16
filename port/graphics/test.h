@@ -130,6 +130,10 @@ extern "C" int __cdecl port_vulkan_weighs(void);
 /* how many of those shapes blend a pixel with the target's themselves
    (graphics_vulkan.c; 0 where the host device's blend unit blends) */
 extern "C" unsigned long __cdecl port_vulkan_blending_shapes(void);
+/* round 355: how many test the depth early, before the pixel's colours
+   (graphics_vulkan.c; 0 on the headless device and with
+   HALO2_PORT_VULKAN_DEPTH_READ=0) */
+extern "C" unsigned long __cdecl port_vulkan_depth_reading_shapes(void);
 /* the backend's pixel stage: its draws, those it left to the software
    path (by reason), its textures, samplers and pipelines, and the check's
    pixels and frames by how far apart (graphics.h; the same count) */

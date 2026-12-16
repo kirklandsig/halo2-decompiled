@@ -3351,6 +3351,16 @@ real magnitude3d(vector3f const *v);
 // `point_offset_along_vector` ray fallbacks 569 (2978 B); false-initialized `use_normal` set `true` in both arms 599
 // (2902 B); `radius <= 0.0f` early return keeping `result` for the rest 646 (2899 B); 3-component `for` loop on both
 // average exits 658 (2934 B). Body unchanged at 343.
+// M3 lane 15 r237 (H2M_FAST with 0x120790, 0x2469b0, 0x1689b0, 0x1696d0, 0x1697c0, 0x16a440 and 0x17a380, all
+// MATCH; control 343): one `vector3f ray` declared ahead of the normal test for both arms 640 (2919 B, +0x1); the
+// normal arm's negative end through `real_point3d_set(&negative, point->x, point->y, point->z)` 629 (2919 B); `hit`
+// and `face_hit` declared the other way round 343 (same score); `middle` declared with the two ends 343 (same score);
+// the half vector reversed (`vector3d_from_points3d(&middle, &positive, &half)`, positive - middle) 331 (2887 B; a
+// lead only: retail computes middle - positive, `movaps xmm5, xmm0; subss xmm5, xmm3`, and the length is the same
+// either way). Then: `point3f negative = *point;` at its declaration with the normal arm's copy removed 465 (2893 B),
+// with `negative` declared ahead of `positive` 465 (2893 B), with the edge arm's negative fallback added onto
+// `negative` itself 602 (2902 B); `half` declared with `middle` 343 (same score); the projection offset written
+// `-distance` 343 (same score). Body unchanged at 343.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
