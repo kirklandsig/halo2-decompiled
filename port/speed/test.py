@@ -396,6 +396,48 @@ def test_census():
     shutil.rmtree(base, ignore_errors=True)
 
 
+def test_lines():
+    """Round 241: the samples by source line (run.py --lines) on a made-up
+    samples file at the test program's two functions: each function's
+    line named in its own source, the functions named alone, a span, and
+    samples outside the image's code left out."""
+    exe = os.path.join(OUT, "speed_program")
+    if not os.path.exists(exe) or not have("addr2line"):
+        print("lines: skipped (no test program)")
+        return
+    syms = run.Symbols(exe)
+    three = one = 0
+    for a, n in zip(syms.addresses, syms.names):
+        if n == "speed_test_three":
+            three = a
+        elif n == "speed_test_one":
+            one = a
+    d = os.path.join(OUT, "lines")
+    shutil.rmtree(d, ignore_errors=True)
+    os.makedirs(d)
+    pid = 1000
+    # 0-10 s: 60 samples in speed_test_three; 10-20 s: 30 in speed_test_one
+    # and 10 in a library outside the image
+    rows = [(i * 100, pid, three + 4) for i in range(60)]
+    rows += [(10000 + i * 300, pid, one + 4) for i in range(30)]
+    rows += [(10000 + i * 900, pid, 0xef000010) for i in range(10)]
+    write_samples(os.path.join(d, "samples.bin"), rows, pid)
+    with open(os.path.join(d, "samples.bin.maps"), "w") as f:
+        f.write("08048000-08100000 r-xp 00000000 00:00 0 %s\n" % exe)
+        f.write("ef000000-ef100000 r-xp 00000000 00:00 0 /lib/libc.so.6\n")
+    text = run.line_table(d, exe)
+    rows_of = [l for l in text.splitlines() if l.startswith("| `speed_test_")]
+    check("lines: each function's samples on a line of its own source",
+          any("speed_test_three` | speed_program.c:" in l and "| 60 |" in l for l in rows_of) and
+          any("speed_test_one` | speed_program.c:" in l and "| 30 |" in l for l in rows_of), rows_of)
+    check("lines: samples outside the image's code are counted in all, not named",
+          "in the image's code: 90" in text and "Samples: 100" in text and "libc" not in text)
+    text = run.line_table(d, exe, span=(10.0, 20.0), functions=("speed_test_one",))
+    check("lines: a span and a function named alone", "Samples from 10 to 20 s: 40" in text and
+          "speed_test_three" not in text and "| `speed_test_one` | 30 | 75.0% |" in text and
+          os.path.exists(os.path.join(d, "lines-10-20.md")))
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     for name in ("HALO2_PORT_DRIVE_D",):
@@ -411,6 +453,7 @@ def main():
     test_compare()
     test_plan_check()
     test_census()
+    test_lines()
     failed = [n for n, ok in results if not ok]
     print("speed test: %d checks, %d pass, %d fail" % (len(results), len(results) - len(failed), len(failed)))
     return 1 if failed else 0

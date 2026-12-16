@@ -570,6 +570,63 @@ def slices(end, every):
     return out
 
 
+def line_table(run_dir, image, span=None, functions=(), top=40):
+    """Round 241: the samples in the run image's own code by source line
+    (addr2line on each sampled address: the line the compiler gave that
+    instruction, an inlined helper's own line where it kept one), in SPAN
+    (start, end seconds) when given, of the named FUNCTIONS alone when any
+    are given. Written to RUN_DIR/lines.md (lines-START-END.md with a
+    span); returns the text. Shares are of every sample in the span, so
+    they add up with the function table's."""
+    header, samples = read_samples(os.path.join(run_dir, "samples.bin"))
+    maps = read_maps(os.path.join(run_dir, "samples.bin.maps"))
+    base = os.path.basename(image)
+    ranges = [(start, end) for start, end, _, path in maps if os.path.basename(path) == base]
+    syms = Symbols(image)
+    wanted = set(functions)
+    counts = collections.Counter()
+    total = 0
+    for ms, _, address in samples:
+        if span and not (span[0] <= ms / 1000.0 < span[1]):
+            continue
+        total += 1
+        if ranges and not any(start <= address < end for start, end in ranges):
+            continue
+        _, name = syms.function(address)
+        if name is None or (wanted and name not in wanted):
+            continue
+        counts[(name, address)] += 1
+    addresses = sorted(set(a for _, a in counts))
+    places = {}
+    if addresses:
+        p = subprocess.run(["addr2line", "-e", image], input="".join("0x%x\n" % a for a in addresses),
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, universal_newlines=True)
+        for a, line in zip(addresses, p.stdout.splitlines()):
+            path, _, number = line.partition(" ")[0].rpartition(":")
+            places[a] = "%s:%s" % (os.path.basename(path) or "??", number or "?")
+    by_line, by_function = collections.Counter(), collections.Counter()
+    for (name, a), n in counts.items():
+        by_line[(name, places.get(a, "??:?"))] += n
+        by_function[name] += n
+    pretty = demangle(set(by_function))
+    title = "lines" if not span else "lines-%g-%g" % span
+    lines = ["# port/speed: %s, samples by source line" % os.path.basename(os.path.abspath(run_dir)), "",
+             "Samples%s: %d; in the image's code%s: %d. A line of `?` is code the compiler gave no line." % (
+                 " from %g to %g s" % span if span else "", total,
+                 " (the functions named)" if wanted else "", sum(counts.values())), "",
+             "## Functions", "", "| Function | Samples | Share of all |", "| --- | --- | --- |"]
+    for name, n in by_function.most_common(top):
+        lines.append("| `%s` | %d | %s |" % (pretty.get(name, name)[:90], n, share(n, total)))
+    lines += ["", "## Lines (the %d largest)" % top, "", "| Function | Line | Samples | Share of all |",
+              "| --- | --- | --- | --- |"]
+    for (name, place), n in by_line.most_common(top):
+        lines.append("| `%s` | %s | %d | %s |" % (pretty.get(name, name)[:90], place, n, share(n, total)))
+    text = "\n".join(lines) + "\n"
+    with open(os.path.join(run_dir, title + ".md"), "w") as f:
+        f.write(text)
+    return text
+
+
 def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0):
     """Read a run's samples, threads, map and progress (in RUN_DIR) and write
     RUN_DIR/table.md and RUN_DIR/speed.json. Returns the table's text.
@@ -983,6 +1040,9 @@ def main(argv=None):
                     "(0: no such table)")
     ap.add_argument("--span", metavar="START-END", help="with --analyse: the processor time tables of that part "
                     "of the run alone (seconds), into table-START-END.md")
+    ap.add_argument("--lines", metavar="FUNCTION", nargs="*", help="with --analyse: the samples by source line "
+                    "(of these functions alone, when named; with --span, of that part of the run), into "
+                    "lines.md or lines-START-END.md")
     ap.add_argument("--compare", metavar="NAME", nargs="+", help="kept runs side by side, window by window")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--play", default=PLAY, help=argparse.SUPPRESS)
@@ -1002,6 +1062,11 @@ def main(argv=None):
             if not m or float(m.group(1)) >= float(m.group(2)):
                 raise SystemExit("speed: --span is START-END in seconds, START before END")
             span = (float(m.group(1)), float(m.group(2)))
+        if args.lines is not None:
+            if not os.path.exists(image):
+                raise SystemExit("speed: --lines needs the run's image-run.elf")
+            print(line_table(run_dir, image, span, args.lines, max(args.top, 40)), end="")
+            return 0
         print(analyse(run_dir, image if os.path.exists(image) else None, args.top, span=span, every=args.every))
         return 0
     if not re.match(r"^[\w.-]+$", args.name):
