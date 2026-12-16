@@ -2878,7 +2878,8 @@ void function_3eec0()
 
 
 extern void *g_509438;
-real g_525924;
+extern real const g_45dc10;
+real g_525924 = g_45dc10;
 struct s_octree_output
 {
     long node;
@@ -2891,7 +2892,8 @@ class c_octree_radius_view_ab
 public:
     void function_3f970(short index, plane3f const *planes, real const *bounds, point3f const *center, real radius) const;
 };
-real g_525930;
+extern real const g_45dc98;
+real g_525930 = g_45dc98;
 
 // @retail 0x3f830
 void __stdcall function_3f830(byte const *tree, point3f const *center)

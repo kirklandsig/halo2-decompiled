@@ -2345,7 +2345,8 @@ long __stdcall function_127d00(s_type_99c531 const *source, real maximum_distanc
 }
 
 /* how far sound travels in a millisecond, inverted (0x547f14) */
-real g_547f14;
+extern real const g_45e634;
+real g_547f14 = g_45e634;
 
 /* whether a sound would be heard: its definition can play, the random skip
    fraction lets it, a listener is in range and it is loud enough; the
