@@ -280,12 +280,15 @@ int port_host_open(const char *path, int flags, int mode)
 	return _open(path, flags | PORT_O_BINARY, PORT_READ_WRITE_PERMISSION);
 }
 
+/* the writes and reads at an offset, one at a time (each moves the
+   file's position and puts it back) */
+static pthread_mutex_t port_offset_calls = PTHREAD_MUTEX_INITIALIZER;
+
 ssize_t port_host_pwrite(int handle, const void *data, size_t size, off_t offset)
 {
-	static pthread_mutex_t one_at_a_time = PTHREAD_MUTEX_INITIALIZER;
 	long long position;
 	int written = -1;
-	pthread_mutex_lock(&one_at_a_time);
+	pthread_mutex_lock(&port_offset_calls);
 	position = _lseeki64(handle, 0, SEEK_CUR);
 	if (position >= 0 && _lseeki64(handle, offset, SEEK_SET) >= 0)
 	{
@@ -295,8 +298,26 @@ ssize_t port_host_pwrite(int handle, const void *data, size_t size, off_t offset
 		_lseeki64(handle, position, SEEK_SET);
 		errno = e;
 	}
-	pthread_mutex_unlock(&one_at_a_time);
+	pthread_mutex_unlock(&port_offset_calls);
 	return written;
+}
+
+ssize_t port_host_pread(int handle, void *data, size_t size, off_t offset)
+{
+	long long position;
+	int got = -1;
+	pthread_mutex_lock(&port_offset_calls);
+	position = _lseeki64(handle, 0, SEEK_CUR);
+	if (position >= 0 && _lseeki64(handle, offset, SEEK_SET) >= 0)
+	{
+		int e;
+		got = _read(handle, data, (unsigned int)size);
+		e = errno;
+		_lseeki64(handle, position, SEEK_SET);
+		errno = e;
+	}
+	pthread_mutex_unlock(&port_offset_calls);
+	return got;
 }
 
 static void port_status_from(struct stat *status, const struct port_stat64 *host)

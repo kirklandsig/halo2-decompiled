@@ -916,7 +916,14 @@ that are joined or detached (a record per thread under one lock;
 `pthread_join` returns once the thread itself has ended, below), a
 mutex taken without waiting, a mutex one thread may take twice and a
 condition variable with static initializers, a sleep until a given time,
-a write at an offset (a seek, a write and a seek back under a lock),
+a write and a read at an offset (a seek, a write or read and a seek back
+under one lock; the read since round 280), `O_NONBLOCK` (0: an open of a
+file never waits on Windows), `S_ISREG` and `memchr` (round 280, lane 6's
+round 330 request for `port/library/startup.c`: written in the same form
+as that file's own Windows lines, which lane 7 is writing in the same
+round, so an identical definition may stand in both; `openat` and `O_DIRECTORY` are
+not given, since the C library cannot open a folder: a path joined to the
+folder's, as that file's Windows form does, is the way),
 `rename`, `remove`, `atexit`, `strstr`, `memmove`, `strtol`, the time of
 day, a stream print to any file (the text made whole, then written, so
 it needs no `vfprintf`, which the newer C library DLL does not export),
@@ -938,8 +945,9 @@ its frame file over the last one). Memory seen at two addresses comes
 through `host_memory.h` (above), whose Windows form is the host layer's
 `port_host_shared_new`, `_map`, `_unmap` and `_close`. Not given: a new
 process (port/README.md, "Linking", lists what each file of those
-folders needs). `windows/host_layer_test.c` has 76 checks of 39
-of these calls (66 on Linux, where ten are Windows's alone); it is plain
+folders needs). `windows/host_layer_test.c` has 84 checks of 44
+of these calls (70 of 42 on Linux, where 14 are Windows's alone; round
+280's count), and `test.py` adds one more, below; it is plain
 C that includes the ordinary headers, so the
 same file is checked against the host's own library on Linux (`test.py`,
 its own family) and against the host layer under Wine. One of the checks
@@ -1393,7 +1401,10 @@ step per line, `#` starts a comment:
     121   stick left 0 0
     130   release                  # every button up, the sticks centred
     140   unplug                   # a removal; plug puts it back
-    150   tap dpad-down            # down until the game reads it, then up
+    150   tap dpad-down            # down for exactly one of the game's reads
+    +3r   tap dpad-down            # 3 of the game's reads after the line before
+    +2r   press a-button 4r        # down for exactly 4 reads
+    600r  tap start-button         # after the game's 600th read since the start
 
 Buttons are the game's own names (its text parser's list): `a-button`,
 `b-button`, `x-button`, `y-button`, `black-button`, `white-button`,
@@ -1409,19 +1420,67 @@ the gamepad stays plugged in with its last state.
 **A tap** (round 278, lane 13's round 239 request) presses a button and
 lets it go as soon as the game has read the gamepad with it down: the
 runtime notes, for each port, the newest state a backend gave and the one
-the game's last gamepad read returned, and the script's thread looks
-every 2 ms after a tap's press until the two agree, then sends the
-release (`... (line 9): dpad-down up (read by the game)`). So the game
-sees exactly one press whatever its frame time, where a timed `press`
-can be missed at a slow frame (shorter than a frame) or seen twice (as a
-held button, at the menus' 250 ms repeat). Taps come one at a time: the
-steps at a time with a tap wait while an earlier tap's button is down or
-its release has not been read, so two taps never merge into one press;
-other steps keep their own times. A tap is one step for
-`port_gamepad_script_check`. `gamepad_script_test.cpp` checks a tap read
-at once, one read only 0.6 s after it (the button stays down until then),
-and a second tap given before the first was read (it waits for the
+the game's last gamepad read returned. Since round 280 the script hangs a
+call on its port's reads (`port_gamepad_port_calls`), which the game's
+state read makes just before it copies the state: when the last
+read saw the tap's button down, the call sends the release before this
+read, so exactly one read sees the press however close two reads come
+(lane 13's round 241 request; before, the script's thread looked every 2
+ms, and two reads inside 2 ms could both see it). The thread still looks
+every 2 ms as well, so the release's log line (`... (line 9): dpad-down
+up (read by the game)`) comes soon after the read. So the game sees
+exactly one press whatever its frame time, where a timed `press` can be
+missed at a slow frame (shorter than a frame) or seen twice (as a held
+button, at the menus' 250 ms repeat). Taps come one at a time: the steps
+at a time with a tap wait while an earlier tap's button is down or its
+release has not been read, so two taps never merge into one press (a tap
+one read after another comes two reads after it, since the release needs
+a read of its own); other steps keep their own times. A tap is one step
+for `port_gamepad_script_check`. `gamepad_script_test.cpp` checks a tap
+read at once, one read only 0.6 s after it (the button stays down until
+then), and a second tap given before the first was read (it waits for the
 first's press, release and their reads), on both hosts.
+
+**Times in the game's reads** (round 280, lane 3's round 392 and lane 6's
+round 330 requests). A time or a hold with an `r` after a whole number
+counts the game's reads of the gamepad (its state reads for the first
+port, about one a frame) in place of seconds: `600r` is made
+just before the read that follows the game's 600th, so that read is the
+first to see it; `+3r` is three reads after the line before was made;
+`press a-button 4r` is down for exactly four reads. The script's call
+before each read makes these steps on the game's own thread, so a menu
+move lands on the read it names however slow the frames are, where a
+time in seconds falls a screen behind at a slow frame. The two clocks
+can be mixed: each runs its own steps in time order, and a line timed on
+the other clock than the line before (`+0.5` after `120r`, `+2r` after
+`8`) counts from the moment that line was made. The log gives a step in
+reads its read too (`... 41.20 s (line 7, read 601): start-button tap
+...`). `plug` takes a time in seconds only (the game does not read an
+empty port, so its reads stop while the gamepad is out).
+
+**A followed script** (round 280, lane 6's round 330 request). With
+`HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW=1` the script reads its file again
+every 50 ms from the end of its last whole line, and each line added
+becomes a step: a `+TIME` counts from the moment it was read (the first
+of the lines read together; the others from the line before, as in the
+file), and a time that has passed is made at once. A last line without
+its end of line waits until the end comes, so a writer may append a line
+in pieces. So a program outside the game can watch the screens and add
+`+0 tap a-button` (or `+0r tap a-button`, before the next read) when it
+sees the one it waits for. A followed script never ends. The log says how
+many steps each new read gave (`... 9.85 s: 1 more steps read (up to line
+27)`).
+
+`gamepad_script_test.cpp` (on Linux and under Wine with each C library
+DLL) also checks the reads' times (the test makes every read itself, so
+it knows their number): a button let go two reads after a step in
+seconds, a press held exactly three reads, a tap seen by one read only,
+a tap one read after another seen two reads after it, a time in seconds
+after a step in reads and two reads after that; and the followed file: a
+line added while the script runs, with its `+0.4` counted from when it
+was read, a line without its end not read until the end comes, a time
+that has passed made at once, and `+0r` before the next read; and that
+`plug` in reads, a hold of `0r` and `2.5r` are refused.
 
 **Who owns the first port.** While `HALO2_PORT_GAMEPAD_SCRIPT` is set the
 script owns the first port from the program's start: `port_gamepad_claim`
@@ -1490,9 +1549,19 @@ by position need the swap.
   ends the program through `exit` with status 0, saying so on the standard
   error with the launch data's first four words as function_2238f4 fills
   them for the dashboard (round 278, lane 13's request: the end was
-  silent): `port runtime: the game asked for the dashboard (reason 9,
-  context 1, parameters 2 3); the program ends through exit with status
-  0`. test.py checks the line in the console test's run.
+  silent), and since round 280 (lane 13's round 241 request: why the
+  online settings choice ended its run) the page the reason names, by
+  function_2238f4's table of the game's six pages
+  (`include/dialog_callbacks.h`): `port runtime: the game asked for the
+  dashboard (reason 9, context 1, parameters 2 3): its online menu page;
+  the port has no dashboard, so the program ends through exit with status
+  0`. The game asks for the main menu page after a "no" to the legal text
+  and when its settings changed (`unknown_213760.cpp`), the network
+  configuration page from the network problems dialog's troubleshooter
+  and the online menu page from its own choice (`dialog_callbacks.cpp`),
+  and the new account sign up page from the profile screen
+  (`unknown_24ae45.cpp`). test.py checks the line in the console test's
+  run.
 - **Saved games:** each save is a folder named by 8 hex digits in the root's
   drive, with its display name in `savename.port` beside the game's files.
 - **Downloaded content:** each folder in the drive's `content` folder

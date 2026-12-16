@@ -32,6 +32,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -427,6 +428,41 @@ int main(void)
 			TEST_CHECK("pwrite", "writes at the offset and leaves the file's position", moved && wrote && stayed && got);
 			if (fd >= 0)
 				close(fd);
+		}
+		/* a read at an offset, the same way (port/library/startup.c reads
+		   the executable so) */
+		fd = open(second, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+		TEST_CHECK("O_NONBLOCK", "an open of a plain file with it succeeds", fd >= 0);
+		{
+			char bytes[8] = {0};
+			int moved = fd >= 0 && lseek(fd, 2, SEEK_SET) == 2;
+			int got = fd >= 0 && pread(fd, bytes, 3, 5) == 3 && memcmp(bytes, "one", 3) == 0;
+			int stayed = fd >= 0 && lseek(fd, 0, SEEK_CUR) == 2;
+			/* the file's lines end as its text stream wrote them (CR LF
+			   on Windows), so the end is found, not counted, and the last
+			   bytes are compared with a plain read's */
+			char tail[4] = {0};
+			off_t length = fd >= 0 ? lseek(fd, 0, SEEK_END) : -1;
+			int short_read = length > 3 && lseek(fd, length - 3, SEEK_SET) == length - 3 && read(fd, tail, 3) == 3 &&
+				pread(fd, bytes, 8, length - 3) == 3 && memcmp(bytes, tail, 3) == 0 && tail[2] == '\n';
+			int at_end = length > 0 && pread(fd, bytes, 8, length + 100) == 0;
+			TEST_CHECK("pread", "reads at the offset and leaves the file's position", moved && got && stayed);
+			TEST_CHECK("pread", "gives fewer bytes at the file's end, 0 past it", short_read && at_end);
+			if (fd >= 0)
+				close(fd);
+		}
+		{
+			struct stat file_status, folder_status;
+			int file_ok = stat(second, &file_status) == 0, folder_ok = stat(root, &folder_status) == 0;
+			TEST_CHECK("S_ISREG", "is true for a plain file and false for a folder",
+				file_ok && folder_ok && S_ISREG(file_status.st_mode) && !S_ISREG(folder_status.st_mode) &&
+				S_ISDIR(folder_status.st_mode));
+		}
+		{
+			static const char block[] = "name\0value\0";
+			TEST_CHECK("memchr", "finds the first byte of a value, the zero byte too, or NULL",
+				memchr(block, 0, sizeof(block)) == block + 4 && memchr(block, 'v', sizeof(block)) == block + 5 &&
+				memchr(block, 'x', sizeof(block)) == NULL && memchr(block, 'v', 4) == NULL);
 		}
 		TEST_CHECK("remove", "deletes a file", remove(second) == 0 && fopen(second, "r") == NULL);
 		TEST_CHECK("remove", "fails for a file that is not there", remove(second) != 0);

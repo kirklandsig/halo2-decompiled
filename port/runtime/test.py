@@ -381,8 +381,8 @@ def fixup_report_checks(output, errors, mode):
 
 # the line console.c writes when the game asks for the dashboard, with the
 # launch data console_test.cpp gives (the online menu's reason, 9)
-DASHBOARD_LINE = ("port runtime: the game asked for the dashboard (reason 9, context 1, parameters 2 3); the program "
-                  "ends through exit with status 0")
+DASHBOARD_LINE = ("port runtime: the game asked for the dashboard (reason 9, context 1, parameters 2 3): its online "
+                  "menu page; the port has no dashboard, so the program ends through exit with status 0")
 
 
 def dashboard_line_checks(output, errors, mode):
@@ -390,7 +390,7 @@ def dashboard_line_checks(output, errors, mode):
     lines = errors.replace("\r", "").splitlines()
     return [("PASS" if lines.count(DASHBOARD_LINE) == 1 else "FAIL", "XLaunchNewImage",
              "NULL (the dashboard) says so on the standard error, with the launch data's reason, context and "
-             "parameters")]
+             "parameters and the page the reason names")]
 
 
 ERROR_CHECKS = {"sse_fixup_test.cpp": fixup_report_checks, "console_test.cpp": dashboard_line_checks}
@@ -982,7 +982,7 @@ def run_windows(args):
     owner = {}
     for obj in runtime + [online_obj]:
         for s in coff_symbols(str(obj), True):
-            m = re.match(r"^_(\w+)@(\d+)$", s)
+            m = re.match(r"^_([A-Za-z]\w*)@(\d+)$", s)
             if m:
                 own[m.group(1)] = int(m.group(2))
                 owner[s] = obj.name
@@ -1461,9 +1461,10 @@ def run_windows(args):
         status = 1
 
     # the runtime's own calls (its Windows objects' _Name@N) that passed
-    # every check of every Windows program
+    # every check of every Windows program; a name starts with a letter,
+    # so a float constant's symbol (__real@45610000, all digits) is none
     exported = sorted(set(m.group(1) for o in runtime for s in coff_symbols(str(o), True)
-                          for m in [re.match(r"^_(\w+)@\d+$", s)] if m))
+                          for m in [re.match(r"^_([A-Za-z]\w*)@\d+$", s)] if m))
     passing = [n for n in exported if n in windows_good and n not in windows_bad]
     # a run can fail with every check it made passing (a check it never
     # reached, a wrong status), so the wrong runs are counted apart
