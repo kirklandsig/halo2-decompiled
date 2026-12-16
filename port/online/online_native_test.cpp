@@ -450,6 +450,64 @@ static void startup(void)
 	check(XOnlineGetLogonUsers() == NULL, "past its start-up the online service still answers offline");
 }
 
+/* the accounts and sign-in (round 247): PORT_ONLINE_ACCOUNTS, the account
+   list as online_get_users 0x6c800 reads it, and a sign-in task as
+   function_6c8b0 0x6c8b0 starts it and function_6c2a0 0x6c2a0 drives it */
+static void accounts(void)
+{
+	port_test_setenv("PORT_ONLINE_ACCOUNTS", NULL);
+	static XONLINE_USER users[16];     /* static: main's frame stays small */
+	memset(users, 0xab, sizeof(users));
+	DWORD count = 7;
+	check(XOnlineGetUsers(users, &count) == S_OK && count == 0 && users[0].hr == (HRESULT)0xabababab,
+		"accounts: none without the setting (S_OK, 0), nothing written");
+	static XONLINE_USER four[XONLINE_MAX_LOGON_USERS];
+	memset(four, 0, sizeof(four));
+	XONLINETASK_HANDLE task = (XONLINETASK_HANDLE)-1;
+	check(FAILED(XOnlineLogon(four, NULL, 0, NULL, &task)) && task == NULL, "sign-in with no accounts: a failure, no task");
+
+	/* names that do not read whole are left out: a symbol, an empty one, 16 characters */
+	port_test_setenv("PORT_ONLINE_ACCOUNTS", "Player One,bad*name,,Sixteen chars xx,P2");
+	memset(users, 0xab, sizeof(users));
+	check(XOnlineGetUsers(users, &count) == S_OK && count == 2, "accounts: the two names that read whole");
+	check(strcmp(users[0].szGamertag, "Player One") == 0 && strcmp(users[1].szGamertag, "P2") == 0,
+		"their gamertags at +0xc, in the setting's order");
+	check(users[0].xuid.qwUserID != 0 && users[1].xuid.qwUserID != 0 && users[0].xuid.qwUserID != users[1].xuid.qwUserID,
+		"each id is not 0 (xuid_valid) and is its own");
+	check((users[0].xuid.dwUserFlags & 3) == 0 && (users[0].dwUserOptions & XONLINE_USER_OPTION_REQUIRE_PASSCODE) == 0 &&
+		users[0].hr == S_OK && all_zero(users[0].passcode, sizeof(users[0].passcode)),
+		"no guest number, no pass code, S_OK at +0x6c");
+	check(users[2].hr == (HRESULT)0xabababab, "nothing written past the accounts");
+	static XONLINE_USER again[16];
+	DWORD count_again = 0;
+	check(XOnlineGetUsers(again, &count_again) == S_OK && count_again == 2 && again[0].xuid.qwUserID == users[0].xuid.qwUserID,
+		"an account keeps its id");
+
+	/* a user the machine does not have */
+	memcpy(&four[1], &users[0], sizeof(four[1]));
+	four[1].xuid.qwUserID ^= 1;
+	check(FAILED(XOnlineLogon(four, NULL, 0, NULL, &task)) && task == NULL, "sign-in with a user not on the machine: a failure, no task");
+
+	/* an account at controller 1's place, the others cleared, as function_6c8b0 passes them */
+	memset(four, 0, sizeof(four));
+	memcpy(&four[1], &users[1], sizeof(four[1]));
+	DWORD services[2] = { 6, 0x14 };
+	check(XOnlineLogon(four, services, 2, NULL, &task) == S_OK && task != NULL, "sign-in with an account: S_OK and a task");
+	check(XOnlineTaskContinue(task) == XONLINETASK_S_RUNNING && XOnlineLogonTaskGetResults(task) == XONLINETASK_S_RUNNING,
+		"at first the task runs (status 0: the online task screen waits)");
+	port_test_sleep(1100);
+	check(XOnlineLogonTaskGetResults(task) == XONLINETASK_S_RUNNING, "the results do not end it");
+	check(XOnlineTaskContinue(task) == XONLINE_E_LOGON_CANNOT_ACCESS_SERVICE,
+		"the first continue after the attempt's second ends it: no service");
+	check(XOnlineLogonTaskGetResults(task) == XONLINE_E_LOGON_CANNOT_ACCESS_SERVICE,
+		"the results then say the same (online_task_get_logon_status: status 4)");
+	check(XOnlineGetLogonUsers() == NULL, "nobody is signed in");
+	check(XOnlineTaskClose(task) == S_OK && FAILED(XOnlineTaskContinue(task)) && FAILED(XOnlineLogonTaskGetResults(task)),
+		"closed (function_6b640): the task is gone");
+	port_test_setenv("PORT_ONLINE_ACCOUNTS", NULL);
+	check(XOnlineGetUsers(users, &count) == S_OK && count == 0, "the setting removed: no accounts again");
+}
+
 static void addresses(void)
 {
 	/* function_07a9b0 0x7a9b0 and function_07ae70 0x7ae70 */
@@ -1738,6 +1796,7 @@ int __cdecl main(void)
 	port_test_setenv("PORT_ONLINE_ADDRESS", "127.0.0.1");
 	port_test_setenv("PORT_ONLINE_PORT_BASE", "0");
 	startup();
+	accounts();
 	datagrams();
 	streams();
 	keys();
