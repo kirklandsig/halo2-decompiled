@@ -3611,6 +3611,19 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // frame 0x21c); with the stop arm's three flag sets through bit_vector_set 1197 (4892 B); with the damage definition
 // index read at each use 1212 (4848 B, frame 0x220). Lead: the defaults without the flags store are retail's own shape
 // here; the frame cells around the predicted byte are what is left. Still BLOCKED-BY 0xfaa30. Body unchanged.
+// M3 lane 1 r250 (fast screens with 0xfaa30, 0xfbfd0, 0xfd4c0, 0xfd7d0, 0xfd560, 0xf8200, 0xfa580, 0xfbd40, 0xfcbc0
+// and 0xfc330 MATCH, 0xf8eb0 976 each run; control 1112 at 4812/4828 B, +0x2, frame 0x21c; body unchanged). Forms: the
+// direction through normalize3d with the angle call's two vectors in the other order (the direction, then the collision
+// normal) 1209 (4796 B, the same code as normalize3d alone); the vitality arm with the vitality read at each use and the
+// struck object compared through the collision's index (no locals) 1119 (4812 B); both scales set ahead of normalize3d
+// with the swapped angle vectors 1198 (4780 B); the vitality-arm form with normalize3d 1203 (4808 B); the vitality-arm
+// form with the damage definition index (+0x14c) read at each use 1195 (4828 B, retail's length; 1214 instructions
+// against retail's 1199). Allocator reading: the definition's first live piece covers only the first six blocks with two
+// references and takes EDX after the velocity (ESI), the projectile (EBX) and the collision (EBP) are coloured, where
+// retail keeps the definition in EDI through the first damage block; retail's drift test also carries its
+// `collision->type != 4` edge past the damage block because retail reads +0x14c inside that block (the last form gets
+// that at retail's length but scores worse by position). Still BLOCKED-BY 0xfaa30 (retail expands it at three of its
+// four calls; this file's /Ob1 calls all four). Body unchanged at 1112.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)
