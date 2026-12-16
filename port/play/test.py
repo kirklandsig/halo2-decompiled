@@ -242,6 +242,56 @@ def scripts_two_copies():
 
 
 @check
+def scripts_two_copies_slow():
+    """Round 392: the two-copy scripts paced for main's graphics device
+    (menu frames of 1 to 4 s with two copies at once): the same screens and
+    presses as the faster pair, the same steps at the same times to the
+    system-link profile choice, the first press at 55 s or later (after the
+    title on that device), presses 40 s apart or more, start and A held 6 s
+    or more, each of the main menu's two moves up a d-pad press of 2 to 4 s
+    (one or two of the game's reads at that pace), the joining copy's list
+    move one d-pad press down of 0.5 to 1.5 s (a stick push can fall
+    between two reads there) at least 45 s after the host's new game, its A
+    0.5 to 2 s after the move is let go (a later read than the move's, and
+    before the host's game can drop out of the list, which puts the focus
+    back on the first entry), and the host's start at least 90 s after the
+    joining copy's A."""
+    host = run.read_script(os.path.join(run.SCRIPTS, "system-link-host-slow.txt"))
+    join = run.read_script(os.path.join(run.SCRIPTS, "system-link-join-slow.txt"))
+    fast = run.read_script(os.path.join(run.SCRIPTS, "system-link-join.txt"))[0]
+    for steps, problems in (host, join):
+        assert not problems, problems
+        assert all(s["action"] == "press" for s in steps)
+        assert steps[0]["time"] >= 55, "the first press before the title on main's device is lost"
+        for a, b in zip(steps, steps[1:]):
+            if a["words"][0] == "dpad-down":
+                gap = b["time"] - a["time"] - float(a["words"][1])
+                assert 0.5 <= gap <= 2, "A on a later read than the move's, before the list changes again"
+            else:
+                assert b["time"] - a["time"] >= 40, (a["time"], b["time"])
+        for s in steps:
+            if s["words"][0] in ("start-button", "a-button"):
+                assert float(s["words"][1]) >= 6, s
+    host, join = host[0], join[0]
+
+    def key(s):
+        return (s["time"], s["words"])
+    shared = [key(s) for s in host[:8]]
+    assert shared == [key(s) for s in join[:8]], "the two copies part before the list of games found"
+    assert [w[0] for _, w in shared] == [s["words"][0] for s in fast[:8]], "not the faster pair's screens"
+    assert [s["note"] for s in host[:8]] == [s["note"] for s in fast[:8]]
+    for s in host[4:6]:
+        assert 2 <= float(s["words"][1]) <= 4, "one move: one or two of the game's reads at 1 to 4 s a frame"
+    assert [s["words"][0] for s in host[8:]] == ["a-button", "a-button"]
+    assert "new game" in host[8]["note"] and "pregame lobby" in host[9]["note"]
+    assert [s["words"][0] for s in join[8:]] == ["dpad-down", "a-button"] and len(join) == 10
+    assert 0.5 <= float(join[8]["words"][1]) <= 1.5, "one or two reads of the list's frames"
+    assert "join" in join[9]["note"]
+    assert join[8]["time"] - host[8]["time"] >= 45, "the host's game needs time to answer the list's search"
+    assert host[9]["time"] - join[9]["time"] >= 90, "the host starts once the joining copy is in the lobby"
+
+
+@check
 def online_loopback():
     """--online-loopback: link.py's --online-native, the loopback address,
     this copy's base and the other copies' bases; a later --env wins;
@@ -485,9 +535,15 @@ here = os.path.dirname(os.path.abspath(__file__))
 out = os.path.join(here, "port-out", opt("--tag"))
 rdir = os.path.join(out, "run")
 os.makedirs(out, exist_ok=True)
+kept = os.environ.get("HALO2_PORT_DRIVE_N")
 with open(os.path.join(here, "seen.json"), "w") as f:
     json.dump({"args": args, "drive": os.environ.get("HALO2_PORT_DRIVE_D"),
-               "graphics": os.environ.get("HALO2_PORT_GRAPHICS")}, f)
+               "graphics": os.environ.get("HALO2_PORT_GRAPHICS"),
+               "cache": [os.environ.get("HALO2_PORT_DRIVE_Z"), kept],
+               "cached": sorted(os.listdir(kept)) if kept and os.path.isdir(kept) else None}, f)
+if kept:
+    with open(os.path.join(kept, "cache000.map"), "w") as f:   # a copy the game would make
+        f.write("x")
 time.sleep(0.6)                       # the link
 os.makedirs(rdir, exist_ok=True)
 root = opt("--port-root")
@@ -613,6 +669,65 @@ time.sleep(300)
 
 
 @check
+def kept_cache():
+    """Round 392: --cache NAME points the game's cache drives z: and n: at
+    build/play/cache/NAME (HALO2_PORT_DRIVE_Z and _N) and keeps them from
+    run to run (a second run finds what the first left there), takes a
+    lock no second live run can take (one a gone process left is taken
+    over), gives it back after the run, makes nothing in a dry run, refuses
+    a bad name, and --clean deletes the kept drives."""
+    work = os.path.join(scratch(), "cache")
+    os.makedirs(work)
+    fake = os.path.join(work, "link.py")
+    with open(fake, "w") as f:
+        f.write(FAKE_LINK)
+    data = os.path.join(work, "data")
+    os.makedirs(os.path.join(data, "maps"))
+    play = os.path.join(work, "play")
+    folder = os.path.join(play, "cache", "host")
+    common = ["--tag", "t", "--seconds", "3", "--data", data, "--link", fake, "--out", play,
+              "--port-out", os.path.join(work, "port-out"), "--cache", "host"]
+    code, text = capture(["--name", "dry", "--dry-run"] + common)
+    assert code == 0 and not os.path.exists(os.path.join(play, "cache")), "a dry run made the cache"
+    env = line(text, "run environment: ")
+    assert "HALO2_PORT_DRIVE_Z=%s" % os.path.join(folder, "z") in env, env
+    assert "HALO2_PORT_DRIVE_N=%s" % os.path.join(folder, "n") in env, env
+    assert json.loads(line(text, "settings: "))["cache"] == "host"
+    for bad in ("a/b", "..", "x y", ""):
+        try:
+            run.main(["--name", "bad", "--dry-run", "--out", play, "--cache", bad])
+            raise AssertionError("--cache %r was taken" % bad)
+        except SystemExit:
+            pass
+    for n, cached in ((1, []), (2, ["cache000.map"])):
+        code, text = capture(["--name", "c%d" % n] + common)
+        assert code == 0
+        seen = json.load(open(os.path.join(work, "seen.json")))
+        assert seen["cache"] == [os.path.join(folder, "z"), os.path.join(folder, "n")], seen
+        assert seen["cached"] == cached, (n, seen["cached"])
+        assert "the cache drives z: and n: kept in build/play/cache/host" in text
+        assert not os.path.exists(folder + ".lock"), "the lock was not given back"
+    # the lock: a live holder refuses, a gone one is taken over
+    lock = run.cache_lock(folder)
+    with open(os.path.join(lock, "pid"), "w") as f:
+        f.write("%d\n" % os.getppid())
+    try:
+        run.cache_lock(folder)
+        raise AssertionError("a cache held by a live process was taken")
+    except SystemExit as e:
+        assert "in use by process %d" % os.getppid() in str(e), e
+    gone = subprocess.Popen([sys.executable, "-c", "pass"])
+    gone.wait()
+    with open(os.path.join(lock, "pid"), "w") as f:
+        f.write("%d\n" % gone.pid)
+    assert run.cache_lock(folder) == lock
+    run.cache_unlock(lock)
+    assert not os.path.exists(lock)
+    assert run.clean(play) >= 1 and not os.path.exists(os.path.join(play, "cache")), "--clean left the cache"
+    assert os.path.exists(os.path.join(play, "c2", "report.txt")), "--clean took a report"
+
+
+@check
 def harness_stopped():
     """run.py stopped from outside (SIGTERM) stops link.py and the run it
     started, and deletes the scratch root with the drive folders in it."""
@@ -703,6 +818,45 @@ def time_per_frame():
         assert run.work_per_frame(notes, 25.0, 40.0) is None, "one note gives no difference"
     finally:
         shutil.rmtree(work)
+
+
+@check
+def held_frames_and_pace():
+    """Round 392: each press's frames while held, from progress.tsv's count
+    of frames presented (several frames between two rows at that row's
+    second), with the pace around it; a button's down is paired with its
+    own up, a stick push with that stick's centring, a step with no up or
+    no run second is left out, and the report prints the section."""
+    progress = [{"seconds": "%.2f" % t, "frames presented": str(n)} for t, n in (
+        (0.0, 0), (98.0, 1), (100.5, 2), (101.5, 3), (103.5, 4), (104.5, 5), (106.0, 7), (108.0, 8),
+        (110.0, 8), (112.0, 9))]
+    assert run.frame_instants(progress) == [98.0, 100.5, 101.5, 103.5, 104.5, 106.0, 106.0, 108.0, 112.0]
+    pad = [{"line": 3, "what": "dpad-up down", "run second": 100.0, "note": "main menu: up one"},
+           {"line": 4, "what": "left stick 0.00 -1.00", "run second": 101.0, "note": "the list: down"},
+           {"line": 3, "what": "dpad-up up", "run second": 103.0, "note": "main menu: up one"},
+           {"line": 5, "what": "left stick 0.00 0.00", "run second": 101.2, "note": "the list: back"},
+           {"line": 6, "what": "a-button down", "run second": 105.0, "note": "A"},
+           {"line": 6, "what": "a-button up", "run second": None, "note": "A"},
+           {"line": 7, "what": "b-button down", "run second": 109.0, "note": "never let go"},
+           {"what": "the script ended"}]
+    for p in pad:
+        if "line" in p:
+            p["script second"] = (p["run second"] or 105.0) - 0.1
+    held = run.held_frames(pad, progress, around=5.0)
+    assert [(h["line"], h["press"], h["frames"]) for h in held] == [
+        (3, "dpad-up", 2), (4, "left stick 0.00 -1.00", 0)], held
+    d = held[0]
+    # instants from 95 to 108 s: 98, 100.5, 101.5, 103.5, 104.5, 106, 106, 108
+    assert (d["from"], d["to"], d["longest gap"], d["shortest two"]) == (100.0, 103.0, 2.5, 1.5), d
+    assert d["median gap"] == 1.5, d
+    text = "\n".join(run.held_text(held))
+    assert "line 3   dpad-up" in text and "2 frames; pace 1.50 / 2.50 / 1.50  main menu: up one" in text, text
+    summary = {"gamepad": pad, "held": held}
+    settings = {"name": "x", "script": "s", "seconds": 1, "graphics": "vulkan", "port_opt": 3, "data": "",
+                "stand_ins": [], "defines": [], "trace": False}
+    assert "presses and the frames presented while each was held" in run.report_text(settings, summary, [])
+    assert run.held_frames(pad, []) == [
+        dict(h, **{"frames": 0, "median gap": None, "longest gap": None, "shortest two": None}) for h in held]
 
 
 @check
