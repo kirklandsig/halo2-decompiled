@@ -406,8 +406,15 @@ static void port_library_describe(char *text, size_t room)
 {
 	struct port_library_version version = {0, 0, 0};
 	const char *driver = port_library_driver();
+	const char *name = port_library_file, *at;
+	/* the file's own name, without its folders: a long path given by
+	   HALO2_PORT_WINDOW_LIBRARY would cut the version and the driver off
+	   the line (the line that says the library is missing keeps the path) */
+	for (at = port_library_file; *at; at++)
+		if (*at == '/' || *at == '\\')
+			name = at + 1;
 	port_library_version(&version);
-	snprintf(text, room, "window library %s %u.%u.%u, video driver %s", port_library_file, version.major,
+	snprintf(text, room, "window library %s %u.%u.%u, video driver %s", name, version.major,
 		version.minor, version.patch, driver ? driver : "(none)");
 }
 

@@ -6904,6 +6904,18 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // both tests (the case in its own block) 534 (the three the same code); the speed selected just ahead of the driven
 // ratio 565; the blend clamp between the moving and the driven ratios 543. Still BLOCKED-BY 0xf8070 for the zero and
 // result numbering. Body unchanged.
+// M3 lane GA r165 (15 untried compiled fast trials with all 8 matched peers 0xf78e0, 0xf78b0, 0xf8070, 0x24590, 0xf5d70,
+// 0xe6fe0, 0xd1210 and 0x11d580 MATCH every run, 0 caveats; control 534 at 2974/2974 B, +0xf, ins=766/764, al=67, mk=23;
+// body unchanged): on the 534 base, `0xd000586` `cross3f_staged`+`dot3f`, `0xb000597` `dot3f(velocity, &vehicle->forward)`,
+// `0xb000597` `velocity` if/else, `0xe000583`+`0xf000584` positive `if` blocks, `0xe000583` `TEST_FIELD_BIT` in `if`,
+// `0xb000713` positive `if` with single expression, `0x14000599` nested `unknown374 *` call, and `0xc0005a5` `<= 0.0f`
+// with `else forced = true` all tie 534 (`2974 B`); `0xb000597` `dot3f(&vehicle->forward, velocity)` 535 (`2974 B`);
+// `0xb000597` `velocity` default `unknown3f0` + single negated `if` 536 (`2974 B`); default `linear_velocity` + single
+// `if` 537 (`2974 B`); `0xe00057c` `speed < 0.0f ? speed : 0.0f` 542 (`2974 B`); `0xe00057c` `else result = 0.0f` 556
+// (`2976 B, al=64, mk=20`); `0xb000597` kind `switch` 575 (`2974 B`); `0xb000597` `MAX(0.0f, MIN(1.0f, ...))` blend clamp
+// 498 (`2975/2974 B, ins=764/764, al=62, mk=21`, NOT kept: adds an extra compare not in retail's two-compare clamp, grows
+// length away from retail, and gains by positional alignment). Still BLOCKED-BY 0xf8070 (contributor) and the 0xb000597
+// EBX/EBP ranking gap. Body unchanged at 534.
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {

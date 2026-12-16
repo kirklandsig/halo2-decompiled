@@ -2177,6 +2177,18 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // B54) ranks 4 and takes ESI last for the build call's register argument; the result's main pieces have weighted cost
 // <= 0 and are never coloured, where retail keeps the result in ESI with slot stores and the bitmap in EBP. Body
 // unchanged at 153.
+// M3 lane GB r167 (17 untried compiled fast trials across 2 batches with all 9 matched peers 0x12c960, 0x12ccf0,
+// 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and 0x12d5a0 MATCH every run, 0 caveats; control 153 at
+// 661/658 B, +0x16; body unchanged): on the 153 base: separate fallback-loop output flags, shifted 0x200/0x80 flag
+// tests, a file-local default-texture helper with the early return, swapping the wait and request parameters of
+// 0x12c990 across its callers, and a named scalable-format bool all tie 153 (661 B, same code); the default-texture
+// helper ending in `failed = true` or `if (result) { g_4e647a = true; return result; }` scores 165 each (673/643 B);
+// dropping the early return after `g_4e647a = true` scores 186 (631 B), and with the helper guarding `g_4e647a = true`
+// or `failed = true` scores 189/197 (625/618 B); nested `g_4e6470 > 0` with retail wait clear (no getter reorder) 211
+// (653 B); full structured single-exit (`if (bitmap->flags & 0x200) ... else result = bitmap->texture;`) 213 (678 B;
+// with retail wait clear 216, plus getter reorder 221, plus swapped wait/request parameters 221); single-exit 0x200
+// keeping the shared early return 224 (673 B, hoisting `push edi`); split two-statement shared-use bool 230 (677 B).
+// Body unchanged at 153.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

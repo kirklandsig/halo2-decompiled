@@ -19,10 +19,13 @@
    every write after the first N; SOUND_STAND_IN_HOLD=N:MS holds the
    write after the first N up for MS milliseconds before the device looks
    at it (the output's thread held up, as a busy machine does now and then,
-   at a known moment). The wave device's own thread, like a
-   system library's, stays after the device is closed: it is started with
-   the first device and runs this library's code every millisecond until
-   the process ends. */
+   at a known moment). A device that waits for room sleeps once until its
+   buffer has it, as a real device's write sleeps in the kernel, rather than
+   looking every millisecond (a minute of steady stream then costs the output's
+   thread about 100 wakes a second, not 750). The wave device's own thread,
+   like a system library's, stays after the device is closed: it is started
+   with the first device and runs this library's code until the process
+   ends, waking when a block is due and at least every 10 ms. */
 #ifndef _WIN32
 #define _GNU_SOURCE
 #endif
@@ -63,9 +66,12 @@ static uint64_t now_us(void)
     return (uint64_t)now.tv_sec * 1000000u + (unsigned long)(now.tv_nsec / 1000);
 }
 
-static void pause_ms(void)
+/* One sleep for as long as a number of frames plays at the device's pace
+   (under Wine a run of short sleeps lasts far longer than their sum). */
+static void sleep_frames(unsigned long frames)
 {
-    const struct timespec pause = {0, 1000000};
+    unsigned long us = frames * 1000 / (rate / 1000) * slow;
+    const struct timespec pause = {(time_t)(us / 1000000), (long)(us % 1000000) * 1000 + 1000};
     nanosleep(&pause, NULL);
 }
 
@@ -169,11 +175,13 @@ static int ran_dry(const char *what)
 }
 
 /* Frames play after the ones already taken; a device that waits for room
-   takes them when they fit in its buffer (or it is empty). */
+   takes them when they fit in its buffer (or it is empty), sleeping until
+   then. */
 static void take(const void *data, unsigned frames, unsigned long room)
 {
-    while (room && ahead() && ahead() + frames > room)
-        pause_ms();
+    unsigned long unplayed;
+    while (room && (unplayed = ahead()) != 0 && unplayed + frames > room)
+        sleep_frames(unplayed + frames - room);
     uint64_t now = paused ? paused_at : now_us();
     play_end = (play_end > now ? play_end : now) + (unsigned long)frames * slow * 1000 / (rate / 1000);
     started = 1;
@@ -190,8 +198,9 @@ static void take(const void *data, unsigned frames, unsigned long room)
 #ifndef STAND_IN_WAVE
 static void drained(void)
 {
-    while (ahead())
-        pause_ms();
+    unsigned long unplayed;
+    while ((unplayed = ahead()) != 0)
+        sleep_frames(unplayed);
 }
 #endif
 
@@ -363,6 +372,7 @@ enum { block_done = 1, block_prepared = 2, block_held = 0x10 };
 enum { answer_bad = 11, answer_playing = 33, answer_unprepared = 34 };
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t queued = PTHREAD_COND_INITIALIZER; /* a block written, or the pause ended */
 static struct stand_in_block *held[64];
 static uint64_t due[64];
 static unsigned held_count;
@@ -371,11 +381,28 @@ static pthread_t player;
 static int player_started;
 static int token;
 
+/* A wait on the device's lock until a time on the monotonic clock, or at
+   most 10 ms; a write cuts it short. */
+static void wait_until(uint64_t when)
+{
+    uint64_t now = now_us();
+    unsigned long us = when > now + 10000 ? 10000 : when > now ? (unsigned long)(when - now) : 0;
+    struct timespec deadline;
+    clock_gettime(CLOCK_REALTIME, &deadline);
+    deadline.tv_sec += us / 1000000;
+    deadline.tv_nsec += (long)(us % 1000000) * 1000 + 1000;
+    if (deadline.tv_nsec >= 1000000000) {
+        deadline.tv_nsec -= 1000000000;
+        ++deadline.tv_sec;
+    }
+    pthread_cond_timedwait(&queued, &lock, &deadline);
+}
+
 /* The device's own thread marks each block done when its time has come,
    and lists it ("late", microseconds and the frames taken by then) when
    it was held up 20 ms or more past that time. It never ends: so a
    program that unloads this library while it runs (as the output did
-   before it kept its library) loses the code from under it at once. */
+   before it kept its library) loses the code from under it within 10 ms. */
 static void *play(void *unused)
 {
     (void)unused;
@@ -393,9 +420,7 @@ static void *play(void *unused)
             memmove(due, due + 1, (held_count - 1) * sizeof(due[0]));
             --held_count;
         }
-        pthread_mutex_unlock(&lock);
-        pause_ms();
-        pthread_mutex_lock(&lock);
+        wait_until(running && held_count && !paused ? due[0] : now + 10000);
     }
     return NULL;
 }
@@ -466,6 +491,7 @@ unsigned __stdcall stand_in_write(void *device, struct stand_in_block *block, un
     take(NULL, block->size / 4, 0);
     held[held_count] = block;
     due[held_count++] = play_end;
+    pthread_cond_signal(&queued);
     pthread_mutex_unlock(&lock);
     /* recorded outside the lock, so the device's thread never waits for
        the file (only the output's one thread writes) */
@@ -516,6 +542,7 @@ unsigned __stdcall stand_in_restart(void *device)
             play_end += shift;
         paused = 0;
     }
+    pthread_cond_signal(&queued);
     pthread_mutex_unlock(&lock);
     note("restart");
     return 0;
