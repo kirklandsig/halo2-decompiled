@@ -1209,6 +1209,12 @@ struct s_flagged_keys
 // `data_next_absolute_index_inlined` without an iterator scores 122 (`449 B, +0x114`); inline `for` directly over
 // `iterator.data` scores 134 (`393 B`, breaking `0x19c190`); peeled `if` + `do-while` over `data_iterator_next_inlined`
 // scores 242 (`476 B`, breaking `0x19c190`). Body unchanged at 65.
+// M3 lane 16 r276 (fast screen with 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and
+// 0x19c120, all MATCH unless noted; control 65 at 400/393 B, +0x91): on 65 base, the walk's flag store through
+// loop 2's own spelling `level_datum_get(data, iterator.datum_index & 0xffff)->flag` 132 (400 B, +0x0) and with
+// `iterator.data` as the pool 132 (both break 0x19c190 to 6); the search key and the flag both through that lookup
+// 148 (411 B, breaks 0x19c190); the search key through `level_datum_get(data, iterator.index)->value` 131 (393 B,
+// breaks 0x19c190); loop 1 as `if (entry->key == NONE) continue;` 65 (same code). Body unchanged at 65.
 // M3 lane 5 r329 (5 fast trials with 0x19c6d0 and 0x19c190 MATCH every run; control 65 at 400/393 B, +0x91): on
 // HEAD, the walk's search result named and tested through a `long const &` 139 (`393 B, +0x0`); the flagged arm's key
 // read through a one-use `long const &`, the walk datum through a `s_level_datum *const &`, the first loop's entry
