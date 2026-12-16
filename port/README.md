@@ -13,7 +13,7 @@ voice chat at first.
 
 So far there is a syntax-and-types probe over every game source file (which
 can also read the platform lanes' headers from their branches before they are
-merged; the port's compiler reads all 1,827 files, see "Current
+merged; the port's compiler reads all 1,828 files, see "Current
 numbers"), an
 object-code survey of the files that pass it, the port's C
 runtime with a test that runs (its own stable sort and an allocator that
@@ -956,23 +956,20 @@ Live, voice and networking):
 | Compiler | Game source files that compile |
 | --- | --- |
 | GCC 13, the probe's command | 339 |
-| GCC 13, Microsoft asm blocks removed first (`--strip-asm`) | 1,818 |
-| clang 18, `i686-pc-windows-msvc`, the port's flags | 1,827: every file but one, all to COFF object code |
-| clang 18, `i686-pc-windows-msvc-elf`, the port's flags | 1,827: every file but one, all to object code |
-| clang 18, `i686-linux-gnu` (the host's layout) | 1,823 |
+| GCC 13, Microsoft asm blocks removed first (`--strip-asm`) | 1,819 |
+| clang 18, `i686-pc-windows-msvc`, the port's flags | 1,828: every file, all to COFF object code |
+| clang 18, `i686-pc-windows-msvc-elf`, the port's flags | 1,828: every file, all to object code |
+| clang 18, `i686-linux-gnu` (the host's layout) | 1,824 |
 
-**The one file (round 276).** Since a change on main of 2026-12-15 (a
+**`min` and `max` (round 277).** Since a change on main of 2026-12-15 (a
 matching round's), `src/unknown_01cf50.cpp` calls `min(a, b)` in the glyph
-cache's character copy (line 8934). The console's build gets `min` from
-`<xtl.h>`, which that file includes; the port's `platform/xtl.h` does not
-have it yet, so every mode stops there ("platform layer: min"), and the
-whole game's image lacks the 134 names the file defines (its graphics
-start-up among them): `port/link.py`'s run and the Windows run stop at the
-first one. Lane 4's round 349 adds `min` to `platform/xtl.h`; with that on
-main the numbers above are again those of round 275 (1,819, 1,828, 1,828,
-1,824). The compiler layer gives no platform name, so it does not stand in
-for it. Round 276's game runs ("More machines and voice", below) had it in
-their scratch copy.
+cache's character copy (line 8934). The console's headers give every game
+file the two-argument `min` and `max` macros; the host's headers have none,
+so `compat/msvc.h` gives them in the same form (each argument evaluated
+again in the result), from main's commit of the same day. With it every
+mode is back to round 275's numbers (above); round 276 measured one file
+fewer in each clang mode and in `--strip-asm`, and the whole game's image
+then lacked the 134 names that file defines.
 
 (Main's `src/view_limits.cpp`, new on 2026-12-14, is the 1,827th; it
 compiles in every mode. Main's `src/unknown_3724b0.cpp`, new on
@@ -1474,11 +1471,101 @@ ticks a second of game time.
   the next update `network_observer_channel_check_connect` finds each channel not
   connected (`XNetGetConnectStatus`) and closes it with reason 13. So the
   closes follow the game's own decision to leave; what makes the host's
-  session leave there is not known yet (the next step: print the session's
-  state changes and the caller of `leave`).
+  session leave there is round 277's finding (next section): the game's
+  own betrayal boot, of the host's machine.
 
 None of the other 10 runs, the 12 of round 275 or the map L run at 110 s
 shows either.
+
+### Map L: the host's drop and the seat check (2026-12-15, round 277)
+
+The same build and test as round 276 (map L, game type 5, actions 3, 70 s
+a game, three clients), with scratch prints (measurement only, in copies
+of the tree) of the session's state changes, of `leave`, `close`, the
+boots and the state 9 and 10 entries, each with its caller named from the
+image, and later of every player record at a boot.
+
+**The host's drop is the game's betrayal boot, of the host's own
+machine.** In every drop the host's order was the same:
+`game_engine_boot_player` (0x162d00) calls
+`network_session_host_boot_member` (0x5ade0) with the host's own member,
+which takes that as being booted itself: `network_session_disconnect`
+(0x616b0, state 10, reason 1); on the next update the life cycle
+(`c_session_state::function_06dfa0`, 0x6dfa0) calls `leave(false)`
+(0x5a400), which from state 10 calls `network_session_close` (0x5a520);
+round 276's chain (the key's release, the associations, the reason 13
+closes) follows from there. In two runs the same path booted a client's
+member instead, and that client's session left. The boot is the game's
+answer to a betrayal: a player killed by a teammate (all four players
+are on one team in these games) who presses the action button (X, action
+flag 2) while dead and inside the boot's time after the death asks to
+boot the betrayer's machine (`function_14d3a0`, `function_162c50`; a client's
+copy sends the request to the host, `function_a9400`, and the host's
+event handler 0xa5850 calls `game_engine_boot_player`, which finds the
+betrayer's member by its machine address). When the betrayer is the
+host's own player, that member is the host. Every function on the path is
+matched to retail's bytes (`config/functions.csv`), so this is what the
+console does with the same input. The test gives that input: its on-foot
+part of the cycle (shots and a grenade) kills teammates, and its first
+seat try (game time 720) holds X on every copy whose player has no seat,
+dead or not.
+
+| Runs (round 277) | Schedule | Runs | Pass | Seat check only | Host booted | Client booted |
+| --- | --- | --- | --- | --- | --- | --- |
+| first set, two or three at once | the test's own | 6 | 2 | 2 | 1 | 1 |
+| the same | spread (below) | 6 | 1 | 2 | 3 | 0 |
+| second set, two or three at once | the test's own | 26 | 11 | 11 | 3 | 1 |
+| the same | free vehicles, no X while dead (below) | 6 | 0 | 6 | 0 | 0 |
+
+All nine boots came in the second game, right after its first seat try:
+the two printed with the player records were at game time 731 and 732,
+11 and 12 ticks (0.37 and 0.40 s) after the try at 720, where round 276
+timed the drop at 0.2 to 0.4 s. The records show both ways round. In one
+run two clients' players were dead with the host's player as their
+betrayer, and their copies' requests made the host boot its own machine
+(the call came from the request's handler, 0xa5850). In another the
+host's own player was dead with a client's player as its betrayer, and
+the host's own input loop (`function_14d3a0`) booted that client's
+machine. The boots came in bunches (5 in the first set's 12 runs, none
+in the second set's first 20 with the test's own schedule, 4 in its last
+6), so whether a betrayal and a dead victim's press fall together
+depends on the fight's course and the load; the six runs with no X while
+dead had no boot, which agrees but is no proof by itself. Each copy runs
+in its own folder (its preferences with it), deleted after each run, so
+nothing carries from one run to the next.
+
+**The seat check measures the schedule.** A spread schedule (scratch, in
+a copy of the test: at each try player i goes to vehicle (i + t) mod 5,
+t the try's place in its window, so no two seatless players stand at one
+vehicle) did not help: of its three runs without a boot, two failed the
+check. A second scratch schedule (only vehicles no player rides, within 3
+of their first places, one player to a vehicle, and no X while dead)
+failed it in 6 of 6. Nearly every missing player was put beside vehicles
+several times and lived on (the host's lines: placements, then the next
+frame's players). With the test's own schedule, 17 of the 18 misses in
+runs without a boot were clients' players, and the lines show why:
+
+- two of the five vehicles start raised (near z 5.1) and do not move when
+  ridden (one rider went 0.03 across in 166 samples); a placement beside
+  them was followed by another try 229 times in 269 (85 %), against 197
+  in 523 (38 %) beside the three low ones, so their seats are seldom
+  reached from the places the schedule uses;
+- in the second window the low vehicles are mostly ridden by the players
+  seated in the first one or were driven off (to the shore, z below
+  -2.5, where a player put beside one dies; the host's own player once),
+  which leaves a seatless player the raised two; the second scratch
+  schedule, which kept to free vehicles near their first places, used
+  them almost only (206 of its 254 placements) and so failed every run.
+
+So the check fails on where the schedule puts the players and which
+vehicles are left to them; none of the misses points at the port's
+networking or the game source. A check that measures the game would put
+each seatless living player beside a free low vehicle near its first
+place (or beside a raised one from the side its seat is entered), one
+player to a vehicle; press X only while its own copy's player is alive
+and beside that vehicle (which also stops the betrayal boot); and count a
+miss only for a try that met all of these. These are lane 14's to take
+or leave (its test).
 
 ## Waits on plain memory
 
