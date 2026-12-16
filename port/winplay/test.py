@@ -8,14 +8,16 @@ data, no Windows image and no Wine.
 The checks: what the harness knows of the Windows start-up's lines and
 exit statuses is what port/runtime/windows/start.c writes, and its crash
 line's pattern is port/link.py's (skipped when a file is not there); the
-dry run's commands and environment (no display, a prefix under build/,
+dry run's commands and environment (no display, the harness's own prefix,
 the data only when asked, every host path spelled for Wine's Z: drive);
 a script run later (--script-delay) with port/play's file left as it is;
 the title screen's time read from a run's frame notes, the table of
 measured times and the delay made of them, and a run whose first press
 began before its title screen started again; the player's executable
-passed to the run and never named in a report;
-a prefix outside build/ is refused; whole harness runs against stand-ins
+passed to the run and never named in a report, or put beside the data as
+a link for the loader's own search; a prefix inside the checkout, Wine's
+default one and a folder the harness did not make are refused, and only
+the harness's own prefix is deleted; whole harness runs against stand-ins
 for port/link.py and for Wine that write what a build and a run write
 (the image built once and used again, frames kept, the stop's function,
 offset and source file by the image's map with the stack's words that do
@@ -27,7 +29,9 @@ by the harness, and the harness stopped from outside; the file trace's
 reader on lines of Wine's file channel; and the comparison of two runs'
 frames. Nothing here reads the game's data: every HALO2_PORT_*
 setting is cleared first. Python 3, standard library only; scratch files
-go to a temporary folder under build/winplay.
+go to a temporary folder under build/winplay, and the stand-in Wine's
+prefix (a few empty entries: a prefix may not be inside the checkout) to
+one in the system's temporary folder; both are deleted as a check ends.
 """
 
 import argparse
@@ -135,8 +139,13 @@ if args[:1] == ["--version"]:
     print("wine-stand-in 1.0")
     sys.exit(0)
 prefix = os.environ.get("WINEPREFIX", "")
+d_folder, d_entries = os.environ.get("HALO2_PORT_DRIVE_D", ""), {}
+if d_folder[:2] == "Z:" and os.path.isdir(d_folder[2:]):
+    for n in sorted(os.listdir(d_folder[2:])):
+        q = os.path.join(d_folder[2:], n)
+        d_entries[n] = os.readlink(q) if os.path.islink(q) else None
 with open(os.environ["FAKE_SEEN"], "a") as f:
-    f.write(json.dumps({"argv": args, "cwd": os.getcwd(), "env": dict(os.environ)}) + "\n")
+    f.write(json.dumps({"argv": args, "cwd": os.getcwd(), "env": dict(os.environ), "d": d_entries}) + "\n")
 if args[:1] == ["cmd"]:
     os.makedirs(os.path.join(prefix, "drive_c"), exist_ok=True)
     os.makedirs(os.path.join(prefix, "dosdevices"), exist_ok=True)
@@ -210,6 +219,23 @@ if mode == "title":
     sys.stderr.write("port windows: still running after %s s; the program ends itself\n"
                      % os.environ["HALO2_PORT_WINDOWS_SECONDS"])
     sys.exit(5)
+if mode == "steps" and script:
+    # every step of the script the run was given, as the runtime notes them
+    at = 0.0
+    with open(host(script)) as f:
+        for n, text in enumerate(f, 1):
+            words = text.split("#")[0].split()
+            if len(words) < 2:
+                continue
+            at = at + float(words[0][1:]) if words[0][0] == "+" else float(words[0])
+            if words[1] == "press":
+                hold = float(words[3]) if len(words) > 3 else 0.5
+                sys.stderr.write("port runtime: gamepad script: %.2f s (line %d): %s down\n" % (at, n, words[2]))
+                sys.stderr.write("port runtime: gamepad script: %.2f s (line %d): %s up\n" % (at + hold, n, words[2]))
+            else:
+                sys.stderr.write("port runtime: gamepad script: %.2f s (line %d): %s\n" % (
+                    at, n, " ".join(words[1:])))
+    script = None
 for i, number in enumerate((1, 5, 9)):
     if frame:
         picture(number)
@@ -259,6 +285,9 @@ class Stage:
         self.data = os.path.join(self.dir, "data")
         self.seen = os.path.join(self.dir, "seen.jsonl")
         self.calls = os.path.join(self.dir, "link-calls.txt")
+        # the stand-in prefix: outside the checkout, as the harness asks
+        self.prefix_home = tempfile.mkdtemp(prefix="winplay-test-prefix-")
+        self.prefix = os.path.join(self.prefix_home, "prefix")
         os.makedirs(os.path.join(self.data, "maps"))
         with open(os.path.join(self.data, "maps", "example_level.map"), "wb") as f:
             f.write(b"not a map: a file of port/winplay/test.py's own\n")
@@ -277,7 +306,7 @@ class Stage:
 
     def argv(self, *more):
         return ["--link", self.link, "--wine", self.wine, "--out", self.out, "--port-out", self.port_out,
-                "--prefix", os.path.join(self.out, "prefix"), "--letters", os.path.join(self.dir, "letters.tsv"),
+                "--prefix", self.prefix, "--letters", os.path.join(self.dir, "letters.tsv"),
                 "--seconds", "2", "--grace", "30"] + list(more)
 
     def seen_runs(self):
@@ -294,6 +323,7 @@ class Stage:
 
     def close(self):
         shutil.rmtree(self.dir, ignore_errors=True)
+        shutil.rmtree(self.prefix_home, ignore_errors=True)
 
 
 # ---------------------------------------------------------------- the checks
@@ -359,7 +389,7 @@ def link_patterns():
 @check
 def dry_run():
     """The commands and the environment of a run, with nothing built or
-    started: no display, the prefix under build/, the data only when
+    started: no display, the harness's own prefix, the data only when
     asked, host paths spelled for Wine's Z: drive."""
     stage = Stage()
     try:
@@ -410,24 +440,85 @@ def dry_run():
 
 @check
 def prefix_rules():
-    """A Wine prefix outside build/ is refused before anything runs: the
-    user's own prefixes are never used."""
+    """The harness's Wine prefix is outside the checkout (a prefix links a
+    drive to the whole disk) and is its own: a folder inside the checkout,
+    Wine's default prefix, the home folder and a folder with things in it
+    that the harness did not mark are refused before anything runs. Only
+    a marked prefix is deleted, and never while a Wine server runs in it."""
     stage = Stage()
     try:
-        for bad in (os.path.expanduser("~/.wine"), "/tmp/winplay-prefix", os.path.join(ROOT, "port", "prefix")):
+        foreign = os.path.join(stage.prefix_home, "someone-elses")
+        os.makedirs(os.path.join(foreign, "drive_c"))
+        open(os.path.join(foreign, "system.reg"), "w").close()
+        inside = (os.path.join(ROOT, "build", "winplay", "prefix"), os.path.join(ROOT, "port", "prefix"), ROOT)
+        others = (os.path.expanduser("~/.wine"), os.path.expanduser("~"), foreign)
+        for bad in inside + others:
             assert run.prefix_problem(bad), bad
             argv = stage.argv("--no-data")
             argv[argv.index("--prefix") + 1] = bad
             status, out, err = capture(argv, stage.env())
-            assert status != 0 and "under build/" in err, (bad, err)
+            assert status != 0 and "Wine prefix" in err, (bad, err)
+            assert ("outside the checkout" in err) == (bad in inside), (bad, err)
         assert not os.path.exists(stage.calls) and not os.path.exists(stage.seen), "something ran"
-        assert run.prefix_problem(os.path.join(ROOT, "build", "winplay", "prefix")) is None
-        env = run.wine_environment(os.path.join(ROOT, "build", "winplay", "prefix"))
+        assert os.listdir(foreign) == ["drive_c", "system.reg"] or sorted(os.listdir(foreign)) == \
+            ["drive_c", "system.reg"], "a refused folder was written to"
+        # a work tree's main checkout counts as the checkout too
+        tree = os.path.join(stage.dir, "tree")
+        os.makedirs(tree)
+        with open(os.path.join(tree, ".git"), "w") as f:
+            f.write("gitdir: %s\n" % os.path.join(stage.dir, "main", ".git", "worktrees", "tree"))
+        assert run.checkout_folders(tree) == [os.path.realpath(tree), os.path.realpath(os.path.join(stage.dir, "main"))]
+        assert run.prefix_problem(os.path.join(stage.dir, "main", "build", "prefix"), tree)
+        # the harness's own: a folder not there yet, an empty one, a marked one
+        assert run.prefix_problem(stage.prefix) is None
+        os.makedirs(stage.prefix)
+        assert run.prefix_problem(stage.prefix) is None
+        run.mark_prefix(stage.prefix)
+        os.makedirs(os.path.join(stage.prefix, "drive_c"))
+        assert run.prefix_problem(stage.prefix) is None
+        # the default: the setting's folder, or one in the user's cache folder; never in the checkout
+        saved = dict((k, os.environ.get(k)) for k in (run.PREFIX_SETTING, "XDG_CACHE_HOME"))
+        try:
+            os.environ.pop(run.PREFIX_SETTING, None)
+            os.environ["XDG_CACHE_HOME"] = os.path.join(stage.prefix_home, "cache")
+            assert run.default_prefix() == os.path.join(stage.prefix_home, "cache", "halo2-port-winplay", "prefix")
+            os.environ.pop("XDG_CACHE_HOME")
+            assert run.default_prefix().startswith(os.path.expanduser("~") + os.sep)
+            assert not (os.path.realpath(run.default_prefix()) + os.sep).startswith(os.path.realpath(ROOT) + os.sep)
+            os.environ[run.PREFIX_SETTING] = stage.prefix
+            assert run.default_prefix() == stage.prefix
+        finally:
+            for k, v in saved.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+        env = run.wine_environment(stage.prefix)
+        assert env["WINEPREFIX"] == stage.prefix
         assert "DISPLAY" not in env and "WAYLAND_DISPLAY" not in env
         assert "winemenubuilder.exe=d" in env["WINEDLLOVERRIDES"]
+        # deleting: not a foreign folder, not while a server runs, then the marked one
+        done, why = run.delete_prefix(foreign)
+        assert not done and os.path.isdir(os.path.join(foreign, "drive_c")), why
+        status, out, err = capture(["--prefix", foreign, "--delete-prefix"], stage.env())
+        assert status != 0 and "the prefix is kept" in err and os.path.isdir(os.path.join(foreign, "drive_c")), err
+        folder = run.server_folder(stage.prefix)
+        assert folder and os.path.basename(folder).startswith("server-") and not run.server_running(stage.prefix)
+        real_running = run.server_running
+        try:
+            run.server_running = lambda prefix: True
+            done, why = run.delete_prefix(stage.prefix, wait=0)
+            assert not done and "server" in why and os.path.isdir(stage.prefix), why
+        finally:
+            run.server_running = real_running
+        status, out, err = capture(["--prefix", stage.prefix, "--delete-prefix"], stage.env())
+        assert status == 0 and "is deleted" in out and not os.path.exists(stage.prefix), out + err
+        status, out, err = capture(["--prefix", stage.prefix, "--delete-prefix"], stage.env())
+        assert status == 0 and "no Wine prefix to delete" in out, out + err
+        assert not os.path.exists(stage.seen), "Wine was started"
     finally:
         stage.close()
-    return "3 prefixes refused"
+    return "6 prefixes refused, 1 deleted"
 
 
 @check
@@ -456,7 +547,7 @@ def whole_run_to_the_limit():
                                                                     "image-msvcrt.exe")], seen
         for s in seen:
             assert "DISPLAY" not in s["env"] and "WAYLAND_DISPLAY" not in s["env"], "Wine was given a display"
-            assert s["env"]["WINEPREFIX"] == os.path.join(stage.out, "prefix")
+            assert s["env"]["WINEPREFIX"] == stage.prefix
             assert "HALO2_PORT_WINDOW" not in s["env"] and "HALO2_PORT_SOUND_OUTPUT" not in s["env"]
         env = seen[1]["env"]
         assert env["HALO2_PORT_ROOT"] == "Z:" + os.path.join(stage.out, "one", "root")
@@ -471,6 +562,27 @@ def whole_run_to_the_limit():
         numbers = [f["number"] for f in report["frames"]]
         assert 5 in numbers and numbers == sorted(numbers) and len(numbers) >= 2, numbers
         five = next(f for f in report["frames"] if f["number"] == 5)
+        # each kept frame against the one before: the stand-in's pictures are one colour each
+        assert report["frames"][0]["changed"] is None, report["frames"][0]
+        for before, f in zip(report["frames"], report["frames"][1:]):
+            assert f["changed"] == (0 if f["crc"] == before["crc"] else 32), (before, f)
+        assert "pixels that differ from the kept frame before" in stage.text("one")
+        row, other = bytes([1, 2, 3, 255] * 4), bytes([1, 2, 3, 0, 9, 2, 3, 255, 1, 2, 3, 255, 1, 2, 4, 255])
+        assert run.pixels_changed([row, row], [row, row]) == 0
+        assert run.pixels_changed([row, row], [row, other]) == 2, "the fourth byte counted, or a pixel missed"
+        assert run.pixels_changed([row], [row, row]) is None and run.pixels_changed([row], [row[:8]]) is None
+        # colour values far apart: 16 levels or more always, 8 or fewer never, the fourth byte never
+        def one(blue, green, red, fourth=255):
+            return bytes([blue, green, red, fourth])
+        near, far = [one(10, 10, 10) + one(100, 100, 100)], [one(18, 2, 10, 0) + one(116, 84, 100)]
+        assert run.values_far(near, near) == 0 and run.values_far(near, far) == 2, run.values_far(near, far)
+        assert run.pixels_changed(near, far) == 2
+        assert run.values_far([one(0, 0, 0)], [one(255, 255, 255, 0)]) == 3
+        assert run.values_far([one(40, 40, 40)], [one(47, 33, 44)]) == 0
+        assert run.values_far([row], [row, row]) is None
+        for before, f in zip(report["frames"], report["frames"][1:]):
+            assert f["far"] == (0 if f["crc"] == before["crc"] else 32), (before, f)
+        assert report["frames"][0]["far"] is None
         assert five["size"] == "8 x 4" and five["lit"] == 32 and five["colours"] == 1 and "frame 5 asked" in five["why"]
         assert os.path.exists(os.path.join(ROOT, five["file"])) and os.path.exists(
             os.path.join(ROOT, five["file"][:-4] + ".png"))
@@ -505,7 +617,8 @@ def whole_run_to_the_limit():
         status, out, err = capture(["--out", stage.out, "--clean"], stage.env())
         assert status == 0 and not os.path.exists(os.path.join(stage.out, "one", "frames")), out + err
         assert os.path.exists(os.path.join(stage.out, "one", "report.txt"))
-        assert os.path.isdir(os.path.join(stage.out, "prefix", "drive_c"))
+        assert os.path.isdir(os.path.join(stage.prefix, "drive_c"))
+        assert os.path.isfile(os.path.join(stage.prefix, run.PREFIX_MARK)), "the new prefix has no mark"
     finally:
         stage.close()
     return "3 runs, 1 clean"
@@ -582,6 +695,108 @@ def script_delay():
     finally:
         stage.close()
     return "%d steps, each 12.5 s later; presses held 8 and 7.5 s or longer" % len(steps)
+
+
+@check
+def second_script():
+    """--then: a second script's steps follow the first's in the run's
+    copy, from --then-at or a gap after the first script's last step, and
+    with --then-repeat round after round to the time limit; the first
+    script's lines keep their numbers; the report lists the first round
+    and counts the later ones, and the second script's presses are not
+    counted among the menus' presses. The harness's own scripts read
+    clean and press no button."""
+    stage = Stage()
+    try:
+        play = run.load_play()
+        campaign = play.find_script("campaign")
+        steps, _ = play.read_script(campaign)
+        with open(campaign) as f:
+            first_lines = sum(1 for _ in f)
+        d = stage.dir
+        second = os.path.join(d, "second.txt")
+        with open(second, "w") as f:
+            f.write("# a test's second script\n0 stick left 0 1 # forward\n+1 press a-button 0.5 # a tap\n"
+                    "\n3 release # the round's end\n")
+        tsteps, problems = play.read_script(second)
+        assert not problems and run.script_end(tsteps) == 3.0, (problems, run.script_end(tsteps))
+        assert run.script_end(steps, 8) == max(s["time"] for s in steps) + 8
+        assert run.script_end([]) == 0.0
+        # the copy: the first script's lines as they were, then the rounds
+        then = {"path": second, "at": 100.0, "length": 3.0, "rounds": 3}
+        out = os.path.join(d, "copy.txt")
+        run.delayed_script(campaign, 5, out, 0, then)
+        got, problems = play.read_script(out)
+        assert not problems and then["first_line"] == first_lines + 1, (problems, then)
+        head = [g for g in got if g["line"] <= first_lines]
+        assert [(g["line"], g["time"] - 5, g["note"]) for g in head] == [(x["line"], x["time"], x["note"])
+                                                                         for x in steps], head
+        tail = [g for g in got if g["line"] > first_lines]
+        assert [g["time"] for g in tail] == [105.0, 106.0, 108.0, 108.0, 109.0, 111.0, 111.0, 112.0, 114.0], tail
+        assert [g["note"] for g in tail[:3]] == ["forward", "a tap", "the round's end"], tail[:3]
+        assert tail[1]["words"] == ["a-button", "0.5"], "a second script's press was held longer"
+        with open(out) as f:
+            assert f.read().count("a test's second script") == 1, "a comment line repeated in every round"
+        # by name: the harness's own scripts; a name that is none; options without --then
+        status, o, err = capture(stage.argv("--dry-run", "--no-data", "--script", "campaign", "--script-delay", "0",
+                                            "--then", "walk", "--then-repeat", "--seconds", "400"), stage.env())
+        walk, problems = play.read_script(os.path.join(HERE, "scripts", "walk.txt"))
+        assert status == 0 and "second script: port/winplay/scripts/walk.txt (%d steps) from script second %g, " \
+            "repeated every %g s" % (len(walk), run.script_end(steps) + run.THEN_GAP, run.script_end(walk)) in o, o + err
+        status, o, err = capture(stage.argv("--dry-run", "--no-data", "--then", "no-such-script"), stage.env())
+        assert status != 0 and "no second script" in err and "walk" in err, err
+        for bad in (["--then-repeat"], ["--then-at", "5"]):
+            status, o, err = capture(stage.argv("--dry-run", "--no-data", *bad), stage.env())
+            assert status != 0 and "need --then" in err, err
+        broken = os.path.join(d, "broken.txt")
+        with open(broken, "w") as f:
+            f.write("1 press no-such-button\n")
+        status, o, err = capture(stage.argv("--dry-run", "--no-data", "--then", broken), stage.env())
+        assert status != 0 and "broken.txt: line 1" in err, err
+        assert not os.path.exists(stage.seen), "something ran"
+        # a whole run: the stand-in notes every step of the copy it was given
+        status, o, err = capture(stage.argv("--no-data", "--script", "campaign", "--script-delay", "0", "--then",
+                                            second, "--then-at", "300", "--then-repeat", "--seconds", "310",
+                                            "--name", "then"), dict(stage.env("steps"), HALO2_PORT_WINDOWS_SECONDS="1"))
+        assert status == 0, err + o
+        report, text = stage.report("then"), stage.text("then")
+        t = report["settings"]["then"]
+        assert t["at"] == 300 and t["length"] == 3 and t["rounds"] == 4 and t["first_line"] == first_lines + 1 \
+            and t["steps"] == 3 and t["path"].endswith("second.txt") and t["later_line"] == first_lines + 7, t
+        copy = os.path.join(stage.out, "then", "gamepad-script.txt")
+        assert stage.seen_runs()[-1]["env"]["HALO2_PORT_GAMEPAD_SCRIPT"] == "Z:" + copy
+        pad = [p for p in report["summary"]["gamepad"] if "line" in p]
+        mine = [p for p in pad if p["line"] > first_lines]
+        assert len(mine) == 4 * 4 and [p["note"] for p in mine[:4]] == ["forward", "a tap", "a tap",
+                                                                        "the round's end"], mine[:4]
+        assert [p["note"] for p in pad if p["line"] <= first_lines][0] == steps[0]["note"]
+        assert "then %s (3 steps) from script second 300, repeated every 3 s, 4 rounds" % t["path"] in text, text
+        assert "and 12 steps of the second script's later rounds" in text, text
+        assert text.count("the round's end") == 1, "the later rounds' steps are listed"
+        # the menus' presses are the first script's alone
+        assert all(p["line"] <= first_lines for p in report["summary"].get("presses", [])), report["summary"]["presses"]
+        # a second script with no first one
+        status, o, err = capture(stage.argv("--no-data", "--then", second, "--name", "alone"), stage.env("steps"))
+        assert status == 0, err + o
+        t = stage.report("alone")["settings"]["then"]
+        assert t["at"] == 0 and t["rounds"] == 1 and t["first_line"] == 1, t
+        got, problems = play.read_script(os.path.join(stage.out, "alone", "gamepad-script.txt"))
+        assert not problems and [g["time"] for g in got] == [0.0, 1.0, 3.0], got
+        # the harness's own scripts: readable, a header, sticks and releases only, no map named
+        names = sorted(n for n in os.listdir(os.path.join(HERE, "scripts")) if n.endswith(".txt"))
+        assert "walk.txt" in names
+        for n in names:
+            path = os.path.join(HERE, "scripts", n)
+            own, problems = play.read_script(path)
+            assert own and not problems, (n, problems)
+            assert all(x["action"] in ("stick", "release") for x in own), "%s presses a button" % n
+            with open(path) as f:
+                body = f.read()
+            assert body.startswith("# port/winplay/scripts/%s:" % n) and ".map" not in body, n
+            assert run.script_end(own) >= 1, "%s is too short a round to repeat" % n
+    finally:
+        stage.close()
+    return "3 rounds in a copy, 2 runs, %d of the harness's scripts" % len(names)
 
 
 @check
@@ -866,6 +1081,58 @@ def player_executable():
         stage.close()
     return "4 runs, 1 dry run%s" % (", the loader's own line" if lines else " (port/library has no loader here: "
                                                                      "its line not compared)")
+
+
+@check
+def executable_beside_the_data():
+    """--xbe-beside: the run's d: is a folder of two links, the data's
+    maps folder and the executable under its own name; the loader's
+    setting is not passed; the folder is gone after the run, the data and
+    the executable are as they were, and no report names the executable."""
+    stage = Stage()
+    try:
+        xbe = os.path.join(stage.dir, "players-own-program.bin")
+        with open(xbe, "wb") as f:
+            f.write(b"not an executable: a file of port/winplay/test.py's own\n")
+        status, out, err = capture(stage.argv("--no-data", "--xbe", xbe, "--xbe-beside"), stage.env())
+        assert status != 0 and "--xbe-beside needs the data" in err, err
+        status, out, err = capture(stage.argv("--data", stage.data, "--xbe-beside"), stage.env())
+        assert status != 0 and "--xbe-beside needs the data" in err, err
+        assert not os.path.exists(stage.seen), "something ran"
+        status, out, err = capture(stage.argv("--dry-run", "--data", stage.data, "--xbe", xbe, "--xbe-beside"),
+                                   stage.env())
+        assert status == 0 and run.LOADER_SETTING + "=" not in out and "a folder of two links" in out, out + err
+        assert "players-own-program" not in out, out
+        for mode, values in (("limit", "asked for"), ("no-values", "not found")):
+            name = "beside-" + mode
+            status, out, err = capture(stage.argv("--data", stage.data, "--xbe", xbe, "--xbe-beside", "--trace-files",
+                                                  "--name", name), stage.env(mode))
+            assert status == 0, err + out
+            seen = stage.seen_runs()[-1]
+            side = os.path.join(stage.out, name, "side")
+            assert run.LOADER_SETTING not in seen["env"], "the executable was named to the run"
+            assert seen["env"]["HALO2_PORT_DRIVE_D"] == "Z:" + side, seen["env"]["HALO2_PORT_DRIVE_D"]
+            assert seen["d"] == {"maps": os.path.join(stage.data, "maps"), "players-own-program.bin": xbe}, seen["d"]
+            assert not os.path.lexists(side), "the folder of links was left behind"
+            assert os.path.isfile(xbe) and os.path.isfile(os.path.join(stage.data, "maps", "example_level.map"))
+            report, text = stage.report(name), stage.text(name)
+            assert report["settings"]["xbe_beside"] is True and report["summary"]["start-up values"] == values
+            assert report["summary"]["executable"] == {"unchanged": True}
+            assert report["summary"]["data"]["unchanged"] is True
+            assert "the player's executable beside it" in text, text
+            assert ("beside the data, not named, and the port's loader did not say" in text) == (mode == "limit")
+            assert ("found none; the player's executable was beside the data, not named)" in text) == \
+                (mode == "no-values")
+            assert "players-own-program" not in text + json.dumps(report) + out, "the executable is named"
+        # a kept side folder (a run stopped hard) goes with --clean; what its links point at stays
+        side = os.path.join(stage.out, "beside-limit", "side")
+        run.make_side(side, stage.data, xbe)
+        status, out, err = capture(["--out", stage.out, "--clean"], stage.env())
+        assert status == 0 and not os.path.lexists(side), out + err
+        assert os.path.isfile(xbe) and os.path.isfile(os.path.join(stage.data, "maps", "example_level.map"))
+    finally:
+        stage.close()
+    return "2 runs, 1 dry run, 2 refusals"
 
 
 @check

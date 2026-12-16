@@ -23,16 +23,21 @@ cannot have taken is started again.
     python3 port/winplay/run.py --script campaign --dry-run   # the commands and settings, no run
     python3 port/winplay/run.py --compare first other         # two runs' kept frames side by side
     python3 port/winplay/run.py --clean                       # delete every kept frame and scratch root
+    python3 port/winplay/run.py --delete-prefix               # delete the harness's Wine prefix
 
-Wine runs in a prefix of the harness's own under build/ (never the user's
-default one) and without a display: DISPLAY and WAYLAND_DISPLAY are taken
-out of every Wine command's environment, so no window can open. The
-program ends itself at the time limit (the Windows start-up's own clock);
-the harness stops only the processes it started, by their process group,
-and only when the program is still there long after its limit. Sound stays
-silent: no sound setting reaches the run unless --env names one.
+Wine runs in a prefix of the harness's own (never the user's default one)
+and without a display: DISPLAY and WAYLAND_DISPLAY are taken out of every
+Wine command's environment, so no window can open. The prefix is outside
+the checkout, in the user's cache folder: a prefix links a drive to the
+whole disk, and a file search of the checkout would follow it. The harness
+marks the prefix it makes and uses no folder without its mark;
+--delete-prefix deletes it again. The program ends itself at the time
+limit (the Windows start-up's own clock); the harness stops only the
+processes it started, by their process group, and only when the program is
+still there long after its limit. Sound stays silent: no sound setting
+reaches the run unless --env names one.
 
-Everything it writes goes under build/ (git ignores it). The report never
+Everything else it writes goes under build/ (git ignores it). The report never
 names a map file: each is map A, map B and so on, with port/play's letters
 (the key stays under build/). It reads port/play/run.py's script reader,
 frame keeper and map letters, and port/link.py only through its command
@@ -60,6 +65,7 @@ PORT_OUT = os.path.join(BUILD, "port")
 LINK = os.path.join(ROOT, "port", "link.py")
 PLAY_RUN = os.path.join(ROOT, "port", "play", "run.py")
 PLAY_LETTERS = os.path.join(BUILD, "play", "map-letters.tsv")
+SCRIPTS = os.path.join(HERE, "scripts")     # the harness's own gamepad scripts (--then)
 
 # the C library DLLs lane 7's link makes an image for (port/link/README.md,
 # "The Windows image"): the older system library first
@@ -143,6 +149,8 @@ TITLE_PAUSE = 2.5           # the pause before the title's first frame is this l
                             # 2.0 s apart)
 PRESS_SLACK = 0.25          # a frame noted this long after a button went up was drawn while it was down
 PRESS_DEFAULT_HOLD = 0.5    # a press with no hold time of its own (port/runtime/gamepad_script.c)
+THEN_GAP = 10.0             # seconds between the first script's last step and a second script's start
+THEN_ROUNDS = 2000          # the most rounds of a repeated second script
 TITLE_PAUSE_FRAMES = 3      # and at most this many frames are drawn across it
 TITLE_AFTER_FRAME = 20      # it is looked for after the start's first frames
 TITLE_MARGIN = 5.0          # the first press begins this long after the latest title time measured
@@ -277,14 +285,120 @@ def link_summary(log_path, library):
 
 # ---------------------------------------------------------------- Wine
 
-def prefix_problem(prefix):
-    """Why a folder may not be the harness's Wine prefix, or None: it has
-    to be under this checkout's build folder, so the user's own prefixes
-    are never touched."""
+PREFIX_SETTING = "HALO2_PORT_WINPLAY_PREFIX"
+PREFIX_MARK = "winplay-prefix.txt"      # the file that says the harness made a prefix
+PREFIX_SETTLE = 60                      # seconds a new prefix's registry files may take to appear
+
+
+def default_prefix():
+    """Where the harness keeps its Wine prefix: the folder the setting
+    names, or one of its own in the user's cache folder. Never in the
+    checkout: a prefix links a drive to the whole disk, and a file search
+    of the checkout would follow the link."""
+    named = os.environ.get(PREFIX_SETTING)
+    if named:
+        return os.path.abspath(named)
+    cache = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+    return os.path.join(cache, "halo2-port-winplay", "prefix")
+
+
+def checkout_folders(root=ROOT):
+    """This checkout's folder and, when it is a linked work tree, the
+    main checkout's folder as well (read from the work tree's .git file)."""
+    folders = [os.path.realpath(root)]
+    try:
+        with open(os.path.join(root, ".git")) as f:
+            line = f.readline().strip()
+    except OSError:
+        return folders
+    if line.startswith("gitdir:"):
+        git_dir = os.path.realpath(os.path.join(root, line[len("gitdir:"):].strip()))
+        cut = git_dir.find(os.sep + ".git" + os.sep)
+        if cut > 0 and git_dir[:cut] not in folders:
+            folders.append(git_dir[:cut])
+    return folders
+
+
+def prefix_problem(prefix, root=ROOT):
+    """Why a folder may not be the harness's Wine prefix, or None. It has
+    to be outside the checkout, and it has to be the harness's own: a
+    folder that is not there yet, an empty one, or one that holds the
+    harness's mark. So the user's own prefixes are never touched."""
     real = os.path.realpath(prefix)
-    if not (real + os.sep).startswith(os.path.realpath(BUILD) + os.sep):
-        return "the Wine prefix has to be a folder under build/ (the user's own prefixes are never used)"
+    for folder in checkout_folders(root):
+        if (real + os.sep).startswith(folder + os.sep):
+            return ("the Wine prefix has to be outside the checkout (it links a drive to the whole disk); "
+                    "the default is a folder in the user's cache folder, and %s names another" % PREFIX_SETTING)
+    if real in (os.path.realpath(os.path.expanduser("~")), os.sep):
+        return "the Wine prefix has to be a folder of its own"
+    if real == os.path.realpath(os.path.join(os.path.expanduser("~"), ".wine")):
+        return "the Wine prefix may not be Wine's default one, which is the user's"
+    if os.path.lexists(real) and not os.path.isdir(real):
+        return "the Wine prefix has to be a folder"
+    if os.path.isdir(real) and os.listdir(real) and not os.path.isfile(os.path.join(real, PREFIX_MARK)):
+        return ("the folder named as the Wine prefix was not made by this harness (it holds no %s): the user's "
+                "own prefixes are never used" % PREFIX_MARK)
     return None
+
+
+def mark_prefix(prefix):
+    """Make the prefix's folder and put the harness's mark in it."""
+    os.makedirs(prefix, exist_ok=True)
+    mark = os.path.join(prefix, PREFIX_MARK)
+    if not os.path.isfile(mark):
+        with open(mark, "w") as f:
+            f.write("A Wine prefix made by port/winplay/run.py for its own runs of the game's Windows image.\n"
+                    "run.py --delete-prefix deletes it; the next run makes it again.\n")
+
+
+def server_folder(prefix):
+    """The folder in which Wine's server for a prefix keeps its socket
+    while it runs: named by the prefix folder's device and file numbers."""
+    try:
+        st = os.stat(prefix)
+    except OSError:
+        return None
+    return os.path.join("/tmp", ".wine-%d" % os.getuid(), "server-%x-%x" % (st.st_dev, st.st_ino))
+
+
+def server_running(prefix):
+    folder = server_folder(prefix)
+    return bool(folder) and os.path.exists(os.path.join(folder, "socket"))
+
+
+def delete_prefix(prefix, wait=60):
+    """Delete the harness's own prefix: only a folder with its mark, and
+    only when no Wine server runs in it (the server ends by itself a few
+    seconds after its last program; the harness waits for that and never
+    stops one). Returns (True, megabytes) or (False, why not)."""
+    real = os.path.realpath(prefix)
+    if not os.path.isdir(real):
+        return True, 0.0
+    problem = prefix_problem(real)
+    if problem:
+        return False, problem
+    if not os.path.isfile(os.path.join(real, PREFIX_MARK)):
+        if os.listdir(real):
+            return False, "the folder holds no %s" % PREFIX_MARK
+        os.rmdir(real)
+        return True, 0.0
+    until = time.time() + wait
+    while server_running(real):
+        if time.time() >= until:
+            return False, "a Wine server is still running in the prefix (a run is going, or has just ended)"
+        time.sleep(1)
+    size = 0
+    for base, dirs, names in os.walk(real):
+        for name in names:
+            try:
+                size += os.lstat(os.path.join(base, name)).st_size
+            except OSError:
+                pass
+    folder = server_folder(real)
+    shutil.rmtree(real)
+    if folder and os.path.isdir(folder):
+        shutil.rmtree(folder, ignore_errors=True)
+    return True, size / 1e6
 
 
 def wine_environment(prefix, debug="-all"):
@@ -310,7 +424,7 @@ def ensure_prefix(wine, prefix, log_path, limit=900):
     starts a command that does nothing). Returns None, or why it failed."""
     if prefix_made(prefix):
         return None
-    os.makedirs(prefix, exist_ok=True)
+    mark_prefix(prefix)
     with open(log_path, "w") as log:
         proc = subprocess.Popen([wine, "cmd", "/c", "exit"], cwd=prefix, env=wine_environment(prefix),
                                 stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
@@ -323,6 +437,11 @@ def ensure_prefix(wine, prefix, log_path, limit=900):
         except (KeyboardInterrupt, Stopped):
             stop_group(proc)
             raise
+    # Wine's server writes the prefix's registry files as it ends, a few
+    # seconds after the command: wait for them before judging
+    until = time.time() + PREFIX_SETTLE
+    while not prefix_made(prefix) and time.time() < until:
+        time.sleep(0.5)
     return None if prefix_made(prefix) else "Wine made no prefix (see %s)" % os.path.relpath(log_path, ROOT)
 
 
@@ -348,15 +467,17 @@ def no_randomisation():
         pass
 
 
-def run_environment(args, prefix, root, script, frame_file):
+def run_environment(args, prefix, root, script, frame_file, side=None):
     """The Windows program's environment: Wine's, and the port's settings
-    with every host path spelled for Wine's Z: drive."""
+    with every host path spelled for Wine's Z: drive. With a side folder
+    (--xbe-beside) that folder is the run's d:, and the loader's setting
+    is left out: the loader has to find the executable beside the data."""
     env = wine_environment(prefix, wine_channels(args))
     env["HALO2_PORT_ROOT"] = wine_path(root)
     env["HALO2_PORT_WINDOWS_SECONDS"] = "%d" % max(1, int(round(args.seconds)))
     if args.data:
-        env["HALO2_PORT_DRIVE_D"] = wine_path(args.data)
-    if args.xbe:
+        env["HALO2_PORT_DRIVE_D"] = wine_path(side or args.data)
+    if args.xbe and not side:
         env[LOADER_SETTING] = wine_path(args.xbe)
     if args.graphics == "vulkan":
         env["HALO2_PORT_GRAPHICS"] = "vulkan"
@@ -380,7 +501,63 @@ def wine_channels(args):
     return args.wine_debug
 
 
-def delayed_script(script, delay, out, hold=0.0):
+def find_then(name):
+    """A second script by its name in port/winplay/scripts (with or
+    without .txt), or a path."""
+    for cand in (name, os.path.join(SCRIPTS, name), os.path.join(SCRIPTS, name + ".txt")):
+        if os.path.isfile(cand):
+            return os.path.abspath(cand)
+    raise SystemExit("run.py: no second script %r (port/winplay/scripts has: %s)" % (
+        name, ", ".join(sorted(os.path.splitext(n)[0] for n in os.listdir(SCRIPTS))
+                        if os.path.isdir(SCRIPTS) else "nothing")))
+
+
+def script_end(steps, hold=0.0):
+    """The script second at which a script's last step is over (a press:
+    when it comes up again); 0 for no steps."""
+    end = 0.0
+    for s in steps:
+        held = 0.0
+        if s["action"] == "press":
+            held = max(float(s["words"][1]) if len(s["words"]) > 1 else PRESS_DEFAULT_HOLD, hold)
+        end = max(end, s["time"] + held)
+    return end
+
+
+def then_lines(then, delay):
+    """The lines a second script adds to a run's script copy: THEN is
+    {"path", "at", "length", "rounds"}. Every time counted from the second
+    script's start moves to AT (and DELAY later, as the first script's
+    steps are); a round after the first begins LENGTH seconds after the
+    one before. A +SECONDS time stays. Comment lines are kept in the first
+    round only."""
+    with open(then["path"]) as f:
+        raws = [raw.rstrip("\n") for raw in f]
+    lines = []
+    then["later_line"] = None   # the copy's line at which the second round begins
+    for k in range(then["rounds"]):
+        shift = then["at"] + delay + k * then["length"]
+        if k == 1:
+            then["later_line"] = then.get("first_line", 1) + len(lines)
+        lines.append("# the second script%s, from script second %g" % (
+            ", round %d" % (k + 1) if then["rounds"] > 1 else "", shift))
+        for raw in raws:
+            text, mark, note = raw.partition("#")
+            words = text.split()
+            if not words:
+                if k == 0:
+                    lines.append(raw)
+                continue
+            if not words[0].startswith("+"):
+                try:
+                    words[0] = "%g" % (float(words[0]) + shift)
+                except ValueError:
+                    pass
+            lines.append(" ".join(words) + (" " if mark else "") + mark + note)
+    return lines
+
+
+def delayed_script(script, delay, out, hold=0.0, then=None):
     """A copy of a gamepad script with every step DELAY seconds later (the
     times counted from the script's start move; a +SECONDS time, counted
     from the step before, stays) and, with HOLD, every press held HOLD
@@ -388,9 +565,10 @@ def delayed_script(script, delay, out, hold=0.0):
     report's notes still fit. On a busy machine the game's first screens
     come later than a script expects, and a press that comes before its
     screen is lost; and the menus draw a frame every few seconds, so a
-    short press can fall between two reads of the gamepad."""
+    short press can fall between two reads of the gamepad. With THEN, a
+    second script's steps follow the first's (then_lines)."""
     lines = []
-    with open(script) as f:
+    with open(script or os.devnull) as f:
         for raw in f:
             text, mark, note = raw.rstrip("\n").partition("#")
             words = text.split()
@@ -414,6 +592,9 @@ def delayed_script(script, delay, out, hold=0.0):
             if changed:
                 text = " ".join(words) + (" " if mark else "")
             lines.append(text + mark + note)
+    if then:
+        then["first_line"] = len(lines) + 1
+        lines += then_lines(then, delay)
     with open(out, "w") as f:
         f.write("\n".join(lines) + "\n")
     return out
@@ -1096,6 +1277,15 @@ def title_text(settings, summary):
     return lines
 
 
+def then_text(then, delay):
+    """The settings line's words for a second script."""
+    if not then:
+        return ""
+    return "; then %s (%d steps) from script second %g%s" % (
+        then["path"], then["steps"], then["at"] + delay,
+        ", repeated every %g s, %d rounds" % (then["length"], then["rounds"]) if then["rounds"] > 1 else "")
+
+
 def report_text(settings, summary, frames, files, play):
     lines = ["port/winplay run: %s" % settings["name"], ""]
     lines.append("settings: the %s image (%s bytes; %s); Wine %s; script %s%s; time limit %g s; graphics %s; "
@@ -1105,12 +1295,16 @@ def report_text(settings, summary, frames, files, play):
                      (", every step %g s later" % settings["script_delay"] if settings.get("script_delay") else "")
                      + (" (%s)" % settings["script_delay_why"] if settings.get("script_delay_why") else "")
                      + (", every press held %g s or longer" % settings["script_hold"]
-                        if settings.get("script_hold") else ""),
+                        if settings.get("script_hold") else "")
+                     + then_text(settings.get("then"), settings.get("script_delay") or 0),
                      settings["seconds"],
                      settings["graphics"], settings["port_opt"],
-                     ("yes" if settings["data"] else "no") + ("; the player's executable named for the physics "
-                                                              "library's start-up values" if settings.get("xbe")
-                                                              else ""),
+                     ("yes" if settings["data"] else "no") + (
+                         "; the player's executable beside it (d: is a folder of two links, the data's maps folder "
+                         "and the executable), not named to the run: the loader's own search"
+                         if settings.get("xbe_beside") else
+                         "; the player's executable named for the physics library's start-up values"
+                         if settings.get("xbe") else ""),
                      ", ".join(settings["stand_ins"]) or "none", ", ".join(settings["defines"]) or "none",
                      "on" if settings["trace"] else "off", settings["wine_debug"]))
     if settings.get("link_line"):
@@ -1131,26 +1325,38 @@ def report_text(settings, summary, frames, files, play):
     lines += title_text(settings, summary)
     if summary.get("start-up values") == "not found":
         lines.append("the physics library's start-up values: NOT loaded (the port's loader said it found none%s)" % (
+            "; the player's executable was beside the data, not named" if settings.get("xbe_beside") else
             "; the player's executable was named" if settings.get("xbe") else
             "; name the player's executable with --xbe"))
     elif summary.get("start-up values") == "asked for":
-        lines.append("the physics library's start-up values: the player's executable was named and the port's "
+        lines.append("the physics library's start-up values: the player's executable was %s and the port's "
                      "loader did not say it found none (it says nothing when it has them, and nothing when the "
-                     "image has no loader)")
+                     "image has no loader)" % ("beside the data, not named," if settings.get("xbe_beside")
+                                               else "named"))
     lines.append("")
     lines += stop_text(summary.get("stop", {}))
     if summary.get("gamepad"):
         lines.append("")
         lines.append("gamepad (script second, line, step, run second, the line's note; for a press, the frames drawn "
                      "while it was down; the first press: from when the title screen was ready):")
+        # a repeated second script: its first round's steps are listed,
+        # the later rounds' counted
+        later = (settings.get("then") or {}).get("later_line")
+        more = []
         for p in summary["gamepad"]:
             if "line" in p:
+                if later and p["line"] >= later:
+                    more.append(p)
+                    continue
                 lines.append("  %7.2f  line %-3d %-28s %7.1f s  %s%s" % (
                     p["script second"], p["line"], p["what"], p["run second"], p["note"],
                     "  [%d%s]" % (p["frames while down"], ", not taken" if p.get("lost") else "")
                     if "frames while down" in p else ""))
             else:
                 lines.append("  %s" % p["what"])
+        if more:
+            lines.append("  and %d steps of the second script's later rounds, the last at %.1f s of the run (script "
+                         "second %.2f)" % (len(more), more[-1]["run second"], more[-1]["script second"]))
         done = summary.get("presses") or []
         lost = [p for p in done if not p["frames while down"] or p.get("lost")]
         if done:
@@ -1172,10 +1378,13 @@ def report_text(settings, summary, frames, files, play):
                                        s["text"]))
     if frames:
         lines.append("")
-        lines.append("frames kept (number, run second, size, pixels not black, colours, checksum, why):")
+        lines.append("frames kept (number, run second, size, pixels not black, colours, checksum, pixels that "
+                     "differ from the kept frame before, colour values (three a pixel) far apart from it, why):")
         for f in frames:
-            lines.append("  %6d  %7.1f s  %s  %d of %d  %d  %s  %s" % (
-                f["number"], f["second"], f["size"], f["lit"], f["pixels"], f["colours"], f["crc"], f["why"]))
+            lines.append("  %6d  %7.1f s  %s  %d of %d  %d  %s  %s  %s  %s" % (
+                f["number"], f["second"], f["size"], f["lit"], f["pixels"], f["colours"], f["crc"],
+                "%7d" % f["changed"] if f.get("changed") is not None else "      -",
+                "%7d" % f["far"] if f.get("far") is not None else "      -", f["why"]))
     if files is not None:
         lines.append("")
         lines.append("files the game opened (game path: result):")
@@ -1281,6 +1490,80 @@ def compare_text(a, b, name_a, name_b):
 
 # ---------------------------------------------------------------- one run
 
+def pixels_changed(rows, other):
+    """How many pixels differ between two pictures of one size (rows of
+    four bytes a pixel, as port/play's frame reader gives them; the fourth
+    byte is not colour and does not count), or None for two sizes. A still
+    screen gives 0, a view that turns or moves most of the picture."""
+    if len(rows) != len(other) or any(len(a) != len(b) for a, b in zip(rows, other)):
+        return None
+    changed = 0
+    for a, b in zip(rows, other):
+        if a == b:
+            continue
+        mixed = (int.from_bytes(a, "little") ^ int.from_bytes(b, "little")).to_bytes(len(a), "little")
+        for i in range(0, len(mixed), 4):
+            if mixed[i:i + 3] != b"\0\0\0":
+                changed += 1
+    return changed
+
+
+FAR_STEP = 16       # two colour values this far apart or more always count as far apart
+_FAR_TABLES = (bytes(v // FAR_STEP for v in range(256)),
+               bytes((v + FAR_STEP // 2) // FAR_STEP for v in range(256)))
+_NOT_ZERO = bytes(255 if v else 0 for v in range(256))
+
+
+def values_far(rows, other):
+    """How many colour values (three a pixel) are far apart between two
+    pictures of one size, or None for two sizes: a value counts when two
+    coarse scales of FAR_STEP levels, one half a step off the other, both
+    tell the two apart, so a difference of FAR_STEP or more always counts
+    and one of half a step or less never does. pixels_changed counts a
+    pixel that differs by one level like one that differs by a hundred: a
+    dark picture with a little noise in it changes everywhere from frame
+    to frame, and this count tells that from a view that turns."""
+    if len(rows) != len(other) or any(len(a) != len(b) for a, b in zip(rows, other)):
+        return None
+    far = 0
+    for a, b in zip(rows, other):
+        if a == b:
+            continue
+        both = int.from_bytes(b"\xff\xff\xff\0" * (len(a) // 4), "little")
+        for table in _FAR_TABLES:
+            apart = int.from_bytes(a.translate(table), "little") ^ int.from_bytes(b.translate(table), "little")
+            both &= int.from_bytes(apart.to_bytes(len(a), "little").translate(_NOT_ZERO), "little")
+        mixed = both.to_bytes(len(a), "little")
+        far += len(mixed) - mixed.count(0)
+    return far
+
+
+def make_side(side, data, xbe):
+    """The d: folder of a run with --xbe-beside: two links and nothing
+    else, the data's maps folder and the player's executable under its own
+    name, so that the executable is beside the data without a byte of
+    either being copied or the data's folder being written to."""
+    drop_side(side)
+    os.makedirs(side)
+    os.symlink(os.path.join(data, "maps"), os.path.join(side, "maps"))
+    os.symlink(xbe, os.path.join(side, os.path.basename(xbe)))
+
+
+def drop_side(side):
+    """Take a side folder away again: its links are unlinked one by one
+    (what they point at is never touched) and the empty folder removed."""
+    if os.path.islink(side) or not os.path.isdir(side):
+        return False
+    for name in os.listdir(side):
+        if os.path.islink(os.path.join(side, name)):
+            os.unlink(os.path.join(side, name))
+    try:
+        os.rmdir(side)
+    except OSError:
+        return False
+    return True
+
+
 def clean(out_root=OUT):
     """Delete every kept frame (and its PNG copy), every scratch root and
     live frame file of the runs under build/winplay; keep reports, traces
@@ -1297,6 +1580,8 @@ def clean(out_root=OUT):
             if os.path.isdir(p):
                 shutil.rmtree(p)
                 gone += 1
+        if drop_side(os.path.join(d, "side")):
+            gone += 1
     return gone
 
 
@@ -1307,6 +1592,7 @@ def one_run(args, play, library, name, tag, script, steps):
     root = os.path.join(run_dir, "root")
     live = os.path.join(run_dir, "live")
     work = os.path.join(run_dir, "work")
+    side = os.path.join(run_dir, "side") if args.xbe_beside else None
     use_frames = bool(args.frames or args.every or args.at)
     frame_file = os.path.join(live, "frame.bmp") if use_frames else None
     image, map_file, _ = image_files(args.port_out, tag, library) if not args.image else \
@@ -1323,14 +1609,34 @@ def one_run(args, play, library, name, tag, script, steps):
         (0.0, "auto: no data, so no title screen to wait for") if not args.data else \
         auto_delay(first_press(steps), read_title_times(titles, args.graphics, args.trace),
                    args.title_margin)
-    run_script = os.path.join(run_dir, "gamepad-script.txt") if script and (delay or args.script_hold) else script
-    env = run_environment(args, args.prefix, root, run_script, frame_file)
+    # a second script (--then) follows the first in the run's copy: from
+    # --then-at, or THEN_GAP seconds after the first script's last step,
+    # and with --then-repeat again and again to the time limit
+    then = None
+    if args.then:
+        length = script_end(args.then_steps)
+        at = args.then_at if args.then_at is not None else \
+            (script_end(steps, args.script_hold) + THEN_GAP if steps else 0.0)
+        rounds = 1
+        if args.then_repeat and length >= 1:
+            rounds = max(1, min(THEN_ROUNDS, int(max(0.0, args.seconds - at - delay) // length) + 1))
+        first_line = 1
+        if script:
+            with open(script) as f:
+                first_line = sum(1 for _ in f) + 1
+        then = {"path": args.then, "at": at, "length": length, "rounds": rounds, "first_line": first_line}
+    run_script = os.path.join(run_dir, "gamepad-script.txt") if then or (script and (delay or args.script_hold)) \
+        else script
+    env = run_environment(args, args.prefix, root, run_script, frame_file, side)
     cmd = [args.wine or "wine", image]
     settings = {"name": name, "tag": tag, "library": library, "script": os.path.relpath(script, ROOT) if script
                 else None, "seconds": args.seconds, "graphics": args.graphics, "port_opt": args.port_opt,
-                "data": bool(args.data), "xbe": bool(args.xbe), "stand_ins": args.stand_in, "defines": args.define,
+                "data": bool(args.data), "xbe": bool(args.xbe), "xbe_beside": bool(side), "stand_ins": args.stand_in,
+                "defines": args.define,
                 "trace": args.trace,
                 "frames": args.frames, "every": args.every, "at": args.at, "steps": len(steps),
+                "then": dict(then, path=os.path.relpath(then["path"], ROOT), steps=len(args.then_steps)) if then
+                else None,
                 "script_delay": delay, "script_delay_why": delay_why, "script_hold": args.script_hold,
                 "restarts": [],
                 "wine_debug": wine_channels(args), "image_note": why}
@@ -1341,13 +1647,16 @@ def one_run(args, play, library, name, tag, script, steps):
             print("build: none (%s)" % why)
         print("run: %s" % " ".join(tidy(c) for c in cmd))
         print("run environment: %s" % ", ".join(
-            "%s=%s" % (k, "(the data folder)" if k == "HALO2_PORT_DRIVE_D" else "(the player's executable)"
+            "%s=%s" % (k, ("(a folder of two links: the data's maps folder and the player's executable)" if side
+                           else "(the data folder)") if k == "HALO2_PORT_DRIVE_D" else "(the player's executable)"
                        if k == LOADER_SETTING else tidy(env[k])) for k in sorted(env)
             if k.startswith("HALO2_PORT_") or k in ("WINEPREFIX", "WINEDEBUG", "WINEDLLOVERRIDES")))
         print("no display: %s" % ("yes" if "DISPLAY" not in env and "WAYLAND_DISPLAY" not in env else "NO"))
         print("script delay: %g s%s" % (delay, " (%s)" % delay_why if delay_why else ""))
         print("script hold: %s" % ("every press %g s or longer" % args.script_hold if args.script_hold
                                    else "the script's own"))
+        if then:
+            print("second script: %s" % then_text(settings["then"], delay)[len("; then "):])
         print("settings: %s" % json.dumps(settings, sort_keys=True))
         return None
 
@@ -1357,11 +1666,17 @@ def one_run(args, play, library, name, tag, script, steps):
                 shutil.rmtree(os.path.join(run_dir, sub))
     for d in (root, live, work):
         os.makedirs(d)
+    if side:
+        make_side(side, args.data, args.xbe)
+        link = os.path.join(side, os.path.basename(args.xbe))
+        HIDDEN.extend([wine_path(link), wine_path(link).replace("/", "\\"), link])
     for old in ("stdout.txt", "stderr.txt", "files.tsv", "progress.tsv", "link.out", "gamepad-script.txt"):
         if os.path.exists(os.path.join(run_dir, old)):
             os.unlink(os.path.join(run_dir, old))
     if run_script != script:
-        delayed_script(script, delay, run_script, args.script_hold)
+        delayed_script(script, delay, run_script, args.script_hold, then)
+        if then:
+            settings["then"]["later_line"] = then["later_line"]
     # 1. the image
     if not ready:
         status = build_image(args, tag, os.path.join(run_dir, "link.out"))
@@ -1439,6 +1754,8 @@ def one_run(args, play, library, name, tag, script, steps):
                 for d in (root, live, work):
                     if os.path.isdir(d):
                         shutil.rmtree(d)
+                if side:
+                    drop_side(side)
                 raise
             finally:
                 signal.signal(signal.SIGTERM, previous)
@@ -1454,8 +1771,8 @@ def one_run(args, play, library, name, tag, script, steps):
                                       args.title_margin)
         settings["script_delay"], settings["script_delay_why"] = delay, delay_why
         run_script = os.path.join(run_dir, "gamepad-script.txt")
-        delayed_script(script, delay, run_script, args.script_hold)
-        env = run_environment(args, args.prefix, root, run_script, frame_file)
+        delayed_script(script, delay, run_script, args.script_hold, then)
+        env = run_environment(args, args.prefix, root, run_script, frame_file, side)
         for d in (root, live, work, os.path.join(run_dir, "frames")):
             if os.path.isdir(d):
                 shutil.rmtree(d)
@@ -1479,9 +1796,15 @@ def one_run(args, play, library, name, tag, script, steps):
         note_title_time(titles, name, library, args.graphics, args.trace, title, began, delay)
     # 4. what it reached
     places = Places(map_file)
-    summary = summarise(run_dir, settings, places, letters, steps, status, harness_stop, reader.lines,
-                        reader.started, launched, progress, ImageCode(image))
-    note_presses(summary, progress if frame_file else [], presses(reader.lines, reader.started or launched), title)
+    # the notes beside the steps are the lines' comments in the script the
+    # run read; the title screen and the menus are the first script's
+    # presses' business, so a second script's presses are not counted there
+    summary = summarise(run_dir, settings, places, letters,
+                        play.read_script(run_script)[0] if run_script != script else steps, status, harness_stop,
+                        reader.lines, reader.started, launched, progress, ImageCode(image))
+    note_presses(summary, progress if frame_file else [],
+                 [p for p in presses(reader.lines, reader.started or launched)
+                  if not then or p[2] < then["first_line"]], title)
     summary["drives"] = drive_counts(root)
     if before is not None:
         after = data_state(args.data)
@@ -1492,8 +1815,14 @@ def one_run(args, play, library, name, tag, script, steps):
     if args.trace:
         drives = dict((chr(ord("a") + i), os.path.join(root, chr(ord("a") + i))) for i in range(26))
         if args.data:
-            drives["d"] = args.data
+            drives["d"] = side or args.data
         rows, other = traced_files([line for _, line in reader.lines], drives, args.prefix)
+        if side:
+            # the executable is in the d: folder here: it is counted, not named
+            for r in rows:
+                if r["drive"] == "d" and r["path"].replace("\\", "/").strip("/").lower() == \
+                        os.path.basename(args.xbe).lower():
+                    r["path"] = "(the player's executable)"
         files = [{"drive": r["drive"], "path": letters.path_of(r["path"], r["drive"]), "opens": str(r["opens"]),
                   "failed": str(r["failed"]), "writes": str(r["writes"]), "first failure": r["first failure"],
                   "kind": r["kind"]} for r in rows]
@@ -1515,13 +1844,19 @@ def one_run(args, play, library, name, tag, script, steps):
     for d in (root, live, work):
         if os.path.isdir(d):
             shutil.rmtree(d)
-    frames = []
+    if side:
+        drop_side(side)
+    frames, rows_before = [], None
     for number, second, path, why_kept in keeper.kept:
         try:
             counts = play.frame_numbers(path)
+            rows = play.bmp_pixels(path)[2]
         except (OSError, ValueError):
             continue
-        counts.update({"number": number, "second": second, "file": os.path.relpath(path, ROOT), "why": why_kept})
+        counts.update({"number": number, "second": second, "file": os.path.relpath(path, ROOT), "why": why_kept,
+                       "changed": pixels_changed(rows, rows_before) if rows_before is not None else None,
+                       "far": values_far(rows, rows_before) if rows_before is not None else None})
+        rows_before = rows
         frames.append(counts)
     report = {"settings": settings, "summary": summary, "frames": frames, "files": files}
     write_report(run_dir, report, play)
@@ -1562,7 +1897,10 @@ def report_again(args, play, library, name, tag):
     # the title screen and the presses, read again from the frame notes
     progress = read_progress(run_dir)
     if progress:
-        note_presses(report["summary"], progress, presses_of_steps(report["summary"].get("gamepad") or []),
+        first_line = (report["settings"].get("then") or {}).get("first_line")
+        note_presses(report["summary"], progress,
+                     [p for p in presses_of_steps(report["summary"].get("gamepad") or [])
+                      if not first_line or p[2] < first_line],
                      title_frame(progress) if report["settings"].get("data") else None)
     write_report(run_dir, report, play)
     return report
@@ -1591,6 +1929,18 @@ def main(argv=None):
                          "draws a menu frame every few seconds, the game reads the gamepad once a frame, and a "
                          "short press falls between two reads; default 0: the script's own holds). It does not "
                          "save a first press that goes down before the title screen is ready")
+    ap.add_argument("--then", metavar="SCRIPT",
+                    help="a second gamepad script that follows the first in the run's copy (a name in "
+                         "port/winplay/scripts, or a path): what the pad does once the menus are through, such as "
+                         "'walk', which moves the player. Its times count from its own start")
+    ap.add_argument("--then-at", type=float, metavar="SECONDS",
+                    help="the script second at which the second script starts (default: %g s after the first "
+                         "script's last step; the script delay is added as it is to the first script's steps)"
+                         % THEN_GAP)
+    ap.add_argument("--then-repeat", action="store_true",
+                    help="run the second script again and again to the time limit, each round beginning as the one "
+                         "before ends (its last step's second): a level comes up at no fixed second, and a "
+                         "repeated script is at work whenever it does")
     ap.add_argument("--title-margin", type=float, default=TITLE_MARGIN, metavar="SECONDS",
                     help="with --script-delay auto: the first press begins this long after the latest title "
                          "time measured (default %g)" % TITLE_MARGIN)
@@ -1605,6 +1955,10 @@ def main(argv=None):
                     help="the player's own executable, from which the port's loader takes the physics library's "
                          "start-up values (default: $%s); only read, and never named or quoted in a report"
                          % LOADER_SETTING)
+    ap.add_argument("--xbe-beside", action="store_true",
+                    help="with --xbe and the data: do not name the executable to the run; make the run's d: a "
+                         "folder of two links, the data's maps folder and the executable under its own name, so "
+                         "the loader has to find the executable beside the data by itself")
     ap.add_argument("--graphics", choices=("vulkan", "software"), default=DEFAULT_GRAPHICS)
     ap.add_argument("--port-opt", default=DEFAULT_PORT_OPT, help="link.py's --port-opt (default 3)")
     ap.add_argument("--stand-in", action="append", default=[], help="link.py's --stand-in (repeatable)")
@@ -1622,8 +1976,13 @@ def main(argv=None):
                          "(slower)")
     ap.add_argument("--wine-debug", default="-all", help="Wine's debug channels (WINEDEBUG; default -all)")
     ap.add_argument("--env", action="append", default=[], help="NAME=VALUE for the run (repeatable)")
-    ap.add_argument("--prefix", default=os.path.join(OUT, "prefix"),
-                    help="the harness's Wine prefix, a folder under build/ (default build/winplay/prefix)")
+    ap.add_argument("--prefix", default=default_prefix(),
+                    help="the harness's Wine prefix: a folder outside the checkout that the harness made or will "
+                         "make (default: $%s, or halo2-port-winplay/prefix in the user's cache folder)"
+                         % PREFIX_SETTING)
+    ap.add_argument("--delete-prefix", action="store_true",
+                    help="delete the harness's Wine prefix (only one it made, and only when no Wine server runs "
+                         "in it), then stop")
     ap.add_argument("--wine", help="the wine command (default: the one on PATH)")
     ap.add_argument("--jobs", type=int, default=12)
     ap.add_argument("--link", default=LINK, help=argparse.SUPPRESS)
@@ -1642,6 +2001,13 @@ def main(argv=None):
 
     if args.clean:
         print("run.py: %d frame folders and scratch folders deleted" % clean(args.out))
+        return 0
+    if args.delete_prefix:
+        done, what = delete_prefix(args.prefix)
+        if not done:
+            raise SystemExit("run.py: the prefix is kept: %s" % what)
+        print("run.py: the Wine prefix is deleted (%.0f MB)" % what if what else
+              "run.py: no Wine prefix to delete")
         return 0
     if args.compare:
         a, b = (load_report(n, args.out) for n in args.compare)
@@ -1665,6 +2031,8 @@ def main(argv=None):
         if not args.dry_run and not os.path.isfile(args.xbe):
             raise SystemExit("run.py: --xbe names no file")
         HIDDEN[:] = [wine_path(args.xbe), wine_path(args.xbe).replace("/", "\\"), args.xbe]
+    if args.xbe_beside and not (args.xbe and args.data):
+        raise SystemExit("run.py: --xbe-beside needs the data and --xbe (the file to put beside it)")
     try:
         args.frames = [int(x) for x in args.frames.split(",") if x.strip()]
         args.at = [float(x) for x in args.at.split(",") if x.strip()]
@@ -1695,6 +2063,17 @@ def main(argv=None):
     if problems:
         raise SystemExit("run.py: %s: %s" % (os.path.relpath(script, ROOT), "; ".join(
             "line %d: %s" % p for p in problems)))
+    args.then_steps = []
+    if args.then:
+        args.then = find_then(args.then)
+        args.then_steps, problems = play.read_script(args.then)
+        if problems or not args.then_steps:
+            raise SystemExit("run.py: %s: %s" % (os.path.relpath(args.then, ROOT), "; ".join(
+                "line %d: %s" % p for p in problems) or "no steps"))
+        if args.then_at is not None and not 0 <= args.then_at < 1e6:
+            raise SystemExit("run.py: --then-at is 0 or more seconds")
+    elif args.then_at is not None or args.then_repeat:
+        raise SystemExit("run.py: --then-at and --then-repeat need --then")
     libraries = LIBRARIES if args.library == "both" else (args.library,)
     reports = []
     for library in libraries:

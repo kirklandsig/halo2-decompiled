@@ -16,6 +16,7 @@ file.
 | --- | --- |
 | `run.py` | the run harness: builds the Windows image with port/link.py (or uses one built before with the same settings), runs it under Wine in a prefix of its own with no display, keeps the frames asked for, and writes a short run report under `build/winplay/NAME/` |
 | `test.py` | checks the harness with no game data, no Windows image and no Wine |
+| `scripts/walk.txt` | a second gamepad script for `--then`: what the pad does once a campaign level has given the player the controls (the view up and down, then forward, a turn, forward); sticks only |
 
 It reads and calls port/play's files and never changes them: the gamepad
 scripts by path, and `port/play/run.py`'s script reader, frame keeper,
@@ -37,10 +38,17 @@ lld-link) and Wine:
         --stand-in g_484b38 --xbe FILE --name level   # on a busy machine: every press held 8 s; and the
                                                   # player's own executable named, for the physics
                                                   # library's start-up values (port/library)
+    python3 port/winplay/run.py --script campaign --script-hold 8 --then walk --then-repeat \
+        --seconds 1500 --every 5 --stand-in g_484b38 --xbe FILE --name walk   # the menus, then the
+                                                  # pad at work in the level: the view and the player move
+    python3 port/winplay/run.py --script campaign --seconds 450 --every 10 --stand-in g_484b38 \
+        --xbe FILE --xbe-beside --name beside     # the executable beside the data, not named: the
+                                                  # loader's own search
     python3 port/winplay/run.py --no-data --seconds 20   # start-up and the frame loop only
     python3 port/winplay/run.py --script campaign --dry-run   # the commands and settings, no run
     python3 port/winplay/run.py --compare first build/play/first/report.json   # against a Linux run
     python3 port/winplay/run.py --clean           # delete every kept frame and scratch folder
+    python3 port/winplay/run.py --delete-prefix   # delete the harness's Wine prefix (outside the checkout)
     python3 port/winplay/test.py                  # the checks (no data, no image, no Wine)
 
 **The image.** `run.py` calls `port/link.py --compiler clang --reuse
@@ -57,13 +65,26 @@ elsewhere (its map beside it).
 **Wine.** Every Wine command the harness starts has `DISPLAY` and
 `WAYLAND_DISPLAY` taken out of its environment, so Wine has no display
 driver and no window can open. Wine runs in a prefix of the harness's own,
-`build/winplay/prefix`; a prefix outside `build/` is refused, so a user's
-own prefix is never touched. The first run makes the prefix: Wine sets a
-new one up by itself when a program first runs in it (the harness starts
-a command that does nothing; it never starts `wineboot` or stops a Wine
-server by name, and Wine's first-run downloads and menu entries are
-switched off). `WINEDEBUG` is `-all` unless `--wine-debug` or
-`--trace-files` asks for a channel.
+and that prefix is **outside the checkout**: `halo2-port-winplay/prefix`
+in the user's cache folder (`$XDG_CACHE_HOME`, else `.cache` in the home
+folder), or the folder `HALO2_PORT_WINPLAY_PREFIX` or `--prefix` names. A
+prefix links a drive to the whole disk, and anything that searches the
+checkout's files would follow that link (a prefix under `build/` made a
+review's file search run out of time), so a folder inside the checkout,
+or inside the main checkout of a linked work tree, is refused. So are
+Wine's default prefix, the home folder itself, and any folder with
+things in it that the harness did not make: the harness writes
+`winplay-prefix.txt` into the prefix it makes and uses no other, so a
+user's own prefix is never touched. The first run makes the prefix: Wine
+sets a new one up by itself when a program first runs in it (the harness
+starts a command that does nothing, then waits for the registry files
+Wine's server writes as it ends; it never starts `wineboot` or stops a
+Wine server by name, and Wine's first-run downloads and menu entries are
+switched off). `--delete-prefix` deletes the harness's prefix (about
+1.4 GB) once no Wine server runs in it: it waits up to a minute for the
+server of the last run to end by itself and never stops one; the next
+run makes the prefix again in about half a minute. `WINEDEBUG` is `-all`
+unless `--wine-debug` or `--trace-files` asks for a channel.
 
 **The run's settings** are the ones port/play gives the Linux build,
 with each host path spelled for Wine's `Z:` drive (the host's root):
@@ -81,8 +102,15 @@ physics library's start-up values. The executable is only read: the
 harness notes its size and change time before and after, says whether
 they are the same, and never names the file or anything it holds in a
 report (a line of the run that names it is shown with the name taken
-out). No other `HALO2_PORT_` setting of the caller's reaches the run (so
-no window and no sound output), unless `--env NAME=VALUE` names it.
+out). With `--xbe FILE --xbe-beside` the file is not named to the run:
+the run's `d:` is then a folder of two links made in the run's folder,
+the data's maps folder and the executable under its own name, and
+`HALO2_PORT_XBE` is left out, so the loader has to find the executable
+beside the data by itself, as it would for a player who keeps the two
+together. Nothing is copied and the data folder is not written to; the
+links are unlinked when the run ends. No other `HALO2_PORT_` setting of
+the caller's reaches the run (so no window and no sound output), unless
+`--env NAME=VALUE` names it.
 
 **The time limit** is the Windows start-up's own: the program ends itself
 (exit status 5). The harness stops only what it started, by its process
@@ -141,6 +169,31 @@ not changed.
   taken a second time (8 runs with 8 s holds: the level's load came on
   the seventh press in each).
 
+**A second script for the level (`--then`).** port/play's scripts end in
+the menus. `--then SCRIPT` puts a second script's steps after the first's
+in the run's copy: a name in `port/winplay/scripts` or a path, in the
+same format, its times counted from its own start. It starts at
+`--then-at SECONDS`, or 10 s after the first script's last step is over;
+the script delay moves it as it moves the first script's steps, and
+`--script-hold` does not touch its presses. A level comes up at no fixed
+second (the load and the scene before it take 100 s more on a busy
+machine than on a quiet one), so `--then-repeat` runs the second script
+round after round to the time limit, each round beginning at the last
+step's second of the one before: whenever the level gives the player the
+controls, the pad is at work. port/play's file and the second script are
+only read; the first script's lines keep their numbers in the copy, and
+the report lists the second script's first round step by step and counts
+the steps of the later rounds. The second script's presses are not
+counted among the presses the menus can have taken. `scripts/walk.txt` is
+one 60 s round of sticks alone (no button, so it does no harm on a menu,
+a loading screen or a scene): the view up 10 s and down 10 s, back toward
+level, forward 14 s, a turn, forward 14 s. Whether the pad moved the
+picture is read from the kept frames: the counts of pixels that differ
+and of colour values far apart from the kept frame before (below,
+**Frames**), laid on the round's steps and against a run without the
+second script. What round 330's runs showed is under **How far a run
+gets**.
+
 The report says which delay and hold were used and why, when the title
 screen's first frame came and the frame before its pause, how long after
 it (or before it) the first press began and whether the title screen can
@@ -152,8 +205,19 @@ again from a finished run's frame notes.
 **Frames** work as in port/play: `--frames`, `--at`, `--every`, `--png`
 and `--exact-frame`, kept in `build/winplay/NAME/frames/` with each
 frame's number, run second, size, pixels not black, distinct colours and
-checksum in the report. Frames come from the user's data: look at them,
-describe them in words, and delete them (`--clean`).
+checksum in the report, and two counts against the kept frame before:
+how many of its pixels differ at all, and how many colour values (three
+a pixel) are far apart (16 levels or more always count, 8 or fewer
+never). Both are 0 on a still screen. They say different things (round
+330's runs in the level, whose first-person view is dark and close): a
+blinking mark on a still picture changes 1,000 to 4,000 of either; a
+picture that slides changes nearly all 307,200 pixels and only a few
+thousand values by much; a view swung from one limit to the other
+changes 600,000 or more of the 921,600 values by much. So the first
+count says whether the picture moved and the second whether it is
+another picture, and both want a run without the pad's steps beside
+them. Frames come from the user's data: look at
+them, describe them in words, and delete them (`--clean`).
 
 **The file trace (`--trace-files`)** asks Wine for its `file` channel,
 which writes a line for each file a program asks the system to open and
@@ -211,15 +275,25 @@ scratch folder, write what a build and a run write:
   are what `port/runtime/windows/start.c` writes, and its crash and
   missing-function patterns and the options it passes are port/link.py's
   (each skipped when the file is not there);
-- the dry run's commands and environment: no display, the prefix under
-  `build/`, the data only when asked, host paths spelled for `Z:`, no
+- the dry run's commands and environment: no display, the harness's own
+  prefix, the data only when asked, host paths spelled for `Z:`, no
   window or sound setting of the caller's passed on;
-- a prefix outside `build/` is refused before anything runs;
+- the prefix rules: a folder inside the checkout (and inside a linked
+  work tree's main checkout), Wine's default prefix, the home folder and
+  a folder the harness did not mark are refused before anything runs,
+  and the refused folder is not written to; a new, an empty and a marked
+  folder are taken; the default is the setting's folder or one in the
+  user's cache folder; `--delete-prefix` deletes a marked prefix, keeps
+  a folder that is not the harness's, and keeps the prefix while a Wine
+  server runs in it. (The stand-in Wine's prefix, a few empty entries,
+  is made in the system's temporary folder and deleted with the check.)
 - a whole run to the time limit: the image built once and used again (and
-  built anew for other settings), the prefix made in the scratch folder,
-  the frames kept, the gamepad's steps with their screens, the drives'
-  counts, the scratch folders deleted, the data folder found unchanged,
-  no map name and no local path in the report, `--clean`;
+  built anew for other settings), the prefix made and marked, the frames
+  kept with each one's counts of pixels changed and colour values far
+  apart since the one before (the fourth byte of a pixel never counts), the
+  gamepad's steps with their screens, the drives' counts, the scratch
+  folders deleted, the data folder found unchanged, no map name and no
+  local path in the report, `--clean`;
 - `--script-delay`: every step later, line numbers and comments kept,
   port/play's script untouched;
 - `--script-hold`: every press held that long or longer, a longer hold
@@ -244,6 +318,23 @@ scratch folder, write what a build and a run write:
   line of the run that names it included; the loader's line when it
   found no start-up values (compared with port/library's own when that
   file is there);
+- `--then`: the second script's steps after the first's in the run's
+  copy (the first script's lines under their own numbers, times moved to
+  the second script's start and by the delay, a time counted from the
+  step before left as it is, comment lines once), `--then-repeat`'s
+  rounds to the time limit, the default start a gap after the first
+  script's last step, a second script with no first one, the report's
+  first round listed and later rounds counted, the second script's
+  presses left out of the menus' count, a script by name from
+  `port/winplay/scripts`, the refusals (no such script, a line the
+  runtime would not read, `--then-at` without `--then`); and every script
+  in `port/winplay/scripts` reads clean, starts with its own header,
+  names no map file and presses no button;
+- `--xbe-beside`: the run's `d:` is a folder of exactly two links (the
+  data's maps folder and the executable), the loader's setting is not
+  passed, the folder is gone after the run and after `--clean`, what the
+  links point at is untouched, and the executable is not named in the
+  report, the dry run or a traced run's file table;
 - a crash read by the image's map (function, offset, source file, the
   access; of the stack's words only those in the image's code that follow
   a call), the report written again, a crash before the game's main, a
@@ -256,14 +347,14 @@ scratch folder, write what a build and a run write:
   traced run's table, with the channel's lines out of the kept output;
 - the comparison of two runs' frames, a port/play report among them.
 
-## How far a run gets (rounds 328 and 329, 2026-12-15 and 16)
+## How far a run gets (rounds 328 to 330, 2026-12-15 and 16)
 
 Wine 10.0 with no display, the Vulkan backend (through Wine to the host's
 software Vulkan driver), the image of `port/link.py --port-opt 3
 --windows` on main as it was (1,828 objects, no name missing with either
 C library; 8.3 MB each), port/play's `campaign.txt`. The machine was busy
-with other work in both rounds (load 55 to 130 on 32 processors), so every
-time below moves by tens of seconds from run to run.
+with other work in all three rounds (load 55 to 140 on 32 processors), so
+every time below moves by tens of seconds from run to run.
 
 **On main, both C libraries' images reach the furthest point the Linux
 build reaches, and stop at the same two places for the same causes.** No
@@ -320,6 +411,68 @@ with nothing of it copied into this folder.
   the load's kind); no file trace ran in these runs. The player's
   executable was found unchanged after each run, and nothing of it is in a
   report.
+
+**Round 330: main alone again, then 1,500 s in the levels.** The loader
+was still not on main: main's images (8,282,624 and 8,283,136 bytes, no
+name missing) stop at stop 9 as before, side by side at frame 734 and
+284.5 s (`msvcrt`) and frame 735 and 288.9 s (`ucrtbase`), an access
+violation reading address 0 at `function_31c7d0`+0x63.
+
+The rest is a scratch tree with the loader again, built for Windows with
+the six names above and with the executable's name joined to the drive
+folder's (the loader's own search opens the folder first, which the
+Windows runtime's stand-ins cannot do). 19 runs of 900 to 1,500 s, 15 of
+them Windows and 4 Linux, side by side in four batches; none faulted, and
+every one was still going at its limit (Windows frames 2,001 to 4,389,
+Linux 3,807 to 4,719).
+
+- *The executable beside the data (`--xbe-beside`).* With no file named,
+  both libraries' images find the executable in the folder they are given
+  as the data's (a folder of two links here) and pass stop 9: two runs of
+  1,500 s, and short runs with both libraries where the loader's one
+  line comes with no executable and not with one. The Linux build does
+  the same with such a folder.
+- *The first level is a scene and no button shortens it.* Six runs with
+  a different pad each (A every 20 s, start every 40 s, each other
+  button, each stick): the load's end at about 296 s, the scene to about
+  508 s, the still screen from 509 to 563 s, in all six.
+- *The second level* is in a letterbox for its first 70 to 100 s, and
+  gives the player the controls 150 to 180 s after it begins (Windows:
+  from about 726 s of the run; Linux, 15 to 35 s ahead through all of
+  it, from about 665 s). It opens by asking for the view up and down: the
+  right stick's up and down are taken, and until then the left stick and
+  a turn of the right stick change nothing. Start opens a screen of five
+  entries at any time, and start again closes it.
+- *With `--then walk --then-repeat`* the view answers the right stick in
+  every run from the first round after the controls come, with both
+  libraries as on Linux; in a run without the second script no pair of
+  kept frames differs in more than 5,000 pixels from 800 s to the limit.
+- *The left stick.* In the menus it moves the selection, with both
+  libraries as on Linux (a 200 s run each with one stick step and one
+  d-pad step: the same screens by their counts). In the level, the spans
+  with the left stick forward changed the whole picture in 4 of 6 runs
+  (the middle pair of kept frames differing in 293,000 to 307,200
+  pixels: two Windows runs, one with each library, and two Linux runs)
+  and left it still in 2 (both Windows, one with each library, in an
+  earlier batch: 16 to 22 of 20 to 22 pairs under 5,000 pixels). The
+  same spans with the stick back or to the right were still in 2 runs of
+  2, and with no left stick still in one run and changing over a sixth
+  of the picture in the other. The runs fall into two view states that
+  mirror each other: in one the picture moves while the right stick is
+  up and is still while it is down, and the forward spans are still
+  whatever the left stick does; in the other it is the reverse, and the
+  forward spans move. All four runs in the first state were Windows
+  runs (4 of 6 Windows runs with such a script, 0 of 4 Linux runs).
+  The cause is not known, and whether that count is chance is not
+  known either; both states play on to the limit, and both libraries
+  have been seen in each. **Whether the player walks is not settled by
+  frames**: the level's first-person view is drawn very close
+  (port/graphics's known limit), a kept frame is a few flat colour
+  fields (5 to 600 colours) with no scene to read a place from, and it
+  takes the player's position, not a picture, to say more.
+- *A time-based script cannot follow the level.* What the level asks
+  for comes at no fixed second and depends on what was done before; the
+  repeated round gets the view test done in every run, and no further.
 
 **An optimised game build** (`--link-arg=--game-opt --link-arg=2`, 4.5 MB
 each).
