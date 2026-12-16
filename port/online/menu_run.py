@@ -35,7 +35,8 @@ What it writes under build/port/<tag>/menu-run/<name>/ (or --out):
   it showed, the presses, and the online service calls in the order the
   game first made them: when, from which game functions, and how many
   (the count the trace last showed: the first 16 calls and then each
-  power of two, so "at least").
+  power of two, so "at least"), and the port's error lines (a game port
+  the copy could not bind: online_host.c's port_net_report_bind).
 
 Usage, from any directory:
 
@@ -54,13 +55,15 @@ points at) in each copy when they change (<copy>/watch.txt); --root-from RUN sta
 a run kept with --keep left (its map cache copies done), the copy of the
 same name's, or with RUN/COPY that one copy's for every copy; --root-files
 GLOB copies only the seed's files that match (for example the cache slots,
-z/cache*.map and n/cache*.map, without the profiles). --stand-in-stream-types
-is for a measurement only (StreamTypesStandIn).
+z/cache*.map and n/cache*.map, without the profiles).
 
 The runner also logs each copy's map cache slots (CacheSlots: the map a
 slot's file holds, once its copy has finished) to <copy>/cache.txt and the
 summary; --until-cached SLOTS ends the run once every copy holds a finished
-copy in each of those slots (0 and 1 on z:, 2 to 5 on n:). --last-stay
+copy in each of those slots (0 and 1 on z:, 2 to 5 on n:). The summary
+gives each copy's frame times (FrameTimes, round 248), over the run, each
+minute and each join; --end-after-join SECONDS ends the run that long
+after a copy's join step has ended. --last-stay
 SECONDS changes the last wait of every plan; --taps makes every press a
 tap (menu_pad.c), which the game's next read of the gamepad is sure to
 see. A TERM or INT signal to the
@@ -86,6 +89,7 @@ ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 TIME_SIGNAL = signal.SIGTERM        # link.py's run: the stand-ins' handler reports where the run was
 KILL_AFTER = 10
 TRACE_RE = re.compile(r"port online: call (\w+) from ((?:0x[0-9a-f]{8}(?: <- )?)+|\?), call (\d+), at (\d+) ms")
+ERROR_RE = re.compile(r"port online: ERROR: ")
 FAULT_RE = re.compile(r"port link: signal 0x([0-9a-f]{8}) at 0x([0-9a-f]{8}), address 0x([0-9a-f]{8})")
 FRAME_RE = re.compile(r"port link: frame 0x([0-9a-f]{8})")
 STEP_RE = re.compile(r"port runtime: gamepad script: (.*)")
@@ -248,8 +252,8 @@ class Screens:
 #       the browser), B goes back until the main menu is alone and the plan
 #       makes its main menu choice again, from item ITEM
 #   ("join", SCREEN): in the system link browser (SCREEN), the found game
-#       under the first item ("Create New Game"): a dpad-down tap and an A
-#       tap together, as the browser takes focus back to the first item
+#       under the first item ("Create New Game"): one tap of dpad-down and
+#       A, A at the read after the move's, as the browser takes focus back to the first item
 #       each time the number of games found changes (function_252ed8), and
 #       a slow copy's search drops a found game for an update now and then
 #       (function_b2ea0: an entry with no reply for 2 s goes). When the
@@ -284,6 +288,13 @@ TO_SYSTEM_LINK = TO_MAIN_MENU + [
     ("press", "c_4way_signin_screen", "a-button", 2),            # sign in / go on
     ("expect", "c_network_squad_browser_screen", 2),
 ]
+# the Xbox Live item with the first of the port's accounts (round 247:
+# PORT_ONLINE_ACCOUNTS, listed after "Don't Sign In"): the sign-in task
+TO_SIGN_IN = TO_MAIN_MENU + [
+    ("menu", 1),                                                 # Xbox Live
+    ("move", "c_gamertag_select_screen", "dpad-down", 1),        # onto the first account
+    ("press", "c_gamertag_select_screen", "a-button", 2),        # sign in with it
+]
 PLANS = {
     "system-link-host": TO_SYSTEM_LINK + [
         ("press", "c_network_squad_browser_screen", "a-button", 2),   # the first item: create a game
@@ -306,14 +317,30 @@ PLANS = {
         ("press", "c_gamertag_select_screen", "a-button", 2),        # the first item
         ("stay", 60),
     ],
-    # the Xbox Live item with the first of the port's accounts (round 247:
-    # PORT_ONLINE_ACCOUNTS, listed after "Don't Sign In"): the sign-in task
-    # and what the game makes of its end
-    "xbox-live-sign-in": TO_MAIN_MENU + [
-        ("menu", 1),                                                 # Xbox Live
-        ("move", "c_gamertag_select_screen", "dpad-down", 1),        # onto the first account
-        ("press", "c_gamertag_select_screen", "a-button", 2),        # sign in with it
+    # the sign-in and what the game makes of its end (round 248, with the
+    # presence cache whole: the network problems dialog)
+    "xbox-live-sign-in": TO_SIGN_IN + [
         ("stay", 90),
+    ],
+    # the sign-in, then the game's failure dialog ("network problems": the
+    # troubleshooter or cancel, round 248) answered with its second item,
+    # where the focus starts
+    "xbox-live-sign-in-cancel": TO_SIGN_IN + [
+        ("press", "c_dialog_choice_screen", "a-button", 2),          # cancel
+        ("stay", 90),
+    ],
+    # the same, answered with its first item: the troubleshooter
+    "xbox-live-sign-in-troubleshooter": TO_SIGN_IN + [
+        ("move", "c_dialog_choice_screen", "dpad-up", 1),            # onto the first item
+        ("press", "c_dialog_choice_screen", "a-button", 2),          # start the troubleshooter
+        ("stay", 90),
+    ],
+    # a sign-in that ends connected (only with answers no service gives
+    # here: round 248's scratch runs), then A on the profile screen that
+    # follows it ("press A to continue")
+    "xbox-live-sign-in-continue": TO_SIGN_IN + [
+        ("press", "c_4way_signin_screen", "a-button", 2),            # go on with the signed-in profile
+        ("stay", 120),
     ],
 }
 
@@ -336,6 +363,8 @@ class Planner:
         self.join = None           # a "join" step under way: its phase, the screens and the time at its A
         self.join_tries = 0
         self.join_failures = 0
+        self.join_windows = []     # (from, to, how it ended) of each join: its A to its result
+        self.join_ended = None     # when the join step ended (joined, or the plan stopped in it)
         self.tries = 0
 
     def note(self, t, text):
@@ -475,16 +504,20 @@ class Planner:
         if self.join is None:
             if not settled or browser not in screens or lobby in screens:
                 return
+            # one tap of the two (menu_pad.c): A goes down at the read after the move's, so the
+            # browser's list has no time to change in between (round 248: with two taps, three
+            # reads apart, the focus was often back on the first item when A came)
             with open(self.pad_file, "a") as f:
-                f.write("tap dpad-down\ntap a-button\n")
+                f.write("tap dpad-down a-button\n")
             self.join_tries += 1
-            self.note(t, "tap dpad-down, tap a-button (join %d: the game under the first item)" % self.join_tries)
+            self.note(t, "tap dpad-down a-button (join %d: the game under the first item)" % self.join_tries)
             self.join = ["sent", screens, t]
             return
         phase, before, at = self.join
         if phase == "sent":
             if screens == before or not settled:
                 if t - at >= CHANGE_WAIT * 2:
+                    self.join_windows.append((at, t, "no change"))
                     self.join = None          # nothing came of it: again
                 return
             if lobby not in screens:
@@ -492,9 +525,11 @@ class Planner:
                     # the join failed: the game went back to the main menu with a message (round 246,
                     # g4: the key given up 13 s after the host had made the client's address)
                     self.join_failures += 1
+                    self.join_windows.append((at, t, "failed"))
                     if self.join_failures >= JOIN_FAILURES:
                         self.note(t, "join %d failed (a message on the main menu), failure %d: the plan stops"
                                   % (self.join_tries, self.join_failures))
+                        self.join_ended = t
                         self.index = len(self.steps)
                         return
                     self.note(t, "join %d failed: a message on the main menu" % self.join_tries)
@@ -504,14 +539,18 @@ class Planner:
             created = [lt for lt, line in list(self.copy.lines)
                        if lt >= at - 1 and "port online: call XNetCreateKey " in line]
             if not created:
+                self.join_windows.append((at, t, "joined"))
                 self.note(t, "join %d: in a lobby, with no key made: joined" % self.join_tries)
                 history.setdefault(self.copy.name, {}).setdefault("=joined", t)
+                self.join_ended = t
                 self.join = None
                 self.index += 1
                 return
+            self.join_windows.append((at, t, "a game of its own"))
             if self.join_tries >= JOIN_TRIES:
                 self.note(t, "join %d: a game of its own (a key made at %.1f s) %d times: the plan stops"
                           % (self.join_tries, created[0], self.join_tries))
+                self.join_ended = t
                 self.index = len(self.steps)
                 return
             self.note(t, "join %d: a game of its own (a key made at %.1f s): the game found had left the list"
@@ -539,62 +578,6 @@ class Planner:
 
     def done(self):
         return self.index >= len(self.steps)
-
-
-# ---------------------------------------------------------------- stand-in
-
-# --stand-in-stream-types, for a measurement only: network_stream_allocate
-# (0x82150, src/link_connection.cpp) stores retail's address of the message
-# types (0x528588, g_528000 + 0x588) in each stream it hands out, and in the
-# port nothing is there: a join's first stream message faults
-# (function_095580). system_link_test.cpp stands in for it in C; here the
-# runner does the same in each copy once it runs, putting the port's
-# g_528000.collection (+0x588: c_lifecycle_link is 0x588 bytes,
-# include/network_lifecycle.h) in place of the one 4-byte operand in the
-# function's code that holds 0x528588 (the parent may write /proc/PID/mem).
-RETAIL_TYPES = 0x528588
-TYPES_OFFSET = 0x588
-
-
-class StreamTypesStandIn:
-    def __init__(self, image):
-        out = subprocess.run(["nm", "-n", "--defined-only", image], capture_output=True, text=True).stdout
-        syms = []
-        self.function = self.size = self.types = None
-        for line in out.splitlines():
-            parts = line.split()
-            if len(parts) != 3:
-                continue
-            syms.append(int(parts[0], 16))
-            plain = Names.plain(parts[2])
-            if plain == "network_stream_allocate" and parts[1] in "tT":
-                self.function = int(parts[0], 16)
-            elif plain == "g_528000" and parts[1] in "bBdD":
-                self.types = int(parts[0], 16) + TYPES_OFFSET
-        if self.function is not None:
-            later = [a for a in syms if a > self.function]
-            self.size = min(min(later) - self.function, 0x400) if later else 0x100
-
-    def apply(self, pid):
-        """A note of what was done, or None when the copy is not mapped yet."""
-        if self.function is None or self.types is None:
-            return "stand-in: network_stream_allocate or g_528000 not in the image; nothing done"
-        try:
-            with open("/proc/%d/mem" % pid, "r+b", buffering=0) as mem:
-                mem.seek(self.function)
-                code = mem.read(self.size)
-                if len(code) != self.size:
-                    return None
-                found = [i for i in range(len(code) - 3) if code[i:i + 4] == struct.pack("<I", RETAIL_TYPES)]
-                if len(found) != 1:
-                    return "stand-in: %d operands of 0x%x in network_stream_allocate; nothing done" % (
-                        len(found), RETAIL_TYPES)
-                mem.seek(self.function + found[0])
-                mem.write(struct.pack("<I", self.types))
-                return ("stand-in: network_stream_allocate+0x%x: 0x%x (retail's message types) -> 0x%08x "
-                        "(g_528000.collection)" % (found[0], RETAIL_TYPES, self.types))
-        except OSError:
-            return None
 
 
 # ---------------------------------------------------------------- watch
@@ -647,6 +630,75 @@ class Watch:
                         f.write("%8.1f %s %s\n" % (t, spec, words))
         except OSError:
             pass
+
+
+# ---------------------------------------------------------------- frame times
+
+# The copy's frames (round 248): menu_pad.c counts the game's reads of its
+# gamepad (menu_pad_reads), which the game makes once a frame (its input
+# update, XInputGetState for the port); the runner reads the count with the
+# screens, once a second, and the summary gives the seconds a frame over the
+# whole run, each minute and each join (from the join's A to its end).
+READS_SYMBOL = "menu_pad_reads"
+
+
+class FrameTimes:
+    def __init__(self, image):
+        out = subprocess.run(["nm", "-n", "--defined-only", image], capture_output=True, text=True).stdout
+        self.address = None
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) == 3 and parts[1] in "bBdD" and parts[2] == READS_SYMBOL:
+                self.address = int(parts[0], 16)
+        self.samples = {}         # copy -> [(seconds, reads)]
+
+    def look(self, copy, t):
+        if self.address is None:
+            return
+        try:
+            with open("/proc/%d/mem" % copy.proc.pid, "rb", buffering=0) as mem:
+                mem.seek(self.address)
+                data = mem.read(4)
+        except OSError:
+            return
+        if len(data) == 4:
+            self.samples.setdefault(copy.name, []).append((t, struct.unpack("<I", data)[0]))
+
+    def between(self, name, t0, t1):
+        """(frames, seconds a frame) from t0 to t1, from the first and last
+        samples inside; (0, None) when there are none or no frame came."""
+        inside = [(t, n) for t, n in self.samples.get(name, []) if t0 <= t <= t1]
+        if len(inside) < 2 or inside[-1][1] <= inside[0][1]:
+            return 0, None
+        frames = inside[-1][1] - inside[0][1]
+        return frames, (inside[-1][0] - inside[0][0]) / frames
+
+    def lines(self, name, joins=()):
+        samples = [(t, n) for t, n in self.samples.get(name, []) if n > 0]
+        if self.address is None:
+            return ["  frame times: the image has no %s" % READS_SYMBOL]
+        if len(samples) < 2:
+            return ["  frame times: no frame counted"]
+        t0, t1 = samples[0][0], samples[-1][0]
+        frames, each = self.between(name, t0, t1)
+        out = ["  frame times (the game's reads of its gamepad, one a frame): %d frames from %.0f to %.0f s, "
+               "%s s a frame" % (frames, t0, t1, "%.2f" % each if each else "-")]
+        minutes = []
+        m = t0
+        while m < t1:
+            n, e = self.between(name, m, min(m + 60, t1))
+            minutes.append("%.2f" % e if e else "-")
+            m += 60
+        out.append("    each minute from %.0f s: %s" % (t0, " ".join(minutes)))
+        for start, end, result, others in joins:
+            n, e = self.between(name, start, end)
+            text = "    join from %.1f to %.1f s (%s): %d frames here, %s s a frame" % (
+                start, end, result, n, "%.2f" % e if e else "-")
+            for other in others:
+                on, oe = self.between(other, start, end)
+                text += "; %s %d frames, %s s a frame" % (other, on, "%.2f" % oe if oe else "-")
+            out.append(text)
+        return out
 
 
 # ---------------------------------------------------------------- cache slots
@@ -708,7 +760,6 @@ class Copy:
         self.signalled = False
         self.planner = None
         self.screen_log = []      # (seconds, screens) each time they changed
-        self.stand_in = None      # what --stand-in-stream-types did
 
     def reader(self, stream, start):
         with open(os.path.join(self.folder, "stderr.txt"), "w") as out:
@@ -753,8 +804,6 @@ def summarise(copy, names, seconds):
     else:
         ended = "ended at its own exit, status %s" % copy.status
     out.append("copy %s: %s; exit %s; %d frames kept" % (copy.name, ended, copy.status, copy.frames))
-    if copy.stand_in:
-        out.append("  " + copy.stand_in)
     if faults:
         t, line = faults[0]
         m = FAULT_RE.search(line)
@@ -807,6 +856,11 @@ def summarise(copy, names, seconds):
         out.append("    %7.1f s  %-38s %-12s from %s" % (
             t, key[0], "%d" % count if count <= 16 else "at least %d" % count,
             " <- ".join(names.where(a - 1) for a in key[1]) or "?"))
+    errors = [(t, l.strip()) for t, l in copy.lines if ERROR_RE.search(l)]
+    if errors:
+        out.append("  the port's error lines (a port the copy could not bind, round 249): %d" % len(errors))
+        for t, l in errors:
+            out.append("    %7.1f s  %s" % (t, l[l.find("port online:"):]))
     return out
 
 
@@ -835,6 +889,9 @@ def main():
     ap.add_argument("--join-failures", type=int, default=JOIN_FAILURES, metavar="N",
                     help="the plan's join step stops at the Nth failed join (the main menu back with a "
                          "message; default %d); 1: no second try, the failure stays on the screen" % JOIN_FAILURES)
+    ap.add_argument("--end-after-join", type=float, metavar="SECONDS",
+                    help="end the run SECONDS after a copy's join step has ended (joined, or the plan "
+                         "stopped in it), for runs that measure joins")
     ap.add_argument("--taps", action="store_true",
                     help="make every press of a plan a tap: down for one of the game's reads, which a hold "
                          "shorter than a frame is not sure to be")
@@ -843,9 +900,6 @@ def main():
     ap.add_argument("--watch", action="append", default=[], metavar="NAME[+OFFSET][->OFFSET2]:SIZE",
                     help="log a global's bytes (or, with ->OFFSET2, the bytes it points at) in each copy to "
                          "<copy>/watch.txt when they change")
-    ap.add_argument("--stand-in-stream-types", action="store_true",
-                    help="for a measurement only: give each copy's network_stream_allocate the port's "
-                         "message types in place of retail's address (see StreamTypesStandIn)")
     ap.add_argument("--name", default="run", help="the run's folder under menu-run/")
     ap.add_argument("--out", default=None, help="the run's folder (default build/port/TAG/menu-run/NAME)")
     ap.add_argument("--offline", action="store_true", help="the link down (PORT_ONLINE_ADDRESS=off)")
@@ -925,9 +979,9 @@ def main():
             c = Copy(name, os.path.join(folder, "gamepad-script.txt"), folder)
         copies.append(c)
     screens = Screens(image)
-    stand_in = StreamTypesStandIn(image) if args.stand_in_stream_types else None
     watch = Watch(image, args.watch) if args.watch else None
     cache = CacheSlots()
+    frame_times = FrameTimes(image)
     asked = []                    # a TERM or INT signal to the runner: end the run as the time limit does
 
     def ask_end(signum, frame):
@@ -977,8 +1031,8 @@ def main():
         th = threading.Thread(target=c.reader, args=(c.proc.stderr, start), daemon=True)
         th.start()
         threads.append(th)
-        print("copy %s: pid %d, port base %d, others %s" % (c.name, c.proc.pid, bases[i], others or "none"),
-              flush=True)
+        print("copy %s: pid %d, port base %s, others %s" % (c.name, c.proc.pid, env["PORT_ONLINE_PORT_BASE"],
+                                                             env.get("PORT_ONLINE_LINK_BASES") or "none"), flush=True)
 
     next_frame = start + args.frame_every
     ended_why = None
@@ -992,13 +1046,10 @@ def main():
             for c in copies:
                 if c.proc.poll() is not None:
                     continue
-                if stand_in is not None and c.stand_in is None:
-                    c.stand_in = stand_in.apply(c.proc.pid)
-                    if c.stand_in:
-                        print("  %s: %s" % (c.name, c.stand_in), flush=True)
                 if watch is not None:
                     watch.look(c, t)
                 cache.look(c, t)
+                frame_times.look(c, t)
                 shown = screens.read(c.proc.pid)
                 if shown is None:
                     continue
@@ -1021,6 +1072,12 @@ def main():
             args.seconds = now - start
         if until and not ended_why and all(cache.holds(c, until) for c in copies):
             ended_why = "every copy's cache holds slots %s: the run ends at %.0f s" % (args.until_cached, now - start)
+            print("  " + ended_why, flush=True)
+            args.seconds = now - start
+        joins = [c.planner.join_ended for c in copies if c.planner and c.planner.join_ended is not None]
+        if args.end_after_join is not None and joins and not ended_why and \
+                now - start >= min(joins) + args.end_after_join:
+            ended_why = "a join step ended at %.0f s: the run ends at %.0f s" % (min(joins), now - start)
             print("  " + ended_why, flush=True)
             args.seconds = now - start
         if asked and not ended_why:
@@ -1067,6 +1124,8 @@ def main():
     for c in copies:
         cache.look(c, time.time() - start)
         lines += summarise(c, names, args.seconds)
+        lines += frame_times.lines(c.name, [w + ([o.name for o in copies if o is not c],)
+                                            for w in (c.planner.join_windows if c.planner else [])])
         held = cache.log.get(c.name, [])
         lines.append("  map cache slots (each change: the map its finished copy holds): %d" % len(held))
         for t, slot, name in held:

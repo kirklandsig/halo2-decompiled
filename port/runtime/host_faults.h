@@ -1,5 +1,7 @@
 /* port/runtime/host_faults.h: the runtime's fix-up of aligned SSE moves
-   (sse_fixup.c), as plain C calls for the port's host code and tests.
+   (sse_fixup.c), and the program's own way to end a run as Ctrl+C does
+   (port_host_interrupt), as plain C calls for the port's host code and
+   tests.
 
    The runtime puts the fix-up in place by itself when the program starts
    (a constructor in sse_fixup.c), on Linux and on Windows, so a program
@@ -33,6 +35,24 @@ int PORT_HOST_CALL port_sse_fixup_install(void);
    (when not NULL) the number of instructions it has made them for (the
    first 64 are kept). Thread-safe. */
 unsigned long PORT_HOST_CALL port_sse_fixup_moves(unsigned long *places);
+
+/* Ends the run the way the host's Ctrl+C does, for the port's own code
+   (the window's close): one line on the standard error, then
+   - on Linux (sse_fixup.c), the interrupt signal sent to the program's own
+     process: with the system's default action (the port sets no handler)
+     the process ends at once, with no exit-time function, as at Ctrl+C;
+     an "ignore" action is set back to the default first. With a handler
+     the program has set, that handler runs and the call returns;
+   - on Windows (the start-up, windows/start.c), the start-up's own way for
+     Ctrl+C: a thread of the program's calls exit with the status the
+     system's default gives (0xc000013a), so the exit-time functions run;
+     the call returns at once, and the calling thread goes on until the
+     process ends. A Ctrl+C after it ends the process there and then; once
+     a console event or an interrupt is ending the program, the call does
+     nothing.
+   Any thread may call it, but not a signal handler or an exit-time
+   function. */
+void PORT_HOST_CALL port_host_interrupt(void);
 
 #ifdef __cplusplus
 }

@@ -6,7 +6,9 @@
    (function_215c00, function_2164c0, function_217590), the content search
    (content_find_first) and save signatures (unknown_120d80.cpp,
    unknown_2accd0.cpp). The last check leaves through the dashboard, which
-   ends the program. */
+   ends the program, with launch data for the online menu as
+   function_2238f4 fills it; the runtime's line about it on the standard
+   error is test.py's to check. */
 
 #include "test.h"
 
@@ -280,6 +282,11 @@ int main()
 		TEST_CHECK("XLaunchNewImage", "a console program's path returns", true);
 		atexit(dashboard_reached);
 		printf("done %s\n", test_failures ? "with failures" : "ok");
+		LD_LAUNCH_DASHBOARD *dashboard = (LD_LAUNCH_DASHBOARD *)&data;
+		dashboard->dwReason = XLD_LAUNCH_DASHBOARD_ONLINE_MENU;
+		dashboard->dwContext = 1;
+		dashboard->dwParameter1 = 2;
+		dashboard->dwParameter2 = 3;
 		XLaunchNewImage(NULL, &data);
 		printf("FAIL XLaunchNewImage NULL (the dashboard) returned\n");
 	}

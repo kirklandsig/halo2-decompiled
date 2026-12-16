@@ -27,6 +27,11 @@
    leaves ends a program with nothing else to handle it: on Linux a child
    process ends by SIGSEGV, as without the fix-up; on Windows (the "crash"
    way, HALO2_PORT_TEST_MODE) the start-up's crash report ends it with 3.
+   On Linux also the program's own interrupt (port_host_interrupt, the
+   other call of host_faults.h; the start-up's test covers Windows's), in
+   child processes: with the default action the child ends by the
+   interrupt signal, also when the signal was ignored or blocked on the
+   calling thread, and a handler the child has set runs as at Ctrl+C.
 
    The checks print as test.h's do; the standard error has the fix-up's
    own report of each place, which test.py reads (sse_fixup.c). */
@@ -67,6 +72,9 @@ extern "C" int __cdecl mprotect(void *address, unsigned long length, int protect
 extern "C" int __cdecl prctl(int option, ...);
 #define TEST_PR_SET_DUMPABLE 4
 #define TEST_SIGSEGV 11
+#define TEST_SIGINT 2
+#define TEST_SIG_BLOCK 0
+extern "C" int __cdecl sigprocmask(int how, const unsigned long *set, unsigned long *before);
 #define TEST_SA_SIGINFO 4
 /* the thread's state: ucontext's 20 bytes, then the registers, EIP the
    15th; the signal's information: number, error, code */
@@ -122,6 +130,13 @@ static void __cdecl test_plain(int signal_number)
 		_exit(1);
 	}
 	mprotect(page, 0x1000, TEST_PROT_READ);
+}
+
+/* the interrupt's handler in the child that sets one: it ends the child
+   with a status of its own */
+static void __cdecl interrupt_heard(int signal_number)
+{
+	_exit(signal_number == TEST_SIGINT ? 7 : 8);
 }
 
 #else
@@ -870,6 +885,56 @@ int main()
 			waited && (status & 0x7f) == TEST_SIGSEGV);
 		if (waited && (status & 0x7f) != TEST_SIGSEGV)
 			printf("NOTE the child's status: 0x%x\n", status);
+	}
+#endif
+
+#ifdef __ELF__
+	/* the program's own interrupt, in a child process each: the child's
+	   status (-1 when it could not be had) */
+	{
+		static const char *const ways[4] = {"default", "ignored", "handler", "blocked"};
+		int statuses[4];
+		for (int way = 0; way < 4; way++)
+		{
+			fflush(NULL);
+			int child = fork();
+			if (child == 0)
+			{
+				prctl(TEST_PR_SET_DUMPABLE, 0);
+				test_action action;
+				test_fill(&action, 0, sizeof(action));
+				if (way == 1)
+					action.call = (void (__cdecl *)(int, void *, void *))1; /* SIG_IGN */
+				else if (way == 2)
+					action.call = (void (__cdecl *)(int, void *, void *))interrupt_heard;
+				sigaction(TEST_SIGINT, &action, NULL);
+				if (way == 3)
+				{
+					unsigned long mask[32];
+					test_fill(mask, 0, sizeof(mask));
+					mask[0] = 1ul << (TEST_SIGINT - 1);
+					sigprocmask(TEST_SIG_BLOCK, mask, NULL);
+				}
+				port_host_interrupt();
+				/* the handler's way: the handler ends the child; should the
+				   call return before it has, the child waits for it */
+				for (int i = 0; i < 300; i++)
+					Sleep(10);
+				_exit(4);
+			}
+			int status = 0;
+			statuses[way] = child > 0 && waitpid(child, &status, 0) == child ? status : -1;
+			if (statuses[way] != -1 && (way == 2 ? statuses[way] != 0x700 : (statuses[way] & 0x7f) != TEST_SIGINT))
+				printf("NOTE the %s child's status: 0x%x\n", ways[way], statuses[way]);
+		}
+		TEST_CHECK("port_host_interrupt", "with the default action the process ends by the interrupt signal",
+			statuses[0] != -1 && (statuses[0] & 0x7f) == TEST_SIGINT);
+		TEST_CHECK("port_host_interrupt", "an ignored interrupt signal is set back to the default first",
+			statuses[1] != -1 && (statuses[1] & 0x7f) == TEST_SIGINT);
+		TEST_CHECK("port_host_interrupt", "a handler the program set runs, as at Ctrl+C (it ends with its own status)",
+			statuses[2] == 0x700);
+		TEST_CHECK("port_host_interrupt", "the signal blocked on the calling thread still ends the process",
+			statuses[3] != -1 && (statuses[3] & 0x7f) == TEST_SIGINT);
 	}
 #endif
 
