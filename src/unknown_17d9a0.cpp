@@ -1728,6 +1728,10 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // With late indices, writable hit 416, three scaled offsets 256 at +0x4e.
 // The latter gets the entry registers but the two default stores still follow the seed.
 // NOT kept: repeated source test, order and type. Held as patches.
+// M3 lane 1 r254 (fast screen with this file's functions, 0x22bbca, 0x17a8a0 and 0x23aad0, the matched ones MATCH each
+// run; control 363 at 1787 B): the keyword `inline` on one callee's definition at a time (it stays out of line, so this
+// function loses that callee's register summary): on 0x142700 403; on 0x1427f0 363; on 0x1428b0 403; on 0x1429d0 363;
+// on 0x17e490 363; on decal_placement_copy 363; on 0x17ee20 363. Body unchanged.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)

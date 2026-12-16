@@ -1850,6 +1850,12 @@ void function_1e3b60(long actor_index);
 // difference is still the pushed argument to 0x262ba0, retail's `mov eax, ebx`). Retail's 0x262ba0 expands 0x2641c0
 // (no call to it; its 0x28fa60 call and a reuse of the cached masked actor offset sit in 0x262ba0), which this build
 // keeps out of line through its existing noinline declaration. Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 1 r254 (fast screens with 0x262ba0, 404 at 1624 B unless noted, and the changed callee, MATCH each run;
+// control 25): the keyword `inline` on one callee of 0x262ba0 at a time (it stays out of line, so 0x262ba0 loses that
+// callee's register summary): on 0xb9dd0 25; on 0x1e2150 25; on 0x1e5240 25 (0x262ba0 440); on 0x25ac00 25; on
+// 0x25c230 25; on 0x25c820 25; on each of 0x25c860, 0x25d610, 0x25d690, 0x25d700, 0x25d740, 0x25da40, 0x263210,
+// 0x263670, 0x2640c0, 0x264330, 0x264b50, 0x265680, 0x265d30, 0x2683f0, 0x28fa60 and 0x2641c0 25 (0x262ba0 404 in
+// all sixteen). The index is still pushed for 0x262ba0. Body unchanged; still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
