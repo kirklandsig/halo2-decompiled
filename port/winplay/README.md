@@ -29,10 +29,14 @@ the key stays under `build/`.
 From the worktree root, with Python 3, the port's compilers (clang,
 lld-link) and Wine:
 
-    python3 port/winplay/run.py --script campaign --script-delay 12 --seconds 420 --every 10 \
+    python3 port/winplay/run.py --script campaign --seconds 450 --every 10 \
         --stand-in g_484b38 --name first          # the menus to the first level
-    python3 port/winplay/run.py --library both --script campaign --script-delay 12 --seconds 420 \
+    python3 port/winplay/run.py --library both --script campaign --seconds 450 \
         --every 10 --stand-in g_484b38            # one run for each C library, then their frames compared
+    python3 port/winplay/run.py --script campaign --script-hold 8 --seconds 900 --every 10 \
+        --stand-in g_484b38 --xbe FILE --name level   # on a busy machine: every press held 8 s; and the
+                                                  # player's own executable named, for the physics
+                                                  # library's start-up values (port/library)
     python3 port/winplay/run.py --no-data --seconds 20   # start-up and the frame loop only
     python3 port/winplay/run.py --script campaign --dry-run   # the commands and settings, no run
     python3 port/winplay/run.py --compare first build/play/first/report.json   # against a Linux run
@@ -70,9 +74,15 @@ the same), `HALO2_PORT_ROOT` a fresh scratch folder for the writable
 drives (`build/winplay/NAME/root`), `HALO2_PORT_GAMEPAD_SCRIPT` the
 script, `HALO2_PORT_GRAPHICS=vulkan` (`--graphics software` leaves it
 off), `HALO2_PORT_FRAME_FILE` when frames are asked for, and
-`HALO2_PORT_WINDOWS_SECONDS`, the time limit. No other `HALO2_PORT_`
-setting of the caller's reaches the run (so no window and no sound
-output), unless `--env NAME=VALUE` names it.
+`HALO2_PORT_WINDOWS_SECONDS`, the time limit, and `HALO2_PORT_XBE` when
+`--xbe FILE` (or `HALO2_PORT_XBE` in the caller's environment) names the
+player's own executable, from which port/library's loader takes the
+physics library's start-up values. The executable is only read: the
+harness notes its size and change time before and after, says whether
+they are the same, and never names the file or anything it holds in a
+report (a line of the run that names it is shown with the name taken
+out). No other `HALO2_PORT_` setting of the caller's reaches the run (so
+no window and no sound output), unless `--env NAME=VALUE` names it.
 
 **The time limit** is the Windows start-up's own: the program ends itself
 (exit status 5). The harness stops only what it started, by its process
@@ -80,15 +90,64 @@ group, and only when the program is still there `--grace` seconds (180)
 after its limit, or when the harness itself is stopped (SIGTERM, Ctrl-C);
 the scratch folders go either way.
 
-**The script's delay (`--script-delay SECONDS`).** A script's presses
-come at fixed run seconds, and a press that comes before its screen is
-lost. On a busy machine the game's first screens come later than
-`campaign.txt` expects (the title screen's first frame between 11 and
-17 s of the run, below; the script's first press is over at 11 s). With
-`--script-delay` the run reads a copy of the script, in the run's folder,
-with every step that many seconds later (lines and comments as they
-were); port/play's file is not changed. 12 s puts `campaign.txt`'s first
-press on the title screen in every run measured.
+**Presses the game can take (`--script-delay`, `--script-hold`).** A
+script's presses come at fixed run seconds and are held a fixed time
+(3 s in `campaign.txt`). The game reads the gamepad once for each frame
+it draws and takes a press as it goes down: at the first frame drawn
+while the button is down, by the screen that is up then. So a press is
+lost when no frame is drawn while it is down, and the first press is lost
+when it goes down before the title screen is ready, however long it is
+held (below: 24 of 24 runs fit this, press by press). Both happen on a
+busy machine: the title screen comes late (its first frame between 10.8
+and 21.4 s of the run, where the script's first press goes down at 8 s),
+and the menus draw a frame every 1.5 to 8 s. So the run can read a copy
+of the script, in the run's folder, with every step later and every
+press held longer (lines and comments as they were); port/play's file is
+not changed.
+
+- `--script-delay auto`, the default, takes the delay from **title times
+  measured on this machine**. A run that keeps frames shows when its
+  title screen came: the start's frames come many a second, then a few
+  slowly (1 to 2 s apart on the busy machine), then the menus' map loads
+  (a pause of 2.5 s or more with at most 3 new frames; it took 3.6 to
+  6.6 s in 39 runs), and the first frame after the pause is the title
+  screen's first. Each run writes that second to
+  `build/winplay/title-times.tsv` (the run, its library, graphics backend
+  and trace setting, the title's second and frame, when the first press
+  began, the delay used, the machine's load). The delay is the whole
+  number of seconds that puts the script's first press `--title-margin`
+  seconds (5) after the latest title time among the 12 newest runs with
+  the same graphics backend and trace setting; with nothing measured
+  yet, after 21.4 s, the latest seen in rounds 328 and 329 on the busy
+  machine the harness was written on. It is never negative: on a quiet
+  machine the script runs as it is.
+- With `auto`, **a run whose first press the title screen cannot have
+  taken is stopped there and started again** (twice at most) with the
+  delay its own title time gives: the press is over, and no frame was
+  drawn while it was down, or its first frame came before the title
+  screen was ready. The title screen is taken to be ready from the frame
+  before its pause: in the one run whose press had that frame alone, the
+  title took it. So an unattended run does not spend its whole time
+  limit on a lost first press. This needs the frame notes: ask for a
+  frame (`--every 10`).
+- `--script-delay SECONDS` is used as it is, and such a run is never
+  started again; `0` runs port/play's own times.
+- `--script-hold SECONDS` holds every press that long or longer (default
+  0: the script's own holds). When the menus draw a frame every 4 to 8 s
+  (a load average near 100 on the 32 processors here), a 3 s press falls
+  between two reads one time in six (13 of 80 presses in 10 runs), and no
+  delay helps; 8 s spans them. A longer hold does not save a first press that went down
+  too early, and a press still down when the next screen comes is not
+  taken a second time (8 runs with 8 s holds: the level's load came on
+  the seventh press in each).
+
+The report says which delay and hold were used and why, when the title
+screen's first frame came and the frame before its pause, how long after
+it (or before it) the first press began and whether the title screen can
+have taken it, and beside each press how many frames were drawn while it
+was down, with the presses the game cannot have taken and the longest
+wait for a frame among the presses. `--report-only` reads all of this
+again from a finished run's frame notes.
 
 **Frames** work as in port/play: `--frames`, `--at`, `--every`, `--png`
 and `--exact-frame`, kept in `build/winplay/NAME/frames/` with each
@@ -116,12 +175,16 @@ time), so use `campaign-slow.txt`.
 - where it stopped: at a crash, the start-up's own report read by the
   image's map: the exception, the function, offset and source file, the
   address read or written, and the callers on the faulting thread's stack
-  (of the stack's words that point into the image, only those that follow
-  a call instruction in the image's own bytes); at the time limit, that;
+  (of the stack's words that point into the image, only those in a
+  section of code that follow a call instruction in the image's own
+  bytes); at the time limit, that;
   at a missing function (an image built with the link's stand-ins), the
   function and its caller;
 - each gamepad step with the run second it came and the comment of its
   script line;
+- the title screen's time and the first press's (above); with `--xbe`,
+  whether port/library's loader said it found no start-up values (it says
+  nothing when it has them, and nothing when the image has no loader);
 - what the port's layers said on the way (the graphics backend, the
   stand-ins);
 - the kept frames; with `--trace-files` the files; the writable drives'
@@ -159,10 +222,32 @@ scratch folder, write what a build and a run write:
   no map name and no local path in the report, `--clean`;
 - `--script-delay`: every step later, line numbers and comments kept,
   port/play's script untouched;
+- `--script-hold`: every press held that long or longer, a longer hold
+  and every other step left as they were;
+- the title screen's time read from a run's frame notes (a few slow
+  frames before the pause are not the pause), the table of measured
+  times (only runs with the same graphics backend and trace setting
+  count, the newest 12), the delay `auto` makes of them, a run's presses
+  and the frames drawn while each was down, and whether the title screen
+  can have taken a first press (after its first frame, in its pause, at
+  the frame before the pause, over within the pause, down too early);
+- `--script-delay auto` against a stand-in whose title screen comes late:
+  the run whose first press was over before it is stopped and started
+  again with the delay its own title time gives, and so is the run whose
+  press went down among the start's frames and was held across the
+  title's first; a press that goes down in the pause and is still down
+  at the title's first frame is not; a delay given as a number is run as
+  it is, and the report says the press came before its screen and was
+  not taken, and why;
+- `--xbe`: the player's executable reaches the run spelled for `Z:`,
+  is found unchanged, and is not named in the report or the dry run, a
+  line of the run that names it included; the loader's line when it
+  found no start-up values (compared with port/library's own when that
+  file is there);
 - a crash read by the image's map (function, offset, source file, the
-  access, the stack's words that do not follow a call left out), the
-  report written again, a crash before the game's main, a missing
-  function;
+  access; of the stack's words only those in the image's code that follow
+  a call), the report written again, a crash before the game's main, a
+  missing function;
 - both C libraries in one go and their comparison;
 - a program that outlives its limit stopped by the harness, and the
   harness stopped from outside: the program and the scratch folders gone;
@@ -171,120 +256,219 @@ scratch folder, write what a build and a run write:
   traced run's table, with the channel's lines out of the kept output;
 - the comparison of two runs' frames, a port/play report among them.
 
-## How far a run gets (round 328, 2026-12-15)
+## How far a run gets (rounds 328 and 329, 2026-12-15 and 16)
 
 Wine 10.0 with no display, the Vulkan backend (through Wine to the host's
 software Vulkan driver), the image of `port/link.py --port-opt 3
 --windows` on main as it was (1,828 objects, no name missing with either
-C library; 8.3 MB each), port/play's `campaign.txt` with `--script-delay
-12`. The machine was busy with other work all round (load 70 to 100 on 32
-processors), so every time below moves by tens of seconds from run to run.
+C library; 8.3 MB each), port/play's `campaign.txt`. The machine was busy
+with other work in both rounds (load 55 to 130 on 32 processors), so every
+time below moves by tens of seconds from run to run.
 
-**Both C libraries' images reach the furthest point the Linux build
-reaches, and stop at the same two places for the same causes.** No stop
-was found that belongs to the Windows start-up, the Windows runtime, a
-Windows-only path of a port folder, or Wine.
+**On main, both C libraries' images reach the furthest point the Linux
+build reaches, and stop at the same two places for the same causes.** No
+stop was found that belongs to the Windows start-up, the Windows runtime,
+a Windows-only path of a port folder, or Wine.
 
-| Run (three side by side, the same script) | Furthest point | Where it stops |
+| Run | Furthest point | Where it stops |
 | --- | --- | --- |
-| Windows, `msvcrt`, `--stand-in g_484b38` | the title, the profile screens, the main menu, the campaign's screens, the first level's load to its end: frame 734, 294.4 s | stop 9: a null read in the physics solver |
-| Windows, `ucrtbase`, the same | the same: frame 735, 267.6 s | stop 9, at the same place |
-| Linux (port/play), the same | the same: frame 734, 275.4 s | stop 9, at the same place (signal 11) |
+| Windows, `msvcrt`, `--stand-in g_484b38` (round 329's last run: the delay `auto` chose, 19 s, and `--script-hold 8`; load 115) | the title, the profile screens, the main menu, the campaign's screens, the first level's load to its end: frame 735, 297.8 s; a frame was drawn during each of the 9 presses, and the load began on the seventh | stop 9: a null read in the physics solver (`function_31c7d0`+0x63, called from `solve_operations_31c940`) |
+| Windows, `ucrtbase`, the same, run after it (load 109) | the same: frame 735, 280.2 s; 9 of 9 presses, the load on the seventh | stop 9, at the same place |
+| Linux (port/play), round 328, side by side with two Windows runs (frames 734 and 735, at 294.4 and 267.6 s) | the same: frame 734, 275.4 s | stop 9, at the same place (signal 11) |
 
 Without `--stand-in g_484b38` both images stop one step earlier, at stop
 8, as the Linux build does: an access violation writing address 0x10 at
 `function_31c100`+0x80 (`src/unknown_31c100.cpp`), frame 734, at 266.4 s
-(`msvcrt`) and 308.7 s (`ucrtbase`). Both stops are described in
-port/play/README.md and port/link/README.md, with their owners (stop 8
-the game source, stop 9 the physics library's start-up values); until
-port/library loads those values from the player's own executable on main,
-no run setting passes stop 9. In all, 12 of 13 Windows runs with the delayed
-script reached the level's load (5 `msvcrt` and 3 `ucrtbase` runs of this
-image to stops 8 and 9, 4 of the optimised image below); in the
-thirteenth the title's first frame came at 20.6 s, as the delayed first
-press began, the press was lost, and the run was one press short, at the
-difficulty choice, at its time limit.
+(`msvcrt`) and 308.7 s (`ucrtbase`) in round 328. Both stops are described
+in port/play/README.md and port/link/README.md, with their owners (stop 8
+the game source, stop 9 the physics library's start-up values).
+
+**Past stop 9, with the physics library's start-up values (round 329; a
+test ahead of main, in a scratch copy of the tree only).** port/library's
+loader was not on main yet; its lane's commit was tried as it was written,
+with nothing of it copied into this folder.
+
+- *It does not build for Windows yet.* `port/link.py --windows` lists the
+  loader's file under "no Windows build yet" (its first error: `O_NONBLOCK`
+  is not declared) and links an image without it, with no name missing.
+  Such an image stops at stop 9 whatever `--xbe` names, and nothing in the
+  link's summary says the start-up values will be missing. Over the
+  Windows runtime's stand-in headers the file lacks six names:
+  `O_NONBLOCK`, `O_DIRECTORY`, `openat`, `pread`, `S_ISREG`, `memchr`.
+- *With those six names given in the scratch copy* (two flags that are 0,
+  a file-kind test, a read at an offset made of a seek and a read, a
+  byte search, and a folder-relative open that fails) the loader builds,
+  runs before the game's main under the port's Windows start-up, says its
+  one line when no executable is named, and says nothing when `--xbe`
+  names the player's executable.
+- *Then both C libraries' images pass stop 9, play the first level's
+  opening and stand in the second level at the time limit, as the Linux
+  build of the same tree does.* Three runs side by side (every press held
+  8 s, a 780 s limit, a frame kept every 10 s, so each time below is
+  within 10 s; the Linux run began about 50 s after the other two, since
+  it links first):
+
+| | Windows, `msvcrt` | Windows, `ucrtbase` | Linux (port/play) |
+| --- | --- | --- | --- |
+| the load's last frame | frame 745, 261.1 s | frame 747, 261.0 s | frame 740, 251.6 s |
+| the first level's opening (a scene in a letterbox, about 230,400 pixels lit; 0.1 to 0.5 frames a second) | 271 to 492 s, frames 750 to 817 | 271 to 490 s, frames 749 to 813 | 262 to 452 s, frames 756 to 843 |
+| a still screen (307,200 pixels lit, 29 colours; the same picture in all three, to the byte; about 15 frames a second) | 502 to 552 s, frames 842 to 1558 | 500 to 540 s, frames 888 to 1468 | 462 to 493 s, frames 1016 to 1549 |
+| the second level (its most kept picture the same in all three, to the byte: 307,200 pixels lit, 1,668 colours) | 562 s on, frames 1659 to 2011; 1.4 to 2.1 frames a second | 550 s on, frames 1590 to 2000 | 503 s on, frames 1685 to 2259 |
+| at the 780 s limit | still going, frame 2023; no fault | still going, frame 2018; no fault | still going, 2,261 frames |
+
+  The levels are told apart here by the pictures (the still screen is of
+  the load's kind); no file trace ran in these runs. The player's
+  executable was found unchanged after each run, and nothing of it is in a
+  report.
+
+**An optimised game build** (`--link-arg=--game-opt --link-arg=2`, 4.5 MB
+each).
+
+- *On main it faults at the level's load, with both C libraries* (round
+  329, side by side: frame 734 at 250.1 s with `msvcrt`, frame 733 at
+  246.8 s with `ucrtbase`): an access violation in a system library,
+  writing 0xfffd0000, with a crash report that names no function. Under
+  Wine's debugger (round 328) the cause is the one port/link/README.md
+  gives for the Linux build, the 6-byte `result` of `function_16eff0`
+  (`src/unknown_03d380.cpp`) that `function_11bed0` writes 8 bytes of.
+  The image's own code shows it: the function keeps 8 bytes below its
+  return address and hands the callee the address 2 bytes into them, so
+  the callee's last 2 bytes are the low half of the return address; the
+  return lands inside another function's last instructions, and those
+  leave through the frame of Wine's thread start.
+- *With the variable given its 8 bytes* (one `short` more, after `value`
+  in the local structure; a scratch copy of the source only) the callee
+  gets the start of the 8 bytes, and side by side with the two runs above
+  both libraries' images go through the load and stop where the
+  unoptimised image stops, at stop 9: frame 735 at 247.8 s (`msvcrt`) and
+  251.3 s (`ucrtbase`), `function_31c7d0`+0x41 from
+  `solve_operations_31c940`+0x17.
+- *With that and the loader above* (a third scratch tree; 4.5 MB each,
+  no name missing) both libraries' optimised images pass stop 9 as well
+  and go the same way: the load's last frame at 281 s (frames 748 and
+  747), the first level's opening from 291 to 502 s (`msvcrt`) and 292 to
+  493 s (`ucrtbase`), the same still screen, the second level from 553 s
+  (frame 1719) and 543 s (frame 1604) with the same most kept picture,
+  and still going at the 780 s limit at frames 2191 and 2230, with no
+  fault.
 
 **What a run does on the way** (the same for both libraries): Wine and
-the start-up take 0.5 s before the game's main (2 to 3 s with other runs
-starting beside it); the title screen's first frame, number 137, comes
-between 11.0 and 20.6 s of the run (15 runs; the Linux build's between
-12.3 and 17.2 s in 4 runs); the seven presses take the run through the
-profile choice, the profile name, the main menu and three campaign
-screens; the load of the first level starts after the press at 170 s and
-reaches its end 81 to 121 s later (102 s on Linux in the side-by-side
-runs). The game opens the files the Linux build opens, in the same order
-(`--trace-files` against port/play's file trace, which was still in the
-load at its time limit): the settings file, the font table and 8 fonts
-copied to the cache drive, 6 cache files and 2 save files made on the
-writable drives (1.5 GB in all), map A, map B, 3 profile files, map C
-and map D; the data folder's 66 files are unchanged after every run.
+the start-up take 0.5 to 3 s before the game's main, by what else starts
+beside it; the title screen's first frame, number 136 to 138, comes
+between 10.8 and 21.4 s of the run (39 Windows runs in the two rounds;
+the Linux build's between 12.3 and 17.2 s in 4 runs of round 328); seven
+presses take the run through the title, the profile choice, the profile
+name, the main menu and three campaign screens; the load of the first
+level starts on the seventh press the game takes and reaches its end 70
+to 121 s later (102 s on Linux in round 328's side-by-side runs). The game opens the
+files the Linux build opens, in the same order (`--trace-files` against
+port/play's file trace, round 328): the settings file, the font table
+and 8 fonts copied to the cache drive, 6 cache files and 2 save files
+made on the writable drives (1.5 GB in all), map A, map B, 3 profile
+files, map C and map D; the data folder's 66 files are unchanged after
+every run.
+
+**Presses, press by press (round 329).** For each press the report
+counts the frames drawn while it was down. In 24 runs the count says
+which presses the game took: the level's load began on the seventh press
+that had a frame (the first press: a frame from when the title screen
+was ready), and never began in the runs with fewer than seven.
+
+- 4 runs side by side, every step 18 s later, 3 s presses, load 55 to 85:
+  the title's first frame at 10.8 to 11.1 s, 1 to 3 frames drawn during
+  every press, the load on the seventh press in all four.
+- 10 runs, five at a time, delays of 0 to 13 s, 3 s presses, load 80 to
+  125: the title's first frame at 17.3 to 21.4 s. The first press was
+  lost in 5 runs (in 3 no frame was drawn while it was down; in 2 it
+  went down 2 to 4 s before the title screen was ready, and frames were
+  drawn while it was down). Of the 80 later presses 13 had no frame
+  (the menus drew one every 3.5 to 8 s), 12 of them among the second to
+  fifth.
+  The load came on the seventh press in 1 run, the eighth or ninth in 6,
+  and never in 3. No delay answers this: the run with the latest first
+  press lost three later ones.
+- *The game takes a press as it goes down.* In one run the first press
+  went down 2.0 s before the title screen was ready (7.0 s before its
+  first frame) and was held 8 s, across that frame; the title screen
+  stayed up until the second press. In another the press's only frame was the
+  one before the title's pause, 6 s before the title's first frame, and
+  the title took it: the title screen is ready from that frame.
+- With `--script-hold 8` (8 runs, load 70 to 130): no press without a
+  frame, and the load on the seventh press in every run, so no press was
+  taken twice either.
+- `--script-delay auto` started a run again in the one case made for it
+  (a table seeded with a title time of 1 s, load 124): the first press
+  was over 5 s before the title's first frame at 17.1 s; the second
+  attempt's delay of 15 s put the press 6.0 s after the title's first
+  frame, with a frame drawn while it was down.
 
 **The C libraries.** No difference was found between the `msvcrt` and
-`ucrtbase` images: the same screens in the same order, the same file
-calls on the profile drive in the same order, the same stops at the same
-function and offset, and frame rates and times inside the run-to-run
-spread (without data, side by side, 54.6 and 53.9 frames a second with a
-frame file kept each second).
+`ucrtbase` images, on main, with the loader, or optimised: the same
+screens in the same order, the same file calls on the profile drive in
+the same order, the same stops at the same function and offset, and
+frame rates and times inside the run-to-run spread (without data, side by
+side, 54.6 and 53.9 frames a second with a frame file kept each second).
 
 **Frames against the Linux build's.** Without data the pictures are the
 Linux build's, to the byte, at every frame number compared (100, 500 and
 1000: 2,798 pixels not black, 3 colours, one checksum). With the data, a
 screen that stands still is the same picture to the byte in all three
-builds: the black start (frames 1 and 136), the profile choice (58,444
-pixels not black, 1,585 colours), the profile name screen (51,756 and
-1,312), two campaign screens (258,424 and 4,060; 48,747 and 2,157), a
-screen of 194,754 pixels and 5,994 colours, and the load's last frame (11
-pixels, 3 colours). A screen with a moving scene behind it has the same
-count of pixels not black in both builds and other colours (15 or 16
-counts in common between a Windows run and the Linux run beside it, 2 to
-6 of them with a picture of the same checksum). The same frame number
-does not show the same moment in two runs, of one image or of two: the
-title's scene follows the clock (frames 140 and 150 of two runs of one
-image differ), so frames are compared by screen, not by number.
+builds: the black start (frames 1 and 136), the profile choice at two
+moments (58,444 pixels not black and 1,585 colours; 51,756 and 1,312),
+the profile name screen (258,424 and 4,060), a campaign screen (48,747
+and 2,157), a screen of 194,754 pixels and 5,994 colours, the load's
+last frame (11 pixels, 3 colours), and past stop 9 the still screen
+between the levels and a view of the second level (the table above).
+(Round 328's list here called the second of the profile choice's
+pictures the name screen, and the name screen a campaign screen; this
+round's look at the pictures corrects it.) A screen with a moving
+scene behind it has the same count of pixels not black in both builds and
+other colours. The same frame number does not show the same moment in two
+runs, of one image or of two: the title's scene follows the clock (frames
+140 and 150 of two runs of one image differ), so frames are compared by
+screen, not by number.
 
 **Speed.** Without data the frame loop runs at the Linux build's rate
 when no frame file is asked for (frame 1100 by 18.8 s of the run, 58.5
 frames a second or more; 58.7 on Linux). With a frame file kept each
 second, side by side: 54.6 (`msvcrt`) and 53.9 (`ucrtbase`) against 57.7
 on Linux: writing the file costs 1 to 4 frames each time under Wine and 1
-on Linux. With the data the menus draw a frame every 2 to 5 s on this
-machine's software driver in both builds, and side by side neither build
-is the faster one (the table above).
+on Linux. With the data the menus draw a frame every 1.5 to 8 s on this
+machine's software driver in both builds, by the machine's load, and side
+by side neither build is the faster one in the menus and the load. Past
+the load, in the one side-by-side batch, the Linux run was 10 to 60 s
+ahead at each step and had drawn 240 frames more at its limit; one batch
+on a busy machine does not say which build is faster there.
 
 **What does not work yet, and whose it is:**
 
 - *The scripts' fixed press times* (port/play's scripts; the scripted
-  gamepad in port/runtime). With `campaign.txt` as it is, the first press
-  (8 to 11 s) was lost in each of the 5 Windows runs here, every one of
-  them started beside other runs (the frame before the title's first came
-  at 10.3 to 12.1 s; in the Linux run that took the press, at 8.4 s), and
-  in 2 of the 5 the profile name screen then stayed up through two more
-  presses (it draws a frame every 3 to 5 s there, so a 3 s press can fall
-  between two reads of the gamepad: likely, not proven). A run that loses
-  two presses ends one short, at the difficulty choice. This follows the
-  machine's load, not the build: side by side, the Linux run was the last
-  to its title. `--script-delay 12` answers the first loss in 12 of 13
-  runs; nothing here answers the second.
+  gamepad in port/runtime). A press is lost when no frame is drawn while
+  it is down, and `campaign.txt` holds each press 3 s where a busy
+  machine's menus draw a frame every 3.5 to 8 s; its first press goes
+  down at 8 s, before the title screen is ready on a busy machine, and
+  no hold saves it then. The harness answers both from outside
+  (`--script-delay auto`, `--script-hold`), by running a changed copy of
+  the script; a scripted gamepad that put a button down after a frame
+  and let it up only after the next would need no hold, and one that
+  began its clock at the title screen would need no delay.
 - *The start-up's crash report* (port/runtime). It lists the first 8
   words on the stack that point into the image; at stop 9, 7 of the 8 are
-  not return addresses (they do not follow a call instruction), so the
-  report names one caller where the Linux report names twelve. The
-  harness leaves the 7 out. At the time limit the start-up cannot say
-  where the main thread is.
-- *An optimised game build* (`--link-arg=--game-opt --link-arg=2`, 4.5 MB)
-  runs the same screens and stops at the level's load, at 256.0 s, with a
-  crash report that names no function: an access violation in a system
-  library, writing 0xfffd0000. Under Wine's debugger the cause is the one
-  port/link/README.md gives for the Linux build, the 6-byte `result` of
-  `function_16eff0` (`src/unknown_03d380.cpp`) that `function_11bed0`
-  writes 8 bytes of: the low half of `function_16eff0`'s return address
-  becomes zero, the return lands inside another function's last
-  instructions, and those leave through the frame of Wine's thread start.
-  The game source's.
+  not return addresses (they do not follow a call instruction, or point
+  into the image's data), so the report names one caller where the Linux
+  report names twelve. The harness leaves the 7 out. At the time limit
+  the start-up cannot say where the main thread is.
+- *The optimised game build's fault* (above): the game source's short
+  variable in `function_16eff0`.
+- *The loader's Windows build* (above; not on main yet): six names its
+  file needs that the Windows runtime's headers do not have, and a link
+  that leaves the file out without a warning in its summary.
 
 **What is left before the Windows build reaches the first level:** what
 is left for the Linux build (port/play/README.md): stop 8 in the game
-source (until then `--stand-in g_484b38`) and the physics library's
-start-up values (stop 9). Nothing of the Windows start-up, the Windows
-runtime or Wine stands in the way.
+source (until then `--stand-in g_484b38`), and the physics library's
+start-up values (stop 9): the loader on main, with a Windows build of its
+file. With both, in this round's scratch test, the Windows image plays
+the first level's opening and reaches the second level with either C
+library. Nothing of the Windows start-up, the Windows runtime or Wine
+stands in the way.

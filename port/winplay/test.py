@@ -11,6 +11,10 @@ line's pattern is port/link.py's (skipped when a file is not there); the
 dry run's commands and environment (no display, a prefix under build/,
 the data only when asked, every host path spelled for Wine's Z: drive);
 a script run later (--script-delay) with port/play's file left as it is;
+the title screen's time read from a run's frame notes, the table of
+measured times and the delay made of them, and a run whose first press
+began before its title screen started again; the player's executable
+passed to the run and never named in a report;
 a prefix outside build/ is refused; whole harness runs against stand-ins
 for port/link.py and for Wine that write what a build and a run write
 (the image built once and used again, frames kept, the stop's function,
@@ -91,17 +95,21 @@ with open(os.environ["FAKE_LINK_CALLS"], "a") as f:
     f.write(" ".join(args) + "\n")
 if "--fail" in args:
     sys.exit(1)
-# one section of code at 0x401000, 0x3000 bytes, kept at file offset 0x400
+# one section of code at 0x401000, 0x3000 bytes, kept at file offset 0x400,
+# and one of data with nothing kept in the file at 0x404000, 0x2000 bytes
 code = bytearray(0x3000)
 code[0x200b:0x2010] = b"\xe8\0\0\0\0"          # a call that returns to 0x403010
 head = bytearray(0x400)
 head[0:2] = b"MZ"
 struct.pack_into("<I", head, 0x3c, 0x80)
 head[0x80:0x84] = b"PE\0\0"
-struct.pack_into("<HH", head, 0x84, 0x14c, 1)   # the machine, one section
+struct.pack_into("<HH", head, 0x84, 0x14c, 2)   # the machine, two sections
 struct.pack_into("<H", head, 0x80 + 20, 0xe0)   # the optional header's size
 struct.pack_into("<I", head, 0x80 + 24 + 28, 0x400000)
 struct.pack_into("<IIII", head, 0x80 + 24 + 0xe0 + 8, 0x3000, 0x1000, 0x3000, 0x400)
+struct.pack_into("<I", head, 0x80 + 24 + 0xe0 + 36, 0x60000020)           # code, run and read
+struct.pack_into("<IIII", head, 0x80 + 24 + 0xe0 + 40 + 8, 0x2000, 0x4000, 0, 0)
+struct.pack_into("<I", head, 0x80 + 24 + 0xe0 + 40 + 36, 0xc0000080)      # data with no bytes in the file
 source = os.environ.get("FAKE_SOURCE", "unknown_example")
 for library in ("msvcrt", "ucrtbase"):
     with open(os.path.join(win, "image-%s.exe" % library), "wb") as f:
@@ -111,6 +119,7 @@ for library in ("msvcrt", "ucrtbase"):
         f.write(" 0001:00000000       _main                      0000000000401000     port__link__start.obj\n")
         f.write(" 0001:00000200       ?function_example@@YAXXZ   0000000000401200     %s.obj\n" % source)
         f.write(" 0001:00002000       ?caller_example@@YAXXZ     0000000000403000     %s.obj\n" % source)
+        f.write(" 0002:00000000       ?g_example@@3HA            0000000000404000     %s.obj\n" % source)
     print("  %s.dll: image-%s.exe linked, 13312 bytes; 0 names missing (none)" % (library, library))
 '''
 
@@ -137,6 +146,10 @@ def host(path):
     assert path[:2] == "Z:", path
     return path[2:]
 mode = os.environ.get("FAKE_MODE", "limit")
+if mode == "no-values":
+    # port/library's loader found no start-up values, and a layer that names a file it was given
+    sys.stderr.write("Physics library start-up values were not found. Set HALO2_PORT_XBE.\n")
+    sys.stderr.write("port example: could not read %s\n" % os.environ.get("HALO2_PORT_XBE", "nothing"))
 if mode == "no-start":
     sys.stderr.write("port windows: crash: exception 0xc0000005 at 0x7bc01234 (image base 0x00400000); "
                      "reading 0x00000004\n")
@@ -169,6 +182,34 @@ def picture(number):
     with open(path + ".txt.tmp", "w") as f:
         f.write("backend\tstand-in\r\nframe\t%d\r\nsize\t8 x 4\r\n" % number)
     os.replace(path + ".txt.tmp", path + ".txt")
+if mode == "title":
+    # a start of 25 quick frames, a pause, then the title screen's frames;
+    # the script's first step comes at its own time, read from the script
+    first, at_line, hold = 1.0, 1, 0.5
+    with open(host(script)) as f:
+        for n, text in enumerate(f, 1):
+            words = text.split("#")[0].split()
+            if words:
+                first, at_line = float(words[0]), n
+                hold = float(words[3]) if len(words) > 3 else 0.5
+                break
+    began = time.time()
+    plan = [(0.04 * n, "frame", n) for n in range(1, 26)] + [(5.0 + 0.5 * n, "frame", 26 + n) for n in range(40)]
+    plan += [(first, "pad", "down"), (first + hold, "pad", "up")]
+    limit = float(os.environ["HALO2_PORT_WINDOWS_SECONDS"])
+    for at, kind, what in sorted(plan):
+        if at >= limit:
+            break
+        time.sleep(max(0.0, began + at - time.time()))
+        if kind == "frame":
+            picture(what)
+        else:
+            sys.stderr.write("port runtime: gamepad script: %.2f s (line %d): start-button %s\n" % (at, at_line, what))
+            sys.stderr.flush()
+    time.sleep(max(0.0, began + limit - time.time()))
+    sys.stderr.write("port windows: still running after %s s; the program ends itself\n"
+                     % os.environ["HALO2_PORT_WINDOWS_SECONDS"])
+    sys.exit(5)
 for i, number in enumerate((1, 5, 9)):
     if frame:
         picture(number)
@@ -190,7 +231,7 @@ print("port link: stand-in: g_example points at a zero-filled record")
 sys.stdout.flush()
 if mode == "crash":
     sys.stderr.write("port windows: crash: exception 0xc0000005 at 0x00401263 (image base 0x00400000); writing "
-                     "0x00000010; stack: 0x00403010 0x00402001 0x00401105\n")
+                     "0x00000010; stack: 0x00404010 0x00403010 0x00402001 0x00401105\n")
     sys.exit(3)
 if mode == "missing":
     sys.stderr.write("port link: missing platform: void example_call(void) [?example_call@@YAXXZ]\n"
@@ -324,7 +365,8 @@ def dry_run():
     try:
         status, out, err = capture(stage.argv("--dry-run", "--script", "title", "--stand-in", "g_484b38",
                                               "--define", "A=1", "--every", "5", "--name", "dry", "--data",
-                                              stage.data, "--env", "HALO2_PORT_LANGUAGE=1"), stage.env())
+                                              stage.data, "--env", "HALO2_PORT_LANGUAGE=1", "--script-delay", "0"),
+                                   stage.env())
         assert status == 0, err
         lines = dict(l.split(": ", 1) for l in out.splitlines() if ": " in l)
         assert "--windows" in lines["build (no image yet)"] and "--stand-in g_484b38" in lines["build (no image yet)"] \
@@ -338,8 +380,20 @@ def dry_run():
         assert env["HALO2_PORT_LANGUAGE"] == "1" and env["WINEDEBUG"] == "-all"
         assert "HALO2_PORT_WINDOW" not in env and "HALO2_PORT_SOUND_OUTPUT" not in env, \
             "a window or sound setting of the caller's reached the run"
-        assert lines["no display"] == "yes"
+        assert lines["no display"] == "yes" and lines["script delay"] == "0 s", lines
         assert not os.path.exists(stage.out) and not os.path.exists(stage.calls), "the dry run made something"
+        # the delay left to the harness: nothing measured in this scratch
+        # folder yet, so the fallback; the run would read a copy
+        status, out, err = capture(stage.argv("--dry-run", "--script", "title", "--name", "dry", "--data",
+                                              stage.data), stage.env())
+        assert status == 0, err
+        lines = dict(l.split(": ", 1) for l in out.splitlines() if ": " in l)
+        play = run.load_play()
+        first = run.first_press(play.read_script(play.find_script("title"))[0])
+        want = run.auto_delay(first, [])[0]
+        assert want > 0 and lines["script delay"].startswith("%g s (auto: no title time measured here yet" % want), lines
+        assert "gamepad-script.txt" in lines["run environment"], lines
+        assert not os.path.exists(stage.out), "the dry run made something"
         # no data unless asked; both libraries; software graphics
         status, out, err = capture(stage.argv("--dry-run", "--no-data", "--library", "both", "--graphics",
                                               "software"), stage.env())
@@ -351,7 +405,7 @@ def dry_run():
         assert run.wine_path("/a/b") == "Z:/a/b"
     finally:
         stage.close()
-    return "2 dry runs"
+    return "3 dry runs"
 
 
 @check
@@ -389,7 +443,7 @@ def whole_run_to_the_limit():
         steps, problems = play.read_script(script)
         assert steps and not problems
         argv = stage.argv("--script", "title", "--data", stage.data, "--every", "0.5", "--frames", "5", "--png",
-                          "--stand-in", "g_484b38", "--name", "one")
+                          "--stand-in", "g_484b38", "--name", "one", "--script-delay", "0")
         status, out, err = capture(argv, stage.env(pad_line=steps[0]["line"]))
         assert status == 0, err + out
         report = stage.report("one")
@@ -497,9 +551,321 @@ def script_delay():
             shutil.rmtree(d, ignore_errors=True)
         status, out, err = capture(stage.argv("--no-data", "--script", "title", "--script-delay", "-1"), stage.env())
         assert status != 0 and "--script-delay" in err
+        # --script-hold: every press held that long or longer, the times as
+        # they were; a press with no hold of its own gets one, a longer
+        # hold stays, other steps are left alone
+        d = scratch()
+        try:
+            with open(os.path.join(d, "s.txt"), "w") as f:
+                f.write("1 press start-button 3 # a\n5 press a-button # b\n9 press a-button 12 # c\n"
+                        "30 down x-button # d\n31 up x-button\n")
+            run.delayed_script(os.path.join(d, "s.txt"), 0, os.path.join(d, "t.txt"), 8)
+            got, problems = play.read_script(os.path.join(d, "t.txt"))
+            assert not problems and [g["time"] for g in got] == [1.0, 5.0, 9.0, 30.0, 31.0], got
+            assert [g["words"] for g in got[:3]] == [["start-button", "8"], ["a-button", "8"], ["a-button", "12"]], got
+            assert got[3]["words"] == ["x-button"] and [g["note"] for g in got[:4]] == ["a", "b", "c", "d"], got
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+        status, out, err = capture(stage.argv("--no-data", "--script", "campaign", "--script-delay", "0",
+                                              "--script-hold", "7.5", "--name", "held"),
+                                   stage.env(pad_line=steps[0]["line"]))
+        assert status == 0, err + out
+        copy = os.path.join(stage.out, "held", "gamepad-script.txt")
+        assert stage.seen_runs()[-1]["env"]["HALO2_PORT_GAMEPAD_SCRIPT"] == "Z:" + copy
+        held, problems = play.read_script(copy)
+        assert not problems and [h["time"] for h in held] == [s["time"] for s in steps]
+        assert all(h["words"][1] == "7.5" for h in held if h["action"] == "press"), held
+        assert stage.report("held")["settings"]["script_hold"] == 7.5
+        assert "every press held 7.5 s or longer" in stage.text("held")
+        with open(script) as f:
+            assert f.read() == before, "port/play's script was changed"
     finally:
         stage.close()
-    return "%d steps, each 12.5 s later" % len(steps)
+    return "%d steps, each 12.5 s later; presses held 8 and 7.5 s or longer" % len(steps)
+
+
+@check
+def title_times():
+    """The title screen's time from a run's frame notes, the table of
+    measured times, and the delay --script-delay auto makes of them."""
+    start = [(0.25 * i, 6 * i) for i in range(1, 6)]            # the start: frames 6 to 30 in 1.25 s
+    notes = start + [(4.0, 31), (6.5, 32), (9.0, 33)]
+    assert run.title_frame(notes) == (4.0, 31, 1.25), run.title_frame(notes)
+    assert run.title_frame(start) is None, "a run with no pause has no title time"
+    assert run.title_frame([(0.5, 1), (3.0, 2), (5.5, 3)]) is None, "a pause in the start's first frames counted"
+    assert run.title_frame(start + [(4.0, 60)]) is None, "many frames across a gap is no pause"
+    assert run.title_frame(start + [(1.25 + run.TITLE_PAUSE - 0.1, 31)]) is None, "a short gap is no pause"
+    assert run.title_frame(start + [(1.25 + run.TITLE_PAUSE, 32)]) == (1.25 + run.TITLE_PAUSE, 32, 1.25)
+    # a few slow frames before the pause are not the pause (a busy
+    # machine's start: 1 to 2 s apart, then the pause of seconds)
+    slow = start + [(2.9, 31), (4.7, 32), (10.7, 33), (14.2, 34)]
+    assert run.title_frame(slow) == (10.7, 33, 4.7), run.title_frame(slow)
+    play = run.load_play()
+    steps, _ = play.read_script(play.find_script("campaign"))
+    first = run.first_press(steps)
+    assert first == min(s["time"] for s in steps) and run.first_press([]) is None
+    # the delay: whole seconds, the first press MARGIN after the latest
+    # time measured, never before the script's own time
+    delay, why = run.auto_delay(8.0, [11.0, 17.4, 12.3])
+    assert delay == 15.0 and "11.0 to 17.4 s in the 3 runs" in why, (delay, why)
+    assert run.auto_delay(8.0, [11.0], margin=1.0)[0] == 4.0
+    assert run.auto_delay(8.0, [1.0])[0] == 0.0 and run.auto_delay(None, [30.0])[0] == 0.0
+    delay, why = run.auto_delay(8.0, [])
+    assert delay == float(-int(-(run.TITLE_FALLBACK + run.TITLE_MARGIN - 8.0) // 1)) and "no title time" in why
+    # the table: only runs with the same graphics backend and trace
+    # setting count, and only the newest of them
+    d = scratch()
+    try:
+        table = os.path.join(d, "sub", run.TITLE_TIMES_NAME)
+        assert run.read_title_times(table, "vulkan", False) == []
+        for i in range(run.TITLE_SAMPLE + 3):
+            run.note_title_time(table, "run%d" % i, "msvcrt", "vulkan", False, (10.0 + i, 137), 20.5, 12)
+        run.note_title_time(table, "soft", "msvcrt", "software", False, (99.0, 137), None, 0)
+        run.note_title_time(table, "traced", "ucrtbase", "vulkan", True, (77.5, 138), 80.0, 0)
+        got = run.read_title_times(table, "vulkan", False)
+        assert got == [13.0 + i for i in range(run.TITLE_SAMPLE)], got
+        assert run.read_title_times(table, "software", False) == [99.0]
+        assert run.read_title_times(table, "vulkan", True) == [77.5]
+        with open(table) as f:
+            rows = f.read().splitlines()
+        assert rows[0].split("\t") == list(run.TITLE_TIMES_HEAD) and len(rows) == run.TITLE_SAMPLE + 6
+        assert all(len(r.split("\t")) == len(run.TITLE_TIMES_HEAD) for r in rows)
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    # the scripted gamepad's first button down among a run's lines
+    lines = [(100.0, "port windows: start-up done; calling main"),
+             (120.5, "port runtime: gamepad script: 20.00 s (line 9): start-button down"),
+             (123.5, "port runtime: gamepad script: 23.00 s (line 9): start-button up")]
+    assert run.first_down(lines, 100.0) == 20.5 and run.first_down(lines[:1], 100.0) is None
+    assert run.first_down([(5.0, "port runtime: gamepad script: 1.00 s (line 2): left-trigger down 0.50")], 1.0) == 4.0
+    assert run.first_down(lines[2:], 100.0) is None
+    # the presses of a run's lines (a button's down with its next up; one
+    # still down at the end has no up), and the frames drawn while one
+    # was down
+    lines += [(130.0, "port runtime: gamepad script: 30.00 s (line 10): a-button down"),
+              (131.0, "port runtime: gamepad script: 31.00 s (line 11): left-trigger down 0.50"),
+              (133.0, "port runtime: gamepad script: 33.00 s (line 10): a-button up"),
+              (140.0, "port runtime: gamepad script: 40.00 s (line 12): start-button down")]
+    assert run.presses(lines, 100.0) == [(20.5, 23.5, 9), (30.0, 33.0, 10), (31.0, None, 11), (40.0, None, 12)], \
+        run.presses(lines, 100.0)
+    notes = [(19.0, 136), (21.0, 137), (23.6, 138), (26.0, 139), (34.0, 140)]
+    assert run.frames_while_down(notes, 20.5, 23.5) == 2, "a frame noted just after the release counts"
+    assert run.frames_while_down(notes, 20.5, 23.5, not_before=23.0) == 1
+    assert run.frames_while_down(notes, 20.5, 23.5, not_before=24.0) == 0
+    assert run.frames_while_down(notes, 30.0, 33.0) == 0, "no frame while the press was down"
+    # the first press and the title screen: the game takes a press as it
+    # goes down, at the first frame drawn while it is down; the title
+    # screen is ready from the frame before its pause
+    title = run.title_frame(slow)
+    assert run.first_press_lost(slow, 11.0, 14.0, title) is None, "a press after the title's first frame"
+    assert run.first_press_lost(slow, 5.0, 11.0, title) is None, "a press that went down in the pause"
+    assert run.first_press_lost(slow, 4.0, 7.0, title) is None, "first seen at the frame before the pause"
+    assert "no frame" in run.first_press_lost(slow, 5.0, 8.0, title), "a press over within the pause"
+    assert "before the title screen was ready" in run.first_press_lost(slow, 2.0, 12.0, title), \
+        "a press that went down before the title was ready, held across its first frame"
+    assert "before the title screen was ready" in run.first_press_lost(slow, 0.9, 2.0, title)
+    return "6 note lists, 4 delays, a table of %d rows, 4 presses, 6 first presses" % (run.TITLE_SAMPLE + 5)
+
+
+@check
+def early_press_started_again():
+    """--script-delay auto against a stand-in whose title screen comes at
+    5 s: a run whose first press was over before it (no frame drawn while
+    it was down) is stopped and started again with the delay its own
+    title time gives, and so is one whose press went down before the
+    title screen was ready and was held across its first frame; a delay
+    given as a number is run as it is; a press that goes down in the
+    pause and is still down at the title's first frame is not started
+    again; the report counts the frames drawn under each press."""
+    stage = Stage()
+    try:
+        script = os.path.join(stage.dir, "press.txt")
+        with open(script, "w") as f:
+            f.write("# a test script\n1 press start-button 0.5   # the title: start\n")
+        table = os.path.join(stage.out, run.TITLE_TIMES_NAME)
+        # an earlier run on a quiet machine: the title at 0.6 s
+        run.note_title_time(table, "earlier", "msvcrt", "vulkan", False, (0.6, 26), 2.0, 0)
+        argv = stage.argv("--script", script, "--data", stage.data, "--every", "0.5", "--title-margin", "1",
+                          "--name", "auto")
+        argv[argv.index("--seconds") + 1] = "10"
+        status, out, err = capture(argv, stage.env("title"))
+        assert status == 0, err + out
+        report, text = stage.report("auto"), stage.text("auto")
+        runs = [s for s in stage.seen_runs() if s["argv"][0] != "cmd"]
+        assert len(runs) == 2, "the run was not started again: %d runs" % len(runs)
+        again = report["settings"]["restarts"]
+        assert len(again) == 1 and again[0]["script delay"] == 1.0 and again[0]["frame"] == 26, again
+        assert 4.5 <= again[0]["title second"] <= 6.5 and again[0]["first press began"] < again[0]["title second"], again
+        assert again[0]["why"] == "no frame was drawn while it was down", again
+        # the second run: the delay from the first one's own title time
+        want = run.auto_delay(1.0, [0.6, round(again[0]["title second"], 1)], margin=1.0)[0]
+        assert report["settings"]["script_delay"] == want and want >= 4.0, (report["settings"], want)
+        copy = os.path.join(stage.out, "auto", "gamepad-script.txt")
+        assert runs[1]["env"]["HALO2_PORT_GAMEPAD_SCRIPT"] == "Z:" + copy
+        play = run.load_play()
+        later, problems = play.read_script(copy)
+        assert not problems and later[0]["time"] == 1.0 + want and later[0]["note"] == "the title: start", later
+        title = report["summary"]["title"]
+        assert title["frame"] == 26 and title["after the title"] > 0, title
+        assert "started again: the title screen's first frame (frame 26)" in text and "before it" in text, text
+        assert "and no frame was drawn while it was down: the game cannot have taken it" in text, text
+        assert "the first press began" in text and "after it" in text and "BEFORE" not in text, text
+        assert "the title screen can have taken it" in text and "NOT taken" not in text, text
+        assert title["lost"] is None and 0.75 <= title["ready"] <= 1.5, title
+        # the press of the second run was down while a frame was drawn
+        done = report["summary"]["presses"]
+        assert len(done) == 1 and done[0]["line"] == 2 and done[0]["frames while down"] >= 1, done
+        assert "presses the game cannot have taken (it reads the gamepad once a frame and takes a press as it " \
+            "goes down" in text and "title screen was ready): 0 of 1" in text, text
+        assert report["summary"]["stop"]["kind"] == "time limit", report["summary"]["stop"]
+        assert report["summary"]["data"] == {"files": 1, "unchanged": True}
+        for sub in ("root", "live", "work"):
+            assert not os.path.exists(os.path.join(stage.out, "auto", sub)), "%s was left" % sub
+        # the frames kept are the second run's own
+        assert report["frames"] and all(f["second"] <= 10.5 for f in report["frames"]), report["frames"]
+        with open(table) as f:
+            rows = [r.split("\t") for r in f.read().splitlines()[1:]]
+        assert [r[1] for r in rows] == ["earlier", "auto", "auto"] and rows[1][8] == "1" and rows[2][8] == "%g" % want
+        # a delay given as a number: run as it is, and the report says the
+        # press came before its screen
+        argv = stage.argv("--script", script, "--data", stage.data, "--every", "0.5", "--script-delay", "1",
+                          "--name", "fixed")
+        argv[argv.index("--seconds") + 1] = "7"
+        status, out, err = capture(argv, stage.env("title"))
+        assert status == 0, err + out
+        assert len([s for s in stage.seen_runs() if s["argv"][0] != "cmd"]) == 3
+        report, text = stage.report("fixed"), stage.text("fixed")
+        assert report["settings"]["restarts"] == [] and report["settings"]["script_delay"] == 1.0
+        assert report["summary"]["title"]["after the title"] < 0 and "BEFORE it" in text, text
+        assert report["summary"]["presses"][0]["frames while down"] == 0, report["summary"]["presses"]
+        assert "title screen was ready): 1 of 1 (script lines 2)" in text, text
+        assert "BEFORE it: NOT taken (no frame was drawn while it was down)" in text, text
+        # a press that goes down in the pause before the title screen and
+        # is still down when that screen's first frame is drawn: its first
+        # frame is the title's, so it is not started again
+        held = os.path.join(stage.dir, "held.txt")
+        with open(held, "w") as f:
+            f.write("2.2 press start-button 4.0   # the title: start, held across its first frame\n")
+        argv = stage.argv("--script", held, "--data", stage.data, "--every", "0.5", "--title-margin", "1",
+                          "--name", "held")
+        argv[argv.index("--seconds") + 1] = "8"
+        before = len([s for s in stage.seen_runs() if s["argv"][0] != "cmd"])
+        os.unlink(table)
+        run.note_title_time(table, "earlier", "msvcrt", "vulkan", False, (0.6, 26), 2.0, 0)
+        status, out, err = capture(argv, stage.env("title"))
+        assert status == 0, err + out
+        assert len([s for s in stage.seen_runs() if s["argv"][0] != "cmd"]) == before + 1, "started again"
+        report = stage.report("held")
+        assert report["settings"]["restarts"] == [] and report["settings"]["script_delay"] == 0.0, report["settings"]
+        assert report["summary"]["title"]["after the title"] < 0, report["summary"]["title"]
+        assert report["summary"]["title"]["lost"] is None, report["summary"]["title"]
+        assert report["summary"]["presses"][0]["frames while down"] >= 1, report["summary"]["presses"]
+        assert "BEFORE it, and the title screen can have taken it" in stage.text("held"), stage.text("held")
+        # a press that goes down among the start's frames, before the
+        # title screen is ready, and is held across its first frame: the
+        # game takes a press as it goes down, so this one is lost. Run as
+        # it is, the report says so; with auto the run is started again
+        early = os.path.join(stage.dir, "early.txt")
+        with open(early, "w") as f:
+            f.write("0.4 press start-button 6.0   # the title: start, down too early and held\n")
+        argv = stage.argv("--script", early, "--data", stage.data, "--every", "0.5", "--script-delay", "0",
+                          "--name", "early")
+        argv[argv.index("--seconds") + 1] = "8"
+        status, out, err = capture(argv, stage.env("title"))
+        assert status == 0, err + out
+        report, text = stage.report("early"), stage.text("early")
+        assert report["settings"]["restarts"] == [], report["settings"]
+        assert "before the title screen was ready" in report["summary"]["title"]["lost"], report["summary"]["title"]
+        done = report["summary"]["presses"]
+        assert done[0]["frames while down"] >= 2 and done[0]["lost"], done
+        assert ", not taken]" in text and "title screen was ready): 1 of 1 (script lines 1)" in text, text
+        assert "NOT taken (it went down before the title screen was ready" in text, text
+        assert "--script-hold" not in text.split("the longest time between two frames")[1].split("\n")[0], text
+        os.unlink(table)
+        run.note_title_time(table, "earlier", "msvcrt", "vulkan", False, (0.1, 26), 2.0, 0)
+        argv = stage.argv("--script", early, "--data", stage.data, "--every", "0.5", "--title-margin", "0",
+                          "--name", "early-auto")
+        argv[argv.index("--seconds") + 1] = "7"
+        before = len([s for s in stage.seen_runs() if s["argv"][0] != "cmd"])
+        status, out, err = capture(argv, stage.env("title"))
+        assert status == 0, err + out
+        assert len([s for s in stage.seen_runs() if s["argv"][0] != "cmd"]) == before + 2, "not started again"
+        again = stage.report("early-auto")["settings"]["restarts"]
+        assert len(again) == 1 and again[0]["script delay"] == 0.0, again
+        assert "before the title screen was ready" in again[0]["why"], again
+        assert "it went down before the title screen was ready" in stage.text("early-auto")
+        assert stage.report("early-auto")["settings"]["script_delay"] >= 4.0
+        # no frame asked: nothing times the title, and the report says so
+        argv = stage.argv("--script", script, "--data", stage.data, "--name", "blind")
+        argv[argv.index("--seconds") + 1] = "6"
+        status, out, err = capture(argv, stage.env("title"))
+        assert status == 0, err + out
+        assert "the title screen: not timed (the run asked for no frame" in stage.text("blind")
+        assert "title" not in stage.report("blind")["summary"]
+    finally:
+        stage.close()
+    return "a run started again once, with its first press %g s later" % want
+
+
+@check
+def player_executable():
+    """--xbe (or HALO2_PORT_XBE): the player's own executable reaches the
+    run spelled for Wine's Z: drive, is found unchanged after it, and is
+    never named in a report; the loader's line when it found no start-up
+    values is read."""
+    path = os.path.join(ROOT, "port", "library", "startup.c")
+    lines = 0
+    if os.path.isfile(path):
+        with open(path) as f:
+            text = f.read()
+        assert run.LOADER_MISSING_TEXT in text and 'getenv("%s")' % run.LOADER_SETTING in text, \
+            "port/library/startup.c no longer writes the line or reads the setting the harness knows"
+        lines = 1
+    stage = Stage()
+    try:
+        xbe = os.path.join(stage.dir, "players-own-program.bin")
+        with open(xbe, "wb") as f:
+            f.write(b"not an executable: a file of port/winplay/test.py's own\n")
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--xbe", xbe), stage.env())
+        assert status == 0, err
+        assert "%s=(the player's executable)" % run.LOADER_SETTING in out and "players-own-program" not in out, out
+        status, out, err = capture(stage.argv("--no-data", "--xbe", xbe, "--name", "with"), stage.env())
+        assert status == 0, err + out
+        seen = stage.seen_runs()[-1]["env"]
+        assert seen[run.LOADER_SETTING] == "Z:" + xbe, seen.get(run.LOADER_SETTING)
+        report, text = stage.report("with"), stage.text("with")
+        assert report["settings"]["xbe"] is True and report["summary"]["start-up values"] == "asked for"
+        assert report["summary"]["executable"] == {"unchanged": True}
+        assert "the player's executable: not changed by the run" in text
+        assert "the player's executable was named and the port's loader did not say it found none" in text
+        assert "players-own-program" not in text + json.dumps(report) + out, "the executable is named in the report"
+        # the setting from the caller's environment, as the data folder's is
+        status, out, err = capture(stage.argv("--no-data", "--name", "env"),
+                                   dict(stage.env("no-values"), HALO2_PORT_XBE=xbe))
+        assert status == 0, err + out
+        assert stage.seen_runs()[-1]["env"][run.LOADER_SETTING] == "Z:" + xbe
+        report, text = stage.report("env"), stage.text("env")
+        assert report["summary"]["start-up values"] == "not found", report["summary"]["start-up values"]
+        assert "start-up values: NOT loaded" in text and "the player's executable was named" in text
+        # a layer's line that names the file: the report does not
+        assert "port example: could not read (the player's executable)" in text, text
+        assert "players-own-program" not in text + json.dumps(report), "the executable is named in the report"
+        # without it: nothing passed, and the loader's line still read
+        status, out, err = capture(stage.argv("--no-data", "--name", "without"), stage.env("no-values"))
+        assert status == 0, err + out
+        assert run.LOADER_SETTING not in stage.seen_runs()[-1]["env"]
+        report, text = stage.report("without"), stage.text("without")
+        assert report["settings"]["xbe"] is False and "executable" not in report["summary"]
+        assert "start-up values: NOT loaded" in text and "name the player's executable with --xbe" in text
+        status, out, err = capture(stage.argv("--no-data", "--name", "plain"), stage.env())
+        assert status == 0 and stage.report("plain")["summary"]["start-up values"] == "not asked for"
+        assert "start-up values" not in stage.text("plain")
+        status, out, err = capture(stage.argv("--no-data", "--xbe", os.path.join(stage.dir, "none")), stage.env())
+        assert status != 0 and "--xbe names no file" in err and "none" not in err.replace("names no", ""), err
+    finally:
+        stage.close()
+    return "4 runs, 1 dry run%s" % (", the loader's own line" if lines else " (port/library has no loader here: "
+                                                                     "its line not compared)")
 
 
 @check
@@ -516,8 +882,10 @@ def stop_at_a_crash():
         assert stop["at"]["offset"] == "0x63" and "function_example" in stop["at"]["function"], stop["at"]
         assert stop["at"]["source"] == "src/%s.cpp" % stage.source, stop["at"]
         assert stop["access"] == "writing 0x00000010"
-        # three words point into the image; one follows a call
-        assert stop["stack words"] == 3 and stop["not after a call"] == 2 and len(stop["stack"]) == 1, stop
+        # four words point into the image: one into its data, three into
+        # its code, and one of those follows a call
+        assert stop["stack words"] == 4 and stop["not after a call"] == 3 and len(stop["stack"]) == 1, stop
+        assert "g_example" not in json.dumps(stop["stack"]), "a word that points into the image's data was listed"
         assert "caller_example" in stop["stack"][0]["function"] and stop["stack"][0]["offset"] == "0xf"
         text = stage.text("crash")
         assert "an access violation (0xc0000005) at" in text and "writing 0x00000010" in text

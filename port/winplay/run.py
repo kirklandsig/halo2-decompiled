@@ -10,6 +10,13 @@ frames asked for kept while the run goes; and a time limit. It writes a
 short run report under build/winplay/NAME/: the frames and seconds reached,
 the gamepad's steps, the files the game opened and where the run stopped.
 
+A script's presses come at fixed seconds, and a busy machine shows the
+title screen late. The harness times each run's title screen by its frame
+notes, keeps the times in build/winplay/title-times.tsv, and by default
+(--script-delay auto) runs a copy of the script with every step late
+enough for the latest of them; a run whose first press the title screen
+cannot have taken is started again.
+
     python3 port/winplay/run.py --script campaign --seconds 420 --every 10 --name first
     python3 port/winplay/run.py --library both --script campaign --seconds 420 --every 10
     python3 port/winplay/run.py --no-data --seconds 20        # start-up and the frame loop only
@@ -80,6 +87,11 @@ PAD_STEP_RE = re.compile(r"^port runtime: gamepad script: ([\d.]+) s \(line (\d+
 # lines of the run's own that the report repeats (the port's layers name
 # themselves at the start of a line)
 SAID_RE = re.compile(r"^(port [a-z]+|graphics|sound|online|window): ")
+# what port/library's loader of the physics library's start-up values says
+# when it found none (it reads them from the player's own executable,
+# named by HALO2_PORT_XBE; it says nothing when it has them)
+LOADER_SETTING = "HALO2_PORT_XBE"
+LOADER_MISSING_TEXT = "Physics library start-up values were not found"
 EXCEPTIONS = {"c0000005": "an access violation", "c000001d": "an illegal instruction",
               "c0000094": "an integer division by zero", "c00000fd": "a stack overflow",
               "c0000096": "a privileged instruction", "80000003": "a breakpoint",
@@ -104,6 +116,40 @@ OPEN_FAILURES = {"c0000034": "no such file", "c000003a": "no such folder", "c000
 
 ADDR_NO_RANDOMIZE = 0x0040000
 
+# The title screen's time, and presses the game cannot have taken. A
+# script's presses come at fixed seconds and are held a fixed time. The
+# game reads the gamepad once for each frame it draws and takes a press
+# as it goes down: at the first frame drawn while the button is down, by
+# the screen that is up then. So a press is lost when no frame is drawn
+# while it is down, and the first press is lost when it goes down before
+# the title screen is ready, however long it is held (round 329: 16 of
+# 16 runs fit this, press by press). A run's frame notes show both. The
+# start's frames come many a second, then a few slowly, then the menus'
+# map loads (a pause of seconds with hardly a new frame), and the first
+# frame after the pause is the title screen's first; a press whose first
+# frame is the one before the pause, or a later one, is the title
+# screen's (seen once; taken to be the turn that ends with the title's
+# first frame reading the gamepad as it starts). The harness
+# notes each run's title time in a table under build/ and, with
+# --script-delay auto (the default), moves the script so that its first
+# press begins TITLE_MARGIN seconds after the latest title time among the
+# newest TITLE_SAMPLE measured on this machine; and it counts, for each
+# press, the frames drawn while it was down.
+TITLE_TIMES_NAME = "title-times.tsv"
+TITLE_TIMES_HEAD = ("when (UTC)", "run", "library", "graphics", "file trace", "title second", "frame",
+                    "first press began (run second)", "script delay", "load (1 min)")
+TITLE_PAUSE = 2.5           # the pause before the title's first frame is this long or longer (in 35 runs on
+                            # a busy machine it took 3.6 to 6.6 s, and the slow frames before it came 1.0 to
+                            # 2.0 s apart)
+PRESS_SLACK = 0.25          # a frame noted this long after a button went up was drawn while it was down
+PRESS_DEFAULT_HOLD = 0.5    # a press with no hold time of its own (port/runtime/gamepad_script.c)
+TITLE_PAUSE_FRAMES = 3      # and at most this many frames are drawn across it
+TITLE_AFTER_FRAME = 20      # it is looked for after the start's first frames
+TITLE_MARGIN = 5.0          # the first press begins this long after the latest title time measured
+TITLE_SAMPLE = 12           # the newest measurements that count
+TITLE_FALLBACK = 21.4       # with none measured: the latest title time of rounds 328 and 329 (a busy machine)
+TITLE_RESTARTS = 2          # a run whose first press the title screen cannot have taken is started again, this often
+
 
 def load_play(path=PLAY_RUN):
     """port/play/run.py as a module (lane 3's harness): its script reader,
@@ -121,9 +167,15 @@ def load_play(path=PLAY_RUN):
     return module
 
 
+HIDDEN = []     # paths a report never shows: the player's executable, as the host and as Wine spell it
+
+
 def tidy(text):
     """A line of the run's own with this checkout's folder taken out of its
-    paths (as Linux and as Wine's Z: drive spell it)."""
+    paths (as Linux and as Wine's Z: drive spell it), and the player's
+    executable never named."""
+    for path in HIDDEN:
+        text = text.replace(path, "(the player's executable)")
     for lead in ("Z:" + ROOT + "/", "Z:" + ROOT, "z:" + ROOT + "/", ROOT + "/", ROOT):
         text = text.replace(lead, "")
     return text
@@ -304,6 +356,8 @@ def run_environment(args, prefix, root, script, frame_file):
     env["HALO2_PORT_WINDOWS_SECONDS"] = "%d" % max(1, int(round(args.seconds)))
     if args.data:
         env["HALO2_PORT_DRIVE_D"] = wine_path(args.data)
+    if args.xbe:
+        env[LOADER_SETTING] = wine_path(args.xbe)
     if args.graphics == "vulkan":
         env["HALO2_PORT_GRAPHICS"] = "vulkan"
     if script:
@@ -326,28 +380,240 @@ def wine_channels(args):
     return args.wine_debug
 
 
-def delayed_script(script, delay, out):
+def delayed_script(script, delay, out, hold=0.0):
     """A copy of a gamepad script with every step DELAY seconds later (the
     times counted from the script's start move; a +SECONDS time, counted
-    from the step before, stays). Each line keeps its number and its
-    comment, so the report's notes still fit. On a busy machine the game's
-    first screens come later than a script expects, and a press that comes
-    before its screen is lost."""
+    from the step before, stays) and, with HOLD, every press held HOLD
+    seconds or longer. Each line keeps its number and its comment, so the
+    report's notes still fit. On a busy machine the game's first screens
+    come later than a script expects, and a press that comes before its
+    screen is lost; and the menus draw a frame every few seconds, so a
+    short press can fall between two reads of the gamepad."""
     lines = []
     with open(script) as f:
         for raw in f:
             text, mark, note = raw.rstrip("\n").partition("#")
             words = text.split()
-            if words and not words[0].startswith("+"):
+            changed = False
+            if words and not words[0].startswith("+") and delay:
                 try:
                     words[0] = "%g" % (float(words[0]) + delay)
-                    text = " ".join(words) + (" " if mark else "")
+                    changed = True
                 except ValueError:
                     pass
+            if hold and len(words) >= 3 and words[1] == "press":
+                try:
+                    if len(words) == 3:
+                        words.append("%g" % max(hold, PRESS_DEFAULT_HOLD))
+                        changed = True
+                    elif float(words[3]) < hold:
+                        words[3] = "%g" % hold
+                        changed = True
+                except ValueError:
+                    pass
+            if changed:
+                text = " ".join(words) + (" " if mark else "")
             lines.append(text + mark + note)
     with open(out, "w") as f:
         f.write("\n".join(lines) + "\n")
     return out
+
+
+def title_frame(progress):
+    """The title screen's first frame in a run's frame notes, [(run
+    second, frame number)] in order: the first note that comes after a
+    pause (TITLE_PAUSE seconds or more with at most TITLE_PAUSE_FRAMES
+    frames drawn), once the start's first frames are through. Returns
+    (second, frame number, the second of the note before the pause), or
+    None when the notes show no such pause (a run without data has
+    none)."""
+    for (a, na), (b, nb) in zip(progress, progress[1:]):
+        if na >= TITLE_AFTER_FRAME and nb - na <= TITLE_PAUSE_FRAMES and b - a >= TITLE_PAUSE:
+            return b, nb, a
+    return None
+
+
+def first_press(steps):
+    """The script second at which a script's first button goes down (the
+    title screen's press), or None for a script with no button step."""
+    times = [s["time"] for s in steps if s["action"] in ("press", "down")]
+    return min(times) if times else None
+
+
+def read_title_times(path, graphics, trace):
+    """The title times measured by this machine's earlier runs with the
+    same graphics backend and the same file trace setting: the newest
+    TITLE_SAMPLE of the table's rows, in seconds."""
+    got = []
+    try:
+        with open(path) as f:
+            for line in f:
+                cells = line.rstrip("\n").split("\t")
+                if len(cells) < 6 or cells[3] != graphics or cells[4] != ("on" if trace else "off"):
+                    continue
+                try:
+                    got.append(float(cells[5]))
+                except ValueError:
+                    pass
+    except OSError:
+        pass
+    return got[-TITLE_SAMPLE:]
+
+
+def note_title_time(path, name, library, graphics, trace, title, began, delay):
+    """Add one run's measured title time to the table (one short line,
+    written whole, so runs side by side do not mix theirs)."""
+    try:
+        load = "%.1f" % os.getloadavg()[0]
+    except OSError:
+        load = "?"
+    row = (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), name, library, graphics, "on" if trace else "off",
+           "%.1f" % title[0], "%d" % title[1], "%.1f" % began if began is not None else "-", "%g" % delay, load)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    head = "" if os.path.exists(path) else "\t".join(TITLE_TIMES_HEAD) + "\n"
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+    try:
+        os.write(fd, (head + "\t".join(row) + "\n").encode())
+    finally:
+        os.close(fd)
+
+
+def auto_delay(first, measured, margin=TITLE_MARGIN):
+    """--script-delay auto: (seconds, why). Every step of the script goes
+    later by whole seconds, so that its first press (script second FIRST)
+    begins MARGIN seconds after the latest of the title times measured,
+    or after TITLE_FALLBACK when none was. Never earlier than the
+    script's own times."""
+    if first is None:
+        return 0.0, "auto: the script has no button step"
+    latest = max(measured) if measured else TITLE_FALLBACK
+    delay = float(max(0, -int(-(latest + margin - first) // 1)))
+    if measured:
+        why = "auto: the title's first frame came at %.1f to %.1f s in the %d runs measured last here" % (
+            min(measured), latest, len(measured))
+    else:
+        why = "auto: no title time measured here yet, so %.1f s is taken" % latest
+    return delay, why + "; the first press, at script second %g, begins %g s after that" % (first, margin)
+
+
+def first_down(lines, origin):
+    """The run second at which the scripted gamepad's first button went
+    down, from the run's lines so far [(time, text)], or None."""
+    for when, text in lines:
+        m = PAD_STEP_RE.match(text)
+        if m and re.search(r" down( |$)", m.group(3)):
+            return when - origin
+    return None
+
+
+def presses(lines, origin):
+    """The scripted gamepad's presses so far, from the run's lines: [(run
+    second down, run second up or None, script line)], a button's down
+    step with the next up step of the same button."""
+    got, held = [], {}
+    for when, text in lines:
+        m = PAD_STEP_RE.match(text)
+        if not m:
+            continue
+        words = m.group(3).split()
+        if len(words) >= 2 and words[1] == "down":
+            held[words[0]] = len(got)
+            got.append([when - origin, None, int(m.group(2))])
+        elif len(words) == 2 and words[1] == "up" and words[0] in held:
+            got[held.pop(words[0])][1] = when - origin
+    return [tuple(g) for g in got]
+
+
+def frames_while_down(progress, down, up, not_before=None):
+    """How many of a run's frame notes [(run second, frame number)] came
+    while a button was down (from DOWN to PRESS_SLACK after UP), at or
+    after NOT_BEFORE when that is given: each is a frame the game drew,
+    and read the gamepad for, with the button down."""
+    return sum(1 for second, _ in progress if down < second <= up + PRESS_SLACK and
+               (not_before is None or second >= not_before))
+
+
+def first_press_lost(progress, down, up, title):
+    """Why the title screen cannot have taken a run's first press, down
+    from DOWN to UP, or None when it can have. The game takes a press as
+    it goes down, at the first frame drawn while the button is down; the
+    title screen is ready from the frame before its pause (TITLE, what
+    title_frame() gives)."""
+    seen = [second for second, _ in progress if down < second <= up + PRESS_SLACK]
+    if not seen:
+        return "no frame was drawn while it was down"
+    if seen[0] < title[2]:
+        return "it went down before the title screen was ready, and the game takes a press as it goes down"
+    return None
+
+
+def note_presses(summary, progress, pressed, title):
+    """Put into a run's summary what its frame notes say of the title
+    screen and of each press: PROGRESS the notes [(run second, frame
+    number)], PRESSED the presses [(down, up or None, script line)],
+    TITLE what title_frame() gave (None for a run without data). For each
+    press, the frames drawn while it was down (the first press: from the
+    frame before the title's pause on, and why the title screen cannot
+    have taken it, if it cannot)."""
+    for key in ("title", "presses", "menu frame seconds"):
+        summary.pop(key, None)
+    began = pressed[0][0] if pressed else None
+    if title:
+        summary["title"] = {"second": title[0], "frame": title[1], "ready": title[2], "first press began": began,
+                            "after the title": began - title[0] if began is not None else None}
+    if not progress:
+        return
+    counted = []
+    for i, (down, up, line) in enumerate(pressed):
+        if up is None:
+            continue
+        first = bool(title and i == 0)
+        n = frames_while_down(progress, down, up, title[2] if first else None)
+        counted.append({"line": line, "down": down, "up": up, "frames while down": n})
+        if first:
+            counted[-1]["lost"] = summary["title"]["lost"] = first_press_lost(progress, down, up, title)
+        for p in summary.get("gamepad") or []:
+            if p.get("line") == line and abs(p.get("run second", -1) - down) < 1e-6:
+                p["frames while down"] = n
+                if first:
+                    p["lost"] = counted[-1]["lost"]
+    summary["presses"] = counted
+    # the longest wait for a frame from the first press to the last
+    if counted:
+        span = [s for s, _ in progress if counted[0]["down"] - 10 <= s <= counted[-1]["up"] + 10]
+        gaps = [b - a for a, b in zip(span, span[1:])]
+        summary["menu frame seconds"] = max(gaps) if gaps else None
+
+
+def presses_of_steps(steps):
+    """A finished run's presses from its summary's gamepad steps: [(run
+    second down, run second up or None, script line)]."""
+    got, held = [], {}
+    for p in steps:
+        words = p.get("what", "").split() if "line" in p else []
+        if len(words) >= 2 and words[1] == "down":
+            held[words[0]] = len(got)
+            got.append([p["run second"], None, p["line"]])
+        elif len(words) == 2 and words[1] == "up" and words[0] in held:
+            got[held.pop(words[0])][1] = p["run second"]
+    return [tuple(g) for g in got]
+
+
+def read_progress(run_dir):
+    """A finished run's frame notes from its folder: [(run second, frame
+    number)]."""
+    got = []
+    try:
+        with open(os.path.join(run_dir, "progress.tsv")) as f:
+            for line in f.read().splitlines()[1:]:
+                cells = line.split("\t")
+                try:
+                    got.append((float(cells[0]), int(cells[1])))
+                except (ValueError, IndexError):
+                    pass
+    except OSError:
+        pass
+    return got
 
 
 class Stopped(Exception):
@@ -423,6 +689,16 @@ def data_state(folder):
             size += st.st_size
             newest = max(newest, st.st_mtime_ns)
     return count, size, newest
+
+
+def file_state(path):
+    """One file's size and change time (the player's executable: the same
+    before and after a run that only read it). Nothing it holds is read."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return st.st_size, st.st_mtime_ns
 
 
 def drive_counts(root):
@@ -535,8 +811,8 @@ class Places:
 
 class ImageCode:
     """The image file's own bytes by address (its section table), to tell
-    a return address among the words on a stack: the bytes before one are
-    a call instruction."""
+    a return address among the words on a stack: it is in a section of
+    code, and the bytes before it are a call instruction."""
 
     def __init__(self, image):
         self.sections, self.data, self.base = [], b"", IMAGE_BASE
@@ -550,24 +826,32 @@ class ImageCode:
             optional, = struct.unpack_from("<H", data, pe + 20)
             self.base, = struct.unpack_from("<I", data, pe + 24 + 28)
             for i in range(count):
-                size, address, raw_size, raw_at = struct.unpack_from("<IIII", data, pe + 24 + optional + 40 * i + 8)
-                self.sections.append((address, min(size or raw_size, raw_size), raw_at))
+                at = pe + 24 + optional + 40 * i
+                size, address, raw_size, raw_at = struct.unpack_from("<IIII", data, at + 8)
+                flags, = struct.unpack_from("<I", data, at + 36)
+                # (start, bytes kept in the file, their place, bytes in memory, code or not)
+                self.sections.append((address, min(size or raw_size, raw_size), raw_at, max(size, raw_size),
+                                      bool(flags & 0x20000020)))
             self.data = data
         except (OSError, struct.error):
             self.sections = []
 
     def before(self, address, count=7):
         at = address - self.base
-        for start, size, raw_at in self.sections:
-            if start + count <= at <= start + size:
+        for start, size, raw_at, _, code in self.sections:
+            if code and start + count <= at <= start + size:
                 offset = raw_at + at - start
                 return self.data[offset - count:offset]
         return b""
 
     def after_call(self, address):
-        """True when the bytes before the address are a call (a direct
-        one, or one of the lengths of an indirect one), False when they
-        are not, None when the image's bytes cannot say."""
+        """True when the address is in the image's code and the bytes
+        before it are a call (a direct one, or one of the lengths of an
+        indirect one), False when they are not or the address is in the
+        image's data, None when the image's bytes cannot say."""
+        at = address - self.base
+        if any(start <= at < start + memory and not code for start, _, _, memory, code in self.sections):
+            return False
         b = self.before(address)
         if len(b) < 7:
             return None
@@ -744,6 +1028,10 @@ def summarise(run_dir, settings, places, letters, script_steps, status, harness_
             said.append({"run second": None, "text": letters.text(tidy(line))[:300]})
     out["gamepad"] = pad
     out["said"] = said[:60]
+    # the physics library's start-up values (port/library's loader, when
+    # the image has it): it speaks only when it found none
+    out["start-up values"] = "not found" if LOADER_MISSING_TEXT in errs + outs else \
+        "asked for" if settings.get("xbe") else "not asked for"
     out["output"] = {"standard output lines": len(outs.splitlines()), "standard error lines": len(errs.splitlines())}
     return out
 
@@ -758,7 +1046,7 @@ def stop_text(stop):
             ", " + stop["access"] if stop.get("access") else "", stop.get("status")))
         if stop.get("stack"):
             lines.append("  callers on the faulting thread's stack (newest first; the %d of its first words that point "
-                         "into the image after a call instruction, %d others left out; one may be stale):"
+                         "into the image's code after a call instruction, %d others left out; one may be stale):"
                          % (len(stop["stack"]), stop.get("not after a call", 0)))
             for p in stop["stack"]:
                 lines.append("    %s" % p["text"])
@@ -775,15 +1063,54 @@ def stop_text(stop):
     return lines
 
 
+def title_text(settings, summary):
+    """The report's lines on the title screen's time and the first press:
+    the runs started again, then what the last run measured."""
+    lines = []
+    for r in settings.get("restarts") or []:
+        lines.append("started again: the title screen's first frame (frame %d) came at %.1f s of the run, the "
+                     "first press began at %.1f s (%.1f s %s it; every step %g s later then), and %s: the game "
+                     "cannot have taken it"
+                     % (r["frame"], r["title second"], r["first press began"],
+                        abs(r["title second"] - r["first press began"]),
+                        "before" if r["first press began"] < r["title second"] else "after", r["script delay"],
+                        r.get("why") or "no frame of that screen's was drawn while it was down"))
+    title = summary.get("title")
+    if title:
+        after = title.get("after the title")
+        lines.append("the title screen: its first frame, frame %d, came at %.1f s of the run (the first frame after "
+                     "the pause in which the menus' map loads%s); %s%s" % (
+                         title["frame"], title["second"],
+                         "; the frame before the pause came at %.1f s" % title["ready"] if "ready" in title else "",
+                         "no button step came" if after is None else
+                         "the first press began %.1f s after it" % after if after >= 0 else
+                         "the first press began %.1f s BEFORE it" % -after,
+                         "" if after is None or "lost" not in title else
+                         ": NOT taken (%s)" % title["lost"] if title["lost"] else
+                         ", and the title screen can have taken it (its first frame while down came when the "
+                         "screen was ready)"))
+    elif settings.get("script") and settings.get("data"):
+        lines.append("the title screen: not timed (%s)" % (
+            "the frame notes show no pause before it" if settings.get("frames") or settings.get("every") or
+            settings.get("at") else "the run asked for no frame, and the frame notes time it"))
+    return lines
+
+
 def report_text(settings, summary, frames, files, play):
     lines = ["port/winplay run: %s" % settings["name"], ""]
     lines.append("settings: the %s image (%s bytes; %s); Wine %s; script %s%s; time limit %g s; graphics %s; "
                  "port C files -O%s; data on d: %s; stand-ins %s; defines %s; file trace %s; Wine channels %s" % (
                      settings["library"], settings.get("image_bytes", "?"), settings.get("image_note", ""),
                      settings.get("wine", "?"), settings["script"] or "none",
-                     ", every step %g s later" % settings["script_delay"] if settings.get("script_delay") else "",
+                     (", every step %g s later" % settings["script_delay"] if settings.get("script_delay") else "")
+                     + (" (%s)" % settings["script_delay_why"] if settings.get("script_delay_why") else "")
+                     + (", every press held %g s or longer" % settings["script_hold"]
+                        if settings.get("script_hold") else ""),
                      settings["seconds"],
-                     settings["graphics"], settings["port_opt"], "yes" if settings["data"] else "no",
+                     settings["graphics"], settings["port_opt"],
+                     ("yes" if settings["data"] else "no") + ("; the player's executable named for the physics "
+                                                              "library's start-up values" if settings.get("xbe")
+                                                              else ""),
                      ", ".join(settings["stand_ins"]) or "none", ", ".join(settings["defines"]) or "none",
                      "on" if settings["trace"] else "off", settings["wine_debug"]))
     if settings.get("link_line"):
@@ -801,17 +1128,42 @@ def report_text(settings, summary, frames, files, play):
                     "frame: --every, --at or --frames)",
                     r.get("seconds") or 0,
                     "%.1f s" % r["start-up seconds"] if r.get("start-up seconds") is not None else "?"))
+    lines += title_text(settings, summary)
+    if summary.get("start-up values") == "not found":
+        lines.append("the physics library's start-up values: NOT loaded (the port's loader said it found none%s)" % (
+            "; the player's executable was named" if settings.get("xbe") else
+            "; name the player's executable with --xbe"))
+    elif summary.get("start-up values") == "asked for":
+        lines.append("the physics library's start-up values: the player's executable was named and the port's "
+                     "loader did not say it found none (it says nothing when it has them, and nothing when the "
+                     "image has no loader)")
     lines.append("")
     lines += stop_text(summary.get("stop", {}))
     if summary.get("gamepad"):
         lines.append("")
-        lines.append("gamepad (script second, line, step, run second, the line's note):")
+        lines.append("gamepad (script second, line, step, run second, the line's note; for a press, the frames drawn "
+                     "while it was down; the first press: from when the title screen was ready):")
         for p in summary["gamepad"]:
             if "line" in p:
-                lines.append("  %7.2f  line %-3d %-28s %7.1f s  %s" % (
-                    p["script second"], p["line"], p["what"], p["run second"], p["note"]))
+                lines.append("  %7.2f  line %-3d %-28s %7.1f s  %s%s" % (
+                    p["script second"], p["line"], p["what"], p["run second"], p["note"],
+                    "  [%d%s]" % (p["frames while down"], ", not taken" if p.get("lost") else "")
+                    if "frames while down" in p else ""))
             else:
                 lines.append("  %s" % p["what"])
+        done = summary.get("presses") or []
+        lost = [p for p in done if not p["frames while down"] or p.get("lost")]
+        if done:
+            lines.append("  presses the game cannot have taken (it reads the gamepad once a frame and takes a press as "
+                         "it goes down; no frame was drawn while these were down, or the first went down before "
+                         "the title screen was ready): %d of %d%s" % (
+                             len(lost), len(done),
+                             " (script lines %s)" % ", ".join(str(p["line"]) for p in lost) if lost else ""))
+            if summary.get("menu frame seconds"):
+                lines.append("  the longest time between two frames while the script's presses came: %.1f s%s" % (
+                    summary["menu frame seconds"],
+                    "; --script-hold %d would hold each press across it" % (int(summary["menu frame seconds"]) + 2)
+                    if [p for p in lost if not p.get("lost")] else ""))
     if summary.get("said"):
         lines.append("")
         lines.append("what the port's layers said (run second, line):")
@@ -839,6 +1191,9 @@ def report_text(settings, summary, frames, files, play):
         d = summary["data"]
         lines.append("the data folder: %d files, %s by the run" % (
             d["files"], "not changed" if d["unchanged"] else "CHANGED (count, bytes or a change time differs)"))
+    if summary.get("executable") is not None:
+        lines.append("the player's executable: %s by the run" % (
+            "not changed" if summary["executable"]["unchanged"] else "CHANGED (its size or change time differs)"))
     return "\n".join(lines) + "\n"
 
 
@@ -960,15 +1315,24 @@ def one_run(args, play, library, name, tag, script, steps):
     if args.rebuild and not args.image:
         ready, why = False, "a new build asked for"
     # the script the run reads: lane 3's own file, or a copy of it in the
-    # run's folder with every step later (--script-delay)
-    run_script = os.path.join(run_dir, "gamepad-script.txt") if script and args.script_delay else script
+    # run's folder with every step later (--script-delay: a number of
+    # seconds, or auto, from the title times measured on this machine)
+    titles = os.path.join(args.out, TITLE_TIMES_NAME)
+    auto = args.script_delay == "auto"
+    delay, delay_why = (args.script_delay, "") if not auto else (0.0, "auto: no script") if not script else \
+        (0.0, "auto: no data, so no title screen to wait for") if not args.data else \
+        auto_delay(first_press(steps), read_title_times(titles, args.graphics, args.trace),
+                   args.title_margin)
+    run_script = os.path.join(run_dir, "gamepad-script.txt") if script and (delay or args.script_hold) else script
     env = run_environment(args, args.prefix, root, run_script, frame_file)
     cmd = [args.wine or "wine", image]
     settings = {"name": name, "tag": tag, "library": library, "script": os.path.relpath(script, ROOT) if script
                 else None, "seconds": args.seconds, "graphics": args.graphics, "port_opt": args.port_opt,
-                "data": bool(args.data), "stand_ins": args.stand_in, "defines": args.define, "trace": args.trace,
+                "data": bool(args.data), "xbe": bool(args.xbe), "stand_ins": args.stand_in, "defines": args.define,
+                "trace": args.trace,
                 "frames": args.frames, "every": args.every, "at": args.at, "steps": len(steps),
-                "script_delay": args.script_delay,
+                "script_delay": delay, "script_delay_why": delay_why, "script_hold": args.script_hold,
+                "restarts": [],
                 "wine_debug": wine_channels(args), "image_note": why}
     if args.dry_run:
         if not ready:
@@ -977,9 +1341,13 @@ def one_run(args, play, library, name, tag, script, steps):
             print("build: none (%s)" % why)
         print("run: %s" % " ".join(tidy(c) for c in cmd))
         print("run environment: %s" % ", ".join(
-            "%s=%s" % (k, "(the data folder)" if k == "HALO2_PORT_DRIVE_D" else tidy(env[k])) for k in sorted(env)
+            "%s=%s" % (k, "(the data folder)" if k == "HALO2_PORT_DRIVE_D" else "(the player's executable)"
+                       if k == LOADER_SETTING else tidy(env[k])) for k in sorted(env)
             if k.startswith("HALO2_PORT_") or k in ("WINEPREFIX", "WINEDEBUG", "WINEDLLOVERRIDES")))
         print("no display: %s" % ("yes" if "DISPLAY" not in env and "WAYLAND_DISPLAY" not in env else "NO"))
+        print("script delay: %g s%s" % (delay, " (%s)" % delay_why if delay_why else ""))
+        print("script hold: %s" % ("every press %g s or longer" % args.script_hold if args.script_hold
+                                   else "the script's own"))
         print("settings: %s" % json.dumps(settings, sort_keys=True))
         return None
 
@@ -993,7 +1361,7 @@ def one_run(args, play, library, name, tag, script, steps):
         if os.path.exists(os.path.join(run_dir, old)):
             os.unlink(os.path.join(run_dir, old))
     if run_script != script:
-        delayed_script(script, args.script_delay, run_script)
+        delayed_script(script, delay, run_script, args.script_hold)
     # 1. the image
     if not ready:
         status = build_image(args, tag, os.path.join(run_dir, "link.out"))
@@ -1014,47 +1382,87 @@ def one_run(args, play, library, name, tag, script, steps):
     settings["wine"] = wine_version(wine)
     with open(os.path.join(run_dir, "settings.json"), "w") as f:
         json.dump(settings, f, indent=1, sort_keys=True)
-    # 3. the run
+    # 3. the run; with --script-delay auto, a run whose first press the
+    # title screen cannot have taken (no frame was drawn while it was
+    # down, or it went down before that screen was ready) is stopped there
+    # and started again with the delay its own title time gives
     letters = play.MapLetters(args.letters)
-    keeper = play.FrameKeeper(frame_file or os.path.join(live, "frame.bmp"), os.path.join(run_dir, "frames"),
-                              args.frames, args.every, args.at, args.png)
     before = data_state(args.data) if args.data else None
-    reader = ErrorReader(os.path.join(run_dir, "stderr.txt"))
-    progress, last_number, harness_stop = [], None, None
-    launched = time.time()
-    with open(os.path.join(run_dir, "stdout.txt"), "wb") as fo, open(os.path.join(run_dir, "stderr.txt"), "wb") as fe:
-        proc = subprocess.Popen(cmd, cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=fo, stderr=fe,
-                                start_new_session=True, preexec_fn=no_randomisation)
-        previous = signal.signal(signal.SIGTERM, stop_signal)
-        try:
-            while proc.poll() is None:
-                time.sleep(0.25)
-                reader.poll()
-                now = time.time()
-                second = now - (reader.started or launched)
-                if frame_file:
-                    number = play.frame_note_number(frame_file + ".txt")
-                    if number is not None and number != last_number:
-                        progress.append((second, number))
-                        last_number = number
-                    if keeper.wanted():
-                        keeper.poll(second)
-                # the program ends itself at its limit; the harness steps
-                # in only when it is still there long after
-                if now > (reader.started or launched) + args.seconds + args.grace:
-                    harness_stop = "still there %g s after its time limit of %g s" % (args.grace, args.seconds)
-                    stop_group(proc)
-                    break
-        except (KeyboardInterrupt, Stopped):
-            # stopped from outside: the run goes, and the drive folders it
-            # made (the game's cache copies of the user's maps among them)
-            stop_group(proc)
-            for d in (root, live, work):
-                if os.path.isdir(d):
-                    shutil.rmtree(d)
-            raise
-        finally:
-            signal.signal(signal.SIGTERM, previous)
+    xbe_before = file_state(args.xbe) if args.xbe else None
+    while True:
+        keeper = play.FrameKeeper(frame_file or os.path.join(live, "frame.bmp"), os.path.join(run_dir, "frames"),
+                                  args.frames, args.every, args.at, args.png)
+        reader = ErrorReader(os.path.join(run_dir, "stderr.txt"))
+        progress, last_number, harness_stop, title, early, unread, lost_why = [], None, None, None, None, None, None
+        launched = time.time()
+        with open(os.path.join(run_dir, "stdout.txt"), "wb") as fo, \
+                open(os.path.join(run_dir, "stderr.txt"), "wb") as fe:
+            proc = subprocess.Popen(cmd, cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=fo, stderr=fe,
+                                    start_new_session=True, preexec_fn=no_randomisation)
+            previous = signal.signal(signal.SIGTERM, stop_signal)
+            try:
+                while proc.poll() is None:
+                    time.sleep(0.25)
+                    reader.poll()
+                    now = time.time()
+                    second = now - (reader.started or launched)
+                    if frame_file:
+                        number = play.frame_note_number(frame_file + ".txt")
+                        if number is not None and number != last_number:
+                            progress.append((second, number))
+                            last_number = number
+                            if title is None and args.data:
+                                title = title_frame(progress)
+                        if keeper.wanted():
+                            keeper.poll(second)
+                        # the first press is over and its screen known: can
+                        # the title screen have taken it?
+                        if auto and unread is None and title and len(settings["restarts"]) < TITLE_RESTARTS:
+                            first = presses(reader.lines, reader.started or launched)[:1]
+                            if first and first[0][1] is not None and second > first[0][1] + 2 * PRESS_SLACK:
+                                lost_why = first_press_lost(progress, first[0][0], first[0][1], title)
+                                unread = lost_why is not None
+                                if unread:
+                                    early = first[0][0]
+                                    stop_group(proc)
+                                    break
+                    # the program ends itself at its limit; the harness steps
+                    # in only when it is still there long after
+                    if now > (reader.started or launched) + args.seconds + args.grace:
+                        harness_stop = "still there %g s after its time limit of %g s" % (args.grace, args.seconds)
+                        stop_group(proc)
+                        break
+            except (KeyboardInterrupt, Stopped):
+                # stopped from outside: the run goes, and the drive folders it
+                # made (the game's cache copies of the user's maps among them)
+                stop_group(proc)
+                for d in (root, live, work):
+                    if os.path.isdir(d):
+                        shutil.rmtree(d)
+                raise
+            finally:
+                signal.signal(signal.SIGTERM, previous)
+        if early is None:
+            break
+        # started again: this run's own title time joins the table, the
+        # script moves by what the table now gives, and the run's folders
+        # are made anew
+        note_title_time(titles, name, library, args.graphics, args.trace, title, early, delay)
+        settings["restarts"].append({"title second": title[0], "frame": title[1], "first press began": early,
+                                     "script delay": delay, "why": lost_why})
+        delay, delay_why = auto_delay(first_press(steps), read_title_times(titles, args.graphics, args.trace),
+                                      args.title_margin)
+        settings["script_delay"], settings["script_delay_why"] = delay, delay_why
+        run_script = os.path.join(run_dir, "gamepad-script.txt")
+        delayed_script(script, delay, run_script, args.script_hold)
+        env = run_environment(args, args.prefix, root, run_script, frame_file)
+        for d in (root, live, work, os.path.join(run_dir, "frames")):
+            if os.path.isdir(d):
+                shutil.rmtree(d)
+        for d in (root, live, work):
+            os.makedirs(d)
+        with open(os.path.join(run_dir, "settings.json"), "w") as f:
+            json.dump(settings, f, indent=1, sort_keys=True)
     status = proc.returncode
     reader.poll()
     if frame_file:
@@ -1065,14 +1473,21 @@ def one_run(args, play, library, name, tag, script, steps):
         f.write("seconds\tframe (the newest the device wrote)\n")
         for second, number in progress:
             f.write("%.1f\t%d\n" % (second, number))
+    title = (title or title_frame(progress)) if args.data else None
+    began = first_down(reader.lines, reader.started or launched)
+    if title:
+        note_title_time(titles, name, library, args.graphics, args.trace, title, began, delay)
     # 4. what it reached
     places = Places(map_file)
     summary = summarise(run_dir, settings, places, letters, steps, status, harness_stop, reader.lines,
                         reader.started, launched, progress, ImageCode(image))
+    note_presses(summary, progress if frame_file else [], presses(reader.lines, reader.started or launched), title)
     summary["drives"] = drive_counts(root)
     if before is not None:
         after = data_state(args.data)
         summary["data"] = {"files": before[0], "unchanged": before == after}
+    if xbe_before is not None:
+        summary["executable"] = {"unchanged": xbe_before == file_state(args.xbe)}
     files = None
     if args.trace:
         drives = dict((chr(ord("a") + i), os.path.join(root, chr(ord("a") + i))) for i in range(26))
@@ -1126,7 +1541,8 @@ def write_report(run_dir, report, play):
 def report_again(args, play, library, name, tag):
     """--report-only: a finished run's report written again from the files
     in its folder (the stop read again from its output and the image's
-    map; the frames, steps and files as they were noted)."""
+    map, the title screen and the presses from the frame notes; the
+    frames, steps and files as they were noted)."""
     run_dir = os.path.join(args.out, name)
     try:
         with open(os.path.join(run_dir, "report.json")) as f:
@@ -1143,6 +1559,11 @@ def report_again(args, play, library, name, tag):
     old = report["summary"].get("stop", {})
     report["summary"]["stop"] = find_stop(old.get("status"), outs, errs, Places(map_file),
                                           report["settings"]["seconds"], old.get("why"), ImageCode(image))
+    # the title screen and the presses, read again from the frame notes
+    progress = read_progress(run_dir)
+    if progress:
+        note_presses(report["summary"], progress, presses_of_steps(report["summary"].get("gamepad") or []),
+                     title_frame(progress) if report["settings"].get("data") else None)
     write_report(run_dir, report, play)
     return report
 
@@ -1159,9 +1580,20 @@ def main(argv=None):
     ap.add_argument("--image", help="run this image (its map beside it) and build nothing")
     ap.add_argument("--rebuild", action="store_true", help="build the image anew even when one is there")
     ap.add_argument("--script", help="a gamepad script of port/play/scripts (its name) or a path")
-    ap.add_argument("--script-delay", type=float, default=0.0, metavar="SECONDS",
-                    help="run a copy of the script with every step SECONDS later (for a busy machine, where "
-                         "the game's first screens come late; default 0)")
+    ap.add_argument("--script-delay", default="auto", metavar="SECONDS|auto",
+                    help="run a copy of the script with every step SECONDS later (a busy machine shows the "
+                         "game's first screens late, and a press before its screen is lost); auto (the "
+                         "default): by the title screen's times measured in this machine's earlier runs, "
+                         "and a run whose first press the title screen cannot have taken is started again; "
+                         "0: the script as it is")
+    ap.add_argument("--script-hold", type=float, default=0.0, metavar="SECONDS",
+                    help="run a copy of the script with every press held SECONDS or longer (a busy machine "
+                         "draws a menu frame every few seconds, the game reads the gamepad once a frame, and a "
+                         "short press falls between two reads; default 0: the script's own holds). It does not "
+                         "save a first press that goes down before the title screen is ready")
+    ap.add_argument("--title-margin", type=float, default=TITLE_MARGIN, metavar="SECONDS",
+                    help="with --script-delay auto: the first press begins this long after the latest title "
+                         "time measured (default %g)" % TITLE_MARGIN)
     ap.add_argument("--seconds", type=float, default=120, help="the run's time limit (default 120)")
     ap.add_argument("--grace", type=float, default=180, help="seconds after the limit before the harness stops a "
                                                              "program that has not ended itself (default 180)")
@@ -1169,6 +1601,10 @@ def main(argv=None):
                     help="the folder that holds the user's maps folder, the run's d: (default: "
                          "$HALO2_PORT_DRIVE_D); only read")
     ap.add_argument("--no-data", action="store_true", help="run without the game's data")
+    ap.add_argument("--xbe", default=os.environ.get(LOADER_SETTING), metavar="FILE",
+                    help="the player's own executable, from which the port's loader takes the physics library's "
+                         "start-up values (default: $%s); only read, and never named or quoted in a report"
+                         % LOADER_SETTING)
     ap.add_argument("--graphics", choices=("vulkan", "software"), default=DEFAULT_GRAPHICS)
     ap.add_argument("--port-opt", default=DEFAULT_PORT_OPT, help="link.py's --port-opt (default 3)")
     ap.add_argument("--stand-in", action="append", default=[], help="link.py's --stand-in (repeatable)")
@@ -1224,6 +1660,11 @@ def main(argv=None):
         args.data = os.path.abspath(args.data)
         if not os.path.isdir(os.path.join(args.data, "maps")):
             raise SystemExit("run.py: %s has no maps folder" % args.data)
+    if args.xbe:
+        args.xbe = os.path.abspath(args.xbe)
+        if not args.dry_run and not os.path.isfile(args.xbe):
+            raise SystemExit("run.py: --xbe names no file")
+        HIDDEN[:] = [wine_path(args.xbe), wine_path(args.xbe).replace("/", "\\"), args.xbe]
     try:
         args.frames = [int(x) for x in args.frames.split(",") if x.strip()]
         args.at = [float(x) for x in args.at.split(",") if x.strip()]
@@ -1231,8 +1672,15 @@ def main(argv=None):
         raise SystemExit("run.py: --frames and --at take comma lists of numbers")
     if args.exact_frame and len(args.frames) != 1:
         raise SystemExit("run.py: --exact-frame takes one frame number")
-    if args.script_delay < 0:
-        raise SystemExit("run.py: --script-delay is 0 or more seconds")
+    if args.script_delay != "auto":
+        try:
+            args.script_delay = float(args.script_delay)
+        except ValueError:
+            args.script_delay = -1.0
+        if not 0 <= args.script_delay < 1e6:
+            raise SystemExit("run.py: --script-delay is auto, or 0 or more seconds")
+    if not 0 <= args.script_hold < 1e6:
+        raise SystemExit("run.py: --script-hold is 0 or more seconds")
     if args.seconds < 1:
         raise SystemExit("run.py: the time limit is a second or more (the program ends itself at it)")
     if not re.match(r"^[\w.-]+$", args.name) or not re.match(r"^[\w.-]+$", args.tag):
