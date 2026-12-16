@@ -8,7 +8,11 @@
    the library's surface of the window, puts keyboard, mouse and window
    events in the library's own event queue, and reads the gamepad the
    runtime then gives the game (XGetDeviceChanges, XInputOpen,
-   XInputGetState). One mode a run (the first argument); each check prints
+   XInputGetState). The player's resizing is made through the library's
+   own size call, as the window system's would be, and the full-screen
+   switch through its keys in the event queue; the picture and its bars
+   are checked against the rule README.md gives for them, worked out here
+   again. One mode a run (the first argument); each check prints
    "PASS <part> <what>" or "FAIL <part> <what>". */
 
 #include "test.h"
@@ -29,8 +33,18 @@ extern "C" int __cdecl host_fflush(void *file) __asm__("fflush");
 extern "C" char *__cdecl host_getenv(const char *name) __asm__("getenv");
 extern "C" int __cdecl host_kill(int pid, int signal) __asm__("kill");
 extern "C" int __cdecl host_getpid(void) __asm__("getpid");
+extern "C" int __cdecl host_clock_gettime(int clock, long *seconds_and_nanoseconds) __asm__("clock_gettime");
 
 enum { HOST_RTLD_NOW = 2 };
+/* the host's clocks: the steady one, and the calling thread's own CPU time */
+enum { HOST_CLOCK_STEADY = 1, HOST_CLOCK_THREAD_CPU = 3 };
+
+static double host_seconds(int clock)
+{
+	long now[2] = { 0, 0 };
+	host_clock_gettime(clock, now);
+	return (double)now[0] + (double)now[1] * 1e-9;
+}
 
 /* ---- the window library, as the test reaches it (README.md) ---- */
 
@@ -59,15 +73,24 @@ enum
 {
 	LIBRARY_QUIT = 0x100, LIBRARY_WINDOW_EVENT = 0x200, LIBRARY_KEY_DOWN = 0x300, LIBRARY_KEY_UP = 0x301,
 	LIBRARY_MOTION = 0x400, LIBRARY_BUTTON_DOWN = 0x401, LIBRARY_BUTTON_UP = 0x402, LIBRARY_WHEEL = 0x403,
-	LIBRARY_FOCUS_GAINED = 12, LIBRARY_FOCUS_LOST = 13, LIBRARY_CLOSE = 14
+	LIBRARY_FOCUS_GAINED = 12, LIBRARY_FOCUS_LOST = 13, LIBRARY_CLOSE = 14, LIBRARY_EXPOSED = 3,
+	LIBRARY_SIZE_CHANGED = 6
 };
 #define LIBRARY_XRGB32 0x16161804u
 #define LIBRARY_ARGB32 0x16362004u
+
+struct library_mode { unsigned int format; int width, height, rate; void *data; };
+struct library_rect { int x, y, width, height; };
 
 static void *g_library;
 static int (__cdecl *g_push)(library_event *event);
 static void *(__cdecl *g_window_from_id)(unsigned int id);
 static library_surface *(__cdecl *g_window_surface)(void *window);
+static void (__cdecl *g_set_size)(void *window, int width, int height);
+static int (__cdecl *g_desktop_mode)(int display, library_mode *mode);
+static unsigned int (__cdecl *g_window_flags)(void *window);
+static int (__cdecl *g_usable)(int display, library_rect *rect);
+static int (__cdecl *g_screen_saver_on)(void);
 
 static const char *library_file()
 {
@@ -83,7 +106,12 @@ static bool load_library()
 	*(void **)&g_push = host_dlsym(g_library, "SDL_PushEvent");
 	*(void **)&g_window_from_id = host_dlsym(g_library, "SDL_GetWindowFromID");
 	*(void **)&g_window_surface = host_dlsym(g_library, "SDL_GetWindowSurface");
-	return g_push && g_window_from_id && g_window_surface;
+	*(void **)&g_set_size = host_dlsym(g_library, "SDL_SetWindowSize");
+	*(void **)&g_desktop_mode = host_dlsym(g_library, "SDL_GetDesktopDisplayMode");
+	*(void **)&g_window_flags = host_dlsym(g_library, "SDL_GetWindowFlags");
+	*(void **)&g_usable = host_dlsym(g_library, "SDL_GetDisplayUsableBounds");
+	*(void **)&g_screen_saver_on = host_dlsym(g_library, "SDL_IsScreenSaverEnabled");
+	return g_push && g_window_from_id && g_window_surface && g_set_size && g_desktop_mode && g_window_flags;
 }
 
 static void push(library_event *event)
@@ -145,7 +173,8 @@ enum
 {
 	KEY_A = 4, KEY_C = 6, KEY_D = 7, KEY_E = 8, KEY_F = 9, KEY_G = 10, KEY_I = 12, KEY_J = 13, KEY_K = 14, KEY_L = 15,
 	KEY_Q = 20, KEY_S = 22, KEY_W = 26, KEY_1 = 30, KEY_ENTER = 40, KEY_ESCAPE = 41, KEY_TAB = 43, KEY_SPACE = 44,
-	KEY_RIGHT = 79, KEY_LEFT = 80, KEY_DOWN = 81, KEY_UP = 82, KEY_LCTRL = 224
+	KEY_RIGHT = 79, KEY_LEFT = 80, KEY_DOWN = 81, KEY_UP = 82, KEY_LCTRL = 224, KEY_F10 = 67, KEY_F11 = 68,
+	KEY_KEYPAD_ENTER = 88, KEY_LALT = 226, KEY_RALT = 230
 };
 
 /* ---- frames ---- */
@@ -191,6 +220,123 @@ static long compare_window(unsigned int width, unsigned int height, unsigned int
 				wrong++;
 		}
 	return wrong;
+}
+
+/* ---- the picture in a window of another size (README.md, "The
+   picture"), worked out here again from its rule ---- */
+
+struct fit { unsigned int x, y, width, height; };
+
+static unsigned int setting_number(const char *text, const char **end)
+{
+	unsigned int value = 0;
+	while (*text >= '0' && *text <= '9')
+		value = value * 10 + (unsigned int)(*text++ - '0');
+	*end = text;
+	return value;
+}
+
+/* the shape: HALO2_PORT_WINDOW_ASPECT as W:H, or the frame's own */
+static void shape_of(unsigned int frame_width, unsigned int frame_height, unsigned int *across, unsigned int *down)
+{
+	*across = frame_width;
+	*down = frame_height;
+	const char *aspect = host_getenv("HALO2_PORT_WINDOW_ASPECT");
+	if (aspect && *aspect)
+	{
+		const char *end;
+		unsigned int w = setting_number(aspect, &end), h = 0;
+		if (*end == ':')
+			h = setting_number(end + 1, &end);
+		if (!*end && w && h)
+			*across = w, *down = h;
+	}
+}
+
+/* x rounded to the nearest whole number, halves up */
+static unsigned int nearest(double x)
+{
+	return (unsigned int)(x + 0.5);
+}
+
+/* the largest picture of the shape that fits the area (with
+   HALO2_PORT_WINDOW_FIT=whole: the frame's height times the largest whole
+   factor that fits, when one does), centred */
+static fit expected_fit(unsigned int frame_width, unsigned int frame_height, unsigned int area_width,
+	unsigned int area_height)
+{
+	unsigned int across, down, width = 0, height = 0;
+	shape_of(frame_width, frame_height, &across, &down);
+	const char *how = host_getenv("HALO2_PORT_WINDOW_FIT");
+	if (how && test_same(how, "whole"))
+		for (unsigned int k = area_height / frame_height; k >= 1 && !height; k--)
+			if (nearest((double)frame_height * k * across / down) <= area_width)
+				height = frame_height * k, width = nearest((double)frame_height * k * across / down);
+	if (!height)
+	{
+		if ((double)area_width / area_height <= (double)across / down)
+			width = area_width, height = nearest((double)area_width * down / across);
+		else
+			height = area_height, width = nearest((double)area_height * across / down);
+	}
+	fit f = { (area_width - width) / 2, (area_height - height) / 2, width, height };
+	return f;
+}
+
+/* the window's natural size for a frame: its height times the scale, the
+   width of the shape */
+static void natural_size(unsigned int frame_width, unsigned int frame_height, unsigned int scale, unsigned int *width,
+	unsigned int *height)
+{
+	unsigned int across, down;
+	shape_of(frame_width, frame_height, &across, &down);
+	*height = frame_height * scale;
+	*width = nearest((double)*height * across / down);
+}
+
+/* the window's surface against the frame fitted into it: the status's
+   picture must be the rule's, each picture pixel the frame's pixel nearest
+   its centre, each other pixel black. The pixels that differ (a wrong
+   place counts as all of them), or -1 when the surface cannot be read */
+static long compare_fitted(unsigned int width, unsigned int height, unsigned int pitch)
+{
+	struct port_window_status status;
+	port_window_read_status(&status);
+	void *window = g_window_from_id(status.window_id);
+	library_surface *surface = window ? g_window_surface(window) : 0;
+	if (!surface || !surface->pixels || !surface->format ||
+		(surface->format->format != LIBRARY_XRGB32 && surface->format->format != LIBRARY_ARGB32))
+		return -1;
+	unsigned int area_width = (unsigned int)surface->width, area_height = (unsigned int)surface->height;
+	fit f = expected_fit(width, height, area_width, area_height);
+	if (status.width != area_width || status.height != area_height || status.picture_x != f.x ||
+		status.picture_y != f.y || status.picture_width != f.width || status.picture_height != f.height)
+		return (long)area_width * area_height;
+	long wrong = 0;
+	for (unsigned int y = 0; y < area_height; y++)
+		for (unsigned int x = 0; x < area_width; x++)
+		{
+			const unsigned char *s = (const unsigned char *)surface->pixels + y * surface->pitch + x * 4;
+			if (x < f.x || x >= f.x + f.width || y < f.y || y >= f.y + f.height)
+			{
+				if (s[0] || s[1] || s[2])
+					wrong++;
+				continue;
+			}
+			unsigned int fx = (unsigned int)(((2.0 * (x - f.x) + 1) * width) / (2.0 * f.width));
+			unsigned int fy = (unsigned int)(((2.0 * (y - f.y) + 1) * height) / (2.0 * f.height));
+			const unsigned char *p = g_frame + fy * pitch + fx * 4;
+			if (s[0] != p[0] || s[1] != p[1] || s[2] != p[2])
+				wrong++;
+		}
+	return wrong;
+}
+
+static void *test_window()
+{
+	struct port_window_status status;
+	port_window_read_status(&status);
+	return g_window_from_id(status.window_id);
 }
 
 static bool library_mapped()
@@ -292,6 +438,8 @@ static void mode_frames()
 		status.width == 1280 && status.height == 960 && status.scale == 2);
 	TEST_CHECK("port_window_present", "the library's surface holds the frame, each pixel 2 x 2 (the rows' room "
 		"and the fourth byte left out)", compare_window(640, 480, pitch, 2) == 0);
+	TEST_CHECK("port_window_present", "the display's screen saver is held off while the window is open (the "
+		"library's own default, not turned round)", g_screen_saver_on && g_screen_saver_on() == 0);
 	printf("NOTE backend: %s\n", status.backend);
 	make_frame(640, 480, 640 * 4, 77);
 	shown = port_window_present(g_frame, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_B);
@@ -313,6 +461,294 @@ static void mode_frames()
 		port_window_present(g_frame, 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
 	port_window_read_status(&status);
 	TEST_CHECK("port_window_present", "300 more frames shown", status.frames == 303);
+}
+
+static int present(unsigned int width, unsigned int height, unsigned int seed)
+{
+	make_frame(width, height, width * 4, seed);
+	return port_window_present(g_frame, width, height, width * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+}
+
+static bool window_is(unsigned int width, unsigned int height)
+{
+	struct port_window_status status;
+	port_window_read_status(&status);
+	return status.width == width && status.height == height;
+}
+
+/* the player's resizing (made through the library's own size call, as the
+   window system's would be) and the window's following of the frames'
+   size; run with the default fit, HALO2_PORT_WINDOW_FIT=whole and
+   HALO2_PORT_WINDOW_ASPECT=16:9 (test.py), the checks the same */
+static void mode_resize()
+{
+	struct port_window_status status;
+	unsigned int width, height;
+	start_input();
+	TEST_CHECK("resize", "the first frame opens the window", present(320, 240, 1) == 1);
+	natural_size(320, 240, 2, &width, &height);
+	port_window_read_status(&status);
+	printf("NOTE resize: the first window %u x %u, picture %u x %u at %u, %u\n", status.width, status.height,
+		status.picture_width, status.picture_height, status.picture_x, status.picture_y);
+	TEST_CHECK("resize", "the window opens at the frame's height times the scale, the shape's width",
+		window_is(width, height) && status.player_sized == 0);
+	/* the library's flag that lets the player drag the window's edges
+	   (0x20 in its window flags) */
+	TEST_CHECK("resize", "the window is one the player can resize", (g_window_flags(test_window()) & 0x20u) != 0);
+	TEST_CHECK("resize", "the picture fills it (or keeps the shape asked for, with bars)",
+		compare_fitted(320, 240, 320 * 4) == 0);
+	present(400, 300, 2);
+	natural_size(400, 300, 2, &width, &height);
+	TEST_CHECK("resize", "a frame of another size: the window follows it while the player has not resized it",
+		window_is(width, height) && compare_fitted(400, 300, 400 * 4) == 0);
+	g_set_size(test_window(), 1000, 500);
+	present(400, 300, 3);
+	port_window_read_status(&status);
+	printf("NOTE resize: the player's 1000 x 500, picture %u x %u at %u, %u\n", status.picture_width,
+		status.picture_height, status.picture_x, status.picture_y);
+	TEST_CHECK("resize", "the player's size (1000 x 500): the picture keeps its shape, centred, black bars at the "
+		"sides", window_is(1000, 500) && status.player_sized == 1 && compare_fitted(400, 300, 400 * 4) == 0);
+	present(640, 400, 4);
+	TEST_CHECK("resize", "a frame of another shape (640 x 400) in the player's window: the window keeps its size, the "
+		"picture is fitted again", window_is(1000, 500) && compare_fitted(640, 400, 640 * 4) == 0);
+	/* a frame of the window's own shape (not the size the window would
+	   have for it, which would make the window follow it) fills it; the
+	   next one leaves bars where that picture was: they must be made
+	   black, not left as they were */
+	present(400, 200, 13);
+	present(400, 300, 14);
+	TEST_CHECK("resize", "bars where the frame before had its picture are black again",
+		window_is(1000, 500) && compare_fitted(400, 300, 400 * 4) == 0);
+	/* the player's resize just before a frame of another size: the
+	   window's size now decides, not the last frame's */
+	natural_size(640, 400, 2, &width, &height);
+	g_set_size(test_window(), (int)width, (int)height);
+	present(640, 400, 4);
+	g_set_size(test_window(), 900, 600);
+	present(320, 200, 4);
+	TEST_CHECK("resize", "the player resizes the window just before a frame of another size: the player's size stays",
+		window_is(900, 600) && compare_fitted(320, 200, 320 * 4) == 0);
+	present(640, 400, 4);
+	g_set_size(test_window(), 400, 700);
+	present(640, 400, 5);
+	TEST_CHECK("resize", "a tall narrow window (400 x 700): the bars above and below",
+		window_is(400, 700) && compare_fitted(640, 400, 640 * 4) == 0);
+	g_set_size(test_window(), 200, 150);
+	present(640, 400, 6);
+	TEST_CHECK("resize", "a window smaller than the frame (200 x 150): the frame made smaller, by the nearest pixel",
+		window_is(200, 150) && compare_fitted(640, 400, 640 * 4) == 0);
+	g_set_size(test_window(), 1001, 777);
+	present(640, 400, 7);
+	TEST_CHECK("resize", "an odd size (1001 x 777)", window_is(1001, 777) && compare_fitted(640, 400, 640 * 4) == 0);
+	/* a change of size reported in a frame's events (as the display's
+	   server reports the player's drag): the frame is shown again at once */
+	port_window_read_status(&status);
+	unsigned long frames = status.frames, redraws = status.redraws;
+	push_window(LIBRARY_SIZE_CHANGED);
+	present(640, 400, 8);
+	port_window_read_status(&status);
+	TEST_CHECK("resize", "a change of size in the frame's events: the same frame is shown again at once",
+		status.frames == frames + 1 && status.redraws == redraws + 1 && compare_fitted(640, 400, 640 * 4) == 0);
+	push_window(LIBRARY_EXPOSED);
+	present(640, 400, 9);
+	port_window_read_status(&status);
+	TEST_CHECK("resize", "a part of the window uncovered: the same", status.redraws == redraws + 2);
+	present(640, 400, 10);
+	port_window_read_status(&status);
+	TEST_CHECK("resize", "and no redraw without such an event", status.redraws == redraws + 2);
+	/* the natural size again: the window follows the frames once more */
+	natural_size(640, 400, 2, &width, &height);
+	g_set_size(test_window(), (int)width, (int)height);
+	present(640, 400, 11);
+	port_window_read_status(&status);
+	TEST_CHECK("resize", "the player gives the window the frames' size back: it is not the player's size any more",
+		window_is(width, height) && status.player_sized == 0);
+	present(320, 240, 12);
+	natural_size(320, 240, 2, &width, &height);
+	TEST_CHECK("resize", "and follows the next frame of another size again", window_is(width, height) &&
+		compare_fitted(320, 240, 320 * 4) == 0);
+}
+
+/* full screen: the key (F11), Alt+Enter, a frame of another size there,
+   the way back */
+static void mode_fullscreen()
+{
+	struct port_window_status status;
+	library_mode mode;
+	start_input();
+	if (!open_window_and_pad(0))
+		return;
+	/* the display's size, once the library has started */
+	test_fill(&mode, 0, sizeof(mode));
+	g_desktop_mode(0, &mode);
+	printf("NOTE fullscreen: the driver's display is %d x %d\n", mode.width, mode.height);
+	present(320, 200, 1);
+	TEST_CHECK("fullscreen", "a window of the frame's size times the scale (640 x 400), not full screen",
+		window_is(640, 400) && compare_fitted(320, 200, 320 * 4) == 0);
+	push_key(KEY_F11, true);
+	TEST_CHECK("fullscreen", "F11 is the window's: it does not reach the game", read_pad(g_pad) && nothing_held());
+	present(320, 200, 2);
+	port_window_read_status(&status);
+	printf("NOTE fullscreen: picture %u x %u at %u, %u\n", status.picture_width, status.picture_height,
+		status.picture_x, status.picture_y);
+	TEST_CHECK("fullscreen", "F11: full screen, the window the display's size",
+		status.fullscreen == 1 && status.switches == 1 && window_is((unsigned int)mode.width, (unsigned int)mode.height));
+	TEST_CHECK("fullscreen", "the picture keeps its shape there, centred, with black bars",
+		compare_fitted(320, 200, 320 * 4) == 0);
+	push_key(KEY_F11, false);
+	TEST_CHECK("fullscreen", "nor does its release", read_pad(g_pad) && nothing_held());
+	present(640, 480, 3);
+	TEST_CHECK("fullscreen", "a frame of another size in full screen: the window stays, the picture is fitted again",
+		window_is((unsigned int)mode.width, (unsigned int)mode.height) && compare_fitted(640, 480, 640 * 4) == 0);
+	push_key(KEY_F11, true);
+	push_key(KEY_F11, false);
+	present(320, 200, 4);
+	port_window_read_status(&status);
+	TEST_CHECK("fullscreen", "F11 again: a window as before, the frame's size times the scale",
+		status.fullscreen == 0 && status.switches == 2 && window_is(640, 400) && compare_fitted(320, 200, 320 * 4) == 0);
+	/* Alt+Enter: Enter is A in the default map, but not with Alt held */
+	push_key(KEY_LALT, true);
+	push_key(KEY_ENTER, true);
+	TEST_CHECK("fullscreen", "Alt+Enter: Enter does not reach the game as A", read_pad(g_pad) && nothing_held());
+	present(320, 200, 5);
+	port_window_read_status(&status);
+	TEST_CHECK("fullscreen", "Alt+Enter: full screen", status.fullscreen == 1 && status.switches == 3 &&
+		compare_fitted(320, 200, 320 * 4) == 0);
+	push_key(KEY_ENTER, false);
+	push_key(KEY_LALT, false);
+	TEST_CHECK("fullscreen", "nor its release", read_pad(g_pad) && nothing_held());
+	push_key(KEY_RALT, true);
+	push_key(KEY_KEYPAD_ENTER, true);
+	push_key(KEY_KEYPAD_ENTER, false);
+	push_key(KEY_RALT, false);
+	present(320, 200, 6);
+	port_window_read_status(&status);
+	TEST_CHECK("fullscreen", "the right Alt with the keypad's Enter: a window again", status.fullscreen == 0 &&
+		status.switches == 4 && window_is(640, 400));
+	push_key(KEY_ENTER, true);
+	TEST_CHECK("fullscreen", "Enter without Alt is A again", read_pad(g_pad) && analog_is(255, 0, 0, 0, 0, 0, 0, 0));
+	push_key(KEY_ENTER, false);
+	push_key(KEY_F11, true);
+	push_key(KEY_F11, false);
+	push_key(KEY_F11, true);
+	push_key(KEY_F11, false);
+	present(320, 200, 7);
+	port_window_read_status(&status);
+	TEST_CHECK("fullscreen", "F11 twice between two frames: the window as it was", status.fullscreen == 0 &&
+		status.switches == 4);
+	/* the focus lost while the key is down: it comes up elsewhere */
+	push_key(KEY_F11, true);
+	push_window(LIBRARY_FOCUS_LOST);
+	push_window(LIBRARY_FOCUS_GAINED);
+	present(320, 200, 8);
+	push_key(KEY_F11, true);
+	present(320, 200, 9);
+	port_window_read_status(&status);
+	TEST_CHECK("fullscreen", "after the focus was lost with F11 down, F11 switches again", status.switches == 6 &&
+		status.fullscreen == 0);
+	push_key(KEY_F11, false);
+	/* Alt+Enter, and the focus lost before Enter comes up (its release
+	   then goes to another window): Enter alone must be A again */
+	push_key(KEY_LALT, true);
+	push_key(KEY_ENTER, true);
+	push_window(LIBRARY_FOCUS_LOST);
+	push_window(LIBRARY_FOCUS_GAINED);
+	present(320, 200, 10);
+	push_key(KEY_ENTER, true);
+	TEST_CHECK("fullscreen", "after the focus was lost during Alt+Enter, Enter alone is A again", read_pad(g_pad) &&
+		analog_is(255, 0, 0, 0, 0, 0, 0, 0));
+	push_key(KEY_ENTER, false);
+}
+
+/* HALO2_PORT_WINDOW_SCALE=auto: the largest whole scale up to 16 whose
+   window fits the first display's usable room less the allowance for the
+   window's frame (16 x 64; window_library.c), 1 when none does */
+static void mode_scale_auto(const char *width_text, const char *height_text)
+{
+	struct port_window_status status;
+	library_rect usable = { 0, 0, 0, 0 };
+	const char *end;
+	unsigned int frame_width = setting_number(width_text, &end), frame_height = setting_number(height_text, &end);
+	unsigned int expect = 1, width = 0, height = 0, room_width = 0, room_height = 0;
+	start_input();
+	TEST_CHECK("scale", "HALO2_PORT_WINDOW_SCALE=auto: the first frame is shown",
+		present(frame_width, frame_height, 1) == 1);
+	if (g_usable && g_usable(0, &usable) == 0 && usable.width > 16 && usable.height > 64)
+	{
+		room_width = (unsigned int)usable.width - 16;
+		room_height = (unsigned int)usable.height - 64;
+		for (unsigned int scale = 16; scale > 1; scale--)
+		{
+			natural_size(frame_width, frame_height, scale, &width, &height);
+			if (width <= room_width && height <= room_height)
+			{
+				expect = scale;
+				break;
+			}
+		}
+	}
+	natural_size(frame_width, frame_height, expect, &width, &height);
+	port_window_read_status(&status);
+	printf("NOTE scale auto: a %u x %u frame, the display's free room %u x %u: scale %u, window %u x %u\n",
+		frame_width, frame_height, room_width, room_height, status.scale, status.width, status.height);
+	TEST_CHECK("scale", "auto: the largest whole scale whose window fits the display's free room",
+		status.scale == expect && window_is(width, height) && status.player_sized == 0 &&
+		compare_fitted(frame_width, frame_height, frame_width * 4) == 0);
+	present(frame_width / 2, frame_height / 2, 2);
+	natural_size(frame_width / 2, frame_height / 2, expect, &width, &height);
+	TEST_CHECK("scale", "auto: a frame of half the size later: the window follows it at the same scale",
+		window_is(width, height) && compare_fitted(frame_width / 2, frame_height / 2, frame_width / 2 * 4) == 0);
+}
+
+/* HALO2_PORT_WINDOW_FULLSCREEN=1: full screen from the first frame */
+static void mode_fullscreen_start()
+{
+	struct port_window_status status;
+	library_mode mode;
+	start_input();
+	TEST_CHECK("fullscreen", "HALO2_PORT_WINDOW_FULLSCREEN=1: the first frame is shown", present(320, 200, 1) == 1);
+	test_fill(&mode, 0, sizeof(mode));
+	g_desktop_mode(0, &mode);
+	port_window_read_status(&status);
+	TEST_CHECK("fullscreen", "HALO2_PORT_WINDOW_FULLSCREEN=1: full screen from the first frame, the picture fitted",
+		status.fullscreen == 1 && window_is((unsigned int)mode.width, (unsigned int)mode.height) &&
+		compare_fitted(320, 200, 320 * 4) == 0);
+	push_key(KEY_F11, true);
+	push_key(KEY_F11, false);
+	present(320, 200, 2);
+	TEST_CHECK("fullscreen", "F11 there: a window of the frame's size times the scale", window_is(640, 400) &&
+		compare_fitted(320, 200, 320 * 4) == 0);
+}
+
+/* HALO2_PORT_WINDOW_FULLSCREEN_KEY: another key (f10), or none */
+static void mode_fullscreen_key()
+{
+	struct port_window_status status;
+	const char *key = host_getenv("HALO2_PORT_WINDOW_FULLSCREEN_KEY");
+	bool none = key && test_same(key, "none");
+	start_input();
+	if (!open_window_and_pad(0))
+		return;
+	push_key(KEY_F11, true);
+	push_key(KEY_F11, false);
+	present(320, 200, 1);
+	port_window_read_status(&status);
+	TEST_CHECK("fullscreen", "with another full-screen key (or none), F11 does nothing", status.switches == 0);
+	push_key(KEY_F10, true);
+	TEST_CHECK("fullscreen", none ? "with none, F10 is not the window's either (it binds nothing: nothing held)" :
+		"the key named (F10) is the window's: it does not reach the game", read_pad(g_pad) && nothing_held());
+	push_key(KEY_F10, false);
+	present(320, 200, 2);
+	port_window_read_status(&status);
+	TEST_CHECK("fullscreen", none ? "with none, F10 does not switch" : "the key named (F10) switches",
+		status.switches == (none ? 0u : 1u) && status.fullscreen == (none ? 0 : 1));
+	push_key(KEY_LALT, true);
+	push_key(KEY_ENTER, true);
+	push_key(KEY_ENTER, false);
+	push_key(KEY_LALT, false);
+	present(320, 200, 3);
+	port_window_read_status(&status);
+	TEST_CHECK("fullscreen", "Alt+Enter switches whatever the key", status.switches == (none ? 1u : 2u));
 }
 
 /* the frame file the graphics device writes (HALO2_PORT_FRAME_FILE: a
@@ -431,6 +867,25 @@ static void mode_input()
 	push_key(KEY_L, false);
 	TEST_CHECK("keyboard", "all up again", read_pad(g_pad) && nothing_held());
 
+	/* a tap: down and up again before the state is next handed over */
+	push_key(KEY_SPACE, true);
+	push_key(KEY_SPACE, false);
+	push_button(1, true);
+	push_button(1, false);
+	TEST_CHECK("keyboard", "a key and a button tapped between two reads still read as held at the next one",
+		read_pad(g_pad) && analog_is(255, 0, 0, 0, 0, 0, 0, 255));
+	TEST_CHECK("keyboard", "and as let go at the read after it", read_pad(g_pad) && nothing_held());
+	/* the game reading less often than it presents: after half a second
+	   with no read, a frame's events hand the state over themselves; a tap
+	   they show must still be there for the read that follows */
+	host_usleep(600000);
+	push_key(KEY_Q, true);
+	push_key(KEY_Q, false);
+	present_test_frame();
+	TEST_CHECK("keyboard", "a tap a frame's events handed over while the reads had paused is still held at the next "
+		"read", read_pad(g_pad) && analog_is(0, 255, 0, 0, 0, 0, 0, 0));
+	TEST_CHECK("keyboard", "and let go at the read after that", read_pad(g_pad) && nothing_held());
+
 	/* the mouse */
 	push_button(1, true);
 	push_button(3, true);
@@ -485,18 +940,141 @@ static void mode_input()
 	push_button(1, true);
 	TEST_CHECK("focus", "held: W and the left button", read_pad(g_pad) && g_state.Gamepad.sThumbLY == 32767 &&
 		g_state.Gamepad.bAnalogButtons[7] == 255);
+	push_key(KEY_E, true); /* down just before the focus goes: not kept as a tap either */
 	push_window(LIBRARY_FOCUS_LOST);
 	TEST_CHECK("focus", "the focus lost: nothing stays held", read_pad(g_pad) && nothing_held());
 	port_window_read_status(&status);
 	TEST_CHECK("focus", "the focus lost: the capture let go", status.focused == 0 && status.capture_wanted == 0 &&
 		status.captured == 0);
 	push_key(KEY_W, false);
+	push_key(KEY_E, false);
 	push_button(1, false);
 	push_window(LIBRARY_FOCUS_GAINED);
 	read_pad(g_pad);
 	port_window_read_status(&status);
 	TEST_CHECK("focus", "the focus back: the capture asked for again", status.capture_wanted == 1);
 	printf("NOTE events handled %lu, reads %lu\n", status.events, status.reads);
+}
+
+/* the whole game's order: the window opens at the first frame, and the
+   game starts its input after it. The event-device backend's start then
+   takes the runtime's one call before a read, so no read goes through the
+   window's call and the state reaches the game after each frame's events
+   only. Keys, a tap shorter than a frame and a wheel notch must still
+   arrive. */
+static void mode_late_input()
+{
+	struct port_window_status status;
+	DWORD insertions = 0, removals = 0;
+	TEST_CHECK("late-input", "the first frame opens the window before the game's input starts",
+		present_test_frame() == 1);
+	start_input();
+	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
+	port_window_read_status(&status);
+	g_pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, (DWORD)status.port, XDEVICE_NO_SLOT, 0);
+	TEST_CHECK("late-input", "the keyboard's port is still plugged in after the input start, and the game opens it",
+		status.port == 0 && (insertions & 1) != 0 && g_pad != 0);
+	if (!g_pad)
+		return;
+	push_key(KEY_W, true);
+	present_test_frame();
+	TEST_CHECK("late-input", "a key held reaches the game's read after the frame's events", read_pad(g_pad) &&
+		sticks_are(0, 32767, 0, 0));
+	TEST_CHECK("late-input", "and stays until the next frame's events (a second read)", read_pad(g_pad) &&
+		sticks_are(0, 32767, 0, 0));
+	port_window_read_status(&status);
+	TEST_CHECK("late-input", "no read went through the window's call (another backend's start took it)",
+		status.reads == 0);
+	push_key(KEY_W, false);
+	present_test_frame();
+	TEST_CHECK("late-input", "the key let go: nothing held after the next frame", read_pad(g_pad) && nothing_held());
+	push_key(KEY_Q, true);
+	push_key(KEY_Q, false);
+	push_button(1, true);
+	push_button(1, false);
+	present_test_frame();
+	TEST_CHECK("late-input", "a key and a button tapped within one frame read as held for that frame",
+		read_pad(g_pad) && analog_is(0, 255, 0, 0, 0, 0, 0, 255));
+	present_test_frame();
+	TEST_CHECK("late-input", "and as let go after the next frame", read_pad(g_pad) && nothing_held());
+	push_wheel(1);
+	present_test_frame();
+	bool first = read_pad(g_pad) && g_state.Gamepad.bAnalogButtons[3] == 255;
+	present_test_frame();
+	bool second = read_pad(g_pad) && g_state.Gamepad.bAnalogButtons[3] == 255;
+	present_test_frame();
+	bool third = read_pad(g_pad) && g_state.Gamepad.bAnalogButtons[3] == 0;
+	TEST_CHECK("late-input", "a wheel notch: Y held for two frames, then let go", first && second && third);
+}
+
+/* a gamepad script beside the window (HALO2_PORT_GAMEPAD_SCRIPT; test.py
+   writes one that holds start from 0.3 s to 0.9 s after the game's input
+   start). In a whole-game run the first frame opens the window before the
+   game's input start plugs the script's gamepad into the first port; the
+   window must leave that port to the script and take the next, so the
+   script's presses reach the game while the window gives its own state
+   after every frame. With input_first the game's input starts before the
+   first frame (the script plugged in first): the same ports. */
+static void mode_script(bool input_first)
+{
+	struct port_window_status status;
+	DWORD insertions = 0, removals = 0;
+	const char *part = input_first ? "script-first" : "script";
+	if (input_first)
+		start_input();
+	TEST_CHECK(part, "the first frame opens the window", present_test_frame() == 1);
+	port_window_read_status(&status);
+	TEST_CHECK(part, "the window takes port 1 and leaves port 0 to the script", status.port == 1 &&
+		status.script_port == 0);
+	if (!input_first)
+		start_input();
+	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
+	TEST_CHECK(part, "the game sees two gamepads come (the script's in port 0, the window's in port 1) and none go",
+		insertions == 3 && removals == 0);
+	HANDLE script_pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, 0);
+	g_pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 1, XDEVICE_NO_SLOT, 0);
+	TEST_CHECK(part, "the game opens both ports", script_pad != 0 && g_pad != 0);
+	if (!script_pad || !g_pad)
+		return;
+	/* frames every 10 ms for 1.5 s, each port read after each frame's
+	   events: the script's start must show in port 0 and go again, the
+	   window's port must stay at rest */
+	int down = 0, up_after = 0, window_quiet = 1;
+	double began = host_seconds(HOST_CLOCK_STEADY);
+	while (host_seconds(HOST_CLOCK_STEADY) - began < 1.5)
+	{
+		present_test_frame();
+		if (read_pad(script_pad) && g_state.Gamepad.wButtons == 0x10)
+			down++;
+		else if (down && read_pad(script_pad) && nothing_held())
+			up_after++;
+		if (!read_pad(g_pad) || !nothing_held())
+			window_quiet = 0;
+		host_usleep(10000);
+	}
+	TEST_CHECK(part, "the script's start press reaches the game in port 0 after the window's frames", down >= 10);
+	TEST_CHECK(part, "and its release after it", up_after >= 10);
+	TEST_CHECK(part, "the window's port stays at rest meanwhile", window_quiet);
+	push_key(KEY_W, true);
+	present_test_frame();
+	TEST_CHECK(part, "a key held reaches the window's port", read_pad(g_pad) && sticks_are(0, 32767, 0, 0));
+	TEST_CHECK(part, "and not the script's", read_pad(script_pad) && nothing_held());
+	push_key(KEY_W, false);
+	present_test_frame();
+}
+
+/* a gamepad script whose file is not there plugs nothing in: the window
+   takes the first port as without one */
+static void mode_script_missing()
+{
+	struct port_window_status status;
+	DWORD insertions = 0, removals = 0;
+	TEST_CHECK("script-missing", "the first frame opens the window", present_test_frame() == 1);
+	port_window_read_status(&status);
+	start_input();
+	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
+	TEST_CHECK("script-missing", "the window takes port 0, no port is left to a script, and only the window's "
+		"gamepad comes", status.port == 0 && status.script_port == -1 && insertions == 1 && removals == 0);
 }
 
 static void mode_map()
@@ -592,6 +1170,77 @@ static void mode_beside()
 	push_key(KEY_Q, false);
 }
 
+/* the window's own cost: frames of the game's size presented one after
+   another and the port read many times, each timed from outside the call
+   and by the window's own account (port_window_read_status), which a frame
+   rate measurement takes off. The numbers go out as NOTE lines; the checks
+   are of the account, not of the speed (the host may be busy). */
+static void mode_cost()
+{
+	enum { FRAMES = 240, READS = 2000 };
+	static double took[FRAMES];
+	struct port_window_status before, after;
+	start_input();
+	make_frame(640, 480, 640 * 4, 3);
+	int shown = port_window_present(g_frame, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+	port_window_read_status(&before);
+	TEST_CHECK("cost", "the first frame opens the window; the opening's time is counted apart from the frames'",
+		shown == 1 && before.frames == 1 && before.open_microseconds > 0);
+	double wall = 0, cpu = 0;
+	for (int i = 0; i < FRAMES; i++)
+	{
+		g_frame[(i * 4) % (640 * 4)] ^= 0xff; /* each frame differs from the last */
+		double wall_before = host_seconds(HOST_CLOCK_STEADY), cpu_before = host_seconds(HOST_CLOCK_THREAD_CPU);
+		port_window_present(g_frame, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+		double cpu_after = host_seconds(HOST_CLOCK_THREAD_CPU), wall_after = host_seconds(HOST_CLOCK_STEADY);
+		took[i] = wall_after - wall_before;
+		wall += took[i];
+		cpu += cpu_after - cpu_before;
+	}
+	port_window_read_status(&after);
+	double show = (after.show_microseconds - before.show_microseconds) * 1e-6;
+	double events = (after.events_microseconds - before.events_microseconds) * 1e-6;
+	TEST_CHECK("cost", "every frame was shown", after.frames == before.frames + FRAMES);
+	TEST_CHECK("cost", "the window's account of its frames' time (showing and events) lies inside the time the calls "
+		"took, and is most of it", show + events <= wall + 0.001 && show + events >= wall * 0.5);
+	TEST_CHECK("cost", "the longest frame of the account is no shorter than the mean one",
+		after.worst_frame_microseconds + 1 >= (unsigned long)((show + events) / FRAMES * 1e6));
+	for (int i = 1; i < FRAMES; i++) /* in order, for the middle one */
+		for (int k = i; k > 0 && took[k] < took[k - 1]; k--)
+		{
+			double swap = took[k];
+			took[k] = took[k - 1];
+			took[k - 1] = swap;
+		}
+	printf("NOTE cost: 640 x 480 at scale %u, %s: a frame takes %lu us in the middle (least %lu, mean %lu, longest %lu; "
+		"the thread's own CPU time, mean %lu us); by the window's account showing %lu us and events %lu us a frame; "
+		"the opening took %lu us\n", after.scale, after.backend, (unsigned long)(took[FRAMES / 2] * 1e6),
+		(unsigned long)(took[0] * 1e6), (unsigned long)(wall / FRAMES * 1e6), (unsigned long)(took[FRAMES - 1] * 1e6),
+		(unsigned long)(cpu / FRAMES * 1e6), (unsigned long)(show / FRAMES * 1e6),
+		(unsigned long)(events / FRAMES * 1e6), before.open_microseconds);
+
+	/* the game's reads of the port, each through the window's call */
+	DWORD insertions = 0, removals = 0;
+	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
+	g_pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, (DWORD)after.port, XDEVICE_NO_SLOT, 0);
+	TEST_CHECK("cost", "the game opens the keyboard's port", g_pad != 0);
+	if (!g_pad)
+		return;
+	port_window_read_status(&before);
+	double reads_before = host_seconds(HOST_CLOCK_STEADY);
+	for (int i = 0; i < READS; i++)
+		read_pad(g_pad);
+	double reads_wall = host_seconds(HOST_CLOCK_STEADY) - reads_before;
+	port_window_read_status(&after);
+	double reads_inside = (after.read_microseconds - before.read_microseconds) * 1e-6;
+	TEST_CHECK("cost", "every read went through the window's call and was counted", after.reads == before.reads + READS);
+	TEST_CHECK("cost", "the window's account of the reads' time lies inside the time the reads took",
+		reads_inside > 0 && reads_inside <= reads_wall + 0.001);
+	printf("NOTE cost: a read of the keyboard's port takes %lu ns, of which the window's call before it %lu ns "
+		"(%d reads, no event waiting)\n", (unsigned long)(reads_wall / READS * 1e9),
+		(unsigned long)(reads_inside / READS * 1e9), (int)READS);
+}
+
 static void mode_close(bool quit)
 {
 	start_input();
@@ -685,12 +1334,32 @@ int main(int argc, char **argv)
 			mode_frame_file(argv[2]);
 		else if (test_same(mode, "input"))
 			mode_input();
+		else if (test_same(mode, "late-input"))
+			mode_late_input();
+		else if (test_same(mode, "script"))
+			mode_script(false);
+		else if (test_same(mode, "script-first"))
+			mode_script(true);
+		else if (test_same(mode, "script-missing"))
+			mode_script_missing();
 		else if (test_same(mode, "map"))
 			mode_map();
 		else if (test_same(mode, "map-file"))
 			mode_map_file();
 		else if (test_same(mode, "beside"))
 			mode_beside();
+		else if (test_same(mode, "cost"))
+			mode_cost();
+		else if (test_same(mode, "resize"))
+			mode_resize();
+		else if (test_same(mode, "fullscreen"))
+			mode_fullscreen();
+		else if (test_same(mode, "fullscreen-start"))
+			mode_fullscreen_start();
+		else if (test_same(mode, "scale-auto") && argc > 3)
+			mode_scale_auto(argv[2], argv[3]);
+		else if (test_same(mode, "fullscreen-key"))
+			mode_fullscreen_key();
 		else if (test_same(mode, "close"))
 			mode_close(false);
 		else if (test_same(mode, "quit"))

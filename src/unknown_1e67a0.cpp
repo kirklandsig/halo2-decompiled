@@ -2026,6 +2026,34 @@ struct s_physics_initial_state
 // multiplies where retail uses four. The movement provider's channel_valid on the input
 // or stored animation 129/140, with s_source_a 137/116. With vector3f_assign into velocity
 // using a named scale or field reads, input animation 131/192, stored animation 145/208.
+// M3 lane GA r163 (48 untried compiled fast trials across 4 batches + 911 s permuter search with 0x1e5af0, 0x1e6360,
+// 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0 MATCH and 0 caveats on 0x1e5bb0 every run, plus 0x146320 MATCH on
+// rotate_vector_146320 trials; control 75 at 1385/1382 B, +0x1f3, 364/364 insns, al=41, mk=30; body unchanged):
+// `bit_vector_set` on bits 1..4 + inline scalar setters on `s_physics_initial_state` ties 75 (`1385 B, al=40, mk=26`,
+// fixing both `old_cross` `fwd.i * goal.{k,j}` products without dropping cast locals or adding trig locals; same 75
+// with both `cross3f_staged`, `rotate_vector_146320`, 4 vector copy helpers + both `cross3f_staged`, or all 15 scalar
+// setters; + `dot3f_kij` on `old_cross` side dot 74 at `al=38, mk=23`, -1 under bar, not kept; + preset `moved_away`
+// 103 at `1383 B, al=39, mk=25`, + `dot3f_kij` 103 at `al=37, mk=22`; + `vector3f_assign` velocity 77; +
+// `rotate_vector_170d70` 82; + all 15 scalar setters, 4 vector copy helpers, `vector3f_assign`, both `cross3f_staged`
+// and `rotate_vector_146320` 77); `bit_vector_set` 1..4 + `vector3f_assign` + `dot3f_kij` on `old_cross` side dot 74
+// (`al=39, mk=27`, -1 under bar); `bit_vector_set` 1..4 + `vector3f_assign` + both `cross3f_staged` 75, + `old_cross`
+// via `cross3f_staged` + `rotate_vector_146320` 77; `bit_vector_set` 1..4 + inline vector/point copy helpers on 4 or 5
+// vectors (including `facing_goal`) 77 (`rjk=0`), whereas wrapping `velocity` (`g_4687a4`) in that copy helper (on 5,
+// 6, 7 or 8 vectors, with or without `bit_vector_set` 1..4) flips all 8 `[ebp+4]/[ebp+8]` rotation products plus
+// `new_cross.i`'s `rot.k * goal.j` to copy-first by shifting the CSE-temp class down to `0x10008` (215 at `1338 B`);
+// direct `s_biped_physics_output` parameter + `havok_component_get` 142 (with `bit_vector_set` 1..4 146; +
+// `rotate_vector_146320` + preset `moved_away` 148), dropping `animation` cast local too + an inline mode getter 131
+// (`1382 B`; + `bit_vector_test`/`has_graph()`/`animation_id.valid()`/`component_time_step()` 135, + `bit_vector_set`
+// 1..4 138, + `dot3f_kij` on `old_cross` side dot 131); on the 75 base, a `b->k * a->j`-ordered cross helper, inline
+// flag-mask methods for bits 1..4 + both `cross3f_staged`, ternary flag updates for bits 1..4, a versine-named rotation
+// helper capturing `vector_k`, a plain 3-real record for `rotated`, a 2-vector orientation array, `thiscall` vector
+// methods, reference-taking dot/cross helpers and a result-first reference cross helper all tie 75 (`1385 B`); a
+// vector-j-only rotation helper 82, vector-i-only 170, `+=`-summed dot rotation 124 (`1382 B`), compound-assignment
+// rotation 188, in/out rotation helper 212 (`+0x122`), `!(side_prod > 0.0f)` 102, `dot3f_kij` on `old_cross` side dot
+// and `moved_away` preset 103 (`1383 B`), early-exit turn guards 171 (`1410 B`), goto to the rotated store 92, a
+// 3-element velocity loop 122 (`1382 B`) and a 3-element rotation dot loop 164 (`1382 B`). A 911 s permuter run
+// (`--fast --anneal --jobs 1`, 56 tries, 1 restart, reduced and full baseline both 72 differing insns) found no variant
+// below 72. Rotation j/k products remain axis-first at `+0x1f3`. Body unchanged at 75.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

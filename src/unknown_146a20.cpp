@@ -1091,6 +1091,11 @@ bool g_47f05b;
 // call the fixed constructor out of line and lose 0x146b80. With the allocator first and one spare row,
 // byte or row stride 39, align start 56 or end 46. Same three scores in a separate region base, same
 // losses at 0x146b80 (13/52/54). Header and body restored.
+// M3 lane 15 r232 (fast screen with 0x146ac0, 0x146b80, 0x146e30, 0x22c390, 0x22c3e0 and 0x2d6fc0, MATCH each run but
+// 0x146e30 at 120; control 34 at 141/146 B, +0x25; header and body restored): the block local renamed `memory`, `arena`
+// or `zone` 34/34/34 (same code: its name does not move the 1 or the reload); the fixed allocator's size as a default
+// constructor argument with the body passing the buffer alone 34 (same code); the fixed base's constructor defined
+// inline after its declaration 34 (same code). 0x453760 stays dropped in all. Body unchanged.
 // @retail 0x146a20
 void function_146a20(void)
 {

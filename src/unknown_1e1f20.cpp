@@ -1992,6 +1992,11 @@ void swarm_leader_detach(long actor_index);
 // (handler->stop)`, an `actor_offset` local (0x1dfb90 idiom), a pointer-to-member for `handler->stop`, existing
 // `s_slot_target_list` in the memory walk, an unsigned `0xffffu` entry mask, a raw byte actor view for the tail
 // offsets, and a raw byte-cast memory array all tie 297 (`996 B, fr=0x24`). Body unchanged at 59.
+// M3 lane 15 r232 (fast screens with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150 and 0x1e23c0, all MATCH; control 59 at
+// 974/980 B): on main's body, the definition looked up from the cached actor's +0x54 in place of a fresh lookup 89
+// (962 B); the closing view block on the cached actor 276 (984 B); the definition bit tested as `& 8` 59 (same code); a
+// `long` memory index 486 (1166 B: the walk is no longer strength-reduced); a `long` slot index 297 (958 B). The match
+// still needs the held parts listed above. Body unchanged.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
