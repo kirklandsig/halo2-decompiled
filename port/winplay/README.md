@@ -52,6 +52,10 @@ lld-link) and Wine:
         --seconds 1500 --stand-in g_484b38 --xbe FILE --name answer   # the runtime's own script
                                                   # reader follows the run's copy, and the harness
                                                   # adds the level's look tests' answers to it
+    python3 port/winplay/run.py --pad follow --answer-view --answer-device --script campaign \
+        --script-hold 8 --seconds 1500 --stand-in g_484b38 --xbe FILE --name device   # and then the
+                                                  # tutorial's place and device tests: to the control,
+                                                  # the view on it, the action button
     python3 port/winplay/run.py --no-data --seconds 20   # start-up and the frame loop only
     python3 port/winplay/run.py --script campaign --dry-run   # the commands and settings, no run
     python3 port/winplay/run.py --compare first build/play/first/report.json   # against a Linux run
@@ -367,6 +371,82 @@ name, whatever else is watched (`--watch camera` is added, read every
 0.5 s unless `--watch-every` says); a frame is kept every 60 s when no
 frame is asked for, for the frame notes.
 
+`--answer-device` (with `--answer-view` and `--pad follow`, round 334)
+answers the tutorial's next two tests. After the walk test, the tutorial
+waits for the player within 2.5 of the level's cutscene flag 1 (the place
+test), then for device group 6 to read 1.0 (the device test). Port/play's
+round 394 found the group set by the level's only control, object 79,
+with flag 1 0.49 from it. The game takes a control as the action
+button's target (`function_1516c0`, `src/unknown_1502e0.cpp`) when three
+things hold:
+- a segment one unit long from the player's eyes along its aim meets
+  the control's bounding sphere (`function_11e5e0`; the centre is at
+  +0x30 of the object, the radius at +0x3c);
+- the player is in front of the control (`function_1078f0`,
+  `src/devices.cpp`);
+- the control can be used (`function_107870`): its position group (its
+  handle at +0x130) reads 1.0. Its power group (+0x13c) is the group it
+  sets, group 6.
+
+So the spiral goes on until the camera comes within 2.0 of flag 1. Then
+the harness steers the player from the camera's reads. It walks to a
+stand point in front of the control, 0.75 from its centre along the
+control's forward vector (+0x70 of the object) laid flat. Without a
+forward read the stand point is on the line toward the flag. It turns the
+view onto the centre, tilts it up or down, and presses the action button
+(`x-button`). It does that until the group reads 1.0.
+- **Waiting.** While the control's position group does not read 1.0,
+  the player waits at the stand point, facing the control, and makes no
+  press. The harness reads that group through the handle the control
+  holds. After 60 s of waiting it goes on to the next stand point,
+  nearer (round 334: the game switched the control on only with the
+  player within 0.72 of its centre, on its front; three runs that waited
+  0.82 to 0.93 from it for 720 to 800 s saw it stay off). A read that
+  fails, as at the run's end, keeps the last value, so it is never taken
+  for a usable control.
+- **Timing.** Each push is two lines in the followed copy, the push
+  and its end `+Nr` later: N of the game's reads, port/runtime's own
+  clock. So a push lasts the same number of frames at any pace.
+- **Judging.** A push is judged from the camera once the runtime has
+  noted its end, after 0.6 s or two frame times.
+- **Learning.** The size of a read's turn, tilt and walk is learnt from
+  each push, and so is the way the turn stick turns. The tilt's way
+  follows the look answer's inversion.
+- **Blocked.** A walk that moves the player less than 0.03 twice was
+  blocked: a step to the side follows (4, 6, 8 reads, each side in
+  turn). Blocked within 1.1 of the centre counts as there, but only
+  within 45 degrees (about the centre) of the stand point's side.
+- **Round the control.** When the way to the stand point passes within
+  0.6 of the centre, the player goes round the control instead, 1.0 from
+  its centre, at most 60 degrees at a time.
+- **Misses.** After three presses that did not set the group, or 60 s
+  of waiting, the stand point comes nearer (0.6, then 0.45). After those, it turns about the
+  centre by 25 degrees each way, then 90 each way, then 180.
+- **Giving up.** With no 0.2 gained toward the stand point in 90 s, the
+  spiral goes on again for 60 s at least, then the next try.
+
+The control, the group and the flag are options (`--device-object`,
+`--device-group`, `--device-flag`; the defaults are round 394's), and the
+harness adds their watches by itself (lane 3's chains):
+- the flag's place;
+- the control's header type, which must be a control's 8: otherwise the
+  answer stops and the spiral goes on;
+- the control's bounding centre, radius, place and forward vector;
+- its flags, control flags, and position and power group handles;
+- the group's flags and value.
+
+The report gives the position group's index, its values as they changed,
+and when the control was first usable. Its table lists every push: what
+it was for, how far the view turned or tilted or the player moved, and
+the distances to the stand point, the control and the flag. It also gives
+the view against the control's forward, and the two groups' values.
+`device.tsv` has the same rows. port/winplay's test drives the answer
+against a stand-in level of its own (`device_answer`).
+
+`--watch sound-work` reads `port_link_work_calls`, the count of the game's
+sound work calls that lane 7's link (round 326) puts in its Windows
+images. An image without it shows the name as missing.
+
 The report says which delay and hold were used and why, when the title
 screen's first frame came and the frame before its pause, how long after
 it (or before it) the first press began and whether the title screen can
@@ -510,8 +590,8 @@ scratch folder, write what a build and a run write:
   passed, the folder is gone after the run and after `--clean`, what the
   links point at is untouched, and the executable is not named in the
   report, the dry run or a traced run's file table;
-- `--watch`: its specs (the `camera` name for two, a bad kind or form
-  refused before anything runs), a global's address in the map by its
+- `--watch`: its specs (the `camera` name for two, `sound-work` for
+  one, a bad kind or form refused before anything runs), a global's address in the map by its
   C++ or C name and never a longer name's, an image's header read from
   its file, the second script's steps found in a run's script copy
   (numbered in each round; of steps at the same second only the last has
@@ -562,6 +642,20 @@ scratch folder, write what a build and a run write:
 - the view answer's rule for a view already there, without a run: a
   camera held still and steep is not the first test met before a push
   has tilted the view, and is after;
+- `--answer-device` against a stand-in level (`device_answer`): its
+  player's sticks act once a read, its control has a bounding sphere and
+  a front, and its action button sets the group as the game's two tests
+  would. The answer stops the spiral near the flag, walks to the front,
+  faces the control and sets the group in six cases: as it is, with the
+  turn stick turning the other way, with the look inverted, with a slow
+  walk begun facing away, with the flag 128 degrees off the front, and
+  with no forward read. With no forward read and the flag off the front,
+  it goes round the control until a stand point is in front. A control
+  whose position group is not 1.0 gets no press: the player waits in
+  front of it, then tries the next stand point, nearer. When the group
+  is switched on later, or only nearer, the first press sets it. A read
+  that fails at the end is not taken for usable. An object that is not a control is left to the spiral. Every
+  push is in reads, each noted made. The watches are lane 3's chains;
 - a crash read by the image's map (function, offset, source file, the
   access; of the stack's words only those in the image's code that follow
   a call), the report written again, a crash before the game's main, a
@@ -849,6 +943,73 @@ load of 70 to 135), and 4.7 to 7.2 frames a second in the level. At
   the same points within the run-to-run spread (the two followed runs on
   the runtime's clock walked from the same second).
 
+**Round 334: main's own images, and the tutorial's device test.** Main
+now has the port pull request (#2163). Its images link with no name
+missing and 72 of 73 port files built for Windows, the loader's file
+among them; only the Linux gamepad backend has no Windows build. Sizes:
+8,912,896 (`msvcrt`) and 8,913,408 bytes (`ucrtbase`); optimised
+5,110,784 and 5,111,296. All four ran side by side for 1,500 s at a load
+of 120 to 220, with `--pad follow --answer-view`. Every run:
+- passed stop 9;
+- reached the second level's controls at 530 or 531 s;
+- answered its look tests and walked from 570 or 571 s;
+- passed the place test (first within 2.5 of flag 1 at 590 to 1,067 s);
+- waited at the device test until the limit, with no fault and no
+  press lost (0 of 10 each).
+
+A Linux run of main (port/play, `campaign.txt`) drew 5,816 frames in the
+same time. Each Windows run shares 6 to 8 kept pictures with it to the
+byte: the black start, the still screen between the levels, the second
+level's letterbox and its view.
+
+Then the device test, with `--answer-device`, in six batches of 2 to 4
+runs (20 in all, both libraries, optimised and not):
+- *From the flag's side the control is never usable.* The first form
+  stood on the line from the control toward the flag, which is 128
+  degrees from the control's forward vector. Two runs pressed 88 and 113
+  times there, within 0.22 to 0.85 of the control's centre, and the
+  group stayed 0. Three runs of 2,000 s waited there, facing the
+  control, for 1,299 to 1,335 s each. The control's position group (151
+  in every run) never left 0.
+- *From its front and near it is switched on, and one press sets the
+  group.* The control's position group went to 1.0 only while the player
+  stood within 19 degrees of the control's forward side, 0.23 to 0.78
+  from its centre, and looked at it. In the four runs of the last form
+  it came on during the tilt onto the control, with the view against the
+  forward at -0.98 to -1.0. The next press set group 6 to 1.0 within 3 to
+  17 s. That happened in 7 runs, both C libraries, optimised and not:
+  - three that found the front by turning the stand point about the
+    control: switched on 332 to 540 s after the place test, the group
+    set at 967 to 1,313 s;
+  - four with stand points along the forward vector: switched on 24 to
+    56 s after the place test, the group set at 592 to 722 s with a
+    single press each.
+- *Not near enough.* In one batch three runs stood on the front but 0.82
+  to 0.93 from the centre, aimed at it, and waited 720 to 800 s: the
+  control never came on. The answer now goes on to a nearer stand point
+  after 60 s of waiting. In the batch after that change, no run needed
+  it.
+- *The look tests' other branch* took 3 runs of the 20 (`ucrtbase`
+  twice, one of them optimised, and `msvcrt` once). Global 17 counts the
+  game's normal answers and global 18 its inverted ones (port/play's
+  globals). In the runs that watched them, the game counted pushes that
+  the harness judged unanswered or "short". One run shows how it
+  happens: global 17 counted 2, then the harness pushed again the same
+  way and the view went down. The harness took that for inverted look
+  and pushed the stick the other way. Global 17 went back to 0 and 18
+  counted, and the player never walked. The game's own counts would
+  judge these pushes better than the camera does.
+- *Two runs counted their looks but never walked* (both optimised
+  `msvcrt`). Global 17 counted 3 or 4, as in the runs that walked. But
+  their walk tries (81 and 54) moved the camera's point 0.42 and 0.47 at
+  most, and the harness wants 0.5. The cause is not found: a wall ahead,
+  or a slow first step.
+- *The camera's second view.* From about 540 s on, in every run that
+  reached the level, the render view the harness reads holds a second
+  view, about 57 units away, on many reads: 360 to 1,530 changes a run.
+  The answers have still worked, but a reading of the camera should drop
+  such reads (one far from the player's unit).
+
 **An optimised game build** (`--link-arg=--game-opt --link-arg=2`, 4.5 MB
 each).
 
@@ -989,36 +1150,49 @@ on a busy machine does not say which build is faster there.
 - *The optimised game build's fault* (above) is gone: the game source's
   change to `function_16eff0` is on main, and in round 332 the optimised
   image of main's source went through the load with both libraries.
-- *The loader's Windows build* (above; on main without one): six names its
-  file needs that the Windows runtime's headers do not have, and a link
-  that leaves the file out without a warning in its summary. A run's
-  report now names the port files its image lacks or has from a scratch
-  form, and `--allow-left-out` passes link.py's flag of that name on when
-  the link knows it. Lane 7's form is in the coordinator's port pull
-  request; it builds over the runtime's stand-in headers there, and its
-  images passed stop 9 in every run of round 333.
+- *The loader's Windows build* is on main since the port pull request
+  (#2163). Main's own images build it with both C libraries, and every
+  run of round 334 passed stop 9 on them. A run's report still names the
+  port files its image lacks or has from a scratch form, and
+  `--allow-left-out` passes link.py's flag of that name on when the link
+  knows it.
 - *A script that answers the level.* The level's view test asks at no
   fixed second, so a time-based script (port/runtime's scripted gamepad)
   gets through it in some runs only. Since round 332 the harness answers
   it itself from the camera (`--pad live --answer-view`, through
   port/runtime's stand-in gamepad library). Since round 333 it can also
   answer through the runtime's own script reader (`--pad follow
-  --answer-view`, once the port pull request lands). The harness's reading of
-  the camera on a machine so busy that the level draws under a frame a
-  second is still untried with the round 332 rules: round 333's level drew
-  4.7 to 7.2 frames a second.
-- *The tutorial's device group test* (port/play). Every run that reaches
-  it waits there. port/play has not yet named the control it wants, and
-  the harness answers it once it has.
+  --answer-view`; main has it). The harness's reading of the camera on a
+  machine so busy that the level draws under a frame a second is still
+  untried with the round 332 rules: rounds 333 and 334 drew 2.4 to 7.2
+  frames a second in the level.
+- *The look tests' other branch* (the harness, with port/play). In 3 of
+  round 334's 24 runs the harness judged pushes unanswered or short that
+  the game had counted, then pushed the other way, and the game took its
+  other branch. The camera alone cannot tell such a push. The next form
+  should judge each push from the game's own counts (globals 17 and 18),
+  and on the other branch answer what the game asks there. Two runs more
+  counted their looks but never moved 0.5 in a walk try (above): a try
+  should turn, or take a smaller move, before it is judged.
+- *The camera's second view* (the harness). On many reads in the level,
+  the render view holds a view about 57 units from the player. The
+  camera's reads should drop those.
+- *The tutorial's device test* is answered (`--answer-device`): the
+  control is usable only from its front and near, and the harness now
+  stands there. What the level asks after the device group is set is not
+  yet watched: every run that set it ran on to its time limit without a
+  new stop, and no fault.
 
 **What is left before the Windows build reaches the first level:** what
 is left for the Linux build (port/play/README.md): stop 8 in the game
-source (until then `--stand-in g_484b38`), and the physics library's
-start-up values (stop 9): a Windows build of the loader's file on main
-(in the coordinator's port pull request). With both, in the scratch
-tests of rounds 329 to 333, the Windows image plays the first level's
-opening, reaches the second level, answers its look tests, walks in it
-and passes the tutorial's place test, with either C library, optimised
-or not. It then waits at the device group test, as the Linux build does.
-Nothing of the Windows start-up, the Windows runtime or Wine stands in
-the way.
+source (until then `--stand-in g_484b38`). Stop 9 is passed on main
+since round 334: main's own images, with either C library, optimised or
+not, play the first level's opening and reach the second level. With
+`--pad follow --answer-view --answer-device` they answer its look tests,
+walk in it, pass the tutorial's place test and set its device group. In
+round 334 the walk held in 19 of 24 runs. The group was set in 7 of the
+10 runs that reached the control's front. The other 3 stood too far from
+it, and the harness now steps nearer. Left for a whole tutorial: the look
+tests' other branch, the short walk tries (above), and whatever the level
+asks after the device group. Nothing of the Windows start-up, the Windows runtime or
+Wine stands in the way.
