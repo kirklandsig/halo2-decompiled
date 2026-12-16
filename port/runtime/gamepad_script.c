@@ -80,11 +80,13 @@
    tap's release, the gamepad stays plugged in with its last state.
 
    The script owns the first port from the start of the program: while
-   HALO2_PORT_GAMEPAD_SCRIPT is set, port_gamepad_claim never hands that
-   port to another source (the window's keyboard and mouse, which claims
-   a port at the game's first frame, before XInitDevices), which gets the
-   next free one. A file that cannot be read is reported, and no gamepad is
-   plugged in (the event devices are not searched either). */
+   HALO2_PORT_GAMEPAD_SCRIPT names a file that can be opened,
+   port_gamepad_claim never hands that port to another source (the
+   window's keyboard and mouse, which claims a port at the game's first
+   frame, before XInitDevices), which gets the next free one;
+   port_gamepad_script_port (host_input.h) gives that port, or -1. A file
+   that cannot be read is reported, and no gamepad is plugged in (the
+   event devices are not searched either); its port is free for a claim. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -548,12 +550,18 @@ static int port_script_read(const char *path, struct port_script *script, int fo
    lock is taken before input.c's, never after */
 static pthread_mutex_t port_script_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct port_script port_script_running;
-static const char *port_script_path;
+static const char *port_script_path;  /* the start's own copy of the name */
+static const char *port_script_asked; /* the name in the environment */
 static struct timespec port_script_start_time;
 static int port_script_follow;
 static long port_script_offset;  /* a followed file: the end of its last whole line */
 static int port_script_lines;    /* its lines so far */
 static int port_script_first;    /* every step before it is made */
+/* the port the script's start gave (port_gamepad_script_port, read with
+   no lock): the first, or -1 when the file could not be read; written
+   once, by the start */
+#define PORT_SCRIPT_NOT_STARTED (-2)
+static volatile int port_script_started_port = PORT_SCRIPT_NOT_STARTED;
 /* the game's reads of the port since the script started: calls of
    port_script_before_read */
 static unsigned long port_script_reads;
@@ -915,6 +923,14 @@ static void port_script_start_once(void)
 	pthread_attr_t attributes;
 	int lines;
 	const char *follow = getenv("HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW");
+	/* a copy of the file's name: the thread reads the file again by it,
+	   and host code may change the environment while the game runs (on
+	   Windows that frees the old value) */
+	size_t length = strlen(port_script_asked) + 1;
+	char *copy = (char *)malloc(length);
+	if (copy)
+		memcpy(copy, port_script_asked, length);
+	port_script_path = copy ? copy : port_script_asked;
 	clock_gettime(CLOCK_MONOTONIC, &port_script_start_time);
 	port_script_follow = follow && *follow && strcmp(follow, "0") != 0;
 	pthread_mutex_lock(&port_script_lock);
@@ -923,9 +939,11 @@ static void port_script_start_once(void)
 		&port_script_lines);
 	if (lines < 0)
 	{
+		port_script_started_port = -1;
 		pthread_mutex_unlock(&port_script_lock);
 		return;
 	}
+	port_script_started_port = PORT_SCRIPT_PORT;
 	memset(&port_script_pad, 0, sizeof(port_script_pad));
 	port_script_pad.plugged = 1;
 	fprintf(stderr, "port runtime: gamepad script: %s: %d lines, %d steps; a gamepad in the first port%s\n",
@@ -940,10 +958,20 @@ static void port_script_start_once(void)
 	pthread_attr_destroy(&attributes);
 }
 
-int port_gamepad_script_port(void)
+int PORT_HOST_CALL port_gamepad_script_port(void)
 {
-	const char *path = getenv("HALO2_PORT_GAMEPAD_SCRIPT");
-	return path && *path ? PORT_SCRIPT_PORT : -1;
+	const char *path;
+	FILE *file;
+	int started = port_script_started_port;
+	if (started != PORT_SCRIPT_NOT_STARTED)
+		return started;
+	/* before the start: the file tested as the script's read opens it */
+	path = getenv("HALO2_PORT_GAMEPAD_SCRIPT");
+	file = path && *path ? fopen(path, "rb") : NULL;
+	if (!file)
+		return -1;
+	fclose(file);
+	return PORT_SCRIPT_PORT;
 }
 
 int port_gamepad_script_start(void)
@@ -951,7 +979,7 @@ int port_gamepad_script_start(void)
 	const char *path = getenv("HALO2_PORT_GAMEPAD_SCRIPT");
 	if (!path || !*path)
 		return 0;
-	port_script_path = path;
+	port_script_asked = path;
 	pthread_once(&port_script_once, port_script_start_once);
 	return 1;
 }

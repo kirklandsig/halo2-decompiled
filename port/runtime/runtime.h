@@ -148,10 +148,8 @@ enum
    HALO2_PORT_GAMEPAD_SCRIPT names, once; 1 when the variable is set (the
    event devices are then not searched), 0 when it is not */
 int port_gamepad_script_start(void);
-/* the port the scripted gamepad owns (the first) while
-   HALO2_PORT_GAMEPAD_SCRIPT is set, whether or not the script has started;
-   -1 when it is not set. port_gamepad_claim leaves that port free */
-int port_gamepad_script_port(void);
+/* the port the scripted gamepad owns, port_gamepad_script_port, is a host
+   call now (host_input.h, round 281, for the window) */
 /* 1 when the game's last XInputGetState of the port gave it the port's
    newest state (the last port_gamepad_set_state), 0 when the state has
    changed since, or the game has not read it: the scripted gamepad's tap

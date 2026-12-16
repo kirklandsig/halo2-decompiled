@@ -1125,14 +1125,18 @@ time limit. The graphics device (lane 4's, [graphics/README.md](graphics/README.
 weighs colours and texture coordinates through 1/w, runs the stencil
 test, cube maps and the dot-product modes, draws into the game's own
 render targets, and shares a large draw between threads
-(`HALO2_PORT_RASTER_THREADS`). Lane 2's frame-time harness
-([speed/README.md](speed/README.md)) measures the software stage's time a
-frame, and its work on that stage has three switches: `HALO2_PORT_PIXEL_PLAN`
-(each draw's pixel program compiled once, the default; `0` the
-interpreter; `check` both, compared bit for bit), `HALO2_PORT_PIXEL_SPAN`
-(pixels four at a time through the compiled program; `0` one at a time)
-and `HALO2_PORT_RASTER_CENSUS` (a file of the draws counted by shape); the
-"Switches" table below lists them with every other. Its Vulkan backend
+(`HALO2_PORT_RASTER_THREADS`). The software stage's own switches (lane
+2's) are `HALO2_PORT_PIXEL_PLAN` (unset or `1` compiles each draw's pixel
+program once; `0` runs the interpreter alone; `check` runs both and
+compares them bit for bit), `HALO2_PORT_PIXEL_SPAN=0` (one pixel at a
+time through the compiled program instead of four), and
+`HALO2_PORT_RASTER_CENSUS=FILE` (the draws counted by shape, with their
+pixels and time), and a draw is shared between threads only when its
+triangles' box is large (`HALO2_PORT_RASTER_SHARED`, in pixels; 16,384
+unless set), in up to four bands a thread that the threads take in turn
+(`HALO2_PORT_RASTER_BANDS`, at most 64), while lane 2's harness
+([speed/README.md](speed/README.md)) measures a run's time, frame by
+frame; the "Switches" table below lists them with every other. Its Vulkan backend
 (`HALO2_PORT_GRAPHICS=vulkan`) draws every pixel-stage draw itself: the
 textures as host images with their samplers, the constants in a uniform
 buffer slot per draw, the blend and the depth and stencil tests as
@@ -1182,16 +1186,22 @@ left out.
 | `HALO2_PORT_PIXEL_PLAN` | `graphics/` (lane 2) | unset or `1`: each draw's pixel program compiled once; `0`: the interpreter alone; `check`: both, compared bit for bit |
 | `HALO2_PORT_PIXEL_SPAN` | `graphics/` (lane 2, *branch*) | unset or `1`: the compiled program shades four pixels of a row at once; `0`: one at a time |
 | `HALO2_PORT_RASTER_CENSUS` | `graphics/` (lane 2, *branch*) | a file the software stage rewrites every two seconds: its draws counted by shape, with their pixels and time (a measurement only) |
+| `HALO2_PORT_RASTER_SHARED` | `graphics/` (lane 2, *branch*) | the pixels of a draw's triangles' box below which the drawing thread draws it alone (default 16,384; a measurement switch, no pixel changes) |
+| `HALO2_PORT_RASTER_BANDS` | `graphics/` (lane 2, *branch*) | the bands a shared draw may have, taken by the threads in turn (default four a thread, at most 64; no pixel changes) |
 | `HALO2_PORT_VERTEX_PLAN` | `graphics/` (lane 4, *branch*) | unset: each vertex program instruction decoded once; `0`: the words' interpreter; `check`: both, compared bit for bit |
 | `HALO2_PORT_VERTEX_REUSE` | `graphics/` (lane 4, *branch*) | `0`: every index of an indexed draw runs its vertex again (default: once a draw) |
 | `HALO2_PORT_VULKAN_DEPTH_COLOUR` | `graphics/` (lane 4, *branch*) | `0`: the depth buffer read as a colour texture goes through memory (default: made on the host device) |
 | `HALO2_PORT_VULKAN_TEXTURE_COMPARE` | `graphics/` (lane 4, *branch*) | `0`: a texture's bytes hashed at every draw (default: compared with a copy) |
 | `HALO2_PORT_VULKAN_WIDE_INTEGERS` | `graphics/` (lane 4, *branch*) | `0`: the host device's 64-bit shader integers left off |
+| `HALO2_PORT_VULKAN_CLEAR_SOME` | `graphics/` (lane 4, *branch*) | `0`: a clear of some of a pixel's channels (the back buffer's alpha alone) goes through the memory, as before (default: drawn on the host device's image) |
+| `HALO2_PORT_VULKAN_SHADOW_RAW` | `graphics/` (lane 4, *branch*) | `0`: a shadow map's raw depths for the texel reader go through the memory, as before (default: made on the host device) |
+| `HALO2_PORT_VULKAN_DEPTH_CARRY` | `graphics/` (lane 4, *branch*) | `0`: a depth image under another target is copied back through the memory, as before (default: its words made on the host device and carried) |
 | `HALO2_PORT_FRAME_NOTES` | `graphics/` (lane 4, *branch*) | `1`: the frame file's notes without the picture |
 | `HALO2_PORT_VULKAN_DEVICE` | `graphics/` | the host device to use, by name |
 | `HALO2_PORT_VULKAN_HOST_BLEND`, `HALO2_PORT_VULKAN_HOST_WEIGHING` | `graphics/` | set to anything: the blend, and the weighing of colours and coordinates, left to the host device as before round 342 (default: the pixel stage's shaders do both) |
 | `HALO2_PORT_VULKAN_IMAGE_COPIES`, `HALO2_PORT_VULKAN_PRESENT_WAIT`, `HALO2_PORT_VULKAN_RING_PARTS`, `HALO2_PORT_VULKAN_RING_ROOM` | `graphics/` | the backend's ways before rounds 350 and 351, and the rings' parts and size (for its tests) |
-| `HALO2_PORT_FRAME_FILE`, `HALO2_PORT_FRAME_NUMBER`, `HALO2_PORT_FRAME_FILE_SECONDS`, `HALO2_PORT_FRAME_FILE_THREAD` | `graphics/` | a presented frame written to a picture file with its notes: which frame, how often, on which thread |
+| `HALO2_PORT_FRAME_FILE`, `HALO2_PORT_FRAME_NUMBER`, `HALO2_PORT_FRAME_FILE_SECONDS` | `graphics/` | a presented frame written to a picture file with its notes: which frame, how often (`0` seconds: every frame the writer is free for) |
+| `HALO2_PORT_FRAME_FILE_THREAD` | `graphics/` | `0`: every frame file written on the presenting thread (default: a writer thread of its own; the first and a numbered frame are written on the presenting thread either way) |
 | `HALO2_PORT_WINDOW_FRAME_FILE` | `graphics/` | the frame handed to the window, written to a file (the window's test) |
 | `HALO2_PORT_PUSH_RECORD`, `HALO2_PORT_VISIBILITY_LOG` | `graphics/` | files of the push buffer's words and of the visibility tests (measurements) |
 | `HALO2_PORT_SOUND_OUTPUT`, `HALO2_PORT_SOUND_ALSA_DEVICE`, `HALO2_PORT_SOUND_QUEUE_MS` | `sound/` | the host's sound output (`pulse`, `alsa`, Windows's), its device, and the queue's length |
