@@ -436,6 +436,29 @@ def test_lines():
     check("lines: a span and a function named alone", "Samples from 10 to 20 s: 40" in text and
           "speed_test_three" not in text and "| `speed_test_one` | 30 | 75.0% |" in text and
           os.path.exists(os.path.join(d, "lines-10-20.md")))
+    # round 242: one thread alone (main: the process's own id), with the
+    # thread's samples by owner and every code address named; the other
+    # thread's samples left out
+    rows += [(5000 + i * 100, pid + 1, three + 4) for i in range(20)]
+    write_samples(os.path.join(d, "samples.bin"), rows, pid)
+    text = run.line_table(d, exe, thread="main")
+    ok = ("Samples of the main thread: 100" in text and "in the image's code: 90" in text and
+          "## The thread's samples by owner" in text and
+          "| host: the C and maths libraries | 10 | 10.0% |" in text and
+          "| `speed_test_three` | 60 | 60.0% |" in text.split("## Functions")[1] and
+          os.path.exists(os.path.join(d, "lines-main.md")))
+    check("lines: the main thread alone, by owner and by function over all its code (round 242)", ok,
+          "" if ok else text.split("## Functions")[0][-600:])
+    text = run.line_table(d, exe, thread=str(pid + 1))
+    check("lines: another thread by its id", "Samples of the %d thread: 20" % (pid + 1) in text and
+          os.path.exists(os.path.join(d, "lines-%d.md" % (pid + 1))))
+    check("owners: the game's code, each lane's port files, the host",
+          run.owner_of("game code (src)") == "the game (src/, include/)" and
+          run.owner_of("image, no source line") == "the game (src/, include/)" and
+          run.owner_of("software raster stage (graphics_raster.c)").startswith("port, lane 2") and
+          run.owner_of("vertex stage (graphics_program.c)").startswith("port, lane 4") and
+          run.owner_of("host maths library").startswith("host:") and
+          run.owner_of("something new").startswith("other"))
 
 
 def main():

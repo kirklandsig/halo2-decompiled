@@ -570,14 +570,61 @@ def slices(end, every):
     return out
 
 
-def line_table(run_dir, image, span=None, functions=(), top=40):
+# round 242: who owns each stage (the port's folders by lane, as the
+# lanes' prompts give them; the game's own code; the host's)
+OWNERS = [
+    ("software pixel stage", "port, lane 2 (graphics_pixel.c, graphics_raster.c)"),
+    ("software raster stage", "port, lane 2 (graphics_pixel.c, graphics_raster.c)"),
+    ("vertex stage", "port, lane 4 (port/graphics, other files)"),
+    ("Vulkan backend", "port, lane 4 (port/graphics, other files)"),
+    ("shader words", "port, lane 4 (port/graphics, other files)"),
+    ("graphics device", "port, lane 4 (port/graphics, other files)"),
+    ("sound", "port, sound (port/sound)"),
+    ("runtime", "port, lane 12 (port/runtime)"),
+    ("library", "port, Codex lane B (port/library)"),
+    ("online", "port, lane 14 (port/online)"),
+    ("link's files", "port, lane 7 (port/link)"),
+    ("port, other", "port, other folders"),
+    ("game code", "the game (src/, include/)"),
+    ("image, no source line", "the game (src/, include/)"),
+    ("host Vulkan device", "host: the Vulkan device (llvmpipe)"),
+    ("host device's shader compiler", "host: the Vulkan device (llvmpipe)"),
+    (JIT.split(" (")[0], "host: the Vulkan device (llvmpipe)"),
+    ("Vulkan loader", "host: the Vulkan device (llvmpipe)"),
+    ("host maths library", "host: the C and maths libraries"),
+    ("host C", "host: the C and maths libraries"),
+    (SYSTEM.split(" (")[0], "host: the kernel (system calls)"),
+]
+
+
+def owner_of(stage):
+    for prefix, owner in OWNERS:
+        if stage.startswith(prefix):
+            return owner
+    return "other (%s)" % stage
+
+
+def thread_of(header, which):
+    """Round 242: the thread id --thread names (main: the process's own)."""
+    if which is None:
+        return None
+    if which == "main":
+        return header["pid"]
+    return int(which)
+
+
+def line_table(run_dir, image, span=None, functions=(), top=40, thread=None):
     """Round 241: the samples in the run image's own code by source line
     (addr2line on each sampled address: the line the compiler gave that
     instruction, an inlined helper's own line where it kept one), in SPAN
     (start, end seconds) when given, of the named FUNCTIONS alone when any
     are given. Written to RUN_DIR/lines.md (lines-START-END.md with a
     span); returns the text. Shares are of every sample in the span, so
-    they add up with the function table's."""
+    they add up with the function table's. Round 242: of one THREAD's
+    samples alone when given ("main" or a thread id; lines-main.md), with
+    the thread's samples by owner (the game's code, each port lane's
+    files, the host) and by function over all its code, the host's
+    libraries included."""
     header, samples = read_samples(os.path.join(run_dir, "samples.bin"))
     maps = read_maps(os.path.join(run_dir, "samples.bin.maps"))
     base = os.path.basename(image)
@@ -586,10 +633,15 @@ def line_table(run_dir, image, span=None, functions=(), top=40):
     wanted = set(functions)
     counts = collections.Counter()
     total = 0
-    for ms, _, address in samples:
+    tid = thread_of(header, thread)
+    kept = []
+    for ms, t, address in samples:
         if span and not (span[0] <= ms / 1000.0 < span[1]):
             continue
+        if tid is not None and t != tid:
+            continue
         total += 1
+        kept.append(address)
         if ranges and not any(start <= address < end for start, end in ranges):
             continue
         _, name = syms.function(address)
@@ -609,12 +661,30 @@ def line_table(run_dir, image, span=None, functions=(), top=40):
         by_line[(name, places.get(a, "??:?"))] += n
         by_function[name] += n
     pretty = demangle(set(by_function))
-    title = "lines" if not span else "lines-%g-%g" % span
+    title = ("lines" if not span else "lines-%g-%g" % span) + ("" if thread is None else "-%s" % thread)
     lines = ["# port/speed: %s, samples by source line" % os.path.basename(os.path.abspath(run_dir)), "",
-             "Samples%s: %d; in the image's code%s: %d. A line of `?` is code the compiler gave no line." % (
-                 " from %g to %g s" % span if span else "", total,
-                 " (the functions named)" if wanted else "", sum(counts.values())), "",
-             "## Functions", "", "| Function | Samples | Share of all |", "| --- | --- | --- |"]
+             "Samples%s%s: %d; in the image's code%s: %d. A line of `?` is code the compiler gave no line." % (
+                 " from %g to %g s" % span if span else "",
+                 "" if thread is None else " of the %s thread" % thread, total,
+                 " (the functions named)" if wanted else "", sum(counts.values())), ""]
+    if tid is not None and total:
+        # round 242: the thread's samples by owner and by function, every
+        # code address named (the host's libraries too)
+        namer = Namer(maps, image)
+        names = namer.name_all(kept)
+        owners = collections.Counter(owner_of(names[a][0]) for a in kept)
+        every = collections.Counter((names[a][1], names[a][0]) for a in kept)
+        pretty_all = demangle(set(n for n, _ in every))
+        lines += ["## The thread's samples by owner", "", "| Owner | Samples | Share |", "| --- | --- | --- |"]
+        for owner, n in owners.most_common():
+            lines.append("| %s | %d | %s |" % (owner, n, share(n, total)))
+        lines += ["", "## The thread's functions, all code (the %d largest)" % top, "",
+                  "| Function | Stage | Owner | Samples | Share |", "| --- | --- | --- | --- | --- |"]
+        for (name, stage), n in every.most_common(top):
+            lines.append("| `%s` | %s | %s | %d | %s |" % (pretty_all.get(name, name)[:90], stage, owner_of(stage), n,
+                                                       share(n, total)))
+        lines.append("")
+    lines += ["## Functions", "", "| Function | Samples | Share of all |", "| --- | --- | --- |"]
     for name, n in by_function.most_common(top):
         lines.append("| `%s` | %d | %s |" % (pretty.get(name, name)[:90], n, share(n, total)))
     lines += ["", "## Lines (the %d largest)" % top, "", "| Function | Line | Samples | Share of all |",
@@ -1043,6 +1113,8 @@ def main(argv=None):
     ap.add_argument("--lines", metavar="FUNCTION", nargs="*", help="with --analyse: the samples by source line "
                     "(of these functions alone, when named; with --span, of that part of the run), into "
                     "lines.md or lines-START-END.md")
+    ap.add_argument("--thread", help="with --analyse and --lines: one thread's samples alone (main, or a thread id), "
+                    "with the thread's samples by owner (round 242)")
     ap.add_argument("--compare", metavar="NAME", nargs="+", help="kept runs side by side, window by window")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--play", default=PLAY, help=argparse.SUPPRESS)
@@ -1065,7 +1137,7 @@ def main(argv=None):
         if args.lines is not None:
             if not os.path.exists(image):
                 raise SystemExit("speed: --lines needs the run's image-run.elf")
-            print(line_table(run_dir, image, span, args.lines, max(args.top, 40)), end="")
+            print(line_table(run_dir, image, span, args.lines, max(args.top, 40), args.thread), end="")
             return 0
         print(analyse(run_dir, image if os.path.exists(image) else None, args.top, span=span, every=args.every))
         return 0

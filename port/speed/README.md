@@ -36,6 +36,8 @@ From the worktree root, with Python 3, clang, nm and addr2line (no Wine):
                                                      # the processor time tables of that part of a kept run alone
     python3 port/speed/run.py --analyse camp-sw --span 480-720 --lines port_plan_textures
                                                      # its samples by source line (of the functions named, or all)
+    python3 port/speed/run.py --analyse camp-vk --span 480-780 --lines --thread main
+                                                     # the main thread alone: by owner, by function, by line
     python3 port/speed/test.py                       # the checks (no data needed)
 
 The data folder is `HALO2_PORT_DRIVE_D` (or `--data`), read only, as
@@ -68,6 +70,12 @@ with `--analyse` (round 241) writes the samples by source line, of the
 functions it names or of all the image's code, in the span when one is
 given, into `lines.md` or `lines-START-END.md`: addr2line's line for each
 sampled address, so an inlined helper's work shows on its own lines.
+`--thread main` (or a thread's id) with `--lines` (round 242) keeps that
+thread's samples alone (`lines-main.md`, `lines-START-END-main.md`) and
+adds two tables: the thread's samples by owner (the game's code, each
+port lane's files by the folders the lanes keep, the host's libraries
+and kernel) and its functions over all its code, the host's libraries
+included.
 
 The campaign's first level needs the physics library's start-up values
 (port/library): set `HALO2_PORT_XBE` to the player's own executable in
@@ -619,3 +627,69 @@ doing more (every pixel, the depth test after the shader, each
 triangle's planes again at each pixel). Compiled code of the software
 path's own steps would save about 15 to 30% of the drawing threads'
 time; the round's report has the cost and the steps.
+
+## What it found (round 242 of lane 2)
+
+The host's load was between 70 and 170 on 32 processors. Each measure
+below is from runs side by side in one batch, over the first level's
+steady scene (480 to 780 s of a 780 s campaign run: 188 draws and about
+6,800 triangles a frame).
+
+**The Vulkan path's main thread** (`--lines --thread main`, the start
+image, two batches): 19.2 and 19.9 ms of processor time a frame, so the
+main thread alone would allow about 50 frames a second. By owner: lane
+4's device files 49 to 51% (the vertex stage's runner
+`port_program_run` 39 to 40%, `port_stream_vertex` 5%), the C and maths
+libraries 23% (floorf 10.5%, called by the vertex stage; memcmp's SSE
+compare loop 5.5% and memcpy and memset 4.1%, which the table names
+after the nearest exported symbol, getspnam_r; the allocator 2.5%), the
+game 11 to 12% (no single function of it above 0.5%), lane 2's raster stage
+7% (the corners' assembly, the clips, the guard band, the cull), the
+kernel's clock entry 4% (the device's stage timers read the clock at
+each stage's entry and exit), llvmpipe 2%. The runner's hottest lines
+are the operand fetch (each part read through its swizzle), the switch
+on the operation and the writes through the masks: the cost of
+interpreting each step once a vertex. The C library names come from
+the nearest exported symbol; the hot addresses, disassembled, are
+memcmp's 64-byte compare loop (the device's compares of whole images
+with kept copies are its large calls in the code), the SSE copy and
+fill loops, and malloc's free lists. The memory time is not the near
+plane's two copies of a depth-on-w draw's triangles: a scratch tree
+that passed over them when no triangle crosses the plane
+(an exact test, none wrong in 800,000 random draws) left it the same,
+and the cut's own time fell by only 28%: many of the level's draws have
+a triangle across the plane.
+
+**The guard band** (`port_clip_guard`, `port_guard_count`, part
+"round 242"): the test of whether a triangle crosses the guard band
+takes the three corners' numbers in vectors, and a line no corner
+crosses is passed over. It is exact: a scratch test compared it with the
+starting code on 200,000 random draws (edge cases included) in the SSE
+unit's four flush modes, byte for byte, none different; three of four
+planted faults were found, and the fourth gives the same output by
+design. On the Vulkan main thread the guard functions cost 21 to 24%
+less (0.52 to 0.41 and 0.60 to 0.45 ms a frame), but the raster
+stage's whole share there moved by less than the noise (1.36 to 1.33
+and 1.52 to 1.50 ms a frame).
+
+**The software path's draws queued behind the device's thread**
+(`HALO2_PORT_RASTER_QUEUE`, part "round 242" of `graphics_raster.c`):
+`port_raster` copies a draw (its triangles, target, pixel state, the
+SSE and floating-point modes) into a ring of 256 and returns; one
+thread hands each queued draw to the drawing threads in order, and
+`port_raster_finish` waits until all are drawn. It does nothing until
+the device first calls `port_raster_finish` (lane 4's round 354 does,
+before anything reads or writes what a queued draw may touch), and it
+is off unless the switch is set (`1`, `notes`, or `check`), because the
+graphics tests read target memory with no device call between. It does
+the same work a frame (0.535 against 0.536 processor-seconds); it lets
+the game's main thread go on while the drawing threads draw, so it
+gains where the host has idle processors: 3.30 to 3.95 frames a second
+(+20%) in a batch of five runs (the process had 1.8 to 2.1 processors'
+worth of time), 2.59 to 2.72 (+5%) in a pair at a load of 150 to 200
+(1.4 to 1.5 processors), none in a batch of six at a load near 170 (1.4
+processors). `check` keeps a checksum of every texture stage's bytes
+when a draw is queued and compares it when the draw is drawn: in a
+whole campaign run into the level 883,591 stages were compared and none
+had changed (41,001 were left out because a queued draw draws into
+them, which the order keeps right).
