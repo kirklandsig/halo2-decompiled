@@ -2768,6 +2768,11 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // roll / guidance `vector3f rotated` temp 1006 (`4682 B, fr 0x11c`) / 1026 (`4709 B, fr 0x11c`); loop-head `k,j,i`
 // `sqrt` sum 1010 (`4682 B`); `if/else if` armed dispatch 1048 (`4737 B`); `short` wake player loop 1051 (`4715 B, fr
 // 0x110`); guidance `sinf`/`cosf` 1054 (`4718 B`). Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 976.
+// M3 lane 15 r233 (fast with 0xfaa30 and 0xfc330 MATCH; control 976): the loop-head and the speed curve's else-arm
+// average velocity copied from the `velocity` local 976 each, the collision `t` read from the record at both uses 976
+// and the guidance angle product written into both the sine and cosine calls 976 (the same code each);
+// `collision.unknown24 = NONE;` at the top of the loop body 1011. Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged
+// at 976.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {

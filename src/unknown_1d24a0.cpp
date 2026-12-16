@@ -1827,6 +1827,9 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // tie 381 (same code); `local_1`'s bit 13 as `!(unknown04 & 0x2000)` 963 (4259 B). The bit-25/26 pair already uses
 // retail's homes (+0x83 and +0x100 after the push); retail finishes bit 25 in ECX before bit 26 and loads the
 // component argument first, ours shifts bit 26 first and hoists the marker index read. Body unchanged at 381.
+// M3 lane 15 r233 (fast; control 381): the rigid-body lookup ahead of the two record bits 383; record bits 2/1 and
+// 25/26 tested as `(field_0 & mask) != 0` 381 each (same code); the marker record declared ahead of bits 25/26 381;
+// the slot clamp as a copy plus two plain `if`s 910 (4254 B). Body unchanged at 381.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
