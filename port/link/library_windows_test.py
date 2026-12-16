@@ -19,7 +19,7 @@ to the same cases on both builds:
 - import libraries made from the export lists of a folder of 32-bit Windows DLLs, and lld-link with the
   probe's flags; once for each C library DLL (msvcrt, ucrtbase).
 
-Three things differ from the Linux build, each for the object format's sake:
+Four things differ from the Linux build, each for the object format's sake:
 
 - The Linux link drops every section nothing reaches and then has no name missing. lld-link drops them
   too (/OPT:REF) but reports a name that only dropped code uses, so the link allows missing names
@@ -31,6 +31,11 @@ Three things differ from the Linux build, each for the object format's sake:
 - The movie fixture reads two variables that are private to the library's file; port/library/test.py
   makes them visible in the link's copy of the object, and so does this script (objcopy, which must know
   the Windows object format; the family is skipped with a reason when it does not).
+- The page fixture counts the calls of the game's scalar delete (since main's Codex lane B round 641):
+  port/library/test.py links it with the linker's --wrap of that name, which lld-link has no form of for
+  a Microsoft name. So the link's copies of the objects are renamed to the same effect (round 327,
+  wrap_copies): each object that calls the name calls the fixture's observer, and the observer's call of
+  the real one calls the name.
 
 The movie, compression and page allocator fixtures print one line for each check and DONE at the end:
 a family passes when its program ends with status 0, DONE is its last line and no line says FAIL. The
@@ -79,6 +84,12 @@ STARTUP_SOURCES = ("startup",)
 STARTUP_UNITS = ("unknown_31c520", "unknown_31c540", "unknown_31c7d0", "unknown_31c940", "unknown_3724f0")
 # variables private to a library file that its fixture reads (their names in a Windows object)
 MADE_VISIBLE = {"movie": ("_allocation_hook", "_release_hook")}
+# a call a fixture watches: port/library/test.py links the page fixture with the linker's --wrap of the
+# game's scalar delete (its MICROSOFT_SCALAR_DELETE), so every call of it reaches the fixture's observer and
+# the observer's own call reaches the real one. lld-link has no wrap for a Microsoft name, so the link's
+# copies of the objects are renamed to the same effect (wrap_copies): (the name, the observer, the
+# observer's name for the real one), as a Windows object names them
+WRAPPED = {"pages": (None, "_observe_page_delete", "_real_page_delete")}
 # the library's files are held to the warnings port/library/test.py holds them to on Linux
 STRICT = ["-Wall", "-Wextra", "-Werror"]
 SECTIONS = ["-ffunction-sections", "-fdata-sections"]
@@ -202,6 +213,39 @@ def main():
         p = run([tools["nm"], "-g", flag, "-P", obj])
         return set(line.split()[0] for line in p.stdout.splitlines() if line.split())
 
+    def wrap_copies(family, objects, fixture):
+        """The family's objects with a watched call wrapped (WRAPPED), as the Linux link's --wrap does:
+        in a copy of each object that calls the name and does not define it, the fixture's own apart,
+        the call goes to the fixture's observer; in a copy of the fixture, the observer's call of the
+        real one goes to the name. The fixture's own calls of the name stay the real one's. Returns
+        (the objects, a line on what was done); NotBuilt when objcopy cannot rename them."""
+        name, observer, real = WRAPPED[family]
+        name = name or getattr(library_test, "MICROSOFT_SCALAR_DELETE", None)
+        tool = shutil.which("objcopy")
+        if not name or not tool:
+            raise NotBuilt("objcopy cannot wrap the watched call in a Windows object (%s)" % (
+                "no objcopy" if not tool else "port/library/test.py names no scalar delete"))
+        done, callers = [], []
+        for obj in objects:
+            renames = []
+            if obj == fixture:
+                renames = ["--redefine-sym", "%s=%s" % (real, name)]
+            elif name in names(obj, "--undefined-only") and name not in names(obj, "--defined-only"):
+                renames = ["--redefine-sym", "%s=%s" % (name, observer)]
+                callers.append(obj.stem)
+            if not renames:
+                done.append(obj)
+                continue
+            copy = OUT / ("%s_wrapped.obj" % obj.stem)
+            p = run([tool] + renames + [obj, copy])
+            if p.returncode != 0 or not copy.exists():
+                raise NotBuilt("objcopy cannot wrap the watched call in a Windows object: %s" % p.stderr.strip()[-300:])
+            done.append(copy)
+        if not callers:
+            raise NotBuilt("no object of the family calls %s, which its fixture watches" % name)
+        return done, "%s wrapped for the fixture in %d objects (%s), as the Linux link's --wrap" % (
+            name, len(callers), ", ".join(callers))
+
     # the objects every family's link has: the host layer, the compiler layer's runtime, the start-up
     try:
         host = OUT / "host_windows.obj"
@@ -278,6 +322,10 @@ def main():
             own[0] = seen
         # the library's objects first: of a name defined twice the link keeps the first
         objects = own + [fixture] + call_objs + more + [compat, host]
+        if family in WRAPPED:
+            objects, wrapped = wrap_copies(family, objects, fixture)
+            own = objects[:len(own)]         # the library's objects (or their copies) are still the first
+            how.append(wrapped)
         system, _, _, _ = probe.windows_decorated_libraries(tools, dll_dir, OUT, run,
                                                             objects + list(start_objects.values()))
         programs, lacking = {}, 0

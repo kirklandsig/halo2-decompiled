@@ -296,7 +296,12 @@ display driver, where its windows open and nothing reaches a display. The
 Windows step comes before the Linux run (--run), so a long run does not hold
 the Windows image back; Ctrl+C during the Windows run lets the program end
 by itself (it gets the interrupt too; Wine is never stopped from here), and
-the Linux run is then left out.
+the Linux run is then left out. With --sample the Windows run is sampled
+too, read from its Wine process while it goes, never stopped: the game
+time, the script threads, the --watch values (by the image's map) and the
+picture, in windows/; no thread's place. A stream of the Windows program
+longer than windows/run.log keeps is written whole beside it
+(windows/run-stdout.txt, run-stderr.txt), as the Linux run's.
 
 --reuse keeps an object (and with --windows a Windows object) whose
 command, the object's own path left out, is this run's and which is newer
@@ -4063,9 +4068,26 @@ def watch_place(expr, addrs):
     return addrs[name], placed
 
 
-def watch_globals(image, specs):
+def watch_moved(addr, steps, delta):
+    """An expression's address and steps (watch_place's) with each
+    global's address moved by delta, its indexes' too: the Windows run's
+    globals where Wine put the image (its map's addresses are at
+    WINDOWS_BASE). The steps' offsets and the pointers read stay as they
+    are."""
+    moved = []
+    for step in steps:
+        if step[0] == "index" and step[1][0] == "expression":
+            inner = watch_moved(step[1][1][0], step[1][1][1], delta)
+            step = ("index", ("expression", inner), step[2], step[3])
+        moved.append(step)
+    return (addr + delta) & 0xffffffff, moved
+
+
+def watch_globals(image, specs, names=None):
     """--watch's specs resolved in the image: [(spec, address, steps,
     kind)] in the order given, the specs it cannot place, and {spec: why}.
+    The globals' addresses are the image's symbol table's (nm), or names'
+    ({plain name: address}; the Windows run's, from its map) when given.
     A spec is an optional LABEL=, a global's NAME (its name in the game's
     source: a Microsoft name's or a plain one), steps, and an optional
     kind (watch_parse): +OFFSET or -OFFSET adds to the address; ->OFFSET
@@ -4092,15 +4114,18 @@ def watch_globals(image, specs):
     if not parsed:
         return [], bad, why
     want = set(n for spec, label, expr, kind in parsed for n in watch_names(expr))
-    p = subprocess.run([find_tool("nm") or "nm", str(image)], capture_output=True, text=True, errors="replace")
     addrs = {}
-    for line in p.stdout.splitlines():
-        parts = line.split()
-        if len(parts) != 3 or parts[1] not in "BbDdGgSsRr":
-            continue
-        m = re.match(r"^\??(\w+?)(?:$|[^\w])", parts[2])
-        if m and m.group(1) in want:
-            addrs.setdefault(m.group(1), int(parts[0], 16))
+    if names is not None:
+        addrs = dict((n, names[n]) for n in want if n in names)
+    else:
+        p = subprocess.run([find_tool("nm") or "nm", str(image)], capture_output=True, text=True, errors="replace")
+        for line in p.stdout.splitlines():
+            parts = line.split()
+            if len(parts) != 3 or parts[1] not in "BbDdGgSsRr":
+                continue
+            m = re.match(r"^\??(\w+?)(?:$|[^\w])", parts[2])
+            if m and m.group(1) in want:
+                addrs.setdefault(m.group(1), int(parts[0], 16))
     # an index by label names the position in parsed; the watches kept are
     # renumbered, and one whose index's watch was left out is left out too
     kept = {}
@@ -4326,10 +4351,19 @@ def write_samples(out, sampler, where, game_code):
             named[addr] = "%s+0x%x (%s)" % (fn[1], addr - fn[0], fn[2] or "the host's code") if fn else where(addr)
         return named[addr]
     main_counts, inner_counts, nmain, running = collections.Counter(), collections.Counter(), 0, 0
+    # a sampler that reads no thread's place (WindowsSampler): a row a sample
+    threads = getattr(sampler, "threads", True)
     with open(out / "samples.tsv", "w") as f:
-        f.write("seconds\tthread\tdoing\tat\tcalls (innermost first; ? a return address that may be stale)\t"
-                "game time\tpicture\n")
+        if threads:
+            f.write("seconds\tthread\tdoing\tat\tcalls (innermost first; ? a return address that may be "
+                    "stale)\tgame time\tpicture\n")
+        else:
+            f.write("seconds\tgame time\tpicture\n")
         for seconds, rows, scripts, picture in sampler.samples:
+            if not threads:
+                f.write("%.2f\t%s\t%s\n" % (seconds, "" if not scripts or scripts[0] is None else scripts[0],
+                                             "%s %d" % (picture[0], picture[1]) if picture else ""))
+                continue
             gtime = "" if not scripts or scripts[0] is None else str(scripts[0])
             pic = "%s %d" % (picture[0], picture[1]) if picture else ""
             for tid, is_main, nr, sp, pc, chain in rows:
@@ -4356,7 +4390,9 @@ def write_samples(out, sampler, where, game_code):
                     inner_counts[inner] += 1
     lines = []
     note = "%d samples every %g s (samples.tsv), the run stopped %d times to read them" % (
-        len(sampler.samples), sampler.every, sampler.stops)
+        len(sampler.samples), sampler.every, sampler.stops) if threads else \
+        "%d samples every %g s (samples.tsv), read while the run went (it is never stopped, so one sample's " \
+        "values are read a moment apart; no thread's place is read)" % (len(sampler.samples), sampler.every)
     if nmain:
         top = ", ".join("%s %d%%" % (n, 100 * c // nmain) for n, c in main_counts.most_common(12))
         inner = ", ".join("%s %d%%" % (n, 100 * c // nmain) for n, c in inner_counts.most_common(8))
@@ -4959,22 +4995,36 @@ def write_run_log(out, head, outs, errs):
     root adds to the game's code, a long trace), each byte as the run wrote
     it; one an earlier run of the tag left is deleted. Returns a note for
     the summary ("" when both streams fit in run.log)."""
-    whole = []
-    parts = []
-    for label, name, text in (("standard output", "run-stdout.txt", outs),
-                              ("standard error", "run-stderr.txt", errs)):
+    parts, note = keep_streams(out, (("standard output", "run-stdout.txt", outs),
+                                     ("standard error", "run-stderr.txt", errs)))
+    (out / "run.log").write_text(head + "\n" + "\n".join("# %s\n%s" % part for part in parts), encoding="latin-1")
+    return note
+
+
+def keep_streams(out, streams):
+    """A run's streams for its run.log (streams: [(label, the name of its
+    whole file, text)]): [(heading, the part run.log keeps)] and a note for
+    the summary ("" when every stream fits). A stream longer than
+    RUN_LOG_KEEP is written whole beside run.log as out/NAME, each
+    character as one byte (latin-1, as run.log), and run.log keeps its last
+    RUN_LOG_KEEP characters under a heading that names the file ("its last
+    N characters; the whole of it in NAME", the words a harness looks for);
+    a shorter stream stays whole in run.log, and the file an earlier run
+    left under its name is deleted. Both runs use it: write_run_log (the
+    Linux run, '# ' headings) and windows_run ('--- ' headings)."""
+    whole, parts = [], []
+    for label, name, text in streams:
         path = out / name
         if len(text) > RUN_LOG_KEEP:
             path.write_text(text, encoding="latin-1")
             whole.append("%s (%d lines)" % (name, text.count("\n")))
-            parts.append("# %s (its last %d characters; the whole of it in %s)\n%s" % (
-                label, RUN_LOG_KEEP, name, text[-RUN_LOG_KEEP:]))
+            parts.append(("%s (its last %d characters; the whole of it in %s)" % (label, RUN_LOG_KEEP, name),
+                          text[-RUN_LOG_KEEP:]))
         else:
             if path.exists():
                 path.unlink()
-            parts.append("# %s\n%s" % (label, text))
-    (out / "run.log").write_text(head + "\n" + "\n".join(parts), encoding="latin-1")
-    return ("the whole of a stream longer than run.log keeps: " + ", ".join(whole)) if whole else ""
+            parts.append((label, text))
+    return parts, ("the whole of a stream longer than run.log keeps: " + ", ".join(whole)) if whole else ""
 
 
 def remove_run_files(proot, before, extra=()):
@@ -6093,6 +6143,7 @@ WINDOWS_OBJECT_FOLDERS = ("obj", "port", "keep")   # what --reuse keeps of windo
 WINDOWS_PATH_SETTINGS = ("HALO2_PORT_GAMEPAD_SCRIPT", "HALO2_PORT_FRAME_FILE", "HALO2_PORT_XBE")
 WINDOWS_DRIVE_PREFIX = "HALO2_PORT_DRIVE_"
 WINDOWS_FIND_EVERY = 0.5           # seconds between two searches for the Windows run's process
+WINDOWS_MAP_SECTION_RE = re.compile(r"^[0-9a-f]{4}:[0-9a-f]{8}$")   # a map row's section:offset
 # prctl's option that makes a process the parent of its orphaned
 # descendants: the desktop start's processes are orphans (Wine starts each
 # one a few processes down), and a host that limits tracing to descendants
@@ -6978,6 +7029,112 @@ def windows_progress_fields(probe, win, rows):
     return got, ("not read: " + ", ".join(missing)) if missing else ""
 
 
+def windows_globals(map_file):
+    """{plain name: address} of the Windows image's names outside its code
+    sections, from lld-link's map (its section table's CODE class marks
+    those): a Microsoft name's own name (?NAME@@... gives NAME) and a C
+    name without its leading underscore, the first of a name kept. These
+    are the names --watch and the script threads' globals use, as the
+    Linux run reads them from its image's symbol table."""
+    try:
+        text = Path(map_file).read_text(errors="replace")
+    except OSError:
+        return {}
+    code, got = set(), {}
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) == 4 and WINDOWS_MAP_SECTION_RE.match(parts[0]) and parts[1].endswith("H"):
+            if parts[3] == "CODE":
+                code.add(parts[0].split(":")[0])
+            continue
+        if len(parts) < 4 or not WINDOWS_MAP_SECTION_RE.match(parts[0]) or \
+                not re.match(r"^[0-9a-f]{8,16}$", parts[2]) or parts[0].split(":")[0] in code:
+            continue
+        name = parts[1]
+        m = re.match(r"^\?(\w+?)(?:$|[^\w])", name) if name.startswith("?") else \
+            re.match(r"^_(\w+)$", name)
+        if m:
+            got.setdefault(m.group(1), int(parts[2], 16))
+    return got
+
+
+class WindowsCode:
+    """The Windows image's names by address, from its map's rows
+    ([(address, name)] sorted, windows_map), for write_samples as
+    ImageCode serves a Linux run's: function(address) gives (start, name,
+    None) of the name at or before an address of the running image (delta:
+    where Wine put the image less WINDOWS_BASE), the name demangled, or None
+    outside the image's names."""
+
+    def __init__(self, rows, delta=0):
+        self.rows, self.keys, self.delta, self.names = rows, [a for a, n in rows], delta, {}
+
+    def function(self, address):
+        at = address - self.delta
+        i = bisect.bisect_right(self.keys, at) - 1
+        if i < 0 or at - self.rows[i][0] >= 0x100000:
+            return None
+        start, name = self.rows[i]
+        if name not in self.names:
+            self.names[name] = demangle_all([name]).get(name, name)
+        return start + self.delta, self.names[name], None
+
+
+class WindowsSampler:
+    """--sample for the Windows run (--windows-run): every SECONDS, what
+    Sampler reads of a Linux run's memory, from the run's Wine process
+    while it runs (WindowsProgressReader calls take once it has found the
+    process): the game time and the script threads (read_scripts), the
+    --watch values (read_watches) and the frame file's picture. The
+    globals are the image's map's (windows_globals), moved to where Wine
+    put the image (at). The process is never stopped (a Wine process is
+    never stopped from here), so one sample's values are read a moment
+    apart, and no thread's place is read (threads False: write_samples
+    writes a row a sample)."""
+    threads = False
+    stops = 0
+
+    def __init__(self, map_file, every, frame_file=None, watch=()):
+        self.every, self.frame_file = every, frame_file
+        rows = windows_map(map_file)[0]
+        names = windows_globals(map_file)
+        self.code = WindowsCode(rows)
+        self.script_addrs = dict((n, names[n]) for n in SCRIPT_GLOBALS) \
+            if all(n in names for n in SCRIPT_GLOBALS) else {}
+        self.watches, self.watch_bad, self.watch_why = watch_globals(None, watch, names) if watch else ([], [], {})
+        self.watched, self.samples, self.last, self.delta = [], [], 0.0, 0
+
+    def at(self, base):
+        """The image is at base in the run's process: the globals moved
+        there (once)."""
+        delta = base - WINDOWS_BASE
+        if not delta or self.delta:
+            return
+        self.delta = self.code.delta = delta
+        self.script_addrs = dict((n, (a + delta) & 0xffffffff) for n, a in self.script_addrs.items())
+        self.watches = [(spec,) + watch_moved(addr, steps, delta) + (kind,)
+                        for spec, addr, steps, kind in self.watches]
+
+    def due(self, now):
+        return now - self.last >= self.every
+
+    def take(self, read_mem, seconds):
+        self.last = time.time()
+        scripts = read_scripts(read_mem, self.script_addrs) if self.script_addrs else None
+        if self.watches:
+            self.watched.append((seconds, read_watches(read_mem, self.watches)))
+        picture = None
+        if self.frame_file is not None:
+            try:
+                raw = Path(self.frame_file).read_bytes()
+                fn = frame_numbers(self.frame_file) if raw[:2] == b"BM" else None
+                if fn:
+                    picture = ("%08x" % (zlib.crc32(raw[54:]) & 0xffffffff), fn[2], fn[3])
+            except OSError:
+                pass
+        self.samples.append((seconds, [], scripts, picture))
+
+
 class WindowsProgressReader(threading.Thread):
     """Reads the progress fields of the Windows run's image (fields:
     [(label, address in the image's map, struct format)]; the devices'
@@ -6987,18 +7144,30 @@ class WindowsProgressReader(threading.Thread):
     of (seconds, values) when the values changed, from the first read. The
     process is looked for every WINDOWS_FIND_EVERY seconds until found
     (windows_image_process, by marker: the run's own HALO2_PORT_ROOT
-    setting). Reading ends when the process has ended (its memory reads
-    nothing) or at stop(); problem says why nothing was read, when nothing
-    was."""
+    setting). With a sampler (WindowsSampler, --sample) its samples are
+    taken from the same process when due. Reading ends when the process
+    has ended (its memory reads nothing: the image's first bytes are read
+    each time too) or at stop(); problem says why nothing was read, when
+    nothing was."""
 
-    def __init__(self, image, marker, fields, t0):
+    def __init__(self, image, marker, fields, t0, sampler=None):
         threading.Thread.__init__(self, daemon=True)
         self.image, self.marker, self.fields, self.t0 = image, marker, list(fields), t0
+        self.sampler = sampler
         self.rows, self.done = [], threading.Event()
         self.pid, self.problem = None, "the run's process was not found"
 
     def run(self):
         mem, last, searched, base = None, None, 0.0, None
+
+        def read_mem(addr, n):
+            if addr is None or addr <= 0 or n <= 0:
+                return None
+            try:
+                mem.seek(addr)
+                return mem.read(n)
+            except (OSError, ValueError, OverflowError):
+                return None
         try:
             while not self.done.wait(PROGRESS_INTERVAL):
                 if mem is None:
@@ -7014,8 +7183,10 @@ class WindowsProgressReader(threading.Thread):
                     except OSError as e:
                         self.problem = "the run's process (%d) cannot be read: %s" % (self.pid, e.strerror)
                         return
+                    if self.sampler is not None:
+                        self.sampler.at(base)
                 values, why = [], ""
-                for label, address, fmt in self.fields:
+                for label, address, fmt in [("the image's first bytes", WINDOWS_BASE, "<H")] + self.fields:
                     size = struct.calcsize(fmt)
                     try:
                         mem.seek(address - WINDOWS_BASE + base)
@@ -7026,14 +7197,17 @@ class WindowsProgressReader(threading.Thread):
                         why = why or "it read %d bytes of %s" % (len(data), label)
                         break
                     values.append(struct.unpack(fmt, data)[0])
-                if len(values) != len(self.fields):
-                    if last is None:
+                if len(values) != len(self.fields) + 1:
+                    if last is None and not (self.sampler and self.sampler.samples):
                         self.problem = "the run's process (%d) cannot be read: %s" % (self.pid, why)
                     return                   # the process has ended
                 self.problem = ""
-                if tuple(values) != last:
-                    last = tuple(values)
+                values = tuple(values[1:])
+                if self.fields and values != last:
+                    last = values
                     self.rows.append((time.time() - self.t0, last))
+                if self.sampler is not None and self.sampler.due(time.time()):
+                    self.sampler.take(read_mem, time.time() - self.t0)
         finally:
             if mem is not None:
                 mem.close()
@@ -7190,10 +7364,14 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
     counter = next((a for a, n in map_rows if n == "_" + WORK_COUNTER), None)
     if counter is not None:
         pfields.append((WORK_LABEL, counter, "<I"))
+    # --sample: the game time, the script threads, the --watch values and
+    # the frame file's picture, read from the same process while it runs
+    sampler = WindowsSampler(image.with_suffix(".map"), args.sample, frame_file, args.watch) \
+        if getattr(args, "sample", None) else None
     reaper = False
     t0 = time.time()
-    reader = WindowsProgressReader(image, "HALO2_PORT_ROOT=" + env["HALO2_PORT_ROOT"], pfields, t0) \
-        if pfields else None
+    reader = WindowsProgressReader(image, "HALO2_PORT_ROOT=" + env["HALO2_PORT_ROOT"], pfields, t0, sampler) \
+        if pfields or sampler else None
     out_path, err_path = rdir / "stdout.txt", rdir / "stderr.txt"
     where, whole, waited_out, stopped_at = "", None, False, None
     if reader is not None:
@@ -7245,21 +7423,27 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
         child_subreaper(False)
     if stopped_at is not None:
         getattr(args, "interrupted", []).append("the Windows run (Ctrl+C after %.0f s)" % stopped_at)
-    outs = out_path.read_text(errors="replace").replace("\r", "")
-    errs = err_path.read_text(errors="replace").replace("\r", "")
+    # each stream as the program wrote it, each byte one character
+    # (latin-1, as the Linux run's run.log), its carriage returns taken out
+    outs = out_path.read_bytes().decode("latin-1").replace("\r", "")
+    errs = err_path.read_bytes().decode("latin-1").replace("\r", "")
+    streams = [("standard output", "run-stdout.txt", outs), ("standard error", "run-stderr.txt", errs)]
     if args.windows_desktop:
-        wine_errs = (rdir / "wine-stderr.txt").read_text(errors="replace").replace("\r", "")
+        wine_errs = (rdir / "wine-stderr.txt").read_bytes().decode("latin-1").replace("\r", "")
         head_line = "%s under Wine%s, %.1f s, exit %s (the program's status %s; Wine's explorer exit %s)" % (
             image.name, where, took, status, "0x%08X" % whole if whole is not None else "not written",
             wine_status)
-        tail = "\n--- Wine's own standard error\n%s\n" % wine_errs[-RUN_LOG_KEEP:]
+        streams.append(("Wine's own standard error", "run-wine-stderr.txt", wine_errs))
     else:
         head_line = "%s under Wine, %.1f s, exit %s" % (image.name, took, status)
-        tail = ""
     if stopped_at is not None:
         head_line += " (Ctrl+C after %.0f s)" % stopped_at
-    (win / "run.log").write_text("%s\n--- standard output\n%s\n--- standard error\n%s\n%s"
-                                 % (head_line, outs[-RUN_LOG_KEEP:], errs[-RUN_LOG_KEEP:], tail))
+    # run.log keeps each stream's last RUN_LOG_KEEP characters; a longer
+    # stream is written whole beside it, as the Linux run's (keep_streams:
+    # windows/run-stdout.txt, run-stderr.txt), and its heading names the file
+    parts, whole_note = keep_streams(win, streams)
+    (win / "run.log").write_text(head_line + "\n" + "".join("--- %s\n%s\n" % part for part in parts),
+                                 encoding="latin-1")
     rows, _ = windows_map(image.with_suffix(".map"))
     keys = [a for a, n in rows]
     mdem = dict(wdem)
@@ -7327,8 +7511,8 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
     pads = RUNTIME_PAD_RE.findall(both)
     if pads:
         rlines.append(("pad", "runtime", "%d lines; last: %s" % (len(pads), pads[-1]), "", ""))
-    note = ""
-    if reader is not None:
+    note = "; " + whole_note if whole_note else ""
+    if reader is not None and pfields:
         # what it reached while it ran (WindowsProgressReader), in
         # progress.tsv and the words of the Linux run's progress row
         if reader.rows:
@@ -7344,6 +7528,15 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
             note += "; what it reached: not read (%s)" % reader.problem
     elif pnote:
         rlines.append(("progress", "", "", "", pnote))
+    if sampler is not None:
+        # the samples' files in windows/ and the Linux run's samples rows
+        if sampler.samples:
+            snote, slines = write_samples(win, sampler, lambda a: "0x%08x" % a, lambda fn: True)
+            rlines.extend(slines)
+            note += "; samples: " + snote
+        else:
+            rlines.append(("samples", "", "", "", "none taken: " + reader.problem))
+            note += "; samples: none taken (%s)" % reader.problem
     if frame_file is not None:
         fn = frame_numbers(frame_file)
         fnote = "the newest frame: %d x %d, %d pixels not black, %d distinct colours" % fn[:4] if fn \
@@ -8418,7 +8611,9 @@ def main():
                          "each thread's place and call chain, the game's script threads and game time, "
                          "and the frame file's picture (with --frame): samples.tsv, scripts.tsv, and "
                          "run.txt's lines on the functions the main thread spent its samples in, the "
-                         "game time's steps back and the pictures seen again")
+                         "game time's steps back and the pictures seen again. With --windows-run too: the "
+                         "Windows run's game time, script threads, --watch values and pictures, read from "
+                         "its Wine process without stopping it (no thread's place), in windows/")
     ap.add_argument("--watch", action="append", default=[],
                     metavar="[LABEL=]NAME[+OFFSET|-OFFSET|->OFFSET|+[INDEX&MASK]*SCALE...][:SIZE|:float[N]|:double]",
                     help="with --sample: also read a value at each sample, from the global NAME (its name "
