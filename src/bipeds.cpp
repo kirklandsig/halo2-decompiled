@@ -3759,6 +3759,13 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // without biped_tick_length). On the index form, the count read directly at both uses 91, through a fresh lookup
 // at the call 74 or at the test 74. NOT kept: the 53 needs the getter and flag helpers together. With the
 // original masks the getter gives 73, with the original body selection the flag helpers give 78. Held as a patch.
+// M3 lane 16 r278 (fast screen with 0xe0d70, 0xe0e00, 0x1d5120, 0x1c3770 and 0xe1a80, MATCH each run; control 63 at
+// 245 B, +0x1a). Reading: retail narrows all three 0x6000 clears to `and byte [esi+0x349], 0x9f`; ours puts 0x9fff in
+// EDI for the two success-path clears (two uses), so only the failure clear narrows. Forms: the clears as the
+// flags_348_bits field_d/field_e pair at all three sites 63 (same code); the count read again at the call through
+// `biped->unknown3aa` 82 (253 B: merged into BL, the argument leaves EBX for the stack); the body selected by a NONE
+// start and an `if` 63 (same code); the body as a char selected into a short by if/else, widened for the call, 73
+// (258 B); word_flags_set pairs at all three clears 100 (271 B). Body unchanged.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {
