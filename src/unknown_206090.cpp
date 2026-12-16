@@ -1903,6 +1903,16 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // list declared after the query call 1291; the magnitude helper's copy declared const 1291; the result flag declared
 // ahead of the three counters, each counter on its own line 1292; the query buffer declared ahead of the hit list 1291;
 // the impact record declared at the top of the contact pass body 1364 (6249 B). Body unchanged.
+// M3 lane GA r166 (12 untried compiled fast trials with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0 MATCH
+// every run, 0 caveats; control 1291 at 6238/6238 B, +0x2, fr=0x5cc; body unchanged): existing `object_get` for the
+// owner object lookup, a file-local inline sign helper for the steering sign, and `0.9f *` ahead of the friction terms
+// all tie 1291 (`6238 B`, same code); declaring `use_planar_velocity` ahead of the `field_82` branch 1327 (`6249 B`);
+// squaring inside the push-down `MIN` argument 1329 (`6238 B`); static-friction `<=` arm first 1340 (`6238 B`);
+// `*(long *)(local_1 + 0x44) > 0` in the epilogue and by-value `c_type_47f957` member getters on a typed impact view
+// both 1356 (`6238 B`); reversed wobble-scale multiplication 1365 (`6249 B`); `rate * game_time` ahead of the wobble
+// phase factor 1387 (`6238 B`); a file-local handle-list struct with an early-return append method 1416 (`6217 B`);
+// existing `normalize_inline` at the two `function_206094` sites 1422 (`6134 B, fr=0x5b4`, dropping 0x18 of copy slots).
+// Body unchanged at 1291.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

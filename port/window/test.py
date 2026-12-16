@@ -109,8 +109,13 @@ display's place and the free room to stand-ins of the test's
 give a place of the test's, and check each step of the display's rule:
 the free room and full screen's place from the step that still gives
 one, the last reading that gave a size when none does, full screen
-refused while none ever has. script sets HALO2_PORT_GAMEPAD_SCRIPT by its
-Windows path: the window leaves the first port to the script.
+refused while none ever has. cut makes those calls fail and cuts the
+window to nothing with the system's own size call, as Wine's system did
+while another program of its prefix started: the window must leave it
+while the display reads no size, ask for its size again once it reads
+one (and say so once), and keep the player's own size. script sets
+HALO2_PORT_GAMEPAD_SCRIPT by its Windows path: the window leaves the
+first port to the script.
 
 On a host without the window library the modes that need it are reported
 as skipped and the rest must pass. Also: the window's C files compile for
@@ -124,7 +129,9 @@ program, each mode's output, summary.txt).
 
 import argparse
 import ast
+import contextlib
 import importlib.util
+import io
 import os
 import pathlib
 import re
@@ -169,7 +176,7 @@ WINDOWS_TEST = "window_test_windows.c"
 WINE_C_LIBRARY = "msvcrt"
 WINE_SYSTEM_LIBRARIES = ("kernel32", "ntdll", "winmm")
 WINE_MODES = ("no-display", "frames", "input", "resize", "scale-auto", "fullscreen-display", "display-fail",
-              "display-none", "script", "close")
+              "display-none", "cut", "script", "close")
 WINDOWS_CLOSE_STATUS = 0xC000013A
 
 # the map lines of the map mode: a gamepad's line (left alone), a first
@@ -442,18 +449,47 @@ def demo_end(log, demo, env, data, fake):
         "the Windows program": ("status\t5\tstill going after 300 s (the start-up ended it)\t304.2 s\t\ndesktop\tx\n",
                                 "the Windows program ended with status 5: still going after 300 s (the start-up "
                                 "ended it)"),
+        # the link's own row of it (round 325 of port/link.py): read before
+        # the first line's notes, whole, whatever the first line says
+        "the ended row": (DEMO_END_HEAD + "stand-ins asked\nthread\t1 (main)\tx\t\t\nended\tfault\t" +
+                          DEMO_END_FAULT + "\t\t\n", DEMO_END_FAULT),
+        "the ended row's whole note": (DEMO_END_HEAD + "the run ended by signal 6 (run.log); the port runtime "
+                                       "refused made_up\nended\tsignal\tthe run ended by signal 6 (run.log); "
+                                       "the port runtime refused made_up of 0x1, called from made_up_caller+0x47\t\t\n",
+                                       "the run ended by signal 6 (run.log); the port runtime refused made_up of 0x1, "
+                                       "called from made_up_caller+0x47"),
+        "the time limit and its end row": (DEMO_END_HEAD + "the run was still going after 5 s: at the time limit it "
+                                           "was in 0x1 (outside the image's code)\nend\ttime limit\tthen it ended "
+                                           "through exit with the exit-time functions (exit 5, 1.1 s after the "
+                                           "signal)\t\t\nended\ttime limit\tthe run was still going after 5 s: at "
+                                           "the time limit it was in 0x1 (outside the image's code); then it ended "
+                                           "through exit\t\t\n",
+                                           "the run was still going after 5 s; then it ended through exit with the "
+                                           "exit-time functions (exit 5, 1.1 s after the signal)"),
+        "the time limit, its ended row first": (DEMO_END_HEAD + "the run was still going after 5 s (stopped; "
+                                                "run.log)\nended\ttime limit\tthe run was still going after 5 s "
+                                                "(stopped; run.log); then the handler ended it at once\t\t\nend\t"
+                                                "time limit\tthen the handler ended it at once, with no exit-time "
+                                                "function (exit 3)\t\t\n",
+                                                "the run was still going after 5 s; then the handler ended it at once, "
+                                                "with no exit-time function (exit 3)"),
+        "an empty ended row": (DEMO_END_HEAD + "the run ended with exit 0 (run.log)\nended\texit\t\t\t\n",
+                               "the run ended with exit 0 (run.log)"),
         "no run": (DEMO_END_HEAD + "not run", None),
         "nothing": ("", None),
         # only the first line's notes say it: a later row that quotes one does not
         "a later row": ("image-run.elf linked, 1 bytes\nsignal\t11\t" + DEMO_END_FAULT + "\n", None),
+        # the first line is the link's notes, never a row
+        "a first line made like the row": ("ended\tfault\t" + DEMO_END_FAULT + "\t\t\n", None),
         # a note that only holds the words is not the run's end
         "words inside a note": (DEMO_END_HEAD + "stand-ins asked; where the run stopped at signal 11 is not said", None),
     }
     wrong = [name for name, (text, want) in notes.items() if demo.run_end(text) != want]
     checks.append(("PASS" if not wrong else "FAIL", "demo",
-                   "how a run ended, from the link's report: the first line's own note of it for %d kinds of end "
-                   "(%s), a time limit's and an interrupt's cut before where the game was, the Windows program's "
-                   "status row, and none where the report does not say%s" % (
+                   "how a run ended, from the link's report: its ended row, whole, before the first line's own "
+                   "note (an empty one passed over), for %d kinds of end (%s), a time limit's and an interrupt's "
+                   "cut before where the game was with the end row's words after it, the Windows program's status "
+                   "row, and none where the report does not say%s" % (
                        sum(1 for _, want in notes.values() if want), ", ".join(
                            name for name, (_, want) in notes.items() if want),
                        "; wrong: " + ", ".join(wrong) if wrong else "")))
@@ -659,7 +695,18 @@ def demo_sound(log, demo, env):
     checks.append(("PASS" if limits and demo.queue_limits(ROOT) == limits else "FAIL", "demo",
                    "demo.py reads the sound's queue limits from the tree's sound: %s ms" % (
                        "%d to %d" % limits if limits else "none found")))
-    default = str(min(limits[1], 2000)) if limits else "?"
+    # the sound device's own clock (port/sound/mixer.c reads its setting):
+    # with it demo.py's default queue is at most 1000 ms, without it 2000
+    try:
+        clock = "HALO2_PORT_SOUND_TICK_MS" in (ROOT / "port" / "sound" / "mixer.c").read_text()
+    except OSError:
+        clock = False
+    most_default = 1000 if clock else 2000
+    checks.append(("PASS" if demo.sound_clock(ROOT, {}) == clock and
+                   not demo.sound_clock(ROOT, {"HALO2_PORT_SOUND_TICK_MS": "0"}) else "FAIL", "demo",
+                   "demo.py reads whether the tree's sound device renders on its own clock (%s here), and takes "
+                   "the clock's setting at 0 as off" % ("yes" if clock else "no")))
+    default = str(min(limits[1], most_default)) if limits else "?"
 
     def settings(p):
         return dict(line.strip().split("=", 1) for line in p.stdout.splitlines()
@@ -690,7 +737,8 @@ def demo_sound(log, demo, env):
                    "  the sound: on, through the host's auto output, with a queue of %s ms" % default in
                    p.stdout.splitlines() else "FAIL", "demo",
                    "demo.py --sound: the host's auto output with a queue of %s ms (the most the tree's sound takes, "
-                   "up to 2000), the wave file's switch taken out (it would take the sound's place)" % default))
+                   "up to %d %s the device's own clock), the wave file's switch taken out (it would take the sound's "
+                   "place)" % (default, most_default, "with" if clock else "without")))
     p = run(dry + ["--sound", "alsa", "--sound-queue", "500", "--", "--press", "a-button@60/1"], log, env=quiet)
     s = settings(p)
     command = next((line for line in p.stdout.splitlines() if line.startswith("  command: ")), "")
@@ -723,8 +771,9 @@ def demo_sound(log, demo, env):
                    str(limits[1] if limits else 2000) else "FAIL", "demo",
                    "demo.py's --sound-queue rules over the environment's queue"))
     # another tree's sound: its limits are the ones taken (lane 11's queue
-    # with a lead takes up to 10000), the default stays at 2000; a tree
-    # whose limits cannot be read gives demo.py's own
+    # with a lead takes up to 10000), the default stays at 2000 without the
+    # device's clock and 1000 with it; a tree whose limits cannot be read
+    # gives demo.py's own
     fake = OUT / "demo-sound-tree"
     shutil.rmtree(fake, ignore_errors=True)
     (fake / "port" / "sound").mkdir(parents=True)
@@ -737,6 +786,11 @@ def demo_sound(log, demo, env):
         "enum { least_queue_ms = 10, most_queue_ms = 1500 };\n")
     narrow = demo.queue_limits(fake)
     missing = demo.queue_limits(fake / "none")
+    no_clock = demo.sound_clock(fake, {})
+    (fake / "port" / "sound" / "mixer.c").write_text('static const char *tick = "HALO2_PORT_SOUND_TICK_MS";\n')
+    ticking = demo.sound_clock(fake, {})
+    ticking_off = demo.sound_clock(fake, {"HALO2_PORT_SOUND_TICK_MS": " 0"})
+    ticking_on = demo.sound_clock(fake, {"HALO2_PORT_SOUND_TICK_MS": "20"})
     shutil.rmtree(fake)
     checks.append(("PASS" if wide == (20, 10000) and unread == missing == demo.QUEUE_LIMITS and narrow == (10, 1500) and
                    demo.sound_settings("auto", None, {}, wide)["HALO2_PORT_SOUND_QUEUE_MS"] == "2000" and
@@ -747,6 +801,45 @@ def demo_sound(log, demo, env):
                    "demo.py's queue with another tree's sound: its limits taken (%s), the default at most 2000 ms "
                    "(and the tree's most below that), demo.py's own limits %s when the tree's cannot be read" % (
                        wide, demo.QUEUE_LIMITS)))
+    def queue(*given):
+        # the queue demo.py sets, or its refusal's text
+        made = demo.sound_settings(*given)
+        return made.get("HALO2_PORT_SOUND_QUEUE_MS") if isinstance(made, dict) else made
+
+    checks.append(("PASS" if not no_clock and ticking and not ticking_off and ticking_on and
+                   queue("auto", None, {}, wide, True) == "1000" and
+                   queue("auto", None, {}, (10, 800), True) == "800" and
+                   queue("auto", None, {}, wide, False) == "2000" and
+                   queue("auto", None, {"HALO2_PORT_SOUND_QUEUE_MS": "4000"}, wide, True) == "4000" and
+                   queue("auto", "6000", {}, wide, True) == "6000"
+                   else "FAIL", "demo",
+                   "with the sound device's own clock in another tree's sound (its mixer.c reads the clock's "
+                   "setting) the default queue is at most 1000 ms (lane 11's measures of the first level on a busy "
+                   "host), and the tree's most below that; at 2000 ms without it or with the setting at 0; "
+                   "--sound-queue and the environment's queue still rule"))
+    # the same through demo.py's own dry run, in a made-up tree whose sound
+    # has the clock, and then without it
+    tree = OUT / "demo-sound-clock-tree"
+    shutil.rmtree(tree, ignore_errors=True)
+    (tree / "port" / "window").mkdir(parents=True)
+    (tree / "port" / "sound").mkdir(parents=True)
+    shutil.copy(WINDOW / "demo.py", tree / "port" / "window" / "demo.py")
+    (tree / "port" / "sound" / "host_output.c").write_text("enum { least_queue_ms = 10, most_queue_ms = 10000 };\n")
+    (tree / "port" / "sound" / "mixer.c").write_text('static const char *tick = "HALO2_PORT_SOUND_TICK_MS";\n')
+    queues = []
+    for name, extra in (("clock", {}), ("clock off", {"HALO2_PORT_SOUND_TICK_MS": "0"}), ("no clock", None)):
+        if extra is None:
+            (tree / "port" / "sound" / "mixer.c").unlink()
+            extra = {}
+        p = subprocess.run([sys.executable, "port/window/demo.py", "--dry-run", "--data", str(data), "--driver", "dummy",
+                            "--sound"], cwd=tree, capture_output=True, text=True, errors="replace",
+                           env=dict(quiet, **extra))
+        log.append("$ (in %s, %s) demo.py --dry-run --sound\n%s%s" % (tree, name, p.stdout, p.stderr))
+        queues.append(settings(p).get("HALO2_PORT_SOUND_QUEUE_MS") if p.returncode == 0 else "exit %d" % p.returncode)
+    shutil.rmtree(tree)
+    checks.append(("PASS" if queues == ["1000", "2000", "2000"] else "FAIL", "demo",
+                   "demo.py --sound's dry run in a made-up tree: a queue of 1000 ms where its sound has the clock, "
+                   "2000 ms with the clock's setting at 0 and where it has none (%s)" % ", ".join(map(str, queues))))
     made_up = "\n".join(["link: building"] + ["port window: line %d" % i for i in range(12)] +
                         ["sound: auto output: alsa", "port graphics: other", "sound: alsa output: 3 underruns, 0 frames "
                          "dropped", "  sound: not at the start"])
@@ -799,6 +892,170 @@ def demo_sound(log, demo, env):
                    "out; a frame's line with no counts line beside it has no rate, and a frame with a few pixels "
                    "lit is not called black" % (
                        demo.FRAME_ROWS_FIRST, demo.FRAME_ROWS_LAST)))
+    # the run's stretches: rows in a row of one kind, the rate over each
+    # from the row before it (from the window's opening for the first)
+    stretches = demo.frame_stretches(rows)
+    lines = demo.stretch_table(rows)
+    expect = [("changing pictures", 100, 100, 1, 100 / 2.5, 100.0, 100.0),
+              ("changing pictures", 200, 200, 1, 100 / 67.75, 100.0 * 62000 / 307200, 100.0 * 62000 / 307200),
+              ("black", 300, 400, 2, 200 / 19.75, 0.0, 0.0),
+              ("changing pictures", 500, 500, 1, 100 / 100.5, 75.0, 75.0),
+              ("the same picture", 600, 600, 1, 100 / 9.5, 75.0, 75.0)]
+    checks.append(("PASS" if len(stretches) == len(expect) and
+                   all(got[0] == want[0] and got[1][0] == want[1] and got[2][0] == want[2] and got[3] == want[3] and
+                       got[4] is not None and abs(got[4] - want[4]) < 1e-9 and abs(got[5] - want[5]) < 1e-9 and
+                       abs(got[6] - want[6]) < 1e-9
+                       for got, want in zip(stretches, expect)) and
+                   len(lines) == 6 and lines[0].split() == ["frames", "seconds", "rows", "a", "second", "not", "black",
+                                                            "what"] and
+                   lines[1].split() == ["100", "2.50", "1", "40.00", "100.0", "%", "changing", "pictures"] and
+                   lines[2].split() == ["200", "70.25", "1", "1.48", "20.2", "%", "changing", "pictures"] and
+                   lines[3].split() == ["300", "to", "400", "80.00", "to", "90.00", "2", "10.13", "0", "%", "black"] and
+                   lines[4].split() == ["500", "190.50", "1", "1.00", "75.0", "%", "changing", "pictures"] and
+                   lines[5].split() == ["600", "200.00", "1", "10.53", "75.0", "%", "the", "same", "picture"] and
+                   demo.frame_stretches([]) == [] and demo.stretch_table([]) == [] else "FAIL", "demo",
+                   "after the frames' table demo.py prints the run's stretches: rows in a row that are black, the "
+                   "same picture as the row before or changing pictures (a full picture and the load's screen "
+                   "apart), each with its frames and seconds, its rows, its frames a second from the row before it "
+                   "(from the window's opening for the first) and the least and most share of pixels not black"))
+    # changing pictures split where the share lit moves by more than the
+    # step from the row before; a slow drift stays one stretch
+    def lit_rows(shares):
+        return [((i + 1) * 100, (i + 1) * 10.0, 10.0, 640, 480, int(307200 * share / 100), "%08x" % (i + 1))
+                for i, share in enumerate(shares)]
+    jumps = demo.frame_stretches(lit_rows([100, 95, 80, 85, 75, 74, 90]))
+    drift = demo.frame_stretches(lit_rows([100, 92, 84, 76, 68]))
+    checks.append(("PASS" if demo.STRETCH_SHARE_STEP == 10.0 and
+                   [(st[1][0], st[2][0], st[3], st[5], st[6]) for st in jumps] ==
+                   [(100, 200, 2, 95.0, 100.0), (300, 600, 4, 74.0, 85.0), (700, 700, 1, 90.0, 90.0)] and
+                   [(st[1][0], st[2][0], st[5], st[6]) for st in drift] == [(100, 500, 68.0, 100.0)] else "FAIL", "demo",
+                   "a stretch of changing pictures ends where the share of pixels not black moves by more than %g "
+                   "points from the row before, down or up (100, 95 | 80, 85, 75, 74 | 90), and a slow drift by "
+                   "less each row stays one stretch (100, 92, 84, 76, 68); each stretch's least and most share are "
+                   "its rows' own" % demo.STRETCH_SHARE_STEP))
+    few = demo.stretch_table([(100, 1.0, None, 640, 480, 3, "0000aaaa"), (200, 2.0, None, 640, 480, 0, "811c9dc5"),
+                              (300, 2.0, None, 640, 480, 0, "811c9dc5")])
+    long_run = [(n * 100, n * 10.0, 10.0, 640, 480, 0 if n % 2 else 1000 + n, "%08x" % n) for n in range(1, 51)]
+    cut = demo.stretch_table(long_run)
+    checks.append(("PASS" if few[1].split()[-4:] == ["<0.1", "%", "changing", "pictures"] and
+                   few[2].split() == ["200", "to", "300", "2.00", "to", "2.00", "2", "200.00", "0", "%", "black"] and
+                   len(cut) == 1 + demo.STRETCH_ROWS_FIRST + 1 + demo.STRETCH_ROWS_LAST and
+                   "10 stretches left out" in cut[1 + demo.STRETCH_ROWS_FIRST] and
+                   cut[1].split()[0] == "100" and cut[demo.STRETCH_ROWS_FIRST].split()[0] == "2000" and
+                   cut[demo.STRETCH_ROWS_FIRST + 2].split()[0] == "3100" and cut[-1].split()[0] == "5000"
+                   else "FAIL", "demo",
+                   "a stretch of a few lit pixels is not said to have none (<0.1 %%), a stretch whose rows share one "
+                   "time has its rate from the row before, and the stretches of a long run keep their first %d and "
+                   "last %d and say how many were left out" % (demo.STRETCH_ROWS_FIRST, demo.STRETCH_ROWS_LAST)))
+    text = demo.frames_file_text(rows + [(700, 300.0, None, 640, 480, 5, "0000dddd")])
+    file_rows = [line.split("\t") for line in text.splitlines()]
+    checks.append(("PASS" if text.endswith("\n") and len(file_rows) == 8 and
+                   file_rows[0] == ["frame", "seconds", "a second", "width", "height", "not black", "checksum",
+                                    "what"] and
+                   file_rows[1] == ["100", "2.50", "40.00", "640", "480", "307200", "0000aaaa", "changing pictures"] and
+                   file_rows[3][-1] == file_rows[4][-1] == "black" and file_rows[6][-1] == "the same picture" and
+                   file_rows[7] == ["700", "300.00", "", "640", "480", "5", "0000dddd", "changing pictures"]
+                   else "FAIL", "demo",
+                   "the whole frames' table as a file: a heading and a tab-separated row for every line of counts, "
+                   "with what each row shows, an empty rate where the counts line is missing"))
+    work = OUT / "demo-frames"
+    shutil.rmtree(work, ignore_errors=True)
+    (work / "out" / "windows").mkdir(parents=True)
+    long_log = "\n".join(["port window: 640 x 480 (scale 1), the opening line"] +
+                         [line for n in range(1, 91) for line in counts_group(
+                             n * 100, n * 2.0, 50.0, 0 if n in (40, 41) else 1000 + n % 3, "%08x" % (n % 3))])
+    (work / "long.log").write_text(long_log)
+    (work / "plain.log").write_text("port window: 640 x 480 (scale 1), the opening line\n")
+    frames_cmd = [sys.executable, "port/window/demo.py", "--frames"]
+    p_long = run(frames_cmd + [str(work / "long.log")], log)
+    p_plain = run(frames_cmd + [str(work / "plain.log")], log)
+    p_none = run(frames_cmd + [str(work / "no-such.log"), str(work / "long.log")], log)
+    out_long = p_long.stdout.splitlines()
+    checks.append(("PASS" if p_long.returncode == 0 and "rows left out" not in p_long.stdout and
+                   sum(1 for line in out_long if re.match(r"^  +\d+ +[\d.]+ +[\d.]+ +\d+ of 307200 ", line)) == 90 and
+                   "its stretches:" in out_long and
+                   any(line.split()[:3] == ["4000", "to", "4100"] and line.endswith("black") for line in out_long) and
+                   p_plain.returncode == 1 and "none: no line of counts" in p_plain.stdout and
+                   p_none.returncode == 2 and "no-such.log" in p_none.stderr and
+                   p_none.stdout.count("its stretches:") == 1 else "FAIL", "demo",
+                   "demo.py --frames LOG prints an earlier run's whole frames' table (all 90 rows) and its stretches "
+                   "without running anything; a log with no lines of counts says so (status 1), one that cannot be "
+                   "read too (status 2), and the others are still printed"))
+    out = work / "out"
+    (out / "run.log").write_text(counted)
+    (out / "windows" / "run.log").write_text(long_log)
+    (out / "run.txt").write_text("the run was still going after 30.0 s: at the time limit it was in the frame loop\n")
+    began = time.time() - 5
+    printed = io.StringIO()
+    with contextlib.redirect_stdout(printed):
+        demo.report_run(out, began, {})
+    said = printed.getvalue().splitlines()
+    tsv = (out / "frames.tsv").read_text() if (out / "frames.tsv").is_file() else ""
+    tsv_windows = (out / "windows" / "frames.tsv").read_text() if (out / "windows" / "frames.tsv").is_file() else ""
+    heading = [i for i, line in enumerate(said) if line.startswith("the run's stretches by those rows")]
+    checks.append(("PASS" if tsv == demo.frames_file_text(rows) and
+                   tsv_windows == demo.frames_file_text(demo.frame_rows(long_log)) and len(heading) == 2 and
+                   said[heading[0] + 1].split()[:3] == ["frames", "seconds", "rows"] and
+                   said[heading[0] + 2 + len(expect)] == "  the whole table, a row for every line of counts: %s" % (
+                       out / "frames.tsv") and
+                   "  the whole table, a row for every line of counts: %s" % (out / "windows" / "frames.tsv") in said and
+                   said[-3].startswith("how the run ended") and said[-2] == "  the run was still going after 30.0 s" and
+                   said[-1] == "  the run's time limit (--seconds) ended it"
+                   else "FAIL", "demo",
+                   "after a run demo.py prints the run's stretches after the frames' table, writes the whole table "
+                   "beside each log (%s, the Windows program's too) and says where, and still ends with how the run "
+                   "ended" % demo.FRAMES_FILE))
+    shutil.rmtree(work, ignore_errors=True)
+    # a long run: the link keeps the last part of each stream in run.log
+    # and the whole stream beside it (port/link.py, write_run_log), naming
+    # the file in the stream's heading; demo.py reads the stream whole, so
+    # the opening line, the first level's lines and every frame are there
+    shutil.rmtree(work, ignore_errors=True)
+    cut_out = work / "cut"
+    cut_out.mkdir(parents=True)
+    opening = "port window: 640 x 480 (scale 1), the opening line of a long run"
+    loader_line = "Physics library start-up values were not found. Set HALO2_PORT_XBE."
+    stderr = "\n".join([opening, loader_line] + [line for n in range(1, 31) for line in counts_group(
+        n * 100, n * 3.0, 33.3, 0 if n in (10, 11) else 2000 + n % 4, "%08x" % (n % 4))]) + "\n"
+    keep = 1500
+    stdout = "port link: stand-in: g_484b38 points at a zero-filled record of 64 bytes (stop 8: the physics " \
+             "solver's scratch block)\n"
+    cut_log = "image-run.elf: 30 frames\n# standard output\n%s\n# standard error (its last %d characters; the whole of " \
+              "it in run-stderr.txt)\n%s" % (stdout, keep, stderr[-keep:])
+    (cut_out / "run.log").write_text(cut_log, encoding="latin-1")
+    (cut_out / "run-stderr.txt").write_text(stderr, encoding="latin-1")
+    (cut_out / "run.txt").write_text("the run stopped at signal 11 (a memory fault) in a function of the physics "
+                                     "library\n")
+    began = time.time() - 5
+    whole_text, read = demo.log_text(cut_out / "run.log", began)
+    old_text, old_read = demo.log_text(cut_out / "run.log", time.time() + 60)
+    (cut_out / "run-other.log").write_text(cut_log.replace(stderr[-keep:], stderr[-keep:-1] + "?"),
+                                           encoding="latin-1")
+    odd_text, odd_read = demo.log_text(cut_out / "run-other.log", began)
+    (cut_out / "run-other.log").unlink()
+    p_cut = run([sys.executable, "port/window/demo.py", "--frames", str(cut_out / "run.log")], log)
+    printed = io.StringIO()
+    with contextlib.redirect_stdout(printed):
+        demo.report_run(cut_out, began, {})
+    said = printed.getvalue().splitlines()
+    table = (cut_out / "frames.tsv").read_text() if (cut_out / "frames.tsv").is_file() else ""
+    checks.append(("PASS" if read == [cut_out / "run-stderr.txt"] and whole_text.endswith(stderr) and
+                   len(demo.frame_rows(whole_text)) == 30 and old_read == [] and
+                   0 < len(demo.frame_rows(old_text)) < 30 and odd_read == [] and
+                   len(table.splitlines()) == 31 and
+                   "  (its stream read whole from %s: the log keeps only its last part)" % (
+                       cut_out / "run-stderr.txt") in said and
+                   "  " + opening in said and "  " + loader_line in said and "  " + stdout.strip() in said and
+                   any("stop 9" in line for line in said[-2:]) and p_cut.returncode == 0 and
+                   sum(1 for line in p_cut.stdout.splitlines()
+                       if re.match(r"^  +\d+ +[\d.]+ +[\d.]+ +\d+ of 307200 ", line)) == 30 and
+                   "its stream read whole from" in p_cut.stdout else "FAIL", "demo",
+                   "a long run's log whose standard error the link cut (its last part in run.log, the whole in "
+                   "run-stderr.txt, named in the stream's heading): demo.py reads the stream whole, so the "
+                   "window's opening line, all 30 frames, the loader's line and the stop-9 hint after the fault "
+                   "are there (after a run and with --frames), and says it did; a whole file older than the run, or one that does not end with the "
+                   "part the log kept, is not read"))
+    shutil.rmtree(work, ignore_errors=True)
     stand = "port link: stand-in: g_484b38 points at a zero-filled record of 64 bytes (stop 8: the physics solver's " \
             "scratch block)"
     loader = "Physics library start-up values were not found. Set HALO2_PORT_XBE."
@@ -1095,6 +1352,11 @@ def wine_checks(probe, win_objs, log):
             checks.append(("PASS" if said == 1 and "as the display's free room is not known" in error_text else "FAIL",
                            "windows", "display-none: the opening line says the free room is not known, and one "
                                       "line says full screen cannot be had (%d)" % said))
+        if mode == "cut":
+            said = sum("the system cut the window's size while the display read no size" in line
+                       for line in error_text.splitlines())
+            checks.append(("PASS" if said == 1 else "FAIL", "windows",
+                           "cut: one line on the standard error says the window asked for its size again (%d)" % said))
         if mode == "script":
             checks.append(("PASS" if "as a gamepad in port 1 (port 0 left to the gamepad script)" in error_text
                            else "FAIL", "windows", "script: the opening line says the window's port and the one "

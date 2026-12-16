@@ -221,6 +221,58 @@ def test_analysis():
           "host maths library")
 
 
+def test_by_time():
+    """Round 240: the frames a second by time, an image run's counts from
+    the device's notes (stream draws, triangles), and the processor time
+    tables of a part of the run (--span)."""
+    check("slices: every 30 s, the last one shorter; none for 0",
+          run.slices(65, 30) == [("0-30 s", 0.0, 30), ("30-60 s", 30.0, 60), ("60-65 s", 60.0, 65)] and
+          run.slices(65, 0) == [], run.slices(65, 30))
+    notes = "backend\theadless\nframe\t12\nsize\t640 x 480\ntriangles\t500\ndraws from vertex streams\t40\n" \
+            "triangles the cull mode dropped\t9\n"
+    check("the notes' counts: the frame, the stream draws, the triangles (not the other triangle lines)",
+          run.note_counts(notes) == (12, 40, 500) and run.note_counts("frame\t3\n") == (3, 0, 0) and
+          run.note_counts("size\t1 x 1\n") is None, str(run.note_counts(notes)))
+    d = os.path.join(OUT, "by-time")
+    shutil.rmtree(d, ignore_errors=True)
+    os.makedirs(d)
+    pid = 1000
+    # 0-20 s: 100 samples on the main thread (speed_test_three's place);
+    # 20-40 s: 100 on thread 1001 (speed_test_one's): addresses with no
+    # program are named all the same, so the span is told by the threads
+    rows = [(i * 200, pid, 0x10) for i in range(100)] + [(20000 + i * 200, 1001, 0x20) for i in range(100)]
+    write_samples(os.path.join(d, "samples.bin"), rows, pid)
+    with open(os.path.join(d, "samples.bin.maps"), "w") as f:
+        f.write("")
+    with open(os.path.join(d, "progress.tsv"), "w") as f:
+        f.write("seconds\tframes presented\tdraw calls\ttriangles\n")
+        for sec in range(0, 41):
+            frames = sec * 2 if sec <= 20 else 40 + (sec - 20)
+            f.write("%d.00\t%d\t%d\t%d\n" % (sec, frames, frames * 5, frames * 100))
+    with open(os.path.join(d, "report.json"), "w") as f:
+        json.dump({"settings": {"script": "campaign.txt", "graphics": "vulkan", "seconds": 40},
+                   "summary": {"gamepad": []}}, f)
+    check("frames_at reads an image run's triangles column", run.frames_at(run.read_tsv(
+        os.path.join(d, "progress.tsv")))[2] == (2.0, 4, 20, 400))
+    text = run.analyse(d, None, top=5, every=10)
+    with open(os.path.join(d, "speed.json")) as f:
+        data = json.load(f)
+    sl = data.get("slices", [])
+    check("frames a second by time: a row every 10 s, the triangles and draws a frame",
+          "## Frames a second by time" in text and len(sl) == 4 and abs(sl[0]["fps"] - 2.0) < 0.01 and
+          abs(sl[3]["fps"] - 1.0) < 0.01 and abs(sl[0]["triangles per frame"] - 100) < 0.01 and
+          abs(sl[2]["draws per frame"] - 5) < 0.01, [(round(x["fps"], 2), x["triangles per frame"]) for x in sl])
+    check("the whole run's window has its triangles a frame", abs(data["windows"][0]["triangles per frame"] - 100)
+          < 0.01)
+    part = run.analyse(d, None, top=5, every=10, span=(20, 40))
+    check("--span: the tables of that part alone, into their own file, speed.json kept",
+          "of 20 to 40 s of the run alone (100 samples)" in part and "| thread ? | 100 |" in part and
+          "| main thread |" not in part.split("## Processor time by thread")[1] and
+          os.path.exists(os.path.join(d, "table-20-40.md")) and json.load(open(os.path.join(d, "speed.json"))) == data,
+          part.split("## Processor time by thread")[1][:200])
+    shutil.rmtree(d, ignore_errors=True)
+
+
 def test_command():
     class A:
         pass
@@ -344,6 +396,48 @@ def test_census():
     shutil.rmtree(base, ignore_errors=True)
 
 
+def test_lines():
+    """Round 241: the samples by source line (run.py --lines) on a made-up
+    samples file at the test program's two functions: each function's
+    line named in its own source, the functions named alone, a span, and
+    samples outside the image's code left out."""
+    exe = os.path.join(OUT, "speed_program")
+    if not os.path.exists(exe) or not have("addr2line"):
+        print("lines: skipped (no test program)")
+        return
+    syms = run.Symbols(exe)
+    three = one = 0
+    for a, n in zip(syms.addresses, syms.names):
+        if n == "speed_test_three":
+            three = a
+        elif n == "speed_test_one":
+            one = a
+    d = os.path.join(OUT, "lines")
+    shutil.rmtree(d, ignore_errors=True)
+    os.makedirs(d)
+    pid = 1000
+    # 0-10 s: 60 samples in speed_test_three; 10-20 s: 30 in speed_test_one
+    # and 10 in a library outside the image
+    rows = [(i * 100, pid, three + 4) for i in range(60)]
+    rows += [(10000 + i * 300, pid, one + 4) for i in range(30)]
+    rows += [(10000 + i * 900, pid, 0xef000010) for i in range(10)]
+    write_samples(os.path.join(d, "samples.bin"), rows, pid)
+    with open(os.path.join(d, "samples.bin.maps"), "w") as f:
+        f.write("08048000-08100000 r-xp 00000000 00:00 0 %s\n" % exe)
+        f.write("ef000000-ef100000 r-xp 00000000 00:00 0 /lib/libc.so.6\n")
+    text = run.line_table(d, exe)
+    rows_of = [l for l in text.splitlines() if l.startswith("| `speed_test_")]
+    check("lines: each function's samples on a line of its own source",
+          any("speed_test_three` | speed_program.c:" in l and "| 60 |" in l for l in rows_of) and
+          any("speed_test_one` | speed_program.c:" in l and "| 30 |" in l for l in rows_of), rows_of)
+    check("lines: samples outside the image's code are counted in all, not named",
+          "in the image's code: 90" in text and "Samples: 100" in text and "libc" not in text)
+    text = run.line_table(d, exe, span=(10.0, 20.0), functions=("speed_test_one",))
+    check("lines: a span and a function named alone", "Samples from 10 to 20 s: 40" in text and
+          "speed_test_three" not in text and "| `speed_test_one` | 30 | 75.0% |" in text and
+          os.path.exists(os.path.join(d, "lines-10-20.md")))
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     for name in ("HALO2_PORT_DRIVE_D",):
@@ -354,10 +448,12 @@ def main():
     else:
         test_sampler()
     test_analysis()
+    test_by_time()
     test_command()
     test_compare()
     test_plan_check()
     test_census()
+    test_lines()
     failed = [n for n, ok in results if not ok]
     print("speed test: %d checks, %d pass, %d fail" % (len(results), len(results) - len(failed), len(failed)))
     return 1 if failed else 0

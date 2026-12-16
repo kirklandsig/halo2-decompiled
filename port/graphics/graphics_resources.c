@@ -195,6 +195,8 @@ PORT_GFX_EXPORT(D3DResource_IsBusy, "_D3DResource_IsBusy@4");
 BOOL WINAPI port_D3DResource_IsBusy(struct D3DResource *resource)
 {
 	(void)resource;
+	/* round 354: finished with everything means every queued draw drawn */
+	port_raster_wait();
 	return FALSE;
 }
 
@@ -204,6 +206,7 @@ PORT_GFX_EXPORT(D3DResource_BlockUntilNotBusy, "_D3DResource_BlockUntilNotBusy@4
 void WINAPI port_D3DResource_BlockUntilNotBusy(struct D3DResource *resource)
 {
 	(void)resource;
+	port_raster_wait();
 }
 
 /* D3D::BlockOnResource(resource): function_13d80 waits on the back buffer
@@ -211,6 +214,7 @@ void WINAPI port_D3DResource_BlockUntilNotBusy(struct D3DResource *resource)
 void __stdcall port_BlockOnResource(struct D3DResource *resource)
 {
 	(void)resource;
+	port_raster_wait();
 }
 
 /* ---- locks ---- */
@@ -222,6 +226,9 @@ static void port_lock(struct D3DPixelContainer const *container, DWORD face, UIN
 	void const *rectangle)
 {
 	struct port_level l;
+	/* round 354: the game reads or writes the bits after a lock: every
+	   queued software draw is drawn first */
+	port_raster_wait();
 	if (!locked)
 		return;
 	locked->pBits = NULL;
@@ -290,6 +297,7 @@ void WINAPI port_D3DVolumeTexture_LockBox(struct D3DVolumeTexture *texture, UINT
 	struct port_level l;
 	(void)box;
 	(void)flags;
+	port_raster_wait();
 	if (!locked)
 		return;
 	locked->pBits = NULL;
@@ -310,6 +318,8 @@ PORT_GFX_EXPORT(D3DPalette_Lock2, "_D3DPalette_Lock2@8");
 D3DCOLOR *WINAPI port_D3DPalette_Lock2(struct D3DPalette *palette, DWORD flags)
 {
 	(void)flags;
+	/* round 354: a queued draw may still read the colours */
+	port_raster_wait();
 	if (!palette || !palette->Data)
 		return NULL;
 	return (D3DCOLOR *)port_video_pointer(palette->Data);
