@@ -315,6 +315,17 @@ void port_program_counts(unsigned long *runs, unsigned long *faults);
 /* one vertex through the selected program, the vertex registers as its
    inputs; 1 when it ran */
 int port_program_run(float const inputs[PORT_VERTEX_REGISTERS][4], struct port_vertex_out *out);
+/* round 352: whether the selected program writes a constant (then each
+   vertex depends on the vertices run before it, and none is run twice
+   nor reused) */
+int port_program_writes_constants(void);
+/* round 352: with HALO2_PORT_VERTEX_PLAN=check, the vertices run both
+   ways and compared, and those that differed */
+void port_program_check_counts(unsigned long *checked, unsigned long *different);
+/* round 352: of a draw's vertices through indices, those taken from the
+   draw's own earlier run of the same index; with the vertex plan's check,
+   those also run again and compared, and those that differed */
+void port_stream_reuse_counts(unsigned long *reused, unsigned long *checked, unsigned long *different);
 
 /* ---- triangles (graphics_raster.c) ---- */
 
@@ -671,6 +682,30 @@ int port_pixel_shade(struct port_pixel_state const *state, float const diffuse[4
 /* the alpha test (0: the pixel is not written) and the blend with the
    target's word, into color */
 int port_pixel_finish(struct port_pixel_state const *state, float color[4], DWORD destination);
+/* round 352, for lane 2's compiled pixel program (graphics_pixel.c, its
+   round 237; graphics_raster.c calls it): made once a draw from the
+   state, a band's part of it per drawing thread (PORT_RASTER_THREADS
+   bands at most), and a pixel through it as through port_pixel_shade,
+   port_pixel_lods_at and port_pixel_finish. The mode is
+   HALO2_PORT_PIXEL_PLAN's; port_pixel_rounds_nearest whether the host
+   rounds a channel's byte to the nearest, ties to even. Declared here so
+   the two files need no declarations of their own; the definitions are
+   lane 2's. */
+#define PORT_RASTER_THREADS 8
+struct port_pixel_plan;
+int port_pixel_plan_mode(void);
+struct port_pixel_plan *port_pixel_plan_begin(struct port_pixel_state const *state);
+void port_pixel_plan_band(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state);
+void port_pixel_plan_end(struct port_pixel_plan *plan);
+int port_pixel_plan_checking(struct port_pixel_plan const *plan);
+int port_pixel_plan_shade(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state,
+	float const diffuse[4], float const specular[4], float const texture[4][4], float fog, float out[4]);
+void port_pixel_plan_lods_at(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state *state,
+	struct port_lod_planes const *planes, float column, float row, float lods[PORT_TEXTURE_STAGES]);
+int port_pixel_plan_finish(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state,
+	float color[4], DWORD destination);
+void port_pixel_plan_bytes(struct port_pixel_plan *plan, unsigned band, int same);
+int port_pixel_rounds_nearest(void);
 /* with the alpha test on, how close the colour's alpha, as the byte the
    test compares, is to its reference: PORT_CLOSE_ALPHA within one step,
    PORT_CLOSE_ALPHA_FOUR within four, else 0 */
@@ -1010,6 +1045,15 @@ void port_vulkan_submit_counts(unsigned long counts[3]);
    was used up in the middle of a frame and the commands went on to the
    host device without a wait */
 void port_vulkan_carry_counts(unsigned long counts[7]);
+/* round 352: depth buffers made colour bytes on the host device for a
+   draw that reads the depth buffer's memory as a colour texture, and such
+   reads left to the way through the memory */
+void port_vulkan_depth_colour_counts(unsigned long counts[2]);
+/* round 352: the textures' bytes compared at a draw with the copy kept
+   from their last filling, of them found changed (the image filled
+   again), textures with no room for a copy (the hash for them), and the
+   bytes the copies hold now */
+void port_vulkan_texture_compare_counts(unsigned long counts[4]);
 /* round 350: the present's part of the backend: the memory's newer pixels
    to the back buffer's image, with window set a copy of the image into a
    buffer of host memory for the window recorded with the frame's commands
@@ -1057,6 +1101,11 @@ struct port_shader_key
 	   the storage buffer, in core SPIR-V alone; 0: the host device's own
 	   weighing (graphics_vulkan.c sets it) */
 	int weigh;
+	/* round 352 (lane 2's request): 1 where the host device was opened
+	   with 64-bit integers in shaders (its shaderInt64 feature), so a
+	   shader may use them; 0 where it has none or
+	   HALO2_PORT_VULKAN_WIDE_INTEGERS is 0 (graphics_vulkan.c sets it) */
+	int wide_integers;
 	/* 1: the shader blends the pixel with the target's itself, in the
 	   software path's steps (port_pixel_finish), reading the target's
 	   pixel as an input attachment (binding 6) in the order the pixels

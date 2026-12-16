@@ -49,6 +49,9 @@ extern "C" void *__cdecl memset(void *block, int value, unsigned int size);
 extern "C" int __cdecl memcmp(const void *a, const void *b, unsigned int size);
 extern "C" int __cdecl strncmp(const char *a, const char *b, unsigned int size);
 extern "C" char *__cdecl strstr(const char *text, const char *part);
+/* round 352: the host C library's, for the textures' compare switch */
+extern "C" char *__cdecl getenv(const char *name);
+extern "C" int __cdecl strcmp(const char *a, const char *b);
 
 static void *g_device;
 static D3DSurface *g_back;
@@ -1148,6 +1151,153 @@ int main()
 				(checking || targets_after[4] == targets_before[4]) : carry_after[5] == carry_before[5]));
 		printf("note a target read by a draw into it: copies made on the host device %lu, images copied to the memory "
 			"%lu\n", carry_after[5] - carry_before[5], targets_after[4] - targets_before[4]);
+	}
+
+	/* ---- round 352: the depth buffer's memory read as a linear 32-bit
+	   colour texture of its own size and pitch, as the title menus' draw
+	   that reads the back buffer on one stage reads it on another, once a
+	   frame: each texel is the depth buffer's word there (the 24-bit depth
+	   above the stencil byte), read as blue (the stencil), green, red and
+	   alpha. The depth and stencil are cleared to two values (all of them,
+	   then a rectangle), and a 64 x 32 corner of the texture is drawn on
+	   the back buffer on whole pixels, point read, with no blend and no
+	   alpha test: each pixel must hold the word the depth buffer's memory
+	   holds there, as a lock gives it after. With the backend on the words
+	   are made from the depth image on the host device: no image comes to
+	   the memory for the read (one comes at the lock) ---- */
+	{
+		static D3DTexture words;
+		D3DLOCKED_RECT locked;
+		unsigned long made_before[2], made_after[2], targets_before[8], targets_after[8];
+		bool read = true;
+		DWORD wrong = 0, first_got = 0, first_wanted = 0;
+		memset(&words, 0, sizeof(words));
+		words.Common = 0x40001;
+		words.Data = g_depth->Data;
+		words.Format = 0x11229;          /* linear, flat, 0x12 (32 bits, with alpha), one level */
+		words.Size = ((g_width * 4 / 64 - 1) << 24) | ((g_height - 1) << 12) | (g_width - 1);
+		port_vulkan_depth_colour_counts(made_before);
+		port_backend_counts(targets_before);
+		D3DDevice_SetRenderTarget(g_back, g_depth);
+		set_viewport(0, 0, g_width, g_height);
+		D3DDevice_Clear(0, NULL, 1 | 2, 0, 0.25f, 0x5a);
+		set_viewport(16, 8, 32, 16);
+		D3DDevice_Clear(0, NULL, 1 | 2, 0, 0.75f, 0xa5);
+		clear(0xff000000);
+		set_text_registers(1.0f, 1.0f);
+		text_states();
+		D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+		D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+		D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+		sampler_states(0, 1);
+		plain_program(1, 8);
+		D3DDevice_SetTexture(0, (D3DBaseTexture *)&words);
+		glyph(200, 100, 64, 32, 0, 0, 0xffffffff);
+		D3DDevice_SetTexture(0, NULL);
+		port_vulkan_depth_colour_counts(made_after);
+		port_backend_counts(targets_after);
+		port_backend_read_back_buffer(g_read, g_width * g_height * 4);
+		D3DSurface_LockRect(g_depth, &locked, NULL, 0);
+		for (long y = 0; y < 32; y++)
+			for (long x = 0; x < 64; x++)
+			{
+				DWORD wanted = ((DWORD const *)((BYTE const *)locked.pBits + y * locked.Pitch))[x];
+				if (read_pixel(200 + x, 100 + y) != wanted)
+				{
+					if (!wrong++)
+					{
+						first_got = read_pixel(200 + x, 100 + y);
+						first_wanted = wanted;
+					}
+					read = false;
+				}
+			}
+		/* the two cleared values are both in the corner read */
+		read = read && ((DWORD const *)locked.pBits)[0] != ((DWORD const *)((BYTE const *)locked.pBits +
+			10 * locked.Pitch))[20];
+		TEST_CHECK("pixel", drawing ? "the depth buffer's memory read as a 32-bit colour texture: each pixel holds the "
+			"depth buffer's word, the words made from the depth image on the host device, with no image copied to "
+			"the memory for the read" : "the depth buffer's memory read as a 32-bit colour texture: each pixel holds "
+			"the depth buffer's word",
+			read && (drawing ? made_after[0] == made_before[0] + 1 && targets_after[4] == targets_before[4] :
+				made_after[0] == made_before[0]));
+		printf("note the depth buffer read as a colour texture: words made on the host device %lu, left to the memory "
+			"%lu, images copied to the memory before the lock %lu; %lu pixels wrong (the first %08lx, wanted %08lx)\n",
+			made_after[0] - made_before[0], made_after[1] - made_before[1], targets_after[4] - targets_before[4],
+			(unsigned long)wrong, (unsigned long)first_got, (unsigned long)first_wanted);
+	}
+
+	/* ---- round 352: a texture whose bytes are written again between two
+	   draws of a frame, through the pointer its lock gave before the first
+	   (no call of the device's between), as the game may write a texture
+	   it reads: each draw reads the bytes the memory held when it was
+	   drawn. A 64 x 32 linear texture drawn on whole pixels, point read,
+	   then a row of it and its last texel written, then drawn again
+	   beside. With the backend on its image is filled at both draws: each
+	   texture's bytes are compared at a draw with the copy the backend
+	   kept when it last filled the image (since round 352; their hash at
+	   each draw with HALO2_PORT_VULKAN_TEXTURE_COMPARE=0, as before) ---- */
+	{
+		D3DTexture *texture = D3DDevice_CreateTexture2(64, 32, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
+		D3DLOCKED_RECT locked;
+		unsigned long before[PORT_VULKAN_PIXEL_COUNTS], after[PORT_VULKAN_PIXEL_COUNTS], compared_before[4],
+			compared_after[4];
+		char const *compare = getenv("HALO2_PORT_VULKAN_TEXTURE_COMPARE");
+		bool comparing = !(compare && !strcmp(compare, "0"));
+		bool read = false;
+		DWORD wrong = 0;
+		port_vulkan_pixel_counts(before);
+		port_vulkan_texture_compare_counts(compared_before);
+		if (texture)
+		{
+			D3DTexture_LockRect(texture, 0, &locked, NULL, 0);
+			for (long y = 0; y < 32; y++)
+				for (long x = 0; x < 64; x++)
+					((DWORD *)((BYTE *)locked.pBits + y * locked.Pitch))[x] =
+						0xff000000u | ((DWORD)x * 4 << 16) | ((DWORD)y * 8 << 8) | 0x40;
+			D3DTexture_UnlockRect(texture, 0);
+			D3DDevice_SetRenderTarget(g_back, g_depth);
+			clear(0xff000000);
+			set_text_registers(1.0f, 1.0f);
+			text_states();
+			D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+			D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+			D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+			sampler_states(0, 1);
+			plain_program(1, 8);
+			D3DDevice_SetTexture(0, (D3DBaseTexture *)texture);
+			glyph(200, 100, 64, 32, 0, 0, 0xffffffff);
+			for (long x = 0; x < 64; x++)
+				((DWORD *)((BYTE *)locked.pBits + 5 * locked.Pitch))[x] = 0xff10c040u + (DWORD)x;
+			((DWORD *)((BYTE *)locked.pBits + 31 * locked.Pitch))[63] = 0xff0000ffu;
+			glyph(300, 100, 64, 32, 0, 0, 0xffffffff);
+			D3DDevice_SetTexture(0, NULL);
+			port_backend_read_back_buffer(g_read, g_width * g_height * 4);
+			read = true;
+			for (long y = 0; y < 32; y++)
+				for (long x = 0; x < 64; x++)
+				{
+					DWORD first = 0xff000000u | ((DWORD)x * 4 << 16) | ((DWORD)y * 8 << 8) | 0x40;
+					DWORD second = y == 5 ? 0xff10c040u + (DWORD)x : (y == 31 && x == 63) ? 0xff0000ffu : first;
+					if (read_pixel(200 + x, 100 + y) != first)
+						wrong++;
+					if (read_pixel(300 + x, 100 + y) != second)
+						wrong++;
+				}
+			read = wrong == 0;
+			D3DResource_Release(texture);
+		}
+		port_vulkan_pixel_counts(after);
+		port_vulkan_texture_compare_counts(compared_after);
+		TEST_CHECK("pixel", drawing ? "a texture written again between two draws of a frame: each draw reads the bytes "
+			"it was drawn with, the image filled at both (the bytes compared with the kept copy, or with the switch "
+			"hashed)" : "a texture written again between two draws of a frame: each draw reads the bytes it was drawn "
+			"with",
+			read && (drawing ? after[7] == before[7] + 2 && (comparing ? compared_after[1] > compared_before[1] &&
+				compared_after[3] > 0 : compared_after[0] == compared_before[0]) : after[7] == before[7]));
+		printf("note a texture written again between two draws: images filled %lu, compares %lu, of them changed %lu, "
+			"bytes kept %lu; %lu pixels wrong\n", after[7] - before[7], compared_after[0] - compared_before[0],
+			compared_after[1] - compared_before[1], compared_after[3], (unsigned long)wrong);
 	}
 
 	/* ---- frame 6: the depth test, as the game's 3D draws set it

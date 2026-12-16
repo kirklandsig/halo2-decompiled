@@ -1043,10 +1043,46 @@ typedef struct VkQueryPoolCreateInfo
 #define PORT_VK_FEATURE_WORDS 55
 #define PORT_VK_FEATURE_OCCLUSION_QUERY_PRECISE 23
 #define PORT_VK_FEATURE_SHADER_FLOAT64 39       /* 64-bit floats in shaders */
+#define PORT_VK_FEATURE_SHADER_INT64 40         /* 64-bit integers in shaders */
 typedef struct port_vk_physical_device_features
 {
 	VkBool32 words[PORT_VK_FEATURE_WORDS];
 } port_vk_physical_device_features;
+
+/* round 352: a compute pipeline, its dispatch, its push constants and a
+   memory barrier (the depth buffer made colour bytes on the host device,
+   graphics_vulkan.c's port_vk_depth_colour), from the public
+   specification */
+#define VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO 29
+#define VK_STRUCTURE_TYPE_MEMORY_BARRIER 46
+#define VK_QUEUE_COMPUTE_BIT 0x2
+#define VK_SHADER_STAGE_COMPUTE_BIT 0x20
+#define VK_PIPELINE_BIND_POINT_COMPUTE 1
+#define VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT 0x800
+#define VK_ACCESS_SHADER_WRITE_BIT 0x40
+typedef struct VkComputePipelineCreateInfo
+{
+	uint32_t sType;
+	const void *pNext;
+	VkFlags flags;
+	VkPipelineShaderStageCreateInfo stage;
+	VkPipelineLayout layout;
+	VkPipeline basePipelineHandle;
+	int32_t basePipelineIndex;
+} VkComputePipelineCreateInfo;
+typedef struct VkPushConstantRange
+{
+	VkFlags stageFlags;
+	uint32_t offset;
+	uint32_t size;
+} VkPushConstantRange;
+typedef struct VkMemoryBarrier
+{
+	uint32_t sType;
+	const void *pNext;
+	VkFlags srcAccessMask;
+	VkFlags dstAccessMask;
+} VkMemoryBarrier;
 
 #define PORT_VULKAN_CALLS(X) \
 	X(vkCreateInstance, VkResult, (const VkInstanceCreateInfo *, const void *, VkInstance *)) \
@@ -1100,6 +1136,10 @@ typedef struct port_vk_physical_device_features
 	X(vkCmdCopyBufferToImage, void, (VkCommandBuffer, VkBuffer, VkImage, uint32_t, uint32_t, const VkBufferImageCopy *)) \
 	X(vkCmdCopyImageToBuffer, void, (VkCommandBuffer, VkImage, uint32_t, VkBuffer, uint32_t, const VkBufferImageCopy *)) \
 	X(vkCmdCopyImage, void, (VkCommandBuffer, VkImage, uint32_t, VkImage, uint32_t, uint32_t, const VkImageCopy *)) \
+	X(vkCreateComputePipelines, VkResult, (VkDevice, VkPipelineCache, uint32_t, const VkComputePipelineCreateInfo *, \
+		const void *, VkPipeline *)) \
+	X(vkCmdDispatch, void, (VkCommandBuffer, uint32_t, uint32_t, uint32_t)) \
+	X(vkCmdPushConstants, void, (VkCommandBuffer, VkPipelineLayout, VkFlags, uint32_t, uint32_t, const void *)) \
 	X(vkCreateShaderModule, VkResult, (VkDevice, const VkShaderModuleCreateInfo *, const void *, VkShaderModule *)) \
 	X(vkDestroyShaderModule, void, (VkDevice, VkShaderModule, const void *)) \
 	X(vkCreatePipelineLayout, VkResult, (VkDevice, const VkPipelineLayoutCreateInfo *, const void *, VkPipelineLayout *)) \
