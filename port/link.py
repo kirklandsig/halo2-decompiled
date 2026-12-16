@@ -228,7 +228,11 @@ image's code on its stack, read from /proc before the signal; after the
 signal's report the run ends through exit (port/link/time_limit.c), so the
 exit-time functions registered after main started run (the sound device's
 output among them), and run.txt says how it ended (exit 5, or killed when it
-was still going 10 s later). The run's console drives are a fresh run/root/ under
+was still going 10 s later). Ctrl+C during the run ends it the same way (the
+run itself ignores the terminal's interrupt, which only link.py takes): the
+report of where it was, run.txt and run.log, the run's folder emptied, then
+the link's lists and summary, and link.py exits with status 130; a second
+Ctrl+C while the run ends kills it. The run's console drives are a fresh run/root/ under
 the tag's folder (the platform runtime's HALO2_PORT_ROOT; --port-root names
 another), so the start-up's files stay out of the user's data folder;
 run.txt ends with what the run left in each drive, and then the drive
@@ -260,7 +264,19 @@ a Windows build of the port needs"), and its pieces are read from
 port/probe.py and port/runtime/test.py, not kept here (windows_link below).
 --windows-run runs that image under Wine with stand-ins, in a prefix that
 needs no update; with --windows-desktop on a desktop of Wine's own with no
-display driver, where its windows open and nothing reaches a display.
+display driver, where its windows open and nothing reaches a display. The
+Windows step comes before the Linux run (--run), so a long run does not hold
+the Windows image back; Ctrl+C during the Windows run lets the program end
+by itself (it gets the interrupt too; Wine is never stopped from here), and
+the Linux run is then left out.
+
+--reuse keeps an object (and with --windows a Windows object) whose
+command, the object's own path left out, is this run's and which is newer
+than its source, the source files it includes by name, and every header:
+so a new tag can start from a copy of another tag's obj/ (and windows/obj/,
+windows/keep/, windows/port/). The port's own code joins every link: each
+port/<folder>/*.c and *.cpp (tests left out); a file one folder deeper
+(port/<folder>/<sub>/) stays out of the image.
 """
 
 import argparse
@@ -269,6 +285,7 @@ import collections
 import concurrent.futures
 import csv
 import glob
+import hashlib
 import importlib.util
 import json
 import os
@@ -282,6 +299,10 @@ import threading
 import time
 import zlib
 from pathlib import Path
+
+# port/probe.py and port/runtime/test.py are loaded as modules: no compiled
+# copy of them is left in a cache folder beside them
+sys.dont_write_bytecode = True
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -964,6 +985,123 @@ def stem_of(src):
 def run(cmd, **kw):
     return subprocess.run(cmd, cwd=ROOT, env=ENV, capture_output=True, text=True,
                           errors="replace", **kw)
+
+
+# ------------------------------------------------------------------ --reuse
+
+# the headers any compile may read; port/compat's headers without a suffix
+# (the C++ library's names it stands in for) are added by newest_header_time
+REUSE_HEADER_GLOBS = ("include/**/*.h", "port/**/*.h", "src/**/*.h")
+INCLUDE_NAMED_RE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*"([^"\n]+)"', re.M)
+REUSE_TAG_WORD = "<tag>"            # the tag's folder in a command as --reuse compares it
+
+
+def newest_header_time(root=None):
+    """--reuse: the newest change time of the headers any compile may read
+    (REUSE_HEADER_GLOBS, and port/compat's headers without a suffix), and
+    of the source files a header includes by name (six of include/'s
+    headers include a game file, "../src/x.cpp"), followed as source_time
+    follows them. root: the tree (default the repository's)."""
+    root = Path(root) if root is not None else ROOT
+    paths = [p for pat in REUSE_HEADER_GLOBS for p in root.glob(pat)]
+    compat = root / "port" / "compat"
+    if compat.is_dir():
+        paths += [p for p in compat.iterdir() if p.is_file() and not p.suffix]
+    newest = 0.0
+    for p in paths:
+        try:
+            newest = max(newest, p.stat().st_mtime)
+            text = p.read_text(errors="replace")
+        except OSError:
+            continue
+        for m in INCLUDE_NAMED_RE.finditer(text):
+            suffix = os.path.splitext(m.group(1))[1]
+            q = p.parent / m.group(1)
+            if suffix and suffix != ".h" and q.is_file():
+                newest = max(newest, source_time(q))
+    return newest
+
+
+_SOURCE_TIMES = {}
+
+
+def source_time(path, own=True):
+    """--reuse: the newest change time of a source file and of the source
+    files it includes by name (#include "x.cpp", "x.c", "x.inl": a name
+    with a suffix other than .h, found beside the file that includes it),
+    followed through theirs; the headers are newest_header_time's. own=False
+    leaves the file's own time out (a generated unit, held to its text
+    instead). A file that cannot be read counts as new (infinity)."""
+    path = Path(path)
+    if not path.is_absolute():
+        path = ROOT / path
+    key = (str(path), own)
+    if key in _SOURCE_TIMES:
+        return _SOURCE_TIMES[key]
+    newest, seen, stack = 0.0, set(), [(path, own)]
+    while stack:
+        p, counted = stack.pop()
+        try:
+            rp = p.resolve()
+            if rp in seen:
+                continue
+            seen.add(rp)
+            if counted:
+                newest = max(newest, rp.stat().st_mtime)
+            text = rp.read_text(errors="replace")
+        except OSError:
+            newest = float("inf")
+            break
+        for m in INCLUDE_NAMED_RE.finditer(text):
+            suffix = os.path.splitext(m.group(1))[1]
+            q = rp.parent / m.group(1)
+            if suffix and suffix != ".h" and q.is_file():
+                stack.append((q, True))
+    _SOURCE_TIMES[key] = newest
+    return newest
+
+
+def command_key(words, tag_dir=None):
+    """--reuse: a compile command's words as it compares them: the object's
+    path (the word after -o) left out, and a path under the tag's folder
+    (tag_dir: a generated unit) written from the folder, so an object built
+    under another tag's folder and copied here counts."""
+    key, skip = [], False
+    base = str(tag_dir) + os.sep if tag_dir is not None else None
+    for w in words:
+        w = str(w)
+        if skip:
+            skip = False
+            continue
+        if w == "-o":
+            skip = True
+        elif base and w.startswith(base):
+            w = REUSE_TAG_WORD + os.sep + w[len(base):]
+        key.append(w)
+    return key
+
+
+def reuse_record(cmd, tag_dir, kind="", digest=""):
+    """The record file's text beside a Windows object (<object>.cmd): the
+    command that built it (command_key), how it was built (the port files'
+    kind), and for a generated unit the hash of its text."""
+    return json.dumps({"command": command_key(cmd, tag_dir), "kind": kind, "text": digest}) + "\n"
+
+
+def reusable(obj, candidates, newest, tag_dir):
+    """--reuse with --windows: the record of obj (reuse_record) when obj
+    exists, is no older than newest, and was built by one of candidates,
+    [(command, digest)]; else None."""
+    try:
+        data = json.loads(obj.with_suffix(".cmd").read_text())
+        if obj.stat().st_mtime < newest:
+            return None
+    except (OSError, ValueError):
+        return None
+    for cmd, digest in candidates:
+        if data.get("command") == command_key(cmd, tag_dir) and data.get("text", "") == digest:
+            return data
+    return None
 
 
 # ----------------------------------------------------------- first errors
@@ -2421,6 +2559,15 @@ TIME_SIGNAL = 15                   # sent at the run's time limit: the handler r
 TIME_STATUS = 5
 TIME_GRACE = 10
 TIME_LINE_RE = re.compile(r"^port link: time limit: the run ends through exit, status (\d+)$", re.M)
+# Ctrl+C: the run is started with the terminal's interrupt ignored, so only
+# link.py takes it; it then ends the run as the time limit does (the same
+# signal, the same report) and exits with this status at its end, the
+# shell's for a program an interrupt ended. The Windows run's program gets
+# the interrupt itself, and is waited for up to WINDOWS_INTERRUPT_WAIT
+# seconds, never stopped from here.
+INTERRUPT_STATUS = 130
+WINDOWS_INTERRUPT_WAIT = 30
+WINDOWS_WAIT_STEP = 0.5            # windows_wait looks for a noted Ctrl+C this often
 PAGE_FAULT_TRAP = 14               # the processor's page fault; its error code says the access
 PROTECTION_TRAP = 13               # a general protection fault: the processor gives no address
 INVALID_OPCODE_TRAP = 6            # an instruction the processor does not run (ud2 among them)
@@ -3895,6 +4042,9 @@ def time_end_note(ended, errs):
     after = [l for l in errs[tl.end():].splitlines() if l.strip() and not l.startswith("port link: ")] \
         if tl else []
     status = ended.get("status")
+    if ended.get("killed") and ended.get("again"):
+        return "a second Ctrl+C killed it %.1f s after the signal (%s)" % (
+            ended["seconds"], "its exit had begun" if tl else "no exit had begun")
     if ended.get("killed"):
         return "it was still going %d s after the signal and was killed (%s)" % (
             TIME_GRACE, "its exit had begun: an exit-time function did not finish" if tl else "no exit had begun")
@@ -3939,17 +4089,80 @@ def run_image(image, cwd, seconds, extra=(), env=None, threads=None, trace=None,
     dict that gets, for a run stopped at the time limit, how it ended after
     the signal: "status" (its exit status, None when it was killed),
     "seconds" (from the signal to its end) and "killed" (still going
-    TIME_GRACE seconds after the signal)."""
+    TIME_GRACE seconds after the signal, or at a second Ctrl+C, which also
+    sets "again").
+    Ctrl+C: the run is started with the terminal's interrupt ignored (an
+    ignored signal stays ignored in the program it starts), so only link.py
+    takes it; the run then ends as at the time limit, and ended gets
+    "interrupted", the seconds the run had gone. Any other way out of here
+    while the run goes kills it first, so no run is left behind."""
     cmd = [str(image)] + list(extra)
     if trace:
         cmd = [find_tool("strace") or "strace", "-f", "-qq", "-e", "trace=" + ",".join(TRACE_CALLS),
                "-e", "signal=none", "-s", "4096", "-o", str(trace)] + cmd
+    held = hold_interrupt()
     try:
         proc = subprocess.Popen(cmd, cwd=str(cwd), stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, env=dict(ENV, **(env or {})),
                                 stdin=subprocess.DEVNULL)
     except OSError as e:
         return None, "", str(e)
+    finally:
+        release_interrupt(held)
+    finished = False
+    try:
+        result = run_image_wait(proc, seconds, threads, trace, progress, maps, sampler, stamps, counters, ended)
+        finished = True
+        return result
+    finally:
+        if not finished and proc.poll() is None:
+            kill_run(proc, trace)
+            try:
+                proc.wait(5)
+            except subprocess.TimeoutExpired:
+                pass
+
+
+def hold_interrupt():
+    """Ctrl+C ignored until release_interrupt (only the main thread can
+    change it): what release_interrupt needs, None when unchanged."""
+    if threading.current_thread() is not threading.main_thread():
+        return None
+    before = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    return before if before is not None else signal.SIG_DFL
+
+
+def release_interrupt(held):
+    if held is not None:
+        signal.signal(signal.SIGINT, held)
+
+
+def run_children(pid):
+    """The processes pid started (its main thread's children)."""
+    try:
+        return [int(k) for k in open("/proc/%d/task/%d/children" % (pid, pid)).read().split()]
+    except (OSError, ValueError):
+        return []
+
+
+def kill_run(proc, traced):
+    """Kill a run; under strace the image strace started first (the
+    tracer's death would leave it running)."""
+    if traced:
+        for kid in run_children(proc.pid):
+            try:
+                os.kill(kid, signal.SIGKILL)
+            except OSError:
+                pass
+    try:
+        proc.kill()
+    except OSError:
+        pass
+
+
+def run_image_wait(proc, seconds, threads, trace, progress, maps, sampler, stamps, counters, ended):
+    """run_image's wait for its started run, and its end at the time limit
+    or at Ctrl+C."""
     t0 = time.time()
     if sampler is not None:
         sampler.last = t0           # the first sample one interval after the start
@@ -3976,50 +4189,60 @@ def run_image(image, cwd, seconds, extra=(), env=None, threads=None, trace=None,
         outs, errs = communicate(seconds)
     except subprocess.TimeoutExpired:
         timed_out = True
-        if reader is not None:
-            reader.done.set()
-            reader.join(5)
-        pid = proc.pid
-        if trace:
-            try:
-                kids = open("/proc/%d/task/%d/children" % (pid, pid)).read().split()
-                pid = int(kids[0]) if kids else pid
-            except (OSError, ValueError):
-                pass
-        if threads is not None:
-            # a thread that is running gives no registers: a main thread
-            # caught between two waits is read again, up to SNAPSHOT_TRIES
-            # times 20 ms apart, so a paced loop shows where it waits
-            snap = []
-            for _ in range(SNAPSHOT_TRIES):
-                snap = thread_snapshot(pid)
-                if not any(t[1] and t[2] is None for t in snap):
-                    break
-                time.sleep(0.02)
-            if not trace and any(t[2] is None for t in snap):
-                snap = stop_and_snapshot(pid, snap)
-            threads.extend(snap)
-        if maps is not None:
-            got = read_maps(pid)
-            if got:
-                maps[:] = got
-        if pid != proc.pid:
-            try:
-                os.kill(pid, TIME_SIGNAL)
-            except OSError:
-                pass
-        else:
-            proc.send_signal(TIME_SIGNAL)
+    except KeyboardInterrupt:
+        # Ctrl+C: the run (which ignores it) ends as at the time limit
+        timed_out = True
+        if ended is not None:
+            ended["interrupted"] = time.time() - t0
+    if timed_out:
+        # a second Ctrl+C waits while the run is read and signalled
+        held = hold_interrupt()
+        try:
+            if reader is not None:
+                reader.done.set()
+                reader.join(5)
+            pid = proc.pid
+            if trace:
+                kids = run_children(pid)
+                pid = kids[0] if kids else pid
+            if threads is not None:
+                # a thread that is running gives no registers: a main thread
+                # caught between two waits is read again, up to SNAPSHOT_TRIES
+                # times 20 ms apart, so a paced loop shows where it waits
+                snap = []
+                for _ in range(SNAPSHOT_TRIES):
+                    snap = thread_snapshot(pid)
+                    if not any(t[1] and t[2] is None for t in snap):
+                        break
+                    time.sleep(0.02)
+                if not trace and any(t[2] is None for t in snap):
+                    snap = stop_and_snapshot(pid, snap)
+                threads.extend(snap)
+            if maps is not None:
+                got = read_maps(pid)
+                if got:
+                    maps[:] = got
+            if pid != proc.pid:
+                try:
+                    os.kill(pid, TIME_SIGNAL)
+                except OSError:
+                    pass
+            else:
+                proc.send_signal(TIME_SIGNAL)
+        finally:
+            release_interrupt(held)
         t_signal = time.time()
         try:
             outs, errs = communicate(TIME_GRACE)
             if ended is not None:
                 ended.update(status=proc.returncode, seconds=time.time() - t_signal, killed=False)
-        except subprocess.TimeoutExpired:
-            proc.kill()
+        except (subprocess.TimeoutExpired, KeyboardInterrupt) as e:
+            # still going TIME_GRACE seconds after the signal, or a second Ctrl+C
+            kill_run(proc, trace)
             outs, errs = communicate(None)
             if ended is not None:
-                ended.update(status=None, seconds=time.time() - t_signal, killed=True)
+                ended.update(status=None, seconds=time.time() - t_signal, killed=True,
+                             again=isinstance(e, KeyboardInterrupt))
     if reader is not None:
         reader.done.set()
         reader.join(5)
@@ -5317,6 +5540,7 @@ WINDOWS_DESKTOP_GRACE = 300        # seconds a desktop run's status is waited fo
 WINDOWS_DESKTOP_STATUS_RE = re.compile(r"status (-?\d+)")
 # what a run on a desktop of its own must not see: a display to reach
 WINDOWS_DESKTOP_UNSET = ("DISPLAY", "WAYLAND_DISPLAY")
+WINDOWS_OBJECT_FOLDERS = ("obj", "port", "keep")   # what --reuse keeps of windows/ (the objects and their records)
 
 # The stand-ins of a Windows run: a function says which name was called and
 # from where, in the words the Linux stand-ins use, and ends the program
@@ -5417,6 +5641,65 @@ def windows_elf_name(name):
     return name
 
 
+def pe_reader(path):
+    """A Windows image's bytes by relative address: a function (rva, n) ->
+    the n bytes there as its file holds them (b"" where the file holds none:
+    outside every section, or past a section's stored bytes), read through
+    its section table; None when the file is not such an image."""
+    try:
+        data = Path(path).read_bytes()
+        pe = struct.unpack_from("<I", data, 0x3c)[0]
+        if data[:2] != b"MZ" or data[pe:pe + 4] != b"PE\0\0":
+            return None
+        count, optional = struct.unpack_from("<H", data, pe + 6)[0], struct.unpack_from("<H", data, pe + 20)[0]
+        first = pe + 24 + optional
+        sections = [struct.unpack_from("<IIII", data, first + 40 * i + 8) for i in range(count)]
+    except (OSError, struct.error):
+        return None
+
+    def read(rva, n):
+        for vsize, va, raw_size, raw in sections:
+            if va <= rva and rva + n <= va + raw_size:
+                return data[raw + rva - va:raw + rva - va + n]
+        return b""
+    return read
+
+
+def follows_call(before):
+    """Whether the bytes just before an address end in a 32-bit x86 call
+    instruction (before: the 7 bytes there, the last the one just before
+    it), so the address is a return address: a call to a relative address
+    (E8 and 4 bytes), or through a register or memory (FF with the
+    register field 2, in each of its operand forms, 2 to 7 bytes). Data or
+    a stale word on a stack seldom does."""
+    if len(before) != 7:
+        return False
+    if before[2] == 0xE8:
+        return True
+    for length in range(2, 8):
+        at = 7 - length
+        if before[at] != 0xFF:
+            continue
+        modrm = before[at + 1]
+        mod, reg, rm = modrm >> 6, (modrm >> 3) & 7, modrm & 7
+        if reg != 2:
+            continue
+        size = 2
+        if mod != 3 and rm == 4:
+            size += 1                                   # a SIB byte
+            if mod == 0 and (before[at + 2] & 7) == 5:
+                size += 4                               # [index*scale + disp32]
+        if mod == 0 and rm == 5:
+            size += 4                                   # [disp32]
+        elif mod == 1:
+            size += 1
+        elif mod == 2:
+            size += 4
+        if size == length:
+            return True
+    return False
+
+
 def windows_map(map_file):
     """lld-link's map: [(address, name)] sorted, and {name: the object or
     library that defines it}."""
@@ -5506,11 +5789,33 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
         return ["windows link: not made: no folder of 32-bit Windows DLLs found (--windows-dlls DIR)"]
     t0 = time.time()
     win = out / "windows"
+    reuse = bool(getattr(args, "reuse", False))
     if win.exists():
-        shutil.rmtree(win)
-    for d in ("obj", "port", "keep"):
-        (win / d).mkdir(parents=True)
+        if reuse:
+            # --reuse: the object folders stay (each object is held to the
+            # record of its command beside it); everything else goes
+            for p in win.iterdir():
+                if p.is_dir() and not p.is_symlink() and p.name in WINDOWS_OBJECT_FOLDERS:
+                    continue
+                if p.is_dir() and not p.is_symlink():
+                    shutil.rmtree(p)
+                else:
+                    p.unlink()
+        else:
+            shutil.rmtree(win)
+    for d in WINDOWS_OBJECT_FOLDERS:
+        (win / d).mkdir(parents=True, exist_ok=True)
+    newest = newest_header_time() if reuse else 0.0
+    reused = []                                  # the objects --reuse kept (one entry each)
     log = []
+
+    def record(obj, cmd, kind="", digest=""):
+        obj.with_suffix(".cmd").write_text(reuse_record(cmd, out, kind, digest))
+
+    def forget(obj):
+        for f in (obj, obj.with_suffix(".cmd")):
+            if f.exists():
+                f.unlink()
 
     def wrun(cmd, **kw):
         p = run([str(c) for c in cmd], **kw)
@@ -5525,10 +5830,19 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
 
     def game_one(r):
         obj = win / "obj" / (stem_of(r["file"]) + ".obj")
-        p = run(wcompile + ["-c", "-o", str(obj), r["file"]])
+        cmd = wcompile + ["-c", "-o", str(obj), r["file"]]
+        failed_log = win / "obj" / (obj.stem + ".log")
+        if reuse and reusable(obj, [(cmd, "")], max(newest, source_time(r["file"])), out) is not None:
+            reused.append(obj)
+            return r["file"], obj, ""
+        p = run(cmd)
         if p.returncode != 0:
-            (win / "obj" / (obj.stem + ".log")).write_text(p.stderr)
+            forget(obj)
+            failed_log.write_text(p.stderr)
             return r["file"], None, first_error(p.stderr)[2]
+        if failed_log.exists():
+            failed_log.unlink()
+        record(obj, cmd)
         return r["file"], obj, ""
 
     with concurrent.futures.ThreadPoolExecutor(max(1, args.jobs)) as ex:
@@ -5543,10 +5857,21 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
 
     def keep_one(unit):
         obj = win / "keep" / (unit.stem + ".obj")
-        p = run(kcmd + ["-c", "-o", str(obj), str(unit)])
+        cmd = kcmd + ["-c", "-o", str(obj), str(unit)]
+        # a keep unit is written again by every link: it is held to its text
+        digest = hashlib.sha1(unit.read_bytes()).hexdigest()
+        if reuse and reusable(obj, [(cmd, digest)], max(newest, source_time(unit, own=False)), out) is not None:
+            reused.append(obj)
+            failed = 0
+        else:
+            failed = run(cmd).returncode
+            if failed:
+                forget(obj)
+            else:
+                record(obj, cmd, digest=digest)
         own = by_stem.get(unit.stem)
-        if p.returncode != 0 or own is None:
-            return unit, None, "does not compile" if p.returncode else "no such game object"
+        if failed or own is None:
+            return unit, None, "does not compile" if failed else "no such game object"
         lost = coff_symbols(tools["nm"], own)[0] - coff_symbols(tools["nm"], obj)[0]
         return unit, (obj if not lost else None), "lacks %d of its file's names" % len(lost) if lost else ""
 
@@ -5610,21 +5935,34 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
 
     def port_one(job):
         src, obj, cmd, kind = job
-        p = wrun(cmd)
-        if p.returncode != 0 and kind.startswith("C, ") and re.search(r"'[\w./]+' file not found", p.stderr) \
-                and (ROOT / host_headers).is_dir():
+        retry = None
+        if kind.startswith("C, ") and (ROOT / host_headers).is_dir():
             # a C or POSIX header: once more over the runtime's stand-in headers
-            cmd = port_c(list(probe.WINDOWS_PORT_CC), src) + ["-I" + host_headers] + source_args(src) + \
+            retry = port_c(list(probe.WINDOWS_PORT_CC), src) + ["-I" + host_headers] + source_args(src) + \
                 ["-o", str(obj)]
+        if reuse:
+            kept = reusable(obj, [(cmd, "")] + ([(retry, "")] if retry else []),
+                            max(newest, source_time(scratch.get(src, src))), out)
+            if kept is not None:
+                log.append("# kept from an earlier build (--reuse): %s" % obj)
+                reused.append(obj)
+                return src, obj, kept.get("kind") or kind, None
+        p = wrun(cmd)
+        if p.returncode != 0 and retry and re.search(r"'[\w./]+' file not found", p.stderr):
+            cmd = retry
             p = wrun(cmd)
             kind = "C, over the runtime's stand-in headers (%s)" % host_headers
+        if p.returncode == 0:
+            record(obj, cmd, kind)
+        else:
+            forget(obj)
         return src, obj, kind, p
 
     with concurrent.futures.ThreadPoolExecutor(max(1, args.jobs)) as ex:
         port_done = list(ex.map(port_one, jobs))
     port_kind, port_objects = {}, []
     for src, obj, kind, p in port_done:
-        if p.returncode == 0:
+        if p is None or p.returncode == 0:
             port_kind[src] = kind
             port_objects.append((src, obj))
             continue
@@ -5772,11 +6110,15 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
 
     kinds = collections.Counter(k.split(" (")[0] for k in port_kind.values())
     lines = ["windows link (lld-link, %s; flags: %s; import libraries from the DLLs in %s): %d game objects (COFF; "
-             "%d keep units in place of their files' objects%s%s)" % (
+             "%d keep units in place of their files' objects%s%s)%s" % (
                  wsource, link_flags_from, dll_dir, len(game_objects), sum(1 for u, o, w in kept if o is not None),
                  "; not used: " + ", ".join(keep_refused) if keep_refused else "",
                  "; %d game files do not compile for it (windows/codegen-fail.txt)" % len(game_failed)
-                 if game_failed else "")]
+                 if game_failed else "",
+                 "; objects kept from an earlier build (--reuse): %d (game %d, keep units %d, port %d)" % (
+                     len(reused), sum(1 for o in reused if o.parent.name == "obj"),
+                     sum(1 for o in reused if o.parent.name == "keep"),
+                     sum(1 for o in reused if o.parent.name == "port")) if reuse else "")]
     lines.append("  the port's own code for Windows: %d of %d files built (%s)%s; windows/port-files.tsv" % (
         len(port_kind), len(port_kind) + len(no_build),
         "; ".join("%s %d" % kv for kv in sorted(kinds.items())),
@@ -5844,6 +6186,41 @@ def windows_desktop_status(text):
     return int(m.group(1)) & 0xffffffff if m else None
 
 
+def windows_wait(cmd, cwd, env, stdout, stderr, preexec_fn):
+    """Start a Wine command and wait for it to end: (its exit status, None).
+    At Ctrl+C, which the program gets from the terminal too, it is waited
+    for up to WINDOWS_INTERRUPT_WAIT seconds more (a second Ctrl+C ends
+    that wait) and never stopped from here: (its status, or None when it had
+    not ended; the seconds the wait had gone when the interrupt came).
+    While it waits, Ctrl+C is only noted (a handler of its own in place of
+    Python's, which raises): an exception raised just after the wait had
+    collected the program's end, as when the interrupt ends the program,
+    would lose its status (Python then reads 0)."""
+    noted = []
+    main = threading.current_thread() is threading.main_thread()
+    before = signal.getsignal(signal.SIGINT) if main else None
+    noting = before is signal.default_int_handler
+    if noting:
+        signal.signal(signal.SIGINT, lambda signum, frame: noted.append(time.time()))
+    try:
+        proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr,
+                                preexec_fn=preexec_fn)
+        t0 = time.time()
+        while True:
+            try:
+                status = proc.wait(WINDOWS_WAIT_STEP)
+            except subprocess.TimeoutExpired:
+                status = None
+            at = max(0.0, noted[0] - t0) if noted else None
+            if status is not None:
+                return status, at
+            if noted and (len(noted) > 1 or time.time() - noted[0] > WINDOWS_INTERRUPT_WAIT):
+                return None, at
+    finally:
+        if noting:
+            signal.signal(signal.SIGINT, before)
+
+
 def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, elf_data, tables, wdem):
     """--windows-run SECONDS: the image for one C library DLL linked once
     more with a stand-in for every missing name (a function says its name
@@ -5860,8 +6237,11 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
     nothing reaches a display (the display's variables are taken out of
     its environment); its output and status come back through files, and
     the status file is waited for up to the time limit and
-    WINDOWS_DESKTOP_GRACE more. Returns the summary's lines;
-    windows/run.log and run.txt keep the run."""
+    WINDOWS_DESKTOP_GRACE more. Ctrl+C, which the program gets from the
+    terminal too, ends the wait (windows_wait): the program is waited for a
+    little more, never stopped, and the report and the drive folders'
+    deletion go on (the Linux run is then left out). Returns the summary's
+    lines; windows/run.log and run.txt keep the run."""
     functions, globals_ = [], []
     types = {}
     for syms in tables.values():
@@ -5919,7 +6299,7 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
             env[name] = "Z:" + env[name]
     t0 = time.time()
     out_path, err_path = rdir / "stdout.txt", rdir / "stderr.txt"
-    where, whole, waited_out = "", None, False
+    where, whole, waited_out, stopped_at = "", None, False, None
     if args.windows_desktop:
         # a desktop of Wine's own with no display driver: the image's output
         # and status come back through files (windows_desktop_start); Wine's
@@ -5934,14 +6314,18 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
             f.write(text)
         status_path = rdir / "status.txt"
         with open(rdir / "wine-stdout.txt", "wb") as fo, open(rdir / "wine-stderr.txt", "wb") as fe:
-            wine_status = subprocess.run(cmd, cwd=rdir, env=env, stdin=subprocess.DEVNULL, stdout=fo, stderr=fe,
-                                         preexec_fn=getattr(rt, "no_randomisation", None)).returncode
+            wine_status, stopped_at = windows_wait(cmd, rdir, env, fo, fe, getattr(rt, "no_randomisation", None))
+        until = time.time() + WINDOWS_INTERRUPT_WAIT if stopped_at is not None else t0 + seconds + WINDOWS_DESKTOP_GRACE
         while True:
             whole = windows_desktop_status(status_path.read_text(errors="replace")) \
                 if status_path.exists() else None
-            if whole is not None or time.time() - t0 > seconds + WINDOWS_DESKTOP_GRACE:
+            if whole is not None or time.time() > until:
                 break
-            time.sleep(0.5)
+            try:
+                time.sleep(0.5)
+            except KeyboardInterrupt:
+                stopped_at = time.time() - t0 if stopped_at is None else stopped_at
+                until = min(until, time.time())
         waited_out = whole is None
         # the plain start's status is the low byte a Linux parent gets
         status = whole & 0xff if whole is not None else None
@@ -5950,9 +6334,11 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
                 path.write_bytes(b"")
     else:
         with open(out_path, "wb") as fo, open(err_path, "wb") as fe:
-            status = subprocess.run([wine, str(image)], cwd=rdir, env=env, stdin=subprocess.DEVNULL, stdout=fo,
-                                    stderr=fe, preexec_fn=getattr(rt, "no_randomisation", None)).returncode
+            status, stopped_at = windows_wait([wine, str(image)], rdir, env, fo, fe,
+                                              getattr(rt, "no_randomisation", None))
     took = time.time() - t0
+    if stopped_at is not None:
+        getattr(args, "interrupted", []).append("the Windows run (Ctrl+C after %.0f s)" % stopped_at)
     outs = out_path.read_text(errors="replace").replace("\r", "")
     errs = err_path.read_text(errors="replace").replace("\r", "")
     if args.windows_desktop:
@@ -5964,6 +6350,8 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
     else:
         head_line = "%s under Wine, %.1f s, exit %s" % (image.name, took, status)
         tail = ""
+    if stopped_at is not None:
+        head_line += " (Ctrl+C after %.0f s)" % stopped_at
     (win / "run.log").write_text("%s\n--- standard output\n%s\n--- standard error\n%s\n%s"
                                  % (head_line, outs[-RUN_LOG_KEEP:], errs[-RUN_LOG_KEEP:], tail))
     rows, _ = windows_map(image.with_suffix(".map"))
@@ -5982,21 +6370,39 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
         rlines.append(("missing", m.group(1), m.group(2), m.group(3), windows_where(rows, keys, mdem, caller - 1)))
     elif c:
         base = int(c.group(3), 16)
-        words = [int(c.group(2), 16)] + [int(w, 16) for w in (c.group(6) or "").split()[:16]]
-        inside = [w - base + WINDOWS_BASE for w in words if 0 <= w - base < 0x4000000]
+        at = int(c.group(2), 16) - base + WINDOWS_BASE
+        at_inside = 0 <= at - WINDOWS_BASE < 0x4000000
+        # the stack's words in the image's range: a caller only where the
+        # image's bytes show a call just before it (a return address); the
+        # others are data or stale, and are left out
+        stacked = [w - base + WINDOWS_BASE for w in [int(w, 16) for w in (c.group(6) or "").split()[:16]]
+                   if 0 <= w - base < 0x4000000]
+        code = pe_reader(image)
+        callers = [a for a in stacked if code is None or follows_call(code(a - WINDOWS_BASE - 7, 7))]
+        inside = ([at] if at_inside else []) + callers
         mdem.update(demangle_all(sorted(set(rows[bisect.bisect_right(keys, a) - 1][1] for a in inside
                                             if bisect.bisect_right(keys, a) > 0))))
-        at = int(c.group(2), 16) - base + WINDOWS_BASE
         stop = "crashed (exception 0x%s) %s%s" % (
-            c.group(1), "in " + windows_where(rows, keys, mdem, at) if 0 <= at - WINDOWS_BASE < 0x4000000
+            c.group(1), "in " + windows_where(rows, keys, mdem, at) if at_inside
             else "at 0x%s, outside the image" % c.group(2),
             ", %s 0x%s" % (c.group(4), c.group(5)) if c.group(4) else "")
         rlines.append(("crash", c.group(1), stop, "", ""))
-        for a in inside[1:]:
+        for a in callers:
             rlines.append(("stack", "", windows_where(rows, keys, mdem, a - 1), "", ""))
-        if len(inside) > 1:
-            stop += "; the image's addresses on its stack: " + ", ".join(
-                windows_where(rows, keys, mdem, a - 1) for a in inside[1:5])
+        if callers:
+            stop += "; the image's return addresses on its stack: " + ", ".join(
+                windows_where(rows, keys, mdem, a - 1) for a in callers[:4])
+        if code is not None and len(callers) < len(stacked):
+            stop += " (%d other word%s in the image's range left out: no call just before %s)" % (
+                len(stacked) - len(callers), "" if len(stacked) - len(callers) == 1 else "s",
+                "it" if len(stacked) - len(callers) == 1 else "them")
+            rlines.append(("stack", "left out", "%d words in the image's range with no call just before them" %
+                           (len(stacked) - len(callers)), "", ""))
+    elif stopped_at is not None:
+        stop = "interrupted (Ctrl+C) after %.0f s: %s" % (
+            stopped_at, "the program ended with exit %s" % status if status is not None else
+            "the program had not ended %d s later (it got the interrupt too; nothing was stopped)" %
+            WINDOWS_INTERRUPT_WAIT)
     elif waited_out:
         stop = "no status after %.0f s: the batch on the desktop did not end (Wine's own standard error is in " \
                "run.log); nothing was stopped" % took
@@ -6765,8 +7171,11 @@ def main():
     ap.add_argument("--no-types", action="store_true",
                     help="skip the debug-information pass that compares globals' types (gcc)")
     ap.add_argument("--reuse", action="store_true",
-                    help="keep an object whose log shows the same command and that is newer "
-                         "than its source and every header (quick re-runs)")
+                    help="keep an object whose log shows the same command, the object's own path left "
+                         "out, and that is newer than its source, the source files it includes by name and "
+                         "every header (quick re-runs; a new tag can start from a copy of another tag's "
+                         "obj/); with --windows the Windows objects too (each has a record of its command "
+                         "beside it, <object>.cmd)")
     ap.add_argument("--no-keep-inline", action="store_true",
                     help="do not compile the files that define inline functions other files "
                          "call through generated units that keep out-of-line copies "
@@ -6774,7 +7183,8 @@ def main():
     ap.add_argument("--run", nargs="?", type=float, const=30.0, default=None, metavar="SECONDS",
                     help="run the run image (image-run.elf: the host link with stand-ins for "
                          "every missing function) in build/port/TAG/run/, stopped after SECONDS "
-                         "(default 30), and report where it stopped (run.log)")
+                         "(default 30), and report where it stopped (run.log); Ctrl+C stops it the same "
+                         "way, and link.py then exits with %d after its lists" % INTERRUPT_STATUS)
     ap.add_argument("--run-through", action="store_true",
                     help="with --run: a stand-in whose argument bytes its name gives reports its "
                          "first call and returns zero instead of stopping, so the run lists the "
@@ -6855,7 +7265,8 @@ def main():
                          "Windows, the port's Windows start-up, import libraries made from the export "
                          "lists of a folder of 32-bit Windows DLLs, and lld-link, once for each C library "
                          "DLL (build/port/TAG/windows/: image-<library>.exe, undefined.tsv, "
-                         "duplicates.tsv, port-files.tsv)")
+                         "duplicates.tsv, port-files.tsv); before the Linux run (--run), so a long run does "
+                         "not hold it back; with --reuse its unchanged objects are kept")
     ap.add_argument("--windows-library", action="append", default=[], metavar="NAME",
                     help="with --windows: the C library DLL to link against (msvcrt, ucrtbase; repeatable; "
                          "default: each one the DLL folder has)")
@@ -6897,6 +7308,9 @@ def main():
                          "folders the run made, its cache partitions, saved games and preferences, "
                          "and the frame file are deleted once run.txt has their numbers)")
     args = ap.parse_args()
+    # the runs Ctrl+C ended (the Linux run, the Windows run): link.py then
+    # finishes its lists and summary and exits with INTERRUPT_STATUS
+    args.interrupted = interrupted = []
     offered = stand_ins_offered()
     unknown = [n for n in args.stand_in if n not in offered]
     if unknown:
@@ -6948,10 +7362,7 @@ def main():
         say("no files match"); return 1
     say("port link: %d files, %s (flags: %s), tag %s" % (len(files), args.compiler, flag_source, args.tag))
 
-    newest_header = 0.0
-    if args.reuse:
-        for p in list(ROOT.glob("include/**/*.h")) + list(ROOT.glob("port/**/*.h")):
-            newest_header = max(newest_header, p.stat().st_mtime)
+    newest_header = newest_header_time() if args.reuse else 0.0
 
     def build_one(src):
         stem = stem_of(src)
@@ -6960,13 +7371,17 @@ def main():
         cmd = compile_cmd + ["-c", "-o", os.path.relpath(obj, ROOT), src]
         line0 = " ".join(cmd)
         if args.reuse and obj.exists() and log.exists():
+            # the log's first line is the command that built the object; the
+            # object's own path is left out of the comparison (command_key),
+            # so a copy of another tag's obj/ counts
             try:
-                same = log.read_text(errors="replace").split("\n", 1)[0] == line0
-                fresh = obj.stat().st_mtime >= max((ROOT / src).stat().st_mtime, newest_header)
+                first = log.read_text(errors="replace").split("\n", 1)[0]
+                same = command_key(first.split(" ")) == command_key(line0.split(" "))
+                fresh = obj.stat().st_mtime >= max(source_time(src), newest_header)
             except OSError:
                 same = fresh = False
             if same and fresh:
-                return {"file": src, "status": "built", "object": os.path.relpath(obj, ROOT)}
+                return {"file": src, "status": "built", "object": os.path.relpath(obj, ROOT), "reused": True}
         p = run(cmd)
         text = line0 + "\n" + p.stderr
         res = {"file": src}
@@ -7517,6 +7932,20 @@ def main():
             for r in host_check:
                 f.write("\t".join(r) + "\n")
 
+    # the Windows image (--windows): the same sources linked as a Windows
+    # program, and what that image lacks; before the Linux run (--run), so
+    # a long run does not hold it back
+    windows_lines = []
+    elf_objects = bool(objects) and is_elf(objects[0])
+    if args.windows:
+        if not (ms_names and elf_objects):
+            windows_lines = ["windows link: not made: it follows the port's compiler (--compiler clang with "
+                             "the msvc-elf target), whose keep units and groups it uses"]
+        else:
+            windows_lines = windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of)
+        for l in windows_lines[:1]:
+            say(l)
+
     # the run image: the host link with a stand-in for every function it
     # still lacks (stand-ins.s) and every missing global it can size
     # (zero-filled); a global left at address 0 (a virtual table, or all of
@@ -7674,7 +8103,9 @@ def main():
                         sum(1 for f in funcs if f[3] is not None),
                         "; %d store stand-in objects, fake-objects.tsv" % len(fills) if args.fake_objects else "")
                     if args.run_through else "", len(gstand), len(left))
-        if args.run is not None and rimage.exists():
+        if args.run is not None and rimage.exists() and interrupted:
+            run_note += "; not run: Ctrl+C ended %s first" % ", ".join(interrupted)
+        elif args.run is not None and rimage.exists():
             rdir = out / "run"
             if rdir.exists():
                 shutil.rmtree(rdir)
@@ -7738,11 +8169,23 @@ def main():
             status, outs, errs = run_image(rimage, rdir, args.run, env=renv, threads=snaps, trace=trace,
                                            progress=(pfields, prows), maps=maps_seen, sampler=sampler,
                                            stamps=stamps, counters=counters, ended=ended)
+            # Ctrl+C waits while the run's report is written and its folder
+            # emptied (released once run.txt is written)
+            report_held = hold_interrupt()
+            # what ended the run from here: the time limit, or Ctrl+C (which
+            # ends it the same way, and link.py with INTERRUPT_STATUS)
+            if ended.get("interrupted") is not None:
+                stopped_by = "Ctrl+C after %.0f s" % ended["interrupted"]
+                interrupted.append("the run (%s)" % stopped_by)
+                still_going = "the run was interrupted (Ctrl+C) after %.0f s" % ended["interrupted"]
+            else:
+                stopped_by = "the time limit"
+                still_going = "the run was still going after %.0f s" % args.run
             proot_show = os.path.relpath(proot, ROOT) if str(proot).startswith(str(ROOT)) else "--port-root"
             whole_note = write_run_log(out, "%s (in %s, drives in %s), %.1f s, exit %s%s" % (
                 os.path.relpath(rimage, ROOT), os.path.relpath(rdir, ROOT), proot_show, time.time() - t_run,
-                status, "" if not ended else " (the time limit; then %s)" % (
-                    "killed" if ended["killed"] else "exit %s, %.1f s after the signal" % (
+                status, "" if not ended else " (%s; then %s)" % (
+                    stopped_by, "killed" if ended["killed"] else "exit %s, %.1f s after the signal" % (
                         ended["status"], ended["seconds"]))), outs, errs)
             rnames = RunNames(rimage, unlink, sym_obj, maps_seen)
             syms, sdem, ranges_x = rnames.syms, rnames.sdem, rnames.ranges
@@ -7775,9 +8218,10 @@ def main():
             elif f:
                 sig, ip, near = fault_description(rnames, errs, f, len(left))
                 if sig == TIME_SIGNAL and status is None:
-                    near = "the time limit"
-                    run_note += "; the run was still going after %.0f s: at the time limit it was in %s" % (
-                        args.run, where(ip))
+                    near = stopped_by
+                    run_note += "; %s: at %s it was in %s" % (
+                        still_going, "the time limit" if stopped_by == "the time limit" else "the interrupt",
+                        where(ip))
                     # each thread as /proc showed it just before the signal:
                     # what it waited in, and the image's code on its stack
                     ranges_t = ranges_x
@@ -7816,7 +8260,8 @@ def main():
                     tnote = time_end_note(ended, errs)
                     if tnote:
                         run_note += "; " + tnote
-                        run_lines.append(("end", "time limit", tnote, "", ""))
+                        run_lines.append(("end", "time limit" if stopped_by == "the time limit" else "Ctrl+C",
+                                          tnote, "", ""))
                 else:
                     run_note += "; the run stopped at signal %d in %s: %s" % (sig, where(ip), near)
                 run_lines.append(("signal", str(sig), where(ip), near, ""))
@@ -7853,11 +8298,12 @@ def main():
                     run_note += "; the port runtime refused %s of %s, called from %s" % (
                         r.group(1), data_where(int(r.group(2), 16)), where(int(r.group(3), 16) - 1))
             elif status is None:
-                run_note += "; the run was still going after %.0f s (stopped; run.log)" % args.run
+                run_note += "; %s (stopped; run.log)" % still_going
                 tnote = time_end_note(ended, errs)
                 if tnote:
                     run_note += "; " + tnote
-                    run_lines.append(("end", "time limit", tnote, "", ""))
+                    run_lines.append(("end", "time limit" if stopped_by == "the time limit" else "Ctrl+C",
+                                      tnote, "", ""))
             else:
                 run_note += "; the run ended with exit %s (run.log)" % status
             if whole_note:
@@ -7952,6 +8398,7 @@ def main():
                 fo.write(run_note + "\n")
                 for r in run_lines:
                     fo.write("\t".join(r) + "\n")
+            release_interrupt(report_held)
     with open(out / "port-resolved.tsv", "w") as f:
         f.write("symbol\tmangled\tdefined by\tgame objects\n")
         for n in port_resolved:
@@ -8111,7 +8558,6 @@ def main():
     dups = []
     # COFF objects (the msvc target) keep shared inline code in COMDAT
     # sections that nm lists as plain definitions, so no duplicate list
-    elf_objects = bool(objects) and is_elf(objects[0])
     for name, ds in (strong.items() if elf_objects else ()):
         if len(ds) > 1:
             sizes = set(s for _, s in ds)
@@ -8268,18 +8714,6 @@ def main():
     elif (out / "replaced.tsv").exists():
         (out / "replaced.tsv").unlink()
 
-    # the Windows image (--windows): the same sources linked as a Windows
-    # program, and what that image lacks
-    windows_lines = []
-    if args.windows:
-        if not (ms_names and elf_objects):
-            windows_lines = ["windows link: not made: it follows the port's compiler (--compiler clang with "
-                             "the msvc-elf target), whose keep units and groups it uses"]
-        else:
-            windows_lines = windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of)
-        for l in windows_lines[:1]:
-            say(l)
-
     # the game's C runtime calls: each name, where its definition for the
     # game comes from, and (--count-calls with --run) how often the game
     # called it in the run; then the runtime and helper names only the
@@ -8326,8 +8760,10 @@ def main():
     lines = []
     lines.append("port link (%s%s), tag %s: %s" % (
         args.compiler, "" if args.compiler == "gcc" else " " + args.target, args.tag, flag_source))
-    lines.append("files: %d; the probe accepts %d; objects built %d; codegen failures %d"
-                 % (len(results), len(built) + len(codegen), len(built), len(codegen)))
+    lines.append("files: %d; the probe accepts %d; objects built %d; codegen failures %d%s"
+                 % (len(results), len(built) + len(codegen), len(built), len(codegen),
+                    "; objects kept from an earlier build (--reuse): %d" % sum(1 for r in built if r.get("reused"))
+                    if args.reuse else ""))
     if probe_fail:
         lines.append("probe failures by first error's kind:")
         for k in KINDS:
@@ -8413,6 +8849,9 @@ def main():
     lines.extend(loop_lines)
     lines.extend(compare_lines[:1 + len(GROUPS)])
     lines.extend(windows_lines)
+    if interrupted:
+        lines.append("interrupted (Ctrl+C): %s; the lists above are whole, link.py exits with %d" % (
+            "; ".join(interrupted), INTERRUPT_STATUS))
     lines.append("time: compile %.0f s, total %.0f s" % (t_compile, time.time() - t0))
     summary = "\n".join(lines) + "\n"
     (out / "summary.txt").write_text(summary)
@@ -8421,7 +8860,7 @@ def main():
                    "flags": flag_source, "command": syntax_cmd, "files": results,
                    "link": link_note, "host_link": host_note, "undefined_by_group": dict(by_group),
                    "port_sources": port_results, "port_resolved": len(port_resolved),
-                   "run": run_note, "kept": sum(1 for r in keep_rows if r[3].startswith("kept")),
+                   "run": run_note, "interrupted": interrupted, "kept": sum(1 for r in keep_rows if r[3].startswith("kept")),
                    "shadows": shadows, "host_check": len(host_check),
                    "replaced": [r[0] for r in replace_rows if r[5].startswith("replaced")],
                    "game_runtime": dict((r[0], {"defined by": r[4] or r[5], "game objects": len(r[2]),
@@ -8429,7 +8868,7 @@ def main():
                                                 counters.get("counts") else None})
                                         for i, r in enumerate(runtime_rows))}, f, indent=1)
     sys.stdout.write(summary)
-    return 0
+    return INTERRUPT_STATUS if interrupted else 0
 
 
 if __name__ == "__main__":

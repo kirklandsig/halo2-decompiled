@@ -96,7 +96,7 @@ passes it) and then at stop 9, a question for the project's owners
    | Setting | What it does |
    | --- | --- |
    | `HALO2_PORT_GRAPHICS=vulkan` | draws with the host's graphics card (Vulkan); without it the port draws in software, much slower (a second or more for a frame of the menus) |
-   | `HALO2_PORT_SOUND_OUTPUT=auto` | plays the sound through the host's sound server (silent by default; `port/sound/README.md`) |
+   | `HALO2_PORT_SOUND_OUTPUT=auto` | plays the sound through the host's sound server (silent by default; `port/sound/README.md`); on a busy machine a longer queue (`HALO2_PORT_SOUND_QUEUE_MS`, the same README) keeps the sound whole |
    | `HALO2_PORT_FRAME_FILE=FILE` | writes the newest frame to FILE (a bitmap picture), at most once a second; `HALO2_PORT_FRAME_NUMBER=N` writes frame N only |
    | `HALO2_PORT_GAMEPAD_SCRIPT=FILE` | a scripted gamepad (`port/play/scripts/`, `port/runtime/README.md`) |
    | `HALO2_PORT_LANGUAGE`, `HALO2_PORT_VIDEO_STANDARD` and the others | the console's settings (`port/runtime/README.md`, "Settings") |
@@ -169,6 +169,8 @@ From any checkout, with Python 3 and the compilers (no Wine):
     python3 port/link.py                                          # GCC, the probe's own command
     python3 port/link.py --compiler clang --compare TAG           # what changed since an earlier run
     python3 port/link.py --tag one --files src/actors.cpp         # a few files while working
+    mkdir -p build/port/two && cp -a build/port/one/obj build/port/two/ && \
+        python3 port/link.py --tag two --reuse --files src/actors.cpp   # a new tag from a copy: unchanged objects kept
     python3 port/link.py --compiler clang --windows               # the same sources as a Windows program too (below)
     python3 port/link/link_test.py                                # link.py's own test (also --compiler gcc, --target linux; --no-game-reach)
     python3 port/link.py --compiler clang --windows --check-tools # the tools those options need (every link checks them first)
@@ -228,7 +230,15 @@ End, under a load of 73 to 104, only 187 and 198 in 180 s, and 236 and
 238 (frame 200 every pixel lit) when it ran both again with `--run 240`:
 near a load of 100, `--run 240`. Round 321's Start, at 240 s under a
 load of 57 to 100: 265 and 255 frames, 34,464 and 32,040 draws, frame 200
-every pixel lit (3,278 and 3,252 colours), in 328 s and 330 s.
+every pixel lit (3,278 and 3,252 colours), in 328 s and 330 s. Round
+322's, at 240 s under a load of 69 to 122: Start 204 and 212 frames,
+17,912 and 21,658 draws, frame 200 every pixel lit (2,932 and 3,315
+colours), in 342 s and 384 s; End 212 and 213 frames, frame 200 every
+pixel lit unoptimised (3,133 colours) and 306,925 of 307,200 optimised
+(3,251 colours): the title scene moves with the game's time, which is
+not tied to frames, so at another load frame 200 shows another point of
+it (by frame 225 the scene has gone to black; the frame file is deleted
+after its numbers are read, so which point was not seen).
 
 What a data run is held to is where it ends and frame 200's numbers in
 `run.txt`: its size, how many of its pixels are lit (not black: every one
@@ -398,6 +408,42 @@ its stack, or still going at the time limit. `--press`, `--pad-script`,
 `--frame` and the `HALO2_PORT_DRIVE_<LETTER>` folders reach the run as
 they do on Linux.
 
+**The Windows step comes first (round 322, asked for by the window's
+lane).** The Windows link (and its run under Wine, with `--windows-run`)
+now comes right after the Linux link and its lists, before the Linux run:
+with `--run 3600 --windows` the Windows image was made only after the
+hour's run. The summary's lines are where they were.
+
+**`--reuse` keeps the Windows objects too (round 322, asked for by lane
+6).** Every `--windows` link compiled all 1,828 game files for the
+Windows target again (95 s on lane 6's host), `--reuse` or not. Now each
+Windows object (`windows/obj/`, the keep units' `windows/keep/`, the port
+files' `windows/port/`) has a record beside it, `<object>.cmd`: the
+command that built it (the object's own path left out, a path under the
+tag's folder written from the folder), the port file's kind of build (the
+stand-in headers' second try among them), and for a keep unit, which
+every link writes again, the hash of its text. With `--reuse` the
+`windows/` folder keeps those three folders (everything else in it is
+made again), and an object is kept when its record names this link's
+command and it is no older than its source, the source files that
+includes by name and every header (with the source files a header
+includes by name: six of include/'s headers include a src/ `.cpp`, so a
+change there remakes what includes the header); the summary's first
+Windows line counts them ("objects kept from an earlier build (--reuse):
+N (game N, keep units N, port N)"). The start-up's two objects, the import libraries
+and the images are made again each time.
+
+**The crash report's callers (round 322, asked for by lane 6).** The
+Windows start-up's crash line lists the top words of the stack; every one
+inside the image used to be named as a caller, stale words and data among
+them. Now only a word that the image's own bytes show follows a call
+instruction (a call to a relative address, or through a register or
+memory in each of its forms: `follows_call`, reading the image through its
+section table, `pe_reader`) is named; `run.txt` has one `stack` row for
+each, and one `left out` row with the count of the others. A fault
+outside the image (in a system DLL) no longer takes the first stack word
+as its own place.
+
 `--windows-desktop [WxH]` (with `--windows-run`; round 321, asked for by
 the window's lane) starts the image on a desktop of Wine's own with no
 display driver, `explorer /desktop=NAME,WxH,null` (default 1920x1080),
@@ -531,7 +577,7 @@ What it writes under `build/port/<tag>/`:
 
 | File | What it holds |
 | --- | --- |
-| `obj/` | one object and one log per file; `obj/port/` the port's own code |
+| `obj/` | one object and one log per file (the log's first line the command, which `--reuse` compares with the object's own path left out); `obj/port/` the port's own code |
 | `keep/`, `keep.tsv` | the generated units that keep inline-only functions, and which function each kept, in which form (below) |
 | `link-objects/` | the objects as linked whose names carry `@`, with it replaced (below): every object in a Microsoft-named link, the port's own objects that name a Microsoft name in a Linux-named one, and there also the game objects that define a global the port replaces (that definition made weak) |
 | `undefined.tsv` | every name the image lacks: symbol, objects that reference it, group, where it is or is not defined |
@@ -593,7 +639,11 @@ scripted gamepad `pad.c` and the stand-ins `stand_ins.cpp`, empty unless
 joins without a change to link.py (lane B's sound device and library
 calls joined this way when they reached main: 42 port files in all).
 Tests are left out: `*_test.*` and their helpers `*_test_*.*`
-(port/online's `online_native_test_host.c`). C files are built for the
+(port/online's `online_native_test_host.c`). Only a folder's own files
+join (`port/<folder>/*.c`, `*.cpp`): a file one folder deeper
+(`port/<folder>/<sub>/`) stays out of the image, the place for a host
+tool of a lane's that must not be linked into the game (lane 2's
+sampler is kept there for that reason). C files are built for the
 host's ABI with the compiler and flags their folder names (a `RUNTIME_CC`
 list in one of the folder's Python files, the command the folder's own
 `test.py` builds its code with, as port/runtime, port/graphics,
@@ -688,6 +738,36 @@ handler with 99 and runs neither. The Windows image's run (`--windows-run`)
 still ends at the start-up's own time limit (`HALO2_PORT_WINDOWS_SECONDS`),
 with no exit-time function: that is the start-up's choice ("What the link
 needs next").
+
+**Ctrl+C (round 322, asked for by the window's lane).** Ctrl+C during a
+run (`--run`) ends it the way its time limit does, and link.py goes on.
+The run is started with the terminal's interrupt ignored (an ignored
+signal stays ignored in the program a process starts, and the port's
+code sets no handler of its own for it), so only link.py takes it: it
+reads the run's threads and sends the time limit's signal, the handler
+reports where the main thread was, the run ends through `exit` with 5,
+and `run.log`, `run.txt` (its `end` row says `Ctrl+C`; the summary says
+"the run was interrupted (Ctrl+C) after N s: at the interrupt it was in
+...") and the emptying of the run's folder follow as after a time limit;
+a Ctrl+C meanwhile waits until `run.txt` is written. Then the link's lists
+and summary are written whole (a line "interrupted (Ctrl+C): ..."), and
+link.py exits with 130. A second Ctrl+C while the run ends kills it at
+once ("a second Ctrl+C killed it ..."), and any other way out of
+`run_image` while the run goes kills it first, so no run is left behind
+(under `--trace-files`, the image strace started as well as strace). The
+Windows run's program gets the terminal's interrupt itself (Wine passes
+it on): link.py waits for it up to 30 s more (`WINDOWS_INTERRUPT_WAIT`;
+a second Ctrl+C ends that wait), never stops it, and while it waits only
+notes the interrupt (`windows_wait` puts a handler of its own in place of
+Python's for the wait: Python's raises, and raised just after the wait had
+collected the program's end, it lost the program's status, read as 0 in 5
+of 20 tries of link_test's case), writes `windows/run.txt`
+("interrupted (Ctrl+C) after N s: the program ended with exit ...") and
+deletes its drive folders; the
+Linux run is then left out ("not run: Ctrl+C ended the Windows run ...
+first"). `link_test.py`'s `timeend` check sends a run SIGINT 1.5 s in, as
+a terminal sends it to the run and to link.py, and holds it to the time
+limit's end.
 
 `main`'s object name. `start.cpp` gives `main` the name the start-up code
 calls: the plain label `main` in an ELF object, and `_main`, the C name as
@@ -2037,8 +2117,13 @@ library DLLs' images link with no name missing, 4.5 MB against 8.3 MB
 unoptimised. The port's own code is built as for the unoptimised image
 (58 of 59 files), its C++ files as game files, so optimised too, its C
 files at their own commands' level (`--port-opt` sets it). It needs
-nothing more of the platform layer. It has not been run: that needs Wine
-(`--windows-run`).
+nothing more of the platform layer. It has since been run (lane 6's round
+328, under Wine with the game's data, the msvcrt image): the same screens
+as the unoptimised image, and then at the first level's load the same stop
+as the optimised Linux build (`result` in `function_16eff0`, below), which
+on Windows shows as a fault inside a system library: the damaged return
+address happens to land in mapped code, and control leaves through
+another function's end.
 
 With `--game-opt 2` the game's data run reaches the title screen. The
 menu presses into the first level stop before stop 9, in
@@ -2138,7 +2223,13 @@ file compiles with the port's compiler again, with no define: no fix
 root is needed for a run without data; with the data and a scripted
 gamepad the run reaches the first level's first physics step and, with
 stops 8 and 9 answered (stop 8 by `--stand-in g_484b38`, stop 9 in a
-scratch root), the second level (above). Round 321 measured the rows
+scratch root), the second level (above). Round 322 measured the rows
+marked (322) at its start and end, on main 1405fa302 (unchanged since
+round 321) with no define: every count as round 321's; at the end with
+this round's link.py, `--reuse` from a copy of the end's tag kept all
+1,828 game objects and, with `--windows`, all 1,941 Windows objects (the
+Windows step 9 s against 27 s), and Ctrl+C 20 s into a run ended it
+through `exit` with 5 and link.py with 130. Round 321 measured the rows
 marked (321) at its start, on main 1405fa302 with no define: the port's
 compiler and clang linux as round 320; GCC one name each way (main moved
 the Havok allocator `g_4798b0` from `src/unknown_2d6fc0.cpp`, which GCC
@@ -2217,6 +2308,9 @@ library's newer name) and its scripted gamepad file
 
 | Tree, compiler | Objects | Undefined | not compiled | other signature | not emitted | no source | platform | runtime | helper | Duplicates (strong; weak a strong overrides) | The run (`--run`) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| main, clang msvc-elf (the port's compiler), no define (322) | 1,828 | 174 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 166 | 8 | 0; 1 | the frame loop (1,784 and 1,793 frames in 30 s); with the game's data the title screen (frame 200 written in each run, 204 to 213 frames in 240 s under a load of 74 to 122; every pixel lit but in the End's optimised run, 99.9%: the title scene at frame 200 moves with the game's time); a timed run, and since round 322 an interrupted one, ends through `exit`, status 5; both Windows images link with no name missing, and the msvcrt image runs under Wine to its time limit, on Wine's desktop and on one with no display driver |
+| main, clang linux, with the bridge, no define (322) | 1,824 | 212 (30 named by game objects) | 28 | 0 | 0 | 0 | 0 | 175 | 9 | 0; 1 | stops 0.7 s in at `window_manager_has_listed_dialog` (stop 2; off the list since round 320) |
+| main, GCC, `GCC_OBJECT_FLAGS`, with the bridge (322) | 339 | 436 (248 named by game objects) | 247 | 0 | 0 | 1 | 1 (`operator delete`, named only by the port's own code: item 10 of "What the link needs next") | 178 | 9 | 0; 0 | stops at `function_12190` (main+0x39) |
 | main, clang msvc-elf (the port's compiler), no define (321) | 1,828 | 174 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 166 | 8 | 0; 1 | the frame loop; with the game's data the title screen (frame 200 every pixel lit, 255 and 265 frames in 240 s at the Start, `--game-opt 2` and unoptimised); a timed run ends through `exit`, status 5; both Windows images link with no name missing, and the msvcrt image runs under Wine on a desktop with no display driver (`--windows-desktop`) to its time limit |
 | main, clang linux, with the bridge, no define (321) | 1,824 | 212 (30 named by game objects) | 28 | 0 | 0 | 0 | 0 | 175 | 9 | 0; 1 | stops 0.7 s in at `window_manager_has_listed_dialog` (stop 2; off the list since round 320) |
 | main, GCC, `GCC_OBJECT_FLAGS`, with the bridge (321) | 339 | 436 (248 named by game objects) | 247 | 0 | 0 | 1 | 1 (`operator delete`, named only by the port's own code: item 10 of "What the link needs next") | 178 | 9 | 0; 0 | stops at `function_12190` (main+0x39); against round 320, main moved `g_4798b0`'s definition into a file GCC cannot read (one not-compiled name more) and `__dso_handle` left the game objects (one helper less) |
@@ -2540,7 +2634,13 @@ In order of what each brings in (the port's compiler):
    Wine, in a prefix that needs no update, says how far the game gets
    there, and since round 321 `--windows-desktop` runs it on a desktop of
    Wine's own with no display driver, where the window can open with no
-   display (round 321's measures: "Current numbers").
+   display (round 321's measures: "Current numbers"). Since round 322 the
+   Windows step comes before the Linux run, `--reuse` keeps its unchanged
+   objects, and its crash report names only the stack words that follow a
+   call (lane 6's requests; "The Windows image" above). Left for the
+   crash report: a walk of the stack's frames by the start-up itself
+   (lane 12's), which would name the callers of a function that keeps no
+   frame pointer.
 7. The five variables shorter than their use ("Variables shorter than
    their use" above), in the game source: two of them are written past in
    today's build whenever their code runs. link_test.py's `gamereach`
@@ -2550,8 +2650,9 @@ In order of what each brings in (the port's compiler):
 8. An optimised game build, if one is wanted: `--game-opt 2` is ready for
    the link and for the Windows image (both link with no name missing,
    round 317); the probe's command would need the same flags, and the
-   variable in `function_16eff0` its full size. A run of the optimised
-   Windows image under Wine is the next measure.
+   variable in `function_16eff0` its full size. The optimised Windows
+   image has run under Wine (lane 6's round 328): the same stop as the
+   optimised Linux build, at that variable.
 9. The Windows image's time limit (round 319). A Linux run now ends at
    its time limit through `exit` ("The time limit's end" above), so the
    sound device's output drains and closes. The Windows run (`--windows-run`)
@@ -2596,7 +2697,7 @@ In order of what each brings in (the port's compiler):
     `port/library/pages.c` for the pairing.
 11. The player's build ("Building and running the port", above): the
     window waits on the graphics device's call (`port/window/README.md`,
-    "Requests", lane 4; not on main at round 321's end), and the Windows
+    "Requests", lane 4; not on main at round 322's end), and the Windows
     steps are checked as far as the build, on Linux; a run on a Windows
     PC, and a build in the Windows Subsystem for Linux, are not. With
     that call in a scratch copy, the Windows program's window opens under
