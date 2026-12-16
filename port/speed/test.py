@@ -288,6 +288,39 @@ def test_plan_check():
     shutil.rmtree(base, ignore_errors=True)
 
 
+def test_census():
+    """The draws' census read from a made-up census file (two shapes and a
+    line cut short), its table section and its groups; none for a run
+    without it."""
+    base = os.path.join(OUT, "census")
+    shutil.rmtree(base, ignore_errors=True)
+    os.makedirs(os.path.join(base, "with"))
+    os.makedirs(os.path.join(base, "without"))
+    with open(os.path.join(base, "with", "census.tsv"), "w") as f:
+        f.write("# draws' census: header\n"
+                "300.0\t75.00%\t2\t4\t614400\t600000\t590000\t0\t0\t10000\t0\t0\t500\t310.0\t"
+                "target 640x480 mask ffffffff program 1 stages 8 t0 mode 1 kind 1 filter 022 layout 02\n"
+                "100.0\t25.00%\t10\t200\t3072000\t100000\t90000\t5000\t0\t0\t200\t100\t1000\t120.0\t"
+                "target 640x480 mask ffffffff program 1 stages 4 t0 mode 3 kind 13 filter 222 layout 14 depth 2 "
+                "function 515 write 1\n"
+                "50.0\t1.00%\t1\n")
+    rows = run.read_census(os.path.join(base, "with"))
+    check("the census: each shape's counts, a line cut short left out",
+          rows is not None and len(rows) == 2 and rows[0]["processor ms"] == 300.0 and rows[0]["shaded"] == 600000 and
+          rows[1]["through 1/w"] == 200 and rows[1]["depth out"] == 5000 and rows[1]["shape"].endswith("write 1"),
+          str(rows)[:300])
+    groups = run.census_groups(rows or [])
+    check("the census by stages and weighing, the costliest first",
+          [g[0] for g in groups] == [("8 stages", "flat"), ("4 stages", "through 1/w")] and
+          groups[0][1]["shaded"] == 600000, str(groups)[:300])
+    text = "\n".join(run.census_lines(rows or []))
+    check("the census's table section (totals, ns a shaded pixel)",
+          "## Draws by shape" in text and "2 shapes, 0.4 processor-seconds, 12 draws, 700000 pixels shaded (571 ns" in text
+          and "| 8 stages | flat | 0.30 | 75.0% |" in text, text[:300])
+    check("the census: none in a run without it", run.read_census(os.path.join(base, "without")) is None)
+    shutil.rmtree(base, ignore_errors=True)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     for name in ("HALO2_PORT_DRIVE_D",):
@@ -301,6 +334,7 @@ def main():
     test_command()
     test_compare()
     test_plan_check()
+    test_census()
     failed = [n for n, ok in results if not ok]
     print("speed test: %d checks, %d pass, %d fail" % (len(results), len(results) - len(failed), len(failed)))
     return 1 if failed else 0
