@@ -1821,6 +1821,13 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // `cos(time * 0.001)` + signed `g_4ba034` 125 (`882 B`); a file-local `vj`/`vk` helper with `(a.j*vj + a.k*vk) + v.i*a.i`
 // dot, staged `cross_j`/`cross_k` and inline `cross_i` 136 (`893 B, +0x118`); parenthesized `(cos * cos)` 178 (`886 B`);
 // `double oscillation` cast before `* 0.15f` 183 (`882 B`). Body unchanged at 114.
+// M3 lane 15 r237 (H2M_FAST with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x146320, 0x146650, 0x1ecf50 and 0x1eb640,
+// all MATCH; control 114). Reading: retail's extra frame cell (0x20 against 0x1c) holds a spilled cross term of the
+// rotation, later reused for the random sample's integer and the wave's truncations; retail also loads the clock and
+// rate ahead of the seed step and stores and reloads the time. Forms: the time product read straight from the clock
+// and rate fields ahead of the draw (no `rate` local) 147; the axis declared at function scope 114 (same score); the
+// turn angle computed inside the frame-count block ahead of the axis draw 165 (888 B); the wind strength as `real`
+// 114 (same score); the drift clamp as one conditional assignment 114 (same score). Body unchanged at 114.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

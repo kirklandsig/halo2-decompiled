@@ -2345,7 +2345,8 @@ long __stdcall function_127d00(s_type_99c531 const *source, real maximum_distanc
 }
 
 /* how far sound travels in a millisecond, inverted (0x547f14) */
-real g_547f14;
+extern real const g_45e634;
+real g_547f14 = g_45e634;
 
 /* whether a sound would be heard: its definition can play, the random skip
    fraction lets it, a listener is in range and it is loud enough; the
@@ -4706,6 +4707,13 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // order 336 (both same code); the listener-state pointer as one conditional expression in both arms 555 (2339 B);
 // that pointer computed once ahead of the player test 543 (2274 B); the 0x155760 result declared after the
 // vectors 336 (same code). Body unchanged.
+// M3 lane 15 r236 (fast screen with the nine matched peers MATCH each run; control 336 at 2297/2290 B, +0x12): the two
+// quaternion rotations in the other order (up first) 505 (2323 B, first +0x7); the object index typed dword 336 (same
+// code); the parent object pointer read in place inside the unit-definition lookup 472 (2283 B); the position query's
+// output point declared first in the vehicle arm 336 (same code); the transform pointer declared beside the listener
+// pointer at the loop top 414 (2300 B). The allocator leaves the first mode result uncoloured (+28 at its call and +8
+// at its test against -42 over the blocks it spans unread), so it stays in memory where retail gives it EBX. Body
+// unchanged.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

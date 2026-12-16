@@ -24,7 +24,9 @@
    fullscreen-display's hold), close, no-display (on a desktop where
    the system refuses a window), script (a gamepad script's port left to
    it), display-fail and display-none (the backend's display readings
-   handed to stand-ins that fail one at a time, or all). Each check
+   handed to stand-ins that fail one at a time, or all), cut (the window
+   cut to nothing by the system's size call while those readings fail,
+   and asked for its size again once they give one). Each check
    writes "PASS <part> <what>" or "FAIL <part> <what>" to the file the
    second argument names (a program started on another desktop has no
    standard output the test's script could read). A thread ends the
@@ -424,6 +426,27 @@ static long compare_fitted(unsigned width, unsigned height, unsigned pitch)
 	return wrong;
 }
 
+/* after a failed check of the frames mode's window: what the system then
+   says of the window (its inside, its outer rectangle, whether it is
+   minimised) and of the desktop, as a note, so that a miss under a busy
+   Wine says what the window was given (README.md, "Measured with the
+   whole game", eleventh round) */
+static void note_window_shape(const char *when)
+{
+	struct test_rect inside = {0, 0, 0, 0}, outer = {0, 0, 0, 0}, desk = {0, 0, 0, 0};
+	char text[320];
+	int got_inside = test_window && system_client(test_window, &inside);
+	int got_outer = test_window && system_window_rect(test_window, &outer);
+	int got_desk = system_window_rect(system_desktop(), &desk);
+	snprintf(text, sizeof(text), "%s: the window's inside %s%ld x %ld, its outer rectangle %s(%ld, %ld) to "
+		"(%ld, %ld), minimised %s; the desktop %s%ld x %ld", when, got_inside ? "" : "(not read) ",
+		(long)(inside.right - inside.left), (long)(inside.bottom - inside.top), got_outer ? "" : "(not read) ",
+		(long)outer.left, (long)outer.top, (long)outer.right, (long)outer.bottom,
+		test_window && system_iconic(test_window) ? "yes" : "no", got_desk ? "" : "(not read) ",
+		(long)(desk.right - desk.left), (long)(desk.bottom - desk.top));
+	test_line("NOTE", "frames", text);
+}
+
 static int present_test_frame(void)
 {
 	make_frame(320, 240, 320 * 4, 9);
@@ -435,15 +458,16 @@ static void mode_frames(void)
 	struct port_window_status status;
 	unsigned pitch = 320 * 4 + 64;
 	char text[300];
-	int shown, i, aware_before = system_density_aware();
+	int shown, i, opened, fits, resized, aware_before = system_density_aware();
 	uint32_t kept_state;
 	test_check("port_window_wanted", "HALO2_PORT_WINDOW=1 asks for a window", port_window_wanted() == 1);
 	make_frame(320, 240, pitch, 0);
 	shown = port_window_present(test_frame, 320, 240, pitch, PORT_WINDOW_FORMAT_LINEAR_A);
 	port_window_read_status(&status);
+	opened = shown == 1 && status.state == PORT_WINDOW_OPEN && status.frames == 1 &&
+		strstr(status.backend, "system's own window calls") != NULL;
 	test_check("port_window_present", "the first frame opens the window on the system's own calls and is shown",
-		shown == 1 && status.state == PORT_WINDOW_OPEN && status.frames == 1 &&
-		strstr(status.backend, "system's own window calls") != NULL);
+		opened);
 	snprintf(text, sizeof(text), "backend: %s; window %u x %u, scale %u", status.backend, status.width, status.height,
 		status.scale);
 	test_line("NOTE", "frames", text);
@@ -451,8 +475,10 @@ static void mode_frames(void)
 	test_check("port_window_present", "the system has a window of the backend's class", test_window != NULL);
 	if (!test_window)
 		return;
-	test_check("port_window_present", "the window's inside is the frame's size times HALO2_PORT_WINDOW_SCALE (2)",
-		status.width == 640 && status.height == 480 && status.scale == 2 && client_is(640, 480));
+	fits = status.width == 640 && status.height == 480 && status.scale == 2 && client_is(640, 480);
+	test_check("port_window_present", "the window's inside is the frame's size times HALO2_PORT_WINDOW_SCALE (2)", fits);
+	if (!opened || !fits)
+		note_window_shape("after the first frame");
 	/* the process aware of the display's density from the window's opening
 	   (not before it), and the display kept on: the execution state the
 	   window set on this, the presenting thread, given back by setting
@@ -473,9 +499,11 @@ static void mode_frames(void)
 	make_frame(160, 120, 160 * 4, 31);
 	shown = port_window_present(test_frame, 160, 120, 160 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
 	port_window_read_status(&status);
-	test_check("port_window_present", "a frame of another size resizes the window (160 x 120 -> 320 x 240)",
-		shown == 1 && status.width == 320 && status.height == 240 && client_is(320, 240) &&
-		compare_window(160, 120, 160 * 4, 2) == 0);
+	resized = shown == 1 && status.width == 320 && status.height == 240 && client_is(320, 240) &&
+		compare_window(160, 120, 160 * 4, 2) == 0;
+	test_check("port_window_present", "a frame of another size resizes the window (160 x 120 -> 320 x 240)", resized);
+	if (!resized)
+		note_window_shape("after the frame of another size");
 	test_check("port_window_present", "a format the window does not show is left out (0)",
 		port_window_present(test_frame, 160, 120, 160 * 4, 0x05) == 0);
 	test_check("port_window_present", "a pitch shorter than the row is refused (0)",
@@ -1485,6 +1513,74 @@ static void mode_display_none(void)
 	test_check("display", "full screen off: the window back as before", same_rect(&at, &before));
 }
 
+/* the system's cut while the display reads no size (under Wine, for a
+   moment while another program of the prefix starts, a window being
+   placed is cut to the smallest a window can be: no inside, so nothing is
+   shown; README.md, "Measured with the whole game", eleventh round). Here
+   the display's readings fail through the stand-ins and the test makes
+   the cut itself with the system's own size call: the window must leave
+   it while the display reads nothing, ask for its size again once the
+   display reads one, and keep the player's own size */
+static void cut_window(void)
+{
+	fake.desktop = fake.metrics = READ_FAIL;
+	system_place(test_window, NULL, 0, 0, 1, 1, 0x0002u | 0x0004u | 0x0010u);
+}
+
+static void mode_cut(void)
+{
+	struct port_window_status status;
+	struct test_rect outer;
+	unsigned long frames;
+	int shown;
+	if (!give_stand_ins())
+		return;
+	if (!present_sized(320, 240, 1))
+	{
+		test_check("cut", "the window opens", 0);
+		return;
+	}
+	test_window = system_find_window("port window", NULL);
+	if (!test_window)
+	{
+		test_check("cut", "the system has a window of the backend's class", 0);
+		return;
+	}
+	test_check("cut", "the window opens at the frame's size times 2 (640 x 480 inside)", client_is(640, 480));
+	cut_window();
+	port_window_read_status(&status);
+	frames = status.frames;
+	shown = present_sized(320, 240, 2);
+	shown += present_sized(320, 240, 2);
+	port_window_read_status(&status);
+	test_check("cut", "cut while the display reads no size: the window is left as the system cut it (nothing "
+		"shown, its size not asked for again)", shown == 0 && status.frames == frames && !client_is(640, 480) &&
+		port_window_system_asked_again() == 0);
+	fake.desktop = fake.metrics = READ_SYSTEM;
+	present_sized(320, 240, 3);
+	shown = present_sized(320, 240, 3);
+	test_check("cut", "once the display reads a size the window asks for its size again at the frame's events, "
+		"once, and the next frame is shown whole", shown == 1 && client_is(640, 480) &&
+		port_window_system_asked_again() == 1 && compare_window(320, 240, 320 * 4, 2) == 0);
+	/* the player's own size, given while the display reads one */
+	outer.left = outer.top = 0;
+	outer.right = 500;
+	outer.bottom = 360;
+	system_adjust(&outer, 0x00cf0000u, 0, 0);
+	system_place(test_window, NULL, 0, 0, outer.right - outer.left, outer.bottom - outer.top, 0x0002u | 0x0004u);
+	present_sized(320, 240, 4);
+	shown = present_sized(320, 240, 4);
+	test_check("cut", "the player's size (500 x 360 inside) is kept: the window does not ask for its own again",
+		shown == 1 && client_is(500, 360) && port_window_system_asked_again() == 1);
+	cut_window();
+	present_sized(320, 240, 5);
+	fake.desktop = fake.metrics = READ_SYSTEM;
+	present_sized(320, 240, 5);
+	shown = present_sized(320, 240, 5);
+	test_check("cut", "a later cut is put back to the player's size, not the window's first",
+		shown == 1 && client_is(500, 360) && port_window_system_asked_again() == 2);
+}
+
 static void mode_no_display(void)
 {
 	struct port_window_status status;
@@ -1547,6 +1643,8 @@ int main(int argc, char **argv)
 		mode_display_fail();
 	else if (strcmp(mode, "display-none") == 0)
 		mode_display_none();
+	else if (strcmp(mode, "cut") == 0)
+		mode_cut();
 	else
 	{
 		test_line("FAIL", "test", "no such mode");
