@@ -14,9 +14,9 @@ source.
 | File | What it is |
 | --- | --- |
 | `online_offline.cpp` | The stand-ins: one definition for every function of the three libraries that the game's objects call. There are 148 with the console's socket set and 147 when the compiler layer gives the host's. With `PORT_ONLINE_NATIVE` defined, it leaves out the families that `online_native.cpp` does. |
-| `online_native.cpp` | Native networking, built only with `PORT_ONLINE_NATIVE`: start-up and the link, the title address, the socket calls, the secure network layer's keys, addresses and connections, the quality-of-service probes between machines, the online service's start-up, and the voice engine (54 names with the console's socket set, 53 with the host's; 21 of them are the voice engine's), plus `port_voice_order_of`, the engine's counts of a talker's frame order for the tests. Built as a game file is built, so each definition has the game's declaration and decorated name. |
-| `online_host.h` | The boundary between the two sides of the native code: plain C calls, with the convention written out, and structures with the same layout in both ABIs (an address, the header in front of each datagram, what a headset heard from a talker, and the engine's counts of a talker's frame order). |
-| `online_host.c` | The host side: the same calls carried out on the host's sockets, the port's network settings (see below), the host's random source, the worse link a test can ask for, and the headset the voice engine talks and listens through (the scripted one, or the sound one below). It has two parts: the shared part, the same on every host, and the host's part for a POSIX host. Built as host code (`RUNTIME_CC` in `build_test.py`). It is empty without `PORT_ONLINE_NATIVE`. |
+| `online_native.cpp` | Native networking, built only with `PORT_ONLINE_NATIVE`: start-up and the link, the title address, the socket calls, the secure network layer's keys, addresses and connections, the quality-of-service probes between machines, the online service's start-up, the accounts and sign-in (round 247), and the voice engine (59 names with the console's socket set, 58 with the host's; 21 of them are the voice engine's), plus `port_voice_order_of`, the engine's counts of a talker's frame order for the tests. Built as a game file is built, so each definition has the game's declaration and decorated name. |
+| `online_host.h` | The boundary between the two sides of the native code: plain C calls, with the convention written out, and structures with the same layout in both ABIs (an address, the header in front of each datagram, what a headset heard from a talker, and the engine's counts of a talker's frame order), the accounts setting and the datagram trace (round 247). |
+| `online_host.c` | The host side: the same calls carried out on the host's sockets, the port's network settings (see below), the host's random source, the worse link a test can ask for, the online service trace (round 245), the accounts setting and the datagram trace (round 247), and the headset the voice engine talks and listens through (the scripted one, or the sound one below). It has two parts: the shared part, the same on every host, and the host's part for a POSIX host. Built as host code (`RUNTIME_CC` in `build_test.py`). It is empty without `PORT_ONLINE_NATIVE`. |
 | `online_host_system.h` | What the shared part of `online_host.c` asks of each host's part: the socket calls themselves, each thread's last failure, the interfaces, the process's number and a pause. |
 | `online_host_windows.c` | The host's part for a Windows host (round 243), on the system's socket library, which it loads at run time and calls through pointers (see "On Windows" below). Empty on any other host and without `PORT_ONLINE_NATIVE`. |
 | `voice_sound.h`, `voice_sound.c` | The sound headset: a microphone and an earpiece, each the host's own sound or a sound file, for `online_host.c`'s headset calls. The host's sound is four calls (`port_voice_device_open`, `_read`, `_write`, `_close`); this file has them for a POSIX host, on the sound server's client library. Host code, and empty without `PORT_ONLINE_NATIVE`. |
@@ -25,9 +25,11 @@ source.
 | `online_offline_test.cpp` | The offline test: calls every stand-in and checks the answers the game depends on, and the record of online service calls (below). It runs 158 checks with the console's socket set and 157 with the host's. With `PORT_ONLINE_NATIVE` it runs 104, checking that every family not yet native still answers offline. |
 | `online_service_calls.h` | The online service stand-ins that record their calls, by address and name, for the tests that read the record. |
 | `online_service_test.cpp`, `online_service_test.py` | The online service past start-up, through the game's own code: one copy of the whole game with the switch on starts up with its link up, makes every sign-in, presence and service call it makes after start-up, the way its screens and frame make them, and checks that each answer leaves it offline cleanly (66 checks). The script builds it with `system_link_test.py`'s steps and runs it. |
-| `online_native_test.cpp`, `online_native_test_host.c`, `online_native_test_server.c` | The native test: 250 checks on the loopback interface, making the calls the way the game's callers do, including a session's host and a client in two processes, the system link broadcasts, and the voice engine driven as the game's voice code drives it (90 checks: the frames, their order when they come shuffled, voice mail as the voice message screen records and plays it, and the sound headset with sound files and with a sound server) and the worse link (10). The host file plays the far end of a TCP connection, which the game never does itself, sets the port's settings, makes and reads the sound files and starts the second process (a fork on a POSIX host; on Windows the program is started again, with what the client needs in its environment). The server file is a stand-in for the host's sound library, built as a library the test names: the sound server's client library on a POSIX host, the wave devices' on Windows. So the test never opens a real microphone. |
-| `system_link_test.cpp`, `system_link_test_host.c`, `system_link_test.py` | The system link test: copies of the whole game (`port/link.py --online-native`) find each other on the loopback network through the game's own code, a host's session answering a client's system link search. In join mode the client then joins the session as the network squad browser does, with stand-ins for two pieces the port build lacks (named in the test and below). The script links the game, builds the test in place of the port's start-up (its `build_program`, which the online service and game tests use too), and runs five copies. With `--windows` the copies are Windows programs under Wine (its `build_windows_program`, which the other two tests use too), and with `--mixed` some are and some are not (see "The whole game as a Windows program"). `system_link_test_host.c` is the whole-game tests' host side (sleeping, the clock, files, and a fault report that names every code address on the stack, which the game test uses, with a fix-up of aligned SSE moves at addresses not on a 16-byte boundary: stop 10). It has a Windows part, where the fix-up is the runtime's own. |
+| `online_native_test.cpp`, `online_native_test_host.c`, `online_native_test_server.c` | The native test: 267 checks on the loopback interface, making the calls the way the game's callers do, including the accounts and sign-in (17, round 247), a session's host and a client in two processes, the system link broadcasts, and the voice engine driven as the game's voice code drives it (90 checks: the frames, their order when they come shuffled, voice mail as the voice message screen records and plays it, and the sound headset with sound files and with a sound server) and the worse link (10). The host file plays the far end of a TCP connection, which the game never does itself, sets the port's settings, makes and reads the sound files and starts the second process (a fork on a POSIX host; on Windows the program is started again, with what the client needs in its environment). The server file is a stand-in for the host's sound library, built as a library the test names: the sound server's client library on a POSIX host, the wave devices' on Windows. So the test never opens a real microphone. |
+| `system_link_test.cpp`, `system_link_test_host.c`, `system_link_test.py` | The system link test: copies of the whole game (`port/link.py --online-native`) find each other on the loopback network through the game's own code, a host's session answering a client's system link search. In join mode the client then joins the session as the network squad browser does, with stand-ins for two pieces the port build lacks (named in the test and below). The script links the game, builds the test in place of the port's start-up (its `build_program`, which the online service and game tests use too), and runs five copies. With `PORT_ONLINE_TEST_JOIN_FRAME_MS` the join runs at a slower frame (round 247, "Why a join fails" below). With `--windows` the copies are Windows programs under Wine (its `build_windows_program`, which the other two tests use too), and with `--mixed` some are and some are not (see "The whole game as a Windows program"). `system_link_test_host.c` is the whole-game tests' host side (sleeping, the clock, files, and a fault report that names every code address on the stack, which the game test uses, with a fix-up of aligned SSE moves at addresses not on a 16-byte boundary: stop 10). It has a Windows part, where the fix-up is the runtime's own. |
 | `system_link_game_test.cpp`, `system_link_game_test.py` | A system link game played through the game's own code, with the game's maps on each copy's `d:` drive (the user's own copy, read only): a host and one to three clients, each a copy of the whole game that runs the game's whole start-up and its main loop's pass without the drawing; one more copy loads the main menu as the game does first. In the map every copy walks its own player with a scripted gamepad; the host checks that every player walks on the ground, and each client that it has the players where the host has them and that the host has its own player's walk. The host then ends the game, takes the session back to the lobby and starts a second game. Each copy prints the steps it reaches and a `stop:` line where it stops (below). |
+| `menu_run.py` | Copies of the whole game with the port's own start-up (`port/link.py`'s run image), driven through the game's menus on the loopback network (round 245; "The online service from the menus" below). Each copy follows a plan of presses made when it shows the screen a press is for: the runner reads the screens from the copy's memory (the window manager's screen objects, named by their classes' tables in the image) and tells `menu_pad.c` what to press. It keeps each copy's output with times, its frames as pictures, and a summary: the screens, the presses, the online service calls in order with the game functions that made them, the maps each copy's cache holds (round 246), and where the copy stopped. A run can start each copy with another run's map cache (`--root-from RUN/COPY --root-files GLOB`) and end once given cache slots hold finished copies (`--until-cached`). `--join-failures 1` stops a plan at its first failed join, and the plan `xbox-live-sign-in` signs a profile in with one of the port's accounts (round 247). |
+| `menu_pad.c` | The gamepad for `menu_run.py`: with `PORT_ONLINE_MENU_PAD` naming a file, a thread plugs one gamepad in and makes each press a line added to the file asks for, through the runtime's backend calls: a hold of some seconds, or a tap that is down for exactly one of the game's reads of the gamepad (the menus repeat a dpad direction held 250 ms). Host code; without the variable it does nothing. |
 | `build_test.py` | Builds the code and the tests: game files with `port/probe.py`'s command, host files with `RUNTIME_CC`. It links them with the host's C library, runs the tests, and lists the names defined. With `--windows` it builds both tests as Windows programs instead, the way the port's Windows build builds this folder, and with `--wine` it runs them under Wine. |
 
 The declarations are in `port/platform/xtl_net.h`, `xonline.h` and `xhv.h`.
@@ -133,7 +135,14 @@ Built with `PORT_ONLINE_NATIVE` (both sides, and `online_offline.cpp`):
   allow broadcasts, as its own does.
 - **The online service's start-up and clean-up** succeed. Every other
   online call still answers offline, so sign-in fails and nobody is
-  signed in (next section).
+  signed in (next section), except the accounts and sign-in below.
+- **Accounts and sign-in** (round 247). With `PORT_ONLINE_ACCOUNTS` set,
+  the account list call lists the machine's accounts, and the sign-in call with
+  one of them starts a sign-in task that runs for 1 s and then fails as
+  an attempt to reach a service that does not answer fails
+  (the task step call, the sign-in result call, the task close call).
+  Nobody is ever signed in. Without the setting every answer is the
+  offline one ("Accounts and sign-in (round 247)" below).
 - **Voice** (round 240). The engine keeps what the game tells it and
   makes the game's callbacks; the headset is the host side's. A setting
   names the controller ports that have a headset (below); without it
@@ -275,6 +284,372 @@ time it is called and counts every call. `port_online_offline_calls` (a C
 function, the host's convention) copies the record out and can empty it;
 `online_service_calls.h` names the addresses. It adds no name to the
 objects but that function.
+
+## The online service from the menus (round 245)
+
+`menu_run.py` runs copies of the whole game as `port/link.py --run` does,
+with the port's own start-up and the game's maps on `d:`, and drives each
+one through the game's own screens. With `PORT_ONLINE_TRACE` set (the
+runner sets it), every online service call the stand-ins record, the
+native start-up and clean-up of the service, and the native key calls and
+the turning of another console's address into a peer's (a game made or
+joined: the key creation call, the key registration call, the key release call,
+the address translation call) write a line on the
+standard error: the call, the return addresses of the call and of the
+three calls that led to it (the game's files keep a frame pointer in
+every function), the call's count and the time (`port_net_trace`,
+`online_host.h`). The runner names the addresses from the image's
+symbols.
+
+**The presses come from what each copy shows.** Fixed press times
+(`--press`, the runtime's gamepad script) did not hold with two or three
+copies at once: a copy that the host's load slows reaches a screen up to
+60 s after another, and a press that comes too early is lost or lands on
+the screen before. So the runner reads each copy's screens once a second
+from its memory (it is the copies' parent, so it may read `/proc/PID/mem`):
+every screen object the window manager (`g_54d598`) points at, named by
+its class's table of virtual functions (`c_press_start_screen`,
+`c_profile_mode_screen`, `c_virtual_keyboard_screen`,
+`c_gamertag_select_screen`, `c_main_menu_screen`, `c_4way_signin_screen`,
+`c_network_squad_browser_screen`, `c_session_lobby_screen` and the rest).
+A plan step presses when its screen is there and the screens have not
+changed for 8 s, and presses again after 30 s when nothing changed (a
+screen can take no button for up to 90 s while three copies start
+together). The main menu's choice reads the screen that follows to tell
+which item was chosen, goes back with B and chooses again when it is
+another one. `menu_pad.c` makes the presses. Plans: `system-link-host`,
+`system-link-host-start` (the same, and the host starts the game 30 s
+after the client has joined), `system-link-join` and `xbox-live`.
+
+**Moves in a list are taps.** The menus take a dpad direction again once
+it has been down 250 ms (`function_1907bf`: a direction counts on its
+first frame down and on every frame from 250 ms on, at most once in
+250 ms, `function_190a3d`). A copy draws a menu frame in one to two
+seconds, so a hold of 0.8 s was two or three moves, and the main menu's
+five items wrap round: runs m5 and m6 ended on split screen and Xbox Live
+in place of system link, which looked like moves not taken. A tap
+(`menu_pad.c`) is down for exactly one of the game's reads of the
+gamepad, counted through the runtime's before-read call; from run m7 on
+every main menu choice was right the first time (three taps, then A).
+
+**What the game calls, in order** (runs m1 to m6 of round 245; every copy
+with the link up on 127.0.0.1, `--online-native`; the online service
+answers offline, "How the stand-ins answer" above). From the title to a
+lobby the game makes three online service calls, and one more when the
+main menu's Xbox Live item is chosen. No other online service call came
+in any run: the main menu, the campaign options, the 4-way sign-in, the
+lobby and the frames in between make none.
+
+| # | When (first seen) | Call | From (the calls that led to it) | The answer and what the game does | What the port needs to go one screen further |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 0.1 s, once | the online start-up call | `function_8d840` (the transport's start, 0x8d840) <- `function_8d690` <- `function_137c20` <- the main loop `function_12b690` | native: S_OK, the transport starts (the link is up) | nothing: it is native already |
+| 2 | 9 to 15 s, at the title's start press, once | the accepted-invitation query | `online_get_accepted_game_invite` (0x6d210) <- `c_press_start_screen::handle_start` (0x22f3b5) <- `c_press_start_handler::invoke` | E_FAIL: no invitation, so the first user signs in with a profile: the choose profile screen | an invitation accepted outside the game in the last 15 minutes (S_OK, the inviting friend and the accept time) would ask whether to join that friend's game (dialog 0x7d) and then need the friends service of a signed-in user; offline there is none to give |
+| 3 | 42 to 165 s, as the new profile is saved, once | the account list call | `online_get_users` (0x6c800) <- `c_gamertag_select_list::v1` (0x24af1a) <- `c_class_1a2c81::v1` <- `c_screen_with_menu::v18` | S_OK, 0 accounts: the "sign in to Xbox Live" screen lists "Don't Sign In" and a dimmed "Register New Account"; A on the first goes to the main menu | at least one account (the account record: a valid xuid, the gamertag at +0xc, the passcode option): the list shows it, and A on it signs the profile in with it (`s_player_slot_profile::sign_in`, 0x24b664), which reaches call 5 |
+| 4 | when the main menu's Xbox Live item is chosen (run m3), call 2 | the account list call | the same chain | the same screen again (`main_menu_list_choose_xbox_live`, 0x2308e0: the link is up and the slot has a profile) | the same |
+| 5 | not reached in a menu run | the sign-in call | `function_6c8b0` <- `s_player_slot_profile::sign_in_live` (0x24b824) | (online_service_test.py drives it: E_FAIL and no task, the profile's "sign-in failed" path) | a task handle and S_OK; then the online task screen polls the task (the task step call until it is done, the sign-in result call, `online_task_get_logon_status` 0x6cd50) and reads the signed-in users query (each user's result and services); only then does the Xbox Live menu follow, with presence, friends and messages behind the sign-in test |
+
+So the first online service screen a menu run reaches is the gamertag
+list, and it is empty because the port has no account to give. The next
+step is an account record and a sign-in task that completes: the native
+family for accounts and sign-in, with no service behind it. Round 247
+adds both ("Accounts and sign-in (round 247)" below); calls 3 to 5 then
+answer natively when the port has accounts.
+
+**System link from the menus.** With the link up, the main menu's
+system link item opens the 4-way sign-in screen (mode 2,
+`function_252433`), and A there opens the network squad browser
+(`function_253185`), whose first item creates a game and whose other
+items are the games the system link search found. The main menu's split
+screen item opens the same 4-way screen (mode 1), but A there opens a
+split screen lobby at once (runs m5 and m6, before the taps). Runs m7 to
+m11 of round 245 (two copies, host and client, the link up on
+127.0.0.1):
+
+| Run | What the copies did | Where it stopped |
+| --- | --- | --- |
+| m7 | the host made a game (A on "Create New Game"): "System Link: Custom Game" pregame lobby, its profile alone in the party; the client's browser listed it ("Pregame (open)") and a tap moved onto it, but A came 6 s later, on "Create New Game": the client made a game of its own | the browser's focus went back to the first item (below) |
+| m8 | the tap and A together: the client joined (the key registration call with the host's key, the address translation call with the host's address, no key made); the host made the client's address (`network_observer_channel_find_address`) | the client, 3 s into the join: a fault in `function_095580` (the unreliable stream's send) from `link_connection_send_acknowledge` <- `link_connection_establish` <- `function_0785d0` <- the gateway's `read_packet` <- `network_link_receive`: the stream's message types are at retail's address 0x528588, where the port has nothing |
+| m9 | the same with `--stand-in-stream-types` (the runner puts the port's `g_528000.collection` in place of that address, the stand-in `system_link_test.cpp` makes): **both copies in one pregame lobby**, "2 player(s) in party"; the client shows "Halo0001 is the party leader" and "Waiting for Halo0001 to start the game" | no stop (the plans ended at 305 s) |
+| m10 | the same, and the host started the game: both copies "Waiting for everyone to load the map...", the countdown cancellable (X) | still waiting at 487 s, no fault (the host's plan gave up on a screen change and the run ended) |
+| m11 | the same, with the cache copy's state read from each copy (`--watch g_55b4f0+0x800:0x20`) | see below |
+
+The stop of a join from the menus is the stream's message types:
+`network_stream_allocate` (0x82150, `src/link_connection.cpp`) stores
+retail's address, 0x528588, in every unreliable stream it hands out, and
+the first message on a link connection's stream, the acknowledgement of
+the host's answer, reads the message types from there. It is the game
+source's (the game-build lanes'); `system_link_test.cpp` stands in for it,
+and so does `menu_run.py --stand-in-stream-types` for a measurement.
+
+The browser's focus: the browser refills its list on every update
+(`function_252ed8`) and, whenever the number of games found changed,
+puts the focus back on the item it was on, which a refill that dropped a
+game cannot do, so the focus goes to "Create New Game". The system link
+search (`function_b2ea0`) asks every 1.5 s and drops a game it has not
+heard from for 2 s; at one to two seconds a frame the host's answer is
+sometimes more than 2 s old when the client reads it, so the host's game
+leaves the list for an update and comes back. On a console's frame rate
+the answers come in milliseconds and the game stays. The runner's join
+step makes the move and the choice together and checks the trace for a
+key made (the key creation call: a game of its own), and then goes back and
+joins again.
+
+The map load: from the title on, the game copies the maps a game needs
+into the cache drive (`map_load_request_update` every frame,
+`map_copy_request`, the copy's states in `function_2141f0`, one step a
+frame once the step before is done). In m11 each copy copied the main
+menu's map (map F) and, from 4 s on, the map every multiplayer map draws
+on (map G, 175 MB), 1 MB at a time (priority 5) at about 0.2 MB/s, one
+chunk every two frames, and then map H (429 MB). The lobby's "load the
+map" waits for both and then for the game's own map: the order is
+retail's (round 246, next section). Each step of the copy is done
+when the frame after it finds the task done, so the copy goes at the
+frame rate of the software pixel stage (port/graphics, lane 4).
+
+## The map cache before a system link game (round 246)
+
+Round 245 left a question: why is map H copied ahead of the lobby's
+map once a system link game is started? Read from the game's matched
+code, and measured in run s1 below, the answer is that this order is
+retail's. Map H is not asked for when the game starts. It is asked for
+from the title on, at a priority the lobby's map never reaches.
+
+**Who asks for which map, and at what priority.** One map copies and one
+map waits (`g_55b4f0.requests[0]` and `[1]`, `include/cache_copy_globals.h`).
+Each slot of the cache holds one kind of map (`cache_file_choose_slot`
+0x214b80): maps G and H, which other maps draw on, in slots 0 and 1 (on `z:`), the main menu's
+in 2, a multiplayer map in 3 and the campaign's in 4 and 5 (on `n:`,
+`cache_file_path_from_slot` 0x214cc0).
+
+| Priority | Map | Asked for by | When |
+| --- | --- | --- | --- |
+| 6 | map F, the main menu's (`g_468804`) | `map_load_request_get` (0x163680), every frame | its slot is empty |
+| 5 | map G (`g_4687fc`) | the same | after F |
+| 4 | map I, the campaign's first level (`g_468808`) | the same | only when `function_1910d9` gives 1 (the next campaign level of the first signed-in profile, or else the global preferences' one, 1 when that is NONE); while a session is in states 3 to 8 with a map (`get_values_4d08`), the request drops to 0 instead |
+| 3 | map H (`g_468800`) | the same | whenever its slot is empty, in every state and with or without a session |
+| 2 | the lobby's map | `function_18f100` -> `function_163890(map, 2)` | when the game starts; it waits there until the map is in the cache |
+| 1 | the lobby's map | `function_065340` -> `function_163890(map, 1)` | every frame of a session in states 3 to 8 whose map is not in the cache |
+| 0 | the profile's next campaign level (`function_191117`) | `map_load_request_get` | after H, on the main menu with no movie playing |
+
+**The rules of the queue** (`map_copy_request` 0x213d20). A map takes
+the waiting place only if the place is empty or its priority is at
+least the waiting map's. A waiting map stops the copy under way
+(`cache_copy_hurry` 0x214990) only if its priority is at least that
+copy's. So:
+
+- From the title, while map G copies (5), map H (3) takes the waiting
+  place and keeps it.
+- Once a lobby is live, the lobby's map asks at 1 every frame. Its
+  priority is lower than H's 3, so it never takes the waiting place.
+- When G is done, H starts. The lobby's map then waits behind it, and
+  at 1 (2 after the start) it cannot stop H's copy.
+
+The session test that round 245 suspected moves only map I. Retail's
+default preferences (`global_preferences_set_defaults` 0x121220) leave
+the campaign value at 0, so with a new profile `function_1910d9` gives
+0, and map I is never asked for. Every one of these functions matches
+retail, so a console makes the same requests in the same order. Only
+the pace differs. In the port every step of the copy waits for a frame
+of the software pixel stage. So from a new drive, the maps a system
+link game needs took 32 minutes (run s1).
+(`function_065340` runs from `network_session_interface_update`
+0x63d80, which `function_8df50` calls on every pass of the main loop and
+of the loading screen's wait.)
+
+**Measured: run s1.** One copy, a new drive folder, the plan
+`system-link-host` (the copy makes a system link game and stays in its
+lobby). The runner watched the copy's two requests (`--watch` on
+`g_55b4f0+0x934`, `+0xa34`, `+0xa38`, `+0xb38`) and ended the run with
+`--until-cached 0,1,2,3`.
+
+| Time | Copying (priority) | Waiting (priority) |
+| --- | --- | --- |
+| 1 s | map F (6) | map G (5) |
+| 5 s | map G (5) | map H (3); it keeps the place through the title, the profile, the main menu and the lobby (from 414 s on) |
+| 673 s | map H (3), G done at 668 s | map J, the lobby's map (1) |
+| 1810 s | map J (1), H done at 1802 s | none |
+| 1944 s | J done: the run ends | |
+
+Map I was never asked for. The copy went at 0.1 to 0.5 MB/s, one step a
+frame, with the frames 2 to 5 s apart on a machine whose load was 70 to
+100.
+
+**From the menus into the game.** In runs g1 to g5, two copies (host
+`system-link-host-start`, client `system-link-join`,
+`--stand-in-stream-types`, `--taps`) each started from s1's cache.
+
+| Run | Drives and image | What happened | Stop |
+| --- | --- | --- | --- |
+| g1 | the four slots only | at start-up the game deleted every slot (no preferences, so `function_2136c0`'s language and build test failed) and began copying from nothing; the runner was ended at 204 s (the client had joined at 169 s) | none (ended) |
+| g2 | the four slots and `z/preferences.dat` | all four maps in the cache from 1 s; the host's lobby was up at 148 s, the client joined at 197 s, and the host started the game at 229 s; both copies loaded map J (the scenario's type 1 at 250 s): **the first system link game reached from the title** | both copies at 250 s, on the first game tick: stop 5 (`function_31c100+0x80` writes through `g_484b38`, which is null) |
+| g3 | the same, with the image linked by `port/link.py --stand-in g_484b38` | the same, into map J at 246 s | both copies on the first tick: stop 6 (item 6 under "A system link game, as far as it goes") |
+| g4 | the same, on a scratch copy of the tree with stops 5 and 6 answered (not on main) | the client's join failed: it gave up the host's key 13 s after registering it, though the host had made the client's address, and the main menu came back with a message whose box drew no text; the plan waited, so the runner was ended at 244 s | none (ended) |
+| g5 | g4 again, with the runner's failed-join step | the client joined on the first try (191 s); the host started the game at 223 s; both copies were in map J from 240 s to the plans' end at 528 s, and the game time advanced the whole way (1136 ticks on the host, 998 on the client, about 4 a second at this frame rate); the frames show the map and the score | none: both still going at the end |
+
+Stops 5 and 6 are the game source's ("A system link game, as far as it
+goes" below: the solver's scratch area and its start-up values). Nothing
+of port/online's stops the menu path now. The join still needs the
+message types stand-in (the game source's `link_connection` address).
+
+## Accounts and sign-in (round 247)
+
+`PORT_ONLINE_ACCOUNTS` (Settings below) gives the machine its accounts:
+gamertags separated by commas. With accounts, `online_native.cpp`
+answers the five calls of a sign-in to the online service natively. No
+service stands behind them:
+
+- the account list call (`online_get_users`, 0x6c800, from the gamertag list)
+  gives the accounts. Each user record has its gamertag at +0xc and an
+  id made from a hash of the gamertag, so the id is never 0 (`xuid_valid`
+  takes it) and stays the same from run to run. A record has no guest
+  number and no options, so the game asks for no pass code, and it has
+  S_OK at +0x6c.
+- the sign-in call (`function_6c8b0`, from `s_player_slot_profile::sign_in_live`)
+  gives S_OK and a sign-in task when one of its four users is one of
+  the machine's accounts. The game keeps the task as `g_467214`. For any
+  other user it gives the offline answer: a failure and no task.
+- the task step call and the sign-in result call run every frame
+  (`function_6b4a0` -> `function_6c560` -> `function_6c2a0`). For 1 s
+  after the logon they give "still running", status 0. After that they
+  give the "cannot reach the service" status, status 4:
+  `function_6c2a0` marks the task failed, and the online task screen's
+  callback (`function_24b869`) runs `sign_in_failed`. Status 1
+  (connected) is never given, so everything behind
+  `online_logon_connected()` stays as it is offline.
+- the task close call frees the task.
+
+Without the setting every answer is the offline one, as before. The
+offline test's 104 checks of a native build and `online_service_test.py`'s
+66 still pass. The native test checks the family with 17 checks:
+the list (names that read whole and names that do not), a logon with
+an account and with an unknown user, and the task running, ending
+after 1.1 s, and closing.
+
+**Menu runs** (one copy, `--env PORT_ONLINE_ACCOUNTS=PortPlayer`,
+`--taps`; plan `xbox-live-sign-in` from L3 on: the main menu's Xbox Live
+item, then a move onto the account and A):
+
+| Run | What happened | Stop |
+| --- | --- | --- |
+| L1 | plan `xbox-live`: the "sign in to Xbox Live" list showed "Don't Sign In", the account and "Register New Account"; the plan took the first item | none: back on the main menu |
+| L3 | the sign-in call gave a task at 152.6 s | in the same frame: a fault in `function_1e6bd0+0xdf` (from `function_14d8b0+0x704` <- `game_loop_tick`), reading +0x6c5 through `g_51e9c0`, which was null |
+| L4 | the same, with `g_51e9c0` watched: set from 1 s on and unchanged until the sign-in frame; the task at 149.0 s | the same fault |
+| L5 | the same: the task at 135.5 s, and in that frame the task screen, the logon status (8 reads) and the first task step call | the same fault |
+
+**Why it faults: the presence cache has no tail.** While a sign-in task
+has status 0 or 1, the online tasks' frame (`function_6b4a0`,
+`src/online_tasks.cpp`) also updates the presence name cache:
+`function_8bf70((s_presence_name_cache *)g_4771c8)` (0x8bf70,
+`src/online_presence.cpp`). The cache is 150 entries of 0x40 bytes
+(0x2580 bytes), then a task index (+0x2580) and a pointer to the entry
+being looked up (+0x2584). The source declares the entries alone
+(`byte g_4771c8[0x2580]`) and the task index as a separate global
+(`long g_479748 = NONE`). In retail they are one object: 0x4771c8 + 0x2580
+is 0x479748, and the pointer is at 0x47974c. In the port image the
+linker puts other globals after `g_4771c8`. The cache's task index is
+then `g_50944e` and `g_50944f` (with two bytes after them), which hold
+0, not NONE. The cache's pointer is `g_51e9c0`, the local players'
+request states (`src/player_request_state.cpp`). So on the cache's first
+update it polls task 0, which is no task (status 5). On that failing
+path it writes an empty name, a team, a time and state 3 into the first
+local player's request state as though that were the pending entry. It
+then sets the pointer to 0, which nulls `g_51e9c0`, and the task index
+to NONE. The image's code shows these reads and writes at +0x2580 and
++0x2584 of `g_4771c8`. The next player update reads through the null
+pointer. Offline this never runs, because there is never a sign-in task.
+
+This is the game source's to fix (the game-build lanes'): the cache
+needs its two words right after the entries, as retail has them, so
+`g_479748` becomes the cache's own task index. The runner cannot stand
+in for it by writing the two words: `function_6c8b0` clears `g_50944f`
+(the user-has-a-message flag) as it signs in, so the word stops reading
+as NONE in the very frame that matters. Until the fix lands, a menu
+sign-in with an account ends in this fault. The native family itself
+is checked by the native test.
+
+## Why a join fails (round 247)
+
+In round 246's run g4 the client gave up the host's key 13 s after it
+registered it. Round 247 found the cause: the client itself left the
+join. The client's trace shows the key release call from
+`network_session_release_key` <- `network_session_close` <-
+`network_session_handle_join_abort_reply`. The joining session (session
+1 of `g_510574`'s three) went to state 2 (the join aborted) on one of the
+game's own join time limits. These are retail's logic, in matched code:
+
+- The channel to the host must connect within 8000 ms of the join's
+  start (the network configuration's `value1458`).
+- The membership must arrive within 8000 ms of the connect
+  (`value145c`). Until it arrives the client asks again every 1000 ms
+  (`value1454`).
+
+The limits count the clock (GetTickCount), not frames. The host answers
+a join request in its own frame, and the membership comes about three
+host frames after the channel connects. So a join fails once a frame
+takes more than about 2.7 s. In g4 the frames were 2 to 3 s apart: the
+machine's load was near 100, and the pixel stage draws in software.
+
+**The join at slower frames.** With `PORT_ONLINE_TEST_JOIN_FRAME_MS`,
+`system_link_test.cpp` runs both the host's frame and the joining
+client's at that period from the join's start. The client prints each
+change of its three sessions (the state, the time the channel
+connected, the requests, the members). The time limit is max(10 s, 30
+frames).
+
+| Frame period | Channel connected | Membership | Result |
+| --- | --- | --- | --- |
+| 16 ms (the default) | 17 ms | frame 5 (66 ms) | joined after 99 ms, 6 frames |
+| 1000 ms | 1005 ms | 4009 ms | joined after 6009 ms |
+| 1500 ms | 1509 ms | 6011 ms | joined after 9011 ms |
+| 2000 ms | | 8004 ms | joined after 12005 ms |
+| 2500 ms | | 10003 ms | joined after 15003 ms; the host had 2 members from 5012 ms |
+| 2800 ms | | none | failed (result 16) after 14007 ms; the host had 2 members from 5601 ms and 1 again at 14002 ms |
+| 3000 ms | 3005 ms | none by 12012 ms | failed: state 2 at 12012 ms, state 0 at 15015 ms, result 16 after 18016 ms; the host had 2 members from 6003 ms and 1 at 18007 ms |
+
+At 3000 ms the test's check "the join succeeds" fails, and 15 of the
+test's 19 checks pass.
+
+**From the menus** (round 247, two copies, `--join-failures 1`, the
+joining session watched). Run j2 joined on its second try (the first
+press made no join). Its joining session started at 252.5 s, and the
+channel connected 1.7 s later. Requests went out at 254.2, 256.9 and
+259.8 s. The membership came between 260.9 and 262.9 s (frames 2 to 3 s
+apart): 6.5 to 8.5 s after the connect, against the 8 s limit. So the
+menu joins of rounds 246 and 247 run at the edge of the limit, and the
+g4 failure is that edge. Run j1 made a game of its own on its first two
+tries (the browser had dropped the host's game, round 245's item), and
+the run ended during the third.
+
+Run g6 (the same two plans, both copies started from the seed's cache)
+failed its join as g4 did. The client registered the host's key at
+210.8 s, and the channel connected at 212.3 s. The client then read the
+host's answers once a client frame, about 3 s apart (212.3, 215.3, 218.3
+and 221.1 s), and sent its request again each time. The host answered in
+its own next frame each time, 1.6 to 1.9 s apart. The 8 s limit passed
+at 220.3 s, and the client's frame at 221.1 s found the membership not
+yet come: state 2. The host's reply to the abort released the key at
+224.0 s, 13.2 s after it was registered (`network_session_release_key`
+<- `network_session_close` <- `network_session_handle_join_abort_reply`
+<- `function_094220`). The main menu came back with a message, and the
+plan stopped (`--join-failures 1`). Neither copy dropped a datagram.
+
+So the cause is the port's frame time, not its networking. A copy that
+draws a frame in under about 2.5 s joins. The port's frame time is the
+graphics lanes' work. Until it improves, the runner tries a failed join
+again (five times by default). With `--join-failures 1` the first failed
+join stops the plan, so the failure stays visible.
+
+**The datagram trace.** With `PORT_ONLINE_TRACE_PACKETS` set, every
+datagram the port sends or reads writes a line on the standard error:
+the socket, the header's kind, the length, the far address and port,
+the first 8 bytes and the time. So does every datagram the native layer
+drops, with the reason: no port header, a key not registered here, no
+room for the sender, or a kind the call does not take (`online_host.h`).
+In runs j2 and g6 the trace on both copies shows no drop. In both, the
+client's first secure datagram (the join request, 88 bytes) went out at
+the connect. What delayed each answer was the frames at the two ends,
+not the network: in g6 the host answered 11 ms after the request
+reached it, and the client read the answer at its next frame, 2.9 s later.
 
 ## A system link game, as far as it goes
 
@@ -1252,6 +1627,31 @@ time the secure layer starts up:
   all the time, and a microphone that is a file speak. Without it they
   talk only while a test's `port_voice_talk` says so. The host's own
   microphone needs neither.
+- `PORT_ONLINE_TRACE`: anything but empty or `0` writes a line on the
+  standard error for each online service call the stand-ins record, for
+  the native start-up and clean-up of the service, and for the native
+  key calls (the key creation call, the key registration call, the key release call)
+  and the address translation call with another console's address: the call, the
+  return addresses of it and of the calls that led to it, its count and
+  the time (a function's first 16 calls, then each power of two;
+  `online_host.h`). `menu_run.py` sets it.
+- `PORT_ONLINE_TRACE_PACKETS` (round 247): anything but empty or `0`
+  writes a line on the standard error for every datagram the port sends
+  or reads, and for every one the native layer drops, with the reason
+  ("Why a join fails (round 247)"; the line's form is in
+  `online_host.h`).
+- `PORT_ONLINE_ACCOUNTS` (round 247): the machine's accounts for the
+  online service's account list, gamertags separated by commas, each 1
+  to 15 letters, digits and spaces. A name that does not read so is left
+  out, and so is any after the first 16. Without it there are none, as
+  offline ("Accounts and sign-in (round 247)").
+- `PORT_ONLINE_MENU_PAD`: a file whose added lines `menu_pad.c` presses
+  on a gamepad of its own (`press BUTTON HOLD`, or `tap BUTTON`: down
+  for one of the game's reads of the gamepad, two for an analog button);
+  `menu_run.py` sets it. Taps count the game's reads through the
+  runtime's before-read call, so they are taken only with
+  `HALO2_PORT_GAMEPADS=0` (no device backend); otherwise a tap is a
+  0.1 s press.
 - `PORT_ONLINE_LAG`: a worse link than the host's own, for tests:
   `DELAY,JITTER,LOSS`. The copy gets each datagram DELAY milliseconds and
   a random part of JITTER milliseconds late, so one can overtake
@@ -1412,12 +1812,13 @@ clients. Under Wine (round 244):
 | the same, `--lag 50,20,10`, `--actions 1`, `--vanish host`, `--late` | all | pass; after the host goes, a client becomes the session's host and ends the game |
 | the same, `--late`, `--mixed client` and `--mixed host` | one side each | pass once the late samples are timed by the shared clock (below) |
 
-One game source file does not compile for the port today: a call of
-`min` that the compiler layer does not declare. Until it does, the
-Windows link lacks that file's 134 names. These runs used a link made
-with `--flag=-Dmin(a,b)=(((a)<(b))?(a):(b))` (`--link-arg` passes it on),
-a measurement-only flag; the whole-game runs also used the scratch fixes
-for stops 5 and 6, as in rounds 242 and 243.
+In round 244 one game source file did not compile for the port: a call
+of `min` that the compiler layer did not declare, so these runs used a
+link made with `--flag=-Dmin(a,b)=(((a)<(b))?(a):(b))`, a
+measurement-only flag. The compiler layer declares `min` and `max` now
+(`port/compat/msvc.h`), and from round 246 on no run uses the flag. The
+whole-game runs also used the scratch fixes for stops 5 and 6, as in
+rounds 242 and 243.
 
 The game test's late client compares its samples with the host's by the
 machine's clock. Under Wine a Windows program's steady clock is the
@@ -1454,6 +1855,7 @@ Output goes to the tag's `windows` folder.
     python3 port/online/system_link_test.py --no-join    # discovery only
     python3 port/online/system_link_test.py --windows    # the five copies as Windows programs, under Wine
     python3 port/online/system_link_test.py --mixed      # Windows and POSIX copies in the same sessions
+    PORT_ONLINE_TEST_JOIN_FRAME_MS=3000 python3 port/online/system_link_test.py --reuse   # the join at 3 s a frame: it fails
     python3 port/online/online_service_test.py           # the online service past start-up (one copy)
     python3 port/online/online_service_test.py --reuse   # on the same link as the system link test
     python3 port/online/online_service_test.py --windows # as a Windows program, under Wine
@@ -1472,6 +1874,76 @@ Output goes to the tag's `windows` folder.
     python3 port/online/system_link_game_test.py --drive-d DIR --one-game --clients 2 --late   # the last client joins the game under way
     python3 port/online/system_link_game_test.py --drive-d DIR --windows   # every copy a Windows program, under Wine
     python3 port/online/system_link_game_test.py --drive-d DIR --mixed host   # a Windows host with POSIX clients (client: the other way)
+
+    python3 port/online/menu_run.py --tag T --drive-d DIR --copy host=system-link-host \
+        --copy client=system-link-join                        # two copies from the title into a system link lobby
+    python3 port/online/menu_run.py --tag T --drive-d DIR --copy host=system-link-host \
+        --copy client=system-link-join --stand-in-stream-types   # the same past the streams' message types (a measure)
+    python3 port/online/menu_run.py --tag T --drive-d DIR --copy live=xbox-live   # the main menu's Xbox Live item
+    python3 port/online/menu_run.py --tag T --drive-d DIR --copy live=xbox-live-sign-in --taps \
+        --env PORT_ONLINE_ACCOUNTS=PortPlayer                 # sign in with one of the port's accounts (round 247)
+    python3 port/online/menu_run.py --tag T --link --link-arg=--port-opt --link-arg=3 ...   # link first
+    python3 port/online/menu_run.py --tag T --drive-d DIR --name seed --copy host=system-link-host \
+        --keep --until-cached 0,1,2,3 --seconds 5400       # fill one copy's map cache, keep its drives
+    python3 port/online/menu_run.py --tag T --drive-d DIR --root-from seed/host \
+        --root-files 'z/cache00[01].map' --root-files 'n/cache00[23].map' --root-files z/preferences.dat \
+        --copy host=system-link-host-start \
+        --copy client=system-link-join --stand-in-stream-types --taps --last-stay 900   # the game from the menus
+
+`menu_run.py` needs a run image with the native networking (`port/link.py
+--compiler clang --online-native`, or `--link`); with `--port-opt 3` the
+software pixel stage draws a menu frame in about a second with three
+copies running. Each copy's folder (`build/port/T/menu-run/NAME/COPY/`)
+keeps `stderr.txt` (every line with its time), `plan.txt` (the screens
+and presses), `pad.txt` (the presses asked for) and `frames/` (a PNG
+picture every 5 s when the frame changed); its drives are deleted after
+the run (`--keep` keeps them). `summary.txt` beside them has each copy's
+screens, presses, online service calls and stop. `--stand-in-stream-types`
+is for a measurement only: in each copy, once it runs, the runner puts the
+port's `g_528000.collection` in place of the retail address (0x528588) in
+`network_stream_allocate`'s code, the stand-in `system_link_test.cpp`
+makes in C, so that a join from the menus goes past its first stream
+message ("System link from the menus" above).
+
+Since round 246:
+- The runner logs each copy's map cache to `cache.txt` and to the
+  summary: the map each slot's file holds once its copy has finished.
+  A copy writes the slot's header last, so a header that names a map
+  is a finished copy.
+- `--until-cached 0,1,2,3` ends the run once every copy holds those
+  slots.
+- `--root-from RUN/COPY` starts every copy with one copy's kept drives.
+  With `--root-files GLOB` only the matching files are copied. A system
+  link game needs the four slots `z/cache00[01].map` and
+  `n/cache00[23].map`, and the global preferences `z/preferences.dat`:
+  at start-up `function_2136c0` (0x2136c0) deletes every cache slot when
+  the preferences' language or build number (0x2651) differs from the
+  game's. Without the file, the defaults differ, and the copies start
+  again from nothing (round 246, run g1). The profile (`u/`) is left out,
+  so every copy still makes a profile of its own from the title. The
+  slot files are made at their full size, mostly holes, so the empty
+  slots are not worth copying.
+- `--taps` makes every press a tap. At two to five seconds a frame a 2 s
+  hold can fall between two reads of the gamepad and be lost; a tap
+  stays down until a read has seen it.
+- `--last-stay SECONDS` sets the plans' last wait.
+- A join that fails is made again. When the main menu comes back with a
+  message, the runner answers it with A, makes the main menu's choice
+  again, and joins again, at most five times. (In run g4 the client gave
+  up the host's key 13 s after it registered it; the message's box drew
+  with no text. Round 247 found why: "Why a join fails (round 247)".)
+- `--watch NAME+OFF->OFF2:SIZE` follows one pointer. For example,
+  `g_4e0350->0x10:4` gives the scenario's type: 2 for the main menu, 1
+  for a multiplayer map.
+- A TERM or INT signal to the runner ends the run the way the time limit
+  does.
+- `--join-failures N` (round 247): how many failed joins a plan makes
+  again before it stops (5 by default). With 1 the first failed join
+  stops the plan, so the failure shows.
+- The plan `xbox-live-sign-in` (round 247) takes the main menu's Xbox
+  Live item, moves onto the first account in the list and presses A.
+  It needs `--env PORT_ONLINE_ACCOUNTS=NAME`.
+- The copies get no display variables, so no window opens.
 
 The three whole-game scripts take `--windows` (and `--windows-library
 ucrtbase`), and pass `--link-arg ARG` on to `port/link.py`. With
@@ -1503,8 +1975,9 @@ names the game-side objects define (`native-defined.txt`: the native ones).
 add `-DPORT_ONLINE_NATIVE` to every file here, build `online_native.cpp` as
 a game file and `online_host.c`, `online_host_windows.c`, `voice_sound.c`,
 `voice_sound_windows.c` and `voice_codec.c` as host code (they need the
-host's threads, mathematics and run-time loading libraries), and link
-them all: each host's part is empty on the other host. Leave the test files out (`*_test.*`,
+host's threads, mathematics and run-time loading libraries), and
+`menu_pad.c` as host code too (it needs the runtime's gamepad calls), and
+link them all: each host's part is empty on the other host. Leave the test files out (`*_test.*`,
 `*_test_host.c`, `*_test_server.c`). `port/link.py` does all of this: it
 collects this folder, and its `--online-native` turns the native families
 on.

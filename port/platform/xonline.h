@@ -503,9 +503,20 @@ typedef struct port_xonline_feedback_params
 
    Natively so far (port/online/online_native.cpp): XOnlineStartup
    returns S_OK, so function_8d840 0x8d840 starts the transport when the
-   link is up, and XOnlineCleanup S_OK. Every other call still answers as
-   below: sign-in then fails (function_6c8b0 0x6c8b0 frees its task), and
-   with nobody signed in the rest stays as it is offline.
+   link is up, and XOnlineCleanup S_OK. From round 247 the accounts and
+   sign-in are native too (XOnlineGetUsers, XOnlineLogon,
+   XOnlineLogonTaskGetResults, XOnlineTaskContinue, XOnlineTaskClose):
+   the machine's accounts are the port's setting (PORT_ONLINE_ACCOUNTS,
+   port/online/online_host.h), and with none every answer is the offline
+   one below. A sign-in with one of them gets a task (function_6c8b0
+   keeps it as g_467214) that runs for a second, XONLINETASK_S_RUNNING
+   from both calls (online_task_get_logon_status 0x6cd50: status 0, the
+   online task screen waits), and then ends with
+   XONLINE_E_LOGON_CANNOT_ACCESS_SERVICE (status 4): function_6c2a0
+   0x6c2a0 marks it failed and the profile's sign_in_failed 0x24ba33
+   runs, as when a console cannot reach the service. Status 1 (connected)
+   is never given, so nobody is signed in and the rest stays as it is
+   offline. Every other call answers as below.
 
    After start-up with the transport up, the game makes these calls, each
    answered offline (port/online/online_service_test.cpp checks them

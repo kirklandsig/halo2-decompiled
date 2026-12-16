@@ -229,7 +229,7 @@ static void port_lock(struct D3DPixelContainer const *container, DWORD face, UIN
 	if (!port_container_level(container, face, level, &l))
 		return;
 	/* a colour target the drawing backend drew on gets its pixels first */
-	port_target_memory_access(container);
+	port_target_memory_access(container, PORT_DOWNLOAD_LOCK);
 	locked->pBits = port_container_bits(container, l.offset);
 	locked->Pitch = (int)l.pitch;
 	if (rectangle && locked->pBits)
@@ -421,7 +421,7 @@ void __stdcall port_FindSurfaceWithinTexture(struct D3DPixelContainer *container
 	/* a colour target the drawing backend drew on gets its pixels first
 	   (function_13d80 writes into the back buffer through these bits) */
 	if (known)
-		port_target_memory_access(container);
+		port_target_memory_access(container, PORT_DOWNLOAD_FIND);
 	if (bits)
 		*bits = known ? port_container_bits(container, l.offset) : NULL;
 	if (pitch)
