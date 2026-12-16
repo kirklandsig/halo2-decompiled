@@ -38,6 +38,15 @@ its video part only). The modes:
   beside       the keyboard's port beside a gamepad of the event-device backend
   cost         the window's own time a frame and a read, by its own account
                (the numbers are printed and kept in summary.txt)
+  rate         the frames a second in the window's lines of counts
+               (HALO2_PORT_WINDOW_COUNTS), against the test's own clock and
+               against the pause the test leaves between its frames
+  summary      the frame's line in the counts: its number, the seconds
+               since the window opened, its size, its pixels that are not
+               black and the checksum of its colours, against numbers this
+               script works out itself for frames made by a rule (black,
+               one pixel, a pattern; the fourth bytes and the rows' room
+               must not count)
   resize       the player's resizing (the library's own size call, as the
                window system's would be): the picture keeps its shape with
                black bars, every pixel checked; the window follows the
@@ -63,8 +72,13 @@ its video part only). The modes:
                (HALO2_PORT_FRAME_FILE) shown and read back
 
 Also checked without a build or a run of the game: demo.py's controls
-table against the default map, what its dry run would set, and its ways
-out (an interrupt goes to the running game and the link ends its run as
+table against the default map, what its dry run would set (the sound off
+unless --sound, and with it lane 11's host output and a queue within the
+limits the tree's sound takes; the link's stand-in for stop 8 and where
+the physics library's start-up values come from), its refusal in a tree
+whose graphics device does not call the window, the lines it picks out
+of a run's logs,
+and its ways out (an interrupt goes to the running game and the link ends its run as
 usual; with no game yet it stops the link), with stand-ins for the link
 and the game.
 
@@ -333,53 +347,511 @@ def demo_checks(log):
                    "FAIL", "demo", "demo.py --fullscreen sets HALO2_PORT_WINDOW_FULLSCREEN=1"))
     checks.append(("PASS" if sum(1 for line in lines if line.startswith("  ") and "  " in line.strip()) >=
                    len(demo.CONTROLS) else "FAIL", "demo", "demo.py prints the controls table"))
-    # the tree the build is made in: this tree itself once the graphics
-    # device calls the window (README.md, "Requests"), else the scratch tree
+    # the tree: demo.py builds in the tree itself, and only where the
+    # graphics device calls the window; elsewhere a run is refused
     in_tree = demo.device_hands_frames(ROOT)
     said = next((line for line in lines if line.startswith("port window demo: ")), "")
     checks.append(("PASS" if ("built in this tree" in said) == in_tree and
-                   ("built in a scratch tree" in said) == (not in_tree) else "FAIL", "demo",
-                   "demo.py's dry run says where it builds: %s (the graphics device here %s the window)" % (
-                       "this tree" if in_tree else "a scratch tree", "calls" if in_tree else "does not call")))
-    target = (ROOT / "port" / "graphics" / "graphics_target.c").read_text()
-    added = demo.with_window_call(target)
+                   ("not runnable in this tree" in said) == (not in_tree) and
+                   in_tree == any("port_window_present(" in f.read_text(errors="replace")
+                                  for f in (ROOT / "port" / "graphics").glob("*.c")) else "FAIL", "demo",
+                   "demo.py's dry run says whether this tree can run it: %s (the graphics device here %s the window)"
+                   % ("built in this tree" if in_tree else "not runnable here", "calls" if in_tree else
+                      "does not call")))
     fake = OUT / "demo-fake-tree"
     if fake.exists():
         shutil.rmtree(fake)
     (fake / "port" / "graphics").mkdir(parents=True)
-    if added is not None:
-        (fake / "port" / "graphics" / "graphics_target.c").write_text(added)
-    body = added[added.find(demo.CALL_BEFORE):] if added else ""
-    body = body[:body.find("\n}\n") + 3] if body else ""
-    if in_tree:
-        checks.append(("PASS" if "port_window_present" in target else "FAIL", "demo",
-                       "the graphics device calls the window: demo.py builds in this tree and adds nothing"))
-    else:
-        checks.append(("PASS" if added is not None and added.count(demo.CALL_HELPER) == 1 and
-                       body.count(demo.CALL_LINE) == 1 and
-                       body.find(demo.CALL_AFTER + demo.CALL_LINE) >= 0 and
-                       demo.device_hands_frames(fake) else "FAIL", "demo",
-                       "the scratch tree's device: the window's helper once, its call once in port_target_present "
-                       "right after the frame file's, and demo.py would then build in that tree itself"))
-    checks.append(("PASS" if demo.with_window_call("void other(void)\n{\n}\n") is None and
+    (fake / "port" / "window").mkdir(parents=True)
+    shutil.copy(WINDOW / "demo.py", fake / "port" / "window" / "demo.py")
+    (fake / "port" / "graphics" / "graphics_target.c").write_text("void port_target_present(void)\n{\n}\n")
+    p = subprocess.run([sys.executable, "port/window/demo.py", "--data", str(data), "--driver", "dummy",
+                        "--seconds", "1"], cwd=fake, capture_output=True, text=True, errors="replace", env=env)
+    log.append("$ (in %s) demo.py --data ... --driver dummy --seconds 1\n%s%s" % (fake, p.stdout, p.stderr))
+    refused = p.returncode == 2 and "does not hand its frames to the window" in p.stderr and not p.stdout and \
+        not (fake / "build").exists()
+    p = subprocess.run([sys.executable, "port/window/demo.py", "--data", str(data), "--driver", "dummy", "--dry-run"],
+                       cwd=fake, capture_output=True, text=True, errors="replace", env=env)
+    dry_said = p.returncode == 0 and "not runnable in this tree" in p.stdout
+    (fake / "port" / "graphics" / "graphics_target.c").write_text(
+        "void port_target_present(void)\n{\n\tport_window_present(0, 0, 0, 0, 0);\n}\n")
+    p = subprocess.run([sys.executable, "port/window/demo.py", "--data", str(data), "--driver", "dummy", "--dry-run"],
+                       cwd=fake, capture_output=True, text=True, errors="replace", env=env)
+    checks.append(("PASS" if refused and dry_said and p.returncode == 0 and
+                   "built in this tree" in p.stdout.splitlines()[0] and
                    not demo.device_hands_frames(OUT / "demo-no-such-tree") else "FAIL", "demo",
-                   "demo.py adds nothing to a device it does not recognise, and finds no call where there is no "
-                   "device"))
+                   "in a tree whose graphics device does not call the window demo.py refuses to run (exit 2, one "
+                   "line, nothing built, no scratch tree) and its dry run says so; with the call it builds in "
+                   "that tree; no call is found where there is no device"))
+    checks += demo_level(log, demo, env, data, lines, fake)
+    checks += demo_end(log, demo, env, data, fake)
     shutil.rmtree(fake)
     shutil.rmtree(data)
     p = run([sys.executable, "port/window/demo.py", "--dry-run", "--data", str(OUT / "demo-data"), "--driver", "dummy"],
             log, env=env)
     checks.append(("PASS" if p.returncode == 2 and "maps folder" in p.stderr else "FAIL", "demo",
                    "demo.py refuses a data folder with no maps folder in it (exit %d)" % p.returncode))
-    return checks + demo_ways_out(log)
+    return checks + demo_sound(log, demo, env) + demo_ways_out(log)
+
+
+# demo.py's word on how a run ended is tested with made-up reports in the
+# words port/link.py writes (run.txt's first line: the run's notes with
+# "; " between them), and end to end with a stand-in for the link in a
+# made-up tree: it writes a run's log and report under the tag it is given
+# (PORT_WINDOW_TEST_LINK=fault), or nothing at all (a link that failed
+# before its run)
+DEMO_END_FAULT = "the run stopped at signal 11 in void __cdecl made_up_step(void)+0x63 (src/made_up.cpp): a read at " \
+                 "address 0x0 (through a null pointer)"
+DEMO_END_HEAD = "image-run.elf linked, 1 bytes; stand-ins for 0 missing functions; 0 missing globals given " \
+                "zero-filled stand-ins (globals.tsv), 0 left at address 0; "
+DEMO_END_LOADER = "Physics library start-up values were not found. Set HALO2_PORT_XBE."
+DEMO_END_LINK = """import os, pathlib, sys
+tag = sys.argv[sys.argv.index("--tag") + 1]
+out = pathlib.Path("build") / "port" / tag
+if os.environ.get("PORT_WINDOW_TEST_LINK") == "fault":
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "run.log").write_text(%r)
+    (out / "run.txt").write_text(%r)
+    sys.exit(0)
+sys.exit(3)
+"""
+
+
+def demo_end(log, demo, env, data, fake):
+    """after a run demo.py says how it ended, last of all: the link's own
+    note of it, and what the run's log adds (stop 9's hint, the window's
+    close, the time limit); fake: a made-up tree"""
+    checks = []
+    tail = "; no missing global is at address 0 in this image; code addresses on the stack: made_up_caller+0x47"
+    notes = {
+        "a fault": (DEMO_END_HEAD + DEMO_END_FAULT + tail + "\nsignal\t11\tmade_up_step\n", DEMO_END_FAULT),
+        "a signal": (DEMO_END_HEAD + "the run ended by signal 2 (run.log); what it reached (progress.tsv): frames "
+                     "presented 264", "the run ended by signal 2 (run.log)"),
+        "Ctrl+C": (DEMO_END_HEAD + "the run was interrupted (Ctrl+C) after 91 s: at the interrupt it was in 0x1 "
+                   "(outside the image's code); the main thread was waiting",
+                   "the run was interrupted (Ctrl+C) after 91 s"),
+        "the time limit": (DEMO_END_HEAD + "the run was still going after 5 s: at the time limit it was in 0x1 "
+                           "(outside the image's code); 9 threads (run.txt)", "the run was still going after 5 s"),
+        "the time limit with no place": (DEMO_END_HEAD + "the run was still going after 5 s (stopped; run.log); "
+                                         "the run-time's own end", "the run was still going after 5 s"),
+        "an exit": (DEMO_END_HEAD + "the run ended with exit 0 (run.log)", "the run ended with exit 0 (run.log)"),
+        "a missing function": (DEMO_END_HEAD + "the run stopped at the first missing function: made_up (platform), "
+                               "called from made_up_caller+0x47",
+                               "the run stopped at the first missing function: made_up (platform), called from "
+                               "made_up_caller+0x47"),
+        "the Windows program": ("status\t5\tstill going after 300 s (the start-up ended it)\t304.2 s\t\ndesktop\tx\n",
+                                "the Windows program ended with status 5: still going after 300 s (the start-up "
+                                "ended it)"),
+        "no run": (DEMO_END_HEAD + "not run", None),
+        "nothing": ("", None),
+        # only the first line's notes say it: a later row that quotes one does not
+        "a later row": ("image-run.elf linked, 1 bytes\nsignal\t11\t" + DEMO_END_FAULT + "\n", None),
+        # a note that only holds the words is not the run's end
+        "words inside a note": (DEMO_END_HEAD + "stand-ins asked; where the run stopped at signal 11 is not said", None),
+    }
+    wrong = [name for name, (text, want) in notes.items() if demo.run_end(text) != want]
+    checks.append(("PASS" if not wrong else "FAIL", "demo",
+                   "how a run ended, from the link's report: the first line's own note of it for %d kinds of end "
+                   "(%s), a time limit's and an interrupt's cut before where the game was, the Windows program's "
+                   "status row, and none where the report does not say%s" % (
+                       sum(1 for _, want in notes.values() if want), ", ".join(
+                           name for name, (_, want) in notes.items() if want),
+                       "; wrong: " + ", ".join(wrong) if wrong else "")))
+    closed = "port window: the window was closed; the program ends as at Ctrl+C (the interrupt signal)"
+    with_loader = demo.run_end_lines(DEMO_END_FAULT, "port link: x\n%s\nport window: y\n" % DEMO_END_LOADER)
+    alone = demo.run_end_lines(DEMO_END_FAULT, "port window: y\n")
+    abort = demo.run_end_lines("the run stopped at signal 6 in made_up: the run stopped itself (abort, signal 6)",
+                               DEMO_END_LOADER)
+    missing = demo.run_end_lines(notes["a missing function"][1], DEMO_END_LOADER)
+    by_close = demo.run_end_lines("the run ended by signal 2 (run.log)", closed + "\n")
+    by_signal = demo.run_end_lines("the run ended by signal 2 (run.log)", "port window: y\n")
+    other_signal = demo.run_end_lines("the run ended by signal 15 (run.log)", closed + "\n")
+    limit = demo.run_end_lines("the run was still going after 5 s", closed + "\n" + DEMO_END_LOADER)
+    interrupt = demo.run_end_lines("the run was interrupted (Ctrl+C) after 91 s", DEMO_END_LOADER)
+    checks.append(("PASS" if len(with_loader) == 2 and with_loader[0] == DEMO_END_FAULT and
+                   "stop 9" in with_loader[1] and "--xbe" in with_loader[1] and
+                   alone == [DEMO_END_FAULT] and len(abort) == 1 and len(missing) == 1 and
+                   len(by_close) == 2 and "the window was closed" in by_close[1] and len(by_signal) == 1 and
+                   len(other_signal) == 1 and len(limit) == 2 and "--seconds" in limit[1] and
+                   interrupt == ["the run was interrupted (Ctrl+C) after 91 s"] and
+                   demo.run_end_lines(None, DEMO_END_LOADER) == [] else "FAIL", "demo",
+                   "what demo.py adds to the link's note: after a memory fault in a run whose loader found no "
+                   "start-up values, stop 9 and --xbe (not without the loader's line, not after an abort or a "
+                   "missing function); after the interrupt signal in a run whose window was closed, the close (not "
+                   "without the window's line, not after another signal); at the time limit, --seconds; nothing "
+                   "after Ctrl+C, and nothing where the report does not say how the run ended"))
+    # the reports it reads: the run's, and the Windows program's, each only
+    # when written since the run began
+    out = OUT / "demo-reports"
+    shutil.rmtree(out, ignore_errors=True)
+    (out / "windows").mkdir(parents=True)
+    began = time.time()
+    for report in (out / "run.txt", out / "windows" / "run.txt"):
+        report.write_text("x\n")
+        os.utime(report, (began + 1, began + 1))
+    both = demo.run_reports(out, began)
+    os.utime(out / "run.txt", (began - 100, began - 100))
+    windows_only = demo.run_reports(out, began)
+    (out / "windows" / "run.txt").unlink()
+    neither = demo.run_reports(out, began)
+    shutil.rmtree(out)
+    checks.append(("PASS" if both == [out / "run.txt", out / "windows" / "run.txt"] and
+                   windows_only == [out / "windows" / "run.txt"] and neither == [] else "FAIL", "demo",
+                   "demo.py reads the run's end from the link's report and the Windows program's, each only when "
+                   "written since the run began"))
+    # end to end: the made-up tree's device calls the window, its link is the
+    # stand-in; first a run that ends in a fault with no start-up values,
+    # then a link that fails before any run (the first run's files are then
+    # old ones)
+    (fake / "port" / "graphics" / "graphics_target.c").write_text(
+        "void port_target_present(void)\n{\n\tport_window_present(0, 0, 0, 0, 0);\n}\n")
+    stand = "port link: stand-in: g_484b38 points at a zero-filled record of 64 bytes (stop 8: the physics solver's " \
+            "scratch block)"
+    run_log = "\n".join(["port window: 640 x 480 (scale 1), video driver dummy", stand, DEMO_END_LOADER,
+                         "port window: 100 frames shown"]) + "\n"
+    (fake / "port" / "link.py").write_text(DEMO_END_LINK % (run_log, DEMO_END_HEAD + DEMO_END_FAULT + tail + "\n"))
+    command = [sys.executable, "port/window/demo.py", "--data", str(data), "--driver", "dummy", "--seconds", "1",
+               "--tag", "made-up"]
+    said = {}
+    for mode in ("fault", "none"):
+        p = subprocess.run(command, cwd=fake, capture_output=True, text=True, errors="replace",
+                           env=dict(env, PORT_WINDOW_TEST_LINK=mode))
+        log.append("$ (in %s, the stand-in link: %s) %s\n%s%s" % (fake, mode, " ".join(command), p.stdout, p.stderr))
+        said[mode] = (p.returncode, p.stdout.splitlines())
+        time.sleep(0.05)
+    status, lines = said["fault"]
+    head = "how the run ended (the link's report, %s):" % (fake / "build" / "port" / "made-up" / "run.txt")
+    at = lines.index(head) if head in lines else -1
+    level = lines.index("the first level's lines in the run's log:") if \
+        "the first level's lines in the run's log:" in lines else -1
+    status_none, lines_none = said["none"]
+    checks.append(("PASS" if status == 0 and 0 <= level < at == len(lines) - 3 and
+                   lines[at + 1] == "  " + DEMO_END_FAULT and "stop 9" in lines[at + 2] and "--xbe" in lines[at + 2] and
+                   lines[at + 2].startswith("  ") and
+                   status_none == 3 and not any("how the run ended" in line or "the window's own lines" in line
+                                                for line in lines_none) else "FAIL", "demo",
+                   "after a run that stops in a fault with no start-up values (a stand-in link in a made-up tree) "
+                   "demo.py's last three lines say how it ended: the link's note, then stop 9 and --xbe; after a "
+                   "link that fails before any run (status %d passed on) it says nothing of an older run's end" %
+                   status_none))
+    return checks
+
+
+def demo_level(log, demo, env, data, lines, fake):
+    """demo.py on the way into the first campaign level: the link's
+    stand-in for stop 8 while the tree's link offers it, and where the
+    physics library's start-up values come from (stop 9); lines: the dry
+    run's in this tree with --driver dummy; fake: a made-up tree"""
+    checks = []
+    dry = [sys.executable, "port/window/demo.py", "--dry-run", "--data", str(data), "--driver", "dummy"]
+    # the stand-ins the tree's link offers, read by the link itself
+    spec = importlib.util.spec_from_file_location("port_window_link", ROOT / "port" / "link.py")
+    link = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(link)
+        offered = link.stand_ins_offered(ROOT)
+    except Exception as e:              # noqa: BLE001 (any failure of another lane's file is reported, not raised)
+        offered = None
+        log.append("port/link.py could not be read for its stand-ins: %r" % e)
+    ours = [name for name, _ in demo.stand_ins(ROOT)]
+    command = next((line for line in lines if line.startswith("  command: ")), "")
+    level = next((line for line in lines if line.startswith("  the first level: ")), "")
+    wanted = [name for name, _ in demo.STAND_INS if offered is not None and name in offered]
+    checks.append(("PASS" if offered is not None and ours == wanted and
+                   all(command.count("--stand-in " + name) == 1 for name in ours) and
+                   command.count("--stand-in") == len(ours) and
+                   all(name in level for name in ours) and
+                   (ours or "offers none" in level) else "FAIL", "demo",
+                   "demo.py passes the link's stand-ins for the first level that the tree's link offers (%s), each "
+                   "once, and its dry run names them" % (", ".join(ours) or "none here")))
+    p_none = run(dry + ["--no-stand-ins"], log, env=env)
+    p_given = run(dry + ["--", "--stand-in", "g_484b38"], log, env=env)
+    p_given2 = run(dry + ["--", "--stand-in=g_484b38"], log, env=env)
+    command_none = next((x for x in p_none.stdout.splitlines() if x.startswith("  command: ")), "")
+    command_given = next((x for x in p_given.stdout.splitlines() if x.startswith("  command: ")), "")
+    command_given2 = next((x for x in p_given2.stdout.splitlines() if x.startswith("  command: ")), "")
+    checks.append(("PASS" if p_none.returncode == 0 and "--stand-in" not in command_none and
+                   "--no-stand-ins" in p_none.stdout and
+                   p_given.returncode == 0 and command_given.count("--stand-in g_484b38") == 1 and
+                   p_given2.returncode == 0 and command_given2.count("g_484b38") == 1 and
+                   (not ours or "given after --" in p_given.stdout) else "FAIL", "demo",
+                   "demo.py --no-stand-ins leaves the stand-in out; a stand-in given after -- is passed once, as given"))
+    # the stand-ins' file of a made-up tree: both forms of the test, another
+    # name alone, no file
+    stand = fake / "port" / "link" / "stand_ins.cpp"
+    stand.parent.mkdir(parents=True, exist_ok=True)
+    stand.write_text("#ifdef PORT_LINK_STAND_IN_g_484b38\n#endif\n")
+    plain = demo.stand_ins(fake)
+    stand.write_text("#if defined(PORT_LINK_STAND_IN_g_484b38)\n#endif\n")
+    defined = demo.stand_ins(fake)
+    stand.write_text("#ifdef PORT_LINK_STAND_IN_g_other\n#endif\n")
+    other = demo.stand_ins(fake)
+    stand.unlink()
+    checks.append(("PASS" if [n for n, _ in plain] == [n for n, _ in defined] == ["g_484b38"] and other == [] and
+                   demo.stand_ins(fake) == [] else "FAIL", "demo",
+                   "demo.py reads the offered stand-ins as the link does (#ifdef and #if defined), and passes none "
+                   "the tree's link does not offer or when it has no stand-ins' file"))
+    # where the physics library's start-up values come from (made-up files
+    # only: an empty file stands for the executable)
+    work = OUT / "demo-xbe"
+    if work.exists():
+        shutil.rmtree(work)
+    (work / "data" / "maps").mkdir(parents=True)
+    exe = work / "made-up.xbe"
+    exe.write_bytes(b"")
+    loader = demo.loader_in_tree(ROOT)
+    none = demo.start_up_values(None, {}, str(work / "data"), True)
+    named = demo.start_up_values(str(exe), {}, str(work / "data"), True)
+    relative = demo.start_up_values(os.path.relpath(exe), {}, str(work / "data"), True)
+    missing = demo.start_up_values(str(work / "no-such.xbe"), {}, str(work / "data"), True)
+    from_env = demo.start_up_values(None, {demo.XBE_SETTING: str(exe)}, str(work / "data"), True)
+    no_loader = demo.start_up_values(str(exe), {}, str(work / "data"), False)
+    (work / "data" / demo.XBE_NAME).write_bytes(b"")
+    beside = demo.start_up_values(None, {}, str(work / "data"), True)
+    checks.append(("PASS" if none[0] == {} and "none found" in none[1] and "stop 9" in none[1] and
+                   named[0] == relative[0] == {demo.XBE_SETTING: str(exe.resolve())} and isinstance(missing, str) and
+                   from_env[0] == {} and "from the environment" in from_env[1] and
+                   no_loader[0] == {} and "no loader" in no_loader[1] and
+                   beside[0] == {} and beside[1].startswith("from %s at the root of the data folder" % demo.XBE_NAME) and
+                   "none found" not in beside[1] else "FAIL", "demo",
+                   "the physics library's start-up values: --xbe's file set as %s, a file that is not there "
+                   "refused, the environment's passed through, the loader's own find at the data folder's root "
+                   "named, none found said (stop 9), a tree with no loader said" % demo.XBE_SETTING))
+    p = run(dry + ["--xbe", str(exe)], log, env=env)
+    p_bad = run(dry + ["--xbe", str(work / "no-such.xbe")], log, env=env)
+    p_quiet = run(dry, log, env=env)
+    p_env = run(dry, log, env=dict(env, **{demo.XBE_SETTING: str(exe)}))
+    env_lines = p_env.stdout.splitlines()
+    env_taken = next((x for x in env_lines if "taken out of the run's environment" in x), "")
+    env_said = next((x for x in env_lines if x.startswith("  the physics library's start-up values: ")), "")
+    said = next((x for x in p_quiet.stdout.splitlines()
+                 if x.startswith("  the physics library's start-up values: ")), "")
+    has_lib = (ROOT / "port" / "library").is_dir() and any(
+        demo.XBE_SETTING in f.read_text(errors="replace") for f in (ROOT / "port" / "library").glob("*.c"))
+    checks.append(("PASS" if loader == has_lib and p.returncode == 0 and
+                   (("  %s=%s" % (demo.XBE_SETTING, exe.resolve()) in p.stdout.splitlines()) == loader) and
+                   p_bad.returncode == 2 and "--xbe must name" in p_bad.stderr and
+                   (("none found" in said) if loader else ("no loader" in said)) and
+                   p_env.returncode == 0 and demo.XBE_SETTING not in env_taken and
+                   not any(x.startswith("  %s=" % demo.XBE_SETTING) for x in env_lines) and
+                   (("from the environment" in env_said) if loader else ("no loader" in env_said)) else "FAIL", "demo",
+                   "demo.py's dry run with --xbe: %s; a file that is not there refused; the environment's %s passed "
+                   "through as it is; without either, the dry run says %s" % ("%s set (this tree has the loader)" % demo.XBE_SETTING if loader else
+                           "nothing set (this tree has no loader)", demo.XBE_SETTING,
+                           "none was found" if loader else "there is no loader")))
+    shutil.rmtree(work)
+    return checks
+
+
+def demo_sound(log, demo, env):
+    """demo.py's sound: off unless --sound; with it, lane 11's host output
+    (HALO2_PORT_SOUND_OUTPUT) and its queue, within the limits the tree's
+    sound takes (read here from port/sound/host_output.c on its own); the
+    sound's lines picked out of a run's log. Dry runs only: nothing plays"""
+    checks = []
+    data = OUT / "demo-sound-data"
+    (data / "maps").mkdir(parents=True, exist_ok=True)
+    dry = [sys.executable, "port/window/demo.py", "--dry-run", "--data", str(data), "--driver", "dummy"]
+    source = (ROOT / "port" / "sound" / "host_output.c").read_text()
+    least = re.search(r"least_queue_ms\s*=\s*(\d+)", source)
+    most = re.search(r"most_queue_ms\s*=\s*(\d+)", source)
+    limits = (int(least.group(1)), int(most.group(1))) if least and most else None
+    checks.append(("PASS" if limits and demo.queue_limits(ROOT) == limits else "FAIL", "demo",
+                   "demo.py reads the sound's queue limits from the tree's sound: %s ms" % (
+                       "%d to %d" % limits if limits else "none found")))
+    default = str(min(limits[1], 2000)) if limits else "?"
+
+    def settings(p):
+        return dict(line.strip().split("=", 1) for line in p.stdout.splitlines()
+                    if line.startswith("  HALO2_PORT_") and "=" in line)
+
+    def taken(p):
+        return next((line for line in p.stdout.splitlines() if "taken out of the run's environment" in line), "")
+
+    loud = dict(env, HALO2_PORT_SOUND_OUTPUT="pulse", HALO2_PORT_SOUND_WAV=str(OUT / "demo-no-such.wav"),
+                HALO2_PORT_SOUND_QUEUE_MS="300")
+    p = run(dry, log, env=loud)
+    s = settings(p)
+    checks.append(("PASS" if p.returncode == 0 and not any(name.startswith("HALO2_PORT_SOUND") for name in s) and
+                   all(name in taken(p) for name in ("HALO2_PORT_SOUND_OUTPUT", "HALO2_PORT_SOUND_WAV",
+                                                      "HALO2_PORT_SOUND_QUEUE_MS")) and
+                   "  the sound: off (--sound turns it on)" in p.stdout.splitlines() else "FAIL", "demo",
+                   "demo.py without --sound: the sound off, the sound's switches, its wave file and its queue taken "
+                   "out of the run's environment, the dry run says so"))
+    quiet = dict(env)
+    for name in list(quiet):
+        if name.startswith("HALO2_PORT_SOUND"):
+            quiet.pop(name)
+    p = run(dry + ["--sound"], log, env=dict(quiet, HALO2_PORT_SOUND_WAV=str(OUT / "demo-no-such.wav")))
+    s = settings(p)
+    checks.append(("PASS" if p.returncode == 0 and s.get("HALO2_PORT_SOUND_OUTPUT") == "auto" and
+                   s.get("HALO2_PORT_SOUND_QUEUE_MS") == default and "HALO2_PORT_SOUND_WAV" in taken(p) and
+                   "HALO2_PORT_SOUND_OUTPUT" not in taken(p) and
+                   "  the sound: on, through the host's auto output, with a queue of %s ms" % default in
+                   p.stdout.splitlines() else "FAIL", "demo",
+                   "demo.py --sound: the host's auto output with a queue of %s ms (the most the tree's sound takes, "
+                   "up to 2000), the wave file's switch taken out (it would take the sound's place)" % default))
+    p = run(dry + ["--sound", "alsa", "--sound-queue", "500", "--", "--press", "a-button@60/1"], log, env=quiet)
+    s = settings(p)
+    command = next((line for line in p.stdout.splitlines() if line.startswith("  command: ")), "")
+    checks.append(("PASS" if p.returncode == 0 and s.get("HALO2_PORT_SOUND_OUTPUT") == "alsa" and
+                   s.get("HALO2_PORT_SOUND_QUEUE_MS") == "500" and command.endswith("--press a-button@60/1")
+                   else "FAIL", "demo",
+                   "demo.py --sound alsa --sound-queue 500: that output and queue; the link's own options after -- "
+                   "still reach it"))
+    p = run(dry + ["--sound", "pulse"], log, env=dict(quiet, HALO2_PORT_SOUND_QUEUE_MS="300"))
+    s = settings(p)
+    checks.append(("PASS" if p.returncode == 0 and s.get("HALO2_PORT_SOUND_OUTPUT") == "pulse" and
+                   s.get("HALO2_PORT_SOUND_QUEUE_MS") == "300" else "FAIL", "demo",
+                   "demo.py --sound pulse: the environment's HALO2_PORT_SOUND_QUEUE_MS kept when --sound-queue "
+                   "is not given"))
+    refused = []
+    for extra, why in ((["--sound", "--sound-queue", str(limits[0] - 1 if limits else 0)], "below the least"),
+                       (["--sound", "--sound-queue", str(limits[1] + 1 if limits else 99999)], "above the most"),
+                       (["--sound", "--sound-queue", "lots"], "not a number"),
+                       (["--sound-queue", "500"], "without --sound"),
+                       (["--sound", "speakers"], "an output the sound does not have")):
+        p = run(dry + extra, log, env=quiet)
+        if p.returncode != 2 or p.stdout:
+            refused.append(why)
+    checks.append(("PASS" if not refused else "FAIL", "demo",
+                   "demo.py refuses a sound queue below or above the tree's limits or not a number, a queue without "
+                   "--sound and an unknown output%s" % (": not refused: " + ", ".join(refused) if refused else "")))
+    p = run(dry + ["--sound", "--sound-queue", str(limits[1] if limits else 2000)], log,
+            env=dict(quiet, HALO2_PORT_SOUND_QUEUE_MS="1"))
+    checks.append(("PASS" if p.returncode == 0 and settings(p).get("HALO2_PORT_SOUND_QUEUE_MS") ==
+                   str(limits[1] if limits else 2000) else "FAIL", "demo",
+                   "demo.py's --sound-queue rules over the environment's queue"))
+    # another tree's sound: its limits are the ones taken (lane 11's queue
+    # with a lead takes up to 10000), the default stays at 2000; a tree
+    # whose limits cannot be read gives demo.py's own
+    fake = OUT / "demo-sound-tree"
+    shutil.rmtree(fake, ignore_errors=True)
+    (fake / "port" / "sound").mkdir(parents=True)
+    (fake / "port" / "sound" / "host_output.c").write_text(
+        "enum { default_queue_ms = 200, least_queue_ms = 20, most_queue_ms = 10000 };\n")
+    wide = demo.queue_limits(fake)
+    (fake / "port" / "sound" / "host_output.c").write_text("enum { most_queue_ms = 1500 };\n")
+    unread = demo.queue_limits(fake)
+    (fake / "port" / "sound" / "host_output.c").write_text(
+        "enum { least_queue_ms = 10, most_queue_ms = 1500 };\n")
+    narrow = demo.queue_limits(fake)
+    missing = demo.queue_limits(fake / "none")
+    shutil.rmtree(fake)
+    checks.append(("PASS" if wide == (20, 10000) and unread == missing == demo.QUEUE_LIMITS and narrow == (10, 1500) and
+                   demo.sound_settings("auto", None, {}, wide)["HALO2_PORT_SOUND_QUEUE_MS"] == "2000" and
+                   demo.sound_settings("auto", None, {}, narrow)["HALO2_PORT_SOUND_QUEUE_MS"] == "1500" and
+                   demo.sound_settings("auto", "8000", {}, wide)["HALO2_PORT_SOUND_QUEUE_MS"] == "8000" and
+                   isinstance(demo.sound_settings("auto", "8000", {}, narrow), str) and
+                   demo.sound_settings(None, "8000", {}, narrow) == {} else "FAIL", "demo",
+                   "demo.py's queue with another tree's sound: its limits taken (%s), the default at most 2000 ms "
+                   "(and the tree's most below that), demo.py's own limits %s when the tree's cannot be read" % (
+                       wide, demo.QUEUE_LIMITS)))
+    made_up = "\n".join(["link: building"] + ["port window: line %d" % i for i in range(12)] +
+                        ["sound: auto output: alsa", "port graphics: other", "sound: alsa output: 3 underruns, 0 frames "
+                         "dropped", "  sound: not at the start"])
+    window, said = demo.run_lines(made_up)
+    checks.append(("PASS" if window == ["port window: line %d" % i for i in range(4)] + ["..."] +
+                   ["port window: line %d" % i for i in range(8, 12)] and
+                   said == ["sound: auto output: alsa", "sound: alsa output: 3 underruns, 0 frames dropped"]
+                   else "FAIL", "demo",
+                   "after a run demo.py prints the window's first and last four lines of the run's log and every "
+                   "line of the sound's (its choice of output, its losses)"))
+    # the frames' table: the lines of counts with their frame's own line
+    def counts_group(frame, seconds, rate, lit, checksum):
+        return ["port window: %d frames shown (%.2f a second over the last 100), 3 events, 0 reads of port 0; the "
+                "window's own time: showing 1.000 ms a frame" % (frame, rate),
+                "port window: the picture 640 x 480 at 0, 0 in the window's 640 x 480; full-screen switches 0",
+                "port window: frame %d, %.2f s after the window opened: 640 x 480, %d of 307200 pixels not black, "
+                "checksum %s" % (frame, seconds, lit, checksum)]
+    groups = [(100, 2.5, 40.0, 307200, "0000aaaa"), (200, 70.25, 1.48, 62000, "0000bbbb"), (300, 80.0, 10.26, 0, "811c9dc5"),
+              (400, 90.0, 10.0, 0, "811c9dc5"), (500, 190.5, 1.0, 230400, "0000cccc"), (600, 200.0, 10.53, 230400, "0000cccc")]
+    counted = "\n".join(["port window: 640 x 480 (scale 1), the opening line"] +
+                        [line for group in groups for line in counts_group(*group)] +
+                        ["port window: frame 700, 1.00 s after the window opened: 640 x 480, 5 of 307200 pixels not "
+                         "black, checksum 0000dddd and more",
+                         "a note: port window: frame 800, 2.00 s after the window opened: 640 x 480, 5 of 307200 "
+                         "pixels not black, checksum 0000ffff", "sound: auto output: alsa"])
+    rows = demo.frame_rows(counted)
+    table = demo.frame_table(rows)
+    window, _ = demo.run_lines(counted)
+    checks.append(("PASS" if rows == [(f, t, r, 640, 480, lit, c) for f, t, r, lit, c in groups] and
+                   len(table) == 7 and table[0].split() == ["frame", "seconds", "a", "second", "not", "black", "checksum"] and
+                   table[1].split() == ["100", "2.50", "40.00", "307200", "of", "307200", "0000aaaa"] and
+                   table[3].endswith("811c9dc5  black") and table[4].endswith("811c9dc5  black") and
+                   table[5].split()[:3] == ["500", "190.50", "1.00"] and
+                   table[6].endswith("0000cccc  the same picture as the row before") and
+                   not any("s after the window opened" in line and "checksum" in line and "and more" not in line
+                           for line in window) and len(window) == 9 and
+                   demo.frame_table([]) == [] and demo.frame_rows(made_up) == [] else "FAIL", "demo",
+                   "after a run demo.py prints a table of the frames the window's lines of counts tell: a row for "
+                   "each line's frame (the seconds since the window opened, the frames a second of the counts line "
+                   "of the same frame, the pixels not black, the checksum), a black frame and a picture seen again "
+                   "said so, a line that only looks like a frame's or only holds one left out, and the frames' lines kept out of the "
+                   "window's first and last four"))
+    many = demo.frame_table([(n * 100, n * 10.0, 5.0, 640, 480, n, "%08x" % n) for n in range(1, 91)])
+    lone = demo.frame_table([(100, 2.0, None, 640, 480, 7, "0000eeee")])
+    checks.append(("PASS" if len(many) == 1 + demo.FRAME_ROWS_FIRST + 1 + demo.FRAME_ROWS_LAST and
+                   many[demo.FRAME_ROWS_FIRST].split()[0] == "2000" and "30 rows left out" in many[demo.FRAME_ROWS_FIRST + 1] and
+                   many[demo.FRAME_ROWS_FIRST + 2].split()[0] == "5100" and many[-1].split()[0] == "9000" and
+                   lone[1].split() == ["100", "2.00", "-", "7", "of", "307200", "0000eeee"] else "FAIL", "demo",
+                   "the frames' table of a long run keeps its first %d and last %d rows and says how many it left "
+                   "out; a frame's line with no counts line beside it has no rate, and a frame with a few pixels "
+                   "lit is not called black" % (
+                       demo.FRAME_ROWS_FIRST, demo.FRAME_ROWS_LAST)))
+    stand = "port link: stand-in: g_484b38 points at a zero-filled record of 64 bytes (stop 8: the physics solver's " \
+            "scratch block)"
+    loader = "Physics library start-up values were not found. Set HALO2_PORT_XBE."
+    level = demo.level_lines("\n".join(["port link: building", stand, "port window: line 1", loader,
+                                        "  port link: stand-in: not at the start", "sound: auto output: alsa"]))
+    checks.append(("PASS" if level == [stand, loader] and demo.level_lines(made_up) == [] else "FAIL", "demo",
+                   "after a run demo.py prints the first level's lines of the run's log: the link's stand-in and the "
+                   "loader's word on the physics library's start-up values, and nothing else"))
+    # the logs it reads them from: the run's, and the Windows program's
+    # (the link's --windows), each only when written since the run began
+    out = OUT / "demo-logs"
+    shutil.rmtree(out, ignore_errors=True)
+    (out / "windows").mkdir(parents=True)
+    began = time.time()
+    for log, age in ((out / "run.log", 0), (out / "windows" / "run.log", 0)):
+        log.write_text("port window: opened\n")
+        os.utime(log, (began + 1 - age, began + 1 - age))
+    both = demo.run_logs(out, began)
+    os.utime(out / "run.log", (began - 100, began - 100))
+    windows_only = demo.run_logs(out, began)
+    (out / "windows" / "run.log").unlink()
+    neither = demo.run_logs(out, began)
+    shutil.rmtree(out)
+    checks.append(("PASS" if both == [out / "run.log", out / "windows" / "run.log"] and
+                   windows_only == [out / "windows" / "run.log"] and neither == [] else "FAIL", "demo",
+                   "demo.py reads those lines from the run's log and the Windows program's (with the link's "
+                   "--windows), each only when written since the run began"))
+    shutil.rmtree(data)
+    return checks
 
 
 # demo.py's ways out are tested with stand-ins, so nothing is built and no
 # game runs: a "link" that starts a "game" from its output folder (a copy of
-# the system's sleep program) and waits for it as port/link.py does, or
-# that only waits (the build), and a driver that calls demo.py's run_link
-DEMO_LINK = '''import subprocess, sys, time
+# the system's sleep program) and waits for it as port/link.py did before
+# lane 7's round 322 (1), or as it does since (2: the game started with the
+# interrupt ignored, and the link itself ends the run at an interrupt as at
+# its time limit, with the signal the time limit sends), or that only waits
+# (the build, 0), and a driver that calls demo.py's run_link
+DEMO_LINK = '''import signal, subprocess, sys, time
 out, game, result = sys.argv[1:4]
+if game == "2":
+    before = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    child = subprocess.Popen([out + "/game", "30"])
+    signal.signal(signal.SIGINT, before)
+    open(result + ".started", "w").write("game")
+    try:
+        status = child.wait()
+        open(result, "w").write("the game ended with status %d by itself" % status)
+    except KeyboardInterrupt:
+        child.send_signal(signal.SIGTERM)
+        status = child.wait()
+        open(result, "w").write("the link ended the run as at its time limit: the game ended with status %d" % status)
+    sys.exit(0)
 if game == "1":
     child = subprocess.Popen([out + "/game", "30"])
     open(result + ".started", "w").write("game")
@@ -406,8 +878,9 @@ print("link status %d" % status)
 def demo_ways_out(log):
     """an interrupt to demo.py's process group (as the terminal's Ctrl+C
     reaches it; the link is in a session of its own): with a game running
-    it goes to the game and the link ends its run as usual; with none it
-    stops the link"""
+    it goes to the game and the link ends its run as usual, or, where the
+    game ignores the interrupt, to the link, which ends the run itself;
+    with no game it stops the link"""
     checks = []
     work = OUT / "demo-ways"
     shutil.rmtree(work, ignore_errors=True)
@@ -420,7 +893,7 @@ def demo_ways_out(log):
     (work / "link.py").write_text(DEMO_LINK)
     (work / "drive.py").write_text(DEMO_DRIVER)
     said = {}
-    for label, game in (("game", "1"), ("build", "0")):
+    for label, game in (("game", "1"), ("build", "0"), ("link", "2")):
         result = work / (label + ".txt")
         cmd = [sys.executable, str(work / "drive.py"), str(WINDOW), str(work / "link.py"), str(out), game, str(result)]
         driver = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
@@ -449,6 +922,13 @@ def demo_ways_out(log):
     checks.append(("PASS" if result == "the link was interrupted" and "link status 7" in text and
                    "stopping the link" in text else "FAIL", "demo",
                    "an interrupt to demo.py with no game running yet stops the link"))
+    text, result = said["link"]
+    checks.append(("PASS" if result == "the link ended the run as at its time limit: the game ended with status %d" %
+                   -signal.SIGTERM and "link status 0" in text and "the interrupt goes to the link" in text else
+                   "FAIL", "demo",
+                   "with a link that starts the game with the interrupt ignored and ends the run itself (port/link.py "
+                   "since lane 7's round 322), an interrupt to demo.py goes to the link, which ends the run as at its "
+                   "time limit and goes on to its own end"))
     shutil.rmtree(work, ignore_errors=True)
     return checks
 
@@ -541,6 +1021,10 @@ def wine_checks(probe, win_objs, log):
         mode_env = env
         if mode in ("scale-auto", "display-fail", "display-none"):
             mode_env = dict(env, HALO2_PORT_WINDOW_SCALE="auto")
+        elif mode == "frames":
+            # its 103 frames with a line of counts every 50 (the frame rate
+            # by the Windows clock)
+            mode_env = dict(env, HALO2_PORT_WINDOW_COUNTS="50")
         elif mode == "script":
             script = out / "gamepad-script.txt"
             script.write_text(SCRIPT_LINES)
@@ -582,6 +1066,26 @@ def wine_checks(probe, win_objs, log):
         else:
             checks.append(("PASS" if status == 0 and "\ndone 0" in "\n" + text else "FAIL", "windows",
                            "%s: the program ends by itself, every check passed (status %s)" % (mode, status)))
+        if mode == "frames":
+            rates = [(int(m.group(1)), float(m.group(2)), int(m.group(3)))
+                     for m in map(RATE_RE.match, error_text.splitlines()) if m]
+            checks.append(("PASS" if [(total, last) for total, _, last in rates] == [(50, 50), (100, 50)] and
+                           all(0 < rate < 1e5 for _, rate, _ in rates) else "FAIL", "windows",
+                           "frames: with HALO2_PORT_WINDOW_COUNTS=50 the lines of counts give the frames a second "
+                           "over each 50 frames by the Windows clock (%s)" % (
+                               ", ".join("%.2f" % rate for _, rate, _ in rates) or "no line")))
+            # frames 50 and 100 are the test's 160 x 120 frame of seed 31
+            # (window_test_windows.c, make_frame): its numbers worked out here
+            lit, total = frame_summary(160, 120, lambda x, y: ((x + 31) & 255, (y * 3 + 31) & 255, (x * 5 + y * 7) & 255))
+            frames = frame_lines(error_text.splitlines())
+            checks.append(("PASS" if [line[0] for line in frames] == [50, 100] and
+                           all(line[2:] == (160, 120, lit, 160 * 120, total) for line in frames) and
+                           0 <= frames[0][1] <= frames[1][1] else "FAIL", "windows",
+                           "frames: each line of counts tells its frame: the number, the seconds since the window "
+                           "opened, 160 x 120, and this script's own count of pixels not black and checksum for "
+                           "the test's frame (%s)" % (", ".join(
+                               "frame %d at %.2f s: %d not black, %08x" % (line[0], line[1], line[4], line[6])
+                               for line in frames) or "no line")))
         if mode == "no-display":
             lines = [line for line in error_text.splitlines() if line.startswith("port window: ")]
             checks.append(("PASS" if len(lines) == 1 and "no display" in lines[0] else "FAIL", "windows",
@@ -692,6 +1196,150 @@ def window_lines(err):
     return [line for line in err.splitlines() if line.startswith("port window: ")]
 
 
+# the frame rate in the window's lines of counts ("N frames shown (R a
+# second over the last K)") and the rate mode's own account of the same
+# frames (window_test.cpp, mode_rate)
+RATE_RE = re.compile(r"^port window: (\d+) frames shown \(([\d.]+) a second over the last (\d+)\)")
+RATE_NOTE_RE = re.compile(r"^NOTE rate: frames (\d+) to (\d+) took (\d+) us by the test's clock \(a pause of (\d+) us")
+RATE_SLACK = 0.25
+
+
+# the frame's line in the counts ("frame N, T s after the window opened:
+# W x H, L of P pixels not black, checksum C") and the summary mode's own
+# account of each frame (window_test.cpp, mode_summary)
+FRAME_RE = re.compile(r"^port window: frame (\d+), ([\d.]+) s after the window opened: (\d+) x (\d+), "
+                      r"(\d+) of (\d+) pixels not black, checksum ([0-9a-f]{8})$")
+SUMMARY_NOTE_RE = re.compile(r"^NOTE summary: frame (\d+) rule (\d+) size (\d+) x (\d+) pause (\d+) us")
+SUMMARY_RULES = {
+    # each rule's blue, green and red at a pixel (window_test.cpp, summary_frame)
+    0: lambda x, y: (0, 0, 0),
+    1: lambda x, y: (1 if (x, y) == (5, 7) else 0, 0, 0),
+    2: lambda x, y: ((x * 3 + y) & 255, (x ^ y) & 255, (x * y) & 255),
+    3: lambda x, y: (1 if (x, y) == (5, 7) else 0, 2 if (x, y) == (6, 7) else 0, 128 if (x, y) == (7, 7) else 0),
+}
+
+
+def frame_summary(width, height, colours):
+    """a frame's summary as the window's line gives it, worked out here:
+    the pixels whose three colour bytes are not all zero, and the 32-bit
+    FNV-1a sum of every pixel's blue, green and red in the order of the
+    rows (it starts at 2166136261; each byte is xor-ed in and the sum then
+    multiplied by 16777619). colours(x, y) gives a pixel's three bytes"""
+    lit, total = 0, 2166136261
+    for y in range(height):
+        for x in range(width):
+            pixel = colours(x, y)
+            lit += 1 if any(pixel) else 0
+            for byte in pixel:
+                total = ((total ^ byte) * 16777619) & 0xffffffff
+    return lit, total
+
+
+def frame_lines(lines):
+    """the frame's lines among a run's: [(frame, seconds, width, height,
+    pixels not black, pixels, checksum)]"""
+    return [(int(m.group(1)), float(m.group(2)), int(m.group(3)), int(m.group(4)), int(m.group(5)), int(m.group(6)),
+             int(m.group(7), 16)) for m in map(FRAME_RE.match, lines) if m]
+
+
+def summary_checks(out, err):
+    """the summary mode: six frames made by rules with a line of counts
+    at each. The window's line for each frame is held against this
+    script's own numbers for the rule; the same picture with other fourth
+    bytes, other room after its rows and the other format must give the
+    same line; and the seconds since the window opened never go back and
+    grow by at least the pause the test leaves after each frame"""
+    said = frame_lines(window_lines(err))
+    made = [(int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4)), int(m.group(5)) * 1e-6)
+            for m in map(SUMMARY_NOTE_RE.match, out.splitlines()) if m]
+    checks = [("PASS" if len(made) == 6 and [line[0] for line in said] == [frame for frame, _, _, _, _ in made] and
+               [line[2:4] + line[5:6] for line in said] == [(w, h, w * h) for _, _, w, h, _ in made] else "FAIL",
+               "summary", "HALO2_PORT_WINDOW_COUNTS=1 gives a line for each frame with its number, its size and its "
+               "pixels (%d lines for %d frames)" % (len(said), len(made)))]
+    if len(said) != len(made) or len(made) != 6:
+        return checks
+    mine = [frame_summary(w, h, SUMMARY_RULES[rule]) for _, rule, w, h, _ in made]
+    checks.append(("PASS" if [line[4] for line in said] == [lit for lit, _ in mine] and
+                   [lit for lit, _ in mine][:2] == [0, 1] and mine[-1][0] == 3 else "FAIL", "summary",
+                   "each line's pixels not black are the frame's: none of a black frame, one of a frame with one "
+                   "colour byte at 1, three of a frame with three pixels lit in one colour byte each (the blue, "
+                   "the green, the red), and this script's own count of a pattern's (%s against %s)" % (
+                       ", ".join(str(line[4]) for line in said), ", ".join(str(lit) for lit, _ in mine))))
+    checks.append(("PASS" if [line[6] for line in said] == [total for _, total in mine] else "FAIL", "summary",
+                   "each line's checksum is this script's own for the frame's colours (%s against %s)" % (
+                       ", ".join("%08x" % line[6] for line in said), ", ".join("%08x" % total for _, total in mine))))
+    same = [i for i, (_, rule, w, h, _) in enumerate(made) if (rule, w, h) == (2, 64, 48)]
+    kinds = set((rule, w, h) for _, rule, w, h, _ in made)
+    checks.append(("PASS" if len(same) == 2 and said[same[0]][2:] == said[same[1]][2:] and
+                   len(set(line[6] for line in said)) == len(kinds) else "FAIL", "summary",
+                   "the fourth byte of a pixel, the room after a row and the frame's format do not count (the same "
+                   "picture twice: the same line), and each other picture has a checksum of its own (%d pictures, %d "
+                   "checksums)" % (len(kinds), len(set(line[6] for line in said)))))
+    seconds = [line[1] for line in said]
+    pause = made[0][4]
+    checks.append(("PASS" if 0 <= seconds[0] < 5 and
+                   all(later - earlier >= pause * 0.98 for earlier, later in zip(seconds, seconds[1:])) and
+                   seconds[-1] < 60 else "FAIL", "summary",
+                   "each line's seconds since the window opened: from the first frame's on, each at least the test's "
+                   "pause of %.2f s after the one before (%s)" % (pause, ", ".join("%.2f" % t for t in seconds))))
+    return checks
+
+
+def rate_checks(out, err):
+    """the rate mode: frames presented a known pause apart with a line of
+    counts every 30. Each line's frames a second is held against the
+    test's own clock for the same frames (within a quarter: the host may
+    be busy between the two clocks' readings), and against what the pause
+    allows at most, which no busy host can change: the frames of the line
+    over the pauses between them (the first line's frames have one pause
+    fewer: its count starts when the window has opened, at the first
+    frame)"""
+    said = [(int(m.group(1)), float(m.group(2)), int(m.group(3)))
+            for m in map(RATE_RE.match, window_lines(err)) if m]
+    took = [(int(m.group(1)), int(m.group(2)), int(m.group(3)) * 1e-6, int(m.group(4)) * 1e-6)
+            for m in map(RATE_NOTE_RE.match, out.splitlines()) if m]
+    checks = [("PASS" if [(total, last) for total, _, last in said] == [(30, 30), (60, 30), (90, 30)] and
+               [(first, to) for first, to, _, _ in took] == [(1, 30), (31, 60), (61, 90)] else "FAIL", "rate",
+               "HALO2_PORT_WINDOW_COUNTS=30 gives a line every 30 frames with the frames a second over those 30 "
+               "(%d lines for 90 frames)" % len(said))]
+    if checks[0][0] != "PASS":
+        # other lines than the three expected: nothing to hold the rates against
+        return checks
+    most = [last / ((last - (1 if i == 0 else 0)) * pause) for i, ((_, _, last), (_, _, _, pause))
+            in enumerate(zip(said, took))]
+    own = [last / seconds if seconds > 0 else 0.0 for (_, _, last), (_, _, seconds, _) in zip(said, took)]
+    checks.append(("PASS" if all(0 < rate <= limit * 1.0001 for (_, rate, _), limit in zip(said, most)) else "FAIL",
+                   "rate", "no line gives more frames a second than the pause between the frames allows (%s a "
+                   "second, against at most %s)" % (", ".join("%.2f" % rate for _, rate, _ in said),
+                                                    ", ".join("%.2f" % limit for limit in most))))
+    checks.append(("PASS" if all(abs(rate - mine) <= RATE_SLACK * mine for (_, rate, _), mine in zip(said, own))
+                   else "FAIL", "rate",
+                   "each line's frames a second agrees with the test's own clock for the same frames (%s against "
+                   "%s, within %d %%)" % (", ".join("%.2f" % rate for _, rate, _ in said),
+                                          ", ".join("%.2f" % mine for mine in own), RATE_SLACK * 100)))
+    return checks
+
+
+def host_library_link():
+    """a link to the host's 32-bit window library (as the system's library
+    list gives it) in a folder whose path is long, or None"""
+    try:
+        listing = subprocess.run(["ldconfig", "-p"], capture_output=True, text=True).stdout
+    except OSError:
+        return None
+    path = next((line.split("=>")[-1].strip() for line in listing.splitlines()
+                 if line.strip().startswith(LIBRARY + " (") and "64" not in line.split("=>")[0]), None)
+    if not path or not os.path.isfile(path):
+        return None
+    folder = OUT / ("a-folder-whose-name-is-long-enough-to-push-the-rest-of-the-line-out-" * 2)
+    folder.mkdir(parents=True, exist_ok=True)
+    link = folder / LIBRARY
+    if link.is_symlink() or link.exists():
+        link.unlink()
+    link.symlink_to(path)
+    return link
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--frame-file", metavar="FILE", help="a frame file of the graphics device to show and read back")
@@ -789,9 +1437,25 @@ def main():
                            "map: the opening line names the map that rules and its six bindings"))
             map_file = OUT / "keyboard-map.txt"
             map_file.write_text(MAP_FILE_LINES)
-            c, out, err = run_mode(exe, "map-file", ["map-file"],
-                                   dict(driver("offscreen"), HALO2_PORT_WINDOW_MAP_FILE=str(map_file)), log)
+            # the library named by a long path (a link to the host's own
+            # 32-bit library in a deep folder): the opening line names the
+            # file alone, with its version and driver still on the line
+            linked = host_library_link()
+            extra = dict(driver("offscreen"), HALO2_PORT_WINDOW_MAP_FILE=str(map_file))
+            if linked:
+                extra["HALO2_PORT_WINDOW_LIBRARY"] = str(linked)
+            c, out, err = run_mode(exe, "map-file", ["map-file"], extra, log)
             checks += c
+            if linked:
+                lines = window_lines(err)
+                checks.append(("PASS" if any(("window library %s " % LIBRARY) in line and
+                                             "video driver offscreen; " in line and str(linked.parent) not in line
+                                             for line in lines) else "FAIL", "fallback",
+                               "map-file, the library by a path of %d characters: the opening line names its file "
+                               "alone, with its version and video driver" % len(str(linked))))
+            else:
+                print("map-file: the host's 32-bit window library's path not found (ldconfig): the long path's "
+                      "check skipped")
             extra = driver("offscreen")
             extra["HALO2_PORT_GAMEPADS"] = None  # the event-device backend on (an empty folder to search)
             c, out, err = run_mode(exe, "beside", ["beside"], extra, log)
@@ -806,6 +1470,13 @@ def main():
                 checks.append(("PASS" if len(counts) == 2 else "FAIL", "cost",
                                "cost-%s-%s: HALO2_PORT_WINDOW_COUNTS=120 prints the window's own time every 120 "
                                "frames (%d lines for 241 frames)" % (name, scale, len(counts))))
+            c, out, err = run_mode(exe, "rate", ["rate"], dict(driver("dummy"), HALO2_PORT_WINDOW_COUNTS="30"), log)
+            checks += c + rate_checks(out, err)
+            notes += [line[5:] for line in out.splitlines() if line.startswith("NOTE rate: ")]
+            notes += [line for line in window_lines(err) if RATE_RE.match(line)]
+            c, out, err = run_mode(exe, "summary", ["summary"], dict(driver("dummy"), HALO2_PORT_WINDOW_COUNTS="1"), log)
+            checks += c + summary_checks(out, err)
+            notes += [line for line in window_lines(err) if FRAME_RE.match(line)]
             scaled = {"HALO2_PORT_WINDOW_SCALE": "2"}
             for label, name, extra in (("resize-dummy", "dummy", {}), ("resize-offscreen", "offscreen", {}),
                                        ("resize-whole", "dummy", {"HALO2_PORT_WINDOW_FIT": "whole"}),
@@ -868,7 +1539,8 @@ def main():
             skipped = ["no window library on this host: no-display", "frames", "input", "late-input", "script",
                        "script-first", "script-missing", "map", "map-file",
                        "beside",
-                       "cost", "resize", "fullscreen", "scale", "close", "quit", "interrupt", "terminate"] + \
+                       "cost", "rate", "summary", "resize", "fullscreen", "scale", "close", "quit", "interrupt",
+                       "terminate"] + \
                 (["frame-file"] if args.frame_file else [])
     if args.wine and not win_problems:
         c, wine_notes, why_not = wine_checks(probe, win_objs, log)
