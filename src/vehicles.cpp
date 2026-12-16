@@ -4203,6 +4203,24 @@ real g_47ff30 = 2.5f;
 // calls 718; the three directional force scalars computed forward, up, left 715; each friction passed straight to
 // vector3f_add_scaled 679 (3232 B); the rotation, axis and angle declared with the velocities at the top 672 (the same
 // code). Body unchanged.
+// M3 lane GB r168 (17 untried compiled fast trials across 2 batches with all 13 matched peers 0x30bf0, 0xba1d0,
+// 0xd1210, 0x11d790, 0x141590, 0x141f60, 0x142a60, 0x2053c0, 0x2056e0, 0xeec90, 0xef070, 0xef4f0 and 0xf44a0 MATCH
+// every run, 0 caveats; control 672 at 3244/3244 B, +0x2, fr=0x100, rt=ebx, al=784, mk=475; body unchanged): on main,
+// `state->unknown6c` first in the three directional forces and a shared `rates` pointer across `vehicle_approach` and
+// `turn` both tie 672 (`3244 B`); split `cos`/`sin` around `cross3f` 671 (`3244 B`, -1 under bar); a typed physics
+// parameter struct at `+0x1f4` 668 (`3244 B, 766/756 insns`, -4 under bar); by-value `vehicle_friction` with negated
+// force and named `lower` 725 (`3232 B, mk=390`); dropping `speed` local 746 (`3203 B`). On clean `0xfc` base (`vehicle->
+// unknown25c` + `vector3f_scale` end + `real_point3d_set` + inline torque + `vehicle_cross` + `vehicle_turn_about` +
+// `state->unknown6c` first) 687 (`3222 B, +0x66, fr=0xfc, 756/756 insns`). On clean squared-weights `vector3f` +
+// `vector3f_assign`/`normalize3d` + `vehicle_dot` + `vehicle_cross` + `vehicle_turn_about` + inline torque +
+// `vector3f_scale` end (no re-read or macro): main fractions 738 (`fr=0xf8, rt=ebx, mk=275`); `PIN/max` + `state->
+// unknown6c` first 734 (`fr=0xf8, rt=ebx, mk=248`); `PIN/max` + by-value negated-force/named-lower `vehicle_friction`
+// flips `rates` to retail `EDX` and `1.0f` to `XMM7` without any field re-read at 681 (`3216 B, fr=0xf8, rt=edx,
+// mk=238`); adding `memcpy` planar copies and `cross_product2d` reaches exact `fr=0xfc, rt=edx` at 705 (`3251 B, +0x66,
+// mk=207`), + `vector3f_scale` torque 713 (`mk=207`, same with `cos`/`sin` bank at `mk=215` and with `cross3f`/`dot3f`
+// at `mk=202`), + late transform `scale = 1.0f` 725 (`3273 B, +0x66, fr=0xfc, rt=edx, mk=183`), with `up` before
+// `masses` 689 (`3251 B, +0x58, fr=0xfc, rt=edx, al=586`), and with scalar masses 671 (`3251 B, fr=0x104, rt=edx,
+// mk=199`, -1 under bar). Body unchanged at 672.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -8408,6 +8426,20 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // on main: 1047 (5114 B, first difference +0x33). On it: the target rows through vector3f_scale, `drift` at function
 // scope, the strafe velocity and acceleration at function scope, the slip's two products in the other order, a named
 // torque scale: 1047 each (the same code). Body unchanged.
+// M3 lane GB r168 (12 untried compiled fast trials with all 11 matched peers 0xf44a0, 0xf4360, 0xf42f0, 0xf4250,
+// 0xf1380, 0x2056e0, 0x30bf0, 0xba1d0, 0xd1210, 0x141f60 and 0x142eb0 MATCH every run, 0 caveats; control 948 at
+// 5094/5094 B, +0x2, fr=0xf8; body unchanged): on HEAD, reusing `facing` as `desired` with a separate `difference`
+// matrix 1023 (`5027 B, fr=0xf8`) and in-place 991 (`5059 B, fr=0xd4`); splitting `sin`/`cos` around vector setup in
+// both driver and bank 1046 (`5078 B, fr=0xf8`, still `fld st(0)` on HEAD); splitting trig with `vector3f_scale` +
+// `vector3f_add_scaled` on bank (or `vector3f_scale` + `vector3f_add_scaled` on bank alone) 978 each (`5094 B`);
+// existing `vector3f_negate_ab` on `backward` and `axis` 1054 (`5075 B`); existing `vector3f_scale` on all four vector
+// scale sites 1054 (`5075 B`); `0xf44a0`-style `vector3f_scale` + `vector3d_from_points3d` + `vector3f_add_scaled` in
+// drift and strafe 1046 (`5107 B`); declaring `forward` after `pitch` 968 (`5094 B`). On the clean `0xd8` base with
+// matched `0xf44a0` (block-scoped `difference`, `bool boosting`, `MAX`/`MIN` lift, `normalize_inline(&desired.up)`,
+// `normalize3d(&axis)`, `for (short)` reversal): base 1080 (`5094/5094 B, +0x19, fr=0xd8`, already drops `fld st(0)`
+// in the bank turn); + split `sin`/`cos` around vector setup in driver and bank 1077 (`5094/5094 B, +0x19, fr=0xd8,
+// 1180/1179 insns`, dropping `fld st(0)` in both driver and bank to match retail's two separate `fld` loads in each);
+// + reusing `facing` as `desired` 1101 (`5075 B, fr=0xd8`). Body unchanged at 948.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

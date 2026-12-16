@@ -10082,6 +10082,19 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // Stun products through planar_scale 125, compound products 139, real_bounds 138, clamp before cap 114.
 // Fixed-size copies of range and minimum 152, range and bounds 212. Copying the test input only 377
 // reads the radius three times but puts the definition in EBX. Copying range and bounds after the test 230.
+// M3 lane GB r168 (9 compiled untried fast trials with all 9 matched peers 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0,
+// 0xcaa60, 0x1c9e10, 0x1e28b0, 0xd0e60 and 0xc86e0 MATCH every run, 0 caveats; control 62 at 1602/1602 B, +0xc6,
+// fr=0xb8, al=141, mk=23; body unchanged): on main, a single typed damage-effect struct covering all offsets (`+0x12`
+// through `+0x60`, keeping `range`/`minimum`) ties 62 (`1602 B`, identical code); caching `UNIT_GET(unit_index)` once
+// for the grenade owner stores 139 (`1598 B`); re-reading `definition` from `g_4e3b44` inside the shake body 377
+// (`1594 B, +0x7`; 376 on the held 50 lead — keeps `definition` uncoloured in `EDX` across shake and stun and matches
+// all 10 instructions from `movss xmm0, [eax + 0x58]` through `call 0x1c9e10` plus stun's `movaps/mulss` verbatim,
+// proving only the unmerged `mov eax, edx` pointer split separates shake and stun from retail). On retail-backed
+// `0xc98a0` `(unit_index, type, value, direction)`: ternary shield/add/cap clamps tie 56 (`1602 B`, -6 under bar). On
+// the held 50 lead: `*(real *)(definition + 0x34) > 0.0f` first in the stun guard ties 50 (`1602 B, +0x478`), `state
+// == 2` first 54 (`1602 B, +0x478`); `(report->flags & 4)` first with 4-read shake 117 (`1598 B, mk=13`); file-local
+// inline shake helper taking `(unit_index, report, definition)` with 5 direct reads 386 (`1602 B, +0x7`, still folds
+// into `definition` and promotes it to `EBX`). Body unchanged at 62.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {
@@ -11401,6 +11414,18 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // weapon's melee parameters at +0x1b0 for the seat byte, both half extents and the reach 358 (2218 B); the melee table's
 // damage and self-damage indices read in each switch arm (no `melee` pointer) 540 (2251 B). Still BLOCKED-BY 0xcbd50
 // (contributor) for the entry. Body unchanged at 127.
+// M3 lane GB r168 (8 compiled untried clean single-file fast trials with all 15 matched peers 0xcfc90, 0xcf040,
+// 0x24f590, 0xcbd50, 0xea090, 0xceee0, 0xcafc0, 0x11d000, 0x30bf0, 0x1697c0, 0xa76b0, 0xa9260, 0xd6660, 0xbadc0 and
+// 0x153d10 MATCH every run, 0 caveats on 0xcf3d0; control 127 at 2229/2229 B, +0xf, fr=0x17c, ps=RRR, al=139, mk=30;
+// body unchanged): on plain main, existing `vector_scale_in_place` on `across` and `up` ties 127 (`2229 B`, identical
+// code); `damage.position`, `damage.direction` (direct or via existing `vector3f_negate_ab`), `damage.origin` both
+// score 129 (`2229 B, mk=26`, matching the `0x144`/`0x148` direction stores while swapping `0x128`/`0x134`, confirming
+// retail's `origin`/`direction`/`position` order); asymmetric ray (`ray.i` i-first, `ray.j`/`ray.k` j-first) directly
+// or via existing `vector3f_assign` both 132 (`2229 B, ps=RRR`), and with a `vector3f const *` aim pointer for
+// `0x11d000`, `cross3f` and `ray.i` 130 (`2229 B, ps=ARR, mk=28`). On the clean 1-lookup `UNIT_DEFINITION_GET(unit)` +
+// `unit_weapon_in_slot` entry (no `volatile`): asymmetric `vector3f_assign` ray + `position`/`direction`/`origin` 395
+// (`2217 B, +0x6, ps=ARR`); moving `s_unit_melee_hit` setup inside the seat/`!flags` guard 538 (`2211 B, +0x6,
+// ps=ARR`). Still BLOCKED-BY 0xcbd50 (contributor) / shared entry pool rank without `volatile`. Body unchanged at 127.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {
