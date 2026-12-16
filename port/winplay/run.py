@@ -14,7 +14,9 @@ while it goes (the render camera: where the view is and which way it
 points), from outside, through /proc, and says what they did in each step
 of a second script. With --pad follow the runtime's script reader follows
 the run's script copy, and the harness adds the second script a round at
-a time, or the level's look tests' answers (--answer-view), as the run
+a time, or the level's look tests' answers (--answer-view: by default
+short taps of the look stick, each judged by the level's own counts of
+the answers, globals 17 and 18), as the run
 goes; with --answer-device it then walks the player to the tutorial's
 control, turns the view onto it and presses the action button until the
 control's device group reads 1.0.
@@ -1991,17 +1993,130 @@ ANSWER_LINE = 100000            # the answer's steps are noted from this line on
 ANSWER_WATCH_EVERY = 0.5        # the camera read this often for the answer (unless --watch-every says)
 ANSWER_FRAME_EVERY = 60.0       # a frame kept this often when none is asked for (its notes give the game's pace)
 
+# Round 335: the look tests judged from the game's own counts (--look-by
+# counts, the default with --pad follow). The tests are four (port/play's
+# round 395 reading of the level's script: up, down, up, down), each
+# passing on the unit's pitch at or past the threshold g_54e880 (15
+# degrees since main's start-up values; function_2a9400 and
+# function_2a9430, src/unknown_29f5b0.cpp); the level's global 17 counts
+# the answers that fit the normal look and global 18 the inverted ones
+# (one set back to 0 as the other counts), and after the fourth, global 17
+# at 2 or more is the normal path. A push still held as its test passes
+# runs into the next test, and one against the waiting test, and both
+# count as inverted (round 334's three runs on the other branch, port/
+# play's round 395). So the answer taps the look stick for a few of the
+# game's reads at a time ("+Nr"), short enough never to carry the view
+# past the threshold by more than a read, reads the counts after each tap,
+# and holds still once the view is well past the threshold the asked way
+# (the test passes as it begins). The camera gives only the stick's way
+# and the pace of a tap.
+LOOK_COUNTS = ("g_4f9380->0x44->0x2174:i32", "g_4f9380->0x44->0x217c:i32")
+                                # globals 17 and 18: the script globals' pool, global N in slot 0x41d + N, eight
+                                # bytes a slot, the value (a short: its low 16 bits) at +4 (port/play's README)
+LOOK_ORDER_COUNTED = (1, -1, 1, -1)     # the four tests' view directions: up, down, up, down
+LOOK_NORMAL_AT = 2              # global 17 at this or more after the four: the normal path (18 so: inverted)
+LOOK_DEFLECT = 0.75             # the look stick's deflection for a tap
+LOOK_RATE = 10.0                # degrees a read, first guess (high, so the first taps are short), then learnt
+LOOK_APPROACH = 8.0             # taps of more than one read only while the view is short of this the asked way
+LOOK_TAP_MOST = 3               # reads at most in a tap
+LOOK_HOLD = 30.0                # the view this far the asked way: no tap, the count is waited for
+LOOK_TAP_GAP = 0.5              # seconds between a tap's judging and the next
+LOOK_TAP_MOVED = 1.0            # degrees a tap must change the pitch to count as moving the view
+LOOK_WAY_MOVED = 3.0            # and to show the stick's way: this many, the view not turned (under LOOK_HELD) and
+LOOK_WAY_TAPS = 2               # the camera still before it (LOOK_TAP_QUIET), in this many taps in a row (round 335's
+                                # first batch: a scene's camera, tilting 1 degree with its point still in a tap,
+                                # turned the stick's way in the first level's opening); never once a test has
+                                # passed the normal way (the counts say the way is right)
+LOOK_TAP_QUIET = 1.0            # seconds (or two frame times) the camera held still before a tap, two reads at least
+WALK_TRY_READS = 12             # reads of the move stick forward in a walk try (counted mode)
+WALKED_LITTLE = 0.15            # a try that moved the point less than this was blocked: a turn before the next
+WALK_TRY_TURN = 90.0            # degrees turned between two tries that did not walk
+SKIP_EVERY = 5.0                # --skip-scenes: seconds between two A presses (a read each) while no tap has yet
+                                # moved the view cleanly and no test has passed (round 335: at a load of 150 the
+                                # first level's opening took about 1,500 s; port/play's round 394 saw one A press
+                                # end it at its game tick 532)
+VIEW_FAR = 10.0                 # a camera point this far from the last kept one is another view (round 334: the
+                                # render view holds a second view about 57 away on many reads from the second
+                                # level's controls on)
+VIEW_CONFIRM = 4                # unless this many far reads in a row agree on one place (a cut): kept from then
+VIEW_AGREE = 1.0                # (within this of each other)
+
+
+def short16(value):
+    """A script global's value as the watch reads it (32 bits): its low 16
+    bits, signed; None for no read."""
+    if value is None:
+        return None
+    v = int(value) & 0xffff
+    return v - 0x10000 if v >= 0x8000 else v
+
+
+class ViewKeeper:
+    """Which camera reads are the player's view. The render view holds a
+    second view far from the player on many reads (round 334); a read whose
+    point is VIEW_FAR or more from the last kept read is dropped, unless
+    VIEW_CONFIRM such reads in a row agree on one place (a cut to a new
+    view), which is kept from then on."""
+
+    def __init__(self, camera=(0, 1)):
+        self.camera = camera
+        self.kept = []          # per sample: True (kept), False (dropped) or None (no camera read, or idle)
+        self.last = None        # the newest kept point
+        self.pending = []       # the far reads in a row, by sample index
+        self.dropped = 0
+
+    def update(self, samples):
+        p_col, d_col = self.camera
+        while len(self.kept) < len(samples):
+            i = len(self.kept)
+            v = samples[i][1]
+            p, d = v[p_col], v[d_col]
+            if p is None or d is None or [p, d] == list(WATCH_IDLE):
+                self.kept.append(None)
+                continue
+            if self.last is None or distance(p, self.last) < VIEW_FAR:
+                self.kept.append(True)
+                self.last, self.pending = p, []
+                continue
+            if self.pending and distance(p, samples[self.pending[-1]][1][p_col]) >= VIEW_AGREE:
+                self.pending = []
+            self.pending.append(i)
+            self.kept.append(False)
+            self.dropped += 1
+            if len(self.pending) >= VIEW_CONFIRM:
+                for j in self.pending:
+                    self.kept[j] = True
+                self.dropped -= len(self.pending)
+                self.last, self.pending = p, []
+
+    def ok(self, index):
+        return index < len(self.kept) and self.kept[index] is True
+
 
 class ViewAnswer:
     """The look tests answered from the camera, then the walks. Polled with
     the run's camera reads; plays its steps on the pad (the live pad, or
     lines added to the followed script)."""
 
-    def __init__(self, start, pace=1.0, camera=(0, 1), device=None):
+    def __init__(self, start, pace=1.0, camera=(0, 1), device=None, counts=None):
         self.start = start          # the pad's second at which it begins
         self.device = device        # a DeviceAnswer (--answer-device): takes over from the spiral near the flag
         self.pace = pace            # every time below times this (a test's runs are short)
         self.camera = camera        # where the camera's point and direction are in a watch read
+        self.counts = counts        # where globals 17 and 18 are in a watch read (--look-by counts), or None
+        self.keeper = ViewKeeper(camera)
+        if device is not None:
+            device.keeper = self.keeper
+        self.seen_counts = None     # globals 17 and 18 as last read
+        self.passes = []            # the look tests passed, by the counts: [{run second, way, 17, 18}]
+        self.branch = None          # after the four: "normal", "inverted" or "other" (script 67)
+        self.tap = None             # a tap or walk try in reads (counted mode): {kind, line, began, ...}
+        self.look_rate = LOOK_RATE
+        self.turn_rate = 8.0        # degrees a read of a turn at LOOK_DEFLECT (learnt)
+        self.turn_sign = 1.0
+        self.tries_in_place = 0     # walk tries since the last that moved the point at all
+        self.skip = False           # --skip-scenes: the A button for a read every SKIP_EVERY until the view answers
+        self.skip_next, self.skips, self.control_seen = 0.0, 0, False
         self.frame_time = 0.0       # the newest time between two frames (set by the run's loop)
         self.phase = "waiting"      # waiting, look, try, walk, device
         self.answers = 0            # look tests answered
@@ -2035,8 +2150,58 @@ class ViewAnswer:
         """The camera's reads from run second A to B that are not idle:
         [(second, point, direction)]."""
         p, d = self.camera
-        return [(s, v[p], v[d]) for s, v in samples if a <= s <= b and v[p] is not None and v[d] is not None
-                and [v[p], v[d]] != list(WATCH_IDLE)]
+        self.keeper.update(samples)
+        return [(s, v[p], v[d]) for i, (s, v) in enumerate(samples) if a <= s <= b and self.keeper.ok(i)]
+
+    def newest(self, samples, after=None):
+        """The newest kept camera read (at or after AFTER): (second, point,
+        direction) or None."""
+        p, d = self.camera
+        self.keeper.update(samples)
+        for i in range(len(samples) - 1, -1, -1):
+            s, v = samples[i]
+            if after is not None and s < after:
+                return None
+            if self.keeper.ok(i):
+                return s, v[p], v[d]
+        return None
+
+    def read_counts(self, samples):
+        """Globals 17 and 18 as newest read: (second, 17, 18) or None."""
+        a, b = self.counts
+        for s, v in reversed(samples):
+            if v[a] is not None and v[b] is not None:
+                return s, short16(v[a]), short16(v[b])
+        return None
+
+    def note_counts(self, samples):
+        """Takes the counts' changes since the last read as tests passed."""
+        got = self.read_counts(samples)
+        if got is None:
+            return
+        s, g17, g18 = got
+        if self.seen_counts is None:
+            self.seen_counts = (g17, g18)
+            return
+        o17, o18 = self.seen_counts
+        if (g17, g18) == (o17, o18):
+            return
+        def rose(new, old):
+            # a count that went up, or was set back and counted again
+            return new - old if new >= old else max(new, 0)
+
+        normal, inverted = rose(g17, o17), rose(g18, o18)
+        self.seen_counts = (g17, g18)
+        for way, n in (("normal", normal), ("inverted", inverted)):
+            for _ in range(n):
+                self.passes.append({"run second": round(s, 1), "way": way, "17": g17, "18": g18,
+                                    "asked": "up" if self._asked() > 0 else "down"})
+                self.answers += 1
+        if not normal and not inverted:
+            self.passes.append({"run second": round(s, 1), "way": "set back", "17": g17, "18": g18, "asked": None})
+
+    def _asked(self):
+        return LOOK_ORDER_COUNTED[min(self.answers, len(LOOK_ORDER_COUNTED) - 1)]
 
     def times(self):
         """(push, settle, quiet): the seconds of a look push, of its judging
@@ -2100,10 +2265,15 @@ class ViewAnswer:
                 if self.device.state == "gave up":
                     self.device.state = "waiting"
             return
+        if self.counts is not None:
+            self.note_counts(samples)
         if self.phase == "waiting":
             if pad.second(now) < self.start:
                 return
             self.phase, self.next_at = "look", second
+        if self.counts is not None and self.phase in ("look", "try"):
+            self._counted(pad, now, second, samples)
+            return
         if self.push is None:
             if second >= self.next_at:
                 self._begin(pad, now, second)
@@ -2186,9 +2356,192 @@ class ViewAnswer:
         self.rows.append(row)
         self.push, self.next_at = None, ends + settle + LOOK_GAP * self.pace
 
+    # --look-by counts: the four tests by the game's counts, then walk tries
+    # in reads with a turn between two that did not walk
+
+    def _counted(self, pad, now, second, samples):
+        if self.skip and self.phase == "look" and not self.control_seen and not self.passes and \
+                second >= self.skip_next:
+            # a scene the game lets the player skip ends at an A press: one
+            # a read long every SKIP_EVERY, until a tap has moved the
+            # player's own view (A then jumps)
+            self._step(pad, now, [("press", ["a-button", "1r"])], "a scene's skip: the A button for a read")
+            self.skips += 1
+            self.skip_next = second + SKIP_EVERY * self.pace
+        if self.tap is not None:
+            t = self.tap
+            seen = getattr(pad, "made_lines", {}).get(t["line"])
+            if t["ended"] is None:
+                if seen and seen[1] >= 1:
+                    t["ended"] = second - max(0.0, now - seen[0])
+                elif second - t["began"] > DEVICE_LOST:
+                    t["ended"] = second
+                else:
+                    return
+            settle = max(DEVICE_SETTLE, 2.0 * self.frame_time)
+            if second < t["ended"] + settle:
+                return
+            after = self.newest(samples, t["ended"] + settle)
+            if after is None and second < t["ended"] + settle + DEVICE_LOST:
+                return
+            self.tap = None
+            self._judge_tap(t, after, second)
+            return
+        if second < self.next_at:
+            return
+        if self.phase == "look":
+            if self.answers < len(LOOK_ORDER_COUNTED):
+                self._tap_look(pad, now, second, samples)
+                return
+            g17, g18 = self.seen_counts
+            self.branch = "normal" if g17 >= LOOK_NORMAL_AT else "inverted" if g18 >= LOOK_NORMAL_AT else "other"
+            if self.branch != "other":
+                # the level sets the player's look normal or inverted (the
+                # stick's way from then on)
+                self.inverted = self.branch == "inverted"
+            self.rows.append({"run second": round(second, 1), "phase": "look", "answered": self.branch != "other",
+                              "what": "the four look tests passed (globals 17 and 18 at %d and %d): %s" % (
+                                  g17, g18, {"normal": "the normal path",
+                                             "inverted": "the look set inverted",
+                                             "other": "neither at %d: the other branch (script 67)" %
+                                                      LOOK_NORMAL_AT}[self.branch])})
+            self.phase = "try"
+        r = self.newest(samples)
+        if r is None:
+            return
+        if self.tries_in_place and self.need_turn:
+            reads = max(1, min(12, int(round(WALK_TRY_TURN / max(self.turn_rate, 0.5)))))
+            x = self.turn_sign * LOOK_DEFLECT       # the stick right turns the view right
+            lines = self._step(pad, now, [("stick", ["right", "%.2f" % x, "0"]),
+                                          ("stick", ["right", "0", "0"], "+%dr" % reads)],
+                               "a turn right of %d reads between two walk tries" % reads)
+            self.need_turn = False
+            self.tap = {"kind": "turn", "line": lines[-1] if lines else None, "began": second, "ended": None,
+                        "reads": reads, "before": r, "stick": x}
+            return
+        lines = self._step(pad, now, [("stick", ["left", "0", "1"]),
+                                      ("stick", ["left", "0", "0"], "+%dr" % WALK_TRY_READS)],
+                           "a walk tried (%d reads)" % WALK_TRY_READS)
+        self.tap = {"kind": "try", "line": lines[-1] if lines else None, "began": second, "ended": None,
+                    "reads": WALK_TRY_READS, "before": r, "stick": 1}
+
+    need_turn = False
+    holding = None
+    unmoved_taps = 0
+    against = 0         # clean taps in a row that moved the view against the stick's way taken
+    way_known = False   # a test passed the normal way: the stick's way is not turned over again
+
+    def _tap_look(self, pad, now, second, samples):
+        r = self.newest(samples)
+        if r is None:
+            return
+        want = self._asked()
+        there = angles(r[2])[0] * want
+        if there >= LOOK_HOLD:
+            # well past the threshold the asked way: the test passes as it
+            # begins, with no stick held
+            if self.holding is None:
+                self.holding = second
+                self.rows.append({"run second": round(second, 1), "phase": "look", "answered": None,
+                                  "what": "look test %d: the view %.0f degrees %s, held for the count" % (
+                                      self.answers + 1, abs(there), "up" if want > 0 else "down")})
+            self.next_at = second + LOOK_TAP_GAP * self.pace
+            return
+        self.holding = None
+        if there >= LOOK_APPROACH or self.unmoved_taps:
+            reads = 1
+        else:
+            reads = max(1, min(LOOK_TAP_MOST, int((LOOK_APPROACH - there) / max(self.look_rate, 0.5))))
+        y = want * (-1 if self.inverted else 1) * LOOK_DEFLECT
+        lines = self._step(pad, now, [("stick", ["right", "0", "%.2f" % y]),
+                                      ("stick", ["right", "0", "0"], "+%dr" % reads)],
+                           "look test %d: the view %s, a tap of %d reads" % (
+                               self.answers + 1, "up" if want > 0 else "down", reads))
+        self.tap = {"kind": "look", "line": lines[-1] if lines else None, "began": second, "ended": None,
+                    "reads": reads, "before": r, "want": want, "stick": y, "answers": self.answers,
+                    "quiet": self._quiet(samples, second)}
+
+    def _quiet(self, samples, second):
+        """Whether the camera held still (its point, up-down and turn) for
+        LOOK_TAP_QUIET before SECOND, with two reads at least (taps come
+        a second or two apart: the window is the time since the last)."""
+        got = self.window(samples, second - max(LOOK_TAP_QUIET * self.pace, 2.0 * self.frame_time), second)
+        if len(got) < 2:
+            return False
+        p0, d0 = got[0][1], got[0][2]
+        return all(distance(p0, p) < 0.05 and abs(turn(d0, d)[0]) < LOOK_HELD and abs(turn(d0, d)[1]) < LOOK_HELD
+                   for _, p, d in got)
+
+    def _judge_tap(self, t, after, second):
+        before, kind = t["before"], t["kind"]
+        row = {"run second": round(t["began"], 1), "phase": kind, "stick": 1 if t["stick"] > 0 else -1,
+               "answered": None}
+        gap = LOOK_TAP_GAP
+        if kind == "look":
+            row["what"] = "look test %d: the view %s, %d reads" % (t["answers"] + 1, "up" if t["want"] > 0 else
+                                                                   "down", t["reads"])
+            row["answered"] = self.answers > t["answers"]
+            if row["answered"]:
+                row["way"] = ", ".join(p["way"] for p in self.passes[-(self.answers - t["answers"]):])
+            if after is not None:
+                change = angles(after[2])[0] - angles(before[2])[0]
+                moved = distance(before[1], after[1])
+                row.update({"up-down change": round(change, 1), "moved": round(moved, 2)})
+                turned = abs(turn(before[2], after[2])[1])
+                row["turned"] = round(turned, 1)
+                if moved < LOOK_STILL and abs(change) >= LOOK_TAP_MOVED:
+                    self.view_seen, self.unmoved_taps = True, 0
+                    way = (change > 0) != (t["stick"] > 0)
+                    clean = abs(change) >= LOOK_WAY_MOVED and turned < LOOK_HELD and t.get("quiet")
+                    if clean and way != self.inverted and not self.way_known:
+                        self.against += 1
+                        if self.against >= LOOK_WAY_TAPS:
+                            self.inverted, self.against = way, 0
+                            row["way"] = ((row.get("way") or "") + "; " if row.get("way") else "") + \
+                                "the stick's way %s" % ("inverted" if way else "normal")
+                    elif clean:
+                        self.against = 0
+                    if clean and way == self.inverted:
+                        self.evidence = self.control_seen = True
+                        if abs(angles(after[2])[0]) < 80.0:
+                            self.look_rate = max(1.0, min(40.0, 0.5 * self.look_rate +
+                                                          0.5 * abs(change) / t["reads"]))
+                else:
+                    self.unmoved_taps += 1
+            if row["answered"] and "normal" in (row.get("way") or ""):
+                self.way_known = True
+            else:
+                self.unmoved_taps += 1
+            if self.unmoved_taps:
+                gap = 2.0 * LOOK_TAP_GAP + self.frame_time
+        elif kind == "turn":
+            row["what"] = "a turn right of %d reads between two walk tries" % t["reads"]
+            if after is not None:
+                got = turn(before[2], after[2])[1]
+                row["turned"] = round(got, 1)
+                if abs(got) >= 0.5:
+                    if got > 0:
+                        self.turn_sign = -self.turn_sign
+                    self.turn_rate = max(1.0, min(60.0, 0.5 * self.turn_rate + 0.5 * abs(got) / t["reads"]))
+        else:
+            moved = distance(before[1], after[1]) if after is not None else 0.0
+            walked = moved >= WALKED
+            row.update({"what": "a walk tried (%d reads)" % t["reads"], "answered": walked, "moved": round(moved, 2)})
+            if walked:
+                self.phase, self.walked_at, self.tries_in_place = "walk", round(t["began"], 1), 0
+                self.push, gap = None, 0.0
+            else:
+                self.tries_in_place += 1
+                self.need_turn = True
+        self.rows.append(row)
+        self.next_at = second + gap * self.pace
+
     def summary(self):
-        looks = [r for r in self.rows if r["phase"] == "look"]
+        looks = [r for r in self.rows if r["phase"] == "look" and r.get("stick") is not None]
         return {"phase at the end": self.phase, "look answers": self.answers, "look pushes": len(looks),
+                "look by": "counts" if self.counts is not None else "camera", "passes": self.passes,
+                "branch": self.branch, "second-view reads dropped": self.keeper.dropped,
+                "skip presses": self.skips if self.skip else None,
                 "walk tries": sum(1 for r in self.rows if r["phase"] == "try"),
                 "walks from run second": self.walked_at,
                 "spiral walks": sum(1 for r in self.rows if r["phase"] == "walk"),
@@ -2326,8 +2679,9 @@ class DeviceAnswer:
     the watch columns by role (device_specs()'s, and the camera's 'point'
     and 'direction')."""
 
-    def __init__(self, cols, obj=DEVICE_OBJECT, group=DEVICE_GROUP):
+    def __init__(self, cols, obj=DEVICE_OBJECT, group=DEVICE_GROUP, near_flag=DEVICE_NEAR):
         self.cols, self.obj, self.group = cols, obj, group
+        self.near_flag = near_flag  # the spiral hands over this near the flag (--device-near)
         self.state = "waiting"      # waiting, go, face, use, done, gave up, not a control
         self.push = None
         self.turn_rate, self.turn_sign, self.turn_deflect = 8.0, 1.0, DEVICE_DEFLECT
@@ -2355,12 +2709,18 @@ class DeviceAnswer:
         """The newest read with the camera (not idle) and the control's
         centre and the flag, at or after AFTER: {role: value, 'second'}."""
         c = self.cols
-        for s, v in reversed(samples):
+        keeper = getattr(self, "keeper", None)
+        if keeper is not None:
+            keeper.update(samples)
+        for k in range(len(samples) - 1, -1, -1):
+            s, v = samples[k]
             if after is not None and s < after:
                 return None
             r = dict((role, v[i]) for role, i in c.items())
             if r["point"] is None or r["direction"] is None or [r["point"], r["direction"]] == list(WATCH_IDLE):
                 continue
+            if keeper is not None and not keeper.ok(k):
+                continue        # the render view's second view, far from the player
             if r.get("centre") is None or r.get("flag") is None:
                 continue
             r["second"] = s
@@ -2376,7 +2736,7 @@ class DeviceAnswer:
         if self.left_at is not None and second - self.left_at < DEVICE_AGAIN:
             return False
         r = self.read(samples)
-        return bool(r) and flat(r["point"], r["flag"]) <= DEVICE_NEAR
+        return bool(r) and flat(r["point"], r["flag"]) <= self.near_flag
 
     def usable(self, r):
         """function_1078f0's and function_107870's tests that the reads
@@ -2663,6 +3023,21 @@ def answer_text(a):
         "walking from run second %.0f, %d walks of the spiral" % (a["walks from run second"], a["spiral walks"])
         if a.get("walks from run second") is not None else "no walk (the phase at the end: %s)" %
         a["phase at the end"]), ""]
+    if a.get("look by") == "counts":
+        passes = a.get("passes") or []
+        lines[-1:-1] = ["The look tests by the level's counts (globals 17 and 18): %d passes%s; %s." % (
+            sum(1 for p in passes if p["way"] != "set back"),
+            " (%s)" % ", ".join("%s at %.0f s, asked %s" % (p["way"], p["run second"], p["asked"]) if p["asked"]
+                                else "%s at %.0f s" % (p["way"], p["run second"]) for p in passes[:12])
+            if passes else "",
+            {"normal": "the normal path", "inverted": "the look set inverted",
+             "other": "the other branch (neither count at %d)" % LOOK_NORMAL_AT}.get(a.get("branch"),
+                                                                             "the four not passed"))]
+    if a.get("skip presses") is not None:
+        lines[-1:-1] = ["--skip-scenes: %d presses of the A button (a read each) before the player's view answered "
+                        "a tap." % a["skip presses"]]
+    if a.get("second-view reads dropped"):
+        lines[-1:-1] = ["Camera reads of the render view's second view, dropped: %d." % a["second-view reads dropped"]]
     if a["rows"]:
         lines += ["| Run second | Phase | What | Stick | Answered | Up-down change | Point moved |",
                   "| --- | --- | --- | --- | --- | --- | --- |"]
@@ -3606,8 +3981,10 @@ def one_run(args, play, library, name, tag, script, steps):
                 "restarts": [], "watch": list(args.watch), "watch_every": args.watch_every if args.watch else None,
                 "wine_debug": wine_channels(args), "image_note": why,
                 "pad": args.pad, "pad_library": pad_note, "answer_view": bool(args.answer_view),
+                "look_by": getattr(args, "look_by", None) if args.answer_view else None,
+                "skip_scenes": bool(getattr(args, "skip_scenes", False)),
                 "answer_device": {"object": args.device_object, "group": args.device_group,
-                                  "flag": args.device_flag} if args.answer_device else None}
+                                  "flag": args.device_flag, "near": args.device_near} if args.answer_device else None}
     if args.dry_run:
         if not ready:
             print("build (%s): %s" % (why, " ".join(link_command(args, tag))))
@@ -3632,6 +4009,8 @@ def one_run(args, play, library, name, tag, script, steps):
         if follow:
             print("gamepad: port/runtime's script reader follows the run's copy (%s=1); the harness adds %s to it "
                   "as the run goes" % (FOLLOW_SETTING, ("the view answer's steps" + (
+                      " (the look tests by %s)" % ("the level's counts" if getattr(args, "look_by", None) == "counts"
+                                                   else "the camera")) + (
                       " and the device answer's (object %d, group %d, flag %d)" % (
                           args.device_object, args.device_group, args.device_flag) if args.answer_device else ""))
                                        if args.answer_view else
@@ -3725,10 +4104,15 @@ def one_run(args, play, library, name, tag, script, steps):
                     cols = dict((role, names.index(spec)) for role, spec in device_specs(
                         args.device_object, args.device_group, args.device_flag).items())
                     cols["point"], cols["direction"] = camera
-                    device = DeviceAnswer(cols, args.device_object, args.device_group)
+                    device = DeviceAnswer(cols, args.device_object, args.device_group, args.device_near)
                     device.watcher = watcher
+                # the counts by their watches; the camera alone when the
+                # image's map has no such global (a stand-in's)
+                counts = tuple(names.index(n) for n in LOOK_COUNTS) if args.look_by == "counts" and not \
+                    set(sp[1] for sp in watch_specs(LOOK_COUNTS)[0]) & set(watcher.missing()) else None
                 answer = ViewAnswer((script_end(copy_steps) + THEN_GAP * args.answer_pace) if copy_steps else 0.0,
-                                    args.answer_pace, camera, device)
+                                    args.answer_pace, camera, device, counts)
+                answer.skip = bool(args.skip_scenes) and counts is not None
         progress, last_number, harness_stop, title, early, unread, lost_why = [], None, None, None, None, None, None
         launched = time.time()
         with open(os.path.join(run_dir, "stdout.txt"), "wb") as fo, \
@@ -4057,6 +4441,19 @@ def main(argv=None):
     ap.add_argument("--device-flag", type=int, default=DEVICE_FLAG, metavar="INDEX",
                     help="with --answer-device: the cutscene flag of the place test (default %d)" % DEVICE_FLAG)
     ap.add_argument("--answer-pace", type=float, default=1.0, help=argparse.SUPPRESS)
+    ap.add_argument("--device-near", type=float, default=DEVICE_NEAR, metavar="DISTANCE",
+                    help="with --answer-device: the spiral hands over to the device answer once the camera is this "
+                         "near the flag, flat (default %g; the flag is about 5.4 from the player's start, so 6 hands "
+                         "over as the walk begins)" % DEVICE_NEAR)
+    ap.add_argument("--skip-scenes", action="store_true",
+                    help="with --answer-view and --look-by counts: press the A button for one of the game's reads "
+                         "every %g s until a look tap has moved the player's own view or a test has passed (a "
+                         "scene the game lets the player skip ends at it)" % SKIP_EVERY)
+    ap.add_argument("--look-by", choices=("counts", "camera"), default=None,
+                    help="with --answer-view: judge the look tests by the level's own counts (globals 17 and 18, "
+                         "watched; four tests, up, down, up, down, each answered by taps of a few of the game's "
+                         "reads; the default with --pad follow) or by the camera alone (round 334's form; the "
+                         "default with --pad live)")
     ap.add_argument("--script-source", default=SCRIPT_SOURCE, help=argparse.SUPPRESS)
     ap.add_argument("--title-margin", type=float, default=TITLE_MARGIN, metavar="SECONDS",
                     help="with --script-delay auto: the first press begins this long after the latest title "
@@ -4210,6 +4607,8 @@ def main(argv=None):
     if args.answer_device and not args.answer_view:
         raise SystemExit("run.py: --answer-device needs --answer-view (the device test comes after the look tests "
                          "and the walk)")
+    if args.skip_scenes and not args.answer_view:
+        raise SystemExit("run.py: --skip-scenes needs --answer-view (its presses stop once a look tap moves the view)")
     if args.answer_view:
         if args.pad not in ("follow", "live"):
             raise SystemExit("run.py: --answer-view needs --pad follow or --pad live (the harness chooses the presses "
@@ -4218,6 +4617,18 @@ def main(argv=None):
             raise SystemExit("run.py: --answer-view takes the second script's place: no --then with it")
         if "camera" not in args.watch:
             args.watch = list(args.watch) + ["camera"]
+        if args.look_by is None:
+            args.look_by = "counts" if args.pad == "follow" else "camera"
+        if args.look_by == "counts":
+            if args.pad != "follow":
+                raise SystemExit("run.py: --look-by counts needs --pad follow (its taps are timed in the game's "
+                                 "reads); --look-by camera with --pad live")
+            for spec in LOOK_COUNTS:
+                if spec not in args.watch:
+                    args.watch = list(args.watch) + [spec]
+        elif args.skip_scenes:
+            raise SystemExit("run.py: --skip-scenes needs --look-by counts (its presses stop once a tap moves the "
+                             "view)")
         if args.answer_device:
             if args.pad != "follow":
                 raise SystemExit("run.py: --answer-device needs --pad follow (its pushes are timed in the game's "
@@ -4225,6 +4636,8 @@ def main(argv=None):
             if not (0 <= args.device_object < 0x10000 and 0 <= args.device_group < 0x10000 and
                     0 <= args.device_flag < 0x10000):
                 raise SystemExit("run.py: --device-object, --device-group and --device-flag are indices from 0")
+            if not 0.5 <= args.device_near <= 50.0:
+                raise SystemExit("run.py: --device-near is a distance from 0.5 to 50")
             for spec in device_specs(args.device_object, args.device_group, args.device_flag).values():
                 if spec not in args.watch:
                     args.watch = list(args.watch) + [spec]

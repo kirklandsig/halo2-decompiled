@@ -1635,6 +1635,13 @@ def device_answer():
     d = a.device
     assert d.state == "done" and w.group == 1.0 and d.presses == 1 and d.usable_at >= 119.0, d.summary()
     assert d.set_at - d.usable_at < 5.0 and any(r["what"].startswith("the control usable after") for r in d.rows)
+    # --device-near: a hand-over from farther (the player starts 1.75 from
+    # the flag; a 1.0 hand-over waits, a 6.0 one takes over at once)
+    w = DeviceWorld([0.0, 0.0, 1.6])
+    d = run.DeviceAnswer(dict(DEVICE_COLS), near_flag=1.0)
+    w.eye = [w.flag[0] + 1.75, w.flag[1], 1.6]
+    samples = [(0.5, w.values())]
+    assert not d.near(samples, 0.5) and run.DeviceAnswer(dict(DEVICE_COLS), near_flag=6.0).near(samples, 0.5)
     # an object that is not a control: the device answer stops, the spiral
     # goes on
     w, a = device_answer_world(limit=30.0, kind=5)
@@ -1651,6 +1658,185 @@ def device_answer():
     assert specs["centre"] == "g_4e0300->0x44->0x3bc->0x30:f32x3" and specs["type"] == "g_4e0300->0x44->0x3b7:u8"
     got, bad = run.watch_specs(list(specs.values()))
     assert not bad and len(got) == len(specs), bad
+    return "; ".join(notes)
+
+
+class LookWorld(DeviceWorld):
+    """DeviceWorld with the second level's four look tests (round 335):
+    from TESTS_FROM seconds, test k waits for the pitch at or past 15
+    degrees its way (up, down, up, down), GAP reads after the one before
+    passed. Global 17 counts an answer made with the look stick let go or
+    held the asked way, global 18 one made with the stick held against the
+    waiting test (a push run on into the next test), each setting the
+    other to 0; their slots read with other bits above the count, as the
+    level's do. WALL: the move stick does nothing while the player faces
+    within 45 degrees of turn angle 0. SECOND_VIEW: every third read of
+    the camera is a view 57 away, turned. SCENE_UNTIL: a scene's camera
+    until then; SKIPPABLE_FROM: an A press from then ends the scene."""
+
+    def __init__(self, start, tests_from=10.0, gap=3, wall=False, second_view=False, pitch_at=0.0, scene_until=0.0,
+                 skippable_from=None, **world):
+        DeviceWorld.__init__(self, start, **world)
+        self.pitch = pitch_at
+        self.scene_until = scene_until     # until then the camera is a scene's, its point still, tilting on its own
+        self.skippable_from = skippable_from    # and from then an A press ends the scene (the tests 2 s later)
+        self.a_lines, self.skipped_at = set(), None
+        self.tests_from, self.gap, self.wall, self.second_view = tests_from, gap, wall, second_view
+        self.test, self.g17, self.g18, self.wait_reads = 0, 0, 0, 0
+        self.passes = []
+
+    def play(self, now, steps):
+        for step in steps:
+            if step[1] == "press" and step[2][0] == "a-button":
+                self.a_lines.add(step[0])
+        return DeviceWorld.play(self, now, steps)
+
+    def read(self):
+        before = list(self.eye)
+        DeviceWorld.read(self)
+        if self.wall and abs(self.yaw) <= 45.0:
+            self.eye = before
+        if self.skippable_from is not None and self.skippable_from <= self.t < self.scene_until and \
+                any(line in self.made_lines for line in self.a_lines):
+            self.skipped_at, self.scene_until, self.tests_from = self.t, self.t, self.t + 2.0
+        self.a_lines -= set(self.made_lines)
+        if self.t < self.tests_from or self.test >= 4:
+            return
+        if self.wait_reads > 0:
+            self.wait_reads -= 1
+            return
+        want = (1, -1, 1, -1)[self.test]
+        if self.sticks["right"][1] * want <= -0.3:
+            self.g17, self.g18, way = 0, self.g18 + 1, "inverted"
+        elif self.pitch * want >= 15.0:
+            self.g17, self.g18, way = self.g17 + 1, 0, "normal"
+        else:
+            return
+        self.passes.append((self.t, way))
+        self.test += 1
+        self.wait_reads = self.gap
+
+    def values(self):
+        v = DeviceWorld.values(self)
+        self.calls = getattr(self, "calls", 0) + 1
+        if self.t < self.scene_until:
+            p = self.math.radians(-((self.t * 7.0) % 50.0))
+            v[0], v[1] = [3.0, 3.0, 3.0], [self.math.cos(p), 0.0, self.math.sin(p)]
+        if self.second_view and self.calls % 3 == 0:
+            v[0], v[1] = [self.eye[0] + 57.0, self.eye[1] + 3.0, self.eye[2] + 9.0], [0.0, 0.8, -0.6]
+        return v + [-0x10000 + self.g17, 0x3f800000 + self.g18 if self.g18 else -0x10000]
+
+
+def look_world_run(limit=300.0, skip=False, **world):
+    """The view answer by the counts against a LookWorld, from its look
+    phase to its first walk of the spiral: (world, answer)."""
+    w = LookWorld([0.0, 0.0, 1.6], **world)
+    a = run.ViewAnswer(0.0, camera=(0, 1), counts=(14, 15))
+    a.skip = skip
+    a.frame_time = DeviceWorld.FRAME
+    a.phase, a.next_at = "look", 0.0
+    samples, t, next_read = [], 0.0, 0.0
+    while t < limit and a.phase != "walk":
+        w.read()
+        t = w.t
+        if t >= next_read:
+            samples.append((t, w.values()))
+            next_read = round(t + 0.5, 3)
+        a.poll(w, t, t, samples)
+    return w, a
+
+
+@check
+def look_counts():
+    """--look-by counts (round 335): the four look tests answered by taps
+    of a few reads, each judged by the level's globals 17 and 18, never
+    held on into the next test; the normal path, then walk tries with a
+    turn between two that did not walk; the render view's second view
+    dropped; the counts' watches added, and refused with --pad live."""
+    notes = []
+    for case in ({}, {"pitch": 20.0, "gap": 1}, {"pitch": 1.5}, {"pitch_at": 40.0}, {"tests_from": 60.0},
+                 {"second_view": True}, {"wall": True}, {"pitch": -4.0}, {"scene_until": 40.0, "tests_from": 42.0},
+                 {"skip": True, "scene_until": 250.0, "tests_from": 252.0, "skippable_from": 20.0}):
+        w, a = look_world_run(**case)
+        s = a.summary()
+        # (an inverted look's stick: each answer fits the inverted look,
+        # and the level sets it so)
+        way = "inverted" if case.get("pitch", 4.0) < 0 else "normal"
+        assert [p[1] for p in w.passes] == [way] * 4, (case, w.passes, a.rows[-6:])
+        assert s["branch"] == way and s["look answers"] == 4 and a.phase == "walk", (case, s)
+        assert [p["way"] for p in s["passes"]] == [way] * 4 and \
+            [p["asked"] for p in s["passes"]] == ["up", "down", "up", "down"], (case, s["passes"])
+        assert s["walks from run second"] is not None and w.passes[-1][0] <= s["walks from run second"] + 1.0, case
+        taps = [r for r in a.rows if r["phase"] == "look" and r.get("stick") is not None]
+        assert taps and max(int(r["what"].split(", ")[1].split()[0]) for r in taps) <= run.LOOK_TAP_MOST, case
+        if case.get("pitch_at"):
+            assert w.passes[0][0] <= 10.5, w.passes      # met as it began: no tap needed
+        if case.get("tests_from") and not case.get("scene_until"):
+            held = [r for r in a.rows if "held for the count" in (r.get("what") or "")]
+            assert held and held[0]["run second"] < 60.0, a.rows[:6]
+        if case.get("second_view"):
+            assert s["second-view reads dropped"] >= 10, s["second-view reads dropped"]
+        if case.get("wall"):
+            turns = [r for r in a.rows if r["phase"] == "turn"]
+            tries = [r for r in a.rows if r["phase"] == "try"]
+            assert turns and tries[0]["answered"] is False and tries[-1]["answered"] is True, a.rows[-6:]
+        if case.get("pitch", 4.0) < 0:
+            assert a.inverted, "the stick's way not learnt"
+        if case.get("scene_until"):
+            # a scene's camera tilting on its own as the taps come does not
+            # turn the stick's way over (round 335's first batch)
+            assert not a.inverted and not any("the stick's way" in (r.get("way") or "") for r in a.rows), a.rows[:8]
+        if case.get("skip"):
+            # --skip-scenes: an A press ends a long scene soon after it can,
+            # and the presses stop once a tap moves the view
+            assert w.skipped_at is not None and w.skipped_at <= 26.0 and w.passes[0][0] < 60.0, (w.skipped_at, w.passes)
+            assert s["skip presses"] >= 4 and a.control_seen and \
+                not [line for line in w.made_lines if line in w.a_lines], s["skip presses"]
+            assert s["skip presses"] <= 2 + int(w.passes[0][0] / run.SKIP_EVERY), s["skip presses"]
+        notes.append("%s: %d taps" % (",".join("%s=%s" % kv for kv in sorted(case.items())) or "plain", len(taps)))
+    # the slots' other bits: the count is the low 16 bits, signed
+    assert run.short16(-0x10000 + 2) == 2 and run.short16(0x40400003) == 3 and run.short16(0xffff) == -1 and \
+        run.short16(None) is None
+    # a count set back and counted again is one pass
+    a = run.ViewAnswer(0.0, camera=(0, 1), counts=(0, 1))
+    for g17, g18 in ((0, 0), (1, 0), (2, 0), (0, 1), (1, 0)):
+        a.note_counts([(1.0, [g17, g18])])
+    assert [p["way"] for p in a.passes] == ["normal", "normal", "inverted", "normal"], a.passes
+    # the keeper: a cut to a new place is kept once four reads agree on it
+    k = run.ViewKeeper((0, 1))
+    seq = [[1.0, 1.0, 1.0]] * 3 + [[58.0, 1.0, 1.0], [1.1, 1.0, 1.0]] + [[200.0, 1.0, 1.0]] * 5
+    k.update([(i, [p, [0.0, 1.0, 0.0]]) for i, p in enumerate(seq)])
+    assert k.kept == [True] * 3 + [False, True] + [True] * 5 and k.dropped == 1, k.kept
+    # the watches added with --pad follow; refused with --pad live
+    stage = Stage()
+    try:
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view"),
+                                   stage.env())
+        assert status == 0 and "the look tests by the level's counts" in out, out + err
+        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        assert all(spec in settings["watch"] for spec in run.LOOK_COUNTS) and settings["look_by"] == "counts", \
+            settings
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "live", "--answer-view",
+                                              "--look-by", "counts"), stage.env())
+        assert status != 0 and "--look-by counts needs --pad follow" in err, err
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--look-by", "camera", "--skip-scenes"), stage.env())
+        assert status != 0 and "--skip-scenes needs --look-by counts" in err, err
+        # --device-near: how near the flag the spiral hands over, kept in
+        # the settings; a distance under 0.5 refused
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--answer-device", "--device-near", "6"), stage.env())
+        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        assert status == 0 and settings["answer_device"]["near"] == 6.0, settings["answer_device"]
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--answer-device", "--device-near", "0.1"), stage.env())
+        assert status != 0 and "--device-near is a distance" in err, err
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--look-by", "camera"), stage.env())
+        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        assert status == 0 and not any(spec in settings["watch"] for spec in run.LOOK_COUNTS), settings
+    finally:
+        stage.close()
     return "; ".join(notes)
 
 
@@ -1817,6 +2003,9 @@ def follow_run():
         # (on a busy machine a walk try can come out short: one more look
         # push then comes between two tries, and is answered too)
         assert game["tests"] == 3 and a["look answers"] >= 3 and a["walks from run second"] is not None, (game, a)
+        # (--look-by counts is the default with --pad follow; the stand-in's
+        # map has no script globals, so the camera judges)
+        assert report["settings"]["look_by"] == "counts" and a["look by"] == "camera", (report["settings"], a)
         looks = [r for r in a["rows"] if r["phase"] == "look" and r["answered"]]
         assert [r["what"] for r in looks[:3]] == ["the view down", "the view up", "the view down"], looks
         assert game["x"] > 5.5 and a["spiral walks"] >= 1, (game["x"], a)

@@ -371,6 +371,67 @@ name, whatever else is watched (`--watch camera` is added, read every
 0.5 s unless `--watch-every` says); a frame is kept every 60 s when no
 frame is asked for, for the frame notes.
 
+**The look tests by the level's counts (`--look-by counts`, round 335;
+the default with `--pad follow`).** The camera alone misjudged pushes
+the game had counted (round 334: 3 runs of 24 on the other branch), and
+since main's start-up values (the threshold `g_54e880` at 15 degrees) the
+first test no longer passes by itself. The level's script (port/play's
+reading, round 395) runs four tests, the view up, down, up and down, each
+passing once the unit's pitch is 15 degrees or more past level the asked
+way (`function_2a9400` and `function_2a9430`, `src/unknown_29f5b0.cpp`).
+Global 17 counts the answers that fit the normal look and global 18 the
+inverted ones, each setting the other back to 0; after the fourth, global
+17 at 2 or more is the normal path, global 18 at 2 or more sets the look
+inverted, and anything else takes the other branch. A push still held as
+its test passes, or held against the test that waits, counts as
+inverted. So this form:
+
+- watches both globals (`g_4f9380->0x44->0x2174` and `0x217c`, added to
+  the watches; the count is the slot's low 16 bits, signed) and takes
+  each change of either as one test passed, the normal way or the
+  inverted way;
+- answers the test that waits by taps of the look stick at three
+  quarters, each a few of the game's reads long (`+Nr`): up to 3 reads
+  while the view is short of 8 degrees the asked way, then 1 read at a
+  time, so no tap runs on more than a read past the threshold; the
+  degrees a read moves are learnt from the camera;
+- holds still, with no tap, once the view is 30 degrees or more the
+  asked way: the test passes as it begins;
+- takes the stick's way as normal (a fresh profile's) and turns it over
+  only after two taps in a row that each tilted the view 3 degrees or
+  more against it, with the camera's point still, the view not turned
+  and the camera still for 1 s before the tap; never once a test has
+  passed the normal way; after the four, the way is the look the level
+  set (round 335's first batch, stopped: a scene's camera tilting 1
+  degree in a tap in the first level's opening turned the way over, and
+  the taps for the first test went down);
+- then tries the move stick for 12 reads at a time, with a turn right of
+  about 90 degrees between two tries that did not move the camera's
+  point 0.5; once one does, the spiral and the device answer go on as
+  before.
+
+The report gives each pass (its second, the way it fitted, the way
+asked) and the branch; `answer.tsv` has every tap.
+
+`--skip-scenes` (with the counted form) also presses the A button for
+one of the game's reads every 5 s until a tap has moved the player's own
+view cleanly or a test has passed: a scene the game lets the player skip
+ends at it. On a busy machine (round 335, a load of about 150) the first
+level's opening alone took about 1,500 s; port/play's round 394 saw one A
+press end it at its game tick 532. The report counts the presses. The
+level's own look tests come after its opening as before; the presses
+stop before them, once the view answers (A then jumps). An image whose map
+has no `g_4f9380` (a stand-in's) is judged by the camera, as before
+(`--look-by camera`, also the default with `--pad live`, whose steps
+cannot be timed in reads).
+
+**The render view's second view.** From about the second level's
+controls on, `g_render_view_storage` holds a second view about 57 from
+the player on many reads (round 334). The answers now drop a camera read
+whose point is 10 or more from the last read kept, unless 4 such reads
+in a row agree on one place (a cut, kept from then on); the report
+counts the reads dropped.
+
 `--answer-device` (with `--answer-view` and `--pad follow`, round 334)
 answers the tutorial's next two tests. After the walk test, the tutorial
 waits for the player within 2.5 of the level's cutscene flag 1 (the place
@@ -388,7 +449,9 @@ things hold:
   handle at +0x130) reads 1.0. Its power group (+0x13c) is the group it
   sets, group 6.
 
-So the spiral goes on until the camera comes within 2.0 of flag 1. Then
+So the spiral goes on until the camera comes within 2.0 of flag 1
+(`--device-near` sets the distance, round 335: 6 hands over as the walk
+begins, the flag being about 5.4 from the player's start). Then
 the harness steers the player from the camera's reads. It walks to a
 stand point in front of the control, 0.75 from its centre along the
 control's forward vector (+0x70 of the object) laid flat. Without a
@@ -649,13 +712,31 @@ scratch folder, write what a build and a run write:
   faces the control and sets the group in six cases: as it is, with the
   turn stick turning the other way, with the look inverted, with a slow
   walk begun facing away, with the flag 128 degrees off the front, and
-  with no forward read. With no forward read and the flag off the front,
+  with no forward read; a hand-over distance of `--device-near` is
+  kept. With no forward read and the flag off the front,
   it goes round the control until a stand point is in front. A control
   whose position group is not 1.0 gets no press: the player waits in
   front of it, then tries the next stand point, nearer. When the group
   is switched on later, or only nearer, the first press sets it. A read
   that fails at the end is not taken for usable. An object that is not a control is left to the spiral. Every
   push is in reads, each noted made. The watches are lane 3's chains;
+- `--look-by counts` against a stand-in level with four look tests
+  (`look_counts`): globals 17 and 18 as the level keeps them (other bits
+  above the count), a push held against the waiting test counted as
+  inverted. The answer passes the four the normal way and walks in eight
+  cases: as it is; a fast view with the next test 1 read after a pass; a
+  slow view; the view already up as the tests begin; the tests 60 s
+  late (the view held up for the count); a second view on every third
+  camera read (dropped); a wall ahead (a turn between two tries); an
+  inverted stick (the four fit the inverted look, and the level sets it);
+  a scene's camera tilting on its own while the taps come (the stick's
+  way is not turned over); and, with `--skip-scenes`, a 250 s scene that
+  an A press ends from 20 s on (ended by 26 s, the presses stopping once
+  a tap moves the view).
+  No tap is longer than 3 reads. Also the count's low 16 bits, a count
+  set back and counted again, the keeper's cut rule, the watches added
+  with `--pad follow`, the refusal with `--pad live`, and `--skip-scenes`
+  refused without the counted form;
 - a crash read by the image's map (function, offset, source file, the
   access; of the stack's words only those in the image's code that follow
   a call), the report written again, a crash before the game's main, a
@@ -1129,6 +1210,71 @@ the load, in the one side-by-side batch, the Linux run was 10 to 60 s
 ahead at each step and had drawn 240 frames more at its limit; one batch
 on a busy machine does not say which build is faster there.
 
+**Round 335: the look tests by the level's counts, on main's start-up
+values.** Main now starts the look threshold `g_54e880` at 15 degrees
+(the coordinator's start-up values), so the second level asks four look
+tests, the first one up. Main's four images were linked again (136 and
+196 s; 0 names missing; 8,930,816 and 8,931,840 bytes, optimised
+5,128,704 and 5,129,216) and run at a machine load of 95 to 155, each
+with `--pad follow --answer-view --answer-device` (the look by the
+counts, the default), `campaign.txt` held 8 s, the executable named, a
+frame every 10 s, lane 3's chains and the device groups watched:
+
+| Run | Look tests passed (s) | Walk | Place test | Group 6 set | Frames at the end |
+| --- | --- | --- | --- | --- | --- |
+| unoptimised `msvcrt` (B) | 656, 670, 683, 694, all normal | 742 s | 755 s | 880 s, 1 press | 4,125 at 1,800 s |
+| unoptimised `ucrtbase` (C, `--skip-scenes`) | 662, 675, 690, 702, all normal | 746 s | 1,039 s | 1,171 s, 1 press | 6,975 at 2,700 s |
+| optimised `msvcrt` (C, `--skip-scenes`) | 696, 712, 727, 747, all normal | 805 s | 884 s | 931 s, 1 press | 5,890 at 2,700 s |
+| optimised `ucrtbase` (C, `--skip-scenes`) | 662, 683, 700, 718, all normal | 767 s | 817 s | 876 s, 1 press | 6,406 at 2,700 s |
+| unoptimised `msvcrt` (D, groups 96 to 159 watched) | 616, 638, 654, 666, all normal | 697 s | 1,472 s | 1,515 s, 1 press | 6,345 at 1,700 s |
+| optimised `ucrtbase` (E, groups 96 to 159) | 631, 642, 655, 667, all normal | 702 s | not passed (55 spiral walks) | not reached | 6,859 at 1,500 s |
+| unoptimised `ucrtbase` (E, `--device-near 6`, groups 96 to 159) | 616, 632, 649, 664, all normal | 696 s | 833 s | 931 s, 1 press | 4,909 at 1,500 s |
+
+- *The look tests:* in all 7 runs every test passed the normal way
+  (globals 17 and 18 at 4 and 0), with no inverted answer and no other
+  branch. A tap of one read at 0.75 moved the view 11 to 17 degrees at
+  this pace, so each test took 1 to 4 taps. About 60 taps of one read
+  each went to the first level's opening before it, moving nothing.
+- *The walk tries:* in every run the first three tries moved nothing.
+  The walk test had not begun, and nothing stood in the way: the fourth
+  or fifth try, after a turn, walked 1.47 to 1.79. The turns came out at
+  77 to 168 degrees (10 to 20 degrees a read).
+- *The spiral* then took 1 to 54 walks to come within 2.0 of the flag,
+  because the turns had left the player facing another way each time
+  (D: 775 s of spiral), and in one run (E, optimised `ucrtbase`) 55
+  walks in 800 s never did. With `--device-near 6` the device answer
+  took over after 9 walks and walked the player to the control's front
+  (the place test on the way at 833 s).
+- *The device test:* the control's position group (151) went to 1.0 2 to
+  11 s before the press that set group 6, with the player standing on
+  its front. In two runs it did so after 60 s of waiting, once the answer
+  had stepped nearer. 6 of the 7 runs set group 6, each with one press.
+- *After group 6* (D and E with `--device-near 6`): in the same read,
+  the two machines lane 3 names (objects 55 and 68) were switched on.
+  Their position groups (103 and 129) went to 1.0, and machine 55's
+  power group (104) ran from 0 to 1.0 over about 4 to 7 s and began
+  again (113 and 147 changes). Machine 68's power group (130) had gone
+  to 1.0 5 to 10 s after the place test. Both position groups went back
+  to 0 59 and 103 s after group 6; the player stood still to the limit,
+  and no other group from 96 to 159 changed. Groups 0 to 47 (B and C)
+  did not change after group 6.
+- *`--skip-scenes`* (C) did not shorten anything: 71, 71 and 23 presses
+  of one read during the first level's opening, and the tests came at
+  the same time as without them. In one run the presses stopped early
+  (a tap the harness took for the player's view).
+- *The second view:* 15 to 76 camera reads dropped a run.
+- *Batch A* (the first form, all four images, stopped at about 650 s,
+  as the tests began): a scene's camera tilting 1 degree in a tap in the
+  first level's opening turned the stick's way over, and the taps for
+  the first test went down; the rule now needs two clean taps and never
+  turns the way once a test has passed the normal way. Three of batch
+  B's four runs were stopped at about 680 s to make room for C.
+
+No run faulted; each run not stopped went to its time limit. Main's Linux image
+(port/play, `campaign.txt`, 1,500 s) drew 4,341 frames; it shares only
+the black start with the Windows runs this round (by checksum). They
+draw 11 to 14 screens with the same count of lit pixels, none alike.
+
 **What does not work yet, and whose it is:**
 
 - *The scripts' fixed press times* (port/play's scripts; the scripted
@@ -1167,32 +1313,42 @@ on a busy machine does not say which build is faster there.
   untried with the round 332 rules: rounds 333 and 334 drew 2.4 to 7.2
   frames a second in the level.
 - *The look tests' other branch* (the harness, with port/play). In 3 of
-  round 334's 24 runs the harness judged pushes unanswered or short that
-  the game had counted, then pushed the other way, and the game took its
-  other branch. The camera alone cannot tell such a push. The next form
-  should judge each push from the game's own counts (globals 17 and 18),
-  and on the other branch answer what the game asks there. Two runs more
-  counted their looks but never moved 0.5 in a walk try (above): a try
-  should turn, or take a smaller move, before it is judged.
-- *The camera's second view* (the harness). On many reads in the level,
-  the render view holds a view about 57 units from the player. The
-  camera's reads should drop those.
+  round 334's 24 runs the harness judged pushes by the camera, misjudged
+  ones the game had counted, and the game took its other branch. Since
+  round 335 the harness judges each tap by the game's own counts
+  (globals 17 and 18): 7 runs of 7 passed the four tests the normal way.
+  The other branch itself is still not answered (the harness walks on
+  and tries the move stick).
+- *The camera's second view* (the harness). Dropped since round 335 (15
+  to 76 reads a run).
+- *The spiral after turned walk tries* (the harness). Since round 335 the
+  walk tries turn between them, so the spiral starts facing another way
+  each run and took 1 to 54 walks to reach the flag, and once never
+  (55 walks). `--device-near 6` hands over to the device answer near the
+  walk's start: in its one run (round 335, E) it reached the control's
+  front and set the group; it should become the default once more runs
+  agree.
 - *The tutorial's device test* is answered (`--answer-device`): the
   control is usable only from its front and near, and the harness now
-  stands there. What the level asks after the device group is set is not
-  yet watched: every run that set it ran on to its time limit without a
-  new stop, and no fault.
+  stands there; every run of round 335 that reached the front (6 of 6)
+  set the group with one press. After the group the level switches on
+  two machines for 59 to 103 s (above); what it asks the
+  player next is not known: the player stood still to the limit in
+  every run, with no new stop and no fault.
+- *`--skip-scenes`* (the harness) is untuned: presses of one read did not
+  end the first level's opening.
 
 **What is left before the Windows build reaches the first level:** what
 is left for the Linux build (port/play/README.md): stop 8 in the game
 source (until then `--stand-in g_484b38`). Stop 9 is passed on main
 since round 334: main's own images, with either C library, optimised or
 not, play the first level's opening and reach the second level. With
-`--pad follow --answer-view --answer-device` they answer its look tests,
-walk in it, pass the tutorial's place test and set its device group. In
-round 334 the walk held in 19 of 24 runs. The group was set in 7 of the
-10 runs that reached the control's front. The other 3 stood too far from
-it, and the harness now steps nearer. Left for a whole tutorial: the look
-tests' other branch, the short walk tries (above), and whatever the level
-asks after the device group. Nothing of the Windows start-up, the Windows runtime or
-Wine stands in the way.
+`--pad follow --answer-view --answer-device` they answer its four look
+tests (by the level's counts, round 335: 7 of 7 runs on the normal path
+with main's start-up values), walk in it, pass the tutorial's place test
+and set its device group (6 of 7; the seventh's spiral never reached the
+flag). Left for a whole tutorial: what the level asks after the device
+group (the two machines it then runs for 59 to 103 s are watched), the
+look tests' other branch should it come, and a sure way from the walk to
+the flag (`--device-near 6`, one run so far). Nothing of the Windows
+start-up, the Windows runtime or Wine stands in the way.
