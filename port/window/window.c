@@ -420,6 +420,9 @@ static struct
 	double open_time, show_time, events_time, read_time, worst_frame;
 	double counted_show, counted_events, counted_read;
 	unsigned long counted_frames, counted_reads;
+	/* when the last line of counts was written (before the first one,
+	   when the window opened): the line's frame rate is counted from it */
+	double counted_at;
 	unsigned char keys[PORT_WINDOW_KEYS];
 	unsigned char buttons[8];
 	/* a key or button that went down since the state was last handed to
@@ -1339,7 +1342,10 @@ static int port_window_open(unsigned width, unsigned height)
 /* ---- the frame ---- */
 
 /* the line of counts (HALO2_PORT_WINDOW_COUNTS=N, every N frames shown;
-   lock held): the totals, then the window's own time since the last line,
+   lock held): the totals, with the frames shown a second since the last
+   line (before the first one, since the window opened: the rate the game
+   presents at, the wait between frames included), then the window's own
+   time since the last line,
    as milliseconds a frame for the showing and the events and microseconds
    a read for the call before reads, and the longest frame of the run;
    then the last picture's place in the window's inside, full screen or
@@ -1349,10 +1355,14 @@ static void port_window_counts(void)
 {
 	unsigned long frames = port_window.frames - port_window.counted_frames;
 	unsigned long reads = port_window.reads - port_window.counted_reads;
-	fprintf(stderr, "port window: %lu frames shown, %lu events, %lu reads of port %d; the window's own time: "
+	double now = port_window_now();
+	double since = now - port_window.counted_at;
+	fprintf(stderr, "port window: %lu frames shown (%.2f a second over the last %lu), %lu events, %lu reads of "
+		"port %d; the window's own time: "
 		"showing %.3f ms a frame, events %.3f ms a frame, before reads %.1f us a read (%lu reads), "
 		"longest frame %.3f ms; %.3f s in all\n",
-		port_window.frames, port_window.events, port_window.reads, port_window.port,
+		port_window.frames, since > 0 ? frames / since : 0.0, frames, port_window.events, port_window.reads,
+		port_window.port,
 		frames ? (port_window.show_time - port_window.counted_show) * 1e3 / frames : 0.0,
 		frames ? (port_window.events_time - port_window.counted_events) * 1e3 / frames : 0.0,
 		reads ? (port_window.read_time - port_window.counted_read) * 1e6 / reads : 0.0, reads,
@@ -1363,6 +1373,7 @@ static void port_window_counts(void)
 		port_window.picture.height, port_window.picture.x, port_window.picture.y, port_window.picture.area_width,
 		port_window.picture.area_height, port_window.fullscreen ? " (full screen)" : "", port_window.switches,
 		port_window.redraws, port_window.refits);
+	port_window.counted_at = now;
 	port_window.counted_frames = port_window.frames;
 	port_window.counted_reads = port_window.reads;
 	port_window.counted_show = port_window.show_time;
@@ -1403,6 +1414,7 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
 		if (port_window.fullscreen_at_start)
 			port_window_switch(1);
 		port_window.open_time = port_window_now() - began;
+		port_window.counted_at = began + port_window.open_time;
 	}
 	else if (state != PORT_WINDOW_OPEN)
 		return 0;

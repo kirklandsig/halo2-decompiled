@@ -59,10 +59,18 @@ shell's number for an interrupt; 0 after the window's close). Ctrl+C
 while the game is still being built, or once more after those, stops
 the link itself. After the run
 it prints the window's own lines from the run's log: the opening line,
-and every 100 frames the counts and the window's own time a frame (and,
+and every 100 frames the counts, with the frames a second since the
+line before, and the window's own time a frame (and,
 with `--sound`, the sound's lines); then the first level's: the link's
 stand-in, and the loader's line when it did not find the start-up
-values.
+values. Last of all it says how the run ended, since the window goes
+away without a word: the link's own note of it from its report (a fault
+and where, a signal, the time limit, Ctrl+C, an exit status), and what
+the run's log adds. After a memory fault in a run whose loader found no
+start-up values: that the first level's first physics step ends a run so
+(stop 9), and that `--xbe` answers it. After the interrupt signal in a
+run whose window was closed: that this is the close's own end. At the
+time limit: `--seconds`.
 
 **The sound** is off by default, as it is in every port run. `--sound`
 plays it through the port's sound device and lane 11's host outputs
@@ -77,13 +85,14 @@ while the game presents few frames a second it hands its sound over in
 bursts, and lane 11 measured that a 200 ms queue then loses most of it
 (13 of 59 s heard) where 2000 ms loses almost none (58 of 59 s), at the
 cost of up to two seconds between a sound and its moment. `demo.py`
-reads the queue's limits from `port/sound/host_output.c` (10 to 2000 ms
-on main now) and refuses other values; the environment's queue is kept
-when `--sound-queue` is not given. With lane 11's queue lead (not on
-main yet: "Requests") the queue takes up to 10000 ms and plays half of
-itself behind the game; `--sound-queue 8000` then gives whole sound at
+reads the queue's limits from `port/sound/host_output.c` (10 to 10000 ms
+on main since lane 11's queue lead came with the port's pull request of
+2026-12-16) and refuses other values; the environment's queue is kept
+when `--sound-queue` is not given. With the lead the queue plays half of
+itself behind the game; `--sound-queue 8000` gives whole sound at
 today's frame rates, four seconds late ("Measured with the whole game",
-sixth round). The sound's library and device
+sixth round), and the default stays at 2000 ms until lane 11's frames
+question is answered ("Requests"). The sound's library and device
 settings (`HALO2_PORT_SOUND_ALSA_DEVICE` and the library names) pass
 through. After the run `demo.py` prints the sound's lines from the run's
 log: auto's choice (`sound: auto output: pulse`), an output that could
@@ -136,7 +145,13 @@ of the game's executable: `--xbe FILE` names it (`HALO2_PORT_XBE`), or
 the loader finds it as `default.xbe` at the root of the `--data` folder
 (beside `maps`); the dry run says which, or that none was found. Without
 it the menus play as before and the first level's load ends at its
-first physics step. The executable is only read. In the Windows image
+first physics step: the window shows the whole of the load's screen
+(from 9 s to nearly two minutes here: the game's logo on a dark, moving
+picture, then a light that fills the picture, then a fade to black) and
+goes away with the game a moment after its first black frame, and
+`demo.py`'s last lines say why ("Measured with the whole game", eighth
+round). The
+executable is only read. In the Windows image
 the loader is not built yet (`port/winplay/README.md`), so there the
 first level stops at stop 9 whatever is named.
 
@@ -169,7 +184,7 @@ below). For a run of lane 7's link:
 | `HALO2_PORT_WINDOW_MAP`, `HALO2_PORT_WINDOW_MAP_FILE` | the keyboard and mouse map (below) |
 | `HALO2_PORT_WINDOW_LIBRARY` | the window library's file in place of the default; on Windows `system` takes Windows's own calls |
 | `HALO2_PORT_WINDOW_DRIVER` | the library's video driver (its own name for it); unset, the library picks one |
-| `HALO2_PORT_WINDOW_COUNTS=N` | two lines on the standard error every N frames shown: frames, events, the game's reads of the window's port, and the window's own time since the last line ("The window's own cost"); then the last picture's size and place in the window's inside, whether the window is full screen, the full-screen switches, the frames shown again and the times full screen was put over its display again (default none) |
+| `HALO2_PORT_WINDOW_COUNTS=N` | two lines on the standard error every N frames shown: frames, with the frames a second since the last line (before the first, since the window opened: the rate the game presents at), events, the game's reads of the window's port, and the window's own time since the last line ("The window's own cost"); then the last picture's size and place in the window's inside, whether the window is full screen, the full-screen switches, the frames shown again and the times full screen was put over its display again (default none) |
 | `HALO2_PORT_WINDOW_FULLSCREEN=1` | full screen from the first frame (F11 or Alt+Enter still switch; default: a window) |
 | `HALO2_PORT_WINDOW_FULLSCREEN_KEY=K` | the key that switches full screen, a key's name as in the map (`f10`, `key70`, ...), or `none`; default `f11`. Alt+Enter switches whatever this is |
 | `HALO2_PORT_WINDOW_FIT=whole` | the picture only at whole multiples of the frame (sharp pixels, wider bars); default `any`: as large as the window holds |
@@ -524,6 +539,15 @@ and the sum of it all in seconds. The first two parts are inside
 `port_window_present`, so they are inside the frame; the reads' part is
 inside the game's own read of the port.
 
+The same line gives the frame rate itself: `N frames shown (R a second
+over the last K)`, the K frames since the line before over the wall
+clock between the two lines (for the first line, since the window
+opened at the first frame). That is the rate the game presents at, the
+device's wait between frames and everything else included, so a
+person's log of a run holds the frame rate of each stretch without a
+stopwatch; the window's own share of it is the showing and the events
+beside it.
+
 Not in the account: what the graphics device does to have the frame
 ready for the window. On the software path that is nothing (the back
 buffer's own memory is handed over); on the Vulkan path lane 4's code
@@ -606,12 +630,13 @@ its state).
 | `map`, `map-file` | the last keyboard line rules over an earlier one and a gamepad line, keys and buttons it does not bind do nothing, `keyN`, `mouse5`, a turned-round axis, two pairs reported; a map file's line; with the library named by a long path (`map-file`'s run loads it through a link to the host's own 32-bit library, found in the system's library list, in a deep folder), the opening line names its file alone and keeps the version and the video driver |
 | `beside` | a gamepad of the event-device backend (a pipe, `port_evdev_attach`) beside the keyboard's port: each reads its own |
 | `cost` | (dummy driver at scale 1 and 2, off-screen at 2) 240 frames of the game's size and 2,000 reads, timed from outside the calls and by the window's own account: the account lies inside the calls' time and is most of it, the opening is counted apart, every frame and read is counted, `HALO2_PORT_WINDOW_COUNTS` prints its line; the numbers are printed and kept in `summary.txt` (the checks are of the account, not of the speed) |
+| `rate` | (dummy driver) 90 frames a pause of 10 ms apart with `HALO2_PORT_WINDOW_COUNTS=30`: a line every 30 frames, each with the frames a second over its own 30; no line gives more than the pause allows (the first line's 30 frames have 29 pauses, the others 30, which no busy host can change), and each agrees with the test's own clock for the same frames within a quarter |
 | `resize` | (dummy and off-screen drivers, scale 2; and on the dummy driver with `HALO2_PORT_WINDOW_FIT=whole` and with `HALO2_PORT_WINDOW_ASPECT=16:9`) the window opens at its natural size and follows a frame of another size; the player's sizes (made through the library's own size call, as the window system's would be): 1000 x 500, 400 x 700, 200 x 150 (smaller than the frame), 1001 x 777, every pixel of the picture and the bars checked against the rule of "The picture", a frame of another shape fitted again, the player's resize just before a frame of another size kept; a change of size or an uncovered part in a frame's events shows the frame again at once (and nothing else does); the frames' size given back by the player: the window follows them again |
 | `fullscreen` | (both drivers, and `fullscreen-start`, `fullscreen-key` on the dummy driver) F11: full screen at the display's size, the picture fitted with bars, every pixel; F11 and its release never reach the game; a frame of another size there fitted again; F11 again: the window's own size back; Alt+Enter both ways with Enter not reaching the game, the right Alt with the keypad's Enter, Enter alone A again; two presses between frames leave it as it was; the focus lost with the key down. `HALO2_PORT_WINDOW_FULLSCREEN=1`: full screen from the first frame (and the opening line says so; with `HALO2_PORT_WINDOW_COUNTS=1` the picture lines give the place, full screen and the switches after each frame); `HALO2_PORT_WINDOW_FULLSCREEN_KEY=f10` and `none` |
 | `scale` | `HALO2_PORT_WINDOW_SCALE=auto` (160 x 120 and 320 x 240 frames on the dummy driver, the game's 640 x 480 on the off-screen one; both drivers give a usable area of 1024 x 768, so 1008 x 704 of free room): the scale is the largest whole one whose window fits the room, worked out again by the test from the library's usable area (5, 2 and 1 here: for 320 x 240, scale 3 at 720 high would fit only without the frame's allowance), the window that size and the picture in it, the opening line says so with the same room; a frame of half the size later: the window follows it at the same scale |
 | `close`, `quit` | the window's close and the library's quit: one line, then the program ends by the interrupt signal |
 | `frame-file` | (`--frame-file`) a frame file of the graphics device shown pixel for pixel |
-| `demo` | (no build, no run) `demo.py`'s controls table holds the default map's pairs, all of them, and names the full-screen keys; its dry run sets the window on at the largest scale that fits the display (`auto`), passes `--scale 3` on as it is and refuses `--scale 0`, adds no compile flag to the link, sets full screen only with `--fullscreen`, takes the sound's switch and a scripted gamepad out, refuses to start with no display, and with `--driver dummy` takes the display's variable out; the tree: it builds in the tree itself when the graphics device calls the window, and where it does not (a made-up tree) a run is refused with one line and nothing built while the dry run says so; the first level: the link's stand-in for stop 8 passed once while the tree's link offers it (read with the link's own reader, and both forms of the file's test), left out with `--no-stand-ins`, not doubled when given after `--`; the physics library's start-up values: `--xbe`'s file set as `HALO2_PORT_XBE`, a file that is not there refused, the environment's passed through, the loader's own find at the data folder's root named, none found said (stop 9), a tree with no loader said (made-up empty files only); the sound: off without `--sound` (its switch, its wave file and its queue taken out), `--sound` sets the auto output with the largest queue the tree's sound takes up to 2000 ms (the limits read from `port/sound/host_output.c`, checked against the test's own reading) and takes the wave file out, an output and a queue named are passed on, the environment's queue kept unless `--sound-queue` is given, a queue outside the limits or not a number, a queue without `--sound` and an unknown output refused; another tree's limits (lane 11's queue up to 10000 ms) taken, its own when the file cannot be read; the window's and the sound's lines and the first level's (the link's stand-in, the loader's word on the start-up values) picked out of a made-up run log, from the run's log and the Windows program's, each only when written since the run began; its ways out, with stand-ins for the link and the game: an interrupt sent to its process group reaches the game alone and the link goes on to its own end; with a link that starts the game with the interrupt ignored and ends the run itself (lane 7's since its round 322) it reaches the link, which ends the game as at its time limit and goes on to its own end; and with no game yet it stops the link |
+| `demo` | (no build, no run) `demo.py`'s controls table holds the default map's pairs, all of them, and names the full-screen keys; its dry run sets the window on at the largest scale that fits the display (`auto`), passes `--scale 3` on as it is and refuses `--scale 0`, adds no compile flag to the link, sets full screen only with `--fullscreen`, takes the sound's switch and a scripted gamepad out, refuses to start with no display, and with `--driver dummy` takes the display's variable out; the tree: it builds in the tree itself when the graphics device calls the window, and where it does not (a made-up tree) a run is refused with one line and nothing built while the dry run says so; the first level: the link's stand-in for stop 8 passed once while the tree's link offers it (read with the link's own reader, and both forms of the file's test), left out with `--no-stand-ins`, not doubled when given after `--`; the physics library's start-up values: `--xbe`'s file set as `HALO2_PORT_XBE`, a file that is not there refused, the environment's passed through, the loader's own find at the data folder's root named, none found said (stop 9), a tree with no loader said (made-up empty files only); the sound: off without `--sound` (its switch, its wave file and its queue taken out), `--sound` sets the auto output with the largest queue the tree's sound takes up to 2000 ms (the limits read from `port/sound/host_output.c`, checked against the test's own reading) and takes the wave file out, an output and a queue named are passed on, the environment's queue kept unless `--sound-queue` is given, a queue outside the limits or not a number, a queue without `--sound` and an unknown output refused; another tree's limits (lane 11's queue up to 10000 ms) taken, its own when the file cannot be read; the window's and the sound's lines and the first level's (the link's stand-in, the loader's word on the start-up values) picked out of a made-up run log, from the run's log and the Windows program's, each only when written since the run began; how a run ended: the link's own note picked out of made-up reports in the link's words (a fault, a signal, Ctrl+C, the time limit in both its forms, an exit, a missing function, the Windows program's status row; none from a report that does not say, from a later row or from a note that only holds the words), what `demo.py` adds to it (stop 9 and `--xbe` only after a memory fault in a run whose loader found no start-up values; the close only after the interrupt signal in a run whose window said it was closed; `--seconds` at the time limit), the reports read only when written since the run began, and end to end with a stand-in link in a made-up tree: after a run that stops in a fault `demo.py`'s last three lines are the heading, the link's note and the hint, and after a link that fails before any run nothing is said of an older run's end; its ways out, with stand-ins for the link and the game: an interrupt sent to its process group reaches the game alone and the link goes on to its own end; with a link that starts the game with the interrupt ignored and ends the run itself (lane 7's since its round 322) it reaches the link, which ends the game as at its time limit and goes on to its own end; and with no game yet it stops the link |
 | `windows` | (`--wine`) the Windows backend on the system's own calls, under Wine with no display (below) |
 
 Also: the window's C files compile for Windows with the port's Windows
@@ -701,14 +726,27 @@ display can check. Start it in a desktop session's terminal:
     python3 port/window/demo.py --data /path/to/copy --xbe /path/to/executable 2>&1 | tee window-demo.log
 
 and keep the log: the window's lines are printed at the end (the opening
-line, and every 100 frames the counts and the window's own time a frame,
-which on a real display include the hand-over to the display's server).
-It needs main with the port's pull request that brought lane 4's window
-call, lane 7's link, lane 11's queue lead and the start-up values'
-loader (`demo.py --dry-run` must say "built in this tree" and where the
-start-up values come from). `--xbe` names your copy of the game's
-executable, which only item 13 needs; without it the first level's load
-ends at its first physics step.
+line, and every 100 frames the counts, with the frames a second since
+the line before, and the window's own time a frame, which on a real
+display include the hand-over to the display's server), and last of all
+how the run ended. Main has what it needs since the port's pull request
+of 2026-12-16 (#2151: lane 4's window call, lane 7's link, lane 11's
+queue lead and the start-up values' loader); `demo.py --dry-run` must
+say "built in this tree" and where the start-up values come from.
+`--xbe` names your copy of the game's executable, which only item 13
+needs; without it the first level's load ends at its first physics step
+(what the window shows then: item 13).
+
+**The first supervised run** (the coordinator's, on main after that pull
+request, at a real display, 2026-12-16): the window opened at 640 x 480
+and showed 1,300 frames in 15 minutes with no fault; no executable was
+named. That is 1.4 frames a second, the rate of this lane's off-screen
+runs at the menus on the same drawing path the same day (1.44 and 1.46
+a second, "Measured with the whole game", eighth round), so the real
+display's hand-over did not slow the game by anything those numbers
+show. It settles the first half of item 1 (the window opens, at scale 1
+on that display); every other item is still open, and the counts lines
+of the next run will carry each stretch's frame rate themselves.
 
 1. **The window opens** within a second of the game's first frame: titled
    "Halo 2 (native port)", at the largest whole scale that fits the
@@ -781,8 +819,7 @@ ends at its first physics step.
    the menus present few frames; `--sound-queue 500` shortens it and may
    break the sound up) and any `sound: ... underruns` line after a close
    of the window. Without `--sound` nothing must sound. With lane 11's
-   queue lead (in the port's pull request that brought the window's call;
-   the dry run then says the queue takes up to 10000 ms), a third run
+   queue lead (on main now: the queue takes up to 10000 ms), a third run
    with `--sound-queue 8000`: the sound whole but about four seconds
    late; note whether the game presents fewer frames than with the
    default (round 327 saw fewer against a stand-in device, cause not
@@ -793,8 +830,13 @@ ends at its first physics step.
    start-up values come from, not "none found"). With the keys alone:
    through the title, the profile, the main menu and the campaign's
    screens into the first level (Enter or space for A, the arrows for
-   the pad's directions); its load (a still screen for some minutes at
-   today's frame rates) and its opening; then the level under your
+   the pad's directions); its load (the game's logo on a dark, moving
+   picture at 11 to 12 frames a second, then a light that fills the
+   picture for about 17 s, then a fade to black; from 9 s to nearly two
+   minutes in the off-screen runs here, since the level starts at a
+   fixed count of presented frames whenever the load began: note the
+   frame count of the counts line nearest the load's end) and its
+   opening; then the level under your
    control: W, A, S, D (the left stick) move, the mouse (the right stick,
    captured) looks, the mouse buttons are the triggers, space is A.
    Note: the frame rate in the level (the counts lines); whether the
@@ -804,13 +846,32 @@ ends at its first physics step.
    name the stand-in for stop 8 (`port link: stand-in: g_484b38 ...`)
    and must not hold the loader's line that the start-up values were
    not found; with it, the level's first physics step ends the run
-   (stop 9).
-14. **Record:** the opening line; two or three counts lines (the window's
-   own time a frame on a real display, against the dummy driver's 1.6 to
-   2.9 ms in the whole game) and the picture lines after them (the
-   picture's place and size, "(full screen)" while it is, the switches,
-   the times full screen was put over its display again); the frame rate
-   the game reaches; anything above that did not hold.
+   (stop 9). A run without the executable shows that end: the window
+   plays the whole load, its fade leaves one or two black frames, and
+   the window goes away with the game within a third of a second of
+   the first of them; `demo.py`'s last lines are then "how the run ended",
+   the link's note of a read through a null pointer, and the hint that
+   names stop 9 and `--xbe`. Note there whether the window went away
+   cleanly: no frozen picture left behind, the pointer free again, and
+   from full screen the display as it was.
+14. **Record:** the opening line; counts lines from each stretch of the
+   run (each gives the frames a second since the line before: the menus,
+   the load, the level; and the window's own time a frame on a real
+   display, against the dummy driver's 0.6 to 1.7 ms in the whole game)
+   and the picture lines after them (the picture's place and size,
+   "(full screen)" while it is, the switches, the times full screen was
+   put over its display again); `demo.py`'s last lines (how the run
+   ended); anything above that did not hold.
+15. **The drawing path** (a second run with `--graphics software`): the
+   frame rate at the same menus against the default path's. On this
+   lane's host, whose Vulkan device is itself a software one, the
+   default path presented about three times the software path's frames
+   at the menus (1.4 against 0.5 a second, side by side); a display's
+   machine with a graphics card should be further apart. Lane 2's pixel
+   span switch (`HALO2_PORT_PIXEL_SPAN=0`, once its round 238 is on main)
+   passes through `demo.py`'s environment and counts only on the
+   software path, and little there ("Measured with the whole game",
+   eighth round).
 
 Windows (on a real Windows machine, not tested yet): the same list with
 the Windows image (`port/link.py --windows`, "Measured with the whole
@@ -1179,6 +1240,157 @@ emptied by the link each time.
   `map-file` run checks with the library named through a link in a
   folder whose path passes 150 characters.
 
+**Eighth round (round 329): the window on main itself, what it shows at
+stop 9, and lane 2's pixel span switch.** The port's pull request merged
+(main c9db9c772, #2151), so the checks ran in the tree itself: main's
+`port/` with this lane's `port/window`. Every run on the library's dummy
+driver, with no display variable; the run's drives were emptied by the
+link each time; every picture made on the way was deleted.
+
+- **The window's checks on main.** Main's own `port/window` (round
+  326's files, in a scratch copy of main's `port/`): `test.py` 366
+  passing, 0 failing; its `demo.py --dry-run` says "built in this tree".
+  This tree at the round's start: 383 passing, and 487 with `--wine
+  --frame-file`. `demo.py --dry-run` here: "built in this tree", the
+  stand-in for stop 8, and "none found" for the start-up values (no
+  executable is among the data this lane may use). At the round's end:
+  392, and 497 with `--wine --frame-file`. Main moved during the round
+  (f8fba5494: the game's source and two documents, nothing under
+  `port/`); with its source in a scratch copy and this tree's `port/`
+  the whole game built afresh (1,828 files, compile 33 s) and ran the
+  same way, to stop 9 at 342.6 s after 1,576 frames.
+- **Into the first level, four runs** (`demo.py --driver dummy --seconds
+  720 -- --press ...`, round 326's presses, the Vulkan path; the game's
+  1,828 files compiled in 17 s, later runs from kept objects): each went
+  through the menus and the first level's whole load and stopped at stop
+  9 (a read through a null pointer in `function_31c7d0`+0x63, from
+  `solve_operations_31c940`): at 277.8 s after 1,573 frames (load 38 to
+  108), at 261.6 s after 1,580 frames (about 100), at 270.6 s after 745
+  frames (98 to 122, four other runs beside it) and at 403.1 s after
+  1,575 frames (98 to 144). Round 328's run, in a scratch tree at a load
+  of 120 to 166, took 364.0 s for 1,580 frames. The window showed every
+  presented frame (1,573, 1,580 and 1,575 updates of its surface in the
+  three runs that counted them). Its own time in the run with the
+  library itself (the third): 0.6 to 1.8 ms a frame for the showing and
+  0.01 to 0.24 ms for the events; in the other three the scratch
+  stand-in's own work (below) is inside the showing, up to 5.7 ms.
+- **The level starts at a fixed count of frames, not at a time.** In
+  ten runs (these four, batch A's four below, rounds 327's and 328's)
+  the stop came at frames 735 to 745 (three runs here: this round's
+  third, and batch A's two on the software path at 736 and 735; round
+  327's stop 8 was at 735 too) or at frames 1,573 to 1,588 (the other
+  six), 840 frames apart, whatever the second and wherever the load
+  began. The load's screen begins when the press script reaches it (the
+  press at 200, 230, 260 or 290 s, by how fast the menus went) and then
+  lasts to that frame: 9 s in the third run (from frame 643 to 745),
+  60 to 110 s in the other three (from frames 730, 886 and 597 to about
+  1,575), 92 s on the software path (frames 312 to 736). The cause was
+  not looked for: what fits all ten runs is a point counted in presented
+  frames from the game's start, not from the load's start and not in
+  seconds. So a time to the level compared across runs says little
+  without the frame count beside it, and a higher frame rate shortens
+  the first level's load directly.
+- **What the window shows on the way to stop 9** (the second and fourth
+  runs; a scratch stand-in for the window library forwarded every call
+  and wrote a row for each update of the window's surface: the time, the
+  pixels that are not black and a checksum; four of its copies of the
+  surface were looked at and deleted). In the second run 1,580 updates,
+  1,497 different pictures: the window never stood still. The load's
+  screen came 1.1 s after the press at 200 s (update 886): the game's
+  logo in the middle of a dark picture between two bands of small
+  figures, about 62,000 of the 307,200 pixels lit, moving in every
+  update, at 11 to 12.5 updates a second, for 41 s. From update 1,365
+  (242 s) a light filled the picture behind the logo (nearly every pixel
+  lit 10 s later) with a bright upright bar across it, for 16.5 s. Then
+  the picture faded to black in 22 updates (2.7 s); the last two updates
+  were black (261.2 and 261.5 s), and the stop came 0.35 s after the
+  first of them, at 261.57 s. The fourth run agrees frame for frame
+  where the times differ: the load's screen from update 597 (292.7 s),
+  the light from update 1,365 again (381.1 s), the fade in 19 updates,
+  the last update (1,575, at 403.01 s) black and the stop 0.06 s after
+  it. So at stop 9 the window shows a black picture for a moment and
+  goes away with the game: the level's first picture never comes. The
+  first run's last surface was black in every pixel too. With the
+  player's executable (`--xbe`) the level's opening follows that fade
+  (lanes 3 and 6).
+- **How the run ended, said by `demo.py`.** The window goes away without
+  a word, and the link's report is long, so `demo.py` now ends with the
+  link's own note of the run's end and what the run's log adds. In the
+  second, third and fourth runs its last three lines were the heading, "the run
+  stopped at signal 11 in ... function_31c7d0(void)+0x63 ...: a read at
+  address 0x0 (through a null pointer)", and the hint that names stop 9
+  and `--xbe`. On last round's kept reports it gives: "the run ended by
+  signal 2 (run.log)" with "the window was closed" (the close), "the run
+  was interrupted (Ctrl+C) after 91 s" (Ctrl+C), "the run was still
+  going after 5 s" with the time limit's line, and for the Windows
+  program "ended with status 5: still going after 300 s".
+- **The frame rate in the counts line.** The third run had this round's
+  `window.c`: its lines gave 39.42 frames a second for the first 100
+  frames (the start-up), 1.49, 1.38 and 1.55 for the next 300 (the title
+  and the menus, with the 3D scene behind them), 4.22 and 4.51 (the
+  campaign's screens) and 7.51 (the load). The link's own rows for the
+  same frames give 40.16, 1.51, 1.37, 1.53, 4.22, 4.49 and 7.46. The
+  fourth run's lines through its long load: 7.8 to 10.2 a second.
+- **Lane 2's pixel span switch** (`HALO2_PORT_PIXEL_SPAN`, round 238 of
+  lane 2, on its branch and not on main yet: its two graphics files were
+  put over this tree's `port/` in a scratch tree). `demo.py` runs
+  started in the same second, the switch at its default (spans) and at 0
+  (a pixel at a time), on both drawing paths, held at the menus by a
+  script of two presses so that every run draws the same screens; a
+  sampler read each game's processor time. From 30 s on:
+
+  | Batch (the host's load) | Path | Spans: frames, a second, processor s a frame | A pixel at a time: the same |
+  | --- | --- | --- | --- |
+  | B, to 295 s (60 to 158) | Vulkan | 381, 1.44, 1.73 | 387, 1.46, 1.76 |
+  | B | software | 132, 0.50, 1.63 | 130, 0.49, 1.63 |
+  | C, to 295 s (77 to 93), two pairs | software | 171 and 167, 0.65 and 0.63, 1.61 and 1.54 | 165 and 163, 0.62 and 0.62, 1.71 and 1.64 |
+  | D, to 235 s, with lane 2's census (121 to 161) | software | 86, 0.42, 1.51 | 84, 0.41, 1.69 |
+  | D | Vulkan | 242, 1.18, 1.74 | 260, 1.27, 1.68 |
+
+  **On the Vulkan path, `demo.py`'s default, the switch changes
+  nothing**: the software pixel stage is not used there (the census
+  wrote no file in either Vulkan run: the software raster stage was
+  given no draw). **On the software path** (`--graphics software`) the
+  census gives the drawing threads 289 ns a shaded pixel with spans
+  against 324 ns without (449 and 445 million pixels, every draw through
+  a pixel program; the costliest shape, a full-screen draw of eight
+  stages, 238 against 297 ns), and the game's processor time a frame was
+  the same in batch B and 6 % and 11 % less in C and D (in C in all 18
+  windows of 30 s). The frame rate moved by 1.5 to 3 % (132, 338 and 86
+  frames against 130, 328 and 84): on this host the game had 0.8 to 1.1
+  processors on the software path and 2.3 to 3.7 on the Vulkan path, of
+  32 with a load of 60 to 161, so the frames a second here measure the
+  host's load more than the drawing. A frame of the menus costs 1.5 to
+  2.0 processor-seconds on either path. A first batch with the level's
+  presses (A) showed why the menus were held: the press script takes the
+  next screen every 30 s, so the four runs reached stop 9 at 286, 308,
+  327 and 306 s by where their presses fell, not by their drawing; in
+  its windows where all four drew the same screens the rates were 1.30
+  and 1.23, 1.90 and 1.90, 1.47 and 1.60 (Vulkan) and 0.47 and 0.47,
+  0.67 and 0.67, 0.60 and 0.60 (software).
+- **The Windows image on main** (`demo.py --fullscreen --seconds 5 --
+  --press ... --windows --windows-library msvcrt --windows-run 150
+  --windows-desktop`, counts every 20 frames): 71 of 73 port sources
+  built for Windows (not the start-up values' loader and not the
+  event-device gamepad), 0 stand-ins, 153.7 s under Wine on a desktop of
+  its own with no display driver. The window used the system's own
+  calls, full screen 1024 x 768, in port 1 beside the script's port 0;
+  180 frames shown; its lines gave 9.1 to 20.2 frames a second for the
+  first 120 frames (the start-up) and 0.4 to 0.5 at the menus (showing
+  5.4 to 9.2 ms a frame, events 2.0 to 6.2 ms: Wine's server). `demo.py`
+  ended with both
+  reports: "the run was still going after 5 s" with the time limit's
+  line for the Linux image, and "the Windows program ended with status
+  5: still going after 150 s (the start-up ended it)". The drives were
+  deleted by the link.
+- **Faults put into copies of the new code:** 16 of 16 in `demo.py`
+  caught by the `demo` checks (the run's end never read, read from the
+  wrong rows or notes, an older report read, each of the three added
+  lines given too often or not at all, the Windows row not read); 6 of 6
+  in `window.c` caught by the `rate` checks (the rate over every frame
+  so far, the count's start never moved on or never set or set before
+  the opening, the frames of the line wrong, seconds a frame).
+
 ## Requests
 
 Open:
@@ -1226,18 +1438,29 @@ Open:
   ends by the interrupt signal and the link reports it, round 328), but
   the two ends differ: such a call could ask the link's end (the time
   limit's signal) instead.
+- **Lane 7 (`port/link.py`, where the run's note is made: after each of
+  `run_note += "; the run stopped at ..."`, `"; the run ended by signal
+  ..."`, `"; the run ended with exit ..."` and the time limit's and the
+  interrupt's notes):** one row of `run.txt` that says how the run ended
+  whatever the kind, for example `run_lines.append(("ended", kind,
+  note, "", ""))` with the kind one of fault, missing function, signal,
+  time limit, interrupt, exit. `demo.py` now picks the note out of the
+  first line's notes by its first words (`run_end`, round 329), which a
+  rewording of them would break without a word; with the row it would
+  read the row. The Windows program's `run.txt` already has such a row
+  (`status`).
 - **Lane 11 (`port/sound/host_output.c`), a question:** in round 327's
-  runs with lane 11's queue lead (now in the port's pull request), both
+  runs with lane 11's queue lead (on main now), both
   8000 ms runs presented fewer frames than their 2000 ms partners after
   about 240 s; whether the long lead or the kernel library stand-in's
   1 ms waits while it plays without a break (`take` in
   `outputs_test_library.c`) costs the game that time. `demo.py` keeps
   2000 ms as its default until that is known.
 
-Done, in the port's pull request now in its tests (branch
-`port-physics-loader`, which brings lanes 4, 7, 11 and B to main; round
-328 checked the window against it in a scratch tree, "Measured with the
-whole game", seventh round):
+Done, on main since the port's pull request of 2026-12-16 (#2151, which
+brought lanes 4, 7, 11 and B to main; round 328 checked the window
+against it in a scratch tree, and round 329 on main itself: "Measured
+with the whole game", seventh and eighth rounds):
 
 - **Lane 4 (`port/graphics/graphics_target.c`, `port_target_present`):**
   the device hands each presented frame to `port_window_present` (its

@@ -35,9 +35,10 @@ What it sets for the run, and nothing else of the port's switches:
         scale whose window fits the display's free room; --scale N for
         another),
         HALO2_PORT_WINDOW_FULLSCREEN=1 with --fullscreen
-    HALO2_PORT_WINDOW_COUNTS=100 (a line of counts and of the window's own
-        time every 100 frames, kept in the run's log; the menus present
-        two to three frames a second, so a short run still gets a line)
+    HALO2_PORT_WINDOW_COUNTS=100 (a line of counts every 100 frames, kept
+        in the run's log: the frames a second since the line before and
+        the window's own time a frame; the menus present two to three
+        frames a second, so a short run still gets a line)
     HALO2_PORT_GRAPHICS=vulkan (--graphics software for the software path)
     HALO2_PORT_DRIVE_D (--data)
     with --sound: HALO2_PORT_SOUND_OUTPUT (auto: the sound server, then the
@@ -79,7 +80,15 @@ stop 9, the physics library's start-up values, which port/library's
 loader reads from your own copy of the game's executable: --xbe FILE
 names it (HALO2_PORT_XBE), or the loader finds it as default.xbe at the
 root of the data folder. Without them the menus play and the first
-level's load ends at its first physics step.
+level's load ends at its first physics step: the window shows the load's
+screen to its end, a fade to black, and goes away with the game.
+
+After a run demo.py prints the window's own lines of the run's log, the
+first level's (the stand-in, the loader's word), the sound's with --sound,
+and last how the run ended: the link's own note of it (port/link.py's
+run.txt: a fault and where, a signal, the time limit, Ctrl+C, an exit
+status) and what the run's log adds to it (stop 9 and --xbe after a memory
+fault with no start-up values; the window's close; the time limit).
 
 The graphics device hands each presented frame to the window itself
 (port/graphics/graphics_target.c). In a tree whose device does not (no
@@ -158,6 +167,21 @@ STAND_IN_RE = re.compile(r"^\s*#\s*if(?:def\s+|\s+defined\s*\(?\s*)PORT_LINK_STA
 # the root of the data folder under this name
 XBE_NAME = "default.xbe"
 XBE_SETTING = "HALO2_PORT_XBE"
+# how a run ended, in the link's own words: the first line of its run.txt
+# holds the run's notes with "; " between them, and one of them says it
+# (port/link.py: a fault or a missing function, a signal, the time limit,
+# Ctrl+C, an exit status)
+RUN_END_RE = re.compile(r"^the run (?:stopped|ended|was interrupted|was still going)\b")
+# a time limit's or an interrupt's note goes on with where the game was at
+# that moment ("...: at the time limit it was in ...") or with "(stopped;
+# run.log)": the words before that are kept
+RUN_STILL_RE = re.compile(r"^the run was (?:still going|interrupted \(Ctrl\+C\)) after [\d.]+ s")
+RUN_FAULT_RE = re.compile(r"^the run stopped at signal %d\b" % signal.SIGSEGV)
+# the lines of a run's log that go with its end: the loader's when it did
+# not find the start-up values (port/library), the window's when it was
+# closed (window.c)
+VALUES_NOT_FOUND = "start-up values were not found"
+WINDOW_CLOSED = "port window: the window was closed"
 
 
 def queue_limits(root):
@@ -215,6 +239,54 @@ def run_logs(out, began):
     run's and left out"""
     logs = [out / "run.log", out / "windows" / "run.log"]
     return [log for log in logs if log.is_file() and log.stat().st_mtime >= began]
+
+
+def run_reports(out, began):
+    """the link's reports of this run in its output folder: the run's own
+    (run.txt) and, with the link's --windows, the Windows program's
+    (windows/run.txt), each only when written since the run began"""
+    reports = [out / "run.txt", out / "windows" / "run.txt"]
+    return [report for report in reports if report.is_file() and report.stat().st_mtime >= began]
+
+
+def run_end(text):
+    """how the run ended, from the link's run.txt: the note of its first
+    line that says it (a time limit's or an interrupt's cut before where
+    the game was at that moment); from the Windows program's run.txt, its
+    status row. None when the file does not say"""
+    lines = text.splitlines()
+    for note in (lines[0].split("; ") if lines else []):
+        if RUN_END_RE.match(note):
+            still = RUN_STILL_RE.match(note)
+            return still.group(0) if still else note
+    for line in lines:
+        fields = line.split("\t")
+        if fields[0] == "status" and len(fields) >= 3 and fields[1]:
+            return "the Windows program ended with status %s: %s" % (fields[1], fields[2])
+    return None
+
+
+def run_end_lines(end, log):
+    """what demo.py says of a run's end: the link's note (run_end), and
+    what the run's log adds to it. A memory fault after the loader's word
+    that the physics library's start-up values were not found: the first
+    level's first physics step ends a run so (stop 9), and --xbe answers
+    it (said as a condition: the fault's place is the link's to name).
+    The interrupt signal after the window's word that it was closed: that
+    is the close's own end. The time limit: --seconds sets it"""
+    if not end:
+        return []
+    lines = [end]
+    if RUN_FAULT_RE.match(end) and VALUES_NOT_FOUND in log.lower():
+        lines.append("the physics library's start-up values were not found in this run. If the stop came as the "
+                     "first level began (a read through a null pointer in the physics solver), it is the level's "
+                     "first physics step, which needs them (stop 9): --xbe FILE names your copy of the game's "
+                     "executable, from which the port reads them")
+    elif end.startswith("the run ended by signal %d " % signal.SIGINT) and WINDOW_CLOSED in log:
+        lines.append("the window was closed: the close ends the game by the interrupt signal")
+    elif end.startswith("the run was still going"):
+        lines.append("the run's time limit (--seconds) ended it")
+    return lines
 
 
 def controls_table():
@@ -514,6 +586,15 @@ def main():
             print("the sound's lines in the run's log:")
             print("\n".join("  " + line for line in said) or "  none (the sound device was not made, or a host "
                                                               "output named on its own opened without a word)")
+    for report in run_reports(ROOT / "build" / "port" / args.tag, began):
+        # the last thing said: why the window went away (the link's own
+        # note of the run's end, and what the run's log adds to it)
+        log = report.with_name("run.log")
+        ended = run_end_lines(run_end(report.read_text(errors="replace")),
+                              log.read_text(errors="replace") if log.is_file() else "")
+        if ended:
+            print("how the run ended (the link's report, %s):" % report)
+            print("\n".join("  " + line for line in ended))
     return status
 
 

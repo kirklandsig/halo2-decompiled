@@ -1241,6 +1241,37 @@ static void mode_cost()
 		(unsigned long)(reads_inside / READS * 1e9), (int)READS);
 }
 
+/* the frame rate in the line of counts (HALO2_PORT_WINDOW_COUNTS=30):
+   frames presented a known pause apart, so no more than 100 a second can
+   be shown. The time each 30 frames took by the test's own clock goes out
+   as a NOTE line; test.py holds the window's lines against them. */
+static void mode_rate()
+{
+	enum { FRAMES = 90, EVERY = 30, PAUSE_US = 10000 };
+	start_input();
+	make_frame(640, 480, 640 * 4, 3);
+	double mark = 0;
+	int shown = 0;
+	for (int i = 0; i < FRAMES; i++)
+	{
+		g_frame[(i * 4) % (640 * 4)] ^= 0xff; /* each frame differs from the last */
+		shown += port_window_present(g_frame, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+		double now = host_seconds(HOST_CLOCK_STEADY);
+		if (i == 0)
+			mark = now;         /* the window's own first count starts when it has opened */
+		if ((i + 1) % EVERY == 0)
+		{
+			printf("NOTE rate: frames %d to %d took %lu us by the test's clock (a pause of %d us after each)\n",
+				i + 2 - EVERY, i + 1, (unsigned long)((now - mark) * 1e6), (int)PAUSE_US);
+			mark = now;
+		}
+		host_usleep(PAUSE_US);
+	}
+	struct port_window_status status;
+	port_window_read_status(&status);
+	TEST_CHECK("rate", "every frame was shown", shown == FRAMES && status.frames == FRAMES);
+}
+
 static void mode_close(bool quit)
 {
 	start_input();
@@ -1350,6 +1381,8 @@ int main(int argc, char **argv)
 			mode_beside();
 		else if (test_same(mode, "cost"))
 			mode_cost();
+		else if (test_same(mode, "rate"))
+			mode_rate();
 		else if (test_same(mode, "resize"))
 			mode_resize();
 		else if (test_same(mode, "fullscreen"))
