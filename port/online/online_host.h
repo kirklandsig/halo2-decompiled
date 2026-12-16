@@ -393,6 +393,18 @@ void PORT_NET_CALL port_voice_speakers_enable(unsigned int talker, int on);
 /* the frames fed to the speakers for a talker (0 to 15, or
    PORT_VOICE_MAIL_EAR and the 3 after it), for the tests */
 unsigned int PORT_NET_CALL port_voice_speakers_fed(unsigned int talker);
+/* for the tests (round 251): whether the game has a talker (0 to 15) on
+   the speakers, by its last word on port 4's priority (a voice mail
+   talker is always on), and the samples the voice source holds of the
+   talker and has not played yet (sound_voice_held): they go down only
+   while the sound device's mixer takes the voice source */
+int PORT_NET_CALL port_voice_speakers_on(unsigned int talker);
+unsigned int PORT_NET_CALL port_voice_speakers_held(unsigned int talker);
+/* the last mix bins the game gave a talker (0 to 15) for the speakers:
+   how many pairs, and the first PORT_VOICE_SPEAKER_BINS of them (each a
+   bin and a volume in hundredths of a decibel); 0 before any (round 251) */
+#define PORT_VOICE_SPEAKER_BINS 8
+unsigned int PORT_NET_CALL port_voice_speakers_bins(unsigned int talker, unsigned int *bins, int *volumes);
 
 /* the engine's counts of how a remote talker's frames came */
 struct port_voice_order

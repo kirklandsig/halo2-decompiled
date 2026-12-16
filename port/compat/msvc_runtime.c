@@ -1738,62 +1738,17 @@ void port_operator_delete_array(void *block)
 }
 #endif
 
-/* GCC's build. The game's objects name the Itanium forms of new and delete
-   there (_Znwj, _ZdlPv and the array ones), which the host's C++ library
-   gives (port/link/game_runtime.c pairs the nothrow new with the plain
-   delete), so this file keeps no table of its own. The port's own code
-   may still name the Microsoft forms, as clang's build defines them above
-   (port/library/pages.c releases the game's page allocator object with
-   the Microsoft-named operator delete): here they are the host's
-   functions under the same four names, so a GCC link resolves them
-   without a define of its own. GCC writes a name given with __asm__ on a
-   declaration unquoted, which its assembler refuses for these names, so
-   each is set to a plain function by a top-level .set with the name in
-   quotes. new is the nothrow form (null on failure, as the game's code
-   expects: -fcheck-new) and delete the plain one, the host library's
-   pair; the host's names are weak, so a C program that links this file
-   without the C++ library still links, and then the four are malloc and
-   free (with no C++ library linked, nothing else hands out such a block). */
-#if !defined(__clang__) && defined(__GNUC__) && defined(__ELF__)
-extern const char port_host_nothrow __asm__("_ZSt7nothrow") __attribute__((weak));
-void *port_host_new(size_t size, const void *nothrow) __asm__("_ZnwjRKSt9nothrow_t") __attribute__((weak));
-void *port_host_new_array(size_t size, const void *nothrow) __asm__("_ZnajRKSt9nothrow_t") __attribute__((weak));
-void port_host_delete(void *block) __asm__("_ZdlPv") __attribute__((weak));
-void port_host_delete_array(void *block) __asm__("_ZdaPv") __attribute__((weak));
-
-void *port_operator_new(size_t size);
-void *port_operator_new_array(size_t size);
-void port_operator_delete(void *block);
-void port_operator_delete_array(void *block);
-
-void *port_operator_new(size_t size)
-{
-	return port_host_new ? port_host_new(size, &port_host_nothrow) : malloc(size ? size : 1);
-}
-
-void *port_operator_new_array(size_t size)
-{
-	return port_host_new_array ? port_host_new_array(size, &port_host_nothrow) : malloc(size ? size : 1);
-}
-
-void port_operator_delete(void *block)
-{
-	if (port_host_delete)
-		port_host_delete(block);
-	else
-		free(block);
-}
-
-void port_operator_delete_array(void *block)
-{
-	if (port_host_delete_array)
-		port_host_delete_array(block);
-	else
-		free(block);
-}
-
-__asm__(".globl \"??2@YAPAXI@Z\"\n.set \"??2@YAPAXI@Z\", port_operator_new\n"
-	".globl \"??_U@YAPAXI@Z\"\n.set \"??_U@YAPAXI@Z\", port_operator_new_array\n"
-	".globl \"??3@YAXPAX@Z\"\n.set \"??3@YAXPAX@Z\", port_operator_delete\n"
-	".globl \"??_V@YAXPAX@Z\"\n.set \"??_V@YAXPAX@Z\", port_operator_delete_array");
-#endif
+/* GCC's build defines none of the four. The game's objects name the
+   Itanium forms of new and delete there (_Znwj, _ZdlPv and the array
+   ones), which the host's C++ library gives (port/link/game_runtime.c
+   pairs the nothrow new with the plain delete), so this file keeps no
+   table of its own. The port's own code that releases a block the game
+   allocated uses the game's own function in a Linux-named link, GCC's or
+   clang's linux target's: port/library/pages.c names the host's operator
+   delete there, port/link.py writes a jump from any Microsoft name the
+   port's code calls to the function the game's objects call for it, and
+   a Microsoft-named definition of the port's that no game object names
+   (clang's four above) steps aside there (port/link/README.md, "Linux
+   names (the bridge)"). Round 278 gave GCC the four names here, as the
+   host library's pair; with that bridge they were a second way to the
+   same functions, and the link's owner asked for none. */

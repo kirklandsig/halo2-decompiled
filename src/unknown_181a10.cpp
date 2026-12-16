@@ -2002,6 +2002,18 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // instance arm's plane index held as a long 238 (same code); the instance table named ahead of the instance 238 (same
 // code); the material index read through a pointer local 238 (same code); `valid` as a long 249 (1253 B); the instance
 // matrix as a pointer to const 238 (same code). Body unchanged.
+// M3 lane GA r166 (11 untried compiled fast trials with all 12 matched peers 0x1829b0, 0x1821d0, 0x182800, 0x183670,
+// 0x182020, 0x182b90, 0x181db0, 0x183da0, 0x14a300, 0x1cf280, 0x1cf300 and 0x1ee410 MATCH every run, 0 caveats;
+// control 238 at 1247/1243 B, +0x2, fr=0x40; body unchanged): on HEAD (5): a file-local reference-taking `hkVector4`
+// `z, y, x` helper for `origin` 250 (`1259 B, fr=0x40`; for both `origin` and `hit` with aggregate publish 333 at
+// `1259 B`); aggregate `results[key].normal = contact->normal` 271 (`1243 B`); `origin.z/y/x` struct writes with
+// `origin.n[2..0]` reads and mixed `origin.n[0]` + `.y`/`.z` writes both 311 (`1247 B, fr=0x40, mk=81`, keeping
+// `origin` contiguous). On the clean exact-length 232 base (`0x182020`-style direct-data clamp + node parent/shape
+// accessors + direct kind-24 `second->shape->data`, repro 232 at `1243/1243 B`, -6 under bar; 6): typed world-BSP
+// record structs tie 232 (`1243 B`); inline node/shape accessors for key, transform, type, entity, radius and data
+// 242 (`1243 B`); aggregate `results[key].normal = contact->normal` 273 (`1243 B`); `origin.z/y/x` writes with
+// `origin.n[2..0]` reads and mixed `origin.n[0]` + `.y`/`.z` writes both 304 (`1243 B, fr=0x40, mk=73`, matching
+// retail's `z, y, x` load schedule while keeping `origin` contiguous). Body unchanged at 238.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

@@ -126,6 +126,14 @@ unresolved symbols allowed, and write under build/port/<tag>/:
                                 names only the port's own code calls
   count/                        --count-calls: the counting entries, one in
                                 front of each of those calls of the game's
+  work-call/                    a counting entry in front of the game's sound
+                                work call (in every ELF link whose game
+                                objects call it), which the run reads
+                                beside the devices' counters (progress.tsv's
+                                "sound work calls"): the game's own sound
+                                update, which the mixer's frame no longer
+                                shows alone once the sound device renders
+                                on a clock of its own
   keep/, keep.tsv               the generated units that keep out-of-line
                                 copies of inline functions other files call
                                 (each includes its game file whole; its
@@ -224,7 +232,10 @@ The run: the host's start-up code runs every file's static constructors
 and calls main (port/link/start.cpp), which calls the game's own main
 function; the run stops at the first function the image still lacks (or,
 with --run-through, goes through each one whose argument bytes its name
-gives), or at a fault, and run.txt says which and where. A missing global
+gives), or at a fault, and run.txt says which and where (its "ended" row
+names the kind in one word or two, whatever it is: fault, missing
+function, signal, time limit, interrupt or exit, beside the note's own
+words). A missing global
 reads as zero (--no-global-stand-ins leaves it at address 0, where its
 first use faults). A fault at a low address is named from the processor's
 error code: a read, a write, or a call through a null pointer (plus the
@@ -258,7 +269,11 @@ run goes past a screen that waits for one (the title screen's start
 button); --frame has the graphics device write a presented frame, whose
 numbers run.txt gives. --sample stops the run for a moment every few
 seconds and reads each thread's call chain, the game's script threads and
-game time, and the frame's picture (samples.tsv, scripts.tsv). A fault's
+game time, and the frame's picture (samples.tsv, scripts.tsv; a script
+thread's expression to --script-depth levels of calls); with --watch, values
+reached through pointers, offsets and indexes read from other watched
+values or from expressions of their own, as whole numbers, floats or
+doubles (watch.tsv). A fault's
 report also follows the frame pointer chain from the faulting frame, so
 the callers above a function with a large frame are named (run.txt's
 frame rows). --stand-in NAME gives a game global that nothing in the
@@ -1461,7 +1476,7 @@ TOOL_PACKAGES = {
     "ld.bfd": "binutils", "ld.lld": "lld", "nm": "binutils", "readelf": "binutils",
     "objcopy": "binutils", "objdump": "binutils", "c++filt": "binutils",
     "lld-link": "lld", "llvm-readobj": "llvm", "llvm-dlltool": "llvm", "llvm-nm": "llvm",
-    "llvm-undname": "llvm", "llvm-dwarfdump": "llvm", "opt": "llvm", "strace": "strace",
+    "llvm-objcopy": "llvm", "llvm-undname": "llvm", "llvm-dwarfdump": "llvm", "opt": "llvm", "strace": "strace",
     "wine": "wine",
 }
 
@@ -1545,6 +1560,8 @@ def link_tools(args, probe):
         nm = nm() if nm else find_tool("llvm-nm")
         add("llvm-nm", "the Windows link (--windows): reads the COFF objects' names (llvm-nm, or nm)",
             path=(shutil.which(nm) or nm if nm else "") or "")
+        add("llvm-objcopy", "the Windows link (--windows): copies the game objects that call the sound work call, "
+            "with the call pointed at its counting entry (without it the work call is not counted)", needed=False)
         dlls = probe_attr(probe, "windows_dll_dir", None)
         folder = dlls(args) if dlls else None
         rows.append(("Windows DLLs", folder or "", "a folder of 32-bit Windows DLLs, whose export lists make the "
@@ -3514,6 +3531,9 @@ def progress_fields(image, out):
                 got.append((r[0], objects[r[5]] + int(off), fmt))
             else:
                 missing.append(r[0])
+    # the game's sound work calls, where the link counts them (work_call_plan)
+    if WORK_COUNTER in objects:
+        got.append((WORK_LABEL, objects[WORK_COUNTER], "<I"))
     return got, ("not read: " + ", ".join(missing)) if missing else ""
 
 
@@ -3593,9 +3613,13 @@ class ProgressReader(threading.Thread):
 def progress_summary(fields, rows):
     """(one line, [(label, first nonzero seconds or None, last value)]) for
     run.txt: each counter's last value and when it first left zero; the
-    mixer frame's first move after its first value (the game's sound update
-    driving the device's work)."""
+    mixer frame's first move after its first value; and the game's sound
+    work calls (WORK_LABEL), when the link counts them: the game's own sound
+    update, which the mixer's first move was taken for before the sound
+    device rendered on a clock of its own (without the count it still is,
+    with that said)."""
     parts, firsts = [], []
+    counted = any(f[0] == WORK_LABEL for f in fields)
     for i, (label, addr, fmt) in enumerate(fields):
         first = next((t for t, v in rows if v[i]), None)
         lastv = rows[-1][1][i] if rows else 0
@@ -3603,8 +3627,18 @@ def progress_summary(fields, rows):
             start = next((v[i] for t, v in rows if v[i]), None)
             moved = next((t for t, v in rows if start is not None and v[i] != start and v[i]), None)
             firsts.append((label, moved, lastv))
-            parts.append("the mixer %s" % ("first moved at %.2f s (the game's sound update), %d frames by the end" % (
-                moved, lastv) if moved is not None else "never moved (no sound update)"))
+            if counted:
+                parts.append("the mixer %s" % ("first moved at %.2f s, %d frames by the end" % (moved, lastv)
+                                               if moved is not None else "never moved"))
+            else:
+                parts.append("the mixer %s" % (
+                    "first moved at %.2f s (the game's sound update, or the device's own clock where a host "
+                    "output plays), %d frames by the end" % (moved, lastv) if moved is not None
+                    else "never moved (no sound update)"))
+        elif label == WORK_LABEL:
+            firsts.append((label, first, lastv))
+            parts.append("the game's sound update (its work call) %s" % (
+                "first at %.2f s, %d calls by the end" % (first, lastv) if first is not None else "never called"))
         else:
             firsts.append((label, first, lastv))
             parts.append("%s %d%s" % (label, lastv, " (first at %.2f s)" % first if first is not None else ""))
@@ -3782,7 +3816,18 @@ HS_THREAD_STACK = 0x18                                         # s_hs_thread::st
 HS_THREAD_KINDS = ("script", "global initialise", "runtime evaluate", "expression evaluate", "static script")
 GAME_TIME_OFFSET = 8                                           # s_game_time_globals::game_time
 HS_NODE_NEXT, HS_NODE_VALUE = 8, 0x10                          # s_hs_expression_node::next_node_index, value
-HS_TREE_DEPTH, HS_TREE_ARGUMENTS, HS_TREE_NODES = 4, 8, 48     # how much of an expression scripts.tsv shows
+# how much of an expression scripts.tsv shows: levels of calls, arguments of
+# one call, and nodes in all (--script-depth N sets the levels, and the nodes
+# to HS_TREE_NODES_LEVEL a level)
+HS_TREE_DEPTH, HS_TREE_ARGUMENTS, HS_TREE_NODES_LEVEL = 8, 16, 32
+HS_TREE_NODES = HS_TREE_DEPTH * HS_TREE_NODES_LEVEL
+HS_TREE_MOST = 64
+
+
+def set_script_depth(depth):
+    """--script-depth: the levels of calls scripts.tsv shows, and the nodes."""
+    global HS_TREE_DEPTH, HS_TREE_NODES
+    HS_TREE_DEPTH, HS_TREE_NODES = depth, depth * HS_TREE_NODES_LEVEL
 
 
 def script_globals(image):
@@ -3892,25 +3937,161 @@ def read_scripts(read_mem, addrs):
     return game_time, threads
 
 
-WATCH_RE = re.compile(r"^(\w+)((?:(?:->|\+)(?:0x[0-9a-fA-F]+|\d+))*)(?::(\d+))?$")
-WATCH_STEP_RE = re.compile(r"(->|\+)(0x[0-9a-fA-F]+|\d+)")
+WATCH_NUMBER_RE = re.compile(r"0x[0-9a-fA-F]+|\d+")
+WATCH_NAME_RE = re.compile(r"\w+")
+WATCH_LABEL_RE = re.compile(r"(\w+)=")
+WATCH_KIND_RE = re.compile(r":(?:(\d+)|(float)([1-4]?)|(double))$")
+WATCH_INDEX_DEPTH = 4       # how deep an index's own expression may nest
+
+
+class WatchError(ValueError):
+    """A --watch spec that cannot be read, with the reason in words."""
+
+
+def watch_parse(spec, labels):
+    """One --watch spec read: (label or None, expression, kind), where an
+    expression is (NAME, [step]) and a step is ("add", number), ("through",
+    offset) or ("index", source, mask or None, scale), a source being
+    ("watch", position of an earlier watch) or ("expression", expression).
+    kind: ("number", bytes 1 to 8), ("float", count 1 to 4) or ("double",
+    1). labels: {label: (position, kind)} of the watches before this one.
+    WatchError says why a spec cannot be read.
+
+    The grammar (spaces are not allowed):
+      spec  := [LABEL '='] expr [':' (SIZE | 'float' [1-4] | 'double')]
+      expr  := NAME step*
+      step  := '+' NUMBER | '-' NUMBER | '->' NUMBER
+             | '+[' (LABEL | expr) ['&' NUMBER] ']' ['*' NUMBER]"""
+    text = spec.strip()
+    label = None
+    m = WATCH_LABEL_RE.match(text)
+    if m:
+        label = m.group(1)
+        if label in labels:
+            raise WatchError("the label %s is given twice" % label)
+        text = text[m.end():]
+    kind = ("number", 4)
+    m = WATCH_KIND_RE.search(text)
+    if m:
+        if m.group(1):
+            size = int(m.group(1))
+            if not 1 <= size <= 8:
+                raise WatchError("a size is 1 to 8 bytes")
+            kind = ("number", size)
+        elif m.group(2):
+            kind = ("float", int(m.group(3) or 1))
+        else:
+            kind = ("double", 1)
+        text = text[:m.start()]
+
+    def number(pos):
+        n = WATCH_NUMBER_RE.match(text, pos)
+        if not n:
+            raise WatchError("a number is missing at '%s'" % text[pos:pos + 12])
+        return int(n.group(0), 0), n.end()
+
+    def expression(pos, depth):
+        n = WATCH_NAME_RE.match(text, pos)
+        if not n:
+            raise WatchError("a global's name is missing at '%s'" % text[pos:pos + 12])
+        name, pos, steps = n.group(0), n.end(), []
+        while pos < len(text):
+            if text.startswith("->", pos):
+                off, pos = number(pos + 2)
+                steps.append(("through", off))
+            elif text.startswith("+[", pos):
+                if depth >= WATCH_INDEX_DEPTH:
+                    raise WatchError("indexes nest at most %d deep" % WATCH_INDEX_DEPTH)
+                pos += 2
+                ref = WATCH_NAME_RE.match(text, pos)
+                if ref and ref.group(0) in labels and text[ref.end():ref.end() + 1] in ("]", "&"):
+                    at, rkind = labels[ref.group(0)]
+                    if rkind[0] != "number":
+                        raise WatchError("the index %s is a %s, not a whole number" % (ref.group(0), rkind[0]))
+                    source, pos = ("watch", at), ref.end()
+                else:
+                    inner, pos = expression(pos, depth + 1)
+                    source = ("expression", inner)
+                mask = None
+                if text.startswith("&", pos):
+                    mask, pos = number(pos + 1)
+                if not text.startswith("]", pos):
+                    raise WatchError("']' is missing at '%s'" % text[pos:pos + 12])
+                pos += 1
+                scale = 1
+                if text.startswith("*", pos):
+                    scale, pos = number(pos + 1)
+                steps.append(("index", source, mask, scale))
+            elif text[pos] in "+-" and not text.startswith("+[", pos):
+                off, after = number(pos + 1)
+                steps.append(("add", off if text[pos] == "+" else -off))
+                pos = after
+            else:
+                break
+        return (name, steps), pos
+
+    expr, pos = expression(0, 0)
+    if pos != len(text):
+        raise WatchError("'%s' cannot be read" % text[pos:pos + 12])
+    return label, expr, kind
+
+
+def watch_names(expr):
+    """Every global's name an expression reads, its indexes' too."""
+    name, steps = expr
+    got = [name]
+    for step in steps:
+        if step[0] == "index" and step[1][0] == "expression":
+            got += watch_names(step[1][1])
+    return got
+
+
+def watch_place(expr, addrs):
+    """The expression with each NAME replaced by its address in the image
+    (addrs: {name: address}); None when the image lacks one."""
+    name, steps = expr
+    if name not in addrs:
+        return None
+    placed = []
+    for step in steps:
+        if step[0] == "index" and step[1][0] == "expression":
+            inner = watch_place(step[1][1], addrs)
+            if inner is None:
+                return None
+            step = ("index", ("expression", inner), step[2], step[3])
+        placed.append(step)
+    return addrs[name], placed
 
 
 def watch_globals(image, specs):
     """--watch's specs resolved in the image: [(spec, address, steps,
-    size)], and the specs it cannot place. A spec is NAME followed by
-    steps and an optional :SIZE (default 4 bytes, at most 8): +OFFSET adds
-    to the address, ->OFFSET reads the pointer at the address and adds
-    OFFSET to it (so NAME->0x44->0x2c reads a field of the record a pool's
-    data pointer points at); NAME is the global's name in the game's source
-    (a Microsoft name's or a plain one)."""
-    want = {}
+    kind)] in the order given, the specs it cannot place, and {spec: why}.
+    A spec is an optional LABEL=, a global's NAME (its name in the game's
+    source: a Microsoft name's or a plain one), steps, and an optional
+    kind (watch_parse): +OFFSET or -OFFSET adds to the address; ->OFFSET
+    reads the pointer at the address and adds OFFSET to it (so
+    NAME->0x44->0x2c reads a field of the record a pool's data pointer
+    points at); +[INDEX&MASK]*SCALE adds an index times SCALE, the index
+    being an earlier watch's value by its LABEL, or an expression's 4-byte
+    value read at each sample, with MASK applied (so a pool's record of the
+    index another watch holds is OBJECTS->0x44->8+[unit&0xffff]*12->0x64,
+    with unit=PLAYERS->0x44->0x2c given first). The kind: :SIZE in bytes
+    (1 to 8, a whole number; 4 by default), :float (or :float2 to :float4,
+    that many in a row) or :double."""
+    got, bad, why, labels, parsed = [], [], {}, {}, []
     for spec in specs:
-        m = WATCH_RE.match(spec.strip())
-        if m:
-            want.setdefault(m.group(1), []).append((spec.strip(), m))
-    if not want:
-        return [], list(specs)
+        try:
+            label, expr, kind = watch_parse(spec, labels)
+        except WatchError as e:
+            bad.append(spec)
+            why[spec] = str(e)
+            continue
+        parsed.append((spec, label, expr, kind))
+        if label:
+            labels[label] = (len(parsed) - 1, kind)
+    if not parsed:
+        return [], bad, why
+    want = set(n for spec, label, expr, kind in parsed for n in watch_names(expr))
     p = subprocess.run([find_tool("nm") or "nm", str(image)], capture_output=True, text=True, errors="replace")
     addrs = {}
     for line in p.stdout.splitlines():
@@ -3920,31 +4101,117 @@ def watch_globals(image, specs):
         m = re.match(r"^\??(\w+?)(?:$|[^\w])", parts[2])
         if m and m.group(1) in want:
             addrs.setdefault(m.group(1), int(parts[0], 16))
-    got, bad = [], [spec for spec in specs if not WATCH_RE.match(spec.strip())]
-    for name, rows in want.items():
-        for spec, m in rows:
-            if name not in addrs:
-                bad.append(spec)
-                continue
-            steps = [(k == "->", int(v, 0)) for k, v in WATCH_STEP_RE.findall(m.group(2) or "")]
-            got.append((spec, addrs[name], steps, min(8, max(1, int(m.group(3) or 4)))))
-    return got, bad
+    # an index by label names the position in parsed; the watches kept are
+    # renumbered, and one whose index's watch was left out is left out too
+    kept = {}
+
+    def renumber(steps):
+        """The steps with each index by label pointed at the kept watch's
+        place; None when that watch was left out."""
+        done = []
+        for step in steps:
+            if step[0] == "index" and step[1][0] == "watch":
+                if step[1][1] not in kept:
+                    return None
+                step = ("index", ("watch", kept[step[1][1]]), step[2], step[3])
+            elif step[0] == "index":
+                inner = renumber(step[1][1][1])
+                if inner is None:
+                    return None
+                step = ("index", ("expression", (step[1][1][0], inner)), step[2], step[3])
+            done.append(step)
+        return done
+    for i, (spec, label, expr, kind) in enumerate(parsed):
+        placed = watch_place(expr, addrs)
+        steps = renumber(placed[1]) if placed is not None else None
+        if steps is None:
+            missing = [n for n in watch_names(expr) if n not in addrs]
+            bad.append(spec)
+            why[spec] = "not in the image: %s" % ", ".join(missing) if missing else \
+                "the watch its index names was left out"
+            continue
+        kept[i] = len(got)
+        got.append((spec.strip(), placed[0], steps, kind))
+    return got, bad, why
+
+
+def watch_size(kind):
+    """The bytes a watch's kind reads."""
+    return kind[1] if kind[0] == "number" else 4 * kind[1] if kind[0] == "float" else 8
+
+
+def watch_index(value, mask, size):
+    """An index's value with its mask, or None when it is missing or all
+    ones under its mask (or in its size): the game's 'none'."""
+    if value is None:
+        return None
+    if mask is not None:
+        value &= mask
+        none = mask
+    else:
+        none = (1 << (8 * size)) - 1
+    return None if value == none else value
+
+
+def watch_address(read_mem, addr, steps, vals, kinds):
+    """The address an expression's steps reach from addr, or None (a null
+    pointer, an unreadable one, or an index that is missing or 'none').
+    vals and kinds: the earlier watches' values and kinds in this sample."""
+    for step in steps:
+        if step[0] == "add":
+            addr = (addr + step[1]) & 0xffffffff
+        elif step[0] == "through":
+            b = read_mem(addr, 4)
+            addr = struct.unpack("<I", b)[0] if b and len(b) == 4 else 0
+            if not addr:
+                return None
+            addr = (addr + step[1]) & 0xffffffff
+        else:
+            source, mask, scale = step[1], step[2], step[3]
+            if source[0] == "watch":
+                v, size = vals[source[1]], watch_size(kinds[source[1]])
+            else:
+                iaddr, isteps = source[1]
+                a = watch_address(read_mem, iaddr, isteps, vals, kinds)
+                b = read_mem(a, 4) if a else None
+                v, size = (struct.unpack("<I", b)[0] if b and len(b) == 4 else None), 4
+            v = watch_index(v, mask, size)
+            if v is None:
+                return None
+            addr = (addr + v * scale) & 0xffffffff
+    return addr or None
 
 
 def read_watches(read_mem, watches):
-    """Each watch's value (an unsigned number, little-endian), or None."""
-    vals = []
-    for spec, addr, steps, size in watches:
-        for through, off in steps:
-            if through:
-                b = read_mem(addr, 4)
-                addr = struct.unpack("<I", b)[0] if b and len(b) == 4 else 0
-                if not addr:
-                    break
-            addr += off
-        b = read_mem(addr, size) if addr else None
-        vals.append(int.from_bytes(b, "little") if b and len(b) == size else None)
+    """Each watch's value, in order, or None: an unsigned number
+    (little-endian) for a whole-number kind, the bytes read for a float or
+    double kind (watch_text writes them as numbers)."""
+    vals, kinds = [], []
+    for spec, addr, steps, kind in watches:
+        a = watch_address(read_mem, addr, steps, vals, kinds)
+        size = watch_size(kind)
+        b = read_mem(a, size) if a else None
+        if not b or len(b) != size:
+            v = None
+        elif kind[0] == "number":
+            v = int.from_bytes(b, "little")
+        else:
+            v = bytes(b)
+        vals.append(v)
+        kinds.append(kind)
     return vals
+
+
+def watch_text(value, kind):
+    """A watched value as watch.tsv writes it: a whole number in hex, a
+    float or double as a decimal number (several in a row with spaces)."""
+    if value is None:
+        return ""
+    if kind[0] == "number":
+        return "0x%x" % value
+    if kind[0] == "float":
+        return " ".join("%.7g" % x for x in struct.unpack("<%df" % kind[1], value))
+    return "%.15g" % struct.unpack("<d", value)[0]
 
 
 def sleep_words(sleep, game_time):
@@ -3973,7 +4240,7 @@ class Sampler:
         self.every, self.frame_file = every, frame_file
         self.code = ImageCode(image, unlink, sym_obj)
         self.script_addrs = script_globals(image)
-        self.watches, self.watch_bad = watch_globals(image, watch) if watch else ([], [])
+        self.watches, self.watch_bad, self.watch_why = watch_globals(image, watch) if watch else ([], [], {})
         self.watched = []
         self.samples, self.last, self.stops = [], 0.0, 0
 
@@ -4173,11 +4440,13 @@ def write_samples(out, sampler, where, game_code):
                             changes[i] += a != b
                     gt = gtimes.get(round(seconds, 3))
                     f.write("%.2f\t%s\t%s\n" % (seconds, "" if gt is None else gt, "\t".join(
-                        "" if v is None else "0x%x" % v for v in vals)))
+                        watch_text(v, w[3]) for v, w in zip(vals, sampler.watches))))
                     prev = vals
+        why = getattr(sampler, "watch_why", {})
         wnote = "the watched values (watch.tsv): %s%s" % (", ".join(
             "%s changed %d times" % (w[0], c) for w, c in zip(sampler.watches, changes)),
-            "; not found in the image: " + ", ".join(sampler.watch_bad) if sampler.watch_bad else "")
+            "; not read: " + ", ".join("%s (%s)" % (b, why[b]) if b in why else b for b in sampler.watch_bad)
+            if sampler.watch_bad else "")
         note += "; " + wnote
         lines.append(("samples", "watched", wnote, "watch.tsv", ""))
     pics = [(s, pic[0]) for s, rows, sc, pic in sampler.samples if pic]
@@ -5817,6 +6086,19 @@ WINDOWS_DESKTOP_STATUS_RE = re.compile(r"status (-?\d+)")
 # what a run on a desktop of its own must not see: a display to reach
 WINDOWS_DESKTOP_UNSET = ("DISPLAY", "WAYLAND_DISPLAY")
 WINDOWS_OBJECT_FOLDERS = ("obj", "port", "keep")   # what --reuse keeps of windows/ (the objects and their records)
+# the run's settings that name a host file: the Windows program gets each
+# one given as a host path as a path on Wine's drive Z: (windows_run_env),
+# as it gets the HALO2_PORT_DRIVE_<LETTER> folders. HALO2_PORT_XBE names the
+# player's executable, which the port's loader reads in place
+WINDOWS_PATH_SETTINGS = ("HALO2_PORT_GAMEPAD_SCRIPT", "HALO2_PORT_FRAME_FILE", "HALO2_PORT_XBE")
+WINDOWS_DRIVE_PREFIX = "HALO2_PORT_DRIVE_"
+WINDOWS_FIND_EVERY = 0.5           # seconds between two searches for the Windows run's process
+# prctl's option that makes a process the parent of its orphaned
+# descendants: the desktop start's processes are orphans (Wine starts each
+# one a few processes down), and a host that limits tracing to descendants
+# lets link.py read the run's memory only so (WindowsProgressReader)
+PR_SET_CHILD_SUBREAPER = 36
+COFF_I386 = 0x14c                  # a COFF object's machine field for 32-bit x86
 
 # The stand-ins of a Windows run: a function says which name was called and
 # from where, in the words the Linux stand-ins use, and ends the program
@@ -5903,6 +6185,19 @@ def coff_symbols(nm, obj):
         elif len(parts) == 2 and parts[0] == "U":
             undefined.add(parts[1])
     return defined, undefined
+
+
+def coff_undefined(nm, objects, step=200):
+    """[(object, name)] for each name a COFF object of objects refers to and
+    does not define (nm -u -A, step objects a call)."""
+    got, by_path = [], dict((str(o), o) for o in objects)
+    paths = list(by_path)
+    for i in range(0, len(paths), step):
+        for line in run([nm, "-u", "-A"] + paths[i:i + step]).stdout.splitlines():
+            m = re.match(r"^(.*?):\s+U\s+(\S+)$", line)
+            if m and m.group(1) in by_path:
+                got.append((by_path[m.group(1)], m.group(2)))
+    return got
 
 
 def windows_elf_name(name):
@@ -6326,6 +6621,13 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
         return ["windows link: not made: no C library DLL (%s) in %s with a start-up part" % (
             ", ".join(args.windows_library or probe.WINDOWS_C_LIBRARIES), dll_dir)]
 
+    # 4b. the game's sound work call: a counting entry in front of it, in
+    # the link's copies of the game objects that call it (windows_work_call)
+    work_swap, work_entry, work_note = windows_work_call(win, wrun, tools["nm"], game_objects,
+                                                         [o for s_, o in port_objects])
+    for o in work_entry:
+        source_of[o.name] = os.path.relpath(o.with_suffix(".s"), ROOT)
+
     # 5. the link, once for each C library
     force = []
     link_flags, link_flags_from = windows_link_flags(probe)
@@ -6333,8 +6635,8 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
 
     def link(library, image, extra=(), more=()):
         rsp = win / (image.stem + ".rsp")
-        rsp.write_text("\n".join('"%s"' % o for o in pobjs + game_objects + [start["start"], start[library]] +
-                                 list(more)) + "\n")
+        rsp.write_text("\n".join('"%s"' % o for o in pobjs + work_entry + [work_swap.get(o, o) for o in game_objects] +
+                                 [start["start"], start[library]] + list(more)) + "\n")
         return wrun([tools["lld"]] + link_flags + ["/ENTRY:" + rt.WINDOWS_ENTRY,
                                                            "/MAP:" + str(image.with_suffix(".map")),
                                                            "/OUT:" + str(image)] + force + list(extra) +
@@ -6442,6 +6744,7 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
     lines.append("  " + left_out_line(left_out, "windows", allowed))
     for src, other in sorted(scratch.items()):
         lines.append("  %s built from %s in its place (--windows-source)" % (src, other))
+    lines.append("  the game's sound work call: %s" % work_note)
     for library, image, wrong, pulled in per_library:
         mine = [r for r in urows if library in r[6].split(", ")]
         counts = collections.Counter(r[0] for r in mine)
@@ -6464,6 +6767,280 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
                              tables, wdem)
     (win / "link.log").write_text("\n".join(log))
     return lines
+
+
+def windows_work_entry_text(target):
+    """The counting entry's assembly for the msvc target (COFF): the
+    work_call_plan entry's two names with the underscore a COFF object puts
+    in front of a C name, and no ELF directives; it jumps to target, the
+    work call's own COFF name, quoted (a decorated name has '@'). Its
+    feature symbol says it has no exception handlers, as the compiler's
+    objects say it, so an image linked with safe exception handlers takes
+    it too."""
+    return "\n".join([WORK_HEAD, "\t.def\t@feat.00;", "\t.scl\t3;", "\t.type\t0;", "\t.endef",
+                      "\t.globl\t@feat.00", ".set @feat.00, 1",
+                      "\t.text", "\t.globl\t_%s" % WORK_ENTRY, "_%s:" % WORK_ENTRY,
+                      "\tlock incl\t_%s" % WORK_COUNTER, '\tjmp\t"%s"' % target, "\t.data",
+                      "\t.globl\t_%s" % WORK_COUNTER, "\t.p2align\t2", "_%s:" % WORK_COUNTER, "\t.long\t0", ""])
+
+
+def windows_work_call(win, wrun, nm, game_objects, port_objects, work=None):
+    """The game's sound work call in the Windows link, as work_call_plan
+    puts it in an ELF link: ({game object: its copy}, [the entry's object],
+    the summary's words). The game objects that call the work call (work,
+    or sound_work_call's) by a name one port object defines are copied to
+    windows/work-call/ under their own file names, with the call pointed at
+    the entry (llvm-objcopy --redefine-sym); the entry adds one to the
+    counter and jumps on to that name. ({}, [], why not) when it cannot be
+    done: the images are then linked as before."""
+    work = work or sound_work_call()
+    if not work:
+        return {}, [], "not counted (no function of %s has %s's call as its whole body)" % (
+            SOUND_FOLDER, SOUND_PUMP)
+    callers = collections.defaultdict(set)
+    for obj, n in coff_undefined(nm, game_objects):
+        if work_call_name(n, work):
+            callers[n].add(obj)
+    if not callers:
+        return {}, [], "not counted (no game object calls %s)" % work
+    defined = set()
+    for obj in port_objects:
+        defined |= coff_symbols(nm, obj)[0]
+    names = sorted(n for n in callers if n in defined)
+    if len(names) != 1:
+        return {}, [], "not counted (%s defined by a port object)" % (
+            "none of its names (%s) is" % ", ".join(sorted(callers)) if not names else
+            "%d of its names are" % len(names))
+    name = names[0]
+    if '"' in name or not name.isprintable():
+        return {}, [], "not counted (its name %s cannot be named in the entry)" % name
+    objcopy = find_tool("llvm-objcopy")
+    if not objcopy:
+        return {}, [], "not counted (it needs llvm-objcopy)"
+    wdir = win / "work-call"
+    if wdir.exists():
+        shutil.rmtree(wdir)
+    wdir.mkdir(parents=True)
+    src, entry = wdir / "work-call.s", wdir / "work-call.obj"
+    src.write_text(windows_work_entry_text(name))
+    p = wrun(["clang", "--target=i686-pc-windows-msvc", "-c", src, "-o", entry])
+    if p.returncode or not entry.exists():
+        return {}, [], "not counted (the counting entry does not assemble: %s)" % first_error(p.stderr)[2]
+    swap = {}
+    for obj in sorted(callers[name]):
+        copy = wdir / obj.name
+        if copy in swap.values() or wrun([objcopy, "--redefine-sym", "%s=_%s" % (name, WORK_ENTRY), obj,
+                                          copy]).returncode or not copy.exists():
+            return {}, [], "not counted (llvm-objcopy did not copy %s)" % obj.name
+        swap[obj] = copy
+    return swap, [entry], "a counting entry in front of %s for %d game object%s (windows/work-call/)" % (
+        name, len(swap), "" if len(swap) == 1 else "s")
+
+
+def windows_run_env(env):
+    """The run's settings as the Windows program under Wine sees them: each
+    HALO2_PORT_DRIVE_<LETTER> folder and each of WINDOWS_PATH_SETTINGS given
+    as a host path (one that starts with '/') becomes a path on Wine's drive
+    Z:; the rest is left as it is. Changes env in place and returns it."""
+    for name in list(env):
+        if (name.startswith(WINDOWS_DRIVE_PREFIX) or name in WINDOWS_PATH_SETTINGS) and env[name].startswith("/"):
+            env[name] = "Z:" + env[name]
+    return env
+
+
+def windows_end_kind(missing, crashed, interrupted, waited_out, status, said_still):
+    """The Windows run's "ended" row's kind, in the words the Linux run's
+    row uses: missing function, fault (the start-up's crash report),
+    interrupt (Ctrl+C), time limit (the start-up's own end at
+    HALO2_PORT_WINDOWS_SECONDS), exit; and "no status" when a desktop run's
+    status file never came."""
+    if missing:
+        return "missing function"
+    if crashed:
+        return "fault"
+    if interrupted:
+        return "interrupt"
+    if waited_out:
+        return "no status"
+    if status == WINDOWS_TIME_STATUS or said_still:
+        return "time limit"
+    return "exit"
+
+
+def windows_image_process(image, marker):
+    """(pid, base) of the process whose environment holds marker (a
+    NAME=VALUE string the run alone has) and whose memory maps the image's
+    file from its first byte (base, from /proc/PID/maps); None when there
+    is none. So the run's Wine process is found wherever Wine started it:
+    the plain start runs the image in the process link.py starts, the
+    desktop start a few processes down."""
+    real = os.path.realpath(str(image))
+    want = marker.encode()
+    for entry in os.listdir("/proc"):
+        if not entry.isdigit():
+            continue
+        try:
+            with open("/proc/%s/environ" % entry, "rb") as f:
+                if want not in f.read().split(b"\0"):
+                    continue
+            with open("/proc/%s/maps" % entry) as f:
+                for line in f:
+                    parts = line.split(None, 5)
+                    if len(parts) == 6 and int(parts[2], 16) == 0 and parts[5].rstrip("\n") == real:
+                        return int(entry), int(parts[0].split("-")[0], 16)
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+def child_subreaper(on):
+    """Make this process the parent of its orphaned descendants, or stop
+    (prctl's PR_SET_CHILD_SUBREAPER): True when the host took it. An
+    orphan that came while it was on stays this process's child."""
+    try:
+        import ctypes
+        prctl = ctypes.CDLL(None, use_errno=True).prctl
+        return prctl(PR_SET_CHILD_SUBREAPER, 1 if on else 0, 0, 0, 0) == 0
+    except (OSError, AttributeError, TypeError):
+        return False
+
+
+def coff_section(path, name):
+    """The bytes of a COFF object's section of that name, as its file holds
+    them (from the section table after the 20-byte file header), or None
+    when the file has no such section or is no COFF object of this kind."""
+    try:
+        data = Path(path).read_bytes()
+        if struct.unpack_from("<H", data, 0)[0] != COFF_I386:
+            return None
+        count, = struct.unpack_from("<H", data, 2)
+        optional, = struct.unpack_from("<H", data, 16)
+        for i in range(count):
+            at = 20 + optional + 40 * i
+            sname = data[at:at + 8].rstrip(b"\0").decode("ascii", "replace")
+            size, offset = struct.unpack_from("<II", data, at + 16)
+            if sname == name:
+                return data[offset:offset + size] if offset + size <= len(data) else None
+    except (OSError, struct.error):
+        pass
+    return None
+
+
+def windows_progress_fields(probe, win, rows):
+    """[(label, address, struct format)] for the PROGRESS_FIELDS the
+    Windows run's image has (rows: its map's [(address, name)]; a C global
+    is _NAME there), and a note on any it cannot read. Each field's offset
+    and size are the Windows build's own, which may differ from the host's
+    (a 64-bit field is 8-aligned there): a table of them (offsetof, sizeof)
+    is compiled with the probe's command for the port's C files on Windows
+    (WINDOWS_PORT_CC, then over the runtime's stand-in headers, as the
+    Windows step builds those files) and read back from the object's data
+    section (coff_section); nothing is run."""
+    addresses = dict((n, a) for a, n in rows)
+    got, missing = [], []
+    cc = list(getattr(probe, "WINDOWS_PORT_CC", None) or [])
+    host_headers = getattr(probe, "WINDOWS_HOST_HEADERS", None)
+    for folder in sorted(set(f[1] for f in PROGRESS_FIELDS)):
+        fields = [f for f in PROGRESS_FIELDS if f[1] == folder]
+        if not cc or not all("_" + r[5] in addresses for r in fields) or \
+                not (ROOT / folder / fields[0][2]).exists():
+            missing += [r[0] for r in fields]
+            continue
+        hdir = win / "progress"
+        hdir.mkdir(parents=True, exist_ok=True)
+        stem = os.path.basename(folder)
+        src, obj = [os.path.relpath(hdir / (stem + x), ROOT) for x in ("-offsets.c", "-offsets.obj")]
+        (ROOT / src).write_text(
+            "/* generated by port/link.py: the offsets and sizes of the fields --windows-run reads, as the "
+            "Windows build lays them out */\n#include <stddef.h>\n#include \"%s\"\nunsigned int "
+            "port_link_offsets[] = {\n%s};\n" % (fields[0][2], "".join(
+                "\t(unsigned int)offsetof(%s, %s), (unsigned int)sizeof(((%s *)0)->%s),\n" % (r[3], r[4], r[3], r[4])
+                for r in fields)))
+        tries = [cc + ["-I" + folder, "-c", src, "-o", obj]]
+        if host_headers and (ROOT / host_headers).is_dir():
+            tries.append(cc + ["-I" + host_headers, "-I" + folder, "-c", src, "-o", obj])
+        vals = None
+        for cmd in tries:
+            if run(cmd).returncode == 0:
+                table = coff_section(ROOT / obj, ".data")
+                if table is not None and len(table) >= 8 * len(fields):
+                    vals = struct.unpack_from("<%dI" % (2 * len(fields)), table)
+                break
+        if vals is None:
+            missing += [r[0] for r in fields]
+            continue
+        for i, r in enumerate(fields):
+            fmt = {4: "<I", 8: "<Q"}.get(vals[2 * i + 1])
+            if fmt:
+                got.append((r[0], addresses["_" + r[5]] + vals[2 * i], fmt))
+            else:
+                missing.append(r[0])
+    return got, ("not read: " + ", ".join(missing)) if missing else ""
+
+
+class WindowsProgressReader(threading.Thread):
+    """Reads the progress fields of the Windows run's image (fields:
+    [(label, address in the image's map, struct format)]; the devices'
+    counters, windows_progress_fields, and the sound work calls,
+    windows_work_call) from the run's Wine process while it runs, every
+    PROGRESS_INTERVAL seconds, as ProgressReader reads a Linux run's: rows
+    of (seconds, values) when the values changed, from the first read. The
+    process is looked for every WINDOWS_FIND_EVERY seconds until found
+    (windows_image_process, by marker: the run's own HALO2_PORT_ROOT
+    setting). Reading ends when the process has ended (its memory reads
+    nothing) or at stop(); problem says why nothing was read, when nothing
+    was."""
+
+    def __init__(self, image, marker, fields, t0):
+        threading.Thread.__init__(self, daemon=True)
+        self.image, self.marker, self.fields, self.t0 = image, marker, list(fields), t0
+        self.rows, self.done = [], threading.Event()
+        self.pid, self.problem = None, "the run's process was not found"
+
+    def run(self):
+        mem, last, searched, base = None, None, 0.0, None
+        try:
+            while not self.done.wait(PROGRESS_INTERVAL):
+                if mem is None:
+                    if time.time() - searched < WINDOWS_FIND_EVERY:
+                        continue
+                    searched = time.time()
+                    found = windows_image_process(self.image, self.marker)
+                    if found is None:
+                        continue
+                    self.pid, base = found
+                    try:
+                        mem = open("/proc/%d/mem" % self.pid, "rb", buffering=0)
+                    except OSError as e:
+                        self.problem = "the run's process (%d) cannot be read: %s" % (self.pid, e.strerror)
+                        return
+                values, why = [], ""
+                for label, address, fmt in self.fields:
+                    size = struct.calcsize(fmt)
+                    try:
+                        mem.seek(address - WINDOWS_BASE + base)
+                        data = mem.read(size)
+                    except (OSError, ValueError, OverflowError) as e:
+                        data, why = b"", getattr(e, "strerror", None) or str(e)
+                    if len(data) != size:
+                        why = why or "it read %d bytes of %s" % (len(data), label)
+                        break
+                    values.append(struct.unpack(fmt, data)[0])
+                if len(values) != len(self.fields):
+                    if last is None:
+                        self.problem = "the run's process (%d) cannot be read: %s" % (self.pid, why)
+                    return                   # the process has ended
+                self.problem = ""
+                if tuple(values) != last:
+                    last = tuple(values)
+                    self.rows.append((time.time() - self.t0, last))
+        finally:
+            if mem is not None:
+                mem.close()
+
+    def stop(self):
+        self.done.set()
+        self.join(5)
 
 
 def windows_host_path(path):
@@ -6603,14 +7180,24 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
         env["HALO2_PORT_FRAME_FILE"] = str(frame_file)
         if args.frame > 0:
             env["HALO2_PORT_FRAME_NUMBER"] = str(args.frame)
-    for name in list(env):
-        # the user's folders and this run's files as the Windows program sees them
-        if (name.startswith("HALO2_PORT_DRIVE_") or name in ("HALO2_PORT_GAMEPAD_SCRIPT", "HALO2_PORT_FRAME_FILE")) \
-                and env[name].startswith("/"):
-            env[name] = "Z:" + env[name]
+    # the user's folders and files and this run's as the Windows program sees them
+    windows_run_env(env)
+    # what the run reached, read while it goes: the devices' counters as the
+    # Windows build lays them out (windows_progress_fields), and the game's
+    # sound work calls, where the link counts them (windows_work_call)
+    map_rows = windows_map(image.with_suffix(".map"))[0]
+    pfields, pnote = windows_progress_fields(probe, win, map_rows)
+    counter = next((a for a, n in map_rows if n == "_" + WORK_COUNTER), None)
+    if counter is not None:
+        pfields.append((WORK_LABEL, counter, "<I"))
+    reaper = False
     t0 = time.time()
+    reader = WindowsProgressReader(image, "HALO2_PORT_ROOT=" + env["HALO2_PORT_ROOT"], pfields, t0) \
+        if pfields else None
     out_path, err_path = rdir / "stdout.txt", rdir / "stderr.txt"
     where, whole, waited_out, stopped_at = "", None, False, None
+    if reader is not None:
+        reader.start()
     if args.windows_desktop:
         # a desktop of Wine's own with no display driver: the image's output
         # and status come back through files (windows_desktop_start); Wine's
@@ -6624,6 +7211,10 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
         with open(batch, "w", newline="") as f:
             f.write(text)
         status_path = rdir / "status.txt"
+        # the image's process is an orphan a few processes down: link.py its
+        # parent while the run goes, so the counter can be read (a host may
+        # let a process read only its descendants' memory)
+        reaper = reader is not None and child_subreaper(True)
         with open(rdir / "wine-stdout.txt", "wb") as fo, open(rdir / "wine-stderr.txt", "wb") as fe:
             wine_status, stopped_at = windows_wait(cmd, rdir, env, fo, fe, getattr(rt, "no_randomisation", None))
         until = time.time() + WINDOWS_INTERRUPT_WAIT if stopped_at is not None else t0 + seconds + WINDOWS_DESKTOP_GRACE
@@ -6648,6 +7239,10 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
             status, stopped_at = windows_wait([wine, str(image)], rdir, env, fo, fe,
                                               getattr(rt, "no_randomisation", None))
     took = time.time() - t0
+    if reader is not None:
+        reader.stop()
+    if reaper:
+        child_subreaper(False)
     if stopped_at is not None:
         getattr(args, "interrupted", []).append("the Windows run (Ctrl+C after %.0f s)" % stopped_at)
     outs = out_path.read_text(errors="replace").replace("\r", "")
@@ -6722,6 +7317,10 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
     else:
         stop = "ended with exit %s" % status
     rlines.append(("status", str(status), stop, "%.1f s" % took, "" if started else "the start-up did not finish"))
+    # how the run ended, in one row whatever the kind, as the Linux run's
+    # run.txt has it ("ended", kind, the words of the status row)
+    rlines.append(("ended", windows_end_kind(m, c, stopped_at is not None, waited_out, status,
+                                             "still running after" in both), stop, "", ""))
     if args.windows_desktop:
         rlines.append(("desktop", desktop, args.windows_desktop + ", no display driver",
                        "the program's status 0x%08X" % whole if whole is not None else "no status written", ""))
@@ -6729,6 +7328,22 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
     if pads:
         rlines.append(("pad", "runtime", "%d lines; last: %s" % (len(pads), pads[-1]), "", ""))
     note = ""
+    if reader is not None:
+        # what it reached while it ran (WindowsProgressReader), in
+        # progress.tsv and the words of the Linux run's progress row
+        if reader.rows:
+            with open(win / "progress.tsv", "w") as fo:
+                fo.write("seconds\t" + "\t".join(f[0] for f in pfields) + "\n")
+                for t, v in reader.rows:
+                    fo.write("%.2f\t%s\n" % (t, "\t".join(str(x) for x in v)))
+            psum = progress_summary(pfields, reader.rows)[0]
+            rlines.append(("progress", "", psum, "progress.tsv", pnote))
+            note += "; what it reached (windows/progress.tsv): %s%s" % (psum, "; " + pnote if pnote else "")
+        else:
+            rlines.append(("progress", "", "", "", "not read: " + reader.problem + ("; " + pnote if pnote else "")))
+            note += "; what it reached: not read (%s)" % reader.problem
+    elif pnote:
+        rlines.append(("progress", "", "", "", pnote))
     if frame_file is not None:
         fn = frame_numbers(frame_file)
         fnote = "the newest frame: %d x %d, %d pixels not black, %d distinct colours" % fn[:4] if fn \
@@ -6879,6 +7494,90 @@ def count_calls_text(rows):
     lines += ["\t.data", "\t.globl\t%s" % COUNT_TABLE, "\t.p2align\t2", "%s:" % COUNT_TABLE,
               "\t.zero\t%d" % (4 * max(1, len(rows))), "\t.section\t.note.GNU-stack,\"\",@progbits", ""]
     return "\n".join(lines)
+
+
+# The game's sound update: its work call, the port/sound function whose whole
+# body is the device's pump (SOUND_PUMP: a render that delivers the
+# completion callbacks, which only the game's work call does). The console's
+# sound hardware plays between the game's calls; the device renders on the
+# game's calls and, while a host output plays, on a clock of its own, so the
+# mixer's frame moves without the game. Every link of ELF objects whose game
+# objects call the work call puts a counting entry in front of it
+# (work_call_plan; the entry adds one to WORK_COUNTER and jumps on), and a
+# run reads the counter with the devices' (progress.tsv, WORK_LABEL). The
+# name is read from the port's file (sound_work_call), not kept here.
+SOUND_FOLDER, SOUND_PUMP = "port/sound", "sound_pump"
+WORK_ENTRY, WORK_COUNTER = "port_link_work_entry", "port_link_work_calls"
+WORK_LABEL = "sound work calls"
+WORK_HEAD = """# generated by port/link.py: a counting entry in front of the game's sound
+# work call. The game's objects call the entry in place of the call's name;
+# it adds one to %s, which the run reads while it goes, and jumps on to the
+# definition, so the call's arguments, result and stack are the definition's
+# own.
+""" % WORK_COUNTER
+SOUND_WORK_RE = re.compile(r"^(?!static\b)[^\n;{}#]*?\b(\w+)\s*\(\s*void\s*\)\s*\{\s*%s\s*\(\s*\)\s*;\s*\}" %
+                           SOUND_PUMP, re.M)
+
+
+def sound_work_call():
+    """The game's sound work call's name: the one function of SOUND_FOLDER's
+    C files (tests left out) whose whole body is SOUND_PUMP's call, or
+    None."""
+    found = set()
+    for path in sorted((ROOT / SOUND_FOLDER).glob("*.c")):
+        if path.name.endswith("_test.c"):
+            continue
+        try:
+            found.update(SOUND_WORK_RE.findall(path.read_text(errors="replace")))
+        except OSError:
+            pass
+    return found.pop() if len(found) == 1 else None
+
+
+def work_call_name(name, work):
+    """Whether an object's name is the work call's (work, a plain name): a
+    plain C name, a Microsoft-decorated one (_name@N, @name@N) or an
+    Itanium one."""
+    return bool(work) and (name == work or (C_DECORATED_RE.match(name) is not None and c_name(name) == work) or
+                           re.match(r"_Z%d%sv$" % (len(work), work), name) is not None)
+
+
+def work_call_plan(tables, built, link_names, work=None):
+    """(the counting entry's assembly, {game object: {name: WORK_ENTRY}},
+    the name) for the game objects that call the sound work call (work, or
+    sound_work_call's), when one name of it is called and some object of
+    the link defines it; (None, {}, note) otherwise. The entry jumps to the
+    name as the link's copies of the objects have it (link_names)."""
+    work = work or sound_work_call()
+    if not work:
+        return None, {}, "no function of %s has %s's call as its whole body" % (SOUND_FOLDER, SOUND_PUMP)
+    defined = set(n for syms in tables.values() for n, t, size in syms if t not in UNDEF_TYPES)
+    callers = collections.defaultdict(set)
+    for r in built:
+        for n, t, size in tables.get(r["object"], ()):
+            if t in UNDEF_TYPES and work_call_name(n, work):
+                callers[n].add(r["object"])
+    if not callers:
+        return None, {}, "no game object calls %s" % work
+    names = sorted(n for n in callers if n in defined)
+    if len(names) != 1:
+        return None, {}, "%s defined in the link" % (
+            "none of its names (%s) is" % ", ".join(sorted(callers)) if not names else
+            "%d of its names are" % len(names))
+    name = names[0]
+    # the name as the link's copies have it ('@' replaced by one of
+    # LINK_NAME_CHARS), quoted for the assembler; a name that still has '@'
+    # (--no-rename) would be read as a symbol version by the linkers
+    target = link_names.get(name, name)
+    if "@" in target or '"' in target or not target.isprintable():
+        return None, {}, "its name %s cannot be linked from the entry (--no-rename)" % target
+    text = "\n".join([WORK_HEAD, "\t.text", "\t.globl\t%s" % WORK_ENTRY, "\t.type\t%s, @function" % WORK_ENTRY,
+                      "%s:" % WORK_ENTRY, "\tlock incl\t%s" % WORK_COUNTER, '\tjmp\t"%s"' % target,
+                      "\t.size\t%s, .-%s" % (WORK_ENTRY, WORK_ENTRY), "\t.data", "\t.globl\t%s" % WORK_COUNTER,
+                      "\t.type\t%s, @object" % WORK_COUNTER, "\t.p2align\t2", "%s:" % WORK_COUNTER,
+                      "\t.zero\t4", "\t.size\t%s, 4" % WORK_COUNTER,
+                      "\t.section\t.note.GNU-stack,\"\",@progbits", ""])
+    return text, dict((o, {name: WORK_ENTRY}) for o in callers[name]), name
 
 
 def symbol_address(image, name):
@@ -7720,12 +8419,22 @@ def main():
                          "and the frame file's picture (with --frame): samples.tsv, scripts.tsv, and "
                          "run.txt's lines on the functions the main thread spent its samples in, the "
                          "game time's steps back and the pictures seen again")
-    ap.add_argument("--watch", action="append", default=[], metavar="NAME[+OFFSET|->OFFSET...][:SIZE]",
-                    help="with --sample: also read SIZE bytes (default 4, at most 8) at each sample, "
-                         "from the global NAME (its name in the game's source): +OFFSET adds to the "
-                         "address, ->OFFSET reads the pointer there and adds OFFSET to it (steps "
-                         "chain: NAME->0x44->0x2c); watch.tsv, a row each time a value changes "
-                         "(repeatable)")
+    ap.add_argument("--watch", action="append", default=[],
+                    metavar="[LABEL=]NAME[+OFFSET|-OFFSET|->OFFSET|+[INDEX&MASK]*SCALE...][:SIZE|:float[N]|:double]",
+                    help="with --sample: also read a value at each sample, from the global NAME (its name "
+                         "in the game's source): +OFFSET or -OFFSET adds to the address, ->OFFSET reads "
+                         "the pointer there and adds OFFSET to it (steps chain: NAME->0x44->0x2c), "
+                         "+[INDEX&MASK]*SCALE adds an index times SCALE, INDEX being an earlier watch's "
+                         "LABEL or an expression read as 4 bytes (&MASK and *SCALE may be left out; an "
+                         "index all ones under its mask is the game's none, and the watch has no value): "
+                         "OBJECTS->0x44->8+[unit&0xffff]*12->0x64:float3 after unit=PLAYERS->0x44->0x2c. "
+                         ":SIZE reads SIZE bytes as a whole number (default 4, at most 8), :float one "
+                         "float (:float2 to :float4 that many in a row), :double one double; watch.tsv, "
+                         "a row each time a value changes (repeatable)")
+    ap.add_argument("--script-depth", type=int, default=HS_TREE_DEPTH, metavar="N",
+                    help="with --sample: how many levels of calls scripts.tsv shows of the expression a "
+                         "script thread evaluates (default %d, at most %d; %d nodes a level, %d arguments "
+                         "a call)" % (HS_TREE_DEPTH, HS_TREE_MOST, HS_TREE_NODES_LEVEL, HS_TREE_ARGUMENTS))
     ap.add_argument("--frame", nargs="?", type=int, const=0, default=None, metavar="N",
                     help="with --run: the graphics device writes presented frame N (without N: the "
                          "newest, at most once a second) to the run's folder; run.txt gives the "
@@ -7809,6 +8518,19 @@ def main():
     args.scratch_sources, wrong = scratch_sources(args.source)
     if wrong:
         sys.exit(wrong)
+    # --watch: a spec that cannot be read is refused before anything is
+    # built (one whose global the image lacks is listed after the run)
+    labels = {}
+    for i, spec in enumerate(args.watch):
+        try:
+            label, expr, kind = watch_parse(spec, labels)
+        except WatchError as e:
+            sys.exit("--watch %s: %s" % (spec, e))
+        if label:
+            labels[label] = (i, kind)
+    if not 1 <= args.script_depth <= HS_TREE_MOST:
+        sys.exit("--script-depth %d: the levels shown are 1 to %d" % (args.script_depth, HS_TREE_MOST))
+    set_script_depth(args.script_depth)
     if args.windows_desktop is not None:
         if args.windows_run is None or not args.windows:
             sys.exit("--windows-desktop goes with --windows and --windows-run: it says where that run starts "
@@ -8064,11 +8786,40 @@ def main():
             for ms, lin in data_renames.items():
                 unlink.pop(link_names.get(ms, ms), None)
                 link_names[ms] = lin
-        if link_names or weaken or game_renames or linux_aside:
+        # the game's sound work call: a counting entry in front of it
+        # (work_call_plan), named in the link's copies of its callers only
+        # (the lists below keep the game's own name)
+        work_text, work_renames, work_name = work_call_plan(tables, built, link_names)
+        own_maps = game_renames
+        if work_text:
+            wdir = out / "work-call"
+            wdir.mkdir(parents=True, exist_ok=True)
+            ws, wo = wdir / "work-call.s", wdir / "work-call.o"
+            ws.write_text(work_text)
+            if wo.exists():
+                wo.unlink()
+            p = run((["gcc", "-m32"] if args.compiler == "gcc" else ["clang", "--target=i686-linux-gnu"]) +
+                    ["-c", "-o", os.path.relpath(wo, ROOT), os.path.relpath(ws, ROOT)])
+            if p.returncode == 0 and wo.exists():
+                port_built.append({"file": os.path.relpath(ws, ROOT), "status": "built",
+                                   "object": os.path.relpath(wo, ROOT)})
+                port_objects.append(wo)
+                tables[os.path.relpath(wo, ROOT)] = [(unlink.get(n, n), t, size) for n, t, size in read_symbols(wo)]
+                own_maps = collections.defaultdict(dict, ((k, dict(v)) for k, v in game_renames.items()))
+                for o, m in work_renames.items():
+                    own_maps[o].update(m)
+                say("the game's sound work call: a counting entry in front of %s for %d game object%s "
+                    "(work-call/)" % (work_name, len(work_renames), "" if len(work_renames) == 1 else "s"))
+            else:
+                say("the game's sound work call: the counting entry does not assemble: %s" %
+                    first_error(p.stderr)[2])
+        else:
+            say("the game's sound work call: not counted (%s)" % work_name)
+        if link_names or weaken or own_maps or linux_aside:
             link_keys = [r["object"] for r in built + port_built]
             link_objects, rename_note = rename_objects(
                 objects + port_objects, link_keys, tables,
-                link_names, out / "link-objects", args.jobs, weaken, game_renames, linux_aside)
+                link_names, out / "link-objects", args.jobs, weaken, own_maps, linux_aside)
             say("link names: %s" % rename_note)
             # a Microsoft-named definition that stepped aside is local in the
             # link's copy of its object (one objcopy could not copy keeps it,
@@ -8745,18 +9496,26 @@ def main():
                     for i, r in enumerate(run_lines, 1):
                         fo.write("%d\t%s\t%s\t%s\t%s\t%d\n" % (i, r[1], r[2], r[3], r[4],
                                                                len(fills.get(r[3], ()))))
+            # how the run ended, in one row of run.txt whatever the kind
+            # ("ended", kind, the note's words): fault, missing function,
+            # signal, time limit, interrupt or exit
+            end_kind, end_note = None, ""
             if stopped_at_stand_in:
-                run_note += "; the run stopped at %s: %s (%s)%s" % (
+                end_note = "the run stopped at %s: %s (%s)%s" % (
                     "a missing function whose stand-in cannot return" if args.run_through else
                     "the first missing function", m.group(2), m.group(1), ", called from " +
                     where(int(m.group(4), 16) - 1) if m.group(4) else "")
+                run_note += "; " + end_note
+                end_kind = "missing function"
             elif f:
                 sig, ip, near = fault_description(rnames, errs, f, len(left))
                 if sig == TIME_SIGNAL and status is None:
                     near = stopped_by
-                    run_note += "; %s: at %s it was in %s" % (
+                    end_note = "%s: at %s it was in %s" % (
                         still_going, "the time limit" if stopped_by == "the time limit" else "the interrupt",
                         where(ip))
+                    run_note += "; " + end_note
+                    end_kind = "time limit" if stopped_by == "the time limit" else "interrupt"
                     # each thread as /proc showed it just before the signal:
                     # what it waited in, and the image's code on its stack
                     ranges_t = ranges_x
@@ -8795,10 +9554,16 @@ def main():
                     tnote = time_end_note(ended, errs)
                     if tnote:
                         run_note += "; " + tnote
+                        end_note += "; " + tnote
                         run_lines.append(("end", "time limit" if stopped_by == "the time limit" else "Ctrl+C",
                                           tnote, "", ""))
                 else:
-                    run_note += "; the run stopped at signal %d in %s: %s" % (sig, where(ip), near)
+                    end_note = "the run stopped at signal %d in %s: %s" % (sig, where(ip), near)
+                    run_note += "; " + end_note
+                    # the time limit's signal from outside the run (not this
+                    # run's limit) is a signal; any other the handler reports
+                    # is a fault
+                    end_kind = "signal" if sig == TIME_SIGNAL else "fault"
                 run_lines.append(("signal", str(sig), where(ip), near, ""))
                 # the code addresses among the stack's top words: return
                 # addresses of the calls that led there (and stale ones),
@@ -8826,21 +9591,29 @@ def main():
                     run_note += "; its callers by the frame pointer chain (%d, innermost first; run.txt): %s" % (
                         len(chain), " <- ".join(short_place(w) for w in chain[:16]))
             elif status is not None and status < 0:
-                run_note += "; the run ended by signal %d (run.log)" % -status
+                end_note = "the run ended by signal %d (run.log)" % -status
                 rs = list(RUNTIME_STOP_RE.finditer(errs))
                 if rs:
                     r = rs[-1]
-                    run_note += "; the port runtime refused %s of %s, called from %s" % (
+                    end_note += "; the port runtime refused %s of %s, called from %s" % (
                         r.group(1), data_where(int(r.group(2), 16)), where(int(r.group(3), 16) - 1))
+                run_note += "; " + end_note
+                end_kind = "signal"
             elif status is None:
-                run_note += "; %s (stopped; run.log)" % still_going
+                end_note = "%s (stopped; run.log)" % still_going
+                run_note += "; " + end_note
+                end_kind = "time limit" if stopped_by == "the time limit" else "interrupt"
                 tnote = time_end_note(ended, errs)
                 if tnote:
                     run_note += "; " + tnote
+                    end_note += "; " + tnote
                     run_lines.append(("end", "time limit" if stopped_by == "the time limit" else "Ctrl+C",
                                       tnote, "", ""))
             else:
-                run_note += "; the run ended with exit %s (run.log)" % status
+                end_note = "the run ended with exit %s (run.log)" % status
+                run_note += "; " + end_note
+                end_kind = "exit"
+            run_lines.append(("ended", end_kind, end_note, "", ""))
             if whole_note:
                 run_note += "; " + whole_note
             if trace is not None:

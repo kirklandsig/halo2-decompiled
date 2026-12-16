@@ -5012,6 +5012,12 @@ struct s_weapon_projectile_creation
 // scale_vector_by_double on mean, inherited speed, projection or correction 1118/916/1122/1143.
 // All four double scales also raised 0x1a4c00 to 19 in preview.
 // function_11d580 with only the parallel output 1071 (extra call and different dot grouping).
+// M3 lane 5 r333 (fast screen with 0x1055b0, 0x101fb0 and 0xfd980 MATCH; control 734 at 5197 B), earlier forms
+// re-measured on the 734 body: the player flag set directly (`player_controlled = player_index != NONE;`) 1143
+// (5185 B, first +0x75); markers read by index with no marker pointer 1099 (retail's 5212 B, first +0x1); the
+// tracer set by one test (`== 0.0f || counter++ >= limit`) 1114; the actor's rejected target cleared once under
+// one negated test 734 (same score, main's two clears kept); the player flag, one tracer test and one clear
+// together 1109 (5185 B). Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
