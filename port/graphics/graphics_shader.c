@@ -73,7 +73,7 @@ struct port_spirv
 	int constants;
 	uint32_t int_ids[PORT_U_VECTORS_ROOM];
 	/* other integer constants: their values and ids */
-	uint32_t int_values[16], int_value_ids[16];
+	uint32_t int_values[32], int_value_ids[32];
 	int ints;
 	uint32_t true_id;
 	uint32_t t_int_pair;           /* a structure of two 32-bit integers (a wide product), made when first needed */
@@ -208,7 +208,7 @@ static uint32_t port_i(struct port_spirv *s, int value)
 	return s->int_ids[value];
 }
 
-/* any other 32-bit signed integer constant (made once; at most sixteen) */
+/* any other 32-bit signed integer constant (made once; at most 32, since round 359: 16 before) */
 static uint32_t port_int(struct port_spirv *s, uint32_t value)
 {
 	int i;
@@ -676,6 +676,50 @@ static uint32_t port_iselect(struct port_spirv *s, uint32_t condition, uint32_t 
 	return id;
 }
 
+/* round 359 (speed): a float to a 32-bit integer, its fraction dropped
+   (towards 0), as the software path's (long) of a float gives it on the
+   host's processor: from the float's bits alone, in whole-number steps.
+   The host device made each conversion (OpConvertFToS) a pixel at a time,
+   with tests for a number out of range (llvmpipe on the 32-bit host: the
+   saturating conversion, a scalar step and two compares for each of the
+   eight pixels); these steps are on all the pixels at once. The exponent
+   e and the 24 bits of the number m (the hidden bit set): from 2 to the
+   23 up (e of 150 and above) m shifted up by e less 150, below it shifted
+   down by 150 less e (below 1, e under 127, 0); the sign then put on.
+   Where the number is 2 to the 31 or more either way, infinite or not a
+   number (e of 158 and above), 0x80000000, as the processor gives it (the
+   saturating conversion gave 0x7fffffff for a large positive number and 0
+   for not a number; the software path never took those). Every shift is
+   below 32 (the counts masked; a masked count is used only where it is
+   the count itself). HALO2_PORT_VULKAN_WHOLE_BITS=0: OpConvertFToS, as
+   before. A scratch program compared these steps, worked in C, with the
+   processor's conversion for all 2^32 floats: none differed */
+static int port_whole_bits = -1;
+
+static uint32_t port_whole(struct port_spirv *s, uint32_t x)
+{
+	uint32_t bits, e, m, up, down, size, sized, out_of_range;
+	if (port_whole_bits < 0)
+	{
+		char const *v = getenv("HALO2_PORT_VULKAN_WHOLE_BITS");
+		port_whole_bits = !(v && v[0] == '0' && !v[1]);
+	}
+	if (!port_whole_bits)
+		return port_un(s, OP_CONVERT_F_TO_S, s->t_int, x);
+	bits = port_un(s, OP_BITCAST, s->t_int, x);
+	e = port_ibin(s, OP_BITWISE_AND, port_ibin(s, OP_SHIFT_RIGHT_LOGICAL, bits, port_i(s, 23)), port_int(s, 0xff));
+	m = port_ibin(s, OP_BITWISE_OR, port_ibin(s, OP_BITWISE_AND, bits, port_int(s, 0x7fffff)), port_int(s, 0x800000));
+	up = port_ibin(s, OP_SHIFT_LEFT_LOGICAL, m,
+		port_ibin(s, OP_BITWISE_AND, port_ibin(s, OP_ISUB, e, port_int(s, 150)), port_i(s, 7)));
+	down = port_ibin(s, OP_SHIFT_RIGHT_LOGICAL, m,
+		port_ibin(s, OP_BITWISE_AND, port_ibin(s, OP_ISUB, port_int(s, 150), e), port_i(s, 31)));
+	size = port_iselect(s, port_cmp(s, OP_SGREATEREQUAL, e, port_int(s, 150)), up, down);
+	size = port_iselect(s, port_cmp(s, OP_SLESS, e, port_int(s, 127)), port_i(s, 0), size);
+	sized = port_iselect(s, port_cmp(s, OP_SLESS, bits, port_i(s, 0)), port_ibin(s, OP_ISUB, port_i(s, 0), size), size);
+	out_of_range = port_cmp(s, OP_SGREATEREQUAL, e, port_int(s, 158));
+	return port_iselect(s, out_of_range, port_int(s, 0x80000000u), sized);
+}
+
 /* round 240: the constant true, made once */
 static uint32_t port_true(struct port_spirv *s)
 {
@@ -859,7 +903,7 @@ static uint32_t port_level_ids(struct port_fragment *f, DWORD stage, int cube, u
 	coord[1] = v;
 	for (k = 0; k < 2; k++)
 	{
-		uint32_t whole = port_un(s, OP_CONVERT_F_TO_S, s->t_int, port_uniform(f, at, k)), place, low, first;
+		uint32_t whole = port_whole(s, port_uniform(f, at, k)), place, low, first;
 		bases[k] = whole;
 		/* the level's size: level 0's halved, never below one texel */
 		whole = port_ibin(s, OP_SHIFT_RIGHT_LOGICAL, whole, level);
@@ -871,7 +915,7 @@ static uint32_t port_level_ids(struct port_fragment *f, DWORD stage, int cube, u
 		place = port_xsub(s, place, offset);
 		low = port_ext1(s, GLSL_FLOOR, place);
 		weight[k] = port_select(s, linear, port_xsub(s, place, low), zero);
-		first = port_un(s, OP_CONVERT_F_TO_S, s->t_int, low);
+		first = port_whole(s, low);
 		for (i = 0; i < 2; i++)
 		{
 			places[k][i] = i ? port_ibin(s, OP_IADD, first, port_i(s, 1)) : first;
@@ -1078,7 +1122,7 @@ static uint32_t port_level3_ids(struct port_fragment *f, DWORD stage, uint32_t i
 	coord[2] = w;
 	for (k = 0; k < 3; k++)
 	{
-		uint32_t whole = port_un(s, OP_CONVERT_F_TO_S, s->t_int,
+		uint32_t whole = port_whole(s,
 			k < 2 ? port_uniform(f, at, k) : port_uniform(f, PORT_U_DEPTH, (int)stage)), place, low, first;
 		whole = port_ibin(s, OP_SHIFT_RIGHT_LOGICAL, whole, level);
 		size = port_iselect(s, port_bin(s, OP_SLESS, s->t_bool, whole, port_i(s, 1)), port_i(s, 1), whole);
@@ -1088,7 +1132,7 @@ static uint32_t port_level3_ids(struct port_fragment *f, DWORD stage, uint32_t i
 		place = port_xsub(s, place, offset);
 		low = port_ext1(s, GLSL_FLOOR, place);
 		weight[k] = port_select(s, linear, port_xsub(s, place, low), zero);
-		first = port_un(s, OP_CONVERT_F_TO_S, s->t_int, low);
+		first = port_whole(s, low);
 		for (i = 0; i < 2; i++)
 			x[k][i] = port_address_ids(f, k < 2 ? port_uniform(f, at, 2 + k) : port_uniform(f, PORT_U_ADDRESS_W, (int)stage),
 				i ? port_ibin(s, OP_IADD, first, port_i(s, 1)) : first, size, 0, &inside[k][i]);
@@ -1140,13 +1184,13 @@ static void port_read_ids(struct port_fragment *f, DWORD stage, int cube, uint32
 		port_select(s, minified, port_uniform(f, at + 1, 1), port_uniform(f, at + 1, 0)), half);
 	uint32_t whole = port_ext1(s, GLSL_FLOOR, lod), part = port_xsub(s, lod, whole);
 	uint32_t number = port_select(s, minified, port_select(s, port_cmp(s, OP_FGREATER, whole, last), last, whole), zero);
-	uint32_t level = port_un(s, OP_CONVERT_F_TO_S, s->t_int, number), layer = 0;
+	uint32_t level = port_whole(s, number), layer = 0;
 	uint32_t here = port_id(s), blend = port_id(s), joined = port_id(s), texel, next, weighed, weighs, result;
 	uint32_t first_block, second_block;   /* where each level's read ends (port_level_ids) */
 	part = port_select(s, port_bool2(s, OP_AND, port_bool2(s, OP_AND, minified, mip_linear),
 		port_cmp(s, OP_FLESS, number, last)), part, zero);
 	if (cube == 1)
-		layer = port_un(s, OP_CONVERT_F_TO_S, s->t_int, face);
+		layer = port_whole(s, face);
 	PORT_OP(s, &s->code, OP_BRANCH, here);
 	PORT_OP(s, &s->code, OP_LABEL, here);
 	first_block = here;
@@ -1390,7 +1434,7 @@ static uint32_t port_weigh_ids(struct port_fragment *f, uint32_t loaded[PORT_FRA
 	g.through_w = port_cmp(s, OP_FGREATER, loaded[8][2], half);
 	/* the first corner's first vector: its first float's number (a
 	   multiple of 4) over 4 */
-	g.base[0] = port_ibin(s, OP_SHIFT_RIGHT_LOGICAL, port_un(s, OP_CONVERT_F_TO_S, s->t_int, loaded[8][1]), port_i(s, 2));
+	g.base[0] = port_ibin(s, OP_SHIFT_RIGHT_LOGICAL, port_whole(s, loaded[8][1]), port_i(s, 2));
 	g.base[1] = port_ibin(s, OP_IADD, g.base[0], corner_vectors);
 	g.base[2] = port_ibin(s, OP_IADD, g.base[1], corner_vectors);
 	memset(f->corner_vectors, 0, sizeof(f->corner_vectors));
@@ -1417,12 +1461,12 @@ static uint32_t port_weigh_ids(struct port_fragment *f, uint32_t loaded[PORT_FRA
 		   pixel's centre (the whole pixel times the step) */
 		for (i = 0; i < 3; i++)
 		{
-			X[i] = port_un(s, OP_CONVERT_F_TO_S, s->t_int, x[i]);
-			Y[i] = port_un(s, OP_CONVERT_F_TO_S, s->t_int, y[i]);
+			X[i] = port_whole(s, x[i]);
+			Y[i] = port_whole(s, y[i]);
 		}
-		P = port_ibin(s, OP_IMUL, port_un(s, OP_CONVERT_F_TO_S, s->t_int, column),
+		P = port_ibin(s, OP_IMUL, port_whole(s, column),
 			port_int(s, PORT_RASTER_STEP));
-		Q = port_ibin(s, OP_IMUL, port_un(s, OP_CONVERT_F_TO_S, s->t_int, row),
+		Q = port_ibin(s, OP_IMUL, port_whole(s, row),
 			port_int(s, PORT_RASTER_STEP));
 		E[2] = port_edge_wide(s, X[0], Y[0], X[1], Y[1], P, Q);
 		E[0] = port_edge_wide(s, X[1], Y[1], X[2], Y[2], P, Q);

@@ -34,7 +34,19 @@ What it sets for the run, and nothing else of the port's switches:
     HALO2_PORT_WINDOW=1, HALO2_PORT_WINDOW_SCALE=auto (the largest whole
         scale whose window fits the display's free room; --scale N for
         another),
-        HALO2_PORT_WINDOW_FULLSCREEN=1 with --fullscreen
+        HALO2_PORT_WINDOW_FULLSCREEN=1 with --fullscreen,
+        HALO2_PORT_WINDOW_RENDERER with --renderer (auto, the window's
+        default: the library's accelerated 2-D renderer where it makes
+        one, else the window's surface; README.md, "Two ways to draw"),
+        HALO2_PORT_WINDOW_FILTER with --filter (nearest, the window's
+        default, linear or sharp; README.md, "Sharp or smooth pixels"),
+        HALO2_PORT_WINDOW_VSYNC=1 with --vsync (the renderer's hand-over
+        waits for the display's refresh; README.md, "Waiting for the
+        display's refresh")
+    HALO2_PORT_WINDOW_TITLE_RATE=1 (the game's frame rate in the window's
+        title, once a second, so it can be read while the game runs;
+        README.md, "The frame rate in the title"; --no-title-rate sets 0,
+        and the environment's own value passes through)
     HALO2_PORT_WINDOW_COUNTS=100 (a line of counts every 100 frames, kept
         in the run's log: the frames a second since the line before and
         the window's own time a frame; the menus present two to three
@@ -49,20 +61,31 @@ What it sets for the run, and nothing else of the port's switches:
         measures of the first level on a busy host advise, else at most
         2000 ms: without the clock the game hands its sound over in bursts
         while its frames are slow, and a smaller queue loses most of it;
-        port/sound/README.md, "Host outputs: timing"); its wave file switch
-        taken out (the file would take the sound's place)
+        port/sound/README.md, "Host outputs: timing"). Where the tree's
+        host output says its own default is measured for the whole game
+        (the name whole_game_queue_ms in port/sound/host_output.c, lane
+        11's round 260), the queue is left unset and the output takes its
+        default, on Linux and in a run of the Windows image alike (the
+        link's --windows or --windows-run after --, or --sound windows:
+        lane 11's round 261 ran the Windows image under Wine through the
+        default with no dry spell). Its wave file switch taken out (the
+        file would take the sound's place)
     without --sound: the sound's switches taken out, so the sound stays off
     HALO2_PORT_XBE with --xbe (below; else the environment's passes through)
     a scripted gamepad and the frame file taken out of the environment:
         nothing presses buttons
 
-and to the link, --stand-in g_484b38 (below; --no-stand-ins leaves it out).
+and to the link, --stand-in g_484b38 (below; --no-stand-ins leaves it out;
+left out too where the game source fills it itself).
 
 A keyboard and mouse map of your own (HALO2_PORT_WINDOW_MAP or
 HALO2_PORT_WINDOW_MAP_FILE, --map-file), the mouse's sensitivity
 (HALO2_PORT_WINDOW_MOUSE, --mouse) and the picture's settings
 (HALO2_PORT_WINDOW_FIT, HALO2_PORT_WINDOW_ASPECT,
-HALO2_PORT_WINDOW_FULLSCREEN_KEY) pass through; without a map the default
+HALO2_PORT_WINDOW_FULLSCREEN_KEY, HALO2_PORT_WINDOW_RENDERER without
+--renderer, HALO2_PORT_WINDOW_FILTER without --filter,
+HALO2_PORT_WINDOW_VSYNC without --vsync) pass through;
+without a map the default
 one applies, which --controls prints. So do the sound's choice of library
 and device (HALO2_PORT_SOUND_PULSE_LIBRARY, HALO2_PORT_SOUND_ALSA_LIBRARY,
 HALO2_PORT_SOUND_ALSA_DEVICE, HALO2_PORT_SOUND_WINDOWS_LIBRARY), which
@@ -77,7 +100,13 @@ The first campaign level needs two things the game source does not give
 yet (port/link/README.md, "Where the run stops"): stop 8, the physics
 solver's scratch block, which nothing in the source sets, is passed with
 the link's stand-in for it (--stand-in g_484b38, added while the tree's
-port/link/stand_ins.cpp offers it; --no-stand-ins leaves it out); and
+port/link/stand_ins.cpp offers it; --no-stand-ins leaves it out). Where
+the tree's game source fills the block itself (a start-up registration
+whose record holds the global's address: the address taken in a game
+file), the stand-in is left out and the dry run names the place: the
+registration makes the block only into an empty global, and the
+stand-in, set before the game's main runs, would take its place; one
+given after -- is passed as given, with a note saying so. And
 stop 9, the physics library's start-up values, which port/library's
 loader reads from your own copy of the game's executable: --xbe FILE
 names it (HALO2_PORT_XBE), or the loader finds it as default.xbe at the
@@ -103,7 +132,9 @@ first line; after the time limit or Ctrl+C, its "end" row's words on how
 the game then ended) and what the run's log adds to it (stop 9 and --xbe after a memory
 fault with no start-up values; the window's close; the time limit). The
 link keeps only the last part of a long stream in run.log and the whole
-of it beside it (run-stderr.txt); demo.py reads it whole from there.
+of it beside it (run-stderr.txt; for the Windows program, its run folder's
+stderr.txt and stdout.txt beside windows/run.log); demo.py reads it whole
+from there.
 
 The graphics device hands each presented frame to the window itself
 (port/graphics/graphics_target.c). In a tree whose device does not (no
@@ -171,6 +202,20 @@ QUEUE_DEFAULT_MOST = 2000
 # The setting at 0 turns the clock off
 SOUND_CLOCK_SETTING = "HALO2_PORT_SOUND_TICK_MS"
 QUEUE_DEFAULT_CLOCK = 1000
+# the host output's own default queue measured for the whole game (lane
+# 11's round 260): where port/sound/host_output.c names it, a run leaves
+# HALO2_PORT_SOUND_QUEUE_MS unset and the output takes its default (200 ms
+# there: on Linux 1,500 s and twice 1,800 s of the first level with no dry
+# spell). The Windows image takes it too: its one dry spell of a
+# millisecond or two in 1,500 s under Wine came from the test's stand-in
+# device running fast, and with that fixed (lane 11's round 261) it ran
+# the level 1,500 s through the default with none
+WHOLE_GAME_QUEUE_RE = re.compile(r"\bwhole_game_queue_ms\b")
+WHOLE_GAME_DEFAULT_RE = re.compile(r"\bdefault_queue_ms\s*=\s*(\d+)")
+# the window's ways to draw (window_library.c, HALO2_PORT_WINDOW_RENDERER)
+RENDERERS = ("auto", "accelerated", "software", "surface")
+# the picture's filters (window.c, HALO2_PORT_WINDOW_FILTER)
+FILTERS = ("nearest", "linear", "sharp")
 # the window library's video drivers that show nothing anywhere
 SILENT_DRIVERS = ("dummy", "offscreen")
 DISPLAY_NAMES = ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET")
@@ -186,6 +231,17 @@ WINDOW_KEYS = [
 STAND_INS = [("g_484b38", "stop 8, the physics solver's scratch block")]
 STAND_INS_FILE = "port/link/stand_ins.cpp"
 STAND_IN_RE = re.compile(r"^\s*#\s*if(?:def\s+|\s+defined\s*\(?\s*)PORT_LINK_STAND_IN_(\w+)", re.M)
+# the game source's own answer to a stand-in's question: a start-up
+# registration whose record holds the global's address (the kind
+# src/unknown_2d7540.cpp links into the physics library's list of services:
+# a create function, the next record, the global the made object is kept
+# in), found by the global's address taken in a game file (src/*.cpp,
+# include/*.h), comments and strings left out. The registration makes its
+# object only into an empty global, and the link's stand-in fills the
+# global before the game's main runs, so with both the stand-in would take
+# the place of the game's own block: demo.py then leaves the stand-in out.
+GAME_SOURCE = (("src", "*.cpp"), ("include", "*.h"))
+SOURCE_TOKENS_RE = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|//[^\n]*|/\*.*?\*/', re.S)
 # the physics library's start-up values: the loader in port/library reads
 # them from the player's executable, named by HALO2_PORT_XBE or found at
 # the root of the data folder under this name
@@ -226,6 +282,16 @@ FRAME_ROWS_FIRST, FRAME_ROWS_LAST = 20, 40
 # lines, its opening line and the first level's lines are then only whole
 # there
 WHOLE_STREAM_RE = re.compile(r"its last (\d+) characters; the whole of it in (run-std(?:out|err)\.txt)")
+# the Windows program's log (port/link.py, windows_run): windows/run.log
+# keeps the last characters of each of the program's streams under
+# headings that do not say so, and the run's folder beside it keeps each
+# stream whole as the program wrote it (with the system's carriage
+# returns, which reading it as text turns into plain line ends, as the
+# link's own reading of it does). Each stream: its heading in the log,
+# what follows its kept part there, and its file in the run's folder
+WINDOWS_RUN_FOLDER = "run"
+WINDOWS_STREAMS = (("--- standard output\n", "\n--- standard error\n", "stdout.txt"),
+                   ("\n--- standard error\n", "\n\n--- Wine's own standard error\n", "stderr.txt"))
 # a run's stretches: rows in a row that are black, the same picture as the
 # row before, or changing pictures (the most listed: the first and the last
 # of a longer run); and the file beside the run's log that keeps the whole
@@ -255,6 +321,22 @@ def queue_limits(root):
     return int(least.group(1)), int(most.group(1))
 
 
+def output_default_queue(root):
+    """the host output's own default queue where the tree's sound says it
+    is measured for the whole game (WHOLE_GAME_QUEUE_RE in
+    port/sound/host_output.c): its milliseconds (default_queue_ms), 0 when
+    the name is there but the number cannot be read; None in a tree whose
+    sound does not name it (demo.py then sets the queue itself)"""
+    try:
+        text = (root / "port" / "sound" / "host_output.c").read_text(errors="replace")
+    except OSError:
+        return None
+    if not WHOLE_GAME_QUEUE_RE.search(text):
+        return None
+    number = WHOLE_GAME_DEFAULT_RE.search(text)
+    return int(number.group(1)) if number else 0
+
+
 def sound_clock(root, environment):
     """whether the tree's sound device renders on its own clock while a
     host output plays (port/sound/mixer.c reads SOUND_CLOCK_SETTING), and
@@ -266,14 +348,19 @@ def sound_clock(root, environment):
     return SOUND_CLOCK_SETTING in text and environment.get(SOUND_CLOCK_SETTING, "").strip() != "0"
 
 
-def sound_settings(output, queue, environment, limits, clock=False):
+def sound_settings(output, queue, environment, limits, clock=False, whole_game=None):
     """the sound's settings for the run, or an error's text: off (output
     None) sets nothing; else the output named and the queue (--sound-queue,
-    else the environment's HALO2_PORT_SOUND_QUEUE_MS, else the most the
-    tree takes up to QUEUE_DEFAULT_CLOCK with the device's own clock, up to
+    else the environment's HALO2_PORT_SOUND_QUEUE_MS, else none where the
+    tree's output has a default measured for the whole game (whole_game,
+    output_default_queue's reading, not None), for every output and for
+    the Windows image as for the Linux one, else the most the tree takes
+    up to QUEUE_DEFAULT_CLOCK with the device's own clock, up to
     QUEUE_DEFAULT_MOST without it)"""
     if output is None:
         return {}
+    if queue is None and not environment.get("HALO2_PORT_SOUND_QUEUE_MS") and whole_game is not None:
+        return {"HALO2_PORT_SOUND_OUTPUT": output}
     if queue is None:
         queue = environment.get("HALO2_PORT_SOUND_QUEUE_MS") or \
             str(min(limits[1], QUEUE_DEFAULT_CLOCK if clock else QUEUE_DEFAULT_MOST))
@@ -288,8 +375,11 @@ def log_text(log, began=0.0):
     whole). The link's run.log, with each stream it cut put back whole from
     the file its heading names (WHOLE_STREAM_RE), when that file was
     written since the run began; a stream whose file is older, missing or
-    does not end with the part run.log kept stays cut. Read as single
-    bytes, as the link writes them"""
+    does not end with the part run.log kept stays cut. The Windows
+    program's log the same way, each stream from its file in the run's
+    folder beside the log (WINDOWS_STREAMS), when that is longer than the
+    part the log kept and ends with it. Read as single bytes, as the link
+    writes them"""
     text = log.read_text(encoding="latin-1")
     read = []
     for keep, name in WHOLE_STREAM_RE.findall(text):
@@ -303,6 +393,29 @@ def log_text(log, began=0.0):
         tail = whole[-int(keep):]
         if len(whole) > int(keep) and tail and text.count(tail) == 1:
             text = text.replace(tail, whole, 1)
+            read.append(whole_file)
+    folder = log.with_name(WINDOWS_RUN_FOLDER)
+    for heading, after, name in WINDOWS_STREAMS if folder.is_dir() else ():
+        start = text.find(heading)
+        if start < 0:
+            continue
+        start += len(heading)
+        end = text.find(after, start)
+        if end < 0:
+            if heading != WINDOWS_STREAMS[-1][0]:
+                continue
+            # the last stream: the log's own last line ends it
+            end = len(text) - 1 if text.endswith("\n") else len(text)
+        kept = text[start:end]
+        whole_file = folder / name
+        try:
+            if whole_file.stat().st_mtime < began:
+                continue
+            whole = whole_file.read_text(encoding="latin-1")
+        except OSError:
+            continue
+        if kept and len(whole) > len(kept) and whole.endswith(kept):
+            text = text[:start] + whole + text[end:]
             read.append(whole_file)
     return text, read
 
@@ -572,6 +685,34 @@ def stand_ins(root):
     return [(name, why) for name, why in STAND_INS if name in offered]
 
 
+def code_only(text):
+    """the text with its comments and its string and character literals
+    blanked (each newline kept, so line numbers stay)"""
+    return SOURCE_TOKENS_RE.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
+
+
+def own_answers(root):
+    """the globals of STAND_INS that the tree's game source fills itself,
+    {name: "file:line" of the first place it takes the global's address}:
+    a start-up registration holds the address (&g_name, not &&, nor the
+    address of a field reached through it, &g_name->field)"""
+    names = [name for name, _ in STAND_INS]
+    pattern = re.compile(r"(?<![&\w])&\s*(?:::\s*)?(%s)\b(?!\s*(?:->|\.|\[|\())" % "|".join(map(re.escape, names)))
+    found = {}
+    for folder, glob in GAME_SOURCE:
+        for path in sorted((root / folder).glob(glob)):
+            try:
+                data = path.read_bytes()
+            except OSError:
+                continue
+            if not any(name.encode() in data for name in names):
+                continue
+            text = code_only(data.decode("latin-1"))
+            for m in pattern.finditer(text):
+                found.setdefault(m.group(1), "%s/%s:%d" % (folder, path.name, text.count("\n", 0, m.start()) + 1))
+    return found
+
+
 def loader_in_tree(root):
     """whether the tree's port/library has the loader of the physics
     library's start-up values (it reads XBE_SETTING)"""
@@ -755,14 +896,28 @@ def main():
                     help="the graphics device's drawing path (default vulkan, the faster one)")
     ap.add_argument("--mouse", type=float, default=None, metavar="S", help="the mouse's sensitivity (default 1)")
     ap.add_argument("--fullscreen", action="store_true", help="start in full screen (F11 or Alt+Enter switches)")
+    ap.add_argument("--renderer", choices=RENDERERS, help="how the window draws: auto (the default: the window "
+                    "library's accelerated 2-D renderer where it makes one, else the window's surface), accelerated, "
+                    "software or surface (README.md, \"Two ways to draw\")")
+    ap.add_argument("--filter", choices=FILTERS, help="the picture's filter where it is not a whole multiple of the "
+                    "frame (full screen, a resized window): nearest (the default: square pixels of uneven sizes), "
+                    "linear (blended, soft) or sharp (whole multiples, then blended only at the seams; README.md, "
+                    "\"Sharp or smooth pixels\")")
+    ap.add_argument("--vsync", action="store_true", help="each drawn frame waits for the display's refresh as it is "
+                    "handed over, against tearing; the library's 2-D renderer only (README.md, \"Waiting for the "
+                    "display's refresh\"; default: no wait)")
+    ap.add_argument("--no-title-rate", action="store_true", help="leave the game's frame rate out of the window's "
+                    "title (default: in it, once a second; README.md, \"The frame rate in the title\")")
     ap.add_argument("--sound", nargs="?", const="auto", choices=SOUND_OUTPUTS, metavar="OUTPUT",
                     help="the game's sound through the host (default: off); OUTPUT is auto (the default: the sound "
                          "server, then the kernel's sound library; the system's wave output in the Windows image), "
                          "pulse, alsa or windows")
     ap.add_argument("--sound-queue", metavar="MS", help="with --sound, the sound's queue in milliseconds (default: "
-                                                        "the largest the tree's sound takes, at most %d where the "
-                                                        "sound device renders on its own clock, else at most %d)" %
-                                                        (QUEUE_DEFAULT_CLOCK, QUEUE_DEFAULT_MOST))
+                                                        "the output's own where the tree's sound says it is "
+                                                        "measured for the whole game, the Windows image's too; "
+                                                        "else the largest the tree's sound takes, at most %d "
+                                                        "where the sound device renders on its own clock, else at "
+                                                        "most %d)" % (QUEUE_DEFAULT_CLOCK, QUEUE_DEFAULT_MOST))
     ap.add_argument("--xbe", metavar="FILE", help="your copy of the game's executable, from which the port reads the "
                                                   "physics library's start-up values, which the first level needs "
                                                   "(default: HALO2_PORT_XBE, else %s at the root of the data folder)"
@@ -806,7 +961,9 @@ def main():
               "port_window_present in port/graphics), so there would be nothing to show; run it in a tree whose "
               "device does (main since the port's window call landed)", file=sys.stderr)
         return 2
-    sound = sound_settings(args.sound, args.sound_queue, os.environ, queue_limits(ROOT), sound_clock(ROOT, os.environ))
+    whole_game = output_default_queue(ROOT)
+    sound = sound_settings(args.sound, args.sound_queue, os.environ, queue_limits(ROOT), sound_clock(ROOT, os.environ),
+                           whole_game)
     if isinstance(sound, str):
         print("demo.py: " + sound, file=sys.stderr)
         return 2
@@ -818,7 +975,21 @@ def main():
     given = [word.split("=", 1)[1] if word.startswith("--stand-in=") else args.link[i + 1]
              for i, word in enumerate(args.link)
              if word.startswith("--stand-in=") or (word == "--stand-in" and i + 1 < len(args.link))]
-    standing = [] if args.no_stand_ins else [(name, why) for name, why in stand_ins(ROOT) if name not in given]
+    own = own_answers(ROOT)
+    standing = [] if args.no_stand_ins else [(name, why) for name, why in stand_ins(ROOT)
+                                             if name not in given and name not in own]
+    level_said = ["the link's stand-in for %s (%s)" % (why, name) for name, why in standing]
+    level_said += ["no stand-in for %s (%s): the game source fills it itself, through a start-up registration (%s)"
+                   % (why, name, own[name]) for name, why in STAND_INS if name in own and name not in given]
+    if not level_said:
+        level_said = ["no stand-in of demo.py's (%s)" % ("--no-stand-ins" if args.no_stand_ins else
+                                                         "given after --" if given else
+                                                         "the tree's link offers none it adds")]
+    # a stand-in given after -- for a global the game source fills itself:
+    # passed as given, with a word on what it does
+    level_notes = ["the stand-in given after -- fills %s before the game's main runs, so the game's own start-up "
+                   "registration (%s) finds it filled and makes no block of its own" % (name, own[name])
+                   for name in given if name in own]
 
     env = dict(os.environ)
     for name in REMOVED:
@@ -834,6 +1005,16 @@ def main():
         settings["HALO2_PORT_WINDOW_MOUSE"] = "%g" % args.mouse
     if args.fullscreen:
         settings["HALO2_PORT_WINDOW_FULLSCREEN"] = "1"
+    if args.renderer:
+        settings["HALO2_PORT_WINDOW_RENDERER"] = args.renderer
+    if args.filter:
+        settings["HALO2_PORT_WINDOW_FILTER"] = args.filter
+    if args.vsync:
+        settings["HALO2_PORT_WINDOW_VSYNC"] = "1"
+    # the frame rate in the title: on, unless --no-title-rate or the
+    # environment says otherwise
+    settings["HALO2_PORT_WINDOW_TITLE_RATE"] = "0" if args.no_title_rate else \
+        env.get("HALO2_PORT_WINDOW_TITLE_RATE", "1")
     if args.map_file:
         settings["HALO2_PORT_WINDOW_MAP_FILE"] = os.path.abspath(args.map_file)
     settings.update(sound)
@@ -872,11 +1053,14 @@ def main():
         print("  taken out of the run's environment: " + ", ".join(sorted(removed)))
     print("  the sound: " + ("off (--sound turns it on)" if not sound else
                              "on, through the host's %s output, with a queue of %s ms" % (
-                                 sound["HALO2_PORT_SOUND_OUTPUT"], sound["HALO2_PORT_SOUND_QUEUE_MS"])))
-    print("  the first level: " + ("; ".join("the link's stand-in for %s (%s)" % (why, name) for name, why in standing)
-                                   or "no stand-in of demo.py's (%s)" % (
-                                       "--no-stand-ins" if args.no_stand_ins else
-                                       "given after --" if given else "the tree's link offers none it adds")))
+                                 sound["HALO2_PORT_SOUND_OUTPUT"], sound["HALO2_PORT_SOUND_QUEUE_MS"])
+                             if "HALO2_PORT_SOUND_QUEUE_MS" in sound else
+                             "on, through the host's %s output, with the output's own default queue (%s, measured "
+                             "for the whole game)" % (sound["HALO2_PORT_SOUND_OUTPUT"],
+                                                      "%d ms" % whole_game if whole_game else "its number unread")))
+    print("  the first level: " + "; ".join(level_said))
+    for note in level_notes:
+        print("  note: " + note)
     print("  the physics library's start-up values: " + values_said)
     print("  command: " + " ".join(command))
     print("the controls (the default map; closing the window or Ctrl+C here ends the run):")
