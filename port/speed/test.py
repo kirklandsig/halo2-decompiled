@@ -340,6 +340,67 @@ def test_plan_check():
     shutil.rmtree(base, ignore_errors=True)
 
 
+def test_code_check():
+    """Round 243: the combiners' machine code's check read from a made-up
+    run log (the last counts, a periodic line then the one at the end),
+    none for a run without it, and its section in a table."""
+    base = os.path.join(OUT, "code-check")
+    shutil.rmtree(base, ignore_errors=True)
+    os.makedirs(os.path.join(base, "with"))
+    os.makedirs(os.path.join(base, "without"))
+    with open(os.path.join(base, "with", "run.out"), "w") as f:
+        f.write("graphics: pixel code check: 1 draws with code (0 left to the combiners), 40 spans run both ways, "
+                "0 different\n"
+                "other output\n"
+                "graphics: pixel code check: at the end, 812 draws with code (3 left to the combiners), 90000 spans run "
+                "both ways, 2 different\n")
+    with open(os.path.join(base, "without", "run.out"), "w") as f:
+        f.write("graphics: pixel plan check: 1 draws, 10 pixels shaded both ways, 0 different (colour 0, level of "
+                "detail 0, alpha test and blend 0); 9 pixels' bytes compared, 0 different\n")
+    got = run.code_check(os.path.join(base, "with"))
+    check("the machine code's check (round 243): the last counts",
+          got == {"draws": 812, "left": 3, "spans": 90000, "different": 2}, str(got))
+    check("the machine code's check: none in a run without it", run.code_check(os.path.join(base, "without")) is None)
+    shutil.rmtree(base, ignore_errors=True)
+
+
+def test_code_stage():
+    """Round 243: samples in the mapping graphics_pixel.c names for its
+    machine code are the software pixel stage's (lane 2's), apart from
+    other anonymous code (the host device's compiled shaders)."""
+    namer = run.Namer([(0x1000, 0x2000, 0, run.CODE_MAP), (0x3000, 0x4000, 0, "")])
+    got = namer.name_all([0x1800, 0x3800])
+    check("the machine code's mapping (round 243): its own stage, lane 2's; other anonymous code the host device's",
+          got[0x1800][0] == run.CODE and got[0x3800][0] == run.JIT and
+          run.owner_of(run.CODE) == "port, lane 2 (graphics_pixel.c, graphics_raster.c)" and
+          run.owner_of(run.JIT) == "host: the Vulkan device (llvmpipe)", str(got))
+
+
+def test_compare_span():
+    """Round 243: --compare with --span: each run's frames, frames a second
+    and processor-seconds a frame over the slices wholly inside the part
+    (a slice across its start or end left out)."""
+    base = os.path.join(OUT, "compare-span")
+    shutil.rmtree(base, ignore_errors=True)
+    os.makedirs(os.path.join(base, "a"))
+    slices = [{"window": "%d-%d s" % (a, a + 30), "from": float(a), "to": float(a + 30), "frames": n, "fps": n / 30.0,
+               "main busy": busy, "others": others, "device": 0.0, "draws per frame": 0.0, "main stages": {}}
+              for a, n, busy, others in ((0, 300, 0.5, 0.5), (30, 60, 0.5, 1.5), (60, 90, 1.0, 2.0), (90, 30, 0.2, 0.2))]
+    data = {"header": {"interval_us": 2000}, "settings": {}, "groups": [], "stages": [], "functions": [],
+            "windows": [{"window": "after the last press", "from": 0.0, "to": 120.0, "frames": 480, "fps": 4.0,
+                         "main busy": 0.5, "others": 1.0, "device": 0.0, "draws per frame": 0.0, "main stages": {}}],
+            "slices": slices}
+    with open(os.path.join(base, "a", "speed.json"), "w") as f:
+        json.dump(data, f)
+    text = run.compare(["a"], base, (30.0, 90.0))
+    got = run.span_summary(data, (40.0, 120.0))
+    check("--compare --span: the part's frames, frames a second and processor-seconds a frame",
+          "30 to 90 s" in text and "| a | 150 | 2.50 | 150.0 | 1.000 |" in text, text)
+    check("--compare --span: a slice across the part's start left out",
+          got["frames"] == 120 and abs(got["seconds"] - 60.0) < 1e-9 and abs(got["processor"] - 102.0) < 1e-9, str(got))
+    shutil.rmtree(base, ignore_errors=True)
+
+
 def test_census():
     """The draws' census read from a made-up census file (two shapes and a
     line cut short), its table section and its groups; none for a run
@@ -475,6 +536,9 @@ def main():
     test_command()
     test_compare()
     test_plan_check()
+    test_code_check()
+    test_code_stage()
+    test_compare_span()
     test_census()
     test_lines()
     failed = [n for n, ok in results if not ok]

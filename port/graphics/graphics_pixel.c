@@ -2469,6 +2469,14 @@ struct __attribute__((aligned(64))) port_plan_band
 	   left them (V0, V1, the fog register, T0 to T3: four parts each);
 	   and, under the check, each pixel's colour from the interpreter */
 	port_vec s[PORT_PLAN_SLOTS][4];
+	/* round 243: the machine code's working values, right after the
+	   span's registers (the code reaches both from one address): AB, CD
+	   and the sum's four parts, then the final combiner's four parts; and,
+	   under the code's check, the registers as the span found them and
+	   what the check found */
+	port_vec span_work[16];
+	port_vec span_saved[PORT_PLAN_SLOTS][4];
+	unsigned long code_compared, code_different;
 	port_vec span_in[PORT_SPAN_INPUTS][PORT_SPAN];
 	float span_reference[PORT_SPAN][4];
 	/* round 240: the triangle's planes as port_pixel_plan_lods_at reads
@@ -2520,6 +2528,12 @@ struct port_pixel_plan
 	int spans;
 	unsigned span_zero;
 	port_vec span_final[6][4], span_abc[4];
+	/* round 243: the draw's combiners as machine code (NULL: none, the
+	   span's combiners run port_span_combine), and whether each span runs
+	   both and compares them (HALO2_PORT_PIXEL_CODE=check) */
+	void (*code)(port_vec (*s)[4]);
+	int code_check;
+	unsigned long code_draws, code_refused;
 };
 
 /* one plan: a draw inside a draw (or a draw on another thread at the same
@@ -2735,6 +2749,7 @@ static void port_plan_final_of(struct port_plan_final_input *in, unsigned byte)
 }
 
 static void port_plan_readers_of(struct port_plan_level *l);
+static void port_plan_code_of(struct port_pixel_plan *plan);
 static void port_plan_known_of(struct port_plan_stage *st, port_vec const *r);
 static void port_plan_final_known_of(struct port_pixel_plan *plan, port_vec const *r);
 
@@ -2910,6 +2925,8 @@ struct port_pixel_plan *port_pixel_plan_begin(struct port_pixel_state const *sta
 		}
 	}
 	plan->spans = state->program && port_pixel_span_mode();
+	/* round 243 (speed): the combiners as machine code */
+	port_plan_code_of(plan);
 	plan->draws++;
 	return plan;
 }
@@ -4127,6 +4144,8 @@ static void port_plan_combine(struct port_pixel_plan const *plan, port_vec *r, f
 
 /* ---- the check's reports ---- */
 
+static unsigned long port_code_totals[2];   /* round 243: spans run both ways, different */
+static int port_pixel_code_mode(void);
 static unsigned long port_plan_totals[6];   /* compared, colour, level of detail, alpha test and blend, bytes, bytes compared */
 static unsigned port_plan_reported;
 
@@ -4176,6 +4195,26 @@ void port_pixel_plan_end(struct port_pixel_plan *plan)
 			printed_draws = plan->draws;
 		}
 	}
+	/* round 243: the machine code's check */
+	if (plan->code_check)
+	{
+		static unsigned long last_different, printed_draws;
+		DWORD band;
+		for (band = 0; band < PORT_PLAN_BANDS; band++)
+		{
+			port_code_totals[0] += plan->bands[band].code_compared;
+			port_code_totals[1] += plan->bands[band].code_different;
+			plan->bands[band].code_compared = plan->bands[band].code_different = 0;
+		}
+		if (port_code_totals[1] != last_different || plan->code_draws - printed_draws >= 500 || printed_draws == 0)
+		{
+			fprintf(stderr, "graphics: pixel code check: %lu draws with code (%lu left to the combiners), "
+				"%lu spans run both ways, %lu different\n", plan->code_draws, plan->code_refused, port_code_totals[0],
+				port_code_totals[1]);
+			last_different = port_code_totals[1];
+			printed_draws = plan->code_draws;
+		}
+	}
 	__sync_lock_release(&plan->busy);
 }
 
@@ -4189,6 +4228,10 @@ __attribute__((destructor)) static void port_plan_last_report(void)
 			"(colour %lu, level of detail %lu, alpha test and blend %lu); %lu pixels' bytes compared, %lu different\n",
 			port_plan.draws, port_plan_totals[0], port_plan_totals[1] + port_plan_totals[2] + port_plan_totals[3],
 			port_plan_totals[1], port_plan_totals[2], port_plan_totals[3], port_plan_totals[5], port_plan_totals[4]);
+	if (port_pixel_code_mode() == 2 && port_plan.draws)
+		fprintf(stderr, "graphics: pixel code check: at the end, %lu draws with code (%lu left to the combiners), "
+			"%lu spans run both ways, %lu different\n", port_plan.code_draws, port_plan.code_refused, port_code_totals[0],
+			port_code_totals[1]);
 }
 
 void port_pixel_plan_bytes(struct port_pixel_plan *plan, unsigned band, int same)
@@ -4509,6 +4552,532 @@ static void port_span_combine(struct port_pixel_plan const *plan, port_vec (*s)[
 	out[3] = port_vclamp(g, 0.0f, 1.0f);
 }
 
+/* ---- round 243 (speed): the plan's combiners as machine code ----
+
+   port_span_combine reads each stage's description at every span: each
+   input part's slot, part, clamp and sign, which products, sums and
+   writes the stage has, each a test. A draw's description does not
+   change while it is drawn, so port_plan_code_of writes, once a draw,
+   the host's own instructions for port_span_combine's steps with every
+   one of those decided: straight-line code that does only the
+   arithmetic. Each step is the same operation on the same values in the
+   same order as port_span_combine's (the packed SSE operations a vector
+   expression compiles to: multiply, add, subtract, exclusive or for the
+   sign, and port_vclamp's two choices, which are exactly the packed
+   minimum with the bound first and then the packed maximum with the
+   bound first, the not-a-number and zero cases included), so the parts
+   it gives are the same bits.
+
+   The code works on the span's registers (b->s) and keeps its working
+   values right after them (b->span_work), both from the one address it
+   is given; it reads the stage's numbers (factors, addends, scales,
+   known values) where the plan keeps them, at their own addresses (the
+   plan is one static object). Only on the 32-bit x86 host (the port's
+   Linux image): elsewhere, or where the host gives no memory to run, or
+   for a draw whose stages choose by R0's alpha (the multiplexer) when the
+   plan does not round to the nearest (its lrintf then rounds through the
+   x87 unit's mode), the span runs port_span_combine as before.
+
+   The code for a draw goes into the next of PORT_CODE_REGIONS regions of
+   one mapping, so a region is written again only after that many more
+   draws (each draw's bands have all finished before the plan is given to
+   the next draw: port_pixel_plan_end).
+
+   HALO2_PORT_PIXEL_CODE: unset or 1, the code runs; 0, never (every span
+   through port_span_combine); check, each span runs both, from the same
+   registers, takes port_span_combine's parts and counts the spans whose
+   parts differ (a line on the error output at a difference and every
+   500 draws, like the plan's check). */
+
+static int port_pixel_code_mode(void)
+{
+	static int mode = -1;
+	if (mode < 0)
+	{
+		char const *asked = getenv("HALO2_PORT_PIXEL_CODE");
+		mode = asked && strcmp(asked, "0") == 0 ? 0 : asked && strcmp(asked, "check") == 0 ? 2 : 1;
+	}
+	return mode;
+}
+
+#if defined(__i386__) && !defined(_WIN32)
+#include <sys/mman.h>
+#include <sys/prctl.h>
+#define PORT_CODE_HOST 1
+#else
+#define PORT_CODE_HOST 0
+#endif
+
+#define PORT_CODE_REGION_BYTES 32768
+#define PORT_CODE_REGIONS 64
+
+#if PORT_CODE_HOST
+
+/* the numbers the code reads that are no stage's: each in every lane */
+static port_vec const port_code_zero = { 0.0f, 0.0f, 0.0f, 0.0f };
+static port_vec const port_code_one = { 1.0f, 1.0f, 1.0f, 1.0f };
+static port_vec const port_code_minus_one = { -1.0f, -1.0f, -1.0f, -1.0f };
+static port_ivec const port_code_sign = { (int)0x80000000u, (int)0x80000000u, (int)0x80000000u, (int)0x80000000u };
+static port_vec const port_code_255 = { 255.0f, 255.0f, 255.0f, 255.0f };
+static port_vec const port_code_2_23 = { 8388608.0f, 8388608.0f, 8388608.0f, 8388608.0f };
+static port_ivec const port_code_bit_msb = { 0x80, 0x80, 0x80, 0x80 };
+static port_ivec const port_code_bit_lsb = { 1, 1, 1, 1 };
+static port_ivec const port_code_int_zero = { 0, 0, 0, 0 };
+
+/* the packed operations (the second byte after 0x0f) */
+enum
+{
+	PORT_CODE_LOAD = 0x28, PORT_CODE_STORE = 0x29, PORT_CODE_ADD = 0x58, PORT_CODE_MUL = 0x59, PORT_CODE_SUB = 0x5c,
+	PORT_CODE_MIN = 0x5d, PORT_CODE_MAX = 0x5f, PORT_CODE_XOR = 0x57, PORT_CODE_AND = 0x54, PORT_CODE_AND_NOT = 0x55,
+	PORT_CODE_OR = 0x56,
+	/* with a prefix byte (the second byte below; 0 for none): the
+	   truncating conversion to whole numbers (f3), and the whole numbers'
+	   and and equality (66) */
+	PORT_CODE_TRUNCATE = 0xf35b, PORT_CODE_INT_AND = 0x66db, PORT_CODE_INT_EQUAL = 0x6676
+};
+
+/* where a value is: at an address of its own (a constant, a number of
+   the plan's), or at an offset from the span's registers (a register's
+   part, a working value) */
+struct port_code_place
+{
+	void const *address;
+	long offset;
+};
+
+struct port_code
+{
+	unsigned char *at, *end;
+	int failed;
+};
+
+static inline void port_code_byte(struct port_code *c, unsigned value)
+{
+	if (c->at < c->end)
+		*c->at++ = (unsigned char)value;
+	else
+		c->failed = 1;
+}
+
+static void port_code_word(struct port_code *c, uint32_t value)
+{
+	port_code_byte(c, value & 0xff);
+	port_code_byte(c, (value >> 8) & 0xff);
+	port_code_byte(c, (value >> 16) & 0xff);
+	port_code_byte(c, (value >> 24) & 0xff);
+}
+
+/* operation xmm, place (a store: place, xmm). An address of its own is
+   given whole (mod 00, r/m 101); an offset is from eax (mod 10, r/m 000) */
+static void port_code_op(struct port_code *c, unsigned op, unsigned xmm, struct port_code_place place)
+{
+	if (op > 0xff)
+		port_code_byte(c, op >> 8);
+	port_code_byte(c, 0x0f);
+	port_code_byte(c, op & 0xff);
+	if (place.address)
+	{
+		port_code_byte(c, 0x05 | (xmm << 3));
+		port_code_word(c, (uint32_t)(uintptr_t)place.address);
+	}
+	else
+	{
+		port_code_byte(c, 0x80 | (xmm << 3));
+		port_code_word(c, (uint32_t)place.offset);
+	}
+}
+
+/* operation xmm, from (two registers) */
+static void port_code_ops(struct port_code *c, unsigned op, unsigned xmm, unsigned from)
+{
+	if (op > 0xff)
+		port_code_byte(c, op >> 8);
+	port_code_byte(c, 0x0f);
+	port_code_byte(c, op & 0xff);
+	port_code_byte(c, 0xc0 | (xmm << 3) | from);
+}
+
+static struct port_code_place port_code_at(void const *address)
+{
+	struct port_code_place place;
+	place.address = address;
+	place.offset = 0;
+	return place;
+}
+
+/* a slot's part of the span's registers, and a working value */
+static struct port_code_place port_code_slot(unsigned slot, unsigned part)
+{
+	struct port_code_place place;
+	place.address = NULL;
+	place.offset = (long)((slot * 4 + part) * sizeof(port_vec));
+	return place;
+}
+
+static struct port_code_place port_code_work(unsigned index)
+{
+	struct port_code_place place;
+	place.address = NULL;
+	place.offset = (long)(offsetof(struct port_plan_band, span_work) - offsetof(struct port_plan_band, s) +
+		index * sizeof(port_vec));
+	return place;
+}
+
+/* port_vclamp(xmm, low, high), through spare: high < v ? high : v is the
+   packed minimum with high first; low > kept ? low : kept the packed
+   maximum with low first (each takes its second operand on a not-a-number
+   or two equal values, as the choice does) */
+static void port_code_clamp(struct port_code *c, unsigned xmm, unsigned spare, void const *low, void const *high)
+{
+	port_code_op(c, PORT_CODE_LOAD, spare, port_code_at(high));
+	port_code_ops(c, PORT_CODE_MIN, spare, xmm);
+	port_code_op(c, PORT_CODE_LOAD, xmm, port_code_at(low));
+	port_code_ops(c, PORT_CODE_MAX, xmm, spare);
+}
+
+/* 1 - xmm, through spare (the result back in xmm) */
+static void port_code_invert(struct port_code *c, unsigned xmm, unsigned spare)
+{
+	port_code_op(c, PORT_CODE_LOAD, spare, port_code_at(&port_code_one));
+	port_code_ops(c, PORT_CODE_SUB, spare, xmm);
+	port_code_ops(c, PORT_CODE_LOAD, xmm, spare);
+}
+
+/* port_span_input's part into xmm (spare: a register it may use) */
+static void port_code_input(struct port_code *c, struct port_plan_stage const *st, int k, int part, unsigned xmm,
+	unsigned spare)
+{
+	struct port_span_part sp;
+	if (st->known[k])
+	{
+		port_code_op(c, PORT_CODE_LOAD, xmm, port_code_at(&st->span_known[k][part]));
+		return;
+	}
+	sp = st->span[k][part];
+	port_code_op(c, PORT_CODE_LOAD, xmm, port_code_slot(sp.slot, sp.part));
+	if (sp.clamp)
+		port_code_clamp(c, xmm, spare, &port_code_zero, &port_code_one);
+	if (sp.negate)
+		port_code_op(c, PORT_CODE_XOR, xmm, port_code_at(&port_code_sign));
+	port_code_op(c, PORT_CODE_MUL, xmm, port_code_at(&st->span_factor[k][part]));
+	port_code_op(c, PORT_CODE_ADD, xmm, port_code_at(&st->span_bias[k][part]));
+}
+
+/* port_span_input twice and port_span_product, into the working values
+   from first on (four parts) */
+static void port_code_product(struct port_code *c, struct port_plan_stage const *st, int k, int dot, unsigned first)
+{
+	int part;
+	for (part = 0; part < 4; part++)
+	{
+		port_code_input(c, st, k, part, 0, 1);
+		port_code_input(c, st, k + 1, part, 2, 3);
+		port_code_ops(c, PORT_CODE_MUL, 0, 2);
+		port_code_ops(c, PORT_CODE_LOAD, 4 + part, 0);
+	}
+	if (dot)
+	{
+		/* (red + green) + blue, in the three colour parts */
+		port_code_ops(c, PORT_CODE_ADD, 4, 5);
+		port_code_ops(c, PORT_CODE_ADD, 4, 6);
+		port_code_ops(c, PORT_CODE_LOAD, 5, 4);
+		port_code_ops(c, PORT_CODE_LOAD, 6, 4);
+	}
+	for (part = 0; part < 4; part++)
+		port_code_op(c, PORT_CODE_STORE, 4 + part, port_code_work(first + part));
+}
+
+/* the outputs' scale on a working value's four parts:
+   clamp((value - scale_bias) * scale_factor, -1, 1) */
+static void port_code_scale(struct port_code *c, struct port_plan_stage const *st, unsigned first)
+{
+	int part;
+	for (part = 0; part < 4; part++)
+	{
+		port_code_op(c, PORT_CODE_LOAD, 0, port_code_work(first + part));
+		port_code_op(c, PORT_CODE_SUB, 0, port_code_at(&st->span_scale_bias[part]));
+		port_code_op(c, PORT_CODE_MUL, 0, port_code_at(&st->span_scale_factor[part]));
+		port_code_clamp(c, 0, 1, &port_code_minus_one, &port_code_one);
+		port_code_op(c, PORT_CODE_STORE, 0, port_code_work(first + part));
+	}
+}
+
+/* port_span_stage_run's steps; 0 for a stage the code leaves to
+   port_span_combine */
+static int port_code_stage(struct port_code *c, struct port_pixel_plan const *plan, struct port_plan_stage const *st)
+{
+	enum { AB = 0, CD = 4, SUM = 8 };
+	int part, w;
+	if (st->need_sum && (!st->need_ab || !st->need_cd || (st->muxes && !plan->nearest)))
+		return 0;
+	for (w = 0; w < st->writes; w++)
+	{
+		unsigned source = st->write[w].source;
+		if (st->write[w].slot >= PORT_PLAN_SLOTS)
+			return 0;
+		if (((source == PORT_PLAN_AB || source == PORT_PLAN_AB_BLUE) && !st->need_ab) ||
+			((source == PORT_PLAN_CD || source == PORT_PLAN_CD_BLUE) && !st->need_cd) ||
+			(source == PORT_PLAN_SUM && !st->need_sum))
+			return 0;
+	}
+	for (w = 0; w < 4; w++)
+		for (part = 0; part < 4; part++)
+			if (!st->known[w] && st->span[w][part].slot >= PORT_PLAN_SLOTS)
+				return 0;
+	if (st->need_ab)
+	{
+		if (st->ab_known)
+			for (part = 0; part < 4; part++)
+			{
+				port_code_op(c, PORT_CODE_LOAD, 0, port_code_at(&st->span_ab[part]));
+				port_code_op(c, PORT_CODE_STORE, 0, port_code_work(AB + part));
+			}
+		else
+			port_code_product(c, st, 0, st->ab_dot, AB);
+	}
+	if (st->need_cd)
+	{
+		if (st->cd_known)
+			for (part = 0; part < 4; part++)
+			{
+				port_code_op(c, PORT_CODE_LOAD, 0, port_code_at(&st->span_cd[part]));
+				port_code_op(c, PORT_CODE_STORE, 0, port_code_work(CD + part));
+			}
+		else
+			port_code_product(c, st, 2, st->cd_dot, CD);
+	}
+	if (st->need_sum)
+	{
+		for (part = 0; part < 4; part++)
+		{
+			port_code_op(c, PORT_CODE_LOAD, 0, port_code_work(AB + part));
+			port_code_op(c, PORT_CODE_ADD, 0, port_code_work(CD + part));
+			port_code_op(c, PORT_CODE_STORE, 0, port_code_work(SUM + part));
+		}
+		if (st->muxes)
+		{
+			/* each pixel's R0 alpha chooses (port_span_stage_run's
+			   steps, with the plan rounding to the nearest: the clamped
+			   alpha times 255, added to 2^23 and taken off again, then
+			   truncated, the same whole number; a not-a-number truncates
+			   to 0x80000000 both ways). xmm0 is all ones where the bit is
+			   clear (AB kept) and 0 where it is set (CD) */
+			port_code_op(c, PORT_CODE_LOAD, 0, port_code_slot(PORT_REG_R0, 3));
+			port_code_clamp(c, 0, 1, &port_code_zero, &port_code_one);
+			port_code_op(c, PORT_CODE_MUL, 0, port_code_at(&port_code_255));
+			port_code_op(c, PORT_CODE_ADD, 0, port_code_at(&port_code_2_23));
+			port_code_op(c, PORT_CODE_SUB, 0, port_code_at(&port_code_2_23));
+			port_code_ops(c, PORT_CODE_TRUNCATE, 0, 0);
+			port_code_op(c, PORT_CODE_INT_AND, 0, port_code_at(plan->mux_msb ? &port_code_bit_msb : &port_code_bit_lsb));
+			port_code_op(c, PORT_CODE_INT_EQUAL, 0, port_code_at(&port_code_int_zero));
+			for (part = 0; part < 4; part++)
+			{
+				if (!st->mux[part])
+					continue;
+				port_code_ops(c, PORT_CODE_LOAD, 1, 0);
+				port_code_op(c, PORT_CODE_AND, 1, port_code_work(AB + part));
+				port_code_ops(c, PORT_CODE_LOAD, 2, 0);
+				port_code_op(c, PORT_CODE_AND_NOT, 2, port_code_work(CD + part));
+				port_code_ops(c, PORT_CODE_OR, 1, 2);
+				port_code_op(c, PORT_CODE_STORE, 1, port_code_work(SUM + part));
+			}
+		}
+		port_code_scale(c, st, SUM);
+	}
+	if (st->need_ab && st->keep_ab)
+		port_code_scale(c, st, AB);
+	if (st->need_cd && st->keep_cd)
+		port_code_scale(c, st, CD);
+	for (w = 0; w < st->writes; w++)
+	{
+		struct port_plan_write const *write = &st->write[w];
+		for (part = 0; part < 4; part++)
+		{
+			unsigned from;
+			if (!write->lanes[part])
+				continue;
+			switch (write->source)
+			{
+			case PORT_PLAN_AB: from = AB + part; break;
+			case PORT_PLAN_CD: from = CD + part; break;
+			case PORT_PLAN_SUM: from = SUM + part; break;
+			case PORT_PLAN_AB_BLUE: from = AB + 2; break;
+			default: from = CD + 2; break;
+			}
+			port_code_op(c, PORT_CODE_LOAD, 0, port_code_work(from));
+			port_code_op(c, PORT_CODE_STORE, 0, port_code_slot(write->slot, part));
+		}
+	}
+	return 1;
+}
+
+/* port_span_final_input's part into xmm (spare: a register it may use;
+   sum and ef: where V1 + R0 and E times F are) */
+static void port_code_final_input(struct port_code *c, struct port_pixel_plan const *plan, int k, int part,
+	struct port_code_place sum, struct port_code_place ef, unsigned xmm, unsigned spare)
+{
+	struct port_plan_final_input in = plan->final[k];
+	if (plan->final_known[k])
+	{
+		port_code_op(c, PORT_CODE_LOAD, xmm, port_code_at(&plan->span_final[k][part]));
+		return;
+	}
+	switch (in.kind)
+	{
+	case PORT_PLAN_FINAL_SUM: port_code_op(c, PORT_CODE_LOAD, xmm, sum); break;
+	case PORT_PLAN_FINAL_EF: port_code_op(c, PORT_CODE_LOAD, xmm, ef); break;
+	case PORT_PLAN_FINAL_ZERO: port_code_op(c, PORT_CODE_LOAD, xmm, port_code_at(&port_code_zero)); break;
+	default: port_code_op(c, PORT_CODE_LOAD, xmm, port_code_slot(in.slot, in.alpha ? 3 : (unsigned)part)); break;
+	}
+	port_code_clamp(c, xmm, spare, &port_code_zero, &port_code_one);
+	if (in.invert)
+		port_code_invert(c, xmm, spare);
+}
+
+/* port_span_combine's final combiner, its parts into the working values
+   12 to 15 */
+static int port_code_final(struct port_code *c, struct port_pixel_plan const *plan)
+{
+	enum { SUM = 0, EF = 1, OUT = 12 };
+	int part;
+	if (plan->g_slot >= PORT_PLAN_SLOTS || plan->g_lane > 3)
+		return 0;
+	for (part = 0; part < 6; part++)
+		if (!plan->final_known[part] && plan->final[part].kind == PORT_PLAN_FINAL_SLOT &&
+			plan->final[part].slot >= PORT_PLAN_SLOTS)
+			return 0;
+	for (part = 0; part < 3; part++)
+	{
+		struct port_code_place zero = port_code_at(&port_code_zero), sum = zero, ef = zero;
+		if (plan->needs_ef)
+		{
+			port_code_final_input(c, plan, 0, part, zero, zero, 0, 1);
+			port_code_final_input(c, plan, 1, part, zero, zero, 2, 3);
+			port_code_ops(c, PORT_CODE_MUL, 0, 2);
+			ef = port_code_work(EF);
+			port_code_op(c, PORT_CODE_STORE, 0, ef);
+		}
+		if (plan->needs_sum)
+		{
+			port_code_op(c, PORT_CODE_LOAD, 0, port_code_slot(PORT_REG_V1, part));
+			port_code_clamp(c, 0, 1, &port_code_zero, &port_code_one);
+			port_code_op(c, PORT_CODE_LOAD, 2, port_code_slot(PORT_REG_R0, part));
+			port_code_clamp(c, 2, 3, &port_code_zero, &port_code_one);
+			if (plan->v1_invert)
+				port_code_invert(c, 0, 1);
+			if (plan->r0_invert)
+				port_code_invert(c, 2, 3);
+			port_code_ops(c, PORT_CODE_ADD, 0, 2);
+			if (plan->sum_clamp)
+				port_code_clamp(c, 0, 1, &port_code_zero, &port_code_one);
+			sum = port_code_work(SUM);
+			port_code_op(c, PORT_CODE_STORE, 0, sum);
+		}
+		/* d in xmm6, then a, b and c in xmm0, xmm2 and xmm4; each sum and
+		   product with its operands in the order the C build (clang -O1)
+		   gives them, d + (b * a + (1 - a) * c) and d + abc, since when
+		   both operands are NaNs the first one's sign and payload are
+		   the result's */
+		port_code_final_input(c, plan, 5, part, sum, ef, 6, 7);
+		if (plan->abc_known)
+		{
+			port_code_op(c, PORT_CODE_LOAD, 0, port_code_at(&plan->span_abc[part]));
+			port_code_ops(c, PORT_CODE_ADD, 6, 0);
+		}
+		else
+		{
+			port_code_final_input(c, plan, 2, part, sum, ef, 0, 1);
+			port_code_final_input(c, plan, 3, part, sum, ef, 2, 3);
+			port_code_final_input(c, plan, 4, part, sum, ef, 4, 5);
+			port_code_op(c, PORT_CODE_LOAD, 1, port_code_at(&port_code_one));
+			port_code_ops(c, PORT_CODE_SUB, 1, 0);
+			port_code_ops(c, PORT_CODE_MUL, 1, 4);
+			port_code_ops(c, PORT_CODE_MUL, 2, 0);
+			port_code_ops(c, PORT_CODE_ADD, 2, 1);
+			port_code_ops(c, PORT_CODE_ADD, 6, 2);
+		}
+		port_code_clamp(c, 6, 7, &port_code_zero, &port_code_one);
+		port_code_op(c, PORT_CODE_STORE, 6, port_code_work(OUT + part));
+	}
+	port_code_op(c, PORT_CODE_LOAD, 0, port_code_slot(plan->g_slot, plan->g_lane));
+	port_code_clamp(c, 0, 1, &port_code_zero, &port_code_one);
+	if (plan->g_invert)
+		port_code_invert(c, 0, 1);
+	port_code_clamp(c, 0, 1, &port_code_zero, &port_code_one);
+	port_code_op(c, PORT_CODE_STORE, 0, port_code_work(OUT + 3));
+	return 1;
+}
+
+#endif
+
+/* the draw's code (plan->code), or none */
+static void port_plan_code_of(struct port_pixel_plan *plan)
+{
+	plan->code = NULL;
+	plan->code_check = 0;
+#if PORT_CODE_HOST
+	{
+		static unsigned char *memory;
+		static int failed;
+		static unsigned next;
+		struct port_code c;
+		DWORD i;
+		int mode = port_pixel_code_mode();
+		if (!mode || !plan->spans || failed)
+			return;
+		if (!memory)
+		{
+			void *mapped = mmap(NULL, (size_t)PORT_CODE_REGION_BYTES * PORT_CODE_REGIONS,
+				PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+			if (mapped == MAP_FAILED)
+			{
+				failed = 1;
+				return;
+			}
+			memory = (unsigned char *)mapped;
+#ifdef PR_SET_VMA
+			/* the mapping's name in the process's map, so a profile tells
+			   this code from the host device's (port/speed) */
+			prctl(PR_SET_VMA, PR_SET_VMA_ANON_NAME, (unsigned long)mapped,
+				(unsigned long)PORT_CODE_REGION_BYTES * PORT_CODE_REGIONS, (unsigned long)"port pixel code");
+#endif
+		}
+		c.at = memory + (size_t)next * PORT_CODE_REGION_BYTES;
+		c.end = c.at + PORT_CODE_REGION_BYTES;
+		c.failed = 0;
+		next = (next + 1) % PORT_CODE_REGIONS;
+		{
+			unsigned char *start = c.at;
+			/* mov eax, [esp + 4]: the span's registers */
+			port_code_byte(&c, 0x8b);
+			port_code_byte(&c, 0x44);
+			port_code_byte(&c, 0x24);
+			port_code_byte(&c, 0x04);
+			for (i = 0; i < plan->count; i++)
+				if (!port_code_stage(&c, plan, &plan->stages[i]))
+				{
+					plan->code_refused++;
+					return;
+				}
+			if (!port_code_final(&c, plan))
+			{
+				plan->code_refused++;
+				return;
+			}
+			port_code_byte(&c, 0xc3);
+			if (c.failed)
+			{
+				plan->code_refused++;
+				return;
+			}
+			plan->code = (void (*)(port_vec (*)[4]))(void *)start;
+			plan->code_check = mode == 2;
+			plan->code_draws++;
+		}
+	}
+#endif
+}
+
 void port_pixel_plan_span_shade(struct port_pixel_plan *plan, unsigned band, unsigned lanes,
 	struct port_pixel_state const *state, float out[][4])
 {
@@ -4534,7 +5103,27 @@ void port_pixel_plan_span_shade(struct port_pixel_plan *plan, unsigned band, uns
 		port_span_turn(b->span_in[3 + k], s[PORT_REG_T0 + k]);
 	/* R0 starts with stage 0's alpha */
 	s[PORT_REG_R0][3] = s[PORT_REG_T0][3];
-	port_span_combine(plan, s, parts);
+	/* round 243 (speed): the draw's machine code, when it has one; under
+	   its check both, from the same registers, port_span_combine's parts
+	   kept */
+	if (!plan->code)
+		port_span_combine(plan, s, parts);
+	else if (!plan->code_check)
+	{
+		plan->code(s);
+		memcpy(parts, &b->span_work[12], sizeof(parts));
+	}
+	else
+	{
+		memcpy(b->span_saved, s, sizeof(b->span_saved));
+		plan->code(s);
+		memcpy(pixels, &b->span_work[12], sizeof(pixels));
+		memcpy(s, b->span_saved, sizeof(b->span_saved));
+		port_span_combine(plan, s, parts);
+		b->code_compared++;
+		if (memcmp(pixels, parts, sizeof(parts)) != 0)
+			b->code_different++;
+	}
 	port_span_turn(parts, pixels);
 	/* all four rows (the caller's array has four and reads LANES of
 	   them): a copy of a known size, made in line */

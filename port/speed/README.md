@@ -30,6 +30,8 @@ From the worktree root, with Python 3, clang, nm and addr2line (no Wine):
     python3 port/speed/run.py --name a --image build/speed/title-sw/image-run.elf --graphics software --seconds 150
                                                      # a kept image run again (no link), e.g. two side by side
     python3 port/speed/run.py --compare a b          # kept runs side by side, window by window
+    python3 port/speed/run.py --compare a b --span 510-780
+                                                     # and summed over that part of the runs alone
     python3 port/speed/run.py --name c --image build/speed/title-sw/image-run.elf --graphics software --census
                                                      # with the draws counted by shape (below)
     python3 port/speed/run.py --analyse camp-vk --span 420-540
@@ -75,7 +77,12 @@ thread's samples alone (`lines-main.md`, `lines-START-END-main.md`) and
 adds two tables: the thread's samples by owner (the game's code, each
 port lane's files by the folders the lanes keep, the host's libraries
 and kernel) and its functions over all its code, the host's libraries
-included.
+included. `--span START-END` with `--compare` (round 243) adds a table
+of the runs over that part of them alone: the frames, the frames a
+second and the processor-seconds a frame summed over the windows of 2 s
+(the graphics device's notes) that lie wholly inside it, the work a frame
+being the main thread's busy time and every other thread's processor time
+(the measure that does not move with the host's load).
 
 The campaign's first level needs the physics library's start-up values
 (port/library): set `HALO2_PORT_XBE` to the player's own executable in
@@ -105,13 +112,21 @@ nothing is copied), or the run stops at the level's first game tick.
   game's `src/`, and so on), or the shared library the code is in (the
   host Vulkan device, its shader compiler, the C and maths libraries),
   anonymous code (the host device's compiled shaders) or the kernel's
-  system call entry (a thread in a system call).
+  system call entry (a thread in a system call). The software pixel
+  stage's machine code (round 243: the combiners written as machine code
+  for each draw, in a mapping the stage names for the host's maps) is a
+  stage of its own, lane 2's, and not the anonymous code.
 - **Threads' processor time**: the host's own count for each thread.
 - **The pixel plan's check**: in a run with
   `HALO2_PORT_PIXEL_PLAN=check` (`--env`), the last counts the software
   pixel stage printed (pixels shaded both by the draw's compiled pixel
   program and by the interpreter, how many differed, the bytes written
   compared) and the number of differences it reported.
+- **The combiners' machine code's check** (round 243): in a run with
+  `HALO2_PORT_PIXEL_CODE=check`, the last counts the software pixel stage
+  printed: the draws whose combiners ran as machine code, the draws left
+  to the C combiners (the code writer refuses a few kinds), the spans run
+  both ways and how many came out different in any bit.
 - **Draws by shape** (`--census`): a shape is what decides a draw's cost
   in the software stages: the target's size and write mask, the pixel
   program or the fixed stages, the number of texture stages, fog, the
@@ -693,3 +708,46 @@ when a draw is queued and compares it when the draw is drawn: in a
 whole campaign run into the level 883,591 stages were compared and none
 had changed (41,001 were left out because a queued draw draws into
 them, which the order keeps right).
+
+## What it found (round 243 of lane 2)
+
+The host's load was between 90 and 185 on 32 processors. Each measure
+below is from runs side by side in one batch, over the first level's
+steady scene (510 to 780 s of a 780 s campaign run, summed with
+`--compare --span 510-780`).
+
+**The combiners as machine code** (`graphics_pixel.c`, part "round 243
+(speed)"): when a draw's pixel plan is made, its register combiners
+(each stage's inputs, products, sum or multiplexer, scale and writes,
+then the final combiner) are written out as 32-bit SSE machine code into
+a mapping of the stage's own, and each span of four pixels runs that
+code in place of `port_span_combine`'s general loop. Each instruction
+is the C's own step, in the order the C build (clang -O1) gives its
+operands, so the results are the same bits, NaNs' signs included. The
+software path's work a frame in the steady scene fell from 0.544 to
+0.494 processor-seconds (-9%; an earlier batch: 0.534 to 0.491) and
+each screen's by 4 to 20%; the combiners' own cost fell from 91 to
+45 ms a frame. The frames a second did not move (2.46 and 2.41):
+at a load near 170 the drawing threads wait for a processor, and the
+main thread waits for them. At a load of 90 to 135, on lane 4's round
+356 with the draw queue on, the same pair went from 4.29 to 4.77 frames
+a second (+11%; 0.540 to 0.484 processor-seconds a frame).
+`HALO2_PORT_PIXEL_CODE=0` turns the code
+off, `check` runs both ways and compares every span: in a whole
+campaign run 733,625,156 spans in 227,001 draws, none different, and the
+pixel plan's check with the code on compared 2,089,481,564 pixels with
+the interpreter, none different.
+
+**Where the software path's time goes now** (the steady scene, all
+threads): the levels of detail `port_pixel_plan_lods_at` 15%, the
+raster stage's bands 13%, the compressed-block reads 18% (DXT1 11%,
+DXT5 7%), the texture stages' loop 9%, the swizzled reads 7%, the
+combiners' code 6%, the span's output 4%.
+
+**The Vulkan path** hands no draw to the software pixel stage (0 in
+every run); its main thread spends 19.8 to 20.0 ms of processor time a
+frame, lane 2's part of it 1.4 ms (the corners' assembly, the clips,
+the guard band, the cull), unchanged by this round. On lane 4's round
+356, early depth (`HALO2_PORT_VULKAN_DEPTH_READ`) cut the Vulkan run's
+work a frame from 0.472 to 0.359 processor-seconds (-24%) and raised
+its frames a second from 2.87 to 3.04.

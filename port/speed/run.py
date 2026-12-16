@@ -83,6 +83,11 @@ LIBRARY_STAGES = [
 ]
 JIT = "host device's compiled shaders (anonymous code)"
 SYSTEM = "system calls (the host's kernel entry)"
+# round 243: the software pixel stage's own machine code (graphics_pixel.c
+# writes each draw's combiners into one mapping it names so), apart from
+# the host device's compiled shaders, the other anonymous code
+CODE_MAP = "[anon:port pixel code]"
+CODE = "software pixel stage's machine code (graphics_pixel.c's combiners, round 243)"
 
 
 # ---------------------------------------------------------------- the sampler
@@ -302,6 +307,9 @@ class Namer:
             if path == "[vdso]":
                 out[a] = (SYSTEM, path, "")
                 continue
+            if path == CODE_MAP:
+                out[a] = (CODE, "the combiners' machine code", "")
+                continue
             if not path or path.startswith("["):
                 out[a] = (JIT, path or "(anonymous)", "")
                 continue
@@ -433,6 +441,49 @@ def plan_check(run_dir):
     out = dict(zip(keys, (int(v) for v in last.groups())))
     out["reported"] = reported
     return out
+
+
+CODE_CHECK = re.compile(r"graphics: pixel code check: (?:at the end, )?(\d+) draws with code \((\d+) left to the "
+                        r"combiners\), (\d+) spans run both ways, (\d+) different")
+
+
+def code_check(run_dir):
+    """Round 243: the check of the combiners' machine code in a run's log
+    (a run with HALO2_PORT_PIXEL_CODE=check: graphics_pixel.c runs each
+    span both through the draw's machine code and through the combiners'
+    C, and counts the spans whose parts differ): the last counts it
+    printed, or None when the run had no such check."""
+    last = None
+    for name in ("run.out", "run.txt"):
+        path = os.path.join(run_dir, name)
+        if not os.path.exists(path):
+            continue
+        with open(path, errors="replace") as f:
+            for line in f:
+                if line.startswith("graphics: pixel code check:"):
+                    m = CODE_CHECK.search(line)
+                    if m:
+                        last = m
+    if not last:
+        return None
+    return dict(zip(("draws", "left", "spans", "different"), (int(v) for v in last.groups())))
+
+
+def span_summary(d, span):
+    """Round 243: a kept run's frames, seconds and processor-seconds over a
+    part of the run (span: START, END in seconds), from its slices (the
+    frames a second by time) that lie wholly inside it: the main thread's
+    busy share and the other sampled threads' processors (the host
+    device's among them), each times the slice's seconds."""
+    frames = seconds = cpu = 0.0
+    for s in d.get("slices") or []:
+        if s["from"] >= span[0] and s["to"] <= span[1] and s["to"] > s["from"]:
+            dt = s["to"] - s["from"]
+            frames += s["frames"]
+            seconds += dt
+            cpu += (s["main busy"] + s["others"]) * dt
+    return {"frames": int(frames), "seconds": seconds, "fps": frames / seconds if seconds else 0.0,
+            "processor": cpu, "a frame": cpu / frames if frames else 0.0}
 
 
 CENSUS_FIELDS = ("processor ms", "share", "draws", "triangles", "rectangle", "shaded", "written", "depth out",
@@ -872,6 +923,17 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
             checked["draws"], checked["shaded"], checked["different"], checked["colour"], checked["level of detail"],
             checked["alpha test and blend"], checked["bytes compared"], checked["bytes different"], checked["reported"]))
         lines.append("")
+    coded = code_check(run_dir)
+    if coded:
+        lines.append("## The combiners' machine code's check (HALO2_PORT_PIXEL_CODE=check, round 243)")
+        lines.append("")
+        lines.append("Each span of pixels run both through the draw's machine code and through the combiners' C, from "
+                     "the same registers, compared bit for bit (the last counts the run printed):")
+        lines.append("")
+        lines.append("| Draws with code | Draws left to the combiners | Spans run both ways | Different |")
+        lines.append("| --- | --- | --- | --- |")
+        lines.append("| %d | %d | %d | %d |" % (coded["draws"], coded["left"], coded["spans"], coded["different"]))
+        lines.append("")
     census = read_census(run_dir)
     if census:
         lines += census_lines(census)
@@ -886,7 +948,7 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
     data = {"settings": settings, "header": header, "windows": per_window, "slices": per_slice,
             "groups": dict(groups), "stages": [[g, s, n] for (g, s), n in stage_rows.items()],
             "functions": [[g, fn, st, n] for (g, fn, st), n in funcs.most_common(200)],
-            "plan check": checked, "census": census, "census threads": threads_line}
+            "plan check": checked, "code check": coded, "census": census, "census threads": threads_line}
     with open(os.path.join(run_dir, "speed.json"), "w") as f:
         json.dump(data, f, indent=1, sort_keys=True)
     return text
@@ -894,7 +956,7 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
 
 # ---------------------------------------------------------------- the run
 
-def compare(names, out=OUT):
+def compare(names, out=OUT, part=None):
     """Kept runs side by side (each run's speed.json): for each window, the
     frames, the frames a second and the processor-seconds a frame (every
     sampled thread's, the host device's own counted among them), then for
@@ -933,6 +995,16 @@ def compare(names, out=OUT):
         shaders = sum(f[3] for f in d["functions"] if f[2] == JIT)
         lines.append("%s: the host device's compiled shaders %.3f processor-seconds a frame (%d samples, %d frames)" % (
             name, shaders * interval / frames if frames else 0.0, shaders, frames))
+    if part:
+        # round 243: one part of each run (the first level's steady scene)
+        lines.append("")
+        lines.append("%g to %g s (the slices wholly inside it):" % part)
+        lines.append("")
+        lines.append("| Run | Frames | Frames a second | Processor-seconds | Processor-seconds a frame |")
+        lines.append("| --- | --- | --- | --- | --- |")
+        for name, d in runs:
+            t = span_summary(d, part)
+            lines.append("| %s | %d | %.2f | %.1f | %.3f |" % (name, t["frames"], t["fps"], t["processor"], t["a frame"]))
     return "\n".join(lines) + "\n"
 
 
@@ -1109,7 +1181,8 @@ def main(argv=None):
     ap.add_argument("--every", type=float, default=30.0, help="seconds a row of the frames a second by time "
                     "(0: no such table)")
     ap.add_argument("--span", metavar="START-END", help="with --analyse: the processor time tables of that part "
-                    "of the run alone (seconds), into table-START-END.md")
+                    "of the run alone (seconds), into table-START-END.md; with --compare (round 243): each run's "
+                    "frames, frames a second and processor-seconds a frame over that part")
     ap.add_argument("--lines", metavar="FUNCTION", nargs="*", help="with --analyse: the samples by source line "
                     "(of these functions alone, when named; with --span, of that part of the run), into "
                     "lines.md or lines-START-END.md")
@@ -1122,18 +1195,18 @@ def main(argv=None):
     ap.add_argument("--port-out", default=os.path.join(ROOT, "build", "port"), help=argparse.SUPPRESS)
     args = ap.parse_args(argv)
 
+    span = None
+    if args.span:
+        m = re.match(r"^(\d+(?:\.\d*)?)-(\d+(?:\.\d*)?)$", args.span)
+        if not m or float(m.group(1)) >= float(m.group(2)):
+            raise SystemExit("speed: --span is START-END in seconds, START before END")
+        span = (float(m.group(1)), float(m.group(2)))
     if args.compare:
-        print(compare(args.compare, args.out), end="")
+        print(compare(args.compare, args.out, span), end="")
         return 0
     if args.analyse:
         run_dir = os.path.join(args.out, args.analyse)
         image = os.path.join(run_dir, "image-run.elf")
-        span = None
-        if args.span:
-            m = re.match(r"^(\d+(?:\.\d*)?)-(\d+(?:\.\d*)?)$", args.span)
-            if not m or float(m.group(1)) >= float(m.group(2)):
-                raise SystemExit("speed: --span is START-END in seconds, START before END")
-            span = (float(m.group(1)), float(m.group(2)))
         if args.lines is not None:
             if not os.path.exists(image):
                 raise SystemExit("speed: --lines needs the run's image-run.elf")
