@@ -4812,6 +4812,19 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // this body 656 (2488 B, first difference +0x1c); the track pointer declared ahead of the track definition 615 (2503 B);
 // `start_with_fade` formed ahead of the post-walk `continue` test 499 (2503 B); the walk's `previous` declared ahead of
 // `next` and used for its first table read 631 (2506 B); only declared ahead of it 631 (2506 B). Body unchanged.
+// M3 lane GB r174 (12 untried compiled fast trials with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070, 0x21cf80, 0x21a050,
+// 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 all MATCH every run, 0 caveats; control 495 at 2504/2518 B, +0x4; body
+// unchanged): a typed listener-transform array in `s_looping_sound_system` replacing raw `+0x90 + listener * 0x48`
+// arithmetic and closing `byte_flags_set` with direct `(flags & 2) != 0` / `(flags & 4) != 0` masks both tie 495
+// (`2504 B`, same code); testing `(definition->flags & 0x80) != 0` ahead of `source->audible != 0` in
+// `combine_sources` 503 (`2504 B`); `for (short gain_index = 0; gain_index < 4; ++gain_index)` in both energy loops
+// 525 (`2501 B`); dropping the one-use `duration` local in the old-end fade block 543 (`2500 B, +0x2`); reusing
+// `alternate_end && impulse_end` in the stop fade-out duration ternary 601 (`2523 B`); `if (fade_duration > 0.f)` in
+// the stop arm 633 (`2509 B`); direct `(track_definition->flags & 2) != 0` / `(& 4) != 0` masks for `impulse_start`
+// and `impulse_alternate` 639 (`2521 B`); right-shift alternate-state masks `(0x58 >> track->field_c_4) & 1` 641
+// (`2487 B`); testing `sound->playing_sound_count == 0` first in the early stop guard 642 (`2520 B`); post-sum
+// ternary `scale = total > 1.f ? 1.f / total : 1.f` 701 (`2488 B`); `state >= 0 && state < 2` for the creation state
+// test 737 (`2500 B`). Body unchanged at 495.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
