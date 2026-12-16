@@ -55,6 +55,9 @@ static int receives(LPDIRECTSOUNDBUFFER b, DWORD bin)
            b->playing && !b->paused;
 }
 
+/* A speaker bin's share of each side of the stereo mix. Bin 3 (low
+   frequency) and bin 14 (the impulse) take the half-level default; bin 10
+   feeds only the rooms (route_paths) and never reaches this. */
 static struct sound_pair fold(DWORD bin)
 {
     const double surround = 0.7071067811865475;
@@ -129,8 +132,13 @@ static void route_paths(struct sound_mix *mix, const struct voice_settings *v, u
             for (LPDIRECTSOUNDBUFFER b = sound_device.buffers; b; b = b->next)
                 if (receives(b, bin))
                     add_bus(b, direct, room, frames, gain, ch);
-        } else {
-            if (bin == 10 && sound_device.image)
+        } else if (bin == 10) {
+            /* Bin 10 is the rooms' input, not a speaker. The game routes its
+               spatial return for bin 25 to bin 10 alone, with the four
+               speaker routes listed and muted, and its positional sends give
+               bin 10 the total of their four speaker levels plus an offset of
+               its own. So nothing goes from bin 10 straight to the speakers. */
+            if (sound_device.image)
                 for (unsigned group = 0; group < sound_rooms; ++group) {
                     if (!sound_device.image->rooms[group])
                         continue;
@@ -138,6 +146,7 @@ static void route_paths(struct sound_mix *mix, const struct voice_settings *v, u
                     struct sound_pair wet = {gain.left * scale, gain.right * scale};
                     accumulate(mix->send[group], room, frames, wet, ch);
                 }
+        } else {
             struct sound_pair speaker = fold(bin);
             gain.left *= speaker.left;
             gain.right *= speaker.right;

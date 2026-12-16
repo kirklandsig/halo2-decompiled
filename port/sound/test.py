@@ -191,7 +191,7 @@ def mix_reference():
     for name, value in (("left", (10000, 0)), ("right", (0, 10000)), ("centre", (surround, surround)),
                         ("lfe", (5000, 5000)), ("rear_l", (surround, 0)), ("rear_r", (0, surround)),
                         ("alt_l", (10000, 0)), ("alt_r", (0, 10000)), ("alt_rear_l", (surround, 0)),
-                        ("alt_rear_r", (0, surround)), ("bass_send", (5000, 5000)),
+                        ("alt_rear_r", (0, surround)), ("bass_send", (0, 0)),
                         ("impulse_send", (5000, 5000)), ("wet_only", (0, 0))):
         expected[name] = [value]
     for name in ("floor", "mute", "return_stop", "empty_routes", "release"):
@@ -329,7 +329,8 @@ def environment_cases():
     source = filter_reference([12000] + [0] * 191, 2400, 6)
     direct = shelf(source, 10 ** ((-602 - 602 / 4) / 2000), 10 ** ((-602 - 249 - 1204 - 602) / 2000))
     room = shelf(source, 10 ** ((-1804 - 602 / 4) / 2000), 10 ** ((-1804 - 1804 - 602) / 2000))
-    signals["game_environment"] = [(round((1.5 * d + r) / math.sqrt(2)), round((.5 * d + r) / math.sqrt(2)))
+    # Bin 0 takes the direct path to the left; bin 10 feeds only the room.
+    signals["game_environment"] = [(round((d + r) / math.sqrt(2)), round(r / math.sqrt(2)))
                                    for d, r in zip(direct, room)]
     return signals
 
