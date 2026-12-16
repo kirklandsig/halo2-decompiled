@@ -2816,6 +2816,13 @@ void function_27dd10(void)
 // scale arm with the fraction named for orientation_scale_blend 2 / 2 (0x288570 120); both 2 / 2 (0x288570 120);
 // root_offset_scale with the inherited offset named ahead of the product 2 / 62; the saved frame index typed `long`
 // 2 / 2 (same code). Body unchanged.
+// F645. Restoring the current frame, next frame or next with fraction after decode
+// 116/403/403, after interpolation 83/83/91. Using compute_component_orientations
+// only for rotation, translation or scale 4/2/2, for both later passes 2, for rotation
+// with either later pass 4. The common rotation walk also reverses the translation
+// reloads. Applying a negative weight to the current error in scale, destination
+// translation or decoded translation 54/166/49, both translations 185, all 194.
+// Giving rotation its own index, flag cursor or both across the count clamp 20/37/41.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3597,6 +3604,12 @@ void function_2818e0(void)
 // height, optional factor output or corrected height output with either input scored
 // 62 each. A factor pointer fixed the rotation loads but added a test at the height
 // store, scoring 137 and losing 27 matches.
+// M3 lane 5 r330 (fast screen with 0x27dff0 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x27f530 and 0x2898b0, all MATCH unless noted; control 2 / 2; scores here / 0x27dff0): the pass counter chain tested
+// from the scale pass down (`arg_4 == 2` first, the rotation pass last) 2 / 2; function_288573's blend-2 arm with the
+// scale case first and the rotation case last 2 / 2; the blend-method chain tested from 4 down to 1 2 / 2 (0x285750 17);
+// the bit test written `(local_2 & 1) == 1` 2 / 2 (0x288570 3, 0x289580 78); the in-place flag `bool const` 2 / 2 (the
+// 2s the same code). Body unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {

@@ -2491,6 +2491,11 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // (`2124 B, +0x9, fr=0x2c, al=153, mk=51`; 5 trials): reusing `closest_distance` and `opposite != NONE && (second =
 // ...) != NULL` tie 398; dropping `first` (or both `first` and `second`) gives 766/550 (both break `0x23690`);
 // `do...while` scan 2 1117 (`1431 B`). Body unchanged at 418.
+// M3 lane 6 r327 (fast with 0x24550, 0x22750, 0x22c30 MATCH): scan 2 reading `source->entries[i]` with the samples
+// local kept for delta, first and second 549 (2122 B, frame 0x20, retail's two walking pointers and spilled pass
+// counter, `nearest` in memory); on that, delta through `source->entries[nearest]` with samples named after scan 2 565
+// (2111 B), `first` through `source->entries[nearest]` 565 (2111 B), scan 2's distance as length_sq3f(&offset) 628
+// (2057 B); the fallback vector through vector3f_assign 419. Body unchanged at 418.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
