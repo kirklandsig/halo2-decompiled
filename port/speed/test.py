@@ -221,6 +221,58 @@ def test_analysis():
           "host maths library")
 
 
+def test_by_time():
+    """Round 240: the frames a second by time, an image run's counts from
+    the device's notes (stream draws, triangles), and the processor time
+    tables of a part of the run (--span)."""
+    check("slices: every 30 s, the last one shorter; none for 0",
+          run.slices(65, 30) == [("0-30 s", 0.0, 30), ("30-60 s", 30.0, 60), ("60-65 s", 60.0, 65)] and
+          run.slices(65, 0) == [], run.slices(65, 30))
+    notes = "backend\theadless\nframe\t12\nsize\t640 x 480\ntriangles\t500\ndraws from vertex streams\t40\n" \
+            "triangles the cull mode dropped\t9\n"
+    check("the notes' counts: the frame, the stream draws, the triangles (not the other triangle lines)",
+          run.note_counts(notes) == (12, 40, 500) and run.note_counts("frame\t3\n") == (3, 0, 0) and
+          run.note_counts("size\t1 x 1\n") is None, str(run.note_counts(notes)))
+    d = os.path.join(OUT, "by-time")
+    shutil.rmtree(d, ignore_errors=True)
+    os.makedirs(d)
+    pid = 1000
+    # 0-20 s: 100 samples on the main thread (speed_test_three's place);
+    # 20-40 s: 100 on thread 1001 (speed_test_one's): addresses with no
+    # program are named all the same, so the span is told by the threads
+    rows = [(i * 200, pid, 0x10) for i in range(100)] + [(20000 + i * 200, 1001, 0x20) for i in range(100)]
+    write_samples(os.path.join(d, "samples.bin"), rows, pid)
+    with open(os.path.join(d, "samples.bin.maps"), "w") as f:
+        f.write("")
+    with open(os.path.join(d, "progress.tsv"), "w") as f:
+        f.write("seconds\tframes presented\tdraw calls\ttriangles\n")
+        for sec in range(0, 41):
+            frames = sec * 2 if sec <= 20 else 40 + (sec - 20)
+            f.write("%d.00\t%d\t%d\t%d\n" % (sec, frames, frames * 5, frames * 100))
+    with open(os.path.join(d, "report.json"), "w") as f:
+        json.dump({"settings": {"script": "campaign.txt", "graphics": "vulkan", "seconds": 40},
+                   "summary": {"gamepad": []}}, f)
+    check("frames_at reads an image run's triangles column", run.frames_at(run.read_tsv(
+        os.path.join(d, "progress.tsv")))[2] == (2.0, 4, 20, 400))
+    text = run.analyse(d, None, top=5, every=10)
+    with open(os.path.join(d, "speed.json")) as f:
+        data = json.load(f)
+    sl = data.get("slices", [])
+    check("frames a second by time: a row every 10 s, the triangles and draws a frame",
+          "## Frames a second by time" in text and len(sl) == 4 and abs(sl[0]["fps"] - 2.0) < 0.01 and
+          abs(sl[3]["fps"] - 1.0) < 0.01 and abs(sl[0]["triangles per frame"] - 100) < 0.01 and
+          abs(sl[2]["draws per frame"] - 5) < 0.01, [(round(x["fps"], 2), x["triangles per frame"]) for x in sl])
+    check("the whole run's window has its triangles a frame", abs(data["windows"][0]["triangles per frame"] - 100)
+          < 0.01)
+    part = run.analyse(d, None, top=5, every=10, span=(20, 40))
+    check("--span: the tables of that part alone, into their own file, speed.json kept",
+          "of 20 to 40 s of the run alone (100 samples)" in part and "| thread ? | 100 |" in part and
+          "| main thread |" not in part.split("## Processor time by thread")[1] and
+          os.path.exists(os.path.join(d, "table-20-40.md")) and json.load(open(os.path.join(d, "speed.json"))) == data,
+          part.split("## Processor time by thread")[1][:200])
+    shutil.rmtree(d, ignore_errors=True)
+
+
 def test_command():
     class A:
         pass
@@ -354,6 +406,7 @@ def main():
     else:
         test_sampler()
     test_analysis()
+    test_by_time()
     test_command()
     test_compare()
     test_plan_check()

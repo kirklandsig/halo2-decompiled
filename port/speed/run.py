@@ -347,7 +347,8 @@ def read_tsv(path):
 
 
 def frames_at(progress):
-    """[(seconds, frames, draws)] from link.py's progress.tsv rows."""
+    """[(seconds, frames, draws, triangles)] from link.py's progress.tsv rows
+    (round 240: the triangles from an image run's rows, else 0)."""
     out = []
     for r in progress:
         try:
@@ -356,8 +357,10 @@ def frames_at(progress):
             continue
         fk = next((k for k in r if k.startswith("frames")), None)
         dk = next((k for k in r if k.startswith("draw")), None)
+        tk = next((k for k in r if k.startswith("triangles")), None)
         try:
-            out.append((s, int(r[fk] or 0) if fk else 0, int(r[dk] or 0) if dk else 0))
+            out.append((s, int(r[fk] or 0) if fk else 0, int(r[dk] or 0) if dk else 0,
+                        int(r[tk] or 0) if tk else 0))
         except ValueError:
             continue
     out.sort()
@@ -555,9 +558,25 @@ def census_lines(rows, top=12):
     return lines
 
 
-def analyse(run_dir, image=None, top=25, out_name="table"):
+def slices(end, every):
+    """Round 240: the run cut into windows of EVERY seconds, [(label, start,
+    end)], the last one shorter; none when EVERY is 0."""
+    out = []
+    a = 0.0
+    while every > 0 and a < end:
+        b = min(a + every, end)
+        out.append(("%.0f-%.0f s" % (a, b), a, b))
+        a = b
+    return out
+
+
+def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0):
     """Read a run's samples, threads, map and progress (in RUN_DIR) and write
-    RUN_DIR/table.md and RUN_DIR/speed.json. Returns the table's text."""
+    RUN_DIR/table.md and RUN_DIR/speed.json. Returns the table's text.
+    Round 240: EVERY seconds a row of a table of frames a second by time
+    (0: none); SPAN (start, end) in seconds: the processor time tables
+    (threads, stages, functions) of that part of the run alone, written to
+    RUN_DIR/table-START-END.md, with no speed.json."""
     header, samples = read_samples(os.path.join(run_dir, "samples.bin"))
     maps = read_maps(os.path.join(run_dir, "samples.bin.maps"))
     threads = read_threads(os.path.join(run_dir, "samples.bin.threads"))
@@ -596,9 +615,11 @@ def analyse(run_dir, image=None, top=25, out_name="table"):
     # frames a second at each screen
     lines.append("## Frames a second at each screen")
     lines.append("")
-    lines.append("| Window | Run seconds | Frames | Frames a second | Draw calls a frame | Main thread busy | "
-                 "Other sampled threads | Host device threads (processors) | Main thread's largest stage |")
-    lines.append("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+    heading = ("| %s | Run seconds | Frames | Frames a second | Draw calls a frame | Triangles a frame | "
+               "Main thread busy | Other sampled threads | Host device threads (processors) | "
+               "Main thread's largest stage |")
+    lines.append(heading % "Window")
+    lines.append("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
     hz = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100
 
     def device_busy(a, b):
@@ -617,28 +638,50 @@ def analyse(run_dir, image=None, top=25, out_name="table"):
                 return v
             total += (at(b) - at(a)) / float(hz)
         return total / (b - a) if b > a else 0.0
-    per_window = []
     by_ms = sorted(samples)
     keys = [s[0] for s in by_ms]
-    for label, a, b in windows:
-        f = value_at(progress, b, 1) - value_at(progress, a, 1)
-        d = value_at(progress, b, 2) - value_at(progress, a, 2)
-        lo, hi = bisect.bisect_left(keys, a * 1000), bisect.bisect_left(keys, b * 1000)
-        part = by_ms[lo:hi]
-        main = [s for s in part if s[1] == main_tid]
-        stages = collections.Counter(names[s[2]][0] for s in main)
-        biggest = stages.most_common(1)
-        span = b - a
-        row = {"window": label, "from": a, "to": b, "frames": f, "fps": f / span if span else 0,
-               "draws per frame": d / f if f else 0, "main busy": len(main) * interval / span if span else 0,
-               "others": (len(part) - len(main)) * interval / span if span else 0,
-               "device": device_busy(a, b),
-               "main stages": dict((k, v * interval) for k, v in stages.items())}
-        per_window.append(row)
-        lines.append("| %s | %.0f-%.0f | %d | %.2f | %.0f | %.0f%% | %.2f | %.2f | %s |" % (
-            label, a, b, f, row["fps"], row["draws per frame"], 100 * row["main busy"], row["others"], row["device"],
-            "%s %s" % (biggest[0][0], share(biggest[0][1], len(main))) if biggest else "-"))
+
+    def window_rows(cuts):
+        rows, text = [], []
+        for label, a, b in cuts:
+            f = value_at(progress, b, 1) - value_at(progress, a, 1)
+            d = value_at(progress, b, 2) - value_at(progress, a, 2)
+            t = value_at(progress, b, 3) - value_at(progress, a, 3)
+            lo, hi = bisect.bisect_left(keys, a * 1000), bisect.bisect_left(keys, b * 1000)
+            part = by_ms[lo:hi]
+            main = [s for s in part if s[1] == main_tid]
+            stages = collections.Counter(names[s[2]][0] for s in main)
+            biggest = stages.most_common(1)
+            length = b - a
+            row = {"window": label, "from": a, "to": b, "frames": f, "fps": f / length if length else 0,
+                   "draws per frame": d / f if f else 0, "triangles per frame": t / f if f else 0,
+                   "main busy": len(main) * interval / length if length else 0,
+                   "others": (len(part) - len(main)) * interval / length if length else 0,
+                   "device": device_busy(a, b),
+                   "main stages": dict((k, v * interval) for k, v in stages.items())}
+            rows.append(row)
+            text.append("| %s | %.0f-%.0f | %d | %.2f | %.0f | %.0f | %.0f%% | %.2f | %.2f | %s |" % (
+                label, a, b, f, row["fps"], row["draws per frame"], row["triangles per frame"],
+                100 * row["main busy"], row["others"], row["device"],
+                "%s %s" % (biggest[0][0], share(biggest[0][1], len(main))) if biggest else "-"))
+        return rows, text
+    per_window, text = window_rows(windows)
+    lines += text
     lines.append("")
+    per_slice, text = window_rows(slices(end, every))
+    if per_slice:
+        lines.append("## Frames a second by time (round 240: every %g s)" % every)
+        lines.append("")
+        lines.append(heading % "Seconds")
+        lines.append("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+        lines += text
+        lines.append("")
+    if span:
+        a, b = span
+        samples = [x for x in samples if a * 1000 <= x[0] < b * 1000]
+        out_name = "%s-%g-%g" % (out_name, a, b)
+        lines.append("The tables below are of %g to %g s of the run alone (%d samples)." % (a, b, len(samples)))
+        lines.append("")
     # stages, by thread group
     total = len(samples)
     groups = collections.Counter(group(t) for _, t, _ in samples)
@@ -711,7 +754,9 @@ def analyse(run_dir, image=None, top=25, out_name="table"):
     text = "\n".join(lines)
     with open(os.path.join(run_dir, out_name + ".md"), "w") as f:
         f.write(text)
-    data = {"settings": settings, "header": header, "windows": per_window,
+    if span:
+        return text
+    data = {"settings": settings, "header": header, "windows": per_window, "slices": per_slice,
             "groups": dict(groups), "stages": [[g, s, n] for (g, s), n in stage_rows.items()],
             "functions": [[g, fn, st, n] for (g, fn, st), n in funcs.most_common(200)],
             "plan check": checked, "census": census, "census threads": threads_line}
@@ -802,6 +847,22 @@ def load_play():
 
 
 FRAME_NOTE_RE = re.compile(r"^frame\t(\d+)", re.M)
+# round 240: the notes' running counts read beside the frame number (an
+# image run's draw calls are the draws from vertex streams, the game's own
+# draws; its triangles the device's count of the triangles it was given)
+STREAM_DRAWS_RE = re.compile(r"^draws from vertex streams\t(\d+)", re.M)
+TRIANGLES_RE = re.compile(r"^triangles\t(\d+)", re.M)
+
+
+def note_counts(text):
+    """(frame, stream draws, triangles) from a frame notes file's text; None
+    without a frame line; a count the notes lack is 0."""
+    m = FRAME_NOTE_RE.search(text)
+    if not m:
+        return None
+    d = STREAM_DRAWS_RE.search(text)
+    t = TRIANGLES_RE.search(text)
+    return (int(m.group(1)), int(d.group(1)) if d else 0, int(t.group(1)) if t else 0)
 
 
 def run_image_direct(args, run_dir, preload, samples):
@@ -845,7 +906,7 @@ def run_image_direct(args, run_dir, preload, samples):
     for e in args.env:
         name, _, value = e.partition("=")
         env[name] = value
-    rows = [(0.0, 0)]
+    rows = [(0.0, 0, 0, 0)]
     with open(os.path.join(run_dir, "run.out"), "w") as log:
         t0 = time.time()
         proc = subprocess.Popen([os.path.abspath(args.image)], cwd=rdir, env=env, stdout=log,
@@ -855,9 +916,9 @@ def run_image_direct(args, run_dir, preload, samples):
                 time.sleep(0.5)
                 try:
                     with open(frame_file + ".txt", errors="replace") as f:
-                        m = FRAME_NOTE_RE.search(f.read())
-                    if m and int(m.group(1)) != rows[-1][1]:
-                        rows.append((time.time() - t0, int(m.group(1))))
+                        counts = note_counts(f.read())
+                    if counts and counts[0] != rows[-1][1]:
+                        rows.append((time.time() - t0,) + counts)
                 except OSError:
                     pass
         finally:
@@ -869,11 +930,11 @@ def run_image_direct(args, run_dir, preload, samples):
                     os.killpg(proc.pid, signal.SIGKILL)
                     proc.wait()
     end = time.time() - t0
-    rows.append((end, rows[-1][1]))
+    rows.append((end,) + rows[-1][1:])
     with open(os.path.join(run_dir, "progress.tsv"), "w") as f:
-        f.write("seconds\tframes presented\tdraw calls\n")
-        for sec, frames in rows:
-            f.write("%.2f\t%d\t0\n" % (sec, frames))
+        f.write("seconds\tframes presented\tdraw calls\ttriangles\n")
+        for sec, frames, draws, triangles in rows:
+            f.write("%.2f\t%d\t%d\t%d\n" % (sec, frames, draws, triangles))
     pad, at = [], 0.0
     for st in steps:
         if st["action"] in ("press", "down"):
@@ -918,6 +979,10 @@ def main(argv=None):
     ap.add_argument("--image", help="run this kept run image directly (no build; frames from the device's "
                     "notes), for side-by-side comparisons")
     ap.add_argument("--analyse", metavar="NAME", help="write the tables again from build/speed/NAME")
+    ap.add_argument("--every", type=float, default=30.0, help="seconds a row of the frames a second by time "
+                    "(0: no such table)")
+    ap.add_argument("--span", metavar="START-END", help="with --analyse: the processor time tables of that part "
+                    "of the run alone (seconds), into table-START-END.md")
     ap.add_argument("--compare", metavar="NAME", nargs="+", help="kept runs side by side, window by window")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--play", default=PLAY, help=argparse.SUPPRESS)
@@ -931,7 +996,13 @@ def main(argv=None):
     if args.analyse:
         run_dir = os.path.join(args.out, args.analyse)
         image = os.path.join(run_dir, "image-run.elf")
-        print(analyse(run_dir, image if os.path.exists(image) else None, args.top))
+        span = None
+        if args.span:
+            m = re.match(r"^(\d+(?:\.\d*)?)-(\d+(?:\.\d*)?)$", args.span)
+            if not m or float(m.group(1)) >= float(m.group(2)):
+                raise SystemExit("speed: --span is START-END in seconds, START before END")
+            span = (float(m.group(1)), float(m.group(2)))
+        print(analyse(run_dir, image if os.path.exists(image) else None, args.top, span=span, every=args.every))
         return 0
     if not re.match(r"^[\w.-]+$", args.name):
         raise SystemExit("speed: a run's name is letters, digits, '.', '_' and '-'")
@@ -956,7 +1027,7 @@ def main(argv=None):
             os.chmod(image, 0o755)
         args.image = image
         status = run_image_direct(args, run_dir, preload, samples)
-        text = analyse(run_dir, image, args.top)
+        text = analyse(run_dir, image, args.top, every=args.every)
         print(text)
         print("speed: the image ended %s; table in %s" % (
             status, os.path.relpath(os.path.join(run_dir, "table.md"), ROOT)))
@@ -981,7 +1052,7 @@ def main(argv=None):
     if not os.path.exists(samples):
         raise SystemExit("speed: no samples (port/play's exit %d; see %s)" % (
             p.returncode, os.path.relpath(os.path.join(run_dir, "play.out"), ROOT)))
-    text = analyse(run_dir, image if os.path.exists(image) else None, args.top)
+    text = analyse(run_dir, image if os.path.exists(image) else None, args.top, every=args.every)
     print(text)
     print("speed: table in %s" % os.path.relpath(os.path.join(run_dir, "table.md"), ROOT))
     return 0

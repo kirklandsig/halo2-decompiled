@@ -1714,13 +1714,14 @@ static void port_sample_cube(struct port_pixel_state const *state, DWORD stage, 
    their changes there (the state's point) and the dot products' vectors:
    graphics_lod.h's rho, then the stage's rule as for any other read. 0
    (the magnifying filter, level 0) for a triangle without planes. */
-static float port_lookup_lod(struct port_pixel_state const *state, DWORD stage, DWORD mode,
-	float const vectors[PORT_TEXTURE_STAGES][3])
+/* round 240 (speed): with the stage's numbers given (the plan's, made
+   once a draw by port_stage_lod_numbers from the same sampler) */
+static float port_lookup_lod_with(struct port_pixel_state const *state, DWORD stage, DWORD mode,
+	float const vectors[PORT_TEXTURE_STAGES][3], float const numbers[8])
 {
-	float numbers[8], rho, lod;
+	float rho, lod;
 	if (!state->point_set)
 		return 0.0f;
-	port_stage_lod_numbers(&state->samplers[stage], numbers);
 	rho = port_lodc_lookup_rho(stage, mode, (float const (*)[3][4])state->point, vectors, numbers[0], numbers[1]);
 	lod = port_stage_lod(rho, 0.5f * port_log2(rho), numbers);
 	if (lod > 0.0f)
@@ -1730,6 +1731,16 @@ static float port_lookup_lod(struct port_pixel_state const *state, DWORD stage, 
 			state->counts->lookups_past_level0++;
 	}
 	return lod;
+}
+
+static float port_lookup_lod(struct port_pixel_state const *state, DWORD stage, DWORD mode,
+	float const vectors[PORT_TEXTURE_STAGES][3])
+{
+	float numbers[8];
+	if (!state->point_set)
+		return 0.0f;
+	port_stage_lod_numbers(&state->samplers[stage], numbers);
+	return port_lookup_lod_with(state, stage, mode, vectors, numbers);
 }
 
 /* the vector a dot-product mode makes of the texel it reads (red, green,
@@ -2457,6 +2468,14 @@ struct __attribute__((aligned(64))) port_plan_band
 	port_vec s[PORT_PLAN_SLOTS][4];
 	port_vec span_in[PORT_SPAN_INPUTS][PORT_SPAN];
 	float span_reference[PORT_SPAN][4];
+	/* round 240: the triangle's planes as port_pixel_plan_lods_at reads
+	   them, set out once a triangle by port_pixel_plan_lods_triangle: a
+	   stage a lane (its planes of u and v over w, 0 for a stage with no
+	   planes, and its texel scale), and for each stage whose coordinates
+	   a cube map or dot-product read needs, each plane number of its four
+	   coordinates side by side (a coordinate a lane) */
+	port_vec lod_p0[2], lod_p1[2], lod_p2[2], lod_n0, lod_n1;
+	port_vec need_p[PORT_TEXTURE_STAGES][3];
 };
 
 struct port_pixel_plan
@@ -3076,6 +3095,52 @@ static inline __attribute__((always_inline)) port_vec port_plan_block_texel(stru
 	}
 	else if (kind == PORT_TEXEL_DXT5)
 	{
+		/* round 240 (speed): the texel's three bits from the two bytes
+		   they lie in (bit 3k of the six index bytes; the byte after the
+		   last is the block's own, read and masked off) */
+		unsigned a0 = block[0], a1 = block[1], bitpos = 3 * ((y & 3) * 4 + (x & 3));
+		unsigned pair = block[2 + (bitpos >> 3)] | ((unsigned)block[3 + (bitpos >> 3)] << 8);
+		struct port_plan_alphas *alphas = &b->alphas[stage][slot];
+		if (!alphas->valid || alphas->ends != (a0 | (a1 << 8)))
+			port_plan_alphas_of(alphas, a0, a1);
+		out[3] = alphas->values[(pair >> (bitpos & 7)) & 7];
+	}
+	return out;
+}
+
+/* round 240 (speed): port_plan_block_texel's values at x, y and its three
+   neighbours across and down (x + 1, y + 1) where all four lie in the
+   same block (x and y not the last of their four): the block's ends, its
+   palette and its alpha values looked at once, each texel's index and
+   alpha read as port_plan_block_texel reads them */
+static inline __attribute__((always_inline)) void port_plan_block_quad(struct port_sampler const *s, int kind,
+	DWORD x, DWORD y, struct port_plan_band *b, DWORD stage, port_vec out[4])
+{
+	DWORD block_bytes = kind == PORT_TEXEL_DXT1 ? 8 : 16;
+	BYTE const *block = s->bits + (y / 4) * s->pitch + (x / 4) * block_bytes;
+	BYTE const *colors = kind == PORT_TEXEL_DXT1 ? block : block + 8;
+	unsigned c0 = colors[0] | (colors[1] << 8), c1 = colors[2] | (colors[3] << 8);
+	unsigned shift = 2 * (x & 3), row0 = colors[4 + (y & 3)], row1 = colors[5 + (y & 3)];
+	unsigned slot = ((x >> 2) & 1) | (((y >> 2) & 1) << 1);
+	struct port_plan_palette *p = &b->palettes[stage][slot];
+	if (!p->valid || p->ends != (c0 | (c1 << 16)))
+		port_plan_palette_of(p, kind, c0, c1);
+	out[0] = p->colors[(row0 >> shift) & 3];
+	out[1] = p->colors[(row0 >> (shift + 2)) & 3];
+	out[2] = p->colors[(row1 >> shift) & 3];
+	out[3] = p->colors[(row1 >> (shift + 2)) & 3];
+	if (kind == PORT_TEXEL_DXT3)
+	{
+		unsigned k;
+		for (k = 0; k < 4; k++)
+		{
+			DWORD tx = x + (k & 1), ty = y + (k >> 1);
+			unsigned nibble = (block[(ty & 3) * 2 + (tx & 3) / 2] >> (4 * (tx & 1))) & 15;
+			out[k][3] = port_over_255[(nibble * 17) & 255];
+		}
+	}
+	else if (kind == PORT_TEXEL_DXT5)
+	{
 		unsigned a0 = block[0], a1 = block[1], bitpos = 3 * ((y & 3) * 4 + (x & 3)), i;
 		unsigned long long bits = 0;
 		struct port_plan_alphas *alphas = &b->alphas[stage][slot];
@@ -3083,9 +3148,11 @@ static inline __attribute__((always_inline)) port_vec port_plan_block_texel(stru
 			bits |= (unsigned long long)block[2 + i] << (8 * i);
 		if (!alphas->valid || alphas->ends != (a0 | (a1 << 8)))
 			port_plan_alphas_of(alphas, a0, a1);
-		out[3] = alphas->values[(unsigned)(bits >> bitpos) & 7];
+		out[0][3] = alphas->values[(unsigned)(bits >> bitpos) & 7];
+		out[1][3] = alphas->values[(unsigned)(bits >> (bitpos + 3)) & 7];
+		out[2][3] = alphas->values[(unsigned)(bits >> (bitpos + 12)) & 7];
+		out[3][3] = alphas->values[(unsigned)(bits >> (bitpos + 15)) & 7];
 	}
-	return out;
 }
 
 /* port_texel's values for a level of the plan's, its way of reading and
@@ -3178,6 +3245,26 @@ static inline __attribute__((always_inline)) port_vec port_plan_bilinear_of(stru
 	if ((unsigned long)i < l->s.width - 1 && (unsigned long)j < l->s.height - 1)
 	{
 		DWORD x = (DWORD)i, y = (DWORD)j;
+		/* round 240 (speed): four texels of one block read together */
+		if (read == PORT_PLAN_READ_BLOCKS && kind >= 0 && (x & 3) != 3 && (y & 3) != 3)
+		{
+			port_vec quad[4];
+			port_plan_block_quad(&l->s, kind, x, y, bb, stage, quad);
+			t00 = quad[0];
+			if (a == 0.0f || b == 0.0f)
+			{
+				if (a == 0.0f)
+				{
+					if (b == 0.0f)
+						return t00;
+					return t00 + (quad[2] - t00) * port_vsplat(b);
+				}
+				return t00 + (quad[1] - t00) * port_vsplat(a);
+			}
+			top = t00 + (quad[1] - t00) * port_vsplat(a);
+			bottom = quad[2] + (quad[3] - quad[2]) * port_vsplat(a);
+			return top + (bottom - top) * port_vsplat(b);
+		}
 		t00 = port_plan_fetch(l, read, kind, x, y, bb, stage);
 		/* round 238: a weight of 0 on a coordinate that falls on a texel.
 		   The byte and block readers give finite values, so (t10 - t00) * 0
@@ -3442,7 +3529,7 @@ static void port_plan_textures(struct port_pixel_plan const *plan, struct port_p
 		case 3:
 			if (s->on)
 			{
-				float lod = port_lookup_lod(state, stage, mode, (float const (*)[3])vectors);
+				float lod = port_lookup_lod_with(state, stage, mode, (float const (*)[3])vectors, pt->numbers);
 				if (pt->cube_fast)
 					port_plan_cube(state, pt, stage, texture[stage], lod, bb, t);
 				else
@@ -3462,7 +3549,7 @@ static void port_plan_textures(struct port_pixel_plan const *plan, struct port_p
 			dots[stage] = texture[stage][0] * vector[0] + texture[stage][1] * vector[1] + texture[stage][2] * vector[2];
 			if (mode == 9 && s->on)
 			{
-				float lod = port_lookup_lod(state, stage, mode, (float const (*)[3])vectors);
+				float lod = port_lookup_lod_with(state, stage, mode, (float const (*)[3])vectors, pt->numbers);
 				if (pt->fast)
 				{
 					r[PORT_REG_T0 + stage] = port_plan_sample_lod(state, pt, dots[1], dots[2], lod, bb, stage);
@@ -3481,7 +3568,7 @@ static void port_plan_textures(struct port_pixel_plan const *plan, struct port_p
 				normal[1] = dots[2];
 				normal[2] = texture[3][0] * vector[0] + texture[3][1] * vector[1] + texture[3][2] * vector[2];
 				{
-					float lod = port_lookup_lod(state, stage, mode, (float const (*)[3])vectors);
+					float lod = port_lookup_lod_with(state, stage, mode, (float const (*)[3])vectors, pt->numbers);
 					if (pt->cube_fast)
 						port_plan_cube(state, pt, stage, normal, lod, bb, t);
 					else
@@ -3503,7 +3590,7 @@ static void port_plan_textures(struct port_pixel_plan const *plan, struct port_p
 				for (c = 0; c < 3; c++)
 					reflection[c] = normal[c] * along - eye[c];
 				{
-					float lod = port_lookup_lod(state, stage, mode, (float const (*)[3])vectors);
+					float lod = port_lookup_lod_with(state, stage, mode, (float const (*)[3])vectors, pt->numbers);
 					if (pt->cube_fast)
 						port_plan_cube(state, pt, stage, reflection, lod, bb, t);
 					else
@@ -4258,28 +4345,61 @@ static inline __attribute__((always_inline)) port_vec port_vlog2(port_vec x)
 	return exponent + (s * p) * port_vsplat(PORT_LOG2_SCALE);
 }
 
+/* round 240 (speed): the triangle's planes set out for
+   port_pixel_plan_lods_at once a triangle (graphics_raster.c calls it
+   where it takes the triangle's planes), where before they were gathered
+   into the vectors at every pixel: the same numbers in the same lanes */
+void port_pixel_plan_lods_triangle(struct port_pixel_plan *plan, unsigned band, struct port_lod_planes const *planes)
+{
+	struct port_plan_band *b = &plan->bands[band];
+	DWORD stage;
+	int k, c;
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+	{
+		int on = (planes->stages >> stage) & 1;
+		for (k = 0; k < 2; k++)
+		{
+			b->lod_p0[k][stage] = on ? planes->p[stage][k][0] : 0.0f;
+			b->lod_p1[k][stage] = on ? planes->p[stage][k][1] : 0.0f;
+			b->lod_p2[k][stage] = on ? planes->p[stage][k][2] : 0.0f;
+		}
+		b->lod_n0[stage] = plan->textures[stage].numbers[0];
+		b->lod_n1[stage] = plan->textures[stage].numbers[1];
+		if (planes->needs & (1u << stage))
+			for (k = 0; k < 3; k++)
+				for (c = 0; c < 4; c++)
+					b->need_p[stage][k][c] = planes->p[stage][c][k];
+	}
+}
+
 void port_pixel_plan_lods_at(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state *state,
 	struct port_lod_planes const *planes, float column, float row, float lods[PORT_TEXTURE_STAGES])
 {
 	float across = column - planes->q[3], down = row - planes->q[4];
 	float q = (planes->q[0] + planes->q[1] * across) + planes->q[2] * down;
+	struct port_plan_band const *b = &plan->bands[band];
 	DWORD stage;
 	state->point_set = 0;
+	/* round 240 (speed): port_lodc_value's steps on a stage's four
+	   coordinates at once, a coordinate a lane (each lane the same steps
+	   on the same numbers in the same order: the value, then its changes
+	   in x and in y), where before each coordinate took them alone */
 	if (planes->needs)
 	{
+		port_vec va = port_vsplat(across), vd = port_vsplat(down), vq = port_vsplat(q);
+		port_vec vqx = port_vsplat(planes->q[1]), vqy = port_vsplat(planes->q[2]);
 		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 		{
-			int c;
+			port_vec p, v0, v1, v2;
 			if (!(planes->needs & (1u << stage)))
 				continue;
-			for (c = 0; c < 4; c++)
-			{
-				float value[3];
-				port_lodc_value(planes->p[stage][c], across, down, q, planes->q[1], planes->q[2], value);
-				state->point[stage][0][c] = value[0];
-				state->point[stage][1][c] = value[1];
-				state->point[stage][2][c] = value[2];
-			}
+			p = (b->need_p[stage][0] + b->need_p[stage][1] * va) + b->need_p[stage][2] * vd;
+			v0 = p / vq;
+			v1 = (b->need_p[stage][1] - v0 * vqx) / vq;
+			v2 = (b->need_p[stage][2] - v0 * vqy) / vq;
+			memcpy(state->point[stage][0], &v0, sizeof(v0));
+			memcpy(state->point[stage][1], &v1, sizeof(v1));
+			memcpy(state->point[stage][2], &v2, sizeof(v2));
 		}
 		state->point_set = 1;
 	}
@@ -4289,36 +4409,26 @@ void port_pixel_plan_lods_at(struct port_pixel_plan *plan, unsigned band, struct
 	   planes for reads planes of 0 and is not kept */
 	if (planes->stages)
 	{
-		port_vec p0[2], p1[2], p2[2], change[2][2], n0, n1, ux, vx, uy, vy, a, b, rho, half;
+		port_vec change[2][2], ux, vx, uy, vy, a, b2, rho, half;
 		port_vec vq = port_vsplat(q), vq1 = port_vsplat(planes->q[1]), vq2 = port_vsplat(planes->q[2]);
 		port_vec va = port_vsplat(across), vd = port_vsplat(down);
 		int k;
-		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
-		{
-			int on = (planes->stages >> stage) & 1;
-			for (k = 0; k < 2; k++)
-			{
-				p0[k][stage] = on ? planes->p[stage][k][0] : 0.0f;
-				p1[k][stage] = on ? planes->p[stage][k][1] : 0.0f;
-				p2[k][stage] = on ? planes->p[stage][k][2] : 0.0f;
-			}
-			n0[stage] = plan->textures[stage].numbers[0];
-			n1[stage] = plan->textures[stage].numbers[1];
-		}
+		/* round 240 (speed): the planes as the triangle's setting out
+		   left them (port_pixel_plan_lods_triangle) */
 		for (k = 0; k < 2; k++)
 		{
-			port_vec p = (p0[k] + p1[k] * va) + p2[k] * vd;
+			port_vec p = (b->lod_p0[k] + b->lod_p1[k] * va) + b->lod_p2[k] * vd;
 			port_vec t = p / vq;
-			change[k][0] = (p1[k] - t * vq1) / vq;
-			change[k][1] = (p2[k] - t * vq2) / vq;
+			change[k][0] = (b->lod_p1[k] - t * vq1) / vq;
+			change[k][1] = (b->lod_p2[k] - t * vq2) / vq;
 		}
-		ux = change[0][0] * n0;
-		vx = change[1][0] * n1;
-		uy = change[0][1] * n0;
-		vy = change[1][1] * n1;
+		ux = change[0][0] * b->lod_n0;
+		vx = change[1][0] * b->lod_n1;
+		uy = change[0][1] * b->lod_n0;
+		vy = change[1][1] * b->lod_n1;
 		a = ux * ux + vx * vx;
-		b = uy * uy + vy * vy;
-		rho = port_vselect(a > b, a, b);
+		b2 = uy * uy + vy * vy;
+		rho = port_vselect(a > b2, a, b2);
 		half = port_vsplat(0.5f) * port_vlog2(rho);
 		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 			if (planes->stages & (1u << stage))

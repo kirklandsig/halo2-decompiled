@@ -723,6 +723,7 @@ int port_pixel_plan_shade(struct port_pixel_plan *plan, unsigned band, struct po
 	float const diffuse[4], float const specular[4], float const texture[4][4], float fog, float out[4]);
 void port_pixel_plan_lods_at(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state *state,
 	struct port_lod_planes const *planes, float column, float row, float lods[PORT_TEXTURE_STAGES]);
+void port_pixel_plan_lods_triangle(struct port_pixel_plan *plan, unsigned band, struct port_lod_planes const *planes);
 int port_pixel_plan_finish(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state,
 	float color[4], DWORD destination);
 void port_pixel_plan_bytes(struct port_pixel_plan *plan, unsigned band, int same);
@@ -1290,6 +1291,10 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 				lod_per_pixel = port_triangle_lod_planes(triangle, pixel, &lod_planes);
 				if (lod_per_pixel && band == 0)
 					port_pixel_counts.lod_per_pixel++;
+				/* round 240 (speed): the planes set out once for the
+				   plan's level of detail at each pixel */
+				if (lod_per_pixel && plan)
+					port_pixel_plan_lods_triangle(plan, band, &lod_planes);
 				/* the depth's plane: the window z (weighed on the screen as
 				   the colours), or one over w, which is what the screen
 				   weighs evenly for w */
