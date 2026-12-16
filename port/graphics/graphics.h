@@ -1001,6 +1001,15 @@ unsigned long port_vulkan_images_dropped(void);
    to the window from its copies (graphics_vulkan.c, port_vk_submit); the
    first none with HALO2_PORT_VULKAN_PRESENT_WAIT or with the check */
 void port_vulkan_submit_counts(unsigned long counts[3]);
+/* round 351: the targets that share memory (graphics_vulkan.c): images
+   parked with their pixels carried on the host device, images filled over
+   carried bytes, times carried bytes came to the memory (each a wait),
+   parked images taken up again, targets not filled because their first
+   use cleared all of them, copies of a target made on the host device
+   for a draw into it that reads it as a texture, and times a ring's part
+   was used up in the middle of a frame and the commands went on to the
+   host device without a wait */
+void port_vulkan_carry_counts(unsigned long counts[7]);
 /* round 350: the present's part of the backend: the memory's newer pixels
    to the back buffer's image, with window set a copy of the image into a
    buffer of host memory for the window recorded with the frame's commands

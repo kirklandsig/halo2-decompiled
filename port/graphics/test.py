@@ -117,6 +117,23 @@ WINDOW = ROOT / "port" / "window"
 WINDOW_DRIVER = "dummy"
 WINDOW_CLEARED = ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "SDL_VIDEODRIVER", "SDL_VIDEO_DRIVER")
 WINDOW_MODES = ("headless-window", "vulkan-window")
+# round 351: the frame file off the frame's path (graphics_target.c): runs
+# of frame_test.cpp (which prints every presented frame's checksum) with no
+# frame number and no interval between two files, so every frame the
+# writer's thread can take is written: the file left at the end must be the
+# frame its notes name, byte for byte, and a later frame than the first
+EVERY_MODES = ("headless-every", "vulkan-every")
+# round 351: the backend's rings in parts, one for each command buffer
+# (HALO2_PORT_VULKAN_RING_PARTS=1; off without it): a run of each frame
+# test on Vulkan with the parts on and the corners' part made as small as
+# the backend takes (HALO2_PORT_VULKAN_RING_ROOM: room for seven
+# triangles), so the part is used up every few triangles and the commands
+# go on to the host device without a wait, the other buffer and its part
+# taking the next ones. Every check of the test must pass and the frame
+# file must be the headless device's, byte for byte; the notes count the
+# turns
+TURNS_MODE = "vulkan-turns"
+TURNS_ROOM = 8192
 
 # a game object: the port's clang command, taken from port/probe.py's own
 # command() (the msvc-elf target, gnu++11, the fastcall default, the whole
@@ -484,6 +501,7 @@ def run_frame_tests(objs, log, report, require_vulkan):
     the test computed and the two files are the same bytes"""
     status = 0
     unwaited = []
+    turns = []
     if not write_game_program():
         report.append("draw: the game's built-in vertex program was not found in %s" % GAME_PROGRAM[0])
         return 1
@@ -495,7 +513,9 @@ def run_frame_tests(objs, log, report, require_vulkan):
         depth_words = {}
         window_off = []
         for mode in ("headless", "headless-one-thread", "vulkan", "vulkan-check", "vulkan-host-blend", "headless-newest",
-                     "vulkan-refused") + WINDOW_MODES:
+                     "vulkan-refused", TURNS_MODE) + WINDOW_MODES + EVERY_MODES:
+            if mode in EVERY_MODES and stem != "frame_test":
+                continue
             frame_file = OUT / ("%s-%s.bmp" % (stem, mode))
             if frame_file.exists():
                 frame_file.unlink()
@@ -510,7 +530,10 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 # copy the present's commands made
                 env.pop("HALO2_PORT_FRAME_FILE")
             for name in ("HALO2_PORT_GRAPHICS", "HALO2_PORT_GRAPHICS_CHECK", "HALO2_PORT_FRAME_NUMBER",
-                         "HALO2_PORT_VULKAN_HOST_BLEND", "HALO2_PORT_VULKAN_HOST_WEIGHING"):
+                         "HALO2_PORT_VULKAN_HOST_BLEND", "HALO2_PORT_VULKAN_HOST_WEIGHING",
+                         "HALO2_PORT_FRAME_FILE_SECONDS", "HALO2_PORT_FRAME_FILE_THREAD",
+                         "HALO2_PORT_VULKAN_IMAGE_COPIES", "HALO2_PORT_VULKAN_PRESENT_WAIT",
+                         "HALO2_PORT_VULKAN_RING_PARTS", "HALO2_PORT_VULKAN_RING_ROOM"):
                 env.pop(name, None)
             # round 350: no window in any run but the window's own, whatever
             # the caller's environment holds
@@ -535,8 +558,13 @@ def run_frame_tests(objs, log, report, require_vulkan):
             # whatever the host's processors), or the drawing thread alone,
             # whose frame must be the same bytes
             env["HALO2_PORT_RASTER_THREADS"] = "1" if mode == "headless-one-thread" else "4"
-            if mode != "headless-newest":
+            if mode != "headless-newest" and mode not in EVERY_MODES:
                 env["HALO2_PORT_FRAME_NUMBER"] = str(FRAME_FILE_NUMBER)
+            if mode in EVERY_MODES:
+                env["HALO2_PORT_FRAME_FILE_SECONDS"] = "0"
+            if mode == TURNS_MODE:
+                env["HALO2_PORT_VULKAN_RING_PARTS"] = "1"
+                env["HALO2_PORT_VULKAN_RING_ROOM"] = str(TURNS_ROOM)
             if mode.startswith("vulkan"):
                 env["HALO2_PORT_GRAPHICS"] = "vulkan"
                 env.setdefault("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
@@ -718,15 +746,55 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 if not held:
                     status = 1
                 continue
+            if mode in EVERY_MODES:
+                # round 351: the file left at the end is the frame its notes
+                # name (on Vulkan the pixels come a present later than the
+                # notes were built), a later frame than the first (which the
+                # presenting thread writes), with no temporary file left
+                notes = pathlib.Path(str(frame_file) + ".txt")
+                lines = notes.read_text().splitlines() if notes.exists() else []
+                number = next((int(line.split("\t")[1]) for line in lines if line.startswith("frame\t")), 0)
+                written = next((int(line.split("\t")[1]) for line in lines if line.startswith("frame files written\t")), 0)
+                shape = frames.get(number)
+                left = [p.name for p in (pathlib.Path(str(frame_file) + ".tmp"), pathlib.Path(str(notes) + ".tmp"))
+                        if p.exists()]
+                held = picture is not None and shape is not None and picture[:2] == shape[:2] and \
+                    checksum(picture[2]) == shape[2]
+                fine = held and number >= 2 and written >= 2 and not left and result["status"] == 0 and result["done"]
+                report.append("frame file off the frame's path (%s, %s): %s" % (
+                    test, backend, "the file left is frame %d of %d presented, byte for byte, with that frame's notes "
+                    "(%d files written, all but the first by the writer's thread%s)" % (
+                        number, len(frames), written,
+                        ", their pixels from the copies the presents' own commands made" if mode == "vulkan-every" else "")
+                    if fine else "FAILS (frame %d, held %s, written %d, left %r, exit %s)" % (
+                        number, held, written, left, result["status"])))
+                if not fine:
+                    status = 1
+                continue
             wanted = frames.get(FRAME_FILE_NUMBER)
             held = picture is not None and wanted is not None and picture[:2] == wanted[:2] and \
                 checksum(picture[2]) == wanted[2]
+            if mode == TURNS_MODE:
+                # round 351: how often a ring's part was used up, up to the
+                # frame file's frame (summed over the frame tests below)
+                notes = pathlib.Path(str(frame_file) + ".txt")
+                lines = notes.read_text().splitlines() if notes.exists() else []
+                turned = [int(line.split("\t")[1]) for line in lines
+                          if line.startswith("times a ring's part was used up")]
+                turns.append(turned[0] if turned else -1)
+                report.append("rings in parts (%s): %s" % (test, "a part used up %d times up to the frame file's "
+                              "frame %d, the commands going on without a wait each time" % (
+                                  turned[0], FRAME_FILE_NUMBER) if turned else "FAILS (no count in the notes)"))
+                if not turned:
+                    status = 1
             report.append("frame (%s, %s): %d checks pass (%d of them the depth buffer's, %d the draws', "
                           "%d the pixel stage's), %d fail; frame file: frame %d %s" % (
                 test, backend + (", one drawing thread" if mode == "headless-one-thread" else "") +
                 (", the host device's blend (as on a host without ordered attachment reads)"
                  if mode == "vulkan-host-blend" else "") +
-                (", the window on (the library's %s driver)" % WINDOW_DRIVER if mode in WINDOW_MODES else ""), good, sum(1 for state, _ in depth_checks if state == "PASS"),
+                (", the window on (the library's %s driver)" % WINDOW_DRIVER if mode in WINDOW_MODES else "") +
+                (", a ring's part used up every few triangles" if mode == TURNS_MODE else ""),
+                good, sum(1 for state, _ in depth_checks if state == "PASS"),
                 sum(1 for state, _ in result["calls"].get("draw", []) if state == "PASS"),
                 sum(1 for state, _ in result["calls"].get("pixel", []) if state == "PASS"), len(checks) - good,
                 FRAME_FILE_NUMBER,
@@ -783,7 +851,8 @@ def run_frame_tests(objs, log, report, require_vulkan):
         if any(drawn.values()):
             # the frames with no copy of their own: the same in every run
             first = drawn.get("headless", [])
-            others = [mode for mode in drawn if mode in ("vulkan", "vulkan-check") + WINDOW_MODES and mode in files]
+            others = [mode for mode in drawn if mode in ("vulkan", "vulkan-check", TURNS_MODE) + WINDOW_MODES and
+                      mode in files]
             same = bool(first) and all(drawn[mode] == first for mode in others)
             # equal checksums are the whole frame byte for byte; else the run
             # with the check has counted the pixels apart (its own checks)
@@ -816,6 +885,13 @@ def run_frame_tests(objs, log, report, require_vulkan):
         report.append("presents without a wait (the frame tests on Vulkan): %d in all%s" % (
             sum(unwaited), "" if sum(unwaited) else " FAILS"))
         if not sum(unwaited):
+            status = 1
+    if turns:
+        # round 351: the rings' parts were used up in the runs made for it
+        fine = all(count >= 0 for count in turns) and sum(turns) > 0
+        report.append("rings in parts (the frame tests on Vulkan, a part's room %d bytes): used up %d times in all%s" % (
+            TURNS_ROOM, sum(count for count in turns if count > 0), "" if fine else " FAILS"))
+        if not fine:
             status = 1
     return status
 
@@ -876,7 +952,8 @@ def run_names(modes):
     """The other runs a frame is compared with, in words."""
     vulkan = ["with the check" if mode == "vulkan-check" else
               "with the check and the host device's blend" if mode == "vulkan-host-blend" else
-              "with the window on (the frame the window got)" if mode == "vulkan-window" else "plain"
+              "with the window on (the frame the window got)" if mode == "vulkan-window" else
+              "with a ring's part used up every few triangles" if mode == TURNS_MODE else "plain"
               for mode in modes if mode.startswith("vulkan")]
     names = ["the Vulkan backend's (%s)" % " and ".join(vulkan)] if vulkan else []
     if "headless-one-thread" in modes:

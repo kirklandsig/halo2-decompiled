@@ -1088,6 +1088,68 @@ int main()
 			read && (drawing ? after[16] > before[16] : after[16] == 0));
 	}
 
+	/* ---- round 351: a render target read as a texture by a draw into
+	   that same target, as the game draws over the back buffer with the
+	   back buffer's own pixels on a stage (a scratch print in the game
+	   found one such draw in every frame of the title menus). The 64 x
+	   32 texture's surface gets the two clears again
+	   and then a quad over its right half that reads its left half
+	   through stage 0; drawn on the back buffer after, both halves hold
+	   the two clears. With the backend on, the draw reads a copy of the
+	   target's image that the host device makes: no image comes to the
+	   memory for it ---- */
+	{
+		D3DTexture *texture = D3DDevice_CreateTexture2(64, 32, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
+		D3DSurface *level = texture ? D3DTexture_GetSurfaceLevel2(texture, 0) : NULL;
+		unsigned long carry_before[7], carry_after[7], targets_before[8], targets_after[8];
+		bool read = false;
+		port_vulkan_carry_counts(carry_before);
+		port_backend_counts(targets_before);
+		memcpy(carry_after, carry_before, sizeof(carry_after));
+		memcpy(targets_after, targets_before, sizeof(targets_after));
+		if (level)
+		{
+			D3DDevice_SetRenderTarget(level, NULL);
+			set_viewport(0, 0, 64, 32);
+			D3DDevice_Clear(0, NULL, 0xf0, 0xff204080, 1.0f, 0);
+			set_viewport(8, 4, 16, 8);
+			D3DDevice_Clear(0, NULL, 0xf0, 0x80c0a060, 1.0f, 0);
+			set_viewport(0, 0, 64, 32);
+			set_text_registers(1.0f, 1.0f);
+			text_states();
+			D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+			D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+			sampler_states(0, 1);
+			plain_program(1, 8);
+			D3DDevice_SetTexture(0, (D3DBaseTexture *)texture);
+			glyph(32, 0, 32, 32, 0, 0, 0xffffffff);
+			port_vulkan_carry_counts(carry_after);
+			port_backend_counts(targets_after);
+			D3DDevice_SetRenderTarget(g_back, g_depth);
+			clear(0xff000000);
+			glyph(200, 100, 64, 32, 0, 0, 0xffffffff);
+			port_backend_read_back_buffer(g_read, g_width * g_height * 4);
+			read = true;
+			for (long y = 0; y < 32; y++)
+				for (long x = 0; x < 64; x++)
+					if (read_pixel(200 + x, 100 + y) !=
+						((x % 32 >= 8 && x % 32 < 24 && y >= 4 && y < 12) ? 0x80c0a060u : 0xff204080u))
+						read = false;
+			D3DDevice_SetTexture(0, NULL);
+			D3DResource_Release(level);
+		}
+		if (texture)
+			D3DResource_Release(texture);
+		TEST_CHECK("pixel", drawing ? "a render target read as a texture by a draw into that same target: its right half "
+			"holds what its left half held, read from a copy of the target's image made on the host device, with no "
+			"image copied to the memory for it" : "a render target read as a texture by a draw into that same target: "
+			"its right half holds what its left half held",
+			read && (drawing ? carry_after[5] == carry_before[5] + 1 &&
+				(checking || targets_after[4] == targets_before[4]) : carry_after[5] == carry_before[5]));
+		printf("note a target read by a draw into it: copies made on the host device %lu, images copied to the memory "
+			"%lu\n", carry_after[5] - carry_before[5], targets_after[4] - targets_before[4]);
+	}
+
 	/* ---- frame 6: the depth test, as the game's 3D draws set it
 	   (function_043a40, function_02b400: D3DRS_ZENABLE 2, w in the 24-bit
 	   units function_13450's clip planes give, the far plane 16777215).
@@ -2896,6 +2958,134 @@ int main()
 					D3DResource_Release(level);
 				if (texture)
 					D3DResource_Release(texture);
+				plain_program(3, 8);
+			}
+			{
+				/* round 351: targets that share memory, as the second level's
+				   frames use them: over one block (a 160 x 120 linear texture's
+				   76,800 bytes) a 160 x 120 colour target and a 128 x 128 one
+				   from the same address (the game's render surfaces lie over
+				   memory the texture cache lends, function_1dc40; a scratch
+				   print in the game found these two shapes at one address,
+				   each drawn on in every frame). The first is cleared and gets
+				   a quad; the second, with no clear, gets a quad of its own,
+				   so its other pixels are the first target's bytes as its own
+				   rows hold them (160 pixels a row against 128); then the
+				   first again, with a third quad over what the second left.
+				   The memory, read through a lock at the end, holds every
+				   word where the three draws and the clear put it. With the
+				   drawing backend on, the pixels go from one target's image
+				   to the next on the host device: no image is copied back to
+				   the memory before the lock, each image is parked and taken
+				   up again, and the first target, cleared whole at its first
+				   use, is not filled from the memory */
+				D3DTexture *block = D3DDevice_CreateTexture2(160, 120, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
+				static D3DSurface wide_target, square_target;
+				struct shared
+				{
+					/* the block's word at index i after the three draws */
+					static DWORD wanted(DWORD i)
+					{
+						DWORD x = i % 160, y = i / 160, sx = i % 128, sy = i / 128;
+						if (x < 16 && y >= 60 && y < 64)
+							return 0xff7722aau;
+						if (i < 128 * 128 && sx >= 100 && sx < 120 && sy >= 100 && sy < 110)
+							return 0xff11ee55u;
+						return (x >= 10 && x < 150 && y >= 5 && y < 20) ? 0xffc08040u : 0xff203040u;
+					}
+					static bool near(DWORD got, DWORD wanted)
+					{
+						for (int shift = 0; shift < 32; shift += 8)
+						{
+							int a = (int)((got >> shift) & 0xff), b = (int)((wanted >> shift) & 0xff);
+							if (a - b > 1 || b - a > 1)
+								return false;
+						}
+						return true;
+					}
+				};
+				unsigned long targets_before[8], targets_drawn[8], targets_after[8];
+				unsigned long carry_before[7], carry_drawn[7], carry_after[7];
+				bool words = block != NULL;
+				DWORD first_wrong = 0, wrong = 0;
+				memset(&wide_target, 0, sizeof(wide_target));
+				memset(&square_target, 0, sizeof(square_target));
+				wide_target.Common = 0x50001;
+				wide_target.Data = block ? block->Data : 0;
+				wide_target.Format = 0x11229;
+				wide_target.Size = ((640u / 64 - 1) << 24) | (119u << 12) | 159u;
+				square_target.Common = 0x50001;
+				square_target.Data = wide_target.Data;
+				square_target.Format = 0x11229;
+				square_target.Size = ((512u / 64 - 1) << 24) | (127u << 12) | 127u;
+				port_backend_counts(targets_before);
+				port_vulkan_carry_counts(carry_before);
+				memcpy(targets_drawn, targets_before, sizeof(targets_drawn));
+				memcpy(targets_after, targets_before, sizeof(targets_after));
+				memcpy(carry_drawn, carry_before, sizeof(carry_drawn));
+				memcpy(carry_after, carry_before, sizeof(carry_after));
+				if (block)
+				{
+					D3DDevice_SetRenderTarget(&wide_target, NULL);
+					set_viewport(0, 0, 160, 120);
+					D3DDevice_Clear(0, NULL, 0xf0, 0xff203040, 1.0f, 0);
+					D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
+					D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
+					D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+					D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+					D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+					D3DDevice_SetTexture(0, NULL);
+					plain_program(0, 4);
+					quad(10, 5, 150, 20, 1000, 1000, 0xffc08040);
+					D3DDevice_SetRenderTarget(&square_target, NULL);
+					set_viewport(0, 0, 128, 128);
+					quad(100, 100, 120, 110, 1000, 1000, 0xff11ee55);
+					D3DDevice_SetRenderTarget(&wide_target, NULL);
+					set_viewport(0, 0, 160, 120);
+					quad(0, 60, 16, 64, 1000, 1000, 0xff7722aa);
+					port_backend_counts(targets_drawn);
+					port_vulkan_carry_counts(carry_drawn);
+					D3DDevice_SetRenderTarget(g_back, g_depth);
+					set_viewport(0, 0, g_width, g_height);
+					D3DLOCKED_RECT locked;
+					D3DTexture_LockRect(block, 0, &locked, NULL, 0);
+					for (DWORD i = 0; i < 160 * 120; i++)
+						if (!shared::near(((DWORD const *)locked.pBits)[i], shared::wanted(i)))
+						{
+							if (!wrong++)
+								first_wrong = i;
+							words = false;
+						}
+					D3DTexture_UnlockRect(block, 0);
+					port_backend_counts(targets_after);
+					port_vulkan_carry_counts(carry_after);
+				}
+				if (!words)
+					printf("note shared memory: %lu words wrong, the first at word %lu\n", (unsigned long)wrong,
+						(unsigned long)first_wrong);
+				TEST_CHECK("pixel", "two targets of different shapes over one block of memory (160 x 120 and 128 x 128, the "
+					"second level's), drawn on one after the other: the memory holds every word where the clear and the "
+					"three draws put it, the second target's rows over the first's bytes", words);
+				TEST_CHECK("pixel", "with the drawing backend on, the pixels go from one target's image to the next on the "
+					"host device: two images parked with their pixels carried and two filled over carried bytes, the "
+					"first target's image taken up again, its first use (a clear of all of it) not filled, and no image "
+					"copied back to the memory before the lock (one at the lock); with the check or headless nothing "
+					"is carried",
+					block != NULL && (drawing && !checking ?
+						carry_drawn[0] == carry_before[0] + 2 && carry_drawn[1] == carry_before[1] + 2 &&
+						carry_drawn[3] == carry_before[3] + 1 && carry_drawn[4] == carry_before[4] + 1 &&
+						targets_drawn[4] == targets_before[4] && targets_after[4] == targets_before[4] + 1 :
+						carry_after[0] == carry_before[0] && carry_after[1] == carry_before[1] &&
+						carry_after[2] == carry_before[2]));
+				printf("note shared memory: parked with pixels carried %lu, filled over carried bytes %lu, carried bytes "
+					"to the memory %lu, parked images taken up again %lu, first use a whole clear %lu; copies back "
+					"before the lock %lu, at the lock %lu\n", carry_after[0] - carry_before[0],
+					carry_after[1] - carry_before[1], carry_after[2] - carry_before[2], carry_after[3] - carry_before[3],
+					carry_after[4] - carry_before[4], targets_drawn[4] - targets_before[4],
+					targets_after[4] - targets_drawn[4]);
+				D3DDevice_SetRenderState(D3DRS_CULLMODE, 0x901);
+				if (block)
+					D3DResource_Release(block);
 				plain_program(3, 8);
 			}
 

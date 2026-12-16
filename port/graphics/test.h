@@ -130,6 +130,13 @@ extern "C" unsigned long __cdecl port_vulkan_blending_shapes(void);
    pixels and frames by how far apart (graphics.h; the same count) */
 #define PORT_VULKAN_PIXEL_COUNTS 31
 extern "C" void __cdecl port_vulkan_pixel_counts(unsigned long counts[PORT_VULKAN_PIXEL_COUNTS]);
+/* round 351: the targets that share memory (graphics.h): images parked
+   with their pixels carried, images filled over carried bytes, times
+   carried bytes came to the memory, parked images taken up again, targets
+   not filled because their first use cleared all of them, copies of a
+   target made for a draw into it that reads it as a texture, times a
+   ring's part was used up and the commands went on without a wait */
+extern "C" void __cdecl port_vulkan_carry_counts(unsigned long counts[7]);
 /* the visibility tests: ended, read, read with the check's two counts
    apart, the largest difference, the backend's queries made, read and
    lost, ended with no clear before (graphics.h; the same count) */

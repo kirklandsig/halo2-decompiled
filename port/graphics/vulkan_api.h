@@ -481,6 +481,17 @@ typedef struct VkBufferImageCopy
 	VkExtent3D imageExtent;
 } VkBufferImageCopy;
 
+/* an image's pixels copied into another image (round 351: a render target
+   read as a texture by a draw into it) */
+typedef struct VkImageCopy
+{
+	VkImageSubresourceLayers srcSubresource;
+	VkOffset3D srcOffset;
+	VkImageSubresourceLayers dstSubresource;
+	VkOffset3D dstOffset;
+	VkExtent3D extent;
+} VkImageCopy;
+
 typedef struct VkImageMemoryBarrier
 {
 	uint32_t sType;
@@ -1088,6 +1099,7 @@ typedef struct port_vk_physical_device_features
 	X(vkCmdClearAttachments, void, (VkCommandBuffer, uint32_t, const VkClearAttachment *, uint32_t, const VkClearRect *)) \
 	X(vkCmdCopyBufferToImage, void, (VkCommandBuffer, VkBuffer, VkImage, uint32_t, uint32_t, const VkBufferImageCopy *)) \
 	X(vkCmdCopyImageToBuffer, void, (VkCommandBuffer, VkImage, uint32_t, VkBuffer, uint32_t, const VkBufferImageCopy *)) \
+	X(vkCmdCopyImage, void, (VkCommandBuffer, VkImage, uint32_t, VkImage, uint32_t, uint32_t, const VkImageCopy *)) \
 	X(vkCreateShaderModule, VkResult, (VkDevice, const VkShaderModuleCreateInfo *, const void *, VkShaderModule *)) \
 	X(vkDestroyShaderModule, void, (VkDevice, VkShaderModule, const void *)) \
 	X(vkCreatePipelineLayout, VkResult, (VkDevice, const VkPipelineLayoutCreateInfo *, const void *, VkPipelineLayout *)) \

@@ -23,6 +23,7 @@
    a few per draw. */
 
 #define _GNU_SOURCE
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -36,9 +37,32 @@ static char const *const port_time_names[PORT_TIME_PARTS] = {
 	"present", "check", "file", "pace"
 };
 
-/* the measured thread: 1 on it, -1 on any other, 0 before a thread's first
-   part */
-static __thread int port_time_mine;
+/* the measured thread, kept as its host thread id in a plain static
+   (round 351: no thread-local variable, which the port's Windows build
+   cannot provide). port_time_claimed is 0 until a thread has taken the
+   place, 1 while the winner writes its id, 2 once the id can be read. */
+#ifdef _WIN32
+typedef unsigned long port_time_thread;
+static port_time_thread port_time_this_thread(void)
+{
+	return port_host_thread_id();
+}
+static int port_time_same_thread(port_time_thread a, port_time_thread b)
+{
+	return a == b;
+}
+#else
+typedef pthread_t port_time_thread;
+static port_time_thread port_time_this_thread(void)
+{
+	return pthread_self();
+}
+static int port_time_same_thread(port_time_thread a, port_time_thread b)
+{
+	return pthread_equal(a, b);
+}
+#endif
+static port_time_thread port_time_owner;
 static int volatile port_time_claimed;
 static unsigned long volatile port_time_other_threads;
 
@@ -61,21 +85,19 @@ static uint64_t port_time_now(void)
 /* whether this thread is the measured one (the first to ask is) */
 static int port_time_measured(void)
 {
-	if (port_time_mine == 0)
+	if (port_time_claimed == 2)
+		return port_time_same_thread(port_time_owner, port_time_this_thread());
+	/* the first thread wins, whichever asks first; one that asks while
+	   the winner is still writing its id is another thread */
+	if (__sync_bool_compare_and_swap(&port_time_claimed, 0, 1))
 	{
-		/* the first thread wins; the device's calls come from the game's
-		   drawing thread alone before the first frame, so no two threads
-		   ask at once */
-		if (!port_time_claimed)
-		{
-			port_time_claimed = 1;
-			port_time_mine = 1;
-			port_time_last = port_time_frame_start = port_time_now();
-		}
-		else
-			port_time_mine = -1;
+		port_time_owner = port_time_this_thread();
+		port_time_last = port_time_frame_start = port_time_now();
+		__sync_synchronize();
+		port_time_claimed = 2;
+		return 1;
 	}
-	return port_time_mine > 0;
+	return 0;
 }
 
 void port_time_enter(int part)
@@ -101,7 +123,8 @@ void port_time_leave(void)
 {
 	uint64_t now;
 	int part, asker;
-	if (port_time_mine <= 0 || port_time_depth <= 0)
+	if (port_time_claimed != 2 || !port_time_same_thread(port_time_owner, port_time_this_thread())
+		|| port_time_depth <= 0)
 		return;
 	now = port_time_now();
 	port_time_depth--;

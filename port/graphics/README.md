@@ -194,6 +194,23 @@ every frame in order, a frame behind while presents go without a wait,
 never waiting for the frame just given (the section on the window and
 the present without a wait, below).
 
+Since round 351 the backend keeps an image for each shape of target over
+a block of memory the game draws on in several shapes, and what one
+target drew goes on to the next on the host device, through a buffer
+that stands for the console's memory; and a target read as a texture by
+a draw into it is copied on the host device. On the second level the
+waits for the host device went from five a frame to one, and side by
+side it runs 12 to 28% faster. Behind a switch the backend's rings have
+a part for each command buffer, so a part used up in the middle of a
+frame hands the commands on without waiting for the host device (no
+gain measured on the round's software host device, so off by default).
+The frame file is written by a
+thread of its own, from pixels the present's own commands copied, so a
+frame no longer waits for the file. And `graphics_time.c` keeps its
+measured thread without a thread-local variable, which the port's
+Windows build could not provide (the section on targets that share
+memory, the rings in parts and the frame file, below).
+
 The software rasteriser shares a large draw (a rectangle of 16,384 pixels
 or more) between threads by rows, since round 337 (`graphics_raster.c`):
 bands of four rows dealt round in turn, each thread going through every
@@ -347,7 +364,36 @@ files are byte-identical with 8 threads and with 1.
    the command buffers waited for before they were recorded into again;
    on the headless device and with the check none, and summed over the
    three frame tests on Vulkan more than none (`draw_test.cpp` reads its
-   frame back before each present, so nothing is left to give then).
+   frame back before each present, so nothing is left to give then);
+13. (round 351) targets that share memory: `pixel_test.cpp` draws on a
+   160 x 120 target and a 128 x 128 target over one block of memory, one
+   after the other, and reads the block through a lock: every word is
+   where the clear and the three draws put it, the second target's rows
+   over the first's bytes, in every run. On plain Vulkan the counts say
+   how: two images parked with their pixels carried on the host device,
+   two filled over carried bytes, the first target's image taken up
+   again, its first use (a clear of all of it) not filled from the
+   memory, and no image copied back to the memory before the lock;
+14. (round 351) a target read as a texture by a draw into it:
+   `pixel_test.cpp` draws a quad over the right half of a 64 x 32 target
+   that reads the target's own left half; drawn on the back buffer, both
+   halves hold the same pixels in every run, and on Vulkan the draw read
+   a copy made on the host device, with no image copied to the memory;
+15. (round 351) the frame file off the frame's path: two more runs of
+   `frame_test.cpp` (headless and Vulkan) with no frame number and no
+   interval between two files (`HALO2_PORT_FRAME_FILE_SECONDS=0`), so
+   every frame the writer's thread is free for is written. The file left
+   at the end must be the frame its notes name, byte for byte against the
+   checksum the test printed for that frame, a later frame than the
+   first, with more than one file written and no temporary file left;
+16. (round 351) the rings in parts: a run of each frame test on Vulkan
+   with the parts on (`HALO2_PORT_VULKAN_RING_PARTS=1`) and a part of
+   the corners' buffer made as small as the backend takes
+   (`HALO2_PORT_VULKAN_RING_ROOM=8192`, room for seven triangles), so a
+   part is used up every few triangles: every check passes, the frame
+   file is the headless device's byte for byte, the drawn frames'
+   checksums are the same, and the notes count the times a part was
+   used up (more than none over the three tests).
 
 The test follows the game's start-up in lane 7's run order (create, first
 frame, release, push buffer size, create again, palette, start-up states,
@@ -391,14 +437,14 @@ run: no Windows host ran the image this round.)
 | --- | --- |
 | `graphics.h` | what the device's files share: the export macro, the device's words, video memory, resources, the state |
 | `graphics_device.c` | 18 calls: create, reset and release, presenting a frame at the presentation interval's pace and flipping the back and front buffers' memory (round 349) and keeping the display (and the vertical blank thread and its callback), the display filters, back buffer scale, gamma ramp, back, front and depth buffers, render target, viewport and clear |
-| `graphics_target.c` | the pixels of the colour targets and the depth buffer (no game name of its own): which surfaces the device works on, the clears in memory, the draw's way to the rasteriser or the backend (a draw's lines and points made into triangles, round 343), keeping the backend's images and the memory in step, the frame file and its notes, and (round 350) each presented frame handed to the window (`port_window_frame`); since round 346 the cut at the eye's plane in the draws with no depth test, and the draws and clears of a swizzled 32-bit target (unswizzled into rows, drawn by the software path, swizzled back), which the notes list by the target's shape since round 347; since round 348 such a target's draws and clears go to the backend when it is on (`port_target_raster`: the software path's draws on a copy in rows), counted apart, and the check of its images at each frame |
+| `graphics_target.c` | the pixels of the colour targets and the depth buffer (no game name of its own): which surfaces the device works on, the clears in memory, the draw's way to the rasteriser or the backend (a draw's lines and points made into triangles, round 343), keeping the backend's images and the memory in step, the frame file and its notes, and (round 350) each presented frame handed to the window (`port_window_frame`); since round 346 the cut at the eye's plane in the draws with no depth test, and the draws and clears of a swizzled 32-bit target (unswizzled into rows, drawn by the software path, swizzled back), which the notes list by the target's shape since round 347; since round 348 such a target's draws and clears go to the backend when it is on (`port_target_raster`: the software path's draws on a copy in rows), counted apart, and the check of its images at each frame; since round 351 the frame file's notes and picture are built in memory and written by a thread of the device's own (`port_frame_writer`), on Vulkan from the pixels the present's own commands copied |
 | `graphics_program.c` | the vertex stage (no game name of its own): the program memory the game loads its vertex programs into, and a vertex run through the selected program, instruction by instruction, on the host's processor; the fog output and (round 343) the point size output it leaves for the pixel stage |
 | `graphics_raster.c` | the triangles (no game name of its own): a primitive's vertices to triangles (lines as parallelograms and points as squares since round 343, with the point sprite's coordinates), the near plane's cut, the cut at the depth range on z (round 345), the cut at the guard lines, the cull mode, and the software rasteriser (colours, texture coordinates and the fog factor weighed through 1/w; through the pixel stage and the depth and stencil tests when the draw needs them; a large draw shared between threads by rows); a triangle's texture coordinate planes, depth plane and planes of u/w and v/w for the level at each pixel, which the backend takes too; the window z's plane with the depth offset (round 346, `port_triangle_z_plane`, both paths' depth on z) and the cut at the eye's plane (`port_clip_eye`) |
 | `graphics_pixel.c` | the pixel stage (no game name of its own): texture formats and their texels (swizzled, linear, palette, compressed blocks), address modes and filters, the mip levels and the level of detail (a triangle's, or a pixel's where it goes into the depth, and always a pixel's for a cube map and the dot-product reads), cube maps, volumes and their swizzled order (round 343), the texture modes (2D, volume, cube, coordinates as colour, the dot-product modes), the pixel program's register combiners and final combiner, the fog register's factor, the alpha test, the depth and stencil tests' state and compares, the depth offset (round 345), the stencil operations, the blend; the texel decoder the backend's texture images are made with |
-| `graphics_vulkan.c` | the Vulkan drawing backend, off unless `HALO2_PORT_GRAPHICS=vulkan` (no game name of its own): the loader, the host device, an image per colour target and one for the depth and stencil buffer, the clears, the drawing pipeline and its SPIR-V shaders, the pixel stage's shaders made per shape and its draws (the textures as host images with their levels, samplers, a uniform buffer slot per draw, the blend, depth and stencil tests as pipeline state, a pass with the depth buffer), the copies to and from the memory, the images dropped when the game hands their memory on (round 343), a pass with the depth buffer's image alone for the draws that write no colour (round 346), an image of a swizzled target in rows, its pixels swizzled at the memory's side alone, and read as its own texture (round 348), the check; since round 349 a vertex ring of 32 MB and 4,096 uniform slots, the textures' hash in four lanes, a draw's render pass kept open for the next draw into the same target, and the counts of `graphics_time.c`; since round 350 two command buffers with a fence each, the present's commands given without a wait (`port_vk_submit`) and every other wait through `port_vk_flush`, which waits for them too |
+| `graphics_vulkan.c` | the Vulkan drawing backend, off unless `HALO2_PORT_GRAPHICS=vulkan` (no game name of its own): the loader, the host device, an image per colour target and one for the depth and stencil buffer, the clears, the drawing pipeline and its SPIR-V shaders, the pixel stage's shaders made per shape and its draws (the textures as host images with their levels, samplers, a uniform buffer slot per draw, the blend, depth and stencil tests as pipeline state, a pass with the depth buffer), the copies to and from the memory, the images dropped when the game hands their memory on (round 343), a pass with the depth buffer's image alone for the draws that write no colour (round 346), an image of a swizzled target in rows, its pixels swizzled at the memory's side alone, and read as its own texture (round 348), the check; since round 349 a vertex ring of 32 MB and 4,096 uniform slots, the textures' hash in four lanes, a draw's render pass kept open for the next draw into the same target, and the counts of `graphics_time.c`; since round 350 two command buffers with a fence each, the present's commands given without a wait (`port_vk_submit`) and every other wait through `port_vk_flush`, which waits for them too; since round 351 an image kept for each shape of target over shared memory with the pixels carried from one to the next on the host device (the carry buffer), a target copied on the host device for a draw into it that reads it, and the rings in a part for each command buffer |
 | `graphics_lod.h` | a cube map's face and place, and the level of detail of the reads whose place is worked out at the pixel (a cube map at a direction, a flat texture or a cube map at dot products, a cube map at a reflection): written once and compiled twice, as C arithmetic in `graphics_pixel.c` and as SPIR-V instructions in `graphics_shader.c` |
 | `graphics_shader.c` | the backend's pixel stage shaders (no game name of its own): SPIR-V words made from a pixel program's shape, the texture modes, the textures read at an explicit level of detail with the shader's own filter, address modes and border colour (round 342), the pixel's colours and coordinates weighed from the triangle's corners (round 342; since round 343 on any host, the edges in pairs of 32-bit integers) (worked out at the pixel where the corners' w differ, inside a branch, and always for a cube map and the dot-product reads), a cube map as six layers with the face chosen in the shader, a volume as layers with its eight texels weighed in the shader (round 343), a depth texture through the shadow compare at each texel (round 344), the combiners, the final combiner, the fog factor, the alpha test and the depth on w from the triangle's plane (on z too since round 346, from the z plane), step for step as `graphics_pixel.c` works them |
-| `vulkan_api.h` | the part of the Vulkan interface the backend uses, declared from the public specification (the host needs no Vulkan development package); the fence and its four calls since round 350 |
+| `vulkan_api.h` | the part of the Vulkan interface the backend uses, declared from the public specification (the host needs no Vulkan development package); the fence and its four calls since round 350; the image-to-image copy since round 351 |
 | `graphics_push.c` | 13 names: the push buffer size and segment size, the space requests, the start and end of a push, fences, the lazy vertex state, the kick, the busy test, the vertex cache flush and callbacks |
 | `graphics_visibility.c` | 2 calls: ending a visibility test and reading its result; the pixel count the game's own push words clear and turn on, the draws' pixels added to it (the software path's, and the backend's occlusion queries'), the log of a run's tests |
 | `graphics_resources.c` | 22 calls: creating textures (2D, cube and volume; swizzled and linear) and palettes, the palette header, register and release, busy and block, the lock and unlock calls of textures, cubes, volumes, palettes and surfaces, surface levels, descriptions, and finding a surface within a texture |
@@ -406,12 +452,12 @@ run: no Windows host ran the image this round.)
 | `graphics_draw.c` | 9 calls: begin and end, the five vertex data forms (each vertex through the vertex stage, the primitive drawn at its end), and drawing vertices and indexed vertices from the vertex streams; and the reader of the push words the game writes itself |
 | `graphics_memory.c` | the video memory window (mapped at its two addresses through port/runtime's calls), format sizes, face and level layout, the headers the device creates (no game name of its own) |
 | `graphics_record.c` | the push recorder: off unless `HALO2_PORT_PUSH_RECORD` names a file (no game name of its own) |
-| `graphics_time.c` | where a frame's time goes (round 349; no game name of its own): the drawing thread's time split into the device's parts (the game's own code being the time in none), the waits for the host device by the part that asked, and what the backend recorded (render passes, framebuffer switches, barriers, copies); totals in the frame file's notes, a row per presented frame with `HALO2_PORT_GRAPHICS_TIMES` |
-| `device_test.cpp`, `test.h`, `test.py` | the test and its build (since round 346 `test.py` also wants `pixel_test.cpp`'s depth words, the checksums of the light passes' map after each of its checks, the same in every way; since round 350 the window's line at the end of each frame test, its runs on the dummy driver and the presents without a wait) |
+| `graphics_time.c` | where a frame's time goes (round 349; no game name of its own): the drawing thread's time split into the device's parts (the game's own code being the time in none), the waits for the host device by the part that asked, and what the backend recorded (render passes, framebuffer switches, barriers, copies); totals in the frame file's notes, a row per presented frame with `HALO2_PORT_GRAPHICS_TIMES`; since round 351 the measured thread is kept by its id, with no thread-local variable |
+| `device_test.cpp`, `test.h`, `test.py` | the test and its build (since round 346 `test.py` also wants `pixel_test.cpp`'s depth words, the checksums of the light passes' map after each of its checks, the same in every way; since round 350 the window's line at the end of each frame test, its runs on the dummy driver and the presents without a wait; since round 351 the frame file written off the frame's path with no interval, and a run of each frame test with the rings' parts used up every few triangles) |
 | `record_test.cpp` | the push recorder's test |
 | `frame_test.cpp` | the frame's pixels, run on the headless device and on the Vulkan backend; the backend's image dropped when the game hands its memory on; since round 349 the flip (the test keeps a copy of each buffer and compares the frame presented through a lock of the front buffer; `draw_test.cpp` the same) |
 | `draw_test.cpp` | the first geometry: immediate primitives (lines and points among them), push words and draws from vertex streams through the game's built-in vertex program, run as `frame_test.cpp` is |
-| `pixel_test.cpp` | the pixel stage: the game's font and pixel program, texture formats, filters, blend modes, the alpha test, the cull mode, the depth test, colours and texture coordinates weighed through 1/w, the stencil test and operations, cube maps and the dot-product texture modes, the mip levels (a cube map's and the dot-product reads' too), a cube map on a flat stage, a flat texture on a cube stage, volumes, a volume on a cube stage and a shadow map (round 344), the light passes' depth range and depth offset (round 345), slanted casters, the eye's plane with no depth test and a swizzled render target (round 346), a swizzled target drawn by the backend and read back as a texture (round 348), triangles far outside the window, border colours and fog, a point sprite, the backend's host shaders and its pixel stage draws, run as `frame_test.cpp` is |
+| `pixel_test.cpp` | the pixel stage: the game's font and pixel program, texture formats, filters, blend modes, the alpha test, the cull mode, the depth test, colours and texture coordinates weighed through 1/w, the stencil test and operations, cube maps and the dot-product texture modes, the mip levels (a cube map's and the dot-product reads' too), a cube map on a flat stage, a flat texture on a cube stage, volumes, a volume on a cube stage and a shadow map (round 344), the light passes' depth range and depth offset (round 345), slanted casters, the eye's plane with no depth test and a swizzled render target (round 346), a swizzled target drawn by the backend and read back as a texture (round 348), triangles far outside the window, border colours and fog, a point sprite, the backend's host shaders and its pixel stage draws, run as `frame_test.cpp` is; since round 351 two targets of different shapes over one block of memory, and a target read as a texture by a draw into it |
 | `game_graphics_test.cpp` | the game's own graphics code (two `src/` files) on the device |
 
 ## How the game's objects find the device
@@ -674,7 +720,12 @@ when it is on (read back from the host device), from the back buffer's
 memory when not. With `HALO2_PORT_FRAME_NUMBER=n` only frame n is
 written (1 is the first frame presented since the program started);
 without it the first frame is written and then the newest one at most
-once a second. The file is a 32-bit bitmap picture (a 54-byte header,
+once a second (`HALO2_PORT_FRAME_FILE_SECONDS` sets another interval; 0
+is every frame the writer is free for). Since round 351 the files after
+the first are written by a thread of the device's own, off the frame's
+path (the section on round 351, below); a numbered frame and the first
+one are still written on the presenting thread, complete when the
+present returns. The file is a 32-bit bitmap picture (a 54-byte header,
 then the rows from the bottom one up, four bytes a pixel in the frame
 buffer's order), written under a temporary name and renamed. Two runs
 that present the same frame write the same bytes, whichever backend
@@ -2667,6 +2718,175 @@ should gain more. Handing the window its frame costs about 4 ms a frame
 (the frame `HALO2_PORT_FRAME_NUMBER` names) as a picture, as the frame
 file does: the test compares it with the test's own frame and the
 headless device's file, byte for byte.
+
+### Targets that share memory, the rings in parts and the frame file off the frame's path (round 351)
+
+**What the second level's frames did.** A scratch print in the backend
+(measurement only) listed every image that left the table in a run of
+the second level: 2,315 in about 470 frames. The game draws on several
+targets that lie over one block of memory the texture cache lends
+(function_1dc40's surfaces): two 160 x 120 targets and two 128 x 128
+targets, each pair drawn on in every frame, a light's 512 x 512 depth
+target and a 320 x 240 target over the same block. Before round 351 an
+image left the table when another target came over its memory: its
+pixels were copied back to the memory (a wait for the host device), it
+was destroyed (another wait), and the next target's image was made and
+filled from the memory. Four times a frame, and a fifth wait came when
+the corners' buffer was used up, once a frame there.
+
+**One image per shape, and the carry buffer.** Now an image stays in
+the table, one for each shape of target (the table holds 24, was 8): it
+is parked while another target is over its memory and holds nothing
+then, and it is taken up again and filled anew when its own target
+comes back. What it drew goes on to the next target on the host device,
+without a wait, through the carry buffer: a buffer of the backend's, 64
+MB, that stands for the console's memory byte for byte at the same
+offsets. A parked image's pixels are copied into it where the memory
+has them (`port_vk_image_park`), and those bytes are noted as carried:
+the buffer has them and the memory does not yet. An image filled over
+carried bytes takes its bytes from the buffer, the carried ones as they
+are and the rest brought from the memory first
+(`port_vk_upload_carried`), so it holds what the memory would hold,
+whatever the two shapes are: a 128 x 128 target's rows over a 160 x 120
+target's bytes come out as the console's memory has them. Only 32-bit
+colour targets whose rows lie in the memory with no bytes between them
+are carried; any other image (a depth buffer, a swizzled target) is
+copied back to the memory as before when another target comes over it,
+and when one is filled over carried bytes those come to the memory
+first.
+
+The carried bytes come to the memory (`port_vk_carry_settle`, a wait)
+before the game reads or writes them there: a lock, the surface found
+within a texture, a draw or clear the software path takes, a texture
+read from that memory. They are dropped when the memory is handed on or
+an image over them is copied back (its pixels are newer). A target
+whose first use is a clear of all of it is not filled at all. The
+buffer's bytes that commands recorded and not yet finished read or
+write are kept as a set of ranges, and the host's copy of memory bytes
+into the buffer waits for the host device only where it would write
+over such a range. With the check (`HALO2_PORT_GRAPHICS_CHECK`) nothing
+is carried: its images are never ahead of the memory.
+`HALO2_PORT_VULKAN_IMAGE_COPIES=0` keeps the way before round 351.
+
+**A target read by a draw into it.** A scratch print of the textures
+read from a target's memory found two reads a frame on the title menus
+that the backend could not take from the target's own image: the back
+buffer read on a stage by a draw into the back buffer, and, by the same
+draw, the depth buffer's memory read as a 32-bit colour texture.
+Together they brought an image back to the memory, with a wait, 832
+times in a run of 1,200 s. For the first the host device now copies the
+target's image into an image of the same format kept for it, as it is
+before the draw (`port_vk_target_snapshot`, the public image-to-image
+copy, declared in `vulkan_api.h`), and the draw reads that through a
+view, as a target read by another target's draw is read from its own
+image: the same pixels, with no wait, no hash and no upload of 1.2 MB.
+The second still goes through the memory: 538 such copies were left in
+the run beside it, and they are what the title menus still wait for
+(the backend has no way yet to turn a depth image into colour bytes on
+the host device).
+
+**The rings in parts (behind `HALO2_PORT_VULKAN_RING_PARTS=1`).** With
+the switch the corners' buffer, the uniform slots with their descriptor
+sets and the textures' staging each have a part for each of the two
+command buffers (each part as large as the whole ring: 32 MB of
+corners, 4,096 slots, 32 MB of staging), and what a command buffer's
+commands read lies in that buffer's part alone. A part
+is taken from its start again when its buffer comes round, and its
+descriptor sets are let go once the host device has finished what the
+buffer last held (`port_vk_begin` waits for that buffer's fence, as
+since round 350). So when a part is used up in the middle of a frame
+(`port_vk_ring_turn`: about once a frame on the second level, whose
+30,500 triangles a frame are 35 MB of corners) the commands recorded go
+on to the host device without a wait and the other buffer takes the
+next ones; without the switch the host device finishes everything
+given first (`port_vk_flush`), as before round 351. The queries' ring is
+not in parts: used up, it still waits, as the results are read then.
+`HALO2_PORT_VULKAN_RING_ROOM` makes a part of the corners' buffer
+smaller (the test's way of having it used up every few triangles). The
+parts are off by default because the runs below measured no gain on the
+round's host: the waits moved (from one a frame at the ring's end to
+two a frame: the first command after a present, and the turn) and the
+frames became less even. A reading of that, not proven: with two
+command buffers the first command after a present waits for the first
+half of the frame just given; the images' own staging buffers and the
+carry buffer's busy ranges are still only free again after a wait for
+everything; and the software host device shares the host's loaded
+processors with the game. A host device on hardware of its own may
+gain; that is not measured.
+
+**The frame file off the frame's path.** Lane 6 measured the frame file
+at 1 to 4 frames a write under Wine. Before round 351 a write was, on
+the presenting thread: a read-back of the image (a wait for the host
+device on Vulkan), about a hundred small writes of the notes, and the
+picture row by row. Now the notes are built in memory and the picture
+is put together in memory, each written with one call under a temporary
+name and renamed, by a thread of the device's own (`port_frame_writer`,
+one file at a time: a frame that comes while it writes is skipped, the
+next one after it is taken). On Vulkan the pixels are the present's own
+copy of the back buffer into host memory (the copy the window's frame
+uses since round 350), picked up a present later, so no present waits
+for them; the notes are that frame's. The first frame and a numbered
+frame (`HALO2_PORT_FRAME_NUMBER`) are still written on the presenting
+thread, complete when the present returns, as the tests and lane 7's
+runs read them. `HALO2_PORT_FRAME_FILE_SECONDS` sets the interval
+between two files (default 1; 0 every frame the writer is free for) and
+`HALO2_PORT_FRAME_FILE_THREAD=0` writes on the presenting thread as
+before. When the program ends the writer is given up to five seconds to
+finish its file.
+
+**The measured thread without a thread-local.** `graphics_time.c` kept
+"this is the measured thread" in a thread-local variable, which the
+port's Windows build cannot provide (lane 8's whole-game Windows image
+stopped half a second in). It now keeps the measured thread's id (the
+host's thread id on Windows through port/runtime's call, the thread
+handle's compare elsewhere), claimed once by the first thread that
+enters a part, and compares; no thread-local is left in port/graphics.
+
+**The notes.** Two new lines of the frame file's notes count: the
+images parked with their pixels carried, the images filled over carried
+bytes, the times carried bytes came to the memory (a wait each), the
+parked images taken up again and the targets not filled because their
+first use cleared all of them; the copies of a target made for a draw
+into it; and the times a ring's part was used up and the commands went
+on without a wait (none without the rings' switch).
+
+**What the whole-game runs measured (llvmpipe, the only device on the
+round's host, loaded by other work: 70 to 120 runnable threads on 32
+processors; runs of 1,200 s with the same gamepad script; runs in one
+batch ran at once and compare with each other).** The old way is this
+round's build with `HALO2_PORT_VULKAN_IMAGE_COPIES=0` and
+`HALO2_PORT_FRAME_FILE_THREAD=0`: round 350's handling of the images
+and of the frame file.
+
+| Batch | Run | Frames | Frames a second | Map C: frames a second, waits a frame | Notes |
+| --- | --- | --- | --- | --- | --- |
+| 1 (three runs; the images kept and the frame file's thread) | the old way | 2,622 | 2.19; title menus 3.46 | 1.13, 5.2 | 4,770 images copied back to the memory; the frame file waited 801 times (57 s) |
+| 1 | the new way | 2,834 | 2.36; title menus 3.64 | **1.41**, 1.0 | 1,171 copied back, none of them in the run's last 530 s, all on the second level; the frame file waited 31 times (1 s) |
+| 1 | the new way with the check | 604 | - | - | 603 frames compared with the memory: 0 differed; 596 depth buffers: 0 differed |
+| 2 (four runs; with the copy for a draw into its target, and the rings' parts) | the old way | 2,702 | 2.25; title menus 2.83 | 1.24, 5.1 | 832 images copied back for a texture read |
+| 2 | the new way, one ring part | 2,858 | 2.38; title menus 3.16 | **1.39**, 1.0 | 538 copied back for a texture read (the depth buffer's memory), 409 copies made on the host device |
+| 2 | the new way, the rings in parts | 2,768 | 2.31; title menus 3.15 | 1.27, 2.0 | a part used up 1,693 times; a tenth of the level's frames over 1.35 s (one part: 0.98 s) |
+| 2 | the rings in parts with the check | 345 | - | - | 344 frames compared: 0 differed (4 by one step in a byte, in a few pixels); 344 depth buffers: 0 differed |
+| 3 (four runs; the final code) | the old way | 2,495 | 2.08; title menus 3.68 | 0.97, 5.4 | 4,516 images copied back |
+| 3 | the final code (one ring part) | 2,722 | 2.27; title menus 3.74 | **1.24**, 1.0 | 786 copied back; on the second level 1.03 waits a frame in all |
+| 3 | the rings in parts (the switch) | 2,886 | 2.41 | 1.26, 2.0 | a part used up 1,661 times; a tenth of the level's frames over 1.36 s (one part: 1.06 s); its maps loaded 45 to 55 s later than the others' |
+| 3 | the final code with the check | 672 | - | - | 671 frames compared: 0 differed (2 by one step in a byte, in a few pixels); 458 depth buffers: 0 differed |
+
+Map C's column is the second level over the part of the run where every
+run of the batch was drawing it (batch 1 from 420 s, batch 2 470 to 900
+s, batch 3 from 470 s; 620 to 630 draws and 30,500 triangles a frame in
+each). Side by side the images kept and carried make the second level
+12 to 28% faster (1.13 to 1.41, 1.24 to 1.39, 0.97 to 1.24 frames a
+second), with one wait a frame left where there were five; in batch
+1's run no image came back to the memory in its last 530 s, all on the
+second level. The title menus gain 2 to 12%.
+The rings in parts show no gain on this host (1.27 against 1.39 in batch
+2, 1.26 against 1.24 in batch 3) and make the frames less even, so they
+stay behind their switch. What a frame of the second level costs now
+(batch 3's final code, 0.81 s a frame on the loaded host): the wait for
+the host device 0.39 s, the vertex stage on the host's processor 0.20
+s, the recording 0.10 s, the hash of the textures' bytes at every draw
+0.07 s.
 
 ### Volumes and a flat texture read as a cube map (round 343)
 
