@@ -363,8 +363,11 @@ def scripts_never_start_a_lobby_game():
     the lobby, two rights, A with no move, A after B from the squad
     settings, A after a move on the lobby once a game type's variant was
     picked, A on the squad settings' fourth entry, and X on the lobby
-    (its focus does not matter: it sets the countdown). The runner's
-    guard stops a run whose start goes through all the same."""
+    (its focus does not matter: it sets the countdown); a second pad's A
+    on the lobby while it is signed in (also once it signed in again
+    after its own B, round 249), and the first pad's A after its B signed
+    the first player out with the second still in. The runner's guard
+    stops a run whose start goes through all the same."""
     for path in scripts():
         problems = lobby_problems(steps_of(path))
         assert not problems, "%s: %s" % (os.path.basename(path), problems)
@@ -420,6 +423,22 @@ def scripts_never_start_a_lobby_game():
                 "pad 2 press a-button 8 # lobby [0xe]: A, still signed in"])
     bad.append(joined + ["pad 2 press dpad-right 8 # lobby [0xe]: right, signed in", "press a-button 8 # lobby [0xe]: A"])
     bad.append(["pad 3 press x-button 8 # lobby [0xe]: X"])
+    # round 249 (the g_54eae8 fix on main): a second pad signed in from the
+    # lobby signs itself out with its B, so it signs in and out twice; once
+    # signed in again its A there is refused again
+    from_lobby = ["press a-button 8 # sign-in [0x1e]: A", "pad 2 press a-button 8 # lobby [0xe]: pad 2's A",
+                  "pad 2 press a-button 8 # choose profile [0xa]: A signs it in"]
+    twice = from_lobby + ["pad 2 press b-button 8 # lobby [0xe]: B signs it out",
+                          "pad 2 press a-button 8 # lobby [0xe]: A again", "pad 2 press a-button 8 # choose profile [0xa]: A"]
+    good.append(twice + ["pad 2 press b-button 8 # lobby [0xe]: B signs it out again", "press b-button 8 # lobby [0xe]: B"])
+    bad.append(twice + ["pad 2 press a-button 8 # lobby [0xe]: A, signed in again"])
+    # ... and the first pad's B with two signed in signs only the first
+    # player out (lobby-hand-over.txt): the second stays, and the first pad's
+    # A on that lobby is refused (its focus was not read)
+    good.append(from_lobby + ["press b-button 8 # lobby [0xe]: B signs the first player out",
+                              "pad 2 press b-button 8 # lobby [0xe]: B leaves"])
+    bad.append(from_lobby + ["press b-button 8 # lobby [0xe]: B signs the first player out",
+                             "press a-button 8 # lobby [0xe]: the first pad's A"])
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         for i, lines in enumerate(good + bad):
             p = os.path.join(d, "lobby%d.txt" % i)
@@ -552,6 +571,64 @@ def native_network_stays_on_loopback():
     for name, bases in others:
         for other in bases[1:]:
             assert other in bases_by_tag.values(), "%s names base %d, which no script runs on" % (name, other)
+
+
+def script_header(path):
+    """A script's opening comment as one line of words."""
+    words = []
+    with open(path) as f:
+        for line in f:
+            if not line.startswith("#"):
+                break
+            words.append(line[1:].strip())
+    return " ".join(words)
+
+
+def guest_leave_time(steps):
+    """When a joining copy leaves its lobby: its A on the leave dialog, or a
+    B on the lobby that leaves it; None when it never does."""
+    times = [s["time"] for s in presses(steps)
+             if (menus.expected_screen(s["note"]) == 0x7 and "leave" in s["note"]
+                 and s["words"][0] == "a-button")
+             or (menus.expected_screen(s["note"]) == 0xe and s["words"][0] == "b-button"
+                 and "leaves" in s["note"])]
+    return max(times) if times else None
+
+
+@check
+def hosts_wait_for_their_guests():
+    """A joining copy (a script whose opening comment says "run with
+    NAME.txt", NAME a hosting script) and its host name each other's base,
+    and when the host's lobby B is written for a lobby the other copy has
+    left (join-host.txt, join-host-waits.txt: the host then leaves with no
+    dialog, round 247), the guest leaves at least 25 s before it (round
+    248's join-guest-four.txt signs three more players in first, so it
+    pairs with join-host-waits.txt, whose B comes at 840 s)."""
+    paths = dict((os.path.basename(p)[:-4], p) for p in scripts())
+    pairs = 0
+    for name, path in sorted(paths.items()):
+        m = re.search(r"\(run with ([\w-]+)\.txt", script_header(path))
+        if not m or not m.group(1).startswith("join-host") or name.startswith("join-host"):
+            continue
+        host = m.group(1)
+        assert host in paths, "%s names %s.txt, which is not a script here" % (name, host)
+        own, _ = menus.script_settings(path)
+        host_own, _ = menus.script_settings(paths[host])
+        bases = PLAY.online_loopback(own["--online-loopback"][-1])
+        host_bases = PLAY.online_loopback(host_own["--online-loopback"][-1])
+        assert host_bases[0] in bases[1:] and bases[0] in host_bases[1:], \
+            "%s and %s do not name each other's base: %s, %s" % (name, host, bases, host_bases)
+        waits = [s["time"] for s in presses(steps_of(paths[host]))
+                 if menus.expected_screen(s["note"]) == 0xe and s["words"][0] == "b-button"
+                 and "has left it" in s["note"]]
+        if not waits:
+            continue
+        leave = guest_leave_time(steps_of(path))
+        assert leave is not None, "%s never leaves %s's lobby" % (name, host)
+        assert leave + 25 <= min(waits), "%s leaves at %s s, %s's B comes at %s s" % (
+            name, leave, host, min(waits))
+        pairs += 1
+    assert pairs >= 4, pairs
 
 
 @check
