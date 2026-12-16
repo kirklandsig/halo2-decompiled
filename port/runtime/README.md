@@ -418,9 +418,16 @@ thread-local variable needs the static part of Microsoft's C library),
 on the host's own gamepads ("Gamepads on Windows" below): `XInitDevices`
 starts the scripted gamepad when `HALO2_PORT_GAMEPAD_SCRIPT` is set, and
 otherwise that backend. `host_windows.h` gives these files the C library's streams
-(`FILE` only through a pointer), `fprintf` to the standard error (written
-to the C library's handle 2, since a header's form of `stderr` differs
-between C libraries), `strtok_r` and the few other C calls they make.
+(`FILE` only through a pointer), `fprintf`, `fputs` and `fputc` to the
+standard error (written to the C library's handle 2, since a header's form
+of `stderr` differs between C libraries), `strtok_r` and the few other C
+calls they make. `stdout` is the C library's own stream, the one its
+`printf` writes to, so what goes to either keeps its order; each C library
+DLL gives that stream its own way, so the start-up's part for the DLL
+returns it (`port_windows_c_library_stdout`: the second entry of
+`__iob_func`'s table in `windows/start_msvcrt.c`, `__acrt_iob_func(1)` in
+`windows/start_ucrtbase.c`), and a program that uses `stdout` links that
+part, as every Windows program of the port does (round 276).
 
 `python3 port/runtime/test.py --windows --wine`:
 
@@ -858,9 +865,11 @@ it needs no `vfprintf`, which the newer C library DLL does not export),
 `snprintf` with C99's rule (the whole length back; made over
 `_vsnprintf` alone, in a block that grows, without `_vscprintf`, which
 that DLL does not export either),
-the float forms of the math calls and `fmin`, `fmax`, `log2`, `exp2`,
+the float forms of the math calls (`asinf` and `log10f` since round 276,
+for the online folder's voice files) and `fmin`, `fmax`, `log2`, `exp2`,
 `lrint` (the Windows C library DLL for 32-bit x86 has none; `exp2` is
 made from `exp`, since clang turns a power of 2 into a call of `exp2`),
+`fputc` and the standard output (`stdout`, above; since round 276),
 the floating-point environment, and a library loaded at run time
 (`dlopen`, `dlsym`, `dlclose`; below). The
 POSIX file calls (`open`, `read`, `write`, `close` and the rest) are
@@ -871,11 +880,15 @@ its frame file over the last one). Memory seen at two addresses comes
 through `host_memory.h` (above), whose Windows form is the host layer's
 `port_host_shared_new`, `_map`, `_unmap` and `_close`. Not given: a new
 process (port/README.md, "Linking", lists what each file of those
-folders needs). `windows/host_layer_test.c` has 57 checks of 33
-of these calls (53 on Linux, where four are Windows's alone); it is plain
+folders needs). `windows/host_layer_test.c` has 70 checks of 38
+of these calls (66 on Linux, where four are Windows's alone); it is plain
 C that includes the ordinary headers, so the
 same file is checked against the host's own library on Linux (`test.py`,
-its own family) and against the host layer under Wine.
+its own family) and against the host layer under Wine. One of the checks
+is `test.py`'s: the test prints three lines, the middle one made with
+`fputs`, `fprintf` and `fputc` to `stdout` between two of `printf`'s, and
+`test.py` finds them whole and in that order in the output, which shows
+that `stdout` is the stream `printf` writes to (with each C library DLL).
 
 **A library loaded at run time: `dlopen`, `dlsym`, `dlclose`.** A file
 that loads a host library by name (the hardware graphics backend loads

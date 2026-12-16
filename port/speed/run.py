@@ -1,0 +1,857 @@
+#!/usr/bin/env python3
+"""port/speed/run.py: where a whole-game run of the port spends its time.
+
+Runs the game through lane 3's harness (port/play/run.py, its title or
+campaign gamepad script, the Vulkan backend or the software pixel stage)
+with a sampling profiler loaded into the run's image from outside
+(port/speed/host/sampler.c, built here as a 32-bit shared object and
+given to the run through LD_PRELOAD; this machine's perf needs root), then
+writes a table under build/speed/NAME/: the frames a second at each
+screen (the time between two gamepad presses, named by the press's
+comment), and the share of the processor time in each stage and function,
+by thread.
+
+    python3 port/speed/run.py --script title --seconds 90 --name title-vk
+    python3 port/speed/run.py --script campaign --seconds 300 --graphics software --name camp-sw
+    python3 port/speed/run.py --analyse NAME        # the tables again from a kept run
+    python3 port/speed/run.py --script title --dry-run
+
+The data folder (HALO2_PORT_DRIVE_D or --data) is only read, as port/play
+reads it; port/play deletes the run's scratch drives. Nothing here names a
+map file. Python 3, standard library only; clang, nm and addr2line from
+the host.
+"""
+
+import argparse
+import bisect
+import collections
+import json
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+SAMPLER_SOURCE = os.path.join(HERE, "host", "sampler.c")
+PLAY = os.path.join(ROOT, "port", "play", "run.py")
+OUT = os.path.join(ROOT, "build", "speed")
+
+MAGIC = 0x31505053
+HEADER_WORDS = 16
+SAMPLE = struct.Struct("<4I")
+
+# the sampler is built for the 32-bit host; a 64-bit stand-in with no code
+# sits in the 64-bit library folder, so LD_PRELOAD with the loader's $LIB
+# token loads the sampler in the 32-bit run image and nothing in the 64-bit
+# programs a run starts (Python, the compilers)
+LIB_32 = os.path.join("lib", "i386-linux-gnu")
+LIB_64 = os.path.join("lib", "x86_64-linux-gnu")
+SAMPLER_CC = ["clang", "--target=i686-linux-gnu", "-shared", "-fPIC", "-O2", "-std=c99", "-Wall", "-Wextra"]
+EMPTY_CC = ["clang", "-shared", "-fPIC", "-x", "c"]
+
+# the stages, by the source file a function of the run's image comes from
+# (addr2line on the image's debug lines) or the shared library the code
+# address is in
+FILE_STAGES = [
+    ("port/graphics/graphics_pixel.c", "software pixel stage (graphics_pixel.c)"),
+    ("port/graphics/graphics_raster.c", "software raster stage (graphics_raster.c)"),
+    ("port/graphics/graphics_lod.h", "software pixel stage (graphics_lod.h)"),
+    ("port/graphics/graphics_shader.c", "shader words (graphics_shader.c)"),
+    ("port/graphics/graphics_program.c", "vertex stage (graphics_program.c)"),
+    ("port/graphics/graphics_vulkan.c", "Vulkan backend (graphics_vulkan.c)"),
+    ("port/graphics/", "graphics device, other files"),
+    ("port/sound/", "sound (port/sound)"),
+    ("port/runtime/", "runtime (port/runtime)"),
+    ("port/library/", "library (port/library)"),
+    ("port/online/", "online (port/online)"),
+    ("port/link/", "link's files (port/link)"),
+    ("port/", "port, other folders"),
+    ("src/", "game code (src)"),
+    ("include/", "game code (include)"),
+]
+LIBRARY_STAGES = [
+    (re.compile(r"libvulkan_lvp|lvp_icd|libgallium"), "host Vulkan device (llvmpipe)"),
+    (re.compile(r"libLLVM"), "host device's shader compiler (LLVM)"),
+    (re.compile(r"libvulkan\.so"), "Vulkan loader"),
+    (re.compile(r"libm[.-]"), "host maths library"),
+    (re.compile(r"libc[.-]|libpthread|ld-linux"), "host C library"),
+    (re.compile(r"libstdc\+\+|libgcc"), "host C++ library"),
+    (re.compile(r"sampler\.so"), "the sampler itself"),
+]
+JIT = "host device's compiled shaders (anonymous code)"
+SYSTEM = "system calls (the host's kernel entry)"
+
+
+# ---------------------------------------------------------------- the sampler
+
+def build_sampler(out_dir, cc=None, empty_cc=None):
+    """Build the sampler (32-bit) and the empty 64-bit stand-in under
+    OUT_DIR/lib/...; returns the LD_PRELOAD value (with $LIB)."""
+    lib32 = os.path.join(out_dir, LIB_32)
+    lib64 = os.path.join(out_dir, LIB_64)
+    os.makedirs(lib32, exist_ok=True)
+    os.makedirs(lib64, exist_ok=True)
+    so32 = os.path.join(lib32, "sampler.so")
+    so64 = os.path.join(lib64, "sampler.so")
+    p = subprocess.run((cc or SAMPLER_CC) + ["-o", so32, SAMPLER_SOURCE, "-lpthread", "-ldl", "-lrt"],
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+    if p.returncode != 0:
+        raise SystemExit("speed: the sampler did not build:\n" + p.stdout)
+    p = subprocess.run((empty_cc or EMPTY_CC) + ["-o", so64, "-"], input="/* empty */\n",
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+    if p.returncode != 0:
+        raise SystemExit("speed: the 64-bit stand-in did not build:\n" + p.stdout)
+    return os.path.join(os.path.abspath(out_dir), "$LIB", "sampler.so")
+
+
+def read_samples(path):
+    """The sampler's file: (header dict, list of (ms, thread, address))."""
+    with open(path, "rb") as f:
+        head = f.read(HEADER_WORDS * 4)
+        if len(head) < HEADER_WORDS * 4:
+            raise ValueError("short header")
+        words = struct.unpack("<%dI" % HEADER_WORDS, head)
+        if words[0] != MAGIC:
+            raise ValueError("not a sampler file")
+        body = f.read()
+    body = body[:len(body) - len(body) % SAMPLE.size]
+    samples = [(ms, thread, address) for ms, thread, address, _ in SAMPLE.iter_unpack(body)
+               if thread or address]
+    header = {"interval_us": words[1], "taken": words[2], "dropped": words[3], "ring": words[4],
+              "pid": words[5], "start": words[6] + words[7] / 1000.0}
+    return header, samples
+
+
+def read_maps(path):
+    """The executable lines of the run's /proc map: [(start, end, offset, path)]."""
+    rows = []
+    if not os.path.exists(path):
+        return rows
+    with open(path, errors="replace") as f:
+        for line in f:
+            parts = line.split(None, 5)
+            if len(parts) < 5 or "x" not in parts[1]:
+                continue
+            start, end = (int(x, 16) for x in parts[0].split("-"))
+            rows.append((start, end, int(parts[2], 16), parts[5].strip() if len(parts) > 5 else ""))
+    rows.sort()
+    return rows
+
+
+def read_threads(path):
+    """The sampler's thread rows: {thread: {"name", "first", "last"}} with
+    the processor ticks (user + system) at the first and last row."""
+    out = {}
+    if not os.path.exists(path):
+        return out
+    with open(path, errors="replace") as f:
+        next(f, None)
+        for line in f:
+            parts = line.rstrip("\n").split("\t")
+            if len(parts) < 5:
+                continue
+            try:
+                ms, tid, user, system = int(parts[0]), int(parts[1]), int(parts[2]), int(parts[3])
+            except ValueError:
+                continue
+            t = out.setdefault(tid, {"name": parts[4], "rows": []})
+            t["name"] = parts[4]
+            t["rows"].append((ms, user + system))
+    return out
+
+
+# ---------------------------------------------------------------- names
+
+def elf_type(path):
+    try:
+        with open(path, "rb") as f:
+            head = f.read(18)
+    except OSError:
+        return None
+    if head[:4] != b"\x7fELF":
+        return None
+    return struct.unpack_from("<H", head, 16)[0]
+
+
+class Symbols:
+    """A file's functions by address (nm), named and placed in a source file
+    (addr2line) on demand."""
+
+    def __init__(self, path, dynamic=False):
+        self.path = path
+        self.addresses, self.names = [], []
+        args = ["nm", "-n", "--defined-only"] + (["-D"] if dynamic else []) + [path]
+        p = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, universal_newlines=True)
+        for line in p.stdout.splitlines():
+            parts = line.split()
+            if len(parts) >= 3 and parts[1] in "tTwWiI":
+                try:
+                    a = int(parts[0], 16)
+                except ValueError:
+                    continue
+                self.addresses.append(a)
+                self.names.append(parts[2])
+        self.files = {}
+
+    def function(self, address):
+        i = bisect.bisect_right(self.addresses, address) - 1
+        if i < 0:
+            return None, None
+        return self.addresses[i], self.names[i]
+
+    def place(self, starts):
+        """addr2line's source file for each function start."""
+        todo = [a for a in starts if a not in self.files]
+        if not todo:
+            return
+        p = subprocess.run(["addr2line", "-e", self.path], input="".join("0x%x\n" % a for a in todo),
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, universal_newlines=True)
+        lines = p.stdout.splitlines()
+        for a, line in zip(todo, lines):
+            self.files[a] = line.rsplit(":", 1)[0]
+        for a in todo:
+            self.files.setdefault(a, "??")
+
+
+def demangle(names):
+    mangled = sorted(set(n for n in names if n.startswith("_Z")))
+    out = dict((n, n) for n in names)
+    if mangled:
+        try:
+            p = subprocess.run(["c++filt"], input="\n".join(mangled) + "\n", stdout=subprocess.PIPE,
+                               stderr=subprocess.DEVNULL, universal_newlines=True)
+            for n, d in zip(mangled, p.stdout.splitlines()):
+                out[n] = d
+        except OSError:
+            pass
+    return out
+
+
+def stage_of_file(source):
+    """The stage of a source file (addr2line's path): the port's folders
+    anywhere in the path (a scratch copy of the tree keeps them), the game's
+    src/ and include/ only in this tree or as a relative path."""
+    s = source.replace("\\", "/")
+    if s.startswith(ROOT + "/"):
+        s = s[len(ROOT) + 1:]
+    for key, stage in FILE_STAGES:
+        if s.startswith(key) or (key.startswith("port/") and "/" + key in s):
+            return stage
+    return None
+
+
+def stage_of_library(path):
+    base = os.path.basename(path)
+    for pattern, stage in LIBRARY_STAGES:
+        if pattern.search(base):
+            return stage
+    return "host library %s" % base if base else JIT
+
+
+class Namer:
+    """Names a code address: (stage, function, file) from the run's map, the
+    image's symbols and debug lines, and the shared libraries' symbols."""
+
+    def __init__(self, maps, image=None):
+        if image:
+            # the run's image by its copy beside the samples (the tag's own
+            # may have been built again since)
+            maps = [(a, b, o, image if os.path.basename(p) == os.path.basename(image) else p)
+                    for a, b, o, p in maps]
+        self.maps = maps
+        self.starts = [m[0] for m in maps]
+        self.image = os.path.realpath(image) if image else None
+        self.symbols = {}
+        self.bases = {}
+        for start, end, offset, path in maps:
+            if path and path not in self.bases:
+                self.bases[path] = start - offset
+        self.cache = {}
+
+    def _symbols(self, path):
+        if path not in self.symbols:
+            dynamic = not (self.image and os.path.realpath(path) == self.image)
+            s = Symbols(path) if not dynamic else Symbols(path, dynamic=False)
+            if dynamic and not s.addresses:
+                s = Symbols(path, dynamic=True)
+            self.symbols[path] = s
+        return self.symbols[path]
+
+    def mapping(self, address):
+        i = bisect.bisect_right(self.starts, address) - 1
+        if i >= 0 and address < self.maps[i][1]:
+            return self.maps[i]
+        return None
+
+    def name_all(self, addresses):
+        """{address: (stage, function, file)} for every address given."""
+        by_file = collections.defaultdict(list)
+        out = {}
+        for a in set(addresses):
+            m = self.mapping(a)
+            if m is None:
+                if self.image and not self.maps:
+                    by_file[self.image].append((a, a))
+                else:
+                    out[a] = ("unknown code", "?", "")
+                continue
+            path = m[3]
+            if path == "[vdso]":
+                out[a] = (SYSTEM, path, "")
+                continue
+            if not path or path.startswith("["):
+                out[a] = (JIT, path or "(anonymous)", "")
+                continue
+            if elf_type(path) == 2:      # an executable: absolute addresses
+                by_file[path].append((a, a))
+            else:
+                by_file[path].append((a, a - self.bases.get(path, m[0] - m[2])))
+        for path, pairs in by_file.items():
+            syms = self._symbols(path)
+            is_image = self.image and os.path.realpath(path) == self.image
+            found = {}
+            for a, local in pairs:
+                start, name = syms.function(local)
+                found[a] = (start, name)
+            if is_image:
+                syms.place(set(s for s, n in found.values() if s is not None))
+            for a, (start, name) in found.items():
+                if name is None:
+                    out[a] = (stage_of_library(path) if not is_image else "image, no symbol", "?", "")
+                    continue
+                if is_image:
+                    source = syms.files.get(start, "??")
+                    stage = stage_of_file(source) or ("image, no source line" if source.startswith("??")
+                                                      else "image, other source")
+                    rel = source.replace(ROOT + os.sep, "")
+                    out[a] = (stage, name, rel)
+                else:
+                    out[a] = (stage_of_library(path), name, os.path.basename(path))
+        return out
+
+
+# ---------------------------------------------------------------- the run's own files
+
+def read_tsv(path):
+    if not os.path.exists(path):
+        return []
+    with open(path, errors="replace") as f:
+        lines = f.read().splitlines()
+    if not lines:
+        return []
+    head = lines[0].split("\t")
+    return [dict(zip(head, line.split("\t"))) for line in lines[1:] if line]
+
+
+def frames_at(progress):
+    """[(seconds, frames, draws)] from link.py's progress.tsv rows."""
+    out = []
+    for r in progress:
+        try:
+            s = float(r.get("seconds", ""))
+        except ValueError:
+            continue
+        fk = next((k for k in r if k.startswith("frames")), None)
+        dk = next((k for k in r if k.startswith("draw")), None)
+        try:
+            out.append((s, int(r[fk] or 0) if fk else 0, int(r[dk] or 0) if dk else 0))
+        except ValueError:
+            continue
+    out.sort()
+    return out
+
+
+def value_at(series, second, column):
+    """A column of the progress series at SECOND (the last row at or before it)."""
+    if not series:
+        return 0
+    i = bisect.bisect_right([r[0] for r in series], second) - 1
+    return series[max(i, 0)][column] if i >= 0 else 0
+
+
+def screens(pad, end, skip=0.0):
+    """The run's windows between gamepad presses: [(label, start, end)].
+    A window ends at a press and is named by the press's comment (the
+    screen the press is meant for); the window after the last press runs
+    to the end."""
+    out = []
+    previous = skip
+    presses = [p for p in pad if p.get("run second") is not None and
+               re.search(r"(^|\s)(down|press)(\s|$)", p.get("what", ""))]
+    presses.sort(key=lambda p: p["run second"])
+    for i, p in enumerate(presses):
+        t = float(p["run second"])
+        if t > previous:
+            label = (p.get("note") or p.get("what") or "press %d" % (i + 1)).split(":")[0].strip()
+            out.append(("%s (to press %d)" % (label, i + 1), previous, t))
+            previous = t
+    if end > previous:
+        out.append(("after the last press" if presses else "the whole run", previous, end))
+    return out
+
+
+# ---------------------------------------------------------------- the tables
+
+def share(n, total):
+    return "%.1f%%" % (100.0 * n / total) if total else "-"
+
+
+PLAN_CHECK = re.compile(r"graphics: pixel plan check: (?:at the end, )?(\d+) draws, (\d+) pixels shaded both ways, "
+                        r"(\d+) different \(colour (\d+), level of detail (\d+), alpha test and blend (\d+)\); "
+                        r"(\d+) pixels' bytes compared, (\d+) different")
+
+
+def plan_check(run_dir):
+    """The pixel plan's check in a run's log (a run with
+    HALO2_PORT_PIXEL_PLAN=check, graphics_pixel.c's lines on the error
+    output): the last counts it printed and how many differences it
+    reported, or None when the run had no check."""
+    last, reported = None, 0
+    for name in ("run.out", "run.txt"):
+        path = os.path.join(run_dir, name)
+        if not os.path.exists(path):
+            continue
+        with open(path, errors="replace") as f:
+            for line in f:
+                if not line.startswith("graphics: pixel plan check:"):
+                    continue
+                m = PLAN_CHECK.search(line)
+                if m:
+                    last = m
+                elif " differs: " in line:
+                    reported += 1
+    if not last:
+        return None
+    keys = ("draws", "shaded", "different", "colour", "level of detail", "alpha test and blend", "bytes compared",
+            "bytes different")
+    out = dict(zip(keys, (int(v) for v in last.groups())))
+    out["reported"] = reported
+    return out
+
+
+def analyse(run_dir, image=None, top=25, out_name="table"):
+    """Read a run's samples, threads, map and progress (in RUN_DIR) and write
+    RUN_DIR/table.md and RUN_DIR/speed.json. Returns the table's text."""
+    header, samples = read_samples(os.path.join(run_dir, "samples.bin"))
+    maps = read_maps(os.path.join(run_dir, "samples.bin.maps"))
+    threads = read_threads(os.path.join(run_dir, "samples.bin.threads"))
+    progress = frames_at(read_tsv(os.path.join(run_dir, "progress.tsv")))
+    report = {}
+    if os.path.exists(os.path.join(run_dir, "report.json")):
+        with open(os.path.join(run_dir, "report.json")) as f:
+            report = json.load(f)
+    settings = report.get("settings", {})
+    pad = report.get("summary", {}).get("gamepad", [])
+    namer = Namer(maps, image)
+    names = namer.name_all(a for _, _, a in samples)
+    pretty = demangle(set(v[1] for v in names.values()))
+    main_tid = header["pid"]
+    tnames = dict((tid, t["name"]) for tid, t in threads.items())
+
+    def group(tid):
+        n = tnames.get(tid, "?")
+        if tid == main_tid:
+            return "main thread"
+        if n.startswith("llvmpipe") or n.startswith("lp:") or "lvp" in n:
+            return "host device threads (llvmpipe)"
+        return "thread %s" % n
+
+    interval = header["interval_us"] / 1e6
+    end = max([s[0] for s in progress] + [ms / 1000.0 for ms, _, _ in samples] + [0.0])
+    windows = screens(pad, end)
+    lines = []
+    lines.append("# port/speed: %s" % os.path.basename(run_dir.rstrip("/")))
+    lines.append("")
+    lines.append("Settings: script %s, %s, %s s; samples every %d us of the process's processor time: %d taken "
+                 "(%d dropped), %.1f processor-seconds." % (
+                     settings.get("script"), settings.get("graphics"), settings.get("seconds"),
+                     header["interval_us"], header["taken"], header["dropped"], len(samples) * interval))
+    lines.append("")
+    # frames a second at each screen
+    lines.append("## Frames a second at each screen")
+    lines.append("")
+    lines.append("| Window | Run seconds | Frames | Frames a second | Draw calls a frame | Main thread busy | "
+                 "Other sampled threads | Host device threads (processors) | Main thread's largest stage |")
+    lines.append("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+    hz = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100
+
+    def device_busy(a, b):
+        """The host device's threads' processor time over a window, from the
+        threads file (they block the sampler's signal)."""
+        total = 0.0
+        for tid, t in threads.items():
+            if not t["name"].startswith("llvmpipe"):
+                continue
+            rows = t["rows"]
+            def at(sec):
+                v = 0
+                for ms, ticks in rows:
+                    if ms / 1000.0 <= sec:
+                        v = ticks
+                return v
+            total += (at(b) - at(a)) / float(hz)
+        return total / (b - a) if b > a else 0.0
+    per_window = []
+    by_ms = sorted(samples)
+    keys = [s[0] for s in by_ms]
+    for label, a, b in windows:
+        f = value_at(progress, b, 1) - value_at(progress, a, 1)
+        d = value_at(progress, b, 2) - value_at(progress, a, 2)
+        lo, hi = bisect.bisect_left(keys, a * 1000), bisect.bisect_left(keys, b * 1000)
+        part = by_ms[lo:hi]
+        main = [s for s in part if s[1] == main_tid]
+        stages = collections.Counter(names[s[2]][0] for s in main)
+        biggest = stages.most_common(1)
+        span = b - a
+        row = {"window": label, "from": a, "to": b, "frames": f, "fps": f / span if span else 0,
+               "draws per frame": d / f if f else 0, "main busy": len(main) * interval / span if span else 0,
+               "others": (len(part) - len(main)) * interval / span if span else 0,
+               "device": device_busy(a, b),
+               "main stages": dict((k, v * interval) for k, v in stages.items())}
+        per_window.append(row)
+        lines.append("| %s | %.0f-%.0f | %d | %.2f | %.0f | %.0f%% | %.2f | %.2f | %s |" % (
+            label, a, b, f, row["fps"], row["draws per frame"], 100 * row["main busy"], row["others"], row["device"],
+            "%s %s" % (biggest[0][0], share(biggest[0][1], len(main))) if biggest else "-"))
+    lines.append("")
+    # stages, by thread group
+    total = len(samples)
+    groups = collections.Counter(group(t) for _, t, _ in samples)
+    lines.append("## Processor time by thread")
+    lines.append("")
+    lines.append("| Threads | Samples | Share | Processor-seconds |")
+    lines.append("| --- | --- | --- | --- |")
+    for g, n in groups.most_common():
+        lines.append("| %s | %d | %s | %.1f |" % (g, n, share(n, total), n * interval))
+    lines.append("")
+    stage_rows = collections.Counter((group(t), names[a][0]) for _, t, a in samples)
+    lines.append("## Processor time by stage")
+    lines.append("")
+    lines.append("| Threads | Stage | Samples | Share of the threads' | Share of all |")
+    lines.append("| --- | --- | --- | --- | --- |")
+    for (g, st), n in sorted(stage_rows.items(), key=lambda kv: (-groups[kv[0][0]], -kv[1])):
+        if n * 1000 < total:      # under 0.1% of everything
+            continue
+        lines.append("| %s | %s | %d | %s | %s |" % (g, st, n, share(n, groups[g]), share(n, total)))
+    lines.append("")
+    funcs = collections.Counter((group(t), names[a][1], names[a][0]) for _, t, a in samples)
+    lines.append("## Functions (the %d largest)" % top)
+    lines.append("")
+    lines.append("| Threads | Function | Stage | Samples | Share of the threads' | Share of all |")
+    lines.append("| --- | --- | --- | --- | --- | --- |")
+    for (g, fn, st), n in funcs.most_common(top):
+        lines.append("| %s | `%s` | %s | %d | %s | %s |" % (g, pretty.get(fn, fn)[:90], st, n, share(n, groups[g]),
+                                                         share(n, total)))
+    lines.append("")
+    # the threads' own processor time (the sampler's thread rows)
+    if threads:
+        lines.append("## Threads' processor time (the host's counts)")
+        lines.append("")
+        lines.append("| Thread | Name | Processor-seconds |")
+        lines.append("| --- | --- | --- |")
+        rows = sorted(((t["rows"][-1][1] / hz, tid, t["name"]) for tid, t in threads.items() if t["rows"]),
+                      reverse=True)
+        for secs, tid, name in rows[:12]:
+            lines.append("| %s | %s | %.1f |" % ("main" if tid == main_tid else tid, name, secs))
+        lines.append("")
+    notes = os.path.join(run_dir, "frame.bmp.txt")
+    if os.path.exists(notes):
+        lines.append("## The graphics device's notes at the last frame written (counts)")
+        lines.append("")
+        with open(notes, errors="replace") as f:
+            for line in f:
+                if re.search(r"software path|drawing backend|backend's pixel stage|draws|frame", line):
+                    lines.append("    " + line.rstrip("\n")[:160])
+        lines.append("")
+    checked = plan_check(run_dir)
+    if checked:
+        lines.append("## The pixel plan's check (HALO2_PORT_PIXEL_PLAN=check)")
+        lines.append("")
+        lines.append("Each pixel shaded by the draw's compiled pixel program and by the interpreter, compared bit for bit "
+                     "(the last counts the run printed):")
+        lines.append("")
+        lines.append("| Draws | Pixels shaded both ways | Different (colour, level of detail, alpha test and blend) | "
+                     "Pixels' bytes compared | Different | Differences reported |")
+        lines.append("| --- | --- | --- | --- | --- | --- |")
+        lines.append("| %d | %d | %d (%d, %d, %d) | %d | %d | %d |" % (
+            checked["draws"], checked["shaded"], checked["different"], checked["colour"], checked["level of detail"],
+            checked["alpha test and blend"], checked["bytes compared"], checked["bytes different"], checked["reported"]))
+        lines.append("")
+    text = "\n".join(lines)
+    with open(os.path.join(run_dir, out_name + ".md"), "w") as f:
+        f.write(text)
+    data = {"settings": settings, "header": header, "windows": per_window,
+            "groups": dict(groups), "stages": [[g, s, n] for (g, s), n in stage_rows.items()],
+            "functions": [[g, fn, st, n] for (g, fn, st), n in funcs.most_common(200)],
+            "plan check": checked}
+    with open(os.path.join(run_dir, "speed.json"), "w") as f:
+        json.dump(data, f, indent=1, sort_keys=True)
+    return text
+
+
+# ---------------------------------------------------------------- the run
+
+def compare(names, out=OUT):
+    """Kept runs side by side (each run's speed.json): for each window, the
+    frames, the frames a second and the processor-seconds a frame (every
+    sampled thread's, the host device's own counted among them), then for
+    each run the host device's compiled shaders' processor-seconds a frame
+    over the whole run. Runs made side by side (--image) see the same
+    load, so their processor time a frame compares where frames a second
+    move with the host's load."""
+    runs = []
+    for name in names:
+        path = os.path.join(out, name, "speed.json")
+        if not os.path.exists(path):
+            raise SystemExit("speed: no %s (a run still going, or never analysed)" % os.path.relpath(path, ROOT))
+        with open(path) as f:
+            runs.append((name, json.load(f)))
+    lines = ["| Window | Run | Frames | Frames a second | Processor-seconds a frame | of them the host device's |",
+             "| --- | --- | --- | --- | --- | --- |"]
+    labels = []
+    for _, d in runs:
+        for w in d["windows"]:
+            if w["window"] not in labels:
+                labels.append(w["window"])
+    for label in labels:
+        for name, d in runs:
+            for w in d["windows"]:
+                if w["window"] != label:
+                    continue
+                span = w["to"] - w["from"]
+                frames = w["frames"]
+                every = (w["main busy"] + w["others"]) * span / frames if frames else 0.0
+                device = w["device"] * span / frames if frames else 0.0
+                lines.append("| %s | %s | %d | %.2f | %.2f | %.2f |" % (label, name, frames, w["fps"], every, device))
+    lines.append("")
+    for name, d in runs:
+        interval = d["header"].get("interval_us", 2000) / 1e6
+        frames = sum(w["frames"] for w in d["windows"])
+        shaders = sum(f[3] for f in d["functions"] if f[2] == JIT)
+        lines.append("%s: the host device's compiled shaders %.3f processor-seconds a frame (%d samples, %d frames)" % (
+            name, shaders * interval / frames if frames else 0.0, shaders, frames))
+    return "\n".join(lines) + "\n"
+
+
+def play_command(args, preload, samples):
+    cmd = [sys.executable, args.play, "--name", "speed-" + args.name, "--tag", args.tag or "speed-" + args.name,
+           "--seconds", "%g" % args.seconds, "--graphics", args.graphics, "--port-opt", args.port_opt,
+           "--no-trace", "--env", "LD_PRELOAD=" + preload, "--env", "HALO2_SPEED_SAMPLES=" + samples,
+           "--env", "HALO2_SPEED_INTERVAL_US=%d" % args.interval_us]
+    if args.script:
+        cmd += ["--script", args.script]
+    if args.no_data:
+        cmd.append("--no-data")
+    elif args.data:
+        cmd += ["--data", args.data]
+    for s in args.stand_in:
+        cmd += ["--stand-in", s]
+    for e in args.env:
+        cmd += ["--env", e]
+    for a in args.link_arg:
+        cmd += ["--link-arg=" + a]
+    for d in args.define:
+        cmd += ["--define", d]
+    if args.notes:
+        # the device's frame notes (counts); the picture beside them is
+        # deleted after the run
+        cmd += ["--env", "HALO2_PORT_FRAME_FILE=" + os.path.join(os.path.dirname(samples), "frame.bmp")]
+    return cmd
+
+
+def load_play():
+    """port/play/run.py as a module (its script reader), or None."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("port_play_run", PLAY)
+    if spec is None or not os.path.exists(PLAY):
+        return None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+FRAME_NOTE_RE = re.compile(r"^frame\t(\d+)", re.M)
+
+
+def run_image_direct(args, run_dir, preload, samples):
+    """--image: run a kept run image (a copy run.py made beside an earlier
+    run's samples) with the settings port/link.py gives a run: the scratch
+    root for the writable drives, d: on the data, the gamepad script, the
+    backend; the frames counted from the graphics device's frame notes
+    (written at most once a second), polled while the run goes, since the
+    progress counts link.py reads from the running image are link.py's.
+    Two images run side by side this way see the same load on the host:
+    a before-and-after comparison of one change. Writes progress.tsv and
+    report.json as port/play would, then deletes the scratch root and the
+    frame's picture."""
+    import signal
+    import time
+    play = load_play()
+    script = play.find_script(args.script) if (play and args.script) else None
+    steps = play.read_script(script)[0] if script else []
+    root = os.path.join(run_dir, "root")
+    rdir = os.path.join(run_dir, "run")
+    for d in (root, rdir):
+        shutil.rmtree(d, ignore_errors=True)
+        os.makedirs(d)
+    frame_file = os.path.join(run_dir, "frame.bmp")
+    env = dict(os.environ)
+    for name in list(env):
+        if name.startswith("HALO2_PORT_DRIVE_"):
+            del env[name]
+    env.update({"HALO2_PORT_ROOT": root, "HALO2_PORT_FRAME_FILE": frame_file, "LD_PRELOAD": preload,
+                "HALO2_SPEED_SAMPLES": samples, "HALO2_SPEED_INTERVAL_US": "%d" % args.interval_us,
+                "HALO2_SPEED_EXE": os.path.basename(args.image)})
+    env.setdefault("HALO2_PORT_GAMEPADS", "0")
+    if args.data and not args.no_data:
+        env["HALO2_PORT_DRIVE_D"] = args.data
+    if script:
+        env["HALO2_PORT_GAMEPAD_SCRIPT"] = script
+    if args.graphics == "vulkan":
+        env["HALO2_PORT_GRAPHICS"] = "vulkan"
+    else:
+        env.pop("HALO2_PORT_GRAPHICS", None)
+    for e in args.env:
+        name, _, value = e.partition("=")
+        env[name] = value
+    rows = [(0.0, 0)]
+    with open(os.path.join(run_dir, "run.out"), "w") as log:
+        t0 = time.time()
+        proc = subprocess.Popen([os.path.abspath(args.image)], cwd=rdir, env=env, stdout=log,
+                                stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+        try:
+            while proc.poll() is None and time.time() - t0 < args.seconds:
+                time.sleep(0.5)
+                try:
+                    with open(frame_file + ".txt", errors="replace") as f:
+                        m = FRAME_NOTE_RE.search(f.read())
+                    if m and int(m.group(1)) != rows[-1][1]:
+                        rows.append((time.time() - t0, int(m.group(1))))
+                except OSError:
+                    pass
+        finally:
+            if proc.poll() is None:
+                os.killpg(proc.pid, signal.SIGTERM)
+                try:
+                    proc.wait(20)
+                except subprocess.TimeoutExpired:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                    proc.wait()
+    end = time.time() - t0
+    rows.append((end, rows[-1][1]))
+    with open(os.path.join(run_dir, "progress.tsv"), "w") as f:
+        f.write("seconds\tframes presented\tdraw calls\n")
+        for sec, frames in rows:
+            f.write("%.2f\t%d\t0\n" % (sec, frames))
+    pad, at = [], 0.0
+    for st in steps:
+        if st["action"] in ("press", "down"):
+            pad.append({"what": "%s down" % " ".join(st["words"][:1]), "run second": st["time"],
+                        "note": st["note"].strip()})
+    with open(os.path.join(run_dir, "report.json"), "w") as f:
+        json.dump({"settings": {"script": os.path.relpath(script, ROOT) if script else None,
+                                "graphics": args.graphics, "seconds": args.seconds,
+                                "image": os.path.relpath(os.path.abspath(args.image), ROOT)},
+                   "summary": {"gamepad": pad}}, f, indent=1)
+    # the run's writable drives (the game's cache copies among them) and
+    # the frame's picture go now
+    shutil.rmtree(root, ignore_errors=True)
+    shutil.rmtree(rdir, ignore_errors=True)
+    for name in os.listdir(run_dir):
+        if name.endswith(".bmp") or name.endswith(".png"):
+            os.unlink(os.path.join(run_dir, name))
+    return proc.returncode
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--name", default="run", help="the run's folder, build/speed/NAME (default: run)")
+    ap.add_argument("--tag", help="link.py's tag (default: speed-NAME); runs at once need tags of their own")
+    ap.add_argument("--script", default="title", help="port/play's gamepad script (title, campaign) or a path")
+    ap.add_argument("--seconds", type=float, default=120)
+    ap.add_argument("--graphics", choices=("vulkan", "software"), default="vulkan")
+    ap.add_argument("--port-opt", default="3")
+    ap.add_argument("--data", default=os.environ.get("HALO2_PORT_DRIVE_D"))
+    ap.add_argument("--no-data", action="store_true")
+    ap.add_argument("--stand-in", action="append", default=[])
+    ap.add_argument("--define", action="append", default=[])
+    ap.add_argument("--env", action="append", default=[], help="NAME=VALUE for the run (repeatable)")
+    ap.add_argument("--link-arg", action="append", default=[], help="another link.py option (repeatable)")
+    ap.add_argument("--interval-us", type=int, default=2000, help="microseconds of processor time a sample")
+    ap.add_argument("--top", type=int, default=25, help="functions in the table")
+    ap.add_argument("--notes", action="store_true", help="keep the graphics device's frame notes (counts: the "
+                    "draws each path drew); the frame's picture is deleted")
+    ap.add_argument("--image", help="run this kept run image directly (no build; frames from the device's "
+                    "notes), for side-by-side comparisons")
+    ap.add_argument("--analyse", metavar="NAME", help="write the tables again from build/speed/NAME")
+    ap.add_argument("--compare", metavar="NAME", nargs="+", help="kept runs side by side, window by window")
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--play", default=PLAY, help=argparse.SUPPRESS)
+    ap.add_argument("--out", default=OUT, help=argparse.SUPPRESS)
+    ap.add_argument("--port-out", default=os.path.join(ROOT, "build", "port"), help=argparse.SUPPRESS)
+    args = ap.parse_args(argv)
+
+    if args.compare:
+        print(compare(args.compare, args.out), end="")
+        return 0
+    if args.analyse:
+        run_dir = os.path.join(args.out, args.analyse)
+        image = os.path.join(run_dir, "image-run.elf")
+        print(analyse(run_dir, image if os.path.exists(image) else None, args.top))
+        return 0
+    if not re.match(r"^[\w.-]+$", args.name):
+        raise SystemExit("speed: a run's name is letters, digits, '.', '_' and '-'")
+    run_dir = os.path.join(args.out, args.name)
+    samples = os.path.join(run_dir, "samples.bin")
+    tag = args.tag or "speed-" + args.name
+    if args.dry_run:
+        print("command: %s" % " ".join(play_command(args, os.path.join(run_dir, "$LIB", "sampler.so"), samples)))
+        return 0
+    os.makedirs(run_dir, exist_ok=True)
+    for name in os.listdir(run_dir):
+        p = os.path.join(run_dir, name)
+        if os.path.isfile(p):
+            os.unlink(p)
+    preload = build_sampler(run_dir)
+    if args.image:
+        image = os.path.join(run_dir, "image-run.elf")
+        if os.path.abspath(args.image) != os.path.abspath(image):
+            shutil.copyfile(args.image, image)
+            os.chmod(image, 0o755)
+        args.image = image
+        status = run_image_direct(args, run_dir, preload, samples)
+        text = analyse(run_dir, image, args.top)
+        print(text)
+        print("speed: the image ended %s; table in %s" % (
+            status, os.path.relpath(os.path.join(run_dir, "table.md"), ROOT)))
+        return 0
+    cmd = play_command(args, preload, samples)
+    with open(os.path.join(run_dir, "play.out"), "w") as log:
+        p = subprocess.run(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+    for name in os.listdir(run_dir):
+        if name.endswith(".bmp") or name.endswith(".png"):
+            # a frame of the user's data: never kept
+            os.unlink(os.path.join(run_dir, name))
+    play_dir = os.path.join(ROOT, "build", "play", "speed-" + args.name)
+    for name in ("progress.tsv", "report.json", "report.txt", "run.txt"):
+        src = os.path.join(play_dir, name)
+        if os.path.exists(src):
+            shutil.copyfile(src, os.path.join(run_dir, name))
+    image = os.path.join(args.port_out, tag, "image-run.elf")
+    if os.path.exists(image):
+        # a copy, so --analyse still names the code after the tag is built again
+        shutil.copyfile(image, os.path.join(run_dir, "image-run.elf"))
+        image = os.path.join(run_dir, "image-run.elf")
+    if not os.path.exists(samples):
+        raise SystemExit("speed: no samples (port/play's exit %d; see %s)" % (
+            p.returncode, os.path.relpath(os.path.join(run_dir, "play.out"), ROOT)))
+    text = analyse(run_dir, image if os.path.exists(image) else None, args.top)
+    print(text)
+    print("speed: table in %s" % os.path.relpath(os.path.join(run_dir, "table.md"), ROOT))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

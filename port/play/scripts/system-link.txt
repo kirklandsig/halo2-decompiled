@@ -1,0 +1,21 @@
+# port/play/scripts/system-link.txt: a scripted gamepad (port/runtime's format)
+# that takes the game from start-up through the main menu's system-link
+# entry to a new game's pregame lobby and starts the game there. For the
+# build with port/online's native families on a loopback address
+# (run.py --link-arg=--online-native --env PORT_ONLINE_ADDRESS=127.0.0.1;
+# port/online/README.md): that build offers an online sign-in once the
+# profile is made, which takes the press at 130 s. The offline build ends
+# at a no-network dialog instead. Timing as main-menu.txt; the d-pad steps
+# are held 4 s, 40 s apart. Like split-screen.txt, the lobby then waits for
+# the game's map copies into its cache partition.
+20    press start-button 5    # title screen: start
+55    press a-button 5        # choose profile: A on the new profile (the first entry)
+90    press start-button 5    # profile name keyboard: start (ends it with the offered name)
+130   press a-button 5        # online sign-in offer (native build): A on the first option (no sign-in); the main menu follows
+170   press dpad-down 4       # main menu: down one entry (to the second)
+210   press dpad-down 4       # main menu: down one more (to the third)
+250   press dpad-down 4       # main menu: down one more (to the fourth, system link)
+290   press a-button 5        # main menu: A on the fourth entry
+330   press a-button 5        # system link's profile choice: A (the first player joins)
+370   press a-button 5        # the list of games found: A on its one entry (a new game)
+410   press a-button 5        # pregame lobby: A on the first tab (start the game); then the wait for the map copies

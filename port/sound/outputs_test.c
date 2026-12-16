@@ -6,18 +6,35 @@
                           output), all at once or at the rate they play
      burst FRAMES         numbered frames, all at once
      gap                  100 ms of numbered frames, 300 ms of nothing, 100 ms more
-   A numbered frame i holds i's low 15 bits on the left, the rest on the right. */
+     passes FRAMES MS,...  numbered frames as the game's mixer brings them when
+                          its frames come slowly: once a pass, every frame due
+                          since the last pass on the real clock, at once; the
+                          pass lengths (ms) go round
+   A numbered frame i holds i's low 15 bits on the left, the rest on the right.
+   Before the mode, "silent" writes zeros in place of every sample (the runs
+   through a real host library, so nothing can be heard even if it plays),
+   "wait MS" waits that long after the close before the program ends (so a
+   thread a library left behind runs while the program still does), and
+   "limit SECONDS" ends the program with status 5 after that long, from a
+   thread that is running before anything else starts. (The Windows
+   start-up's own time limit starts its thread just before main, and under
+   Wine a program that ends while that thread is still starting is now
+   and then ended with a fault of Wine's own: 98 runs in 1,200 of a program
+   that ends at once, on a busy host. This one is never starting at the
+   end.) */
 #define _POSIX_C_SOURCE 200809L
 #include "host_output.h"
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
-enum { block = 256 };
+enum { block = 256, long_write_us = 20000 };
 
-static unsigned long writes, longest_us;
-static int stopped;
+/* The writes, the longest in microseconds, and those over 20 ms. */
+static unsigned long writes, longest_us, long_writes;
+static int stopped, silent;
 
 static uint64_t now_us(void)
 {
@@ -32,16 +49,53 @@ static void sleep_us(unsigned long us)
     nanosleep(&pause, NULL);
 }
 
+/* The time limit's thread: running (said under the lock), then asleep. */
+static pthread_mutex_t limit_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t limit_running = PTHREAD_COND_INITIALIZER;
+static int limit_started;
+
+static void *limit(void *seconds)
+{
+    pthread_mutex_lock(&limit_lock);
+    limit_started = 1;
+    pthread_cond_signal(&limit_running);
+    pthread_mutex_unlock(&limit_lock);
+    for (unsigned long left = (unsigned long)(uintptr_t)seconds; left; --left)
+        sleep_us(1000000);
+    printf("TIME LIMIT\n"); /* exit writes it out */
+    exit(5);
+    return NULL;
+}
+
+/* 0 once the thread runs. */
+static int start_limit(unsigned long seconds)
+{
+    pthread_t thread;
+    if (pthread_create(&thread, NULL, limit, (void *)(uintptr_t)seconds))
+        return -1;
+    pthread_detach(thread);
+    pthread_mutex_lock(&limit_lock);
+    while (!limit_started)
+        pthread_cond_wait(&limit_running, &limit_lock);
+    pthread_mutex_unlock(&limit_lock);
+    return 0;
+}
+
 /* One write as the mixer makes it, timed. */
 static void put(const int16_t *stereo, unsigned frames)
 {
+    static const int16_t zeros[2 * block];
     if (stopped || !sound_output_active())
         return;
+    if (silent)
+        stereo = zeros;
     uint64_t start = now_us();
     sound_output_write(stereo, frames);
     unsigned long took = (unsigned long)(now_us() - start);
     if (took > longest_us)
         longest_us = took;
+    if (took > long_write_us)
+        ++long_writes;
     ++writes;
     if (!sound_output_active())
         stopped = 1;
@@ -93,10 +147,63 @@ static int replay(const char *path, int paced)
     return 1;
 }
 
+/* The game updates its sound once a frame, after drawing it, and that
+   update renders the whole time since the last one (port/sound/README.md);
+   this does the same with numbered frames. */
+static void passes(unsigned long total, const char *lengths)
+{
+    uint64_t start = now_us(), due = start;
+    unsigned long sent = 0, count = 0, late_us = 0;
+    const char *next = lengths;
+    while (sent < total) {
+        char *end;
+        unsigned long ms = strtoul(next, &end, 10);
+        next = *end == ',' ? end + 1 : lengths;
+        due += (uint64_t)(ms ? ms : 1) * 1000;
+        uint64_t now = now_us();
+        if (due > now)
+            sleep_us((unsigned long)(due - now));
+        now = now_us();
+        if (now > due && now - due > late_us)
+            late_us = (unsigned long)(now - due);
+        unsigned long elapsed = (unsigned long)(now - start);
+        unsigned long frames = elapsed / 1000 * (48000 / 1000) + elapsed % 1000 * (48000 / 1000) / 1000;
+        if (frames > total)
+            frames = total;
+        numbered(sent, frames - sent);
+        sent = frames;
+        ++count;
+    }
+    printf("PASSES %lu %lu\n", count, late_us);
+    printf("SENT %lu\n", sent);
+}
+
 int main(int argc, char **argv)
 {
+    unsigned long wait_ms = 0;
+    for (;;) {
+        if (argc > 1 && !strcmp(argv[1], "silent")) {
+            silent = 1;
+            --argc;
+            ++argv;
+        } else if (argc > 2 && !strcmp(argv[1], "wait")) {
+            wait_ms = strtoul(argv[2], NULL, 10);
+            argc -= 2;
+            argv += 2;
+        } else if (argc > 2 && !strcmp(argv[1], "limit")) {
+            if (start_limit(strtoul(argv[2], NULL, 10))) {
+                printf("NO LIMIT\n");
+                return 2;
+            }
+            argc -= 2;
+            argv += 2;
+        } else {
+            break;
+        }
+    }
     if (argc < 2) {
-        printf("usage: outputs_test replay FILE [paced] | burst FRAMES | gap\n");
+        printf("usage: outputs_test [silent] [wait MS] [limit SECONDS] replay FILE [paced] | burst FRAMES | gap | "
+               "passes FRAMES MS,...\n");
         return 2;
     }
     sound_output_open();
@@ -106,16 +213,20 @@ int main(int argc, char **argv)
         ok = replay(argv[2], argc > 3 && !strcmp(argv[3], "paced"));
     else if (!strcmp(argv[1], "burst") && argc > 2)
         numbered(0, strtoul(argv[2], NULL, 10));
+    else if (!strcmp(argv[1], "passes") && argc > 3)
+        passes(strtoul(argv[2], NULL, 10), argv[3]);
     else if (!strcmp(argv[1], "gap")) {
         numbered(0, 4800);
         sleep_us(300000);
         numbered(4800, 4800);
     } else
         ok = 0;
-    printf("WRITES %lu %lu\n", writes, longest_us);
+    printf("WRITES %lu %lu %lu\n", writes, longest_us, long_writes);
     if (stopped)
         printf("STOPPED\n");
     sound_output_close();
+    if (wait_ms)
+        sleep_us(wait_ms * 1000);
     printf("DONE\n");
     return ok ? 0 : 2;
 }

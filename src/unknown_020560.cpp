@@ -2491,6 +2491,11 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // (`2124 B, +0x9, fr=0x2c, al=153, mk=51`; 5 trials): reusing `closest_distance` and `opposite != NONE && (second =
 // ...) != NULL` tie 398; dropping `first` (or both `first` and `second`) gives 766/550 (both break `0x23690`);
 // `do...while` scan 2 1117 (`1431 B`). Body unchanged at 418.
+// M3 lane 16 r276 (reduced-image screen with 0x22750, 0x22c30, 0x24550, 0x146020 and 0x23690, all MATCH each run;
+// control 418 at 2094 B, +0x2, frame 0x1c): the count read as the source record's first member at the bsp's +0x38 (the
+// address the caller passes as `source`) 418 (same code); the closest distance declared ahead of `nearest` 416 (a
+// declaration order under the bar); the other distance declared ahead of `opposite` 419; `first` declared ahead of
+// `second` 439 (2088 B); the upper blend test as `!(fraction < 1.0f)` 425 (2098 B). Body unchanged.
 // M3 lane 6 r327 (fast with 0x24550, 0x22750, 0x22c30 MATCH): scan 2 reading `source->entries[i]` with the samples
 // local kept for delta, first and second 549 (2122 B, frame 0x20, retail's two walking pointers and spilled pass
 // counter, `nearest` in memory); on that, delta through `source->entries[nearest]` with samples named after scan 2 565
