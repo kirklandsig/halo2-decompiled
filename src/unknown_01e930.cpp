@@ -1353,6 +1353,11 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // clock read 287; with the texture outputs zeroed at their declaration 261 (1104 B); the existing retry helper with
 // dword large 314 (1070 B, the loop unrotated as retail's; 313 with /arch:SSE as a diagnostic); dword large with both
 // clock reads through the header's reader 259. Body unchanged.
+// M3 lane 15 r238 (reduced-image screens with 0x163870, 0x155e50, 0x1565e0 and 0x156620, all MATCH each run; control
+// 245). The admission query read into a `bool loading` local 244; that local also holding the second query, with the
+// skip flag started true and cleared under it, 244 (both tests then retail's `cmp al, bl` and the head retail's up to
+// the frame size); the skip flag as `!loading` 279; the 244 form with the block cleared after the start clock 257, with
+// the size as a ternary on the 0x100 mask 276. Body unchanged.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {
