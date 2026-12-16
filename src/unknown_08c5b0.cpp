@@ -987,6 +987,10 @@ static inline long bungienet_user_voice_setting(short kind)
 // functions) 4; all three together 4 (the 4s the same code); all three with a plain kind read 32 (95 B, folded
 // compare); the keyword `inline` on the notify callee 0x18fe9e's definition 4. Re-measured: `__assume(request != NULL)`
 // at the top 4, with a plain read 32. Body unchanged.
+// M3 lane 16 r281 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4; ledger re-read: request and
+// kind 20 each from the entry block, tie stamps index 5, kind 6, request 8), all with the existing kind read: the change
+// flag typed `byte` 4 (same code), `long` 12 (101 B), `short` 13 (102 B); the controller index local typed `dword` 4
+// (same code); the change flag declared ahead of the old setting 4 (same code). Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
