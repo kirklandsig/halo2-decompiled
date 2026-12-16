@@ -9034,6 +9034,12 @@ void __stdcall function_b8600(long object_index, long unknown);
 // copy_vector 159, real_point3d_set 148, common receiver 2, scoped disconnect and reconnect 2 with either receiver.
 // The 2s swap base and index at 0xe2b5c and 0xe2c14. NOT kept: private helper, branch-set result and
 // declaration order need a match. Held as a patch.
+// M3 lane 16 r277 (reduced-image screens with 0xe0dc0, 0x1427f0, 0x1c4a80, 0x1cd8a0, 0x1e67a0, 0xb87b0 and 0x241620, all
+// MATCH each run; control 474 at 2254/2190 B, +0x3a). Forms on main: the unparented arm's new position stored through
+// the head's `biped` 474 (2252 B); the physics move declared ahead of the biped lookup 474; the position declared ahead
+// of the `current` lookup in the unparented arm 474; the settle count stepped toward zero by an if/else in place of the
+// `+= ... ? 1 : -1` 574 (2249 B); the turn frame and its result declared ahead of the velocity copy 474. Still
+// BLOCKED-BY the b87b0 tree summary for the held form; body unchanged at 474.
 // andrewnakas lane HK (fast screen with 0x241620 visible, A7 control 2; forced builds with the setter gate opened at
 // the previous function). The 2 is not b87b0's call-tree summary: retail CSEs g_4e0300 across b87b0 too (matched
 // 0xb7430 keeps it in EBP across the call and matches only with 0x241620 visible), so making the tree opaque only
