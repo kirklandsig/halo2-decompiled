@@ -4694,6 +4694,10 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // Rotate with a separately scaled input and vector3f_add 511 or a separately scaled axis 535. Staged cross
 // with scaled input, two scaled terms, three scaled terms or accumulation before output all 1018, two calls.
 // Admit the slot by conditional player index 541 or by the first mode 543. Both keep NONE in EBX. None kept.
+// M3 lane 5 r332 (fast screen with nine peers MATCH): the inactive arm's two NONE stores chained 336, or in the other
+// order 336 (both same code); the listener-state pointer as one conditional expression in both arms 555 (2339 B);
+// that pointer computed once ahead of the player test 543 (2274 B); the 0x155760 result declared after the
+// vectors 336 (same code). Body unchanged.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

@@ -1792,6 +1792,11 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // stopped index to input count 802, separate exhaustion return 738, result assigned after scan 705.
 // Skip the final scan on success and return false after it 750. The 710 and 802 delay count to AX
 // but take state in EBX and ESI respectively.
+// M3 lane 5 r332 (fast screen with 0x270930 MATCH): retail reads the source radius before the pathfinding pointer
+// and keeps the state in EDX at entry; the pathfinding pointer read after the radius clamp 626; the radius as one
+// conditional expression 773 (2961 B); the `complete` input read first 625 (+0xb); `flags` declared ahead of the
+// actor pointer 625 (same code); the actor pointer cleared in an `else` arm in place of its initialiser 711.
+// Body unchanged; still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,
