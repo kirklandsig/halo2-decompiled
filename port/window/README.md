@@ -1,5 +1,6 @@
 <!-- port/window: notes for the port's window: what it does, how a player
-     turns it on, the picture in a resized or full-screen window, full
+     turns it on (with the sound, through demo.py), the picture in a
+     resized or full-screen window, full
      screen and the display's size, the keyboard and mouse map, its
      calls, how it is tested, the checklist for a person at a real
      display, and what it needs from the other port lanes. -->
@@ -31,8 +32,8 @@ game's `maps` folder; `HALO2_PORT_DRIVE_D` works too). It builds the whole
 game with lane 7's link (the first start compiles for some minutes, later
 ones reuse the objects) and runs it for up to an hour (`--seconds N`) in
 a window at the largest whole scale that fits the display (`--scale N`
-for another), with the sound off and the keyboard and mouse plugged in
-as a gamepad. The window can be resized by its
+for another), with the keyboard and mouse plugged in as a gamepad and
+the sound off unless `--sound` asks for it (below). The window can be resized by its
 edges, and F11 or Alt+Enter switch it to full screen and back
 (`--fullscreen` starts it so); the picture keeps its shape, with black
 bars where the window's shape differs ("The picture"). Closing the
@@ -40,15 +41,43 @@ window, or Ctrl+C in the terminal, ends the run. `demo.py --controls` prints the
 `--dry-run` what it would set and start. It draws with the Vulkan backend
 (`--graphics software` for the software path), keeps the console's
 writable drives in a fresh folder that is emptied after the run (`--root
-DIR` keeps them in DIR), and takes the sound's switches, a scripted
-gamepad and the frame file out of the run's environment. Either way out
+DIR` keeps them in DIR), and takes a scripted gamepad and the frame
+file out of the run's environment (the sound's switches too, without
+`--sound`). Either way out
 ends the run cleanly: the link runs in a session of its own, so Ctrl+C
 reaches `demo.py` alone, which hands the interrupt to the game (the same
 end as the window's close); the link then writes its report and empties
 the run's folder. Ctrl+C while the game is still being built, or a
 second time, stops the link itself. After the run
 it prints the window's own lines from the run's log: the opening line,
-and every 100 frames the counts and the window's own time a frame.
+and every 100 frames the counts and the window's own time a frame (and,
+with `--sound`, the sound's lines).
+
+**The sound** is off by default, as it is in every port run. `--sound`
+plays it through the port's sound device and lane 11's host outputs
+(`port/sound/README.md`): `demo.py` sets `HALO2_PORT_SOUND_OUTPUT=auto`
+(on Linux the sound server's library, else the kernel's sound library,
+else silence; in the Windows image the system's wave output), or the
+output named (`--sound pulse`, `alsa`, `windows`), and takes the sound's
+wave-file switch out of the run (a wave file would take the speakers'
+place). The sound's queue (`HALO2_PORT_SOUND_QUEUE_MS`, `--sound-queue
+MS`) is by default the largest the tree's sound takes, at most 2000 ms:
+while the game presents few frames a second it hands its sound over in
+bursts, and lane 11 measured that a 200 ms queue then loses most of it
+(13 of 59 s heard) where 2000 ms loses almost none (58 of 59 s), at the
+cost of up to two seconds between a sound and its moment. `demo.py`
+reads the queue's limits from `port/sound/host_output.c` (10 to 2000 ms
+on main now) and refuses other values; the environment's queue is kept
+when `--sound-queue` is not given. With lane 11's queue lead (not on
+main yet: "Requests") the queue takes up to 10000 ms and plays half of
+itself behind the game; `--sound-queue 8000` then gives whole sound at
+today's frame rates, four seconds late ("Measured with the whole game",
+sixth round). The sound's library and device
+settings (`HALO2_PORT_SOUND_ALSA_DEVICE` and the library names) pass
+through. After the run `demo.py` prints the sound's lines from the run's
+log: auto's choice (`sound: auto output: pulse`), an output that could
+not open, and the losses at the end (none when the run was stopped at its
+time limit, which ends without the exit-time calls).
 
 | Press | The gamepad's |
 | --- | --- |
@@ -553,7 +582,7 @@ its state).
 | `scale` | `HALO2_PORT_WINDOW_SCALE=auto` (160 x 120 and 320 x 240 frames on the dummy driver, the game's 640 x 480 on the off-screen one; both drivers give a usable area of 1024 x 768, so 1008 x 704 of free room): the scale is the largest whole one whose window fits the room, worked out again by the test from the library's usable area (5, 2 and 1 here: for 320 x 240, scale 3 at 720 high would fit only without the frame's allowance), the window that size and the picture in it, the opening line says so with the same room; a frame of half the size later: the window follows it at the same scale |
 | `close`, `quit` | the window's close and the library's quit: one line, then the program ends by the interrupt signal |
 | `frame-file` | (`--frame-file`) a frame file of the graphics device shown pixel for pixel |
-| `demo` | (no build, no run) `demo.py`'s controls table holds the default map's pairs, all of them, and names the full-screen keys; its dry run sets the window on at the largest scale that fits the display (`auto`), passes `--scale 3` on as it is and refuses `--scale 0`, adds no compile flag to the link, sets full screen only with `--fullscreen`, takes the sound's switch and a scripted gamepad out, refuses to start with no display, and with `--driver dummy` takes the display's variable out; its ways out, with stand-ins for the link and the game: an interrupt sent to its process group reaches the game alone and the link goes on to its own end, and with no game yet it stops the link |
+| `demo` | (no build, no run) `demo.py`'s controls table holds the default map's pairs, all of them, and names the full-screen keys; its dry run sets the window on at the largest scale that fits the display (`auto`), passes `--scale 3` on as it is and refuses `--scale 0`, adds no compile flag to the link, sets full screen only with `--fullscreen`, takes the sound's switch and a scripted gamepad out, refuses to start with no display, and with `--driver dummy` takes the display's variable out; the sound: off without `--sound` (its switch, its wave file and its queue taken out), `--sound` sets the auto output with the largest queue the tree's sound takes up to 2000 ms (the limits read from `port/sound/host_output.c`, checked against the test's own reading) and takes the wave file out, an output and a queue named are passed on, the environment's queue kept unless `--sound-queue` is given, a queue outside the limits or not a number, a queue without `--sound` and an unknown output refused; another tree's limits (lane 11's queue up to 10000 ms) taken, its own when the file cannot be read; the window's and the sound's lines picked out of a made-up run log, from the run's log and the Windows program's, each only when written since the run began; its ways out, with stand-ins for the link and the game: an interrupt sent to its process group reaches the game alone and the link goes on to its own end, and with no game yet it stops the link |
 | `windows` | (`--wine`) the Windows backend on the system's own calls, under Wine with no display (below) |
 
 Also: the window's C files compile for Windows with the port's Windows
@@ -705,7 +734,20 @@ which on a real display include the hand-over to the display's server).
    resolution was changed during the run (change it once, in the
    desktop's settings, while in full screen: the window must cover the
    display at the new resolution within a second, the count one more).
-12. **Record:** the opening line; two or three counts lines (the window's
+12. **The sound** (`--sound`, a second run): at the title the game's
+   music and the menu's sounds come from the speakers, without crackle
+   or gaps once they have started (a gap at the start is the queue
+   filling), and the end of the run's output names the output auto chose
+   (`sound: auto output: pulse` on most desktops). Note the time from a
+   key press in the menu to its sound (the queue: up to two seconds while
+   the menus present few frames; `--sound-queue 500` shortens it and may
+   break the sound up) and any `sound: ... underruns` line after a close
+   of the window. Without `--sound` nothing must sound. If lane 11's
+   queue lead is on main ("Requests"), a third run with `--sound-queue
+   8000`: the sound whole but about four seconds late; note whether the
+   game presents fewer frames than with the default (round 327 saw fewer
+   against a stand-in device, cause not known).
+13. **Record:** the opening line; two or three counts lines (the window's
    own time a frame on a real display, against the dummy driver's 1.6 to
    2.9 ms in the whole game) and the picture lines after them (the
    picture's place and size, "(full screen)" while it is, the switches,
@@ -916,6 +958,86 @@ Windows image in full screen.**
   3.8 to 5.0 ms a frame for the showing, 0.7 to 13.7 ms for the events.
   The run's drives were deleted by the link.
 
+**Sixth round (round 327): the sound through `demo.py`.** Lane 4's call
+and lane 7's desktop are not on main yet, so `demo.py` still built in its
+scratch tree. No real sound device was opened: in every run below the
+sound server's library was named as a file that does not exist
+(`HALO2_PORT_SOUND_PULSE_LIBRARY`) and lane 11's stand-in of the kernel
+sound library (`port/sound/outputs_test_library.c`, built as the sound
+test builds it) was loaded in the kernel library's place
+(`HALO2_PORT_SOUND_ALSA_LIBRARY`); the stand-in takes the frames at a
+real device's pace and writes them to a file, which was counted and then
+deleted (numbers only are kept).
+
+- **Linux, `demo.py --driver dummy --sound --seconds 380 -- --press
+  ...`** (the press timeline of round 326, Vulkan path, on a machine at
+  a load of 90 to 115), beside a run of HEAD's `demo.py` (sound off) with
+  the same presses: the dry run's lines said "the sound: on, through the
+  host's auto output, with a queue of 2000 ms"; after the run `demo.py`
+  printed the window's lines and the sound's one line, `sound: auto
+  output: alsa` (the server's library missing, auto took the next). The
+  stand-in was opened once (48,000 Hz, two channels, 50 ms), took
+  15,564,800 frames (324 s; the mixer made 18,085,543, the rest dropped
+  by the 2000 ms queue in the game's bursts or still queued at the end),
+  6.3 s of them not silent in 8 stretches between the menus' presses,
+  and counted 64 underruns: at about two frames a second the game's sound
+  update came in bursts further apart than the queue holds. The run
+  ended at the game's stop below, which runs no exit-time call, so no
+  end-of-run line was printed. Both runs went into the first campaign
+  level's load (the cache drive `z:` 12 files) and stopped at 376 to 377 s
+  at stop 8 of `port/link/README.md` (`g_484b38`, the physics solver's
+  scratch block), the furthest main goes without a stand-in; frames
+  presented: 735 with the sound, 734 without; the window in port 1
+  beside the script in both, `u:` 3 files (4.2 MB nominal) in both. The
+  sound changed nothing measurable in the frames or the window's own
+  time (0.66 to 1.07 ms a frame for the showing with it, 0.61 to 0.84
+  ms without).
+- **The Windows image under Wine, `demo.py --driver dummy --sound
+  --seconds 5 -- --press ... --windows --windows-library msvcrt
+  --windows-run 300`** (lane 11's wave-call stand-in DLL in the wave
+  calls' place, `HALO2_PORT_SOUND_WINDOWS_LIBRARY`, and Wine's own sound
+  drivers turned off for the process): the link built 66 of 67 port
+  sources for Windows (the event-device gamepad is Linux's) with 0
+  stand-ins, and the program ran its 300 s (the start-up's limit ended
+  it). Its log said `sound: auto output: windows`; the window said its
+  one line (no window library DLL, no display: Wine's ordinary desktop)
+  and the run went on. The stand-in was opened once (the default device,
+  48,000 Hz, two channels, 16 bits) and took 227 s of frames, 4.1 s of
+  them not silent in 6 stretches, with 72 dry spells; the drives showed
+  the level's cache (`z:` 12 files), deleted by the link. `demo.py`
+  printed the lines of both logs: the short Linux run's (`sound: auto
+  output: alsa`) and the Windows program's (from the link's
+  `windows/run.log`, which `demo.py` now reads too).
+- **Lane 11's queue with its lead** (a scratch tree: this round's `port/`
+  with lane 11's branch's `port/sound`, whose queue takes up to 10000 ms
+  and plays half of it behind the mixer). `demo.py`'s dry run there
+  took `--sound-queue 8000` (it reads the limits from the tree) and kept
+  2000 ms as the default. Two runs side by side, `--sound` (2000 ms) and
+  `--sound --sound-queue 8000`, the same presses, 380 s, done twice (the
+  second time with the trees swapped; loads of 80 to 140):
+
+  | Queue | Underruns (stand-in) | Sound not silent | Frames presented | End |
+  | --- | --- | --- | --- | --- |
+  | 2000 ms, first | 64 | 4.9 s in 5 stretches | 734 | stop 8 at 361 s |
+  | 8000 ms, first | 1 (at the start) | 7.9 s in 8 stretches | 460 | the time limit |
+  | 2000 ms, second | 66 | 2.7 s in 5 stretches | 485 | the time limit |
+  | 8000 ms, second | 4 | 7.9 s in 8 stretches | 360 | the time limit |
+
+  With 8000 ms the sound came through whole, as lane 11 measured: both
+  runs took the same 7.93 s of the game's sound (to within 5 frames), all
+  the menus made with these presses; with 2000 ms it broke about once a
+  pass and 2.7 to 4.9 s of it arrived (main's queue, without the lead,
+  6.3 s in the first run above). Both 8000 ms runs
+  presented frames like their 2000 ms partners up to about 240 s and then
+  fell behind (the 2000 ms runs went into the level's load sooner). Two
+  pairs on a machine this loaded do not tell whether the queue is the
+  cause; one candidate is the stand-in itself, which waits in 1 ms sleeps
+  while its buffer is full (with a long lead it plays without a break,
+  with a short queue it mostly sits starved), where a real device's
+  write sleeps in the kernel. So `demo.py`'s default stays at 2000 ms;
+  `--sound-queue 8000` is the setting for whole sound once the lead is on
+  main, and a run at a real device should compare the two.
+
 ## Requests
 
 - **Lane 4 (`port/graphics/graphics_target.c`, `port_target_present`),
@@ -994,6 +1116,20 @@ Windows image in full screen.**
   host's Ctrl+C does (on Windows the start-up's handler is static in
   `port/runtime/windows/start.c`), so the window need not copy it:
   for example `void port_host_interrupt(void)` in `host_faults.h`.
+- **Lane 11 (`port/sound/host_output.c`), in lane 11's rounds 248 to 251
+  (its branch, not yet on main):** the queue of up to 10000 ms that plays
+  half of itself behind the mixer (the lead). On main the queue takes at
+  most 2000 ms, and in round 327's whole-game run through `demo.py
+  --sound` (about two frames a second) the kernel library's stand-in
+  counted 64 underruns in six minutes. `demo.py` reads the queue's limits
+  from the tree, so once the lead is on main `--sound-queue` takes up to
+  10000 with no change here (shown in a scratch tree with lane 11's
+  branch: "Measured with the whole game", sixth round: 8000 ms gave 1
+  and 4 underruns where 2000 gave 64 and 66). A question for lane 11
+  from those runs: both 8000 ms runs presented fewer frames than their
+  2000 ms partners after about 240 s; whether the long lead or the
+  stand-in's 1 ms waits while it plays without a break (`take` in
+  `outputs_test_library.c`) costs the game that time.
 - Done: `min` and `max` are in `port/compat/msvc.h` (main, 2026-12-15);
   `demo.py` no longer passes a flag for them, and the whole game built
   without it.

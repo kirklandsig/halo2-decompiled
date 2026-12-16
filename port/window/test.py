@@ -63,8 +63,10 @@ its video part only). The modes:
                (HALO2_PORT_FRAME_FILE) shown and read back
 
 Also checked without a build or a run of the game: demo.py's controls
-table against the default map, what its dry run would set, and its ways
-out (an interrupt goes to the running game and the link ends its run as
+table against the default map, what its dry run would set (the sound off
+unless --sound, and with it lane 11's host output and a queue within the
+limits the tree's sound takes), the lines it picks out of a run's logs,
+and its ways out (an interrupt goes to the running game and the link ends its run as
 usual; with no game yet it stops the link), with stand-ins for the link
 and the game.
 
@@ -371,7 +373,144 @@ def demo_checks(log):
             log, env=env)
     checks.append(("PASS" if p.returncode == 2 and "maps folder" in p.stderr else "FAIL", "demo",
                    "demo.py refuses a data folder with no maps folder in it (exit %d)" % p.returncode))
-    return checks + demo_ways_out(log)
+    return checks + demo_sound(log, demo, env) + demo_ways_out(log)
+
+
+def demo_sound(log, demo, env):
+    """demo.py's sound: off unless --sound; with it, lane 11's host output
+    (HALO2_PORT_SOUND_OUTPUT) and its queue, within the limits the tree's
+    sound takes (read here from port/sound/host_output.c on its own); the
+    sound's lines picked out of a run's log. Dry runs only: nothing plays"""
+    checks = []
+    data = OUT / "demo-sound-data"
+    (data / "maps").mkdir(parents=True, exist_ok=True)
+    dry = [sys.executable, "port/window/demo.py", "--dry-run", "--data", str(data), "--driver", "dummy"]
+    source = (ROOT / "port" / "sound" / "host_output.c").read_text()
+    least = re.search(r"least_queue_ms\s*=\s*(\d+)", source)
+    most = re.search(r"most_queue_ms\s*=\s*(\d+)", source)
+    limits = (int(least.group(1)), int(most.group(1))) if least and most else None
+    checks.append(("PASS" if limits and demo.queue_limits(ROOT) == limits else "FAIL", "demo",
+                   "demo.py reads the sound's queue limits from the tree's sound: %s ms" % (
+                       "%d to %d" % limits if limits else "none found")))
+    default = str(min(limits[1], 2000)) if limits else "?"
+
+    def settings(p):
+        return dict(line.strip().split("=", 1) for line in p.stdout.splitlines()
+                    if line.startswith("  HALO2_PORT_") and "=" in line)
+
+    def taken(p):
+        return next((line for line in p.stdout.splitlines() if "taken out of the run's environment" in line), "")
+
+    loud = dict(env, HALO2_PORT_SOUND_OUTPUT="pulse", HALO2_PORT_SOUND_WAV=str(OUT / "demo-no-such.wav"),
+                HALO2_PORT_SOUND_QUEUE_MS="300")
+    p = run(dry, log, env=loud)
+    s = settings(p)
+    checks.append(("PASS" if p.returncode == 0 and not any(name.startswith("HALO2_PORT_SOUND") for name in s) and
+                   all(name in taken(p) for name in ("HALO2_PORT_SOUND_OUTPUT", "HALO2_PORT_SOUND_WAV",
+                                                      "HALO2_PORT_SOUND_QUEUE_MS")) and
+                   "  the sound: off (--sound turns it on)" in p.stdout.splitlines() else "FAIL", "demo",
+                   "demo.py without --sound: the sound off, the sound's switches, its wave file and its queue taken "
+                   "out of the run's environment, the dry run says so"))
+    quiet = dict(env)
+    for name in list(quiet):
+        if name.startswith("HALO2_PORT_SOUND"):
+            quiet.pop(name)
+    p = run(dry + ["--sound"], log, env=dict(quiet, HALO2_PORT_SOUND_WAV=str(OUT / "demo-no-such.wav")))
+    s = settings(p)
+    checks.append(("PASS" if p.returncode == 0 and s.get("HALO2_PORT_SOUND_OUTPUT") == "auto" and
+                   s.get("HALO2_PORT_SOUND_QUEUE_MS") == default and "HALO2_PORT_SOUND_WAV" in taken(p) and
+                   "HALO2_PORT_SOUND_OUTPUT" not in taken(p) and
+                   "  the sound: on, through the host's auto output, with a queue of %s ms" % default in
+                   p.stdout.splitlines() else "FAIL", "demo",
+                   "demo.py --sound: the host's auto output with a queue of %s ms (the most the tree's sound takes, "
+                   "up to 2000), the wave file's switch taken out (it would take the sound's place)" % default))
+    p = run(dry + ["--sound", "alsa", "--sound-queue", "500", "--", "--press", "a-button@60/1"], log, env=quiet)
+    s = settings(p)
+    command = next((line for line in p.stdout.splitlines() if line.startswith("  command: ")), "")
+    checks.append(("PASS" if p.returncode == 0 and s.get("HALO2_PORT_SOUND_OUTPUT") == "alsa" and
+                   s.get("HALO2_PORT_SOUND_QUEUE_MS") == "500" and command.endswith("--press a-button@60/1")
+                   else "FAIL", "demo",
+                   "demo.py --sound alsa --sound-queue 500: that output and queue; the link's own options after -- "
+                   "still reach it"))
+    p = run(dry + ["--sound", "pulse"], log, env=dict(quiet, HALO2_PORT_SOUND_QUEUE_MS="300"))
+    s = settings(p)
+    checks.append(("PASS" if p.returncode == 0 and s.get("HALO2_PORT_SOUND_OUTPUT") == "pulse" and
+                   s.get("HALO2_PORT_SOUND_QUEUE_MS") == "300" else "FAIL", "demo",
+                   "demo.py --sound pulse: the environment's HALO2_PORT_SOUND_QUEUE_MS kept when --sound-queue "
+                   "is not given"))
+    refused = []
+    for extra, why in ((["--sound", "--sound-queue", str(limits[0] - 1 if limits else 0)], "below the least"),
+                       (["--sound", "--sound-queue", str(limits[1] + 1 if limits else 99999)], "above the most"),
+                       (["--sound", "--sound-queue", "lots"], "not a number"),
+                       (["--sound-queue", "500"], "without --sound"),
+                       (["--sound", "speakers"], "an output the sound does not have")):
+        p = run(dry + extra, log, env=quiet)
+        if p.returncode != 2 or p.stdout:
+            refused.append(why)
+    checks.append(("PASS" if not refused else "FAIL", "demo",
+                   "demo.py refuses a sound queue below or above the tree's limits or not a number, a queue without "
+                   "--sound and an unknown output%s" % (": not refused: " + ", ".join(refused) if refused else "")))
+    p = run(dry + ["--sound", "--sound-queue", str(limits[1] if limits else 2000)], log,
+            env=dict(quiet, HALO2_PORT_SOUND_QUEUE_MS="1"))
+    checks.append(("PASS" if p.returncode == 0 and settings(p).get("HALO2_PORT_SOUND_QUEUE_MS") ==
+                   str(limits[1] if limits else 2000) else "FAIL", "demo",
+                   "demo.py's --sound-queue rules over the environment's queue"))
+    # another tree's sound: its limits are the ones taken (lane 11's queue
+    # with a lead takes up to 10000), the default stays at 2000; a tree
+    # whose limits cannot be read gives demo.py's own
+    fake = OUT / "demo-sound-tree"
+    shutil.rmtree(fake, ignore_errors=True)
+    (fake / "port" / "sound").mkdir(parents=True)
+    (fake / "port" / "sound" / "host_output.c").write_text(
+        "enum { default_queue_ms = 200, least_queue_ms = 20, most_queue_ms = 10000 };\n")
+    wide = demo.queue_limits(fake)
+    (fake / "port" / "sound" / "host_output.c").write_text("enum { most_queue_ms = 1500 };\n")
+    unread = demo.queue_limits(fake)
+    (fake / "port" / "sound" / "host_output.c").write_text(
+        "enum { least_queue_ms = 10, most_queue_ms = 1500 };\n")
+    narrow = demo.queue_limits(fake)
+    missing = demo.queue_limits(fake / "none")
+    shutil.rmtree(fake)
+    checks.append(("PASS" if wide == (20, 10000) and unread == missing == demo.QUEUE_LIMITS and narrow == (10, 1500) and
+                   demo.sound_settings("auto", None, {}, wide)["HALO2_PORT_SOUND_QUEUE_MS"] == "2000" and
+                   demo.sound_settings("auto", None, {}, narrow)["HALO2_PORT_SOUND_QUEUE_MS"] == "1500" and
+                   demo.sound_settings("auto", "8000", {}, wide)["HALO2_PORT_SOUND_QUEUE_MS"] == "8000" and
+                   isinstance(demo.sound_settings("auto", "8000", {}, narrow), str) and
+                   demo.sound_settings(None, "8000", {}, narrow) == {} else "FAIL", "demo",
+                   "demo.py's queue with another tree's sound: its limits taken (%s), the default at most 2000 ms "
+                   "(and the tree's most below that), demo.py's own limits %s when the tree's cannot be read" % (
+                       wide, demo.QUEUE_LIMITS)))
+    made_up = "\n".join(["link: building"] + ["port window: line %d" % i for i in range(12)] +
+                        ["sound: auto output: alsa", "port graphics: other", "sound: alsa output: 3 underruns, 0 frames "
+                         "dropped", "  sound: not at the start"])
+    window, said = demo.run_lines(made_up)
+    checks.append(("PASS" if window == ["port window: line %d" % i for i in range(4)] + ["..."] +
+                   ["port window: line %d" % i for i in range(8, 12)] and
+                   said == ["sound: auto output: alsa", "sound: alsa output: 3 underruns, 0 frames dropped"]
+                   else "FAIL", "demo",
+                   "after a run demo.py prints the window's first and last four lines of the run's log and every "
+                   "line of the sound's (its choice of output, its losses)"))
+    # the logs it reads them from: the run's, and the Windows program's
+    # (the link's --windows), each only when written since the run began
+    out = OUT / "demo-logs"
+    shutil.rmtree(out, ignore_errors=True)
+    (out / "windows").mkdir(parents=True)
+    began = time.time()
+    for log, age in ((out / "run.log", 0), (out / "windows" / "run.log", 0)):
+        log.write_text("port window: opened\n")
+        os.utime(log, (began + 1 - age, began + 1 - age))
+    both = demo.run_logs(out, began)
+    os.utime(out / "run.log", (began - 100, began - 100))
+    windows_only = demo.run_logs(out, began)
+    (out / "windows" / "run.log").unlink()
+    neither = demo.run_logs(out, began)
+    shutil.rmtree(out)
+    checks.append(("PASS" if both == [out / "run.log", out / "windows" / "run.log"] and
+                   windows_only == [out / "windows" / "run.log"] and neither == [] else "FAIL", "demo",
+                   "demo.py reads those lines from the run's log and the Windows program's (with the link's "
+                   "--windows), each only when written since the run began"))
+    shutil.rmtree(data)
+    return checks
 
 
 # demo.py's ways out are tested with stand-ins, so nothing is built and no

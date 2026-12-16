@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """port/window/demo.py: one command that builds the whole game with the
 port's link (port/link.py) and runs it in the port's window: the window at
-the largest whole scale that fits the display, the sound off, the keyboard and mouse plugged in as a gamepad
-with the default map. For a person at a real display. Run from the
+the largest whole scale that fits the display, the keyboard and mouse
+plugged in as a gamepad with the default map, the sound off unless --sound
+asks for it. For a person at a real display. Run from the
 worktree root, with Python 3 and clang, and your own copy of the game's
 data files:
 
@@ -34,15 +35,27 @@ What it sets for the run, and nothing else of the port's switches:
         two to three frames a second, so a short run still gets a line)
     HALO2_PORT_GRAPHICS=vulkan (--graphics software for the software path)
     HALO2_PORT_DRIVE_D (--data)
-    the sound's switches, a scripted gamepad and the frame file taken out
-        of the environment: the sound stays off, nothing presses buttons
+    with --sound: HALO2_PORT_SOUND_OUTPUT (auto: the sound server, then the
+        kernel's sound library, on Windows the system's wave output; or one
+        of them by name) and HALO2_PORT_SOUND_QUEUE_MS (--sound-queue; by
+        default the largest queue the tree's sound takes, at most 2000 ms:
+        the game hands its sound over in bursts while its frames are slow,
+        and a smaller queue loses most of it; port/sound/README.md, "Host
+        outputs: timing"); its wave file switch taken out (the file would
+        take the sound's place)
+    without --sound: the sound's switches taken out, so the sound stays off
+    a scripted gamepad and the frame file taken out of the environment:
+        nothing presses buttons
 
 A keyboard and mouse map of your own (HALO2_PORT_WINDOW_MAP or
 HALO2_PORT_WINDOW_MAP_FILE, --map-file), the mouse's sensitivity
 (HALO2_PORT_WINDOW_MOUSE, --mouse) and the picture's settings
 (HALO2_PORT_WINDOW_FIT, HALO2_PORT_WINDOW_ASPECT,
 HALO2_PORT_WINDOW_FULLSCREEN_KEY) pass through; without a map the default
-one applies, which --controls prints.
+one applies, which --controls prints. So do the sound's choice of library
+and device (HALO2_PORT_SOUND_PULSE_LIBRARY, HALO2_PORT_SOUND_ALSA_LIBRARY,
+HALO2_PORT_SOUND_ALSA_DEVICE, HALO2_PORT_SOUND_WINDOWS_LIBRARY), which
+only count with --sound.
 
 Never run it where the window must not appear: it opens a real window on
 the display it finds. --driver dummy (or offscreen) is for a check with no
@@ -60,6 +73,7 @@ the call is in port/graphics, the build is made in the tree itself.
 import argparse
 import os
 import pathlib
+import re
 import shutil
 import signal
 import subprocess
@@ -93,11 +107,21 @@ CONTROLS = [
 ]
 
 # taken out of the run's environment: the sound's switches (the sound
-# stays off), a scripted gamepad (nothing else presses buttons), the frame
-# file, and the window's own switches this script sets itself
-REMOVED = ("HALO2_PORT_SOUND_WAV", "HALO2_PORT_SOUND_OUTPUT", "HALO2_PORT_GAMEPAD_SCRIPT", "HALO2_PORT_LINK_PAD",
-           "HALO2_PORT_FRAME_FILE", "HALO2_PORT_FRAME_NUMBER", "HALO2_PORT_WINDOW", "HALO2_PORT_WINDOW_SCALE",
-           "HALO2_PORT_WINDOW_DRIVER")
+# stays off unless --sound sets them again; its wave file always, since it
+# would take the host output's place), a scripted gamepad (nothing else
+# presses buttons), the frame file, and the window's own switches this
+# script sets itself
+REMOVED = ("HALO2_PORT_SOUND_WAV", "HALO2_PORT_SOUND_OUTPUT", "HALO2_PORT_SOUND_QUEUE_MS", "HALO2_PORT_GAMEPAD_SCRIPT",
+           "HALO2_PORT_LINK_PAD", "HALO2_PORT_FRAME_FILE", "HALO2_PORT_FRAME_NUMBER", "HALO2_PORT_WINDOW",
+           "HALO2_PORT_WINDOW_SCALE", "HALO2_PORT_WINDOW_DRIVER")
+# the sound's host outputs (port/sound/output.c's table, and auto: the
+# first of them that opens); pulse and alsa on Linux, windows in the
+# Windows image
+SOUND_OUTPUTS = ("auto", "pulse", "alsa", "windows")
+# the sound's queue in milliseconds when the tree's own limits cannot be
+# read (port/sound/host_output.c), and the most demo.py asks for by default
+QUEUE_LIMITS = (10, 2000)
+QUEUE_DEFAULT_MOST = 2000
 # the window library's video drivers that show nothing anywhere
 SILENT_DRIVERS = ("dummy", "offscreen")
 DISPLAY_NAMES = ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET")
@@ -140,6 +164,54 @@ static void port_window_frame(struct port_target const *target)
 
 """
 CALL_LINE = "\tport_window_frame(&target);\n"
+
+
+def queue_limits(root):
+    """the least and the most milliseconds the tree's sound takes for its
+    queue (HALO2_PORT_SOUND_QUEUE_MS; port/sound/host_output.c clamps
+    other values to them), or QUEUE_LIMITS when the file cannot be read"""
+    try:
+        text = (root / "port" / "sound" / "host_output.c").read_text(errors="replace")
+    except OSError:
+        return QUEUE_LIMITS
+    least = re.search(r"\bleast_queue_ms\s*=\s*(\d+)", text)
+    most = re.search(r"\bmost_queue_ms\s*=\s*(\d+)", text)
+    if not least or not most or int(least.group(1)) > int(most.group(1)):
+        return QUEUE_LIMITS
+    return int(least.group(1)), int(most.group(1))
+
+
+def sound_settings(output, queue, environment, limits):
+    """the sound's settings for the run, or an error's text: off (output
+    None) sets nothing; else the output named and the queue (--sound-queue,
+    else the environment's HALO2_PORT_SOUND_QUEUE_MS, else the most the
+    tree takes up to QUEUE_DEFAULT_MOST)"""
+    if output is None:
+        return {}
+    if queue is None:
+        queue = environment.get("HALO2_PORT_SOUND_QUEUE_MS") or str(min(limits[1], QUEUE_DEFAULT_MOST))
+    if not queue.isdigit() or not limits[0] <= int(queue) <= limits[1]:
+        return "the sound's queue (--sound-queue, or HALO2_PORT_SOUND_QUEUE_MS) is a whole number of milliseconds " \
+               "from %d to %d (this tree's sound, port/sound/host_output.c), not %s" % (limits[0], limits[1], queue)
+    return {"HALO2_PORT_SOUND_OUTPUT": output, "HALO2_PORT_SOUND_QUEUE_MS": str(int(queue))}
+
+
+def run_lines(text):
+    """the window's lines and the sound's in a run's log: the window's
+    first four and last four, and every line of the sound's"""
+    lines = text.splitlines()
+    window = [line for line in lines if line.startswith("port window: ")]
+    sound = [line for line in lines if line.startswith("sound: ")]
+    return window[:4] + (["..."] if len(window) > 8 else []) + window[4:][-4:], sound
+
+
+def run_logs(out, began):
+    """the logs of this run in the link's output folder: the run's own
+    (run.log) and, with the link's --windows, the Windows program's
+    (windows/run.log); a log older than the run's start is an earlier
+    run's and left out"""
+    logs = [out / "run.log", out / "windows" / "run.log"]
+    return [log for log in logs if log.is_file() and log.stat().st_mtime >= began]
 
 
 def controls_table():
@@ -264,6 +336,13 @@ def main():
                     help="the graphics device's drawing path (default vulkan, the faster one)")
     ap.add_argument("--mouse", type=float, default=None, metavar="S", help="the mouse's sensitivity (default 1)")
     ap.add_argument("--fullscreen", action="store_true", help="start in full screen (F11 or Alt+Enter switches)")
+    ap.add_argument("--sound", nargs="?", const="auto", choices=SOUND_OUTPUTS, metavar="OUTPUT",
+                    help="the game's sound through the host (default: off); OUTPUT is auto (the default: the sound "
+                         "server, then the kernel's sound library; the system's wave output in the Windows image), "
+                         "pulse, alsa or windows")
+    ap.add_argument("--sound-queue", metavar="MS", help="with --sound, the sound's queue in milliseconds (default: "
+                                                        "the largest the tree's sound takes, at most %d)" %
+                                                        QUEUE_DEFAULT_MOST)
     ap.add_argument("--map-file", metavar="FILE", help="a keyboard and mouse map file (README.md, \"The map\")")
     ap.add_argument("--driver", metavar="NAME", help="the window library's video driver; dummy and offscreen show "
                                                      "nothing anywhere (a check with no display)")
@@ -286,6 +365,14 @@ def main():
     if args.scale != "auto" and not (args.scale.isdigit() and 1 <= int(args.scale) <= 16):
         print("demo.py: --scale is auto or a whole number from 1 to 16", file=sys.stderr)
         return 2
+    if args.sound_queue is not None and args.sound is None:
+        print("demo.py: --sound-queue goes with --sound (the sound is off without it)", file=sys.stderr)
+        return 2
+    in_tree = device_hands_frames(ROOT)
+    sound = sound_settings(args.sound, args.sound_queue, os.environ, queue_limits(ROOT))
+    if isinstance(sound, str):
+        print("demo.py: " + sound, file=sys.stderr)
+        return 2
 
     env = dict(os.environ)
     for name in REMOVED:
@@ -303,6 +390,7 @@ def main():
         settings["HALO2_PORT_WINDOW_FULLSCREEN"] = "1"
     if args.map_file:
         settings["HALO2_PORT_WINDOW_MAP_FILE"] = os.path.abspath(args.map_file)
+    settings.update(sound)
     removed = [name for name in REMOVED if name in os.environ and name not in settings]
     if args.driver:
         settings["HALO2_PORT_WINDOW_DRIVER"] = args.driver
@@ -320,7 +408,6 @@ def main():
         return 2
     env.update(settings)
 
-    in_tree = device_hands_frames(ROOT)
     command = [sys.executable, "port/link.py", "--compiler", "clang", "--tag", args.tag, "--reuse", "--port-opt", "3"]
     if args.root:
         command += ["--port-root", os.path.abspath(args.root), "--keep-run-files"]
@@ -334,6 +421,9 @@ def main():
         print("  %s=%s" % (name, settings[name]))
     if removed:
         print("  taken out of the run's environment: " + ", ".join(sorted(removed)))
+    print("  the sound: " + ("off (--sound turns it on)" if not sound else
+                             "on, through the host's %s output, with a queue of %s ms" % (
+                                 sound["HALO2_PORT_SOUND_OUTPUT"], sound["HALO2_PORT_SOUND_QUEUE_MS"])))
     print("  command: " + " ".join(command))
     print("the controls (the default map; closing the window or Ctrl+C here ends the run):")
     print("\n".join("  " + line for line in controls_table()))
@@ -350,12 +440,16 @@ def main():
     status = run_link(command, tree, env, tree / "build" / "port" / args.tag)
     if status < 0:
         status = 128 - status       # the link ended by a signal: the shell's number for it
-    log = tree / "build" / "port" / args.tag / "run.log"
-    if log.exists() and log.stat().st_mtime >= began:
-        lines = [line for line in log.read_text(errors="replace").splitlines() if line.startswith("port window: ")]
+    for log in run_logs(tree / "build" / "port" / args.tag, began):
+        window, said = run_lines(log.read_text(errors="replace"))
         print("the window's own lines in the run's log (%s):" % log)
-        print("\n".join("  " + line for line in lines[:4] + (["  ..."] if len(lines) > 8 else []) + lines[4:][-4:])
-              or "  none: the window did not open")
+        print("\n".join("  " + line for line in window) or "  none: the window did not open")
+        if sound:
+            # the output's choice or its failure, and its losses at the end
+            # (a run stopped at its time limit prints no end-of-run line)
+            print("the sound's lines in the run's log:")
+            print("\n".join("  " + line for line in said) or "  none (the sound device was not made, or a host "
+                                                              "output named on its own opened without a word)")
     return status
 
 
