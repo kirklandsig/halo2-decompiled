@@ -398,7 +398,27 @@ def dashboard_line_checks(output, errors, mode):
              "parameters and the page the reason names")]
 
 
-ERROR_CHECKS = {"sse_fixup_test.cpp": fixup_report_checks, "console_test.cpp": dashboard_line_checks}
+# the crash report's line after a stack overflow (windows/start.c, written
+# by the filter's own thread): the exception, its address and twelve
+# callers (a function that calls itself fills the stack with them)
+OVERFLOW_LINE_RE = re.compile(r"^port windows: crash: exception 0xc00000fd at 0x[0-9a-f]{8} \(image base "
+                              r"0x[0-9a-f]{8}\); stack: 0x[0-9a-f]{8}(?: 0x[0-9a-f]{8}){11}$")
+
+
+def overflow_report_checks(output, errors, mode):
+    """In the gamepad test's stack overflow ways: the crash report is one
+    line on the standard error, the exception's with its callers, and
+    nothing of the filter's fallback (the filter's own thread wrote it and
+    ended the program)."""
+    if mode not in ("overflow", "overflow-thread"):
+        return []
+    lines = [line for line in errors.replace("\r", "").splitlines() if line.startswith("port windows: crash: ")]
+    return [("PASS" if len(lines) == 1 and OVERFLOW_LINE_RE.match(lines[0]) else "FAIL", "port_windows_stack_room",
+             "the stack overflow's report is one line, the exception's with its callers (%d lines)" % len(lines))]
+
+
+ERROR_CHECKS = {"sse_fixup_test.cpp": fixup_report_checks, "console_test.cpp": dashboard_line_checks,
+                "gamepad_windows_test.cpp": overflow_report_checks}
 
 
 def run_family(name, test, objs, log):
@@ -546,6 +566,10 @@ WINDOWS_TEST_RUNS = {
                                             "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
         ("the time limit's motor stop", {"HALO2_PORT_TEST_MODE": "timed", "HALO2_PORT_WINDOWS_SECONDS": "5",
                                           "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
+        ("the main thread's stack overflow's motor stop", {"HALO2_PORT_TEST_MODE": "overflow",
+                                                           "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
+        ("a game thread's stack overflow's motor stop", {"HALO2_PORT_TEST_MODE": "overflow-thread",
+                                                         "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
         ("a second Ctrl+C's motor stop", {"HALO2_PORT_TEST_MODE": "interrupt-twice",
                                            "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
         ("the console's closing's motor stop", {"HALO2_PORT_TEST_MODE": "close",
@@ -559,10 +583,11 @@ WINDOWS_TEST_RUNS = {
     ],
 }
 # a run that must end with another status than 0, by its mode: the
-# start-up's crash report ends a program with 3, its time limit with 5, a
-# console event with the system's 0xc000013a (the host sees its lowest
-# byte)
-WINDOWS_TEST_STATUS = {"crash": 3, "timed": 5, "interrupt-twice": 0xC000013A, "close": 0xC000013A}
+# start-up's crash report ends a program with 3 (a stack overflow's too),
+# its time limit with 5, a console event with the system's 0xc000013a (the
+# host sees its lowest byte)
+WINDOWS_TEST_STATUS = {"crash": 3, "timed": 5, "overflow": 3, "overflow-thread": 3, "interrupt-twice": 0xC000013A,
+                       "close": 0xC000013A}
 # the Windows test runs test.py types Ctrl+C in, by mode, as
 # WINDOWS_START_PRESSES: the line it waits for and how many times
 WINDOWS_TEST_PRESSES = {"interrupt-twice": ("waiting for Ctrl+C", 2)}
@@ -634,6 +659,10 @@ WINDOWS_START_RUNS = [
     # one that crashed, main and the start-up
     ("crash-deep", {}, 3, [], [], [re.compile(r"^port windows: crash: exception 0xc0000005 at .*; stack: "
                                               r"0x[0-9a-f]{8}(?: 0x[0-9a-f]{8}){4,}$")]),
+    # a stack overflow of the main thread: the line with its callers, once
+    # (by the filter's own thread, in the room the start-up kept; checked
+    # below)
+    ("overflow", {}, 3, [], [], [OVERFLOW_LINE_RE]),
     ("abort", {}, 3, [], [], None),
     ("timed", {"HALO2_PORT_WINDOWS_SECONDS": "1"}, 5,
      ["exit-time thread: another", "exit-time atexit registered after on_exit", "exit-time on_exit status 5 data ok",
@@ -737,6 +766,10 @@ WINDOWS_START_TRACE_STOP = ("getenv", r'[0-9a-f]{8} "HALO2_PORT_TEST_VALUE"')
 WINDOWS_START_TRACE = {
     "msvcrt": [
         ("SetUnhandledExceptionFilter", r"[0-9a-f]{8}", None),
+        ("NtQueryVirtualMemory", r"ffffffff,[0-9a-f]{8},00000000,[0-9a-f]{8},0000001c,00000000", "00000000"),
+        ("SetThreadStackGuarantee", r"[0-9a-f]{8}", "00000001"),
+        ("NtQueryVirtualMemory", r"ffffffff,[0-9a-f]{4}4000,00000000,[0-9a-f]{8},0000001c,00000000", "00000000"),
+        ("NtProtectVirtualMemory", r"ffffffff,[0-9a-f]{8},[0-9a-f]{8},00000104,[0-9a-f]{8}", "00000000"),
         ("timeBeginPeriod", r"00000001", "00000000"),
         ("__set_app_type", r"00000001", None),
         ("__getmainargs", r"[0-9a-f]{8},[0-9a-f]{8},[0-9a-f]{8},00000000,[0-9a-f]{8}", "00000000"),
@@ -745,6 +778,10 @@ WINDOWS_START_TRACE = {
     ],
     "ucrtbase": [
         ("SetUnhandledExceptionFilter", r"[0-9a-f]{8}", None),
+        ("NtQueryVirtualMemory", r"ffffffff,[0-9a-f]{8},00000000,[0-9a-f]{8},0000001c,00000000", "00000000"),
+        ("SetThreadStackGuarantee", r"[0-9a-f]{8}", "00000001"),
+        ("NtQueryVirtualMemory", r"ffffffff,[0-9a-f]{4}4000,00000000,[0-9a-f]{8},0000001c,00000000", "00000000"),
+        ("NtProtectVirtualMemory", r"ffffffff,[0-9a-f]{8},[0-9a-f]{8},00000104,[0-9a-f]{8}", "00000000"),
         ("timeBeginPeriod", r"00000001", "00000000"),
         ("_set_app_type", r"00000001", None),
         ("_set_abort_behavior", r"00000000,00000002", None),
@@ -1480,6 +1517,9 @@ def run_windows(args):
                                     % errors.count("(port_host_interrupt)"))
                 if mode == "timed-return" and "still running" in errors:
                     problems.append("the time limit spoke after main had returned")
+                if mode == "overflow" and errors.count("port windows: crash: ") != 1:
+                    problems.append("%d crash lines on the standard error, not one (the filter's fallback spoke)"
+                                    % errors.count("port windows: crash: "))
                 if mode in ("timed-threads", "timed-words"):
                     problems += thread_places_problems(errors.splitlines())
                 start_runs += 1

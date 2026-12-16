@@ -11,7 +11,7 @@
    the test program, with its two calls exported under the system library's
    names); built without, it is the test.
 
-   The test runs in one of nine ways, by HALO2_PORT_TEST_MODE (test.py sets
+   The test runs in one of eleven ways, by HALO2_PORT_TEST_MODE (test.py sets
    the variables of each):
    - (unset) the stand-in library: gamepads found at the start and later,
      every button, trigger and stick as the game reads it, the motor
@@ -31,6 +31,21 @@
      lines, "done ok" among them, are written from the library's call
      (after the time limit a second time, from the runtime's own stop at
      exit);
+   - "overflow" and "overflow-thread": the same stand-in gamepad's motors
+     running, then a stack overflow, of the main thread or of a thread
+     the test starts as the game starts its own (CreateThread, with the
+     game's 0x4000-byte stack, which the runtime makes 1 MB): a function
+     that calls itself, each call with 1,000 bytes of variables. The
+     start-up's crash filter has a fresh thread write its line and stop
+     the motors (port_windows_gamepads_motors_off), in the room the
+     start-up keeps at the bottom of each thread's stack (the main
+     thread's, and each thread's the runtime starts): before it
+     overflows, the thread checks its room (a stack guarantee of 16 KB,
+     and the page 16 KB above its stack's bottom a guard page where that
+     page is committed, as Wine commits a whole stack). The stand-in
+     library hears the zero speeds, from a thread that is neither the
+     main thread nor the one that overflowed, and the status is the crash
+     report's 3;
    - "interrupt-twice" and "close": the same stand-in gamepad's motors
      running, and an exit-time function of the test's own registered after
      the runtime's motor stop at exit, so it runs before that stop. Then a
@@ -104,8 +119,8 @@ struct fake_motors
 extern "C" {
 
 fake_gamepad port_fake_gamepads[4];
-/* set by the test in its "crash" and "timed" ways: called after each
-   motor speed the library is sent */
+/* set by the test in its "crash", "timed" and "overflow" ways: called
+   after each motor speed the library is sent */
 void (__cdecl *port_fake_motor_hook)(unsigned long number, unsigned short left, unsigned short right);
 
 unsigned long __stdcall port_fake_get_state(unsigned long number, fake_state *state)
@@ -337,6 +352,19 @@ static int run_with_system_library()
 typedef void (__cdecl *fake_motor_hook)(unsigned long number, unsigned short left, unsigned short right);
 
 static const char *g_way_out;
+/* the overflow ways: the threads that are not to stop the motors, the
+   main one and the one that overflowed (their ids, from the thread
+   information block) */
+static bool g_overflow;
+static unsigned long g_main_thread;
+static volatile unsigned long g_overflowed_thread;
+
+static unsigned long thread_id()
+{
+	unsigned long id;
+	__asm__ volatile("movl %%fs:0x24, %0" : "=r"(id));
+	return id;
+}
 
 /* the stand-in library calls this after each motor speed it is sent, once
    the motors run: the start-up's stop is the only send left, and the
@@ -344,20 +372,84 @@ static const char *g_way_out;
 static void __cdecl way_out_heard(unsigned long number, unsigned short left, unsigned short right)
 {
 	TEST_CHECK("port_windows_gamepads_motors_off", g_way_out, number == 2 && left == 0 && right == 0);
+	if (g_overflow)
+	{
+		unsigned long me = thread_id();
+		TEST_CHECK("port_windows_gamepads_motors_off", "after a stack overflow the stop comes from a fresh thread, "
+			"neither the main thread nor the one that overflowed",
+			g_overflowed_thread != 0 && me != g_overflowed_thread && me != g_main_thread);
+	}
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	_flushall();
 }
 
+/* the room the start-up keeps at the bottom of a thread's stack for a
+   stack overflow's report (windows/start.c, "A stack overflow"): the
+   system's stack guarantee, and the page that far above the stack's
+   bottom (the reservation holding it) a guard page, where that page is
+   committed (Wine commits a thread's whole stack; Windows reserves it,
+   and the guarantee does it alone). The host's own calls, names the game
+   does not use */
+extern "C" __declspec(dllimport) int __stdcall SetThreadStackGuarantee(unsigned long *size);
+extern "C" __declspec(dllimport) long __stdcall NtQueryVirtualMemory(void *process, const void *address, int information,
+	void *data, unsigned long size, unsigned long *written);
+#define STACK_ROOM 0x4000ul
+
+static void check_stack_room(const char *guarantee_what, const char *guard_what)
+{
+	/* the memory's place as the query gives it: its reservation at 1, its
+	   state at 4 and its protection at 5 (0x1000 committed, 0x100 guard) */
+	unsigned long place[7] = {0}, guarantee = 0;
+	bool asked = SetThreadStackGuarantee(&guarantee) != 0;
+	TEST_CHECK("port_windows_stack_room", guarantee_what, asked && guarantee == STACK_ROOM);
+	bool found = NtQueryVirtualMemory((void *)-1, place, 0, place, sizeof(place), 0) >= 0;
+	char *room = (char *)place[1] + STACK_ROOM;
+	found = found && NtQueryVirtualMemory((void *)-1, room, 0, place, sizeof(place), 0) >= 0;
+	TEST_CHECK("port_windows_stack_room", guard_what, found && (place[4] != 0x1000ul || (place[5] & 0x100ul) != 0));
+	_flushall();
+}
+
+static volatile int g_overflow_never;
+
+/* each call keeps 1,000 bytes of variables and uses its callee's result
+   (no tail call), until the stack is gone */
+static __attribute__((noinline)) int overflow_stack(int level)
+{
+	volatile char room[1000];
+	room[0] = (char)level;
+	room[999] = (char)level;
+	if (g_overflow_never)
+		return room[0];
+	return overflow_stack(level + 1) + room[999];
+}
+
+/* a thread started as the game starts its own: it overflows its stack */
+static DWORD __stdcall overflow_thread(void *unused)
+{
+	(void)unused;
+	g_overflowed_thread = thread_id();
+	check_stack_room("a thread the runtime starts keeps 16 KB at its stack's bottom for a stack overflow's report "
+		"(its stack guarantee)", "a thread the runtime starts: where that place of its stack is committed, it is a "
+		"guard page");
+	return (DWORD)overflow_stack(0);
+}
+
 /* the stand-in's number 2 plugged in, its motors set going through the
-   game's call, then the program ended by a crash or left to the
+   game's call, then the program ended by a crash, a stack overflow (of
+   the main thread or of a thread of the game's) or left to the
    start-up's time limit */
-static int run_way_out(bool crash, void *library)
+static int run_way_out(const char *mode, void *library)
 {
 	DWORD seen_in, seen_out;
 	static XINPUT_FEEDBACK feedback;
 	fake_motor_hook *hook = (fake_motor_hook *)GetProcAddress(library, "port_fake_motor_hook");
+	bool crash = test_same(mode, "crash");
+	g_overflow = test_same(mode, "overflow") || test_same(mode, "overflow-thread");
+	g_main_thread = thread_id();
 	g_way_out = crash ? "the crash report stops the motors before the program ends"
-		: "the time limit stops the motors before the program ends";
+		: !g_overflow ? "the time limit stops the motors before the program ends"
+		: test_same(mode, "overflow") ? "the main thread's stack overflow stops the motors before the program ends"
+		: "a game thread's stack overflow stops the motors before the program ends";
 	TEST_CHECK("XInitDevices", "the stand-in library has its motor call's hook", hook != NULL);
 	g_fake[2].plugged_in = 1;
 	XInitDevices(3, g_device_types);
@@ -377,6 +469,19 @@ static int run_way_out(bool crash, void *library)
 	_flushall();
 	if (crash)
 		*(volatile int *)16 = 1;
+	if (test_same(mode, "overflow"))
+	{
+		g_overflowed_thread = g_main_thread;
+		check_stack_room("the main thread keeps 16 KB at its stack's bottom for a stack overflow's report (its "
+			"stack guarantee)", "the main thread: where that place of its stack is committed, it is a guard page");
+		overflow_stack(0);
+	}
+	if (test_same(mode, "overflow-thread"))
+	{
+		HANDLE thread = CreateThread(NULL, 0x4000, overflow_thread, NULL, 0, NULL);
+		TEST_CHECK("CreateThread", "starts the thread that overflows", thread != NULL);
+		_flushall();
+	}
 	Sleep(30000);
 	TEST_CHECK("port_windows_gamepads_motors_off", "the program ends before the test does", false);
 	printf("done with failures\n");
@@ -509,8 +614,9 @@ int main()
 		printf("done with failures\n");
 		return 1;
 	}
-	if (mode && (test_same(mode, "crash") || test_same(mode, "timed")))
-		return run_way_out(test_same(mode, "crash"), library);
+	if (mode && (test_same(mode, "crash") || test_same(mode, "timed") || test_same(mode, "overflow") ||
+		test_same(mode, "overflow-thread")))
+		return run_way_out(mode, library);
 	if (mode && (test_same(mode, "interrupt-twice") || test_same(mode, "close")))
 		return run_console_event(test_same(mode, "interrupt-twice"), library);
 

@@ -1080,16 +1080,23 @@ and the test's 102 checks of them pass under Wine (see "On Windows: the
 runtime's own names" in [runtime/README.md](runtime/README.md)). Thirteen
 test programs run as Windows programs: eleven of the runtime's Linux tests
 (all but the three that feed the Linux event-device backend), the test of
-the Windows gamepad backend (nine runs: against a stand-in for the
+the Windows gamepad backend (eleven runs: against a stand-in for the
 system's gamepad library, switched off, with no library, under a script,
 with the system's own library, two that end the program by a crash
-and by the start-up's time limit with a gamepad's motors running, and,
-since 2026-12-16, two that end it by a console event with the motors
+and by the start-up's time limit with a gamepad's motors running,
+since 2026-12-16 two that end it by a console event with the motors
 running, Ctrl+C typed twice and the console's closing, where the
-start-up's console handler must stop the motors itself) and
-the host layer's test. With the start-up's own four programs, 17
-Windows programs make 686 checks in 114 runs on 2026-12-16, every one
-passing with each DLL (672 in 112 before the two console-event runs).
+start-up's console handler must stop the motors itself, and, since
+round 287, two that end it by a stack overflow, of the main thread and
+of a game thread, where the crash filter's own thread must stop them
+and each thread first checks the room the start-up keeps at its stack's
+bottom: `runtime/README.md`, "A stack overflow") and
+the host layer's test. With the start-up's own four programs (its
+"overflow" run since round 287), 17 Windows programs make 705 checks in
+120 runs on 2026-12-16, every one passing with each DLL (686 in 114
+before the stack overflow runs; 672 in 112 before the two console-event
+runs). Until round 287 a stack overflow under Wine ended a program with
+no report at all (Wine's own guard page left the crash filter no room).
 Earlier counts, of the thirteen alone: under Wine their 595 checks
 passed (582 before the
 host layer's `asinf`, `log10f`, `fputc` and `stdout`, round 276; 580 before the

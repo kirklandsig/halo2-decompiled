@@ -13,7 +13,9 @@
       written, with the image's callers found on the faulting thread's
       stack (below), to the standard error, stops the gamepads' motors
       (below) and ends the program with status 3 (rather than starting a
-      debugger or the system's error window);
+      debugger or the system's error window), and keeps room at the
+      bottom of the main thread's stack for a stack overflow's report
+      (below);
    2. asks for the system timer's 1 ms period (winmm.dll's
       timeBeginPeriod): the runtime's sleeps are Windows sleeps, which
       otherwise end only on the timer's default period of about 15.6 ms,
@@ -137,9 +139,35 @@
    A game thread that sets the motors going again after the stop keeps
    them so until the process ends, a moment later. The name is a weak one
    here, so an image without the backend (the start-up's own test, the
-   compiler layer's runtime test) links and has nothing to stop. Not
-   after a stack overflow: the filter then runs on what is left of the
-   stack, and only writes its line.
+   compiler layer's runtime test) links and has nothing to stop. After a
+   stack overflow a fresh thread stops them (below).
+
+   A stack overflow. The system raises it when a thread's stack reaches
+   its last pages, and the crash filter then runs on what is left of that
+   stack. Under Wine that was less than a page: Wine commits a thread's
+   whole stack, with one guard page near its bottom, and raises the
+   overflow there, so the exception's own frames (3,144 bytes down to the
+   filter, measured) reached the last page, and Wine ended the thread
+   there and then (the process with status 1 when it was the only one),
+   before the filter had written a word. So each thread keeps room, of
+   PORT_STACK_ROOM bytes (port_windows_stack_room: the main thread here,
+   before main; each thread the runtime starts in host_windows.c): the
+   system's stack guarantee of that many bytes (on Windows that is what
+   the system leaves after an overflow) and, when that place of the stack
+   is already committed (Wine's stacks; on Windows a stack is committed as
+   it grows, and the guarantee does it alone), a guard page there, so the
+   overflow comes when the stack reaches it. A stack smaller than
+   PORT_STACK_ROOM_LEAST bytes is left as it is. The stack a thread can
+   use is that much smaller.
+   After an overflow the filter, on the faulting thread, starts a fresh
+   thread with a stack of its own (through ntdll.dll's call, which takes
+   no lock of the C library's or the heap's) to write the line, stop the
+   motors and end the program, and waits for it. Should it not start, or
+   not end the program in PORT_OVERFLOW_SECONDS (a lock it waits for that
+   the faulting thread holds: the loader's at a thread's start, or one in
+   the gamepad library), the faulting thread writes the line if the fresh
+   one had not, stops the motors itself in the room left, and ends the
+   process through the system's call that runs no DLL's code.
 
    Every Windows call here is one whose name the game does not use, so no
    import clashes with the runtime's own names (host_windows.h). Plain C;
@@ -171,6 +199,19 @@ PORT_IMPORT void *__stdcall OpenThread(unsigned long access, int inherit, unsign
 /* ntdll.dll's wait and close: the usual ones are names the game uses */
 PORT_IMPORT long __stdcall NtWaitForSingleObject(void *handle, unsigned char alertable, const long long *timeout);
 PORT_IMPORT long __stdcall NtClose(void *handle);
+/* a stack overflow (above): kernel32.dll's stack guarantee, ntdll.dll's
+   memory query and protection change, its thread start, which takes no
+   lock of the C library's or the heap's, and its process end, which runs
+   no DLL's code */
+PORT_IMPORT int __stdcall SetThreadStackGuarantee(unsigned long *size);
+PORT_IMPORT long __stdcall NtQueryVirtualMemory(void *process, const void *address, int information, void *data,
+	unsigned long size, unsigned long *written);
+PORT_IMPORT long __stdcall NtProtectVirtualMemory(void *process, void **address, unsigned long *size,
+	unsigned long protection, unsigned long *old_protection);
+PORT_IMPORT long __stdcall RtlCreateUserThread(void *process, void *security, unsigned char suspended,
+	unsigned long zero_bits, unsigned long stack_reserve, unsigned long stack_commit,
+	long (__stdcall *routine)(void *argument), void *argument, void **thread, void *client_id);
+PORT_IMPORT long __stdcall NtTerminateProcess(void *process, long status);
 PORT_IMPORT unsigned int __stdcall timeBeginPeriod(unsigned int milliseconds);
 /* the main thread held still while the time limit reads its place */
 PORT_IMPORT unsigned long __stdcall SuspendThread(void *thread);
@@ -329,7 +370,14 @@ static char *port_callers(char *at, const unsigned long *stack, unsigned long st
 
 /* ---- 1. the crash filter ---- */
 
-static long __stdcall port_crashed(void *information)
+/* the crash report's line, for the exception given and the faulting
+   thread's stack: its lowest committed address and its top. The scan
+   stays inside them, so a crash near the top of a stack, or with the
+   stack pointer itself bad, does not fault again in here. A function of
+   its own, so the filter's own frame stays small: after a stack overflow
+   a fresh thread writes the line (above) */
+static __attribute__((noinline)) void port_crash_line(void *information, unsigned long stack_limit,
+	unsigned long stack_upper)
 {
 	/* EXCEPTION_POINTERS: the record (its code at offset 0, its address
 	   at 12, its word count at 16 and, for an access violation, whether
@@ -339,15 +387,7 @@ static long __stdcall port_crashed(void *information)
 	unsigned char *context = ((unsigned char **)information)[1];
 	unsigned long *stack = *(unsigned long **)(context + 0xc4);
 	unsigned long base = (unsigned long)__ImageBase;
-	/* the faulting thread's stack (the filter runs on that thread): its
-	   top and its lowest committed address, from the thread information
-	   block (NT_TIB: StackBase at 4, StackLimit at 8). The scan stays
-	   inside it, so a crash near the top of a stack, or with the stack
-	   pointer itself bad, does not fault again in here */
-	unsigned long stack_upper, stack_limit;
 	char text[600], *at = text;
-	__asm__ volatile("movl %%fs:4, %0" : "=r"(stack_upper));
-	__asm__ volatile("movl %%fs:8, %0" : "=r"(stack_limit));
 	at = port_text(at, "port windows: crash: exception ");
 	at = port_hex(at, record[0]);
 	at = port_text(at, " at ");
@@ -365,10 +405,118 @@ static long __stdcall port_crashed(void *information)
 	*at = 0;
 	port_say(text);
 	port_say("\n");
-	/* the motors, but not after a stack overflow (0xc00000fd) */
-	if (record[0] != 0xc00000fdul)
-		port_motors_off();
+}
+
+/* a stack overflow (above): the exception's code, the fresh thread's
+   stack, and how long it may take to end the program */
+#define PORT_STACK_OVERFLOW 0xc00000fdul
+#define PORT_OVERFLOW_STACK 0x10000ul
+#define PORT_OVERFLOW_SECONDS 5
+
+/* what the fresh thread is given: the exception and the faulting thread's
+   stack, and its own word that the line is written */
+struct port_overflow
+{
+	void *information;
+	unsigned long stack_limit, stack_upper;
+	volatile long said;
+};
+
+/* the fresh thread after a stack overflow: the line, the motors and the
+   end, as the filter does them after any other crash */
+static long __stdcall port_after_overflow(void *argument)
+{
+	struct port_overflow *overflow = (struct port_overflow *)argument;
+	port_crash_line(overflow->information, overflow->stack_limit, overflow->stack_upper);
+	__atomic_store_n(&overflow->said, 1, __ATOMIC_SEQ_CST);
+	port_motors_off();
 	ExitProcess(3);
+}
+
+static long __stdcall port_crashed(void *information)
+{
+	/* the faulting thread's stack (the filter runs on that thread): its
+	   top and its lowest committed address, from the thread information
+	   block (NT_TIB: StackBase at 4, StackLimit at 8) */
+	unsigned long stack_upper, stack_limit;
+	__asm__ volatile("movl %%fs:4, %0" : "=r"(stack_upper));
+	__asm__ volatile("movl %%fs:8, %0" : "=r"(stack_limit));
+	if (**(unsigned long **)information == PORT_STACK_OVERFLOW)
+	{
+		struct port_overflow overflow;
+		void *thread = 0;
+		/* from now, in units of 100 ns */
+		long long wait = -10000000ll * PORT_OVERFLOW_SECONDS;
+		overflow.information = information;
+		overflow.stack_limit = stack_limit;
+		overflow.stack_upper = stack_upper;
+		overflow.said = 0;
+		/* (void *)-1: this process */
+		if (RtlCreateUserThread((void *)-1, 0, 0, 0, PORT_OVERFLOW_STACK, 0, port_after_overflow, &overflow,
+			&thread, 0) >= 0 && thread)
+		{
+			NtWaitForSingleObject(thread, 0, &wait);
+			port_say("port windows: crash: the stack overflow's own thread did not end the program in time; the "
+				"thread that overflowed ends it\n");
+		}
+		else
+			port_say("port windows: crash: no thread could be started for the stack overflow's report; the "
+				"thread that overflowed writes it\n");
+		if (!__atomic_load_n(&overflow.said, __ATOMIC_SEQ_CST))
+			port_crash_line(information, stack_limit, stack_upper);
+		port_motors_off();
+		NtTerminateProcess((void *)-1, 3);
+	}
+	port_crash_line(information, stack_limit, stack_upper);
+	port_motors_off();
+	ExitProcess(3);
+}
+
+/* ---- room for a stack overflow's report (above) ---- */
+
+/* the room kept at a stack's bottom, and the smallest stack that keeps
+   it: about five times what Wine's exception frames and the filter's
+   thread start took (3,348 bytes) */
+#define PORT_STACK_ROOM 0x4000ul
+#define PORT_STACK_ROOM_LEAST 0x40000ul
+
+/* a place in memory, as ntdll.dll's query (information 0) gives it */
+struct port_memory_place
+{
+	char *base;
+	char *reservation;
+	unsigned long first_protection;
+	unsigned long size;
+	unsigned long state;
+	unsigned long protection;
+	unsigned long kind;
+};
+
+/* committed memory; no access; a guard page */
+#define PORT_MEMORY_COMMITTED 0x1000ul
+#define PORT_PAGE_NO_ACCESS 0x01ul
+#define PORT_PAGE_GUARD 0x100ul
+
+/* the calling thread's room: the stack guarantee, and the guard page
+   where the room's place is committed already */
+void __cdecl port_windows_stack_room(void)
+{
+	struct port_memory_place place;
+	unsigned long room = PORT_STACK_ROOM, top, length = 0x1000, old;
+	char *bottom;
+	void *at;
+	__asm__ volatile("movl %%fs:4, %0" : "=r"(top));
+	/* the stack's bottom: the start of the reservation this frame is in */
+	if (NtQueryVirtualMemory((void *)-1, &place, 0, &place, sizeof(place), 0) < 0)
+		return;
+	bottom = place.reservation;
+	if (top - (unsigned long)bottom < PORT_STACK_ROOM_LEAST || !SetThreadStackGuarantee(&room))
+		return;
+	if (NtQueryVirtualMemory((void *)-1, bottom + PORT_STACK_ROOM, 0, &place, sizeof(place), 0) < 0 ||
+		place.state != PORT_MEMORY_COMMITTED || (place.protection & (PORT_PAGE_NO_ACCESS | PORT_PAGE_GUARD)))
+		return;
+	at = bottom + PORT_STACK_ROOM;
+	NtProtectVirtualMemory((void *)-1, &at, &length, place.protection | PORT_PAGE_GUARD, &old);
 }
 
 /* ---- exit and on_exit ---- */
@@ -813,6 +961,7 @@ void __cdecl port_windows_start(void)
 	char **argv = 0, **environment = 0;
 
 	SetUnhandledExceptionFilter(port_crashed);
+	port_windows_stack_room();
 	timeBeginPeriod(1);
 	if (port_windows_c_library_start(&argc, &argv, &environment) != 0)
 	{

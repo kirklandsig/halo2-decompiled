@@ -37,6 +37,11 @@
      of zeroed variables: the report names the five callers (the three
      functions above the one that crashed, main and the start-up), which
      lie further up the stack than the first 4096 words;
+   - "overflow": main calls a function that calls itself, each call with
+     1,000 bytes of variables, until the main thread's stack is gone: the
+     crash filter's line for the exception 0xc00000fd, with its twelve
+     callers, written once (by the filter's own thread, in the room the
+     start-up keeps at the stack's bottom), and status 3;
    - "abort": the C library's abort ends the program with status 3;
    - "timed" (with HALO2_PORT_WINDOWS_SECONDS=1): main registers its
      exit-time functions and sleeps 30 s; the start-up says it calls main,
@@ -346,6 +351,22 @@ __attribute__((noinline)) static int port_deep(int level)
 	return port_deep(level - 1) + room[level];
 }
 
+/* ---- a stack overflow ---- */
+
+static volatile int port_overflow_never;
+
+/* each call keeps 1,000 bytes of variables and uses its callee's result
+   (no tail call), until the stack is gone */
+__attribute__((noinline)) static int port_overflow(int level)
+{
+	volatile char room[1000];
+	room[0] = (char)level;
+	room[999] = (char)level;
+	if (port_overflow_never)
+		return room[0];
+	return port_overflow(level + 1) + room[999];
+}
+
 /* ---- main ---- */
 
 #ifdef PORT_TEST_PLAIN_MAIN
@@ -377,6 +398,11 @@ int __cdecl main(int argc, char **argv, char **environment)
 		_flushall();
 		/* the result used here, so main's call is no tail call */
 		return port_deep(3) + 1;
+	}
+	if (strcmp(mode, "overflow") == 0)
+	{
+		_flushall();
+		return port_overflow(0);
 	}
 	if (strcmp(mode, "abort") == 0)
 		abort();
