@@ -14,8 +14,9 @@ enum { kernel_playback = 0, kernel_no_wait = 1, kernel_s16le = 2, kernel_interle
 struct kernel_stream;
 typedef void (*kernel_message)(const char *file, int line, const char *function, int error, const char *format, ...);
 
-/* The device is asked for 50 ms of buffer, so a write waits at most that. */
-enum { kernel_latency_us = 50000 };
+/* The device is asked for 50 ms of buffer (sound_host_reserve), so a write
+   waits at most that. */
+enum { kernel_latency_us = sound_host_reserve / (sound_output_rate / 1000) * 1000 };
 
 static void *library;
 static struct kernel_stream *stream;
@@ -83,7 +84,7 @@ static void alsa_finish(int played)
    same calls to load in its place (the sound test's stand-in). */
 const struct sound_sink *sound_alsa_open(void)
 {
-    static const struct sound_host host = {"alsa", alsa_play, alsa_finish, 0};
+    static const struct sound_host host = {"alsa", alsa_play, alsa_finish, 0, sound_host_reserve};
     const char *path = getenv("HALO2_PORT_SOUND_ALSA_LIBRARY");
     const char *device = getenv("HALO2_PORT_SOUND_ALSA_DEVICE");
     library = dlopen(path && *path ? path : "libasound.so.2", RTLD_NOW | RTLD_LOCAL);

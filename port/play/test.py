@@ -31,6 +31,7 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import time
 import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -129,6 +130,165 @@ def campaign_order(path):
     for a, b in zip(presses, presses[1:]):
         assert b["time"] - a["time"] >= 20, "presses at %g and %g s are too close" % (a["time"], b["time"])
         assert a["time"] + float(a["words"][1] if len(a["words"]) > 1 else 0.5) < b["time"]
+    # round 391 (lanes 2 and 13): every press held long enough for a read of
+    # a slow frame to see it, at least 12 s up between two, and the first
+    # press after the title screen has drawn in every run so far (by 31 s
+    # with no file trace, main's device at a load of 90; by about 50 s
+    # under the trace, the slow script's case)
+    for p in presses:
+        hold = float(p["words"][1] if len(p["words"]) > 1 else 0.5)
+        assert hold >= 6, "line %d: a press held %g s can fall between two reads of a slow frame" % (p["line"], hold)
+    for a, b in zip(presses, presses[1:]):
+        assert b["time"] - a["time"] - float(a["words"][1]) >= 12, "too little time up between lines %d and %d" % (
+            a["line"], b["line"])
+    first = 55 if os.path.basename(path) == "campaign-slow.txt" else 28
+    assert presses[0]["time"] >= first, "%s: the first press at %g s can come before the title screen" % (
+        os.path.basename(path), presses[0]["time"])
+    assert buttons.count("a-button") >= 8, "the five forward A presses and three spares"
+
+
+@check
+def scripts_main_menu():
+    """The main-menu script presses start on the title, A on the profile
+    choice and start on the name keyboard, each held longer than a slow
+    menu frame and 30 s apart or more, and nothing after that: the game
+    then waits on the main menu."""
+    path = os.path.join(run.SCRIPTS, "main-menu.txt")
+    steps, problems = run.read_script(path)
+    assert not problems, problems
+    presses = [s for s in steps if s["action"] == "press"]
+    assert [p["words"][0] for p in presses] == ["start-button", "a-button", "start-button"]
+    assert len(steps) == len(presses), "only presses: the gamepad is left with every button up"
+    assert presses[0]["time"] >= 15, "the title screen takes start only once it is up"
+    for p in presses:
+        assert float(p["words"][1]) >= 4, "a press held shorter than a slow menu frame can be missed"
+    for a, b in zip(presses, presses[1:]):
+        assert b["time"] - a["time"] >= 30, "presses at %g and %g s are too close" % (a["time"], b["time"])
+    assert "main menu" in presses[-1]["note"]
+
+
+@check
+def scripts_lobbies():
+    """The split-screen and system-link scripts begin with main-menu.txt's
+    three presses at its times, then move the focus with d-pad downs held
+    3 s or more and press A, 30 s apart or more, and end with A on the
+    pregame lobby's first tab; the system-link one answers the native
+    build's sign-in offer before its first d-pad step."""
+    first = run.read_script(os.path.join(run.SCRIPTS, "main-menu.txt"))[0]
+    for name, downs in (("split-screen", 2), ("system-link", 3)):
+        steps, problems = run.read_script(os.path.join(run.SCRIPTS, name + ".txt"))
+        assert not problems, (name, problems)
+        assert all(s["action"] == "press" for s in steps), name
+        head = [(s["time"], s["words"]) for s in steps[:3]]
+        assert head == [(s["time"], s["words"]) for s in first], (name, head)
+        rest = steps[3:]
+        buttons = [s["words"][0] for s in rest]
+        assert buttons.count("dpad-down") == downs, (name, buttons)
+        assert set(buttons) <= {"a-button", "dpad-down"}, (name, buttons)
+        for s in rest:
+            if s["words"][0] == "dpad-down":
+                assert float(s["words"][1]) >= 3, (name, s["time"])
+        for a, b in zip(steps, steps[1:]):
+            assert b["time"] - a["time"] >= 30, (name, a["time"], b["time"])
+        assert buttons[-1] == "a-button" and "pregame lobby" in rest[-1]["note"], name
+        if name == "system-link":
+            assert buttons[0] == "a-button" and "sign-in" in rest[0]["note"]
+
+
+@check
+def scripts_two_copies():
+    """The two-copy system link scripts: the same steps, at the same times,
+    up to the system-link profile choice (start, A, start, A on the native
+    build's sign-in offer, then the main menu's move: two short presses up,
+    since its list wraps round from the first entry to the last, each held
+    under 1 s so that no more than two of the game's reads see it, then A on
+    system link and A on its profile choice). Then the host makes a new game
+    (A on the list's first entry) and starts it from the lobby only after
+    the joining copy has pressed A on its game, which one push of the left
+    stick down, under 250 ms, has focused on the list (the new-game entry
+    is first, the games found after it; the menus repeat a stick's move
+    only after 250 ms). Presses 20 s apart or more."""
+    host = run.read_script(os.path.join(run.SCRIPTS, "system-link-host.txt"))
+    join = run.read_script(os.path.join(run.SCRIPTS, "system-link-join.txt"))
+    for steps, problems in (host, join):
+        assert not problems, problems
+        assert all(s["action"] in ("press", "stick") for s in steps)
+        presses = [s for s in steps if s["action"] == "press" or s["words"][1:] != ["0", "0"]]
+        for a, b in zip(presses, presses[1:]):
+            assert b["time"] - a["time"] >= 20, (a["time"], b["time"])
+    host, join = host[0], join[0]
+
+    def key(s):
+        return (s["time"], s["words"])
+    shared = [key(s) for s in host[:8]]
+    assert shared == [key(s) for s in join[:8]], "the two copies part before the list of games found"
+    assert [w[0] for _, w in shared] == ["start-button", "a-button", "start-button", "a-button",
+                                         "dpad-up", "dpad-up", "a-button", "a-button"], shared
+    assert "sign-in" in host[3]["note"]
+    for s in host[4:6]:
+        assert 0.3 <= float(s["words"][1]) < 1, "one move: one or two of the game's reads, not three"
+    assert "system link" in host[6]["note"]
+    # the host: A on the list's first entry (a new game), then the start in the lobby
+    assert [s["words"][0] for s in host[8:]] == ["a-button", "a-button"]
+    assert "new game" in host[8]["note"] and "pregame lobby" in host[9]["note"]
+    # the joining copy: the left stick down and back under 250 ms, then A on the game found
+    assert [(s["action"], s["words"]) for s in join[8:10]] == [("stick", ["left", "0", "-1"]),
+                                                              ("stick", ["left", "0", "0"])]
+    assert 0 < join[9]["time"] - join[8]["time"] < 0.25, "a longer push can move the focus twice"
+    assert join[10]["action"] == "press" and join[10]["words"][0] == "a-button" and "join" in join[10]["note"]
+    assert len(join) == 11
+    assert join[8]["time"] - host[8]["time"] >= 60, "the host's game needs time to answer the list's search"
+    assert host[9]["time"] - join[10]["time"] >= 60, "the host starts once the joining copy is in the lobby"
+
+
+@check
+def online_loopback():
+    """--online-loopback: link.py's --online-native, the loopback address,
+    this copy's base and the other copies' bases; a later --env wins;
+    bad bases are refused."""
+    out = os.path.join(scratch(), "dry")
+    code, text = capture(["--script", "system-link-host", "--name", "host", "--online-loopback", "47300,47400",
+                          "--out", out, "--dry-run"])
+    assert code == 0
+    words = line(text, "command: ").split()
+    assert words.count("--online-native") == 1
+    env = line(text, "run environment: ")
+    for item in ("PORT_ONLINE_ADDRESS=127.0.0.1", "PORT_ONLINE_PORT_BASE=47300", "PORT_ONLINE_LINK_BASES=47400"):
+        assert item in env, (item, env)
+    settings = json.loads(line(text, "settings: "))
+    assert settings["online_loopback"] == [47300, 47400]
+    code, text = capture(["--name", "one", "--online-loopback", "47300", "--link-arg=--online-native",
+                          "--env", "PORT_ONLINE_PORT_BASE=47500", "--out", out, "--dry-run"])
+    assert line(text, "command: ").split().count("--online-native") == 1
+    ns = argparse.Namespace(data=None, graphics="vulkan", keep_display=False,
+                            env=json.loads(line(text, "settings: "))["env"])
+    env = run.run_environment(ns)
+    assert env["PORT_ONLINE_PORT_BASE"] == "47500" and "PORT_ONLINE_LINK_BASES" not in env
+    for bad in ("47300,47300", "x", "", "64530", "-1"):
+        try:
+            run.main(["--name", "bad", "--online-loopback", bad, "--out", out, "--dry-run"])
+            raise AssertionError("--online-loopback %r was taken" % bad)
+        except SystemExit:
+            pass
+    # round 391: a run's own base must have the game's seven ports free; one
+    # held by another process is named and the run refused before anything
+    # is built or started
+    import socket
+    base = next(b for b in range(52000, 60000, 10) if not run.ports_in_use(b))
+    held = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        held.bind((run.GAME_PORTS_ADDRESS, base + 1003))
+        assert run.ports_in_use(base) == [base + 1003]
+        try:
+            run.main(["--name", "busy", "--no-data", "--online-loopback", "%d,%d" % (base, base + 100),
+                      "--out", out, "--port-out", os.path.join(out, "port")])
+            raise AssertionError("a run on a base whose port is held was started")
+        except SystemExit as e:
+            assert str(base + 1003) in str(e), e
+        assert not os.path.exists(os.path.join(out, "busy")), "the refused run made its folder"
+    finally:
+        held.close()
+    assert run.ports_in_use(base) == []
 
 
 @check
@@ -257,17 +417,18 @@ def harness_dry_run():
     assert os.path.samefile(script, os.path.join(run.SCRIPTS, "campaign.txt"))
     root = words[words.index("--port-root") + 1]
     assert root == os.path.join(out, "dry", "root"), root
-    env = text.splitlines()[1]
+    env = line(text, "run environment: ")
     assert "HALO2_PORT_DRIVE_D" not in env, "a run with no data asked must not get a d: folder"
     assert "HALO2_PORT_GRAPHICS=vulkan" in env
-    settings = json.loads(text.splitlines()[2][len("settings: "):])
+    assert line(text, "display settings: ").startswith("taken out")
+    settings = json.loads(line(text, "settings: "))
     assert settings["data"] is False and settings["steps"] == len(run.read_script(script)[0])
     # data asked: d: is the folder; a folder without a maps folder is refused
     data = os.path.join(scratch(), "data")
     os.makedirs(os.path.join(data, "maps"), exist_ok=True)
     code, text = capture(["--name", "dry", "--out", out, "--data", data, "--graphics", "software",
                           "--no-trace", "--dry-run"])
-    env = text.splitlines()[1]
+    env = line(text, "run environment: ")
     assert "HALO2_PORT_DRIVE_D=(the data folder)" in env and "GRAPHICS" not in env
     assert "--trace-files" not in text.splitlines()[0] and "--frame" not in text.splitlines()[0]
     try:
@@ -275,6 +436,43 @@ def harness_dry_run():
         raise AssertionError("a data folder without maps was taken")
     except SystemExit:
         pass
+    # no time limit: link.py's run gets one it never reaches
+    code, text = capture(["--script", "main-menu", "--name", "dry", "--seconds", "0", "--out", out, "--dry-run",
+                          "--env", "PORT_ONLINE_ADDRESS=127.0.0.1", "--link-arg=--online-native"])
+    words = line(text, "command: ").split()
+    assert int(words[words.index("--run") + 1]) == run.NO_LIMIT_SECONDS >= 10 ** 8
+    # a run setting and a link.py option given on the command line are shown and kept with the run
+    assert "--online-native" in words
+    assert "PORT_ONLINE_ADDRESS=127.0.0.1" in line(text, "run environment: ")
+    settings = json.loads(line(text, "settings: "))
+    assert settings["env"] == ["PORT_ONLINE_ADDRESS=127.0.0.1"] and settings["link_args"] == ["--online-native"]
+    report = run.report_text(settings, {}, [])
+    assert "run settings PORT_ONLINE_ADDRESS=127.0.0.1; link.py options --online-native" in report
+    try:
+        run.main(["--name", "dry", "--out", out, "--seconds", "-1", "--dry-run"])
+        raise AssertionError("a time limit below 0 was taken")
+    except SystemExit:
+        pass
+    # the display settings stay only when asked
+    saved = os.environ.get("DISPLAY")
+    os.environ["DISPLAY"] = ":99"
+    try:
+        ns = argparse.Namespace(data=None, graphics="vulkan", env=[], keep_display=False)
+        assert "DISPLAY" not in run.run_environment(ns)
+        ns.keep_display = True
+        assert run.run_environment(ns)["DISPLAY"] == ":99"
+    finally:
+        if saved is None:
+            del os.environ["DISPLAY"]
+        else:
+            os.environ["DISPLAY"] = saved
+
+
+def line(text, prefix):
+    """The dry run's line that starts with PREFIX, without it."""
+    found = [x[len(prefix):] for x in text.splitlines() if x.startswith(prefix)]
+    assert len(found) == 1, (prefix, text)
+    return found[0]
 
 
 FAKE_LINK = r'''
@@ -452,6 +650,62 @@ def harness_stopped():
 
 
 @check
+def time_per_frame():
+    """The time per frame from link.py's samples: the window's frames from
+    progress.tsv, each group's share of the main thread's samples and its
+    milliseconds per frame, the game's call into the port, stale return
+    addresses ('?') left out, and the frame loop named once."""
+    key = "calls (innermost first; ? a return address that may be stale)"
+    loop = " <- function_2234e0+0x2a3 (src/a.cpp) <- function_12b450+0x31d (src/b.cpp) <- main+0x28 (port/link/start.cpp)"
+    flush = ("port_vk_flush+0x13 (port/graphics/graphics_vulkan.c) <- c_text_widget::v4+0x1a8 (src/c.cpp)" + loop)
+    draw = ("_D3DDevice_DrawIndexedVertices@12+0x2d (port/graphics/graphics_draw.c) <- "
+            "function_4daa0+0x2cd (src/d.cpp) <- old_function+0x10 (src/e.cpp)? <- function_2b790+0x1 (src/d.cpp)"
+            + loop)
+    game = "function_2b790+0x40 (src/d.cpp)" + loop
+    samples = []
+    for i in range(40):
+        t = 10 + i * 0.5
+        chain, at, doing = ((flush, "0xecdce1ec (outside the image's code)", "waiting (a futex)") if i % 4 < 2 else
+                            (draw, "port_stream_draw+0x4 (port/graphics/graphics_draw.c)", "running (stopped)")
+                            if i % 4 == 2 else (game, "function_9+0x1 (src/d.cpp)", "running (stopped)"))
+        samples.append({"seconds": "%.2f" % t, "thread": "100 (main)", "doing": doing, "at": at, key: chain})
+        samples.append({"seconds": "%.2f" % t, "thread": "101", "doing": "waiting (a futex)", "at": "", key: ""})
+    progress = [{"seconds": "0.00", "frames presented": "0"}, {"seconds": "10.00", "frames presented": "100"},
+                {"seconds": "29.50", "frames presented": "139"}, {"seconds": "40.00", "frames presented": "150"}]
+    ft = run.frame_time(samples, progress, 10.0, 29.5)
+    assert ft["frames"] == 39 and ft["samples"] == 40 and abs(ft["ms per frame"] - 500.0) < 0.1, ft
+    assert ft["in every sample"] == ["function_12b450", "function_2234e0"], ft["in every sample"]
+    calls = dict((t["name"], (t["share"], t["ms per frame"])) for t in ft["game call into the port"])
+    assert calls["c_text_widget::v4+0x1a8 -> port_vk_flush"] == (50.0, 250.0), calls
+    assert calls["function_4daa0+0x2cd -> _D3DDevice_DrawIndexedVertices@12"] == (25.0, 125.0), calls
+    assert calls["function_9+0x1 itself (game code)"] == (25.0, 125.0), calls
+    under = dict((t["name"], t["share"]) for t in ft["under game function"])
+    assert under["function_2b790"] == 50.0 and "old_function" not in under, under
+    doing = dict((t["name"], t["share"]) for t in ft["doing"])
+    assert doing == {"waiting": 50.0, "running": 50.0}, doing
+    text = "\n".join(run.frame_time_text(ft))
+    assert "39 frames in 19.5 s" in text and "250.0 ms  c_text_widget::v4+0x1a8 -> port_vk_flush" in text, text
+    assert run.frame_time(samples, progress, 50.0) is None, "a window with no sample gives nothing"
+    # the device's work per frame from two kept frames' notes
+    work = tempfile.mkdtemp(prefix="notes-", dir=scratch())
+    try:
+        notes = []
+        for second, frame, draws, copies in ((5.0, 90, 100, 3), (12.0, 100, 600, 3), (20.0, 104, 2600, 7),
+                                             (30.0, 110, 9000, 9)):
+            path = os.path.join(work, "frame-%06d.bmp.txt" % frame)
+            with open(path, "w") as f:
+                f.write("backend\tvulkan: a device\nframe\t%d\nsize\t640 x 480\ndraws\t%d\ncopies\t%d\n"
+                        "still\t5\nmixed\t1, 2\n" % (frame, draws, copies))
+            notes.append((second, path))
+        w = run.work_per_frame(notes, 10.0, 25.0)
+        assert (w["from frame"], w["to frame"], w["frames"]) == (100, 104, 4), w
+        assert w["counters"] == [{"name": "draws", "per frame": 500.0}, {"name": "copies", "per frame": 1.0}], w
+        assert run.work_per_frame(notes, 25.0, 40.0) is None, "one note gives no difference"
+    finally:
+        shutil.rmtree(work)
+
+
+@check
 def frames_counts_and_png():
     work = tempfile.mkdtemp(prefix="frames-", dir=scratch())
     try:
@@ -495,6 +749,72 @@ def map_letters_text():
         assert letters.letter("m29.map") == "map AF"
         again = run.MapLetters(os.path.join(work, "k.tsv"))
         assert again.letter("maps/two.map") == "map B"
+        assert [run.letter_label(n) for n in (0, 25, 26, 31, 701, 702)] == ["A", "Z", "AA", "AF", "ZZ", "AAA"]
+        assert all(run.label_index(run.letter_label(n)) == n for n in range(800))
+        assert run.label_index("a") == run.label_index("") == run.label_index("A1") == -1
+    finally:
+        shutil.rmtree(work)
+
+
+LETTERS_CHILD = r"""
+import json, os, random, sys, time
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+import run
+key, go, seed = sys.argv[2], sys.argv[3], int(sys.argv[4])
+names = ["map%02d.map" % i for i in range(int(sys.argv[5]))]
+random.Random(seed).shuffle(names)
+while not os.path.exists(go):
+    time.sleep(0.001)
+letters = run.MapLetters(key)
+print(json.dumps(dict((n, letters.letter("maps/" + n)) for n in names)))
+"""
+
+
+@check
+def map_letters_side_by_side():
+    """Runs side by side share build/play's key (two copies of a system link
+    game start together and letter the same maps at once): eight processes
+    letter the same 40 names in eight orders at the same moment, and the
+    key ends with each name once, each letter once, and every process's
+    letter for a name the key's. A key from before (a name written twice
+    with two letters) keeps the first, the next letter follows the last in
+    use, and a lock left by a killed run is taken over."""
+    work = tempfile.mkdtemp(prefix="letters2-", dir=scratch())
+    try:
+        key = os.path.join(work, "k.tsv")
+        go = os.path.join(work, "go")
+        count = 40
+        procs = [subprocess.Popen([sys.executable, "-c", LETTERS_CHILD, HERE, key, go, str(seed), str(count)],
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+                 for seed in range(8)]
+        open(go, "w").close()
+        views = []
+        for p in procs:
+            out, err = p.communicate(timeout=120)
+            assert p.returncode == 0, err
+            views.append(json.loads(out))
+        rows = [line.rstrip("\n").split("\t") for line in open(key)]
+        assert len(rows) == count, "%d lines in the key for %d maps" % (len(rows), count)
+        assert sorted(r[0] for r in rows) == sorted(run.letter_label(i) for i in range(count)), "a letter given twice"
+        assert len(set(r[1] for r in rows)) == count, "a map lettered twice"
+        file_key = dict((r[1], "map " + r[0]) for r in rows)
+        for view in views:
+            assert view == file_key, "a run's letters differ from the key's"
+        assert not os.path.exists(key + ".lock"), "the lock was left behind"
+
+        old = os.path.join(work, "old.tsv")
+        with open(old, "w") as f:
+            f.write("A\tone.map\nB\ttwo.map\nC\tone.map\n")
+        letters = run.MapLetters(old)
+        assert letters.letter("ONE.MAP") == "map A"
+        assert letters.letter("three.map") == "map D", "the next letter follows the last one in the file"
+
+        os.mkdir(old + ".lock")
+        past = time.time() - run.LETTERS_LOCK_STALE - 5
+        os.utime(old + ".lock", (past, past))
+        assert run.MapLetters(old).letter("four.map") == "map E"
+        assert not os.path.exists(old + ".lock")
     finally:
         shutil.rmtree(work)
 
