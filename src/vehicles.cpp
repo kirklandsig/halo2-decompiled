@@ -6942,6 +6942,15 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // each run; control 534 at 2974 B, +0xf). In the 0xb000597 arm: the vehicle flags word named once for both 0xf8070
 // tests, the forward-velocity dot named ahead of the moving ratio, the speed chosen by if/else, the first two together,
 // and velocity and speed chosen by one if/else, all 534 (same code). Body unchanged.
+// M3 lane GB r173 (10 untried compiled fast trials with all 8 matched peers 0xf78e0, 0xf78b0, 0xf8070, 0x24590,
+// 0xf5d70, 0xe6fe0, 0xd1210 and 0x11d580 MATCH every run, 0 caveats; control 534 at 2974/2974 B, +0xf; body
+// unchanged): `TAG_GET` without `tags` local, `0xd000586` `cross3f(&vehicle->up, &vehicle->forward, &left)` +
+// `dot3f_kij`, `0xb000713` `/ 2.0f` with `0x1400058b` `speed + steering_angle` and `0x14000599` `unknown374 * result`,
+// and explicit `if/else if` tail clamp all tie 534 (2974 B); `dot3f_kij` on `0xb000587` and `0x10000585` 535 (2974 B);
+// `basis_dot_xzy` on all four dots 537 (2974 B); `0xe00057c` `MIN(0.0f, vehicle->speed)` 542 (2974 B); `fabsf`
+// replacing `(real)fabs` across all cases 696 (2956 B); `bit_vector_test` on `control_flags` bits 12 and 1 739
+// (2976 B); `TEST_FIELD_BIT` on `control_flags` bits 12/1 and shifted `flags348` bit 5 764 (3000 B). Still BLOCKED-BY
+// 0xf8070 (contributor). Body unchanged at 534.
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {

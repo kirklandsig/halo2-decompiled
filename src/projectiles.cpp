@@ -3652,6 +3652,15 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // three sound slots cleared ahead of the three effect slots 1112 (4812 B, only those six stores reorder; retail's slots
 // sit 0x88 bytes higher in the frame); the damage scale read ahead of the zero-speed direction fallback 1207 (4840 B);
 // the first two together 1112. Still BLOCKED-BY 0xfaa30. Body unchanged.
+// M3 lane GB r173 (9 valid compiled untried fast trials with all 10 matched peers 0xfaa30, 0xfbfd0, 0xfd4c0, 0xfd7d0,
+// 0xfd560, 0xf8200, 0xfa580, 0xfbd40, 0xfcbc0 and 0xfc330 MATCH every run, 0xf8eb0 976 unless noted, 0 caveats;
+// control 1112 at 4812/4828 B, +0x2; body unchanged): `length + projectile_random_range(...)` in
+// `scale_vector_by_double`, `dot3f_kij` on bounce dot, `TEST_FIELD_BIT((collision->unknown58 >> 3) & 1)`, and
+// `real_point3d_set` with `0.001f * normal` on water `end_point` all tie 1112 (4812 B); `vector3f_negate_ab` +
+// `vector3f_add` for bounce `reflected` 1137 (4828/4828 B); `scale_vector_by_double` for initial friction 1157
+// (4808 B, 0xf8eb0 995); `dot3f_kij` on `impact_cosine` 1187 (4840 B) and on all four dots 1192 (4844 B);
+// `vector3f_negate_ab` + `dot3f` for `impact_cosine` 1224 (4860 B). Still BLOCKED-BY 0xfaa30 (/Ob1) and
+// `projectile_effect_parameters_initialize` `flags = 0` (0xfcbc0). Body unchanged at 1112.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)
