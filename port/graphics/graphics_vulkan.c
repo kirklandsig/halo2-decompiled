@@ -139,8 +139,10 @@ static VkPhysicalDevice port_vk_physical;
    the queries recorded since the host device last finished its commands,
    and the test (by serial) each counts for */
 #define PORT_VULKAN_QUERIES 256
-/* a pixel stage corner's vectors of four floats (vertex inputs 0 to 23:
-   graphics_shader.c's PORT_CORNER_VECTORS) */
+/* a pixel stage corner's vectors of four floats the vertex shader passes
+   on (graphics_shader.c's PORT_CORNER_VECTORS: the place and 23 the
+   fragment shader takes; round 354: read from the corners' buffer, no
+   vertex inputs) */
 #define PORT_VULKAN_CORNER_VECTORS 24
 static int port_vk_query_precise;         /* the host device counts exactly */
 static int port_vk_query_state;           /* 0 no pool yet, 1 made, -1 refused */
@@ -427,14 +429,13 @@ static int port_vulkan_pick(void)
 		return port_vulkan_fail("no Vulkan device has the name HALO2_PORT_VULKAN_DEVICE asks for");
 	port_vk_physical = devices[chosen];
 	{
-		/* a pixel stage corner is 24 vertex inputs (the specification
-		   promises 16; the host devices seen give 28 or more) */
+		/* round 354: a pixel stage corner is no vertex input (the vertex
+		   shader reads its corner from the corners' buffer; before, 24
+		   inputs, where the specification promises 16) */
 		static port_vk_physical_device_properties properties;
 		memset(&properties, 0, sizeof(properties));
 		vkGetPhysicalDeviceProperties(port_vk_physical, &properties);
-		if (properties.rest.limits.maxVertexInputAttributes < PORT_VULKAN_CORNER_VECTORS)
-			return port_vulkan_fail("the Vulkan device takes fewer vertex inputs than a pixel stage corner has (24)");
-		/* and the vertex shader passes all but the place on to the
+		/* the vertex shader passes all but the place on to the
 		   fragment shader: 23 vectors of four parts (the specification
 		   promises 64 parts; the host devices seen give 128) */
 		if (properties.rest.limits.maxVertexOutputComponents < 4 * (PORT_VULKAN_CORNER_VECTORS - 1) ||
@@ -1546,6 +1547,7 @@ static void port_vk_rows_to_memory(struct port_vulkan_image const *image, unsign
 	DWORD *memory = (DWORD *)port_video_pointer(image->physical);
 	DWORD const *words = (DWORD const *)rows;
 	DWORD x, y;
+	port_raster_wait();
 	for (y = 0; y < image->height; y++)
 		for (x = 0; x < image->width; x++)
 			memory[port_swizzle(x, y, image->width, image->height)] = words[(size_t)y * image->width + x];
@@ -1561,6 +1563,7 @@ static int port_vk_upload(struct port_vulkan_image *image)
 	VkBufferImageCopy region[2];
 	uint32_t regions;
 	unsigned char const *memory;
+	port_raster_wait();
 	/* round 351: over carried bytes: through the carry buffer when the
 	   image's rows lie as the memory's; else the carried bytes come to
 	   the memory first */
@@ -1602,9 +1605,11 @@ static int port_vk_upload(struct port_vulkan_image *image)
 static int port_vk_upload_changes(struct port_vulkan_image *image)
 {
 	/* a swizzled target's memory compared in rows (the kept copy's order) */
-	unsigned char const *memory = port_vk_memory_rows(image);
+	unsigned char const *memory;
 	DWORD row, top = image->height, bottom = 0, left = image->width, right = 0;
 	VkBufferImageCopy region;
+	port_raster_wait();
+	memory = port_vk_memory_rows(image);
 	if (!memory)
 		return 0;
 	/* the depth buffer goes whole when anything in it changed */
@@ -1693,6 +1698,7 @@ static int port_vk_to_staging(struct port_vulkan_image *image)
 static int port_vk_download(struct port_vulkan_image *image, unsigned char *rows, size_t line_stride)
 {
 	DWORD row;
+	port_raster_wait();
 	/* round 349: the memory's time (graphics_time.c) */
 	port_time_enter(PORT_TIME_MEMORY);
 	if (!port_vk_to_staging(image))
@@ -1983,6 +1989,11 @@ static int port_vk_carriable(struct port_vulkan_image const *image)
 static int port_vk_carry_settle(DWORD start, DWORD end, int outside)
 {
 	int i, any = 0;
+	/* round 354: the carried bytes go to the memory after every queued
+	   software draw (graphics.h's port_raster_wait), as do the image's
+	   rows below, and the memory is read for an image or a texture only
+	   then */
+	port_raster_wait();
 	for (i = 0; i < port_vk_carried.count; i++)
 		if ((port_vk_carried.at[i].start < end && start < port_vk_carried.at[i].end) != (outside != 0))
 			any = 1;
@@ -2545,10 +2556,12 @@ static int port_vk_make_pipeline_with(VkShaderModule vertex, VkShaderModule frag
 	}
 	memset(&input, 0, sizeof(input));
 	input.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-	input.vertexBindingDescriptionCount = 1;
-	input.pVertexBindingDescriptions = &binding;
+	/* round 354: none for the pixel stage's pipelines (0 vectors: the
+	   vertex shader reads the corners' buffer) */
+	input.vertexBindingDescriptionCount = vectors ? 1 : 0;
+	input.pVertexBindingDescriptions = vectors ? &binding : NULL;
 	input.vertexAttributeDescriptionCount = vectors;
-	input.pVertexAttributeDescriptions = attributes;
+	input.pVertexAttributeDescriptions = vectors ? attributes : NULL;
 	memset(&assembly, 0, sizeof(assembly));
 	assembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
 	assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
@@ -2756,7 +2769,7 @@ static int port_vk_shader_of(struct port_pixel_state const *state)
 	shader = &port_vk_shaders[port_vk_shader_count];
 	shader->key = key;
 	shader->made = words && port_vk_shader(words, count * sizeof(uint32_t), &shader->module) &&
-		port_vk_make_pipeline(port_vk_pixel_vertex, shader->module, port_vk_pixel_layout, PORT_VULKAN_CORNER_VECTORS, 15,
+		port_vk_make_pipeline(port_vk_pixel_vertex, shader->module, port_vk_pixel_layout, 0, 15,
 			&shader->pipeline);
 	free(words);
 	if (shader->made)
@@ -3069,15 +3082,19 @@ int port_vulkan_clear_some(struct port_target const *target, DWORD x, DWORD y, D
 #define PORT_VULKAN_UNIFORM_SLOT 1024            /* 50 vectors of four floats (graphics_shader.c), rounded up to
                                                     256 bytes, the largest alignment a host may ask of a slot */
 #define PORT_VULKAN_PIPELINES 2048
-#define PORT_VULKAN_PIXEL_FLOATS (4 * PORT_VULKAN_CORNER_VECTORS)
-#if 4 * PORT_VULKAN_CORNER_VECTORS != PORT_PIXEL_CORNER_FLOATS
-#error "a pixel stage corner's floats differ from graphics.h's"
+/* round 354: a pixel stage triangle in the corners' buffer: its three
+   corners (the place, the two colours, four coordinates, the fog factor,
+   one over w, the place as the software path takes it) and its record
+   (its four levels of detail, its depth plane or its plane of 1/w, its
+   first float, its flag and one over its area, its planes of each
+   coordinate over w on the four stages, and (round 346) the window z's
+   plane): graphics.h's PORT_PIXEL_TRIANGLE_FLOATS; before, three corners
+   of 96 floats, each with the triangle's numbers */
+#define PORT_VULKAN_TRIANGLE_FLOATS PORT_PIXEL_TRIANGLE_FLOATS
+#if PORT_PIXEL_CORNER_FLOATS % 4 || PORT_PIXEL_RECORD_FLOATS % 4 || \
+	PORT_PIXEL_RECORD_Z_PLANE + 4 > PORT_PIXEL_RECORD_FLOATS
+#error "a pixel stage triangle's floats are not graphics.h's"
 #endif
-                                                 /* a corner: the place, the two colours, four coordinates, its
-                                                    triangle's four levels of detail and its depth plane (or its
-                                                    plane of 1/w), the fog factor, its planes of each
-                                                    coordinate over w on the four stages, and (round 346) the
-                                                    window z's plane */
 
 struct port_vulkan_texture
 {
@@ -4507,6 +4524,9 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 	int i, compare = port_vk_texture_compare_on(), same = 0;
 	if (!s->on || !s->bits || !s->width || !s->height)
 		return NULL;
+	/* round 354: the texture's bytes with every queued software draw in
+	   them (a render target read as a texture) */
+	port_raster_wait();
 	/* a depth texture read through the shadow compare (round 344): its
 	   image holds each texel's depth itself (PORT_SHADOW_RAW), which the
 	   shaders compare before the filter weighs the texels
@@ -4809,7 +4829,7 @@ static VkPipeline port_vk_pixel_pipeline(struct port_vulkan_pipeline_key const *
 	depth_state.back = depth_state.front;
 	depth_state.maxDepthBounds = 1.0f;
 	entry->made = port_vk_make_pipeline_with(port_vk_pixel_vertex, port_vk_shaders[key->shader].module,
-		port_vk_pixel_layout, PORT_VULKAN_CORNER_VECTORS, &blend_state, key->pass ? &depth_state : NULL,
+		port_vk_pixel_layout, 0, &blend_state, key->pass ? &depth_state : NULL,
 		key->pass == 2 ? port_vk_depth_pass : key->pass ? port_vk_both_pass : port_vk_render_pass, 1, &entry->pipeline);
 	port_vk_pixel_count[entry->made ? PORT_VKP_PIPELINES : PORT_VKP_PIPELINES_REFUSED]++;
 	return entry->made ? entry->pipeline : VK_NULL_HANDLE;
@@ -5223,18 +5243,26 @@ static int port_vulkan_pixel_draw_timed(struct port_target const *target, struct
 		   (graphics_raster.c) */
 		DWORD half = PORT_HOST_VIEWPORT_HALF;
 		float scale = 1.0f / (float)half, blend_color[4];
-		size_t corner_bytes = PORT_VULKAN_PIXEL_FLOATS * sizeof(float);
+		size_t triangle_bytes = PORT_VULKAN_TRIANGLE_FLOATS * sizeof(float);
 		unsigned first = 0;
 		port_vk_word_color(pixel->blend_color, blend_color);
 		while (first < count && x0 < x1 && y0 < y1 && port_vulkan_state > 0)
 		{
-			size_t room = (port_vk_vertex_limit() - port_vk_vertex_used) / (3 * corner_bytes);
+			/* round 354: the draw's triangles start on a whole triangle's
+			   step from the part's start (the corners of the first
+			   geometry, 8 floats each, may lie before them), so the vertex
+			   shader finds a triangle from its vertex's number alone: the
+			   draw's first vertex is three times the first triangle's
+			   number */
+			size_t at = (port_vk_vertex_used + triangle_bytes - 1) / triangle_bytes * triangle_bytes;
+			size_t limit = port_vk_vertex_limit();
+			size_t room = at < limit ? (limit - at) / triangle_bytes : 0;
 			unsigned some = count - first, t;
+			uint32_t first_vertex = (uint32_t)(3 * (at / triangle_bytes));
 			VkRenderPassBeginInfo pass;
 			VkViewport view;
 			VkRect2D scissor;
 			VkDescriptorSet set;
-			VkDeviceSize offset = PORT_VK_PART * PORT_VULKAN_VERTEX_BYTES + port_vk_vertex_used;
 			float *corner;
 			int query;
 			if (room == 0 || port_vk_uniform_used >= PORT_VULKAN_UNIFORM_SLOTS ||
@@ -5252,10 +5280,12 @@ static int port_vulkan_pixel_draw_timed(struct port_target const *target, struct
 				some = (unsigned)room;
 			if (!port_vk_pixel_set(pixel, textures, samplers, image ? image->view : VK_NULL_HANDLE, &set))
 				break;
+			port_vk_vertex_used = at;
 			corner = port_vk_vertex_floats + (PORT_VK_PART * PORT_VULKAN_VERTEX_BYTES + port_vk_vertex_used) / sizeof(float);
 			for (t = 0; t < some; t++)
 			{
 				struct port_triangle const *triangle = &triangles[first + t];
+				float *record = corner + PORT_PIXEL_RECORD;
 				/* weighed through 1/w as the software path weighs it, or
 				   evenly on the screen (w 1); with the depth on w always
 				   through w, which the fragment shader reads back */
@@ -5307,8 +5337,9 @@ static int port_vulkan_pixel_draw_timed(struct port_target const *target, struct
 				   that weighs the pixel's parts itself reads its three
 				   corners back (graphics_shader.c's port_weigh_ids) */
 				int through_w = port_triangle_perspective(triangle);
-				float first_corner = (float)(port_vk_vertex_used / sizeof(float) + 3u * t * PORT_VULKAN_PIXEL_FLOATS);
-				for (i = 0; i < 3; i++, corner += PORT_VULKAN_PIXEL_FLOATS)
+				float first_corner = (float)(port_vk_vertex_used / sizeof(float) + (size_t)t * PORT_VULKAN_TRIANGLE_FLOATS);
+				long step_x[3] = { 0, 0, 0 }, step_y[3] = { 0, 0, 0 };
+				for (i = 0; i < 3; i++, corner += PORT_PIXEL_CORNER_FLOATS)
 				{
 					float w = even ? 1.0f : triangle->w[i];
 					/* the middle of the host's depth range: the shader
@@ -5321,35 +5352,53 @@ static int port_vulkan_pixel_draw_timed(struct port_target const *target, struct
 					corner[1] = y * scale * w;
 					corner[2] = z * w;
 					corner[3] = w;
-					memcpy(corner + 4, triangle->color[i], 4 * sizeof(float));
-					memcpy(corner + 8, triangle->specular[i], 4 * sizeof(float));
-					memcpy(corner + 12, triangle->texture[i], 16 * sizeof(float));
-					memcpy(corner + 28, lods, sizeof(lods));
-					memcpy(corner + 32, plane, sizeof(plane));
-					corner[40] = triangle->fog[i];
-					corner[41] = 0.0f;
-					corner[PORT_PIXEL_CORNER_FIRST] = first_corner;
-					corner[PORT_PIXEL_CORNER_THROUGH_W] = through_w ? 1.0f : 0.0f;
+					memcpy(corner + PORT_PIXEL_CORNER_COLOR, triangle->color[i], 4 * sizeof(float));
+					memcpy(corner + PORT_PIXEL_CORNER_SPECULAR, triangle->specular[i], 4 * sizeof(float));
+					memcpy(corner + PORT_PIXEL_CORNER_TEXTURE, triangle->texture[i], 16 * sizeof(float));
+					corner[PORT_PIXEL_CORNER_FOG] = triangle->fog[i];
+					/* round 354: one over the corner's w, as the software
+					   path works it out once a triangle (graphics_raster.c's
+					   port_raster_band, over_w), where the shader divided at
+					   every pixel */
+					corner[PORT_PIXEL_CORNER_OVER_W] = through_w ? 1.0f / triangle->w[i] : 1.0f;
 					/* the place as the software path takes it: as it is
 					   for its planes, in steps for its edges */
 					corner[PORT_PIXEL_CORNER_X] = triangle->x[i];
 					corner[PORT_PIXEL_CORNER_Y] = triangle->y[i];
 					if (through_w)
 					{
-						long step_x = 0, step_y = 0;
-						port_raster_snap(triangle->x[i], &step_x);
-						port_raster_snap(triangle->y[i], &step_y);
-						corner[PORT_PIXEL_CORNER_X] = (float)step_x;
-						corner[PORT_PIXEL_CORNER_Y] = (float)step_y;
+						port_raster_snap(triangle->x[i], &step_x[i]);
+						port_raster_snap(triangle->y[i], &step_y[i]);
+						corner[PORT_PIXEL_CORNER_X] = (float)step_x[i];
+						corner[PORT_PIXEL_CORNER_Y] = (float)step_y[i];
 					}
-					memcpy(corner + 44, lod_planes.p, sizeof(lod_planes.p));
-					corner[PORT_PIXEL_CORNER_Z_PLANE] = z_plane[0];
-					corner[PORT_PIXEL_CORNER_Z_PLANE + 1] = z_plane[1];
-					corner[PORT_PIXEL_CORNER_Z_PLANE + 2] = z_plane[2];
-					corner[PORT_PIXEL_CORNER_Z_PLANE + 3] = 0.0f;
 				}
+				/* the record: the triangle's own numbers, once */
+				memcpy(record + PORT_PIXEL_RECORD_LODS, lods, sizeof(lods));
+				memcpy(record + PORT_PIXEL_RECORD_PLANE, plane, sizeof(plane));
+				record[PORT_PIXEL_RECORD_FIRST] = first_corner;
+				record[PORT_PIXEL_RECORD_THROUGH_W] = through_w ? 1.0f : 0.0f;
+				/* round 354: one over the area in steps, as the software path
+				   takes it (1.0f / (float) of its size: port_raster_band's
+				   over_area), with the area's sign; the shader worked the
+				   area out again at every pixel (the same bits: a float
+				   turned is exact) */
+				record[PORT_PIXEL_RECORD_OVER_AREA] = 0.0f;
+				if (through_w)
+				{
+					long long area = (long long)(step_x[1] - step_x[0]) * (step_y[2] - step_y[0]) -
+						(long long)(step_y[1] - step_y[0]) * (step_x[2] - step_x[0]);
+					float over = 1.0f / (float)(area < 0 ? -area : area);
+					record[PORT_PIXEL_RECORD_OVER_AREA] = area < 0 ? -over : over;
+				}
+				memcpy(record + PORT_PIXEL_RECORD_LOD_PLANES, lod_planes.p, sizeof(lod_planes.p));
+				record[PORT_PIXEL_RECORD_Z_PLANE] = z_plane[0];
+				record[PORT_PIXEL_RECORD_Z_PLANE + 1] = z_plane[1];
+				record[PORT_PIXEL_RECORD_Z_PLANE + 2] = z_plane[2];
+				record[PORT_PIXEL_RECORD_Z_PLANE + 3] = 0.0f;
+				corner += PORT_PIXEL_RECORD_FLOATS;
 			}
-			port_vk_vertex_used += (size_t)some * 3 * corner_bytes;
+			port_vk_vertex_used += (size_t)some * triangle_bytes;
 			if (image)
 				port_vk_layout(image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 			if (depth)
@@ -5386,11 +5435,12 @@ static int port_vulkan_pixel_draw_timed(struct port_target const *target, struct
 			vkCmdSetStencilReference(port_vk_commands, VK_STENCIL_FACE_FRONT_AND_BACK, pixel->stencil_reference);
 			vkCmdBindDescriptorSets(port_vk_commands, VK_PIPELINE_BIND_POINT_GRAPHICS, port_vk_pixel_layout, 0, 1, &set,
 				0, NULL);
-			vkCmdBindVertexBuffers(port_vk_commands, 0, 1, &port_vk_vertex_buffer, &offset);
 			if (query >= 0)
 				vkCmdBeginQuery(port_vk_commands, port_vk_query_pool, (uint32_t)query,
 					port_vk_query_precise ? VK_QUERY_CONTROL_PRECISE_BIT : 0);
-			vkCmdDraw(port_vk_commands, some * 3, 1, 0, 0);
+			/* round 354: no vertex buffer; the vertex shader reads the
+			   corners' buffer at its vertex's number */
+			vkCmdDraw(port_vk_commands, some * 3, 1, first_vertex, 0);
 			if (query >= 0)
 				vkCmdEndQuery(port_vk_commands, port_vk_query_pool, (uint32_t)query);
 			first += some;

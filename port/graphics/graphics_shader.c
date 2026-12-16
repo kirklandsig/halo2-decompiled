@@ -131,7 +131,7 @@ enum
 	OP_NOT = 168, OP_SELECT = 169, OP_FEQUAL = 180, OP_FNOTEQUAL = 182, OP_FLESS = 184, OP_FGREATER = 186,
 	OP_FLESSEQUAL = 188, OP_FGREATEREQUAL = 190, OP_PHI = 245, OP_MERGE = 247, OP_LABEL = 248, OP_BRANCH = 249,
 	OP_BRANCH_IF = 250, OP_KILL = 252, OP_RETURN = 253, OP_IMAGE_READ = 98,
-	OP_IMUL = 132, OP_SMUL_EXTENDED = 152, OP_IEQUAL = 170, OP_INOTEQUAL = 171, OP_UGREATER = 172, OP_SGREATER = 173, OP_ULESS = 176,
+	OP_IMUL = 132, OP_SDIV = 135, OP_SMUL_EXTENDED = 152, OP_IEQUAL = 170, OP_INOTEQUAL = 171, OP_UGREATER = 172, OP_SGREATER = 173, OP_ULESS = 176,
 	OP_SHIFT_LEFT_LOGICAL = 196
 };
 /* the GLSL450 extended instructions used */
@@ -364,44 +364,107 @@ static void port_spirv_head(struct port_spirv *s, uint32_t model, uint32_t funct
 
 /* ---- the vertex shader ---- */
 
-/* input 0 the place (already given the way the device puts the window:
-   graphics_vulkan.c), inputs 1 to 6 the colour, the specular colour and
-   the four texture coordinates, input 7 the triangle's level of detail on
-   the four stages and inputs 8 and 9 its depth plane or its plane of 1/w
-   (the same at its three corners, and passed on flat), input 10 the fog
-   factor in its first part, inputs 11 to 22 its planes of each coordinate
-   over w on the four stages (flat; port_lod_planes's numbers in order),
-   input 23 (round 346) the window z's plane with the depth on z (flat:
-   port_triangle_z_plane's first three numbers), passed on as outputs 0 to
-   22 */
+/* what the vertex shader passes on, by row: row 0 the place (already
+   given the way the device puts the window: graphics_vulkan.c), rows 1
+   to 6 the colour, the specular colour and the four texture coordinates,
+   row 7 the triangle's level of detail on the four stages and rows 8 and
+   9 its depth plane or its plane of 1/w, with the triangle's first float
+   in the buffer, its flag and (round 354) one over its area (flat), row 10
+   the fog factor in its first part (round 354: then one over the corner's
+   w and its x and y as the software path takes them), rows 11 to 22 its
+   planes of each coordinate over w on the four stages (flat;
+   port_lod_planes's numbers in order), row 23 (round 346) the window z's
+   plane with the depth on z (flat: port_triangle_z_plane's first three
+   numbers); rows 1 to 23 are the fragment shader's inputs 0 to 22.
+   Before round 354 each row was a vertex input of its own, the corner 24
+   vectors; now the shader reads the rows from the corners' buffer
+   (graphics.h's PORT_PIXEL_TRIANGLE_FLOATS): the place, the colours, the
+   coordinates and the fog row from its corner, the rest from its
+   triangle's record */
 #define PORT_CORNER_VECTORS 24
 /* what the fragment shader takes of them: all but the place */
 #define PORT_FRAGMENT_INPUTS (PORT_CORNER_VECTORS - 1)
+/* where row r lies: in the corner (0) or the record (1), and its first float there */
+static int port_corner_row(int r, int *in_record)
+{
+	*in_record = !(r <= 6 || r == 10);
+	if (r <= 6)
+		return 4 * r;
+	if (r == 10)
+		return PORT_PIXEL_CORNER_FOG;
+	return r <= 9 ? PORT_PIXEL_RECORD_LODS + 4 * (r - 7) : PORT_PIXEL_RECORD_LOD_PLANES + 4 * (r - 11);
+}
+typedef char port_check_corner_rows[PORT_PIXEL_RECORD_PLANE == 4 && PORT_PIXEL_RECORD_LOD_PLANES == 12 &&
+	PORT_PIXEL_RECORD_Z_PLANE == PORT_PIXEL_RECORD_LOD_PLANES + 48 && PORT_PIXEL_CORNER_FOG == 28 &&
+	PORT_PIXEL_CORNER_X == 30 && PORT_PIXEL_CORNER_Y == 31 ? 1 : -1];
 uint32_t *port_shader_vertex(size_t *count)
 {
 	struct port_spirv s;
-	uint32_t inputs[PORT_CORNER_VECTORS], outputs[PORT_CORNER_VECTORS], interface[2 * PORT_CORNER_VECTORS], function, i;
+	uint32_t outputs[PORT_CORNER_VECTORS], interface[PORT_CORNER_VECTORS + 1], function, i;
+	uint32_t t_floats, t_block, p_block, p_float, p_in_int, corners, vertex_index;
+	uint32_t index, triangle, which, start, corner, record;
 	port_spirv_start(&s);
 	for (i = 0; i < PORT_CORNER_VECTORS; i++)
 	{
-		inputs[i] = port_variable(&s, s.p_in_vec4, 1);
 		outputs[i] = port_variable(&s, s.p_out_vec4, 3);
-		interface[i] = inputs[i];
-		interface[PORT_CORNER_VECTORS + i] = outputs[i];
-		PORT_OP(&s, &s.notes, OP_DECORATE, inputs[i], 30, i);           /* Location */
+		interface[i] = outputs[i];
 		if (i == 0)
 			PORT_OP(&s, &s.notes, OP_DECORATE, outputs[i], 11, 0);      /* BuiltIn Position */
 		else
-			PORT_OP(&s, &s.notes, OP_DECORATE, outputs[i], 30, i - 1);
+			PORT_OP(&s, &s.notes, OP_DECORATE, outputs[i], 30, i - 1);  /* Location */
 		if ((i >= 7 && i <= 9) || i >= 11)
 			PORT_OP(&s, &s.notes, OP_DECORATE, outputs[i], 14);         /* Flat */
 	}
+	/* the vertex's number (the draw's first vertex counted in: three a
+	   triangle, from the triangle's number in the buffer, graphics_vulkan.c) */
+	p_in_int = port_id(&s);
+	PORT_OP(&s, &s.globals, OP_POINTER, p_in_int, 1, s.t_int);           /* Input */
+	vertex_index = port_variable(&s, p_in_int, 1);
+	PORT_OP(&s, &s.notes, OP_DECORATE, vertex_index, 11, 42);           /* BuiltIn VertexIndex */
+	interface[PORT_CORNER_VECTORS] = vertex_index;
+	/* the corners' buffer, as the fragment shader's: a block of floats,
+	   read only, set 0, binding 5 */
+	t_floats = port_id(&s);
+	t_block = port_id(&s);
+	p_block = port_id(&s);
+	p_float = port_id(&s);
+	PORT_OP(&s, &s.globals, OP_RUNTIME_ARRAY, t_floats, s.t_float);
+	PORT_OP(&s, &s.notes, OP_DECORATE, t_floats, 6, 4);                 /* ArrayStride 4 */
+	PORT_OP(&s, &s.globals, OP_STRUCT, t_block, t_floats);
+	PORT_OP(&s, &s.notes, OP_DECORATE, t_block, 3);                     /* BufferBlock */
+	PORT_OP(&s, &s.notes, OP_MEMBER_DECORATE, t_block, 0, 35, 0);       /* Offset 0 */
+	PORT_OP(&s, &s.notes, OP_MEMBER_DECORATE, t_block, 0, 24);          /* NonWritable */
+	PORT_OP(&s, &s.globals, OP_POINTER, p_block, 2, t_block);
+	PORT_OP(&s, &s.globals, OP_POINTER, p_float, 2, s.t_float);
+	corners = port_variable(&s, p_block, 2);
+	PORT_OP(&s, &s.notes, OP_DECORATE, corners, 34, 0);                 /* DescriptorSet 0 */
+	PORT_OP(&s, &s.notes, OP_DECORATE, corners, 33, 5);                 /* Binding 5 */
 	function = port_id(&s);
-	port_spirv_head(&s, 0, function, interface, 2 * PORT_CORNER_VECTORS);
+	port_spirv_head(&s, 0, function, interface, PORT_CORNER_VECTORS + 1);
 	PORT_OP(&s, &s.code, OP_FUNCTION, s.t_void, function, 0, s.t_function);
 	PORT_OP(&s, &s.code, OP_LABEL, port_id(&s));
+	/* the triangle (the vertex's number over three), the corner (what is
+	   left), and where each starts */
+	index = port_load(&s, s.t_int, vertex_index);
+	triangle = port_bin(&s, OP_SDIV, s.t_int, index, port_i(&s, 3));
+	which = port_bin(&s, OP_ISUB, s.t_int, index, port_bin(&s, OP_IMUL, s.t_int, triangle, port_i(&s, 3)));
+	start = port_bin(&s, OP_IMUL, s.t_int, triangle, port_int(&s, PORT_PIXEL_TRIANGLE_FLOATS));
+	corner = port_bin(&s, OP_IADD, s.t_int, start, port_bin(&s, OP_IMUL, s.t_int, which, port_i(&s, PORT_PIXEL_CORNER_FLOATS)));
+	record = port_bin(&s, OP_IADD, s.t_int, start, port_int(&s, PORT_PIXEL_RECORD));
 	for (i = 0; i < PORT_CORNER_VECTORS; i++)
-		PORT_OP(&s, &s.code, OP_STORE, outputs[i], port_load(&s, s.t_vec4, inputs[i]));
+	{
+		int in_record, at = port_corner_row((int)i, &in_record), c;
+		uint32_t part[4], vector = port_id(&s);
+		for (c = 0; c < 4; c++)
+		{
+			uint32_t pointer = port_id(&s);
+			PORT_OP(&s, &s.code, OP_ACCESS, p_float, pointer, corners, port_i(&s, 0),
+				port_bin(&s, OP_IADD, s.t_int, in_record ? record : corner, port_i(&s, at + c)));
+			part[c] = port_load(&s, s.t_float, pointer);
+		}
+		PORT_OP(&s, &s.code, OP_CONSTRUCT, s.t_vec4, vector, part[0], part[1], part[2], part[3]);
+		PORT_OP(&s, &s.code, OP_STORE, outputs[i], vector);
+	}
 	PORT_OP(&s, &s.code, OP_RETURN);
 	PORT_OP(&s, &s.code, OP_FUNCTION_END);
 	return port_spirv_finish(&s, count);
@@ -1222,8 +1285,8 @@ static uint32_t port_weigh_ids(struct port_fragment *f, uint32_t loaded[PORT_FRA
 	   order turns it */
 	PORT_OP(s, &s->code, OP_LABEL, by_w);
 	{
-		uint32_t X[3], Y[3], P, Q, flipped, sum, size, over_area;
-		struct port_wide E[3], area;
+		uint32_t X[3], Y[3], P, Q, sum, over_area;
+		struct port_wide E[3];
 		/* the places in steps as integers: the corners' (whole steps, from
 		   port_raster_snap, on a triangle weighed through 1/w) and the
 		   pixel's centre (the whole pixel times the step) */
@@ -1239,18 +1302,20 @@ static uint32_t port_weigh_ids(struct port_fragment *f, uint32_t loaded[PORT_FRA
 		E[2] = port_edge_wide(s, X[0], Y[0], X[1], Y[1], P, Q);
 		E[0] = port_edge_wide(s, X[1], Y[1], X[2], Y[2], P, Q);
 		E[1] = port_edge_wide(s, X[2], Y[2], X[0], Y[0], P, Q);
-		area = port_edge_wide(s, X[0], Y[0], X[1], Y[1], X[2], Y[2]);
-		flipped = port_wide_negative(s, area);
-		/* (float) of the area's size, and of each edge turned with the
-		   triangle: the float of a number turned is the float turned */
-		size = port_wide_float(s, area);
-		size = port_select(s, flipped, port_neg(s, size), size);
-		over_area = port_xdiv(s, one, size);
+		/* one over the area's size (1.0f / (float) of it, as the software
+		   path works it out once a triangle) with the area's sign, and
+		   each corner's one over w: round 354, worked out by
+		   graphics_vulkan.c once a triangle (the record's, flat, and the
+		   corner's), where the shader worked out the area again and four
+		   divisions at every pixel. The edge turned with a triangle turned
+		   the other way times one over the size is the edge times one
+		   over the size turned: a float turned is exact, so the share has
+		   the bits it had */
+		over_area = loaded[8][3];
 		for (i = 0; i < 3; i++)
 		{
 			uint32_t edge = port_wide_float(s, E[i]);
-			uint32_t over_w = port_xdiv(s, one, port_corner_ids(f, g.base[i], PORT_PIXEL_CORNER_W));
-			edge = port_select(s, flipped, port_neg(s, edge), edge);
+			uint32_t over_w = port_corner_ids(f, g.base[i], PORT_PIXEL_CORNER_OVER_W);
 			g.share[i] = port_xmul(s, port_xmul(s, edge, over_area), over_w);
 		}
 		sum = port_xadd(s, port_xadd(s, g.share[0], g.share[1]), g.share[2]);

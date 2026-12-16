@@ -716,6 +716,21 @@ def run_frame_tests(objs, log, report, require_vulkan):
                     "FAILS (%r)" % given))
                 if not fine:
                     status = 1
+                # round 354 (lane 2's request of its round 239): the device
+                # waits for the software path's queued draws at the top of
+                # every present (one a frame up to the frame file's frame,
+                # whose notes are taken at its present) and before the
+                # frame file and the locks (more in all)
+                waits = next(([int(x) for x in line.split("\t")[1].split(", ")] for line in lines
+                              if line.startswith("waits for the software path's queued draws")), None)
+                number = next((int(line.split("\t")[1]) for line in lines if line.startswith("frame\t")), 0)
+                fine = waits is not None and number == FRAME_FILE_NUMBER and waits[1] == number and waits[0] > waits[1]
+                report.append("software path's waits (%s, %s): %s" % (
+                    test, mode, "%d at the tops of the %d presents up to the frame file's frame %d, %d in all" % (
+                        waits[1], number, FRAME_FILE_NUMBER, waits[0]) if fine else
+                    "FAILS (%r, frame %d)" % (waits, number)))
+                if not fine:
+                    status = 1
             if stem == "pixel_test" and mode in ("headless", "vulkan", "vulkan-check") and \
                     (mode == "headless" or backend.startswith("vulkan")):
                 # pixel_test.cpp's two tests: ended, then read in the other

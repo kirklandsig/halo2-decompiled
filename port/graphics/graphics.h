@@ -361,6 +361,23 @@ int port_primitive_culled(D3DPRIMITIVETYPE primitive);
 struct port_pixel_state;
 unsigned long port_raster(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
 	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel);
+/* round 354 (lane 2's request of its round 239, so the software path
+   can draw behind the device's thread): graphics_raster.c's wait until
+   every draw port_raster has queued is drawn. Lane 2 defines it; until
+   then graphics_target.c's weak definition stands in (nothing to wait
+   for: every draw is drawn before port_raster returns), and the link
+   takes graphics_raster.c's in its place once it is there. The device
+   calls it through port_raster_wait before anything reads or writes
+   memory a queued draw may still write, or reads what it counts: a
+   software clear, the swizzled target's copy in rows (taken and given
+   back), a visibility test's count, the present and the frame file, the
+   locks of a texture, a cube map's face, a volume, a palette and a
+   surface, the device's and a resource's busy calls and the callbacks,
+   and the backend's reads and writes of the memory (graphics_target.c,
+   graphics_resources.c, graphics_visibility.c, graphics_push.c,
+   graphics_vulkan.c) */
+void port_raster_finish(void);
+void port_raster_wait(void);
 /* the triangles the cull mode keeps (D3DRS_CULLMODE: 0 none, 0x901 drops
    those whose corners turn anticlockwise on the screen, 0x900 those that
    turn clockwise), packed to the front; how many are left */
@@ -642,6 +659,28 @@ struct port_lod_planes
 	DWORD needs;                                  /* a bit per stage whose coordinates a cube map or dot-product
 	                                                 read needs at the pixel (port_pixel_lookup_needs) */
 };
+/* the largest whole number not above x, as the C library's floorf gives
+   it, without the call (round 354, lane 2's port_floor of its round 236,
+   for every file: on the 32-bit host floorf is a library call, and the
+   vertex programs' address and exp and log steps took 12.6% of the main
+   thread's time in it on Vulkan). A float of 2^23 or more in size, not a
+   number or infinite, is whole already and comes back as it is (written
+   as two compares, so that this header needs no math.h); below, the
+   truncation is exact, one less when it went up, and x itself when x is
+   whole (so -0 stays -0). The one difference from floorf: a signalling
+   not-a-number comes back unquieted, so a caller that hands it on
+   unchanged sees the signalling bit (every caller in port/graphics
+   computes with the result or converts it first). */
+static inline float port_floorf(float x)
+{
+	float f;
+	if (!(x < 8388608.0f && x > -8388608.0f))
+		return x;
+	f = (float)(long)x;
+	if (f == x)
+		return x;
+	return f > x ? f - 1.0f : f;
+}
 /* the planes of a triangle: for the stages that are on when it is weighed
    through 1/w, and for the stages a cube map or dot-product read needs;
    0 (nothing per pixel) for any other triangle */
@@ -706,6 +745,23 @@ int port_pixel_plan_finish(struct port_pixel_plan *plan, unsigned band, struct p
 	float color[4], DWORD destination);
 void port_pixel_plan_bytes(struct port_pixel_plan *plan, unsigned band, int same);
 int port_pixel_rounds_nearest(void);
+/* round 354 (lane 2's request of its round 239): the plan's spans, lane
+   2's round 238 (graphics_pixel.c's part headed "round 238"): whether the
+   plan shades a row's pixels a span at a time; a pixel of the span given
+   in its lane (its textures read and its inputs kept), and the span's
+   pixels shaded together, each pixel's colour into out by lane. The
+   definitions are lane 2's. */
+int port_pixel_plan_spans(struct port_pixel_plan const *plan);
+void port_pixel_plan_span_pixel(struct port_pixel_plan *plan, unsigned band, unsigned lane,
+	struct port_pixel_state const *state, float const diffuse[4], float const specular[4], float const texture[4][4],
+	float fog);
+void port_pixel_plan_span_shade(struct port_pixel_plan *plan, unsigned band, unsigned lanes,
+	struct port_pixel_state const *state, float out[][4]);
+/* round 354 (lane 2's request of its round 240): the triangle's planes set
+   out once a triangle for port_pixel_plan_lods_at (lane 2's round 240;
+   graphics_raster.c calls it where it takes the triangle's planes). The
+   definition is lane 2's. */
+void port_pixel_plan_lods_triangle(struct port_pixel_plan *plan, unsigned band, struct port_lod_planes const *planes);
 /* with the alpha test on, how close the colour's alpha, as the byte the
    test compares, is to its reference: PORT_CLOSE_ALPHA within one step,
    PORT_CLOSE_ALPHA_FOUR within four, else 0 */
@@ -936,6 +992,10 @@ struct port_target_counts
 		DWORD width, height;
 		unsigned long draws, clears;
 	} swizzled_shapes[8];
+	/* round 354: the device's waits for the software path's queued draws
+	   (port_raster_wait: port_raster_finish called), and of them those at
+	   the top of a present */
+	unsigned long raster_waits, raster_waits_presenting;
 };
 extern struct port_target_counts port_target_counts;
 
@@ -1133,30 +1193,54 @@ struct port_shader_key
 	DWORD blend_source, blend_destination, blend_operation;
 };
 void port_shader_key_of(struct port_pixel_state const *state, struct port_shader_key *key);
-/* a pixel stage corner in the corners' buffer (graphics_vulkan.c writes
-   it, the fragment shader reads its triangle's three corners back when
-   it weighs them itself): its floats, and where the parts lie in it. The
-   place (0 to 3, its w at 3), the colour (4), the specular colour (8), the
-   four texture coordinates (12), the fog factor (40); the triangle's first
-   corner's number in the buffer and 1 for a triangle weighed through 1/w
-   (37 and 38, passed on flat); the corner's x and y in the window as the
-   software rasteriser takes them (42 and 43: its place for a triangle with
-   one w, its place in steps, port_raster_snap, for one weighed through
-   1/w); round 346: with the depth on z, the window z at the triangle's
-   first corner (the depth offset in it) and its changes across a pixel
-   in x and in y (port_triangle_z_plane's first three; 92 to 94, flat; the
-   place less a half is the planes' at 35 and 36) */
-#define PORT_PIXEL_CORNER_FLOATS 96
-#define PORT_PIXEL_CORNER_Z_PLANE 92
+/* a pixel stage triangle in the corners' buffer (graphics_vulkan.c writes
+   it; the vertex shader reads its corners and its record, and the
+   fragment shader its three corners when it weighs them itself). Round
+   354: the triangle's three corners of PORT_PIXEL_CORNER_FLOATS each, one
+   after another, then its record of PORT_PIXEL_RECORD_FLOATS, the
+   numbers that are the whole triangle's, once (before, each corner was 96
+   floats with the triangle's numbers in every one: 288 floats a triangle,
+   now 160). The triangle's first float is its number in the buffer
+   (counted from the part's start), on a whole triangle's step, so the
+   vertex shader finds it from the vertex's own number alone.
+   A corner: the place (0 to 3, its w at 3), the colour (4), the specular
+   colour (8), the four texture coordinates (12), the fog factor (28);
+   round 354: for a triangle weighed through 1/w, one over the corner's w
+   (29), as the software path works it out once a triangle
+   (graphics_raster.c); the corner's x and y in the window as the software
+   rasteriser takes them (30 and 31: its place for a triangle with one w,
+   its place in steps, port_raster_snap, for one weighed through 1/w). */
+#define PORT_PIXEL_CORNER_FLOATS 32
 #define PORT_PIXEL_CORNER_W 3
 #define PORT_PIXEL_CORNER_COLOR 4
 #define PORT_PIXEL_CORNER_SPECULAR 8
 #define PORT_PIXEL_CORNER_TEXTURE 12
-#define PORT_PIXEL_CORNER_FOG 40
-#define PORT_PIXEL_CORNER_FIRST 37
-#define PORT_PIXEL_CORNER_THROUGH_W 38
-#define PORT_PIXEL_CORNER_X 42
-#define PORT_PIXEL_CORNER_Y 43
+#define PORT_PIXEL_CORNER_FOG 28
+#define PORT_PIXEL_CORNER_OVER_W 29
+#define PORT_PIXEL_CORNER_X 30
+#define PORT_PIXEL_CORNER_Y 31
+/* the record, after the three corners: the triangle's level of detail on
+   the four stages (0); its depth plane or its plane of 1/w (4 to 8,
+   port_triangle_depth_plane's five); the triangle's first float in the
+   buffer (9) and 1 for a triangle weighed through 1/w (10); round 354:
+   for one weighed through 1/w, one over its area in steps as the software
+   path takes it, with the area's sign (11: the shader turns no edge); its
+   planes of each coordinate over w on the four stages (12 to 59,
+   port_lod_planes's numbers in order); round 346: with the depth on z,
+   the window z at the triangle's first corner (the depth offset in it)
+   and its changes across a pixel in x and in y (60 to 62,
+   port_triangle_z_plane's first three; the place less a half is the
+   plane's at 7 and 8). The vertex shader passes all of it on flat. */
+#define PORT_PIXEL_RECORD (3 * PORT_PIXEL_CORNER_FLOATS)
+#define PORT_PIXEL_RECORD_FLOATS 64
+#define PORT_PIXEL_TRIANGLE_FLOATS (PORT_PIXEL_RECORD + PORT_PIXEL_RECORD_FLOATS)
+#define PORT_PIXEL_RECORD_LODS 0
+#define PORT_PIXEL_RECORD_PLANE 4
+#define PORT_PIXEL_RECORD_FIRST 9
+#define PORT_PIXEL_RECORD_THROUGH_W 10
+#define PORT_PIXEL_RECORD_OVER_AREA 11
+#define PORT_PIXEL_RECORD_LOD_PLANES 12
+#define PORT_PIXEL_RECORD_Z_PLANE 60
 /* a corner's place in the software rasteriser's steps (PORT_RASTER_STEP
    of a pixel, the pixel's centre on the whole step); 0 for a place too far
    out to have one */

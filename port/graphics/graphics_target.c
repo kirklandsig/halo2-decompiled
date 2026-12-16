@@ -192,12 +192,30 @@ static int port_swizzled_describe(struct D3DPixelContainer const *surface, struc
 static BYTE *port_swizzled_rows;
 static size_t port_swizzled_room;
 
+/* round 354 (lane 2's request of its round 239; graphics.h): the queued
+   software draws drawn. Until graphics_raster.c queues draws and defines
+   port_raster_finish itself (a strong name, which the link takes in place
+   of this weak one), every draw is drawn before port_raster returns and
+   there is nothing to wait for */
+__attribute__((weak)) void port_raster_finish(void)
+{
+}
+
+void port_raster_wait(void)
+{
+	port_target_counts.raster_waits++;
+	port_raster_finish();
+}
+
 static int port_swizzled_open(struct port_target const *swizzled, struct port_target *rows)
 {
 	size_t bytes = (size_t)swizzled->width * swizzled->height * 4;
 	DWORD x, y;
 	DWORD const *memory = (DWORD const *)swizzled->bits;
 	DWORD *linear;
+	/* round 354: a draw still queued on the copy in rows (one copy for
+	   every swizzled target) is drawn and given back first */
+	port_raster_wait();
 	if (port_swizzled_room < bytes)
 	{
 		BYTE *more = realloc(port_swizzled_rows, bytes);
@@ -224,6 +242,8 @@ static void port_swizzled_close(struct port_target const *swizzled)
 	DWORD x, y;
 	DWORD *memory = (DWORD *)swizzled->bits;
 	DWORD const *linear = (DWORD const *)port_swizzled_rows;
+	/* round 354: the draws on the copy drawn before it goes back */
+	port_raster_wait();
 	for (y = 0; y < swizzled->height; y++)
 		for (x = 0; x < swizzled->width; x++)
 			memory[port_swizzle(x, y, swizzled->width, swizzled->height)] = linear[(size_t)y * swizzled->width + x];
@@ -315,6 +335,8 @@ static void port_software_clear(struct port_target const *target, DWORD x, DWORD
 	DWORD mask, D3DCOLOR color)
 {
 	DWORD row, column;
+	/* round 354: the clear comes after the draws queued before it */
+	port_raster_wait();
 	for (row = 0; row < height; row++)
 	{
 		DWORD *pixels = (DWORD *)(target->bits + (size_t)(y + row) * target->pitch) + x;
@@ -1215,6 +1237,9 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 		PORT_NOTE(file, "depth images parked for another target over their memory with their words carried on the "
 			"host device (no copy back)\t%lu\n", port_vulkan_on() ? port_vulkan_depth_carried() : 0ul);
 	}
+	/* round 354 */
+	PORT_NOTE(file, "waits for the software path's queued draws (port_raster_finish), of them at the top of a "
+		"present\t%lu, %lu\n", port_target_counts.raster_waits, port_target_counts.raster_waits_presenting);
 	PORT_NOTE(file, "frame files written\t%lu\n", port_target_counts.frames_written);
 	/* round 352 */
 	PORT_NOTE(file, "frame pictures\t%s\n", port_frame_notes_only ? "none: the notes alone (HALO2_PORT_FRAME_NOTES=1)" :
@@ -1568,6 +1593,8 @@ static void port_frame_file(struct port_target const *target, int due, int copie
 	size_t bytes = (size_t)target->width * target->height * 4;
 	if (!port_frame_file_asked())
 		return;
+	/* round 354: the file's pixels with every queued draw in them */
+	port_raster_wait();
 	/* an awaited copy that never came (the backend went off, or the copy
 	   was passed over) is let go, and the next frame due is taken */
 	if (port_frame_awaited && (!port_vulkan_on() || port_graphics.swaps + 1 > port_frame_awaited + 4))
@@ -1780,6 +1807,9 @@ static void port_target_present_timed(void)
 {
 	struct port_target target;
 	int file_due;
+	/* round 354: the frame holds every draw queued before the present */
+	port_target_counts.raster_waits_presenting++;
+	port_raster_wait();
 	if (!port_back_buffer_target(&target))
 		return;
 	port_window_copied = 0;
