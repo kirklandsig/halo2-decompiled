@@ -180,6 +180,83 @@ def scripts_lobbies():
 
 
 @check
+def scripts_two_copies():
+    """The two-copy system link scripts: the same steps, at the same times,
+    up to the system-link profile choice (start, A, start, A on the native
+    build's sign-in offer, then the main menu's move: two short presses up,
+    since its list wraps round from the first entry to the last, each held
+    under 1 s so that no more than two of the game's reads see it, then A on
+    system link and A on its profile choice). Then the host makes a new game
+    (A on the list's first entry) and starts it from the lobby only after
+    the joining copy has pressed A on its game, which one push of the left
+    stick down, under 250 ms, has focused on the list (the new-game entry
+    is first, the games found after it; the menus repeat a stick's move
+    only after 250 ms). Presses 20 s apart or more."""
+    host = run.read_script(os.path.join(run.SCRIPTS, "system-link-host.txt"))
+    join = run.read_script(os.path.join(run.SCRIPTS, "system-link-join.txt"))
+    for steps, problems in (host, join):
+        assert not problems, problems
+        assert all(s["action"] in ("press", "stick") for s in steps)
+        presses = [s for s in steps if s["action"] == "press" or s["words"][1:] != ["0", "0"]]
+        for a, b in zip(presses, presses[1:]):
+            assert b["time"] - a["time"] >= 20, (a["time"], b["time"])
+    host, join = host[0], join[0]
+
+    def key(s):
+        return (s["time"], s["words"])
+    shared = [key(s) for s in host[:8]]
+    assert shared == [key(s) for s in join[:8]], "the two copies part before the list of games found"
+    assert [w[0] for _, w in shared] == ["start-button", "a-button", "start-button", "a-button",
+                                         "dpad-up", "dpad-up", "a-button", "a-button"], shared
+    assert "sign-in" in host[3]["note"]
+    for s in host[4:6]:
+        assert 0.3 <= float(s["words"][1]) < 1, "one move: one or two of the game's reads, not three"
+    assert "system link" in host[6]["note"]
+    # the host: A on the list's first entry (a new game), then the start in the lobby
+    assert [s["words"][0] for s in host[8:]] == ["a-button", "a-button"]
+    assert "new game" in host[8]["note"] and "pregame lobby" in host[9]["note"]
+    # the joining copy: the left stick down and back under 250 ms, then A on the game found
+    assert [(s["action"], s["words"]) for s in join[8:10]] == [("stick", ["left", "0", "-1"]),
+                                                              ("stick", ["left", "0", "0"])]
+    assert 0 < join[9]["time"] - join[8]["time"] < 0.25, "a longer push can move the focus twice"
+    assert join[10]["action"] == "press" and join[10]["words"][0] == "a-button" and "join" in join[10]["note"]
+    assert len(join) == 11
+    assert join[8]["time"] - host[8]["time"] >= 60, "the host's game needs time to answer the list's search"
+    assert host[9]["time"] - join[10]["time"] >= 60, "the host starts once the joining copy is in the lobby"
+
+
+@check
+def online_loopback():
+    """--online-loopback: link.py's --online-native, the loopback address,
+    this copy's base and the other copies' bases; a later --env wins;
+    bad bases are refused."""
+    out = os.path.join(scratch(), "dry")
+    code, text = capture(["--script", "system-link-host", "--name", "host", "--online-loopback", "47300,47400",
+                          "--out", out, "--dry-run"])
+    assert code == 0
+    words = line(text, "command: ").split()
+    assert words.count("--online-native") == 1
+    env = line(text, "run environment: ")
+    for item in ("PORT_ONLINE_ADDRESS=127.0.0.1", "PORT_ONLINE_PORT_BASE=47300", "PORT_ONLINE_LINK_BASES=47400"):
+        assert item in env, (item, env)
+    settings = json.loads(line(text, "settings: "))
+    assert settings["online_loopback"] == [47300, 47400]
+    code, text = capture(["--name", "one", "--online-loopback", "47300", "--link-arg=--online-native",
+                          "--env", "PORT_ONLINE_PORT_BASE=47500", "--out", out, "--dry-run"])
+    assert line(text, "command: ").split().count("--online-native") == 1
+    ns = argparse.Namespace(data=None, graphics="vulkan", keep_display=False,
+                            env=json.loads(line(text, "settings: "))["env"])
+    env = run.run_environment(ns)
+    assert env["PORT_ONLINE_PORT_BASE"] == "47500" and "PORT_ONLINE_LINK_BASES" not in env
+    for bad in ("47300,47300", "x", "", "64530", "-1"):
+        try:
+            run.main(["--name", "bad", "--online-loopback", bad, "--out", out, "--dry-run"])
+            raise AssertionError("--online-loopback %r was taken" % bad)
+        except SystemExit:
+            pass
+
+
+@check
 def scripts_runtime_reader():
     """The runtime's own reader makes as many steps of each script as
     run.py counts (a press is two), and refuses what run.py refuses."""

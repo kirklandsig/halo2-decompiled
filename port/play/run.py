@@ -13,6 +13,9 @@ files the game opened (game path and result) and where the run stopped
     python3 port/play/run.py --no-data --seconds 20           # start-up and frame loop only
     python3 port/play/run.py --script campaign --dry-run      # the command and settings, no run
     python3 port/play/run.py --clean                          # delete every kept frame and scratch root
+    python3 port/play/run.py --script system-link-host --online-loopback 47300,47400 --name host &
+    python3 port/play/run.py --script system-link-join --online-loopback 47400,47300 --name join
+                                                              # two copies on one machine: a system link game
 
 Everything it writes goes under build/ (git ignores it). The data folder is
 only read: the run's d: drive points at it (HALO2_PORT_DRIVE_D), and the
@@ -744,6 +747,37 @@ def link_command(args, tag, script, port_root, use_frame_file):
     return cmd
 
 
+# --online-loopback: the highest port base a copy may take (port/online's
+# settings: the game's datagram ports 1000 to 1006 are added to the base,
+# and the sum must be a port number)
+LOOPBACK_BASE_MAX = 65535 - 1006
+
+
+def online_loopback(text):
+    """The bases of --online-loopback: this copy's first, then the other
+    copies' on the same machine. Each a number up to LOOPBACK_BASE_MAX, no
+    two the same (two copies on one machine cannot share a base)."""
+    try:
+        bases = [int(x) for x in text.split(",") if x.strip()]
+    except ValueError:
+        raise SystemExit("run.py: --online-loopback takes port bases, a comma list of numbers")
+    if not bases or any(b < 0 or b > LOOPBACK_BASE_MAX for b in bases):
+        raise SystemExit("run.py: --online-loopback: each base is 0 to %d" % LOOPBACK_BASE_MAX)
+    if len(set(bases)) != len(bases):
+        raise SystemExit("run.py: --online-loopback: copies on one machine need bases of their own")
+    return bases
+
+
+def loopback_env(bases):
+    """port/online's settings for a copy on the loopback address
+    (port/online/README.md, "Settings"): nothing it sends leaves the
+    machine, and its broadcasts reach the other copies' bases too."""
+    env = ["PORT_ONLINE_ADDRESS=127.0.0.1", "PORT_ONLINE_PORT_BASE=%d" % bases[0]]
+    if bases[1:]:
+        env.append("PORT_ONLINE_LINK_BASES=" + ",".join(str(b) for b in bases[1:]))
+    return env
+
+
 def run_environment(args):
     env = dict(os.environ)
     for name in list(env):
@@ -830,6 +864,11 @@ def main(argv=None):
                          "the run's environment, so nothing of the run can open a window)")
     ap.add_argument("--watch", action="append", default=[], help="link.py's --watch (repeatable)")
     ap.add_argument("--no-trace", dest="trace", action="store_false", help="no file trace (strace slows the run)")
+    ap.add_argument("--online-loopback", metavar="BASE[,OTHER...]",
+                    help="port/online's native families on the loopback address: link.py's --online-native, "
+                         "PORT_ONLINE_ADDRESS=127.0.0.1, this copy's port base BASE and the other copies' "
+                         "bases in PORT_ONLINE_LINK_BASES (two copies on one machine: one run.py each, "
+                         "the bases swapped)")
     ap.add_argument("--env", action="append", default=[], help="NAME=VALUE for the run (repeatable)")
     ap.add_argument("--link-arg", action="append", default=[], help="any other link.py option (repeatable)")
     ap.add_argument("--jobs", type=int, default=12)
@@ -859,6 +898,11 @@ def main(argv=None):
         raise SystemExit("run.py: --seconds takes 0 (no limit) or more")
     if not re.match(r"^[\w.-]+$", args.name):
         raise SystemExit("run.py: a run's name is letters, digits, '.', '_' and '-'")
+    loopback = online_loopback(args.online_loopback) if args.online_loopback is not None else []
+    if loopback:
+        if "--online-native" not in args.link_arg:
+            args.link_arg = args.link_arg + ["--online-native"]
+        args.env = loopback_env(loopback) + args.env  # a later --env of the same name wins
     tag = args.tag or "play-" + args.name
     script = find_script(args.script)
     steps, problems = read_script(script) if script else ([], [])
@@ -875,7 +919,7 @@ def main(argv=None):
                 "seconds": args.seconds, "graphics": args.graphics, "port_opt": args.port_opt,
                 "data": bool(args.data), "stand_ins": args.stand_in, "defines": args.define,
                 "trace": args.trace, "frames": args.frames, "every": args.every, "at": args.at,
-                "env": args.env, "link_args": args.link_arg, "steps": len(steps)}
+                "env": args.env, "link_args": args.link_arg, "online_loopback": loopback, "steps": len(steps)}
     if args.report_only and os.path.exists(os.path.join(run_dir, "settings.json")):
         # the report of a run already made: its own settings, not today's
         with open(os.path.join(run_dir, "settings.json")) as f:
