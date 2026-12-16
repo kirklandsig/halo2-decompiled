@@ -1828,6 +1828,19 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // and rate fields ahead of the draw (no `rate` local) 147; the axis declared at function scope 114 (same score); the
 // turn angle computed inside the frame-count block ahead of the axis draw 165 (888 B); the wind strength as `real`
 // 114 (same score); the drift clamp as one conditional assignment 114 (same score). Body unchanged at 114.
+// M3 lane GB r171 (19 compiled untried fast trials across 2 batches checking all 8 matched peers 0x118140, 0x117c80,
+// 0x30bf0, 0x1462e0, 0x146320, 0x146650, 0x1ecf50 and 0x1eb640 MATCH every run, 0 caveats; control 114 at 884/880 B,
+// +0x2, fr=0x1c; body unchanged): 3-use `seed` pointer local (`&g_4e7408->seed`) on HEAD 163 (`884 B`), and with
+// `record`, `function_146650()` + `g_510c54->field_2_3` and both `random_unit_vector` draws: two-step `time *=` 189
+// (191 without `record`), 1-step `time` with `rotate_direction` 189 (`fr=0x18`), `function_x84d9e8` 172 (`880 B`),
+// `rotate_vector_146320` 175 (`880 B`), `rotate_vector_170d70` 190 (`fr=0x18`), inline `function_x82e52f` 203, and
+// held 103 opening 178 / 161 / 180 (`fr=0x18`/`0x1c`); `sinf`/`cosf` wave on HEAD 136 (`880 B`, drops `0x118098 fst`
+// and narrows `0x118074` qword); compound `angle *= oscillation` with both `random_unit_vector` 171 (`fr=0x18`); 2-use
+// `clock` pointer + both `random_unit_vector` with `rotate_direction` or `function_x84d9e8` 126 each (`887 B`, same
+// with function-scope 7-use direction pointer); 7-use direction pointer on HEAD with both `random_unit_vector` 119
+// (`887 B`), and on held 103 opening (or `record` + held 103 opening + both `random_unit_vector`) 108 each (`887 B,
+// fr=0x1c`, matching all 68 opening and 56 tail instructions while `axis.i` still ranks above `projected` and takes
+// `xmm6`). Body unchanged at 114.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {
