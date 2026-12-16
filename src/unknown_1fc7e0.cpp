@@ -844,6 +844,19 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // compare edits 1117 (`5096 B, al=536, mk=166`); reading `state->location.cluster_index` directly without `cluster` 1120
 // (`5108 B, mk=190`); all clean retail-shape edits combined 1133 (`5088 B, al=531, mk=166`). Still BLOCKED-BY 0x1fe0e0,
 // 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 lane GA r167 (12 untried compiled fast trials on the 1101 base with all 7 matched peers 0x1c8df0, 0x200110,
+// 0x1fe0e0, 0x1e4220, 0x113da0, 0x1fdbf0 and 0x1e2f50 MATCH every run, 1 reduced-image global caveat; control 1101 at
+// 5112/5128 B, +0x2, fr=0xac, ins=1277/1284, eq=199, al=1007, mk=964; body unchanged): default `0.97f` `threshold`
+// with single-branch override 1096 (`5116 B, eq=200`, -5 under keep bar, pre-branch store away from retail's `if/else`,
+// NOT kept); `0.0f < entry->unknown1c`, explicit `case 0:` in `switch (next_state)`, lead-only
+// `point_offset_along_vector`, `i, k, j` facing dot with `facing.i * actor->aim_direction.i` (emits retail's `j, k, i`
+// sum order), `unknown7c4` countdown `threw` flag with `goto reset`, and negated `> 0` cooldown/`unknown70a` guards all
+// tie 1101 (`5112 B`); 2-use `can_see` bool for `unknown738` 1105 (`5108 B`); existing `point_offset_along_vector` with
+// inline minimum-range `sqrt` adjustment 1113 (`5100 B`, matches retail's base-register addressing without breaking
+// `0x1e2f50`); existing `byte_flags_set` on `unknown6fc` bit 0 1118 (`5108 B`, recovers retail's `or byte ptr [ebp +
+// 0x6fc], 1` while `0x1fe0e0` expands inline); direct `short` conversion on `second_barrel` at both barrel calls 1120
+// (`5100 B`, drops retail's `setne`); single-store blend via `factor` 1140 (`5080 B`). Still BLOCKED-BY 0x1fe0e0,
+// 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at 1101.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {
