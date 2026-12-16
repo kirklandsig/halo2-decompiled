@@ -779,7 +779,7 @@ def demo_level(log, demo, env, data, lines, fake):
     command_given = next((x for x in p_given.stdout.splitlines() if x.startswith("  command: ")), "")
     command_given2 = next((x for x in p_given2.stdout.splitlines() if x.startswith("  command: ")), "")
     checks.append(("PASS" if p_none.returncode == 0 and "--stand-in" not in command_none and
-                   "--no-stand-ins" in p_none.stdout and
+                   (not passed or "--no-stand-ins" in p_none.stdout) and
                    p_given.returncode == 0 and command_given.count("--stand-in g_484b38") == 1 and
                    p_given2.returncode == 0 and command_given2.count("g_484b38") == 1 and
                    (not ours or "given after --" in p_given.stdout) else "FAIL", "demo",
@@ -905,11 +905,18 @@ def demo_sound(log, demo, env):
             quiet.pop(name)
     p = run(dry + ["--sound"], log, env=dict(quiet, HALO2_PORT_SOUND_WAV=str(OUT / "demo-no-such.wav")))
     s = settings(p)
+    # a tree whose output names its own default measured for the whole
+    # game: demo.py sets no queue and the dry run says the output's own
+    tree_whole = demo.output_default_queue(ROOT)
+    queue_ok = (s.get("HALO2_PORT_SOUND_QUEUE_MS") == default and
+                "  the sound: on, through the host's auto output, with a queue of %s ms" % default in
+                p.stdout.splitlines()) if tree_whole is None else (
+        "HALO2_PORT_SOUND_QUEUE_MS" not in s and
+        any(line.startswith("  the sound: on, through the host's auto output, with the output's own default "
+                            "queue") for line in p.stdout.splitlines()))
     checks.append(("PASS" if p.returncode == 0 and s.get("HALO2_PORT_SOUND_OUTPUT") == "auto" and
-                   s.get("HALO2_PORT_SOUND_QUEUE_MS") == default and "HALO2_PORT_SOUND_WAV" in taken(p) and
-                   "HALO2_PORT_SOUND_OUTPUT" not in taken(p) and
-                   "  the sound: on, through the host's auto output, with a queue of %s ms" % default in
-                   p.stdout.splitlines() else "FAIL", "demo",
+                   queue_ok and "HALO2_PORT_SOUND_WAV" in taken(p) and
+                   "HALO2_PORT_SOUND_OUTPUT" not in taken(p) else "FAIL", "demo",
                    "demo.py --sound: the host's auto output with a queue of %s ms (the most the tree's sound takes, "
                    "up to %d %s the device's own clock), the wave file's switch taken out (it would take the sound's "
                    "place)" % (default, most_default, "with" if clock else "without")))

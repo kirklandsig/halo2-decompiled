@@ -4102,7 +4102,9 @@ def check_hostfp(link, out):
             link.port_link_files = only
     runtime = link.folder_c_command("port/runtime") or []
     own = any(f.startswith(("-mfpmath=", "-mno-sse")) for f in runtime)
-    for mode, want in ((None, not own), ("folder", False)):
+    # under 'folder' the runtime file keeps its folder's own command,
+    # which may name the flags itself (port/runtime's RUNTIME_CC does)
+    for mode, want in ((None, not own), ("folder", all(f in runtime for f in flags))):
         r = seen[mode]
         has = all(f in (r.get("command") or []) for f in flags)
         if r.get("status") != "built":
