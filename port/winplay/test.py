@@ -408,11 +408,14 @@ def start_up_lines():
         m.group(6).split() == ["0x00b1e638", "0x006f0001"], "the crash line's pattern does not read %r" % line
     assert run.TIME_RE.search(pieces[6] + "420 s; the program ends itself").group(1) == "420"
     # each ends the program with its own status: the last call of its function
+    def ends_with_status(body, status):
+        # the status written as its number or as a name the start-up defines to it
+        names = [str(status)] + re.findall(r"^#define (\w+) %d\b" % status, text, re.M)
+        return any(re.search(r"\b\w+\(%s\);\s*\}\s*$" % re.escape(name), body) for name in names)
     crash_body = text[text.index("port_crashed("):text.index("/* ---- exit and on_exit")]
-    assert re.search(r"\b\w+\(%d\);\s*\}\s*$" % run.CRASH_STATUS, crash_body), \
-        "the crash report's exit status changed"
+    assert ends_with_status(crash_body, run.CRASH_STATUS), "the crash report's exit status changed"
     watchdog = text[text.index("port_watchdog("):text.index("/* ---- the entry point")]
-    assert re.search(r"\b\w+\(%d\);\s*\}\s*$" % run.TIME_STATUS, watchdog), "the time limit's exit status changed"
+    assert ends_with_status(watchdog, run.TIME_STATUS), "the time limit's exit status changed"
     assert "HALO2_PORT_WINDOWS_SECONDS" in text
     return "the start-up's line before main, its crash line's pieces, the time limit's line and both statuses"
 

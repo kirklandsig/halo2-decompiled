@@ -149,8 +149,10 @@ enum
    event devices are then not searched), 0 when it is not */
 int port_gamepad_script_start(void);
 /* the port the scripted gamepad owns (the first) while
-   HALO2_PORT_GAMEPAD_SCRIPT is set, whether or not the script has started;
-   -1 when it is not set. port_gamepad_claim leaves that port free */
+   HALO2_PORT_GAMEPAD_SCRIPT names a file that opens, whether or not the
+   script has started; -1 when it is not set or its file cannot be opened
+   (the script then plugs nothing in). port_gamepad_claim leaves that port
+   free */
 int port_gamepad_script_port(void);
 /* 1 when the game's last XInputGetState of the port gave it the port's
    newest state (the last port_gamepad_set_state), 0 when the state has

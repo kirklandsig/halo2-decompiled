@@ -940,10 +940,18 @@ static void port_script_start_once(void)
 	pthread_attr_destroy(&attributes);
 }
 
+/* the port the script will take, or -1 when it will plug nothing in: no
+   script set, or a file that cannot be opened (the window's own test of
+   the file, port_window_script_port in port/window/window.c, which its
+   script-missing check holds this call to) */
 int port_gamepad_script_port(void)
 {
 	const char *path = getenv("HALO2_PORT_GAMEPAD_SCRIPT");
-	return path && *path ? PORT_SCRIPT_PORT : -1;
+	FILE *file = path && *path ? fopen(path, "r") : NULL;
+	if (!file)
+		return -1;
+	fclose(file);
+	return PORT_SCRIPT_PORT;
 }
 
 int port_gamepad_script_start(void)
