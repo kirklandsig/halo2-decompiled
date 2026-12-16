@@ -169,6 +169,7 @@
 #include "player_queries.h"
 #include "data_array.h"
 #include "network_voice.h"
+#include "kill_volumes.h"
 #include "online_host.h"   /* the scripted headset's push to talk and what was heard */
 #include <math.h>
 #include <stdio.h>
@@ -853,6 +854,15 @@ static void sample_players(void)
 				sample->seat_mask |= 1 << i;
 			if (unit_index != sampled_units[i])
 				ground_under(i, unit_index, sample->position[i]);
+		}
+		/* a unit lost (round 256): the player died; it has none until it
+		   comes back */
+		if (unit_index == NONE && sampled_units[i] != NONE && own_samples.count >= 2 &&
+			(own_samples.samples[own_samples.count - 2].unit_mask & (1 << i)))
+		{
+			const real *was = own_samples.samples[own_samples.count - 2].position[i];
+			printf("%splayer %ld has lost its unit 0x%lx at game time %ld: it was last at (%.3f %.3f %.3f)\n", who, i,
+				(unsigned long)sampled_units[i], g_510c54 ? g_510c54->game_time : -1L, was[0], was[1], was[2]);
 		}
 		sampled_units[i] = unit_index;
 	}
@@ -2351,6 +2361,10 @@ enum
 };
 static const real VOICE_EDGE = 1.0f;
 static const real VOICE_MARGIN = 0.25f;
+/* how far a place must be from every other player and from every place
+   given before it in the same turn (round 256: two listeners were often
+   put on nearly the same spot, 0.31 to 1.84 apart) */
+static const real VOICE_APART = 2.0f;
 
 static bool voice_asked;
 
@@ -2783,6 +2797,61 @@ struct s_voice_turn
 static s_voice_turn voice_turns[VOICE_TURNS];
 static long voice_turn_count;
 
+bool function_11c470(long trigger_volume_index, point3f const *point);
+
+/* the kill volume a unit put on the ground at a place would stand in, or
+   NONE (round 256: on map B a place the rays took as level ground killed
+   the player put there on the next tick, so its turn's talker had no
+   unit). The game tests a unit's centre against the scenario's list of
+   kill volumes (function_1ec500 0x1ec500: the list's count at 0x230 of
+   the scenario and its trigger volume indices at 0x234; a volume whose
+   bit is set in g_51e9c8 is off), one volume a tick; the test asks the
+   game's own test of a point in a trigger volume (function_11c470
+   0x11c470) for every volume that is on, at heights up to 1 above the
+   ground */
+static long kill_volume_at(const real *ground)
+{
+	if (!g_4e0350 || !g_51e9c8)
+		return NONE;
+	byte *scenario = (byte *)g_4e0350;
+	long count = *(long *)(scenario + 0x230);
+	short *volumes = *(short **)(scenario + 0x234);
+	long trigger_volumes = *(long *)(scenario + 0x108);
+	for (long index = 0; volumes && index < count && index < 256; index++)
+	{
+		short volume = volumes[index];
+		if ((g_51e9c8->bits[index >> 5] & (1u << (index & 31))) || volume < 0 || volume >= trigger_volumes)
+			continue;
+		for (int step = 0; step < 4; step++)
+		{
+			point3f point;
+			point.x = ground[0];
+			point.y = ground[1];
+			point.z = ground[2] + 0.1f + 0.3f * (real)step;
+			if (function_11c470(volume, &point))
+				return volume;
+		}
+	}
+	return NONE;
+}
+
+/* whether a place is VOICE_APART from every player but the one to be put
+   there and the talker, and from the places given before it in this turn */
+static bool voice_place_apart(long player, long talker, const real *target, real given[][3], long given_count)
+{
+	for (long j = 0; j < SAMPLED_PLAYERS; j++)
+	{
+		real there[3];
+		if (j != player && j != talker && player_unit_position(j, there) &&
+			separation(there, target) < VOICE_APART)
+			return false;
+	}
+	for (long k = 0; k < given_count; k++)
+		if (separation(given[k], target) < VOICE_APART)
+			return false;
+	return true;
+}
+
 /* the host, when a turn of a placed round begins: every other player on
    foot is put VOICE_EDGE inside the talker's reach or VOICE_EDGE outside
    it, on the ground, unless it stands there already. The place is on the
@@ -2791,11 +2860,16 @@ static long voice_turn_count;
    that distance; when no direction has any, the same again 1.5 and then
    3 farther from the reach's edge. A move of a client's player holds on
    both copies only when it is longer than 3 (README.md), so a nearer
-   place is not taken */
+   place is not taken; and no place is taken within VOICE_APART of
+   another player (the talker aside, who is the wanted distance away) or
+   of a place given before it in this turn, nor in a kill volume
+   (kill_volume_at) */
 static void voice_place(long talker, bool inside)
 {
 	static const int turns[16] = {0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8};
 	real centre[3];
+	real given[SAMPLED_PLAYERS][3];
+	long given_count = 0;
 	long parent = NONE;
 	if (player_unit(talker, &parent) == NONE || parent != NONE || !player_unit_position(talker, centre))
 	{
@@ -2817,6 +2891,9 @@ static void voice_place(long talker, bool inside)
 		}
 		double heading = atan2((double)(centre[1] - at[1]), (double)(centre[0] - at[0])) + (double)i * 0.35;
 		bool placed = false;
+		long killing = 0;
+		real killing_at[3] = {0.0f, 0.0f, 0.0f};
+		long killing_volume = NONE;
 		for (int try_index = 0; try_index < 3 * 16 && !placed; try_index++)
 		{
 			real wanted = edge + (real)(try_index / 16) * (inside ? -1.5f : 1.5f);
@@ -2862,8 +2939,23 @@ static void voice_place(long talker, bool inside)
 				continue;
 			place.z = ground;
 			real target[3] = {place.x, place.y, place.z};
-			if (fabsf(separation(centre, target) - wanted) > VOICE_MARGIN || separation(at, target) < 3.5f)
+			if (fabsf(separation(centre, target) - wanted) > VOICE_MARGIN || separation(at, target) < 3.5f ||
+				!voice_place_apart(i, talker, target, given, given_count))
 				continue;
+			long volume = kill_volume_at(target);
+			if (volume != NONE)
+			{
+				if (!killing++)
+				{
+					memcpy(killing_at, target, sizeof(killing_at));
+					killing_volume = volume;
+				}
+				continue;
+			}
+			given[given_count][0] = target[0];
+			given[given_count][1] = target[1];
+			given[given_count][2] = target[2];
+			given_count++;
 			vector3f forward;
 			forward.i = -(real)cos(angle);
 			forward.j = -(real)sin(angle);
@@ -2871,10 +2963,13 @@ static void voice_place(long talker, bool inside)
 			place.z = ground + 0.3f;
 			function_b9a50(unit_index);
 			function_b75a0(unit_index, &place, &forward, g_4687b0, NULL, false);
-			printf("%svoice: player %ld is put %.2f from the talker, player %ld (it stood %.2f from it), at game time %ld\n", who, i,
-				wanted, talker, now, g_510c54 ? g_510c54->game_time : -1L);
+			printf("%svoice: player %ld is put %.2f from the talker, player %ld (it stood %.2f from it), at (%.3f %.3f %.3f) at game time %ld\n",
+				who, i, wanted, talker, now, place.x, place.y, ground, g_510c54 ? g_510c54->game_time : -1L);
 			placed = true;
 		}
+		if (killing)
+			printf("%svoice: %ld places for player %ld were in a kill volume and not taken, the first at (%.3f %.3f %.3f) in trigger volume %ld\n",
+				who, killing, i, killing_at[0], killing_at[1], killing_at[2], killing_volume);
 		if (!placed)
 			printf("%svoice: no level ground %s the reach of the talker, player %ld, for player %ld: it stays %.2f from it\n", who,
 				inside ? "inside" : "outside", talker, i, now);
@@ -2971,7 +3066,7 @@ static void voice_report(long own, bool placed)
 {
 	long own_turns = 0, own_given = 0, own_marked = 0, other_turns = 0, still = 0;
 	unsigned int changed = 0, swapped = 0;
-	long inside = 0, inside_heard = 0, inside_shown = 0, outside = 0, outside_silent = 0;
+	long inside = 0, inside_heard = 0, inside_shown = 0, outside = 0, outside_silent = 0, missing = 0;
 	const unsigned int talk_frames = (VOICE_TALK_TO - VOICE_TALK_FROM) / PORT_VOICE_FRAME_MILLISECONDS;
 	real reach = voice_reach();
 	printf("%svoice in the map: a talker's voice goes %.2f (the motion sensor's range %.2f and 1.5, function_57080 0x57080)\n", who,
@@ -3023,6 +3118,8 @@ static void voice_report(long own, bool placed)
 					outside++;
 					outside_silent += turn->heard.frames == 0 && turn->marked == 0;
 				}
+				else if (turn->farthest < 0.0f)
+					missing++;
 			}
 		}
 		if (whole)
@@ -3030,6 +3127,8 @@ static void voice_report(long own, bool placed)
 	}
 	printf("%svoice in the map: %ld whole turns of this copy's player and %ld of the others: %ld with the talker inside its reach (heard in %ld, taken as talking in %ld) and %ld with it outside (silent in %ld)\n",
 		who, own_turns, other_turns, inside, inside_heard, inside_shown, outside, outside_silent);
+	printf("%svoice in the map: %ld whole turns of the others with a unit missing (the talker's or this copy's player's: no distance known, so neither inside nor outside)\n",
+		who, missing);
 	check(own_turns > 0 && other_turns > 0, "voice: the map's frames hold a whole turn of this copy's player and one of another");
 	check(own_given == own_turns, "voice: in each of its turns the engine hands the game this copy's frames (more than nine in ten)");
 	check(own_marked == own_turns, "voice: and the game takes this copy's own player as talking (function_53750 0x53750)");
@@ -3070,8 +3169,8 @@ static void voice_report(long own, bool placed)
    at the edge, only the line. The map's frames must run SPEAK_MAP_FROM
    ms, the file and the listen, or the talk is left out */
 enum { SPEAK_MAP_PLACE = 10000, SPEAK_MAP_FROM = 12000 };
-/* the host's walk before the talk (safe_walk, below): the frames it let
-   the stick go at a drop, and whether it said so */
+/* the walk before the talk or the voice turns (safe_walk, below): the
+   frames it let the stick go at a drop, and whether it said so */
 static long safe_walk_held;
 static bool safe_walk_told;
 struct s_speak_map
@@ -3295,17 +3394,53 @@ static void look_for_boot_requests(void)
    its forward the world's x, its right the world's -y. The stick is let
    go in every frame whose step would end more than WALK_DROP below the
    ground under the player, or over no ground; the player stands there
-   until the stick's next direction leads somewhere safe. */
+   until the stick's next direction leads somewhere safe.
+   The voice turns (--voice, with no gamepad actions; round 256) need it
+   on every copy: each player talks in its turn and is placed round the
+   other talkers, and a player that died in the walk has no unit for a
+   turn or more (a turn with a unit missing is counted neither inside the
+   talker's reach nor outside it), so there every copy's walk, the
+   host's and the clients', keeps off drops this way.
+   Two more rules since round 256, when a host that began in a nook of
+   map A had its stick let go in 260 of its walk's frames and went 0.17,
+   so the walk's own checks failed: the ray from 1 above the player that
+   looks for the ground ahead finds nothing when it starts inside a wall
+   or a step up, which stops the player and does it no harm, so then a
+   ray from WALK_HIGH above decides, and ground that it finds at 1 or
+   more above the player's is a wall or a step, not a drop; and when the
+   player has gone less than WALK_LEAST in all by WALK_GIVE_UP ms into
+   the walk, the safe walk lets go of it for the rest of the walk, which
+   goes on as before (a line says so), since the walk is checked too. */
 #define WALK_AHEAD 1.2f
 #define WALK_DROP 1.0f
+#define WALK_HIGH 3.0f
+#define WALK_LEAST 2.0f
+#define WALK_GIVE_UP 7000u
+static bool safe_walk_off;	/* it let go for the rest of the walk */
+static bool safe_walk_begun;
+static real safe_walk_last[3];	/* the player's place at the last frame */
+static real safe_walk_path;	/* how far the player went in the walk */
 
-static void safe_walk(long own, long local_index, s_pad_state *pad)
+static void safe_walk(long own, long local_index, unsigned int milliseconds, s_pad_state *pad)
 {
 	real at[3], here, there;
 	long parent = NONE;
-	if ((pad->left_x == 0 && pad->left_y == 0) || own == NONE || local_index == NONE ||
-		player_unit(own, &parent) == NONE || parent != NONE || !player_unit_position(own, at))
+	if (safe_walk_off || own == NONE || local_index == NONE || player_unit(own, &parent) == NONE || parent != NONE ||
+		!player_unit_position(own, at))
 		return;
+	if (safe_walk_begun)
+		safe_walk_path += separation(safe_walk_last, at);
+	safe_walk_begun = true;
+	memcpy(safe_walk_last, at, sizeof(safe_walk_last));
+	if (pad->left_x == 0 && pad->left_y == 0)
+		return;
+	if (milliseconds >= WALK_GIVE_UP && safe_walk_path < WALK_LEAST)
+	{
+		safe_walk_off = true;
+		printf("%sthe walk found no safe way on: player %ld went %.2f in %u ms, to (%.3f %.3f %.3f), the stick let go in %ld frames; it walks on as before\n",
+			who, own, safe_walk_path, milliseconds, at[0], at[1], at[2], safe_walk_held);
+		return;
+	}
 	vector3f forward;
 	forward.i = 1.0f;
 	forward.j = 0.0f;
@@ -3313,16 +3448,27 @@ static void safe_walk(long own, long local_index, s_pad_state *pad)
 	function_1874b0(local_index, &forward);
 	real dx = pad->left_y > 0 ? 1.0f : pad->left_y < 0 ? -1.0f : 0.0f;
 	real dy = pad->left_x > 0 ? -1.0f : pad->left_x < 0 ? 1.0f : 0.0f;
+	real ax = at[0] + dx * WALK_AHEAD, ay = at[1] + dy * WALK_AHEAD, high = 0.0f;
 	if (!ground_at(at[0], at[1], at[2], &here))
 		here = at[2];
-	if (ground_at(at[0] + dx * WALK_AHEAD, at[1] + dy * WALK_AHEAD, at[2], &there) && there >= here - WALK_DROP)
+	bool found = ground_at(ax, ay, at[2], &there);
+	if (found && there >= here - WALK_DROP)
 		return;
+	if (!found && ground_at(ax, ay, at[2] + WALK_HIGH - 1.0f, &high) && high >= at[2] + 1.0f)
+		return;	/* a wall or a step up */
 	pad->left_x = 0;
 	pad->left_y = 0;
 	if (!safe_walk_told)
-		printf("%sthe walk lets the stick go at a drop: player %ld at (%.3f %.3f %.3f), the step %s (%.1f %.1f) %s\n",
-			who, own, at[0], at[1], at[2], dx > 0 ? "forward" : dx < 0 ? "back" : dy < 0 ? "right" : "left", dx, dy,
-			"(the talk in the map needs the talker's unit)");
+	{
+		char why[64];
+		if (found)
+			sprintf(why, "a drop of %.2f", here - there);
+		else
+			strcpy(why, "no ground within 4 below");
+		printf("%sthe walk lets the stick go at a drop: player %ld at (%.3f %.3f %.3f), the step %s (%.1f %.1f): %s %s\n",
+			who, own, at[0], at[1], at[2], dx > 0 ? "forward" : dx < 0 ? "back" : dy < 0 ? "right" : "left", dx, dy, why,
+			voice_asked ? "(the voice turns need every player's unit)" : "(the talk in the map needs the talker's unit)");
+	}
 	safe_walk_told = true;
 	safe_walk_held++;
 }
@@ -3407,11 +3553,15 @@ static void pad_frame(unsigned int milliseconds, bool hosting, long acting)
 	else if (hosting)
 	{
 		host_stick(milliseconds, &pad);
-		if (speak_map.wanted)
-			safe_walk(own, local_index, &pad);
+		if (speak_map.wanted || (voice_asked && !acting))
+			safe_walk(own, local_index, milliseconds, &pad);
 	}
 	else
+	{
 		client_stick(milliseconds, &pad);
+		if (voice_asked && !acting)
+			safe_walk(own, local_index, milliseconds, &pad);
+	}
 	/* X only while this copy's own player is alive (round 248, lane 12's
 	   round 277: a dead player's X asks for the betrayal boot) */
 	if (!alive)
@@ -3474,6 +3624,9 @@ static void in_the_map(const char *directory)
 	seat_tries = seat_waits = seat_dead = seat_lost = 0;
 	safe_walk_held = 0;
 	safe_walk_told = false;
+	safe_walk_off = false;
+	safe_walk_begun = false;
+	safe_walk_path = 0.0f;
 	seat_try_last = seat_wait_last = seat_dead_last = NONE;
 	seat_try_vehicle = seat_lost_to = NONE;
 	memset(voice_turns, 0, sizeof(voice_turns));
@@ -3539,7 +3692,11 @@ static void in_the_map(const char *directory)
 	none_hangs();
 	printf("%sthis copy's own player is %ld (g_4e8c20)\n", who, own);
 	if (voice_asked && seconds > 10 + 2 * VOICE_TURN / 1000)
+	{
+		if (!acting)
+			printf("%sthe walk before the voice turns let the stick go in %ld frames at a drop\n", who, safe_walk_held);
 		voice_report(own, !acting);
+	}
 	speak_map_report(own, hosting);
 	if ((acting == 1 || acting == 3 || acting == 4) && has_pad && seconds > 13)
 	{

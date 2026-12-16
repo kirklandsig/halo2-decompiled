@@ -28,10 +28,10 @@ source.
 | `online_service_test.cpp`, `online_service_test.py` | The online service past start-up, through the game's own code: one copy of the whole game with the switch on starts up with its link up, makes every sign-in, presence and service call it makes after start-up, the way its screens and frame make them, and checks that each answer leaves it offline cleanly (66 checks). The script builds it with `system_link_test.py`'s steps and runs it. |
 | `online_native_test.cpp`, `online_native_test_host.c`, `online_native_test_server.c` | The native test: 286 checks on the loopback interface, making the calls the way the game's callers do, including the accounts and sign-in (17, round 247), the online service's probe (4, round 249), a session's host and a client in two processes (with a port another socket holds: 2, round 249), the speakers (13, rounds 250 and 251), the system link broadcasts, and the voice engine driven as the game's voice code drives it (90 checks: the frames, their order when they come shuffled, voice mail as the voice message screen records and plays it, and the sound headset with sound files and with a sound server) and the worse link (10). The host file plays the far end of a TCP connection, which the game never does itself, sets the port's settings, makes and reads the sound files and starts the second process (a fork on a POSIX host; on Windows the program is started again, with what the client needs in its environment). The server file is a stand-in for the host's sound library, built as a library the test names: the sound server's client library on a POSIX host, the wave devices' on Windows. So the test never opens a real microphone. Since round 255 it also takes the sound device's output (any rate, one or two channels, and on Windows the output's pause and restart), so one copy of it can serve a whole game's sound output and headset at once (`system_link_game_test.py --host-sound`), and it numbers every stream it opens in one count for the process. |
 | `system_link_test.cpp`, `system_link_test_host.c`, `system_link_test.py` | The system link test: copies of the whole game (`port/link.py --online-native`) find each other on the loopback network through the game's own code, a host's session answering a client's system link search. In join mode the client then joins the session as the network squad browser does, with a stand-in for the one piece the port build lacks (the network's memory stage, named in the test and below), and checks that each stream names the message types by the object's address (round 250). The script links the game, builds the test in place of the port's start-up (its `build_program`, which the online service and game tests use too), and runs five copies. With `PORT_ONLINE_TEST_JOIN_FRAME_MS` the join runs at a slower frame (round 247, "Why a join fails" below). With `--windows` the copies are Windows programs under Wine (its `build_windows_program`, which the other two tests use too), and with `--mixed` some are and some are not (see "The whole game as a Windows program"). `system_link_test_host.c` is the whole-game tests' host side (sleeping, the clock, files, and a fault report that names every code address on the stack, which the game test uses, with a fix-up of aligned SSE moves at addresses not on a 16-byte boundary: stop 10). It has a Windows part, where the fix-up is the runtime's own. |
-| `system_link_game_test.cpp`, `system_link_game_test.py` | A system link game played through the game's own code, with the game's maps on each copy's `d:` drive (the user's own copy, read only): a host and one to three clients, each a copy of the whole game that runs the game's whole start-up and its main loop's pass without the drawing; one more copy loads the main menu as the game does first. In the map every copy walks its own player with a scripted gamepad; the host checks that every player walks on the ground, and each client that it has the players where the host has them and that the host has its own player's walk. The host then ends the game, takes the session back to the lobby and starts a second game. Each copy prints the steps it reaches and a `stop:` line where it stops (below), and counts the game's betrayal boot requests it sees in the map (round 250: none may come). With `--speak FILE --speakers` the last client has no headset, and its game must play the host's talk on its speakers, through the sound device (round 251). With `--host-sound` every copy's sound output and headset play through the host's own sound calls, one library serving both (round 255). The script asks `port/link.py` for its stand-in for stop 5, so with the player's executable in `HALO2_PORT_XBE` the test runs on the game source as it is (round 252). |
+| `system_link_game_test.cpp`, `system_link_game_test.py` | A system link game played through the game's own code, with the game's maps on each copy's `d:` drive (the user's own copy, read only): a host and one to three clients, each a copy of the whole game that runs the game's whole start-up and its main loop's pass without the drawing; one more copy loads the main menu as the game does first. In the map every copy walks its own player with a scripted gamepad; the host checks that every player walks on the ground, and each client that it has the players where the host has them and that the host has its own player's walk. The host then ends the game, takes the session back to the lobby and starts a second game. Each copy prints the steps it reaches and a `stop:` line where it stops (below), and counts the game's betrayal boot requests it sees in the map (round 250: none may come). With `--speak FILE --speakers` the last client has no headset, and its game must play the host's talk on its speakers, through the sound device (round 251). With `--host-sound` every copy's sound output and headset play through the host's own sound calls, one library serving both (round 255). With `--voice` every copy's walk keeps off drops, and the host's places for the voice turns keep 2 from the other players and out of the map's kill volumes (round 256). The script asks `port/link.py` for its stand-in for stop 5, so with the player's executable in `HALO2_PORT_XBE` the test runs on the game source as it is (round 252). |
 | `menu_run.py` | Copies of the whole game with the port's own start-up (`port/link.py`'s run image), driven through the game's menus on the loopback network (round 245; "The online service from the menus" below). Each copy follows a plan of presses made when it shows the screen a press is for: the runner reads the screens from the copy's memory (the window manager's screen objects, named by their classes' tables in the image) and tells `menu_pad.c` what to press. It keeps each copy's output with times, its frames as pictures, and a summary: the screens, the presses, the online service calls in order with the game functions that made them, the maps each copy's cache holds (round 246), and where the copy stopped. A run can start each copy with another run's map cache (`--root-from RUN/COPY --root-files GLOB`) and end once given cache slots hold finished copies (`--until-cached`). `--join-failures 1` stops a plan at its first failed join, and the plan `xbox-live-sign-in` signs a profile in with one of the port's accounts (round 247); `xbox-live-sign-in-cancel`, `-troubleshooter` and `-continue` answer what the game shows after it (round 248). The summary gives each copy's frame times, also over each join, and `--end-after-join` ends a run soon after its join (round 248). |
 | `menu_pad.c` | The gamepad for `menu_run.py`: with `PORT_ONLINE_MENU_PAD` naming a file, a thread plugs one gamepad in and makes each press a line added to the file asks for, through the runtime's backend calls: a hold of some seconds, or a tap that is down for exactly one of the game's reads of the gamepad (the menus repeat a dpad direction held 250 ms); a tap of up to four buttons in turn, each going down at the read the one before is let go (round 248: a move and a choice together). Host code; without the variable it does nothing. |
-| `build_test.py` | Builds the code and the tests: game files with `port/probe.py`'s command, host files with `RUNTIME_CC`. It links them with the host's C library, runs the tests, and lists the names defined. With `--windows` it builds both tests as Windows programs instead, the way the port's Windows build builds this folder, and with `--wine` it runs them under Wine. |
+| `build_test.py` | Builds the code and the tests: game files with `port/probe.py`'s command, host files with `RUNTIME_CC` (with SSE2 floating point since round 256, as the port's link builds them). It links them with the host's C library, runs the tests, and lists the names defined. With `--windows` it builds both tests as Windows programs instead, the way the port's Windows build builds this folder, and with `--wine` it runs them under Wine. |
 
 The declarations are in `port/platform/xtl_net.h`, `xonline.h` and `xhv.h`.
 Beside each family of calls, those headers record what a stand-in must
@@ -1374,6 +1374,129 @@ executable, and the game source was as it is. One link served every run
   client in W6's first game (not measured). Runs without the talk in
   the map walk as before.
 
+## The host files in SSE2, and the voice turns' walk and places (round 256)
+
+**The host files' floating point.** `RUNTIME_CC` in `build_test.py`
+now names `-msse2 -mfpmath=sse` (lane 7's request, after its round 328).
+The port's link reads that list for this folder's C files, so the
+game's link, this folder's own tests and GCC's command
+(`--compiler gcc`, which takes the same flags) all build them the same
+way. Clang's 32-bit target has no SSE by default, so before this the
+voice codec's and the speakers' float math was x87 code: 638 x87
+instructions in the codec's object and no SSE ones. Now there are 734
+SSE ones and 11 x87 ones, which are the float results that the C
+convention returns in the x87 register.
+
+- **The tests.** `build_test.py` gives 158 checks offline, 103 + 286
+  with `--native`, and 103 + 286 with `--native --compiler gcc`. That
+  is the same as before the change, with the same output line for line
+  and the same warnings. The Windows build is unchanged: its command
+  (the probe's Windows command for port files) names SSE2 already. A
+  whole game passed on a fresh link (map A, POSIX, `--speak --speakers
+  --clients 2 --host-sound`): the earpiece 0.97 and the speakers'
+  output 0.97 against the file. The link's command for each of this
+  folder's C files names the two flags, and so do the whole-game tests'
+  host file and the stand-in sound library.
+- **The codec.** Round 242's three speech files were put through the
+  codec as built each way:
+  - **The coded frames.** x87 and SSE2 give the same frames for two of
+    the files. For the third, one choice goes the other way at frame
+    38, and the frames differ from there on, since the encoder predicts
+    each frame from the last. Both are valid streams.
+  - **The quality** (the segmental signal-to-noise ratio against the
+    input) is the same for two files (7.79 and 9.84 dB). For the third
+    it goes from 9.24 to 9.44 dB.
+  - **Clang and GCC.** In SSE2 they give the same frames and the same
+    samples, bit for bit, for all three files. In x87 they did not: 10
+    frames of one file differed.
+  - **The time.** 23.4 to 20.7 ms a second of speech with clang (11%
+    less), and 42.3 to 22.3 with GCC (47% less). Five runs of each,
+    taken in turn.
+
+**The walk before the voice turns.** Round 255's safe walk (above) now
+runs in `--voice` runs too, when there are no gamepad actions, on every
+copy: the host's and the clients'. Each player talks in its own turn
+and is placed round the other talkers, and a player that died in the
+walk has no unit for a turn or more. Each copy prints the first frame
+where its walk let the stick go, and the count before the turns. No
+player died in the walk in this round's 23 `--voice` runs, and most
+copies stopped at a drop for 5 to 260 frames.
+
+Two more rules came from a failed run (V13 below). On map A the host
+began in a nook, its walk let the stick go in 260 of its frames, and
+its player went 0.17 in all. So the walk's own check (the host's
+player goes more than 1 across) failed on every copy:
+
+- **A wall is not a drop.** The ray from 1 above the player that looks
+  for the ground ahead finds nothing when it starts inside a wall or a
+  step up, which stops the player and does it no harm. Then a ray from
+  3 above decides: ground that it finds 1 or more above the player's is
+  a wall or a step, not a drop.
+- **The walk must still walk.** When the player has gone less than 2 in
+  all by 7 s into the walk, the safe walk lets go for the rest of the
+  walk, which goes on as before, and a line says so ("the walk found no
+  safe way on"). In the eight runs after this rule it let go twice, both
+  times for a client that began at the same place on map A (0.71 and
+  1.98 gone). Each then walked 4.9 and 5.7 and lived.
+
+Of the first lines the walk printed after these rules, 18 were "no
+ground within 4 below" and 2 were drops of 2 and 3.
+
+**The places of the voice turns.** The host places the other players
+when a turn of a placed round begins (`voice_place`). Two faults showed
+this round. Neither made a check fail, but both took the placement out
+of a turn without a word:
+
+- **Two players on one spot.** Two listeners were often put on nearly
+  the same spot. In the first four `--voice` runs, 6 of 24 placed turns
+  ended with two players closer than 2 (0.31 to 1.84 apart). Now no
+  place is taken within 2 of another player (the talker aside, who is
+  the wanted distance away) or of a place given before it in the same
+  turn. In the 19 runs after that, 0 of 125 placed turns ended with two
+  players closer than 2: the closest pair was 2.06 apart.
+- **A place in a kill volume.** In V6, on map B, the host put a
+  listener at a place the rays took as level ground, (-36.96 34.12
+  -3.40). It died on the next tick, so in the turn where it was to talk
+  it had no unit, and the host said "nobody is moved". V3 lost a player
+  in the same turn of its run, from the same side of the map (it ran
+  before places were printed), and so did round 241's map B run. That
+  is 2 of the first 5 map B runs. The game
+  tests a unit's centre against the scenario's list of kill volumes
+  (`function_1ec500`, 0x1ec500: the list's count at 0x230 of the
+  scenario and its trigger volume indices at 0x234, less those that the
+  bits of `g_51e9c8` turn off), one volume a tick. The host now asks the
+  game's own test of a point in a trigger volume (`function_11c470`,
+  0x11c470) for every volume that is on, at four heights up to 1 above
+  the ground, and takes no place inside one. It prints how many places
+  it refused for a player, and the first of them. In the six map B
+  runs after the check, nobody died. In four of them the host refused
+  30 places in all, every one in the same kill volume (trigger volume
+  0), at y 33.8 to 66.4, the side of the map where the two players had
+  died. One was at (-39.65 33.85 -3.40), beside V6's.
+- **New lines in the output.** Each "is put" line now gives the place.
+  A player that loses its unit gets a line with the game time and where
+  it was last ("has lost its unit"). The voice report says how many of
+  the others' whole turns had a unit missing.
+
+The `--voice` runs: one game each, three machines and 85 s in the map
+unless the table says two (62 s). Every copy read the player's
+executable in place (`HALO2_PORT_XBE`), on one POSIX link of the game
+source as it is. "Placed turns" counts the turns of a placed round, and
+the closest pair is taken from the host's next status line after each
+one.
+
+| Runs | Maps | The test | Checks | Placed turns with two players closer than 2 | A player dead after its place | A talker with no unit |
+| --- | --- | --- | --- | --- | --- | --- |
+| V1 to V4 | A, A (two machines), B, B | the walk on every copy | all pass (host 56, clients 47) | 6 of 24 (0.31 to 1.84 apart) | V3 (map B; its place was not printed yet) | V3 |
+| V5 to V10 | A and B in turn | and the places kept 2 apart | all pass | 0 of 39 | V6 (map B: put in the kill volume, dead on the next tick) | V6 |
+| V11 to V15 | B, B, A, B, B | and the kill volumes | V13 FAIL: the host's walk stood (above); the rest pass | 0 of 35 | none (places refused in V12 and V15, and later in V19 and V22) | none |
+| V16 to V21 | A, A, A, B, A (two machines), A | and the wall and give-up rules | all pass | 0 of 37 | none | none |
+| V22, V23 | B, A | the final file (the same code, comments moved) | all pass | 0 of 14 | none | none |
+
+The final test also passed a `--speak --speakers --host-sound` run (A2,
+map A): the earpiece 0.97 and the speakers' output 0.95 against the
+file, with 38 checks on the speakers' client.
+
 ## A system link game, as far as it goes
 
 `system_link_game_test.py` runs three copies of the whole game, each with
@@ -1745,7 +1868,12 @@ heard. The test then runs two parts:
   that 9.5, in the third 1 outside it, and so on. The place is on level
   ground (no drop of more than 0.35 within 0.4, or the player put there
   stands with its middle over the drop), in any of sixteen directions,
-  and 1.5 or 3 farther from the edge when no direction has any there. A
+  and 1.5 or 3 farther from the edge when no direction has any there.
+  Since round 256 a place is also at least 2 from every other player
+  and from the places given before it in the turn, and outside the
+  map's kill volumes, and every copy's walk before the turns keeps off
+  drops (both above, "The host files in SSE2, and the voice turns' walk
+  and places"). A
   copy must hear more than nine in ten frames of a talker that stays
   inside, take it as talking for more than half of them, and hear nothing
   of one that stays outside; a second after a talk the game must take its

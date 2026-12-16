@@ -104,9 +104,15 @@ WINDOWS_SECONDS = 600
 # The command this folder's host code (the *.c files) is built with: the
 # host's own 32-bit ABI, and the stack realigned on entry, since the game's
 # code keeps it 4-byte aligned and the host's code may assume 16 (as the
-# port's runtime is built). Without PORT_ONLINE_NATIVE the files are empty.
+# port's runtime is built). Floating point in SSE2 registers: the i686
+# target's default processor has no SSE, so without -msse2 -mfpmath=sse the
+# voice codec's and the speakers' float math is x87 code; the port's link
+# builds every port C file on Linux this way, and the Windows build's
+# command names SSE2 already. Without PORT_ONLINE_NATIVE the files are
+# empty. A literal list: the port's link reads it (port/link.py,
+# folder_c_command), and GCC's command below takes the same flags.
 RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-mstackrealign",
-              "-Wall", "-Wextra"]
+              "-msse2", "-mfpmath=sse", "-Wall", "-Wextra"]
 GCC_HOST_CC = ["gcc", "-m32"] + RUNTIME_CC[2:]
 
 # The probe's GCC command as the round prompts give it, for a tree without
