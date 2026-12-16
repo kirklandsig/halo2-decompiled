@@ -22,6 +22,7 @@ changes no game file.
 | `scripts/system-link-host.txt` | the hosting copy of a two-copy system link run on one machine: a new system-link game's lobby, and its start once the other copy is in it |
 | `scripts/system-link-join.txt` | the joining copy of the same run: the list of games found, and a join of the hosting copy's game |
 | `scripts/system-link-host-slow.txt`, `scripts/system-link-join-slow.txt` | the same two copies paced for main's graphics device (round 392): presses 45 s apart from 60 s, longer d-pad holds, and the join's A right after its move |
+| `scripts/tutorial.txt` | campaign.txt's presses, then the start of the second campaign level, whose tutorial waits for the player to look and to walk (round 393, with the player's executable named: `--xbe`): the look stick down and up in turn, a square spiral of walks, then the action button |
 | `test.py` | checks the harness and the scripts with no game data present |
 
 Nothing of the game's data is in this folder or written by it into the
@@ -86,6 +87,25 @@ drive folders the run made once it has their numbers, and run.py deletes
 what is left. link.py runs in a process group of its own: when run.py is
 stopped (SIGTERM, Ctrl-C) it stops that group, link.py and the game's run
 both, and deletes the scratch root itself, since link.py then cannot.
+
+**The player's executable** (round 393). The physics library takes
+start-up values that port/library's loader reads, at the run's start,
+from the player's own copy of the game's executable
+(port/library/README.md, "Physics start-up"); without them every path
+stops in the level's first game tick (stop 9). `--xbe FILE` (or
+`HALO2_PORT_XBE` in the caller's environment) hands that file to the run
+as `HALO2_PORT_XBE`. run.py never opens it, and nothing it writes names
+it or holds a value the run took from it: the dry run, the settings and
+the report show it as "(the player's executable)", and after the run
+the raw words link.py writes at a fault (the registers and the stack
+words of `run.log`, which could hold such values) are taken out of
+link.py's own `run.log` and the copy beside the report, a line counting
+them in their place; the fault's place and its call chain by function
+names (`run.txt`) stay. `--env` cannot name it, and a run without
+`--xbe` gets no `HALO2_PORT_XBE`.
+
+    python3 port/play/run.py --script campaign --seconds 900 --every 10 --png \
+        --stand-in g_484b38 --no-trace --xbe FILE --cache camp --name first
 
 What run.py passes to port/link.py: `--compiler clang` (the port's
 compiler, msvc-elf), `--reuse` (an object whose command is unchanged is
@@ -219,6 +239,7 @@ reached the game.
 | `system-link-join.txt` | the joining copy: the list of games found and a join of the hosting copy's game | the host's steps to 195 s; the left stick down for 0.24 s at 300 s (to the second entry, the host's game); A at 325 s |
 | `system-link-host-slow.txt` | the hosting copy on main's graphics device (round 392) | start, A, start, A (the sign-in offer) at 60, 105, 150 and 195 s, held 8 s; two d-pad ups of 3.5 s at 240 and 285 s; A at 330, 375 and 420 s (system link, its profile choice, a new game); A on the lobby at 600 s |
 | `system-link-join-slow.txt` | the joining copy on main's graphics device (round 392) | the host's steps to 375 s; a d-pad down of 1 s at 480 s (to the host's game); A at 481.6 s |
+| `tutorial.txt` | the menus to the first level, its opening, and the second level's first tests (round 393; `--xbe`) | campaign.txt's ten presses at its times; the look stick down for 2 s and up for 2 s every 20 s from 470 to 582 s, then down for 1.8 s at 592 s (the view back to about level); from 600 s a square spiral: the move stick forward for 4, 4, 8, 8, ... 24 s, each leg followed by the action button (X) held 1 s and a turn right of 0.5 s on the look stick; from 835 s the action button held 1 s and a small turn right, every 8 s |
 
 Start and A both move a screen on in these menus (on the profile list
 start selects too, and the name keyboard opens with its finishing key
@@ -829,6 +850,13 @@ setting first:
   one d-pad press down of 0.5 to 1.5 s at least 45 s after the host's new
   game, its A 0.5 to 2 s after the move is let go, and the host's start
   at least 90 s after that A;
+- the tutorial script (round 393): campaign.txt's presses at its times
+  first, nothing in the level before the last spare is let go and a
+  minute has passed, a look phase with the look stick down and up four
+  times or more each (no turn in it), a walk phase whose legs never get
+  shorter, each push of either stick centred before the next and both
+  centred at the end, the turns only after the first walk, and the
+  action button (X) only after the last walk, nothing else pressed;
 - `--online-loopback`: `--online-native` passed once, the loopback
   address, this copy's base and the other bases in the run's
   environment, a later `--env` of the same name winning, and bad lists
@@ -866,6 +894,13 @@ setting first:
   dry run, bad names refused, the lock given back after a run, a lock
   held by a live process refused and one left by a gone process taken
   over, and `--clean` deleting the kept drives but not the reports;
+- `--xbe` (round 393), against a stand-in link that names the file it was
+  given and writes raw fault words: the run gets `HALO2_PORT_XBE`, and no
+  dry-run line, settings file, report or log (the copies and link.py's
+  own) names the file or keeps the raw register and stack words; `--env`
+  cannot name it, a missing file is refused, and a run without `--xbe`
+  gets no `HALO2_PORT_XBE`, even one from the environment, and keeps its
+  raw words;
 - the frame counts and the PNG copy (top row first), and the map letters
   (stable from run to run, past Z);
 - the map letters side by side (round 391): eight processes letter the
@@ -874,6 +909,132 @@ setting first:
   an old key that names a map twice keeps the first letter and gives the
   next map the letter after the last in the file, and a lock left over
   from a killed run is taken over.
+
+## Past the physics start-up (round 393)
+
+Main has Codex lane B's loader since 2026-12-15 (port/library/README.md,
+"Physics start-up"), and `--xbe` hands it the player's own executable,
+so stop 9 is gone: every run of round 393 went past the first level's
+first game tick, through the first level and into the second, with no
+fault. The settings of every run below: main's graphics device with the
+Vulkan backend, `--port-opt 3`, no file trace, `--stand-in g_484b38`
+(stop 8), `--xbe`. Described by kind and count only.
+
+**The first level** is its opening alone: from the load's end (about
+190 to 200 s into a `campaign.txt` run) a letterboxed 3D scene plays
+for about 195 s of game time (game time 5,732 at its end, the same as
+port/link/README.md's measurements of round 306) and ends by itself:
+the spare A presses that come during it do not cut it short. The frames
+come at 1 to 5 a second.
+
+**The second level's start.** A loading screen (one line of progress
+text on a dark background) from about 400 s, a letterboxed opening of
+a few seconds with a one-line chapter caption at the lower right, and
+from about 437 s the player's view: a still picture of a wall and a
+floor, 5 frames a second. From about 470 s a circle comes and goes at
+the lower left, where the heads-up display's motion tracker sits (the
+display's parts come on one by one). The level waits for the player:
+its tutorial thread (script 76 in link.py's `scripts.tsv`, with
+`--sample`) tests, in order:
+
+1. three look tests (port/link/README.md, item 13): the player's unit
+   sees an object within a few degrees, or looks down past a threshold;
+   then up; then down again. The look stick pushed fully down or up for
+   2 s passes each: in round 393's run t1 the presses at 470, 480 and
+   490 s passed the three tests, which had been waiting since 466.7,
+   473.3 and 484.0 s. **The tests branch after the third**: the thread
+   compares two of the level's globals (script function 17, `>=`, of
+   globals 17 and 18, which the level's other look threads keep) and goes
+   on either to the walk test (item 2; runs t1, t2b and t3) or to a test
+   of the player's view on another object within 5 degrees, with a script
+   of its own beside it (t4, from 504.5 s to the limit; port/link/README.md
+   saw the same, its item 13). In that branch the player's unit did not
+   move at all (5.4 from the place of item 3 all run, the walks pushing
+   the move stick), and its pitch went to -85 degrees from 607 s. The
+   pushes and their times were the same in t3 and t4; what the two globals
+   count, and so which push decides the branch, is not known yet.
+2. a walk test: the players inside the level's first trigger volume
+   (script function 33). It waited from 528.1 s, and the first push of
+   the move stick forward, at 660 s, passed it at once (661.6 s): the
+   volume is in front of the player's start.
+3. a test of the players' distance to the level's cutscene flag 1
+   (`objects_distance_to_flag`, script function 115,
+   `src/unknown_29f5b0.cpp:750`) against 2.5, polled every 30 ticks,
+   with a hint script every 150 s or so. Walks of 10 s forward with a
+   quarter turn between them, round and round, never came within 2.5
+   of the flag by t1's limit (1,150 s). Watched in run t2b (below): the
+   player's unit is object 166, and the flag is 5.4 from its start, about
+   a right angle to the right of its first walk. A square spiral of
+   walks (4, 4, 8, 8, ... 24 s, a turn right after each) came within
+   1.75 of it (flat distance) at 741 s, and the test passed then; in t3
+   its second leg did, at 612 s. A turn
+   of the look stick held 0.5 s turned the player by 30 to 160 degrees
+   from one turn to the next (the game reads the stick once a frame, and
+   frames come 0.1 to 0.5 s apart), so a walk aimed at the place from the
+   start cannot be written in seconds; the spiral does not need to aim.
+4. a test of a device group's value (`device_group_get`, script function
+   259, against 1.0 with script function 13), from 762 s in t2b and from
+   624 s in t3, polled every tick to the limit (900 and 1,100 s), with no
+   other script thread changing it: the group's value (watched) stayed 0.
+   The same loop gives a hint (a navigation point for the first player,
+   script function 220) while the players are farther than 2.5 from an
+   object of the level (`objects_distance_to_object`, script function
+   114, with script function 15, `>`): the next step waits for the player
+   to go to a control and use it. port/link/README.md's runs of round 307
+   stopped at the same test (its item 14). In t3 the action button (X)
+   from 815 s did not set it: by then the spiral had taken the player 4
+   or more from the place of the third test, and the view was straight
+   up (below).
+
+The look phase leaves the view where its last push left it: in t3 the
+player's unit's pitch (its facing at +0x18c of the object) stayed at
++85.5 degrees, straight up at the ceiling, from 583 s to the limit, so
+every frame of the walks is a dark, nearly even picture. A push held 2 s
+moved the pitch 55 to 120 degrees (27 to 60 a second); since round 393's
+last change `tutorial.txt` pushes down for 1.8 s after its last look up.
+
+How to watch the player (`--watch`, link.py's sampler; each a chain of
+the game's globals, `src/unknown_29f5b0.cpp` and `src/unknown_0b58c0.cpp`
+give the layouts): the player's unit index
+`g_4e8c24->0x44->0x2c` (the players' pool, its data, the first player's
+unit); an object's place `g_4e0300->0x44->OFFSET->0x64` (and `0x68`,
+`0x6c`), where OFFSET is 12 times the object's index (its low 16 bits)
+plus 8 (the object headers' pool, its data, the header's object); its
+facing at `0x18c` to `0x194` of the same object; cutscene flag N's place
+`g_4e0350->0x1e4->0x5c` for N = 1 (`0x24` + `0x38` N; the scenario, its
+flags); device group N's value `g_4e0328->0x44->0x4c` for N = 6 (4 + 12 N).
+A watch cannot take its offset from another watch, so round 393 watched
+the place of every object header up to 511 once (1,030 watches, sampled
+every 4 s; 2,054 every second slowed the menus threefold) to find the
+player's unit, then only that one. The places are the level's data:
+port/play keeps them under `build/` and reports distances and angles
+only.
+
+## How far a run gets (round 393, 2026-12-15)
+
+On this branch (round 392's with main c9db9c772 merged: the physics
+library's loader is on main), with `--xbe`, `--stand-in g_484b38`, main's
+graphics device (Vulkan), `--port-opt 3` and no file trace, at a machine
+load of 100 to 140. No run of the round stopped at a fault: each went
+to its time limit.
+
+| Run | Script, settings | Furthest point |
+| --- | --- | --- |
+| c1 | `campaign.txt`, 900 s, `--cache camp` (cold) | the first level's opening to its end (about 396 s), the second level from about 437 s, its tutorial waiting on its first look test; 4,490 frames |
+| t1 | round 393's first `tutorial.txt` (walks of 10 s with quarter turns), 1,150 s, `--sample 1`, the cache warm | the three look tests and the walk test passed (by 492 and 662 s); the test of the place (flag 1) not passed by the limit; 4,749 frames |
+| t2b | the look phase and a square spiral of walks, 900 s, `--sample 4`, 1,030 watches | the look tests, the walk test (604 s) and the test of the place (742 s) passed; the device group test from 762 s to the limit; 4,274 frames |
+| t3 | `tutorial.txt` with the spiral and an action phase from 815 s, 1,100 s, 10 watches at `--sample 2` | the look tests (492 s), the walk test (604 s) and the place test (612 s) passed; the device group test from 624 s to the limit; 6,099 frames |
+| t4 | round 393's last `tutorial.txt` (the view levelled at 592 s, the action button after every leg), the same watches | the look tests passed, then the other branch (a view test on another object) from 504.5 s to the limit; the player never moved; 5,139 frames |
+| mvvk, l2sw | `campaign.txt`, 600 s, side by side, cold caches of their own: main's Vulkan backend against lane 2's software pixel stage with its spans on (a scratch copy of the port with lane 2's two graphics files) | both in the second level: Vulkan from about 406 s (3.7 frames a second there; the menus 3.2), the software stage from about 506 s (1.2; the menus 1.2) |
+
+**What is left before the second level plays on** (the first level is
+its opening alone, and it plays): the look tests' branch (which of the
+two the tutorial takes after its third look test), the tutorial's device
+group test (item 4 of "Past the physics start-up"), and, for a script
+that lands the
+same in every run, steps keyed to the game's own state rather than to
+seconds (port/runtime's scripted gamepad; requests in round 393's
+report).
 
 ## How far a run gets (round 392, 2026-12-15)
 

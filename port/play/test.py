@@ -41,7 +41,7 @@ sys.dont_write_bytecode = True  # no __pycache__ left in port/play
 import run  # noqa: E402  (port/play/run.py)
 
 for _name in list(os.environ):
-    if _name.startswith("HALO2_PORT_DRIVE_"):
+    if _name.startswith("HALO2_PORT_DRIVE_") or _name == run.XBE_SETTING:
         del os.environ[_name]
 
 CHECKS = []
@@ -145,6 +145,50 @@ def campaign_order(path):
     assert presses[0]["time"] >= first, "%s: the first press at %g s can come before the title screen" % (
         os.path.basename(path), presses[0]["time"])
     assert buttons.count("a-button") >= 8, "the five forward A presses and three spares"
+
+
+@check
+def scripts_tutorial():
+    """Round 393: tutorial.txt has campaign.txt's presses at its times
+    first; then, in the second level, a look phase (the look stick down
+    and up in turn, each push centred again before the next, both ways
+    four times or more), a walk phase (the move stick forward in legs
+    that never get shorter, each followed by a turn right on the look
+    stick: a square spiral) and the action button (X) only once the walks
+    have begun; every push centred, nothing that goes back
+    (B, back, start), and nothing in the level before the last spare's
+    hold is over."""
+    menu = run.read_script(os.path.join(run.SCRIPTS, "campaign.txt"))[0]
+    steps = run.read_script(os.path.join(run.SCRIPTS, "tutorial.txt"))[0]
+    key = [(s["time"], s["action"], s["words"]) for s in steps[:len(menu)]]
+    assert key == [(s["time"], s["action"], s["words"]) for s in menu], "the menus' presses differ from campaign.txt"
+    level = steps[len(menu):]
+    last = menu[-1]
+    assert level and level[0]["time"] >= last["time"] + float(last["words"][1]) + 60
+    looks = [s for s in level if s["action"] == "stick" and s["words"][0] == "right" and s["words"][2] != "0"]
+    walks = [s for s in level if s["action"] == "stick" and s["words"][0] == "left" and s["words"][2] == "1"]
+    assert walks, "no walk"
+    look_phase = [s for s in looks if s["time"] < walks[0]["time"]]
+    down = [s for s in look_phase if float(s["words"][2]) < 0]
+    up = [s for s in look_phase if float(s["words"][2]) > 0]
+    assert len(down) >= 4 and len(up) >= 4, "the look tests need both ways, several times"
+    assert all(s["words"][1] == "0" for s in look_phase), "a look push that also turns"
+    for s in level:
+        assert s["action"] in ("stick", "press"), s
+        if s["action"] == "press":
+            assert s["words"][0] == "x-button" and s["time"] > walks[0]["time"], s
+    stops = [s for s in level if s["action"] == "stick" and s["words"][0] == "left" and s["words"][2] == "0"]
+    legs = [b["time"] - a["time"] for a, b in zip(walks, stops)]
+    assert len(legs) == len(walks) >= 8 and legs == sorted(legs), "the walk legs are not a spiral: %s" % legs
+    assert any(s["action"] == "press" for s in level), "no action press for the device test"
+    for stick in ("left", "right"):
+        pushes = [s for s in level if s["action"] == "stick" and s["words"][0] == stick]
+        for a, b in zip(pushes, pushes[1:]):
+            pushed = a["words"][1:] != ["0", "0"]
+            assert pushed != (b["words"][1:] != ["0", "0"]), "line %d: a push not centred before the next" % b["line"]
+        assert pushes[-1]["words"][1:] == ["0", "0"], "the %s stick left pushed" % stick
+    turns = [s for s in level if s["action"] == "stick" and s["words"][0] == "right" and s["words"][1] != "0"]
+    assert turns and turns[0]["time"] > walks[0]["time"], "a turn before the walks"
 
 
 @check
@@ -725,6 +769,94 @@ def kept_cache():
     assert not os.path.exists(lock)
     assert run.clean(play) >= 1 and not os.path.exists(os.path.join(play, "cache")), "--clean left the cache"
     assert os.path.exists(os.path.join(play, "c2", "report.txt")), "--clean took a report"
+
+
+# added to FAKE_LINK for player_executable: what the run was given, and a
+# run.log and standard output that name the executable and hold raw fault
+# words, as link.py's do at a fault
+XBE_LINK_TAIL = r'''
+xbe = os.environ.get("HALO2_PORT_XBE")
+with open(os.path.join(here, "xbe.json"), "w") as f:
+    json.dump({"xbe": xbe}, f)
+with open(os.path.join(out, "run.log"), "w") as f:
+    f.write("image-run.elf, 3.9 s, exit 99\n# standard error\n")
+    f.write("port example: could not read %s\n" % xbe)
+    f.write("port link: signal 0x0000000b at 0x08714cb3, address 0x00000000\n")
+    f.write("port link: registers eax 0x51515151 ecx 0x52525252\n")
+    for w in range(5):
+        f.write("port link: stack 0x%08x\n" % (0x41414141 + w))
+    f.write("port link: frames by the frame pointers follow\n")
+print("stand-in link: the run had %s" % xbe)
+'''
+
+
+@check
+def player_executable():
+    """Round 393: --xbe FILE hands the player's own executable to the run
+    (HALO2_PORT_XBE, port/library's loader of the physics library's
+    start-up values) and never names it: not in the dry run's lines, the
+    settings, the report or the logs kept (link.py's own and the copies),
+    where link.py's raw register and stack words at a fault are taken out
+    too; --env cannot name it, a missing file is refused, and a run
+    without --xbe gets no HALO2_PORT_XBE, even one from the environment."""
+    work = os.path.join(scratch(), "xbe")
+    os.makedirs(work)
+    fake = os.path.join(work, "link.py")
+    with open(fake, "w") as f:
+        f.write(FAKE_LINK + XBE_LINK_TAIL)
+    data = os.path.join(work, "data")
+    os.makedirs(os.path.join(data, "maps"))
+    exe = os.path.join(work, "secret-folder", "player-executable.bin")
+    os.makedirs(os.path.dirname(exe))
+    with open(exe, "wb") as f:
+        f.write(b"\0" * 16)       # a made-up file: the harness only passes its path on
+    play = os.path.join(work, "play")
+    port_out = os.path.join(work, "port-out")
+    common = ["--tag", "t", "--seconds", "3", "--data", data, "--link", fake, "--out", play,
+              "--port-out", port_out]
+    code, text = capture(["--name", "dry", "--dry-run", "--xbe", exe] + common)
+    assert code == 0
+    assert "secret-folder" not in text, "the dry run named the executable"
+    assert "%s=%s" % (run.XBE_SETTING, run.XBE_SHOWN) in line(text, "run environment: ")
+    assert json.loads(line(text, "settings: "))["xbe"] is True
+    for bad in (["--env", "%s=%s" % (run.XBE_SETTING, exe)], ["--xbe", exe + ".gone"]):
+        try:
+            run.main(["--name", "bad", "--out", play, "--link", fake, "--port-out", port_out] + bad)
+            raise AssertionError("%s was taken" % bad)
+        except SystemExit:
+            pass
+    code, text = capture(["--name", "x", "--xbe", exe] + common)
+    assert code == 0
+    assert json.load(open(os.path.join(work, "xbe.json")))["xbe"] == exe, "the run did not get the executable"
+    assert "secret-folder" not in text
+    run_dir = os.path.join(play, "x")
+    kept = [os.path.join(run_dir, n) for n in os.listdir(run_dir) if os.path.isfile(os.path.join(run_dir, n))]
+    kept += [os.path.join(port_out, "t", n) for n in ("run.log", "run.txt")]
+    for p in kept:
+        body = open(p, errors="replace").read()
+        assert "secret-folder" not in body, "%s names the executable" % os.path.basename(p)
+        assert "0x41414141" not in body and "0x51515151" not in body, "%s keeps raw words" % os.path.basename(p)
+    log = open(os.path.join(run_dir, "run.log")).read()
+    assert "port play: 6 lines of raw register and stack words taken out" in log, log
+    assert "could not read %s" % run.XBE_SHOWN in log and "frames by the frame pointers follow" in log
+    assert "the player's executable named" in open(os.path.join(run_dir, "report.txt")).read()
+    assert "player-executable" not in open(os.path.join(run_dir, "settings.json")).read()
+    # without --xbe: nothing named, the raw words stay, a stray setting is not passed on
+    os.environ[run.XBE_SETTING] = exe
+    try:
+        code, text = capture(["--name", "y", "--xbe", ""] + common)
+    finally:
+        del os.environ[run.XBE_SETTING]
+    assert code == 0 and json.load(open(os.path.join(work, "xbe.json")))["xbe"] is None
+    assert "0x41414141" in open(os.path.join(play, "y", "run.log")).read()
+    assert "the player's executable" not in open(os.path.join(play, "y", "report.txt")).read()
+    assert run.hide_executable(os.path.join(play, "y", "run.log"), None) == 0
+    ns = argparse.Namespace(data=None, graphics="vulkan", env=[], keep_display=False, xbe=None)
+    os.environ[run.XBE_SETTING] = exe
+    try:
+        assert run.XBE_SETTING not in run.run_environment(ns)
+    finally:
+        del os.environ[run.XBE_SETTING]
 
 
 @check

@@ -10,6 +10,8 @@ files the game opened (game path and result) and where the run stopped
 (function, offset, call chain and source file).
 
     python3 port/play/run.py --script campaign --seconds 600 --every 10 --name first
+    python3 port/play/run.py --script campaign --xbe FILE --name first
+                          # with the player's executable: past the physics start-up (never named)
     python3 port/play/run.py --no-data --seconds 20           # start-up and frame loop only
     python3 port/play/run.py --script campaign --dry-run      # the command and settings, no run
     python3 port/play/run.py --clean                          # delete every kept frame and scratch root
@@ -793,6 +795,9 @@ def report_text(settings, summary, frames):
             ", ".join(settings.get("env") or []) or "none", " ".join(settings.get("link_args") or []) or "none")
     if settings.get("cache"):
         lines[-1] += "; the cache drives z: and n: kept in build/play/cache/%s" % settings["cache"]
+    if settings.get("xbe"):
+        lines[-1] += ("; the player's executable named for the physics library's start-up values (%s; "
+                      "raw fault words left out of the logs)" % XBE_SETTING)
     lines.append("")
     r = summary.get("reached", {})
     if r:
@@ -1025,11 +1030,56 @@ def cache_unlock(lock):
         shutil.rmtree(lock, ignore_errors=True)
 
 
+# --xbe FILE: the player's own executable, from which port/library's loader
+# takes the physics library's start-up values at the run's start
+# (port/library/README.md, "Physics start-up"; stop 9 without it). run.py
+# never opens the file, and no report, settings file or kept log names it
+# or holds a value the run took from it: its path is shown as XBE_SHOWN,
+# and link.py's raw words at a fault (the registers and the stack words of
+# run.log, which can hold such values) are taken out of the run's logs.
+XBE_SETTING = "HALO2_PORT_XBE"
+XBE_SHOWN = "(the player's executable)"
+RAW_WORDS_RE = re.compile(r"^port link: (?:registers|stack) ")
+HIDDEN_LOGS = ("run.log", "run.txt", "link.out")
+
+
+def hide_executable(path, xbe):
+    """Rewrites one of the run's logs in place: the executable's path becomes
+    XBE_SHOWN, and each run of link.py's raw register and stack word lines
+    becomes one line that counts them (the call chain by function names
+    stays in run.txt). Returns the number of raw lines taken out."""
+    if not xbe or not os.path.exists(path):
+        return 0
+    with open(path, errors="replace") as f:
+        lines = f.read().split("\n")
+    out, taken, run_len = [], 0, 0
+    for line in lines:
+        if RAW_WORDS_RE.match(line):
+            run_len += 1
+            continue
+        if run_len:
+            out.append("port play: %d lines of raw register and stack words taken out (the player's "
+                       "executable was named)" % run_len)
+            taken += run_len
+            run_len = 0
+        out.append(line.replace(xbe, XBE_SHOWN))
+    if run_len:
+        out.append("port play: %d lines of raw register and stack words taken out (the player's "
+                   "executable was named)" % run_len)
+        taken += run_len
+    with open(path, "w") as f:
+        f.write("\n".join(out))
+    return taken
+
+
 def run_environment(args):
     env = dict(os.environ)
     for name in list(env):
         if name.startswith("HALO2_PORT_DRIVE_"):
             del env[name]
+    env.pop(XBE_SETTING, None)
+    if getattr(args, "xbe", None):
+        env[XBE_SETTING] = args.xbe
     if args.data:
         env["HALO2_PORT_DRIVE_D"] = args.data
     folder = cache_folder(args)
@@ -1136,6 +1186,9 @@ def main(argv=None):
                          "build/play/cache/NAME from run to run, so a later run finds the maps an earlier one "
                          "copied there (the lobbies' wait for the map copies); they hold copies of the user's "
                          "maps: --clean deletes them; two runs at once need names of their own")
+    ap.add_argument("--xbe", default=os.environ.get(XBE_SETTING), metavar="FILE",
+                    help="the player's own executable, for port/library's loader of the physics library's "
+                         "start-up values (default: %s from the environment); never named in a report" % XBE_SETTING)
     ap.add_argument("--env", action="append", default=[], help="NAME=VALUE for the run (repeatable)")
     ap.add_argument("--link-arg", action="append", default=[], help="any other link.py option (repeatable)")
     ap.add_argument("--jobs", type=int, default=12)
@@ -1167,6 +1220,14 @@ def main(argv=None):
         raise SystemExit("run.py: a run's name is letters, digits, '.', '_' and '-'")
     if args.cache is not None and not re.match(r"^[\w-]+$", args.cache):
         raise SystemExit("run.py: a cache's name is letters, digits, '_' and '-'")
+    if any(e.partition("=")[0] == XBE_SETTING for e in args.env):
+        raise SystemExit("run.py: name the player's executable with --xbe, not --env (the report would name it)")
+    if args.xbe == "":
+        args.xbe = None
+    if args.xbe:
+        args.xbe = os.path.abspath(args.xbe)
+        if not args.dry_run and not args.report_only and not os.path.isfile(args.xbe):
+            raise SystemExit("run.py: --xbe names no file")
     loopback = online_loopback(args.online_loopback) if args.online_loopback is not None else []
     if loopback:
         if "--online-native" not in args.link_arg:
@@ -1189,7 +1250,7 @@ def main(argv=None):
                 "data": bool(args.data), "stand_ins": args.stand_in, "defines": args.define,
                 "trace": args.trace, "frames": args.frames, "every": args.every, "at": args.at,
                 "env": args.env, "link_args": args.link_arg, "online_loopback": loopback, "steps": len(steps),
-                "cache": args.cache}
+                "cache": args.cache, "xbe": bool(args.xbe)}
     if args.report_only and os.path.exists(os.path.join(run_dir, "settings.json")):
         # the report of a run already made: its own settings, not today's
         with open(os.path.join(run_dir, "settings.json")) as f:
@@ -1199,6 +1260,7 @@ def main(argv=None):
     if args.dry_run:
         print("command: %s" % " ".join(cmd))
         print("run environment: %s" % ", ".join("%s=%s" % (k, "(the data folder)" if k == "HALO2_PORT_DRIVE_D"
+                                                           else XBE_SHOWN if k == XBE_SETTING
                                                            else env[k]) for k in sorted(env)
                                                  if k.startswith("HALO2_PORT_")
                                                  or any(e.split("=", 1)[0] == k for e in args.env)))
@@ -1277,9 +1339,11 @@ def main(argv=None):
                      "watch.tsv"):
             src = os.path.join(tag_dir, name)
             if os.path.exists(src) and os.path.getmtime(src) >= launched:
+                hide_executable(src, args.xbe)  # link.py's own copy too
                 shutil.copyfile(src, os.path.join(run_dir, name))
             elif os.path.exists(os.path.join(run_dir, name)):
                 os.unlink(os.path.join(run_dir, name))
+        hide_executable(os.path.join(run_dir, "link.out"), args.xbe)
     frames = []
     for number, second, path, why in keeper.kept:
         try:
