@@ -1944,6 +1944,38 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // 199; the matrix declared ahead of the forward copy 199 (the three the same code); the ratio stored at the very end,
 // after the deviation, 347 (+0x9); re-measured on this base: the deviation through `sqrt(length_sq3f(&diff))` 199 (same
 // code), the clamp as `dot = dot > limit ? dot : limit;` 303 (1466 B). Body unchanged.
+// M3 lane GB r166 (58 compiled untried fast trials + 2 diagnostics across 6 batches checking all 8 matched peers
+// 0x1726d0, 0x170fd0, 0x3ea30, 0x24590, 0x16ebf0, 0x1701f0, 0x170630 and 0x171d00 MATCH every run plus 0x22850 on
+// shared-header runs, 0 caveats on 0x171d90; control 199 at 1468/1464 B, +0x2a, fr=0x50; body and header unchanged).
+// Shared `rotation_from_axis_sine_cosine` lead (held as a patch, NOT kept because raw 0x22850 score rises 86 -> 88
+// fast): the matched 0x39e50-style matrix-field accumulator form with unparenthesized `(1.0f - cosine)` products
+// (`matrix->forward.j = (1.0f - cosine) * axis->i * axis->j; matrix->left.i = matrix->forward.j - sine_axis.k;
+// matrix->forward.j += sine_axis.k;` and matching `forward.k`/`up.i` and `left.k`/`up.j` pairs, no `t`/`tk` locals)
+// reaches 181 alone (`1473/1464 B`, matching 109 consecutive instructions verbatim through both first-turn transforms
+// including up row `i` and all 15 instructions of `cross3f` with `axis.i/j/k` in `xmm0/1/2` and zero `up.k` forwarding,
+// plus retail's `(t*i)*j` on the first turn and `(t*j)*i`, `tk = t*k`, `tki = tk*i`, `tkj = tk*j` on the second) and
+// 172 at `1468/1464 B` with existing `dot3f_kij(&view->forward, &original)` (same 172 reversed, 174 with `k, j, i`
+// `diff`, 171 with a file-local force-inline stepwise `j, k, i` `+=` dot helper matching 27/29 closing tail
+// instructions; explicit `= a +/- b` and `axis->j * axis->i` both tie 181). On `0x22850` that same shared form fixes
+// 24 rotation-block instructions (`68 -> 44` diffs, snapping squares to `xmm1/2/3` and sine products to `xmm0/4`) but
+// restores retail's 20-byte `(t*j)*i` sequence (+1 B to `988/987 B`), shifting post-rotation relocations by +1 B;
+// parenthesizing only `forward.j` (`((1.0f - cosine) * axis->i) * axis->j`) keeps `0x22850` at `987/987 B` and drops
+// `0x22850` to `60` fast (`352`/`349` on `0x171d90`), while parenthesizing `forward.k`/`left.k` (`359`, `0x22850=88`)
+// or `(axis->i * axis->j)` (`350`, `0x22850=90`) regresses. Still differing on the 181/172 lead: CSE `1.0f - cosine`
+// still beats `matrix->forward.i` for `xmm4`, spilling `forward.i` (`[esp+0x30]`) and `up.j` (`[esp+0x4c]`). Other
+// accumulator variants: exact `0x39e50` split `left.k` 355 (`1444 B`), parenthesized `((1-c)*...)` 258 (`1477 B`),
+// other 6 off-diagonal accumulator choices 182 (`left.i`/`forward.k`/`left.k`), 201, 202, 257, 261, 272, 276; copy-
+// then-square `squares` 209; `vector3f_scale` `sine_axis` 202; 2-step or 3-step `+=`/`*=` diagonals 328 each; adding
+// `real t` alone 330 (`0x22850=194`) or `real t` + `real tk` 317 (`0x22850=88`); on the 181 form, `dot3f` /
+// `basis_dot_xzy` 349 each, `vector3f_assign` diff 308, `vector3f_add_scaled` 277, and `vector3f_scale`/`point3f` +
+// `vector3d_from_points3d`/`distance3d` 319-357. Inline `1.0f - cosine` with `xy/xz/zy` locals: unparenthesized `i*j`/
+// `k*i`/`k*j` (or `j*i`) 193 at `1464/1464 B` (`0x22850=114`, + `dot3f_kij` / stepwise `j, k, i` dot / `k, j, i` diff
+// 205 each, + file-local pointer-returning cross helper 195, + `dot3f` 306, + `vector3f_assign` 276, + `distance3d`
+// 333, + only `xy` unparenthesized 349, + 2/3-step diagonals 338); parenthesized `xy/xz/zy` + `dot3f_kij` / stepwise
+// `j, k, i` dot 271 each, + `vector3f_scale` `sine_axis` 338, + `axis->i/j` LHS or `axis * (1-c)` 253 each, + single
+// reused temp 309, + copy-then-square `squares` 281. Diagnostic symbol-count balance (`axis` zero-initialised +
+// `vector3f_assign` diff on HEAD) drops `315 -> 196` (`1464/1464 B`; unparenthesized `tij` 318) while still spilling
+// `forward.i`. Body and header unchanged at 199.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

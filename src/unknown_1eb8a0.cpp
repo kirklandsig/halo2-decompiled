@@ -1364,6 +1364,18 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // after both stores 577; the refresh's target rows as `pos + direction * dt` 567, the activation's target rows as `pos +
 // delta * r` 567 and the refresh's weight rows as `target + direction * w` 567 (the same count each). Body unchanged at
 // 567.
+// M3 lane GB r165 (12 untried compiled fast trials with 0x1eb6f0, 0x1eb640, 0x1ed4a0 and 0x30bf0 all MATCH every run,
+// 0 caveats; control 567 at 2877/2881 B, +0x9; body unchanged): on clean HEAD (10 trials), in-place `*= 0.5f` on `up`/
+// `down` and `up2`/`down2` before `step - up - down` 579 (`2876 B`; + existing `scale_particle_vector_2b` on the three
+// tick-rate scales and `particle_direction_squared_2b(&qr)` 577 at `2876 B`), fail-first `len <= 0.001f` in the settle
+// align arm 585 (`2881/2881 B`), `if`-clamps for settle `settle_distance`/`settle_minimum`/`len4`/`m2` 611 (`2880 B`; +
+// `scale_particle_vector_2b` and `particle_direction_squared_2b(&qr)` 609 at `2880 B`), interleaved in-place `lo *= 0.5f;
+// hi *= 0.5f;` 673 (`2873 B`; + in-place ramp halves 674 at `2872 B`; + `ticks += 0.5f` 674 at `2875 B`), factored
+// `(up + down) * 0.5f` at both ramps 737 (`2852 B`), and `if`-clamp on `f` on clean HEAD 746 (`2804 B`). On match-pursuit
+// forms combining a file-local 3-site step-speed helper with existing vector helpers including
+// `particle_direction_squared_2b(&qr)`, in-place `*= 0.5f` ramp and output halves, and `ticks += 0.5f` (2 trials, NOT
+// kept: one-caller helper and match-only forms): `MIN` clamp on `f` 719 (`2865 B, +0x1d`); `f = third3` `if`-clamp +
+// `n += rem / e` + `rem_ticks` 684 (`2886 B, +0x1d`). Body unchanged at 567.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,

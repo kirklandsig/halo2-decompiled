@@ -1221,6 +1221,17 @@ struct s_flagged_keys
 // pointer through a `s_entry_c *const &` and the second loop's handle through a `long const &` all tie 65 (same code).
 // The two causes stand: the flagged key reload after the count store (only a one-use local fixes it, match-only 51)
 // and the walk bound hoisted into EDI. Body unchanged at 65.
+// M3 lane GB r167 (12 untried compiled fast trials with all 18 matched peers in this file MATCH unless noted, 0
+// caveats; control 65 at 400/393 B, +0x91; body unchanged): on the clean 65 base (9 trials): function-scope `i` and
+// `entry`, `if (!(entry->flags & 1)) continue;`, and plain-inline member setter taking the slot-adding method and
+// `entry->key` (in either argument order) all tie 65 (400 B, same code); single force-inline pointer-returning
+// slot-allocator member scores 66 (400 B, +0x90); Loop-2 `data->size` stride scores 76 (401 B, +0x91); member sort
+// and search methods on `s_flagged_keys` score 139 (393 B, +0x0); assigning `table = get_table_c()` after clearing the
+// counts scores 140 (393 B, +0x0); a write pointer for `keys` scores 155 (417 B, +0xd). On the match-only key-before-
+// count 51 base (+0x11d, 3 trials): `while (true)` walk with `if (!datum) break;` and declaring `iterator.data = data`
+// ahead of `qsort` (used across Loops 2-3) both tie 51 (400 B, +0x11d, still hoisting `data->high_water_index` into
+// EDI); re-indexing `data->data + data->size * iterator.index` inside the walk scores 135 (399 B, breaking 0x19c190 to
+// 6). Body unchanged at 65.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {
