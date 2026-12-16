@@ -771,7 +771,10 @@ game files and the support files `port/library/test.py` links on Linux
 (its own tables of files; the lists inside its two measure functions
 are copied in the script and must follow them). `--family NAME` picks
 one, `--windows-library` one C library DLL, `--build-only` stops after
-the links (no Wine needed). A family passes when its program ends with
+the links (no Wine needed), `--host-fp folder` builds the C files with
+their owners' commands as they are (by default they get link.py's SSE2
+rule, as the Windows step's are since round 330: "The port's C files in
+SSE2", below). A family passes when its program ends with
 status 0, its last line is DONE and no line says FAIL; the script's
 last line is the total (174 checks for each C library DLL at round 324;
 175 since main's round 641 added the page fixture's delete check, which
@@ -934,9 +937,9 @@ each: below, "The game's C runtime calls"), `--port-opt LEVEL` (the port's own C
 graphics device's software pixel stage among them, at `-O<LEVEL>` in place
 of the `-O1` their folders' commands name; the game's files keep the
 probe's command; for long data runs, below), `--host-fp sse|folder` (the
-port's own C files on Linux in SSE2 arithmetic, the default since round
-328, or with each folder's command as it is: "The port's C files in
-SSE2", below), `--game-opt 1|2|3|s` (the
+port's own C files in SSE2 arithmetic, the default since round 328 on
+Linux and round 330 in the Windows build, or with each owner's command
+as it is: "The port's C files in SSE2", below), `--game-opt 1|2|3|s` (the
 game's files optimised, with the flags that keep what the game's source
 relies on; below, "An optimised game build"), `--loops` (the loops only
 another thread, or nothing, can end; `--game-opt` turns it on), `--reach`
@@ -2784,7 +2787,27 @@ file compiles with the port's compiler again, with no define: no fix
 root is needed for a run without data; with the data and a scripted
 gamepad the run reaches the first level's first physics step and, with
 stops 8 and 9 answered (stop 8 by `--stand-in g_484b38`, stop 9 in a
-scratch root), the second level (above). Round 329 measured the rows
+scratch root), the second level (above). Round 330 measured the rows
+marked (330) at its start and end, on main 192cb4391 (unmoved since round
+329) with no define: no object and no undefined name moved in any link,
+and the Linux links are the same. Between them the Windows build's port C
+files went to SSE2 arithmetic ("The port's C files in SSE2", below): 66
+of its 66 port C objects are built with `-msse2 -mfpmath=sse` (at the
+Start 52 had SSE2 through the probe's `-msse2`, and the runtime's 13
+files and the compiler layer's were x87), and the two images now differ
+in size (8,902,656 bytes with msvcrt, 8,903,680 with ucrtbase; 8,903,168
+each before). The End's three Windows runs of 150 s, started together
+(the game's data, the player's executable, `--sample 5`, three watches,
+`--script-body all`, under a load near 200): the plain start 264 frames,
+34,378 draws, the work call first at 5.57 s and 126 calls; the desktop
+start 256 frames, 31,510 draws, 9.74 s and 121 calls; the plain start
+with `--host-fp folder` (the runtime x87, as before) 277 frames, 37,809
+draws, 4.44 s and 141 calls; all three `ended` `time limit`, with the
+menus' 2 scripts' bodies and the main thread's place. With one run of
+each no speed difference is claimed (round 329's two runs started
+together drew 335 and 355 frames): the files the change touches are the
+runtime's and the compiler layer's, not the pixel stage, whose Windows
+build had SSE2 already. Round 329 measured the rows
 marked (329) at its start and end, on main 192cb4391 with no define: no
 object and no undefined name moved in any link between them. Against
 round 328's End the port's compiler's link and GCC's each lack one
@@ -2958,9 +2981,11 @@ library's newer name) and its scripted gamepad file
 
 | Tree, compiler | Objects | Undefined | not compiled | other signature | not emitted | no source | platform | runtime | helper | Duplicates (strong; weak a strong overrides) | The run (`--run`) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| main, clang msvc-elf (the port's compiler), no define (330), Start and End | 1,828 | 173 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 165 | 8 | 0; 1 | the frame loop (1,796 and 1,793 frames in 30 s; `ended` time limit); with the game's data the title screen (326 and 326 frames in 240 s, `--game-opt 2` 352 and 276, at a load of 35 to 220; frame 200 every pixel lit in all four); both Windows images link with no name missing (8,903,168 bytes each at the Start; at the End, the port's C files in SSE2, 8,902,656 and 8,903,680) |
+| clang linux and GCC (330), Start and End | 1,824 and 339 | 212 and 434 | 28 and 247 | 0 | 0 | 0 and 1 | 0 | 175 and 177 | 9 | 0; 1 and 0; 0 | as in round 329 |
 | main, clang msvc-elf (the port's compiler), no define (329), Start and End | 1,828 | 173 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 165 (`floorf` gone with main's merge) | 8 | 0; 1 | the frame loop (1,782 and 1,772 frames in 30 s; `ended` time limit); with the game's data the title screen (357 and 440 frames in 240 s, `--game-opt 2` 355 and 427, at a load of 100 to 160; frame 200 every pixel lit in all four); both Windows images link with no name missing (8,903,168 bytes each) |
 | clang linux and GCC (329), Start and End | 1,824 and 339 | 212 and 434 | 28 and 247 | 0 | 0 | 0 and 1 | 0 | 175 and 177 | 9 | 0; 1 and 0; 0 | as in round 328 |
-| main, clang msvc-elf (the port's compiler), no define, the port's C files in SSE2 (328), End | 1,828 | 174 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 166 (`fmax` and `fmin` gone: SSE2 does them inline) | 8 | 0; 1 | the frame loop (1,789 frames in 30 s; `ended` time limit); with the game's data the title screen (400 frames in 240 s, `--game-opt 2` 556, at a load of 65 to 110; frame 200 every pixel lit in both); both Windows images link with no name missing (8,897,536 and 8,898,560 bytes, the same: the Windows build was SSE2 already) |
+| main, clang msvc-elf (the port's compiler), no define, the port's C files in SSE2 (328), End | 1,828 | 174 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 166 (`fmax` and `fmin` gone: SSE2 does them inline) | 8 | 0; 1 | the frame loop (1,789 frames in 30 s; `ended` time limit); with the game's data the title screen (400 frames in 240 s, `--game-opt 2` 556, at a load of 65 to 110; frame 200 every pixel lit in both); both Windows images link with no name missing (8,897,536 and 8,898,560 bytes, the same: round 328 changed the Linux build only; the Windows build's runtime, start-up and compiler layer stayed x87 until round 330) |
 | the same at the Start, the port's C files x87 but port/graphics' (328) | 1,828 | 176 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 168 | 8 | 0; 1 | as round 327's End; the data runs 332 and 290 frames at a load near 150, frame 200 every pixel lit |
 | clang linux and GCC (328), End; at the Start | 1,824 and 339 | 212 and 435; 214 and 437 | 28 and 247 | 0 | 0 | 0 and 1 | 0 | 175 and 178; 177 and 180 | 9 | 0; 1 and 0; 0 | as in round 327 |
 | main, clang msvc-elf (the port's compiler), no define (327) | 1,828 | 176 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 168 | 8 | 0; 1 | the frame loop (1,795 and 1,780 frames in 30 s; `ended` time limit); with the game's data the title screen (Start 469 frames, End 320 at a load near 150; `--game-opt 2` 330 and 358; frame 200 every pixel lit in all four; the same images at the start and end); both Windows images link with no name missing (8,897,536 and 8,898,560 bytes); the Windows data runs with samples above |
@@ -3170,19 +3195,46 @@ in the scratch root past the first level:
   a list or a trace out (`objdump`, `strace`, `llvm-dwarfdump`) is
   listed as optional and does not stop it. link_test.py's `tools` check
   holds it.
-- **The port's C files in SSE2 (round 328).** link.py builds the port's
-  own C files on Linux with `-msse2 -mfpmath=sse` added to each folder's
-  command (`HOST_FP_FLAGS`, `with_host_fp`), unless the command names an
-  `-mfpmath` of its own or turns SSE off; port/graphics' names both
-  already, so its command is left as it is. clang's `i686-linux-gnu`
-  target picks the i686 processor, which has no SSE, so before round 328
-  every other folder's float and double arithmetic was x87's. The Windows
-  build of the same files (the probe's `WINDOWS_PORT_CC`, which names
-  `-msse2`) does it in SSE2 already, so the two builds now compute alike.
-  The game's files keep the probe's command; only the port's host code
-  changes. `--host-fp folder` builds each port C file with its folder's
-  command as it is (the build before round 328), to compare. Lane 11's
-  question (its round 257) for the sound device, measured here:
+- **The port's C files in SSE2 (round 328; the Windows build since round
+  330).** link.py builds the port's own C files on Linux with `-msse2
+  -mfpmath=sse` added to each folder's command (`HOST_FP_FLAGS`,
+  `with_host_fp`), unless the command names an `-mfpmath` of its own or
+  turns SSE off; port/graphics' names both already, so its command is left
+  as it is. clang's `i686-linux-gnu` target picks the i686 processor,
+  which has no SSE, so before round 328 every other folder's float and
+  double arithmetic was x87's. Every folder's command has `-mstackrealign`
+  as well (or `PORT_C_FLAGS`, which has it), which SSE2 code for the
+  host's ABI needs when the game's code, which keeps the stack 4-byte
+  aligned, calls it (lane 12's round 285 found the compiler layer's file
+  faulting without it). The game's files keep the probe's command; only
+  the port's host code changes. `--host-fp folder` builds each port C file
+  with its folder's command as it is (the build before round 328), to
+  compare. Round 328 said the Windows build "does it in SSE2 already": that
+  held only for the files built with the probe's `WINDOWS_PORT_CC`, which
+  names `-msse2`. clang's `i686-pc-windows-msvc` target also picks a
+  processor with no SSE, so the runtime's Windows files and the start-up
+  (port/runtime/test.py's `WINDOWS_CC`) and the compiler layer's file (the
+  probe's `windows_runtime_command`) were built on the x87 (lane 12's
+  round 285 note). Since round 330 the Windows step gives those commands
+  the same rule (`windows_port_c_commands`: the flags unless the owner's
+  command names its own; `--host-fp folder` keeps each as its owner wrote
+  it), and so does `port/link/library_windows_test.py` (its `--host-fp`).
+  The Windows target needs no `-mstackrealign`: clang realigns the stack
+  itself for the Microsoft ABI's 4-byte alignment. What changed, each file
+  built with main's commands both ways and disassembled: the 52 files
+  built with `WINDOWS_PORT_CC` give the same instructions with
+  `-mfpmath=sse` added (with `-msse2` clang does its arithmetic in SSE
+  already); the start-up's three files give the same instructions either
+  way; the compiler layer's file and 9 of the runtime's 13 change, and
+  the x87 instructions in the 66 C objects fall from 481 to 190 (the
+  scripted gamepad's file from 296 to 25, the host layer's from 22 to 2).
+  The x87 instructions left are those SSE2 has no form of in 32-bit code:
+  a 64-bit integer's conversion to or from a double (`fild`, `fistp`), and
+  a float or double result, which comes back on the x87 stack (the
+  32-bit ABI's, Linux's and Windows'). Lane 12's
+  round 285 puts the flags in the owners' commands (on its branch); once
+  that is on main the rule adds nothing on Windows. Lane 11's question
+  (its round 257) for the sound device, measured here:
   - the device's voice path (lane 11's benchmark over this tree's sound
     files, five runs of each build in turn, under a load of about 210):
     18% less time at `-O1`, link.py's default (0.921 s against 0.756 s,
@@ -3381,7 +3433,9 @@ In order of what each brings in (the port's compiler):
    out round 327's second copy beside `run.log`). Since round 329 it
    reads the threads' places the start-up writes at its time limit
    (lane 12's round 284; until that reaches main, the main thread's own
-   line): "The threads' places at the Windows time limit", above. Not read
+   line): "The threads' places at the Windows time limit", above. Since
+   round 330 its port C files are built for SSE2 arithmetic as the Linux
+   build's are ("The port's C files in SSE2", below). Not read
    there: the threads' places at each sample, which the Linux run reads
    with its program stopped (a Wine process is never stopped from here).
    Left for the crash report: a walk of the stack's frames by the

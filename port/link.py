@@ -710,26 +710,31 @@ def with_port_opt(cmd, level):
     return [f for f in cmd if not re.fullmatch(r"-O[0-3sz]?", f)] + ["-O" + level]
 
 
-# The port's own C files do their floating point in SSE2 registers on Linux
-# (round 328; lane 11's question for its sound device, measured on the
-# device's voice path and on whole-game runs, port/link/README.md, "The
-# port's C files in SSE2"): -msse2 -mfpmath=sse is added to each folder's
-# command unless the command names an -mfpmath of its own or turns SSE off
-# (the folder's choice is kept). clang's i686 target picks the i686
-# processor, which has no SSE, so without these a port C file's float and
-# double arithmetic is x87's; the Windows build of the same files (the
-# probe's WINDOWS_PORT_CC, which names -msse2) does it in SSE2 already, so
-# the two builds now compute alike. The game's files keep the probe's
-# command. --host-fp folder builds each port C file with its folder's
-# command as it is, as before round 328.
+# The port's own C files do their floating point in SSE2 registers (round
+# 328 on Linux, round 330 on Windows; lane 11's question for its sound
+# device, measured on the device's voice path and on whole-game runs,
+# port/link/README.md, "The port's C files in SSE2"): -msse2 -mfpmath=sse
+# is added to each command unless the command names an -mfpmath of its own
+# or turns SSE off (the owner's choice is kept). clang's i686 targets, the
+# Windows one too, pick a processor with no SSE, so without these a port C
+# file's float and double arithmetic is x87's. On Windows the probe's
+# WINDOWS_PORT_CC names -msse2 (its files compile to the same instructions
+# either way), but until lane 12's round 285 the runtime's WINDOWS_CC, the
+# start-up's command and the compiler layer's did not: link.py's Windows
+# step built those on the x87 (windows_port_c_commands). The game's files
+# keep the probe's command. --host-fp folder builds each port C file with
+# its owner's command as it is, as before round 328.
 HOST_FP_FLAGS = ["-msse2", "-mfpmath=sse"]
 
 
 def with_host_fp(cmd, mode):
-    """A Linux port C command with the port's floating point (--host-fp):
-    for 'sse' (the default) the flags of HOST_FP_FLAGS it does not name yet,
-    added at its end, unless it names an -mfpmath of its own or an -mno-sse
-    flag; for 'folder' the command as it is."""
+    """A port C command, Linux's or Windows', with the port's floating point
+    (--host-fp): for 'sse' (the default) the flags of HOST_FP_FLAGS it does
+    not name yet, added at its end, unless it names an -mfpmath of its own
+    or an -mno-sse flag; for 'folder' the command as it is. (Linux code
+    that the game's code calls needs -mstackrealign with SSE2: every
+    folder's command and PORT_C_FLAGS have it. Windows code needs nothing:
+    clang realigns the stack for the Microsoft ABI's 4-byte alignment.)"""
     if mode == "folder" or any(f.startswith(("-mfpmath=", "-mno-sse")) for f in cmd):
         return list(cmd)
     return list(cmd) + [f for f in HOST_FP_FLAGS if f not in cmd]
@@ -6675,6 +6680,26 @@ def windows_owners(probe):
     return (None if lacking else rt), lacking
 
 
+def windows_port_c_commands(args, probe, rt, layer_obj):
+    """The Windows build's commands for the port's own C files (round 330),
+    each with the port's floating point (with_host_fp: SSE2 unless the
+    command names its own; --host-fp folder leaves each as its owner wrote
+    it): {"layer": the compiler layer's whole command (the probe's
+    windows_runtime_command, naming its source and layer_obj), "runtime":
+    the runtime's Windows files and the start-up (port/runtime/test.py's
+    WINDOWS_CC, warnings off), "port": every other port C file (the probe's
+    WINDOWS_PORT_CC)}. The step adds --port-opt and --define where it uses
+    them. Before round 330 the first two were built on the x87 on main
+    (clang's i686-pc-windows-msvc has no SSE unless asked); the third's
+    files compile to the same instructions with or without the flags it
+    lacks (-mfpmath=sse beside its -msse2)."""
+    mode = getattr(args, "host_fp", "sse")
+    layer = list(probe.windows_runtime_command(probe_namespace(args, probe), layer_obj))
+    runtime = [f for f in rt.WINDOWS_CC if not f.startswith("-W")] + ["-w"]
+    return {"layer": with_host_fp(layer, mode), "runtime": with_host_fp(runtime, mode),
+            "port": with_host_fp(list(probe.WINDOWS_PORT_CC), mode)}
+
+
 def coff_symbols(nm, obj):
     """A COFF object's external names: (defined, undefined)."""
     defined, undefined = set(), set()
@@ -6829,6 +6854,9 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
       time over the runtime's stand-in headers (WINDOWS_HOST_HEADERS) when
       it lacks a C or POSIX header, and the port's C++ files as game
       objects; a file that builds neither way has no Windows build yet;
+      the C commands with the port's floating point, SSE2 unless the
+      owner's command names its own (--host-fp, windows_port_c_commands;
+      since round 330);
     - the port's Windows start-up (test.py's WINDOWS_START and the part for
       the C library DLL, WINDOWS_START_LIBRARY), the entry WINDOWS_ENTRY;
     - import libraries from the export lists of a folder of 32-bit Windows
@@ -6966,9 +6994,6 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
         # a scratch form keeps its folder's headers in reach
         return ["-c", src] if src not in scratch else ["-I" + os.path.dirname(src), "-c", scratch[src]]
 
-    def quiet(cmd):
-        return [f for f in cmd if not f.startswith("-W")] + ["-w"]
-
     def port_c(cmd, src):
         cmd = with_port_opt(cmd, getattr(args, "port_opt", None)) + ["-D" + d for d in args.define]
         if args.online_native and src.startswith("port/online/"):
@@ -6980,6 +7005,8 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
 
     runtime_files = ["port/runtime/" + f for f in rt.WINDOWS_RUNTIME]
     compat = "port/compat/msvc_runtime.c"
+    # the port's C commands, each with the port's floating point (--host-fp)
+    wcc = windows_port_c_commands(wargs, probe, rt, obj_of(compat))
     jobs, no_build = [], {}                     # (source, object, command, kind); {source: why not}
     for pat in PORT_SOURCE_GLOBS:
         for h in sorted(glob.glob(str(ROOT / pat))):
@@ -6988,10 +7015,9 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
                 continue
             obj = obj_of(src)
             if src == compat:
-                cmd = [c for c in probe.windows_runtime_command(probe_namespace(wargs, probe), obj)]
-                jobs.append((src, obj, cmd, "the compiler layer"))
+                jobs.append((src, obj, list(wcc["layer"]), "the compiler layer"))
             elif src in runtime_files:
-                jobs.append((src, obj, port_c(quiet(rt.WINDOWS_CC), src) + source_args(src) + ["-o", str(obj)],
+                jobs.append((src, obj, port_c(wcc["runtime"], src) + source_args(src) + ["-o", str(obj)],
                              "the runtime's Windows list"))
             elif src.startswith("port/runtime/"):
                 no_build[src] = "a Linux backend (not in the runtime's Windows list)"
@@ -7000,7 +7026,7 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
                                   else []) + stand_in_defines(args, src)
                 jobs.append((src, obj, cmd + source_args(src) + ["-o", str(obj)], "C++, as a game file"))
             else:
-                jobs.append((src, obj, port_c(list(probe.WINDOWS_PORT_CC), src) + source_args(src) +
+                jobs.append((src, obj, port_c(wcc["port"], src) + source_args(src) +
                              ["-o", str(obj)], "C, the compiler's own headers"))
     host_headers = probe.WINDOWS_HOST_HEADERS
 
@@ -7009,7 +7035,7 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
         retry = None
         if kind.startswith("C, ") and (ROOT / host_headers).is_dir():
             # a C or POSIX header: once more over the runtime's stand-in headers
-            retry = port_c(list(probe.WINDOWS_PORT_CC), src) + ["-I" + host_headers] + source_args(src) + \
+            retry = port_c(wcc["port"], src) + ["-I" + host_headers] + source_args(src) + \
                 ["-o", str(obj)]
         if reuse:
             kept = reusable(obj, [(cmd, "")] + ([(retry, "")] if retry else []),
@@ -7103,7 +7129,7 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
     for key, name in [("start", rt.WINDOWS_START)] + sorted(rt.WINDOWS_START_LIBRARY.items()):
         src = name if name.startswith("port/") else "port/runtime/" + name
         obj = win / ("start_" + key + ".obj")
-        if wrun(quiet(rt.WINDOWS_CC) + ["-c", src, "-o", str(obj)]).returncode != 0:
+        if wrun(wcc["runtime"] + ["-c", src, "-o", str(obj)]).returncode != 0:
             (win / "link.log").write_text("\n".join(log))
             return ["windows link: not made: the start-up's %s does not compile (windows/link.log)" % src]
         start[key] = obj
@@ -8974,12 +9000,11 @@ def main():
                          "folder's command names (-O1): a long data run spends nearly all its time "
                          "in the pixel stage. The game's files keep the probe's command")
     ap.add_argument("--host-fp", choices=["sse", "folder"], default="sse",
-                    help="the floating point of the port's own C files on Linux: 'sse' (the default) "
-                         "adds -msse2 -mfpmath=sse to each folder's command unless it names an "
-                         "-mfpmath of its own (the Windows build's command has SSE2 already); "
-                         "'folder' keeps each folder's command as it is (x87 arithmetic in a "
-                         "folder that names no SSE flag, as before round 328). The game's files "
-                         "keep the probe's command")
+                    help="the floating point of the port's own C files, on Linux and (since round "
+                         "330) in the Windows build: 'sse' (the default) adds -msse2 -mfpmath=sse to "
+                         "each command unless it names an -mfpmath of its own; 'folder' keeps each "
+                         "owner's command as it is (x87 arithmetic in a command that names no SSE "
+                         "flag, as before round 328). The game's files keep the probe's command")
     ap.add_argument("--game-opt", choices=["1", "2", "3", "s"], metavar="LEVEL",
                     help="build the game's files (and the port's C++ files) at -O<LEVEL>, with the flags "
                          "that take away what the compiler would assume and the game's source does not keep "

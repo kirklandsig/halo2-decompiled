@@ -16,6 +16,10 @@ to the same cases on both builds:
   functions and must follow them);
 - the compiler layer's runtime, the runtime's host layer (host_windows.c) and the port's Windows start-up
   with the part for the C library DLL;
+- the library's, the runtime's and the compiler layer's C commands with the port's floating point, as
+  port/link.py's Windows step builds them since round 330 (its with_host_fp: -msse2 -mfpmath=sse unless a
+  command names its own; --host-fp folder keeps each owner's command as it is). The start-up is the
+  probe's own build (windows_start_objects), whose files compile to the same instructions either way;
 - import libraries made from the export lists of a folder of 32-bit Windows DLLs, and lld-link with the
   probe's flags; once for each C library DLL (msvcrt, ucrtbase).
 
@@ -146,6 +150,7 @@ def main():
     probe = load("port_probe", ROOT / "port" / "probe.py")
     runtime_test = load("port_runtime_test", ROOT / "port" / "runtime" / "test.py")
     library_test = load("port_library_test", ROOT / "port" / "library" / "test.py")
+    link = load("port_link", ROOT / "port" / "link.py")
     families = tuple(library_test.FAMILIES)
 
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
@@ -156,6 +161,10 @@ def main():
     ap.add_argument("--windows-library", choices=("msvcrt", "ucrtbase"), action="append",
                     help="the C library DLL to link against and run with (default: both, one after the other)")
     ap.add_argument("--build-only", action="store_true", help="build and link; run nothing (no Wine needed)")
+    ap.add_argument("--host-fp", choices=("sse", "folder"), default="sse",
+                    help="the port's C files' floating point, as port/link.py's --host-fp: 'sse' (the default) "
+                         "adds -msse2 -mfpmath=sse to each C command that names no -mfpmath of its own; "
+                         "'folder' keeps each owner's command as it is")
     args = ap.parse_args()
     wanted_families = [f for f in families if f in (args.family or families)]
 
@@ -192,8 +201,8 @@ def main():
     settings = argparse.Namespace(compiler="clang", cc="fastcall", std="gnu++11", target="msvc",
                                   compat="port/compat", platform="port/platform", host_dirs=[], game_build=True)
     game = [c for c in probe.command(settings, "-", OUT)[:-1] if c != "-fsyntax-only"] + ["-O1", "-Isrc"] + SECTIONS
-    own_cc = [c for c in probe.WINDOWS_PORT_CC if c != "-w"] + STRICT + SECTIONS
-    runtime_cc = list(runtime_test.WINDOWS_CC) + SECTIONS
+    own_cc = link.with_host_fp([c for c in probe.WINDOWS_PORT_CC if c != "-w"], args.host_fp) + STRICT + SECTIONS
+    runtime_cc = link.with_host_fp(list(runtime_test.WINDOWS_CC), args.host_fp) + SECTIONS
 
     class NotBuilt(Exception):
         pass
@@ -254,7 +263,8 @@ def main():
         report.append("the library, Windows: %s" % error)
         return done(1)
     compat = OUT / "msvc_runtime.obj"
-    p = run(probe.windows_runtime_command(argparse.Namespace(compat="port/compat"), compat))
+    p = run(link.with_host_fp(probe.windows_runtime_command(argparse.Namespace(compat="port/compat"), compat),
+                              args.host_fp))
     if p.returncode != 0:
         report.append("the library, Windows: the compiler layer's msvc_runtime.c does not compile for Windows:")
         report.append(p.stderr.strip()[-3000:])
@@ -435,8 +445,10 @@ def main():
             total += count
             report.append("%s, Windows (%s): %d checks passed, %s" % (family, library, count, detail))
             log.append("%s, %s: %d checks passed, %s" % (family, library, count, detail))
-    report.append("Total, Windows: %d library checks passed (%s)" % (total, ", ".join("%s.dll" % l for l in wanted))
-                  if status == 0 else "the library, Windows: not every family passed")
+    fp = "; the C files with their owners' floating point (--host-fp folder)" if args.host_fp == "folder" else ""
+    report.append("Total, Windows: %d library checks passed (%s%s)" % (total, ", ".join("%s.dll" % l for l in wanted),
+                                                                       fp)
+                  if status == 0 else "the library, Windows: not every family passed" + fp)
     return done(status)
 
 

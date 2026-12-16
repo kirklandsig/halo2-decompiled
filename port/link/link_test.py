@@ -146,7 +146,11 @@ call, and links it with port/link.py's generated stand-ins three times:
            port C file with the flags by default and without them under
            'folder'; and a double's arithmetic in a port folder's command
            compiles to SSE2 instructions with the flags and to x87's
-           without
+           without. The Windows build's three port C commands
+           (windows_port_c_commands, round 330) get the flags the same way,
+           and the runtime's Windows command compiles the double's multiply
+           to mulsd by default and, under 'folder', to what its owner's
+           command gives
   progress what a run reached (--run's progress.tsv): a program that
            counts frames and draw calls in the graphics device's own state
            record, built with port/graphics's C command, is read while it
@@ -4123,14 +4127,81 @@ def check_hostfp(link, out):
         words[mode] = ("mulsd" in ops, any(o.startswith("fmul") for o in ops))
     if words and words != {"sse": (True, False), "folder": (False, True)}:
         fails.append("the double's multiply (mulsd, fmul): %s (expected SSE2's with the flags, x87's without)" % words)
+    windows_said = windows_hostfp(link, out, src, fails)
     if fails:
         for f in fails:
             print("FAIL hostfp: " + f)
         return 1
     print("ok   hostfp: -msse2 -mfpmath=sse added to a port C command that names neither (%d command cases); "
           "%s built with them by default and without under 'folder'; a double's multiply is mulsd with them "
-          "and fmul without" % (len(cases), target))
+          "and fmul without; %s" % (len(cases), target, windows_said))
     return 0
+
+
+def windows_hostfp(link, out, src, fails):
+    """--host-fp in the Windows build (round 330): windows_port_c_commands
+    with this tree's probe and runtime test gives the compiler layer's, the
+    runtime's (and the start-up's) and the other port C files' commands
+    with HOST_FP_FLAGS added unless the owner's command names an -mfpmath
+    of its own, and under 'folder' each as its owner wrote it (the
+    runtime's with warnings off); and the double's arithmetic of src built
+    with the runtime's command for clang's Windows target is mulsd with the
+    flags, and under 'folder' what the owner's command gives (x87's fmul
+    when it names no SSE flag, as main's did before lane 12's round 285).
+    Appends to fails; the words for the ok line."""
+    import argparse as _argparse
+    if not hasattr(link, "windows_port_c_commands"):
+        return "the Windows commands not checked (port/link.py has no windows_port_c_commands)"
+    probe = link.load_probe()
+    rt, lacking = link.windows_owners(probe)
+    if rt is None:
+        return "the Windows commands not checked (this tree lacks %s)" % ", ".join(lacking)
+    flags = list(link.HOST_FP_FLAGS)
+    layer_obj = str(out / "hostfp-layer.obj")
+    got = {}
+    for mode in ("sse", "folder"):
+        ns = _argparse.Namespace(compiler="clang", target="msvc", std=None, cc=None, host_headers=False,
+                                 host_fp=mode)
+        got[mode] = link.windows_port_c_commands(ns, probe, rt, layer_obj)
+    owners = {"layer": list(probe.windows_runtime_command(link.probe_namespace(ns, probe), layer_obj)),
+              "runtime": [f for f in rt.WINDOWS_CC if not f.startswith("-W")] + ["-w"],
+              "port": list(probe.WINDOWS_PORT_CC)}
+    for kind, own in owners.items():
+        named = any(f.startswith(("-mfpmath=", "-mno-sse")) for f in own)
+        want = own if named else own + [f for f in flags if f not in own]
+        if got["sse"].get(kind) != want:
+            fails.append("the Windows %s command, default: %s (expected the owner's%s)" % (
+                kind, got["sse"].get(kind), "" if named else " with %s at its end" % " ".join(flags)))
+        if got["folder"].get(kind) != own:
+            fails.append("the Windows %s command, 'folder': %s (expected the owner's %s)" % (
+                kind, got["folder"].get(kind), own))
+    said = "the Windows build's 3 port C commands (the compiler layer, the runtime and start-up, the others) " \
+        "with the flags by default and as their owners wrote them under 'folder'"
+    # the instructions of the runtime's Windows command, both ways
+    objdump = link.find_tool("llvm-objdump")
+    if not objdump:
+        return said + "; their instructions not read (no llvm-objdump)"
+    words = {}
+    for mode in ("sse", "folder"):
+        obj = out / ("hostfp-windows-%s.obj" % mode)
+        q = link.run(got[mode]["runtime"] + ["-c", os.path.relpath(src, ROOT), "-o", os.path.relpath(obj, ROOT)])
+        if q.returncode != 0:
+            if re.search(r"unknown target|No available targets", q.stderr):
+                return said + "; their instructions not read (no Windows target in clang)"
+            fails.append("the Windows runtime command, %s, does not compile: %s" % (mode, q.stderr[-300:]))
+            return said
+        d = subprocess.run([objdump, "-d", "--no-show-raw-insn", str(obj)], capture_output=True, text=True,
+                           errors="replace").stdout
+        ops = set(m.group(1) for m in re.finditer(r"^\s*[0-9a-f]+:\s+([a-z][a-z0-9]*)", d, re.M))
+        words[mode] = ("mulsd" in ops, any(o.startswith("fmul") for o in ops))
+    own_sse = any(f in ("-msse2", "-mfpmath=sse") for f in owners["runtime"])
+    want = {"sse": (True, False), "folder": (True, False) if own_sse else (False, True)}
+    if words != want:
+        fails.append("the double's multiply with the Windows runtime command (mulsd, fmul): %s (expected %s)" % (
+            words, want))
+    return said + "; the double's multiply with the runtime's Windows command is mulsd with them and %s under " \
+        "'folder' (its owner's command names %s)" % (
+            "mulsd" if own_sse else "fmul", "SSE2" if own_sse else "no SSE flag")
 
 
 def path_without(out, names):
