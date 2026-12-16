@@ -1085,6 +1085,12 @@ bool g_47f05b;
 // +0x14 stays, so this build keeps dead field stores and the dropped vtable store comes from a vtable-specific
 // elimination. Diagnostic only: the fixed base's constructor publishing `this` to g_479894 34 (0x453760 still dropped,
 // the global store folds away; 0x146b80 14). Body unchanged at 34.
+// F650. Scratch-style start adjustment within 16 spare bytes, ordinary or aligned storage 54/54. Capacity
+// from the record interval 35 (140 B, arm reload and join address agree, abstract table store still absent).
+// Record count through both constructors 53, upper limit with extent or stored start 46/53. All three
+// call the fixed constructor out of line and lose 0x146b80. With the allocator first and one spare row,
+// byte or row stride 39, align start 56 or end 46. Same three scores in a separate region base, same
+// losses at 0x146b80 (13/52/54). Header and body restored.
 // @retail 0x146a20
 void function_146a20(void)
 {

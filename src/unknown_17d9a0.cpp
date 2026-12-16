@@ -643,6 +643,11 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // single decisions found nothing below 294 (the edge base in EDX as retail's: 295). `inline` on 0x120790 with the
 // chained head 403. 0x120790's parameters as (point, plane, axis, side, out) with every call updated: 0x120790 still
 // matches, 296 here, 0x16a8e0 343 -> 520. Body unchanged at 296.
+// F650. Select the opposite face directly 413, carry it through the sphere test by index or direction 417/395,
+// select both endpoints 478 or all directed edge fields 544. Pass the far vertex number and adjacent face 417,
+// carry a long or short face through clipping 373/367, both indices with a short or long face 478/498 (frame 0x60).
+// Choose the bank at entry and publish only a valid span 371, with its mask 408, count 332 or both 418.
+// The count restores the 0x5c frame, edge table in EDX and pass at +0x18 together but orientation uses CL for DL.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
