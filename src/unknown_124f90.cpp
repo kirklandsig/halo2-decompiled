@@ -4681,6 +4681,19 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // Rotate with a separately scaled input and vector3f_add 511 or a separately scaled axis 535. Staged cross
 // with scaled input, two scaled terms, three scaled terms or accumulation before output all 1018, two calls.
 // Admit the slot by conditional player index 541 or by the first mode 543. Both keep NONE in EBX. None kept.
+// M3 lane GB r164 (12 untried compiled clean single-file fast trials with all 9 matched peers 0x125b40, 0x220790,
+// 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH and 0 caveats every run; control 336
+// at 2297/2290 B, +0x12, fr=0xe8, ins=538/538; body unchanged). On the 336 base: `cross3f` ahead of `local_23->forward`
+// 337 (`2297 B, fr=0xe8`); environment `fade` stored first ahead of reverb/occlusion 391 (`2297 B, fr=0xe8`);
+// `local_32` count/pointer initialized ahead of the environment loop 394 (`2297 B, fr=0xe8`); `function_1275d8`
+// parameter order `(q, out, v)` 463 (`2311 B, fr=0xec`); existing `dot3f_kij` inside `function_1275d8` 464 (`2311 B,
+// fr=0xec`); `2.0f * (w * w) - 1.0f` with left-hand `local_2` and `k,j,i` stores in `function_1275d8` 468 (`2287 B,
+// fr=0xe8`); existing `scale_vector_by_double` on `scale != 1.0f` 474 (`2295 B, fr=0xe8`); existing `dot3f_kij` on all
+// three velocity rows (either argument order) 485 (`2327 B, fr=0xec`); `local_1->active = true` in the two outer active
+// arms 496 (`2331 B, fr=0xe8`). On the second-`function_14ddc0` ternary base: + `cross3f` ahead of `forward`, fade
+// first and two outer `active` stores 446 (`2300 B, fr=0xec`); + `dot3f_kij` on velocity rows and `function_1275d8` 546
+// (`2350 B, fr=0xf0`). Every trial kept `local_4` spilled and both `cmovne`s. Still BLOCKED-BY `local_4` spill /
+// loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0. Body unchanged at 336.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

@@ -1779,6 +1779,18 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // Independent timed and target request bits cleared on query failure 455, separate query result 437, bits
 // derived at the query with either result form 476/445, success arm first 455. The 437 has the 0xa0 frame and
 // 1616 bytes but still takes the actor on the stack and calls 0x2641c0. None kept.
+// M3 lane GB r164 (12 untried compiled clean single-file fast trials with all 12 matched peers 0x263210, 0x264330,
+// 0x265680, 0x264b50, 0x264940, 0x265050, 0x265290, 0x265550, 0x264210, 0x2641c0, 0x25c820 and 0x25d700 MATCH,
+// 0x1e34e0 25, and 0 caveats every run; control 404 at 1624/1616 B, +0x2, fr=0xa4, ret 4; body unchanged): reversed
+// `<=` in the sampling threshold test, signed-cast `maximum` store, case 3 `limit <=` with `+= 1`, cases 0 and 4
+// constant-first `1.0f <=`, and a 2-site file-local force-inline progress-advance helper for cases 0 and 4 all tie
+// 404 (`1624 B, fr=0xa4`); moving the `maximum` update inside the unsampled `else` arm 405 (`1624 B`); case 3
+// swapped `(char)p[0x27] <= 0` `if/else` 408 (`1628 B`); tail `> 4` / `> 5` with `+= 1` 408 (`1624 B`); case 2
+// constant-first `1.0f >=` 421 (`1628 B`); case 2 duplicated `function_25c860` without `break` 422 (`1632 B, +0x6,
+// fr=0xa0`); case 3 `short remaining` without nesting `if (view)` 428 (`1628 B`); and switch order `4/0/2/1/3` with
+// `else`-arm `maximum` and duplicated case 2 `function_25c860` 451 (`1644 B, +0x6, fr=0xa0`). Every form keeps `ret 4`;
+// blockers (`0x2641c0` noinline, release-site `0x25c820` expansion, stacked actor index) unchanged. Body unchanged at
+// 404.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
