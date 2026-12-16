@@ -1030,6 +1030,14 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // Facing from the forward vector 1707, both reverse axes by component 1595, cap read once
 // 1576, common turn result 1553. Shared setup for entries 1/5/6 1669, one call for
 // targets 3/5 1622, jump request initialized with type and flag 1510.
+// M3 lane 5 r329 (8 fast trials; control 1509 at 7132/7132 B, +0x2, fr=0x1ac vs 0x1b0): retail inlines both
+// jump-pending sites (77 calls against our 79), copying the direction's i/j as two dwords and storing the distance
+// twice, and its tail copies 0x468..0x474 to 0x624..0x630 as one 16-byte record (three loads ahead of the stores, the
+// 0x622 flag set after the first store). A four-real jump record type for both actor fields with the tail as one
+// aggregate copy 1603 (7108 B), with the helper always-inline 1638 (7188 B); `override_axis` read before `axis` 1507
+// (declaration order, under the keep bar); `unknown622` set ahead of the four copies 1509; the block lookup after the
+// two short reads 1510; `threshold` before `scale` 1510; `throttle` before `facing` 1600 (7120 B); `entry` before
+// `last` 1510. Body unchanged at 1509.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

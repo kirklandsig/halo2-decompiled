@@ -1245,6 +1245,10 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // population 423, those three guarding the hit result 429, separate mask result 334.
 // One final mode choice 482, pending mode from reset sites 559, choice after a
 // conditional deadline 371, pending mode set on publication 457.
+// M3 lane 6 r327 (fast with 0x706f0 and one function of each callee file, all MATCH): the ratings/maximum-players
+// test as nested ifs and the body's outer `{ }` block removed 317 each (same code); the live-and-hosted test named
+// once for both transition arms 415 (1570 B); the ratings-flag and player-count `transition = false` arms merged with
+// `||` 424 (1581 B); the members-ready property cleared whole before `kind = 4` 431. Body unchanged at 317.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {
