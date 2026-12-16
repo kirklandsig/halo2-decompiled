@@ -1808,6 +1808,14 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // point 713; the step's frame index as long 716; the transformed height cleared first in both centre loops 718; the
 // segment delta's height cleared before the planar difference 689. Body unchanged; still BLOCKED-BY 0x2c0d60 and
 // 0x2c0d00.
+// M3 lane 1 r257 (fast screen with 0x270930, 0x2c0d00, 0x2c3900 and 0x2c4030, MATCH each run; control 625 at 2986 B,
+// +0xa). Still BLOCKED-BY 0x2c0d60 (702); 0x2c0d00 matches now. At entry retail takes the state into EDX and reads the
+// source radius ahead of 0.2, keeps object_index in ESI and the flag in EDI, spills the pathfinding pointer from EBX
+// and reuses EBX for NONE, and clears first_output at entry between the 4.0 height and the flags (+0x68); ours keeps
+// the state in EDI, the flag in ESI and the count in EBP. The object_index NONE store after the height default 769;
+// `*complete` read after the actor block 626; the pathfinding pointer after the radius clamp (re-measured) 626; `result
+// = true` after the radius clamp 626; the actor pointer declared first 741; first_output declared at entry between the
+// height and the flags (retail's store order) 740. Body unchanged at 625.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,
