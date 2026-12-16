@@ -14,6 +14,10 @@ With a compiler layer that compiles the game's C headers (--compat), it
 also runs game_graphics_test.cpp: the game's own texture, palette and
 push buffer code (two src/ files) linked with the device.
 
+Since round 358 it also runs host/program_test.c, the vertex stage on
+random vertex programs, four vertices at once and one at a time, each
+compared with the words' interpreter bit for bit.
+
 It also runs record_test.cpp, the push recorder's checks (what the game
 writes into the push buffer itself, recorded when HALO2_PORT_PUSH_RECORD
 names a file), and frame_test.cpp, the frame's pixels (the clear within
@@ -65,6 +69,15 @@ TESTS = ["device_test.cpp"]
 # the push recorder's test (graphics_record.c, on with
 # HALO2_PORT_PUSH_RECORD): its checks are the recorder's, not a call's
 RECORD_TESTS = ["record_test.cpp"]
+
+# round 358: host C tests of the device's own parts, one folder down (so
+# port/link.py, which links every C file one level under port/, never
+# takes them into the game), built with the device's command and linked
+# with its objects: host/program_test.c runs random vertex programs (every
+# operation, NaNs and infinities among the values) four vertices at once
+# and one at a time with the vertex plan's check on, which compares every
+# vertex with the words' interpreter bit for bit
+HOST_TESTS = ["host/program_test.c"]
 
 # the frame's pixels (graphics_target.c and the Vulkan drawing backend,
 # graphics_vulkan.c): run on the headless device and with the backend on.
@@ -142,6 +155,17 @@ TURNS_ROOM = 8192
 # tests that draw: their frames must be the headless device's byte for
 # byte, the check must count vertices compared and none different
 VERTEX_MODES = ("headless-vertex-words", "headless-vertex-check")
+# round 358: the words' run also reads every vertex's attributes at the
+# vertex as before round 358 (HALO2_PORT_STREAM_PLAN=0) and does the
+# four-lane scalar steps lane by lane (HALO2_PORT_VERTEX_WIDE=0, unused
+# with the words); the check's run also reads them both ways at every
+# vertex (HALO2_PORT_STREAM_PLAN=check), the registers compared bit for
+# bit. draw_test.cpp prints the four-lane runs' scalar steps (on all lanes
+# at once, lane by lane) and the stream plan's draws, checked vertices and
+# differences: the headless run must have planned draws and wide steps
+# and no lane steps, the words' run none of them, the check's run the
+# same draws and steps as the headless run, every vertex it read checked,
+# none different
 # round 352: the frame file's notes alone (HALO2_PORT_FRAME_NOTES=1), every
 # frame (no interval), in frame_test.cpp: no picture written, the notes of
 # the last frame presented left, no temporary file
@@ -516,6 +540,39 @@ def run_test(test, objs, log, env=None, tag=None):
     return {"calls": calls, "status": status, "done": "\ndone " in "\n" + output, "output": output}
 
 
+def run_host_test(test, objs, log):
+    """round 358: builds, links and runs one host C test (HOST_TESTS)"""
+    src = GRAPHICS / test
+    obj = OUT / (src.stem + ".o")
+    exe = OUT / src.stem
+    p = run(RUNTIME_CC + ["-c", str(src.relative_to(ROOT)), "-o", str(obj)], log)
+    if p.returncode != 0 or p.stderr.strip():
+        print("%s: the test did not compile cleanly" % test)
+        print(p.stderr.strip()[-3000:])
+        return None
+    p = run(LINK + [str(obj)] + objs + LINK_LIBS + ["-o", str(exe)], log)
+    if p.returncode != 0:
+        print("%s: the test did not link" % test)
+        print(p.stderr.strip()[-3000:])
+        return None
+    env = dict(os.environ)
+    for name in ("HALO2_PORT_VERTEX_PLAN", "HALO2_PORT_VERTEX_FOUR", "HALO2_PORT_VERTEX_WIDE", "HALO2_PORT_GRAPHICS"):
+        env.pop(name, None)
+    try:
+        p = run([str(exe)], log, timeout=300, env=env)
+        output, status = p.stdout, p.returncode
+    except subprocess.TimeoutExpired as e:
+        output = e.stdout.decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
+        status = "timeout"
+    (OUT / (src.stem + ".out")).write_text(output)
+    calls = {}
+    for line in output.splitlines():
+        m = re.match(r"^(PASS|FAIL) (\S+) (.*)$", line)
+        if m:
+            calls.setdefault(m.group(2), []).append((m.group(1), m.group(3)))
+    return {"calls": calls, "status": status, "done": "\ndone " in "\n" + output, "output": output}
+
+
 def picture_rows(path):
     """the pixels of a frame file (a 32-bit bitmap picture, bottom row
     first) as (width, height, bytes from the top row down), or None"""
@@ -617,6 +674,8 @@ def run_frame_tests(objs, log, report, require_vulkan):
         early = {}
         epochs = {}
         fours = {}
+        wides = {}
+        plans = {}
         # round 356: the frames the headless run knows only by their drawn
         # line (DRAWN_MODE writes the first of them)
         by_drawn = []
@@ -652,7 +711,7 @@ def run_frame_tests(objs, log, report, require_vulkan):
                          "HALO2_PORT_FRAME_NOTES", "HALO2_PORT_VERTEX_PLAN", "HALO2_PORT_VERTEX_REUSE", "HALO2_PORT_VERTEX_FOUR",
                          "HALO2_PORT_VULKAN_WIDE_INTEGERS", "HALO2_PORT_VULKAN_DEPTH_COLOUR",
                          "HALO2_PORT_VULKAN_TEXTURE_COMPARE", "HALO2_PORT_VULKAN_DEPTH_READ",
-                         "HALO2_PORT_VULKAN_TEXTURE_EPOCH"):
+                         "HALO2_PORT_VULKAN_TEXTURE_EPOCH", "HALO2_PORT_STREAM_PLAN", "HALO2_PORT_VERTEX_WIDE"):
                 env.pop(name, None)
             # round 350: no window in any run but the window's own, whatever
             # the caller's environment holds
@@ -689,8 +748,11 @@ def run_frame_tests(objs, log, report, require_vulkan):
             if mode == "headless-vertex-words":
                 env["HALO2_PORT_VERTEX_PLAN"] = "0"
                 env["HALO2_PORT_VERTEX_REUSE"] = "0"
+                env["HALO2_PORT_STREAM_PLAN"] = "0"
+                env["HALO2_PORT_VERTEX_WIDE"] = "0"
             if mode == "headless-vertex-check":
                 env["HALO2_PORT_VERTEX_PLAN"] = "check"
+                env["HALO2_PORT_STREAM_PLAN"] = "check"
             if mode == HASH_MODE:
                 env["HALO2_PORT_VULKAN_TEXTURE_COMPARE"] = "0"
             if mode == EARLY_OFF_MODE:
@@ -1063,6 +1125,13 @@ def run_frame_tests(objs, log, report, require_vulkan):
                            if line.startswith("vertices four at once ")]
                 fours[mode] = [int(x) for x in counted[0]] if counted and all(x.isdigit() for x in counted[0]) \
                     else None
+                # round 358: the scalar steps on all lanes at once and lane
+                # by lane, and the stream plan's draws, checks, differences
+                for key, store in (("scalar steps wide ", wides), ("stream plan ", plans)):
+                    counted = [line[len(key):].split() for line in result["output"].splitlines()
+                               if line.startswith(key)]
+                    store[mode] = [int(x) for x in counted[0]] if counted and counted[0] and \
+                        all(x.isdigit() for x in counted[0]) else None
             if mode in ("vulkan", EPOCH_CHECK_MODE) and stem == "pixel_test" and backend.startswith("vulkan"):
                 # round 357: the textures' compares the memory's epoch left
                 # out (plain run), or would leave out and of them changed
@@ -1081,6 +1150,30 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 "%d vertices in %d runs (the same with the vertex plan's check, which compared each with the words' "
                 "interpreter); none with the words' interpreter" % (plain[1], plain[0])) if fine else
                 "FAILS (%r)" % fours))
+            if not fine:
+                status = 1
+        if wides or plans:
+            # round 358: the scalar steps on all lanes at once, the reads
+            # worked out once a draw; neither with the words, both with the
+            # check, which read every vertex both ways and found none
+            # different
+            plain, words, checked = wides.get("headless"), wides.get(VERTEX_MODES[0]), wides.get(VERTEX_MODES[1])
+            fine = plain is not None and len(plain) == 2 and plain[0] > 0 and plain[1] == 0 and \
+                words == [0, 0] and checked == plain
+            report.append("scalar steps on four lanes at once (%s): %s" % (test, (
+                "%d steps on all lanes at once, none lane by lane (the same with the vertex plan's check, which "
+                "compared each vertex with the words' interpreter); none with the words' interpreter" % plain[0])
+                if fine else "FAILS (%r)" % wides))
+            if not fine:
+                status = 1
+            plain, words, checked = plans.get("headless"), plans.get(VERTEX_MODES[0]), plans.get(VERTEX_MODES[1])
+            four = fours.get("headless")
+            fine = plain is not None and len(plain) == 3 and plain[0] > 0 and plain[1:] == [0, 0] and \
+                words == [0, 0, 0] and checked is not None and len(checked) == 3 and checked[0] == plain[0] and \
+                four is not None and checked[1] >= four[1] and checked[2] == 0
+            report.append("stream reads worked out once a draw (%s): %s" % (test, (
+                "%d draws; with the stream plan's check %d vertices read both ways, none different; none with "
+                "the reads at every vertex" % (plain[0], checked[1])) if fine else "FAILS (%r)" % plans))
             if not fine:
                 status = 1
         if epochs:
@@ -1350,6 +1443,25 @@ def main():
         for state, what in checks:
             if state != "PASS":
                 report.append("  FAIL record: %s" % what)
+        if good != len(checks) or not checks or result["status"] != 0 or not result["done"]:
+            status = 1
+            if result["status"] != 0 or not result["done"]:
+                report.append("%s: stopped early or failed (exit %s)" % (test, result["status"]))
+    for test in HOST_TESTS:
+        # round 358: the vertex stage on random programs
+        result = run_host_test(test, objs, log)
+        if result is None:
+            status = 1
+            report.append("%s: did not build" % test)
+            continue
+        checks = result["calls"].get("program", [])
+        good = sum(1 for state, _ in checks if state == "PASS")
+        counts = [line for line in result["output"].splitlines() if line.startswith("random programs ")]
+        report.append("vertex stage on random programs (%s): %d checks pass, %d fail; %s" % (
+            test, good, len(checks) - good, counts[0] if counts else "no counts"))
+        for state, what in checks:
+            if state != "PASS":
+                report.append("  FAIL program: %s" % what)
         if good != len(checks) or not checks or result["status"] != 0 or not result["done"]:
             status = 1
             if result["status"] != 0 or not result["done"]:

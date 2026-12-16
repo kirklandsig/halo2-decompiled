@@ -80,6 +80,12 @@ extern "C" void __cdecl port_stream_reuse_counts(unsigned long *reused, unsigned
 	unsigned long *different);
 /* round 357: runs of four vertices at once, and the vertices they ran */
 extern "C" void __cdecl port_program_four_counts(unsigned long *runs, unsigned long *lanes);
+/* round 358: the four-lane runs' scalar steps on all lanes at once and
+   lane by lane; the stream draws whose reads were worked out once, the
+   vertices the stream plan's check read both ways, those that differed */
+extern "C" void __cdecl port_program_wide_counts(unsigned long *wide, unsigned long *lanes);
+extern "C" void __cdecl port_stream_plan_counts(unsigned long *draws, unsigned long *checked,
+	unsigned long *different);
 
 /* the frame's pixels (host C calls of the device's own, graphics.h):
    "headless" or "vulkan: <host device>"; the back buffer's pixels as the

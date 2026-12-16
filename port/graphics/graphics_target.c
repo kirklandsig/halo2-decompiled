@@ -1331,6 +1331,19 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 		PORT_NOTE(file, "vertices run four at once (draws from the streams): the runs, and the vertices they ran\t"
 			"%lu, %lu\n", four_runs, four_lanes);
 	}
+	/* round 358 */
+	{
+		unsigned long wide, lanes;
+		port_program_wide_counts(&wide, &lanes);
+		PORT_NOTE(file, "scalar steps of the runs four at once: on all four lanes at once, lane by lane\t%lu, %lu\n",
+			wide, lanes);
+	}
+	{
+		unsigned long draws, checked, different;
+		port_stream_plan_counts(&draws, &checked, &different);
+		PORT_NOTE(file, "draws from the streams with their reads worked out once, vertices whose reads were checked "
+			"(the stream plan's check), of them that differed\t%lu, %lu, %lu\n", draws, checked, different);
+	}
 	PORT_NOTE(file, "primitives drawn in memory\t%lu\n", port_target_counts.software_draws);
 	PORT_NOTE(file, "primitives drawn by the drawing backend\t%lu\n", port_target_counts.backend_draws);
 	PORT_NOTE(file, "primitives not drawn (no program, no target worked on, nothing to draw)\t%lu\n",

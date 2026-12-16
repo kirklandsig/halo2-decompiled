@@ -19,7 +19,10 @@
 
    Round 357: a draw from the streams gathers the vertices it runs four
    at a time for the vertex stage (graphics_program.c), and copies its
-   reused vertices once all have run. */
+   reused vertices once all have run.
+
+   Round 358: a draw from the streams works out where each attribute is
+   once (port_stream_plan), and each vertex reads only its attributes. */
 
 #define _GNU_SOURCE
 #include <stdint.h>
@@ -374,11 +377,146 @@ static int port_stream_registers(UINT index, float registers[PORT_VERTEX_REGISTE
 	return 1;
 }
 
+/* round 358: a draw's stream reads, worked out once a draw. Within a draw
+   the streams, the attribute table and the vertex registers do not
+   change (no call of the game's comes between its vertices), so each
+   attribute's place in vertex 0 (the stream's base, the stream's offset,
+   the table's offset), the stream's vertex size, the type and the count
+   are the same for every vertex; port_stream_registers above found them
+   again at every vertex. port_stream_plan tests the table the same way in
+   the same order (a stream that cannot be read, then a type the device
+   does not read, which it notes as before) and gives 0 where
+   port_stream_registers would give 0 for every vertex of the draw. Each
+   vertex then reads only its attributes, into registers that hold the
+   vertex registers elsewhere, as port_stream_registers fills them.
+   HALO2_PORT_STREAM_PLAN: unset or 1 the plan, 0 port_stream_registers at
+   every vertex as before, "check" both at every vertex, the registers
+   compared bit for bit (the differences counted and noted). */
+struct port_stream_read
+{
+	BYTE const *first;      /* the attribute in the draw's vertex 0 */
+	DWORD stride;           /* the stream's vertex size */
+	unsigned char reg, type, count;
+};
+static struct port_stream_read port_stream_reads[16];
+static unsigned port_stream_read_count;
+static int port_stream_plan_mode = -1;     /* -1 not read yet; 0 off, 1 on, 2 check */
+static unsigned long port_stream_planned_draws, port_stream_plan_checked, port_stream_plan_different;
+
+void port_stream_plan_counts(unsigned long *draws, unsigned long *checked, unsigned long *different)
+{
+	*draws = port_stream_planned_draws;
+	*checked = port_stream_plan_checked;
+	*different = port_stream_plan_different;
+}
+
+static int port_stream_plan(void)
+{
+	unsigned r;
+	port_stream_read_count = 0;
+	for (r = 0; r < 16; r++)
+	{
+		DWORD format = (DWORD)port_inline_table[r].format, type = format & 15, count = (format >> 4) & 15;
+		DWORD stream = (DWORD)port_inline_table[r].stream;
+		BYTE const *base;
+		struct port_stream_read *read;
+		if (!count)
+			continue;
+		if (stream >= 16 || stream >= port_graphics.stream_count || !(base = port_stream_base(port_graphics.streams[stream][0])))
+			return 0;
+		if (type != 0 && type != 1 && type != 2 && type != 4 && type != 5 && type != 6)
+		{
+			port_graphics_note("graphics: a stream attribute type the device does not read: the draw is not drawn");
+			return 0;
+		}
+		read = &port_stream_reads[port_stream_read_count++];
+		read->first = base + port_graphics.streams[stream][2] + (DWORD)port_inline_table[r].offset;
+		read->stride = port_graphics.streams[stream][1];
+		read->reg = (unsigned char)r;
+		read->type = (unsigned char)type;
+		read->count = (unsigned char)(count > 4 ? 4 : count);
+	}
+	port_stream_planned_draws++;
+	return 1;
+}
+
+/* a vertex's attributes, as port_stream_registers reads them, into
+   registers whose other rows the caller has filled */
+static void port_stream_read_vertex(UINT index, float registers[PORT_VERTEX_REGISTERS][4])
+{
+	unsigned n, k;
+	for (n = 0; n < port_stream_read_count; n++)
+	{
+		struct port_stream_read const *read = &port_stream_reads[n];
+		BYTE const *p = read->first + (size_t)index * read->stride;
+		float *value = registers[read->reg];
+		value[0] = value[1] = value[2] = 0.0f;
+		value[3] = 1.0f;
+		switch (read->type)
+		{
+		case 2:
+			memcpy(value, p, read->count * sizeof(float));
+			break;
+		case 0:
+			value[0] = (float)p[2] / 255.0f;
+			value[1] = (float)p[1] / 255.0f;
+			value[2] = (float)p[0] / 255.0f;
+			value[3] = (float)p[3] / 255.0f;
+			break;
+		case 4:
+			for (k = 0; k < read->count; k++)
+				value[k] = (float)p[k] / 255.0f;
+			break;
+		case 1: case 5:
+			for (k = 0; k < read->count; k++)
+			{
+				int16_t part;
+				memcpy(&part, p + 2 * k, 2);
+				value[k] = read->type == 1 ? (float)part / 32767.0f : (float)part;
+			}
+			break;
+		default:
+		{
+			DWORD word;
+			memcpy(&word, p, 4);
+			value[0] = port_packed_part(word, 0, 11);
+			value[1] = port_packed_part(word, 11, 11);
+			value[2] = port_packed_part(word, 22, 10);
+			break;
+		}
+		}
+	}
+}
+
+/* the check: the plan's registers against port_stream_registers' */
+static void port_stream_plan_check(UINT index, float const registers[PORT_VERTEX_REGISTERS][4])
+{
+	float again[PORT_VERTEX_REGISTERS][4];
+	port_stream_plan_checked++;
+	if (!port_stream_registers(index, again) ||
+		memcmp(again, registers, PORT_VERTEX_REGISTERS * sizeof(registers[0])) != 0)
+	{
+		port_stream_plan_different++;
+		port_graphics_note("graphics: stream plan check: a vertex's registers read from the plan and at the vertex "
+			"differed");
+	}
+}
+
 static int port_stream_vertex(UINT index, struct port_vertex_out *out)
 {
 	float registers[PORT_VERTEX_REGISTERS][4];
-	if (!port_stream_registers(index, registers))
-		return 0;
+	if (port_stream_plan_mode == 0)
+	{
+		if (!port_stream_registers(index, registers))
+			return 0;
+	}
+	else
+	{
+		memcpy(registers, port_graphics.vertex_registers, sizeof(registers));
+		port_stream_read_vertex(index, registers);
+		if (port_stream_plan_mode == 2)
+			port_stream_plan_check(index, (float const (*)[4])registers);
+	}
 	return port_program_run((float const (*)[4])registers, out);
 }
 
@@ -628,6 +766,18 @@ static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start,
 		char const *plan = getenv("HALO2_PORT_VERTEX_PLAN");
 		port_stream_reuse = asked && !strcmp(asked, "0") ? 0 : plan && !strcmp(plan, "check") ? 2 : 1;
 	}
+	/* round 358: the draw's stream reads, once */
+	if (port_stream_plan_mode < 0)
+	{
+		char const *plan = getenv("HALO2_PORT_STREAM_PLAN");
+		port_stream_plan_mode = plan && !strcmp(plan, "0") ? 0 : plan && !strcmp(plan, "check") ? 2 : 1;
+	}
+	if (port_stream_plan_mode && !port_stream_plan())
+	{
+		port_time_leave();
+		port_stream_undrawn++;
+		return;
+	}
 	reuse = indices && port_stream_reuse && count > 1 && !port_program_writes_constants();
 	if (reuse && ++port_stream_stamp == 0)
 	{
@@ -643,6 +793,11 @@ static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start,
 	{
 		UINT at[4], later = 0;
 		int pending = 0;
+		/* round 358: the lanes' registers the streams do not give, once a
+		   draw (each vertex then reads its attributes over them) */
+		if (port_stream_plan_mode)
+			for (k = 0; k < 4; k++)
+				memcpy(port_stream_lanes[k], port_graphics.vertex_registers, sizeof(port_stream_lanes[k]));
 		for (i = 0; i < count; i++)
 		{
 			UINT index = indices ? (UINT)indices[i] + port_graphics.index_base : start + i;
@@ -651,7 +806,13 @@ static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start,
 				port_stream_later[later++] = i;
 				continue;
 			}
-			if (!port_stream_registers(index, port_stream_lanes[pending]))
+			if (port_stream_plan_mode)
+			{
+				port_stream_read_vertex(index, port_stream_lanes[pending]);
+				if (port_stream_plan_mode == 2)
+					port_stream_plan_check(index, (float const (*)[4])port_stream_lanes[pending]);
+			}
+			else if (!port_stream_registers(index, port_stream_lanes[pending]))
 			{
 				if (pending)
 					port_stream_four(at, pending);

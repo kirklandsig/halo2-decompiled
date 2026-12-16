@@ -328,6 +328,10 @@ int port_program_four_ready(void);
 int port_program_run_four(float const (*const inputs[4])[4], struct port_vertex_out *const outs[4], int n);
 /* round 357: the runs of four lanes, and the vertices they ran */
 void port_program_four_counts(unsigned long *runs, unsigned long *lanes);
+/* round 358: the four-lane runs' scalar steps done on all four lanes at
+   once (operations 1 to 4) and lane by lane (the others, or all with
+   HALO2_PORT_VERTEX_WIDE=0) */
+void port_program_wide_counts(unsigned long *wide, unsigned long *lanes);
 /* round 352: with HALO2_PORT_VERTEX_PLAN=check, the vertices run both
    ways and compared, and those that differed */
 void port_program_check_counts(unsigned long *checked, unsigned long *different);
@@ -335,6 +339,10 @@ void port_program_check_counts(unsigned long *checked, unsigned long *different)
    draw's own earlier run of the same index; with the vertex plan's check,
    those also run again and compared, and those that differed */
 void port_stream_reuse_counts(unsigned long *reused, unsigned long *checked, unsigned long *different);
+/* round 358: the draws from the streams whose reads were worked out once
+   (HALO2_PORT_STREAM_PLAN); with its check, the vertices read both ways
+   and compared, and those that differed */
+void port_stream_plan_counts(unsigned long *draws, unsigned long *checked, unsigned long *different);
 
 /* ---- triangles (graphics_raster.c) ---- */
 
