@@ -2054,6 +2054,11 @@ struct s_physics_initial_state
 // multiplies where retail uses four. The movement provider's channel_valid on the input
 // or stored animation 129/140, with s_source_a 137/116. With vector3f_assign into velocity
 // using a named scale or field reads, input animation 131/192, stored animation 145/208.
+// M3 lane 15 r235 (H2M_FAST with 0x1e5af0, 0x1e6360, 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0, all MATCH each run;
+// control 75 at 1385/1382 B, +0x1f3). Combinations of earlier one-point forms: the old-cross side dot through dot3f_kij
+// with the moved-away dot as (rotated, goal) 74 (1385 B); that with bit_vector_set on flag bits 1..4 76; with both
+// crosses through cross3f_staged 74; with bit_vector_set and both staged crosses 76; with only the old cross staged 74.
+// The four rotation j/k products still load the axis first at +0x1f3. Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,
