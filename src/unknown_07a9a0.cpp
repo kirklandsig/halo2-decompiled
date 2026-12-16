@@ -2887,6 +2887,16 @@ static inline long ratings_party_spread(s_surface_description *variant)
 // 841 (`2832 B, fr=0xd4`); pre-zeroing `out->imbalance` ahead of `if (function_1934b0(variant))` 853 (`2796 B`);
 // unscoped `long histogram[16]` cleared twice with `memset` 877 (`2764 B, fr=0xb0`). Still BLOCKED on top `0x192e60`
 // cross-TU expansion. Body unchanged at 830.
+// M3 lane 1 r255 (reduced-image screens; control 830 at 2812/2828 B, +0x2). Our calls: 0x193300, 0x1932c0, the loop's
+// highest-value lookup, 0x1931a0, 0x193250 and two more accessors; retail calls 0x192e60 at the top, 0x1932c0, 0x1931a0
+// and 0x193250 and expands 0x193300 and the highest-value lookup. Diagnostics (restored): the top lookup under one
+// extra test becomes a call 885 (2724 B) with 0x193300 still a call; a one-pass `for` around the memset (ahead of the
+// validity chain) expands 0x193300, 0x1932c0 and 0x193250 (retail expands only 0x193300) 1044 (3036 B) with the top
+// still expanded, so later sites sit one step colder than retail's while the top sits one step hotter. Forms: the
+// loop's lookup through the existing 0x192e60 933 (2692 B; that call stays out of line, the top stays expanded); the
+// adjusted rating started from the rating local 839 (2808 B); the guest exit as `return false` 830 (same code); the
+// excess failure as `return false` 843 (2796 B); the validity chain through a file-local inline predicate 1026 (3000 B,
+// `ret 8`; the later sites expand, 0x193300 and 0x1932c0 stay calls). Body unchanged.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
