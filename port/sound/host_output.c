@@ -41,9 +41,11 @@ enum { default_queue_ms = 200, least_queue_ms = 40, most_queue_ms = 10000 };
 /* The default is measured for the whole game, not only for these outputs'
    tests: the device keeps up through it in the first campaign level on a
    busy host (on Linux 1,500 s and twice 1,800 s with no dry spell; the
-   Windows build under Wine 1,300 s with none and 1,500 s with one dry
-   spell of a millisecond, the output's thread held up 58 ms at a load
-   near 115), so a script that starts the game may leave
+   Windows build under Wine 1,300 s and 1,500 s with none, and twice
+   1,500 s with one dry spell of 1 or 2 ms, the output's thread held up
+   58 or 64 ms, while the test's stand-in device, 15 parts in a million
+   fast until it was fixed, had already taken 14 to 20 ms of the lead), so
+   a script that starts the game may leave
    HALO2_PORT_SOUND_QUEUE_MS unset where it finds whole_game_queue_ms here
    (the window's demo script looks for this name), and the output takes
    its default. */

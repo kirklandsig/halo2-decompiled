@@ -72,14 +72,26 @@ static struct sound_pair fold(DWORD bin)
 }
 
 /* A mono bus can already carry a different spatial gain for each ear.
-   A stereo voice selects one channel for each send, in list order. */
+   A stereo voice selects one channel for each send, in list order.
+   A side with no gain is left out: most speaker bins fold to one side only.
+   Adding a zero product changes no sum, as the mix starts at plus zero, so
+   with double arithmetic (SSE2, as the port builds) the mix is the same to
+   the bit; on the x87 unit only the last bits of some values can move. */
 enum output_side { both_ears, left_channel, right_channel };
 static void accumulate(struct sound_pair *dest, const struct sound_pair *in, unsigned frames,
                        struct sound_pair gain, enum output_side ch)
 {
-    for (unsigned i = 0; i < frames; ++i) {
-        dest[i].left += gain.left * (ch == right_channel ? in[i].right : in[i].left);
-        dest[i].right += gain.right * (ch == left_channel ? in[i].left : in[i].right);
+    if (gain.left != 0 && gain.right != 0) {
+        for (unsigned i = 0; i < frames; ++i) {
+            dest[i].left += gain.left * (ch == right_channel ? in[i].right : in[i].left);
+            dest[i].right += gain.right * (ch == left_channel ? in[i].left : in[i].right);
+        }
+    } else if (gain.left != 0) {
+        for (unsigned i = 0; i < frames; ++i)
+            dest[i].left += gain.left * (ch == right_channel ? in[i].right : in[i].left);
+    } else if (gain.right != 0) {
+        for (unsigned i = 0; i < frames; ++i)
+            dest[i].right += gain.right * (ch == left_channel ? in[i].left : in[i].right);
     }
 }
 

@@ -49,9 +49,18 @@ enum { rate = 48000 };
 static FILE *frames_file, *calls_file;
 static unsigned slow;
 /* SOUND_STAND_IN_PPM, and the part of a microsecond carried from one
-   write's time to the next while it is not 0 */
+   write's time to the next. (Each write's time once dropped its part of a
+   microsecond when no drift was asked for, which made the device fast by
+   up to a microsecond a write: through the wave output's short blocks
+   15 to 20 parts in a million, so that a long run's following repeated
+   frames for a drift the device did not have.) */
 static long ppm;
 static double carry_us;
+/* The frames given a time to play and those times added up, listed at the
+   close ("pace", frames and microseconds) so a test can see the pace kept
+   to the microsecond. */
+static unsigned long paced_frames;
+static double paced_us;
 static unsigned long fail_after, writes, taken;
 static uint64_t play_end; /* when everything taken will have played, in microseconds */
 static int started;
@@ -116,6 +125,8 @@ static void setup(void)
     if (ppm <= -100000 || ppm >= 100000)
         ppm = 0;
     carry_us = 0;
+    paced_frames = 0;
+    paced_us = 0;
     fail_after = fail ? strtoul(fail, NULL, 10) : 0;
     writes = taken = 0;
     play_end = 0;
@@ -158,6 +169,10 @@ static int failing(void)
 static void finish(const char *what)
 {
     char line[96];
+    if (paced_frames) {
+        snprintf(line, sizeof(line), "pace %lu %.0f", paced_frames, paced_us);
+        note(line);
+    }
     snprintf(line, sizeof(line), "%s %lu", what, taken);
     note(line);
     if (frames_file)
@@ -180,11 +195,11 @@ static unsigned long ahead(void)
 /* How long a number of frames plays, in microseconds. */
 static unsigned long play_us(unsigned long frames)
 {
-    if (!ppm)
-        return frames * slow * 1000 / (rate / 1000);
     double us = frames * 1e6 * slow / (rate * (1 + ppm * 1e-6)) + carry_us;
     unsigned long whole = (unsigned long)us;
     carry_us = us - whole;
+    paced_frames += frames;
+    paced_us += whole;
     return whole;
 }
 

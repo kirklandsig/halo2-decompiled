@@ -19,10 +19,12 @@ CALLERS = ("unknown_21e4b0", "unknown_21e330", "unknown_221490", "unknown_191270
 GAME_SUPPORT = ("unknown_21e230", "unknown_21e270", "unknown_12c040", "unknown_0e4050",
                 "crc", "unknown_218850", "unknown_13b390", "unknown_17ca10")
 FAMILIES = ("startup", "frame", "buffer", "stream", "decoder", "effects", "game", "sources", "mixer", "processing")
-# Lane 7 reads this literal for a whole-game build. The first include
-# directory holds a C view only while the platform header needs one.
+# Lane 7 reads this literal for a whole-game build. Its double arithmetic
+# is SSE2's, as the link builds every port C object, so the tests check what
+# the game runs. The first include directory holds a C view only while the
+# platform header needs one.
 RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-m32", "-std=c99", "-O1", "-mstackrealign",
-              "-fms-extensions", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64",
+              "-fms-extensions", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64", "-msse2", "-mfpmath=sse",
               "-Ibuild/port/sound/include", "-Iport/platform"]
 GAME_CXX = ["clang++", "--target=i686-pc-windows-msvc-elf", "-fms-compatibility-version=13.10",
             "-msse", "-msse2", "-std=gnu++11", "-fms-extensions", "-fms-compatibility",
@@ -160,6 +162,18 @@ def game_support(game, name, log):
         path.write_text(body)
         return compile_one(game + ["-fno-inline-functions", "-I" + str(ROOT / "src")], path, "game_", log)
     return compile_one(game, ROOT / "src" / (name + ".cpp"), "game_", log)
+
+
+def startup_constants(game, log):
+    # Some game units start a writable global from a read-only constant that
+    # src/globals.cpp defines. The tests link those units without that file,
+    # so they get its float constants, copied here as the file gives them.
+    lines = re.findall(r"^extern real const g_\w+ = [^;\n]+;$",
+                       (ROOT / "src/globals.cpp").read_text(errors="replace"), re.M)
+    path = OUT / "keep_startup_constants.cpp"
+    path.write_text("/* The game's start-up constants, as src/globals.cpp defines them. */\n"
+                    '#include "unknown_11c920.h"\n' + "".join(line + "\n" for line in lines))
+    return compile_one(game, path, "game_", log)
 
 
 def stereo(values):
@@ -665,8 +679,26 @@ EDGE_SLOW_PPM = -1000
 # pass when a dry spell was seen and they are the frames the output says
 # it dropped; the following must then have left out EDGE_SKIPPED_SHARE of
 # the drift (none with the following off), and what was left out and
-# skipped together no more than the drift and DRIFT_SPARE_FRAMES.
+# skipped together no more than the drift, the dry spells' frames and
+# DRIFT_SPARE_FRAMES. (A device that ran dry is behind by the spell, so the
+# level is that much higher, and the following and the skips take that out
+# too: in a full test at a load near 171 one run left out 1,917 frames and
+# skipped 2,089 beside 6 dry spells of 38 ms in all, 1,824 frames.)
 EDGE_SKIPPED_SHARE = 0.25
+# The stand-ins time each write the device takes. With no drift asked for,
+# each write's time once dropped its part of a microsecond, so through the
+# wave output's short blocks (its device holds the whole lead, so the queue
+# hands on what each of the mixer's writes brings) the device played 15 to
+# 20 parts in a million fast, and 1,500 s level runs under Wine had their
+# following repeat 657 to 666 frames for a drift the device did not have. The
+# stand-ins now carry that part from one write to the next and list each
+# device's frames and their time at its close; with no drift asked for,
+# the runs of the slow minute, the device clock and the device order must
+# give the frames their time to within this. (Before, the clock part's 9 s
+# through the wave stand-in came out 102 to 110 us short, 11 to 12 parts in
+# a million; the slow minute's writes are all whole blocks and came out
+# exact.)
+PACE_SPARE_US = 1
 # The queue's setting, HALO2_PORT_SOUND_QUEUE_MS, at and past its limits
 # (QUEUE_LIMITS_MS, host_output.c's least and most): a second of numbered
 # frames at once with the host's first write held SETTING_HOLD, so the
@@ -772,10 +804,16 @@ class OutputRun:
                 if (c.split() or [""])[0] == note and len(c.split()) >= 5]
 
     def plain_calls(self):
-        """The calls without the dry spells, the recoveries and the wave
-        device's pauses until it has its blocks."""
+        """The calls without the dry spells, the recoveries, the wave
+        device's pauses until it has its blocks and the pace lines."""
         return [c for c in self.calls
-                if (c.split() or [""])[0] not in ("underrun", "dry", "recover", "pause", "restart", "late")]
+                if (c.split() or [""])[0] not in ("underrun", "dry", "recover", "pause", "restart", "late", "pace")]
+
+    def paces(self):
+        """The stand-in's pace lines, one a device: (frames given a time
+        to play, those times added up in microseconds)."""
+        return [(int(c.split()[1]), int(c.split()[2])) for c in self.calls
+                if c.startswith("pace ") and len(c.split()) == 3]
 
     def counts(self, name):
         """(underruns, dropped) from the end-of-run line, (0, 0) without one."""
@@ -807,6 +845,16 @@ def write_text(writes):
         return "no writes"
     text = f"longest write {writes[1]} us"
     return text if writes[2] == "0" else text + f", {writes[2]} of {writes[0]} over {LONGEST_WRITE_US // 1000} ms"
+
+
+def pace_problems(run, devices=1):
+    """A stand-in on the host's clock (PACE_SPARE_US's note): each of the
+    run's devices gave its frames their time at 48 kHz to within
+    PACE_SPARE_US."""
+    paces = run.paces()
+    if len(paces) != devices or any(abs(us - frames * 1000000 / 48000) > PACE_SPARE_US for frames, us in paces):
+        return [f"the stand-in's pace (frames, microseconds): {paces[:4]}"]
+    return []
 
 
 def hold_up_problems(spells):
@@ -961,6 +1009,7 @@ def slow_pass_checks(minute, contrast, name, calls_wanted, dry_note):
     calls = minute.plain_calls()
     if calls != [c.format(MINUTE_FRAMES) for c in calls_wanted]:
         problems.append(f"calls {calls}")
+    problems += pace_problems(minute)
     if name == "windows" and (minute.calls[1:2] != ["pause"] or
                               minute.calls.count("restart") != minute.calls.count("pause")):
         problems.append("the device was not held paused until it had its blocks: " + " ".join(minute.calls[:4]))
@@ -1090,7 +1139,9 @@ def edge_drift_check(run, name, ppm, queue_ms, dry_note):
         if set(steps) - {1, 2} - (set(skips) if excused else set()):
             problems.append(f"steps between frames {sorted(steps.items())[:6]}")
         share = EDGE_SKIPPED_SHARE if excused else DRIFT_LEAST_SHARE
-        if not share * drift <= changed or changed + (skipped if excused else 0) > drift + DRIFT_SPARE_FRAMES:
+        dry_frames = sum(s[0] for s in spells) * (MINUTE_FRAMES // 60) // 1000000 if excused else 0
+        if not share * drift <= changed or \
+                changed + (skipped if excused else 0) > drift + dry_frames + DRIFT_SPARE_FRAMES:
             problems.append(f"{changed} frames left out for a drift of {drift}")
         if len(told) != 1 or tuple(map(int, told[0].groups())) != (changed, 0):
             problems.append("said " + " | ".join(run.stderr))
@@ -1837,7 +1888,7 @@ def clock_checks(host, nm, objects, device_objects, env, log):
             spells = result.spells(note)
             if len(spells) != len(result.dry(note)):
                 problems.append(f"dry spells without their hold-up fields: {result.dry(note)[:5]}")
-            problems += hold_up_problems(spells)
+            problems += hold_up_problems(spells) + pace_problems(result)
             underruns, dropped = result.counts(kind)
             if dropped or any(not re.fullmatch(rf"sound: {kind} output: \d+ underruns, 0 frames dropped", l)
                               for l in result.stderr):
@@ -2034,7 +2085,7 @@ def clock_windows(env, log):
     data = result.record.read_bytes() if result.record.exists() else b""
     problems = common(result, CLOCK_PAUSES) + clock_sound_problems(data)
     spells = result.spells("dry")
-    problems += hold_up_problems(spells)
+    problems += hold_up_problems(spells) + pace_problems(result)
     underruns, dropped = result.counts("windows")
     if dropped or any(not re.fullmatch(r"sound: windows output: \d+ underruns, 0 frames dropped", l)
                       for l in result.stderr):
@@ -2194,6 +2245,7 @@ def order_problems(result, name, data, live):
         want = [line for n in totals for line in opened + [drain, f"{close} {n}"]]
         if len(totals) != ORDER_DEVICES or calls != want:
             problems.append(f"calls {calls[:12]}")
+        problems += pace_problems(result, ORDER_DEVICES)
         if sum(totals) * 4 != len(data):
             problems.append(f"{len(data) // 4} frames taken, the close lines give {totals}")
         devices, at = [], 0
@@ -2425,7 +2477,8 @@ def measure(args, log):
         processing = [obj for obj in support if obj != callers["unknown_21e330"]]
         processing += [compile_one(game, SOUND / "parameters_test.cpp", "test_", log),
                        compile_one(game, SOUND / "velocity_test.cpp", "test_", log),
-                       game_support(game, "unknown_219880", log), game_support(game, "unknown_2197f0", log)]
+                       game_support(game, "unknown_219880", log), game_support(game, "unknown_2197f0", log),
+                       startup_constants(game, log)]
     objects = link_objects(list(dict.fromkeys([*native, *runtime, observe, *tests.values(), *support,
                                                *processing])), nm, log)
     report = [census, f"ABI: {len(exports)} named calls and the per-frame counter match the game objects"]
