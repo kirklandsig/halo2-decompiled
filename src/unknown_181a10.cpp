@@ -1997,6 +1997,11 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // x, y, z with the aggregate publish 349 (1248 B); the root's two tests as two returns 238 (same code, re-measured); the
 // final block's two tests nested 238 (same code); the transform pointer declared beside the instance, ahead of the plane
 // call, 238 (same code). Body unchanged.
+// M3 lane 16 r277 (reduced-image screens with 0x182020, 0x1821d0, 0x182800, 0x1829b0, 0x182b90, 0x183670, 0x181db0,
+// 0x183da0, 0x14a300, 0x1cf280, 0x1cf300 and 0x1ee410, all MATCH each run; control 238 at 1247/1243 B, +0x2): the
+// instance arm's plane index held as a long 238 (same code); the instance table named ahead of the instance 238 (same
+// code); the material index read through a pointer local 238 (same code); `valid` as a long 249 (1253 B); the instance
+// matrix as a pointer to const 238 (same code). Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

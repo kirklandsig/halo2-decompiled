@@ -4004,6 +4004,13 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // 2-site aim/look pair helper `528` (`2376 B, +0x9`, exchanged); `actor_perception_index(arg_0)` `537` (`2376 B, +0x3`);
 // shared `point3f` + `position` reference + early `local_3 = false`, and the `(z,y,x)` helper + `*g_502400` ahead of
 // `arg_2->flags3` in case 21 both `640` (`2372 B, +0x9`, exchanged). Body unchanged at 399.
+// M3 lane 16 r277 (reduced-image screens with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130 and 0x259ec0, all MATCH each run;
+// control 399 at 2416/2396 B, +0x51). Reading again: the tail's first two copies (the 0x6d4 pair, the first publish)
+// take the rotating registers one step behind retail, and the case bodies that follow the tail in the layout are where
+// the step goes missing; case 6's two flag ORs still fold into one. Forms: the tail's look target named for its test and
+// the 0x1f57f0 argument 399; the post-switch result cleared at the top of the tail instead of its end 587 (2460 B); case
+// 20's closer-target compare with its operands the other way round 399; the tail's planar facing declared at the top of
+// its block and assigned under the target test 399; the hold flag declared at the top of the tail 399. Body unchanged.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
