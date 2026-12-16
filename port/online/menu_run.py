@@ -257,7 +257,10 @@ class Screens:
 #       its own), B goes back to the browser and the join is made again, at
 #       most JOIN_TRIES times. When the join fails (the main menu comes back
 #       with a message), A answers the message and the plan makes its main
-#       menu choice and the steps after it again, then joins again.
+#       menu choice and the steps after it again, then joins again; the
+#       plan stops at the JOIN_FAILURES-th failed join (--join-failures; 1
+#       leaves the first failed join as it is, so the failure shows: round
+#       247).
 #   ("stay", SECONDS): wait
 SETTLE = 8.0
 CHANGE_WAIT = 30.0
@@ -266,6 +269,7 @@ MOVE_WAIT = 6.0
 MENU_SETTLE = 20.0
 MENU_MOVE_WAIT = 6.0
 JOIN_TRIES = 5
+JOIN_FAILURES = 5                 # --join-failures
 PRESS_TAPS = False                # --taps: every press a tap (a hold can fall between two slow frames)
 MENU_RESULTS = (("c_screen_458a00", 0), ("c_gamertag_select_screen", 1), ("c_4way_signin_screen", None),
                 ("c_settings_screen", 4))
@@ -302,6 +306,15 @@ PLANS = {
         ("press", "c_gamertag_select_screen", "a-button", 2),        # the first item
         ("stay", 60),
     ],
+    # the Xbox Live item with the first of the port's accounts (round 247:
+    # PORT_ONLINE_ACCOUNTS, listed after "Don't Sign In"): the sign-in task
+    # and what the game makes of its end
+    "xbox-live-sign-in": TO_MAIN_MENU + [
+        ("menu", 1),                                                 # Xbox Live
+        ("move", "c_gamertag_select_screen", "dpad-down", 1),        # onto the first account
+        ("press", "c_gamertag_select_screen", "a-button", 2),        # sign in with it
+        ("stay", 90),
+    ],
 }
 
 
@@ -322,6 +335,7 @@ class Planner:
         self.menu = None           # a "menu" step under way: its phase and the screens at its A
         self.join = None           # a "join" step under way: its phase, the screens and the time at its A
         self.join_tries = 0
+        self.join_failures = 0
         self.tries = 0
 
     def note(self, t, text):
@@ -477,9 +491,10 @@ class Planner:
                 if "c_dialog_ok_screen" in screens and "c_main_menu_screen" in screens:
                     # the join failed: the game went back to the main menu with a message (round 246,
                     # g4: the key given up 13 s after the host had made the client's address)
-                    if self.join_tries >= JOIN_TRIES:
-                        self.note(t, "join %d failed (a message on the main menu) %d times: the plan stops"
-                                  % (self.join_tries, self.join_tries))
+                    self.join_failures += 1
+                    if self.join_failures >= JOIN_FAILURES:
+                        self.note(t, "join %d failed (a message on the main menu), failure %d: the plan stops"
+                                  % (self.join_tries, self.join_failures))
                         self.index = len(self.steps)
                         return
                     self.note(t, "join %d failed: a message on the main menu" % self.join_tries)
@@ -796,6 +811,7 @@ def summarise(copy, names, seconds):
 
 
 def main():
+    global PRESS_TAPS, JOIN_FAILURES
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--tag", required=True, help="port/link.py's tag (build/port/TAG/image-run.elf)")
     ap.add_argument("--link", action="store_true", help="build the run image with port/link.py first")
@@ -816,6 +832,9 @@ def main():
     ap.add_argument("--until-cached", metavar="SLOTS",
                     help="end the run once every copy's cache holds a finished copy in each of these slots "
                          "(for example 0,1,2,3; see CacheSlots)")
+    ap.add_argument("--join-failures", type=int, default=JOIN_FAILURES, metavar="N",
+                    help="the plan's join step stops at the Nth failed join (the main menu back with a "
+                         "message; default %d); 1: no second try, the failure stays on the screen" % JOIN_FAILURES)
     ap.add_argument("--taps", action="store_true",
                     help="make every press of a plan a tap: down for one of the game's reads, which a hold "
                          "shorter than a frame is not sure to be")
@@ -833,8 +852,10 @@ def main():
     ap.add_argument("--keep", action="store_true", help="keep the copies' console drives")
     ap.add_argument("--env", action="append", default=[], metavar="NAME=VALUE", help="more environment for every copy")
     args = ap.parse_args()
-    global PRESS_TAPS
     PRESS_TAPS = args.taps
+    if args.join_failures < 1:
+        sys.exit("--join-failures: 1 or more")
+    JOIN_FAILURES = args.join_failures
 
     tagdir = os.path.join(ROOT, "build", "port", args.tag)
     image = os.path.join(tagdir, "image-run.elf")

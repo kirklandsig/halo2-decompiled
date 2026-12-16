@@ -158,6 +158,21 @@ int PORT_NET_CALL port_net_random(void *buffer, unsigned int count);
 int PORT_NET_CALL port_net_title(unsigned char *address, unsigned int *base);
 void PORT_NET_CALL port_net_reload(void);
 
+/* The accounts on this machine, for the online service's account list
+   (round 247; online_native.cpp's XOnlineGetUsers): PORT_ONLINE_ACCOUNTS
+   is a list of gamertags separated by commas, each 1 to 15 characters of
+   letters, digits and spaces (the user record holds 16 bytes for it, its
+   end included); a name that does not read so is left out, and so is any
+   after the first PORT_ONLINE_ACCOUNTS_MAX (the game's callers read the
+   list into arrays of 16 users). Without the setting there are none, as
+   offline. port_online_account copies the index-th account's gamertag,
+   ended, into name (room for PORT_ONLINE_GAMERTAG_ROOM bytes) and returns
+   1, or returns 0 when there are not that many. It reads the setting at
+   every call. */
+#define PORT_ONLINE_ACCOUNTS_MAX 16
+#define PORT_ONLINE_GAMERTAG_ROOM 16
+int PORT_NET_CALL port_online_account(int index, char *name);
+
 /* Where a broadcast goes. The game broadcasts its system link query and
    the answer to it to 255.255.255.255 on its port 1001 (function_b2ea0
    0xb2ea0 and function_093fa0 0x93fa0). Two more settings:
@@ -218,6 +233,33 @@ unsigned int PORT_NET_CALL port_net_milliseconds(void);
    every frame does not flood the output. Without the setting nothing is
    written and the chain is never read. */
 void PORT_NET_CALL port_net_trace(const char *name, const void *frame, unsigned long count);
+
+/* The datagram trace, for finding where a join or a session's traffic
+   stops (round 247). With PORT_ONLINE_TRACE_PACKETS set (to anything but
+   empty or "0"), every datagram the port sends or reads through
+   port_net_send_frame and port_net_receive_frame writes one line on the
+   standard error, and so does every one the native layer then drops
+   (online_native.cpp's recvfrom: no port header, a key not registered
+   here, no room for the sender, an unknown kind):
+
+       port online: packet WHAT s=S KIND LENGTH bytes to|from A.B.C.D:PORT [HEAD] at MS ms
+
+   WHAT (a PORT_NET_TRACE_* below) is send, recv or "drop (REASON)"; S
+   the host's socket number; KIND the header's kind (plain, secure,
+   qos-probe, qos-reply, or its number); LENGTH the game's bytes after the
+   header; PORT the host's port (the game port plus the base of the copy
+   at that end); HEAD the first 8 of the game's bytes in hex; MS the time
+   since the first line of either trace.
+   A send that fails says so after the length. Without the setting nothing
+   is written. */
+#define PORT_NET_TRACE_SEND 0
+#define PORT_NET_TRACE_RECEIVE 1
+#define PORT_NET_TRACE_DROP_HEADER 2      /* no port header */
+#define PORT_NET_TRACE_DROP_KEY 3         /* a secure datagram whose key is not registered here */
+#define PORT_NET_TRACE_DROP_ROOM 4        /* no room for the sender's association */
+#define PORT_NET_TRACE_DROP_KIND 5        /* a kind the receiving call does not take */
+void PORT_NET_CALL port_net_trace_packet(int what, int s, const struct port_net_frame *frame,
+	const void *buffer, int length, const struct port_net_address *peer, int result);
 
 /* ---- the headset (voice) ----
 

@@ -512,9 +512,12 @@ int PORT_NET_CALL port_net_close(int s)
 int PORT_NET_CALL port_net_send_frame(int s, const struct port_net_frame *frame, const void *buffer,
 	int length, const struct port_net_address *to)
 {
+	int result;
 	if (!frame || length < 0 || (length && !buffer))
 		return port_net_fail(PORT_NET_ERROR_OTHER);
-	return port_net_host_send_frame(s, frame, buffer, length, to);
+	result = port_net_host_send_frame(s, frame, buffer, length, to);
+	port_net_trace_packet(PORT_NET_TRACE_SEND, s, frame, buffer, length, to, result);
+	return result;
 }
 
 /* ---- a worse link than the host's own, for tests (PORT_ONLINE_LAG, online_host.h) ----
@@ -668,7 +671,12 @@ int PORT_NET_CALL port_net_receive_frame(int s, struct port_net_frame *frame, vo
 	if (!frame || length < 0 || (length && !buffer))
 		return port_net_fail(PORT_NET_ERROR_OTHER);
 	if (!port_net_lag_on())
-		return port_net_host_read_frame(s, frame, buffer, length, from, 0);
+	{
+		int read = port_net_host_read_frame(s, frame, buffer, length, from, 0);
+		if (read >= 0)
+			port_net_trace_packet(PORT_NET_TRACE_RECEIVE, s, frame, buffer, read, from, read);
+		return read;
+	}
 	for (;;)
 	{
 		struct port_net_lag_item **at, *item = NULL;
@@ -690,6 +698,7 @@ int PORT_NET_CALL port_net_receive_frame(int s, struct port_net_frame *frame, vo
 			if (from)
 				*from = item->from;
 			free(item);
+			port_net_trace_packet(PORT_NET_TRACE_RECEIVE, s, frame, buffer, read, from, read);
 			return read;
 		}
 		/* what the last look at the host's socket found: nothing more, or
@@ -1062,6 +1071,45 @@ void PORT_NET_CALL port_net_reload(void)
 	port_net_settings_read = 0;
 }
 
+/* PORT_ONLINE_ACCOUNTS (online_host.h): the index-th gamertag that reads
+   whole, among the first PORT_ONLINE_ACCOUNTS_MAX */
+int PORT_NET_CALL port_online_account(int index, char *name)
+{
+	const char *text = getenv("PORT_ONLINE_ACCOUNTS");
+	int found = 0;
+	if (!text || index < 0)
+		return 0;
+	while (*text && found < PORT_ONLINE_ACCOUNTS_MAX)
+	{
+		const char *end = strchr(text, ',');
+		size_t length = end ? (size_t)(end - text) : strlen(text);
+		size_t i;
+		int whole = length >= 1 && length < PORT_ONLINE_GAMERTAG_ROOM;
+		for (i = 0; whole && i < length; i++)
+		{
+			char c = text[i];
+			whole = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == ' ';
+		}
+		if (whole)
+		{
+			if (found == index)
+			{
+				if (name)
+				{
+					memcpy(name, text, length);
+					name[length] = 0;
+				}
+				return 1;
+			}
+			found++;
+		}
+		if (!end)
+			break;
+		text = end + 1;
+	}
+	return 0;
+}
+
 int PORT_NET_CALL port_net_broadcast(unsigned char *address, unsigned int *bases, int room)
 {
 	unsigned char host[4];
@@ -1145,6 +1193,51 @@ void PORT_NET_CALL port_net_trace(const char *name, const void *frame, unsigned 
 	}
 	fprintf(stderr, "port online: call %s from %s, call %lu, at %u ms\n", name ? name : "?",
 		chain[0] ? chain : "?", count, port_net_milliseconds() - port_net_trace_start);
+	fflush(stderr);
+}
+
+/* ---- the datagram trace (PORT_ONLINE_TRACE_PACKETS, online_host.h) ---- */
+
+static int port_net_packets_state;        /* 0: not read yet, 1: off, 2: on */
+
+void PORT_NET_CALL port_net_trace_packet(int what, int s, const struct port_net_frame *frame,
+	const void *buffer, int length, const struct port_net_address *peer, int result)
+{
+	static const char *const kinds[] = { "?", "plain", "secure", "qos-probe", "qos-reply" };
+	static const char *const whats[] = { "send", "recv", "drop (no port header)", "drop (key not registered)",
+		"drop (no room for the sender)", "drop (unknown kind)" };
+	char kind[16], head[8 * 2 + 1], where[32], failed[24];
+	const unsigned char *bytes = (const unsigned char *)buffer;
+	int i, shown;
+	if (port_net_packets_state == 0)
+	{
+		const char *text = getenv("PORT_ONLINE_TRACE_PACKETS");
+		port_net_packets_state = text && *text && strcmp(text, "0") != 0 ? 2 : 1;
+		if (port_net_trace_start == 0)
+			port_net_trace_start = port_net_milliseconds();
+	}
+	if (port_net_packets_state != 2)
+		return;
+	if (frame && frame->kind >= 1 && frame->kind <= 4)
+		snprintf(kind, sizeof(kind), "%s", kinds[frame->kind]);
+	else
+		snprintf(kind, sizeof(kind), "kind %d", frame ? frame->kind : -1);
+	shown = length > 8 ? 8 : length;
+	for (i = 0; i < shown && bytes; i++)
+		snprintf(head + i * 2, sizeof(head) - (size_t)i * 2, "%02x", bytes[i]);
+	head[bytes && shown > 0 ? shown * 2 : 0] = 0;
+	if (peer && peer->family == PORT_NET_FAMILY_IPV4)
+		snprintf(where, sizeof(where), "%u.%u.%u.%u:%u", peer->address[0], peer->address[1], peer->address[2],
+			peer->address[3], (unsigned)peer->port[0] << 8 | peer->port[1]);
+	else
+		snprintf(where, sizeof(where), "%s:%u", peer ? "ipv6" : "?",
+			peer ? ((unsigned)peer->port[0] << 8 | peer->port[1]) : 0u);
+	failed[0] = 0;
+	if (result < 0)
+		snprintf(failed, sizeof(failed), " (failed, %d)", port_net_host_last_reason());
+	fprintf(stderr, "port online: packet %s s=%d %s %d bytes%s %s %s [%s] at %u ms\n",
+		what >= 0 && what <= PORT_NET_TRACE_DROP_KIND ? whats[what] : "?", s, kind, length, failed,
+		what == PORT_NET_TRACE_SEND ? "to" : "from", where, head, port_net_milliseconds() - port_net_trace_start);
 	fflush(stderr);
 }
 
