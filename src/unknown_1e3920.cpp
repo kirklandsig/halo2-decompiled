@@ -1850,6 +1850,14 @@ void function_1e3b60(long actor_index);
 // difference is still the pushed argument to 0x262ba0, retail's `mov eax, ebx`). Retail's 0x262ba0 expands 0x2641c0
 // (no call to it; its 0x28fa60 call and a reuse of the cached masked actor offset sit in 0x262ba0), which this build
 // keeps out of line through its existing noinline declaration. Body unchanged; still BLOCKED-BY 0x262ba0.
+// andrewnakas lanes HP, HR and HS (reduced image, control 25). The whole 25 is the actor index pushed to 0x262ba0
+// where retail passes it in EAX (retail 0x262ba0 reads EAX on entry and ends `ret 0`, ours `ret 4`; a convention
+// scan of every callee of every open function finds only this one and 0x38450's). It follows 0x262ba0's own
+// allocation (404): its LTCG inline traces show 0x25c820 expanded at the release label (cost 53, frequency 0.797,
+// final 54) where retail calls it (tail-merged with case 1's call); keeping it a call needs frequency 0.296 or less,
+// which neither a guarded loop nor more switch cases reach. `#pragma auto_inline(off)` on 0x25c820 leaves this at 25
+// (0x262ba0 450) and costs 0x25c570 128, 0x25d580 86, 0x25dac0 103 and 0x263210 53: retail expands 0x25c820 in those
+// four and calls it only at 0x26309f. Body unchanged.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {

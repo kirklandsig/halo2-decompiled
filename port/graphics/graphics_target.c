@@ -433,10 +433,25 @@ void port_target_clear(DWORD flags, D3DCOLOR color, float z, DWORD stencil)
 		   the clear is done there as well; 0: the backend is off */
 	}
 	/* in memory: the headless device, and a clear of some channels only
-	   (the backend's clear writes all four); with the backend on, the
-	   image's pixels come to the memory first and go back afterwards */
+	   (the backend's clear writes all four) where the backend cannot draw
+	   it (round 353, below); with the backend on, the image's pixels come
+	   to the memory first and go back afterwards */
 	else if (port_vulkan_on())
-		port_vulkan_memory_access(target.physical, PORT_DOWNLOAD_CLEAR);
+	{
+		/* round 353: on the image too, through the drawing pipeline of
+		   the clear's channels (port_vulkan_clear_some); else (the
+		   switch off, no image) counted by kind for the notes */
+		int done = mask ? port_vulkan_clear_some(&target, x0, y0, x1 - x0, y1 - y0, mask, color) : 0;
+		if (done)
+			port_target_counts.backend_clears++;
+		if (done == 1)
+			return;
+		if (!done)
+		{
+			port_vulkan_clear_kind(target.physical, mask);
+			port_vulkan_memory_access(target.physical, PORT_DOWNLOAD_CLEAR);
+		}
+	}
 	port_software_clear(&target, x0, y0, x1 - x0, y1 - y0, mask, color);
 	port_target_counts.software_clears++;
 }
@@ -963,7 +978,14 @@ void port_backend_counts(unsigned long counts[8])
    frame's own present go with it, so the picture and its notes are one
    frame's. When the program ends through exit, a frame the writer has is
    finished first. HALO2_PORT_FRAME_FILE_THREAD=0 keeps every frame on the
-   presenting thread, read back with a wait, as before round 351. */
+   presenting thread, read back with a wait, as before round 351.
+
+   Round 352 (lane 2's request): HALO2_PORT_FRAME_NOTES=1 writes the notes
+   alone, at the frames the pictures would be written at (the numbered
+   frame, or the first and then one an interval), with no picture: no
+   pixels are copied, read back or written, and no writer thread is
+   started. The notes are built and written by the presenting thread
+   (a few kilobytes, under a temporary name and renamed, as always). */
 static void port_put32(unsigned char *at, DWORD value)
 {
 	at[0] = (unsigned char)value;
@@ -1092,6 +1114,10 @@ static void port_frame_unread(struct port_notes *file, char const *what, unsigne
 	PORT_NOTE(file, "%s\n", any ? "" : "none");
 }
 
+/* round 352: HALO2_PORT_FRAME_NOTES=1, the notes with no picture (read
+   with HALO2_PORT_FRAME_FILE, port_frame_file_asked) */
+static int port_frame_notes_only;
+
 /* the notes of the frame being presented, as text (round 351: built in
    memory; whoever writes the frame's picture writes them beside it) */
 static void port_frame_notes(struct port_notes *file, struct port_target const *target)
@@ -1148,8 +1174,51 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 			carry[5]);
 		PORT_NOTE(file, "times a ring's part was used up and the commands went on to the host device without a wait\t%lu\n",
 			carry[6]);
+		/* round 352 */
+		{
+			unsigned long depth_colour[2] = {0, 0};
+			if (port_vulkan_on())
+				port_vulkan_depth_colour_counts(depth_colour);
+			PORT_NOTE(file, "depth buffers made colour bytes on the host device for a draw that reads them as a texture, "
+				"such reads left to the way through the memory\t%lu, %lu\n", depth_colour[0], depth_colour[1]);
+		}
+		/* round 353 */
+		{
+			unsigned long raw[4] = {0, 0, 0, 0};
+			if (port_vulkan_on())
+				port_vulkan_shadow_raw_counts(raw);
+			PORT_NOTE(file, "shadow maps' raw depths made on the host device for a draw that reads a depth target "
+				"through the shadow compare, such reads left to the way through the memory, reads of raw depths made "
+				"at an earlier draw (the map unchanged), reads of depth buffer words made at an earlier draw\t%lu, "
+				"%lu, %lu, %lu\n", raw[0], raw[1], raw[2], raw[3]);
+		}
+		{
+			unsigned long compared[4] = {0, 0, 0, 0};
+			if (port_vulkan_on())
+				port_vulkan_texture_compare_counts(compared);
+			PORT_NOTE(file, "textures' bytes compared at a draw with the copy kept from their last filling, of them "
+				"found changed (filled again), textures with no room for a copy (hashed), bytes the copies hold\t%lu, %lu, "
+				"%lu, %lu\n", compared[0], compared[1], compared[2], compared[3]);
+		}
+	}
+	/* round 353 */
+	{
+		char kinds[1536];
+		kinds[0] = 0;
+		if (port_vulkan_on())
+			port_vulkan_back_kinds_text(kinds, sizeof(kinds));
+		PORT_NOTE(file, "copies back for a texture read of a target's memory, a clear of some channels or an image parked "
+			"for another target over its memory, by kind\t%s\n",
+			kinds[0] ? kinds : "none");
+		PORT_NOTE(file, "clears of some channels drawn on the host device (no copy back)\t%lu\n",
+			port_vulkan_on() ? port_vulkan_clear_some_done() : 0ul);
+		PORT_NOTE(file, "depth images parked for another target over their memory with their words carried on the "
+			"host device (no copy back)\t%lu\n", port_vulkan_on() ? port_vulkan_depth_carried() : 0ul);
 	}
 	PORT_NOTE(file, "frame files written\t%lu\n", port_target_counts.frames_written);
+	/* round 352 */
+	PORT_NOTE(file, "frame pictures\t%s\n", port_frame_notes_only ? "none: the notes alone (HALO2_PORT_FRAME_NOTES=1)" :
+		"written with the notes");
 	PORT_NOTE(file, "frames checked against the memory\t%lu\n", port_target_counts.frames_checked);
 	PORT_NOTE(file, "frames that differed\t%lu\n", port_target_counts.frames_different);
 	PORT_NOTE(file, "frames that differed by one step in a byte, in few pixels\t%lu\n", port_target_counts.frames_near);
@@ -1164,6 +1233,17 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 		port_program_counts(&runs, &faults);
 		PORT_NOTE(file, "vertices through the vertex stage\t%lu\n", runs);
 		PORT_NOTE(file, "vertex program operations not known\t%lu\n", faults);
+	}
+	/* round 352 */
+	{
+		unsigned long reused, reuse_checked, reuse_different, checked, different;
+		port_stream_reuse_counts(&reused, &reuse_checked, &reuse_different);
+		port_program_check_counts(&checked, &different);
+		PORT_NOTE(file, "vertices of draws through indices taken from the draw's earlier run of the same index, of "
+			"them run again by the check, of those that differed\t%lu, %lu, %lu\n", reused, reuse_checked,
+			reuse_different);
+		PORT_NOTE(file, "vertices run by the decoded program and by the words' interpreter and compared (the vertex "
+			"plan's check), of them that differed\t%lu, %lu\n", checked, different);
 	}
 	PORT_NOTE(file, "primitives drawn in memory\t%lu\n", port_target_counts.software_draws);
 	PORT_NOTE(file, "primitives drawn by the drawing backend\t%lu\n", port_target_counts.backend_draws);
@@ -1444,6 +1524,7 @@ static int port_frame_file_asked(void)
 		char const *value = getenv("HALO2_PORT_FRAME_NUMBER");
 		char const *seconds = getenv("HALO2_PORT_FRAME_FILE_SECONDS");
 		char const *thread = getenv("HALO2_PORT_FRAME_FILE_THREAD");
+		char const *notes = getenv("HALO2_PORT_FRAME_NOTES");
 		port_frame_path = getenv("HALO2_PORT_FRAME_FILE");
 		port_frame_number = value ? strtoul(value, NULL, 10) : 0;
 		port_frame_interval = 1000000000LL;
@@ -1454,6 +1535,7 @@ static int port_frame_file_asked(void)
 				port_frame_interval = (long long)(asked * 1e9);
 		}
 		port_frame_threaded = !(thread && thread[0] == '0' && !thread[1]);
+		port_frame_notes_only = notes && notes[0] == '1' && !notes[1];
 		port_frame_asked = port_frame_path && *port_frame_path;
 	}
 	return port_frame_asked;
@@ -1473,7 +1555,7 @@ static int port_frame_due(void)
 	if ((now.tv_sec - port_frame_written.tv_sec) * 1000000000LL + (now.tv_nsec - port_frame_written.tv_nsec) <
 		port_frame_interval)
 		return 0;
-	if (!port_frame_threaded || !port_frame_writer_ready())
+	if (port_frame_notes_only || !port_frame_threaded || !port_frame_writer_ready())
 		return 2;
 	return port_frame_writer_idle() ? 1 : 0;
 }
@@ -1503,6 +1585,15 @@ static void port_frame_file(struct port_target const *target, int due, int copie
 		return;
 	if (!port_frame_number)
 		clock_gettime(CLOCK_MONOTONIC, &port_frame_written);
+	/* round 352: the notes alone */
+	if (port_frame_notes_only)
+	{
+		port_frame_any = 1;
+		port_target_counts.frames_written++;
+		port_frame_notes(&port_frame_job.notes, target);
+		port_frame_notes_write(port_frame_path, &port_frame_job);
+		return;
+	}
 	if (due == 1)
 	{
 		/* the writer's frame: the notes now, in memory */
@@ -1702,7 +1793,8 @@ static void port_target_present_timed(void)
 		/* round 350: with the window on, a copy of the image for it goes
 		   with the frame's commands (port_window_frame below); round 351:
 		   and when the frame is one for the frame file's writer */
-		port_vulkan_present(&target, port_window_wanted() || file_due == 1, port_graphics.swaps + 1,
+		port_vulkan_present(&target, port_window_wanted() || (file_due == 1 && !port_frame_notes_only),
+			port_graphics.swaps + 1,
 			&port_window_copied);
 		/* with the check, the depth and stencil image is compared with
 		   the memory at every frame as well */

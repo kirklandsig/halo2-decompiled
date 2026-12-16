@@ -1808,6 +1808,19 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // (its fourth frame cell). Forms: the length named before its test 162 (863 B); the random fraction as a double 119;
 // the fraction drawn before the rate is read 185 (881 B); the definition lookup after the time product 212 (889 B);
 // the turn's sine named before the axis draw 114 (same code). Body unchanged at 114.
+// M3 lane GB r165 (14 compiled untried fast trials across 2 batches with all 8 matched peers 0x118140, 0x117c80,
+// 0x30bf0, 0x1462e0, 0x146320, 0x146650, 0x1ecf50 and 0x1eb640 MATCH every run, 0 caveats; control 114 at 884/880 B,
+// +0x2, fr=0x1c; body unchanged): on clean HEAD (10 trials), signed `*(long const *)&g_4ba034`, duplicated double
+// `cos(time * 0.005f)` in HEAD's `fraction`-first order, and explicit `(real)fabs(...)` at both `fabs` calls all tie
+// 114 (`884 B`); double `0.15` literal with duplicated `(real)cos` 115 (`884 B`); dropping the `(real)` inside
+// `cos((real)(time * 0.001))` 136 (`880 B`), dropping both inner `(real)` casts on `0.001` and `0.005` 138 (`880 B`),
+// dropping only the `(real)` inside `sin((real)(time * 0.005))` 96 (`880/880 B, +0x2`, NOT kept: drops retail's
+// `0x118098 fst` float truncation before `fsin`, which coincidentally frees a register in the rotation); `fabs(...) >=
+// 0.0001f` 162 (`886 B`); `double oscillation` cast to `real` before `* 0.15f` in HEAD order 176 (`882 B`); `real rate`
+// after `fraction` 185 (`881 B`). On the held `103` `function_146650()` opening (4 trials): `fabs >= 0.0001f` +
+// `cos(time * 0.001)` + signed `g_4ba034` 125 (`882 B`); a file-local `vj`/`vk` helper with `(a.j*vj + a.k*vk) + v.i*a.i`
+// dot, staged `cross_j`/`cross_k` and inline `cross_i` 136 (`893 B, +0x118`); parenthesized `(cos * cos)` 178 (`886 B`);
+// `double oscillation` cast before `* 0.15f` 183 (`882 B`). Body unchanged at 114.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

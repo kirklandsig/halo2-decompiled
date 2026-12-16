@@ -153,6 +153,13 @@ int sound_output_active(void)
     return sink != NULL;
 }
 
+/* A host output plays on the host's clock (the mixer then renders on its
+   own clock too); a wave file takes the frames whenever they come. */
+int sound_output_live(void)
+{
+    return sink != NULL && sink != &wave_sink;
+}
+
 void sound_output_write(const int16_t *stereo, unsigned frames)
 {
     if (sink && !sink->write(stereo, frames)) {
