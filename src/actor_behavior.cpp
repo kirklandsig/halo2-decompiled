@@ -543,7 +543,7 @@ void *function_1e5030(long actor_index);
 bool __stdcall actor_behavior_6c_start(long actor_index, s_slot *slot);
 bool __stdcall actor_behavior_6c_update40(long actor_index, s_slot *slot);
 bool __stdcall actor_behavior_wait_start(long actor_index, s_slot *slot);
-short __stdcall actor_behavior_wait_choose(long actor_index, short level, bool active);
+short __stdcall actor_behavior_wait_choose(long actor_index, short level, t_slot_choice_argument active);
 
 /* behavior 0x6c's start: the unit gets request 0x2c, the point counter and
    the actor's movement state start over */
@@ -602,7 +602,7 @@ short __stdcall actor_behavior_wait_evaluate(long actor_index, s_slot *slot, boo
 /* behavior group 7's choice: the default choice, and the actor stops (and
    faces its prop if it has one) */
 // @retail 0x1bd350
-short __stdcall actor_behavior_wait_choose(long actor_index, short level, bool active)
+short __stdcall actor_behavior_wait_choose(long actor_index, short level, t_slot_choice_argument active)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = function_1a79e0(actor_index, level, active);

@@ -2359,6 +2359,13 @@ struct s_actor_looking_structure_view
 // A best-score update taking the grouped sum or dot3f 4/127, dot3f with a separate clamp 127.
 // Starting the score at trace clearance 4/127, weighting the two clamp arms separately 84/133.
 // Both 4s leave the two axis-j products reversed.
+// M3 lane 1 r251 (fast screen with 0x146320 and 0x296e60, MATCH each run unless noted; control 4). Pass-2 rank
+// reading: v.j and v.k tie (0x14008) because the shared helper's flat dot puts four nodes between their first reads,
+// while retail's ties need v.j at or under axis j and v.k above it, so the two must sit on different levels. In the
+// shared helper: the dot through dot3f(v, axis) 4, dot3f(axis, v) 4 (same code); the projection as `dot3f(v, axis) *
+// (1.f - cosine)` with no dot or versine local 150 (926 B; 0x146320 10, 0x296e60 265); the dot as `i + j` then `+= k`
+// 144 (927 B; 0x146320 6, 0x296e60 67), as three statements 143 (928 B; 0x146320 4, 0x296e60 64), as `i` then `+= j +
+// k` 127 (928 B; 0x146320 6, 0x296e60 254). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

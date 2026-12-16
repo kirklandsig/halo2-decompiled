@@ -2711,6 +2711,31 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // rotation rows and the second curve's result store. The one added pointer local moved the normal's store order, the
 // first normalize's square order and part of the rotation together: those rows follow symbol numbering, not the text.
 // Body unchanged.
+// M3 lane 16 r275 (reduced-image screens with 0xd4080 226 and 0x3db00, 0x3dfe0, 0x117c80, 0x13b390, 0x170d70 and
+// 0x30bf0 MATCH each run; control 390). All on lane 2 r234's retail-order 139 (rebuilt here: 139, 47 rows unpaired, 26
+// with registers masked), so match-only, none matched. The pin groups: retail multiplies INTO the base pins (they take
+// XMM1/XMM3/XMM2 and the second lightmap pin's green and blue stay in stack cells) and a product's destination is the
+// operand written second, so the blend products are lightmap-first: on the 139 that gives 144 (2194 B) with both pin
+// groups and every blend row but one retail's (18 rows unpaired with registers masked), but the shared pin local then
+// has 20 references and packs below the normal and the adjusted colour, where retail's order is normal, adjusted, pin
+// local. A second colour local for the lightmap pin (12 + 8 references, sharing the first pin local's cells) restores
+// retail's frame and its second pin group: 365 lightmap-first (the same 365 in check.py --fast), 167 base-first. In
+// those the three blend sums put the product first; retail does so for red only and puts `color1 * (1 - square)`
+// first for green and blue. Operand ranks read for the blend: the shared complement is a compiler temporary ranking
+// 0x1fb40 on the 139 (above the colour-1 red load at 0x14008, so red multiplies complement-first, the one blend row
+// the 139 misses) and 0x10340 on every other form whatever the symbol count (below the products, so green and blue
+// sum product-first). Retail's three orders together need it between about 0x11520 and 0x14008, the ranks of locals
+// first named after the blue pin (the second angle and the luminance rank 0x11840 and 0x11860). Function-level symbols
+// take numbers up to 31 in order of first naming, the pin pieces fill what is left of those and the rest start at 193.
+// Forms on the 139 unless given: complement named ahead of the blend 209 (it ranks 0x10320, numbered ahead of the pin
+// pieces), with the separate pin local 182, with the shared local and lightmap-first products 393; separate pin local
+// with the products base-first and the complement named 360; the three products named ahead of a named complement 292,
+// ahead of the written-out complement 351; the colour-1 term through vector3f_scale into a local, separate / shared
+// pin local / through `&record->color1` 504 / 515 / 515 (2211 to 2220 B); one to seven unused locals as a numbering
+// scan (diagnostic) 152 to 167 on the 139, 183 to 355 with the complement named, 348 to 366 on the separate-local
+// form (the red load's rank moves with period 8, the complement's does not). Left on the separate-local form
+// besides the blend sums: the scan's `test` operands, the normal copy's store order against the x87 sum, `fsin`'s
+// place, the rotation rows and the second curve's result store. Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)

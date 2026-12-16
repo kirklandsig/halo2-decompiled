@@ -2718,6 +2718,13 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // the checksum as `valid = valid ? a == b : false;` 15; the header read's result assigned to `valid` and tested 83.
 // Post-pass reading on main: the checksum block's tuples see EAX live (the `valid` web) and the first one takes ECX,
 // so the compare's load gets EDX. Body unchanged.
+// M3 lane 15 r232 (fast screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7 at
+// 930 B): a named stored-header pointer (`file->unknown04` viewed as the header) for the verify path and the checksum 7
+// (same code); that pointer declared at the top of the not-resized arm 7 (same code); the checksum read through the
+// typed header fields, read header first, 7 (same code); the write and the close through by-value file-local wrappers,
+// the close's validity test repeated inside its wrapper, 114 (917 B: the close's copy still coalesces); the checksum as
+// `valid &= stored == read;` 75. Diagnostic on the by-value write wrapper form: 1 to 40 unused initialised locals ahead
+// of the body all leave 114, so the coalesced close copy is not a symbol-count threshold. Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {
