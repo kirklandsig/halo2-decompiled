@@ -3194,6 +3194,10 @@ static __forceinline long player_round_ticks(real value)
 // alone 662 (`2728 B`); split `state == 2` button guards 669 (`2752 B`); enclosing `if (buttons & 0x4000000)` around the
 // grenade weapon-flag check 718 (`2764 B`). Still BLOCKED-BY contributor `0xccd20` expanding here (into `0xb8540`) and
 // `0xe68c0`'s file flags. Body unchanged at 649.
+// M3 lane 15 r233 (fast; control 649): the first 4-bit clear through the `actions` word 650; the weapon-arm and
+// seat-arm clears through `actions` 649 each, the seat `accepted` assigned in each arm 649 and the lunge offset as a
+// `vector3f` 649 (the same code each). Still BLOCKED-BY contributor `0xccd20` and `0xe68c0`'s file flags. Body
+// unchanged at 649.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {
