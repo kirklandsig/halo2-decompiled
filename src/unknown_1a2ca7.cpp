@@ -25,6 +25,7 @@
 #include "globals.h"
 
 #include "online_task_screen.h"
+#include "unknown_24b5bc.h"
 
 /* the last friend request (0x6a2 bytes) */
 struct s_friend_request
@@ -126,7 +127,6 @@ s_online_player_data_globals g_global_4acf62 =
 {
 	NONE, NULL, NULL, NULL, NULL, NULL, NONE, NONE, NONE, 0, NONE, NONE, NONE
 };
-byte g_54eae8[4][0xc70];
 
 void function_18fe9e(long gamepad_index);
 void function_190728(long index);
@@ -311,7 +311,7 @@ c_online_task_screen::~c_online_task_screen()
 			long index = get_controller_index();
 
 			if (index >= 0 && index <= 3)
-				function_24bac5(g_54eae8[index]);
+				function_24bac5(player_slot_profile_get(index));
 		}
 	}
 	online_task_screen_dispose_task(this);

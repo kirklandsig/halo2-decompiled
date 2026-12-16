@@ -1587,6 +1587,8 @@ static void port_vk_rows_to_memory(struct port_vulkan_image const *image, unsign
 	for (y = 0; y < image->height; y++)
 		for (x = 0; x < image->width; x++)
 			memory[port_swizzle(x, y, image->width, image->height)] = words[(size_t)y * image->width + x];
+	/* round 357: the memory changed (graphics.h's port_memory_changes) */
+	port_memory_changes();
 }
 
 static int port_vk_carriable(struct port_vulkan_image const *image);
@@ -1634,6 +1636,12 @@ static int port_vk_upload(struct port_vulkan_image *image)
 	return 1;
 }
 
+/* round 357: port_vulkan_memory_compare_counts' counts: texture compares
+   and their bytes, target compares, of them the depth buffer's, of them
+   with a change, and their bytes (counted on the drawing thread, read
+   under the lock) */
+static unsigned long long port_vk_memory_compares[6];
+
 /* the check: the pixels the game wrote since the image and the memory
    were last in step (the memory against the copy kept then) go to the
    image, their bounding rectangle alone, so the rest of the image stays
@@ -1648,9 +1656,19 @@ static int port_vk_upload_changes(struct port_vulkan_image *image)
 	memory = port_vk_memory_rows(image);
 	if (!memory)
 		return 0;
+	/* round 357: counted (port_vulkan_memory_compare_counts) */
+	port_vk_memory_compares[2]++;
 	/* the depth buffer goes whole when anything in it changed */
 	if (image->depth)
-		return memcmp(memory, image->shadow, (size_t)image->pitch * image->height) ? port_vk_upload(image) : 1;
+	{
+		port_vk_memory_compares[3]++;
+		port_vk_memory_compares[5] += (size_t)image->pitch * image->height;
+		if (!memcmp(memory, image->shadow, (size_t)image->pitch * image->height))
+			return 1;
+		port_vk_memory_compares[4]++;
+		return port_vk_upload(image);
+	}
+	port_vk_memory_compares[5] += (size_t)image->width * 4 * image->height;
 	for (row = 0; row < image->height; row++)
 	{
 		DWORD const *now = (DWORD const *)(memory + (size_t)row * image->pitch);
@@ -1674,6 +1692,7 @@ static int port_vk_upload_changes(struct port_vulkan_image *image)
 	}
 	if (top == image->height)
 		return 1;
+	port_vk_memory_compares[4]++;
 	if (image->staging_busy && !port_vk_flush())
 		return 0;
 	for (row = top; row <= bottom; row++)
@@ -1747,6 +1766,9 @@ static int port_vk_download(struct port_vulkan_image *image, unsigned char *rows
 	else
 		for (row = 0; row < image->height; row++)
 			memcpy(rows + row * line_stride, image->staging_bytes + (size_t)row * image->pitch, (size_t)image->width * 4);
+	/* round 357: the rows may be the memory (port_vk_download_memory):
+	   it changed (graphics.h's port_memory_changes) */
+	port_memory_changes();
 	port_time_leave();
 	return 1;
 }
@@ -2052,6 +2074,8 @@ static int port_vk_carry_settle(DWORD start, DWORD end, int outside)
 		else
 			i++;
 	}
+	/* round 357: the memory changed (graphics.h's port_memory_changes) */
+	port_memory_changes();
 	port_time_leave();
 	port_vk_carry_count[PORT_CARRY_SETTLED]++;
 	return 1;
@@ -2703,6 +2727,32 @@ struct port_vulkan_shader
 };
 static struct port_vulkan_shader *port_vk_shaders;
 static int port_vk_shader_count;
+/* round 357 (lane 2's request 7 of its round 242): the shapes' and the
+   pipelines' tables are searched at every draw. Each entry's key is
+   compared whole (memcmp) only with a key of the same hash, which is
+   kept beside the table in an array of its own (port_vk_key_hash): the
+   entry found is the same, since no two entries hold the same key. The
+   counts: lookups, entries passed by their hash, keys compared whole
+   (port_vulkan_lookup_counts) */
+static uint32_t port_vk_shader_hashes[PORT_VULKAN_SHADERS];
+static unsigned long long port_vk_lookups[3];
+
+/* a key's hash: its 32-bit words one after another (the keys are words) */
+static uint32_t port_vk_key_hash(void const *key, size_t size)
+{
+	unsigned char const *bytes = (unsigned char const *)key;
+	uint32_t hash = 2166136261u, word;
+	size_t i;
+	for (i = 0; i + 4 <= size; i += 4)
+	{
+		memcpy(&word, bytes + i, 4);
+		hash = (hash ^ word) * 16777619u;
+		hash ^= hash >> 13;
+	}
+	for (; i < size; i++)
+		hash = (hash ^ bytes[i]) * 16777619u;
+	return hash;
+}
 static unsigned long port_vk_shaders_made, port_vk_shaders_refused, port_vk_shaders_over;
 /* of the shapes made, those that weigh a pixel's parts themselves, and
    those that blend the pixel with the target's themselves */
@@ -2833,7 +2883,7 @@ static int port_vk_shader_of(struct port_pixel_state const *state, int depth_pas
 	struct port_shader_key key;
 	struct port_vulkan_shader *shader;
 	size_t count = 0;
-	uint32_t *words;
+	uint32_t *words, hash;
 	int i;
 	if (!port_vk_pixel_start())
 		return -1;
@@ -2848,9 +2898,19 @@ static int port_vk_shader_of(struct port_pixel_state const *state, int depth_pas
 		key.blend_destination = state->destination_factor;
 		key.blend_operation = state->operation;
 	}
+	hash = port_vk_key_hash(&key, sizeof(key));
+	port_vk_lookups[0]++;
 	for (i = 0; i < port_vk_shader_count; i++)
+	{
+		if (port_vk_shader_hashes[i] != hash)
+		{
+			port_vk_lookups[1]++;
+			continue;
+		}
+		port_vk_lookups[2]++;
 		if (!memcmp(&port_vk_shaders[i].key, &key, sizeof(key)))
 			return i;
+	}
 	if (port_vk_shader_count >= PORT_VULKAN_SHADERS)
 	{
 		port_vk_shaders_over++;
@@ -2862,6 +2922,7 @@ static int port_vk_shader_of(struct port_pixel_state const *state, int depth_pas
 	port_time_leave();
 	shader = &port_vk_shaders[port_vk_shader_count];
 	shader->key = key;
+	port_vk_shader_hashes[port_vk_shader_count] = hash;
 	shader->made = words && port_vk_shader(words, count * sizeof(uint32_t), &shader->module) &&
 		port_vk_make_shape_pipeline(shader->module, key.depth_read != 0, &shader->pipeline);
 	free(words);
@@ -3212,6 +3273,8 @@ struct port_vulkan_texture
 	                                        next draw compares with the memory (port_vk_texture_spans) in place
 	                                        of the hash, */
 	size_t kept_size;                    /* and their count */
+	unsigned long compared_epoch;        /* round 357: the memory's epoch at which the kept copy was last found the
+	                                        memory's bytes (compared, or filled); 0 none */
 	VkImage image;
 	VkDeviceMemory memory;
 	VkImageView view;
@@ -3239,6 +3302,13 @@ static size_t port_vk_texture_total;
    filled again), and textures whose copy could not be made (the hash for
    them) */
 static int port_vk_texture_compares = -1;
+/* round 357 (lane 2's request 7 of its round 242): HALO2_PORT_VULKAN_TEXTURE_EPOCH: unset or 1, a texture's
+   bytes compared with its kept copy once in each of the memory's epochs (graphics.h's port_memory_epoch): a
+   draw in the epoch of the last compare or filling takes the image as it is; 0, compared at every draw, as
+   before; check, compared at every draw, and the compares the epoch would have left out counted, with those
+   that found a change (each a texture the rule would have drawn from old bytes). -1 not read yet */
+static int port_vk_texture_epochs = -1;
+static unsigned long long port_vk_epoch_counts[3];   /* left out; with the check: would be left out, of them changed */
 static unsigned long port_vk_compare_count[3];
 
 struct port_vulkan_sampler
@@ -3266,6 +3336,8 @@ struct port_vulkan_pipeline
 };
 static struct port_vulkan_pipeline *port_vk_pipeline_table;
 static int port_vk_pipeline_count;
+/* round 357: the pipelines' keys' hashes (as the shapes', above) */
+static uint32_t port_vk_pipeline_hashes[PORT_VULKAN_PIPELINES];
 
 static int port_vk_pixel_drawing;        /* 0 not tried yet, 1 ready, -1 failed */
 static VkBuffer port_vk_uniform_buffer;
@@ -4449,6 +4521,8 @@ static size_t port_vk_texture_spans(struct port_sampler const *s, DWORD levels, 
 		{
 			unsigned char const *from = s->bits + (size_t)face * s->face_bytes + (level ? s->mips[level].offset : 0);
 			size_t size = level ? s->mips[level].size : s->size;
+			if (op == 1)
+				port_vk_memory_compares[1] += size;
 			if (op == 1 && memcmp(kept + at, from, size))
 				return 1;
 			if (op == 2)
@@ -4457,6 +4531,8 @@ static size_t port_vk_texture_spans(struct port_sampler const *s, DWORD levels, 
 		}
 	if (s->palette)
 	{
+		if (op == 1)
+			port_vk_memory_compares[1] += 256 * sizeof(DWORD);
 		if (op == 1 && memcmp(kept + at, s->palette, 256 * sizeof(DWORD)))
 			return 1;
 		if (op == 2)
@@ -4492,6 +4568,17 @@ static int port_vk_texture_compare_on(void)
 	return port_vk_texture_compares;
 }
 
+/* round 357: HALO2_PORT_VULKAN_TEXTURE_EPOCH, read once (above) */
+static int port_vk_texture_epoch_mode(void)
+{
+	if (port_vk_texture_epochs < 0)
+	{
+		char const *v = getenv("HALO2_PORT_VULKAN_TEXTURE_EPOCH");
+		port_vk_texture_epochs = v && v[0] == '0' && !v[1] ? 0 : v && !strcmp(v, "check") ? 2 : 1;
+	}
+	return port_vk_texture_epochs;
+}
+
 /* a texture just filled keeps a copy of its bytes for the next draw's
    compare; with no room for it, their hash */
 static void port_vk_texture_keep(struct port_vulkan_texture *texture, struct port_sampler const *s, DWORD levels,
@@ -4505,7 +4592,11 @@ static void port_vk_texture_keep(struct port_vulkan_texture *texture, struct por
 		texture->kept_size = texture->kept ? total : 0;
 	}
 	if (texture->kept)
+	{
 		port_vk_texture_spans(s, levels, hashed, texture->kept, 2);
+		/* round 357: the copy is the memory's bytes in this epoch */
+		texture->compared_epoch = port_memory_epoch;
+	}
 	else
 	{
 		texture->hash = port_vk_texture_hash(s, levels, hashed);
@@ -4705,13 +4796,30 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 	port_time_enter(PORT_TIME_HASH);
 	if (compare && texture && texture->filled && !texture->kept)
 		compare = 0;
-	if (compare && texture && texture->filled)
+	if (compare && texture && texture->filled && port_vk_texture_epoch_mode() == 1 &&
+		texture->compared_epoch == port_memory_epoch)
+	{
+		/* round 357: compared or filled in this epoch: the memory is the
+		   same as then */
+		same = 1;
+		port_vk_epoch_counts[0]++;
+	}
+	else if (compare && texture && texture->filled)
 	{
 		same = texture->kept_size == port_vk_texture_spans(s, levels, hashed, NULL, 0) &&
 			!port_vk_texture_spans(s, levels, hashed, texture->kept, 1);
 		port_vk_compare_count[0]++;
+		port_vk_memory_compares[0]++;
 		if (!same)
 			port_vk_compare_count[1]++;
+		if (port_vk_texture_epochs == 2 && texture->compared_epoch == port_memory_epoch)
+		{
+			port_vk_epoch_counts[1]++;
+			if (!same)
+				port_vk_epoch_counts[2]++;
+		}
+		if (same)
+			texture->compared_epoch = port_memory_epoch;
 	}
 	else if (!compare)
 		hash = port_vk_texture_hash(s, levels, hashed);
@@ -4916,12 +5024,23 @@ static VkPipeline port_vk_pixel_pipeline(struct port_vulkan_pipeline_key const *
 	VkPipelineColorBlendAttachmentState blend_state;
 	VkPipelineDepthStencilStateCreateInfo depth_state;
 	struct port_vulkan_pipeline *entry;
+	uint32_t hash = port_vk_key_hash(key, sizeof(*key));
 	int i;
+	port_vk_lookups[0]++;
 	for (i = 0; i < port_vk_pipeline_count; i++)
+	{
+		if (port_vk_pipeline_hashes[i] != hash)
+		{
+			port_vk_lookups[1]++;
+			continue;
+		}
+		port_vk_lookups[2]++;
 		if (!memcmp(&port_vk_pipeline_table[i].key, key, sizeof(*key)))
 			return port_vk_pipeline_table[i].made ? port_vk_pipeline_table[i].pipeline : VK_NULL_HANDLE;
+	}
 	if (port_vk_pipeline_count == PORT_VULKAN_PIPELINES)
 		return VK_NULL_HANDLE;
+	port_vk_pipeline_hashes[port_vk_pipeline_count] = hash;
 	entry = &port_vk_pipeline_table[port_vk_pipeline_count++];
 	entry->key = *key;
 	memset(&blend_state, 0, sizeof(blend_state));
@@ -5163,6 +5282,119 @@ static int port_vk_pixel_set(struct port_pixel_state const *pixel, struct port_v
 
 static int port_vulkan_pixel_draw_timed(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
 	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state const *pixel);
+
+/* round 359 (lane 2's request 4 of its round 244): HALO2_PORT_VULKAN_FLAT_LODS: 1, a triangle's level of detail
+   worked out on the stages that stay flat alone (port_vulkan_flat_lods); unset or 0, port_pixel_lods on every stage,
+   the stages worked out at each pixel then set to -1, as before; check, both ways (the old way's levels drawn), the
+   record's levels compared bit for bit and the count of triangles past level 0 compared, a difference counted and
+   told on the standard error. The old way stays the default: on map C the new one took a quarter fewer logarithms
+   but more of the main thread in all, as the steps it shares with graphics_pixel.c (port_stage_lod_numbers,
+   port_stage_lod, port_pixel_mode_looks_up) are calls from this file, where port_pixel_lods has them inlined (lane
+   2's sampler, map C: about 1,900 samples of the level-of-detail work against 1,530). -1 not read yet */
+static int port_vk_flat_lods_mode = -1;
+/* the triangles worked out so; the stages worked out at each pixel among them, of them those that still took the
+   logarithm for the count; with the check, the triangles compared and those different */
+static unsigned long long port_vk_flat_lod_counts[5];
+
+static int port_vk_flat_lods_on(void)
+{
+	if (port_vk_flat_lods_mode < 0)
+	{
+		char const *v = getenv("HALO2_PORT_VULKAN_FLAT_LODS");
+		port_vk_flat_lods_mode = v && v[0] == '1' && !v[1] ? 1 : v && !strcmp(v, "check") ? 2 : 0;
+	}
+	return port_vk_flat_lods_mode;
+}
+
+/* the triangle's level of detail on each stage as port_pixel_lods gives
+   it, its steps stage for stage, but on the stages worked out at each
+   pixel (per_pixel, a bit each: port_triangle_lod_planes' stages), which
+   take -1, the record's mark for them, with no logarithm. Returns 1 where
+   a stage reads past level 0, as port_pixel_lods does (the notes' count of
+   triangles past level 0): a stage worked out at each pixel still counts
+   with the number port_pixel_lods gives it, worked out only where no
+   stage before it has counted and its numbers leave the answer open.
+   port_stage_lod comes above 0.25 only where the stage reads its levels
+   (numbers[5]); there, where it holds a largest level of 1 or more
+   (numbers[6], numbers[4]), it is that level or above, so past level 0
+   with no logarithm; with no level bias (numbers[2] 0) and rho not above
+   1 it is not minified, 0. Only the rest take the logarithm. */
+int port_vulkan_flat_lods(struct port_pixel_state const *state, float const dtdx[4][4], float const dtdy[4][4],
+	DWORD per_pixel, float lods[PORT_TEXTURE_STAGES])
+{
+	DWORD stage;
+	int past = 0;
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+	{
+		float numbers[8], ux, vx, uy, vy, rho, lod;
+		int flat = !(per_pixel & (1u << stage));
+		if (port_pixel_mode_looks_up(state->texture_modes[stage]))
+		{
+			lods[stage] = 0.0f;
+			continue;
+		}
+		port_stage_lod_numbers(&state->samplers[stage], numbers);
+		if (!flat)
+		{
+			lods[stage] = -1.0f;
+			port_vk_flat_lod_counts[1]++;
+			if (past || !(numbers[5] > 0.5f))
+				continue;
+			if (numbers[6] > 0.5f && numbers[4] >= 1.0f)
+			{
+				past = 1;
+				continue;
+			}
+		}
+		ux = dtdx[stage][0] * numbers[0];
+		vx = dtdx[stage][1] * numbers[1];
+		uy = dtdy[stage][0] * numbers[0];
+		vy = dtdy[stage][1] * numbers[1];
+		rho = ux * ux + vx * vx > uy * uy + vy * vy ? ux * ux + vx * vx : uy * uy + vy * vy;
+		if (!flat && numbers[2] == 0.0f && !(numbers[6] > 0.5f) && !(rho > 1.0f))
+			continue;
+		if (!flat)
+			port_vk_flat_lod_counts[2]++;
+		lod = port_stage_lod(rho, rho == 0.0f ? -INFINITY : 0.5f * log2f(rho), numbers);
+		if (flat)
+			lods[stage] = lod;
+		if (lod > 0.25f)
+			past = 1;
+	}
+	port_vk_flat_lod_counts[0]++;
+	return past;
+}
+
+/* the triangle's levels of detail for its record and whether it reads
+   past level 0: every stage, then the stages worked out at each pixel set
+   to -1 (the default, as before round 359), or
+   (HALO2_PORT_VULKAN_FLAT_LODS=1) the flat stages alone; with the check
+   both, compared */
+static int port_vk_triangle_lods(struct port_pixel_state const *pixel, float const dtdx[4][4], float const dtdy[4][4],
+	DWORD per_pixel, float lods[PORT_TEXTURE_STAGES])
+{
+	int mode = port_vk_flat_lods_on(), past, stage;
+	float old[PORT_TEXTURE_STAGES];
+	if (mode == 1)
+		return port_vulkan_flat_lods(pixel, dtdx, dtdy, per_pixel, lods);
+	past = port_pixel_lods(pixel, dtdx, dtdy, old);
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+		if (per_pixel & (1u << stage))
+			old[stage] = -1.0f;
+	if (mode == 2)
+	{
+		int flat_past = port_vulkan_flat_lods(pixel, dtdx, dtdy, per_pixel, lods);
+		port_vk_flat_lod_counts[3]++;
+		if (flat_past != past || memcmp(old, lods, sizeof(old)) != 0)
+		{
+			if (++port_vk_flat_lod_counts[4] <= 8)
+				fprintf(stderr, "graphics: the flat stages' levels of detail differ (past level 0 %d against %d; "
+					"stages worked out at each pixel %#lx)\n", flat_past, past, (unsigned long)per_pixel);
+		}
+	}
+	memcpy(lods, old, sizeof(old));
+	return past;
+}
 
 /* round 349: the backend's recording of a draw: its time (its textures',
    pipelines', memory's and waits' are parts of their own: graphics_time.c) */
@@ -5442,7 +5674,8 @@ static int port_vulkan_pixel_draw_timed(struct port_target const *target, struct
 				   over w, which the shader works as the software path does
 				   (port_pixel_lods_at, port_lookup_lod) */
 				struct port_lod_planes lod_planes;
-				int i, stage_lod;
+				int i;
+				DWORD per_pixel;
 				/* round 346: with the depth on z, the window z's plane as
 				   the software path takes it (the depth offset in it): its
 				   first three numbers in a vector of their own, the place
@@ -5457,16 +5690,18 @@ static int port_vulkan_pixel_draw_timed(struct port_target const *target, struct
 					memcpy(plane, z_plane, sizeof(z_plane));
 				}
 				port_triangle_texture_planes(triangle, dtdx, dtdy);
-				if (port_pixel_lods(pixel, (float const (*)[4])dtdx, (float const (*)[4])dtdy, lods) && !drawn->shadow)
-					port_pixel_counts.past_level0++;
 				memset(&lod_planes, 0, sizeof(lod_planes));
+				per_pixel = 0;
 				if (port_triangle_lod_planes(triangle, pixel, &lod_planes))
 				{
 					memcpy(plane, lod_planes.q, sizeof(lod_planes.q));
-					for (stage_lod = 0; stage_lod < PORT_TEXTURE_STAGES; stage_lod++)
-						if (lod_planes.stages & (1u << stage_lod))
-							lods[stage_lod] = -1.0f;
+					per_pixel = lod_planes.stages;
 				}
+				/* round 359: the levels (the stages worked out at each pixel
+				   -1 in their place) and the count, either way */
+				if (port_vk_triangle_lods(pixel, (float const (*)[4])dtdx, (float const (*)[4])dtdy, per_pixel, lods) &&
+					!drawn->shadow)
+					port_pixel_counts.past_level0++;
 				/* where the triangle's first corner starts in the buffer (in
 				   floats: the buffer holds corners of other sizes too), and
 				   whether the software path weighs it through 1/w: a shader
@@ -6218,6 +6453,44 @@ void port_vulkan_texture_compare_counts(unsigned long counts[4])
 	counts[3] = 0;
 	for (i = 0; i < PORT_VULKAN_TEXTURES; i++)
 		counts[3] += port_vk_textures[i].kept_size;
+	pthread_mutex_unlock(&port_vulkan_lock);
+}
+
+void port_vulkan_texture_epoch_counts(unsigned long long counts[4])
+{
+	int i;
+	pthread_mutex_lock(&port_vulkan_lock);
+	for (i = 0; i < 3; i++)
+		counts[i] = port_vk_epoch_counts[i];
+	counts[3] = port_memory_epoch;
+	pthread_mutex_unlock(&port_vulkan_lock);
+}
+
+/* round 359: the triangles' levels of detail on the flat stages alone (port_vulkan_flat_lods) */
+void port_vulkan_flat_lod_counts(unsigned long long counts[5])
+{
+	int i;
+	pthread_mutex_lock(&port_vulkan_lock);
+	for (i = 0; i < 5; i++)
+		counts[i] = port_vk_flat_lod_counts[i];
+	pthread_mutex_unlock(&port_vulkan_lock);
+}
+
+void port_vulkan_lookup_counts(unsigned long long counts[3])
+{
+	int i;
+	pthread_mutex_lock(&port_vulkan_lock);
+	for (i = 0; i < 3; i++)
+		counts[i] = port_vk_lookups[i];
+	pthread_mutex_unlock(&port_vulkan_lock);
+}
+
+void port_vulkan_memory_compare_counts(unsigned long long counts[6])
+{
+	int i;
+	pthread_mutex_lock(&port_vulkan_lock);
+	for (i = 0; i < 6; i++)
+		counts[i] = port_vk_memory_compares[i];
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 

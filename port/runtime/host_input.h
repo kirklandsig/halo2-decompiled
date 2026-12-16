@@ -24,9 +24,10 @@ void PORT_HOST_CALL port_gamepad_disconnect(int port);
 /* plugs a gamepad into the lowest free port: the port, or -1 when all
    four are taken. While HALO2_PORT_GAMEPAD_SCRIPT names a file that can
    be opened, the scripted gamepad's port (the first,
-   port_gamepad_script_port below) is never handed out here, even before
-   the script starts (the game's XInitDevices starts it): the script owns
-   that port, and a window or a backend that claims early gets the next
+   port_gamepad_script_port below) is never handed out here, nor the port
+   of any other pad the file names ("pad N"), even before the script
+   starts (the game's XInitDevices starts it): the script owns those
+   ports, and a window or a backend that claims early gets the next free
    one */
 int PORT_HOST_CALL port_gamepad_claim(void);
 /* a gamepad's state, in the game's terms (function_124c00 reads them):

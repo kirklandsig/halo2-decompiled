@@ -840,9 +840,18 @@ struct port_thread_record
 static void *port_threads_lock;    /* SRWLOCK */
 static void *port_threads_changed; /* CONDITION_VARIABLE */
 
+/* the start-up's room at the bottom of a thread's stack for a stack
+   overflow's report (windows/start.c, "A stack overflow"), kept by each
+   thread before its routine runs; a weak name, null in a library built
+   with the host layer and no start-up, whose threads keep none */
+void __cdecl port_windows_stack_room(void) __attribute__((weak));
+
 static void port_thread_run(struct port_thread_record *record)
 {
-	void *result = record->routine(record->argument);
+	void *result;
+	if (port_windows_stack_room)
+		port_windows_stack_room();
+	result = record->routine(record->argument);
 	AcquireSRWLockExclusive(&port_threads_lock);
 	if (record->detached)
 		free(record);

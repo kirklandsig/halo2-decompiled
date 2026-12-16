@@ -207,6 +207,7 @@ void WINAPI port_D3DDevice_IsBusy(void)
 {
 	/* round 354: the device has caught up with every queued software draw */
 	port_raster_wait();
+	port_memory_changes();   /* round 357 (graphics.h) */
 }
 
 /* D3DDevice_FlushVertexCache(): function_439d0 calls it before it hands
@@ -232,5 +233,7 @@ void WINAPI port_D3DDevice_InsertCallback(port_d3dcallbacktype type, D3DCALLBACK
 		port_raster_wait();
 		port_graphics.callbacks++;
 		callback(context);
+		/* round 357: the callback may have written the memory (graphics.h) */
+		port_memory_changes();
 	}
 }
