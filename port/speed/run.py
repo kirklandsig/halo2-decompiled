@@ -399,6 +399,39 @@ def share(n, total):
     return "%.1f%%" % (100.0 * n / total) if total else "-"
 
 
+PLAN_CHECK = re.compile(r"graphics: pixel plan check: (?:at the end, )?(\d+) draws, (\d+) pixels shaded both ways, "
+                        r"(\d+) different \(colour (\d+), level of detail (\d+), alpha test and blend (\d+)\); "
+                        r"(\d+) pixels' bytes compared, (\d+) different")
+
+
+def plan_check(run_dir):
+    """The pixel plan's check in a run's log (a run with
+    HALO2_PORT_PIXEL_PLAN=check, graphics_pixel.c's lines on the error
+    output): the last counts it printed and how many differences it
+    reported, or None when the run had no check."""
+    last, reported = None, 0
+    for name in ("run.out", "run.txt"):
+        path = os.path.join(run_dir, name)
+        if not os.path.exists(path):
+            continue
+        with open(path, errors="replace") as f:
+            for line in f:
+                if not line.startswith("graphics: pixel plan check:"):
+                    continue
+                m = PLAN_CHECK.search(line)
+                if m:
+                    last = m
+                elif " differs: " in line:
+                    reported += 1
+    if not last:
+        return None
+    keys = ("draws", "shaded", "different", "colour", "level of detail", "alpha test and blend", "bytes compared",
+            "bytes different")
+    out = dict(zip(keys, (int(v) for v in last.groups())))
+    out["reported"] = reported
+    return out
+
+
 def analyse(run_dir, image=None, top=25, out_name="table"):
     """Read a run's samples, threads, map and progress (in RUN_DIR) and write
     RUN_DIR/table.md and RUN_DIR/speed.json. Returns the table's text."""
@@ -532,12 +565,27 @@ def analyse(run_dir, image=None, top=25, out_name="table"):
                 if re.search(r"software path|drawing backend|backend's pixel stage|draws|frame", line):
                     lines.append("    " + line.rstrip("\n")[:160])
         lines.append("")
+    checked = plan_check(run_dir)
+    if checked:
+        lines.append("## The pixel plan's check (HALO2_PORT_PIXEL_PLAN=check)")
+        lines.append("")
+        lines.append("Each pixel shaded by the draw's compiled pixel program and by the interpreter, compared bit for bit "
+                     "(the last counts the run printed):")
+        lines.append("")
+        lines.append("| Draws | Pixels shaded both ways | Different (colour, level of detail, alpha test and blend) | "
+                     "Pixels' bytes compared | Different | Differences reported |")
+        lines.append("| --- | --- | --- | --- | --- | --- |")
+        lines.append("| %d | %d | %d (%d, %d, %d) | %d | %d | %d |" % (
+            checked["draws"], checked["shaded"], checked["different"], checked["colour"], checked["level of detail"],
+            checked["alpha test and blend"], checked["bytes compared"], checked["bytes different"], checked["reported"]))
+        lines.append("")
     text = "\n".join(lines)
     with open(os.path.join(run_dir, out_name + ".md"), "w") as f:
         f.write(text)
     data = {"settings": settings, "header": header, "windows": per_window,
             "groups": dict(groups), "stages": [[g, s, n] for (g, s), n in stage_rows.items()],
-            "functions": [[g, fn, st, n] for (g, fn, st), n in funcs.most_common(200)]}
+            "functions": [[g, fn, st, n] for (g, fn, st), n in funcs.most_common(200)],
+            "plan check": checked}
     with open(os.path.join(run_dir, "speed.json"), "w") as f:
         json.dump(data, f, indent=1, sort_keys=True)
     return text

@@ -709,6 +709,38 @@ static DWORD port_byte(float value)
 	return (DWORD)lrintf(value * 255.0f);
 }
 
+/* round 237 (speed): the same byte without the library call (lrintf is
+   one on the 32-bit host), where both units round to the nearest, ties to
+   even (port_pixel_rounds_nearest): the part times 255, between 0 and 255,
+   added to 2^23 and taken off again is the nearest whole number as lrintf
+   gives it */
+static inline DWORD port_byte_nearest(float value)
+{
+	value -= PORT_RASTER_NUDGE;
+	if (!(value > 0.0f))
+		return 0;
+	if (value >= 1.0f)
+		return 255;
+	return (DWORD)(long)((value * 255.0f + 8388608.0f) - 8388608.0f);
+}
+
+/* graphics_pixel.c's compiled pixel program (round 237, speed; graphics.h,
+   lane 4's, does not declare it): made once a draw by port_raster, each
+   drawing thread's pixels through it */
+struct port_pixel_plan;
+struct port_pixel_plan *port_pixel_plan_begin(struct port_pixel_state const *state);
+void port_pixel_plan_band(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state);
+void port_pixel_plan_end(struct port_pixel_plan *plan);
+int port_pixel_plan_checking(struct port_pixel_plan const *plan);
+int port_pixel_plan_shade(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state,
+	float const diffuse[4], float const specular[4], float const texture[4][4], float fog, float out[4]);
+void port_pixel_plan_lods_at(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state *state,
+	struct port_lod_planes const *planes, float column, float row, float lods[PORT_TEXTURE_STAGES]);
+int port_pixel_plan_finish(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state,
+	float color[4], DWORD destination);
+void port_pixel_plan_bytes(struct port_pixel_plan *plan, unsigned band, int same);
+int port_pixel_rounds_nearest(void);
+
 /* the parts the pixel stage weighs besides the colour: the second colour,
    then four stages of four texture coordinates, then the fog factor */
 #define PORT_PIXEL_PARTS 21
@@ -932,6 +964,39 @@ static int port_pixel_parts_used(struct port_pixel_state const *pixel, int used[
 	return n;
 }
 
+/* round 237 (speed): the same parts as groups of four (0 the second
+   colour, 1 to 4 a stage's coordinates: port_pixel_parts_used names whole
+   groups), into GROUPS, and the fog factor's (its USED list's last part
+   when fog is on); the groups' count */
+typedef float port_raster_vec __attribute__((vector_size(16)));
+
+static int port_pixel_groups_used(int const used[PORT_PIXEL_PARTS], int used_count, int groups[5], int *fog)
+{
+	int n = 0, k;
+	*fog = 0;
+	for (k = 0; k < used_count; k++)
+	{
+		if (used[k] == PORT_PIXEL_FOG_PART)
+			*fog = 1;
+		else if (used[k] % 4 == 0)
+			groups[n++] = used[k] / 4;
+	}
+	return n;
+}
+
+static inline port_raster_vec port_raster_vsplat(float x)
+{
+	port_raster_vec v = { x, x, x, x };
+	return v;
+}
+
+static inline port_raster_vec port_raster_vload(float const *p)
+{
+	port_raster_vec v;
+	memcpy(&v, p, sizeof(v));
+	return v;
+}
+
 #define PORT_RASTER_THREADS 8
 #define PORT_RASTER_BAND_ROWS 4
 /* a draw whose rectangle has fewer pixels is drawn by one thread */
@@ -939,11 +1004,19 @@ static int port_pixel_parts_used(struct port_pixel_state const *pixel, int used[
 
 /* the draw's triangles on the rows of one band (all rows when bands is 1) */
 static unsigned long port_raster_band(struct port_target const *target, struct port_triangle const *triangles,
-	unsigned count, DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel, unsigned band,
-	unsigned bands)
+	unsigned count, DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel,
+	struct port_pixel_plan *plan, unsigned band, unsigned bands)
 {
 	unsigned long written = 0;
 	unsigned t;
+	/* round 237 (speed): the bytes without the library call where the
+	   rounding allows (the thread's rounding is the draw's, set before) */
+	int nearest = port_pixel_rounds_nearest(), checking = 0;
+	if (plan)
+	{
+		port_pixel_plan_band(plan, band, pixel);
+		checking = port_pixel_plan_checking(plan);
+	}
 	for (t = 0; t < count; t++)
 	{
 		struct port_triangle const *triangle = &triangles[t];
@@ -960,8 +1033,18 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 		/* round 236 (speed): the parts the draw's pixel stage reads
 		   (port_pixel_shade), weighed at each pixel; the others stay 0 */
 		int used[PORT_PIXEL_PARTS], used_count = 0;
-		float parts[PORT_PIXEL_PARTS], corner[3][PORT_PIXEL_PARTS], used_dx[PORT_PIXEL_PARTS],
-			used_dy[PORT_PIXEL_PARTS];
+		/* round 237 (speed): weighed four at a time (each part through the
+		   same steps as one: port_pixel_groups_used), the parts in the
+		   order port_part numbers them (the second colour, then the four
+		   stages' coordinates), the fog factor beside them */
+		int groups[5], group_count = 0, fog_used = 0;
+		union
+		{
+			port_raster_vec v[5];
+			float f[20];
+		} parts;
+		float fog_part = 0.0f, fog_corner[3] = { 0.0f, 0.0f, 0.0f }, fog_dx = 0.0f, fog_dy = 0.0f;
+		port_raster_vec corner[3][5], group_dx[5], group_dy[5], color_corner[3], color_dx, color_dy;
 		/* with the depth test on w every corner is past the near plane
 		   (port_clip_near); a corner at or behind the eye has no place */
 		if (pixel && pixel->depth == 2 &&
@@ -1047,15 +1130,25 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 				memcpy(dtdx, &dpdx[4], sizeof(dtdx));
 				memcpy(dtdy, &dpdy[4], sizeof(dtdy));
 				used_count = port_pixel_parts_used(pixel, used);
-				memset(parts, 0, sizeof(parts));
+				group_count = port_pixel_groups_used(used, used_count, groups, &fog_used);
+				memset(&parts, 0, sizeof(parts));
 				/* the used parts' corner values and planes, in one place */
-				for (i = 0; i < used_count; i++)
+				for (i = 0; i < group_count; i++)
 				{
-					corner[0][i] = *port_part(triangle, 0, used[i]);
-					corner[1][i] = *port_part(triangle, 1, used[i]);
-					corner[2][i] = *port_part(triangle, 2, used[i]);
-					used_dx[i] = dpdx[used[i]];
-					used_dy[i] = dpdy[used[i]];
+					int first = 4 * groups[i];
+					corner[0][i] = port_raster_vload(port_part(triangle, 0, first));
+					corner[1][i] = port_raster_vload(port_part(triangle, 1, first));
+					corner[2][i] = port_raster_vload(port_part(triangle, 2, first));
+					group_dx[i] = port_raster_vload(&dpdx[first]);
+					group_dy[i] = port_raster_vload(&dpdy[first]);
+				}
+				if (fog_used)
+				{
+					fog_corner[0] = triangle->fog[0];
+					fog_corner[1] = triangle->fog[1];
+					fog_corner[2] = triangle->fog[2];
+					fog_dx = dpdx[PORT_PIXEL_FOG_PART];
+					fog_dy = dpdy[PORT_PIXEL_FOG_PART];
 				}
 				if (port_pixel_triangle(pixel, (float const (*)[4])dtdx, (float const (*)[4])dtdy) && band == 0)
 					port_pixel_counts.past_level0++;
@@ -1096,6 +1189,10 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 		long long edge_step[3];
 		int edge_top_left[3];
 		for (i = 0; i < 3; i++)
+			color_corner[i] = port_raster_vload(triangle->color[i]);
+		color_dx = port_raster_vload(dadx);
+		color_dy = port_raster_vload(dady);
+		for (i = 0; i < 3; i++)
 		{
 			int a = order[i], b = order[(i + 1) % 3];
 			edge_step[i] = (long long)(y[b] - y[a]) * PORT_RASTER_STEP;
@@ -1105,8 +1202,15 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 		{
 			DWORD *pixels;
 			long long row_edge[3];
+			/* round 237 (speed): a row of another thread's goes on to
+			   this thread's next rows at once (the same rows as one row at
+			   a time; rows start at y0, never below 0) */
 			if (bands > 1 && ((unsigned long)row / PORT_RASTER_BAND_ROWS) % bands != band)
+			{
+				unsigned long block = (unsigned long)row / PORT_RASTER_BAND_ROWS;
+				row = (long)((block + (band + bands - block % bands) % bands) * PORT_RASTER_BAND_ROWS) - 1;
 				continue;
+			}
 			pixels = (DWORD *)(target->bits + (size_t)row * target->pitch);
 			long py = row * PORT_RASTER_STEP;
 			for (i = 0; i < 3; i++)
@@ -1167,38 +1271,67 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 					sum = sum > 0.0f ? 1.0f / sum : 0.0f;
 					for (i = 0; i < 3; i++)
 						share[i] *= sum;
-					for (c = 0; c < 4; c++)
-						value[c] = triangle->color[0][c] * share[0] + triangle->color[1][c] * share[1] +
-							triangle->color[2][c] * share[2];
+					/* round 237 (speed): the four parts at once, each as
+					   before: c0 * s0 + c1 * s1 + c2 * s2 */
+					{
+						port_raster_vec s0 = port_raster_vsplat(share[0]), s1 = port_raster_vsplat(share[1]),
+							s2 = port_raster_vsplat(share[2]);
+						port_raster_vec weighed = color_corner[0] * s0 + color_corner[1] * s1 + color_corner[2] * s2;
+						memcpy(value, &weighed, sizeof(value));
+					}
 				}
 				else
-					for (c = 0; c < 4; c++)
-						value[c] = triangle->color[0][c] + dadx[c] * ((float)column - fx[0]) +
-							dady[c] * ((float)row - fy[0]);
+				{
+					/* round 237 (speed): the four parts at once, each as
+					   before: c0 + dx * (column - x0) + dy * (row - y0) */
+					port_raster_vec weighed = color_corner[0] + color_dx * port_raster_vsplat((float)column - fx[0]) +
+						color_dy * port_raster_vsplat((float)row - fy[0]);
+					memcpy(value, &weighed, sizeof(value));
+				}
 				if (pixel)
 				{
-					float texture[4][4], shaded[4];
+					float shaded[4];
 					int k;
+					/* round 237 (speed): each group of four parts at once,
+					   each part through the same steps as before */
 					if (perspective)
-						for (k = 0; k < used_count; k++)
-							parts[used[k]] = corner[0][k] * share[0] + corner[1][k] * share[1] + corner[2][k] * share[2];
+					{
+						port_raster_vec s0 = port_raster_vsplat(share[0]), s1 = port_raster_vsplat(share[1]),
+							s2 = port_raster_vsplat(share[2]);
+						for (k = 0; k < group_count; k++)
+							parts.v[groups[k]] = corner[0][k] * s0 + corner[1][k] * s1 + corner[2][k] * s2;
+						if (fog_used)
+							fog_part = fog_corner[0] * share[0] + fog_corner[1] * share[1] + fog_corner[2] * share[2];
+					}
 					else
 					{
 						float across = (float)column - fx[0], down = (float)row - fy[0];
-						for (k = 0; k < used_count; k++)
-							parts[used[k]] = corner[0][k] + used_dx[k] * across + used_dy[k] * down;
+						port_raster_vec va = port_raster_vsplat(across), vd = port_raster_vsplat(down);
+						for (k = 0; k < group_count; k++)
+							parts.v[groups[k]] = corner[0][k] + group_dx[k] * va + group_dy[k] * vd;
+						if (fog_used)
+							fog_part = fog_corner[0] + fog_dx * across + fog_dy * down;
 					}
-					memcpy(texture, &parts[4], sizeof(texture));
 					if (lod_per_pixel)
-						port_pixel_lods_at(pixel, &lod_planes, (float)column, (float)row, pixel->lods);
-					port_pixel_shade(pixel, value, parts, (float const (*)[4])texture, parts[PORT_PIXEL_FOG_PART], shaded);
+					{
+						if (plan)
+							port_pixel_plan_lods_at(plan, band, pixel, &lod_planes, (float)column, (float)row, pixel->lods);
+						else
+							port_pixel_lods_at(pixel, &lod_planes, (float)column, (float)row, pixel->lods);
+					}
+					if (plan)
+						port_pixel_plan_shade(plan, band, pixel, value, parts.f, (float const (*)[4])&parts.f[4], fog_part,
+							shaded);
+					else
+						port_pixel_shade(pixel, value, parts.f, (float const (*)[4])&parts.f[4], fog_part, shaded);
 					if (port_close_map && pixel->alpha_test)
 					{
 						unsigned close = port_pixel_alpha_close(pixel, shaded);
 						if (close)
 							port_close_call(column, row, close);
 					}
-					if (!port_pixel_finish(pixel, shaded, pixels[column]))
+					if (!(plan ? port_pixel_plan_finish(plan, band, pixel, shaded, pixels[column]) :
+						port_pixel_finish(pixel, shaded, pixels[column])))
 						continue;
 					if (port_close_map && pixel->blend)
 						port_close_call(column, row, PORT_CLOSE_BLEND);
@@ -1215,8 +1348,17 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 				}
 				/* the parts are red, green, blue, alpha; the word is alpha,
 				   red, green, blue from the top byte */
-				word = (port_byte(value[3]) << 24) | (port_byte(value[0]) << 16) | (port_byte(value[1]) << 8) |
-					port_byte(value[2]);
+				if (nearest)
+				{
+					word = (port_byte_nearest(value[3]) << 24) | (port_byte_nearest(value[0]) << 16) |
+						(port_byte_nearest(value[1]) << 8) | port_byte_nearest(value[2]);
+					if (checking)
+						port_pixel_plan_bytes(plan, band, word == ((port_byte(value[3]) << 24) |
+							(port_byte(value[0]) << 16) | (port_byte(value[1]) << 8) | port_byte(value[2])));
+				}
+				else
+					word = (port_byte(value[3]) << 24) | (port_byte(value[0]) << 16) | (port_byte(value[1]) << 8) |
+						port_byte(value[2]);
 				pixels[column] = (pixels[column] & ~mask) | (word & mask);
 				written++;
 			}
@@ -1227,6 +1369,19 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 
 /* ---- the drawing threads ---- */
 
+/* round 237 (speed): a drawing thread's own state and counts each on
+   cache lines of their own (a count bumped at every pixel, side by side
+   with the next thread's, had the threads take the line from each other) */
+struct port_raster_state
+{
+	struct port_pixel_state s;
+} __attribute__((aligned(64)));
+
+struct port_raster_counts
+{
+	struct port_pixel_counts c;
+} __attribute__((aligned(64)));
+
 /* one draw shared between the threads; the band number is the thread's */
 struct port_raster_job
 {
@@ -1235,13 +1390,14 @@ struct port_raster_job
 	unsigned count, bands;
 	DWORD x0, y0, x1, y1, mask;
 	int pixel_on;
+	struct port_pixel_plan *plan;   /* round 237: the draw's compiled pixel program, or none */
 	/* the drawing thread's floating-point environment: the x87 one, and
 	   the SSE control word (its rounding and flush-to-zero bits, which the
 	   32-bit environment type does not hold) */
 	fenv_t environment;
 	unsigned int sse_control;
-	struct port_pixel_state states[PORT_RASTER_THREADS];
-	struct port_pixel_counts counts[PORT_RASTER_THREADS];
+	struct port_raster_state states[PORT_RASTER_THREADS];
+	struct port_raster_counts counts[PORT_RASTER_THREADS];
 	unsigned long written[PORT_RASTER_THREADS];
 };
 
@@ -1260,7 +1416,7 @@ static void port_raster_work(unsigned band)
 	fesetenv(&job->environment);
 	_mm_setcsr(job->sse_control);
 	job->written[band] = port_raster_band(job->target, job->triangles, job->count, job->x0, job->y0, job->x1, job->y1,
-		job->mask, job->pixel_on ? &job->states[band] : NULL, band, job->bands);
+		job->mask, job->pixel_on ? &job->states[band].s : NULL, job->pixel_on ? job->plan : NULL, band, job->bands);
 }
 
 static void *port_raster_thread(void *argument)
@@ -1310,6 +1466,7 @@ unsigned long port_raster(struct port_target const *target, struct port_triangle
 	struct port_raster_job *job = &port_raster_job;
 	unsigned long written = 0, *into, *from;
 	unsigned band, i;
+	struct port_pixel_plan *plan;
 	if (x1 > target->width)
 		x1 = target->width;
 	if (y1 > target->height)
@@ -1320,8 +1477,16 @@ unsigned long port_raster(struct port_target const *target, struct port_triangle
 	   with none of these it changes nothing */
 	if ((!mask && !pixel && !port_visibility_serial()) || x0 >= x1 || y0 >= y1)
 		return 0;
+	/* round 237 (speed): the draw's pixel program compiled once
+	   (graphics_pixel.c); none when HALO2_PORT_PIXEL_PLAN is 0 or another
+	   draw holds the plan (a draw inside a draw is interpreted) */
+	plan = pixel ? port_pixel_plan_begin(pixel) : NULL;
 	if ((unsigned long)(x1 - x0) * (y1 - y0) < PORT_RASTER_SHARED_PIXELS || y1 - y0 < 2 * PORT_RASTER_BAND_ROWS)
-		return port_raster_band(target, triangles, count, x0, y0, x1, y1, mask, pixel, 0, 1);
+	{
+		written = port_raster_band(target, triangles, count, x0, y0, x1, y1, mask, pixel, plan, 0, 1);
+		port_pixel_plan_end(plan);
+		return written;
+	}
 	pthread_mutex_lock(&port_raster_lock);
 	if (!port_raster_bands)
 		port_raster_start_threads();
@@ -1329,7 +1494,12 @@ unsigned long port_raster(struct port_target const *target, struct port_triangle
 	/* one thread, or another draw already holds the threads (a draw from
 	   inside a draw: the check's copy): this one alone */
 	if (port_raster_bands < 2 || pthread_mutex_trylock(&port_raster_owner) != 0)
-		return port_raster_band(target, triangles, count, x0, y0, x1, y1, mask, pixel, 0, 1);
+	{
+		written = port_raster_band(target, triangles, count, x0, y0, x1, y1, mask, pixel, plan, 0, 1);
+		port_pixel_plan_end(plan);
+		return written;
+	}
+	job->plan = plan;
 	job->target = target;
 	job->triangles = triangles;
 	job->count = count;
@@ -1344,11 +1514,11 @@ unsigned long port_raster(struct port_target const *target, struct port_triangle
 	job->sse_control = _mm_getcsr();
 	for (band = 0; band < job->bands; band++)
 	{
-		memset(&job->counts[band], 0, sizeof(job->counts[band]));
+		memset(&job->counts[band].c, 0, sizeof(job->counts[band].c));
 		if (pixel)
 		{
-			job->states[band] = *pixel;
-			job->states[band].counts = &job->counts[band];
+			job->states[band].s = *pixel;
+			job->states[band].s.counts = &job->counts[band].c;
 		}
 		job->written[band] = 0;
 	}
@@ -1367,13 +1537,14 @@ unsigned long port_raster(struct port_target const *target, struct port_triangle
 	for (band = 0; band < job->bands; band++)
 	{
 		written += job->written[band];
-		from = (unsigned long *)&job->counts[band];
+		from = (unsigned long *)&job->counts[band].c;
 		if (into)
 			for (i = 0; i < sizeof(struct port_pixel_counts) / sizeof(unsigned long); i++)
 				into[i] += from[i];
 	}
 	port_raster_shared++;
 	pthread_mutex_unlock(&port_raster_owner);
+	port_pixel_plan_end(plan);
 	return written;
 }
 

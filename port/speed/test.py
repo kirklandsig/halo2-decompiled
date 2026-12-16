@@ -262,6 +262,32 @@ def test_compare():
     shutil.rmtree(base, ignore_errors=True)
 
 
+def test_plan_check():
+    """The pixel plan's check read from a made-up run log: the last counts
+    (a periodic line, then the one at the end), the differences reported,
+    and none for a run without the check."""
+    base = os.path.join(OUT, "plan-check")
+    shutil.rmtree(base, ignore_errors=True)
+    os.makedirs(os.path.join(base, "with"))
+    os.makedirs(os.path.join(base, "without"))
+    with open(os.path.join(base, "with", "run.out"), "w") as f:
+        f.write("graphics: pixel plan check: 1 draws, 10 pixels shaded both ways, 0 different (colour 0, level of detail 0, "
+                "alpha test and blend 0); 9 pixels' bytes compared, 0 different\n"
+                "graphics: pixel plan check: a colour differs: plan 00000000 00000000 00000000 00000000, interpreter "
+                "3f800000 00000000 00000000 00000000 (program 1, stages 1, modes 1 0 0 0)\n"
+                "other output\n"
+                "graphics: pixel plan check: at the end, 501 draws, 7000 pixels shaded both ways, 3 different (colour 1, "
+                "level of detail 2, alpha test and blend 0); 6500 pixels' bytes compared, 4 different\n")
+    with open(os.path.join(base, "without", "run.out"), "w") as f:
+        f.write("graphics: other lines only\n")
+    got = run.plan_check(os.path.join(base, "with"))
+    check("the pixel plan's check: the last counts and the differences reported",
+          got == {"draws": 501, "shaded": 7000, "different": 3, "colour": 1, "level of detail": 2,
+                  "alpha test and blend": 0, "bytes compared": 6500, "bytes different": 4, "reported": 1}, str(got))
+    check("the pixel plan's check: none in a run without it", run.plan_check(os.path.join(base, "without")) is None)
+    shutil.rmtree(base, ignore_errors=True)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     for name in ("HALO2_PORT_DRIVE_D",):
@@ -274,6 +300,7 @@ def main():
     test_analysis()
     test_command()
     test_compare()
+    test_plan_check()
     failed = [n for n, ok in results if not ok]
     print("speed test: %d checks, %d pass, %d fail" % (len(results), len(results) - len(failed), len(failed)))
     return 1 if failed else 0

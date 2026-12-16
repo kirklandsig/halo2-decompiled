@@ -69,6 +69,11 @@ the user's data is never kept.
   anonymous code (the host device's compiled shaders) or the kernel's
   system call entry (a thread in a system call).
 - **Threads' processor time**: the host's own count for each thread.
+- **The pixel plan's check**: in a run with
+  `HALO2_PORT_PIXEL_PLAN=check` (`--env`), the last counts the software
+  pixel stage printed (pixels shaded both by the draw's compiled pixel
+  program and by the interpreter, how many differed, the bytes written
+  compared) and the number of differences it reported.
 
 ## How the sampler works
 
@@ -160,3 +165,54 @@ shaders' time goes (an image whose shaders took the low bits for every
 remainder, not kept): the host device's shader time a frame fell by a
 fifth to a quarter, which is what the exact branch above keeps for the
 textures with sizes that are powers of two.
+
+## What it found (round 237 of lane 2)
+
+The software pixel stage now compiles each draw's pixel program once,
+when the draw starts, instead of interpreting the combiners' words at
+every pixel (`graphics_pixel.c`, the part headed "round 237"). The
+switch `HALO2_PORT_PIXEL_PLAN` chooses: unset or `1`, the compiled
+program (the default); `0`, the interpreter alone, kept as the
+reference; `check`, both at every pixel, compared bit for bit (each
+pixel's level of detail, its colour, the alpha test's and the blend's
+result, and the bytes written), with the counts on the error output and
+in this folder's table.
+
+What the program holds: each combiner stage's inputs as the slot and lane
+each reads and its mapping as three lane steps (kept or clamped, the sign
+flipped or not, a factor and an addend, exact case by case), the colour
+half and the alpha half side by side in one four-wide vector; its writes
+as lane masks in the stage's order; the inputs that read constants alone
+(and products of two such, and the final combiner's A times B plus
+(1 - A) times C when all three are constants) worked out once a draw by
+the same steps; the final combiner decoded; the constants, the fog colour
+and the blend colour as floats; the texture stages a mode uses; and each
+level of a flat texture as a reader made for its format and layout (rows,
+swizzled or compressed blocks, chosen once), with a drawing thread's
+cache of a compressed block's palette keyed by the block's end colours.
+A pixel goes through the interpreter's single-precision steps on the same
+values in the same order.
+
+Side by side with the image at the start of the round (the title menus
+after the first press, software stage, two to three images run at the
+same time so that each sees the same load): the start image took 2.46 to
+2.87 processor-seconds a frame across eight such pairs, the round's later
+images 1.75 to 1.97; the final pair 2.52 against 1.79 (29% less), 0.38
+against 0.51 frames a second. One batch of seven runs at once (two of them
+on the Vulkan backend) gave the start image 1.86 and the final 1.97: under
+that much contention the figure moves with the load too, so pairs of two
+or three images are the measure. The checks for every change:
+`port/graphics/test.py` passes with every frame checksum unchanged; the
+pixel and draw tests' frames (fifteen files, one drawing thread and four)
+byte-identical between the stages before the round, the compiled program,
+the interpreter and the check; whole-game check runs with no pixel
+different over 40,000 to 57,000 draws and 267 to 368 million pixels each;
+and Vulkan runs with the backend's check (`HALO2_PORT_GRAPHICS_CHECK=1`)
+with no frame different.
+
+What is left in the software stage on the menus, largest first: the
+pixel's shading through the program (about a third of the drawing
+threads' time, spread over its many small steps), the raster loop (about
+a sixth), the texture reads (a fifth over the formats' readers), the
+level of detail at each pixel (a twentieth) and, on the main thread, the
+vertex stage (`graphics_program.c`, a fifth of that thread).
