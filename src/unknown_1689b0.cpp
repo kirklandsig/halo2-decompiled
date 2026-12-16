@@ -3361,6 +3361,20 @@ real magnitude3d(vector3f const *v);
 // with `negative` declared ahead of `positive` 465 (2893 B), with the edge arm's negative fallback added onto
 // `negative` itself 602 (2902 B); `half` declared with `middle` 343 (same score); the projection offset written
 // `-distance` 343 (same score). Body unchanged at 343.
+// M3 lane GA r169 (14 untried compiled fast trials with all 8 matched peers 0x120790, 0x2469b0, 0x1689b0, 0x1696d0,
+// 0x1697c0, 0x16a440, 0x17a380 and 0xc2d00 MATCH every run, 0 caveats; control 343 at 2896/2882 B, +0x2e, fr=0xb964,
+// cur=ebx; body unchanged): on HEAD (10 clean trials), `(real)sqrt(length_sq3f(&half))` and
+// `(real)sqrt(basis_dot_xzy(&half, &half))` for `available` both tie 343 (`2896 B`, same code); named `prism_count`
+// field in `s_camera_shapes_16a8e0` 524 (`2925 B, fr=0xb95c, +0x1`); `vector3f_negate_ab(&direction, ...)` before
+// `vector3f_scale` 529 (`2928 B, fr=0xb95c, +0x1`); `basis_dot_xzy(&edge, &edge)` 604 (`2909 B`);
+// `edge.j * edge.j + (edge.i * edge.i + edge.k * edge.k)`, `dot3f_kij` on `amount`, and `dot3f_kij(&edge, &edge)`
+// 606 each (`2909 B`); reciprocal-first inline `(1.0f / count) * sum` exits 611 (`2909 B`); `vector3d_from_points3d`
+// + `basis_dot_xzy` for `along` 617 (`2895 B, fr=0xb958`). On match-only / `112` lead probes (4 trials): direct
+// component-wise positive-first `middle` alone on HEAD drops 343 -> 143 (`2876/2882 B, 629/629 insns, fr=0xb964,
+// al=101, mk=39`, NOT kept: hand-written middle and sum operand order are match-only); on `112`, `basis_dot_xzy`
+// `amount` + unparenthesized `j,i,k` `edge` squared length 574 (`2876 B`); adding 3-statement `k,j,i` `side` dot +
+// retail-operand `i,j,k` `perpendicular` cross (with `cross3f` or retail-operand `side` cross) 466 each (`2875 B,
+// 629/629 insns, mk=32`). Body unchanged at 343.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
