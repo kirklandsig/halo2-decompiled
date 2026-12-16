@@ -130,8 +130,10 @@ __forceinline void planar_vector_in_forward_frame(vector3f const *vector, vector
 {
 	real vector_i = vector->i;
 	real vector_j = vector->j;
-	vector2f left = { -forward->j, forward->i };
-	result->i = vector_j * forward->j + vector_i * forward->i;
+	real forward_i = forward->i;
+	real forward_j = forward->j;
+	vector2f left = { -forward_j, forward_i };
+	result->i = vector_j * forward_j + vector_i * forward_i;
 	result->j = left.i * vector_i + vector_j * left.j;
 	result->k = 0.0f;
 }
@@ -142,10 +144,10 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 	return normalize3d(arg_0);
 }
 
-// score 136 (was 146): the second normalization squares j before i (first difference +0x18f). The left stores
-// follow the forward copy and the +0x44 load follows the projection. Both rotations and the path setup differ.
-// The side test subtracts the forward j product where retail adds the stored left i product. The tail keeps
-// the actor offset in EBX instead of reloading it at each setter.
+// score 115 (was 136): both normalizations and the first rotation match. First +0x25f, the forward
+// copy precedes the left stores. The +0x44 load follows the facing dot. The side test subtracts
+// the forward j product instead of adding the stored left i product. The second rotation, path
+// setup and tail differ. EBX carries the actor offset instead of two reloads at the setters.
 // At 146 (was 162) the left and avoidance vectors swapped +0x78 and +0x84, shortening the branch at +0xab by six bytes.
 // Earlier 162 (was 352, m3 lane 5 r319). Earlier 352 (was 378; m3 lane 13 r225: frame 0x5b4 as retail). Earlier 378 (was 378; m3 lane 2 r141 unchanged): earlier 393; the extra frame word (0x5b8 against 0x5b4) is the side test's `local_9.i * local_13.i`
 // CSE'd with the 0.9 block's `local_9.i * left_i`: the left vector's store is forwarded to the side test (likely because LTCG
@@ -638,6 +640,12 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 // Both projections with left stores first and the speed threshold before the facing dot 111, first
 // +0x2a3. Selecting the path entry on that form 246, the node directly 120. Held as patches, NOT kept:
 // order and one-use reads. The rotation products, side test and both offset loads still differ.
+// F646. A distinct result for both rotations 121, with both forward components read once 115.
+// Separate request 323, rotate into the final output 409, separate result with direct planar
+// dots 121. DATUM, OBJECT_DATUM_GET, both together or object_header_get 136 each on the old body.
+// From 115 the side dot 125 swaps the slots, the facing dot 117, direct path correction 136.
+// Facing dot with left stores first and early threshold 95, first +0x2a3. Held as a patch,
+// NOT kept: store order and a one-use field read.
 // @retail 0x29cbb0
 void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
 	short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
@@ -720,6 +728,7 @@ void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *ar
 			bool local_16 = *(bool *)(local_0 + 0x5d1);
 			if (local_16 && (((vector3f *)(local_0 + 0x5f8))->j * arg_2->j + arg_2->i * ((vector3f *)(local_0 + 0x5f8))->i) / local_10 > 0.5)
 				local_16 = false;
+			vector3f movement;
 			short local_17;
 			if (!local_16 && !(*(real *)(local_2 + 0x44) > local_10 && *(bool *)(local_0 + 0x4d5)))
 			{
@@ -743,8 +752,8 @@ void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *ar
 					local_11 = *(vector3f *)(local_0 + 0x290);
 				if (function_30bf0(&direction) == 0.0f)
 					direction = local_11;
-				planar_vector_in_forward_frame(&direction, &local_8, &direction);
-				function_30bf0(&direction);
+				planar_vector_in_forward_frame(&direction, &local_8, &movement);
+				function_30bf0(&movement);
 			}
 			s_obstacle_list local_21;
 			s_obstacle_list *local_22 = &local_21;
@@ -781,9 +790,9 @@ void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *ar
 						*(real *)(local_2 + 0x20), (s_29946c const *)local_22);
 					if (0.9f > local_24.field_8)
 					{
-						planar_vector_in_forward_frame(&local_9, &local_8, &direction);
+						planar_vector_in_forward_frame(&local_9, &local_8, &movement);
 						local_17 = 0;
-						function_30bf0(&direction);
+						function_30bf0(&movement);
 						function_1e4290(arg_0, false);
 					}
 				}
@@ -796,7 +805,7 @@ void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *ar
 			function_29c860(arg_0, arg_1, local_26, (point2f *)&local_8, (point2f *)&local_11, &local_11);
 			real local_27 = 1.0f;
 			if (local_17 == 0)
-				local_12 = direction;
+				local_12 = movement;
 			else
 			{
 				real local_28 = function_1f9e70(arg_0, arg_1, (point2f *)&local_7, (vector2f *)&local_9,

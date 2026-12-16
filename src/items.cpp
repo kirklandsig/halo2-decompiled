@@ -2036,6 +2036,15 @@ struct s_item_flags_view_10b850
 // `dot3f_kij` on slow+bounce 762 (`4117 B`) and on settle+flow 776 (`4114 B`); named `gravity` local 865 (`4157 B`);
 // `if`/`else` sign branches for flow `item_add_scaled` 911 (`4139 B`); existing `item_vector_scale` on settle angular
 // velocity (alone or with the shared-helper bundle) 930 (`4166 B`). Still BLOCKED-BY 0x16a040. Body unchanged at 748.
+// M3 lane GA r162 (15 untried compiled fast trials on the 748 base with all 15 matched peers 0x10b190, 0x10b360,
+// 0x10b4d0, 0x10c880, 0x10ca80, 0x10d5f0, 0x10d710, 0x109a00, 0x146320, 0x168f40, 0x1697c0, 0x181db0, 0x170d70,
+// 0x1ecf50 and 0x1eb550 MATCH every run, 0 caveats; control 748 at 4096/4096 B, +0x2, fr=0x14c; body unchanged):
+// member-assigned `item_cross`, `k,j,i` `item_dot`, scale-first non-compound `item_add_scaled`, `12.0f * rate`,
+// `0.0f > ... ? 0.0f - amount : amount`, swapped bounce correction ternary, `0.0f - dot > 1.0f`, scaled-first `0.05f`
+// nudges, explicit `(bool)` bit-14 shift with `15.0f`-first ticks, and enclosing bit-8 `if` all tie 748 (`4096 B,
+// fr=0x14c`); direct `+=` carrier velocity 751 (`4113 B`); asymmetric `cross3f` on marker `left` alone or marker
+// `forward` alone 815 each (`4110 B`); flow `>= 0.0f` sign ternaries 858 (`4100 B`); single-expression flow `lift`
+// correction 881 (`4118 B, fr=0x154`). Still BLOCKED-BY 0x16a040. Body unchanged at 748.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {
