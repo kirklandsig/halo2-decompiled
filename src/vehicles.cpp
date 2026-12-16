@@ -4887,13 +4887,6 @@ PRIVATE inline real vehicle_angle_fraction(real angle)
 // bytes, one reference at the call) joins the slot of the acceleration, the working velocity copy and the airborne left
 // vector, the newest 12-byte slot it does not overlap; for retail's layout it would have to pass that slot and join the
 // input's.
-// M3 lane 1 r251 (H2M_FAST with 0xa75d0, 0x142640, 0xba690 and 0xf6670, all MATCH each run; control 942 at 4698 B).
-// Retail's glide block computes the pitch, adds it into the torque, and only then computes the lift (ours computes
-// both first), and loads the global up pointer between the rows of the left cross. Forms: the lift computed after the
-// three torque rows 1103 (4714 B); the up pointer assigned after the left vector 1021 (retail's 4666 B); both 982
-// (4682 B). Retail's non-1/2/3 yaw sum adds the k product, then j, then i (ours j, i, then k): the sum written j, k, i
-// 942 (same code); the j and i products in parentheses 1088 (4714 B). The 1/2/3 arm's dot named in a local ahead of
-// the `+ angular_velocity.k` (to stop the `(up.k + 1) * k` fold) 1121 (4730 B). None lower. Body unchanged.
 // @retail 0xf3010
 void __stdcall function_f3010(long vehicle_index, s_vehicle_physics_state *state, real steering)
 {
