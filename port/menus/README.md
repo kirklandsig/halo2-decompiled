@@ -1,14 +1,14 @@
 <!-- port/menus: gamepad scripts for every menu path of the native port
-     (settings, split screen, system link, the online entry, profiles,
-     B back out), a runner that plays them through port/play's harness
+     (settings, game variants, split screen, system link, the online entry,
+     profiles, B back out), a runner that plays them through port/play's harness
      and tables the screens each press reached, and its test. -->
 
 # Every menu path (`port/menus/`)
 
 port/play takes the port from start-up through the profile screens and the
 main menu to the first campaign level. This folder takes every other path a
-player opens from the main menu: the settings and their pages, split
-screen to its lobby, system link to its lobby, the online entry (which must
+player opens from the main menu: the settings and their pages (making and
+deleting a game variant), split screen to its lobby, system link to its lobby, the online entry (which must
 fail politely with no network service), making, picking and deleting
 profiles, and B back out of each screen. It drives the port from outside,
 through port/play/run.py (lane 3's harness, called and never copied) and
@@ -33,6 +33,8 @@ headless anyway):
     python3 port/menus/run.py settings --look    # keep each run's frames (PNG) to look at
     python3 port/menus/run.py --dpad-hold auto   # d-pad holds scaled from the newest runs' frame time
     python3 port/menus/run.py --no-gate --dpad-hold 3.5   # no gate: d-pad held 3.5 s (2 to 3.5 s a frame)
+    python3 port/menus/run.py --parallel         # one thread per link tag
+    python3 port/menus/run.py --parallel --spread menus,menus-b   # the untagged scripts on two tags, 3 threads
     python3 port/menus/run.py --check            # the scripts' format only
     python3 port/menus/run.py --dry-run          # each run's command
     python3 port/menus/run.py --table-only       # the tables again from the last runs
@@ -43,7 +45,10 @@ Each path runs as port/play's run `menus-NAME` (`build/play/menus-NAME/`,
 with port/play's own report), with port/play's defaults (Vulkan, the
 port's C files at -O3) and no file trace. Two runs at once need two link
 tags: the scripts that turn the native network on use the tag
-`menus-online`, the others `menus`.
+`menus-online`, the others `menus`. `--parallel` plays each tag's scripts
+in a thread of its own; `--spread TAG,TAG` (with `--parallel`) shares the
+scripts that give no tag of their own among the tags listed, in turn, so
+the pass takes a third thread (each new tag links its own image first).
 
 A script can carry its own run settings on a comment line starting with
 `# menus:` (port/play/run.py's `--seconds`, `--tag`, `--env`, `--link-arg`,
@@ -65,11 +70,18 @@ read a process's memory), from the image's own addresses (`nm`):
   each button the scripts press has been down (function_124c00 adds one a
   read and clears it when the button is up). The first frame a count
   shows is the game's read of a press: the runner keeps its second, the
-  screen on top then and the most frames the game counted it.
+  screen on top then and the most frames the game counted it;
+- every second, the saves on the run's writable drives: the folders of
+  port/play's scratch root (`build/play/menus-NAME/root/`, one folder a
+  drive) that hold port/runtime's save name file (port/runtime/console.c
+  keeps each profile or game variant in a folder of its own). Only the
+  count is kept: making a profile or a variant adds one, deleting one
+  takes one away, so the table shows whether a delete reached the host.
 
 The ids are the game source's own: each screen class passes its id to the
 screen base in its constructor, and the runner names each id by that
-class (68 ids in the source). So a table says which screen was on top,
+class (72 ids in the source; the custom game profile screen's load
+procedures pass the id first). So a table says which screen was on top,
 and which screen took each press, without a picture. The offsets are those
 of the console's layout; test.py checks them with clang.
 
@@ -133,14 +145,17 @@ median frames.
   d-pad press, the gate's stop), whether the screen it was read on is the
   one the script names, the screens on top just before the next press,
   and the newest kept frame then as numbers only (frame number, second,
-  pixels not black, colours, checksum);
+  pixels not black, colours, checksum), and the save folders counted
+  then;
+- the save folders counted over the run, with their seconds;
 - the screens in the order they came, with their seconds;
-- in the `.json`, the runner's readings (`seen`, `reads`), so
+- in the `.json`, the runner's readings (`seen`, `reads`, `saves`), so
   `--table-only` can write the table again.
 
 `build/menus/summary.txt` has one line per path: presses on the screen
 named, the top screens in order, the frames, the stop, and the d-pad
-presses that moved once, were not read or moved more than once. Frames are
+presses that moved once, were not read or moved more than once, and the
+save folders' counts over the run. Frames are
 the user's data: without `--look` each run's frame folder is deleted once
 its table is written; with it, look at them, describe them in words, and
 delete them (`--clean`).
@@ -194,51 +209,62 @@ from the script, marked `(script time)`.
 - A profile's third action is delete (`c_actions_list::handle_item`,
   `function_2ba953`): a built-in profile gives OK dialog 0x53, a profile
   signed in OK dialog 0x57, any other the choice dialog 0x70, whose first
-  choice deletes it (`function_2ba949`).
+  choice deletes it (`function_2ba949`). The settings' profile list
+  (`c_screen_45b0b8`) focuses the signed-in profile each time it comes on
+  top (`function_249fcc`), and lists the new-profile entry first; round
+  240 found the signed-in profile last after a second was saved, so one up
+  from there reaches the second profile.
+- The game variants: the settings' second entry opens the game types
+  (0x3c, `c_variant_game_engine_type_screen`, editing), whose first entry
+  opens that type's variants (0xf, `c_custom_game_profile_screen`). Its
+  first entry makes a new variant: A saves one at once with the offered
+  name (`function_212380`) and opens the name keyboard, whose start opens
+  the variant editing screen (0xb2, `finish_variant_name`). The list puts
+  saved variants before the built-in ones (`function_2163d0` sorts the
+  built-in ones last). A on a built-in variant there opens the name
+  keyboard for a copy (`c_class_2c9e69::handle_item`); A on a saved one
+  opens its actions, whose delete opens the choice dialog 0xb
+  (`function_2baa60`), whose first choice deletes it (`function_2ba6a4`).
 - A screen change gets 25 s before the next press.
 - The native network (`--link-arg=--online-native`) stays on the loopback
   address with a port base of its own (test.py checks it).
 
-## What round 240 reached
+## What round 241 reached
 
-All ten paths ran in one pass (`--parallel`, gated) on the user's data,
-with no fault and no crash, and the guard never had to stop a run. 121 of
-125 presses were read on the screen their comment names; every one of
-the 32 d-pad presses moved the focus exactly once.
+All twelve paths ran in one pass (`--parallel --spread menus,menus-b`,
+gated, three threads, 56 minutes) on the user's data, with no fault and no
+crash, and the guard never had to stop a run. All 174 presses were read on
+the screen their comment names, and each of the 46 d-pad presses moved the
+focus exactly once.
 
-| Path | Screens reached, in order | Presses on their screen |
-| --- | --- | --- |
-| settings | main menu, settings (0x13), profiles (0xc1), B, settings, game variants (0x3c), B, settings, B, main menu | 12 of 12 |
-| split screen | main menu, sign-in (0x1e), lobby (0xe), B: leaving task (0xb6), sign-in, main menu, sign-out choice (0x30), B, main menu | 12 of 12 |
-| system link, no network | main menu, OK dialog 0x3b (no network), A, main menu, sign-out choice, B, main menu | 10 of 10 |
-| system link, native network on loopback | account choice (0x14), title, main menu, sign-in, games list (0xd), lobby, B: leaving task, games list, sign-in, main menu, sign-out choice, B, main menu | 15 of 15 |
-| online, no network | main menu, choice dialog 0x23 (no network), B, main menu, the dialog again, B, main menu | 10 of 10 |
-| online, the dialog's other choice | main menu, choice dialog 0x23, its network settings choice: the program ends with exit 0 at 219 s (the port's dashboard answer) | 7 of 7 |
-| online, native network on loopback | account choice, title, main menu, account choice again, main menu, sign-out choice, B, main menu | 10 of 10 |
-| profiles: make one, then delete | main menu, settings, profiles, name keyboard (0xa7), edit menu (0x26), B: profiles, actions (0xc2), delete: OK dialog 0x57, A, profiles, settings, main menu, sign-out choice | 12 of 16 (13 with the verdict fix below) |
-| profiles: sign out and pick | main menu, sign-out choice, title, profile choice (0xa), the saved profile: title, main menu | 11 of 11 |
-| profiles: edit one | main menu, settings, profiles, actions, edit menu, controller settings (0x27), B, appearance (0x2f), B, voice output (0x37), B, B: profiles, settings, main menu, sign-out choice, B, main menu | 22 of 22 |
+| Path | Screens reached, in order | Presses on their screen | Save folders |
+| --- | --- | --- | --- |
+| settings | main menu, settings (0x13), profiles (0xc1), B, settings, game variants (0x3c), B, settings, B, main menu | 12 of 12 | 0 > 1 |
+| variants | main menu, settings, game types (0x3c), the first type's variants (0xf), a new variant: name keyboard (0xa7), variant editing (0xb2), B (a progress screen 0xee), variants, the new variant's actions (0xc2), delete: choice dialog 0xb, up, A, variants, B, game types, B, settings, B, main menu | 21 of 21 | 0 > 1 > 2 > 1 |
+| split screen | main menu, sign-in (0x1e), lobby (0xe), B: leaving task (0xb6), sign-in, main menu, sign-out choice (0x30), B, main menu | 12 of 12 | 0 > 1 |
+| system link, no network | main menu, OK dialog 0x3b (no network), A, main menu, sign-out choice, B, main menu | 10 of 10 | 0 > 1 |
+| system link, native network on loopback | account choice (0x14), title, main menu, sign-in, games list (0xd), lobby, B: leaving task, games list, sign-in, main menu, sign-out choice, B, main menu | 15 of 15 | 0 > 1 |
+| online, no network | main menu, choice dialog 0x23 (no network), B, main menu, the dialog again, B, main menu | 10 of 10 | 0 > 1 |
+| online, the dialog's other choice | main menu, choice dialog 0x23, its network settings choice: the program ends with exit 0 at 217 s (the port's dashboard answer) | 7 of 7 | 0 > 1 |
+| online, native network on loopback | account choice, title, main menu, account choice again, main menu, sign-out choice, B, main menu | 10 of 10 | 0 > 1 |
+| profiles: make one, then delete it | main menu, settings, profiles, name keyboard, edit menu (0x26), B: profiles, up to the second profile, actions, delete: choice dialog 0x70, up, A, profiles, settings, main menu, sign-out choice, B, main menu | 21 of 21 | 0 > 1 > 2 > 1 |
+| profiles: sign out and pick | main menu, sign-out choice, title, profile choice (0xa), the saved profile: title, main menu | 11 of 11 | 0 > 1 |
+| profiles: edit, first three pages | main menu, settings, profiles, actions, edit menu, controller settings (0x27), B, multiplayer settings (0x2f), B, voice through the TV (0x37), B, B: profiles, settings, main menu, sign-out choice, B, main menu | 22 of 22 | 0 > 1 |
+| profiles: edit, last three pages | main menu, settings, profiles, actions, edit menu, three downs, voice mask (0x36), B, appear offline (0x3a), B, subtitles (0xf2), B, B: profiles, settings, main menu | 23 of 23 | 0 > 1 |
 
-The delete action is reached, but the profile picked there is the signed-in
-one, so the game answers with OK dialog 0x57 instead of the choice dialog
-0x70; the script's comments still expect 0x70, so its last presses are a
-screen behind (the third spare B opens the sign-out choice). One try with
-a d-pad down before the pick opened the name keyboard (the focus went to the
-list's new-profile entry), so the order of the list after a save is not
-what the script assumed; deleting a profile that is not signed in is not
-reached yet.
+The save folders show each delete reaching the host: making the first
+profile adds one at about 100 s, the second profile or the new variant a
+second, and the confirmed delete takes one away. The menus' frames ran
+from 0.3 to 7.2 s (medians 0.9 to 2.8 s, the gate's stops left out; load
+about 110 to 155 on 32 cores). Every odd frame still lacks the 3D backdrop (port/graphics' Swap,
+round 240): 795 of 802 kept even frames have it, 788 of 802 odd frames do
+not; the near-black frames are the start-up frames before the title and two
+odd frames while the leaving task (0xb6) closes.
 
-The menus' frames ran from 0.2 to 5.7 s (medians 0.8 to 2.7 s; load about
-70 to 97 on 32 cores), and every 8 s A, B or start hold was read. Two
-fixes came after the pass: the frame time no longer counts the gate's
-stops (each had shown as a 7.4 to 8.7 s frame), and the screen a press was
-read on comes from the readings before the count poll that saw the read
-(a reading in the same 10 ms tick, taken just before the counts, can show
-the screen the press opened; that made the A on delete a "no").
-
-Round 239 ran each path on its own, without the gate: d-pad moves were
-lost or doubled with the frame time, and three runs reached the campaign
-entry, where the guard stopped them.
+Round 240 ran ten of these paths (121 of 125 presses on their screen): its
+profiles script picked the signed-in profile, which the game will not
+delete (OK dialog 0x57). Round 239 ran each path without the gate: d-pad
+moves were lost or doubled with the frame time.
 
 ## Tests
 
@@ -261,6 +287,9 @@ game data. 17 checks:
   counts from the source's own mask tables (`g_440c38`, `g_440c40`);
 - the dry run's commands: gated runs without link.py's sampler, ungated
   ones with it (and refused without `--dpad-hold`), no data unless asked;
+  `--spread` gives the untagged scripts the listed tags in turn and leaves
+  the native-network scripts on theirs (and is refused without
+  `--parallel`);
 - `--dpad-hold`'s script copies, and `--dpad-hold auto` scaled from a
   stand-in progress table;
 - a whole runner pass against a stand-in for port/play/run.py: the press
@@ -275,4 +304,6 @@ game data. 17 checks:
 - the gate: a stand-in game whose input globals count a 3 s d-pad hold one
   read every 0.3 s; ungated it counts 8 or more reads (7 or more moves),
   gated 2 (one move), and the table gives the read, its screen and the
-  gate's stop.
+  gate's stop; its stand-in harness also makes a save folder on the
+  scratch root and deletes it, and the table and summary count it as it
+  came and went.

@@ -27,6 +27,7 @@ temporary folder under build/menus.
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -294,6 +295,19 @@ def dry_run_commands():
     for line in lines:
         assert "--sample" in line, line
         assert line.count("--watch") == len(menus.WINDOWS) + len(menus.DIALOG_WINDOWS), line
+    # --spread: the scripts with no tag of their own take the listed tags in
+    # turn; the native-network scripts keep theirs
+    out = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), "--dry-run", "--parallel", "--spread",
+                          "menus,menus-b"], cwd=ROOT, capture_output=True, text=True)
+    assert out.returncode == 0, out.stdout + out.stderr
+    tags = [re.search(r"--tag (\S+)", line).group(1) for line in out.stdout.splitlines()]
+    own = [t for t in tags if t not in ("menus", "menus-b")]
+    plain = [t for t in tags if t in ("menus", "menus-b")]
+    assert own and set(own) == {"menus-online"}, tags
+    assert plain == ["menus", "menus-b"] * (len(plain) // 2) + ["menus"] * (len(plain) % 2), tags
+    out = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), "--dry-run", "--spread", "menus,menus-b"],
+                         cwd=ROOT, capture_output=True, text=True)
+    assert out.returncode == 1 and "--parallel" in out.stdout, out.stdout
 
 
 @check
@@ -514,9 +528,11 @@ GAME_C = textwrap.dedent('''\
 ''')
 
 # a stand-in for port/play/run.py that starts the stand-in game and, as
-# port/play/run.py does, stops its run on SIGTERM
+# port/play/run.py does, stops its run on SIGTERM; with MENUS_TEST_SAVES
+# it also makes a save folder on its scratch root's drive u at 0.5 s (as
+# the runtime does for a new profile) and deletes it at 3 s
 GUARD_PLAY = textwrap.dedent('''\
-    import argparse, os, signal, subprocess, sys
+    import argparse, os, shutil, signal, subprocess, sys, threading, time
     ap = argparse.ArgumentParser()
     ap.add_argument("--script"); ap.add_argument("--name"); ap.add_argument("--tag")
     ap.add_argument("--seconds"); ap.add_argument("--no-trace", action="store_true")
@@ -524,6 +540,16 @@ GUARD_PLAY = textwrap.dedent('''\
     ap.add_argument("--png", action="store_true"); ap.add_argument("--out")
     a, _ = ap.parse_known_args()
     game = subprocess.Popen([os.environ["MENUS_TEST_GAME"]])
+    def saves():
+        folder = os.path.join(a.out, a.name, "root", "u", "00000001")
+        time.sleep(0.5)
+        os.makedirs(folder)
+        open(os.path.join(folder, "savename.port"), "w").close()
+        open(os.path.join(a.out, a.name, "root", "u", "not-a-save"), "w").close()
+        time.sleep(2.5)
+        shutil.rmtree(folder)
+    if os.environ.get("MENUS_TEST_SAVES"):
+        threading.Thread(target=saves, daemon=True).start()
     def stop(signum, frame):
         os.kill(game.pid, signal.SIGKILL)
         open(os.environ["MENUS_TEST_GAME"] + ".stopped", "w").close()
@@ -669,7 +695,8 @@ def gate_moves_a_long_dpad_hold_once():
         got = {}
         for mode, extra in (("gated", []), ("ungated", ["--no-gate", "--dpad-hold", "3"])):
             result = os.path.join(d, mode + ".txt")
-            env = dict(os.environ, MENUS_TEST_GAME=image, MENUS_TEST_HOLD="3", MENUS_TEST_OUT=result)
+            env = dict(os.environ, MENUS_TEST_GAME=image, MENUS_TEST_HOLD="3", MENUS_TEST_OUT=result,
+                       MENUS_TEST_SAVES="1")
             mout = os.path.join(d, "menus-" + mode)
             p = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), script, "--play", fake, "--out",
                                 os.path.join(d, "play"), "--menus-out", mout, "--port-out", os.path.join(d, "port")]
@@ -687,6 +714,13 @@ def gate_moves_a_long_dpad_hold_once():
         assert read["most"] == 2 and read["paused"] > 1.5 and read["gamepad"] == 0, read
         assert 0.9 < read["second"] < 1.8 and read["top"] == 6, read
         assert data["paused"] == round(read["paused"], 1), data["paused"]
+        # the save folders the stand-in made and deleted: counted as they came
+        counts = [n for _, n in data["saves"]]
+        assert counts in ([0, 1, 0], [1, 0]), data["saves"]
+        assert data["presses"][-1]["saves after"] == 0, (data["saves"], data["presses"][-1])
+        with open(os.path.join(d, "menus-gated", "summary.txt")) as f:
+            summary = f.read()
+        assert "save folders over the run: " + " > ".join(str(n) for n in counts) in summary, summary
         most, moves, read, _ = got["ungated"]
         assert most >= 8 and moves >= 7, "ungated: %d frames, %d moves" % (most, moves)
         assert read["most"] >= 8 and not read.get("paused"), read
