@@ -3363,6 +3363,15 @@ void function_1f86a0(long actor_index);
 // casts, a long or short local, a unit pointer or unit index local, `object_header_get(..)->object`, braces on the
 // inner if; the object index with `(long)` or `(dword)` casts or hoisted into a plain else-block local (sunk again);
 // the compare written the other way 4. Body unchanged.
+// M3 lane 15 r238 (reduced-image screens with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3). Reading:
+// the default arm's flags byte gets AL in the later pass that loads memory operands (first dead register), and both
+// 0x20 tests' loads become one `mov al` ahead of the slot test because both successors start with the same load; so
+// the only rotating pick in the default arm is the object-index copy, and retail needs one more rotating step between
+// the seat short and it. Forms, each a diagnostic: `__assume` that a local copy equals the element's field 229 (+0x11);
+// a dead `else if (flags & 0x20)` seat store in the waiting arm's else 3 (removed before allocation, the same code);
+// the seat assigned to itself in that else 3 (the same code); the default guard with `&& joint_index != NONE` 128 (866
+// B); the default copy as `joint_index != NONE ? ... : NONE` 132 (871 B). Permuter on HEAD (reduced image, annealing,
+// one job, 600 s): 15 tries, best 3. Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
