@@ -8076,6 +8076,19 @@ public:
 // `slot_weapon` and `slot_definition` outside the slot magazine loop 529 (`1815 B, fr=0x44`); `!has_rounds` early
 // `continue` 534 (`1820 B`); `state == 1 || state == 2` ahead of bit 3 545 (`1831 B`). Still BLOCKED-BY `0x106030`
 // (expanded at the slot loop) and held-pair escape / symbol-count residuals. Body unchanged at 495.
+// M3 lane GA r165 (12 untried compiled clean single-file fast trials with all 15 matched peers 0xcd6a0, 0xcd0c0,
+// 0xa3420, 0xe9000, 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40
+// and 0x1060a0 MATCH every run, 0 caveats on 0xcd7b0; control 495 at 1815/1785 B, +0x2, fr=0x40, ins=510/510, al=352,
+// mk=197; body unchanged): `memset(modes, 0, 4)` + `memset(dual, 0, 2)`, flipped `if (has_rounds)` in the weapon-empty
+// loop, `held[hand] != NONE && dual[hand]`, `state == 2 || state == 1` in the hand loop, and direct `weapon_empty =
+// empty && !loaded` all tie 495 (`1815 B, fr=0x40`); combining entry `unit_at_masked_index` with `memset` (`al=336,
+// mk=180`) or with chained AI mode clears (`al=342, mk=182`) both score 490 (`1785/1785 B`, -5 under keep bar, same as
+// entry `unit_at_masked_index` alone); all-lookups `unit_at_masked_index` + `memset` + existing `function_101240` +
+// `function_101640(held[0])` 499 (`1803 B, mk=187`); stepping both `magazine += 0x5c` and `state += 8` in the first
+// pass 512 (`1799 B`), and with entry `unit_at_masked_index` 500 (`1795 B, al=305`); reusing `local_67e06b` for
+// `weapon_flags` 525 (`1751 B, al=292, mk=174`); guarding the held magazine loop with `if (held_count > 0)` 545 (`1831
+// B`). Every trial still expands `0x106030` at both loops. Still BLOCKED-BY `0x106030` and held-pair escape /
+// symbol-count residuals. Body unchanged at 495.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {

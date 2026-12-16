@@ -1435,6 +1435,14 @@ __forceinline bool function_184448(long arg_0)
 // rotation sums, changed tests and marking a duplicate NONE. The first pow still reloads
 // k, j, i, distance, one, zero. Retail reloads distance, k, one, zero, j, i. The 6 via
 // real_pin also gives 2 at 0x185be0 in preview.
+// m3 lane 1 r253 on the held 6: the six reloads follow the split pieces' numbering. Stores of
+// real constants to a scratch global (diagnostic only) right after the direction subtraction give
+// retail's order for one, two or three stores (also one store of 1.0f, or two integer stores but
+// not one); at the top of the body one to eight never do. Velocity copy after the subtraction,
+// after the distance, or declared first and assigned after the subtraction 222/108/222; named
+// squared length in the normalising helper 6; jitter as two reals 570; subtraction written out
+// by components 305; normalisation written out at the call 585. Dead longs at the top
+// 884/766/769/633/609 (1, 2, 3, 5, 8), before the force section 610/614/620/620 (1 to 4).
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

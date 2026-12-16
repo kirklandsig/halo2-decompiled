@@ -521,9 +521,34 @@ void port_push_counts(unsigned long *read, unsigned long *passed)
    primitive is drawn as an immediate one. */
 static unsigned long port_stream_draws, port_stream_vertices, port_stream_undrawn;
 
+/* round 352: a draw through indices runs each index's vertex once. A
+   vertex is the same whenever its index is (its streams' bytes, the
+   vertex registers, the attribute table, the program and its constants
+   do not change within a draw), unless the program writes a constant,
+   which the next vertex then reads: such a program runs every vertex.
+   The table holds, for each 16-bit index, the draw that ran it last (a
+   draw's stamp) and where its result is in the draw's vertices.
+   HALO2_PORT_VERTEX_REUSE=0 runs every vertex as before; with
+   HALO2_PORT_VERTEX_PLAN=check each vertex reused is run again too, and
+   the two compared bit for bit. */
+#define PORT_STREAM_INDICES 65536
+static DWORD port_stream_stamps[PORT_STREAM_INDICES];
+static DWORD port_stream_places[PORT_STREAM_INDICES];
+static DWORD port_stream_stamp;
+static int port_stream_reuse = -1;   /* -1 not read yet */
+static unsigned long port_stream_reused, port_stream_reuse_checked, port_stream_reuse_different;
+
+void port_stream_reuse_counts(unsigned long *reused, unsigned long *checked, unsigned long *different)
+{
+	*reused = port_stream_reused;
+	*checked = port_stream_reuse_checked;
+	*different = port_stream_reuse_different;
+}
+
 static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start, WORD const *indices)
 {
 	UINT i;
+	int reuse;
 	port_push_run();
 	port_graphics.draws++;
 	port_graphics.vertices += count;
@@ -551,14 +576,56 @@ static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start,
 	}
 	/* round 349: the vertex stage's time */
 	port_time_enter(PORT_TIME_VERTEX);
+	if (port_stream_reuse < 0)
+	{
+		char const *asked = getenv("HALO2_PORT_VERTEX_REUSE");
+		char const *plan = getenv("HALO2_PORT_VERTEX_PLAN");
+		port_stream_reuse = asked && !strcmp(asked, "0") ? 0 : plan && !strcmp(plan, "check") ? 2 : 1;
+	}
+	reuse = indices && port_stream_reuse && count > 1 && !port_program_writes_constants();
+	if (reuse && ++port_stream_stamp == 0)
+	{
+		/* the stamps came round: every index is unknown again */
+		memset(port_stream_stamps, 0, sizeof(port_stream_stamps));
+		port_stream_stamp = 1;
+	}
 	for (i = 0; i < count; i++)
 	{
 		UINT index = indices ? (UINT)indices[i] + port_graphics.index_base : start + i;
+		if (reuse && port_stream_stamps[indices[i]] == port_stream_stamp)
+		{
+			struct port_vertex_out const *earlier = &port_draw_vertices[port_stream_places[indices[i]]];
+			port_stream_reused++;
+			if (port_stream_reuse == 2)
+			{
+				/* the check: run it again, and compare */
+				if (!port_stream_vertex(index, &port_draw_vertices[i]))
+				{
+					port_time_leave();
+					port_stream_undrawn++;
+					return;
+				}
+				port_stream_reuse_checked++;
+				if (memcmp(earlier, &port_draw_vertices[i], sizeof(*earlier)) != 0)
+				{
+					port_stream_reuse_different++;
+					port_graphics_note("graphics: vertex reuse check: a vertex of an index run twice in a draw "
+						"differed");
+				}
+			}
+			memcpy(&port_draw_vertices[i], earlier, sizeof(*earlier));
+			continue;
+		}
 		if (!port_stream_vertex(index, &port_draw_vertices[i]))
 		{
 			port_time_leave();
 			port_stream_undrawn++;
 			return;
+		}
+		if (reuse)
+		{
+			port_stream_stamps[indices[i]] = port_stream_stamp;
+			port_stream_places[indices[i]] = i;
 		}
 	}
 	port_time_leave();

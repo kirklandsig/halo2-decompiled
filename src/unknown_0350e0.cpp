@@ -2588,6 +2588,14 @@ void function_0222d0(D3DRENDERSTATETYPE state, dword value);
 // distance clamp assigned straight to the attenuation 481 (2301 B; the pair turns, the delta and both dots move);
 // the first entry's scales as two reals 386 (2295 B; the pair turns, the frame grows). Nothing kept: the 13 rests
 // on match-only forms and on two files of other lanes. Next: what leaves 69 on top of the free numbers.
+// M3 lane 5 r332 (fast screen; lane 11 r244's three-file form rebuilt at 2, 2285 B, +0x7b8, the two other files
+// free this round). The constants are numbered by first appearance: 0.0 first (the expanded time getter at the
+// top), 1.0 second, so 0.0 splits first and takes the top free number. 69 is freed by the camera angle's
+// arctangent: with the arctangent replaced by a constant (diagnostic) the split changes completely, with the
+// opacity curve removed (diagnostic) nothing moves. On the 2 base: the opacity curve product turned 2, the angle
+// curve product turned 2, `atan2f` 2 (all same code); sine and cosine as defaults set under one `if` 100 (2272 B);
+// the hash update as one `+=` 18; `real visibility = 1.0f;` declared first or after `tag` (1.0 numbered first) 44
+// each (its store moves to the top). Body unchanged.
 // @retail 0x2e9e0
 long __stdcall function_2e9e0(byte const *context, s_2e3f0_record const *record)
 {
@@ -3558,6 +3566,10 @@ real magnitude3d(vector3f const *v);
 // locals over the vectors' component arrays (one for current, one for target) and indexes them 0, 1, 2; with the
 // components named through current and target the j add folds its load where retail loads it into a fresh
 // register first. Pointer copies that only shape the code are held, not kept; the body stays the helper form.
+// M3 lane 5 r332: MATCH again (19 -> 0, nothing lost) with two references bound to the vectors in the fallback
+// (`vector3f &value = *current; vector3f const &goal = *target;`) and the three steps written through them; the j
+// step then loads the component before adding the clamped change, as retail does. A reference bound only to shape
+// the loads is the same kind of copy as r275's pointers, so it is held too; the body stays the helper form.
 // @retail 0x3e5a0
 void function_3e5a0(vector3f *current, vector3f const *target, real step)
 {
@@ -3783,6 +3795,14 @@ static void clamp_cached_input(s_cached_input_entry *entry)
 // Round 36: a compile-only build reproduces this listing (aligned 131 against retail); `first` takes EBP in all 60
 // random combinations of declaration order, loop tests, flag order, per-loop counters, an entries alias and the
 // clamp spelling, in renames, and even with its address taken (diagnostic), so the EBP/EDX choice is not a spelling.
+// M3 lane 5 r332 (fast screen; the hand-gate recipe rebuilt at 2, 1324 B, +0x205). The two reloads after pass 4's
+// swap tie in the scheduler (2+1 and the load bonus each) and come out in piece order: the state's piece across
+// the swap is #59, `first`'s #49. The freed low numbers (3, 1, 9, 8, 5) go to two constants split ahead of the
+// state, one of them the 0x24 stride (four pieces), then the state takes 60, 59, 55 and `first` 49, 48; the state
+// needs a number below 49 (two more early-dropped candidates, or two fewer stride pieces). On the 2 base: `found`
+// declared first 247; `i` declared first 2 (same code); `requested` declared first 5; the decay guard without its
+// implied count test 227; pass 4's or pass 3's `--last` as its own statement 2 each (same code); the output loop's
+// index renamed 2 (same code); `-step` for `0.0f - step` 2 (same code). Body unchanged.
 // Retail's growth loop computes `elapsed + step`, stores it and re-reads elapsed for `initial + elapsed`; a pointer to
 // `initial` there (the decay loop's form) gives the first half (harness 123) but 369 for real (1336 bytes).
 // Real (fast): `i < last` in the first loop 321; found set before ++first 318; found declared first 355; the
@@ -7629,6 +7649,18 @@ void function_4a780();
 // Seeding both extents in the clamp arms 328. Axial first fixes the slots at
 // 258, extents before the matrix bring the width load forward at 256, scale
 // last 261. NOT kept: order and small gains. Both gains held as patches.
+// AC786. One exit for both query failures and both inactive paths restores
+// all four result loads at 236 and 1896 bytes. NOT kept: new goto, held as
+// a patch. Testing failed setup first 354 or pass activity first 278,
+// with separate query guards 414 or the second query guarding both passes
+// 353. Using the incoming byte for setup first 335, both tests together
+// or activity first 350. A new or continuing pass as separate alternatives
+// 258, held as a patch for only three gained. Using the start result for
+// both writes and draw 335 or inside the draw gate 350.
+// One cross3f_staged on the selected axis 408, with dot3f_kij 426, in
+// place on the chosen vector 396. Horizontal dot_product2d 261, stepwise
+// 370. planar_scale on the two transverse radii 265, before depth 266.
+// Squared transverse radius through dot_product2d 332, stepwise 268.
 // M3 lane 16 r275 (reduced-image screens, 0x335e0 MATCH each run; control 261, 124 of 446 rows unpaired, 43 with
 // registers masked). Operand ranks read for the dot and the two cross arms: the three loads through g_4687ac rank
 // 0x12008 (i: the pointer global's own symbol number, 41, modulo 8), 0x14008 (j) and 0x18008 (k); the forward

@@ -1341,6 +1341,18 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // `290` (`1109 B, fr=0x34`); combining protect-only `if`, post-increment attempts, and hoisted `movie` `299` (`1062 B`).
 // Restored `/arch:SSE` diagnostic with `function_80e14`, `function_163870()`, interleaved surround, and protect-only
 // texture `if` scores `293` (`1085 B, +0x15, fr=0x40`). Body and flags unchanged at 245.
+// M3 lane 15 r234 (fast screens, the file's matched peers MATCH each run; control 245): frame reading. Retail's 0x40
+// frame is ours plus one 4-byte cell: retail packs the retry count alone at +0x4, then a cell at +0x8 made by `large`
+// held as a dword (flags & 0x100, kept in memory), which the texture data and the stereo volumes join; a 16-byte cell
+// at +0x10 made by `start` (with the stereo bins, the first clock's zero pair and the surround volumes); a 32-byte cell
+// at +0x20 (the loop clock's pair, the surround bins, the memory status). `start` packs ahead of the stereo bins only
+// with 4 counted references, which the header's clock reader (a zeroed result assigned from the raw counter) gives by
+// merging its zero pair with start (start's high half then sits in that pair, as in retail). Left: `large` has to lose
+// its register to start's low half (retail: size EBP, block ESI, start low EDI, large in memory). Forms: dword large
+// with `(large | 0x40) << 16` 260 (retail's +0x10/+0x20 cells, large in EDI); that with `block` defined after the first
+// clock read 287; with the texture outputs zeroed at their declaration 261 (1104 B); the existing retry helper with
+// dword large 314 (1070 B, the loop unrotated as retail's; 313 with /arch:SSE as a diagnostic); dword large with both
+// clock reads through the header's reader 259. Body unchanged.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

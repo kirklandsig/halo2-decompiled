@@ -2045,6 +2045,16 @@ struct s_item_flags_view_10b850
 // fr=0x14c`); direct `+=` carrier velocity 751 (`4113 B`); asymmetric `cross3f` on marker `left` alone or marker
 // `forward` alone 815 each (`4110 B`); flow `>= 0.0f` sign ternaries 858 (`4100 B`); single-expression flow `lift`
 // correction 881 (`4118 B, fr=0x154`). Still BLOCKED-BY 0x16a040. Body unchanged at 748.
+// M3 lane GA r165 (11 untried compiled fast trials on the 748 base with all 15 matched peers 0x10b190, 0x10b360,
+// 0x10b4d0, 0x10c880, 0x10ca80, 0x10d5f0, 0x10d710, 0x109a00, 0x146320, 0x168f40, 0x1697c0, 0x181db0, 0x170d70,
+// 0x1ecf50 and 0x1eb550 MATCH every run, 0 caveats; control 748 at 4096/4096 B, +0x2, fr=0x14c, ins=878/877, al=724,
+// mk=552; body unchanged): negated `!(collision.type == 1 || collision.type == 3)` bounce cap, `15.0f < correction`,
+// `item->spin_axis = normal` moved ahead of settle `dot` (`al=727, mk=555`), swapped operand order at all five
+// `item_dot` calls, and explicit `memcpy` for `marker.matrix` all tie 748 (`4096 B, fr=0x14c`); separate `no_gravity`
+// and `update_position` bools 797 (`4098 B, mk=540`); raw `((item->flags_12c >> 4) & 1) != 0` spin guard 810 (`4096 B,
+// al=693`); swapped flow `collision.type == 1 && (collision.value_58 & 0x20)` 855 (`4096 B`); `length > 0.0f` in flow
+// 858 (`4096 B`); `slow && !(collision.value_58 & 0x20)`-first settle guard 861 (`4096 B`); direct `if (value_13a <
+// 254) value_13a++` bounce-count clamp 874 (`4141 B, fr=0x158`). Still BLOCKED-BY 0x16a040. Body unchanged at 748.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {
