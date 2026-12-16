@@ -74,9 +74,11 @@ WINDOWS = [("0", 0x40c), ("1.4", 0x3d4), ("1.0", 0x2f4), ("2", 0x618), ("3.4", 0
            ("4", 0x450), ("5.4", 0x19c), ("5.0", 0x9c), ("other", 0x34)]
 SCREEN_ID = 0x70
 # a dialog's id (c_dialog_screen::dialog_id, +0x610, checked in
-# src/window_manager_events.cpp); dialogs open in channels 1 and 3
+# src/window_manager_events.cpp); dialogs open in channels 1 and 3, and a
+# controller's reconnect dialog in channel 0 (function_18f9be:
+# dialog_ok_show(0, 0x1c + the controller, ...); round 244 saw it there)
 DIALOG_ID = 0x610
-DIALOG_WINDOWS = [("1.4", 0x3d4), ("3.4", 0x2bc)]
+DIALOG_WINDOWS = [("0", 0x40c), ("1.4", 0x3d4), ("3.4", 0x2bc)]
 DIALOG_SCREENS = (7, 8, 0xf0)
 MANAGER = "g_54d598"
 # The variant settings screens all share an id per kind, so the runner also
@@ -511,8 +513,15 @@ def script_paths(names):
 
 # ---------------------------------------------------------------- screens
 
-SCREEN_RE = re.compile(r"(\w+)::\1\s*\([^)]*\)\s*:\s*(?:c_class_1473c9|c_screen_with_menu|c_dialog_screen)\s*\(\s*"
-                       r"(0x[0-9a-fA-F]+|\d+)\s*,", re.S)
+# the screen bases: each takes the screen id first; a class whose own
+# constructor takes `long screen_id` first and passes it on first to a
+# screen base is one too (the profile settings screens' c_screen_45d2b8)
+SCREEN_BASES = ("c_class_1473c9", "c_screen_with_menu", "c_dialog_screen")
+SCREEN_CTOR_RE = re.compile(r"(\w+)::\1\s*\(([^)]*)\)\s*:\s*(\w+)\s*\(\s*([^,()]+(?:\([^()]*\))?)\s*,", re.S)
+# a load procedure that passes a number to the constructor after the
+# parameters: the id only when that constructor's fourth parameter is the
+# screen id (the maps and game types screens'; the playlist and emblem
+# screens take a mode there)
 SCREEN_NEW_RE = re.compile(r"new\s+(\w+)\s*\(\s*parameters->a\s*,\s*parameters->b\s*,\s*parameters->user_flags\s*,"
                            r"\s*(0x[0-9a-fA-F]+|\d+)\s*[,)]")
 # a load procedure that passes the id first (the custom game profile
@@ -524,20 +533,63 @@ SCREEN_NEW_FIRST_RE = re.compile(r"new\s+(\w+)\s*\(\s*(0x[0-9a-fA-F]+|\d+)\s*,\s
 # screen->screen_id = 0xde), in the same procedure
 SCREEN_SET_RE = re.compile(r"(\w+)\s*\*\s*screen\s*=\s*new\s+\1\s*\([^;]*;(?:(?!\n\}).)*?"
                            r"screen->screen_id\s*=\s*(0x[0-9a-fA-F]+|\d+)\s*;", re.S)
+# a constructor that passes the base an inline function of its mode (the
+# emblem screens': emblem_screen_id(mode)); that function's cases give the
+# ids, read from its body (`screen_id = 0x31;` ...)
+SCREEN_ID_FUNC_RE = r"\b(?:long|int)\s+%s\s*\([^)]*\)\s*\{(.*?)\n\}"
+SCREEN_ID_SET_RE = re.compile(r"\bscreen_id\s*=\s*(0x[0-9a-fA-F]+|\d+)\s*;")
+NUMBER_RE = re.compile(r"^(0x[0-9a-fA-F]+|\d+)$")
 
 
 def screen_names(src=SRC):
     """Screen id -> the game source's class names for it: each screen's
-    constructor passes its id to the screen base, or its load procedure
-    passes the id to the constructor (after the parameters, or first), or
-    sets it on the screen it made."""
-    names = {}
+    constructor passes its id to a screen base (or an inline function of
+    its mode that gives it), or its load procedure passes the id to the
+    constructor (after the parameters where the constructor takes the
+    screen id there, or first), or sets it on the screen it made."""
+    texts = []
     for path in sorted(glob.glob(os.path.join(src, "*.cpp"))):
         with open(path, errors="replace") as f:
-            text = f.read()
-        for rx in (SCREEN_RE, SCREEN_NEW_RE, SCREEN_NEW_FIRST_RE, SCREEN_SET_RE):
+            texts.append(f.read())
+    ctors = []
+    for text in texts:
+        for m in SCREEN_CTOR_RE.finditer(text):
+            params = [p.strip() for p in m.group(2).split(",")]
+            ctors.append((m.group(1), params, m.group(3), m.group(4).strip(), text))
+    bases = set(SCREEN_BASES)
+    grew = True
+    while grew:
+        grew = False
+        for cls, params, base, first, _ in ctors:
+            if (cls not in bases and base in bases and params and params[0].split()[-1:] == ["screen_id"]
+                    and first == "screen_id"):
+                bases.add(cls)
+                grew = True
+    id_fourth = set(cls for cls, params, _, _, _ in ctors
+                    if len(params) > 3 and params[3].split()[-1:] == ["screen_id"])
+    names = {}
+
+    def add(sid, cls):
+        names.setdefault(int(sid, 0), set()).add(cls)
+    for cls, params, base, first, text in ctors:
+        if base not in bases:
+            continue
+        if NUMBER_RE.match(first):
+            add(first, cls)
+            continue
+        call = re.match(r"^(\w+)\s*\(", first)
+        if call:
+            for body in [m.group(1) for t in texts
+                         for m in re.finditer(SCREEN_ID_FUNC_RE % re.escape(call.group(1)), t, re.S)][:1]:
+                for sid in SCREEN_ID_SET_RE.findall(body):
+                    add(sid, cls)
+    for text in texts:
+        for m in SCREEN_NEW_RE.finditer(text):
+            if m.group(1) in id_fourth:
+                add(m.group(2), m.group(1))
+        for rx in (SCREEN_NEW_FIRST_RE, SCREEN_SET_RE):
             for m in rx.finditer(text):
-                names.setdefault(int(m.group(2), 0), set()).add(m.group(1))
+                add(m.group(2), m.group(1))
     return dict((k, "/".join(sorted(v))) for k, v in names.items())
 
 
@@ -1150,6 +1202,19 @@ def guard_from_table(path):
             [tuple(x) for x in d.get("sessions", [])], d.get("frames"))
 
 
+# set by SIGTERM (stop_on_term): every run in progress ends the way the
+# guard ends one, and no new run starts
+STOPPING = threading.Event()
+
+
+def stop_on_term(signum, frame):
+    """SIGTERM to the runner: each watched run lets its game go on (a gate's
+    stop ends) and stops its port/play run (port/play/run.py's own SIGTERM
+    path); the runner then writes the tables it has and ends, so a stopped
+    runner leaves no game stopped and no run going."""
+    STOPPING.set()
+
+
 def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screens_every=0.1, saves_root=None,
                 frame_file=None):
     """Runs port/play/run.py and, while the game runs, reads it: its
@@ -1212,6 +1277,17 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
 
     try:
         while proc.poll() is None:
+            if STOPPING.is_set():
+                if paused is not None:
+                    resume()
+                    paused = None
+                proc.send_signal(signal.SIGTERM)
+                try:
+                    proc.wait(120)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+                break
             if paused is not None:
                 left = paused[0]["until"] - time.time()
                 if left > 0:
@@ -1473,6 +1549,8 @@ def main(argv=None):
     names = screen_names(args.src)
     results = []
     lock = threading.Lock()
+    if threading.current_thread() is threading.main_thread():
+        signal.signal(signal.SIGTERM, stop_on_term)
 
     def say(text):
         with lock:
@@ -1540,6 +1618,9 @@ def main(argv=None):
 
     def run_paths(group):
         for path, steps in group:
+            if STOPPING.is_set():
+                say("menus/run.py: %s: not run (the runner was asked to stop)" % os.path.basename(path))
+                continue
             data = run_path(path, steps)
             if data is not None:
                 with lock:

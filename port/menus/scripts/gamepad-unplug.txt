@@ -1,0 +1,31 @@
+# port/menus/scripts/gamepad-unplug.txt: a scripted gamepad (port/runtime's
+# format) for the gamepad taken out of its port and put back in the menus:
+# lane 3's slow presses to the main menu (campaign-slow.txt's, at 60, 105
+# and 150 s, once the title screen is up), one up to the settings entry (so
+# an A on the main menu opens the settings, never the campaign), then the
+# gamepad unplugged (the game's device changes report a removal, and the
+# signed-in controller's reconnect dialog, OK dialog 0x1c, may open:
+# function_18f9be, controller_reconnect_dialog_allowed) and plugged in again
+# 50 s later; A closes the dialog (an OK dialog closes only with A). The
+# same again on the settings screen, then B back to the main menu, B there
+# (the sign-out dialog) and B again (the profile stays signed in). Times are
+# seconds after the game's input start-up; each step's comment names the
+# screen the step is meant for and, in brackets, the screen id the game
+# source gives it (port/menus/README.md). A d-pad press is held 8 s and the
+# runner's gate makes it move the focus exactly once.
+# menus: --seconds 560
+60    press start-button 8    # title screen [0x9]: start
+105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
+210   press dpad-up 8         # main menu [0x6]: focus up, past the first entry to the last (settings; the list wraps)
+235   unplug                  # main menu [0x6]: the gamepad taken out of its port
+285   plug                    # reconnect dialog [0x8]: the gamepad put back
+310   press a-button 8        # reconnect dialog [0x8]: A closes it (back to the main menu, settings focused)
+335   press a-button 8        # main menu [0x6]: A on settings
+360   unplug                  # settings [0x13]: the gamepad taken out of its port
+410   plug                    # reconnect dialog [0x8]: the gamepad put back
+435   press a-button 8        # reconnect dialog [0x8]: A closes it (back to the settings)
+460   press b-button 8        # settings [0x13]: B back to the main menu
+485   press b-button 8        # main menu [0x6]: B asks whether to sign out (a dialog)
+510   press b-button 8        # dialog, sign out [0x7]: B keeps the profile signed in
+535   press dpad-up 8         # main menu [0x6]: the menu still answers (focus moves up)

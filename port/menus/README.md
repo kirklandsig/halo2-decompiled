@@ -1,7 +1,8 @@
 <!-- port/menus: gamepad scripts for every menu path of the native port
      (settings, game variants and every game type's options, split screen
-     and system link to their lobbies and the lobbies' own settings and game
-     options, the online entry, profiles, B back out), a runner that plays
+     and system link to their lobbies and the lobbies' own settings, game
+     options and squad privacy, the online entry, profiles and each of
+     their edit pages, B back out), a runner that plays
      them through port/play's harness and tables the screens each press
      reached (and, on request, every frame's pixel counts), and its test. -->
 
@@ -13,10 +14,12 @@ a player opens from the main menu: the settings and their pages (making,
 editing and deleting a game variant, and every game type's own options),
 split screen to its lobby and the lobby's own settings (map, game type,
 game options; never its start), system link to its lobby and that
-lobby's settings and game options, the online entry (which must fail
-politely with no network service), making, picking and deleting
-profiles (and the delete the game refuses, the signed-in profile's), and
-B back out of each screen. It drives the port from
+lobby's settings, game options (also after a game type change) and squad
+privacy, the online entry (which must fail politely with no network
+service), making, picking and deleting profiles (and the delete the game
+refuses, the signed-in profile's), each page of a profile's edit menu
+(also each page of its controller and multiplayer settings), and B back
+out of each screen. It drives the port from
 outside, through port/play/run.py (lane 3's harness, called and never
 copied) and the runtime's scripted gamepad; it adds no code to the port's
 image and changes no game file.
@@ -59,6 +62,11 @@ refusal when another process holds the base's game ports), on base 51300
 394 runs held 48300 and 48400, port/menus's base until round 243); the
 native scripts share the tag, so they run one after another and one base
 serves them all.
+SIGTERM to the runner ends it the way the guard ends a run: each run in
+progress lets its game go on (a gate's stop ends) and stops its port/play
+run through port/play/run.py's own SIGTERM path, the tables it has are
+written, and no further run starts; so a runner stopped from outside
+leaves no game stopped and no run going.
 `--parallel` plays each tag's scripts in a thread of its own; `--spread
 TAG,TAG` (with `--parallel`) shares the scripts that give no tag of their
 own among the tags listed, in turn, so the pass takes a third thread (each
@@ -116,9 +124,16 @@ read a process's memory), from the image's own addresses (`nm`):
 
 The ids are the game source's own: each screen class passes its id to the
 screen base in its constructor, and the runner names each id by that
-class (74 ids in the source; the custom game profile screen's load
-procedures pass the id first, and the variant settings screen's set it on
-the screen they made). So a table says which screen was on top,
+class (75 ids in the source). A class whose own constructor takes the id
+first and passes it on is a screen base too (the profile settings
+screens' `c_screen_45d2b8`: the model 0x34 and the colours 0x32); the
+emblem screens pass `emblem_screen_id(mode)`, whose cases give 0x31 and
+0xe9; the custom game profile screen's load procedures pass the id first,
+the maps and game types screens' after the parameters (their
+constructors take the screen id fourth; the playlist and emblem screens
+take a mode there, which names no screen: rounds 241 to 243 named the
+ids 0 to 2 after them by mistake), and the variant settings screen's set
+it on the screen they made. So a table says which screen was on top,
 and which screen took each press, without a picture. The offsets are those
 of the console's layout; test.py checks them with clang.
 
@@ -268,6 +283,16 @@ from the script, marked `(script time)`.
   and 6), so A there comes after fewer than three downs (B on the game
   options opens them afresh: `c_screen_45d140::v10`) and never after
   another d-pad move. test.py checks both rules on every script.
+- **Never X on a lobby.** For the host, X on the lobby asks for the
+  countdown (`c_session_lobby_screen::v10`, `function_19a7e9`:
+  `network_session_interface_start_countdown`), whatever its focus;
+  test.py refuses it. X on the squad settings (0x17) opens the squad
+  privacy (0x19, `c_squad_settings_screen::v10`), in a system link or
+  online lobby only (`function_1999b3` is false there; split screen's
+  ignores it); its list has two entries offline (three online,
+  `c_squad_privacy_setting_list`), focused on the squad's privacy, and A
+  sets the focused one and closes the screen (`function_19a148`,
+  `function_14800c`).
 - An OK dialog (`c_dialog_ok_screen`, 8) closes only with A:
   `c_dialog_screen::v10` swallows B, Y and back. A choice dialog
   (`c_dialog_choice_screen`, 7) takes B or back as its second choice, and
@@ -293,6 +318,18 @@ from the script, marked `(script time)`.
   opens its actions, whose delete opens the choice dialog 0xb
   (`function_2baa60`), whose first choice deletes it (`function_2ba6a4`).
 - A screen change gets 25 s before the next press.
+- A profile's edit menu (0x26) lists the controller settings (0x27), the
+  multiplayer settings (0x2f), the voice output (0x37), the voice mask
+  (0x36), appear offline (0x3a) and the subtitles (0xf2). The controller
+  settings list six pages (`c_controller_settings_edit_list::handle_item`):
+  the thumbsticks 0x29, the buttons 0x28, the look sensitivity 0x2a, the
+  look inversion 0x2b, the auto level 0x2c and the vibration 0xb7; the
+  multiplayer settings seven (`c_multiplayer_settings_edit_list::handle_item`):
+  the model 0x34, four colours 0x32 (one screen class, an index each) and
+  the two emblem screens 0x31 and 0xe9. On those B puts the profile's
+  settings back as they were (`c_screen_45d2b8::v10`); on a settings page
+  A sets the focused value and closes the page. The handicap (0x2d) opens
+  only from the game's pause menu.
 - The game types (0x3c in the settings, 0xcf in a lobby;
   `c_game_engine_variant_category_list`) list seven entries (five when
   the window manager's `value08` is set, which no run has shown), and the
@@ -310,6 +347,53 @@ from the script, marked `(script time)`.
   loopback address) with a port base no other lane uses, 51300 (test.py
   checks it against port/play's files; round 243 found lane 3's running
   copies on 48300 and 48400, which no port/play file names).
+
+## What round 244 reached
+
+Four new paths and ten older ones ran on the user's data (gated, the guard
+on; up to four runs at once, load about 110 on 32 cores); no fault, no
+crash, and the guard never had to stop a run. In the final runs every
+press was read on the screen its comment names (295 of 295 over the 14
+paths below) and every d-pad press moved the focus once (81 of 81).
+
+| Path | Screens reached, in order | Presses on their screen | Save folders |
+| --- | --- | --- | --- |
+| controller settings' pages (new) | main menu, settings, profiles, actions, edit menu (0x26), controller settings (0x27); A on each entry: the thumbsticks (0x29) and the buttons (0x28) in the controller settings' own window, the look sensitivity (0x2a), the look inversion (0x2b), the auto level (0x2c) and the vibration (0xb7) on top of it; B back from each, one down to the next; A on the vibration's current value closes it; B out to the main menu | 31 of 31 | 0 > 1 |
+| multiplayer settings' pages (new) | as above to the edit menu, one down, the multiplayer settings (0x2f); A on each entry, on top of it: the model (0x34), four colours (0x32), the two emblem screens (0x31, 0xe9); B back from each, one down to the next; B out to the main menu | 35 of 35 | 0 > 1 |
+| system link lobby after a game type change, and its squad privacy, native network on base 51300 (new) | account choice, title, main menu, sign-in, games list, lobby, right, squad settings, game types (0xcf), two downs, variants (0xd0), one picked: lobby, A: squad settings, two downs, game options (category 0x18, the third type's engine 3), setting 0x3's values, A: game options, B: squad settings, X: squad privacy (0x19) in the squad settings' window, A: the lobby, B: leaving task, games list, sign-in, main menu, sign-out choice, B, main menu | 33 of 33 (the first run 27 of 34: below) | 0 > 1 |
+| the gamepad unplugged and put back (new) | main menu, one up; unplugged: OK dialog 0x1c (the first controller's reconnect dialog) in channel 0 at once over the main menu; plugged in 50 s later; A closes it; A: settings; unplugged: the same dialog over the settings; plugged; A closes it; B, main menu, sign-out choice, B, main menu | 11 of 11 | 0 > 1 |
+| profiles: edit, first three pages | as round 242 | 22 of 22 | 0 > 1 |
+| profiles: edit, last three pages | as round 242 | 23 of 23 | 0 > 1 |
+| profiles: make one, then delete it | as round 242 | 21 of 21 | 0 > 1 > 2 > 1 |
+| profiles: sign out and pick | as round 242 | 11 of 11 | 0 > 1 |
+| lobby settings | as round 242 | 30 of 30 | 0 > 1 |
+| variant options | as round 242 | 41 of 41 | 0 > 1 > 2 > 1 |
+| system link, no network | as round 242 | 10 of 10 | 0 > 1 |
+| online, no network | as round 242 | 10 of 10 | 0 > 1 |
+| online, native network on base 51300 | as round 242 | 10 of 10 | 0 > 1 |
+| online, the dialog's other choice | as round 242: the program ends with exit 0 at 260 s, 1 s after the A on the network settings choice (the port's dashboard answer; main's runtime says nothing on why) | 7 of 7 | 0 > 1 |
+
+The squad privacy opens in the squad settings' own window (3.4), so its A
+(`function_19a148`, then `function_14800c` closes the window) leaves the
+lobby on top, not the squad settings: the first system link run pressed B
+for the squad settings there, left the lobby, and every press after fell
+one screen back (27 of 34; it ended on the sign-out choice with a d-pad
+up and no A, so nothing was chosen). The script has one B fewer now, and
+test.py's lobby rule takes the privacy's A as landing on the lobby with
+its focus not read. The session manager read 1 with the session at 5 and
+no countdown from the lobby's opening, through the privacy's change, to B,
+and 0 once the lobby was left. The menus' frames took a median of 0.31 to
+0.72 s a path and 2.4 s at the slowest (the gate's stops left out).
+
+The screens reached over rounds 239 to 244: 45 of the 75 ids the source
+names. The other 30 need what a menu path cannot give: Xbox Live (0x15,
+0x1b, 0x1f, 0x22, 0x24, 0xba, 0xc0, 0xd2, 0xd3, 0xd7, 0xd8, 0xd9, 0xe6,
+0xec), a second running copy to join (0xb1, 0xe7), a game in progress
+(0x10, 0x12, 0x2d, 0xb9, 0xc3, 0xc4, 0xc6, 0xc8, 0xcc), the campaign
+(lane 3's: 0xb, 0xc, 0xd1), or the window manager's `value08` (0xcb, the
+legal notice at start-up); 0x11 (the maps screen's second id) opens from
+a variant list in a mode where a picked variant asks for a map
+(`c_class_2c9e69::handle_item`), not yet found from a menu.
 
 ## What round 243 reached
 
@@ -402,21 +486,26 @@ doubled with the frame time.
 
 ## Tests
 
-`python3 port/menus/test.py` (Python 3, standard library; clang for five
+`python3 port/menus/test.py` (Python 3, standard library; clang for six
 checks). It clears every `HALO2_PORT_DRIVE_*` setting first and needs no
-game data. 22 checks:
+game data. 23 checks:
 
 - every script reads with lane 3's reader (the runtime's format) with no
   problem, has a first comment line, names a screen id in brackets on every
   step, keeps time order, and starts with port/play's three presses (the
   first no earlier than lane 3's);
 - no script chooses the campaign; no script can start a lobby's game (the
-  lobby and squad settings rules above, also tried on eight refused
-  sequences); d-pad holds, A/B/start holds and their spacing as above;
+  lobby and squad settings rules above, also tried on eleven refused
+  sequences, X on a lobby among them, and on four allowed ones, X on the
+  squad settings among them); d-pad holds, A/B/X/Y/start holds and their
+  spacing as above;
 - the `# menus:` settings line: what is passed on and what is refused;
 - a native-network script goes through port/play's `--online-loopback` on
   a base none of lane 3's files uses, with a tag of its own;
-- the source's screen names for the ids the scripts use;
+- the source's screen names for the ids the scripts use, the ids named
+  through a screen base that passes the id on (0x32, 0x34) or an inline
+  function of a mode (0x31, 0xe9), and no screen named after a mode (0 to
+  2);
 - the window and input offsets the runner reads, and the session manager's
   and session's (`s_session_states`, `c_class_58d20`), under the console's
   layout (clang, skipped without it), and the buttons' order in the input
@@ -441,6 +530,16 @@ game data. 22 checks:
   the table keeps; and a stand-in lobby whose session sets its countdown
   flag after 2 s: the runner stops it then, and the table keeps the
   session manager's readings;
+- nothing left behind: the guard checks' stand-in harness ends with its
+  game, and ends its game and itself when its parent (the runner) is gone
+  or after 90 s (round 242 left four stand-in harnesses asleep, each
+  waiting on a stopped game after its runner had gone: the old harness
+  fails this check). With the runner killed outright while the stand-in
+  game is stopped (as the gate stops it), no stand-in process is left
+  within 6 s; with SIGTERM to the runner, the runner stops the run through
+  the harness's SIGTERM path and ends with status 0; and the harness alone
+  ends as soon as its game is killed. The stand-in games themselves end
+  when their parent is gone;
 - every frame: a stand-in frame file written as the graphics device
   writes it (the picture renamed into place, then its note, every 0.04
   s): each frame is read once and only as its own (its pixel count says

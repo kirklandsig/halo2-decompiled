@@ -1,0 +1,63 @@
+# port/menus/scripts/system-link-type-options.txt: a scripted gamepad in
+# port/runtime's format for a system link lobby's game options after its game
+# type is changed, and its squad privacy, never its start, with port/online's
+# native families on the loopback address (port/play's --online-loopback, on
+# a port base no other lane uses). Lane 3's slow presses to the main menu
+# (campaign-slow.txt's, at 60, 105 and 150 s, once the title screen is up),
+# then the online account choice and system link to a new game's lobby (as
+# system-link-lobby.txt). One d-pad right reaches the lobby's second entry,
+# which opens the squad settings; one down, the game types (0xcf), two
+# downs to the third type, A, A on its first variant (back to the lobby,
+# whose second entry stays focused). A there opens the squad settings again;
+# two downs reach the game options (0xde: the runner reads their category,
+# which function_2bb978 takes from the session variant's game engine, now the
+# third type's); the first setting's values (0xdf), one down, A sets it; B
+# opens the squad settings afresh. X there opens the squad privacy (0x19;
+# c_squad_settings_screen::v10, in a system link or online lobby only) in
+# the squad settings' own window (3.4), and A on its focused (current) entry
+# sets it and closes that window, so the lobby is on top again (round 244's
+# first run: its B for the squad settings left the lobby and every press
+# after fell one screen back). Then B leaves the lobby, B back out of the
+# games list and the sign-in to the main menu, B there (the sign-out dialog)
+# and B again (the profile stays signed in).
+# Never X on the lobby itself: it starts the host's countdown
+# (function_19a7e9). The runner's guard stops the run if the lobby is ever
+# asked to start a game (the session's countdown). Times are seconds after the
+# game's input start-up; each step's comment names the screen the press is
+# meant for and, in brackets, the screen id the game source gives it
+# (port/menus/README.md). A d-pad press is held 8 s and the runner's gate
+# makes it move the focus exactly once.
+# menus: --seconds 887 --tag menus-online --online-loopback 51300 --env PORT_ONLINE_BROADCAST=127.255.255.255
+60    press start-button 8    # title screen [0x9]: start
+105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
+207   press a-button 8        # online account choice [0x14]: A on its first entry (go on without signing in)
+232   press dpad-up 8         # main menu [0x6]: focus up to the last entry (settings; the list wraps)
+257   press dpad-up 8         # main menu [0x6]: focus up to the fourth entry (system link)
+269   press a-button 8        # main menu [0x6]: A on system link
+294   press a-button 8        # sign-in [0x1e]: A goes on (the first controller is signed in)
+319   press a-button 8        # system link games [0xd]: A (a new game when none is found)
+344   press dpad-right 8      # system link lobby [0xe]: focus right to its second entry (the squad settings)
+356   press a-button 8        # system link lobby [0xe]: A on the second entry
+381   press dpad-down 8       # squad settings [0x17]: focus to its second entry (the game type)
+393   press a-button 8        # squad settings [0x17]: A on the game type
+418   press dpad-down 8       # game types [0xcf]: focus down from the current type to the next
+443   press dpad-down 8       # game types [0xcf]: focus down to the one after
+455   press a-button 8        # game types [0xcf]: A on it (its variants)
+480   press a-button 8        # the type's variants [0xd0]: A on the focused (first) variant (the lobby's game type changes; back to the lobby)
+505   press a-button 8        # system link lobby [0xe]: A on the second entry, still focused (the squad settings)
+530   press dpad-down 8       # squad settings [0x17]: focus to its second entry
+555   press dpad-down 8       # squad settings [0x17]: focus to its third entry (the game options)
+567   press a-button 8        # squad settings [0x17]: A on the game options
+592   press a-button 8        # game options [0xde]: A on its first setting
+617   press dpad-down 8       # the setting's values [0xdf]: focus down from the current value to the next
+629   press a-button 8        # the setting's values [0xdf]: A sets it (the game options open again)
+654   press b-button 8        # game options [0xde]: B opens the squad settings afresh
+679   press x-button 8        # squad settings [0x17]: X opens the squad privacy
+704   press a-button 8        # squad privacy [0x19]: A on the focused (current) privacy: sets it and closes its window (the lobby on top)
+729   press b-button 8        # system link lobby [0xe]: B leaves the lobby
+754   press b-button 8        # system link games [0xd]: B back to the sign-in
+779   press b-button 8        # sign-in [0x1e]: B back to the main menu
+804   press b-button 8        # main menu [0x6]: B asks whether to sign out (a dialog)
+829   press b-button 8        # dialog, sign out [0x7]: B keeps the profile signed in
+854   press dpad-up 8         # main menu [0x6]: the menu still answers (focus moves up)

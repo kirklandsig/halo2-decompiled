@@ -32,6 +32,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -128,7 +129,10 @@ def lobby_problems(steps):
     closed the squad settings back onto it (round 242's run: the lobby kept
     its second entry focused and A there opened the squad settings again)
     or a game type's variant picked closed them (round 243's run: the same),
-    and never after B closed them (focus not read). The squad settings (0x17) list a custom
+    and never after B closed them (focus not read). X on the lobby is
+    refused wherever its focus is: for the host it starts the countdown
+    (c_session_lobby_screen::v10, function_19a7e9:
+    network_session_interface_start_countdown). The squad settings (0x17) list a custom
     game's map, game type, game options and then the switch to a campaign
     (c_squad_setting_list: items 0, 1, 4, 6), so A there comes after fewer
     than three downs since the lobby opened them (or since B on the game
@@ -139,7 +143,9 @@ def lobby_problems(steps):
     for s in presses(steps):
         screen, button = menus.expected_screen(s["note"]), s["words"][0]
         if screen == 0xe:
-            if button == "dpad-right" and lobby is None:
+            if button == "x-button":
+                problems.append((s["line"], "X on the lobby (the host's countdown)"))
+            elif button == "dpad-right" and lobby is None:
                 lobby = "second entry"
             elif button.startswith("dpad-"):
                 lobby = "not known"
@@ -173,6 +179,12 @@ def lobby_problems(steps):
             # the lobby, whose focus stays on its second entry (round 242)
             squad_downs = None
             lobby = "second entry"
+        elif screen == 0x19 and button == "a-button":
+            # the squad privacy's A closes its window, the squad settings'
+            # own (3.4), back onto the lobby, whose focus was not read
+            # (round 244): no A there
+            squad_downs = None
+            lobby = "not known"
         elif screen == 0xd0 and button == "a-button" and squad_downs is not None:
             # a lobby's game type variant picked closes the screens back to
             # the lobby too (round 242), whose focus stays on its second
@@ -187,7 +199,8 @@ def scripts_never_start_a_lobby_game():
     """lobby_problems finds nothing in any script, and refuses a down on
     the lobby, two rights, A with no move, A after B from the squad
     settings, A after a move on the lobby once a game type's variant was
-    picked, and A on the squad settings' fourth entry. The runner's
+    picked, A on the squad settings' fourth entry, and X on the lobby
+    (its focus does not matter: the host's countdown). The runner's
     guard stops a run whose start goes through all the same."""
     for path in scripts():
         problems = lobby_problems(PLAY.read_script(path)[0])
@@ -214,6 +227,15 @@ def scripts_never_start_a_lobby_game():
                       "press a-button 8 # game types [0xcf]: A", "press a-button 8 # variants [0xd0]: A"]
     good.append(picked + ["press a-button 8 # lobby [0xe]: A"])
     bad.append(picked + ["press dpad-right 8 # lobby [0xe]: right", "press a-button 8 # lobby [0xe]: A"])
+    bad.append(["press x-button 8 # lobby [0xe]: X"])
+    bad.append(lobby + ["press b-button 8 # squad settings [0x17]: B", "press x-button 8 # lobby [0xe]: X"])
+    # X on the squad settings opens the squad privacy (0x19), whose A
+    # closes it: no lobby start
+    good.append(lobby + ["press x-button 8 # squad settings [0x17]: X", "press a-button 8 # privacy [0x19]: A",
+                         "press b-button 8 # lobby [0xe]: B"])
+    # ... back on the lobby (round 244), whose focus was not read: no A
+    bad.append(lobby + ["press x-button 8 # squad settings [0x17]: X", "press a-button 8 # privacy [0x19]: A",
+                        "press a-button 8 # lobby [0xe]: A"])
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         for i, lines in enumerate(good + bad):
             p = os.path.join(d, "lobby%d.txt" % i)
@@ -257,14 +279,14 @@ def scripts_hold_dpad_past_a_slow_frame():
 
 @check
 def scripts_hold_buttons_past_a_slow_frame():
-    """A, B and start act only on the first frame a button is down, so a
-    long hold never repeats; it is held 6 s at least (a busy machine draws a
-    menu frame every 3 to 5 s and a shorter press can fall between two) and
-    let go 4 s at least before the next press."""
+    """A, B, X, Y and start act only on the first frame a button is down,
+    so a long hold never repeats; it is held 6 s at least (a busy machine
+    draws a menu frame every 3 to 5 s and a shorter press can fall between
+    two) and let go 4 s at least before the next press."""
     for path in scripts():
         ps = presses(PLAY.read_script(path)[0])
         for a, b in zip(ps, ps[1:] + [None]):
-            if a["words"][0] in ("a-button", "b-button", "start-button"):
+            if a["words"][0] in ("a-button", "b-button", "x-button", "y-button", "start-button"):
                 hold = float(a["words"][1]) if len(a["words"]) > 1 else 0.5
                 assert hold >= 6, "%s line %d holds %s %g s" % (
                     os.path.basename(path), a["line"], a["words"][0], hold)
@@ -325,8 +347,21 @@ def screen_names_from_source():
     want = {6: "c_main_menu_screen", 9: "c_press_start_screen", 0x13: "c_settings_screen",
             0x1e: "c_4way_signin_screen", 7: "c_dialog_choice_screen", 8: "c_dialog_ok_screen",
             0xa7: "c_virtual_keyboard_screen"}
+    # the profile settings screens on c_screen_45d2b8 (a base that passes
+    # the id on), the emblem screens' ids from emblem_screen_id(mode), and
+    # the controller settings' pages
+    want.update({0x32: "c_screen_45d398", 0x34: "c_screen_45d408", 0x31: "c_screen_45d328",
+                 0xe9: "c_screen_45d328", 0x29: "c_thumbstick_settings_screen", 0x28: "c_button_settings_screen",
+                 0x2a: "c_look_sensitivity_settings_screen", 0x2b: "c_invert_look_settings_screen",
+                 0x2c: "c_auto_level_settings_screen", 0xb7: "c_vibration_settings_screen",
+                 0x19: "c_squad_privacy_screen", 0xce: "c_custom_game_maps_screen",
+                 0xcf: "c_variant_game_engine_type_screen"})
     for sid, name in want.items():
         assert name in names.get(sid, "").split("/"), "0x%x: %s" % (sid, names.get(sid))
+    # a mode passed where the screen id is not (the playlist and emblem
+    # screens' constructors take a mode fourth) names no screen
+    for sid in (0, 1, 2):
+        assert sid not in names, "0x%x: %s" % (sid, names[sid])
     for path in scripts():
         for s in PLAY.read_script(path)[0]:
             e = menus.expected_screen(s["note"])
@@ -639,18 +674,25 @@ def parallel_runs_each_tag_in_a_thread():
 # a stand-in game for the guard: the window manager's shared window of
 # channel 5 shows screen 6 (the main menu), then the campaign options (0xda)
 GAME_C = textwrap.dedent('''\
-    /* a stand-in game for port/menus/test.py's guard check */
+    /* a stand-in game for port/menus/test.py's guard check; it ends after
+       60 s or as soon as its parent (the stand-in harness) is gone */
     #include <unistd.h>
     struct screen { char before[0x70]; long id; };
     static struct screen shown;
     char g_54d598[0x1268];
+    static void wait_while_parent(pid_t parent, int tenths)
+    {
+        while (tenths-- > 0 && getppid() == parent)
+            usleep(100000);
+    }
     int main(void)
     {
+        pid_t parent = getppid();
         shown.id = 6;
         *(struct screen **)(g_54d598 + 0x19c) = &shown;
-        sleep(2);
+        wait_while_parent(parent, 20);
         shown.id = 0xda;
-        sleep(60);
+        wait_while_parent(parent, 600);
         return 0;
     }
 ''')
@@ -658,7 +700,11 @@ GAME_C = textwrap.dedent('''\
 # a stand-in for port/play/run.py that starts the stand-in game and, as
 # port/play/run.py does, stops its run on SIGTERM; with MENUS_TEST_SAVES
 # it also makes a save folder on its scratch root's drive u at 0.5 s (as
-# the runtime does for a new profile) and deletes it at 3 s
+# the runtime does for a new profile) and deletes it at 3 s. It ends with
+# its game, and ends its game and itself when its own parent (the runner)
+# is gone or 90 s have passed, so a test that fails or is stopped leaves
+# no stand-in behind (round 242 left four asleep beside their dead games);
+# it never waits on the game without a time limit
 GUARD_PLAY = textwrap.dedent('''\
     import argparse, os, shutil, signal, subprocess, sys, threading, time
     ap = argparse.ArgumentParser()
@@ -667,23 +713,43 @@ GUARD_PLAY = textwrap.dedent('''\
     ap.add_argument("--sample"); ap.add_argument("--every"); ap.add_argument("--watch", action="append")
     ap.add_argument("--png", action="store_true"); ap.add_argument("--out")
     a, _ = ap.parse_known_args()
+    parent = os.getppid()
     game = subprocess.Popen([os.environ["MENUS_TEST_GAME"]])
+    def end(code, marker=False):
+        try:
+            os.kill(game.pid, signal.SIGKILL)  # a stopped game ends too
+        except OSError:
+            pass
+        try:
+            game.wait(5)
+        except Exception:
+            pass
+        if marker:
+            try:
+                open(os.environ["MENUS_TEST_GAME"] + ".stopped", "w").close()
+            except OSError:
+                pass
+        os._exit(code)
     def saves():
-        folder = os.path.join(a.out, a.name, "root", "u", "00000001")
-        time.sleep(0.5)
-        os.makedirs(folder)
-        open(os.path.join(folder, "savename.port"), "w").close()
-        open(os.path.join(a.out, a.name, "root", "u", "not-a-save"), "w").close()
-        time.sleep(2.5)
-        shutil.rmtree(folder)
+        try:
+            folder = os.path.join(a.out, a.name, "root", "u", "00000001")
+            time.sleep(0.5)
+            os.makedirs(folder)
+            open(os.path.join(folder, "savename.port"), "w").close()
+            open(os.path.join(a.out, a.name, "root", "u", "not-a-save"), "w").close()
+            time.sleep(2.5)
+            shutil.rmtree(folder)
+        except OSError:
+            pass
     if os.environ.get("MENUS_TEST_SAVES"):
         threading.Thread(target=saves, daemon=True).start()
-    def stop(signum, frame):
-        os.kill(game.pid, signal.SIGKILL)
-        open(os.environ["MENUS_TEST_GAME"] + ".stopped", "w").close()
-        os._exit(1)
-    signal.signal(signal.SIGTERM, stop)
-    game.wait()
+    signal.signal(signal.SIGTERM, lambda signum, frame: end(1, True))
+    deadline = time.time() + float(os.environ.get("MENUS_TEST_LIMIT", "90"))
+    while game.poll() is None:
+        if os.getppid() != parent or time.time() > deadline:
+            end(2)
+        time.sleep(0.05)
+    os._exit(0)
 ''')
 
 
@@ -741,29 +807,168 @@ def guard_stops_a_campaign_screen():
             assert again[key] == data[key], (key, again[key], data[key])
 
 
+def processes_running(image, fake):
+    """The processes still alive (not defunct) whose program is IMAGE or
+    whose command line names FAKE: [(pid, state, command)]."""
+    real, found = os.path.realpath(image), []
+    for entry in os.listdir("/proc"):
+        if not entry.isdigit():
+            continue
+        try:
+            with open("/proc/%s/stat" % entry) as f:
+                state = f.read().rsplit(")", 1)[1].split()[0]
+            with open("/proc/%s/cmdline" % entry, "rb") as f:
+                command = f.read().replace(b"\0", b" ").decode("utf-8", "replace")
+            try:
+                exe = os.path.realpath("/proc/%s/exe" % entry)
+            except OSError:
+                exe = ""
+        except (OSError, IndexError):
+            continue
+        if state != "Z" and (exe == real or fake in command):
+            found.append((int(entry), state, command.strip()))
+    return found
+
+
+@check
+def stand_in_ends_with_its_runner():
+    """The guard check's stand-in harness and its game leave nothing behind:
+    with the runner killed outright while the game is stopped (as the
+    gate stops it), the harness ends its game and itself; with the runner
+    sent SIGTERM, it stops its run the guard's way (port/play's SIGTERM)
+    and ends; and the harness ends as soon as its game does."""
+    clang = shutil.which("clang")
+    if not clang:
+        raise Skip("no clang")
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        tag_dir = os.path.join(d, "port", "menus")
+        os.makedirs(tag_dir)
+        src, image = os.path.join(d, "game.c"), os.path.join(tag_dir, "image-run.elf")
+        with open(src, "w") as f:
+            f.write(GAME_C)
+        p = subprocess.run([clang, "-m32", "-no-pie", "-O0", "-o", image, src], capture_output=True, text=True)
+        if p.returncode:
+            raise Skip("clang cannot build a 32-bit program here: %s" % p.stderr.strip()[-200:])
+        fake = os.path.join(d, "guard_play.py")
+        with open(fake, "w") as f:
+            f.write(GUARD_PLAY)
+        script = os.path.join(d, "path.txt")
+        with open(script, "w") as f:
+            f.write(GUARD_SCRIPT)
+        env = dict(os.environ, MENUS_TEST_GAME=image)
+        runner = subprocess.Popen([sys.executable, os.path.join(HERE, "run.py"), script, "--no-guard", "--play",
+                                   fake, "--out", os.path.join(d, "play"), "--menus-out", os.path.join(d, "menus"),
+                                   "--port-out", os.path.join(d, "port")], cwd=ROOT, env=env,
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            game = None
+            for _ in range(100):
+                game = [pid for pid, _, command in processes_running(image, fake) if fake not in command]
+                if game:
+                    break
+                menus.time.sleep(0.05)
+            assert game, "the stand-in game never started"
+            os.kill(game[0], signal.SIGSTOP)
+            runner.kill()
+            runner.wait(10)
+            left = processes_running(image, fake)
+            for _ in range(60):
+                if not left:
+                    break
+                menus.time.sleep(0.1)
+                left = processes_running(image, fake)
+            assert not left, "left behind 6 s after the runner was killed: %s" % left
+        finally:
+            for pid, _, _ in processes_running(image, fake):
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except OSError:
+                    pass
+            if runner.poll() is None:
+                runner.kill()
+                runner.wait()
+        # SIGTERM to the runner: it stops the run as the guard does and ends
+        runner = subprocess.Popen([sys.executable, os.path.join(HERE, "run.py"), script, "--no-guard", "--play",
+                                   fake, "--out", os.path.join(d, "play"), "--menus-out", os.path.join(d, "menus"),
+                                   "--port-out", os.path.join(d, "port")], cwd=ROOT, env=env,
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            game = None
+            for _ in range(100):
+                game = [pid for pid, _, command in processes_running(image, fake) if fake not in command]
+                if game:
+                    break
+                menus.time.sleep(0.05)
+            assert game, "the stand-in game never started"
+            menus.time.sleep(0.5)
+            runner.send_signal(signal.SIGTERM)
+            assert runner.wait(20) == 0, "the runner did not end on SIGTERM"
+            assert os.path.exists(image + ".stopped"), "the runner did not stop its run on SIGTERM"
+            left = processes_running(image, fake)
+            assert not left, "left behind after the runner's SIGTERM: %s" % left
+        finally:
+            for pid, _, _ in processes_running(image, fake):
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except OSError:
+                    pass
+            if runner.poll() is None:
+                runner.kill()
+                runner.wait()
+        # the harness alone: it ends with its game (killed here)
+        harness = subprocess.Popen([sys.executable, fake, "--name", "x", "--out", d], env=env,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            game = None
+            for _ in range(100):
+                game = [pid for pid, _, command in processes_running(image, fake) if fake not in command]
+                if game:
+                    break
+                menus.time.sleep(0.05)
+            assert game, "the stand-in game never started"
+            os.kill(game[0], signal.SIGKILL)
+            assert harness.wait(10) == 0, "the harness did not end with its game"
+        finally:
+            if harness.poll() is None:
+                harness.kill()
+                harness.wait()
+            for pid, _, _ in processes_running(image, fake):
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except OSError:
+                    pass
+
+
 # a stand-in game for the lobby's start: the window manager's shared window
 # of channel 5 shows the lobby (0xe); the session manager (g_527330) holds
 # its pre-game state and a live session, whose countdown flag is set after
 # 2 s, as the lobby's start entry sets it on the host
 LOBBY_GAME_C = textwrap.dedent('''\
-    /* a stand-in game for port/menus/test.py's lobby start check */
+    /* a stand-in game for port/menus/test.py's lobby start check; it ends
+       after 60 s or as soon as its parent (the stand-in harness) is gone */
     #include <unistd.h>
     struct screen { char before[0x70]; long id; };
     static struct screen shown;
     static unsigned char session[0x7420];
     char g_54d598[0x1268];
     unsigned char g_527330[0x40];
+    static void wait_while_parent(pid_t parent, int tenths)
+    {
+        while (tenths-- > 0 && getppid() == parent)
+            usleep(100000);
+    }
     int main(void)
     {
+        pid_t parent = getppid();
         shown.id = 0xe;
         *(struct screen **)(g_54d598 + 0x19c) = &shown;
         *(long *)(session + 0x741c) = 3;
         g_527330[0] = 1;
         *(long *)(g_527330 + 4) = 1;
         *(unsigned char **)(g_527330 + 0x34) = session;
-        sleep(2);
+        wait_while_parent(parent, 20);
         session[0x49a8] = 1;
-        sleep(60);
+        wait_while_parent(parent, 600);
         return 0;
     }
 ''')
