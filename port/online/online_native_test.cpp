@@ -1441,7 +1441,7 @@ static void voice(void)
 	{
 		XUID twelve = test_talker(12);
 		const port_test_speakers *speakers = port_test_speakers_get();
-		DWORD pairs[6] = {0, 0, 1, 0, 2, 0};
+		DWORD pairs[6] = {0, 0, 1, (DWORD)-600, 2, 0};
 		struct
 		{
 			DWORD count;
@@ -1452,9 +1452,16 @@ static void voice(void)
 			speakers->route_talker == 12 && speakers->route_bins == (const void *)&bins &&
 			SUCCEEDED(engine->SetMixBinMapping(twelve, 0, &bins)) && speakers->routes == routes + 1,
 			"speakers: SetMixBinMapping on port 4 hands the talker's bins to the speakers' voice (sound_voice_route); on a headset's port it does not");
+		unsigned int seen_bins[PORT_VOICE_SPEAKER_BINS] = {0};
+		int seen_volumes[PORT_VOICE_SPEAKER_BINS] = {0};
+		check(port_voice_speakers_bins(12, seen_bins, seen_volumes) == 3 && seen_bins[0] == 0 && seen_bins[1] == 1 &&
+			seen_bins[2] == 2 && seen_volumes[0] == 0 && seen_volumes[1] == -600 && seen_volumes[2] == 0 &&
+			port_voice_speakers_bins(11, NULL, NULL) == 0,
+			"speakers: the host side keeps the last bins and volumes the game gave a talker for the speakers, for the tests");
 		check(SUCCEEDED(engine->SetPlaybackPriority(twelve, 0, 0)) && speakers->enables == enables && !speakers->on[12] &&
+			!port_voice_speakers_on(12) &&
 			SUCCEEDED(engine->SetPlaybackPriority(twelve, PORT_VOICE_SPEAKERS, 0)) && speakers->enables == enables + 1 &&
-			speakers->on[12],
+			speakers->on[12] && port_voice_speakers_on(12),
 			"speakers: priority 0 on port 4 turns the talker on (sound_voice_enable); on a headset's port it leaves the speakers alone");
 		check(SUCCEEDED(engine->RegisterRemoteTalker(twelve)), "speakers: the talker is registered");
 		BYTE speech[10], scripted[10];
@@ -1466,12 +1473,16 @@ static void voice(void)
 		check(SUCCEEDED(engine->SubmitIncomingVoicePacket(twelve, speech, 10)) && speakers->fed[12] == fed + 160 &&
 			speakers->last_count == 160 && port_voice_speakers_fed(12) == frames + 1,
 			"speakers: a frame of speech from a talker that is on is fed, decoded: 160 samples, 20 ms at 8,000 a second (sound_voice_feed)");
+		check(port_voice_speakers_held(12) == (speakers->fed[12] < 8000 ? speakers->fed[12] : 8000) && port_voice_speakers_held(12) >= 160 &&
+			port_voice_speakers_held(20) == 0,
+			"speakers: what the voice source holds of the talker and has not played is the host side's to read (sound_voice_held; the stand-in has no mixer)");
 		check(SUCCEEDED(engine->SubmitIncomingVoicePacket(twelve, scripted, 10)) && speakers->fed[12] == fed + 160 &&
 			port_voice_speakers_fed(12) == frames + 1,
 			"speakers: a frame of the scripted headset carries no speech and is not fed");
 		check(SUCCEEDED(engine->SetPlaybackPriority(twelve, PORT_VOICE_SPEAKERS, (XHV_PLAYBACK_PRIORITY)-1)) &&
-			speakers->enables == enables + 2 && !speakers->on[12],
-			"speakers: priority -1 on port 4 turns the talker off");
+			speakers->enables == enables + 2 && !speakers->on[12] && !port_voice_speakers_on(12) &&
+			port_voice_speakers_on(PORT_VOICE_MAIL_EAR + 1),
+			"speakers: priority -1 on port 4 turns the talker off (a voice mail talker is always on)");
 		speech[0] = 2;
 		check(SUCCEEDED(engine->SubmitIncomingVoicePacket(twelve, speech, 10)) && port_voice_speakers_fed(12) == frames + 2 &&
 			speakers->fed[12] == fed + 160,

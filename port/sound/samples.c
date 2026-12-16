@@ -95,10 +95,32 @@ void sound_sample(const struct sound_format *format, const struct sound_span *sp
         return;
     }
     if (format->samples_per_block) {
-        unsigned offset = frame % format->samples_per_block;
-        const BYTE *data = span->data + (size_t)(frame / format->samples_per_block) * format->wave.nBlockAlign;
+        /* 32-bit arithmetic where the frame fits (every span a 32-bit
+           process holds): a 64-bit division is a library call there. */
+        unsigned per_block = format->samples_per_block, offset;
+        uint64_t index;
+        if (frame >> 32) {
+            offset = frame % per_block;
+            index = frame / per_block;
+        } else if (per_block == 64) {
+            offset = (unsigned)frame & 63;
+            index = (unsigned)frame >> 6;
+        } else {
+            offset = (unsigned)frame % per_block;
+            index = (unsigned)frame / per_block;
+        }
+        const BYTE *data = span->data + (size_t)index * format->wave.nBlockAlign;
+        if (!offset && block->data != data) {
+            /* A block's first frame is its header's predictor: read it
+               without decoding, so interpolating across a block boundary
+               keeps the block in hand (both used to be decoded again for
+               every output frame there). */
+            out[0] = (int16_t)signed_word(data);
+            out[1] = (int16_t)signed_word(data + 4 * (channels - 1));
+            return;
+        }
         uint64_t available = span->frames - frame + offset;
-        unsigned count = available < format->samples_per_block ? (unsigned)available : format->samples_per_block;
+        unsigned count = available < per_block ? (unsigned)available : per_block;
         if (block->data != data || block->count != count)
             decode_block(data, channels, count, block);
         out[0] = block->sample[offset][0];
