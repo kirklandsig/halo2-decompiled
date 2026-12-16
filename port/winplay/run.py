@@ -101,9 +101,11 @@ CRASH_RE = re.compile(r"port windows: crash: exception 0x([0-9a-f]+) at 0x([0-9a
 # a stand-in of the link's own Windows run (an image built with stand-ins)
 MISSING_RE = re.compile(r"port link: missing ([\w-]+): (.*) \[(.*)\]\nport link: called from "
                         r"0x([0-9a-f]{8}) \(image base 0x([0-9a-f]{8})\)")
-# the runtime's scripted gamepad (port/runtime/gamepad_script.c), a step
+# the runtime's scripted gamepad (port/runtime/gamepad_script.c), a step;
+# the parenthesis after the line may say more ("read N", or the level's
+# tick in the forms port/runtime adds for steps timed in ticks)
 PAD_LINE = "port runtime: gamepad script: "
-PAD_STEP_RE = re.compile(r"^port runtime: gamepad script: ([\d.]+) s \(line (\d+)(?:, read \d+)?\): (.*)$")
+PAD_STEP_RE = re.compile(r"^port runtime: gamepad script: ([\d.]+) s \(line (\d+)(?:, [^)]*)?\): (.*)$")
 # lines of the run's own that the report repeats (the port's layers name
 # themselves at the start of a line)
 SAID_RE = re.compile(r"^(port [a-z]+|graphics|sound|online|window): ")
@@ -2101,6 +2103,7 @@ class ViewAnswer:
     def __init__(self, start, pace=1.0, camera=(0, 1), device=None, counts=None):
         self.start = start          # the pad's second at which it begins
         self.device = device        # a DeviceAnswer (--answer-device): takes over from the spiral near the flag
+        self.follow = None          # a FollowAnswer (--answer-follow): takes over once the device answer is done
         self.pace = pace            # every time below times this (a test's runs are short)
         self.camera = camera        # where the camera's point and direction are in a watch read
         self.counts = counts        # where globals 17 and 18 are in a watch read (--look-by counts), or None
@@ -2264,6 +2267,16 @@ class ViewAnswer:
                 self.phase, self.next_at = "walk", second
                 if self.device.state == "gave up":
                     self.device.state = "waiting"
+            elif self.device.state == "done" and self.follow is not None and self.follow.problem is None:
+                # the device test answered: after the guide
+                self.follow.keeper = self.keeper
+                try:
+                    self.follow.poll(self, pad, now, second, samples)
+                except Exception as e:
+                    # a fault of the follow answer's ends the follow, not
+                    # the run; the report gives it
+                    self.follow.problem = "the follow answer stopped at run second %.0f: %s: %s" % (
+                        second, type(e).__name__, e)
             return
         if self.counts is not None:
             self.note_counts(samples)
@@ -2546,7 +2559,8 @@ class ViewAnswer:
                 "walks from run second": self.walked_at,
                 "spiral walks": sum(1 for r in self.rows if r["phase"] == "walk"),
                 "inverted at the end": self.inverted, "rows": self.rows,
-                "device": dict(self.device.summary(), rows=self.device.rows) if self.device else None}
+                "device": dict(self.device.summary(), rows=self.device.rows) if self.device else None,
+                "follow": dict(self.follow.summary(), rows=self.follow.rows) if self.follow else None}
 
 
 # --answer-device: the tutorial's device test, answered from the run's
@@ -2574,7 +2588,10 @@ DEVICE_OBJECT = 79              # the control's object index (port/play's README
 DEVICE_GROUP = 6                # the device group it sets, which the tutorial waits for
 DEVICE_FLAG = 1                 # the cutscene flag the place test measures from
 DEVICE_TYPE = 8                 # an object header's type for a control (function_badc0's mask 0x100)
-DEVICE_NEAR = 2.0               # the spiral stops once the camera is this near the flag (flat; the test: 2.5)
+DEVICE_NEAR = 6.0               # the spiral stops once the camera is this near the flag (flat; the test: 2.5).
+                                # The flag is about 5.4 from the player's start, so the device answer takes over
+                                # as the walk begins: rounds 335 and 336, 5 runs of 5 set the group (with 2.0 the
+                                # spiral took 1 to 54 walks, and once never came near)
 DEVICE_STAND = (0.75, 0.6, 0.45)    # stand points' flat distance from the control's centre, toward the flag
 DEVICE_SIDES = (0.0, 25.0, -25.0, 90.0, -90.0, 180.0)   # and their turn about the centre (degrees), once each
                                     # distance has failed (round 334's first runs: from the flag's side, within
@@ -2961,7 +2978,7 @@ class DeviceAnswer:
     def judge(self, view, p, r, second):
         before = p["before"]
         kind = p["kind"]
-        row = self._row(p["began"], p["note"].replace("the device: ", ""), before)
+        row = self._row(p["began"], re.sub(r"^the (device|follow): ", "", p["note"]), before)
         if kind == "turn":
             got = turn(before["direction"], r["direction"])[1]
             row["turned"] = round(got, 1)
@@ -3015,6 +3032,252 @@ class DeviceAnswer:
                 "turn reads": round(self.turn_rate, 2),
                 "walk per read": round(self.walk_rate, 3), "problem": self.problem,
                 "pushes": sum(1 for r in self.rows)}
+
+
+# --answer-follow: after the device test, the player follows the guide.
+# Round 335 saw the level switch two machines on in the read that set
+# group 6 and then, with the player standing still, nothing more to the
+# limit; port/play's round 396 reading of the level's scripts sends the
+# guide (an AI, object 168: its header at +0x7e8 of the object headers)
+# to one of the level's trigger volumes once the device test is passed.
+# So once group 6 is set the harness walks the player after the guide
+# whenever it is farther than FOLLOW_NEAR (flat), and turns the view onto
+# it when near, with the device answer's pushes in reads (turns and walks,
+# their sizes learnt the same way, a step aside after two blocked walks).
+FOLLOW_OBJECT = 168             # the guide's object index (port/play's round 396)
+FOLLOW_NEAR = 1.5               # near enough: the player stops and faces the guide
+FOLLOW_FAR = 2.0                # once near, the player walks again only when the guide is this far
+FOLLOW_AIM = 20.0               # degrees: a walk only once the view points this near the guide
+FOLLOW_FACE = 15.0              # degrees of turn, when near, before the view is turned onto it
+FOLLOW_PITCH = 20.0             # degrees up or down from the guide's place, when near
+FOLLOW_UNDER = 0.3              # nearer than this (flat) the object's bearing means nothing: no turn or tilt onto
+                                # it (round 336: the two machines lie under the control's front, where the player
+                                # stands, and the turns onto one swung back and forth 582 times)
+FOLLOW_WALK_READS = 8           # the most reads of a walk push
+FOLLOW_GONE = 0.05              # the guide read at the world's origin (0, 0, 0 within this) is not read
+FOLLOW_SWEEP = (1, 1, 1, -1, -1, -1, -1, -1, -1, 1, 1, 1, 1, 1, 1, 1, 1, 1)
+                                # the sides of the steps aside after two blocked walks, one step at a time (1:
+                                # right): farther each way in turn, from the start again once a walk moves
+FOLLOW_STEP_READS = 6           # the reads of a step aside
+FOLLOW_PRESS_EVERY = 10.0       # --follow-press: seconds between two presses while near and facing it
+FOLLOW_BUTTONS = ("a-button", "b-button", "x-button", "y-button", "black-button", "white-button", "left-trigger",
+                  "right-trigger", "dpad-up", "dpad-down", "dpad-left", "dpad-right", "left-thumb", "right-thumb")
+                                # --follow-buttons may name these (port/runtime's script names, the game's own;
+                                # the start and back buttons open menus, so they are left out)
+FOLLOW_ROW_KEYS = ("run second", "what", "turned", "up-down change", "moved", "to the guide", "guide moved",
+                   "guide")
+
+
+def follow_specs(obj=FOLLOW_OBJECT):
+    """The watches the follow answer reads, by role: the followed object's
+    place (+0x64 of its object, as the player's) and its header's type."""
+    header = 12 * obj
+    return {"guide": "g_4e0300->0x44->0x%x->0x64:f32x3" % (header + 8),
+            "guide type": "g_4e0300->0x44->0x%x:u8" % (header + 3)}
+
+
+class FollowAnswer(DeviceAnswer):
+    """The player follows the guide once the device test is answered
+    (--answer-follow): driven by ViewAnswer after its DeviceAnswer is done.
+    COLS are the watch columns by role (follow_specs()'s, and the camera's
+    'point' and 'direction'). The pushes, their judging and the learnt
+    turn and walk sizes are the device answer's."""
+
+    def __init__(self, cols, obj=FOLLOW_OBJECT, near=FOLLOW_NEAR, press=False, buttons=("x-button",),
+                 every=FOLLOW_PRESS_EVERY):
+        DeviceAnswer.__init__(self, cols)
+        self.obj, self.near_at = obj, near
+        self.press, self.pressed_at = press, None  # --follow-press: a button while near and facing it,
+        self.buttons, self.every = tuple(buttons), every    # the buttons of --follow-buttons in turn, every EVERY s
+        self.pressed = []           # [(run second, button)] (the first 400)
+        self.state = "waiting"      # waiting, follow, near
+        self.began = None           # run second the follow began (the device test answered)
+        self.walks, self.turns, self.steps_aside = 0, 0, 0
+        self.guide_first, self.guide_last, self.guide_path = None, None, 0.0
+        self.guide_moves = []       # [(run second, place)] each time the guide had moved 0.5 or more
+        self.nearest, self.farthest = None, None
+        self.near_since, self.near_seconds, self.times_near = None, 0.0, 0
+        self.player_first, self.player_path = None, 0.0
+        self.player_last = None
+        self.sweep = 0              # steps aside since the last walk that moved
+
+    def read(self, samples, after=None):
+        """The newest read with the camera (not idle) and the guide's place
+        (not the origin), at or after AFTER: {role: value, 'second'}."""
+        c = self.cols
+        keeper = getattr(self, "keeper", None)
+        if keeper is not None:
+            keeper.update(samples)
+        for k in range(len(samples) - 1, -1, -1):
+            s, v = samples[k]
+            if after is not None and s < after:
+                return None
+            r = dict((role, v[i]) for role, i in c.items())
+            if r["point"] is None or r["direction"] is None or [r["point"], r["direction"]] == list(WATCH_IDLE):
+                continue
+            if keeper is not None and not keeper.ok(k):
+                continue
+            g = r.get("guide")
+            if not g or distance(g, (0.0, 0.0, 0.0)) < FOLLOW_GONE:
+                continue
+            r["second"] = s
+            return r
+        return None
+
+    def _row(self, second, what, r, **extra):
+        row = {"run second": round(second, 1), "phase": "follow", "what": what}
+        if r:
+            row["to the guide"] = round(flat(r["point"], r["guide"]), 2)
+            row["guide"] = "%.2f %.2f %.2f" % tuple(r["guide"])
+        row.update(extra)
+        self.rows.append(row)
+        return row
+
+    def track(self, r, second):
+        g, p = r["guide"], r["point"]
+        if self.guide_first is None:
+            self.guide_first = list(g)
+            self.guide_moves.append((round(second, 1), list(g)))
+        if self.guide_last is not None:
+            self.guide_path += distance(self.guide_last, g)
+        if distance(self.guide_moves[-1][1], g) >= 0.5 and len(self.guide_moves) < 200:
+            self.guide_moves.append((round(second, 1), list(g)))
+        self.guide_last = list(g)
+        if self.player_first is None:
+            self.player_first = list(p)
+        if self.player_last is not None:
+            self.player_path += flat(self.player_last, p)
+        self.player_last = list(p)
+        d = flat(p, g)
+        self.nearest = d if self.nearest is None else min(self.nearest, d)
+        self.farthest = d if self.farthest is None else max(self.farthest, d)
+
+    def poll(self, view, pad, now, second, samples):
+        self.last_second = second
+        if self.began is None:
+            self.began, self.state = second, "follow"
+        newest = self.read(samples)
+        if newest and newest["second"] != getattr(self, "_tracked", None):
+            self._tracked = newest["second"]
+            self.track(newest, second)
+        if self.push:
+            p = self.push
+            seen = getattr(pad, "made_lines", {}).get(p["line"])
+            if p["ended"] is None:
+                if seen and seen[1] >= p["notes"]:
+                    p["ended"] = second - max(0.0, now - seen[0])
+                elif second - p["began"] > DEVICE_LOST:
+                    p["ended"] = second
+                else:
+                    return
+            settle = max(DEVICE_SETTLE, 2.0 * view.frame_time)
+            if second < p["ended"] + settle:
+                return
+            r = self.read(samples, p["ended"] + settle)
+            if r is None:
+                if second < p["ended"] + settle + DEVICE_LOST:
+                    return
+                r = newest
+            self.push = None
+            if r is not None:
+                self.judge(view, p, r, second)
+                if p["kind"] == "walk" and self.rows:
+                    self.rows[-1]["guide moved"] = round(distance(p["before"]["guide"], r["guide"]), 2)
+        if newest is None:
+            return
+        self.act(view, pad, now, second, newest)
+
+    def act(self, view, pad, now, second, r):
+        p, d, g = r["point"], r["direction"], r["guide"]
+        pitch, yaw = angles(d)
+        to_guide = flat(p, g)
+        want = off(yaw, bearing(p, g))
+        if to_guide <= self.near_at + (FOLLOW_FAR - FOLLOW_NEAR if self.state == "near" else 0.0):
+            if self.state != "near":
+                self.state, self.near_since, self.times_near, self.blocked = "near", second, self.times_near + 1, 0
+                self._row(second, "near the guide", r)
+            if abs(want) > FOLLOW_FACE and to_guide >= FOLLOW_UNDER:
+                self._turn(view, pad, now, second, r, want, "onto the guide")
+                self.turns += 1
+                return
+            import math
+            aim = math.degrees(math.atan2(g[2] - p[2], max(to_guide, 0.01)))
+            tilt = aim - pitch
+            if abs(tilt) > FOLLOW_PITCH and to_guide >= FOLLOW_UNDER:
+                reads = max(1, min(DEVICE_TURN_READS, int(round(abs(tilt) / max(self.pitch_rate, 0.5)))))
+                y = (1 if tilt > 0 else -1) * (-1 if view.inverted else 1) * self.pitch_sign * self.pitch_deflect
+                self._push(view, pad, now, second, r, "tilt",
+                           [("stick", ["right", "0", "%.2f" % y]), ("stick", ["right", "0", "0"], "+%dr" % reads)],
+                           "the follow: the view %s %d reads (%.0f degrees)" % ("up" if tilt > 0 else "down",
+                                                                              reads, tilt), reads=reads, want=tilt)
+                return
+            if self.press and (self.pressed_at is None or second - self.pressed_at >= self.every):
+                button = self.buttons[self.presses % len(self.buttons)]
+                self.pressed_at = second
+                self.presses += 1
+                if len(self.pressed) < 400:
+                    self.pressed.append((round(second, 1), button))
+                self._push(view, pad, now, second, r, "press", [("press", [button, "%dr" % DEVICE_PRESS_READS])],
+                           "the follow: %s (%.2f from it)" % ("the action button" if button == "x-button" else
+                                                              "the " + button, to_guide), notes=2)
+            return
+        if self.state == "near":
+            self.near_seconds += second - self.near_since
+            self.near_since = None
+            self._row(second, "the guide %.2f away: after it" % to_guide, r)
+        self.state = "follow"
+        if self.blocked >= 2:
+            side, reads = FOLLOW_SWEEP[self.sweep % len(FOLLOW_SWEEP)], FOLLOW_STEP_READS
+            self.sweep += 1
+            self.steps_aside += 1
+            self.blocked = 0
+            self._push(view, pad, now, second, r, "sidestep",
+                       [("stick", ["left", "%d" % side, "0"]), ("stick", ["left", "0", "0"], "+%dr" % reads)],
+                       "the follow: a step %s (%d reads), blocked" % ("right" if side > 0 else "left", reads))
+            return
+        if abs(want) > FOLLOW_AIM:
+            self._turn(view, pad, now, second, r, want, "toward the guide")
+            self.turns += 1
+            return
+        reads = max(1, min(FOLLOW_WALK_READS, int(round((to_guide - 0.8 * self.near_at) /
+                                                         max(self.walk_rate, 0.01)))))
+        self.walks += 1
+        self._push(view, pad, now, second, r, "walk",
+                   [("stick", ["left", "0", "1"]), ("stick", ["left", "0", "0"], "+%dr" % reads)],
+                   "the follow: forward %d reads, %.2f to the guide" % (reads, to_guide), reads=reads)
+
+    def judge(self, view, p, r, second):
+        DeviceAnswer.judge(self, view, p, r, second)
+        if p["kind"] == "walk" and self.blocked == 0:
+            self.sweep = 0
+
+    def _turn(self, view, pad, now, second, r, want, why):
+        reads = max(1, min(DEVICE_TURN_READS, int(round(abs(want) / max(self.turn_rate, 0.5)))))
+        x = (-1 if want > 0 else 1) * self.turn_sign * self.turn_deflect
+        self._push(view, pad, now, second, r, "turn",
+                   [("stick", ["right", "%.2f" % x, "0"]), ("stick", ["right", "0", "0"], "+%dr" % reads)],
+                   "the follow: a turn %s %d reads (%.0f degrees %s)" % ("left" if want > 0 else "right", reads,
+                                                                        abs(want), why), reads=reads, want=want)
+
+    def summary(self):
+        near = self.near_seconds + (0.0 if self.near_since is None else max(0.0, self.last_second - self.near_since))
+        return {"object": self.obj, "state at the end": self.state,
+                "began at run second": None if self.began is None else round(self.began, 1),
+                "walks": self.walks, "turns": self.turns, "steps aside": self.steps_aside,
+                "presses": self.presses if self.press else None,
+                "buttons": list(self.buttons) if self.press else None, "pressed": self.pressed[:400],
+                "pushes": len(self.rows), "times near": self.times_near, "seconds near": round(near, 1),
+                "nearest": None if self.nearest is None else round(self.nearest, 2),
+                "farthest": None if self.farthest is None else round(self.farthest, 2),
+                "guide read": self.guide_first is not None,
+                "guide path": round(self.guide_path, 2), "guide moves": self.guide_moves[:60],
+                "guide from start": None if self.guide_first is None else
+                round(distance(self.guide_first, self.guide_last), 2),
+                "player path": round(self.player_path, 2),
+                "player from start": None if self.player_first is None else
+                round(flat(self.player_first, self.player_last), 2),
+                "turn reads": round(self.turn_rate, 2), "walk per read": round(self.walk_rate, 3),
+                "problem": self.problem}
 
 
 def answer_text(a):
@@ -3080,6 +3343,37 @@ def answer_text(a):
                     ["-" if r.get(k) is None else str(r[k]) for k in DEVICE_ROW_KEYS[3:]]))
             if len(d["rows"]) > 120:
                 lines.append("| ... | %d more rows in device.tsv | | | | | | | | | | |" % (len(d["rows"]) - 120))
+    f = a.get("follow")
+    if f:
+        lines += ["", "The follow answer (--answer-follow, object %d): %s; %d walks, %d turns, %d steps aside%s; near "
+                  "the guide %d times, %.0f s in all; the guide %.2f to %.2f away (flat); the guide's path %.2f, %s "
+                  "from where it was first read; the player's path %.2f, %s from where the follow began" % (
+                      f["object"], "began at run second %.0f" % f["began at run second"]
+                      if f.get("began at run second") is not None else "never began (the device test not answered)",
+                      f["walks"], f["turns"], f["steps aside"], ", %d presses of %s" % (
+                          f["presses"], "the action button" if f.get("buttons") in (None, ["x-button"]) else
+                          "the buttons %s in turn" % " ".join(f["buttons"]))
+                      if f.get("presses") is not None else "", f["times near"], f["seconds near"],
+                      f["nearest"] or 0.0, f["farthest"] or 0.0, f["guide path"],
+                      "-" if f.get("guide from start") is None else "%.2f" % f["guide from start"], f["player path"],
+                      "-" if f.get("player from start") is None else "%.2f" % f["player from start"])]
+        if f.get("began at run second") is not None and not f.get("guide read"):
+            lines.append("The guide's place was never read (its header empty, or at the origin).")
+        if f.get("problem"):
+            lines.append(f["problem"] + ".")
+        if f.get("guide moves"):
+            lines.append("The guide's moves of 0.5 or more (run seconds): %s." % ", ".join(
+                "%.0f" % t for t, _ in f["guide moves"][:60]))
+        lines.append("")
+        if f["rows"]:
+            lines += ["| Run second | What | Turned | Up-down | Moved | To the guide | Guide moved |",
+                      "| --- | --- | --- | --- | --- | --- | --- |"]
+            for r in f["rows"][:120]:
+                lines.append("| %.0f | %s | %s | %s | %s | %s | %s |" % tuple(
+                    [r["run second"], r["what"]] +
+                    ["-" if r.get(k) is None else str(r[k]) for k in FOLLOW_ROW_KEYS[2:7]]))
+            if len(f["rows"]) > 120:
+                lines.append("| ... | %d more rows in follow.tsv | | | | | |" % (len(f["rows"]) - 120))
     return lines
 
 
@@ -3984,7 +4278,11 @@ def one_run(args, play, library, name, tag, script, steps):
                 "look_by": getattr(args, "look_by", None) if args.answer_view else None,
                 "skip_scenes": bool(getattr(args, "skip_scenes", False)),
                 "answer_device": {"object": args.device_object, "group": args.device_group,
-                                  "flag": args.device_flag, "near": args.device_near} if args.answer_device else None}
+                                  "flag": args.device_flag, "near": args.device_near} if args.answer_device else None,
+                "answer_follow": {"object": args.follow_object, "near": args.follow_near,
+                                  "press": bool(args.follow_press), "buttons": args.follow_buttons,
+                                  "every": args.follow_press_every}
+                if getattr(args, "answer_follow", False) else None}
     if args.dry_run:
         if not ready:
             print("build (%s): %s" % (why, " ".join(link_command(args, tag))))
@@ -4012,7 +4310,13 @@ def one_run(args, play, library, name, tag, script, steps):
                       " (the look tests by %s)" % ("the level's counts" if getattr(args, "look_by", None) == "counts"
                                                    else "the camera")) + (
                       " and the device answer's (object %d, group %d, flag %d)" % (
-                          args.device_object, args.device_group, args.device_flag) if args.answer_device else ""))
+                          args.device_object, args.device_group, args.device_flag) if args.answer_device else "") + (
+                      ", then the follow answer's (object %d, near %g%s)" % (
+                          args.follow_object, args.follow_near, (", the action button" if args.follow_buttons ==
+                                                                 ["x-button"] else ", the buttons %s in turn" %
+                                                                 " ".join(args.follow_buttons))
+                          if args.follow_press else "")
+                      if getattr(args, "answer_follow", False) else ""))
                                        if args.answer_view else
                                        "the second script a round at a time" if then else "nothing"))
         print("settings: %s" % json.dumps(settings, sort_keys=True))
@@ -4029,7 +4333,7 @@ def one_run(args, play, library, name, tag, script, steps):
         link = os.path.join(side, os.path.basename(args.xbe))
         HIDDEN.extend([wine_path(link), wine_path(link).replace("/", "\\"), link])
     for old in ("stdout.txt", "stderr.txt", "files.tsv", "progress.tsv", "link.out", "gamepad-script.txt",
-                "watch.tsv", "answer.tsv", "device.tsv"):
+                "watch.tsv", "answer.tsv", "device.tsv", "follow.tsv"):
         if os.path.exists(os.path.join(run_dir, old)):
             os.unlink(os.path.join(run_dir, old))
     if run_script != script:
@@ -4106,6 +4410,12 @@ def one_run(args, play, library, name, tag, script, steps):
                     cols["point"], cols["direction"] = camera
                     device = DeviceAnswer(cols, args.device_object, args.device_group, args.device_near)
                     device.watcher = watcher
+                follower = None
+                if args.answer_follow:
+                    cols = dict((role, names.index(spec)) for role, spec in follow_specs(args.follow_object).items())
+                    cols["point"], cols["direction"] = camera
+                    follower = FollowAnswer(cols, args.follow_object, args.follow_near, args.follow_press,
+                                            args.follow_buttons, args.follow_press_every)
                 # the counts by their watches; the camera alone when the
                 # image's map has no such global (a stand-in's)
                 counts = tuple(names.index(n) for n in LOOK_COUNTS) if args.look_by == "counts" and not \
@@ -4113,6 +4423,7 @@ def one_run(args, play, library, name, tag, script, steps):
                 answer = ViewAnswer((script_end(copy_steps) + THEN_GAP * args.answer_pace) if copy_steps else 0.0,
                                     args.answer_pace, camera, device, counts)
                 answer.skip = bool(args.skip_scenes) and counts is not None
+                answer.follow = follower
         progress, last_number, harness_stop, title, early, unread, lost_why = [], None, None, None, None, None, None
         launched = time.time()
         with open(os.path.join(run_dir, "stdout.txt"), "wb") as fo, \
@@ -4258,6 +4569,12 @@ def one_run(args, play, library, name, tag, script, steps):
                 keys = DEVICE_ROW_KEYS
                 f.write("\t".join(keys) + "\n")
                 for r in answer.device.rows:
+                    f.write("\t".join("" if r.get(k) is None else str(r[k]) for k in keys) + "\n")
+        if answer.follow:
+            with open(os.path.join(run_dir, "follow.tsv"), "w") as f:
+                keys = FOLLOW_ROW_KEYS
+                f.write("\t".join(keys) + "\n")
+                for r in answer.follow.rows:
                     f.write("\t".join("" if r.get(k) is None else str(r[k]) for k in keys) + "\n")
     if watcher and args.watch:
         write_watch_table(os.path.join(run_dir, "watch.tsv"), watcher.specs, watcher.samples)
@@ -4429,10 +4746,10 @@ def main(argv=None):
                          "camera (the view down, up, down, each push once the view has answered the one before), "
                          "then walk when the player can (a square spiral); the camera is watched")
     ap.add_argument("--answer-device", action="store_true",
-                    help="with --answer-view and --pad follow: once the spiral brings the camera within %g of the "
-                         "level's cutscene flag (the place test), walk to the front of the tutorial's control, turn "
-                         "the view onto it and press the action button until its device group reads 1.0; the flag, "
-                         "the control and the group are watched" % DEVICE_NEAR)
+                    help="with --answer-view and --pad follow: once the walk brings the camera within %g of the "
+                         "level's cutscene flag (--device-near), walk to the front of the tutorial's control (the "
+                         "place test passes on the way), turn the view onto it and press the action button until "
+                         "its device group reads 1.0; the flag, the control and the group are watched" % DEVICE_NEAR)
     ap.add_argument("--device-object", type=int, default=DEVICE_OBJECT, metavar="INDEX",
                     help="with --answer-device: the control's object index (default %d, port/play's reading of the "
                          "second campaign level)" % DEVICE_OBJECT)
@@ -4443,8 +4760,27 @@ def main(argv=None):
     ap.add_argument("--answer-pace", type=float, default=1.0, help=argparse.SUPPRESS)
     ap.add_argument("--device-near", type=float, default=DEVICE_NEAR, metavar="DISTANCE",
                     help="with --answer-device: the spiral hands over to the device answer once the camera is this "
-                         "near the flag, flat (default %g; the flag is about 5.4 from the player's start, so 6 hands "
-                         "over as the walk begins)" % DEVICE_NEAR)
+                         "near the flag, flat (default %g: the flag is about 5.4 from the player's start, so the "
+                         "device answer takes over as the walk begins; 2 leaves the spiral to come near first)"
+                         % DEVICE_NEAR)
+    ap.add_argument("--answer-follow", action="store_true",
+                    help="with --answer-device: once the device group is set, walk the player after the level's "
+                         "guide whenever it is farther than %g (flat), and turn the view onto it when near; the "
+                         "guide's place is watched" % FOLLOW_NEAR)
+    ap.add_argument("--follow-object", type=int, default=FOLLOW_OBJECT, metavar="INDEX",
+                    help="with --answer-follow: the guide's object index (default %d, port/play's reading of the "
+                         "second campaign level)" % FOLLOW_OBJECT)
+    ap.add_argument("--follow-near", type=float, default=FOLLOW_NEAR, metavar="DISTANCE",
+                    help="with --answer-follow: near enough to the guide (flat; default %g); the player walks "
+                         "again once it is %g farther" % (FOLLOW_NEAR, FOLLOW_FAR - FOLLOW_NEAR))
+    ap.add_argument("--follow-press", action="store_true",
+                    help="with --answer-follow: press the action button (or the buttons of --follow-buttons, in "
+                         "turn) every %g s while near the followed object and facing it" % FOLLOW_PRESS_EVERY)
+    ap.add_argument("--follow-buttons", default="x-button", metavar="NAMES",
+                    help="with --follow-press: the buttons pressed in turn, a comma list of port/runtime's script "
+                         "names (default x-button, the action button; any of %s)" % ", ".join(FOLLOW_BUTTONS))
+    ap.add_argument("--follow-press-every", type=float, default=FOLLOW_PRESS_EVERY, metavar="SECONDS",
+                    help="with --follow-press: seconds between two presses (default %g)" % FOLLOW_PRESS_EVERY)
     ap.add_argument("--skip-scenes", action="store_true",
                     help="with --answer-view and --look-by counts: press the A button for one of the game's reads "
                          "every %g s until a look tap has moved the player's own view or a test has passed (a "
@@ -4609,6 +4945,18 @@ def main(argv=None):
                          "and the walk)")
     if args.skip_scenes and not args.answer_view:
         raise SystemExit("run.py: --skip-scenes needs --answer-view (its presses stop once a look tap moves the view)")
+    if args.follow_press and not args.answer_follow:
+        raise SystemExit("run.py: --follow-press needs --answer-follow")
+    args.follow_buttons = [b.strip() for b in args.follow_buttons.split(",") if b.strip()]
+    bad = [b for b in args.follow_buttons if b not in FOLLOW_BUTTONS]
+    if bad or not args.follow_buttons:
+        raise SystemExit("run.py: --follow-buttons names buttons of: %s (not %s)" % (", ".join(FOLLOW_BUTTONS),
+                                                                                   ", ".join(bad) or "none"))
+    if not 2.0 <= args.follow_press_every <= 600.0:
+        raise SystemExit("run.py: --follow-press-every is 2 to 600 seconds")
+    if args.answer_follow and not args.answer_device:
+        raise SystemExit("run.py: --answer-follow needs --answer-device (the follow begins once the device test is "
+                         "answered)")
     if args.answer_view:
         if args.pad not in ("follow", "live"):
             raise SystemExit("run.py: --answer-view needs --pad follow or --pad live (the harness chooses the presses "
@@ -4639,6 +4987,14 @@ def main(argv=None):
             if not 0.5 <= args.device_near <= 50.0:
                 raise SystemExit("run.py: --device-near is a distance from 0.5 to 50")
             for spec in device_specs(args.device_object, args.device_group, args.device_flag).values():
+                if spec not in args.watch:
+                    args.watch = list(args.watch) + [spec]
+        if args.answer_follow:
+            if not 0 <= args.follow_object < 0x10000:
+                raise SystemExit("run.py: --follow-object is an index from 0")
+            if not 0.5 <= args.follow_near <= 20.0:
+                raise SystemExit("run.py: --follow-near is a distance from 0.5 to 20")
+            for spec in follow_specs(args.follow_object).values():
                 if spec not in args.watch:
                     args.watch = list(args.watch) + [spec]
         if args.watch_every == WATCH_EVERY:

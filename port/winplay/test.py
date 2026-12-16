@@ -1661,6 +1661,229 @@ def device_answer():
     return "; ".join(notes)
 
 
+class FollowWorld(DeviceWorld):
+    """DeviceWorld with the level's guide (round 336): it stands at its
+    first place, then from LEAVES seconds walks the way's corners at SPEED
+    a second; its place reads at the origin while GONE (no object yet).
+    BOX: [x0, y0, x1, y1], a block the player cannot walk into."""
+
+    def __init__(self, start, guide=(12.0, 2.0), way=(), leaves=1e9, speed=0.4, box=None, gone=False, **world):
+        DeviceWorld.__init__(self, start, **world)
+        self.guide = [guide[0], guide[1], 1.0]
+        self.way, self.leaves, self.speed, self.box, self.gone = [list(p) for p in way], leaves, speed, box, gone
+
+    def read(self):
+        before = list(self.eye)
+        DeviceWorld.read(self)
+        b = self.box
+        if b and b[0] <= self.eye[0] <= b[2] and b[1] <= self.eye[1] <= b[3]:
+            self.eye = before
+        if self.t >= self.leaves and self.way:
+            left = self.speed * DeviceWorld.FRAME
+            while left > 0 and self.way:
+                tx, ty = self.way[0]
+                dx, dy = tx - self.guide[0], ty - self.guide[1]
+                n = (dx * dx + dy * dy) ** 0.5
+                if n <= left:
+                    self.guide[0], self.guide[1] = tx, ty
+                    self.way.pop(0)
+                    left -= n
+                else:
+                    self.guide[0] += dx / n * left
+                    self.guide[1] += dy / n * left
+                    left = 0
+
+    def values(self):
+        return DeviceWorld.values(self) + [[0.0, 0.0, 0.0] if self.gone else list(self.guide), 0]
+
+    def to_guide(self):
+        return ((self.eye[0] - self.guide[0]) ** 2 + (self.eye[1] - self.guide[1]) ** 2) ** 0.5
+
+
+FOLLOW_COLS = {"point": 0, "direction": 1, "guide": 14, "guide type": 15}
+
+
+def follow_world_run(limit=300.0, near=None, press=False, buttons=("x-button",), every=None, **world):
+    """The view answer with its device answer done (the group set), and
+    the follow answer, polled against a FollowWorld that starts the player
+    at the origin facing turn angle 0: (world, answer)."""
+    w = FollowWorld([0.0, 0.0, 1.6], **world)
+    d = run.DeviceAnswer(dict(DEVICE_COLS))
+    d.state, d.set_at = "done", 0.0
+    f = run.FollowAnswer(dict(FOLLOW_COLS), near=near or run.FOLLOW_NEAR, press=press, buttons=buttons,
+                         every=every or run.FOLLOW_PRESS_EVERY)
+    a = run.ViewAnswer(0.0, camera=(0, 1), device=d)
+    a.follow = f
+    a.phase, a.next_at = "device", 1e9
+    a.frame_time = DeviceWorld.FRAME
+    samples, t, next_read = [], 0.0, 0.0
+    while t < limit:
+        w.read()
+        t = w.t
+        if t >= next_read:
+            samples.append((t, w.values()))
+            next_read = round(t + 0.5, 3)
+        a.poll(w, t, t, samples)
+    return w, a
+
+
+@check
+def follow_answer():
+    """--answer-follow (round 336): once the device answer is done, the
+    player walks after the guide while it is farther than 1.5 (flat) and
+    turns the view onto it when near; the turn stick's way and the reads'
+    sizes are learnt as in the device answer, two blocked walks make a step
+    aside, and a guide whose place reads at the origin is not followed.
+    The option needs --answer-device, adds the guide's watches and is kept
+    in the settings."""
+    import math
+    notes = []
+    for name, kw in (("standing 4 away, to the right", {"guide": (2.0, -3.5)}),
+                     ("standing behind", {"guide": (-4.0, 0.5)}),
+                     ("the turn stick the other way", {"guide": (3.0, 3.0), "turn": 6.0}),
+                     ("walking off along two legs", {"guide": (3.0, 0.0), "way": [(8.0, 0.0), (8.0, 6.0)],
+                                                     "leaves": 40.0}),
+                     ("a slow walk", {"guide": (0.0, 5.0), "walk": 0.02}),
+                     ("a block on the way", {"guide": (6.0, 0.0), "box": [2.5, -0.5, 3.0, 0.5]})):
+        w, a = follow_world_run(**kw)
+        f = a.follow
+        s = f.summary()
+        assert f.state == "near" and w.to_guide() <= run.FOLLOW_FAR, (name, f.state, w.to_guide(), f.rows[-6:])
+        yaw = math.degrees(math.atan2(w.guide[1] - w.eye[1], w.guide[0] - w.eye[0]))
+        assert abs(run.off(w.yaw, yaw)) <= run.FOLLOW_FACE + 6.0, (name, w.yaw, yaw)
+        assert s["walks"] >= 1 and s["guide read"] and s["began at run second"] is not None, (name, s)
+        assert all(r["phase"] == "follow" for r in f.rows) and a.device.state == "done", name
+        notes.append("%s: near at %.0f s, %d walks, %d turns, %d aside" % (
+            name, next(r["run second"] for r in f.rows if r["what"] == "near the guide"), s["walks"], s["turns"],
+            s["steps aside"]))
+        if "way" in kw:
+            assert s["guide path"] > 9.0 and len(s["guide moves"]) > 5 and s["times near"] >= 2, s
+        if "box" in kw:
+            assert s["steps aside"] >= 1, s
+    # the pushes the pad was given are timed in reads, each with a note
+    timed = [line for line, n in a.notes.items() if n.startswith("the follow:")]
+    assert timed and all(line in w.made_lines for line in timed), "a step not made"
+    # no guide read (its place at the origin): no push at all
+    w, a = follow_world_run(limit=60.0, guide=(3.0, 0.0), gone=True)
+    s = a.follow.summary()
+    assert not a.follow.rows and not s["guide read"] and s["walks"] == 0 and w.to_guide() > 2.9, s
+    text = "\n".join(run.answer_text(dict(a.summary(), **{"walks from run second": 1.0})))
+    assert "The follow answer (--answer-follow, object 168): began at run second" in text, text
+    assert "The guide's place was never read" in text, text
+    # a fault of the follow answer's ends the follow, not the run
+    w, a = follow_world_run(limit=20.0, guide=(3.0, 0.0))
+    a.follow.act = None
+    a.follow.push = None
+    a.poll(w, 21.0, 21.0, [(21.0, w.values())])
+    assert a.follow.problem and "TypeError" in a.follow.problem, a.follow.problem
+    text = "\n".join(run.answer_text(dict(a.summary(), **{"walks from run second": 1.0})))
+    assert "the follow answer stopped at run second 21: TypeError" in text, text
+    # --follow-press: the action button every 10 s once near and facing
+    # it, never while walking
+    w, a = follow_world_run(limit=120.0, guide=(3.0, 2.0), press=True)
+    f = a.follow
+    presses = [r for r in f.rows if r["what"].startswith("the action button")]
+    near_at = next(r["run second"] for r in f.rows if r["what"] == "near the guide")
+    # (the last press may not be judged yet at the limit)
+    assert len(presses) >= 5 and len(presses) <= f.summary()["presses"] <= len(presses) + 1, f.summary()
+    assert all(r["run second"] >= near_at for r in presses), (near_at, presses[:2])
+    assert all(b["run second"] - a_["run second"] >= run.FOLLOW_PRESS_EVERY - 0.5
+               for a_, b in zip(presses, presses[1:])), presses
+    assert w.held_line is not None and w.held_line in w.made_lines, "a press not made"
+    text = "\n".join(run.answer_text(dict(a.summary(), **{"walks from run second": 1.0})))
+    assert "%d presses of the action button" % f.summary()["presses"] in text, text
+    # an object under the player (nearer than 0.3): no turn or tilt onto
+    # it, the presses still come
+    w, a = follow_world_run(limit=60.0, guide=(0.1, 0.1), press=True)
+    s = a.follow.summary()
+    assert s["turns"] == 0 and not any(r["what"].startswith(("a turn", "the view")) for r in a.follow.rows), \
+        a.follow.rows[:4]
+    assert s["presses"] >= 5 and a.follow.state == "near", s
+    # --follow-buttons: the buttons in turn, at --follow-press-every
+    w, a = follow_world_run(limit=80.0, guide=(2.0, 0.0), press=True, buttons=("a-button", "left-thumb"), every=5.0)
+    got = a.follow.summary()["pressed"]
+    assert len(got) >= 8 and [b for _, b in got[:4]] == ["a-button", "left-thumb"] * 2, got
+    assert all(t2 - t1 >= 4.5 for (t1, _), (t2, _) in zip(got, got[1:])), got
+    text = "\n".join(run.answer_text(dict(a.summary(), **{"walks from run second": 1.0})))
+    assert "presses of the buttons a-button left-thumb in turn" in text, text
+    # a farther --follow-near stops sooner
+    w, a = follow_world_run(guide=(6.0, 0.0), near=4.0)
+    assert a.follow.state == "near" and 3.0 < w.to_guide() <= 4.5, w.to_guide()
+    text = "\n".join(run.answer_text(dict(a.summary(), **{"walks from run second": 1.0})))
+    assert "| Run second | What | Turned | Up-down | Moved | To the guide | Guide moved |" in text, text
+    # the watches: the guide's place and type by its header (12 bytes
+    # each, the object at +8, the type at +3)
+    specs = run.follow_specs()
+    assert specs == {"guide": "g_4e0300->0x44->0x7e8->0x64:f32x3", "guide type": "g_4e0300->0x44->0x7e3:u8"}, specs
+    got, bad = run.watch_specs(list(specs.values()))
+    assert not bad and len(got) == 2, bad
+    stage = Stage()
+    try:
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--answer-device", "--answer-follow", "--follow-near", "2.5"),
+                                   stage.env())
+        assert status == 0 and "then the follow answer's (object 168, near 2.5)" in out, out + err
+        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        assert settings["answer_follow"] == {"object": 168, "near": 2.5, "press": False, "buttons": ["x-button"],
+                                             "every": 10.0}, settings["answer_follow"]
+        assert all(spec in settings["watch"] for spec in specs.values()), settings["watch"]
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--answer-follow"), stage.env())
+        assert status != 0 and "--answer-follow needs --answer-device" in err, err
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--answer-device", "--answer-follow", "--follow-object", "68",
+                                              "--follow-press"), stage.env())
+        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        assert status == 0 and settings["answer_follow"] == {"object": 68, "near": 1.5, "press": True,
+                                                             "buttons": ["x-button"], "every": 10.0}, out + err
+        assert "g_4e0300->0x44->0x338->0x64:f32x3" in settings["watch"] and "the action button)" in out, out
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--answer-device", "--follow-press"), stage.env())
+        assert status != 0 and "--follow-press needs --answer-follow" in err, err
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--answer-device", "--answer-follow", "--follow-press",
+                                              "--follow-buttons", "a-button,left-thumb", "--follow-press-every", "20"),
+                                   stage.env())
+        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        assert status == 0 and settings["answer_follow"]["buttons"] == ["a-button", "left-thumb"] and \
+            settings["answer_follow"]["every"] == 20.0 and "the buttons a-button left-thumb in turn" in out, out + err
+        for bad in (["--follow-buttons", "start-button"], ["--follow-buttons", ","], ["--follow-press-every", "1"]):
+            status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                                  "--answer-device", "--answer-follow", "--follow-press", *bad),
+                                       stage.env())
+            assert status != 0 and ("--follow-buttons names" in err or "--follow-press-every is" in err), (bad, err)
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--answer-device", "--answer-follow", "--follow-near", "0.1"),
+                                   stage.env())
+        assert status != 0 and "--follow-near is a distance" in err, err
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--answer-device"), stage.env())
+        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        assert status == 0 and settings["answer_follow"] is None, settings
+    finally:
+        stage.close()
+    return "; ".join(notes)
+
+
+@check
+def pad_step_forms():
+    """The runtime's step notes in each form the harness reads (round
+    336, lane 12's relay): a step timed in seconds, one timed in reads, and
+    the two forms of a step timed in the level's ticks; a line that is not
+    a step note is not taken for one."""
+    head = "port runtime: gamepad script: 12.50 s "
+    for extra in ("", ", read 40", ", tick 300 of level 2", ", level 2, its tick 300"):
+        m = run.PAD_STEP_RE.match(head + "(line 7%s): a-button down" % extra)
+        assert m and m.group(1) == "12.50" and m.group(2) == "7" and m.group(3) == "a-button down", extra
+    for text in (head + "(line x): a-button down", "port runtime: gamepad script: 3.00 s: the script ended (4 steps)",
+                 head + "(line 7, read 4: a-button down"):
+        assert not run.PAD_STEP_RE.match(text), text
+    lines = [(10.0, head + "(line 7, tick 300 of level 2): a-button down"),
+             (11.0, head + "(line 7, level 2, its tick 300): a-button up")]
+    assert run.presses(lines, 5.0) == [(5.0, 6.0, 7)] and run.first_down(lines, 5.0) == 5.0
+    return "4 forms read, 3 other lines left"
+
+
 class LookWorld(DeviceWorld):
     """DeviceWorld with the second level's four look tests (round 335):
     from TESTS_FROM seconds, test k waits for the pitch at or past 15
@@ -1831,6 +2054,12 @@ def look_counts():
         status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
                                               "--answer-device", "--device-near", "0.1"), stage.env())
         assert status != 0 and "--device-near is a distance" in err, err
+        # (6 is the default since round 336: the device answer takes over
+        # as the walk begins)
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--answer-device"), stage.env())
+        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        assert status == 0 and settings["answer_device"]["near"] == 6.0 == run.DEVICE_NEAR, settings["answer_device"]
         status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
                                               "--look-by", "camera"), stage.env())
         settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
