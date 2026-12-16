@@ -18,11 +18,16 @@ The first start compiles the game (some minutes); later starts reuse the
 objects.
 
 The ways out. The link runs in a session of its own, so the terminal's
-Ctrl+C reaches this script alone: it hands the interrupt to the running
-game (which ends as it does when the window is closed), and the link then
-writes its report and deletes the run's fresh folder as after any run.
-While the game is still being built, or at a second Ctrl+C, the link
-itself is stopped. A hang-up or termination signal is treated the same.
+Ctrl+C reaches this script alone, which hands it on the way the link
+takes it: port/link.py since lane 7's round 322 starts the game with the
+interrupt ignored and ends the run itself at one, as at its time limit,
+so the interrupt goes to the link (a second one ends the run at once);
+with an older link it goes to the running game (which ends as it does
+when the window is closed). Either way the link then writes its report
+and deletes the run's fresh folder as after any run. While the game is
+still being built, or at a further Ctrl+C, the link itself is stopped.
+A hang-up or termination signal is treated the same. (demo.py reads which
+way from the game's ignored signals.)
 
 What it sets for the run, and nothing else of the port's switches:
 
@@ -44,8 +49,11 @@ What it sets for the run, and nothing else of the port's switches:
         outputs: timing"); its wave file switch taken out (the file would
         take the sound's place)
     without --sound: the sound's switches taken out, so the sound stays off
+    HALO2_PORT_XBE with --xbe (below; else the environment's passes through)
     a scripted gamepad and the frame file taken out of the environment:
         nothing presses buttons
+
+and to the link, --stand-in g_484b38 (below; --no-stand-ins leaves it out).
 
 A keyboard and mouse map of your own (HALO2_PORT_WINDOW_MAP or
 HALO2_PORT_WINDOW_MAP_FILE, --map-file), the mouse's sensitivity
@@ -62,19 +70,27 @@ the display it finds. --driver dummy (or offscreen) is for a check with no
 display: the window library then shows nothing anywhere, and the display's
 variables are taken out of the run's environment.
 
-Until the graphics device hands its frames to the window itself (one call
-in port/graphics, asked of its lane: README.md, "Requests"), the build is
-made in a scratch tree under build/port/window/demo-tree: links to the
-game's source and a copy of port/ in which that one call is added to a
-copy of the device's present. The tree's own files are not changed. Once
-the call is in port/graphics, the build is made in the tree itself.
+The first campaign level needs two things the game source does not give
+yet (port/link/README.md, "Where the run stops"): stop 8, the physics
+solver's scratch block, which nothing in the source sets, is passed with
+the link's stand-in for it (--stand-in g_484b38, added while the tree's
+port/link/stand_ins.cpp offers it; --no-stand-ins leaves it out); and
+stop 9, the physics library's start-up values, which port/library's
+loader reads from your own copy of the game's executable: --xbe FILE
+names it (HALO2_PORT_XBE), or the loader finds it as default.xbe at the
+root of the data folder. Without them the menus play and the first
+level's load ends at its first physics step.
+
+The graphics device hands each presented frame to the window itself
+(port/graphics/graphics_target.c). In a tree whose device does not (no
+call of port_window_present in port/graphics), there is nothing to show:
+demo.py then refuses to run, and its dry run says so.
 """
 
 import argparse
 import os
 import pathlib
 import re
-import shutil
 import signal
 import subprocess
 import sys
@@ -130,40 +146,18 @@ WINDOW_KEYS = [
     ("F11, Alt+Enter", "full screen on and off (the window's own; drag the window's edges to resize it)"),
 ]
 
-# the one call asked of the graphics lane (README.md, "Requests"), for the
-# scratch tree's copy of port/graphics/graphics_target.c
-CALL_BEFORE = "void port_target_present(void)\n"
-CALL_AFTER = "\tport_frame_file(&target);\n"
-CALL_HELPER = """#include "../window/window.h"
-
-/* the window (port/window): the frame as the frame file has it; added to
-   this scratch copy by port/window/demo.py */
-static void port_window_frame(struct port_target const *target)
-{
-	static unsigned char *pixels;
-	static size_t room;
-	size_t bytes = (size_t)target->width * target->height * 4;
-	if (!port_window_wanted())
-		return;
-	if (!port_vulkan_on())
-	{
-		port_window_present(target->bits, target->width, target->height, target->pitch, target->format);
-		return;
-	}
-	if (bytes > room)
-	{
-		unsigned char *more = realloc(pixels, bytes);
-		if (!more)
-			return;
-		pixels = more;
-		room = bytes;
-	}
-	if (port_backend_read_back_buffer(pixels, (unsigned)room) == bytes)
-		port_window_present(pixels, target->width, target->height, target->width * 4, target->format);
-}
-
-"""
-CALL_LINE = "\tport_window_frame(&target);\n"
+# the link's stand-ins for the game source's open questions on the way into
+# the first campaign level (port/link/stand_ins.cpp, one block a name),
+# passed with --stand-in while the tree's file offers them: the name and
+# what it stands in for
+STAND_INS = [("g_484b38", "stop 8, the physics solver's scratch block")]
+STAND_INS_FILE = "port/link/stand_ins.cpp"
+STAND_IN_RE = re.compile(r"^\s*#\s*if(?:def\s+|\s+defined\s*\(?\s*)PORT_LINK_STAND_IN_(\w+)", re.M)
+# the physics library's start-up values: the loader in port/library reads
+# them from the player's executable, named by HALO2_PORT_XBE or found at
+# the root of the data folder under this name
+XBE_NAME = "default.xbe"
+XBE_SETTING = "HALO2_PORT_XBE"
 
 
 def queue_limits(root):
@@ -205,6 +199,15 @@ def run_lines(text):
     return window[:4] + (["..."] if len(window) > 8 else []) + window[4:][-4:], sound
 
 
+def level_lines(text):
+    """the first level's lines in a run's log: each stand-in the link gave
+    (port/link/stand_ins.cpp's "port link: stand-in: " lines) and the
+    loader's word on the physics library's start-up values (it says when
+    they were not found)"""
+    return [line for line in text.splitlines()
+            if line.startswith("port link: stand-in: ") or "start-up values" in line.lower()]
+
+
 def run_logs(out, began):
     """the logs of this run in the link's output folder: the run's own
     (run.log) and, with the link's --windows, the Windows program's
@@ -226,38 +229,41 @@ def device_hands_frames(root):
                for p in sorted((root / "port" / "graphics").glob("*.c")))
 
 
-def with_window_call(text):
-    """the device's present (graphics_target.c's text) with the window's
-    helper put before port_target_present and its call after the frame
-    file's; None when the text is not as expected"""
-    present = text.find(CALL_BEFORE)
-    call = text.find(CALL_AFTER, present) if present >= 0 else -1
-    if present < 0 or call < 0:
-        return None
-    call += len(CALL_AFTER)
-    return text[:present] + CALL_HELPER + text[present:call] + CALL_LINE + text[call:]
+def stand_ins(root):
+    """the stand-ins of STAND_INS that the tree's port/link/stand_ins.cpp
+    offers, [(name, what it stands in for)]; none when the file is not
+    there (the link would refuse a name it does not offer)"""
+    try:
+        offered = STAND_IN_RE.findall((root / STAND_INS_FILE).read_text(errors="replace"))
+    except OSError:
+        return []
+    return [(name, why) for name, why in STAND_INS if name in offered]
 
 
-def scratch_tree():
-    """build/port/window/demo-tree: links to the game's source, a copy of
-    port/ (file times kept, so the link's --reuse still holds) and the one
-    call added to the copy of the device's present. Returns the tree, or
-    None with a message when the copy's text is not as expected."""
-    tree = OUT / "demo-tree"
-    (tree / "build").mkdir(parents=True, exist_ok=True)
-    for name in ("src", "include", "config"):
-        link = tree / name
-        if not link.is_symlink():
-            link.symlink_to(ROOT / name)
-    if (tree / "port").exists():
-        shutil.rmtree(tree / "port")
-    shutil.copytree(ROOT / "port", tree / "port", ignore=shutil.ignore_patterns("__pycache__"))
-    target = tree / "port" / "graphics" / "graphics_target.c"
-    text = with_window_call(target.read_text())
-    if text is None:
-        return None
-    target.write_text(text)
-    return tree
+def loader_in_tree(root):
+    """whether the tree's port/library has the loader of the physics
+    library's start-up values (it reads XBE_SETTING)"""
+    return any(XBE_SETTING in p.read_text(errors="replace") for p in sorted((root / "port" / "library").glob("*.c")))
+
+
+def start_up_values(xbe, environment, data, loader):
+    """where the physics library's start-up values come from: (settings,
+    the dry run's words), or an error's text. xbe: --xbe's file; else the
+    environment's XBE_SETTING passes through; else the loader's own look
+    at the data folder's root. loader: whether the tree has the loader."""
+    if xbe and not os.path.isfile(xbe):
+        return "--xbe must name your copy of the game's executable (a file), not %s" % xbe
+    if not loader:
+        return {}, "this tree has no loader for them (port/library): the first level stops at its first physics " \
+                   "step (stop 9)"
+    if xbe:
+        return {XBE_SETTING: os.path.abspath(xbe)}, "from the executable --xbe names"
+    if environment.get(XBE_SETTING):
+        return {}, "from the executable %s names (from the environment)" % XBE_SETTING
+    if os.path.isfile(os.path.join(data, XBE_NAME)):
+        return {}, "from %s at the root of the data folder (the loader finds it there)" % XBE_NAME
+    return {}, "none found: the first level stops at its first physics step (stop 9); --xbe FILE names your " \
+               "copy of the game's executable (or put it at the root of the data folder as %s)" % XBE_NAME
 
 
 def running_game(link_pid, out):
@@ -285,17 +291,37 @@ def running_game(link_pid, out):
     return None
 
 
+def ignores_interrupt(pid):
+    """whether the process ignores the interrupt signal (the ignored
+    signals' mask in /proc/PID/status): port/link.py since lane 7's round
+    322 starts the game so and ends the run itself at an interrupt"""
+    try:
+        with open("/proc/%d/status" % pid) as f:
+            for line in f:
+                if line.startswith("SigIgn:"):
+                    return bool(int(line.split()[1], 16) & (1 << (signal.SIGINT - 1)))
+    except (OSError, ValueError, IndexError):
+        pass
+    return False
+
+
 def run_link(command, tree, env, out):
-    """runs the link in a session of its own and waits for it; an
-    interrupt, hang-up or termination signal to this script goes to the
-    running game as an interrupt (the link then ends its run as usual),
-    and to the link's whole session while there is no game yet or when
-    the signal comes again. Returns the link's exit status."""
+    """runs the link in a session of its own and waits for it. An
+    interrupt, hang-up or termination signal to this script ends the
+    running game the way the link takes it: where the game ignores the
+    interrupt (the link's own way since lane 7's round 322), it goes to
+    the link, which ends the run as at its time limit, and at a second
+    signal ends it at once (the report is written either way); where the
+    game does not, it goes to the game as an interrupt (the end the
+    window's close gives; the link then ends its run as usual). With no
+    game yet, or at a later signal, it goes to the link's whole session.
+    Returns the link's exit status."""
     asked = []
     names = [signal.SIGINT, signal.SIGTERM] + ([signal.SIGHUP] if hasattr(signal, "SIGHUP") else [])
     before = dict((number, signal.signal(number, lambda number, frame: asked.append(number))) for number in names)
     link = subprocess.Popen(command, cwd=tree, env=env, start_new_session=True)
     handled = 0
+    to_link = False             # the link ends the run itself at an interrupt
     try:
         while True:
             try:
@@ -306,8 +332,16 @@ def run_link(command, tree, env, out):
                 continue
             handled = len(asked)
             game = running_game(link.pid, out) if handled == 1 else None
+            if game and ignores_interrupt(game):
+                to_link = True
             try:
-                if game:
+                if to_link and handled <= 2:
+                    print("demo.py: ending the run (the interrupt goes to the link, which ends the run as at its time "
+                          "limit and writes its report)" if handled == 1 else
+                          "demo.py: ending the run at once (a second interrupt to the link; it still writes its report)")
+                    sys.stdout.flush()
+                    os.kill(link.pid, signal.SIGINT)
+                elif game:
                     print("demo.py: ending the run (the interrupt goes to the game; the link then writes its report)")
                     sys.stdout.flush()
                     os.kill(game, signal.SIGINT)
@@ -343,6 +377,13 @@ def main():
     ap.add_argument("--sound-queue", metavar="MS", help="with --sound, the sound's queue in milliseconds (default: "
                                                         "the largest the tree's sound takes, at most %d)" %
                                                         QUEUE_DEFAULT_MOST)
+    ap.add_argument("--xbe", metavar="FILE", help="your copy of the game's executable, from which the port reads the "
+                                                  "physics library's start-up values, which the first level needs "
+                                                  "(default: HALO2_PORT_XBE, else %s at the root of the data folder)"
+                                                  % XBE_NAME)
+    ap.add_argument("--no-stand-ins", action="store_true", help="leave out the link's stand-in for stop 8 (the "
+                                                                "physics solver's scratch block), which the first "
+                                                                "level needs while the game source does not set it")
     ap.add_argument("--map-file", metavar="FILE", help="a keyboard and mouse map file (README.md, \"The map\")")
     ap.add_argument("--driver", metavar="NAME", help="the window library's video driver; dummy and offscreen show "
                                                      "nothing anywhere (a check with no display)")
@@ -369,10 +410,24 @@ def main():
         print("demo.py: --sound-queue goes with --sound (the sound is off without it)", file=sys.stderr)
         return 2
     in_tree = device_hands_frames(ROOT)
+    if not in_tree and not args.dry_run:
+        print("demo.py: the graphics device in this tree does not hand its frames to the window (no call of "
+              "port_window_present in port/graphics), so there would be nothing to show; run it in a tree whose "
+              "device does (main since the port's window call landed)", file=sys.stderr)
+        return 2
     sound = sound_settings(args.sound, args.sound_queue, os.environ, queue_limits(ROOT))
     if isinstance(sound, str):
         print("demo.py: " + sound, file=sys.stderr)
         return 2
+    values = start_up_values(args.xbe, os.environ, data, loader_in_tree(ROOT))
+    if isinstance(values, str):
+        print("demo.py: " + values, file=sys.stderr)
+        return 2
+    values, values_said = values
+    given = [word.split("=", 1)[1] if word.startswith("--stand-in=") else args.link[i + 1]
+             for i, word in enumerate(args.link)
+             if word.startswith("--stand-in=") or (word == "--stand-in" and i + 1 < len(args.link))]
+    standing = [] if args.no_stand_ins else [(name, why) for name, why in stand_ins(ROOT) if name not in given]
 
     env = dict(os.environ)
     for name in REMOVED:
@@ -391,6 +446,7 @@ def main():
     if args.map_file:
         settings["HALO2_PORT_WINDOW_MAP_FILE"] = os.path.abspath(args.map_file)
     settings.update(sound)
+    settings.update(values)
     removed = [name for name in REMOVED if name in os.environ and name not in settings]
     if args.driver:
         settings["HALO2_PORT_WINDOW_DRIVER"] = args.driver
@@ -411,12 +467,14 @@ def main():
     command = [sys.executable, "port/link.py", "--compiler", "clang", "--tag", args.tag, "--reuse", "--port-opt", "3"]
     if args.root:
         command += ["--port-root", os.path.abspath(args.root), "--keep-run-files"]
+    for name, _ in standing:
+        command += ["--stand-in", name]
     command += ["--run", "%g" % args.seconds] + args.link
 
     print("port window demo: the whole game in a window, %s" % (
         "built in this tree" if in_tree else
-        "built in a scratch tree (build/port/window/demo-tree) whose copy of the graphics device hands its frames to "
-        "the window: the tree's own device does not call the window yet"))
+        "not runnable in this tree: its graphics device does not hand its frames to the window (no call of "
+        "port_window_present in port/graphics)"))
     for name in sorted(settings):
         print("  %s=%s" % (name, settings[name]))
     if removed:
@@ -424,26 +482,32 @@ def main():
     print("  the sound: " + ("off (--sound turns it on)" if not sound else
                              "on, through the host's %s output, with a queue of %s ms" % (
                                  sound["HALO2_PORT_SOUND_OUTPUT"], sound["HALO2_PORT_SOUND_QUEUE_MS"])))
+    print("  the first level: " + ("; ".join("the link's stand-in for %s (%s)" % (why, name) for name, why in standing)
+                                   or "no stand-in of demo.py's (%s)" % (
+                                       "--no-stand-ins" if args.no_stand_ins else
+                                       "given after --" if given else "the tree's link offers none it adds")))
+    print("  the physics library's start-up values: " + values_said)
     print("  command: " + " ".join(command))
     print("the controls (the default map; closing the window or Ctrl+C here ends the run):")
     print("\n".join("  " + line for line in controls_table()))
     if args.dry_run:
         return 0
 
-    tree = ROOT if in_tree else scratch_tree()
-    if tree is None:
-        print("demo.py: port/graphics/graphics_target.c is not as this script expects (no present call to add the "
-              "window's call after); the window's call must be in port/graphics itself", file=sys.stderr)
-        return 2
     sys.stdout.flush()
     began = time.time()
-    status = run_link(command, tree, env, tree / "build" / "port" / args.tag)
+    status = run_link(command, ROOT, env, ROOT / "build" / "port" / args.tag)
     if status < 0:
         status = 128 - status       # the link ended by a signal: the shell's number for it
-    for log in run_logs(tree / "build" / "port" / args.tag, began):
+    for log in run_logs(ROOT / "build" / "port" / args.tag, began):
         window, said = run_lines(log.read_text(errors="replace"))
         print("the window's own lines in the run's log (%s):" % log)
         print("\n".join("  " + line for line in window) or "  none: the window did not open")
+        level = level_lines(log.read_text(errors="replace"))
+        if level:
+            # the stand-in's line, and the loader's when the start-up values
+            # were not found (the first level then stops at stop 9)
+            print("the first level's lines in the run's log:")
+            print("\n".join("  " + line for line in level))
         if sound:
             # the output's choice or its failure, and its losses at the end
             # (a run stopped at its time limit prints no end-of-run line)

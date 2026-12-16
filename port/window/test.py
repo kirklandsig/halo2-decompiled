@@ -65,7 +65,10 @@ its video part only). The modes:
 Also checked without a build or a run of the game: demo.py's controls
 table against the default map, what its dry run would set (the sound off
 unless --sound, and with it lane 11's host output and a queue within the
-limits the tree's sound takes), the lines it picks out of a run's logs,
+limits the tree's sound takes; the link's stand-in for stop 8 and where
+the physics library's start-up values come from), its refusal in a tree
+whose graphics device does not call the window, the lines it picks out
+of a run's logs,
 and its ways out (an interrupt goes to the running game and the link ends its run as
 usual; with no game yet it stops the link), with stand-ins for the link
 and the game.
@@ -335,38 +338,43 @@ def demo_checks(log):
                    "FAIL", "demo", "demo.py --fullscreen sets HALO2_PORT_WINDOW_FULLSCREEN=1"))
     checks.append(("PASS" if sum(1 for line in lines if line.startswith("  ") and "  " in line.strip()) >=
                    len(demo.CONTROLS) else "FAIL", "demo", "demo.py prints the controls table"))
-    # the tree the build is made in: this tree itself once the graphics
-    # device calls the window (README.md, "Requests"), else the scratch tree
+    # the tree: demo.py builds in the tree itself, and only where the
+    # graphics device calls the window; elsewhere a run is refused
     in_tree = demo.device_hands_frames(ROOT)
     said = next((line for line in lines if line.startswith("port window demo: ")), "")
     checks.append(("PASS" if ("built in this tree" in said) == in_tree and
-                   ("built in a scratch tree" in said) == (not in_tree) else "FAIL", "demo",
-                   "demo.py's dry run says where it builds: %s (the graphics device here %s the window)" % (
-                       "this tree" if in_tree else "a scratch tree", "calls" if in_tree else "does not call")))
-    target = (ROOT / "port" / "graphics" / "graphics_target.c").read_text()
-    added = demo.with_window_call(target)
+                   ("not runnable in this tree" in said) == (not in_tree) and
+                   in_tree == any("port_window_present(" in f.read_text(errors="replace")
+                                  for f in (ROOT / "port" / "graphics").glob("*.c")) else "FAIL", "demo",
+                   "demo.py's dry run says whether this tree can run it: %s (the graphics device here %s the window)"
+                   % ("built in this tree" if in_tree else "not runnable here", "calls" if in_tree else
+                      "does not call")))
     fake = OUT / "demo-fake-tree"
     if fake.exists():
         shutil.rmtree(fake)
     (fake / "port" / "graphics").mkdir(parents=True)
-    if added is not None:
-        (fake / "port" / "graphics" / "graphics_target.c").write_text(added)
-    body = added[added.find(demo.CALL_BEFORE):] if added else ""
-    body = body[:body.find("\n}\n") + 3] if body else ""
-    if in_tree:
-        checks.append(("PASS" if "port_window_present" in target else "FAIL", "demo",
-                       "the graphics device calls the window: demo.py builds in this tree and adds nothing"))
-    else:
-        checks.append(("PASS" if added is not None and added.count(demo.CALL_HELPER) == 1 and
-                       body.count(demo.CALL_LINE) == 1 and
-                       body.find(demo.CALL_AFTER + demo.CALL_LINE) >= 0 and
-                       demo.device_hands_frames(fake) else "FAIL", "demo",
-                       "the scratch tree's device: the window's helper once, its call once in port_target_present "
-                       "right after the frame file's, and demo.py would then build in that tree itself"))
-    checks.append(("PASS" if demo.with_window_call("void other(void)\n{\n}\n") is None and
+    (fake / "port" / "window").mkdir(parents=True)
+    shutil.copy(WINDOW / "demo.py", fake / "port" / "window" / "demo.py")
+    (fake / "port" / "graphics" / "graphics_target.c").write_text("void port_target_present(void)\n{\n}\n")
+    p = subprocess.run([sys.executable, "port/window/demo.py", "--data", str(data), "--driver", "dummy",
+                        "--seconds", "1"], cwd=fake, capture_output=True, text=True, errors="replace", env=env)
+    log.append("$ (in %s) demo.py --data ... --driver dummy --seconds 1\n%s%s" % (fake, p.stdout, p.stderr))
+    refused = p.returncode == 2 and "does not hand its frames to the window" in p.stderr and not p.stdout and \
+        not (fake / "build").exists()
+    p = subprocess.run([sys.executable, "port/window/demo.py", "--data", str(data), "--driver", "dummy", "--dry-run"],
+                       cwd=fake, capture_output=True, text=True, errors="replace", env=env)
+    dry_said = p.returncode == 0 and "not runnable in this tree" in p.stdout
+    (fake / "port" / "graphics" / "graphics_target.c").write_text(
+        "void port_target_present(void)\n{\n\tport_window_present(0, 0, 0, 0, 0);\n}\n")
+    p = subprocess.run([sys.executable, "port/window/demo.py", "--data", str(data), "--driver", "dummy", "--dry-run"],
+                       cwd=fake, capture_output=True, text=True, errors="replace", env=env)
+    checks.append(("PASS" if refused and dry_said and p.returncode == 0 and
+                   "built in this tree" in p.stdout.splitlines()[0] and
                    not demo.device_hands_frames(OUT / "demo-no-such-tree") else "FAIL", "demo",
-                   "demo.py adds nothing to a device it does not recognise, and finds no call where there is no "
-                   "device"))
+                   "in a tree whose graphics device does not call the window demo.py refuses to run (exit 2, one "
+                   "line, nothing built, no scratch tree) and its dry run says so; with the call it builds in "
+                   "that tree; no call is found where there is no device"))
+    checks += demo_level(log, demo, env, data, lines, fake)
     shutil.rmtree(fake)
     shutil.rmtree(data)
     p = run([sys.executable, "port/window/demo.py", "--dry-run", "--data", str(OUT / "demo-data"), "--driver", "dummy"],
@@ -374,6 +382,112 @@ def demo_checks(log):
     checks.append(("PASS" if p.returncode == 2 and "maps folder" in p.stderr else "FAIL", "demo",
                    "demo.py refuses a data folder with no maps folder in it (exit %d)" % p.returncode))
     return checks + demo_sound(log, demo, env) + demo_ways_out(log)
+
+
+def demo_level(log, demo, env, data, lines, fake):
+    """demo.py on the way into the first campaign level: the link's
+    stand-in for stop 8 while the tree's link offers it, and where the
+    physics library's start-up values come from (stop 9); lines: the dry
+    run's in this tree with --driver dummy; fake: a made-up tree"""
+    checks = []
+    dry = [sys.executable, "port/window/demo.py", "--dry-run", "--data", str(data), "--driver", "dummy"]
+    # the stand-ins the tree's link offers, read by the link itself
+    spec = importlib.util.spec_from_file_location("port_window_link", ROOT / "port" / "link.py")
+    link = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(link)
+        offered = link.stand_ins_offered(ROOT)
+    except Exception as e:              # noqa: BLE001 (any failure of another lane's file is reported, not raised)
+        offered = None
+        log.append("port/link.py could not be read for its stand-ins: %r" % e)
+    ours = [name for name, _ in demo.stand_ins(ROOT)]
+    command = next((line for line in lines if line.startswith("  command: ")), "")
+    level = next((line for line in lines if line.startswith("  the first level: ")), "")
+    wanted = [name for name, _ in demo.STAND_INS if offered is not None and name in offered]
+    checks.append(("PASS" if offered is not None and ours == wanted and
+                   all(command.count("--stand-in " + name) == 1 for name in ours) and
+                   command.count("--stand-in") == len(ours) and
+                   all(name in level for name in ours) and
+                   (ours or "offers none" in level) else "FAIL", "demo",
+                   "demo.py passes the link's stand-ins for the first level that the tree's link offers (%s), each "
+                   "once, and its dry run names them" % (", ".join(ours) or "none here")))
+    p_none = run(dry + ["--no-stand-ins"], log, env=env)
+    p_given = run(dry + ["--", "--stand-in", "g_484b38"], log, env=env)
+    p_given2 = run(dry + ["--", "--stand-in=g_484b38"], log, env=env)
+    command_none = next((x for x in p_none.stdout.splitlines() if x.startswith("  command: ")), "")
+    command_given = next((x for x in p_given.stdout.splitlines() if x.startswith("  command: ")), "")
+    command_given2 = next((x for x in p_given2.stdout.splitlines() if x.startswith("  command: ")), "")
+    checks.append(("PASS" if p_none.returncode == 0 and "--stand-in" not in command_none and
+                   "--no-stand-ins" in p_none.stdout and
+                   p_given.returncode == 0 and command_given.count("--stand-in g_484b38") == 1 and
+                   p_given2.returncode == 0 and command_given2.count("g_484b38") == 1 and
+                   (not ours or "given after --" in p_given.stdout) else "FAIL", "demo",
+                   "demo.py --no-stand-ins leaves the stand-in out; a stand-in given after -- is passed once, as given"))
+    # the stand-ins' file of a made-up tree: both forms of the test, another
+    # name alone, no file
+    stand = fake / "port" / "link" / "stand_ins.cpp"
+    stand.parent.mkdir(parents=True, exist_ok=True)
+    stand.write_text("#ifdef PORT_LINK_STAND_IN_g_484b38\n#endif\n")
+    plain = demo.stand_ins(fake)
+    stand.write_text("#if defined(PORT_LINK_STAND_IN_g_484b38)\n#endif\n")
+    defined = demo.stand_ins(fake)
+    stand.write_text("#ifdef PORT_LINK_STAND_IN_g_other\n#endif\n")
+    other = demo.stand_ins(fake)
+    stand.unlink()
+    checks.append(("PASS" if [n for n, _ in plain] == [n for n, _ in defined] == ["g_484b38"] and other == [] and
+                   demo.stand_ins(fake) == [] else "FAIL", "demo",
+                   "demo.py reads the offered stand-ins as the link does (#ifdef and #if defined), and passes none "
+                   "the tree's link does not offer or when it has no stand-ins' file"))
+    # where the physics library's start-up values come from (made-up files
+    # only: an empty file stands for the executable)
+    work = OUT / "demo-xbe"
+    if work.exists():
+        shutil.rmtree(work)
+    (work / "data" / "maps").mkdir(parents=True)
+    exe = work / "made-up.xbe"
+    exe.write_bytes(b"")
+    loader = demo.loader_in_tree(ROOT)
+    none = demo.start_up_values(None, {}, str(work / "data"), True)
+    named = demo.start_up_values(str(exe), {}, str(work / "data"), True)
+    relative = demo.start_up_values(os.path.relpath(exe), {}, str(work / "data"), True)
+    missing = demo.start_up_values(str(work / "no-such.xbe"), {}, str(work / "data"), True)
+    from_env = demo.start_up_values(None, {demo.XBE_SETTING: str(exe)}, str(work / "data"), True)
+    no_loader = demo.start_up_values(str(exe), {}, str(work / "data"), False)
+    (work / "data" / demo.XBE_NAME).write_bytes(b"")
+    beside = demo.start_up_values(None, {}, str(work / "data"), True)
+    checks.append(("PASS" if none[0] == {} and "none found" in none[1] and "stop 9" in none[1] and
+                   named[0] == relative[0] == {demo.XBE_SETTING: str(exe.resolve())} and isinstance(missing, str) and
+                   from_env[0] == {} and "from the environment" in from_env[1] and
+                   no_loader[0] == {} and "no loader" in no_loader[1] and
+                   beside[0] == {} and beside[1].startswith("from %s at the root of the data folder" % demo.XBE_NAME) and
+                   "none found" not in beside[1] else "FAIL", "demo",
+                   "the physics library's start-up values: --xbe's file set as %s, a file that is not there "
+                   "refused, the environment's passed through, the loader's own find at the data folder's root "
+                   "named, none found said (stop 9), a tree with no loader said" % demo.XBE_SETTING))
+    p = run(dry + ["--xbe", str(exe)], log, env=env)
+    p_bad = run(dry + ["--xbe", str(work / "no-such.xbe")], log, env=env)
+    p_quiet = run(dry, log, env=env)
+    p_env = run(dry, log, env=dict(env, **{demo.XBE_SETTING: str(exe)}))
+    env_lines = p_env.stdout.splitlines()
+    env_taken = next((x for x in env_lines if "taken out of the run's environment" in x), "")
+    env_said = next((x for x in env_lines if x.startswith("  the physics library's start-up values: ")), "")
+    said = next((x for x in p_quiet.stdout.splitlines()
+                 if x.startswith("  the physics library's start-up values: ")), "")
+    has_lib = (ROOT / "port" / "library").is_dir() and any(
+        demo.XBE_SETTING in f.read_text(errors="replace") for f in (ROOT / "port" / "library").glob("*.c"))
+    checks.append(("PASS" if loader == has_lib and p.returncode == 0 and
+                   (("  %s=%s" % (demo.XBE_SETTING, exe.resolve()) in p.stdout.splitlines()) == loader) and
+                   p_bad.returncode == 2 and "--xbe must name" in p_bad.stderr and
+                   (("none found" in said) if loader else ("no loader" in said)) and
+                   p_env.returncode == 0 and demo.XBE_SETTING not in env_taken and
+                   not any(x.startswith("  %s=" % demo.XBE_SETTING) for x in env_lines) and
+                   (("from the environment" in env_said) if loader else ("no loader" in env_said)) else "FAIL", "demo",
+                   "demo.py's dry run with --xbe: %s; a file that is not there refused; the environment's %s passed "
+                   "through as it is; without either, the dry run says %s" % ("%s set (this tree has the loader)" % demo.XBE_SETTING if loader else
+                           "nothing set (this tree has no loader)", demo.XBE_SETTING,
+                           "none was found" if loader else "there is no loader")))
+    shutil.rmtree(work)
+    return checks
 
 
 def demo_sound(log, demo, env):
@@ -490,6 +604,14 @@ def demo_sound(log, demo, env):
                    else "FAIL", "demo",
                    "after a run demo.py prints the window's first and last four lines of the run's log and every "
                    "line of the sound's (its choice of output, its losses)"))
+    stand = "port link: stand-in: g_484b38 points at a zero-filled record of 64 bytes (stop 8: the physics solver's " \
+            "scratch block)"
+    loader = "Physics library start-up values were not found. Set HALO2_PORT_XBE."
+    level = demo.level_lines("\n".join(["port link: building", stand, "port window: line 1", loader,
+                                        "  port link: stand-in: not at the start", "sound: auto output: alsa"]))
+    checks.append(("PASS" if level == [stand, loader] and demo.level_lines(made_up) == [] else "FAIL", "demo",
+                   "after a run demo.py prints the first level's lines of the run's log: the link's stand-in and the "
+                   "loader's word on the physics library's start-up values, and nothing else"))
     # the logs it reads them from: the run's, and the Windows program's
     # (the link's --windows), each only when written since the run began
     out = OUT / "demo-logs"
@@ -515,10 +637,26 @@ def demo_sound(log, demo, env):
 
 # demo.py's ways out are tested with stand-ins, so nothing is built and no
 # game runs: a "link" that starts a "game" from its output folder (a copy of
-# the system's sleep program) and waits for it as port/link.py does, or
-# that only waits (the build), and a driver that calls demo.py's run_link
-DEMO_LINK = '''import subprocess, sys, time
+# the system's sleep program) and waits for it as port/link.py did before
+# lane 7's round 322 (1), or as it does since (2: the game started with the
+# interrupt ignored, and the link itself ends the run at an interrupt as at
+# its time limit, with the signal the time limit sends), or that only waits
+# (the build, 0), and a driver that calls demo.py's run_link
+DEMO_LINK = '''import signal, subprocess, sys, time
 out, game, result = sys.argv[1:4]
+if game == "2":
+    before = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    child = subprocess.Popen([out + "/game", "30"])
+    signal.signal(signal.SIGINT, before)
+    open(result + ".started", "w").write("game")
+    try:
+        status = child.wait()
+        open(result, "w").write("the game ended with status %d by itself" % status)
+    except KeyboardInterrupt:
+        child.send_signal(signal.SIGTERM)
+        status = child.wait()
+        open(result, "w").write("the link ended the run as at its time limit: the game ended with status %d" % status)
+    sys.exit(0)
 if game == "1":
     child = subprocess.Popen([out + "/game", "30"])
     open(result + ".started", "w").write("game")
@@ -545,8 +683,9 @@ print("link status %d" % status)
 def demo_ways_out(log):
     """an interrupt to demo.py's process group (as the terminal's Ctrl+C
     reaches it; the link is in a session of its own): with a game running
-    it goes to the game and the link ends its run as usual; with none it
-    stops the link"""
+    it goes to the game and the link ends its run as usual, or, where the
+    game ignores the interrupt, to the link, which ends the run itself;
+    with no game it stops the link"""
     checks = []
     work = OUT / "demo-ways"
     shutil.rmtree(work, ignore_errors=True)
@@ -559,7 +698,7 @@ def demo_ways_out(log):
     (work / "link.py").write_text(DEMO_LINK)
     (work / "drive.py").write_text(DEMO_DRIVER)
     said = {}
-    for label, game in (("game", "1"), ("build", "0")):
+    for label, game in (("game", "1"), ("build", "0"), ("link", "2")):
         result = work / (label + ".txt")
         cmd = [sys.executable, str(work / "drive.py"), str(WINDOW), str(work / "link.py"), str(out), game, str(result)]
         driver = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
@@ -588,6 +727,13 @@ def demo_ways_out(log):
     checks.append(("PASS" if result == "the link was interrupted" and "link status 7" in text and
                    "stopping the link" in text else "FAIL", "demo",
                    "an interrupt to demo.py with no game running yet stops the link"))
+    text, result = said["link"]
+    checks.append(("PASS" if result == "the link ended the run as at its time limit: the game ended with status %d" %
+                   -signal.SIGTERM and "link status 0" in text and "the interrupt goes to the link" in text else
+                   "FAIL", "demo",
+                   "with a link that starts the game with the interrupt ignored and ends the run itself (port/link.py "
+                   "since lane 7's round 322), an interrupt to demo.py goes to the link, which ends the run as at its "
+                   "time limit and goes on to its own end"))
     shutil.rmtree(work, ignore_errors=True)
     return checks
 
@@ -831,6 +977,26 @@ def window_lines(err):
     return [line for line in err.splitlines() if line.startswith("port window: ")]
 
 
+def host_library_link():
+    """a link to the host's 32-bit window library (as the system's library
+    list gives it) in a folder whose path is long, or None"""
+    try:
+        listing = subprocess.run(["ldconfig", "-p"], capture_output=True, text=True).stdout
+    except OSError:
+        return None
+    path = next((line.split("=>")[-1].strip() for line in listing.splitlines()
+                 if line.strip().startswith(LIBRARY + " (") and "64" not in line.split("=>")[0]), None)
+    if not path or not os.path.isfile(path):
+        return None
+    folder = OUT / ("a-folder-whose-name-is-long-enough-to-push-the-rest-of-the-line-out-" * 2)
+    folder.mkdir(parents=True, exist_ok=True)
+    link = folder / LIBRARY
+    if link.is_symlink() or link.exists():
+        link.unlink()
+    link.symlink_to(path)
+    return link
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--frame-file", metavar="FILE", help="a frame file of the graphics device to show and read back")
@@ -928,9 +1094,25 @@ def main():
                            "map: the opening line names the map that rules and its six bindings"))
             map_file = OUT / "keyboard-map.txt"
             map_file.write_text(MAP_FILE_LINES)
-            c, out, err = run_mode(exe, "map-file", ["map-file"],
-                                   dict(driver("offscreen"), HALO2_PORT_WINDOW_MAP_FILE=str(map_file)), log)
+            # the library named by a long path (a link to the host's own
+            # 32-bit library in a deep folder): the opening line names the
+            # file alone, with its version and driver still on the line
+            linked = host_library_link()
+            extra = dict(driver("offscreen"), HALO2_PORT_WINDOW_MAP_FILE=str(map_file))
+            if linked:
+                extra["HALO2_PORT_WINDOW_LIBRARY"] = str(linked)
+            c, out, err = run_mode(exe, "map-file", ["map-file"], extra, log)
             checks += c
+            if linked:
+                lines = window_lines(err)
+                checks.append(("PASS" if any(("window library %s " % LIBRARY) in line and
+                                             "video driver offscreen; " in line and str(linked.parent) not in line
+                                             for line in lines) else "FAIL", "fallback",
+                               "map-file, the library by a path of %d characters: the opening line names its file "
+                               "alone, with its version and video driver" % len(str(linked))))
+            else:
+                print("map-file: the host's 32-bit window library's path not found (ldconfig): the long path's "
+                      "check skipped")
             extra = driver("offscreen")
             extra["HALO2_PORT_GAMEPADS"] = None  # the event-device backend on (an empty folder to search)
             c, out, err = run_mode(exe, "beside", ["beside"], extra, log)
