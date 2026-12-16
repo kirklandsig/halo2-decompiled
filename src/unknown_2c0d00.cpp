@@ -2183,6 +2183,16 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // keeping `vehicle_index` with `dot3f`/`dot3f_kij` 860 each (3715 B; + sphere/object bundle 859); object
 // `vector3d_from_points3d` + `distance_squared` before `object_radius` 860 (3715 B); dropping `team` in the vehicle
 // check 865 (3711 B). Body unchanged at 702.
+// M3 lane 15 r237 (H2M_FAST with 0x2c0d00, 0x2c1c00, 0x2c1c70, 0x2c1e70, 0x2c1fb0, 0x2c2060, 0x2c2740, 0x2c2910,
+// 0x2c2a70, 0x2c3030 and 0x25d810, all MATCH; control 702). Allocator reading: in the sphere block the scaled sphere
+// radius (weight 228) loses XMM3 to the centre's height difference (232), while retail colours the radius first; the
+// difference's j row (416) outranks its i row (352) because the moving dot makes it the product's destination, where
+// retail multiplies into the direction's j. A forced-ranking search (12 links) found no single decision below 696
+// (the j row ranked last), so the block needs several moves at once. Forms: the moving dot as
+// `dot3f_kij(&difference, direction)` 706; as `dot3f(&difference, direction)` 702 (same score); the sphere counter as
+// `long` 832 (3750 B, +0x1); the heading's height named once for both height guards 711 (3726 B); the scaled radius
+// ahead of the point transform in both arms re-measured 922; the sphere difference rows in i, j, k order 702 (same
+// score). Body unchanged at 702.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

@@ -4133,6 +4133,9 @@ int main()
 		D3DDevice_Release();
 	}
 	test_window_line();
+	/* round 355: the shapes with the early depth test (frame 6's draws
+	   on w, less or equal and equal, among them), for test.py */
+	printf("early depth shapes %lu\n", port_vulkan_depth_reading_shapes());
 	printf("done %d failures\n", test_failures);
 	return test_failures ? 1 : 0;
 }

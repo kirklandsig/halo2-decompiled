@@ -42,7 +42,13 @@
    read the display's place and the free room can be handed to a test's
    stand-ins (port_window_system_stand_in), which make one reading fail
    at a time, or name a display for the window, so each step of the
-   display's rule is reached there too. */
+   display's rule is reached there too.
+   A size the window asks for itself (at its opening, at its own resize,
+   on its way back from full screen) that the system cuts while the
+   display reads no size (under Wine, for a moment while another program
+   of the prefix starts: the window is left with no inside, and nothing it
+   is given is shown) is asked for again at a later frame's events, once
+   the display reads a size (port_system_check_asked). */
 
 #ifdef _WIN32
 
@@ -178,6 +184,18 @@ static uint32_t port_system_waiting_since;
 /* the last display reading that gave a size, for a moment when none does */
 static int port_system_display_known;
 static struct port_system_rect port_system_last_display;
+/* the inside the window should have: the one it last asked the system
+   for (at its opening, at its own resize, on its way back from full
+   screen), or the player's last resizing; whether the system gave less
+   than that while the display read no size, or with room for it, and is
+   to be asked again (at most PORT_SYSTEM_ASK_TRIES times for one size);
+   and whether a placing of the window's own is under way (its size
+   messages are not the player's) */
+#define PORT_SYSTEM_ASK_TRIES 3
+static unsigned port_system_asked_width, port_system_asked_height;
+static int port_system_asking, port_system_short, port_system_tries;
+static unsigned long port_system_asked_again;
+static void port_system_on_size(uintptr_t kind);
 
 static void *(PORT_SYSTEM_CALL *port_system_module)(const char *name);
 static uint16_t (PORT_SYSTEM_CALL *port_system_register)(const struct port_system_class *window_class);
@@ -350,6 +368,7 @@ static intptr_t PORT_SYSTEM_CALL port_system_procedure(void *window, uint32_t me
 	case PORT_SYSTEM_SIZE:
 		port_window_on_event();
 		port_window_on_resize();
+		port_system_on_size(wparam);
 		if (port_system_hidden)
 			port_system_clip_to_window();
 		break;
@@ -450,6 +469,89 @@ static int port_system_main_display(struct port_system_rect *whole)
 	whole->right = port_system_metric(0);
 	whole->bottom = port_system_metric(1);
 	return whole->right > 0 && whole->bottom > 0;
+}
+
+/* after a placing that should leave the window's inside at the asked
+   size: whether the system gave less (port_system_short). That is asked
+   again later only when the display read no size just now, or has room
+   for the size (a display too small for it is the system's to cut), and
+   only PORT_SYSTEM_ASK_TRIES times for one size */
+static void port_system_check_asked(void)
+{
+	struct port_system_rect inside, display, outer;
+	port_system_short = 0;
+	if (port_system_full || !port_system_asked_width || !port_system_asked_height ||
+		port_system_iconic(port_system_window) || !port_system_client(port_system_window, &inside))
+		return;
+	if (inside.right - inside.left >= (int32_t)port_system_asked_width &&
+		inside.bottom - inside.top >= (int32_t)port_system_asked_height)
+		return;
+	outer.left = outer.top = 0;
+	outer.right = (int32_t)port_system_asked_width;
+	outer.bottom = (int32_t)port_system_asked_height;
+	port_system_adjust(&outer, PORT_SYSTEM_STYLE, 0, 0);
+	if (port_system_main_display(&display) && (display.right - display.left < outer.right - outer.left ||
+			display.bottom - display.top < outer.bottom - outer.top))
+		return;
+	port_system_short = port_system_tries < PORT_SYSTEM_ASK_TRIES;
+}
+
+/* a size the window asks for itself: kept as the size it should have */
+static void port_system_ask(unsigned width, unsigned height)
+{
+	port_system_asked_width = width;
+	port_system_asked_height = height;
+	port_system_tries = 0;
+}
+
+/* the window's size message: one of the window's own placings is checked
+   after it (port_system_check_asked); one that is not, while the display
+   reads a size, is the player's (dragging the frame, maximising,
+   restoring), whose inside becomes the size to keep; one while the
+   display reads none is the system's cut, checked as the window's own */
+static void port_system_on_size(uintptr_t kind)
+{
+	struct port_system_rect inside, display;
+	if (port_system_asking || port_system_full || kind == 1 /* minimised */ || !port_system_window)
+		return;
+	if (!port_system_main_display(&display))
+	{
+		port_system_check_asked();
+		return;
+	}
+	if (port_system_client(port_system_window, &inside) && inside.right > inside.left && inside.bottom > inside.top)
+	{
+		port_system_ask((unsigned)(inside.right - inside.left), (unsigned)(inside.bottom - inside.top));
+		port_system_short = 0;
+	}
+}
+
+/* at a frame's events: the size the system cut asked for again, once the
+   display reads a size (the window's place kept) */
+static void port_system_ask_again(void)
+{
+	struct port_system_rect rect, display;
+	if (!port_system_short || port_system_full || port_system_iconic(port_system_window) ||
+		!port_system_main_display(&display))
+		return;
+	port_system_tries++;
+	port_system_asked_again++;
+	port_window_note("the system cut the window's size while the display read no size (under Wine: another "
+		"program of the prefix starting); the window asks for it again once the display reads a size");
+	rect.left = rect.top = 0;
+	rect.right = (int32_t)port_system_asked_width;
+	rect.bottom = (int32_t)port_system_asked_height;
+	port_system_adjust(&rect, PORT_SYSTEM_STYLE, 0, 0);
+	port_system_asking = 1;
+	port_system_place(port_system_window, NULL, 0, 0, rect.right - rect.left, rect.bottom - rect.top,
+		PORT_SYSTEM_SIZE_ONLY);
+	port_system_asking = 0;
+	port_system_check_asked();
+}
+
+unsigned long port_window_system_asked_again(void)
+{
+	return port_system_asked_again;
 }
 
 /* the display the window is on, its place on the desktop; when the
@@ -587,16 +689,22 @@ static int port_system_open(char *why, size_t room)
 		x = x < work.left ? work.left : x;
 		y = y < work.top ? work.top : y;
 	}
+	port_system_ask(width, height);
+	port_system_asking = 1;
 	port_system_window = port_system_create(0, "port window", "Halo 2 (native port)",
 		PORT_SYSTEM_STYLE | PORT_SYSTEM_VISIBLE, x, y, rect.right - rect.left, rect.bottom - rect.top, NULL, NULL,
 		instance, NULL);
+	port_system_asking = 0;
 	if (!port_system_window)
 	{
 		snprintf(why, room, "no display: the system could not open a window");
 		port_system_let_go();
 		return 0;
 	}
+	port_system_asking = 1;
 	port_system_show_window(port_system_window, PORT_SYSTEM_SHOW);
+	port_system_asking = 0;
+	port_system_check_asked();
 	{
 		struct port_system_rect display;
 		port_system_display(&display); /* a first reading kept for a moment when none can be had */
@@ -620,8 +728,12 @@ static void port_system_resize(unsigned width, unsigned height)
 	rect.right = (int32_t)width;
 	rect.bottom = (int32_t)height;
 	port_system_adjust(&rect, PORT_SYSTEM_STYLE, 0, 0);
+	port_system_ask(width, height);
+	port_system_asking = 1;
 	port_system_place(port_system_window, NULL, 0, 0, rect.right - rect.left, rect.bottom - rect.top,
 		PORT_SYSTEM_SIZE_ONLY);
+	port_system_asking = 0;
+	port_system_check_asked();
 }
 
 static void port_system_size(unsigned *width, unsigned *height)
@@ -711,8 +823,10 @@ static void port_system_keep_full(void)
 			return;
 	}
 	port_system_waiting = 0;
+	port_system_asking = 1;
 	port_system_place(port_system_window, NULL, display.left, display.top, display.right - display.left,
 		display.bottom - display.top, PORT_SYSTEM_KEEP_ORDER | PORT_SYSTEM_NO_ACTIVATE);
+	port_system_asking = 0;
 	if (port_system_hidden)
 		port_system_clip_to_window();
 	port_window_on_refit();
@@ -726,6 +840,8 @@ static void port_system_pump(void)
 		port_system_dispatch(&message);
 	if (port_system_full)
 		port_system_keep_full();
+	else
+		port_system_ask_again();
 }
 
 static int port_system_capture(int on)
@@ -759,21 +875,28 @@ static int port_system_fullscreen(int on)
 		if (!port_system_display(&whole))
 			return 0;
 		port_system_full = 1;
+		port_system_short = 0;
 		port_system_waiting = port_system_display_changed = 0;
+		port_system_asking = 1;
 		port_system_set_long(port_system_window, PORT_SYSTEM_STYLE_INDEX,
 			(int32_t)(PORT_SYSTEM_POPUP | PORT_SYSTEM_VISIBLE));
 		port_system_place(port_system_window, NULL, whole.left, whole.top, whole.right - whole.left,
 			whole.bottom - whole.top, PORT_SYSTEM_FRAME_CHANGED);
+		port_system_asking = 0;
 	}
 	else if (!on && port_system_full)
 	{
 		port_system_full = 0;
+		port_system_tries = 0;
+		port_system_asking = 1;
 		port_system_set_long(port_system_window, PORT_SYSTEM_STYLE_INDEX,
 			(int32_t)(PORT_SYSTEM_STYLE | PORT_SYSTEM_VISIBLE));
 		port_system_place(port_system_window, NULL, port_system_before_full.left, port_system_before_full.top,
 			port_system_before_full.right - port_system_before_full.left,
 			port_system_before_full.bottom - port_system_before_full.top,
 			PORT_SYSTEM_FRAME_CHANGED | PORT_SYSTEM_KEEP_ORDER);
+		port_system_asking = 0;
+		port_system_check_asked();
 	}
 	if (port_system_hidden)
 		port_system_clip_to_window();
