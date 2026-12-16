@@ -2623,799 +2623,68 @@ void __stdcall function_1f0450(s_shape_state *history, byte *out, s_shape_carrie
 extern vector3f *g_4687bc;
 bool function_109fd0(long object_index, vector3f *velocity);
 
+PRIVATE __forceinline real projection_sum(real i, real j, real k)
+{
+    return (j + i) + k;
+}
+
+PRIVATE __forceinline real approach_speed(s_havok_component_element48 const *contact, vector3f const *velocity)
+{
+    return 0.0f - shape_dot(contact->normal, *velocity);
+}
+
+PRIVATE __forceinline real contact_dot(vector3f const *a, vector3f const *b)
+{
+    real i = a->i * b->i;
+    real j = a->j * b->j;
+    real k = a->k * b->k;
+    return projection_sum(i, j, k);
+}
+
+PRIVATE __forceinline void project_on_plane(vector3f const *desired, vector3f const *normal,
+    real amount, vector3f *direction)
+{
+    vector3f along;
+    vector3f_scale(normal, amount, &along);
+    vector3d_from_points3d((point3f const *)&along, (point3f const *)desired, direction);
+}
+
+PRIVATE __forceinline void project_on_tangent(vector3f const *desired, vector3f const *a,
+    vector3f const *b, vector3f *direction)
+{
+    vector3f tangent;
+    function_1f087b(a, b, &tangent);
+    normalize3d(&tangent);
+    vector3f_scale(&tangent, contact_dot(&tangent, desired), direction);
+}
+
 PRIVATE inline real contact_normalize(vector3f *vector)
 {
     /* grouped (j + i) + k as retail's 0x1f2250 sum at 0x1f251b-0x1f2535 (the unparenthesized chain compiles (k + j) + i) */
-    real length = (real)sqrt((vector->j * vector->j + vector->i * vector->i) + vector->k * vector->k);
+    real length = (real)sqrt(contact_dot(vector, vector));
     if (fabs(length) < 0.0001f)
         return 0.0f;
-    real inverse = 1.0f / length;
-    vector->i *= inverse;
-    vector->j *= inverse;
-    vector->k *= inverse;
+    vector3f_scale(vector, 1.0f / length, vector);
     return length;
 }
 
-// MiniMax H (11-11): no new form, no lower score (413); retail keeps the entry zero in a persistent XMM6 and puts the accepted
-// count in the dead incoming request slot while ours does the opposite, and the direction components stay in different homes.
-// score 410 (was 413; earlier 418): Frame 0x64 and the count/component homes agree; persistent zero and direction residency remain.
-// Statement walk against retail (r721, b3B): every statement, offset, condition direction, callee, argument, loop and
-// switch shape agrees; the only behaviour differences were float sum groupings, which compile differently for an
-// unparenthesized chain (the compiler regroups it) than for a parenthesized one. Retail's groupings and ours now:
-// desired length 0x1f251b-0x1f2535 (j² + i²) + k², now explicit 418 -> 413; candidate dot 0x1f2651-0x1f2671 (j + i) + k,
-// now explicit (dot3f gave (k + j) + i) 413 -> 413; tangent length 0x1f2813-0x1f2823 (k² + j²) + i², by the existing
-// normalize3d (same as the file's helper) 413; final-loop dot 0x1f2981-0x1f29af (k + j) + i, shape_dot (now
-// parenthesized, same bytes here). NOT fixed: the tangent dot 0x1f2859-0x1f2879 is (j + i) + k in retail, dot3f gives
-// (k + j) + i; the written-out sum scores 434 (named `along`), 478 inline, k-first grouping 510. The other candidates
-// for a source-order fix, six term orders of the unparenthesized sums, change nothing (the compiler regroups them).
-// Round 219 (lane 3, fast, 0x1f2a80 and 0x1f19c0 listed): both negations through vector3f_scale(normal, -1.0f, &desired) 425, the first
-// loop's only 425, the fallback's only 418; the fallback's minimum/selected stores before the negation 418, its direction copy after
-// them 418; one inline helper for the 0x1f2e60 request call (base point, stepping bit, height) at the three calls here and 0x1f2a80's
-// loop, inline or forced inline, 425/425 (0x1f2a80 43 either way).
-// Retail keeps zero in XMM6 and count at the frame bottom, component in the dead request slot;
-// count initialization between the NONE stores 417, unqualified count 530; homes remain swapped.
-// Contact-dot order and material-call expansion still differ.
-// Frame 0x64 agrees; persistent zero and count/component homes remain.
-// Frame 0x64 agrees; persistent zero and count/component homes remain.
-// Frame 0x64 agrees; persistent zero, count/component homes and direction residency remain.
-// Earlier 428 from 489: frame now 0x64; count/component and vector homes still differ.
-// Frame 0x64 agrees; persistent zero, count/component homes and direction retention differ.
-// Earlier: frame now 0x64; count/component and vector homes still differ.
-// Three-pass countdown 490; preferred-contact cursor 527; search cursor 428;
-// inline depth one 489; existing snapshot cross helper 488.
-// Byte flag helper 471; shared adjustment join 437; final contact cursor 595;
-// accepted-count pass bound 492; result publication 431.
-// Ordinary count with search cursor 525; candidate countdown 474; fixed-pass do loop 427;
-// snapshot projection helper 428; native relative-velocity subtraction 642.
-// Frame pointer 692; depth zero 967; size preference 1011; moving arm first 449; native component subtraction loops 427 (one-point gain rejected).
-// Earlier 428 from 428: Frame 0x64 agrees; persistent zero and count/component homes remain. Cursor-context entry count 427; entry result 425; entry desired/direction 428; short pass counter 428; final speed eligibility 430 (fast).
-// Earlier 428 from 428: persistent zero and accepted-count/component homes still differ.
-// Entry count/result interaction 528; contact-base field reference 428; count-field references 428;
-// entry count/result plus base reference 528; entry count/result plus count references 528.
-// Earlier 428 from 428: Frame 0x64 agrees; zero/count/component homes remain. Native component 428; stepping
-// value subtraction 445; dual preferred/search cursors 434; response-scoped indices 428; native
-// component/scoped indices 428; dual cursors with projection helper 454; dual cursors with entry count 433
-// (fast).
-// Earlier 421 from 428: frame 0x64 agrees; persistent zero and count/component homes remain.
-// Two-contact response first 421 kept; entry index array 428; dynamic preferred bound 428;
-// fallback-only shared negative scale 428; byte pass ordinal 434 (fast).
-// Request flags once 494; flight once 531; preferred surface once 467; complete contact-base snapshot
-// 587; signed contact-bound snapshot 496; flags/flight 596; base/bound 651; flags/flight/preferred 659
-// (fast). All restored.
-// Round 361: native contact records in preferred/candidate/response/final scans 421/421/421/421;
-// preferred plus candidate, response plus final, all scans and all read-only records 421/421/421/421
-// (fast). Existing record layout and complete body restored.
-// Earlier: Frame 0x64 agrees; persistent zero and count/component homes remain. Cursor-context entry count 427; entry result 425; entry desired/direction 428; short pass counter 428; final speed eligibility 430 (fast).
-// Earlier: persistent zero and accepted-count/component homes still differ.
-// Earlier: Frame 0x64 agrees; zero/count/component homes remain. Native component 428; stepping
-// Earlier: frame 0x64 agrees; persistent zero and count/component homes remain.
-// Byte/unsigned-word accepted count 462/426; unsigned fixed pass 421; separate entry
-// desired/direction storage 421/421.
-// Round 163: Local speed/object/both/surface/speed+surface/object+surface/all
-// scalar outputs and complete output/Boolean join 554/499/554/570/621/622/613/547.
-// All regress; original direct publications, qualified count and cursor restored.
-// Round 166: Whole squared/absolute/both magnitude names in both normalizations
-// 421/422/422; desired-length result alone/with square/with absolute/with both
-// 421/421/422/422 (one-use return forms match-only); existing squared-length helper 421;
-// Boolean flight expressions at both tests 466. Original helper, expressions and body restored.
-// Existing selection/tangent/speed dot inputs reversed independently, in all seven combinations,
-// and together with the accepted-count lexical home: 421 each. Helpers and body restored.
-// Round 152: Eight relative/desired/direction library-copy forms 421 each; complete accepted-count producer shared by insertion, increment, store and both tests 419, with one-contact-first 419 (2089 bytes). Two-point forms rejected; original copies, qualified count, cursor and response order restored.
-// Round 225: actual accepted-index array traversal 423; response-scoped minimum/selected
-// 421; both 423; index-first selection publication 421, with array/scope/both 423/421/423;
-// all plus a final Boolean-result join 422 at retail length. Original body, qualified count,
-// candidate cursor and response order restored; zero and count/component homes remain.
-// Round 28: Existing query/support-output ordinary/inline/noinline declaration pairs:
-// inline query with each support contract 434; the other five pairs 421.
-// Original declarations, qualified count, candidate cursor and response order restored.
-// Round 179: retained selected record 433; initial speed zero after other outputs 453; both 458;
-// minimum-first acceptance 506; selected record/minimum 505; zero/minimum 490; all 498; all with
-// explicit final result 499. Original selected ordinal, publications, count and body restored.
-// Round 170: count initialized between surface/object publications 420; separate array store
-// and increment 421; both 420; one-based pass alone/with initialization/with split producer/all
-// 421/420/421/420; count initialized at the relative/desired boundary 520. One-point gains
-// rejected; original full body restored, with persistent zero and count/component homes unresolved.
-// Round 235: Existing vector setters for default/negated desired/projected direction/
-// default+negation/default+projection/negation+projection/all/all with test-produced result
-// 482/421/421/482/482/421/482/479; all restored; persistent zero and scalar homes remain.
-// Round 411: existing setters at input/relative, relative/desired, both and
-// desired/direction clones 584/511/615/428; input+direction/desired+direction/
-// all/all plus fallback direction clone 585/509/616/615. All restored; original
-// copies, qualified count, candidate cursor, outputs and arithmetic retained.
-// Round 188: Single-exit desired/tangent normalization and existing in-place difference producers in subsets 1-7 score 422/421/422/421/422/421/422; all with test-produced success 523. Original helpers, count qualification, cursor and full body restored.
-// N226: Complete preferred/fallback/one-contact normal snapshots, seven
-// subsets 465/533/571/483/571/533/621; all with native-size default output copy 621.
-// All regress; original complete body, qualified count and candidate cursor restored.
-// Round 174 (on 418): the file's bit helper 0x1f1462 for the shape's bit-3 test (retail's
-// `shr eax, 3; test al, 1`) at the first test 440, at both tests 464, also for 0x1f19c0's flying
-// flag 464; one inline helper for 0x1f2e60's request argument pack at all three calls and
-// 0x1f2a80's loop 425 (0x1f2a80 124); `count` without volatile 531; the stepping flag named before
-// the final loop and tested there (retail keeps `(flags >> 1) & 1` in a stack byte for that test)
-// 426, declared before the height 426 (the loop then lines up; retail hoists the zero for
-// `0.0f - dot` into XMM6 where ours hoists 0.001).
-// Round 48 (lane 9): ours already returns `ret 0x18` with velocity in EAX and input in ECX, as retail; input
-// declared last 418 (same code). Final loop: height summed settings-first 418 (same code); the projection as unary
-// minus 418 (same code: `xorps`/`subss` either way); the flag test as `((flags >> 1) & 1) != 0` 418; a named
-// `height - 0.001f` 419; the flag named before the loop in shift form 426; contact_cross as a macro 508; shape_dot
-// as a macro 418.
-// Round 248: coherent complete-state first parameter with initial-point helper views, repeated
-// normal observation and native request/tuning fields 418/418/460/460/418/418/460/460.
-// Caller stays 230; all seven matched file controls survive. Original contract and body restored.
-// Round 289: Response-only selected contact address, with preferred cursor/count-store phase/entry success
-// result interactions masks 0..7, 430/456/429/455/524/521/525/522. All restored; original
-// receiver, qualified count, copies, response order and arithmetic retained.
-// Round 481: Independent preferred/candidate/final scan-ordinal identities, all seven subsets
-// 418 each; all three with response-pass identity 418. Original full body and qualified count restored.
-// Round 235: existing normalizer complete native/scalar/native-scale/scalar-setter
-// input captures, original exits 555/425/555/419; single-result joins 555/567/555/567.
-// Candidate-dot admission bool/byte/short/long 419 each; rejection 420 each.
-// Original normalizer, comparisons and full body restored; zero/count homes remain.
-// Round 481: Independent preferred/candidate/final scan-ordinal identities, all seven subsets
-// 418 each; all three with response-pass identity 418. Original full body and qualified count restored.
-// Lane 9 r89 (fast; register-masked in brackets, base 163): count without volatile, a switch on it (retail's `dec eax; je; dec eax; jne`) and the bit helper at both flying tests give retail's homes,
-// count in the bottom slot and the component in the dead request slot, 433 [157]; each alone 531 [203] no volatile, 445 [173] switch, 464 [155] helper; switch and helper 425; switch without volatile 436 [160].
-// On that form: negation through vector3f_scale 423, count store between the NONE stores 421 [159], list and count read in the loop heads 421 [156], stepping flag named before the final loop 424-426 (2096 bytes, [132]).
-// What is left starts at one cause: the -1 constant is shared by both negation arms and held in XMM5 from the first loop, which recolours desired and pushes zero out of XMM6; distinct constants (diagnostic) 411 at
-// 2080 bytes [113], with direction copied by fields 392, written-out scale 399. Natural spellings keep it: fallback through minimum set first 423, written out 423, a negate local 424, negation after the first loop with a
-// found flag or match pointer 424-428; zero through a local 426; candidate from the list each iteration 519 (frame 0x60); shared velocity subtraction arm 455. None under 418, so the volatile stays.
-// Input parameter at all 7 positions 418, on the rewrite 421; 0x1f2e60's register parameters in 24 orders 421 and 0x1f2a80 144 (base before stepping decides). Identity locals 1-7 418-419.
-// Round 226 (lane 3, fast, base 413; aligned exact/stack/regs base 214/182/119): plain count, the bit helper at both flying tests and a
-// switch on count (retail's dec/je/dec/jne) re-measured on today's body 423 (retail's count/component homes); with count declared
-// between the surface and object NONE stores 421 (entry block exact but for the XMM6 zero); that with the flying test's arms swapped
-// 427 (the velocity subtraction still merges into the flying copy, retail merges into the non-flying one); with the fallback
-// negation through vector3f_scale 421 (aligned 203/176/110, -1 still in XMM5). Diagnostic: direction by fields with a named dot
-// in the count-2 arm 435 (direction stays memory-only, so its address is not why retail's XMM6/7 hold it).
-// On the 421 form: case 1 written before case 2 421 (same code), with the fallback helper 421; `selected` declared before `minimum` 421.
-// Lane 10 r91 (fast; masked = aligned lines with registers and stack offsets masked, base 413 [118]): retail forms the selected contact
-// from the list loaded before the `*surface` store (`lea edi, [edi + edx*8]`, edi = the inner loop's preheader load or the fallback's
-// reload) and case 2 reloads the list after the stores; ours reloads it after the stores and case 2 reuses it. Plain count + switch +
-// bit helper at both flying tests re-measured 423 [124]. New: non-flying defaults first and one stepping subtraction after both arms,
-// `else if (!flying && no input)` 469 (2057 B; the flying bit stays in AL and is retested); `contact` formed before the two stores
-// 437 (2057 B [117]: retail's contact base and case-2 reload appear), on the switch form 421 (2073 [114]); on that, the inner loop's
-// candidate as `list + i * 0x48` each iteration (listed 519, new base) 400 (2089 [99]), with count declared between the two NONE
-// stores 398 [97]: a lead, but it needs the moved `contact` declaration (the same body with `contact` after the stores 507 at
-// 2084 and 0x1f19c0 103). On 398: the helper only at the fallback's flying test 436 [88] (the stepping subtraction still merges
-// into the flying copy; the if-chain instead of the switch gets retail's merge but scores 498 and 0x1f19c0 11, so the switch
-// flips it); case 2's normals read through the list at each argument, no `contacts` local, 398 [84] (both address computations in
-// retail's order, three of the six x87 products load as retail); contact_cross with every product commuted 398 (identical code in
-// all callers); counts read in the loop heads (listed, new base) 397 [78]; an if-chain testing `count == 1` first 550; the
-// fallback reading the list at each use 507 (convention flip). Left on 397: the -1 constant held across the iteration loop
-// (retail reloads it in the fallback), zero in XMM6, direction in XMM6/7, the stepping subtraction's merge and the final loop's
-// stepping byte. Then on main's body: case 2's normals read through the list at each argument 435 (2105 B [102]), the bit
-// helper only at the fallback's flying test 417 [101], the tangent through cross3f 413 (same code), the inner loop's count read
-// in its head 413 [108].
-// Lane 4 r186 (fast, 0x1f19c0 matched in each; control 413 [185/117]; variants of the listed `candidate from the list each iteration`
-// 519 with the selected contact formed from the same base): one `list` base local for the inner loop's candidates (`list + i * 0x48`, no
-// cursor) and the selected contact 556 (2019 B: the base stays in a register and the frame shrinks), the fallback's first contact through
-// it too (same code), case 2's normals through it as well 557; plain count + switch + the bit helper at both flying tests re-measured 423
-// (case 1 or case 2 first, same code), the list base on it 551 (2035 B); the first loop's negation through a named normal pointer 413
-// (six lines move; the fallback's negation the same way is identical); the selected contact as a normal pointer for the one-contact arm 419.
-// m3 lane 5 r192 (fast with the file's functions and 0x1201a0/0x30bf0/0x109fd0/0x1e5af0/0x23de50; masked = aligned rows with
-// registers and esp offsets masked; control 413 [118]): retail's final loop saves `(flags >> 1) & 1` as a byte before the loop
-// (in the dead surface parameter slot) for the stepping test only, and recomputes the flag for 0x1f2e60's argument. A
-// `stepping` bool before the final loop used for both the call and the test 413 [126] (2088 B: the byte is stored as retail,
-// the call then reads it); plain count + switch + the bit helper at both flying tests re-measured 423 [124], with that bool
-// 422 [118]; on 422 count declared between the surface and object NONE stores 420 [116], the selected contact formed before
-// the surface/index stores 419 (2072 B) [107]; the tangent as contact_cross(second, first) (sign-free under the projection)
-// 413 [118]. Lead (match-only: the contact formed before the two stores is a statement move): lane 10 r91's 397 form (plain count,
-// switch, bit helper, contact before the stores, count between the NONE stores, the inner loop's candidate as
-// `list + i * 0x48`, counts read in the loop heads, case 2's normals through the list) plus the bool for call and test 384
-// (2088 B) [85]; with the bool for the test only (retail's call) 391 (2096 B) [71: left are the velocity subtraction merging
-// into the flying copy, the persistent zero, the fallback's -1 and the final loop's zero/0.001 hoisting]. Without the contact
-// move 483/481 (with the count move), without the count move 386; on 384 the height summed settings-first 384 (same code),
-// the flying arm second with the test inverted 388 [113]. Body unchanged.
-// Round 96 (m3 lane 2, fast with 0x1f19c0 (MATCH in each) and 0x1f2a80; control 413, register/stack/global-masked aligned
-// 118): on main's body (volatile count kept), the two flying tests through TEST_FIELD_BIT (retail's `shr eax, 3; test al, 1`)
-// 464 (2105 B) [108]; the first only 440 [109]; the count tests as `switch (count)` with case 2 then case 1 (retail's
-// `dec eax; je; dec eax; jne`) 439 [133]; switch + both bit tests 433 (2105 B) [119]; switch + the first bit test 448 [118].
-// Retail's 0x109fd0 uses no XMM register and 0x1f2e60 only XMM0-5 (neither makes calls), so retail's entry zero survives
-// both in XMM6 up to the normalize test and is materialised again after the 0x1f2a80 call for the final loop.
-// M3 lane 16 r144 (fast, 0x1f19c0 matched in each): unused initialised locals at the top (diagnostic only) 1-7
-// 413/413/413/412/412/412/413, so the homes are not a symbol-count phase. `count` and `indices` declared ahead of
-// `component` 412; the four output stores ahead of `component` and `relative` 473 (2073 B); both negations through
-// vector3f_scale(normal, -1.0f, &desired) 412 (425 on the 418 body); the preferred surface index named for the guard
-// and the loop compare 419; the normalize result named and tested 413 (same code).
-// M3 lane 1 r140 (fast with 0x1f19c0, 0x1f2a80, 0x1f2e60, all unchanged unless noted; control 413). Reading of retail's iteration
-// loop: the list load sits in the inner loop's preheader (after the zero-trip test) with EDI left at the base, the candidate cursor
-// and its +0x30 twin are stack induction variables, the fallback reloads the list (it is only partly available there) and the
-// selected contact is `lea edi, [edi + selected * 0x48]` on that register, so the contact's list read comes ahead of the surface and
-// index stores; direction.i/j live in XMM6/XMM7 across the inner loop's calls (the count-1 and count-2 arms assign them with no
-// store, k stays in its home), desired.i/j are reloaded into XMM4/XMM5 after the inner loop, the fallback's -1 is loaded there
-// (XMM3, which is also `minimum`, with an XMM1 copy for the j and k rows), and the entry zero is one value kept in XMM6 up to the
-// normalize test and set again after the 0x1f2a80 call for the final loop's `0 - dot`. Ours keeps the normalized desired.i/j in
-// XMM6/XMM7 across the whole loop, direction in memory, -1 in XMM5 from the first loop on and re-forms the zero at each use.
-// Re-measured: plain count + switch + bit helper 423; that with the inner candidate read from the list each iteration 507 (0x1f19c0
-// 103); with the contact formed ahead of the two stores, count between the NONE stores and case 2's normals through the list 398,
-// plus a stepping bool for call and test 388, for the test only 395 (all three match-only: the contact's move). On the 395 form:
-// the fallback's minimum and selected set ahead of the negation 395, its negation through vector3f_scale(normal, -1.0f, &desired)
-// 395, through vector3f_scale(normal, minimum, &desired) after `minimum = -1.0f` 395, rows times `minimum` 395 (all four the same
-// code: the constant propagates), the first loop's negation through vector3f_scale 396, both 396, the fallback writing direction
-// first and copying it to desired 417; the count-2 arm by fields with the dot named and grouped (j + i) + k as retail sums it 318
-// (2112 B, retail's 547 instructions; direction still read from memory in the inner loop), the same with dot3f 395, through
-// vector3f_scale with the grouped dot 491, with direction initialised by fields too 471. Body unchanged.
-// M3 lane 3 r297 (H2M fast with 0x1f19c0, MATCH unless noted; control 413, aligned [exact, stack masked, registers masked]
-// 213/181/118; body unchanged). Lane 10 r91's lead rebuilt step by step: plain count + switch + the bit helper at both
-// flying tests 423 [210/183/124]; with the selected contact formed ahead of the surface/index stores 421 (2073 B)
-// [196/170/114]; with the inner candidate as `list + i * 0x48` 400 [173/154/99]; count declared between the NONE stores
-// 398 [171/152/97]; case 2's normals through the list and the counts read in the loop heads 397 [162/140/78]; a stepping
-// bool before the final loop for call and test 384 (2088 B) [149/151/85]; the same with the contact after the stores 481
-// (2085 B); with an if-chain for the switch 510 (2110 B, 0x1f19c0 11). On the 384 form everything through the first loop
-// is retail's; left are who holds XMM6/XMM7 over the iteration loop (retail: direction.i/j, loaded after the aggregate
-// copy and assigned in the arms with no store, desired.i/j reloaded at the join; ours: the normalized desired.i/j,
-// direction in memory), the entry zero that retail keeps in XMM6 up to the normalize test, the -1 constant, the flying
-// arm's subtraction merge and the final loop. On 384: `direction` declared at the top, ahead of `desired` or after it
-// (assigned at the loop) 384 each (same code); direction copied by fields 444; the fallback's minimum set ahead of its
-// direction copy 384 (same code); the inner dot with direction first in each product 384 (same code), without the normal
-// pointer 533 (2053 B); the count-2 arm by fields with the dot named and grouped (j + i) + k 383 (2104 B) [174/168/107],
-// on the 397 form 401, through vector3f_scale with the grouped dot 485 (2124 B); the count-2 arm as a one-caller inline
-// helper (desired, two normals, direction) 747 (1880 B: it stays out of line and 0x1f19c0 drops to 11). Nothing kept:
-// the lead needs the contact's move ahead of the stores (retail's read order, but a statement move) and the switch.
-// M3 lane 4 r247 (fast; aligned = instructions left after a masked sequence alignment, base 185): retail tests bit 3 of the
-// settings word as `shr 3; test al, 1` at both sites (the file's forced-inline bit-3 helper gives that) and snapshots the
-// stepping bit as a byte before the final loop (`and al, 1; mov [esp+0x84], al`, tested in the loop while the call recomputes
-// its own); its count test after `indices[count++]` is a dec chain (switch lowering). Bit-3 helper at both tests 464 (aligned
-// 173), first only 440, second only 417; stepping bool before the final loop 421 (aligned 157); both 375 (aligned 148, a
-// one-use bool: match-only, not kept); on that, both negations through vector3f_scale 377, `-shape_dot` 375, height operands
-// swapped 375, direction rows written out 468, scaled in place then copied 501; `switch (count)` 439, on helper+bool 412;
-// count without volatile 531, on helper+bool 541, on helper+bool+switch 428 (aligned 136: count and component then in
-// retail's homes); switch+plain count 442, with the helper 423, with the bool 435; helper+switch 433. Body unchanged.
-// M3 lane 11 r156 (H2M fast with 0x1f19c0/0x1f2e60 MATCH, 0x1f2a80 31; control 413, aligned 213, masked 161): the count-2
-// arm by fields (`along = dot3f(&tangent, &desired)`, three products into direction) 435 (2105 B); scaled into a temporary
-// then copied to direction 481 (2112 B); scaled in place (`vector3f_scale(&tangent, ..., &tangent); direction = tangent;`)
-// 412 (2121 B, under the bar); direction with no aggregate use (field-wise init, fallback copy and count-2 arm) 421 (2073
-// B), the same on an unnamed three-real aggregate 421. Diagnostics (reverted): final loop removed 838, first contact loop
-// removed 721, desired read through a volatile view in both arms 435, direction as three scalar locals 453; in all of them
-// the inner loop still reads direction from the stack, so direction loses XMM6/7 to desired.i/j (and XMM5 to -1.0) across
-// the inner loop, not to its address, its copies or the function's size. Body unchanged.
-// M3 lane 2 r143 (h2m fast with 0x1f19c0/0x1f2e60 MATCH, 0x1f2a80 31; control 413): the zero compares retail makes
-// against XMM6 written zero-first: `0.0f != contact_normalize(&desired)` 424 (2073 B; the zero test moves after the
-// scale, aligned 213 -> 167), `0.0f > desired.k` 413 (same code), `0.0f == length_sq3f(...)` 448 (2073 B), all three 446
-// (2073 B); the final loop's `*speed < projection` 413 (same code). Body unchanged.
-// M3 lane 2 r145 (H2M_FAST with 0x1f19c0, 0x1f2e60 and 0x1f2a80, all MATCH unless noted; control 413 at 2089 B, aligned
-// 185, 78 with registers masked; body unchanged). Allocator reading: the entry zero is one float candidate live from the
-// entry to the final loop, ranked -100 (27 blocks crossed unreferenced), so it gets no register and is re-formed at each
-// use; retail keeps it in XMM6 to the normalize test. Diagnostics: the final loop's `0.0f - dot` as `-0.0f - dot` 413
-// (same code), as `1.0f - dot` (wrong code) 418, the zero still re-formed. Forms: the one-contact arm's scaled normal
-// named (`vector3f along; vector3f_scale(normal, minimum, &along);` then the three subtractions) 435 at 2109 B, through
-// vector3d_from_points3d 443. A 16-form grid on the named `along` of {`switch (count)` with case 1 first (retail's `dec
-// eax; je; dec eax; jne` chain), the file's bit-3 helper at both settings tests, the stepping bit held in a bool before the
-// final loop (retail's [esp+0x84] byte), `count` without volatile}: 414-575; on the 482 form (all four) the fallback
-// setting `minimum = -1.0f; selected = 0;` ahead of the negation 283 at retail's 2084 B (aligned 80, masked 36; the entry
-// zero then takes XMM6 as retail), the two stores after the negation and ahead of the copy 283, minimum used as the
-// negation's factor 281 (aligned 83), the negation through vector3f_scale(normal, -1.0f, &desired) 481 (2116 B); without
-// the named `along` (that 482 set and fallback order) 438-439 at 2077 B. LEAD, not kept (a switch for an if chain, a
-// one-use bool and a statement order, all match-only; build/r145/lead-1f2250-279.patch): that 283 form with `long count
-// = 0;` declared between the two NONE stores 281 and the first loop reading the contact count in its head 279 (aligned
-// 78, masked 33). Each part dropped from the 279 form: the declaration place 281, volatile count 367, the first loop's
-// local count 281, the bit-3 helper 420, the fallback order 477 (2116 B), the named `along` 423 (2096 B), the stepping
-// bool 375 (2077 B), the switch 548 (2103 B). On 279: the inner loop's candidate computed from the list base per index
-// 472 (2062 B, 0x1f19c0 lost, 103); unused initialised longs at the top (diagnostic) 1-7 give 279, 277, 279, 279, 279,
-// 279, 279. Left on 279: desired.j and desired.k in each other's XMM1/XMM2 from the first loop to the normalize test (the
-// k component ranks first, 72 against 61, from its `< 0` test and `*= 30` blocks; retail colours j first), the
-// normalize's three scalings, the inner loop's candidate pointer (retail keeps it in [esp+0x20] and steps it in EBX), the
-// dot's first product (retail's accumulator holds the j product), the count-2 arm's address forms and cross operand
-// sides, the final loop's height sum (retail loads the request height first) and its projection's first product.
-// M3 lane 15 r148 (h2m fast with 0x1f19c0, 0x1f2e60, 0x1f2a80, all MATCH unless noted; control 413). The keepable parts
-// of lane 2 r145's 279 lead alone on this body: the file's bit-3 helper at both settings tests 464 (2105 B); the
-// one-contact arm's scaled normal named through vector3f_scale 435 (2109 B, a re-measure); both 462; that arm as
-// vector3f_add_scaled(&desired, normal, -minimum, &direction) 475 (2109 B); a plain `long count = 0;` between the two
-// NONE stores 530 (2092 B; 0x1f19c0 drops to 11). Body unchanged.
-// M3 lane 3 r325 (h2m fast with 0x1f19c0, 0x1f2a80, 0x1f2e60, all MATCH unless noted; control 413, aligned 213; body
-// unchanged). Lane 2 r145's 279 lead re-measured on today's body: 279 at 2084 B (aligned 102). Reading of retail's inner
-// loop (0x1f25c0-0x1f26c2): the index is a stack cell ([esp+0x1c]) and there are two stack induction pointers, the
-// candidate for the 0x1f2e60 call ([esp+0x20]) and the candidate + 0x30 for the field reads at -0x1c, -8, -4 and 0
-// ([esp+0x14]); the request's flags word and its `>> 1` are read once in the preheader into stack cells ([esp+0x34],
-// [esp+0x30]) through EBX, and the component is reloaded from its home after the loop: the shape of a candidate indexed
-// from the list each iteration and strength-reduced, not of one stepped cursor. On the 279 lead that candidate form
-// 472 (2062 B; frame 0x60, velocity and input swap their EAX/ECX arrival registers, 0x1f19c0 103), with the normal's
-// fields read off the candidate (no normal pointer) 557 (2027 B), through a list base local 535 (2046 B), the cursor
-// kept with no normal pointer 529 (2046 B). Operand orders on the lead (same code, 279 each): the height summed
-// settings-first, the final projection as shape_dot(relative, normal), the inner dot with direction first in each
-// product; the inner dot with the i product written first 279 (aligned 98).
-// M3 lane 7 r247 (H2M_FAST with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH unless noted; control 413, aligned 213).
-// Homes re-read: retail's count has the frame's bottom cell and the three indices its top 12 bytes (not one record), and
-// the component is spilled into the dead home of the request argument. A plain `long count = 0;` declared first (ahead of
-// the component lookup, the first read of `request`) 530 (2092 B; 0x1f19c0 drops to 11), with the index array first as
-// well or ahead of it 530 (same code), with the bit-3 helper at both settings tests 549 (2108 B; 0x1f19c0 11); the
-// volatile count declared first 412 (2089 B, aligned 212; one point, not kept). Every plain-count placement is coloured as
-// one candidate and costs the matched caller. Body unchanged.
-// M3 lane 16 r213 (H2M_FAST with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH; control 413 at 2089 B). Lane 2 r145's 279 lead
-// rebuilt on today's body: 279 at 2084 B, first +0x195, aligned 102. Allocator reading on it: desired's k outranks j and
-// i (72 against 61 and 61) only through the `< 0` test and `*= 30` blocks (+4 each, and no unreferenced-live penalty
-// there), so k takes XMM1 where retail gives it to j. Forms on the lead: the k test through a named `vertical` copy 279
-// (it coalesces with k); `desired.k = desired.k * 30.0f` 279 and `30.0f * desired.k` 279 (same code); the first loop's
-// negation through vector3f_scale(normal, -1.0f, &desired) 279; that with the named copy 277. A forced-ranking search
-// (20 single decisions) finds none below 279; the nearest register picks move the contact pointer (EDX to EDI, 365).
-// Body unchanged.
-// M3 lane 6 r275 (h2m fast with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH unless noted; control 413 at 2089 B). Lane 2
-// r145's 279 lead re-measured 279 at 2084 B. Its parts without the switch and the one-use stepping bool (plain count
-// between the NONE stores, the contact count in the first loop's head, the bit-3 helper at both tests, the named `along`,
-// the fallback's minimum/selected set first with its rows times `minimum`) 524 (2096 B, 0x1f19c0 11); with the stepping
-// bool used for the final loop's call and test (two uses) 540 (2098 B); that with the switch 365 (2077 B), the same with
-// the rows times -1 365 (same code). Both stepping subtractions through the existing vector3d_from_points3d(velocity +
-// 0x64, desired, desired): on the lead 277 (2084 B; lead held as a patch, match-only as the lead is), on main 412 (one
-// point, under the bar), the flying arm's only 413, the other arm's only 413; with the two relative-velocity subtractions
-// the same way 412, those alone 413. On the 277 lead the first loop's negation through vector3f_scale(normal, -1.0f,
-// &desired) 279; on main with the subtractions 441 (2105 B). Body unchanged.
-// M3 lane 5 r291 (H2M_FAST with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH unless noted; control 413, aligned 185/141/78
-// exact, stack-masked, fully masked). Frame reading: retail puts the count in the bottom cell (+0x10) and spills the
-// component into the request argument's dead home (+0x78 after the pushes); this body has them the other way round.
-// Lane 6 r275's 277 lead re-measured 277 at 2084 B (aligned 74/64/30). On main: the first loop reading the contact count
-// in its head (no `contacts` local) 413; the iteration loop and its fallback test reading it at each use 413; both 412
-// (one point, under the bar; aligned 177/131/66); both with `count` not volatile 532 (2092 B, 0x1f19c0 drops to 11);
-// both with the two stepping subtractions through vector3d_from_points3d 413. Body unchanged.
-// M3 lane 13 r203 (H2M_FAST with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH each run; control 413, aligned 138, 118 with
-// registers masked). A forced-ranking search on this body (20 single decisions) gets no lower than 411. Forms: both
-// stepping subtractions through vector3d_from_points3d with the bit-3 helper at both settings tests 464 (2105 B); the
-// subtractions with the one-contact arm's scaled normal named (`along`) 444 (2109 B); all three 418 (2109 B, retail's
-// 547 instructions, aligned 114, masked 91); the non-flying arm without its repeated flag test (`if (flag) subtract;
-// else { the defaults; the input-length default; }`) 455 (2073 B), with the bit-3 helper at both tests 409 (2089 B, four
-// points, under the bar), that with `along` 475 (2109 B), with the subtractions through vector3d_from_points3d as well
-// 463 (2109 B). Body unchanged.
-// M3 lane 12 r238 (H2M_FAST with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH unless noted; control 413, aligned
-// 213/181/118 exact, stack-masked, register-masked). The height computed ahead of the normalize block 521 (2105 B,
-// 0x1f19c0 drops to 11); the inner loop's admission test with the NONE test first 413 (aligned 216); the object velocity
-// declared at function scope 413 (identical code); the candidate test with `dot < minimum` first 505 (2055 B); the first
-// loop's list base read once ahead of the loop with the count read in the loop head 415. Body unchanged.
-// M3 lane 13 r216 (H2M_FAST with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH each run; control 413). Frame reading:
-// the packer places 4-byte objects by reference count, and the first to try the argument homes takes the request's
-// dead home; here the count (9 references, each source read of the volatile is one) beats the component pointer (7),
-// where retail's count has 6 (it reads the count once at the increment, switches on that register through a dec chain
-// and stores it once), so retail's component takes that home and the count the bottom cell. Forms: `switch (count)`
-// (case 1 then 2, or 2 then 1) on the volatile count 439 and 439; with the bit-3 helper at both settings tests 433 (2105
-// B); with both stepping subtractions through vector3d_from_points3d as well 427 (2105 B); the helper and the first
-// loop's count read in its head 429 (2105 B); a plain count with the switch 442; a plain count with the switch, the
-// helper, the head count and the subtractions 423. Body unchanged.
-// M3 lane 4 r323 (fast screen with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH unless noted; control 413 at 2089 B,
-// masked aligned rows 118). A plain count with its address taken (`(void)&count;`) in place of the volatile one
-// compiles exactly as the plain count does: alone 531 (2092 B, 0x1f19c0 11), with `switch (count)` 442, with the
-// switch and the bit-3 helper at both settings tests 423, with the helper only 550 (2108 B, 0x1f19c0 11), declared
-// between the two NONE stores with the switch and the helper 421. Float ledger on main's body: the two candidates
-// that hold XMM6/XMM7 from the normalize to the end of the iteration loop (163 each, 8 references) are the
-// normalized desired.i/j, carried across the inner loop's calls; direction's components are not candidates there and
-// the entry zero's weighted cost is below zero. Diagnostics (not source forms): direction written by fields
-// everywhere (no aggregate copy, the count-2 arm through a named dot) 421 (2073 B, a re-measure: the inner dot
-// still reads direction from the stack); that with desired read through a volatile view in both count arms 468
-// (2061 B): the inner dot then multiplies by XMM6 and XMM7 as retail's does and the entry zero is held in a
-// register (XMM7); the fields form with an early call that takes &desired ahead of the iteration loop (wrong code)
-// 524 (2055 B): the entry zero then takes XMM6 as retail, the inner dot still reads the stack. So retail's
-// residency needs both at once: desired's components not carried in registers over the iteration loop, and
-// direction free of address uses. Body unchanged.
-// M3 lane 1 r229 (H2M_FAST with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH; control 413 at 2089 B). A file-scope
-// `static real const` -1 for the first loop's negation, for the fallback's, for both, and for both with `minimum`
-// set from it: 413 each (identical code; the named value folds and stays one candidate held in XMM5); contact_normalize
-// declared `__forceinline` 413 (identical code). Allocator reading on main: the entry zero is referenced in three early
-// blocks and the final loop only (the `< 0` test takes a fresh `xorps`, the two `== 0` tests a memory operand), so it
-// spans 27 unreferenced blocks, ranks -105 and is not coloured. Body unchanged.
-// M3 lane 8 r301 (H2M_FAST with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH each run; control 413 at 2089 B). The final
-// loop's height read at its use (no `height` local) 414 at retail's 2084 B: the sum then loads the request point's z
-// first, as retail's hoisted sum does, but it is computed in the loop and 0.001 takes XMM6 where retail hoists the
-// zero; with a stepping bool before the loop for its test (one use) 411 (2087 B). The admission's stepping test as
-// `!(flags & 2)` 413, the object index read from the contact at each use 413, the result's compare threshold-first
-// 413, the height sum split into `height = z; height += settings` 413, the height through the request point's z 413
-// (all the same code: the local's sum keeps the settings field first). Body unchanged.
-// M3 lane 5 r315 (reduced-image screens with 0x1f19c0, 0x1f2a80 and 0x1f2e60, MATCH each run; control 413 at 2089 B).
-// Lane 2 r145's lead (held as a patch) rebuilt on today's body: 277 at 2084 B (aligned 98, masked 51). Its count-2 arm's
-// cross: retail multiplies the first contact's j by the second's k in written order, ours loads the second's k first.
-// On the lead: the final loop's height summed at its use (no local) 347 (2087 B); the count-2 dot with its arguments
-// swapped 277 (same code); both 347; the two contacts' normals named as const pointers ahead of the cross 273 (2084 B,
-// aligned 112, masked 58: the cross rows move, others shift); that with the swapped dot 273. Body unchanged.
-// M3 lane 15 r217 (H2M_FAST with 0x1f19c0, 0x1f2a80, 0x1f2e60, 0x1e5af0, 0x30bf0 and 0x1faa20, all MATCH each run;
-// control 413 at 2089 B). Retail's final loop tests a byte computed once before the loop (`shr eax, 1; and al, 1`,
-// stored to an argument home) after each 0x1f2e60 call, while the call's own argument is recomputed in the loop; it
-// keeps the height in XMM7 and a fresh zero in XMM6 (0.001 from memory) where ours holds 0.001 in XMM7. Forms: the
-// stepping test through a bool computed before the loop (one use) 421 (2096 B); that bool for both the call argument
-// and the test 413 (2088 B); the final loop's projection dot through shape_dot 413 (same code); the speed zero stored
-// after the vector and handle stores 444; the fallback's negated normal through vector3f_scale by -1.0f 413 (same
-// code). Body unchanged.
-// M3 lane 6 r313 (H2M_FAST with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH each run; control 413 at 2089 B). Retail
-// reads the count once where a contact is added (`mov ecx, [esp+0x10]`), stores the index, increments the register,
-// stores it back once and tests that register through a dec chain. Kept: the count read once into `collected` for the
-// index store, the store back and the two arm tests, with the count a plain long (the volatile dropped) 410 (2089 B:
-// the count now takes the frame's bottom cell and the component the request's dead home, as retail; 0x1f19c0 still
-// matches); with the volatile kept 410 as well. On that form: `switch (collected)` with case 1 first (retail's dec
-// chain; volatile count) 444; the fallback's minimum and selected set ahead of the negation 410 (same code); the
-// file's bit-3 helper at both settings tests 451 (volatile count), 449 (plain); the final loop's height summed at its
-// use (no local) 411 at retail's 2084 B. Lane 6 r275's 277 lead re-measured 277 (its plain count already sits in the
-// bottom cell).
-// M3 lane 16 r263 (H2M_FAST with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH each run; control 410 at 2089 B, aligned
-// 119 with registers masked). Allocator reading: the normalized desired.i/j rank 163 each and hold XMM6/XMM7 over the
-// iteration loop, the -1 constant (37) holds XMM5 from the first loop to the fallback and the entry zero is not coloured.
-// Forms: direction declared at function scope and assigned at the normalize 410 (same score); tangent declared at the
-// top of the iteration body 410; the one-contact arm through a named normal pointer (three uses) 410; the count arms
-// tested one first (`if (collected == 1) ... else if (collected == 2)`) 417; the contact formed ahead of the count's
-// store-back 410 (masked 113). Body unchanged.
-// M3 lane 1 r238 (H2M_FAST with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH each run; control 410 at 2089 B). On the
-// `collected` body: `long count = 0;` declared between the surface and object NONE stores 408 (retail's store order
-// there; a declaration move two points under the bar); that with the first loop's contact count read in its head 408;
-// with `indices` declared beside it as well 408; `candidate` renamed `scan` 410 and `minimum` renamed `closest` 410
-// (names do not move the inner loop's cursor and minimum cells). Allocator reading: the float colouring has no
-// candidate for any of direction's components (the inner dot reads all three from the stack), so XMM6/XMM7 go to the
-// normalized desired.i/j (163 each, referenced in the fallback and both count arms) without a contest. Body unchanged.
-// The first projection subtracting from direction in place by fields / axis loop / named products 417 each,
-// with a scaled normal 504/505. Scaling into direction before subtracting from desired 468/472 puts i,j
-// in XMM6/7 but multiplies j first. Copying desired before that projection 460. Normalizing direction
-// and saving desired from it 419 gets the inner dot's register order but k at +0x40 instead of +0x64.
-// With desired / direction normalized, a projection input copy 517/514, a separate projected result
-// 522/528, stopping on the third hit 470/454, projecting a fresh copy on the first two hits 444/423.
-// The shared (j + i) + k dot for length and candidate 410, also for tangent 422, stepwise
-// 424 (zero in XMM6), with the scaled normal and fallback 436 (direction in XMM6/7).
-// On the 279 dispatch, three stepwise dots 363, typed contacts 363, indexed candidates 472,
-// selecting the element before the output stores 72, both normals by index 81 (grouped 75).
-// Separate plane / tangent / both projections 60/235/54, separating the search too 633.
-// Reading every bound from the array with both projections 48 at 2084 B, held as a patch.
-// The loop through the two projections agrees. At 0x1f23e2 desired.j/k swap XMM1/2, then
-// an extra reciprocal copy, the height loads and the final i product differ. NOT kept: order,
-// count dispatch, one-use step test, one-caller helpers and changed float grouping.
-// On 48, step differences through vector3d_from_points3d 58, negative scales 77, closing
-// dot3f 50, normalization by setter / input copy / components 79/469/54. Separate preferred
-// search / adjustment / both 52/48/79. Last bound before height 163, base point 437,
-// height on acceptance 362, stepwise speed 50, separate final scan 233, state normal 48.
-// All vector subtractions through vector3d_from_points3d 58, vertical update in a scalar 67,
-// length from the adjustment 54. On the opening branches, typed fields 410, indexed
-// candidate 507, direct / cached array at all uses 525/538, all bounds from the array 523.
-// The two projections still give 48 at 2084 B with 0x1f1460 matched. From 0x1f23e2 j/k
-// use XMM2/1 instead of XMM1/2. The reciprocal is copied twice, and six loads and products
-// differ after 0x1f290c. The 0x1f25c0-0x1f290c search and response agree throughout.
-// On 48, division / vector3f_scale 52 each, single return 77/79, original length sum 77,
-// looped division / scale 69/75, separate products 56, bool length test 73, zero first 48,
-// scaling j-i-k / k-j-i / i-k-j 48 each, saved components 75, saved squares 58, normalize3d
-// twice 83. Relative first in shape_dot / height before flag / settings first 48 each,
-// adding to the point height 50, naming it 54, settings shared with the calls 151.
-// Normalize direction / separate direction output / separate desired output 388/460/75,
-// copy before normalization 474, separate unit direction then copy to desired 459.
-// Settings for height alone 52, named rise 54, rise then add z 50, z then settings 54,
-// base point for all calls and height 77. Descent speed before / inside / across the
-// default choice 54 each, conditional weighting 48. Grounded / common step test 429/428,
-// shifted bit 115. Zero motion by dot3f / horizontal-first dot 431 each, normalize_inline
-// 81, length on success 54. Named dot terms 48 (last i product agrees, candidate k differs),
-// horizontal pair 75, i first 63. Preferred search through length 71, including the relative
-// copy 50, collecting contacts separately 589, with normalization and surface result 603.
-// Length by magnitude3d / length_sq3f 83/81, dots by reference 48, direct normal 52,
-// scaling both negative normals 77. Typed request / separate top 54 each, common step test
-// 519, shared ground query 58. On the opening branches, typed request 410, shared scales /
-// differences / both 468/468/423, positive fallback test 410.
-// On 48, vector3f_assign with the factor before j / before i,k 79 each, initializing
-// direction from the scale result / before the length return 76 each, after the zero
-// test 58, direction copies by field 452. On 423, j/k agree and there is one reciprocal
-// copy, but -1 in XMM3 shifts i to XMM4 and the length to XMM6.
-// Shared scales and differences on the two projections 34, with just step / relative
-// differences 34/75. Also scaling the unit vector 32, then cross3f / cross3f_staged 32
-// each, function_1f087b 34, single result / return on success 14/32. Named dot terms 10.
-// On 10, tangent inputs by list / contact pair / indices / array 38/14/36/14. cross3f /
-// cross3f_staged 10 each, one length return 24. With function_1f087b 8 at 2084 B, held
-// as a patch. The j and k registers and the one reciprocal copy now agree. Only the
-// cross product at 0x1f27e4, height loads at 0x1f290f and i product at 0x1f29a4 differ.
-// On 8, top inside the loop 397, shared height / settings 108/116, flags before top 12,
-// base then step then rise 8, closing dot3f / direct candidate normal 10 each, step from
-// s_shape_state / dots by reference 8 each.
-// In-place inverse with function_1f087b / contact_cross 10/12. Count after height 123,
-// typed point with the settings offset 14, then a saved count 121, also typed settings
-// 121. Base and rise as height inputs 8, contact by reference 8, nested speed limit 8,
-// height through the ground point 14, step shared with the query 111, masked step 8.
-// NOT kept: order, count dispatch, one-use step test, one-caller projections and
-// changed tangent dot grouping.
-// On the staged 8, two normal pointers / contact pointers / index locals 20/10/10,
-// two normal copies 591 (frame 0x84). Cross / normalized axis before projection 14 each,
-// element lookup for pair / all 8/32, normal lookup for pair / all 8 each. Tangent in
-// direction / scaled in place then copied / named distance 462/475/8.
-// Closing point copy / raised copy / copy for queries too 401/401/134. Both heights
-// named 12, point and settings pointers 10. Settings / rise / z / point before the
-// step test 12/14/14/383. Closing array / count pointer / indexed while 14/12/8.
-// Closing normal / point and normal pointers 12/10, signed relative dot 14, copied
-// normal / both fields 109/147, negated relative dot3f 10. Separate signed speed from
-// the contact and relative vector 6 at 2084 B (the last i product now agrees), with
-// the maximum update 30. Plane / tangent / both directly in the cases 36/12/34.
-// Pair / plane tested first 483/545, collected count 209, contact in case 1 445,
-// count after both outputs 10.
-// On 6, height from point and settings / rise address / scalars / common point lookup
-// 6 each, from request 8. Shared rise / settings lookup 36/12. Base after relative
-// motion / adjustment 349/12. Second normal address first 8, contacts / normal
-// references 14/6. Component with indices / two slots 8/14, array with indices 12,
-// list with indices / two slots 14 each, list then normal pointers 22.
-// Separate last scan taking both limits / step / height / rise 14/14/14/16, including
-// the final test with either local or passed limits 14 each. Step and height together
-// returning either 6 each. Original relative adjustment / negative scaled add /
-// separate adjustment / history fields 6/10/6/12.
-// Plane by contact / returned scale / output scratch / seeded direction / negative
-// scaled add 32/6/8/409/461. Held as a patch at 6. At 0x1f27e4 retail starts the
-// second j term from the first normal's i. At 0x1f290f it loads the count ahead of
-// settings and adds the rise to the point's z. NOT kept: order, count dispatch,
-// single-caller projections and speed, one-use step test and tangent dot grouping.
-// From the 6 held as a patch, separate unit axis / returning length / returning
-// projected amount / inside the projection 12/12/8/6. Returning the amount gets the
-// first five products but reverses the last at 0x1f27fa and the speed term.
-// Latest slot / contact / normal first 12/12/8, both contacts / indices latest first 10/10.
-// Size query at last scan / every use / on the array 8/14/14, upper-bound test on
-// component / array 30/30. Base by value / z and settings 401/6, returning a lifted
-// copy / upper point / set point / interval 439/440/440/583.
-// Response on component / array / reloaded list 30/38/391, including the append /
-// surface store / selection lookup 99/111/97. Second normal by selected index /
-// last slot / last two slots 306/28/14. Step count after writing / reserve slot first 6/135.
-// Adding saved z and rise at the test with the flag after / before / between 89/89/89.
-// Rise then flag then z 87 loads count before settings at 0x1f290f but spills z.
-// Sum before call / on acceptance / on step 87/87/87, eligibility by contact / point / z 89/89/89.
-// Finishing that sum before the loop 12, into z / rise 14/14, both inputs before /
-// after the flag or sum before it 12/12/12. Point / settings / both pointers 12/12/10.
-// Top by point_offset_along_vector / vector3f_add / real_point3d_set / coordinates /
-// interval 8/99/10/12/103. Walk taking z / both heights / z and settings / settings
-// 12/12/12/10, point and settings / point and rise / live array 383/383/12.
-// Dot with 0x1f19c0's accumulation / three in-place products 34/10, horizontal
-// subtotal after / before k 8/8, running sum / plane sum 36/12. Product vector by
-// setter / initializer 381/378, separate horizontal dot / component products 10/381.
-// Vertical offset by setter / in-place sum / both 103/16/10, before the flag in place /
-// by setter 16/103, vector3f_add_scaled 8. The component product
-// got all six cross loads but added 16 bytes to the length calculation.
-// Separate horizontal-first sum of direct / named terms 10/4, scalar outputs /
-// vector sum / indexed products 34/379/392. Separate length by original sum /
-// squares / accumulation 25/51/27. The three named terms passed to the
-// sum give 4 at 2084 bytes, held as a patch. The cross and speed now agree.
-// On 4, summing named elevations / rise first / fields / rise alone / z alone
-// 12/12/10/12/12, into base / output 12/12, both reads in sum / point
-// and rise / in place 8/12/12. Only 0x1f290f-0x1f291d remain on 4. Retail
-// reads the count before settings, then adds the rise to the point z.
-// NOT kept: one-caller sum, projections and speed, order, dispatch and dot grouping.
-// On 410, tangent grouping alone / with separate signed speed 471/471. Signed speed from
-// the normal field alone / with that grouping 410/471. Three horizontal-first dots
-// with inline / separate / normal-field speed 422/438/422, speed alone 415. With vector
-// scales, step and plane differences and staged cross 427 with either speed form.
-// On the 4 held as a patch, step test on flags / request at the calls and snapshot
-// 4 each, throughout 508 each. Bitfield / member query 12 each, throughout 508.
-// Address of z at entry / before selection / via common point 36/36/345, typed
-// early / late 32/12, paired with settings / rise address / rise 12 each.
-// Shift across height / z / rise 10/12/12, mask across height 10, masked shift /
-// mask equality / byte / word across height 4/103/4/10. Last index before / after
-// step bit 115/4, live size / array addresses 10/12, range query / size query /
-// size on left 4/6/6. Returning height or step from elevations / point and rise /
-// point and settings / request and rise / request and settings 8/8/6/8/6 each.
-// Typed base for z alone 4, shared with calls / flags / last scan 12 each.
-// Settings fields for rise / both bounds / all reads / with point 4 each.
-// Point setter / coordinates then raise z 16/12, before step bit 16/12, rise first
-// 16/30. Vertical offset after rise / in place on set point / coordinates 10/10/12.
-// Live settings member or address for last scan / all 12 each. Elevation references
-// together / z / rise / split by step 16/12/12/16. Tolerance in sum / after /
-// before step bit / rise first 114/116/114/120, in request or point calculation
-// 114 each (2073 bytes), at iteration / acceptance / step 12 each.
-// Input copy / count first 357/6, component index / lookup / array 10/4/239,
-// settings per preferred contact / through flying test 383/337. Input first and
-// per-contact settings cost 0x1f19c0. Object type by field / object_header_get,
-// nested validity and either continuation 4 each. Ground calls from settings /
-// rise / base / request and settings / step bit 8 each, request alone 36.
-// Upper limit for steps only / conditional increment / raised or base / optional
-// rise / zero otherwise / translate rise on step 104/106/106/106/106/106.
-// Conditional increment loads z into XMM7 first but adds it to rise in XMM0
-// after the branch. At 4 the 0x1f2a29 reload agrees, but 0x1f290f still reads
-// settings before size and adds z to rise. NOT kept: order, count dispatch,
-// one-use step flag, one-caller helpers and changed tangent grouping.
-// On the held 4 with separate projection sums, rise first after / before the step
-// test 4/4, adding into z 6, rise then point member 4. Reading z inside the point
-// sum / accumulation / request sum 4/8/4, both fields inside the request sum 6.
-// Rise from the preferred query onward, top on the settings record 4, with a
-// shared record lookup / lookup alone 8/8. Height by value / address in the sum /
-// by reference 36/4/4. All 2084 bytes. The size and settings still arrive in
-// reverse order and XMM7 starts with the rise. Both loop reloads agree.
-// NOT kept: order, one-caller helpers, count dispatch and tangent dot grouping.
-// At 4, settings still precede the count and XMM7 starts with the rise. memcpy for rise /
-// z / both / settings pointer / pointer and rise 37/36/126/49/27, into z then add 36,
-// across the step bit rise / z first 125/126. A copy helper for rise / z / both / all
-// rises 33/32/118/464. At 27 the count and z come first but the rise uses a stack slot.
-// Sharing settings for height and slope / height and calls / calls and slope 113/109/115.
-// The 109 adds the memory operand to z but drops the query reload. Saving slope at height /
-// before the bit / with the calls 119/120/113. Refresh after object for both / query /
-// slope 394/384/394. Settings from flight through the surface call with a fresh read after
-// it 606, including fallback / queries 517/518, from normalization with fallback / queries
-// 654 each. Fresh settings at query and return / return alone 10 each.
-// Upward scale then vector3f_add separately / into the offset / using the returned vector
-// 103/8/103. Downward scale with vector3d_from_points3d 122/108/122. Scaling the axis in
-// place / setting it by vector3f_assign then adding into the offset 14/16.
-// On 410, vector3f_negate_ab for both normals / preferred / fallback 479/469/450.
-// vector3f_add_scaled on relative / step / both 410 each. Tangent by function_1f087b
-// alone / with function_1f1462 410/449. Tangent directly in direction by contact_cross /
-// function_1f087b / cross3f_staged 483/481/483, frame 0x58.
-// At 4, request parameter address for z / rise / step 10 each, both heights / point
-// including query / settings / last scan 12 each. In a height helper, point address with
-// rise / settings address with point / point address with settings / request address
-// 383/45/383/6. The 6 reverses the last speed product as well. NOT kept: parameter address.
-// Settings by reference on the request, height by fields / on settings / on request /
-// with a ground query method 10 each on the last scan, 12 each throughout. Held 4 and
-// 6 as patches. NOT kept: order, count dispatch, one-use step bit, one-caller helpers
-// and tangent grouping. The 6 also takes a parameter address.
-// On 410, dot_product2d / dot_product2d_stepwise for desired length 416/414,
-// candidate 410/410, both 416/414, tangent 425/425, all three 431/429,
-// zero motion 421/418, all four 413/413. Zero still starts in XMM0.
-// planar_scale for normalization 410, tangent 439, scaled normal with
-// vector2d_from_points2d separately / in direction 416/416, with tangent
-// 432/432. Negative normals 423, planar step / relative / both 410 each,
-// all scales 432, scales and differences 434 with zero in XMM7.
-// s_shape_state point and normal by fields, vector3d_from_points3d on
-// relative / correction / both, axis loops or vector3f_add_scaled 410 each.
-// On the held 4, double base / rise / both / accumulation narrowed to real
-// 26/26/29/30. Double total / accumulation through test 430 each. Vertical
-// distance from negative offset by local / direct / compound subtraction
-// 25/19/19. From lower point by initializer / setter / setter result
-// 21/29/29. The 19 loads z first but uses two subtractions.
-// Live size refreshed after each contact, initialized before the step bit /
-// between bit and height / after height / in the loop initializer 10 each.
-// While with the index stepped at use 388 (caller 103), size / array
-// reference 10/12. Scalar SSE add from memory / values 562 each (caller
-// 191, 0x1f2a80 294 and 0x1f2e60 115). Step and height together by
-// initializer / request / point or z with bit and rise, by fields or
-// point test 431 each. All eight grow the frame to 0x68.
-// Replacing the three-term sum on 4 with dot_product2d / dot_product2d_stepwise
-// plus k in a common operation 36/51, directly 185/112, with a horizontal
-// subtotal 10/51. Just the motion test 427/427. The 10 still reads settings
-// before size and adds z to rise. Lower scores held as patches. NOT kept:
-// one-caller projections and speed, order, count dispatch, one-use step bit,
-// grouping and precision changes. The 4 remains closer.
-// On 410, direction from the returned fallback scale alone / with both negative
-// scales / also with both step differences 410/410/422. Desired from the returned
-// direction 454. Subtracting the returned scale via vector3d_from_points3d with
-// separate storage / in direction 468/468. Returned tangent scale 447, both
-// projections 446, fallback and plane 468, all three 446, with both negative
-// scales and step differences 530. The 454 and 468 give direction XMM6/7 but zero XMM7.
-// On the held 4, pairing point / z with settings 386/111, rise address 380/62,
-// rise value 379/25. Passing the settings pairs by value 381/492, both scalars
-// by value 577. Returning point / z and rise addresses together 10/10, before
-// the step test 10. Assigning both addresses or using reference members 380/62,
-// constructing them 380/59, initializing both scalar addresses together 62.
-// At 59 z loads first but the rise still needs an extra address add in EAX.
-// Inline scalar SSE on request / values / addresses in either order 635 each.
-// Constructing settings with z / request in either order 49/47, z first /
-// settings then request before the step test 47/45. Step word / bit then
-// settings 386/427, settings first 49/14, rise address last 383/424 or first
-// 115/14. Returning the word / bit or settings from their common lookup 10 each.
-// Reading the initial size with the step test and settings / rise address /
-// height, returning any of the three inputs and refreshing size after each
-// contact, 10 each. Size with the flags / bit in a record with settings
-// 386/384 or the rise address 385/379. At 10 settings still load before size
-// and z adds to the rise. NOT kept: order, count dispatch, one-use step test,
-// one-caller helpers, grouped inputs and tangent grouping. The 4 held as a
-// patch is closer.
-// On 410, plane by vector3f_assign alone / after scale / with all scales /
-// with function_1f1462 410/468/468/449. One step correction with separate /
-// common defaults 476/508, with function_1f1462 477/492. Typed contacts using
-// the accepted indices for both responses, direct / vector3f_add_scaled /
-// scale and difference / setter 426/450/443/426, indexed search 500/500/509/500
-// (caller 103). test_bit for flight / step / both / step with function_1f1462
-// 580/516/518/518 gets zero in XMM6 but adds two calls. bit_vector_test for
-// step / with function_1f1462 / both 523/510/510, TEST_FIELD_BIT for both /
-// step with function_1f1462 510/510. Scaled correction on plane / throughout
-// 409/474. Setter on relative / step / both / with plane / throughout
-// 410/410/410/410/414. Projection by slot before / after increment 436/438,
-// by pass with separate / derived total 531/457, count as slot and pass 540.
-// Step-only height / increment / optional rise 416/415/341, with function_1f1462
-// 457/456/474. At 341 the extra branch restores the last call's row but retail
-// adds the rise unconditionally. Held as a patch. NOT kept: redundant step
-// test and mixed flag reads. Entry zero stays in XMM0.
-// On the held 4, pairing z with settings pointer or reference by initializer /
-// constructor 111/107 each, point / z address with scalar rise 379/379 and
-// 107/103, z value with rise address 62/58. Copying the settings pointer
-// before / after the bit with z as accumulator 47/49. Axis loop with offset /
-// base added to offset / offset by setter / offset first / unit vertical /
-// copied point 103/101/107/103/12/402. Step word / bit with z 376/431,
-// z address 411/431, point address 411/478, point copy 385/450 (frame 0x68).
-// At 12 the size still follows settings and XMM7 starts with the rise.
-// Held as patches. NOT kept: order, one-use step bit, count dispatch,
-// one-caller helpers, grouped inputs and tangent grouping.
-// On 410, lighting_normalize_ordered for desired / tangent / both 410/428/428.
-// With particle_direction_squared_2b for tangent 425 (zero in XMM6 through
-// 0x1f255d, then direction.i in XMM6 but j on the stack), function_29419d 410.
-// function_294240 for plane / step / relative / all 417/410/410/417. Plane by
-// point_offset_along_vector 474. Normal scaled by -minimum then vector3f_add
-// with vector3f_scale / scripted_vector_scale 409 each, below threshold.
-// scripted_vector_scale for both negative normals / tangent 410 each.
-// Step word with bitfield for query / branches 410/522, with function_1f1462
-// 449/510, with last eligibility saved 410/529. function_2274f1 for motion /
-// desired / both 415/414/419. function_227811 for speed / tangent square with
-// lighting_normalize_ordered / both 410 each. function_227812 for plane / step /
-// relative / all 505/450/499/527. Tangent by cross_k_split_23de50, function_25a131,
-// matrix_cross or cross_out_11ea30 410 each. With function_25a131 only products
-// three and six are reversed in the cross, but the last speed product flips.
-// On the held 4, step word and point in the request with ground and height
-// methods taking the settings slot address / pointer / reference or scalar
-// rise at the last scan 12 each, throughout 560 each. Methods on settings
-// 10/38. Step bitfield for query / branches 12/508. Lift by function_272af3 /
-// flock_move_point 28/401 (caller 103 on 401). Request header copied / passed
-// to origin / copied with height method / returned 134/12/134/130, copy through
-// the point 649 (caller 11). At 10 settings still precede size and z adds to
-// rise. Held as patches. Order, dispatch, one-use step bit, one-caller helpers,
-// record copies and tangent grouping require a match.
-// The shared s_biped_movement flags, radius and ground slope limit keep 410.
-// scaled_difference3f on step / relative / both 410 each, on the plane in
-// direction / separately 466 each, throughout 472. scale_vector_by_double
-// for the preferred / fallback / both negative normals 451/451/464. The
-// fallback restores the XMM6 zero but shortens the body to 2061 bytes.
-// scale_particle_vector_2b for desired / tangent / tangent in direction /
-// plane / negations / projections / all 410/447/483/562/506/555/637.
-// Motion square by particle_direction_squared_2b 414.
-// On the held 4, the movement fields still give 4. Sphere base and radius
-// together / by fields / constructed / returned / by coordinates 444/444/
-// 445/588/15, center height / point by setter / offset 444/520/540.
-// Coordinates with direct radius / movement last / first / slot / radius
-// address / flags / step bit / in-place rise / movement reference
-// 12/69/103/34/72/313/368/12/69. At 72 the count precedes movement and
-// z adds the radius from memory, but in XMM0 with an extra address add.
-// Held as patches. Order, dispatch, one-use step bit, one-caller helpers,
-// tangent grouping and grouped inputs require a match.
-// With count and collected split, both unsigned 410, short count / slot / both
-// 415/410/415, byte slot / count 416/467. Array header with cursor / indices
-// 495/555, live bounds 495/553, also function_1f087b 495/554. Horizontal pair by
-// dot_product2d_components for desired square / candidate / tangent / all
-// 414/410/425/428. function_293d31 for speed / tangent square / both 410 each,
-// tangent projection / all 425 each. function_11c471 for preferred / fallback /
-// both normals 410 each, tangent 425, plane / all 468 each. At 425 zero starts
-// in XMM6 but direction.j stays on the stack.
-// On the held 4, function_293d31 for direct / separate speed or tangent square
-// alone 6 each, square with either speed 4 each. Horizontal pair throughout by
-// dot_product2d_components 51. Typed state and request with fields / point / z
-// address / movement reference / scalar references / point and radius 10/10/10/
-// 14/10/10. Loop initializer sum / increment with index before the bit 115/117,
-// after it 4/6. Header with saved z / movement / point / radius or bit in header
-// 12/10/383/12/115. Bit read with z / radius / point returning either 12/12/383,
-// updating z 6. Bit inside sum with z / radius / movement / either address
-// 8/8/6/4. Live size between z and radius in either order around the bit 12,
-// between pointer and sum 10. Center by point_out_11ea30 with unit axis /
-// displacement / in place / separate scale 6/97/401/103. At 97 z reaches XMM7
-// but radius goes through XMM0. At 4 movement still precedes size at 0x1f290f
-// and XMM7 starts with radius. Held as patches. NOT kept: order, count dispatch,
-// one-use step bit, one-caller helpers and tangent grouping.
-// function_292220 on negative normals / desired scale / plane / tangent / both
-// projections / all 410/410/468/425/468/468. At 425 zero reaches XMM6 but
-// direction.j still comes from the stack. function_28f500 on desired / tangent /
-// direction copied from tangent 410/447/516. function_28e774 on step / relative /
-// both / plane 410/410/410/468. flock_add_direction on step / relative / both /
-// plane / all 410/410/410/417/417. With function_292220 on tangent, plane by
-// flock_add_direction / signed normal in direction / scaled normal subtracted
-// in direction / separate signed correction 427/440/468/440. function_184442
-// on tangent alone / with function_292220 415/362. The 362 adds x87 stack
-// products and pops, 2093 bytes. NOT kept: both parts regress alone, changed
-// precision and length. Held as a patch. With function_292220, function_29419d
-// alone / with function_1f087b / function_1f087b with normalize3d 425/424/424.
-// dot_product2d / dot_product2d_stepwise for tangent 425/425, all three
-// horizontal-first sums 430/428.
-// On the held 4, function_28f998 into center / offset by initializer 97/16,
-// real_point3d_set 107/10 or function_28f9e1 97/14. Raising the set center
-// in place 103/107/103, copied center with function_28f9e1 402. Vertical
-// component after function_28f9e1 with direct / set / copied base 103/103/402.
-// Pointers or references to the movement slot with point / point through
-// query and slope / z 383/383/10 each. At 10 movement still precedes count
-// and z adds to radius. Held as patches. NOT kept: order, count dispatch,
-// one-use step bit, one-caller helpers, grouped inputs and tangent grouping.
-// subtract_points3f for step / relative / both / plane / all differences
-// 410/410/410/468/468. square_root for desired alone / with vector3f_scale /
-// also subtract_points3f throughout 410/410/468. function_28e65d 410.
-// Signed plane correction by function_28f521 with separate / output / returned
-// scale 409 each, below threshold. function_28f500 on output / copy 446/515.
-// Adding into direction 435 gets zero and direction.i/j in XMM6 and XMM6/7
-// but negates the scale at 0x1f2897. In place, subtract_points3f /
-// function_28e774 / scaled_difference3f on separate or returned scale 505
-// each, frame 0x60. point_offset_along_vector / vector3f_assign 417/504.
-// function_184441 on motion / desired / candidate / tangent / speed / tangent
-// square with lighting_normalize_ordered 449/416/410/410/410/410, three
-// horizontal sums / three projections / all six 416/410/447.
-// On the held 4, radius member pointer at height / queries / both 10/12/12,
-// z member pointer alone / with radius value / member / movement 10 each.
-// Radius refreshed after publication / before query / saved 110/12/106,
-// address 363/10/110. Both carried addresses load size before movement and
-// z into XMM7 but add 0xc in EAX. The 363 costs the caller. function_28f521
-// into center / offset by initializer 97/16, vector3f_assign 107/10,
-// function_28f500 99/14, vector3f_scale 103/8. At 8 radius still precedes z.
-// Elevation by function_184441 / dot3f / shape_dot / basis_dot_xzy /
-// plane_distance_to_point 212/212/311/312/208, caller 103 each. Held as
-// patches. NOT kept: order, count dispatch, one-use step bit, one-caller
-// projections and sum, and tangent grouping.
+/* picks the contacts that hold the shape up while it moves toward the requested direction: the preferred
+   contact or up to three supporting ones (the direction projected onto one contact's plane, then along the
+   crease of two), then the climbing speed against the contacts below the step height and the object touched.
+   The request is the first parameter: with the history pointer first, the final height sum and three contact
+   products load their operands the other way round (byte match). */
 // @retail 0x1f2250
-bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
+bool function_1f2250(byte const *request, vector3f const *velocity, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)
 {
-    byte *component = g_51e9b8->data + (*(long *)(request + 0x40) & 0xffff) * 0xa0;
+    s_havok_component *component = havok_component_get(*(long *)(request + 0x40));
     vector3f relative = *input;
     *speed = 0.0f;
     *out = *g_4687b0;
     *surface = NONE;
+    long count = 0;
     *object_index = NONE;
     /* retail keeps count in the bottom stack slot (0x1f22ce, 0x1f2791) and reads it once per added contact */
-    long count = 0;
     long indices[3];
     if (!moving)
     {
@@ -3439,29 +2708,24 @@ bool function_1f2250(vector3f const *velocity, byte const *request, vector3f con
     vector3f desired = relative;
     if (*(long *)(request + 0x44) != NONE)
     {
-        long contacts = *(long *)(component + 0x8c);
-        for (long i = 0; i < contacts; ++i)
+        for (long i = 0; i < component->unknown88.size; ++i)
         {
-            byte *contact = *(byte **)(component + 0x88) + i * 0x48;
-            if (*(long *)(request + 0x44) == *(long *)(contact + 0x14) &&
-                *(real *)(contact + 0x30) > (*(s_biped_movement const *const *)request)->ground_physics.cosine_maximum_slope_angle &&
-                function_1f2e60((s_shape_ground *)contact, moving, velocity, (point3f const *)(request + 0x1c),
+            s_havok_component_element48 *contact = &component->unknown88.data[i];
+            if (*(long *)(request + 0x44) == contact->component_b &&
+                contact->normal.k > (*(s_biped_movement const *const *)request)->ground_physics.cosine_maximum_slope_angle &&
+                function_1f2e60((s_shape_ground const *)contact, moving, velocity, (point3f const *)(request + 0x1c),
                     (((*(dword *)(request + 0x18) >> 1) & 1) != 0), (*(s_biped_movement const *const *)request)->radius))
             {
-                desired.i = *(real *)(contact + 0x28) * -1.0f;
-                desired.j = *(real *)(contact + 0x2c) * -1.0f;
-                desired.k = *(real *)(contact + 0x30) * -1.0f;
+                vector3f_scale(&contact->normal, -1.0f, &desired);
                 break;
             }
         }
     }
-    if (((*(s_biped_movement const *const *)request)->flags >> 3) & 1)
+    if (function_1f1462((*(s_biped_movement const *const *)request)->flags))
     {
         if (((*(dword *)(request + 0x18) & 2) != 0))
             {
-                desired.i -= *(real *)((byte *)velocity + 0x64);
-                desired.j -= *(real *)((byte *)velocity + 0x68);
-                desired.k -= *(real *)((byte *)velocity + 0x6c);
+                vector3d_from_points3d((point3f const *)((byte const *)velocity + 0x64), (point3f const *)&desired, &desired);
             }
     }
     else
@@ -3475,9 +2739,7 @@ bool function_1f2250(vector3f const *velocity, byte const *request, vector3f con
         }
         if (((*(dword *)(request + 0x18) & 2) != 0))
             {
-                desired.i -= *(real *)((byte *)velocity + 0x64);
-                desired.j -= *(real *)((byte *)velocity + 0x68);
-                desired.k -= *(real *)((byte *)velocity + 0x6c);
+                vector3d_from_points3d((point3f const *)((byte const *)velocity + 0x64), (point3f const *)&desired, &desired);
             }
         else if (length_sq3f((vector3f const *)(request + 0x34)) == 0.0f)
             desired = *g_4687bc;
@@ -3489,73 +2751,66 @@ bool function_1f2250(vector3f const *velocity, byte const *request, vector3f con
         {
             real minimum = 3.4028234663852886e+38f;
             long selected = NONE;
-            long contacts = *(long *)(component + 0x8c);
-            byte *candidate = *(byte **)(component + 0x88);
-            for (long i = 0; i < contacts; ++i)
+            for (long i = 0; i < component->unknown88.size; ++i)
             {
-                if (function_1f2e60((s_shape_ground *)candidate, moving, velocity, (point3f const *)(request + 0x1c),
+                s_havok_component_element48 *candidate = &component->unknown88.data[i];
+                if (function_1f2e60((s_shape_ground const *)candidate, moving, velocity, (point3f const *)(request + 0x1c),
                     (((*(dword *)(request + 0x18) >> 1) & 1) != 0), (*(s_biped_movement const *const *)request)->radius) &&
-                    (!((*(dword *)(request + 0x18) & 2) != 0) || *(long *)(request + 0x44) == NONE || *(long *)(request + 0x44) == *(long *)(candidate + 0x14)))
+                    (!((*(dword *)(request + 0x18) & 2) != 0) || *(long *)(request + 0x44) == NONE || *(long *)(request + 0x44) == candidate->component_b))
                 {
                     /* retail sums this dot (j + i) + k (0x1f2651-0x1f2671); dot3f compiles (k + j) + i */
-                    vector3f const *candidate_normal = (vector3f *)(candidate + 0x28);
-                    real dot = (candidate_normal->j * direction.j + candidate_normal->i * direction.i) +
-                        candidate_normal->k * direction.k;
+                    vector3f const *candidate_normal = &candidate->normal;
+                    real dot = contact_dot(candidate_normal, &direction);
                     if (dot < -0.025f && dot < minimum)
                     {
                         minimum = dot;
                         selected = i;
                     }
                 }
-                candidate += 0x48;
             }
             if (selected == NONE)
             {
-                if (count || !(((*(s_biped_movement const *const *)request)->flags >> 3) & 1) || !contacts)
+                if (count || !(function_1f1462((*(s_biped_movement const *const *)request)->flags)) || !component->unknown88.size)
                     break;
-                byte *first = *(byte **)(component + 0x88);
-                desired.i = *(real *)(first + 0x28) * -1.0f;
-                desired.j = *(real *)(first + 0x2c) * -1.0f;
-                desired.k = *(real *)(first + 0x30) * -1.0f;
-                direction = desired;
+                s_havok_component_element48 *first = component->unknown88.data;
                 minimum = -1.0f;
                 selected = 0;
+                vector3f_scale(&first->normal, minimum, &desired);
+                direction = desired;
             }
+            s_havok_component_element48 *contact = &component->unknown88.data[selected];
             *surface = selected;
-            long collected = count;
-            indices[collected++] = selected;
-            count = collected;
-            byte *contact = *(byte **)(component + 0x88) + selected * 0x48;
-            if (collected == 2)
+            indices[count++] = selected;
+            switch (count)
             {
-                byte *contacts = *(byte **)(component + 0x88);
-                vector3f tangent;
-                contact_cross((vector3f *)(contacts + indices[0] * 0x48 + 0x28),
-                    (vector3f *)(contacts + indices[1] * 0x48 + 0x28), &tangent);
-                normalize3d(&tangent);
-                vector3f_scale(&tangent, dot3f(&tangent, &desired), &direction);
+            case 1:
+            {
+                project_on_plane(&desired, &contact->normal, minimum, &direction);
+                break;
             }
-            else if (collected == 1)
+            case 2:
             {
-                direction.i = desired.i - *(real *)(contact + 0x28) * minimum;
-                direction.j = desired.j - *(real *)(contact + 0x2c) * minimum;
-                direction.k = desired.k - *(real *)(contact + 0x30) * minimum;
+                project_on_tangent(&desired, &component->unknown88.data[indices[0]].normal,
+                    &component->unknown88.data[indices[1]].normal, &direction);
+                break;
+            }
             }
         }
         function_1f2a80(request, moving, &desired, indices, count, out, velocity);
     }
+    bool stepping = ((*(dword *)(request + 0x18) >> 1) & 1) != 0;
     real height = *(real *)(request + 0x24) + (*(s_biped_movement const *const *)request)->radius;
-    for (long i = 0; i < *(long *)(component + 0x8c); ++i)
+    for (long i = 0; i < component->unknown88.size; ++i)
     {
-        byte *contact = *(byte **)(component + 0x88) + i * 0x48;
-        if (function_1f2e60((s_shape_ground *)contact, moving, velocity, (point3f const *)(request + 0x1c),
+        s_havok_component_element48 *contact = &component->unknown88.data[i];
+        if (function_1f2e60((s_shape_ground const *)contact, moving, velocity, (point3f const *)(request + 0x1c),
             (((*(dword *)(request + 0x18) >> 1) & 1) != 0), (*(s_biped_movement const *const *)request)->radius))
         {
-            real projection = 0.0f - shape_dot(*(vector3f *)(contact + 0x28), relative);
-            if (((*(dword *)(request + 0x18) & 2) != 0) && height - 0.001f > *(real *)(contact + 0x24) && projection > *speed)
+            real projection = approach_speed(contact, &relative);
+            if (stepping && height - 0.001f > contact->position.z && projection > *speed)
                 *speed = projection;
         }
-        long object = *(long *)(contact + 0x18);
+        long object = contact->object_index_b;
         if (object != NONE && (*object_index == NONE || ((1 << g_4e0300->data[(object & 0xffff) * 12 + 3]) & 1)))
             *object_index = object;
     }
@@ -3651,7 +2906,7 @@ void function_1f19c0(byte const *request, s_shape_state *history, byte *out)
         {
             vector3f normal;
             long surface;
-            if (function_1f2250((vector3f *)history, request, velocity, moving, &normal, &surface,
+            if (function_1f2250(request, (vector3f *)history, velocity, moving, &normal, &surface,
                 &history->unknown70, (long *)(out + 0xc)))
             {
                 function_1f1df0(history, *(long *)(request + 0x40), highest, &normal);

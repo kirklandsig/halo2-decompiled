@@ -910,6 +910,12 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // the fixed or current speed 894/817. The last recovers the 0xc5c frame but keeps the
 // mobility flag in BL. With the earlier opening and fixed flag these give 777/823/828.
 // The damage count still loads before the compare. NOT kept: order and flag inside a test.
+// m3 lane 1 r253: dead initialised locals at the top of the body (0-4, 6, 8, 12, 16) 684 each, and on the
+// 555 form at the top (1, 2, 4) or before the contact loop (1, 2, 3, 5) 555 each. On the 555 form the frame
+// stays four bytes short under every single register decision of a forced-ranking search (best
+// 555). Both speeds as separate copies adjusted together before the search 817 on this body
+// (0xc5c frame, first +0x29) and 714 on the 555 form (3691 bytes, 1.0 in XMM3 for XMM4, inverse
+// mass at +0x5c for +0x58); the best single decision on that 714 is 713. Body unchanged.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {
