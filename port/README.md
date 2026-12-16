@@ -197,18 +197,24 @@ runtime's `operator delete` knows its own blocks:
 - `port_operator_new_owns(address)` answers the same question without
   releasing anything, for the runtime's test and for port code that wants
   to ask first. It is not a game name.
-- GCC's build (round 278). The game's objects name the host's own forms of
-  `new` and `delete` there, which the host's C++ library gives, so the
-  table above is clang's alone. Port code that names the Microsoft forms
-  (`port/library/pages.c` releases the page allocator's object with
-  Microsoft's `operator delete`) still links under GCC: the file gives the
-  four Microsoft names as the host library's nothrow `new` and plain
-  `delete` (and the array pair), each set by a top-level `.set` with the
-  name in quotes, since GCC writes an `__asm__` name on a declaration
-  unquoted and its assembler refuses these. The host's names are weak, so
-  a C program linked without the C++ library gets `malloc` and `free`
-  under them. Measured: a C++ link (100,000 rounds of each pair) and a C
-  link, both exit 0; clang's build is unchanged.
+- GCC's build (round 282) defines none of the four Microsoft names. The
+  game's objects name the host's own forms of `new` and `delete` there,
+  which the host's C++ library gives, so the table above is clang's
+  alone. Port code that releases a block the game allocated uses the
+  game's own function in a Linux-named link (GCC's, or clang's linux
+  target's): `port/library/pages.c` names the host's `operator delete`
+  there (Codex lane B's round 641, with the port pull request), and
+  port/link.py bridges any Microsoft name the port's code calls to the
+  game's function and has a Microsoft-named definition no game object
+  names step aside, clang's four among them (`link/README.md`, "Linux
+  names (the bridge)"; lane 7's rounds 323 and 324). Rounds 278 to
+  281 gave GCC the four names as the host library's pair; with the
+  bridge they were a second way to the same functions, and lane 7 asked
+  for none. Measured on the port pull request's tree, linked by GCC
+  (`link.py --compiler gcc --run 20`) with the old form and without it:
+  the same 248 names left undefined, the same 51 names and 7 globals
+  bridged, and the same end of the run; without it, 4 fewer renamed
+  names and no definition to step aside.
 
 The runtime test checks the table (a block is known from `new` to `delete`
 and no other address is: not one inside a block, not a pool's, not the
@@ -400,8 +406,11 @@ details). A run can be read and driven while it goes (lane 7's options,
   game's main function runs, saying so on the standard output (`run.txt`
   lists those lines). The game's objects are the same with or without
   it. A stand-in is not retail's value: what sets the global is still the
-  game source's question, and stop 9 stays a scratch change
-  (`link/README.md`, "Stand-ins a run asks for").
+  game source's question (`link/README.md`, "Stand-ins a run asks for").
+  Stop 9, the physics library's start-up values, is no longer a scratch
+  change: port/library's loader reads them from the player's own
+  executable (`HALO2_PORT_XBE`; `library/README.md`, "Physics
+  start-up").
 
 Four things about a run that touch this layer:
 
@@ -1125,27 +1134,37 @@ time limit. The graphics device (lane 4's, [graphics/README.md](graphics/README.
 weighs colours and texture coordinates through 1/w, runs the stencil
 test, cube maps and the dot-product modes, draws into the game's own
 render targets, and shares a large draw between threads
-(`HALO2_PORT_RASTER_THREADS`). Lane 2's frame-time harness
-([speed/README.md](speed/README.md)) measures the software stage's time a
-frame, and its work on that stage has three switches: `HALO2_PORT_PIXEL_PLAN`
-(each draw's pixel program compiled once, the default; `0` the
-interpreter; `check` both, compared bit for bit), `HALO2_PORT_PIXEL_SPAN`
-(pixels four at a time through the compiled program; `0` one at a time)
-and `HALO2_PORT_RASTER_CENSUS` (a file of the draws counted by shape); the
-"Switches" table below lists them with every other. Its Vulkan backend
+(`HALO2_PORT_RASTER_THREADS`). The software stage's own switches (lane
+2's) are `HALO2_PORT_PIXEL_PLAN` (unset or `1` compiles each draw's pixel
+program once; `0` runs the interpreter alone; `check` runs both and
+compares them bit for bit), `HALO2_PORT_PIXEL_SPAN=0` (one pixel at a
+time through the compiled program instead of four), and
+`HALO2_PORT_RASTER_CENSUS=FILE` (the draws counted by shape, with their
+pixels and time), and a draw is shared between threads only when its
+triangles' box is large (`HALO2_PORT_RASTER_SHARED`, in pixels; 16,384
+unless set), in up to four bands a thread that the threads take in turn
+(`HALO2_PORT_RASTER_BANDS`, at most 64); the "Switches" table below
+lists them with every other. port/speed measures a run's frames and
+processor time; with `HALO2_PORT_XBE` set it reaches the campaign's
+first level ([speed/README.md](speed/README.md)). The graphics device's
+Vulkan backend
 (`HALO2_PORT_GRAPHICS=vulkan`) draws every pixel-stage draw itself: the
 textures as host images with their samplers, the constants in a uniform
 buffer slot per draw, the blend and the depth and stencil tests as
 pipeline state, and render targets read from their own images. With the
 game's data on `d:` and a scripted gamepad (`HALO2_PORT_GAMEPAD_SCRIPT`,
-see [runtime/README.md](runtime/README.md)), a run on the Vulkan backend
-presses its way from the title screen through the menus into the first
-level's loading, and then stops at the level's first physics step
-(`function_31c100`, a write through `g_484b38`, which the game source
-never sets; `online/README.md` lists the same stop). Headless runs are
-now too slow to reach the level (the same script is at the loading
-screen's 12% at 330 s), so use `HALO2_PORT_GRAPHICS=vulkan` for runs that
-should. The screens are from the graphics device's frame file
+see [runtime/README.md](runtime/README.md)), a run presses its way from
+the title screen through the menus into the first level's loading. Its
+first physics step needs two things more: `port/link.py --stand-in
+g_484b38` (stop 8: `function_31c100` writes through `g_484b38`, which
+the game source never sets; `link/README.md`, "Where the run stops", and
+`online/README.md` list it) and the physics library's start-up values
+(stop 9), which port/library's loader reads from the player's own
+executable (`HALO2_PORT_XBE`, or the one at the root of the game's drive;
+[library/README.md](library/README.md), "Physics start-up"). With both,
+the level plays, on the software device and on the Vulkan backend: lane
+2's round 240 measured its steady scene on each with port/speed. The
+screens are from the graphics device's frame file
 (`HALO2_PORT_FRAME_FILE`); `link/README.md` has the link's own numbers.
 
 ## Switches
@@ -1182,16 +1201,22 @@ left out.
 | `HALO2_PORT_PIXEL_PLAN` | `graphics/` (lane 2) | unset or `1`: each draw's pixel program compiled once; `0`: the interpreter alone; `check`: both, compared bit for bit |
 | `HALO2_PORT_PIXEL_SPAN` | `graphics/` (lane 2, *branch*) | unset or `1`: the compiled program shades four pixels of a row at once; `0`: one at a time |
 | `HALO2_PORT_RASTER_CENSUS` | `graphics/` (lane 2, *branch*) | a file the software stage rewrites every two seconds: its draws counted by shape, with their pixels and time (a measurement only) |
+| `HALO2_PORT_RASTER_SHARED` | `graphics/` (lane 2, *branch*) | the pixels of a draw's triangles' box below which the drawing thread draws it alone (default 16,384; a measurement switch, no pixel changes) |
+| `HALO2_PORT_RASTER_BANDS` | `graphics/` (lane 2, *branch*) | the bands a shared draw may have, taken by the threads in turn (default four a thread, at most 64; no pixel changes) |
 | `HALO2_PORT_VERTEX_PLAN` | `graphics/` (lane 4, *branch*) | unset: each vertex program instruction decoded once; `0`: the words' interpreter; `check`: both, compared bit for bit |
 | `HALO2_PORT_VERTEX_REUSE` | `graphics/` (lane 4, *branch*) | `0`: every index of an indexed draw runs its vertex again (default: once a draw) |
 | `HALO2_PORT_VULKAN_DEPTH_COLOUR` | `graphics/` (lane 4, *branch*) | `0`: the depth buffer read as a colour texture goes through memory (default: made on the host device) |
 | `HALO2_PORT_VULKAN_TEXTURE_COMPARE` | `graphics/` (lane 4, *branch*) | `0`: a texture's bytes hashed at every draw (default: compared with a copy) |
 | `HALO2_PORT_VULKAN_WIDE_INTEGERS` | `graphics/` (lane 4, *branch*) | `0`: the host device's 64-bit shader integers left off |
+| `HALO2_PORT_VULKAN_CLEAR_SOME` | `graphics/` (lane 4, *branch*) | `0`: a clear of some of a pixel's channels (the back buffer's alpha alone) goes through the memory, as before (default: drawn on the host device's image) |
+| `HALO2_PORT_VULKAN_SHADOW_RAW` | `graphics/` (lane 4, *branch*) | `0`: a shadow map's raw depths for the texel reader go through the memory, as before (default: made on the host device) |
+| `HALO2_PORT_VULKAN_DEPTH_CARRY` | `graphics/` (lane 4, *branch*) | `0`: a depth image under another target is copied back through the memory, as before (default: its words made on the host device and carried) |
 | `HALO2_PORT_FRAME_NOTES` | `graphics/` (lane 4, *branch*) | `1`: the frame file's notes without the picture |
 | `HALO2_PORT_VULKAN_DEVICE` | `graphics/` | the host device to use, by name |
 | `HALO2_PORT_VULKAN_HOST_BLEND`, `HALO2_PORT_VULKAN_HOST_WEIGHING` | `graphics/` | set to anything: the blend, and the weighing of colours and coordinates, left to the host device as before round 342 (default: the pixel stage's shaders do both) |
 | `HALO2_PORT_VULKAN_IMAGE_COPIES`, `HALO2_PORT_VULKAN_PRESENT_WAIT`, `HALO2_PORT_VULKAN_RING_PARTS`, `HALO2_PORT_VULKAN_RING_ROOM` | `graphics/` | the backend's ways before rounds 350 and 351, and the rings' parts and size (for its tests) |
-| `HALO2_PORT_FRAME_FILE`, `HALO2_PORT_FRAME_NUMBER`, `HALO2_PORT_FRAME_FILE_SECONDS`, `HALO2_PORT_FRAME_FILE_THREAD` | `graphics/` | a presented frame written to a picture file with its notes: which frame, how often, on which thread |
+| `HALO2_PORT_FRAME_FILE`, `HALO2_PORT_FRAME_NUMBER`, `HALO2_PORT_FRAME_FILE_SECONDS` | `graphics/` | a presented frame written to a picture file with its notes: which frame, how often (`0` seconds: every frame the writer is free for) |
+| `HALO2_PORT_FRAME_FILE_THREAD` | `graphics/` | `0`: every frame file written on the presenting thread (default: a writer thread of its own; the first and a numbered frame are written on the presenting thread either way) |
 | `HALO2_PORT_WINDOW_FRAME_FILE` | `graphics/` | the frame handed to the window, written to a file (the window's test) |
 | `HALO2_PORT_PUSH_RECORD`, `HALO2_PORT_VISIBILITY_LOG` | `graphics/` | files of the push buffer's words and of the visibility tests (measurements) |
 | `HALO2_PORT_SOUND_OUTPUT`, `HALO2_PORT_SOUND_ALSA_DEVICE`, `HALO2_PORT_SOUND_QUEUE_MS` | `sound/` | the host's sound output (`pulse`, `alsa`, Windows's), its device, and the queue's length |

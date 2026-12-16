@@ -8140,7 +8140,8 @@ extern s_type_f4462a const g_44d744 = { _hs_type_boolean, 0, function_2a93d0, NU
 
 real function_187f30(void);
 
-real g_54e880;
+extern real const g_45dcdc;
+real g_54e880 = g_45dcdc;
 
 /* 499: boolean () */
 // @retail 0x2a9400

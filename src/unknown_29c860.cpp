@@ -646,6 +646,15 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 // From 115 the side dot 125 swaps the slots, the facing dot 117, direct path correction 136.
 // Facing dot with left stores first and early threshold 95, first +0x2a3. Held as a patch,
 // NOT kept: store order and a one-use field read.
+// M3 lane 5 r333 (fast screen, control 115). The parts: left stores first alone 109 (+0x2a3), the
+// early threshold alone 105, both 99, with the facing dot 95 (re-measured; the dot's arguments in
+// either order 95). Left on 95: the side test, the 1f99d0 argument setup (index in ECX, retail EAX),
+// the 0.9 block's store schedule, and the tail (the actor offset reloaded once into EBX for both
+// setters where retail reloads it into EDX at each and pops before the last). On 95: the side test as
+// a dot of the left vector with the request (either argument order) 108: the side test becomes
+// retail's, but the left and avoidance vectors swap homes (+0x78/+0x84); with the avoidance vector
+// declared beside the left one 108; the side test written out as left.i * request.i + left.j *
+// request.j 137. Body unchanged at 115.
 // @retail 0x29cbb0
 void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
 	short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

@@ -4011,6 +4011,17 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // the 0x1f57f0 argument 399; the post-switch result cleared at the top of the tail instead of its end 587 (2460 B); case
 // 20's closer-target compare with its operands the other way round 399; the tail's planar facing declared at the top of
 // its block and assigned under the target test 399; the hold flag declared at the top of the tail 399. Body unchanged.
+// M3 lane GA r166 (11 untried compiled fast trials with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and 0x259d90
+// MATCH every run, 0 caveats; control 399 at 2416/2396 B, +0x51, act=ebx; body unchanged): on HEAD: `&local_0->position`
+// in both case 20 sites, caching `local_1->unknownb0` for both case 20 target writes, and naming `function_e70e0(arg_1)`
+// in case 5 all tie 399 (`2416 B, act=ebx`, same code); a typed jump struct at `+0x464` with `position` and `unknownb0`
+// 401 (`2420 B, EBX`); a typed override struct at `+0x454` 403 (`2416 B, EBX`); a typed target-record copy to `+0x52`/
+// `+0x46` 404 (`2420 B, EBX`); `>= 1` with prefix `--` on both tail timers 415 (`2416 B, EBX`); a typed slot-0x4c struct
+// plus `((byte *)g_5023fc)[0x22] |= 0x48` directly without a helper 443 (`2420 B, EBX, mk=109`); single `unknown77`
+// test via early `break` in case 2 605 (`2396/2396 B, +0x9, EDI`); `unknown086 >= 2` / `> 6` in case 12 631 (`2416 B,
+// +0x9, EDI`). On the clean retail-shaped base (case 2 aggregate, case 4 `dot3f`, case 7/8 ternary fallthrough into
+// case 0, no case 13) with single `unknown77`, `position` and `unknownb0`: 666 (`2344 B, +0x9, EDI`). Body unchanged
+// at 399.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

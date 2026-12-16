@@ -149,46 +149,50 @@ def campaign_order(path):
 
 @check
 def scripts_tutorial():
-    """Round 393: tutorial.txt has campaign.txt's presses at its times
-    first; then, in the second level, a look phase (the look stick down
-    and up in turn, each push centred again before the next, both ways
-    four times or more), a walk phase (the move stick forward in legs
-    that never get shorter, each followed by a turn right on the look
-    stick: a square spiral) and the action button (X) only once the walks
-    have begun; every push centred, nothing that goes back
-    (B, back, start), and nothing in the level before the last spare's
-    hold is over."""
+    """Round 394: tutorial.txt has campaign.txt's presses at its times
+    first; nothing in the second level before 600 s (a look push before
+    the level's look tests begin, at about its game tick 525, left the look
+    inverted when they began); then three look pushes, down, up and down,
+    pitch only, 10 s apart or more; then the walk test's step forward, a
+    push up that levels the view, a route of the move stick alone (right,
+    forward and back only), and only after its last stop the action button (X)
+    with a slow turn right; every push of either stick centred before the
+    next and both centred at the end, nothing else pressed."""
     menu = run.read_script(os.path.join(run.SCRIPTS, "campaign.txt"))[0]
-    steps = run.read_script(os.path.join(run.SCRIPTS, "tutorial.txt"))[0]
+    steps, problems = run.read_script(os.path.join(run.SCRIPTS, "tutorial.txt"))
+    assert not problems, problems
     key = [(s["time"], s["action"], s["words"]) for s in steps[:len(menu)]]
     assert key == [(s["time"], s["action"], s["words"]) for s in menu], "the menus' presses differ from campaign.txt"
     level = steps[len(menu):]
-    last = menu[-1]
-    assert level and level[0]["time"] >= last["time"] + float(last["words"][1]) + 60
-    looks = [s for s in level if s["action"] == "stick" and s["words"][0] == "right" and s["words"][2] != "0"]
-    walks = [s for s in level if s["action"] == "stick" and s["words"][0] == "left" and s["words"][2] == "1"]
-    assert walks, "no walk"
-    look_phase = [s for s in looks if s["time"] < walks[0]["time"]]
-    down = [s for s in look_phase if float(s["words"][2]) < 0]
-    up = [s for s in look_phase if float(s["words"][2]) > 0]
-    assert len(down) >= 4 and len(up) >= 4, "the look tests need both ways, several times"
-    assert all(s["words"][1] == "0" for s in look_phase), "a look push that also turns"
+    assert level and level[0]["time"] >= 600, "a push in the second level before its look tests begin"
     for s in level:
         assert s["action"] in ("stick", "press"), s
-        if s["action"] == "press":
-            assert s["words"][0] == "x-button" and s["time"] > walks[0]["time"], s
-    stops = [s for s in level if s["action"] == "stick" and s["words"][0] == "left" and s["words"][2] == "0"]
-    legs = [b["time"] - a["time"] for a, b in zip(walks, stops)]
-    assert len(legs) == len(walks) >= 8 and legs == sorted(legs), "the walk legs are not a spiral: %s" % legs
-    assert any(s["action"] == "press" for s in level), "no action press for the device test"
+    right = [s for s in level if s["action"] == "stick" and s["words"][0] == "right"]
+    moves = [s for s in level if s["action"] == "stick" and s["words"][0] == "left" and s["words"][1:] != ["0", "0"]]
+    assert moves, "no walk"
+    looks = [s for s in right if s["words"][1:] != ["0", "0"] and s["time"] < moves[0]["time"]]
+    assert [float(s["words"][2]) > 0 for s in looks] == [False, True, False], "the look tests want down, up, down"
+    assert all(s["words"][1] == "0" for s in looks), "a look push that also turns"
+    for a, b in zip(looks, looks[1:]):
+        assert b["time"] - a["time"] >= 10, "look pushes at %g and %g s are too close" % (a["time"], b["time"])
+    assert moves[0]["words"][1:] == ["0", "1"], "the walk test's step is not forward"
+    assert all(s["words"][1:] in (["1", "0"], ["0", "1"], ["0", "-1"]) for s in moves), \
+        "a move that is not right, forward or back"
+    level_up = [s for s in right if s["time"] > moves[0]["time"] and s["words"][1:] != ["0", "0"]]
+    assert level_up and level_up[0]["words"][1:] == ["0", "1"], "no push up to level the view after the look tests"
+    route_end = [s for s in level if s["action"] == "stick" and s["words"][0] == "left"][-1]["time"]
+    presses = [s for s in level if s["action"] == "press"]
+    assert presses, "no action press for the device test"
+    for p in presses:
+        assert p["words"][0] == "x-button" and p["time"] > route_end, p
+    turns = [s for s in right if s["words"][1] != "0"]
+    assert turns and all(s["time"] > route_end for s in turns), "a turn before the route's end"
     for stick in ("left", "right"):
         pushes = [s for s in level if s["action"] == "stick" and s["words"][0] == stick]
         for a, b in zip(pushes, pushes[1:]):
             pushed = a["words"][1:] != ["0", "0"]
             assert pushed != (b["words"][1:] != ["0", "0"]), "line %d: a push not centred before the next" % b["line"]
         assert pushes[-1]["words"][1:] == ["0", "0"], "the %s stick left pushed" % stick
-    turns = [s for s in level if s["action"] == "stick" and s["words"][0] == "right" and s["words"][1] != "0"]
-    assert turns and turns[0]["time"] > walks[0]["time"], "a turn before the walks"
 
 
 @check
@@ -859,6 +863,48 @@ def player_executable():
         del os.environ[run.XBE_SETTING]
 
 
+BIND_LINK_TAIL = r'''
+with open(os.path.join(out, "run.log"), "w") as f:
+    f.write("image-run.elf, 3.0 s, exit 0\n# standard error\n")
+    f.write("port online: ERROR: cannot bind the game's port 6000 (in use)\n")
+'''
+
+
+@check
+def bind_failure_line():
+    """Round 394 (lane 14's round 249): a run whose standard error has
+    port/online's bind-failure line is a failed run: run.py exits 1 and the
+    report says so on its own line, also when written again; a run without
+    the line exits 0, and a bind-failure line an earlier run on the tag
+    left (run-stderr.txt older than the run) does not count."""
+    work = os.path.join(scratch(), "bind")
+    os.makedirs(work)
+    fake, plain = os.path.join(work, "link.py"), os.path.join(work, "plain.py")
+    with open(fake, "w") as f:
+        f.write(FAKE_LINK + BIND_LINK_TAIL)
+    with open(plain, "w") as f:
+        f.write(FAKE_LINK)
+    data = os.path.join(work, "data")
+    os.makedirs(os.path.join(data, "maps"))
+    play, port_out = os.path.join(work, "play"), os.path.join(work, "port-out")
+    common = ["--tag", "t", "--seconds", "3", "--data", data, "--out", play, "--port-out", port_out]
+    code, text = capture(["--name", "b", "--link", fake] + common)
+    assert code == 1, code
+    assert "run.py: the run failed: the game's port could not be bound" in text
+    report = open(os.path.join(play, "b", "report.txt")).read()
+    assert "failed: the game's port could not be bound: port online: ERROR: cannot bind" in report
+    assert json.load(open(os.path.join(play, "b", "report.json")))["summary"]["failed"].startswith(run.BIND_FAILURE)
+    code, text = capture(["--name", "b", "--report-only", "--link", fake] + common)
+    assert code == 1 and "failed: the game's port could not be bound" in text
+    stale = os.path.join(port_out, "t", "run-stderr.txt")
+    with open(stale, "w") as f:
+        f.write(run.BIND_FAILURE + " 6000\n")
+    os.utime(stale, (time.time() - 600, time.time() - 600))
+    code, text = capture(["--name", "c", "--link", plain] + common)
+    assert code == 0 and "failed:" not in text, text[-400:]
+    assert "failed" not in json.load(open(os.path.join(play, "c", "report.json")))["summary"]
+
+
 @check
 def harness_stopped():
     """run.py stopped from outside (SIGTERM) stops link.py and the run it
@@ -894,6 +940,71 @@ def harness_stopped():
         os.kill(child, signal.SIGKILL)
         raise AssertionError("the run's child outlived the stopped harness")
     assert not os.path.exists(os.path.join(out, "s", "root")), "the scratch root was left"
+
+
+@check
+def run_locks():
+    """Round 394 (lane 6's round 330): while a run goes, a second run with
+    its --name or its --tag is refused before anything is built or
+    written (two runs of one tag share link.py's folder, two of one name
+    the run's folder and scratch root); --clean leaves the live run's
+    scratch root; the locks are given back when the run is stopped; a
+    lock a gone process left is taken over; a dry run takes none."""
+    import signal
+    import time
+    work = os.path.join(scratch(), "locks")
+    os.makedirs(work)
+    fake = os.path.join(work, "link.py")
+    with open(fake, "w") as f:
+        f.write(HANGING_LINK)
+    out = os.path.join(work, "play")
+    port_out = os.path.join(work, "port-out")
+    common = ["--no-data", "--seconds", "300", "--link", fake, "--out", out, "--port-out", port_out]
+    code, _ = capture(["--name", "dry", "--tag", "tg", "--dry-run"] + common)
+    assert code == 0 and not os.path.exists(os.path.join(out, run.LOCKS)), "a dry run took a lock"
+    proc = subprocess.Popen([sys.executable, os.path.join(HERE, "run.py"), "--name", "first", "--tag", "tg"] +
+                            common, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    pid_file = os.path.join(work, "child.pid")
+    try:
+        for _ in range(200):
+            if os.path.exists(pid_file) and os.path.getsize(pid_file):
+                break
+            time.sleep(0.05)
+        child = int(open(pid_file).read())
+        name_lock, tag_lock = run.run_lock_paths(out, "first", "tg")
+        assert run.lock_holder(name_lock) == proc.pid and run.lock_holder(tag_lock) == proc.pid
+        for argv, words in ((["--name", "first", "--tag", "other"], "--name first is in use by process %d"),
+                            (["--name", "second", "--tag", "tg"], "--tag tg is in use by process %d")):
+            try:
+                run.main(argv + common)
+                raise AssertionError("a second run was taken: %s" % argv)
+            except SystemExit as e:
+                assert words % proc.pid in str(e), e
+        assert not os.path.exists(os.path.join(out, "second")), "the refused run wrote its folder"
+        assert not os.path.exists(run.run_lock_paths(out, "second", "tg")[0]), "the refused run kept its name lock"
+        assert os.path.getsize(pid_file) and int(open(pid_file).read()) == child, "the refused run started link.py"
+        run.clean(out)
+        assert os.path.isdir(os.path.join(out, "first", "root")), "--clean took a live run's scratch root"
+    finally:
+        proc.send_signal(signal.SIGTERM)
+        proc.wait(60)
+    for _ in range(100):
+        try:
+            os.kill(child, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.05)
+    assert not os.path.exists(name_lock) and not os.path.exists(tag_lock), "the locks were not given back"
+    gone = subprocess.Popen([sys.executable, "-c", "pass"])
+    gone.wait()
+    os.makedirs(tag_lock)
+    with open(os.path.join(tag_lock, "pid"), "w") as f:
+        f.write("%d\n" % gone.pid)
+    held = run.run_locks(out, "third", "tg")
+    assert held == list(run.run_lock_paths(out, "third", "tg")), held
+    for lock in held:
+        run.cache_unlock(lock)
+    assert not os.listdir(os.path.join(out, run.LOCKS)), os.listdir(os.path.join(out, run.LOCKS))
 
 
 @check

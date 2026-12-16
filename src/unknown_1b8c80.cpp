@@ -1557,6 +1557,11 @@ extern "C" void _ReadWriteBarrier(void);
 // point copied through a named `point3f *` destination 9 (205 B); the state local `s_slot_4c const *` 6; the flags test
 // through the slot cast in place, the state local kept for the point 6; the 0x86 and 0x50c arms nested in a plain
 // `else` 6; the point read through a `point3f const &` bound in the flags arm 6 (the 6s the same code). Body unchanged.
+// M3 lane 16 r278 (reduced-image screen with 0x1ba3f0/0x1ba5c0, both MATCH each run; control 6). Allocator view: the
+// slot is one candidate over B2..B3 (ECX, priority 10) beside the actor over B1..B9, so its load is placed at B2's head.
+// Forms, each with the barrier: a second definition of the state (`else state = NULL;` on the busy path) 6 (same code: the
+// dead store goes before the copy is propagated); the flags arm's stores ordered 0x420, 0x41c, 0x44d, point 14 and 0x420,
+// point, 0x41c, 0x44d 14; the 0x86 arm's 0x488 store first 9, between the 0x41c and 0x420 stores 8. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
