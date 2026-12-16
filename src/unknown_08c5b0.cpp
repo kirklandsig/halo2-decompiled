@@ -976,6 +976,11 @@ static inline long bungienet_user_voice_setting(short kind)
 // an inactive block and a missing commit 11/11, with the index between tests 40/40.
 // Reading the payload on commit and defaulting on final failure 11/11, with the index
 // between tests 40/40. The 40s get ECX and AX but branch at +0xc and compare AX twice.
+// M3 lane 5 r330 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4), all with the existing read moved
+// into the selector, which then takes the request: the selector also filling the controller index through a `long &`
+// (request first) 4; the same with the reference first 4; the index read in the handler after the selector call 23; the
+// index read in the handler ahead of the call, the selector taking a const request 5; on main's body the kind declared
+// `register short` 4 (the 4s the same code). Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
