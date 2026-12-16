@@ -218,7 +218,11 @@ struct XHVEngine
      voice source, and every frame of the talker's that carries speech
      goes there too, decoded; the voice source plays it only while the
      talker is on. Voice mail the game forces onto the speakers goes the
-     same way.
+     same way. When the game turns a talker on there (round 251, measured
+     in the game test): in the lobby, for a listener with no headset
+     (function_57960 0x57960, route 2, bins 0 to 2); in a game, for any
+     listener the talker is in reach of (function_56df0 0x56df0, route
+     3, bins from the talker's place).
    - Voice mail (the voice message screen, unknown_2c8f36.cpp, through
      voice_xhv_record_voice_mail 0x55520 and voice_xhv_play_voice_mail
      0x554c0). VoiceMailRecord succeeds on a port with a headset and

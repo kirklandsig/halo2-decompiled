@@ -111,7 +111,12 @@
 
    With PORT_TEST_SPEAK (round 242; how long, in milliseconds) the copies
    have the sound headset instead, and the host speaks a sound file in the
-   lobby, which the script compares with what the clients wrote. With
+   lobby, which the script compares with what the clients wrote; with no
+   gamepad actions and map frames long enough the host speaks it again in
+   the map, with the others put inside its reach (round 251). A copy
+   given PORT_TEST_SPEAKERS 1 as well (round 251) has no headset: its game
+   must play the host on the speakers (the engine's port 4), and its sound
+   device's voice source must take the talk and play it, both times. With
    PORT_TEST_LATE 1 the last client joins when the others are in the game
    (late_comer_arrives below). With PORT_TEST_VANISH 1
    the last client's program just ends after its frames in the map, and
@@ -122,7 +127,7 @@
    PORT_TEST_MAP_SECONDS, PORT_TEST_VARIANT (the default variant's type,
    0 to 6), PORT_TEST_ACTIONS, PORT_TEST_CLIENT_STICK, PORT_TEST_END_GAME,
    PORT_TEST_SECOND_GAME, PORT_TEST_VOICE, PORT_TEST_SPEAK,
-   PORT_TEST_LATE, PORT_TEST_VANISH, PORT_TEST_MEMBERS (how many machines the session has,
+   PORT_TEST_SPEAKERS, PORT_TEST_LATE, PORT_TEST_VANISH, PORT_TEST_MEMBERS (how many machines the session has,
    2 to 4) and PORT_TEST_CLIENT (which client a copy is, 1 to 3: its name
    is "client", "client2" or "client3").
 
@@ -2468,8 +2473,25 @@ static void voice_wait_in_the_lobby(const char *directory)
 /* the sound headset in the lobby (PORT_TEST_SPEAK, milliseconds): the
    host's microphone is a sound file, which it speaks for that long; every
    other copy must hear it through its own game. What its earpiece wrote
-   is compared with the file by system_link_game_test.py */
+   is compared with the file by system_link_game_test.py.
+
+   A client with PORT_TEST_SPEAKERS (round 251) has no headset. In the
+   lobby its game routes a remote talker by function_57960 (0x57960):
+   the local player's route is 1, a headset, only when the player has one
+   (voice_get_unknownEE, function_57d60 0x57d60), so with none it is 2,
+   the radio, and function_57eb0 (0x57eb0) gives the talker bins 0 to 2
+   on port 4, the speakers, and priority 0 there; the profile's "voice
+   through TV" (port state 1, the default 0 here) gives the same, and only
+   port state 3 gives none. So the copy must see the talker on at the
+   speakers, the host side must feed them the talk (port_voice_speakers_fed),
+   and the voice source must have played it all by the end of the listen
+   (port_voice_speakers_held 0): it holds what it was fed until the sound
+   device's mixer takes it (sound_voice_mix). The script compares the
+   copy's whole sound output (speakers.wav) with the file as well. */
 static long speak_milliseconds;
+static bool speakers_asked;
+/* a client: the player its game took as the talker in the lobby */
+static long speak_lobby_talker = NONE;
 
 static void speak_in_the_lobby(const char *directory)
 {
@@ -2478,10 +2500,25 @@ static void speak_in_the_lobby(const char *directory)
 	bool hosting = who[1] == 'h';
 	voice_wait_in_the_lobby(directory);
 	step("voice: the host speaks in the lobby");
-	check(g_476fc8.initialized && g_476fc8.communicator_present[0],
-		"voice: the game has this copy's headset (voice_xhv_create 0x55810 reads it from the engine)");
+	bool speakers = speakers_asked && !hosting;
+	if (speakers)
+		check(g_476fc8.initialized && !g_476fc8.communicator_present[0],
+			"voice: this copy has no headset, and the game's voice is up (voice_xhv_create 0x55810)");
+	else
+		check(g_476fc8.initialized && g_476fc8.communicator_present[0],
+			"voice: the game has this copy's headset (voice_xhv_create 0x55810 reads it from the engine)");
 	dword all = voice_get_player_mask(), local = voice_get_local_player_mask();
 	long talker = NONE, marked = 0, count = 0;
+	/* the speakers: each player's frames fed before the talk, the frames
+	   of the copy that found it on, and the most the voice source held */
+	unsigned int fed_before[SAMPLED_PLAYERS], held_most[SAMPLED_PLAYERS];
+	long on_frames[SAMPLED_PLAYERS];
+	for (long i = 0; i < SAMPLED_PLAYERS; i++)
+	{
+		fed_before[i] = port_voice_speakers_fed((unsigned int)i);
+		held_most[i] = 0;
+		on_frames[i] = 0;
+	}
 	s_voice_mark mark;
 	voice_mark(&mark);
 	unsigned int start = port_link_test_milliseconds(), now = start;
@@ -2501,6 +2538,10 @@ static void speak_in_the_lobby(const char *directory)
 				marked++;
 				talker = i;
 			}
+			if (port_voice_speakers_on((unsigned int)i))
+				on_frames[i]++;
+			if (port_voice_speakers_held((unsigned int)i) > held_most[i])
+				held_most[i] = port_voice_speakers_held((unsigned int)i);
 		}
 	}
 	if (hosting)
@@ -2513,9 +2554,28 @@ static void speak_in_the_lobby(const char *directory)
 	memset(&heard, 0, sizeof(heard));
 	if (talker != NONE)
 		port_voice_heard_from((unsigned int)talker, &heard);
-	printf("%svoice: the earpiece got %u frames from player %ld (%u given up); the game took it as talking in %ld of %ld frames\n", who,
-		heard.frames, talker, heard.lost, marked, count);
-	check(talker != NONE && heard.frames > 0, "voice: this copy hears the host speak, and its game takes it as talking");
+	speak_lobby_talker = talker;
+	/* with no headset the copy's frames are counted as not the scripted
+	   headset's (port_voice_hear), since the sound headset is not there to
+	   take them: those are the talk's frames */
+	unsigned int got = speakers ? heard.frames + heard.unknown : heard.frames;
+	printf("%svoice: the %s got %u frames from player %ld (%u given up); the game took it as talking in %ld of %ld frames\n", who,
+		speakers ? "engine" : "earpiece", got, talker, heard.lost, marked, count);
+	check(talker != NONE && got > 0, "voice: this copy hears the host speak, and its game takes it as talking");
+	if (talker == NONE)
+		return;
+	unsigned int fed = port_voice_speakers_fed((unsigned int)talker) - fed_before[talker];
+	unsigned int held = port_voice_speakers_held((unsigned int)talker);
+	printf("%sspeakers: the game had player %ld on them in %ld of %ld frames (on at the end: %d); %u of its frames were fed to "
+		"the voice source, which held at most %u samples and holds %u at the end\n", who, talker, on_frames[talker], count,
+		port_voice_speakers_on((unsigned int)talker), fed, held_most[talker], held);
+	if (!speakers)
+		return;
+	check(on_frames[talker] > 0, "speakers: with no headset the game plays the talker on the speakers (port 4's priority 0, function_57eb0 0x57eb0)");
+	check(fed > 0 && fed >= got,
+		"speakers: every frame of the talk is fed to the sound device's voice source, decoded (sound_voice_feed)");
+	check(held_most[talker] > 0 && held == 0,
+		"speakers: and the voice source has played it all by the end (its mixer takes it: sound_voice_mix)");
 }
 
 /* the lobby: every copy talks at once and must hear every other member */
@@ -2988,6 +3048,188 @@ static void voice_report(long own, bool placed)
 		check(inside > 0 && outside > 0, "voice: the turns hold a talker inside its reach and one outside it");
 }
 
+/* ---- the talk in the map (round 251, with PORT_TEST_SPEAK and no
+   gamepad actions): once the map's frames have run SPEAK_MAP_PLACE ms the
+   gamepads rest, the host puts every other player on foot VOICE_EDGE
+   inside its own voice's reach (voice_place), and from SPEAK_MAP_FROM ms
+   it speaks the sound file again; every client follows the talk as in
+   the lobby, for the file's length and VOICE_LOBBY_LISTEN after. In a
+   game the game routes a remote talker by function_56df0 (0x56df0): one
+   in reach is heard by its place (route 3: function_58590 0x58590 gives
+   port 4 the bins from the talker's place, function_586f0 0x586f0), a
+   teammate by the team's radio (route 1, a headset; with no headset it
+   is 2, bins 0 to 2 on port 4: function_57d60 0x57d60). So the copy with
+   no headset (PORT_TEST_SPEAKERS) must have the talker on at the
+   speakers with the bins the game gave, the talk fed to the voice source,
+   and all of it played by the end; the others print what they had. The
+   host may find no level ground inside its reach for a player (then it
+   stays where it is), so a copy judges by where its player stood while
+   the host talked, as the voice turns do: inside the reach, those
+   checks; outside it, nothing of the talk may be fed to the speakers or
+   held there (the talker's game sends a listener out of reach nothing);
+   at the edge, only the line. The map's frames must run SPEAK_MAP_FROM
+   ms, the file and the listen, or the talk is left out */
+enum { SPEAK_MAP_PLACE = 10000, SPEAK_MAP_FROM = 12000 };
+struct s_speak_map
+{
+	bool wanted;
+	bool placed;
+	bool begun;
+	bool ended;
+	long frames;		/* this copy's frames from the talk's start to the listen's end */
+	long marked[SAMPLED_PLAYERS];	/* of them, those in which the game took the player as talking */
+	long on_frames[SAMPLED_PLAYERS];	/* those in which the game had the player on the speakers */
+	unsigned int held_most[SAMPLED_PLAYERS];
+	unsigned int held_end[SAMPLED_PLAYERS];
+	unsigned int fed[SAMPLED_PLAYERS];	/* frames fed to the speakers over the talk and listen */
+	unsigned int given;	/* the host: frames its microphone gave */
+	real nearest;		/* a client: how far the lobby's talker was from its own player while it talked */
+	real farthest;
+	s_voice_mark mark;
+};
+static s_speak_map speak_map;
+
+static void speak_map_begin(long seconds, long acting)
+{
+	memset(&speak_map, 0, sizeof(speak_map));
+	speak_map.wanted = speak_milliseconds > 0 && !acting &&
+		seconds * 1000 >= SPEAK_MAP_FROM + speak_milliseconds + VOICE_LOBBY_LISTEN;
+	speak_map.nearest = 1.0e9f;
+	speak_map.farthest = -1.0f;
+}
+
+static void speak_map_frame(long own, bool hosting, unsigned int milliseconds)
+{
+	if (!speak_map.wanted || speak_map.ended)
+		return;
+	if (hosting && !speak_map.placed && milliseconds >= SPEAK_MAP_PLACE && own != NONE)
+	{
+		/* the host's player needs a unit on foot to be talked round: it
+		   waits for one (a respawn) until the talk begins */
+		long parent = NONE;
+		if ((player_unit(own, &parent) != NONE && parent == NONE) || milliseconds >= SPEAK_MAP_FROM - 200)
+		{
+			speak_map.placed = true;
+			step("voice: the host puts the others inside its reach, to talk in the map");
+			voice_place(own, true);
+		}
+	}
+	if (milliseconds < SPEAK_MAP_FROM)
+		return;
+	unsigned int into = milliseconds - SPEAK_MAP_FROM;
+	if (!speak_map.begun)
+	{
+		speak_map.begun = true;
+		step("voice: the host speaks in the map");
+		voice_mark(&speak_map.mark);
+		for (long i = 0; i < SAMPLED_PLAYERS; i++)
+			speak_map.fed[i] = port_voice_speakers_fed((unsigned int)i);
+	}
+	if (hosting)
+		port_voice_talk(0, into < (unsigned int)speak_milliseconds);
+	if (into >= (unsigned int)speak_milliseconds + VOICE_LOBBY_LISTEN)
+	{
+		speak_map.ended = true;
+		for (long i = 0; i < SAMPLED_PLAYERS; i++)
+		{
+			speak_map.fed[i] = port_voice_speakers_fed((unsigned int)i) - speak_map.fed[i];
+			speak_map.held_end[i] = port_voice_speakers_held((unsigned int)i);
+		}
+		speak_map.given = port_voice_captured(0) - speak_map.mark.given;
+		return;
+	}
+	speak_map.frames++;
+	real a[3], b[3];
+	if (!hosting && into < (unsigned int)speak_milliseconds && speak_lobby_talker != NONE && own != NONE &&
+		voice_position(own, a) && voice_position(speak_lobby_talker, b))
+	{
+		real d = separation(a, b);
+		if (d < speak_map.nearest)
+			speak_map.nearest = d;
+		if (d > speak_map.farthest)
+			speak_map.farthest = d;
+	}
+	for (long i = 0; i < SAMPLED_PLAYERS; i++)
+	{
+		if (i == own)
+			continue;
+		speak_map.marked[i] += function_53750(i);
+		speak_map.on_frames[i] += port_voice_speakers_on((unsigned int)i) != 0;
+		unsigned int held = port_voice_speakers_held((unsigned int)i);
+		if (held > speak_map.held_most[i])
+			speak_map.held_most[i] = held;
+	}
+}
+
+static void speak_map_report(long own, bool hosting)
+{
+	if (!speak_map.wanted)
+		return;
+	if (!speak_map.ended)
+	{
+		/* the map's frames ended first (a slow copy): nothing to judge */
+		printf("%svoice in the map: the talk did not end within the map's frames (%ld frames of it)\n", who, speak_map.frames);
+		return;
+	}
+	if (hosting)
+	{
+		printf("%svoice in the map: the microphone gave %u frames in %ld ms of talk\n", who, speak_map.given, speak_milliseconds);
+		check(speak_map.given > 0, "voice: the host's microphone has something to say in the map");
+		return;
+	}
+	/* the talker: the lobby's, or else the player the game took as
+	   talking most */
+	long talker = speak_lobby_talker;
+	for (long i = 0; talker == NONE && i < SAMPLED_PLAYERS; i++)
+		if (i != own && speak_map.marked[i] > 0 && (talker == NONE || speak_map.marked[i] > speak_map.marked[talker]))
+			talker = i;
+	real reach = voice_reach();
+	const char *where = speak_map.farthest < 0.0f ? "no distance known" : speak_map.farthest <= reach - VOICE_MARGIN ? "inside" :
+		speak_map.nearest >= reach + VOICE_MARGIN ? "outside" : "at the edge";
+	if (talker == NONE)
+	{
+		printf("%svoice in the map: the game took nobody as talking in %ld frames, and had no talker in the lobby\n", who,
+			speak_map.frames);
+		if (speakers_asked)
+			check(false, "speakers: the game takes the host as talking (in the lobby or the map)");
+		return;
+	}
+	s_voice_heard heard;
+	voice_since(&speak_map.mark, talker, &heard);
+	unsigned int got = speakers_asked ? heard.frames + heard.changed : heard.frames;
+	unsigned int bins[PORT_VOICE_SPEAKER_BINS];
+	int volumes[PORT_VOICE_SPEAKER_BINS];
+	unsigned int count = port_voice_speakers_bins((unsigned int)talker, bins, volumes);
+	char list[160] = "";
+	for (unsigned int k = 0; k < count && k < PORT_VOICE_SPEAKER_BINS; k++)
+		sprintf(list + strlen(list), "%s%u at %d", k ? ", " : "", bins[k], volumes[k]);
+	char apart[80];
+	if (speak_map.farthest < 0.0f)
+		strcpy(apart, "no distance known");
+	else
+		sprintf(apart, "%.2f to %.2f away while it talked, %s its voice's %.2f", speak_map.nearest, speak_map.farthest, where, reach);
+	printf("%svoice in the map: the %s got %u frames from player %ld (%s); the game took it as talking in %ld of %ld frames\n",
+		who, speakers_asked ? "engine" : "earpiece", got, talker, apart, speak_map.marked[talker], speak_map.frames);
+	printf("%sspeakers in the map: the game had player %ld on them in %ld of %ld frames, with its last bins %u (%s); %u of its frames were fed to the voice source, which held at most %u samples and holds %u at the end\n",
+		who, talker, speak_map.on_frames[talker], speak_map.frames, count, count ? list : "none", speak_map.fed[talker],
+		speak_map.held_most[talker], speak_map.held_end[talker]);
+	if (!speakers_asked || where[0] == 'a' || where[0] == 'n')
+		return;
+	if (where[0] == 'o')
+	{
+		check(speak_map.fed[talker] == 0 && speak_map.held_end[talker] == 0,
+			"speakers: a talker that stays outside the copy's reach in the map is not fed to the speakers, nor held there (function_57080 0x57080)");
+		return;
+	}
+	check(got > 0, "speakers: this copy hears the host speak in the map, and its game takes it as talking");
+	check(speak_map.on_frames[talker] > 0 && count > 0,
+		"speakers: in the map the game plays the talker on the speakers, with bins it gives (function_57eb0 0x57eb0, function_58590 0x58590)");
+	check(speak_map.fed[talker] > 0 && speak_map.fed[talker] >= got,
+		"speakers: every frame of the talk in the map is fed to the voice source, decoded (sound_voice_feed)");
+	check(speak_map.held_most[talker] > 0 && speak_map.held_end[talker] == 0,
+		"speakers: and the voice source has played it all by the end (sound_voice_mix, at the game's bins)");
+}
+
 /* ---- the betrayal boot's requests (round 250, for lane 12's map L
    games): when a dead player's action has X (action flag 2) inside the
    boot window (function_162c50 0x162c50), function_14d3a0 0x14d3a0 sets
@@ -3110,8 +3352,8 @@ static void pad_frame(unsigned int milliseconds, bool hosting, long acting)
 	}
 	else if (acting && milliseconds >= 10000)
 		pad_actions(milliseconds - 10000 + (hosting ? 0 : 15500), &pad);
-	else if (voice_asked && milliseconds >= 10000)
-		;	/* the voice turns: the players stand where the host puts them */
+	else if ((voice_asked && milliseconds >= 10000) || (speak_map.wanted && milliseconds >= SPEAK_MAP_PLACE))
+		;	/* the voice turns, and the talk in the map: the players stand where the host puts them */
 	else if (hosting)
 		host_stick(milliseconds, &pad);
 	else
@@ -3180,6 +3422,7 @@ static void in_the_map(const char *directory)
 	seat_try_vehicle = seat_lost_to = NONE;
 	memset(voice_turns, 0, sizeof(voice_turns));
 	voice_turn_count = 0;
+	speak_map_begin(seconds, acting);
 	memset(&own_fire, 0, sizeof(own_fire));
 	fire_listed = false;
 	silent_count = 0;
@@ -3205,6 +3448,7 @@ static void in_the_map(const char *directory)
 			own = own_player();
 		if (voice_asked)
 			voice_frame(own, hosting && !acting);
+		speak_map_frame(own, hosting, port_link_test_milliseconds() - start);
 		if (acting && g_4e0300 && port_link_test_milliseconds() - start >= 10000)
 		{
 			/* the objects when the actions begin, and the most at any
@@ -3222,7 +3466,7 @@ static void in_the_map(const char *directory)
 	}
 	if (has_pad)
 		pad_release();
-	if (voice_asked)
+	if (voice_asked || speak_map.wanted)
 		port_voice_talk(0, 0);
 	world_status("in the map, at the end");
 	long after = g_510c54 ? g_510c54->game_time : -1;
@@ -3240,6 +3484,7 @@ static void in_the_map(const char *directory)
 	printf("%sthis copy's own player is %ld (g_4e8c20)\n", who, own);
 	if (voice_asked && seconds > 10 + 2 * VOICE_TURN / 1000)
 		voice_report(own, !acting);
+	speak_map_report(own, hosting);
 	if ((acting == 1 || acting == 3 || acting == 4) && has_pad && seconds > 13)
 	{
 		printf("%sthe actions: %ld objects when they began, %ld at most after\n", who, objects_before, objects_most);
@@ -3336,7 +3581,7 @@ static void in_the_map(const char *directory)
 					real other_ground = walked(&own_samples, i, true);
 					printf("%sa client's player %ld went %.3f across on the host (%.3f of it on the ground), %ld units, fell %.3f\n",
 						who, i, across, other_ground, other_units, other_fell);
-					if (across > 1.0f && other_ground > 1.0f && (other_units == 1 || acting || voice_asked))
+					if (across > 1.0f && other_ground > 1.0f && (other_units == 1 || acting || voice_asked || speak_map.wanted))
 					{
 						++walking;
 						if (own_samples.second == NONE)
@@ -3513,7 +3758,7 @@ static void in_the_map(const char *directory)
 			real host_has = walked(&host_samples, mine, true);
 			printf("%sthe client's player %ld went %.3f across here (%.3f of it on the ground), %ld units, fell %.3f; the host has it %.3f on the ground\n",
 				who, mine, walked(&own_samples, mine, false), my_ground, my_units, my_fell, host_has);
-			check(my_ground > 1.0f && (my_units == 1 || acting || voice_asked),
+			check(my_ground > 1.0f && (my_units == 1 || acting || voice_asked || speak_map.wanted),
 				"the client's player walks on the client's ground (more than 1 across on steps that do not fall, on its one unit)");
 			if (host_has <= 1.0f)
 				printf("%sstop: the host did not see the client's player walk (%.3f on the ground there)\n", who, host_has);
@@ -4250,6 +4495,7 @@ extern "C" int __cdecl system_link_game_test_main(int argc, char **argv)
 		members_expected = 2;
 	voice_asked = port_link_test_setting_number("PORT_TEST_VOICE", 0) != 0;
 	speak_milliseconds = voice_asked ? 0 : port_link_test_setting_number("PORT_TEST_SPEAK", 0);
+	speakers_asked = speak_milliseconds && port_link_test_setting_number("PORT_TEST_SPEAKERS", 0) != 0;
 	vanish_asked = port_link_test_setting_number("PORT_TEST_VANISH", 0);
 	late_asked = port_link_test_setting_number("PORT_TEST_LATE", 0) != 0;
 	long client_number = port_link_test_setting_number("PORT_TEST_CLIENT", 1);

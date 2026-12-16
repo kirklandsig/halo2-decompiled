@@ -18,7 +18,10 @@
    from when they were read, a line without its end of line not until the
    end comes, a passed time at once and +0r before the next read. Before
    the script starts, a claim of a free port (as the window makes at the
-   game's first frame) is given the second port, not the script's. Steps
+   game's first frame) is given the second port, not the script's; the
+   script's port (port_gamepad_script_port) is -1 for no name and for a
+   file that cannot be opened (a claim then gets the first port), 0 for a
+   file that can, and stays 0 once the script has started. Steps
    in seconds are 0.4 s apart, so a busy host has 0.2 s either side; after
    a tap's read the test waits 0.2 s for its release. */
 
@@ -178,7 +181,21 @@ int main()
 	/* the replay, started by the game's own XInitDevices */
 	XDEVICE_PREALLOC_TYPE device_types[] = { { XDEVICE_TYPE_GAMEPAD, 4 } };
 	DWORD insertions = 0, removals = 0;
+	/* the port the script will take, asked before it starts (host_input.h,
+	   lane 8's round 329 request for the window): none for no name or a
+	   file that cannot be opened, whose port a claim gets then */
+	setenv("HALO2_PORT_GAMEPAD_SCRIPT", "", 1);
+	TEST_CHECK("port_gamepad_script_port", "no script named: -1", port_gamepad_script_port() == -1);
+	setenv("HALO2_PORT_GAMEPAD_SCRIPT", missing, 1);
+	TEST_CHECK("port_gamepad_script_port", "a script file that cannot be opened: -1 (the script would plug nothing in)",
+		port_gamepad_script_port() == -1);
+	int free_port = port_gamepad_claim();
+	TEST_CHECK("port_gamepad_claim", "with a script file that cannot be opened, a claim gets the first port", free_port == 0);
+	if (free_port >= 0)
+		port_gamepad_disconnect(free_port);
 	setenv("HALO2_PORT_GAMEPAD_SCRIPT", path, 1);
+	TEST_CHECK("port_gamepad_script_port", "a script file that can be opened: the first port, before the script starts",
+		port_gamepad_script_port() == 0);
 	setenv("HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW", "1", 1);
 	/* the script owns the first port even before it starts: a claim gets
 	   the second */
@@ -194,6 +211,10 @@ int main()
 		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals) && insertions == 1 && removals == 0);
 	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
 	TEST_CHECK("XInputOpen", "the scripted gamepad opens on port 0", pad != NULL);
+	setenv("HALO2_PORT_GAMEPAD_SCRIPT", missing, 1);
+	TEST_CHECK("port_gamepad_script_port", "once the script has started: its port, whatever the variable names now",
+		port_gamepad_script_port() == 0);
+	setenv("HALO2_PORT_GAMEPAD_SCRIPT", path, 1);
 
 	wait_until(0.2);
 	TEST_CHECK("XInputGetState", "before the first step: nothing pressed, sticks centred", read_state(pad) && state_is(0, -1, 0, 0, 0, 0, 0));

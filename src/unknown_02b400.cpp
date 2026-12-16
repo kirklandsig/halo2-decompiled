@@ -62,7 +62,8 @@ struct s_2f800_size
 	short width, height;
 };
 
-real g_5234dc;
+extern real const g_45e628;
+real g_5234dc = g_45e628;
 
 struct s_2f970_view
 {
