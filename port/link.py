@@ -299,9 +299,10 @@ by itself (it gets the interrupt too; Wine is never stopped from here), and
 the Linux run is then left out. With --sample the Windows run is sampled
 too, read from its Wine process while it goes, never stopped: the game
 time, the script threads, the --watch values (by the image's map) and the
-picture, in windows/; no thread's place. A stream of the Windows program
-longer than windows/run.log keeps is written whole beside it
-(windows/run-stdout.txt, run-stderr.txt), as the Linux run's.
+picture, in windows/; no thread's place. The Windows program's streams
+are kept whole in its run folder (windows/run/stdout.txt, stderr.txt);
+windows/run.log keeps the last RUN_LOG_KEEP characters of each (round 328:
+no second copy beside it, which round 327 wrote).
 
 --reuse keeps an object (and with --windows a Windows object) whose
 command, the object's own path left out, is this run's and which is newer
@@ -709,6 +710,41 @@ def with_port_opt(cmd, level):
     return [f for f in cmd if not re.fullmatch(r"-O[0-3sz]?", f)] + ["-O" + level]
 
 
+# The port's own C files do their floating point in SSE2 registers on Linux
+# (round 328; lane 11's question for its sound device, measured on the
+# device's voice path and on whole-game runs, port/link/README.md, "The
+# port's C files in SSE2"): -msse2 -mfpmath=sse is added to each folder's
+# command unless the command names an -mfpmath of its own or turns SSE off
+# (the folder's choice is kept). clang's i686 target picks the i686
+# processor, which has no SSE, so without these a port C file's float and
+# double arithmetic is x87's; the Windows build of the same files (the
+# probe's WINDOWS_PORT_CC, which names -msse2) does it in SSE2 already, so
+# the two builds now compute alike. The game's files keep the probe's
+# command. --host-fp folder builds each port C file with its folder's
+# command as it is, as before round 328.
+HOST_FP_FLAGS = ["-msse2", "-mfpmath=sse"]
+
+
+def with_host_fp(cmd, mode):
+    """A Linux port C command with the port's floating point (--host-fp):
+    for 'sse' (the default) the flags of HOST_FP_FLAGS it does not name yet,
+    added at its end, unless it names an -mfpmath of its own or an -mno-sse
+    flag; for 'folder' the command as it is."""
+    if mode == "folder" or any(f.startswith(("-mfpmath=", "-mno-sse")) for f in cmd):
+        return list(cmd)
+    return list(cmd) + [f for f in HOST_FP_FLAGS if f not in cmd]
+
+
+def port_c_note(args):
+    """The summary's words on the port's C commands: their optimisation
+    level when --port-opt names one, and their floating point when it is
+    not SSE2's (--host-fp folder)."""
+    note = ", C files at -O" + args.port_opt if getattr(args, "port_opt", None) else ""
+    if getattr(args, "host_fp", "sse") == "folder":
+        note += ", C files with their folder's floating point (--host-fp folder)"
+    return note
+
+
 def loop_rows(objects, out, jobs):
     """port/link/loops.py over the game's objects [(file, object path)]:
     ([(kind, file, function, address, instructions, listing)], the loops it
@@ -1042,6 +1078,8 @@ def build_port_sources(args, compile_cmd, objdir):
             # nearly all of a data run's time; the game's files keep the
             # probe's command)
             cmd = with_port_opt(c_flags[folder], getattr(args, "port_opt", None))
+            # --host-fp: SSE2 arithmetic unless the folder names its own
+            cmd = with_host_fp(cmd, getattr(args, "host_fp", "sse"))
             if host_member_call(args):
                 cmd = cmd + [HOST_MEMBER_CALL_DEFINE]
             cmd = cmd + game_runtime_defines(args, src)
@@ -4965,6 +5003,19 @@ def drive_summary(proot):
     return ", ".join(parts)
 
 
+def windows_run_log(head_line, outs, errs, wine_errs=None):
+    """windows/run.log's text: the run's line, then the last RUN_LOG_KEEP
+    characters of the program's standard output and standard error (and of
+    Wine's own standard error after a desktop start) under plain '--- '
+    headings, the form a harness reads the run folder's whole streams by
+    (windows/run/stdout.txt, stderr.txt, wine-stderr.txt: the program's
+    bytes as it wrote them, carriage returns kept). No stream is written a
+    second time beside run.log (round 328)."""
+    tail = "\n--- Wine's own standard error\n%s\n" % wine_errs[-RUN_LOG_KEEP:] if wine_errs is not None else ""
+    return "%s\n--- standard output\n%s\n--- standard error\n%s\n%s" % (
+        head_line, outs[-RUN_LOG_KEEP:], errs[-RUN_LOG_KEEP:], tail)
+
+
 def run_made_folders(proot, before):
     """The console drives' folders under a run's root that the run made
     (one letter, not there before it started, and not stood in for by a
@@ -5010,8 +5061,9 @@ def keep_streams(out, streams):
     RUN_LOG_KEEP characters under a heading that names the file ("its last
     N characters; the whole of it in NAME", the words a harness looks for);
     a shorter stream stays whole in run.log, and the file an earlier run
-    left under its name is deleted. Both runs use it: write_run_log (the
-    Linux run, '# ' headings) and windows_run ('--- ' headings)."""
+    left under its name is deleted. The Linux run's rule (write_run_log);
+    the Windows run keeps its streams whole in its run folder instead
+    (windows_run_log)."""
     whole, parts = [], []
     for label, name, text in streams:
         path = out / name
@@ -7427,23 +7479,19 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
     # (latin-1, as the Linux run's run.log), its carriage returns taken out
     outs = out_path.read_bytes().decode("latin-1").replace("\r", "")
     errs = err_path.read_bytes().decode("latin-1").replace("\r", "")
-    streams = [("standard output", "run-stdout.txt", outs), ("standard error", "run-stderr.txt", errs)]
+    wine_errs = None
     if args.windows_desktop:
         wine_errs = (rdir / "wine-stderr.txt").read_bytes().decode("latin-1").replace("\r", "")
         head_line = "%s under Wine%s, %.1f s, exit %s (the program's status %s; Wine's explorer exit %s)" % (
             image.name, where, took, status, "0x%08X" % whole if whole is not None else "not written",
             wine_status)
-        streams.append(("Wine's own standard error", "run-wine-stderr.txt", wine_errs))
     else:
         head_line = "%s under Wine, %.1f s, exit %s" % (image.name, took, status)
     if stopped_at is not None:
         head_line += " (Ctrl+C after %.0f s)" % stopped_at
-    # run.log keeps each stream's last RUN_LOG_KEEP characters; a longer
-    # stream is written whole beside it, as the Linux run's (keep_streams:
-    # windows/run-stdout.txt, run-stderr.txt), and its heading names the file
-    parts, whole_note = keep_streams(win, streams)
-    (win / "run.log").write_text(head_line + "\n" + "".join("--- %s\n%s\n" % part for part in parts),
-                                 encoding="latin-1")
+    # run.log keeps each stream's last RUN_LOG_KEEP characters; the run
+    # folder keeps each whole (windows/run/stdout.txt, stderr.txt)
+    (win / "run.log").write_text(windows_run_log(head_line, outs, errs, wine_errs), encoding="latin-1")
     rows, _ = windows_map(image.with_suffix(".map"))
     keys = [a for a, n in rows]
     mdem = dict(wdem)
@@ -7511,7 +7559,7 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
     pads = RUNTIME_PAD_RE.findall(both)
     if pads:
         rlines.append(("pad", "runtime", "%d lines; last: %s" % (len(pads), pads[-1]), "", ""))
-    note = "; " + whole_note if whole_note else ""
+    note = ""
     if reader is not None and pfields:
         # what it reached while it ran (WindowsProgressReader), in
         # progress.tsv and the words of the Linux run's progress row
@@ -8515,6 +8563,13 @@ def main():
                          "software pixel stage, the sound) at -O<LEVEL> in place of the level their "
                          "folder's command names (-O1): a long data run spends nearly all its time "
                          "in the pixel stage. The game's files keep the probe's command")
+    ap.add_argument("--host-fp", choices=["sse", "folder"], default="sse",
+                    help="the floating point of the port's own C files on Linux: 'sse' (the default) "
+                         "adds -msse2 -mfpmath=sse to each folder's command unless it names an "
+                         "-mfpmath of its own (the Windows build's command has SSE2 already); "
+                         "'folder' keeps each folder's command as it is (x87 arithmetic in a "
+                         "folder that names no SSE flag, as before round 328). The game's files "
+                         "keep the probe's command")
     ap.add_argument("--game-opt", choices=["1", "2", "3", "s"], metavar="LEVEL",
                     help="build the game's files (and the port's C++ files) at -O<LEVEL>, with the flags "
                          "that take away what the compiler would assume and the game's source does not keep "
@@ -8866,7 +8921,7 @@ def main():
     port_built = [r for r in port_results if r["status"] == "built"]
     if port_results:
         say("port sources: %d built of %d%s (%s)" % (len(port_built), len(port_results),
-                                                   ", C files at -O" + args.port_opt if args.port_opt else "",
+                                                   port_c_note(args),
                                                    ", ".join(r["file"] for r in port_results)))
         for line in scratch_lines(port_results):
             say(line)
@@ -10284,7 +10339,7 @@ def main():
         lines.append("port sources: %d built of %d%s (%s); they define %d names game objects need "
                      "(port-resolved.tsv)" % (sum(1 for r in port_results if r["status"] == "built"),
                                               len(port_results),
-                                              ", C files at -O" + args.port_opt if getattr(args, "port_opt", None) else "",
+                                              port_c_note(args),
                                               ", ".join(
                          r["file"] + ("" if r["status"] == "built" else " FAILED: " + r["error"])
                          for r in port_results), len(port_resolved)))

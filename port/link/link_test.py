@@ -131,6 +131,14 @@ call, and links it with port/link.py's generated stand-ins three times:
   portopt  --port-opt: the port's C command with its optimisation level
            replaced (one -O flag, the rest kept in order), and the software
            pixel stage's file compiles with its folder's command at -O3
+  hostfp   --host-fp (round 328): the port's Linux C commands get
+           -msse2 -mfpmath=sse at their end unless they name an -mfpmath of
+           their own (port/graphics') or turn SSE off, and with 'folder'
+           stay as their folder gives them; build_port_sources builds a
+           port C file with the flags by default and without them under
+           'folder'; and a double's arithmetic in a port folder's command
+           compiles to SSE2 instructions with the flags and to x87's
+           without
   progress what a run reached (--run's progress.tsv): a program that
            counts frames and draw calls in the graphics device's own state
            record, built with port/graphics's C command, is read while it
@@ -170,11 +178,12 @@ call, and links it with port/link.py's generated stand-ins three times:
            environment) found by windows_image_process, and its counter read
            by WindowsProgressReader while it counts three times; an orphan
            that comes to link.py while it is the orphans' parent
-  winsample the Windows run's samples and its long streams (round 327; no
-           Windows program is run): a long standard error written whole
-           beside a made-up run.log under the heading a harness looks for,
-           a short stream left in run.log and an earlier whole file
-           deleted (keep_streams); the names --watch reads from a made-up
+  winsample the Windows run's samples and its run.log (rounds 327 and
+           328; no Windows program is run): windows/run.log's text
+           (windows_run_log) keeps each stream's last characters under the
+           plain headings a harness reads the run folder's whole streams
+           by, a desktop start's Wine stream after them, and writes no
+           stream a second time beside it; the names --watch reads from a made-up
            lld-link map (windows_globals: data names, not code names) and
            a function found by address (WindowsCode); a host process that
            stands in for the run's Wine process (its image file mapped
@@ -3848,6 +3857,102 @@ def check_portopt(link, out):
     return 0
 
 
+HOSTFP_SOURCE = """/* link_test hostfp: a double's arithmetic, to read which instructions do it */
+double port_test_hostfp(const double *a, int n)
+{
+    double s = 0;
+    int i;
+    for (i = 0; i < n; ++i)
+        s = s * 0.5 + a[i] * a[i];
+    return s;
+}
+"""
+
+
+def check_hostfp(link, out):
+    """--host-fp (round 328): with_host_fp adds HOST_FP_FLAGS at the end of
+    a port C command that names neither (the sound folder's), only the
+    missing one to a command with -msse2 alone, nothing to a command with
+    an -mfpmath of its own (port/graphics') or an -mno-sse flag, and with
+    'folder' nothing at all; build_port_sources builds a port C file of the
+    runtime's folder with the flags by default (an option set without
+    host_fp, as other callers make it) and without them under 'folder';
+    and a double's arithmetic built with the sound folder's command
+    compiles to SSE2 instructions (mulsd) with the flags and to x87's
+    (fmul) without. The number of failures (0 or 1)."""
+    import argparse as _argparse
+    fails = []
+    flags = list(link.HOST_FP_FLAGS)
+    if flags != ["-msse2", "-mfpmath=sse"]:
+        fails.append("HOST_FP_FLAGS is %s" % flags)
+    sound = link.folder_c_command("port/sound") or ["clang", "--target=i686-linux-gnu"] + link.PORT_C_FLAGS
+    sound = [f for f in sound if f not in flags and not f.startswith("-mfpmath=")]
+    cases = [
+        ("the sound folder's command", sound, "sse", sound + flags),
+        ("the same, 'folder'", sound, "folder", sound),
+        ("a command with -msse2 alone", sound + ["-msse2"], "sse", sound + ["-msse2", "-mfpmath=sse"]),
+        ("a command with an -mfpmath of its own", sound + ["-mfpmath=387"], "sse", sound + ["-mfpmath=387"]),
+        ("a command that turns SSE off", sound + ["-mno-sse"], "sse", sound + ["-mno-sse"]),
+    ]
+    graphics = link.folder_c_command("port/graphics")
+    if graphics and any(f.startswith("-mfpmath=") for f in graphics):
+        cases.append(("port/graphics' command", graphics, "sse", graphics))
+    for what, cmd, mode, want in cases:
+        got = link.with_host_fp(cmd, mode)
+        if got != want:
+            fails.append("%s with %s: %s (expected %s)" % (what, mode, got[len(cmd) - 2:], want[len(cmd) - 2:]))
+    # build_port_sources: one file of the runtime's folder, by default and with 'folder'
+    target = "port/runtime/paths.c"
+    seen = {}
+    for mode in (None, "folder"):
+        ns = _argparse.Namespace(compiler="clang", scratch_sources={}, port_opt=None, define=[],
+                                 online_native=False, target="msvc-elf", no_linux_names=False,
+                                 no_member_tables=False, stand_in=[])
+        if mode:
+            ns.host_fp = mode
+        only = link.port_link_files
+        link.port_link_files = lambda root=None: [target]
+        try:
+            seen[mode] = (link.build_port_sources(ns, [], out / ("hostfp-" + (mode or "default"))) or [{}])[0]
+        finally:
+            link.port_link_files = only
+    runtime = link.folder_c_command("port/runtime") or []
+    own = any(f.startswith(("-mfpmath=", "-mno-sse")) for f in runtime)
+    for mode, want in ((None, not own), ("folder", False)):
+        r = seen[mode]
+        has = all(f in (r.get("command") or []) for f in flags)
+        if r.get("status") != "built":
+            fails.append("%s, %s: not built (%s)" % (target, mode or "default", r.get("error")))
+        elif has != want and not (mode is None and own):
+            fails.append("%s, %s: the command %s the flags" % (target, mode or "default",
+                                                              "has" if has else "lacks"))
+    # the instructions: SSE2's with the flags, x87's without
+    src = out / "hostfp.c"
+    src.write_text(HOSTFP_SOURCE)
+    objdump = link.find_tool("objdump") or "objdump"
+    words = {}
+    for mode in ("sse", "folder"):
+        obj = out / ("hostfp-%s.o" % mode)
+        cmd = link.with_host_fp(sound, mode)
+        q = link.run(cmd + ["-c", "-o", os.path.relpath(obj, ROOT), os.path.relpath(src, ROOT)])
+        if q.returncode != 0:
+            fails.append("the sound folder's command, %s, does not compile: %s" % (mode, q.stderr[-300:]))
+            continue
+        d = subprocess.run([objdump, "-d", str(obj)], capture_output=True, text=True, errors="replace").stdout
+        ops = set(l.split("\t")[2].split()[0] for l in d.splitlines() if l.count("\t") >= 2 and l.split("\t")[2].split())
+        words[mode] = ("mulsd" in ops, any(o.startswith("fmul") for o in ops))
+    if words and words != {"sse": (True, False), "folder": (False, True)}:
+        fails.append("the double's multiply (mulsd, fmul): %s (expected SSE2's with the flags, x87's without)" % words)
+    if fails:
+        for f in fails:
+            print("FAIL hostfp: " + f)
+        return 1
+    print("ok   hostfp: -msse2 -mfpmath=sse added to a port C command that names neither (%d command cases); "
+          "%s built with them by default and without under 'folder'; a double's multiply is mulsd with them "
+          "and fmul without" % (len(cases), target))
+    return 0
+
+
 def path_without(out, names):
     """A folder of links to every program on the PATH but the names given
     and their versioned forms (name-18 and so on): a PATH that lacks them.
@@ -4351,8 +4456,8 @@ def check_windows_work(link, out):
 
 
 def check_windows_sample(link, out):
-    """The Windows run's samples and long streams (round 327), with no
-    Windows program run: keep_streams, windows_globals, WindowsCode, and
+    """The Windows run's samples and run.log (rounds 327 and 328), with no
+    Windows program run: windows_run_log, windows_globals, WindowsCode, and
     WindowsSampler through WindowsProgressReader on a host process that
     stands in for the run's Wine process, then write_samples. The number of
     failures (0 or 1)."""
@@ -4364,25 +4469,22 @@ def check_windows_sample(link, out):
         shutil.rmtree(wdir)
     wdir.mkdir(parents=True)
     said = []
-    # a long stream whole beside run.log, a short one in run.log alone, an
-    # earlier whole file deleted; the heading as a harness reads it
-    (wdir / "run-stdout.txt").write_text("an earlier run's\n")
+    # windows/run.log: each stream's last characters under plain headings,
+    # the separators a harness reads the run folder's whole streams by, and
+    # nothing written beside it (round 328: the run folder keeps them whole)
     lines = ["frame %06d \xe9\n" % i for i in range(link.RUN_LOG_KEEP // 10)]
     long_err = "".join(lines)
-    parts, note = link.keep_streams(wdir, (("standard output", "run-stdout.txt", "short\n"),
-                                           ("standard error", "run-stderr.txt", long_err)))
-    log = "head\n" + "".join("--- %s\n%s\n" % part for part in parts)
-    whole = wdir / "run-stderr.txt"
-    heading = re.search(r"its last (\d+) characters; the whole of it in (run-std(?:out|err)\.txt)", log)
-    if not whole.exists() or whole.read_bytes() != long_err.encode("latin-1") or \
-            (wdir / "run-stdout.txt").exists() or parts[0] != ("standard output", "short\n") or \
-            not heading or heading.group(2) != "run-stderr.txt" or int(heading.group(1)) != link.RUN_LOG_KEEP or \
-            not long_err.endswith(parts[1][1]) or lines[0] in parts[1][1] or \
-            ("run-stderr.txt (%d lines)" % len(lines)) not in note:
-        print("FAIL winsample: the streams: %s; %s" % ([(h, len(x)) for h, x in parts], note))
+    keep = link.RUN_LOG_KEEP
+    plain = link.windows_run_log("head", "short\n", long_err)
+    desk = link.windows_run_log("head", "short\n", long_err, long_err)
+    want = "head\n--- standard output\nshort\n\n--- standard error\n%s\n" % long_err[-keep:]
+    if plain != want or desk != want + "\n--- Wine's own standard error\n%s\n" % long_err[-keep:] or \
+            lines[0] in plain or "the whole of it" in desk or \
+            any((wdir / n).exists() for n in ("run-stdout.txt", "run-stderr.txt", "run-wine-stderr.txt")):
+        print("FAIL winsample: windows/run.log's text: %r ... %r" % (plain[:80], desk[-80:]))
         return 1
-    said.append("a long standard error whole beside run.log (%s), a short stream in run.log, an earlier whole "
-                "file deleted" % note.split(": ", 1)[-1])
+    said.append("windows/run.log keeps each stream's last %d characters under plain headings (a desktop start's "
+                "Wine stream after them), nothing written beside it" % keep)
     # the map's names: data names by their plain names, code names left out
     image_file, map_file = wdir / "image-run.exe", wdir / "image-run.map"
     image_file.write_bytes(b"MZ" + bytes(0x2000 - 2))
@@ -4898,6 +5000,8 @@ def main():
     failures += check_pad(link, out)
     # portopt: the port's own C files at another optimisation level (--port-opt)
     failures += check_portopt(link, out)
+    # hostfp: the port's own C files in SSE2 arithmetic unless their folder names its own (--host-fp)
+    failures += check_hostfp(link, out)
     # windows: the Windows mode's own parts (--windows), with no Windows program run
     failures += check_windows(link, out)
     # winwork: the Windows run's own parts: Z: settings, the ended row, the work call counted
