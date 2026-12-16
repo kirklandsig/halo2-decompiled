@@ -2758,6 +2758,16 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // cross-TU `rotate_direction` at roll / guidance / all four / spin 1021 / 1034 / 1091 / 1097 (`4689 / 4712 / 4588 /
 // 4586 B`); existing `rotate_vector_146320` at all four rotations 1091 (`4588 B`). Still BLOCKED-BY 0xfaa30 (file /Ob1).
 // Body unchanged at 976.
+// M3 lane GA r162 (14 untried compiled /Ob1 fast trials with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690,
+// 0xfc330, 0xf87f0, 0xf86f0, 0xf8db0, 0xfc030 and 0xb9c60 all MATCH every run, 0xfaa60 1112, 0 caveats; control 976
+// at 4682/4682 B, +0x2, fr 0x114; body unchanged): `hit_player |= function_1897c0(...)` 972 (`4682 B`, -4 under keep
+// bar and drops retail's branch); flag-5 dword OR through a flags view, arming dword shifts + OR, `to_aim`-first subtracted axis
+// products, commuted `turn_rate`/`angle` multiplies, and zero-first range test all tie 976 (`4682 B`); movement
+// `cross3f(&up, &forward, &left)` + `cross3f_staged(&forward, &left, &up)` 1006 (`4682 B, +0x6, fr 0x118`); movement
+// `cross3f_staged(&forward, &up, &left)` + `cross3f_staged(&left, &forward, &up)` 1025 (`4701 B, +0x6, fr 0x118`);
+// roll / guidance `vector3f rotated` temp 1006 (`4682 B, fr 0x11c`) / 1026 (`4709 B, fr 0x11c`); loop-head `k,j,i`
+// `sqrt` sum 1010 (`4682 B`); `if/else if` armed dispatch 1048 (`4737 B`); `short` wake player loop 1051 (`4715 B, fr
+// 0x110`); guidance `sinf`/`cosf` 1054 (`4718 B`). Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 976.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {

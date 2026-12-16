@@ -8956,6 +8956,18 @@ PRIVATE inline void glyph_remove_first_1f5c0(bool *removed)
 // shared far edge or padded size 2. Both still add the buffer last at +0x353.
 // NOT kept: order, clip grouping, conditional wait and one-caller helpers.
 // Held as patches.
+// M3 lane 15 r231. Why the third removal is a call: the caller's inline budget, not the site's frequency (without the
+// early return it is still a call, 409 at 1023 bytes). 0x1f2b0 writes the clear-by-index body out four times, so a
+// clear-by-index helper shared by both functions fits the budget: with the remove-first helper replaced by it at the
+// three sites (`removed = true;`, the clear of the first entry, the ring step) all three expand. Lead at 214 (1133
+// bytes, first difference +0xf; held as a patch, not kept: the remove-first helper's flag and ring step written at the
+// three sites are that helper's body written out). Measured: that with the volatile header 347 (1172 bytes); plain
+// header 262; with the clip edges in a short_rectangle2d 214; ternary clamps 213; the remove-first helper kept and
+// calling the shared one 365 (1066 bytes, third site a call again). With the order pieces of the lead at 2 (header
+// first, `x = 1` first, row start, short ring compare, wait by `if`) 4 (+0x310), with the ternary clamps too 2 (+0x352),
+// the same two bytes as the `__forceinline` lead. 0x1f2b0 through the shared helper: a plain 512-entry loop 228 (68
+// bytes, not unrolled); the argument written in the call 62 (the entry's two reads merge); its `long index` locals
+// kept, MATCH. Body unchanged.
 // @retail 0x1f5c0
 void __stdcall function_1f5c0(long character_index)
 {

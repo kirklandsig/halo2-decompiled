@@ -8064,6 +8064,18 @@ public:
 // B`); existing `function_1008f0` on the held-weapon loop alone 574 (`1850 B`), on both loops 612 (`1879 B`), and on
 // the slot loop with masked entry lookups 525 (`1812 B`). Still BLOCKED-BY `0x106030` (expanded at the slot loop) and
 // held-pair escape / symbol-count residuals. Body unchanged at 495.
+// M3 lane GA r162 (16 untried compiled single-file fast trials with all 15 matched peers 0xcd6a0, 0xcd0c0, 0xa3420,
+// 0xe9000, 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40 and
+// 0x1060a0 MATCH every run, 0 caveats on 0xcd7b0; control 495 at 1815/1785 B, +0x2, fr=0x40; body unchanged): swapped
+// first-pass `state[i * 8] == 0 && state[i * 8 + 1] == 0`, negated `!= 0 || != 0` first-pass swap, LHS
+// `held_definition_index` compares, direct `unit->unknown13c` in the pickup loop, literal `modes[hand] = false` under
+// `if (!hand_dual)`, `if/else` held-magazine rounds on HEAD, LHS `m` magazine-bound compares, and unsigned `byte state`
+// in the hand loop all tie 495 (`1815 B, fr=0x40`); hoisting `held_definition` outside the held magazine loop 498
+// (`1806 B`); `(held_flags & 0xc00000) == 0` 510 (`1799 B`); shifted bitwise-OR `dual_wieldable` 511 (`1799 B`);
+// stepping `magazine += 0x5c` in the first pass 512 (`1799 B`); hand-loop `& 8` bit-3 mask 527 (`1815 B`); hoisting
+// `slot_weapon` and `slot_definition` outside the slot magazine loop 529 (`1815 B, fr=0x44`); `!has_rounds` early
+// `continue` 534 (`1820 B`); `state == 1 || state == 2` ahead of bit 3 545 (`1831 B`). Still BLOCKED-BY `0x106030`
+// (expanded at the slot loop) and held-pair escape / symbol-count residuals. Body unchanged at 495.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -10062,6 +10074,14 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // keeping `range` named with negative `+0x5c` divisor or a `+0x5c` sub-struct interpolation method keeps `definition`
 // uncoloured at 112 (`mk=12`) and 111 (`mk=9`, `1598 B, +0x417`). Diagnostic (not kept): `#pragma optimize("a", on)`
 // on the 50 lead with 5-read direct shake 386 (`1602 B, +0x7`, still EBX and `xmm0` reuse). Body unchanged at 62.
+// AC781. Object before player and event byte before owner, with the planar direction at function_c98a0,
+// named reaction and low word, or both 56 each. One direction for the later calls 57. The 56s first differ at
+// +0x2e2 with ECX taking the word instead of EDX. NOT kept: order and bindings, short of a match.
+// Scalar SSE comparison with range and minimum named, range only or direct fields 444/447/449.
+// Scalar fraction 436, full interpolation 435, comparison and interpolation 436. All align the frame.
+// Stun products through planar_scale 125, compound products 139, real_bounds 138, clamp before cap 114.
+// Fixed-size copies of range and minimum 152, range and bounds 212. Copying the test input only 377
+// reads the radius three times but puts the definition in EBX. Copying range and bounds after the test 230.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {

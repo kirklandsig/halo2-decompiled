@@ -2153,6 +2153,17 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // inline marker-match helper 865 (`__forceinline`, `3711 B`) / 1208 (plain `inline`, outlined `3433 B`); swapped
 // marker-loop `&&` guards 868 (`3711 B`); non-redundant `bool straight = (actor_index != NONE)` with outer `else
 // straight = true;` 891 (`3750 B, +0xe`). Body unchanged at 702.
+// M3 lane 5 r329 (11 fast trials with 0x2c0d00, 0x2c1c00, 0x2c1c70, 0x2c1e70, 0x2c1fb0, 0x2c2060, 0x2c2740,
+// 0x2c2910, 0x2c2a70, 0x2c3030 and 0x25d810 MATCH every run; control 702 at 3727/3731 B, +0x4a): the heading dot's
+// j/k products sort by the two pointer parameters' symbol numbers (numbered from the last parameter: direction 3,
+// previous_direction 11; the i row ties), so retail's direction-first order is the held parameter-order lead, not a
+// body form. The held 377 lead re-measures 361 (+0x91); its remaining sites are independent (heading dot, location
+// copy and 0xbb050 argument scratch rotation, object distance operand order, the first marker loop's
+// position/direction EBX/EBP swap). On HEAD: the lead's no-actor `else straight = true;` alone 553 (a redundant
+// store, match-only, not kept); the third marker loop through a `marker` pointer 704; `previous_direction != NULL`, a
+// `unit_object` local for the location copy and the raised point through point_offset_along_vector tie 702; a `long`
+// object count 892 (3731 B); `aligned` before `straight` 704, `actor` before `self_unit` 704, `location` or
+// `object_indices` declared at the top 702. Body unchanged at 702.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
