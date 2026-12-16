@@ -113,7 +113,7 @@ void function_1a8fa0(long actor_index, real distance, bool *near_point, bool *ne
 }
 
 // @retail 0x1a83b0
-short __stdcall function_1a83b0(long actor_index, short level, bool active)
+short __stdcall function_1a83b0(long actor_index, short level, t_slot_choice_argument active)
 {
 	short result = function_1a79e0(actor_index, level, active);
 

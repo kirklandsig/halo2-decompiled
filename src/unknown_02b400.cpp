@@ -64,17 +64,6 @@ struct s_2f800_size
 
 real g_5234dc;
 
-struct c_auxiliary_view_initializer
-{
-	c_auxiliary_view_initializer()
-	{
-		/* The auxiliary view starts with a 70 degree field of view. */
-		g_5234dc = 1.22173047f;
-	}
-};
-
-static c_auxiliary_view_initializer initialize_auxiliary_view;
-
 struct s_2f970_view
 {
 	byte unknown00[0x30];
@@ -1903,6 +1892,15 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // declared at the top of the live arm 820 (-2, under the bar; a moved declaration); the exclusion radius read ahead
 // of the wrap block 850 (3499 B); the first transform's scale named 856 (3499 B), both transforms' scales named 877
 // (3515 B). Body unchanged at 822.
+// The definition still loads at ESP+0xd8 with the containment test expanded. Using s_tag_array for
+// the volume list 856, indices 894, vector3f_assign with particle_direction_squared_2b 869, skip misses 856.
+// After sphere exclusion, selecting the candidate count, end pointer or first index 851/862/828,
+// separate miss count 874, pending count with a consuming pointer 863. All keep ret 8.
+// With the guarded tag array, centre pointer, interval and jitter helpers and function_259d0 for the
+// replacement lifetime, scaling by axis in both arms separately or in place 933/933, dividing 952/952,
+// one quotient loop 929, one product loop after selecting the inverse 931. All grow the frame to 0xd8.
+// Using vector3f_assign in each arm before or after the lifetime store 835/835, sharing the middle
+// product after gravity 871. These restore the call and ret 4 but are short and raise 0x36b50 to 249.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
