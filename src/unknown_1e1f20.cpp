@@ -2025,6 +2025,17 @@ void swarm_leader_detach(long actor_index);
 // 4 form 304. With the for loop at 58: `actor != other` 57 (a compare order, match-only); the definition bit in a named bool 58; the
 // unit byte tested as `!*(byte *)(unit + 0xaa)` 58; the slot loop's handler in a const pointer local 58 (on the 4
 // form 4). The 4 form still has only the slot loop's `lea` ahead of the handler loads.
+// M3 lane GA r171 (10 untried compiled single-file fast trials + 4-form repro with all 9 matched peers 0xf0fd0,
+// 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 MATCH every run, 0 caveats on
+// 0x1e1a00; control 59 at 974/980 B, +0x40, fr=0x20, al=82, mk=5; 4-form repro 4 at 980/980 B, +0x40, al=76, mk=1;
+// body unchanged): on the 4-form, direct entry pool lookup without `actor_get`, post-increment `slot_index++`, a
+// `while` slot loop, mismatched base-plus-0x90 slot call-arg addressing, raw byte-offset slot type load, and direct
+// table lookup without `stop` plus base-plus-0x90 arg addressing all tie 4 (`980/980 B, +0x40`, same `lea` ahead of
+// handler loads); `if`/`else` split `stop` call 282 (`964 B, +0x31, fr=0x20`, still hoists `lea` ahead of handler);
+// fresh `actor_get(actor_index)` in the slot call arg 273 (`980 B, +0x3, fr=0x20`, avoids early `lea` yet still picks
+// `edx` for the handler load). On main, a file-local inline bit-3 predicate on `definition` and existing
+// `bit_vector_test` paired with a `for` counts-clear loop each score 54 (`976 B, fr=0x20, al=79, mk=3`, -5 under keep
+// bar, dropping retail's dead-slot byte store). Body unchanged at 59.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

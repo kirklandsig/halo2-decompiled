@@ -857,6 +857,17 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // 0x6fc], 1` while `0x1fe0e0` expands inline); direct `short` conversion on `second_barrel` at both barrel calls 1120
 // (`5100 B`, drops retail's `setne`); single-store blend via `factor` 1140 (`5080 B`). Still BLOCKED-BY 0x1fe0e0,
 // 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 lane GA r171 (12 untried compiled clean single-file fast trials with all 7 matched peers 0x1c8df0, 0x200110,
+// 0x1fe0e0, 0x1e4220, 0x113da0, 0x1fdbf0 and 0x1e2f50 MATCH every run, 1 reduced-image global caveat; control 1101 at
+// 5112/5128 B, +0x2, fr=0xac, al=714, mk=126; body unchanged): existing `prop_node_get`/`prop_node_state`/
+// `prop_node_view` at both target-type 1 sites, De Morgan on the `unknown738` gate, structured `else` in the grenade
+// block without the inner `goto reset`, initializing `blocker = NONE`, unsigned `1u` cluster bit shift, existing
+// `s_unit_definition` seat array lookup, and setting `actor->flags810 |= 0x10000` ahead of `scale = 1.0f` all tie 1101
+// (`5112 B, fr=0xac`, `al=714, mk=126..127`); `actor->state` stored inside each `switch (next_state)` case 1120
+// (`5192 B`); separate `switch (type)` for target copy only 1170 (`5108 B`) and for `changed` only 1179 (`5108 B`);
+// dropping `TEST_FIELD_BIT` on seat bit 12 and unit `flags_134` bit 25 1226 (`5112 B`); dropping `TEST_FIELD_BIT` on
+// `weapon->bit1` 1274 (`5108 B`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at
+// 1101.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {

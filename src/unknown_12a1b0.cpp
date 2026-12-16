@@ -1102,6 +1102,15 @@ void function_11bed0(s_location *location, point3f const *point);
 // scan at the latch) 91 (204 B); the next index named ahead of the update and used for the latch's record 79 (217 B);
 // the first two together 95 (231 B). 0x11bed0 stays expanded in all five. Body unchanged; still BLOCKED-BY 0x11bed0's
 // inline decision.
+// M3 lane GA r171 (10 untried compiled fast trials with all 12 matched peers 0x11bed0, 0x11be90, 0x16bc00, 0x219cc0,
+// 0x219d90, 0x21cf80, 0x21a1e0, 0x125920, 0x14a280, 0x1d48f0, 0x21dde0 and 0x21cc60 MATCH every run, 0 caveats on
+// 0x21a100; control 77 at 217/217 B, +0x1, al=60, mk=30; body unchanged): on the `for`-increment datum walk, 6-case,
+// 8-case and full 16-case `switch (sound->source.audible)` all fold empty cases ahead of inlining and stay expanded at
+// 161 each (`281 B`; 8-case `switch` on HEAD 81 at `222 B`); file-local `for` or `do`/`while` `bit_vector_test` scans
+// and a `for` loop with `if (index == NONE) break;` all stay expanded at 148 (`271 B`); a file-local `while` bit-scan
+// 143 (`268 B`) and `data->size` stride 142 (`265 B`) also expand 0x11bed0; `if (audible == 0) {} else if (audible ==
+// 1)` keeps 0x11bed0 out of line at 54 (`217/217 B, +0x41, al=23, mk=5`, NOT kept: emits an extra `test cl, cl; je`
+// absent in retail). Still BLOCKED-BY `0x11bed0`'s inline decision without an extra branch level. Body unchanged at 77.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
