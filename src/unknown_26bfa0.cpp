@@ -107,7 +107,7 @@ void function_26bfa0(long object_index, long *location_index, s_location_view *l
 
 			if (structure->pathfinding_count > 0 && structure->pathfinding)
 			{
-				struct { s_collision_result_1697c0 collision; long field_4c, field_50, field_54, field_58; } contact;
+				struct { s_collision_result_1697c0 collision; } contact;
 
 				query_point = object->center;
 				contact.collision.unknown24 = NONE;
@@ -258,8 +258,7 @@ void __stdcall function_26c2d0(long prop_index)
   struct
   {
    void *pathfinding;
-   s_collision_result_1697c0 collision;
-   byte unknown50[0x60 - 0x50];
+   s_collision_result_1697c0 collision; /* 0x5c bytes, to +0x60 */
   } request;
   request.pathfinding = 0;
   if (structure->pathfinding_count > 0)

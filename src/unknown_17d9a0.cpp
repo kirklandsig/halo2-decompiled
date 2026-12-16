@@ -676,6 +676,11 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // carry a long or short face through clipping 373/367, both indices with a short or long face 478/498 (frame 0x60).
 // Choose the bank at entry and publish only a valid span 371, with its mask 408, count 332 or both 418.
 // The count restores the 0x5c frame, edge table in EDX and pass at +0x18 together but orientation uses CL for DL.
+// M3 lane 1 r255 (reduced-image screens; this function builds differently in the reduced image, control 411 there
+// against 296 in the full build, so these are relative readings): the walk counter as long 425 (1767 B); the point
+// count as long 422 (1791 B, first +0x2); a first-pass bool in place of the counter test 413 (1805 B); the walk as
+// `for (;;)` with the end test as a break 411 (same code); the counter stepped last in the latch 421 (1767 B). Body
+// unchanged at 296.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
