@@ -34,8 +34,10 @@ layout, the steps on the record, its records found by its export table)
 and two whole runs whose stand-in Wine maps a stand-in library's file and
 plays a level whose look tests the harness answers from the camera, once
 with the look stick inverted; the device answer (--answer-device) against
-a stand-in level whose control the harness walks to, faces and uses; and
-the comparison of two runs' frames. Nothing here reads the game's data: every HALO2_PORT_*
+a stand-in level whose control the harness walks to, faces and uses; the
+follow answer (--answer-follow) after a stand-in guide; the volume answer
+(--answer-volume) back along the player's path into a stand-in trigger
+volume; and the comparison of two runs' frames. Nothing here reads the game's data: every HALO2_PORT_*
 setting is cleared first. Python 3, standard library only; scratch files
 go to a temporary folder under build/winplay, and the stand-in Wine's
 prefix (a few empty entries: a prefix may not be inside the checkout) to
@@ -1860,6 +1862,338 @@ def follow_answer():
                                               "--answer-device"), stage.env())
         settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
         assert status == 0 and settings["answer_follow"] is None, settings
+    finally:
+        stage.close()
+    return "; ".join(notes)
+
+
+def volume_box(centre, turn, extents):
+    """A trigger volume's position, forward and up for a box of EXTENTS
+    whose middle is CENTRE, its forward turned TURN degrees (flat, up the
+    world's up)."""
+    import math
+    a = math.radians(turn)
+    forward, up = [math.cos(a), math.sin(a), 0.0], [0.0, 0.0, 1.0]
+    left = run.cross(up, forward)
+    position = [centre[i] - 0.5 * (extents[0] * forward[i] + extents[1] * left[i] + extents[2] * up[i])
+                for i in range(3)]
+    return position, forward, up
+
+
+class VolumeWorld(FollowWorld):
+    """FollowWorld with one of the level's trigger volumes (a box turned
+    TURN degrees, its middle at CENTRE) and the script global that begins
+    the walk (0 until CHANGES_AT, then a countdown). The unit's centre is
+    0.6 below the eyes. COUNT volumes in the level; the volume on an object
+    when OBJECT is not 0xffff."""
+
+    def __init__(self, start, centre=(0.3, 0.0, 0.8), turn=45.0, extents=(0.8, 0.8, 2.0), changes_at=None,
+                 count=6, object_name=0xffff, lift_after=None, carry_after=None, more=(), **world):
+        FollowWorld.__init__(self, start, guide=(40.0, 40.0), **world)
+        self.extents = list(extents)
+        self.position, self.vforward, self.vup = volume_box(list(centre), turn, self.extents)
+        self.changes_at, self.count, self.object_name = changes_at, count, object_name
+        # LIFT_AFTER: once the unit has been inside this long, the floor
+        # under the box rises 4.0 at 0.4 a second, the player on it;
+        # MORE: the level's other volumes, (centre, turn, extents, object)
+        self.lift_after, self.inside_since, self.lifted = lift_after, None, 0.0
+        # CARRY_AFTER: once the unit has been inside this long, the floor
+        # carries the player 20.0 along x at 0.4 a second (a ride)
+        self.carry_after, self.carried = carry_after, 0.0
+        self.more = [(volume_box(list(c), t, list(e)), list(e), o) for c, t, e, o in more]
+
+    def read(self):
+        FollowWorld.read(self)
+        if self.lift_after is None and self.carry_after is None:
+            return
+        if self.inside_since is None and self.inside():
+            self.inside_since = self.t
+        if self.inside_since is None:
+            return
+        if self.lift_after is not None and self.t - self.inside_since >= self.lift_after and self.lifted < 4.0:
+            step = min(0.4 * DeviceWorld.FRAME, 4.0 - self.lifted)
+            self.lifted += step
+            self.eye[2] += step
+        if self.carry_after is not None and self.t - self.inside_since >= self.carry_after and self.carried < 20.0:
+            step = min(0.4 * DeviceWorld.FRAME, 20.0 - self.carried)
+            self.carried += step
+            self.eye[0] += step
+
+    def unit(self):
+        return [self.eye[0], self.eye[1], self.eye[2] - 0.6]
+
+    def inside(self):
+        return run.volume_inside(self.unit(), self.position, self.vforward, self.vup, self.extents)[0]
+
+    def values(self):
+        g = 0 if self.changes_at is None or self.t < self.changes_at else max(0, 300 - int(self.t - self.changes_at))
+        others = []
+        for (position, forward, up), extents, o in self.more:
+            others += [o, list(forward), list(up), list(position), list(extents)]
+        return FollowWorld.values(self) + [self.count, self.object_name, list(self.vforward), list(self.vup),
+                                           list(self.position), list(self.extents), self.unit(), g] + others
+
+
+VOLUME_COLS = {"point": 0, "direction": 1, "flag": 2, "volume count": 16, "volume object": 17, "volume forward": 18,
+               "volume up": 19, "volume position": 20, "volume extents": 21, "unit centre": 22, "hint global": 23}
+
+
+def volume_others(n):
+    """--volume-next's columns for a VolumeWorld with N more volumes: volume
+    0 the main one, volume K its (K-1)th more."""
+    got = {0: dict((role, VOLUME_COLS[role]) for role in ("volume object", "volume forward", "volume up",
+                                                         "volume position", "volume extents"))}
+    for k in range(1, n + 1):
+        at = 24 + 5 * (k - 1)
+        got[k] = {"volume object": at, "volume forward": at + 1, "volume up": at + 2, "volume position": at + 3,
+                  "volume extents": at + 4}
+    return got
+
+
+def volume_world_run(limit=400.0, path=((0.0, 0.0), (5.0, 0.0), (5.0, 5.0)), before=((50.0, 50.0),),
+                     global_index=43, wait_most=600.0, walked=True, next_=False, **world):
+    """The view answer with its device answer done, and the volume answer,
+    polled against a VolumeWorld. First the player walks PATH (0.3 a
+    second, a read every 0.5 s) after standing at the places BEFORE (read
+    before the walk test, not part of its path); then the device test is
+    answered and the volume answer takes over: (world, answer)."""
+    import math
+    w = VolumeWorld([path[0][0], path[0][1], 1.6], **world)
+    samples, t = [], 0.0
+    for q in before:
+        w.eye = [q[0], q[1], 1.6]
+        t += 0.5
+        samples.append((t, w.values()))
+    walked_at = t + 0.5
+    for a_, b in zip(path, path[1:]):
+        n = max(1, int(math.ceil(math.hypot(b[0] - a_[0], b[1] - a_[1]) / 0.15)))
+        for i in range(1, n + 1):
+            w.eye = [a_[0] + (b[0] - a_[0]) * i / n, a_[1] + (b[1] - a_[1]) * i / n, 1.6]
+            t += 0.5
+            samples.append((t, w.values()))
+    w.t = t
+    w.yaw = math.degrees(math.atan2(path[-1][1] - path[-2][1], path[-1][0] - path[-2][0]))
+    d = run.DeviceAnswer(dict(DEVICE_COLS))
+    d.state, d.set_at = "done", t
+    v = run.VolumeAnswer(dict(VOLUME_COLS), global_index=global_index, wait_most=wait_most,
+                         others=volume_others(len(w.more)) if next_ else None)
+    a = run.ViewAnswer(0.0, camera=(0, 1), device=d)
+    a.volume = v
+    a.phase, a.next_at = "device", 1e9
+    a.walked_at = walked_at if walked else None
+    a.frame_time = DeviceWorld.FRAME
+    next_read = round(t + 0.5, 3)
+    end = t + limit
+    while w.t < end:
+        w.read()
+        if w.t >= next_read:
+            samples.append((w.t, w.values()))
+            next_read = round(w.t + 0.5, 3)
+        a.poll(w, w.t, w.t, samples)
+    return w, a
+
+
+@check
+def volume_answer():
+    """--answer-volume (round 337): once the device answer is done and the
+    level's next wait begins (a script global changes, or at most a set
+    time after), the player walks back along its own path (the camera's
+    reads since the walk test) into a trigger volume, a box as the game
+    tests it (function_11c470: the unit's centre in the box's frame), and
+    stands there; a loop of the path is left out, two blocked walks make a
+    step aside, a box on an object or not among the level's volumes is
+    left alone. The option needs --answer-device, not with --answer-follow,
+    adds the volume's watches and is kept in the settings."""
+    import math
+    notes = []
+    # the box test: a box turned 45 degrees, 0.8 by 0.8 by 2.0, its middle
+    # at (0.3, 0, 0.8): its middle and a point 0.5 along its forward are
+    # inside, a point 0.5 along the world's x (past its corner's side) and
+    # one above it are not
+    position, forward, up = volume_box([0.3, 0.0, 0.8], 45.0, [0.8, 0.8, 2.0])
+    inside = lambda p: run.volume_inside(p, position, forward, up, [0.8, 0.8, 2.0])[0]
+    assert inside([0.3, 0.0, 0.8]) and inside([0.3 + 0.35 * 0.7071, 0.35 * 0.7071, 0.8])
+    assert not inside([0.9, 0.0, 0.8]) and not inside([0.3, 0.0, 1.9]), "the box test"
+    c = run.volume_centre(position, forward, up, [0.8, 0.8, 2.0])
+    assert max(abs(x - y) for x, y in zip(c, [0.3, 0.0, 0.8])) < 1e-9, c
+    # the walk back along an L round a block (the straight way is blocked)
+    for name, kw in (("an L round a block, the wait's global changing at 40 s",
+                      {"changes_at": "+40", "box": [1.0, 1.0, 4.5, 4.4]}),
+                     ("the turn stick the other way", {"changes_at": "+20", "turn": 6.0,
+                                                       "box": [1.0, 1.0, 4.5, 4.4]}),
+                     ("a slow walk", {"changes_at": "+20", "walk": 0.03, "box": [1.0, 1.0, 4.5, 4.4]}),
+                     ("a loop in the path", {"changes_at": "+10", "path": ((0.0, 0.0), (4.0, 0.0), (4.0, 2.0),
+                                                                          (2.0, 2.0), (2.0, -2.0), (5.0, -2.0))}),
+                     ("--volume-global -1: at once", {"global_index": -1, "box": [1.0, 1.0, 4.5, 4.4]}),
+                     ("the global never changing: at the wait's end", {"wait_most": 30.0,
+                                                                      "box": [1.0, 1.0, 4.5, 4.4]}),
+                     ("no path read: straight to the box", {"walked": False, "path": ((3.0, 3.0), (3.0, 3.1)),
+                                                            "before": (), "global_index": -1})):
+        kw = dict(kw)
+        if isinstance(kw.get("changes_at"), str):
+            # seconds after the device test (the end of the path's walk)
+            path = kw.get("path", ((0.0, 0.0), (5.0, 0.0), (5.0, 5.0)))
+            walk = sum(math.hypot(b[0] - a_[0], b[1] - a_[1]) for a_, b in zip(path, path[1:]))
+            kw["changes_at"] = 0.5 * (1 + int(math.ceil(walk / 0.15)) + 2) + float(kw["changes_at"][1:])
+        w, a = volume_world_run(**kw)
+        v = a.volume
+        s = v.summary()
+        assert v.state == "inside" and w.inside(), (name, v.state, w.eye, v.rows[-6:])
+        assert s["began at run second"] is not None and s["inside at run second"] is not None, (name, s)
+        assert all(r["phase"] == "volume" for r in v.rows) and a.device.state == "done", name
+        assert s["volume"]["extents"] == [0.8, 0.8, 2.0] and s["volume"]["count"] == 6, s["volume"]
+        if "box" in kw:
+            b = kw["box"]
+            assert not (b[0] <= w.eye[0] <= b[2] and b[1] <= w.eye[1] <= b[3]), name
+            assert s["way points"] >= 5 and s["path points"] >= 10, (name, s)
+        if kw.get("changes_at") is not None:
+            assert s["began at run second"] >= kw["changes_at"] - 0.6 and "global 43 changed from 0" in \
+                s["began why"], (name, kw["changes_at"], s["began at run second"], s["began why"])
+        if kw.get("global_index") == -1:
+            assert s["began why"] == "at once" and s["began at run second"] - s["device answered at run second"] < 1
+        if kw.get("wait_most"):
+            assert "after the device test, global 43 unchanged" in s["began why"] and \
+                29.0 <= s["began at run second"] - s["device answered at run second"] <= 31.0, s["began why"]
+        if "loop" in name:
+            assert s["loops cut"] >= 1, s
+        if not kw.get("walked", True):
+            assert s["way points"] <= 2 and s["walks"] >= 1, s
+        notes.append("%s: inside at %.0f s, %d way points, %d walks, %d turns, %d aside" % (
+            name, s["inside at run second"] - s["device answered at run second"], s["way points"], s["walks"],
+            s["turns"], s["steps aside"]))
+    # the pushes the pad was given are timed in reads, each with a note
+    timed = [line for line, n in a.notes.items() if n.startswith("the volume:")]
+    assert timed and all(line in w.made_lines for line in timed), "a step not made"
+    text = "\n".join(run.answer_text(dict(a.summary(), **{"walks from run second": 1.0})))
+    assert "The volume answer (--answer-volume 0): the walk began at run second" in text and \
+        "| Run second | What | Turned | Moved | To the way point |" in text and "its box 0.80 by 0.80 by 2.00" in text, text
+    # waiting: no push before the global changes
+    w, a = volume_world_run(limit=60.0, changes_at=1e9)
+    assert a.volume.state == "waiting" and not a.volume.rows and a.volume.push is None, a.volume.rows[:3]
+    # a box on an object, and a volume the level does not have: left alone
+    w, a = volume_world_run(limit=30.0, object_name=7, global_index=-1)
+    assert a.volume.state == "on an object" and "object name 7" in a.volume.problem and len(a.volume.rows) == 1
+    w, a = volume_world_run(limit=30.0, count=0, global_index=-1)
+    assert a.volume.state == "no such volume" and "not one of the level's 0" in a.volume.problem
+    text = "\n".join(run.answer_text(dict(a.summary(), **{"walks from run second": 1.0})))
+    assert "no walk (the state at the end: no such volume)" in text, text
+    # a fault of the volume answer's ends it, not the run
+    w, a = volume_world_run(limit=10.0, global_index=-1)
+    a.volume.act = None
+    a.volume.push = None
+    a.poll(w, w.t + 1.0, w.t + 1.0, [(w.t + 1.0, w.values())])
+    assert a.volume.problem and "the volume answer stopped at run second" in a.volume.problem and \
+        "TypeError" in a.volume.problem, a.volume.problem
+    # the level lifts the player out of the box's top (round 337): it
+    # stands, with no push after the lift began
+    w, a = volume_world_run(limit=300.0, global_index=-1, lift_after=20.0, box=[1.0, 1.0, 4.5, 4.4])
+    v = a.volume
+    s = v.summary()
+    assert v.state == "lifted" and w.lifted >= 4.0 and s["lift top"] >= 3.9 and s["lifted at run second"], s
+    lift_row = next(i for i, r in enumerate(v.rows) if r["what"].startswith("carried up out of volume 0"))
+    assert not any(r["what"].startswith(("forward", "a turn", "a step")) for r in v.rows[lift_row:]), \
+        v.rows[lift_row:][:4]
+    text = "\n".join(run.answer_text(dict(a.summary(), **{"walks from run second": 1.0})))
+    assert "Carried up out of the box's top at run second" in text, text
+    # the level carries the player out of the box along the floor (round
+    # 337's ride from the second level's volume 3): it stands, no push
+    # after it; out of the box while a push of ours is under way: back in
+    w, a = volume_world_run(limit=300.0, global_index=-1, carry_after=20.0)
+    v = a.volume
+    s = v.summary()
+    assert v.state == "carried" and w.carried >= 20.0 and s["carried at run second"] and \
+        s["carried most"] >= 19.0 and s["lifted at run second"] is None, (v.state, w.carried, s)
+    carry_row = next(i for i, r in enumerate(v.rows) if r["what"].startswith("carried out of volume 0"))
+    assert "after our last push ended: standing" in v.rows[carry_row]["what"], v.rows[carry_row]
+    assert not any(r["what"].startswith(("forward", "a turn", "a step")) for r in v.rows[carry_row:]), \
+        v.rows[carry_row:][:4]
+    text = "\n".join(run.answer_text(dict(a.summary(), **{"walks from run second": 1.0})))
+    assert "Carried out of the box with no push of ours at run second" in text, text
+    w, a = volume_world_run(limit=200.0, global_index=-1)
+    v = a.volume
+    assert v.state == "inside" and v.push is None, v.state
+    v.push = {"kind": "walk", "began": w.t, "ended": None, "line": -1, "notes": 1}
+    w.eye[0] += 3.0
+    v.poll(a, None, w.t + 0.5, w.t + 0.5, [(w.t + 0.5, w.values())])
+    assert v.state == "walk" and v.carried_at is None and v.rows[-1]["what"] == "out of volume 0 again", \
+        (v.state, v.rows[-1:])
+    notes.append("carried along the floor: stands")
+    # --volume-next: after the lift, into the nearest volume on the new
+    # floor (a nearer one on the old floor and one on an object left out)
+    more = [((0.5, 1.6, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff),      # 1: the old floor, nearer
+            ((3.0, 2.0, 4.8), 30.0, (1.0, 1.2, 2.0), 0xffff),     # 2: the new floor
+            ((1.0, -1.0, 4.8), 0.0, (1.0, 1.0, 2.0), 5)]          # 3: on an object
+    w, a = volume_world_run(limit=400.0, global_index=-1, lift_after=20.0, more=more, next_=True)
+    v = a.volume
+    s = v.summary()
+    assert v.state == "inside" and v.index == 2 and s["hops"] and s["hops"][0]["index"] == 2 and \
+        s["hops"][0]["inside at"] is not None and v.visited == [0, 2], (v.state, v.index, s["hops"], v.rows[-4:])
+    pos, fwd, up = w.more[1][0]
+    assert run.volume_inside(w.unit(), pos, fwd, up, w.more[1][1])[0], w.eye
+    text = "\n".join(run.answer_text(dict(a.summary(), **{"walks from run second": 1.0})))
+    assert "--volume-next: volume 2 (its box 1.00 by 1.20 by 2.00)" in text and "inside at run second" in text, text
+    notes.append("lifted: stands; --volume-next: volume 2 at %.0f s" % (s["hops"][0]["inside at"] -
+                                                                        s["device answered at run second"]))
+    # the next level loads (another volume count): the answer stops
+    w, a = volume_world_run(limit=300.0, global_index=-1, lift_after=20.0, more=more, next_=True)
+    t0 = w.t
+    w.count = 52
+    w.eye = [40.0, 40.0, 1.6]
+    for i in range(100):
+        w.read()
+        a.poll(w, w.t, w.t, [(w.t, w.values())])
+    v = a.volume
+    assert v.state == "another level" and v.summary()["another level at run second"] >= t0, v.summary()
+    assert v.push is None or v.push["began"] < t0 + 1.0, v.push
+    text = "\n".join(run.answer_text(dict(a.summary(), **{"walks from run second": 1.0})))
+    assert "Another level from run second" in text, text
+    # no other volume on the new floor: the player stands
+    w, a = volume_world_run(limit=300.0, global_index=-1, lift_after=20.0, more=more[:1], next_=True)
+    assert a.volume.state == "lifted" and any("no other volume on this floor" in r["what"] for r in a.volume.rows)
+    # the watches: the scenario's trigger volumes (0x44 bytes each, at
+    # +0x10c; their count at +0x108), the unit's centre and the global
+    specs = run.volume_specs()
+    assert specs == {"volume count": "g_4e0350->0x108:i32", "volume object": "g_4e0350->0x10c->0x4:u16",
+                     "volume forward": "g_4e0350->0x10c->0xc:f32x3", "volume up": "g_4e0350->0x10c->0x18:f32x3",
+                     "volume position": "g_4e0350->0x10c->0x24:f32x3",
+                     "volume extents": "g_4e0350->0x10c->0x30:f32x3",
+                     "unit centre": "g_4e0300->0x44->0x7d0->0x30:f32x3",
+                     "hint global": "g_4f9380->0x44->0x2244:i32"}, specs
+    assert run.volume_specs(5, 166, -1)["volume extents"] == "g_4e0350->0x10c->0x184:f32x3" and \
+        "hint global" not in run.volume_specs(5, 166, -1)
+    got, bad = run.watch_specs(list(specs.values()))
+    assert not bad and len(got) == len(specs), bad
+    stage = Stage()
+    try:
+        base = ("--dry-run", "--no-data", "--pad", "follow", "--answer-view", "--answer-device")
+        status, out, err = capture(stage.argv(*(base + ("--answer-volume",))), stage.env())
+        assert status == 0 and "then the volume answer's (trigger volume 0, once global 43 changes, 600 s at most)" \
+            in out, out + err
+        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        assert settings["answer_volume"] == {"index": 0, "player": 166, "global": 43, "wait": 600.0,
+                                             "next": False}, settings
+        assert all(spec in settings["watch"] for spec in specs.values()), settings["watch"]
+        status, out, err = capture(stage.argv(*(base + ("--answer-volume", "2", "--volume-global", "-1"))),
+                                   stage.env())
+        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        assert status == 0 and settings["answer_volume"]["index"] == 2 and "(trigger volume 2, at once)" in out, out
+        assert "g_4e0350->0x10c->0xb8:f32x3" in settings["watch"], settings["watch"]
+        status, out, err = capture(stage.argv(*(base + ("--answer-volume", "--volume-next"))), stage.env())
+        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        assert status == 0 and settings["answer_volume"]["next"] and "the nearest volume on the new floor" in out, \
+            out + err
+        assert "g_4e0350->0x10c->0x%x:f32x3" % (0x44 * 15 + 0x30) in settings["watch"], settings["watch"]
+        for bad, why in ((("--dry-run", "--no-data", "--pad", "follow", "--answer-view", "--answer-volume"),
+                          "--answer-volume needs --answer-device"),
+                         (base + ("--volume-next",), "--volume-next needs --answer-volume"),
+                         (base + ("--answer-volume", "--answer-follow"), "name one"),
+                         (base + ("--answer-volume", "--volume-global", "-2"), "--volume-global is"),
+                         (base + ("--answer-volume", "--volume-wait", "-1"), "--volume-wait is")):
+            status, out, err = capture(stage.argv(*bad), stage.env())
+            assert status != 0 and why in err, (bad, err)
+        status, out, err = capture(stage.argv(*base), stage.env())
+        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        assert status == 0 and settings["answer_volume"] is None, settings
     finally:
         stage.close()
     return "; ".join(notes)

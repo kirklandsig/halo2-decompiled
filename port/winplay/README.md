@@ -544,6 +544,60 @@ player's path; its table lists every push with the distance to the guide
 and how far the guide moved during a walk. `follow.tsv` has the same
 rows; the test's stand-in is `follow_answer`.
 
+`--answer-volume [INDEX]` (with `--answer-device`, not with
+`--answer-follow`, round 337) also goes on once the device group is set.
+port/play's round 396 reading of the second level's scripts: after the
+device test a script sends the second character into trigger volume 0,
+waits for it to be wholly inside, then waits for the players in volume 0,
+with a reminder script. Round 336 saw that wait's hint countdown (script
+global 43) begin 160 to 405 s after group 6. So the harness:
+- **Reads the box.** A trigger volume (`src/unknown_11c380.cpp`'s
+  `s_trigger_volume`, 0x44 bytes each at +0x10c of the scenario, their
+  count at +0x108) is a box from its position along its forward, its left
+  (up across forward, as `function_1420f0` makes it) and its up vector to
+  its three extents. The game tests the unit's centre (+0x30 of the
+  object, `function_11c5b0`): inside when each of its three coordinates
+  in the box's frame is above 0 and below the extent (`function_11c470`).
+  The harness watches the volume's fields, the volume count and the
+  player's unit's centre (`--volume-player`, default 166) and makes the
+  same test. A box placed on an object's node (its object name not NONE)
+  moves with the object and is left alone, as is an index the level does
+  not have.
+- **Waits** until script global `--volume-global` (default 43) changes
+  from its value when the device test was answered: the level's next
+  wait has begun, and the second character is in the box. `-1` begins at
+  once; `--volume-wait` (default 600 s) begins it all the same.
+- **Walks back along the player's own path.** The camera's kept reads
+  since the walk test, a point every 0.5 (begun again after a jump of 1.5
+  or more), lead from where the player stands back to the path's point
+  nearest the box's centre, then to the centre. The player has walked
+  that way once, so it passes what stood in the way. A later point within
+  0.4 cuts out a loop of the path; a point within 0.3 is passed. The
+  pushes are the device answer's (a turn to within 15 degrees, then up to
+  8 reads forward); two blocked walks make a step aside as in the follow
+  answer, and 60 s without coming 0.1 nearer passes the point.
+- **Stands still once inside**, and walks again if a push of its own
+  took the player out (a push under way, or ended under 5 s before).
+  Carried up out of the box's top with its footprint still under the
+  player (round 337: the level lifts the player once it is in volume 0),
+  it stands too: that is the level's doing. So it does when the player
+  leaves the box any other way with no push of its own under way or just
+  ended (round 337: the second level's volume 3 begins a ride along the
+  floor).
+- **`--volume-next`** (round 337): once carried up and the height has
+  been still for 10 s, the player walks into the nearest volume not yet
+  walked into whose box spans the player's height (within 1.0), placed
+  in the world, by the flat distance to its footprint; straight to its
+  middle, as there is no path of the player's there. The first 16
+  volumes are watched for it.
+
+The report gives the volume's size and its centre's distance from the
+player and from flag 1, why and when the walk began, the way's points,
+walks, turns and steps aside, when the player was first inside and for
+how long, and the global's values as they changed. Its table lists every
+push with the distance to the way point and to the centre. `volume.tsv`
+has the same rows; the test's stand-in is `volume_answer`.
+
 `--watch sound-work` reads `port_link_work_calls`, the count of the game's
 sound work calls that lane 7's link (round 326) puts in its Windows
 images. An image without it shows the name as missing.
@@ -769,6 +823,26 @@ scratch folder, write what a build and a run write:
   watches, the option's settings (another object's index among them)
   and its refusals (without `--answer-device`, a distance under 0.5,
   `--follow-press` without `--answer-follow`);
+- `--answer-volume` against a stand-in level with a trigger volume
+  (`volume_answer`): the box test on a box turned 45 degrees (its middle
+  and a point along its forward inside, a point past its side and one
+  above it not). With the device answer done, the player walks back along
+  its own path into the box and stands there in seven cases: an L round
+  a block (the straight way blocked) with the wait's global changing 40 s
+  later; the turn stick turning the other way; a slow walk; a loop in the
+  path (left out); `--volume-global -1` (at once); the global never
+  changing (the walk at `--volume-wait`); and no path read (straight to
+  the box). Also: no push before the global changes; the floor under the
+  box lifting the player 4.0 (it stands, no push after); the floor
+  carrying the player 20.0 out along it (it stands, no push after), and
+  a push of its own taking the player out (it walks back); `--volume-next`
+  after the lift into the nearest box on the new floor (a nearer box on
+  the old floor and one on an object left out), and no such box (it
+  stands); a box on an object and a volume the level does not have left
+  alone; a fault of the answer's own ends only it; the watches, the
+  settings and the refusals (without `--answer-device`, with
+  `--answer-follow`, a global under -1, a negative wait, `--volume-next`
+  without `--answer-volume`);
 - the runtime's step notes in each form the harness reads
   (`pad_step_forms`): timed in seconds, in reads, and the two forms of a
   step timed in the level's ticks (lane 12's relay, round 336);
@@ -801,7 +875,7 @@ scratch folder, write what a build and a run write:
   traced run's table, with the channel's lines out of the kept output;
 - the comparison of two runs' frames, a port/play report among them.
 
-## How far a run gets (rounds 328 to 336, 2026-12-15 and 16)
+## How far a run gets (rounds 328 to 337, 2026-12-15 and 16)
 
 Wine 10.0 with no display, the Vulkan backend (through Wine to the host's
 software Vulkan driver), the image of `port/link.py --port-opt 3
@@ -1396,6 +1470,131 @@ Windows runs, both black: the start and one at the first level's load
 (Windows frame 1,576 to 1,579, Linux frame 741). Each pair draws 11 or
 12 screens with the same count of lit pixels, none alike by checksum.
 
+**Round 337: the wait after the device test passed.** Main's source
+changed (main b6d012372), so the four images were linked again: the same
+sizes, 0 names missing. The machine's load was 90 to 140. Each run had
+`--pad follow --answer-view --answer-device --answer-volume`,
+`campaign.txt` held 8 s, the executable named and a frame every 10 s.
+Each also watched groups 0 to 15 and 80 to 95, the script globals 0 to
+63, the guide's place and volume 5's box (batch A):
+
+| Run | Look tests passed (s) | Walk | Group 6 set | Volume walk from | Inside volume 0 | Countdown (global 43) | Group 86 to 0 | Carried up from | Frames at the end |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| unoptimised `msvcrt` | 505, 513, 522, 536, normal | 572 s | 990 s, 1 press | 1,230 s | 1,273 s | stopped at 64 | 1,321 s | 1,332 s | 10,296 at 3,000 s |
+| unoptimised `ucrtbase` | 505, 516, 528, 549, normal | 584 s | 1,206 s, 1 press | 1,467 s | 1,577 s | stopped at 1,585 | 1,613 s | 1,620 s | 10,084 at 3,000 s |
+| optimised `msvcrt` | 503, 521, 538, 548, normal | 584 s | 817 s, 1 press | 1,036 s | 1,115 s | stopped at 100 | 1,168 s | 1,177 s | 9,850 at 3,000 s |
+| optimised `ucrtbase` | 501, 520, 533, 543, normal | 580 s | 960 s, 1 press | 1,194 s | 1,265 s | stopped at 184 | 1,299 s | 1,305 s | 10,112 at 3,000 s |
+
+- *The box.* Volume 0 is one of the level's 7 volumes, placed in the
+  world: 1.89 by 3.83 by 1.86, its up the world's up, its centre 4.63
+  from flag 1 (flat) and 5.4 to 5.5 from the player as the device test
+  passed. Volume 5 reads 0.72 by 0.72 by 1.25, as port/play's reading
+  gives it: the layout is right.
+- *The walk* began as global 43 first changed (0 to 240), 219 to 261 s
+  after group 6, in every run. Back along the player's path (2 to 14 way
+  points, 4.95 to 10.3 long), it took 5 to 14 walks and 5 to 20 turns,
+  with no step aside, and the unit's centre was inside the box 44 to
+  110 s after the walk began.
+- *What the level did then* (the same in all four): in the read that
+  the unit's centre entered, the countdown (global 43) stopped for good
+  and global 33's low bit went to 1; the hint count (global 27) stopped
+  at 1 to 3. 34 to 53 s later group 86 went from 1.0 to 0. 6 to 11 s
+  after that, the player, standing still, rose 4.0 in about 19 s (the
+  unit's centre from 0.5 to 4.5 above the box's floor, its footprint
+  still under it) while the guide stayed below: a lift under the box.
+  **So the wait after the device test is the players in volume 0**, as
+  port/play's reading says, and it passes on both C libraries,
+  optimised and not.
+- *After the lift* the answer took the rise for the player leaving the
+  box and walked about above it (472 to 655 pushes) to the limit. It
+  now stands still once carried up out of the box's top. No watched
+  global or group changed after the lift.
+- No run faulted; each went to its time limit.
+
+Batch B (2,700 s; the same settings, with globals 0 to 127 and every
+volume's box watched) tried the stand after the lift on two images and
+`--volume-next` on the other two:
+
+| Run | Group 6 set | Inside volume 0 | Carried up from | After the lift | The next level | Frames at the end |
+| --- | --- | --- | --- | --- | --- | --- |
+| unoptimised `msvcrt` (stands) | 864 s | 1,086 s | 1,127 s | stands: no push, nothing changes to the limit | no | 14,738 at 2,700 s |
+| optimised `ucrtbase` (stands) | 798 s | 1,013 s | 1,050 s | stands: no push, nothing changes to the limit | no | 14,013 at 2,700 s |
+| unoptimised `ucrtbase` (`--volume-next`) | 776 s | 1,000 s | 1,033 s | volume 3, 2.14 away: inside at 1,079 s (2 walks) | from 1,326 s | 20,789 at 2,700 s |
+| optimised `msvcrt` (`--volume-next`) | 715 s | 1,083 s | 1,123 s | volume 3, 2.72 away: inside at 1,176 s (3 walks) | from 1,413 s | 19,775 at 2,700 s |
+
+- *Standing* on the lift's top, nothing watched changed to the limit (no
+  hint count either): the level waits for the player somewhere on the
+  new floor.
+- *`--volume-next`* chose volume 3 in both runs: of the level's 7
+  volumes, the nearest whose box spans the player's new height (1.71 by
+  3.43 by 1.0, placed in the world, 2.14 and 2.72 from the player as the
+  lift stopped). The player's centre entered its near end. 237 and 247
+  s later the level's scenario changed: its volume count went from 7 to
+  52, and every watched group and script global took new values in one
+  read. **The second level ended and the next level loaded.** A
+  letterboxed scene with characters played for about 223 s (frames of
+  640 by 360 lit pixels, one looked at), then the player's own view came
+  (the motion tracker's circle at the lower left, one frame looked at).
+  As the scene ended (223 and 220 s after the change) the new level
+  began counting: global 46 from 1 to 6 (one every 30 to 69 s, the
+  sixth 240 and 229 s later), global 37's low bit set until the sixth,
+  global 22 a countdown (from 623 and 577) to 0. Nothing changed after
+  that to the limit, with the answer walking (below).
+- *After volume 3* the answer walked again (500 to 520 pushes in all).
+  54 s after the player entered volume 3, with no push down, the level
+  began carrying it out along the box: 43 along the floor in about 160
+  s, the height unchanged, speeding up and slowing down, at the same
+  pace while a push was down and while none was (a ride). The answer
+  took it for the player leaving and walked against it, then on in the
+  next level. It now stands when the player leaves the box with no push
+  of its own under way or just ended, and stops when the volume count
+  changes.
+- No run faulted; each went to its time limit.
+
+Batch C (1,800 s; the same settings, `--volume-next`, with the stop at
+another level) ran the other two images, on a less loaded machine:
+
+| Run | Group 6 set | Inside volume 0 | Carried up from | Volume 3 | Out of it again | The next level | Its scene ends | Global 46 at 6 | Frames at the end |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| unoptimised `msvcrt` | 506 s | 620 s | 646 s | 2.33 away: inside at 679 s | 703 s | from 810 s | 1,026 s | 1,299 s | 11,785 at 1,800 s |
+| optimised `ucrtbase` | 579 s | 695 s | 723 s | 2.03 away: inside at 755 s | 781 s | from 880 s | 1,097 s | 1,369 s | 11,649 at 1,800 s |
+
+- Both images went the way of batch B's two: the next level loaded 130
+  and 125 s after the player entered volume 3, its scene ended 217 s
+  after that, global 46 counted 1 to 6, global 22 counted down (from 512
+  and 586) and global 37's low bit was set until the sixth hint. Groups
+  9 and 91 went on and off as the scene ended. Nothing watched changed
+  after global 22's end (1,338 and 1,433 s) to the limit.
+- The ride began 23 and 26 s after the player entered volume 3, and the
+  answer again walked against it (43 and 41 pushes) until the volume
+  count changed; there it stopped (the fix of batch B). Since batch C,
+  the answer stands once the player leaves a box with no push of its own
+  (batch D).
+- So all four images, both C libraries, optimised and not, reach the
+  next level (4 runs of 4 with `--volume-next`).
+- No run faulted; each went to its time limit.
+
+Batch D (1,200 s; batch C's settings with the stand when carried) ran
+the images of batch B's `--volume-next` pair once more:
+
+| Run | Group 6 set | Inside volume 0 | Volume 3 | Carried out of it | Pushes after | The next level | Frames at the end |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| unoptimised `ucrtbase` | 515 s | 622 s | 2.21 away: inside at 680 s | 706 s, 25 s after the last push; 44.1 away at most | 0 | from 813 s | 7,826 at 1,200 s |
+| optimised `msvcrt` | 586 s | 749 s | 2.71 away: inside at 816 s | 839 s, 22 s after the last push; 44.3 away at most | 0 | from 922 s | 8,055 at 1,200 s |
+
+- The answer stood through the ride (no push from leaving volume 3 to
+  the limit), and the next level loaded 133 and 106 s after the player
+  entered volume 3, as with the walking; its scene ended and its hint
+  count began (global 46 at 1 from 1,029 and 1,139 s). The answer made
+  21 and 38 pushes in all, against 63 to 67 in batch C.
+- No run faulted; each went to its time limit.
+
+Main's Linux image (port/play, `campaign.txt`, 1,500 s, beside batch A)
+drew 4,244 frames. It shares only the black start with each Windows run
+(one Windows run also drew that picture at its frame 144); each pair
+draws 11 or 12 screens with the same count of lit pixels, none alike by
+checksum.
+
 **What does not work yet, and whose it is:**
 
 - *The scripts' fixed press times* (port/play's scripts; the scripted
@@ -1452,15 +1651,19 @@ Windows runs, both black: the start and one at the first level's load
   control is usable only from its front and near, and the harness
   stands there; every run of rounds 335 and 336 that reached the front
   (16 of 16) set the group with one press.
-- *The test after the device test* (the harness, with port/play's
-  reading of the level's scripts). 160 to 405 s after group 6 the level
-  begins a wait with a hint on a growing timer (globals 43 and 27,
-  above). Standing still, following the guide, pressing the action
-  button beside machine 68, and pressing every button the harness takes
-  beside the guide did not pass it (round 336, 10 runs to 2,700 and
-  3,000 s). Which test it is (a place elsewhere, a look, something the
-  guide waits for) is not known; port/play's reading of the script that
-  sends the guide away would say.
+- *The test after the device test* is answered (`--answer-volume`,
+  round 337): the players in volume 0, as port/play's reading of the
+  level's scripts says. 12 runs of 12 got in, both C libraries,
+  optimised and not, and the level then lifted the player to the next
+  floor.
+- *The second level's last test* is answered (`--volume-next`, round
+  337): volume 3 on the lift's floor; a ride then carries the player
+  away and the next level loads (6 runs of 6, all four images). Whether
+  volume 3 is the test the level's script asks (and not a place that
+  happens to end the level) is for port/play's reading.
+- *The next level's first wait* (the harness): a hint count (global 46)
+  from the end of its opening scene. Not looked into: the answer stops
+  when the level changes.
 - *`--skip-scenes`* (the harness) is untuned: presses of one read did not
   end the first level's opening.
 
@@ -1469,15 +1672,13 @@ is left for the Linux build (port/play/README.md): stop 8 in the game
 source (until then `--stand-in g_484b38`). Stop 9 is passed on main
 since round 334: main's own images, with either C library, optimised or
 not, play the first level's opening and reach the second level. With
-`--pad follow --answer-view --answer-device` they answer its four look
-tests (by the level's counts, round 335: 7 of 7 runs on the normal path
-with main's start-up values), walk in it, pass the tutorial's place test
-and set its device group (6 of 7; the seventh's spiral never reached the
-flag). Round 336 made the hand-over at the walk's start the default
-(`--device-near 6`: 10 of 10 runs set the group, both C libraries,
-optimised and not). Left for a whole tutorial: the test the level asks
-after the device group (a wait with a hint on a growing timer that
-standing still, following the guide, or pressing a machine's action
-button or any of the gamepad's buttons beside the guide does not pass),
-and the look tests' other branch should it come. Nothing of
-the Windows start-up, the Windows runtime or Wine stands in the way.
+`--pad follow --answer-view --answer-device --answer-volume` they answer
+its four look tests (by the level's counts), walk in it, pass the
+tutorial's place test, set its device group, walk into volume 0 and are
+lifted to the next floor (round 337: 12 runs of 12, both C libraries,
+optimised and not). With `--volume-next` they walk into volume 3 there,
+ride on, and the next level loads (6 runs of 6, all four images, its
+opening scene and the player's view reached). Left: the next level's own tests (a hint count
+from the end of its opening scene), and the look tests' other branch
+should it come. Nothing of the Windows start-up, the Windows runtime or
+Wine stands in the way.
