@@ -7655,6 +7655,18 @@ void function_4a780();
 // Seeding both extents in the clamp arms 328. Axial first fixes the slots at
 // 258, extents before the matrix bring the width load forward at 256, scale
 // last 261. NOT kept: order and small gains. Both gains held as patches.
+// AC786. One exit for both query failures and both inactive paths restores
+// all four result loads at 236 and 1896 bytes. NOT kept: new goto, held as
+// a patch. Testing failed setup first 354 or pass activity first 278,
+// with separate query guards 414 or the second query guarding both passes
+// 353. Using the incoming byte for setup first 335, both tests together
+// or activity first 350. A new or continuing pass as separate alternatives
+// 258, held as a patch for only three gained. Using the start result for
+// both writes and draw 335 or inside the draw gate 350.
+// One cross3f_staged on the selected axis 408, with dot3f_kij 426, in
+// place on the chosen vector 396. Horizontal dot_product2d 261, stepwise
+// 370. planar_scale on the two transverse radii 265, before depth 266.
+// Squared transverse radius through dot_product2d 332, stepwise 268.
 // M3 lane 16 r275 (reduced-image screens, 0x335e0 MATCH each run; control 261, 124 of 446 rows unpaired, 43 with
 // registers masked). Operand ranks read for the dot and the two cross arms: the three loads through g_4687ac rank
 // 0x12008 (i: the pointer global's own symbol number, 41, modulo 8), 0x14008 (j) and 0x18008 (k); the forward
