@@ -3191,6 +3191,11 @@ struct s_actor_looking_turn_request
 // slot spills at +0x2c instead of +0x30. Separate idle success after or inside the copy test 467/555,
 // track forward fallback 552. With the count, getter and turn path 483/553/487. The 483 puts DI at
 // +0x20 but splits the two looking decodes. The original 0xcc frame and expanded combat test remain.
+// M3 lane 1 r252 (442). Retail stores the turn side as a constant in each of two arms (a jump to the true store, the
+// false store after the second compare); ours forms it with a set-on-equal. Case 1's stores as idle then valid 442;
+// the side test as `first == A || first == B` with `current_side = first != B` inside 487; the desired side as
+// `!(yaw <= 0.f)` 487; the animation record through a named pointer 442; case 2-4's cosine stored before the allow
+// flag 442 (same code each where 442). BLOCKED-BY 0x1fdd90 stands. Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {
