@@ -1018,6 +1018,18 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // `function_e70b0` at both `0x346` sites + `vector3f_scale` + `vector3f_add` 1584 (`7120 B, +0x13`); existing
 // `copy_vector` on `*facing_out`/`*movement_out` 1587 (`7108 B`); existing `rotate_vector_146320` with named
 // `sine`/`cosine` locals 1596 (`7116 B`); full clean bundle 1664 (`7216 B`). Body unchanged at 1509.
+// F647. The frame still differs at +0x2. Turn input aggregate 1585 restores 0x1b0 and
+// one cosine load at +0x90. Memory copies both ways 1509. Slot owner at both path
+// gates 1568, actor_get on all four reads 1582 (both restore EDX and LEA).
+// Horizontal input pair 1693. Saved movement mode 1509, action result object 1509,
+// position into the request 1640, direct mode result 1591, valid direction before wait 1560.
+// A common next weave tick gives 1476 at 7140 B. Keeping the inactive reset separate gives
+// 1373 at 7152 B, restores ESI as zero and lines up both final jump sections. Both recover
+// 0x1b0 but load cosine twice. Held as patches. NOT kept: one-use tick, merged stores after
+// the threshold update and extra length. Conditional element with direct increment 1587.
+// Facing from the forward vector 1707, both reverse axes by component 1595, cap read once
+// 1576, common turn result 1553. Shared setup for entries 1/5/6 1669, one call for
+// targets 3/5 1622, jump request initialized with type and flag 1510.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
