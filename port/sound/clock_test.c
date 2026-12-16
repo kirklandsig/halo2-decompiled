@@ -16,6 +16,13 @@
    CLOCK_THREAD (on Linux, the device's clock thread's processor
    time in microseconds and its wakes, or "none"), CPU_US and WALL_US (the
    process's processor time, on Linux, and the run's length), then DONE.
+   "rooms" (Linux) gives the device's two rooms (reverb.c), programmed as
+   the game programs its two listener environments, 2 s of sound and then
+   30 s of none, block by block as the mixer does, and prints ROOMS: the
+   processor time a frame (ns) while sound goes in and over the last 10 s,
+   the frames of the last 10 s that are not exactly zero, and the length
+   of the exactly silent end in frames. A tail left to decay used to go on
+   into the subnormal range and stay there, at many times the cost.
    It builds for Linux and, with the port's Windows command, for Windows. */
 #define _GNU_SOURCE
 #include "checks.h"
@@ -234,14 +241,93 @@ static int play(const char *list)
     return 0;
 }
 
+#ifdef __linux__
+enum { room_loud_s = 2, room_quiet_s = 30, room_last_s = 10 };
+
+static uint64_t thread_ns(void)
+{
+    struct timespec now;
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &now);
+    return (uint64_t)now.tv_sec * 1000000000u + (unsigned long)now.tv_nsec;
+}
+
+static int rooms(void)
+{
+    struct sound_image *image = calloc(1, sizeof(*image));
+    if (!image)
+        return 1;
+    sound_device.image = image;
+    for (DWORD effect = 8; effect <= 9; ++effect) {
+        DSFX_HIGH_LEVEL_EFFECT_DESCRIPTION *d = &image->settings[effect];
+        port_dsi3dl2reverb *r = &d->I3DL2Reverb;
+        d->effectType = DSFX_EFFECT_TYPE_I3DL2REVERB;
+        r->lRoom = -1000;
+        r->lRoomHF = -300;
+        r->flDecayTime = effect == 9 ? 1.0f : 0.8f;
+        r->flDecayHFRatio = 0.83f;
+        r->lReflections = -2602;
+        r->flReflectionsDelay = 0.007f;
+        r->lReverb = 200;
+        r->flReverbDelay = 0.011f;
+        r->flDiffusion = 100;
+        r->flDensity = 100;
+        r->flHFReference = 5000;
+        sound_room_set(image, effect);
+    }
+    static struct sound_mix mix;
+    const unsigned block = sound_block_frames, loud = room_loud_s * rate / block,
+                   blocks = (room_loud_s + room_quiet_s) * rate / block, last = blocks - room_last_s * rate / block;
+    uint64_t loud_ns = 0, last_ns = 0;
+    unsigned long sounding = 0, silent_end = 0;
+    uint32_t noise = 12345;
+    for (unsigned k = 0; k < blocks; ++k) {
+        for (unsigned i = 0; i < block; ++i) {
+            double v = 0;
+            if (k < loud) {
+                noise = noise * 1103515245u + 12345u;
+                v = (double)((noise >> 16) % 6001) - 3000;
+            }
+            mix.send[0][i] = (struct sound_pair){v, -v / 2};
+            mix.send[1][i] = (struct sound_pair){v / 4, v * 3 / 4};
+            mix.dry[i] = (struct sound_pair){0, 0};
+        }
+        uint64_t before = thread_ns();
+        sound_room_mix(&mix, block);
+        uint64_t spent = thread_ns() - before;
+        if (k < loud)
+            loud_ns += spent;
+        else if (k >= last)
+            last_ns += spent;
+        for (unsigned i = 0; i < block; ++i) {
+            int zero = mix.dry[i].left == 0 && mix.dry[i].right == 0;
+            silent_end = zero ? silent_end + 1 : 0;
+            if (k >= last && !zero)
+                ++sounding;
+        }
+    }
+    sound_device.image = NULL;
+    sound_room_reset(image);
+    free(image);
+    printf("ROOMS %llu %llu %lu %lu\n", (unsigned long long)(loud_ns / (loud * block)),
+           (unsigned long long)(last_ns / ((blocks - last) * block)), sounding, silent_end);
+    return 0;
+}
+#endif
+
 int main(int argc, char **argv)
 {
     if (argc > 2 && !strcmp(argv[1], "play")) {
         int code = play(argv[2]);
         if (code)
             return code;
+#ifdef __linux__
+    } else if (argc == 2 && !strcmp(argv[1], "rooms")) {
+        int code = rooms();
+        if (code)
+            return code;
+#endif
     } else {
-        printf("usage: clock_test play PAUSES\n");
+        printf("usage: clock_test play PAUSES | rooms\n");
         return 2;
     }
     printf("DONE\n");

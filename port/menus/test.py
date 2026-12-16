@@ -13,8 +13,9 @@ source's screen names the runner finds; the window, input and session
 offsets the runner reads, under the console's layout (clang, skipped when
 it is missing); the session rule of the guard; the runner's commands (dry
 run), its d-pad hold copies and the hold it scales from a measured frame
-time; a whole runner pass against a stand-in for port/play/run.py that
-writes what a run writes: the press table with its screens and frame
+time; the every-frame reader against a stand-in frame file; a whole
+runner pass against a stand-in for port/play/run.py that writes what a
+run writes: the press table with its screens and frame
 numbers, the screens in order, the stop, the summary, and the frame folder
 deleted; and the guard and the gate against stand-in games (32-bit
 programs built with clang): the guard stops a run when a campaign screen
@@ -125,9 +126,9 @@ def lobby_problems(steps):
     start there comes only right after one d-pad right on the freshly
     opened lobby with no other d-pad move there, or right after a map picked
     closed the squad settings back onto it (round 242's run: the lobby kept
-    its second entry focused and A there opened the squad settings again),
-    and never after B closed them or a game type's variant was picked (that
-    closes them too, focus not read). The squad settings (0x17) list a custom
+    its second entry focused and A there opened the squad settings again)
+    or a game type's variant picked closed them (round 243's run: the same),
+    and never after B closed them (focus not read). The squad settings (0x17) list a custom
     game's map, game type, game options and then the switch to a campaign
     (c_squad_setting_list: items 0, 1, 4, 6), so A there comes after fewer
     than three downs since the lobby opened them (or since B on the game
@@ -174,9 +175,10 @@ def lobby_problems(steps):
             lobby = "second entry"
         elif screen == 0xd0 and button == "a-button" and squad_downs is not None:
             # a lobby's game type variant picked closes the screens back to
-            # the lobby too (round 242); its focus there was not read: no A
+            # the lobby too (round 242), whose focus stays on its second
+            # entry (round 243: A there opened the squad settings again)
             squad_downs = None
-            lobby = "not known"
+            lobby = "second entry"
     return problems
 
 
@@ -184,8 +186,8 @@ def lobby_problems(steps):
 def scripts_never_start_a_lobby_game():
     """lobby_problems finds nothing in any script, and refuses a down on
     the lobby, two rights, A with no move, A after B from the squad
-    settings, A after a game type's variant was picked, and A on the
-    squad settings' fourth entry. The runner's
+    settings, A after a move on the lobby once a game type's variant was
+    picked, and A on the squad settings' fourth entry. The runner's
     guard stops a run whose start goes through all the same."""
     for path in scripts():
         problems = lobby_problems(PLAY.read_script(path)[0])
@@ -207,10 +209,11 @@ def scripts_never_start_a_lobby_game():
     bad.append(lobby + ["press a-button 8 # squad settings [0x17]: A on the map",
                         "press a-button 8 # maps [0xce]: A picks one", "press dpad-left 8 # lobby [0xe]: left",
                         "press a-button 8 # lobby [0xe]: A"])
-    bad.append(lobby + ["press dpad-down 8 # squad settings [0x17]: down",
-                        "press a-button 8 # squad settings [0x17]: A on the game type",
-                        "press a-button 8 # game types [0xcf]: A", "press a-button 8 # variants [0xd0]: A",
-                        "press a-button 8 # lobby [0xe]: A"])
+    picked = lobby + ["press dpad-down 8 # squad settings [0x17]: down",
+                      "press a-button 8 # squad settings [0x17]: A on the game type",
+                      "press a-button 8 # game types [0xcf]: A", "press a-button 8 # variants [0xd0]: A"]
+    good.append(picked + ["press a-button 8 # lobby [0xe]: A"])
+    bad.append(picked + ["press dpad-right 8 # lobby [0xe]: right", "press a-button 8 # lobby [0xe]: A"])
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         for i, lines in enumerate(good + bad):
             p = os.path.join(d, "lobby%d.txt" % i)
@@ -914,6 +917,81 @@ GATE_SCRIPT = textwrap.dedent("""\
     0.2   press start-button 0.1  # main menu [0x6]: start (the stand-in counts only the d-pad)
     1     press dpad-up 3         # main menu [0x6]: focus up
 """)
+
+
+# a stand-in for the graphics device's frame file (--every-frame): frame k's
+# picture (64 x 48, 32 bits a pixel, k * 100 pixels lit) is renamed into
+# place and then its note, as port/graphics does, every 0.04 s
+FRAME_WRITER = textwrap.dedent('''\
+    import os, struct, sys, time
+    path, count = sys.argv[1], int(sys.argv[2])
+    w, h = 64, 48
+    def put(name, data):
+        with open(name + ".tmp", "wb") as f:
+            f.write(data)
+        os.rename(name + ".tmp", name)
+    for k in range(1, count + 1):
+        px = bytearray(w * h * 4)
+        for i in range(k * 100):
+            px[i * 4 + (k % 3)] = 7
+        px[(w * h - 1) * 4 + 3] = 255  # the fourth byte alone: still black
+        head = b"BM" + struct.pack("<IHHI", 54 + len(px), 0, 0, 54) + \\
+            struct.pack("<iiiHHIIiiII", 40, w, h, 1, 32, 0, len(px), 0, 0, 0, 0)
+        put(path, head + bytes(px))
+        put(path + ".txt", b"backend\\tstand-in\\nframe\\t%d\\n" % k)
+        time.sleep(0.04)
+''')
+
+
+@check
+def every_frame_reads_each_frame_once():
+    """--every-frame: the runner reads each frame the device writes, only
+    while its note names it (a picture newer than the note is the next
+    frame's), counts its pixels not black (the fourth byte ignored), and
+    the table gives the frames read, the numbers missed and the frames
+    without the backdrop by parity; the run asks the device for every frame
+    on its presenting thread."""
+    assert menus.frame_counts(b"not a picture") is None
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        writer = os.path.join(d, "writer.py")
+        with open(writer, "w") as f:
+            f.write(FRAME_WRITER)
+        frame = os.path.join(d, "frame.bmp")
+        reader = menus.FrameReader(frame, menus.time.time() - 1)
+        p = subprocess.Popen([sys.executable, writer, frame, "30"])
+        started = menus.time.time()
+        while p.poll() is None:
+            reader.poll(menus.time.time() - started)
+            menus.time.sleep(0.005)
+        reader.poll(menus.time.time() - started)
+        got = reader.frames
+        assert len(got) >= 20, got
+        assert all(f[2] == f[1] * 100 and f[3] == 64 * 48 for f in got), [f[:4] for f in got]
+        numbers = [f[1] for f in got]
+        assert numbers == sorted(set(numbers)) and numbers[-1] == 30, numbers
+        # the summary and the table: seconds from 12 on count, by parity
+        frames = [[13.0 + i, 100 + i, lit, 307200, "%08x" % i]
+                  for i, lit in enumerate([300000, 300000, 5000, 300000, 300000, 10])]
+        frames.insert(0, [3.0, 98, 0, 307200, "0"])
+        every = menus.every_frame_summary(frames)
+        assert every["read"] == 7 and every["missed"] == 1 and every["first"] == 98, every
+        assert every["parity"] == {"even": [2, 1, 0], "odd": [2, 0, 1]}, every["parity"]
+        assert [f[1] for f in every["without"]] == [102, 105], every["without"]
+        out = os.path.join(d, "menus")
+        data, text = menus.write_table("path", os.path.join(d, "play"), out, [], {"every frame": True}, {},
+                                       watched={"frames": frames})
+        assert data["every frame"]["parity"] == every["parity"], data["every frame"]
+        assert "7 frames read, numbers 98 to 105, 1 numbers between them not read" in text, text
+        assert "even 2 / 1 / 0, odd 2 / 0 / 1" in text and "102 at 15.0 s: 5000, 105 at 18.0 s: 10" in text, text
+        assert "every frame: 7 read" in menus.summary_text([data]), menus.summary_text([data])
+        again = menus.guard_from_table(os.path.join(out, "path.json"))
+        assert again[5] == frames, again[5]
+    for extra, want in (([], False), (["--every-frame"], True)):
+        p = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), "settings", "--dry-run"] + extra,
+                           cwd=ROOT, capture_output=True, text=True)
+        assert p.returncode == 0, p.stdout + p.stderr
+        for v in menus.EVERY_FRAME_ENV:
+            assert ("--env=" + v in p.stdout) == want, (extra, p.stdout)
 
 
 @check

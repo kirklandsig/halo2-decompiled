@@ -15,6 +15,7 @@ stopped.
     python3 port/menus/run.py                      # every script, one after another
     python3 port/menus/run.py settings online      # some of them
     python3 port/menus/run.py settings --look      # keep PNG copies to look at
+    python3 port/menus/run.py settings --every-frame  # every frame's pixel counts, no picture kept
     python3 port/menus/run.py --dry-run            # the commands only
     python3 port/menus/run.py --table-only settings  # the table again from the last run
     python3 port/menus/run.py --clean              # delete frames and scratch roots
@@ -49,10 +50,12 @@ import re
 import shlex
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import threading
 import time
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -154,6 +157,21 @@ START_STATES = {2: "start game", 3: "in game", 7: "start match", 8: "in match"}
 SAVE_NAME_FILE = "savename.port"
 SAVES_EVERY = 1.0
 
+# Every frame (--every-frame): the graphics device writes each presented
+# frame to the frame file on the presenting thread (port/graphics'
+# graphics_target.c: HALO2_PORT_FRAME_FILE_THREAD=0 and
+# HALO2_PORT_FRAME_FILE_SECONDS=0), and the runner reads each new one
+# while the run goes, keeping its number, second, pixels not black and a
+# checksum only (no picture). The picture is renamed into place before its
+# note, so a picture not newer than the note that names it is that frame's.
+# A menu frame with the 3D backdrop has more than BACKDROP_LIT of its
+# 640 x 480 pixels lit (round 242), from BACKDROP_FROM seconds of the run on.
+EVERY_FRAME_ENV = ("HALO2_PORT_FRAME_FILE_THREAD=0", "HALO2_PORT_FRAME_FILE_SECONDS=0")
+FRAMES_EVERY = 0.03
+BACKDROP_LIT = 290000
+NEAR_BLACK_LIT = 1000
+BACKDROP_FROM = 12.0
+
 
 def count_saves(root):
     """The save folders under a scratch root (ROOT/drive/folder holding the
@@ -188,6 +206,103 @@ def saves_at(saves, second):
         else:
             break
     return found
+
+
+def frame_counts(data):
+    """A frame file's counts (a 32-bit BMP, as port/graphics writes it):
+    {pixels, lit (pixels not black), crc (of the pixel bytes)}; None when
+    DATA is not such a picture."""
+    if len(data) < 54 or data[:2] != b"BM":
+        return None
+    offset = struct.unpack_from("<I", data, 10)[0]
+    width, height = struct.unpack_from("<ii", data, 18)
+    bits = struct.unpack_from("<H", data, 28)[0]
+    n = width * abs(height)
+    if bits != 32 or n <= 0 or len(data) < offset + 4 * n:
+        return None
+    px = data[offset:offset + 4 * n]
+    # a pixel is black when its blue, green and red bytes are all 0: OR the
+    # three byte planes as numbers and count the zero bytes left
+    lit = int.from_bytes(px[0::4], "little") | int.from_bytes(px[1::4], "little") | \
+        int.from_bytes(px[2::4], "little")
+    return {"pixels": n, "lit": n - lit.to_bytes(n, "little").count(0),
+            "crc": "%08x" % (zlib.crc32(px) & 0xffffffff)}
+
+
+def note_frame(path):
+    """The frame number in the frame file's note (a 'frame' line), or None."""
+    try:
+        with open(path) as f:
+            for line in f:
+                key, _, value = line.rstrip("\n").partition("\t")
+                if key == "frame":
+                    return int(value)
+    except (OSError, ValueError):
+        return None
+    return None
+
+
+class FrameReader:
+    """Reads each new frame of a run's frame file (--every-frame) while the
+    run goes: [second, number, lit, pixels, crc] per frame, the picture
+    itself never kept. A frame is taken when its note names a new number
+    and the picture read is not newer than that note (port/graphics renames
+    the picture into place before it writes the note)."""
+
+    def __init__(self, frame_file, since):
+        self.frame_file = frame_file
+        self.note = frame_file + ".txt"
+        self.since = since
+        self.last_mtime = None
+        self.last_number = None
+        self.frames = []
+
+    def poll(self, second):
+        try:
+            note_mtime = os.stat(self.note).st_mtime_ns
+        except OSError:
+            return
+        if note_mtime == self.last_mtime or note_mtime < self.since * 1e9:
+            return
+        number = note_frame(self.note)
+        if number is None or number == self.last_number:
+            self.last_mtime = note_mtime
+            return
+        try:
+            with open(self.frame_file, "rb") as f:
+                picture_mtime = os.fstat(f.fileno()).st_mtime_ns
+                data = f.read()
+            again = os.stat(self.note).st_mtime_ns
+        except OSError:
+            return
+        if again != note_mtime or picture_mtime > note_mtime:
+            return  # a newer frame came meanwhile: the next poll takes it
+        counts = frame_counts(data)
+        self.last_mtime = note_mtime
+        self.last_number = number
+        if counts is not None:
+            self.frames.append([second, number, counts["lit"], counts["pixels"], counts["crc"]])
+
+
+def every_frame_summary(frames, after=BACKDROP_FROM):
+    """What the frames read with --every-frame show: frames read, the
+    numbers missed between the first and the last, and from AFTER seconds
+    on the frames with and without the 3D backdrop by the number's parity,
+    the near-black ones, and each frame without the backdrop."""
+    if not frames:
+        return None
+    numbers = sorted(set(f[1] for f in frames))
+    missed = numbers[-1] - numbers[0] + 1 - len(numbers)
+    late = [f for f in frames if f[0] >= after]
+    parity = {"even": [0, 0, 0], "odd": [0, 0, 0]}
+    without = []
+    for f in late:
+        kind = 0 if f[2] > BACKDROP_LIT else (2 if f[2] < NEAR_BLACK_LIT else 1)
+        parity["odd" if f[1] % 2 else "even"][kind] += 1
+        if kind:
+            without.append(f)
+    return {"read": len(frames), "first": numbers[0], "last": numbers[-1], "missed": missed,
+            "from": after, "parity": parity, "without": without}
 
 
 def load_play_run(path=PLAY_RUN):
@@ -657,6 +772,26 @@ def read_words(read, names):
     return text
 
 
+def every_frame_lines(every, most=60):
+    """The table's lines for the frames read with --every-frame (none
+    without them)."""
+    if not every:
+        return []
+    p = every["parity"]
+    lines = ["every frame (the frame file written on the presenting thread for each frame): %d frames read, "
+             "numbers %d to %d, %d numbers between them not read" % (every["read"], every["first"], every["last"],
+                                                                    every["missed"]),
+             "  from %g s on, with the 3D backdrop (over %d pixels lit) / without / near black (under %d): even "
+             "%d / %d / %d, odd %d / %d / %d" % (every["from"], BACKDROP_LIT, NEAR_BLACK_LIT,
+                                                 *(p["even"] + p["odd"]))]
+    if every["without"]:
+        shown = every["without"][:most]
+        lines.append("  frames without the backdrop (number at second: pixels lit): %s%s" % (
+            ", ".join("%d at %.1f s: %d" % (f[1], f[0], f[2]) for f in shown),
+            "" if len(shown) == len(every["without"]) else ", and %d more" % (len(every["without"]) - len(shown))))
+    return lines
+
+
 def table_text(name, settings, rows, order, report, extra=None):
     extra = extra or {}
     reached = report.get("summary", {}).get("reached", {})
@@ -677,6 +812,7 @@ def table_text(name, settings, rows, order, report, extra=None):
         lines.append("session manager (second: manager state / session state / countdown flag; - none): %s" % (
             ", ".join("%.1f: %s" % (row[0], " / ".join("-" if v is None else str(v) for v in row[1:]))
                       for row in extra["sessions"])))
+    lines += every_frame_lines(extra.get("every frame"))
     lines.append("stopped: %s" % stop_words(report))
     lines.append("")
     lines.append("presses (line, run second, step, expected screen, as expected (the screen the game read it on, "
@@ -719,6 +855,7 @@ def write_table(name, run_dir, out_dir, steps, settings, names, since=None, watc
     reads = list(watched.get("reads") or [])
     saves = [tuple(x) for x in watched.get("saves") or []]
     sessions = [tuple(x) for x in watched.get("sessions") or []]
+    every = every_frame_summary(watched.get("frames") or [])
     report = {}
     # a stopped run leaves no report of its own: any in the folder is older
     if not guard and fresh(os.path.join(run_dir, "report.json"), since):
@@ -748,7 +885,7 @@ def write_table(name, run_dir, out_dir, steps, settings, names, since=None, watc
             "reached": report.get("summary", {}).get("reached", {}), "stop": stop_words(report),
             "guard": guard, "seen": [[row[0], row[1], row[2] if len(row) > 2 else {}] for row in seen],
             "reads": reads, "saves": [list(x) for x in saves], "sessions": [list(x) for x in sessions],
-            "paused": paused, "frame time": ft}
+            "paused": paused, "frame time": ft, "frames": watched.get("frames"), "every frame": every}
     with open(os.path.join(out_dir, name + ".json"), "w") as f:
         json.dump(data, f, indent=1, sort_keys=True)
     with open(os.path.join(out_dir, name + ".tsv"), "w") as f:
@@ -773,7 +910,8 @@ def write_table(name, run_dir, out_dir, steps, settings, names, since=None, watc
                 "" if r.get("saves after") is None else r["saves after"], r["note"])) + "\n")
     text = table_text(name, settings, rows, order, report, {"frame time": ft, "paused": paused,
                                                             "reads_known": bool(reads), "names": names,
-                                                            "saves": saves, "sessions": sessions})
+                                                            "saves": saves, "sessions": sessions,
+                                                            "every frame": every})
     with open(os.path.join(out_dir, name + ".txt"), "w") as f:
         f.write(text)
     return data, text
@@ -803,6 +941,13 @@ def summary_text(results):
                                              d.get("paused") or 0.0))
         if d.get("saves"):
             lines.append("    save folders over the run: %s" % " > ".join(str(n) for _, n in d["saves"]))
+        every = d.get("every frame")
+        if every:
+            p = every["parity"]
+            lines.append("    every frame: %d read (%d to %d, %d not read); from %g s on without the backdrop: "
+                         "%d of %d even, %d of %d odd" % (every["read"], every["first"], every["last"],
+                                                          every["missed"], every["from"], p["even"][1] + p["even"][2],
+                                                          sum(p["even"]), p["odd"][1] + p["odd"][2], sum(p["odd"])))
         if d.get("guard"):
             lines.append("    the guard stopped it: %s at %.1f s" % (guard_words(d["guard"]), d["guard"]["second"]))
         if bad:
@@ -985,12 +1130,12 @@ def guard_from_table(path):
     table, so --table-only can write its table again without the run's
     files: (guard or None, [(second, screens, dialogs)], [read],
     [(second, save count)], [(second, manager state, session state,
-    countdown flag)])."""
+    countdown flag)], [frame read with --every-frame] or None)."""
     try:
         with open(path) as f:
             d = json.load(f)
     except (OSError, ValueError):
-        return None, [], [], [], []
+        return None, [], [], [], [], None
     seen = []
     for row in d.get("seen", []):
         screens = dict(row[1])
@@ -1002,10 +1147,11 @@ def guard_from_table(path):
             seen.append((o["second"], dict((w, int(i, 16)) for w, i in
                                            re.findall(r"(\S+) \w+ \((0x[0-9a-f]+)\)", o["screens"])), {}))
     return (d.get("guard"), seen, d.get("reads", []), [tuple(x) for x in d.get("saves", [])],
-            [tuple(x) for x in d.get("sessions", [])])
+            [tuple(x) for x in d.get("sessions", [])], d.get("frames"))
 
 
-def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screens_every=0.1, saves_root=None):
+def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screens_every=0.1, saves_root=None,
+                frame_file=None):
     """Runs port/play/run.py and, while the game runs, reads it: its
     windows' screens every SCREENS_EVERY seconds and when a button is first
     read, and its gamepads' frames-down counts every TICK seconds.
@@ -1029,8 +1175,12 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
     seconds the gate held the game), pauses, saves [(second, count)]
     at each change of the save folders under SAVES_ROOT (count_saves), and
     sessions [(second, manager state, session state, countdown flag)] at
-    each change of the session manager's reading."""
+    each change of the session manager's reading; with FRAME_FILE (the
+    run's frame file, --every-frame), frames [[second, number, lit,
+    pixels, crc]] for each new frame read (FrameReader)."""
     holds = holds or {}
+    frames = FrameReader(frame_file, time.time()) if frame_file else None
+    last_frames = 0.0
     proc = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.DEVNULL)
     game = mem = base = inp = sess = None
     t0 = None
@@ -1086,6 +1236,9 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
                 sess = symbol_address(image, SESSION_MANAGER)
                 t0 = process_start(game) or time.time()
             now = time.time()
+            if frames is not None and now - last_frames >= FRAMES_EVERY:
+                last_frames = now
+                frames.poll(second())
             if saves_root and now - last_saves >= SAVES_EVERY:
                 last_saves = now
                 n = count_saves(saves_root)
@@ -1161,7 +1314,8 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
         ev.pop("wall", None)
         ev.pop("until", None)
     return {"status": proc.returncode, "guard": stop, "seen": seen, "reads": reads, "saves": saves,
-            "sessions": sessions, "paused": round(sum(ev.get("paused", 0.0) for ev in reads), 1)}
+            "sessions": sessions, "paused": round(sum(ev.get("paused", 0.0) for ev in reads), 1),
+            "frames": frames.frames if frames is not None else None}
 
 
 # ---------------------------------------------------------------- the runs
@@ -1190,6 +1344,9 @@ def play_command(args, path, name, own, gated=False):
     for opt in ("--env", "--link-arg"):
         for v in own.get(opt, []):
             cmd.append("%s=%s" % (opt, v))
+    if getattr(args, "every_frame", False):
+        for v in EVERY_FRAME_ENV:
+            cmd.append("--env=%s" % v)
     if args.data:
         cmd += ["--data", args.data]
     for v in args.play_arg:
@@ -1197,6 +1354,7 @@ def play_command(args, path, name, own, gated=False):
     if args.out:
         cmd += ["--out", args.out]
     return cmd, {"seconds": seconds, "tag": tag, "sample": sample, "every": every, "gate": gated,
+                 "every frame": bool(getattr(args, "every_frame", False)),
                  "own": dict((k, v) for k, v in own.items())}
 
 
@@ -1237,6 +1395,9 @@ def main(argv=None):
     ap.add_argument("--every", type=float, help="keep the newest frame every SECONDS (3)")
     ap.add_argument("--data", help="the data folder (default: port/play/run.py's, $HALO2_PORT_DRIVE_D)")
     ap.add_argument("--look", action="store_true", help="keep each run's frames with PNG copies to look at")
+    ap.add_argument("--every-frame", action="store_true", help="have the graphics device write every frame on its "
+                    "presenting thread and read each one's numbers while the run goes (pixels lit, the 3D "
+                    "backdrop by frame number; no picture kept)")
     ap.add_argument("--play-arg", action="append", default=[], help="any other port/play/run.py option")
     ap.add_argument("--no-guard", action="store_true", help="no guard (it stops a run when a campaign screen "
                                                             "opens)")
@@ -1344,17 +1505,21 @@ def main(argv=None):
         run_dir = os.path.join(play_out, "menus-" + name)
         since, watched = None, {}
         if args.table_only:
-            guard, seen, reads, saves, sessions = guard_from_table(os.path.join(args.menus_out, name + ".json"))
-            watched = {"guard": guard, "seen": seen, "reads": reads, "saves": saves, "sessions": sessions}
+            guard, seen, reads, saves, sessions, frames = guard_from_table(os.path.join(args.menus_out,
+                                                                                         name + ".json"))
+            watched = {"guard": guard, "seen": seen, "reads": reads, "saves": saves, "sessions": sessions,
+                       "frames": frames}
         else:
             say("menus/run.py: %s: %s" % (name, " ".join(shlex.quote(c) for c in cmd)))
             since = time.time()
             image = os.path.join(args.port_out, settings["tag"], "image-run.elf")
-            if args.no_guard and not gated:
+            if args.no_guard and not gated and not args.every_frame:
                 status = subprocess.call(cmd, cwd=ROOT, stdout=subprocess.DEVNULL)
             else:
                 watched = run_watched(cmd, image, dpad_holds(steps), guard=not args.no_guard, gate=gated,
-                                      saves_root=os.path.join(run_dir, "root"))
+                                      saves_root=os.path.join(run_dir, "root"),
+                                      frame_file=os.path.join(args.port_out, settings["tag"], "run", "frame.bmp")
+                                      if args.every_frame else None)
                 status = watched["status"]
             guard = watched.get("guard")
             if guard:

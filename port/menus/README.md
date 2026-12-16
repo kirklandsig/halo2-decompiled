@@ -1,19 +1,22 @@
 <!-- port/menus: gamepad scripts for every menu path of the native port
-     (settings, game variants and their options, split screen and system
-     link to their lobbies and the lobbies' own settings, the online entry,
-     profiles, B back out), a runner that plays them through port/play's
-     harness and tables the screens each press reached, and its test. -->
+     (settings, game variants and every game type's options, split screen
+     and system link to their lobbies and the lobbies' own settings and game
+     options, the online entry, profiles, B back out), a runner that plays
+     them through port/play's harness and tables the screens each press
+     reached (and, on request, every frame's pixel counts), and its test. -->
 
 # Every menu path (`port/menus/`)
 
 port/play takes the port from start-up through the profile screens and the
 main menu to the first campaign level. This folder takes every other path
 a player opens from the main menu: the settings and their pages (making,
-editing and deleting a game variant), split screen to its lobby and the
-lobby's own settings (map, game type, game options; never its start),
-system link to its lobby and that lobby's settings, the online entry
-(which must fail politely with no network service), making, picking and
-deleting profiles, and B back out of each screen. It drives the port from
+editing and deleting a game variant, and every game type's own options),
+split screen to its lobby and the lobby's own settings (map, game type,
+game options; never its start), system link to its lobby and that
+lobby's settings and game options, the online entry (which must fail
+politely with no network service), making, picking and deleting
+profiles (and the delete the game refuses, the signed-in profile's), and
+B back out of each screen. It drives the port from
 outside, through port/play/run.py (lane 3's harness, called and never
 copied) and the runtime's scripted gamepad; it adds no code to the port's
 image and changes no game file.
@@ -34,6 +37,7 @@ headless anyway):
     python3 port/menus/run.py                    # every path, one after another
     python3 port/menus/run.py settings online    # some paths
     python3 port/menus/run.py settings --look    # keep each run's frames (PNG) to look at
+    python3 port/menus/run.py settings --every-frame   # every frame's pixel counts (no picture kept)
     python3 port/menus/run.py --dpad-hold auto   # d-pad holds scaled from the newest runs' frame time
     python3 port/menus/run.py --no-gate --dpad-hold 3.5   # no gate: d-pad held 3.5 s (2 to 3.5 s a frame)
     python3 port/menus/run.py --parallel         # one thread per link tag
@@ -50,9 +54,11 @@ port's C files at -O3) and no file trace. Two runs at once need two link
 tags: the scripts that turn the native network on use the tag
 `menus-online`, the others `menus`. The native network comes through
 port/play's own `--online-loopback BASE` (the loopback address, and a
-refusal when another process holds the base's game ports), on base 48300
-(lane 3's two-copy runs take 47300 to 47600); the native scripts share the
-tag, so they run one after another and one base serves them all.
+refusal when another process holds the base's game ports), on base 51300
+(lane 3's two-copy runs take 47300 to 47600 in its files, and its round
+394 runs held 48300 and 48400, port/menus's base until round 243); the
+native scripts share the tag, so they run one after another and one base
+serves them all.
 `--parallel` plays each tag's scripts in a thread of its own; `--spread
 TAG,TAG` (with `--parallel`) shares the scripts that give no tag of their
 own among the tags listed, in turn, so the pass takes a third thread (each
@@ -87,6 +93,20 @@ read a process's memory), from the image's own addresses (`nm`):
   read and clears it when the button is up). The first frame a count
   shows is the game's read of a press: the runner keeps its second, the
   screen on top then and the most frames the game counted it;
+- with `--every-frame`, every frame: the run asks the graphics device to
+  write each presented frame to the frame file on its presenting thread
+  (`HALO2_PORT_FRAME_FILE_THREAD=0`, `HALO2_PORT_FRAME_FILE_SECONDS=0`;
+  port/graphics/graphics_target.c), and every 0.03 s the runner looks at
+  the file's note: a new frame number is read (the picture is renamed
+  into place before its note, so a picture not newer than the note that
+  names it is that frame's) for its pixels not black and a checksum, and
+  the picture is never kept. The table gives the frames read, the numbers
+  between the first and the last not read, and from 12 s on the frames
+  with the 3D backdrop (over 290000 of 640 x 480 pixels lit), without it,
+  and near black (under 1000), by the frame number's parity, with each
+  frame without it (number, second, pixels lit). Writing on the
+  presenting thread waits for the frame's pixels, so these runs' frames
+  are slower;
 - every second, the saves on the run's writable drives: the folders of
   port/play's scratch root (`build/play/menus-NAME/root/`, one folder a
   drive) that hold port/runtime's save name file (port/runtime/console.c
@@ -236,8 +256,11 @@ from the script, marked `(script time)`.
   maps and the squad settings back to the lobby, which keeps its second
   entry focused (round 242: A there opened the squad settings again). A
   game type's variant picked (0xd0) closes them back to the lobby too, and
-  so does B on the squad settings; the lobby's focus after those was not
-  read, so no A follows them (B there leaves the lobby). The squad
+  the lobby keeps its second entry focused there as well (round 243's
+  probe: A opened the squad settings, the session stayed at 5 with no
+  countdown), so A may follow it. B on the squad settings closes them
+  too; the lobby's focus after that was not read, so no A follows it (B
+  there leaves the lobby). The squad
   settings open afresh each time, focus on their first entry. The squad
   settings of a custom game list the
   map (0xce), the game type (0xcf), the game options (0xde) and, fourth,
@@ -270,9 +293,67 @@ from the script, marked `(script time)`.
   opens its actions, whose delete opens the choice dialog 0xb
   (`function_2baa60`), whose first choice deletes it (`function_2ba6a4`).
 - A screen change gets 25 s before the next press.
+- The game types (0x3c in the settings, 0xcf in a lobby;
+  `c_game_engine_variant_category_list`) list seven entries (five when
+  the window manager's `value08` is set, which no run has shown), and the
+  first is the game engine 2 (`variant_category_is_game_engine`: entries
+  0, 1, 3, 4, 6, 7, 8 stand for the engines 2, 4, 3, 7, 1, 9, 8). A
+  variant's editing screen (0xb2) has six entries; the second, fifth and
+  sixth open the same categories for every engine (0x9, 0xb, 0xc), the
+  first, third and fourth one per engine
+  (`c_variant_editing_options_list::handle_item`: the engine's own
+  settings 0x0 to 0x8, then 0x1f to 0x27 and 0xd to 0x15, in the engine's
+  order), so the runner's category reading names the engine a list
+  position opened. A lobby's game options (0xde) take their category from
+  the session variant's engine (`function_2bb978`: 0x16 to 0x1e).
 - The native network goes through port/play's `--online-loopback` (the
-  loopback address) with a port base no other lane uses, 48300 (test.py
-  checks it).
+  loopback address) with a port base no other lane uses, 51300 (test.py
+  checks it against port/play's files; round 243 found lane 3's running
+  copies on 48300 and 48400, which no port/play file names).
+
+## What round 243 reached
+
+Five new paths and six of round 242's ran on the user's data (gated, the
+guard on; up to four runs at once, load 80 to 140 on 32 cores); no fault,
+no crash, and the guard never had to stop a run. In the final runs all
+283 presses were read on the screen their comment names and all 80 d-pad
+presses moved the focus once (the signed-in profile's delete needed a
+second run: below).
+
+| Path | Screens reached, in order | Presses on their screen | Save folders |
+| --- | --- | --- | --- |
+| variant types, second to fourth (new) | main menu, settings, game types (0x3c); for each type: its variants (0xf), name keyboard, variant editing (0xb2), its first, third and fourth entries (0xdd, categories 0x3, 0x22, 0x10; then 0x2, 0x21, 0xf; then 0x6, 0x25, 0x13), B saves (0xee), variants, B: game types, one down; B, settings, B, main menu | 55 of 55 | 0 > 1 > 2 > 3 > 4 |
+| variant types, fifth to seventh (new) | as above, four downs first; categories 0x0, 0x1f, 0xd; then 0x8, 0x27, 0x15; then 0x7, 0x26, 0x14 | 58 of 58 | 0 > 1 > 2 > 3 > 4 |
+| system link game options, native network (new) | account choice, title, main menu, sign-in, games list (0xd), lobby, right, squad settings, two downs, game options (0xde, category 0x17), setting 0x2's values (0xdf), one down, A: game options, one down, setting 0xa's values, one down, A, B: squad settings, game types (0xcf), two downs, the type's variants (0xd0), one picked: lobby, B: leaving task (0xb6), games list, sign-in, main menu, sign-out choice, B, main menu | 34 of 34 | 0 > 1 |
+| split screen lobby after a game type change (new) | main menu, sign-in, lobby, right, squad settings, game types, one down, variants, one picked: lobby, A (the second entry still focused): squad settings, two downs, game options (category 0x19), setting 0x4's values, A: game options, B: squad settings, B: lobby, B: leaving task, sign-in, main menu, sign-out choice, B, main menu | 27 of 27 | 0 > 1 |
+| deleting the signed-in profile (new) | main menu, settings, profiles (0xc1), A on the signed-in profile: actions (0xc2), up, A on delete: OK dialog 0x57 in place of the actions, A: profiles, B, settings, B, main menu | 13 of 13 (the first run 10 of 14: the actions had closed, so its B after the dialog left the profiles and the rest fell one screen back, ending on the sign-out choice with no A) | 0 > 1 (nothing deleted) |
+| settings, every frame | as round 242 | 12 of 12 | 0 > 1 |
+| split screen, every frame | as round 242 | 12 of 12 | 0 > 1 |
+| variants, every frame | as round 242 | 21 of 21 | 0 > 1 > 2 > 1 |
+| system link, native network on base 51300, every frame | as round 242 | 15 of 15 | 0 > 1 |
+| system link lobby settings, base 51300 | as round 242 | 26 of 26 | 0 > 1 |
+| online, native network on base 51300 | as round 242 | 10 of 10 | 0 > 1 |
+
+The game types list held seven entries in every run, and the categories
+the variant editing screen opened, in list order, are those of the
+engines 2 (round 242), 4, 3, 7, 1, 9 and 8, as
+`variant_category_is_game_engine` maps them; the list kept its focus on
+the type after B from its variants. The lobby's game options read
+category 0x17 for the lobby's first game type (engine 2) and 0x19 after
+the second type's variant was picked (engine 4: `function_2bb978`). The
+session manager read 1 with the lobby's session at 5 and no countdown
+while each lobby was open, and 0 once it was left.
+
+**Every frame (lane 4's request).** With `--every-frame` (the frame file
+written on the presenting thread for every frame) on four paths
+(settings, split screen, variants, system link on the native network)
+the runner read 3770 frames; the 128 numbers not read all fall in the
+first 5.2 s (start-up frames presented faster than the runner's 0.03 s
+look), and from 12 s on each run's frames were read without a gap
+(numbers 139 to 1446 at most; 3432 frames, 1716 odd and 1716 even). Every
+one of them has the 3D backdrop: none without it and none near black.
+The build: this branch with main 5ada79565 merged (port/ outside
+port/menus the same as main's ddad2a6e8).
 
 ## What round 242 reached
 
@@ -323,7 +404,7 @@ doubled with the frame time.
 
 `python3 port/menus/test.py` (Python 3, standard library; clang for five
 checks). It clears every `HALO2_PORT_DRIVE_*` setting first and needs no
-game data. 21 checks:
+game data. 22 checks:
 
 - every script reads with lane 3's reader (the runtime's format) with no
   problem, has a first comment line, names a screen id in brackets on every
@@ -360,6 +441,13 @@ game data. 21 checks:
   the table keeps; and a stand-in lobby whose session sets its countdown
   flag after 2 s: the runner stops it then, and the table keeps the
   session manager's readings;
+- every frame: a stand-in frame file written as the graphics device
+  writes it (the picture renamed into place, then its note, every 0.04
+  s): each frame is read once and only as its own (its pixel count says
+  which), the fourth byte of a pixel is not counted; the table's frames
+  read, numbers not read and frames without the backdrop by parity, the
+  summary's line, `--table-only`'s readings, and `--every-frame`'s two
+  run settings in the dry run's command (and neither without it);
 - the gate: a stand-in game whose input globals count a 3 s d-pad hold one
   read every 0.3 s; ungated it counts 8 or more reads (7 or more moves),
   gated 2 (one move), and the table gives the read, its screen and the

@@ -1,5 +1,6 @@
 /* Two stereo Schroeder rooms with early reflections and frequency-dependent decay. */
 #include "state.h"
+#include <float.h>
 #include <math.h>
 #include <stdlib.h>
 
@@ -14,6 +15,9 @@ struct comb {
 
 struct sound_reverb {
     uint32_t frame;
+    /* Frames in a row in which the room took no input and wrote nothing
+       but zeros (to every line and both outputs). */
+    uint32_t quiet;
     unsigned early_delay, late_delay;
     double level, high, rolloff, early, late, diffusion, crossover;
     float pre[pre_size];
@@ -91,7 +95,22 @@ double sound_room_rolloff(unsigned group)
     return sound_device.image->rooms[group]->rolloff;
 }
 
-static double late_field(struct sound_reverb *r, unsigned ch, double input)
+/* The lines keep a value that would be subnormal as zero. A tail left to
+   decay goes on into the subnormal range and stays there (each step rounds
+   back to the same tiny value), and the host's floating-point unit takes
+   many times as long over every subnormal operand: two rooms with no input
+   cost 28 times as much as with sound going in (2026-12-16). A subnormal
+   float is 40 orders of magnitude below the output's last bit. */
+static float line_value(double value, int *sounding)
+{
+    float stored = (float)value;
+    if (fabsf(stored) < FLT_MIN)
+        return 0;
+    *sounding = 1;
+    return stored;
+}
+
+static double late_field(struct sound_reverb *r, unsigned ch, double input, int *sounding)
 {
     double sum = 0;
     unsigned pos = r->frame & (comb_size - 1);
@@ -100,7 +119,7 @@ static double late_field(struct sound_reverb *r, unsigned ch, double input)
         double past = c->line[(r->frame - c->length) & (comb_size - 1)];
         double low = sound_low_band(&c->band, past, r->crossover);
         double value = input + past * c->high_gain + low * (c->low_gain - c->high_gain);
-        c->line[pos] = (float)value;
+        c->line[pos] = line_value(value, sounding);
         sum += value;
     }
     double x = sum / combs;
@@ -110,11 +129,40 @@ static double late_field(struct sound_reverb *r, unsigned ch, double input)
             float *line = r->scatter[ch][i];
             double past = line[(r->frame - delays[ch][i]) & (diffuser_size - 1)];
             double y = past - r->diffusion * x;
-            line[r->frame & (diffuser_size - 1)] = (float)(x + r->diffusion * y);
+            line[r->frame & (diffuser_size - 1)] = line_value(x + r->diffusion * y, sounding);
             x = y;
         }
     }
     return x;
+}
+
+static int split_still(const struct sound_split *s)
+{
+    return s->low == 0 && s->previous == 0;
+}
+
+/* A room that has written only zeros for as long as its longest line, whose
+   band states are exactly zero and which takes no input in this block
+   would give exactly zero and leave every line as it is (zeros), so the
+   block is skipped: only its frame count moves on. */
+static int room_still(const struct sound_reverb *r, const struct sound_pair *in, unsigned frames)
+{
+    if (r->quiet < pre_size)
+        return 0;
+    for (unsigned ch = 0; ch < 2; ++ch) {
+        if (!split_still(&r->output_band[ch]))
+            return 0;
+        for (unsigned i = 0; i < combs; ++i)
+            if (!split_still(&r->comb[ch][i].band))
+                return 0;
+    }
+    for (unsigned i = 0; i < frames; ++i) {
+        int sounding = 0;
+        line_value((in[i].left + in[i].right) / 2, &sounding);
+        if (sounding)
+            return 0;
+    }
+    return 1;
 }
 
 void sound_room_mix(struct sound_mix *mix, unsigned frames)
@@ -126,18 +174,29 @@ void sound_room_mix(struct sound_mix *mix, unsigned frames)
         if (!r)
             continue;
         struct sound_pair wet[sound_block_frames];
+        if (room_still(r, mix->send[group], frames)) {
+            r->frame += frames;
+            memset(wet, 0, frames * sizeof(*wet));
+            sound_room_return(mix, group, wet, frames);
+            continue;
+        }
         for (unsigned i = 0; i < frames; ++i, ++r->frame) {
             struct sound_pair in = mix->send[group][i];
-            r->pre[r->frame & (pre_size - 1)] = (float)((in.left + in.right) / 2);
+            int sounding = 0;
+            r->pre[r->frame & (pre_size - 1)] = line_value((in.left + in.right) / 2, &sounding);
             double early = r->early * r->pre[(r->frame - r->early_delay) & (pre_size - 1)];
             double late = r->pre[(r->frame - r->late_delay) & (pre_size - 1)];
             double out[2];
             for (unsigned ch = 0; ch < 2; ++ch) {
-                double x = early + r->late * late_field(r, ch, late);
+                double x = early + r->late * late_field(r, ch, late, &sounding);
                 double low = sound_low_band(&r->output_band[ch], x, r->crossover);
                 out[ch] = r->level * (r->high * x + (1 - r->high) * low);
             }
             wet[i] = (struct sound_pair){out[0], out[1]};
+            if (sounding || out[0] != 0 || out[1] != 0)
+                r->quiet = 0;
+            else if (r->quiet < pre_size)
+                ++r->quiet;
         }
         sound_room_return(mix, group, wet, frames);
     }

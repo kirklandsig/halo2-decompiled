@@ -1096,6 +1096,14 @@ bool g_47f05b;
 // or `zone` 34/34/34 (same code: its name does not move the 1 or the reload); the fixed allocator's size as a default
 // constructor argument with the body passing the buffer alone 34 (same code); the fixed base's constructor defined
 // inline after its declaration 34 (same code). 0x453760 stays dropped in all. Body unchanged.
+// M3 lane 5 r334 (fast screen with the 14 matched peers above MATCH every run, 0x146e30 120; control 34 at 141/146 B,
+// +0x25): file-local creators (one taking the block and returning the fixed allocator, a size getter for 0x15040, one
+// building the pool at the address it is given): the fixed creator and
+// the size getter with g_479888 read at both placements 36 (146 B; the reload moves onto the constructed arm and the
+// join forms the pool address with a lea as retail does, but the 1s become immediates and the buffer is `mov`/`add`);
+// the same with `block` passed to the creator 34 (the control's code); with the pool creator too 34; that with g_479888
+// read at both placements 36; the creator's buffer as `(c_havok_fixed_memory *)block + 1` 34. The 0x453760 store
+// stays dropped in all five. Body unchanged at 34.
 // @retail 0x146a20
 void function_146a20(void)
 {
