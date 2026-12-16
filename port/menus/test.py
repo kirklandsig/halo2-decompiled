@@ -7,18 +7,20 @@ without the game's data.
 
 The checks: every script reads with lane 3's reader (port/play/run.py,
 the runtime's format) with no problem, starts with lane 3's presses to the
-main menu, names a screen id on every step and never chooses the campaign;
-a script's own settings line; the game source's screen names the runner
-finds; the window and input offsets the runner reads, under the console's
-layout (clang, skipped when it is missing); the runner's commands (dry
+main menu, names a screen id on every step, never chooses the campaign and
+never presses a lobby's start; a script's own settings line; the game
+source's screen names the runner finds; the window, input and session
+offsets the runner reads, under the console's layout (clang, skipped when
+it is missing); the session rule of the guard; the runner's commands (dry
 run), its d-pad hold copies and the hold it scales from a measured frame
 time; a whole runner pass against a stand-in for port/play/run.py that
 writes what a run writes: the press table with its screens and frame
 numbers, the screens in order, the stop, the summary, and the frame folder
 deleted; and the guard and the gate against stand-in games (32-bit
 programs built with clang): the guard stops a run when a campaign screen
-opens, and the gate makes a long d-pad hold move the focus once where the
-same hold ungated moves it on every frame.
+opens or a lobby's session sets its countdown flag, and the gate makes a
+long d-pad hold move the focus once where the same hold ungated moves it
+on every frame.
 Nothing here reads the game's data: every HALO2_PORT_DRIVE_* setting is
 cleared first. Python 3, standard library only; scratch files go to a
 temporary folder under build/menus.
@@ -112,6 +114,115 @@ def scripts_never_choose_the_campaign():
                 assert moved, "%s line %d chooses the campaign" % (os.path.basename(path), s["line"])
 
 
+def lobby_problems(steps):
+    """The presses of a script that could start a game from a lobby, as
+    (line, why). A lobby (screen 0xe) opens with its first entry, the
+    game's start, focused. Its two entries are buttons side by side
+    (c_session_lobby_screen::handle_lobby_choice: entry 0 starts the
+    countdown, entry 1 opens the squad settings; c_class_19b8b1::v10 moves
+    the focus with up and down only when the definition allows it, and
+    round 242's run on the data showed a down that did not move), so A or
+    start there comes only right after one d-pad right on the freshly
+    opened lobby with no other d-pad move there, or right after a map picked
+    closed the squad settings back onto it (round 242's run: the lobby kept
+    its second entry focused and A there opened the squad settings again),
+    and never after B closed them or a game type's variant was picked (that
+    closes them too, focus not read). The squad settings (0x17) list a custom
+    game's map, game type, game options and then the switch to a campaign
+    (c_squad_setting_list: items 0, 1, 4, 6), so A there comes after fewer
+    than three downs since the lobby opened them (or since B on the game
+    options, 0xde, opened them afresh), and never after another d-pad move
+    (lists may wrap round)."""
+    problems = []
+    lobby = squad_downs = None
+    for s in presses(steps):
+        screen, button = menus.expected_screen(s["note"]), s["words"][0]
+        if screen == 0xe:
+            if button == "dpad-right" and lobby is None:
+                lobby = "second entry"
+            elif button.startswith("dpad-"):
+                lobby = "not known"
+            elif button in ("a-button", "start-button"):
+                if lobby != "second entry":
+                    problems.append((s["line"], "A or start on the lobby's start entry"))
+                squad_downs = 0
+            elif button == "b-button":
+                lobby = None
+        elif screen == 0x17:
+            if squad_downs is None:
+                problems.append((s["line"], "squad settings not opened from a lobby"))
+                squad_downs = 99
+            if button == "dpad-down":
+                squad_downs += 1
+            elif button.startswith("dpad-"):
+                squad_downs = 99
+            elif button in ("a-button", "start-button"):
+                if squad_downs >= 3:
+                    problems.append((s["line"], "A on the switch to a campaign"))
+            elif button == "b-button":
+                # back on the lobby, its focus is not known: no A there
+                squad_downs = None
+                lobby = "not known"
+        elif screen == 0xde and button == "b-button" and squad_downs is not None:
+            # B on the lobby's game options opens the squad settings afresh
+            # (c_screen_45d140::v10: function_2bbacb), focus on the first
+            squad_downs = 0
+        elif screen == 0xce and button == "a-button" and squad_downs is not None:
+            # a map picked closes the maps and the squad settings back to
+            # the lobby, whose focus stays on its second entry (round 242)
+            squad_downs = None
+            lobby = "second entry"
+        elif screen == 0xd0 and button == "a-button" and squad_downs is not None:
+            # a lobby's game type variant picked closes the screens back to
+            # the lobby too (round 242); its focus there was not read: no A
+            squad_downs = None
+            lobby = "not known"
+    return problems
+
+
+@check
+def scripts_never_start_a_lobby_game():
+    """lobby_problems finds nothing in any script, and refuses a down on
+    the lobby, two rights, A with no move, A after B from the squad
+    settings, A after a game type's variant was picked, and A on the
+    squad settings' fourth entry. The runner's
+    guard stops a run whose start goes through all the same."""
+    for path in scripts():
+        problems = lobby_problems(PLAY.read_script(path)[0])
+        assert not problems, "%s: %s" % (os.path.basename(path), problems)
+    lobby = ["press dpad-right 8 # lobby [0xe]: right", "press a-button 8 # lobby [0xe]: A"]
+    bad = [["press dpad-down 8 # lobby [0xe]: down", "press a-button 8 # lobby [0xe]: A"],
+           ["press dpad-right 8 # lobby [0xe]: right", "press dpad-right 8 # lobby [0xe]: again",
+            "press a-button 8 # lobby [0xe]: A"],
+           ["press a-button 8 # lobby [0xe]: A"],
+           lobby + ["press b-button 8 # squad settings [0x17]: B", "press dpad-right 8 # lobby [0xe]: right",
+                    "press a-button 8 # lobby [0xe]: A"],
+           lobby + ["press dpad-down 8 # squad settings [0x17]: down"] * 3 +
+           ["press a-button 8 # squad settings [0x17]: A"],
+           lobby + ["press dpad-up 8 # squad settings [0x17]: up", "press a-button 8 # squad settings [0x17]: A"]]
+    good = [lobby + ["press dpad-down 8 # squad settings [0x17]: down",
+                     "press a-button 8 # squad settings [0x17]: A"],
+            lobby + ["press a-button 8 # squad settings [0x17]: A on the map",
+                     "press a-button 8 # maps [0xce]: A picks one", "press a-button 8 # lobby [0xe]: A"]]
+    bad.append(lobby + ["press a-button 8 # squad settings [0x17]: A on the map",
+                        "press a-button 8 # maps [0xce]: A picks one", "press dpad-left 8 # lobby [0xe]: left",
+                        "press a-button 8 # lobby [0xe]: A"])
+    bad.append(lobby + ["press dpad-down 8 # squad settings [0x17]: down",
+                        "press a-button 8 # squad settings [0x17]: A on the game type",
+                        "press a-button 8 # game types [0xcf]: A", "press a-button 8 # variants [0xd0]: A",
+                        "press a-button 8 # lobby [0xe]: A"])
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        for i, lines in enumerate(good + bad):
+            p = os.path.join(d, "lobby%d.txt" % i)
+            with open(p, "w") as f:
+                f.write("# a lobby rule check\n" + "".join("%d %s\n" % (300 + 25 * j, line)
+                                                           for j, line in enumerate(lines)))
+            steps, problems = PLAY.read_script(p)
+            assert not problems and steps, problems
+            found = lobby_problems(steps)
+            assert bool(found) == (i >= len(good)), (i, lines, found)
+
+
 @check
 def scripts_hold_dpad_past_a_slow_frame():
     """A d-pad press is held long enough for the game to read it at least
@@ -181,14 +292,28 @@ def script_settings_line():
 @check
 def native_network_stays_on_loopback():
     """A script that turns the native network on keeps it on the loopback
-    address, with a port base of its own."""
+    address, with a port base of its own: through port/play's
+    --online-loopback (which puts the game on 127.0.0.1 and refuses a base
+    whose ports another process holds), on a base that none of lane 3's
+    files uses (round 391's two-copy runs take 47300 to 47600), and never
+    the raw --online-native link option."""
+    with open(os.path.join(ROOT, "port", "play", "README.md")) as f:
+        lane3 = f.read()
+    with open(menus.PLAY_RUN) as f:
+        lane3 += f.read()
+    taken = set(int(x) for x in re.findall(r"\b(4[5-9]\d\d\d)\b", lane3))
+    native = 0
     for path in scripts():
         own, _ = menus.script_settings(path)
-        if any("online-native" in v for v in own.get("--link-arg", [])):
-            env = dict(v.partition("=")[::2] for v in own.get("--env", []))
-            assert env.get("PORT_ONLINE_ADDRESS", "").startswith("127."), os.path.basename(path)
-            assert env.get("PORT_ONLINE_PORT_BASE"), os.path.basename(path)
+        assert not any("online-native" in v for v in own.get("--link-arg", [])), os.path.basename(path)
+        env = dict(v.partition("=")[::2] for v in own.get("--env", []))
+        assert "PORT_ONLINE_PORT_BASE" not in env and "PORT_ONLINE_ADDRESS" not in env, os.path.basename(path)
+        if "--online-loopback" in own:
+            native += 1
+            bases = PLAY.online_loopback(own["--online-loopback"][-1])
+            assert bases[0] not in taken, "%s: base %d is lane 3's" % (os.path.basename(path), bases[0])
             assert own.get("--tag", [""])[-1] != menus.DEFAULTS["tag"], "a native build needs a tag of its own"
+    assert native >= 2, native
 
 
 @check
@@ -281,7 +406,7 @@ def dry_run_commands():
         assert "port/play/run.py" in line and "--no-trace" in line, line
         assert "--sample" not in line and "--watch" not in line, line
         assert "--data" not in line and "--png" not in line, line
-    native = [line for line in lines if "online-native" in line]
+    native = [line for line in lines if "--online-loopback" in line]
     assert native and all("--tag menus-online" in line for line in native), native
     out = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), "--dry-run", "--no-gate"], cwd=ROOT,
                          capture_output=True, text=True)
@@ -610,6 +735,129 @@ def guard_stops_a_campaign_screen():
         with open(os.path.join(mout, "path.json")) as f:
             again = json.load(f)
         for key in ("guard", "screens", "presses", "stop"):
+            assert again[key] == data[key], (key, again[key], data[key])
+
+
+# a stand-in game for the lobby's start: the window manager's shared window
+# of channel 5 shows the lobby (0xe); the session manager (g_527330) holds
+# its pre-game state and a live session, whose countdown flag is set after
+# 2 s, as the lobby's start entry sets it on the host
+LOBBY_GAME_C = textwrap.dedent('''\
+    /* a stand-in game for port/menus/test.py's lobby start check */
+    #include <unistd.h>
+    struct screen { char before[0x70]; long id; };
+    static struct screen shown;
+    static unsigned char session[0x7420];
+    char g_54d598[0x1268];
+    unsigned char g_527330[0x40];
+    int main(void)
+    {
+        shown.id = 0xe;
+        *(struct screen **)(g_54d598 + 0x19c) = &shown;
+        *(long *)(session + 0x741c) = 3;
+        g_527330[0] = 1;
+        *(long *)(g_527330 + 4) = 1;
+        *(unsigned char **)(g_527330 + 0x34) = session;
+        sleep(2);
+        session[0x49a8] = 1;
+        sleep(60);
+        return 0;
+    }
+''')
+
+
+@check
+def session_start_words():
+    """The guard's session rule: a start is the countdown flag of a live
+    session, or the manager past its pre-game state; a lobby at rest is
+    not."""
+    assert menus.session_start(None) is None
+    assert menus.session_start((None, None, None)) is None
+    assert menus.session_start((1, 3, 0)) is None
+    assert menus.session_start((1, None, None)) is None
+    assert menus.session_start((1, 9, 1)) is None
+    assert "countdown" in menus.session_start((1, 3, 1))
+    for state in (2, 3, 7, 8):
+        assert menus.session_start((state, 3, 0)), state
+    for state in (0, 1, 4, 5, 6, 9):
+        assert menus.session_start((state, 3, 0)) is None, state
+    old = {"second": 1.0, "screen": 0xda, "what": "campaign options"}
+    assert menus.guard_words(old) == "campaign options (0xda) opened"
+
+
+@check
+def session_offsets_in_the_consoles_layout():
+    clang = shutil.which("clang++")
+    if not clang:
+        raise Skip("no clang++")
+    lines = ['#include "unknown_058ee0.h"', '#include "unknown_059ad0.h"',
+             "typedef char m0[(offsetof(s_session_states, initialized) == 0x%x) ? 1 : -1];" % menus.MANAGER_INITIALIZED,
+             "typedef char m1[(offsetof(s_session_states, state) == 0x%x) ? 1 : -1];" % menus.MANAGER_STATE,
+             "typedef char m2[(offsetof(s_session_states, session_a) == 0x%x) ? 1 : -1];" % menus.MANAGER_SESSION,
+             "typedef char s0[(offsetof(c_class_58d20, state) == 0x%x) ? 1 : -1];" % menus.SESSION_STATE,
+             "typedef char s1[(offsetof(c_class_58d20, flag49a8) == 0x%x) ? 1 : -1];" % menus.SESSION_COUNTDOWN]
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        src = os.path.join(d, "offsets.cpp")
+        with open(src, "w") as f:
+            f.write("\n".join(lines) + "\n")
+        cmd = [clang, "--target=i686-pc-windows-msvc-elf", "-fms-compatibility-version=13.10", "-msse", "-msse2",
+               "-std=gnu++98", "-fsyntax-only", "-fms-extensions", "-fms-compatibility", "-fasm-blocks",
+               "-Xclang", "-fno-wchar", "-fno-exceptions", "-fno-rtti", "-fmax-type-align=4", "-w",
+               "-include", "port/compat/msvc.h", "-Iport/compat", "-Iport/platform", "-Iinclude", src]
+        p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+        assert p.returncode == 0, p.stderr[-2000:]
+
+
+@check
+def guard_stops_a_lobby_start():
+    """The guard stops a run the moment the lobby's session shows a game
+    start asked for, and the table keeps the session manager's readings."""
+    clang = shutil.which("clang")
+    if not clang:
+        raise Skip("no clang")
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        tag_dir = os.path.join(d, "port", "menus")
+        os.makedirs(tag_dir)
+        src, image = os.path.join(d, "game.c"), os.path.join(tag_dir, "image-run.elf")
+        with open(src, "w") as f:
+            f.write(LOBBY_GAME_C)
+        p = subprocess.run([clang, "-m32", "-no-pie", "-O0", "-o", image, src], capture_output=True, text=True)
+        if p.returncode:
+            raise Skip("clang cannot build a 32-bit program here: %s" % p.stderr.strip()[-200:])
+        fake = os.path.join(d, "guard_play.py")
+        with open(fake, "w") as f:
+            f.write(GUARD_PLAY)
+        script = os.path.join(d, "lobby.txt")
+        with open(script, "w") as f:
+            f.write("# a test path for the lobby's start\n"
+                    "1     press start-button 8    # split screen lobby [0xe]: start (the stand-in reads no pad)\n")
+        env = dict(os.environ, MENUS_TEST_GAME=image)
+        out, mout = os.path.join(d, "play"), os.path.join(d, "menus")
+        p = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), script, "--play", fake, "--out", out,
+                            "--menus-out", mout, "--port-out", os.path.join(d, "port")], cwd=ROOT,
+                           capture_output=True, text=True, env=env, timeout=50)
+        assert p.returncode == 0, p.stdout + p.stderr
+        assert os.path.exists(image + ".stopped"), "the run was not stopped: " + p.stdout
+        with open(os.path.join(mout, "lobby.json")) as f:
+            data = json.load(f)
+        assert data["guard"]["screen"] == 0xe and "countdown" in data["guard"]["text"], data["guard"]
+        assert 1.5 < data["guard"]["second"] < 5, data["guard"]
+        assert "guard stopped the run" in data["stop"] and "countdown" in data["stop"], data["stop"]
+        assert [row[1:] for row in data["sessions"]] == [[1, 3, 0], [1, 3, 1]], data["sessions"]
+        with open(os.path.join(mout, "lobby.txt")) as f:
+            text = f.read()
+        assert "session manager (second: manager state / session state / countdown flag" in text, text
+        with open(os.path.join(mout, "summary.txt")) as f:
+            summary = f.read()
+        assert "the guard stopped it: the lobby's start" in summary, summary
+        # the stopped run's table again, from the readings the table keeps
+        p = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), script, "--table-only", "--play", fake,
+                            "--out", out, "--menus-out", mout, "--port-out", os.path.join(d, "port")], cwd=ROOT,
+                           capture_output=True, text=True, env=env, timeout=50)
+        assert p.returncode == 0, p.stdout + p.stderr
+        with open(os.path.join(mout, "lobby.json")) as f:
+            again = json.load(f)
+        for key in ("guard", "screens", "presses", "stop", "sessions"):
             assert again[key] == data[key], (key, again[key], data[key])
 
 

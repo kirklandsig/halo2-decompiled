@@ -1,6 +1,6 @@
 # port/menus/scripts/split-screen.txt: a scripted gamepad (port/runtime's
 # format) for the split screen path: lane 3's slow presses to the main menu
-# (campaign-slow.txt's, the first at 20 s, once the title screen is up), then
+# (campaign-slow.txt's, at 60, 105 and 150 s, once the title screen is up), then
 # the split screen entry, the sign-in screen where each controller joins, A on
 # to the split screen lobby, B back out of each screen to the main menu, B
 # there (the sign-out dialog) and B again (the profile stays signed in). Times
@@ -11,16 +11,16 @@
 # the runner's gate stops the game once the game has read it twice, so it
 # moves the focus exactly once (port/menus/README.md). The next press comes 12
 # s after it.
-# menus: --seconds 413
-20    press start-button 8    # title screen [0x9]: start
-55    press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
-100   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
-160   press dpad-down 8       # main menu [0x6]: focus to the second entry
-185   press dpad-down 8       # main menu [0x6]: focus to the third entry (split screen)
-197   press a-button 8        # main menu [0x6]: A on split screen
-222   press a-button 8        # sign-in [0x1e]: A goes on (the first controller is signed in)
-247   press b-button 8        # split screen lobby [0xe]: B
-272   press b-button 8        # sign-in [0x1e]: B back to the main menu
-297   press b-button 8        # main menu [0x6]: B asks whether to sign out (a dialog)
-322   press b-button 8        # dialog, sign out [0x7]: B keeps the profile signed in
-347   press dpad-up 8         # main menu [0x6]: the menu still answers (focus moves up)
+# menus: --seconds 463
+60    press start-button 8    # title screen [0x9]: start
+105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
+210   press dpad-down 8       # main menu [0x6]: focus to the second entry
+235   press dpad-down 8       # main menu [0x6]: focus to the third entry (split screen)
+247   press a-button 8        # main menu [0x6]: A on split screen
+272   press a-button 8        # sign-in [0x1e]: A goes on (the first controller is signed in)
+297   press b-button 8        # split screen lobby [0xe]: B
+322   press b-button 8        # sign-in [0x1e]: B back to the main menu
+347   press b-button 8        # main menu [0x6]: B asks whether to sign out (a dialog)
+372   press b-button 8        # dialog, sign out [0x7]: B keeps the profile signed in
+397   press dpad-up 8         # main menu [0x6]: the menu still answers (focus moves up)

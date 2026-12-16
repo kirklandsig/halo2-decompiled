@@ -1,8 +1,9 @@
 # port/menus/scripts/online-native.txt: a scripted gamepad (port/runtime's
 # format) for the online entry with the port's native network on the loopback
-# address (port/online, --online-native: the link is up but the online service
+# address (port/online's native families, through port/play's --online-loopback,
+# on a port base no other lane uses: the link is up but the online service
 # answers offline): lane 3's slow presses to the main menu
-# (campaign-slow.txt's, the first at 20 s, once the title screen is up; with
+# (campaign-slow.txt's, at 60, 105 and 150 s, once the title screen is up; with
 # the link up the game first offers an online account: A goes on without one),
 # then the online entry, which must fail politely (it offers the account
 # choice again, and A there goes back to the main menu), B on the main menu
@@ -14,14 +15,14 @@
 # the runner's gate stops the game once the game has read it twice, so it
 # moves the focus exactly once (port/menus/README.md). The next press comes 12
 # s after it.
-# menus: --seconds 375 --tag menus-online --link-arg=--online-native --env PORT_ONLINE_ADDRESS=127.0.0.1 --env PORT_ONLINE_PORT_BASE=47300 --env PORT_ONLINE_BROADCAST=127.255.255.255
-20    press start-button 8    # title screen [0x9]: start
-55    press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
-100   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
-157   press a-button 8        # online account choice [0x14]: A on its first entry (go on without signing in)
-182   press dpad-down 8       # main menu [0x6]: focus to the second entry (online)
-194   press a-button 8        # main menu [0x6]: A on the online entry
-219   press a-button 8        # online account choice [0x14]: A on its first entry (no account): the main menu
-244   press b-button 8        # main menu [0x6]: B asks whether to sign out (a dialog)
-269   press b-button 8        # dialog, sign out [0x7]: B keeps the profile signed in
-319   press dpad-up 8         # main menu [0x6]: the menu still answers (focus moves up)
+# menus: --seconds 425 --tag menus-online --online-loopback 48300 --env PORT_ONLINE_BROADCAST=127.255.255.255
+60    press start-button 8    # title screen [0x9]: start
+105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
+207   press a-button 8        # online account choice [0x14]: A on its first entry (go on without signing in)
+232   press dpad-down 8       # main menu [0x6]: focus to the second entry (online)
+244   press a-button 8        # main menu [0x6]: A on the online entry
+269   press a-button 8        # online account choice [0x14]: A on its first entry (no account): the main menu
+294   press b-button 8        # main menu [0x6]: B asks whether to sign out (a dialog)
+319   press b-button 8        # dialog, sign out [0x7]: B keeps the profile signed in
+369   press dpad-up 8         # main menu [0x6]: the menu still answers (focus moves up)

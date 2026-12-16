@@ -21,7 +21,7 @@ stopped.
 
 A script may carry its own run settings on a comment line that starts
 with '# menus:' (port/play/run.py options: --seconds, --tag, --env,
---link-arg, --graphics, --port-opt, --sample, --every). Frames are kept
+--link-arg, --graphics, --port-opt, --sample, --every, --online-loopback). Frames are kept
 only as numbers: once a table is written the run's frame folder is deleted
 unless --look asks to keep it (delete it with --clean). Python 3, standard
 library only; paths are taken from this file's place.
@@ -30,7 +30,9 @@ While a run goes the runner reads the game itself (an ancestor may read
 its memory): the window manager's screens, and the game's own count of the
 frames each gamepad button has been down. That gives the second and screen
 at which the game read each press, and two run settings. The guard stops
-a run the moment a campaign screen opens. The gate makes a d-pad press move
+a run the moment a campaign screen opens, or the moment a game start is
+asked for in a lobby (the network session's countdown, or the session
+manager past its pre-game state). The gate makes a d-pad press move
 the focus exactly once at any frame rate: the game moves on the first read
 of a d-pad press and again from the third, so once the game has read a
 press twice the runner stops the game process (SIGSTOP) until the script
@@ -74,6 +76,13 @@ DIALOG_ID = 0x610
 DIALOG_WINDOWS = [("1.4", 0x3d4), ("3.4", 0x2bc)]
 DIALOG_SCREENS = (7, 8, 0xf0)
 MANAGER = "g_54d598"
+# The variant settings screens all share an id per kind, so the runner also
+# reads which one is open, from the field the game's own load procedures
+# write into the screen they made (src/unknown_2c4e9c.cpp: function_2c83e6
+# sets the category screen's type at +0xc9c, function_2c8474 the value
+# screen's setting at +0x9b4): the category a variant editing entry or the
+# lobby's game options opened, and the setting whose values are listed.
+SCREEN_DETAILS = {0xdd: (0xc9c, "category"), 0xde: (0xc9c, "category"), 0xdf: (0x9b4, "setting")}
 
 # The input globals (g_4e61b8, include/unknown_1248b0.h, which checks the
 # layout; test.py checks these offsets under the console's layout): four
@@ -98,7 +107,7 @@ GATE_MARGIN = 0.1
 
 # the run settings a script's '# menus:' line may give
 SCRIPT_OPTIONS = {"--seconds": 1, "--tag": 1, "--env": 1, "--link-arg": 1, "--graphics": 1,
-                  "--port-opt": 1, "--sample": 1, "--every": 1}
+                  "--port-opt": 1, "--sample": 1, "--every": 1, "--online-loopback": 1}
 DEFAULTS = {"seconds": 300.0, "tag": "menus", "sample": 2.0, "every": 3.0}
 # the gate needs a d-pad hold the game reads at least once: longer than the
 # slowest menu frame measured (round 239: 7 s)
@@ -111,6 +120,30 @@ NOTE_RE = re.compile(r"\[(?P<id>0x[0-9a-fA-F]+|\d+|any)\]")
 # entry can never go on to the level select. Ids as the game source gives
 # them (main_menu_list_choose_campaign loads function_230616's screen, 0xda).
 GUARD_SCREENS = {0xda: "campaign options", 0xd1: "campaign options", 0xb: "level select", 0xc: "difficulty"}
+
+# A lobby's start (lane 3's path too): the guard also stops a run the moment
+# a game start is asked for, so a press that lands on a lobby's start entry
+# never reaches a level. A on the lobby's first entry
+# (c_session_lobby_screen::handle_lobby_choice, src/unknown_250155.cpp)
+# goes through function_25106c and network_session_start_countdown, which
+# on the host sets the session's countdown flag at once
+# (network_session_set_countdown, src/unknown_059ad0.cpp); the countdown
+# runs 10 s or more, and the map copies after it, before the game starts.
+# The session manager (g_527330, s_session_states,
+# include/unknown_058ee0.h) holds its state (function_0592d0: 0 none, 1 pre
+# game, 2 start game, 3 in game, 4 post game, 5 joining, 6 matchmaking, 7
+# start match, 8 in match, 9 post match) and its current session
+# (c_class_58d20, include/unknown_059ad0.h: its state, live from 3 to 8, and
+# the countdown flag at +0x49a8). Offsets of the console's layout (test.py
+# checks them with clang).
+SESSION_MANAGER = "g_527330"
+MANAGER_INITIALIZED = 0x0
+MANAGER_STATE = 0x4
+MANAGER_SESSION = 0x34
+SESSION_STATE = 0x741c
+SESSION_COUNTDOWN = 0x49a8
+SESSION_LIVE = range(3, 9)
+START_STATES = {2: "start game", 3: "in game", 7: "start match", 8: "in match"}
 
 # The saves on the run's writable drives: port/runtime keeps each save
 # (a profile, a game variant) in a folder of its own on a drive folder of
@@ -371,17 +404,23 @@ SCREEN_NEW_RE = re.compile(r"new\s+(\w+)\s*\(\s*parameters->a\s*,\s*parameters->
 # screen's: new c_custom_game_profile_screen(0xf, parameters->a, ...))
 SCREEN_NEW_FIRST_RE = re.compile(r"new\s+(\w+)\s*\(\s*(0x[0-9a-fA-F]+|\d+)\s*,\s*parameters->a\s*,"
                                  r"\s*parameters->b\s*,")
+# a load procedure that sets the id after the constructor (the variant
+# category options screen's: new c_screen_45d140(...), then
+# screen->screen_id = 0xde), in the same procedure
+SCREEN_SET_RE = re.compile(r"(\w+)\s*\*\s*screen\s*=\s*new\s+\1\s*\([^;]*;(?:(?!\n\}).)*?"
+                           r"screen->screen_id\s*=\s*(0x[0-9a-fA-F]+|\d+)\s*;", re.S)
 
 
 def screen_names(src=SRC):
     """Screen id -> the game source's class names for it: each screen's
     constructor passes its id to the screen base, or its load procedure
-    passes the id to the constructor (after the parameters, or first)."""
+    passes the id to the constructor (after the parameters, or first), or
+    sets it on the screen it made."""
     names = {}
     for path in sorted(glob.glob(os.path.join(src, "*.cpp"))):
         with open(path, errors="replace") as f:
             text = f.read()
-        for rx in (SCREEN_RE, SCREEN_NEW_RE, SCREEN_NEW_FIRST_RE):
+        for rx in (SCREEN_RE, SCREEN_NEW_RE, SCREEN_NEW_FIRST_RE, SCREEN_SET_RE):
             for m in rx.finditer(text):
                 names.setdefault(int(m.group(2), 0), set()).add(m.group(1))
     return dict((k, "/".join(sorted(v))) for k, v in names.items())
@@ -441,7 +480,8 @@ def describe(screens, dialogs, names):
             sid = screens[window]
             text = "%s %s (0x%x)" % (window, names.get(sid, "screen"), sid)
             if window in dialogs:
-                text += " dialog 0x%x" % dialogs[window]
+                text += " %s 0x%x" % (SCREEN_DETAILS[sid][1] if sid in SCREEN_DETAILS else "dialog",
+                                      dialogs[window])
             parts.append(text)
     return "; ".join(parts) or "no screen"
 
@@ -633,6 +673,10 @@ def table_text(name, settings, rows, order, report, extra=None):
     if extra.get("saves"):
         lines.append("save folders on the writable drives (second: count): %s" % ", ".join(
             "%.1f: %d" % (at, n) for at, n in extra["saves"]))
+    if extra.get("sessions"):
+        lines.append("session manager (second: manager state / session state / countdown flag; - none): %s" % (
+            ", ".join("%.1f: %s" % (row[0], " / ".join("-" if v is None else str(v) for v in row[1:]))
+                      for row in extra["sessions"])))
     lines.append("stopped: %s" % stop_words(report))
     lines.append("")
     lines.append("presses (line, run second, step, expected screen, as expected (the screen the game read it on, "
@@ -674,6 +718,7 @@ def write_table(name, run_dir, out_dir, steps, settings, names, since=None, watc
     seen = list(watched.get("seen") or [])
     reads = list(watched.get("reads") or [])
     saves = [tuple(x) for x in watched.get("saves") or []]
+    sessions = [tuple(x) for x in watched.get("sessions") or []]
     report = {}
     # a stopped run leaves no report of its own: any in the folder is older
     if not guard and fresh(os.path.join(run_dir, "report.json"), since):
@@ -687,8 +732,7 @@ def write_table(name, run_dir, out_dir, steps, settings, names, since=None, watc
         if fresh(os.path.join(run_dir, "progress.tsv"), since) else []
     if guard:
         report.setdefault("summary", {})["stop"] = {"text": "the guard stopped the run at %.1f s of the game: "
-                                                    "%s (0x%x) opened" % (guard["second"], guard["what"],
-                                                                         guard["screen"])}
+                                                    "%s" % (guard["second"], guard_words(guard))}
     rows = press_rows(report, watch, names, steps, reads, progress, saves)
     order = screens_in_order(watch, names)
     ft = None
@@ -703,7 +747,8 @@ def write_table(name, run_dir, out_dir, steps, settings, names, since=None, watc
     data = {"name": name, "settings": settings, "presses": rows, "screens": order,
             "reached": report.get("summary", {}).get("reached", {}), "stop": stop_words(report),
             "guard": guard, "seen": [[row[0], row[1], row[2] if len(row) > 2 else {}] for row in seen],
-            "reads": reads, "saves": [list(x) for x in saves], "paused": paused, "frame time": ft}
+            "reads": reads, "saves": [list(x) for x in saves], "sessions": [list(x) for x in sessions],
+            "paused": paused, "frame time": ft}
     with open(os.path.join(out_dir, name + ".json"), "w") as f:
         json.dump(data, f, indent=1, sort_keys=True)
     with open(os.path.join(out_dir, name + ".tsv"), "w") as f:
@@ -728,7 +773,7 @@ def write_table(name, run_dir, out_dir, steps, settings, names, since=None, watc
                 "" if r.get("saves after") is None else r["saves after"], r["note"])) + "\n")
     text = table_text(name, settings, rows, order, report, {"frame time": ft, "paused": paused,
                                                             "reads_known": bool(reads), "names": names,
-                                                            "saves": saves})
+                                                            "saves": saves, "sessions": sessions})
     with open(os.path.join(out_dir, name + ".txt"), "w") as f:
         f.write(text)
     return data, text
@@ -759,8 +804,7 @@ def summary_text(results):
         if d.get("saves"):
             lines.append("    save folders over the run: %s" % " > ".join(str(n) for _, n in d["saves"]))
         if d.get("guard"):
-            lines.append("    the guard stopped it: %s (0x%x) opened at %.1f s" % (
-                d["guard"]["what"], d["guard"]["screen"], d["guard"]["second"]))
+            lines.append("    the guard stopped it: %s at %.1f s" % (guard_words(d["guard"]), d["guard"]["second"]))
         if bad:
             r = bad[0]
             lines.append("    first press off its screen: line %s (%s), %s; on top when it came %s" % (
@@ -839,9 +883,10 @@ def read_word(mem, addr, size=4):
 
 
 def read_screens(mem, base):
-    """Each window's screen id and each dialog window's dialog id, read from
-    the running game's memory: ({window: screen id}, {window: dialog id}),
-    or None when the memory cannot be read."""
+    """Each window's screen id and each dialog window's dialog id (or a
+    variant settings screen's category or setting, SCREEN_DETAILS), read
+    from the running game's memory: ({window: screen id}, {window: dialog
+    id or detail}), or None when the memory cannot be read."""
     screens, dialogs = {}, {}
     for window, off in WINDOWS:
         ptr = read_word(mem, base + off)
@@ -855,7 +900,57 @@ def read_screens(mem, base):
                     did = read_word(mem, ptr + DIALOG_ID)
                     if did is not None:
                         dialogs[window] = did
+                elif sid in SCREEN_DETAILS:
+                    detail = read_word(mem, ptr + SCREEN_DETAILS[sid][0])
+                    if detail is not None:
+                        dialogs[window] = detail
     return screens, dialogs
+
+
+def read_session(mem, base):
+    """The session manager's reading: (manager state, session state,
+    countdown flag), with None for what it does not hold (no manager yet, no
+    session), or None when the memory cannot be read."""
+    initialized = read_word(mem, base + MANAGER_INITIALIZED, 1)
+    if initialized is None:
+        return None
+    if not initialized:
+        return (None, None, None)
+    state = read_word(mem, base + MANAGER_STATE)
+    session = read_word(mem, base + MANAGER_SESSION)
+    if state is None or session is None:
+        return None
+    if not session:
+        return (state, None, None)
+    sstate = read_word(mem, session + SESSION_STATE)
+    flag = read_word(mem, session + SESSION_COUNTDOWN, 1)
+    if sstate is None or flag is None:
+        return (state, None, None)
+    if sstate >= 0x80000000:
+        sstate -= 1 << 32
+    return (state, sstate, flag)
+
+
+def session_start(reading):
+    """The guard's words when a session reading shows a game start asked
+    for: the session's countdown flag set while the session is live, or the
+    manager past its pre-game state; None otherwise."""
+    if not reading:
+        return None
+    state, sstate, flag = reading
+    if state in START_STATES:
+        return "the session manager went to its %s state (%d)" % (START_STATES[state], state)
+    if flag and sstate in SESSION_LIVE:
+        return "the lobby's start: the session's countdown flag was set (session state %d)" % sstate
+    return None
+
+
+def guard_words(guard):
+    """What the guard saw, in words, for a stop of either kind (a table from
+    before the session guard has only the screen)."""
+    if guard.get("text"):
+        return guard["text"]
+    return "%s (0x%x) opened" % (guard["what"], guard["screen"])
 
 
 def read_counts(mem, base):
@@ -889,12 +984,13 @@ def guard_from_table(path):
     """The guard's stop, the readings and the reads kept in a path's last
     table, so --table-only can write its table again without the run's
     files: (guard or None, [(second, screens, dialogs)], [read],
-    [(second, save count)])."""
+    [(second, save count)], [(second, manager state, session state,
+    countdown flag)])."""
     try:
         with open(path) as f:
             d = json.load(f)
     except (OSError, ValueError):
-        return None, [], [], []
+        return None, [], [], [], []
     seen = []
     for row in d.get("seen", []):
         screens = dict(row[1])
@@ -905,7 +1001,8 @@ def guard_from_table(path):
         for o in d.get("screens", []):
             seen.append((o["second"], dict((w, int(i, 16)) for w, i in
                                            re.findall(r"(\S+) \w+ \((0x[0-9a-f]+)\)", o["screens"])), {}))
-    return d.get("guard"), seen, d.get("reads", []), [tuple(x) for x in d.get("saves", [])]
+    return (d.get("guard"), seen, d.get("reads", []), [tuple(x) for x in d.get("saves", [])],
+            [tuple(x) for x in d.get("sessions", [])])
 
 
 def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screens_every=0.1, saves_root=None):
@@ -915,7 +1012,9 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
 
     The guard (GUARD) stops the run (port/play/run.py's own SIGTERM path,
     which stops link.py and the game and deletes the scratch root) the
-    moment a campaign screen opens. The gate (GATE) stops the game process
+    moment a campaign screen opens, or a game start is asked for (the
+    session manager's reading, every SCREENS_EVERY seconds: session_start).
+    The gate (GATE) stops the game process
     once the game has read a d-pad press twice (the first read moved the
     focus, the second does not, the third would) and lets it go on when the
     script has surely let the button go: HOLDS[button] seconds (the
@@ -927,13 +1026,15 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
     {window: screen id}, {window: dialog id})] at each change, reads (one
     per button press the game read: button, gamepad, second, the most
     frames it counted, the top screen then, the second it was let go, the
-    seconds the gate held the game), pauses, and saves [(second, count)]
-    at each change of the save folders under SAVES_ROOT (count_saves)."""
+    seconds the gate held the game), pauses, saves [(second, count)]
+    at each change of the save folders under SAVES_ROOT (count_saves), and
+    sessions [(second, manager state, session state, countdown flag)] at
+    each change of the session manager's reading."""
     holds = holds or {}
     proc = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.DEVNULL)
-    game = mem = base = inp = None
+    game = mem = base = inp = sess = None
     t0 = None
-    seen, reads, stop, saves = [], [], None, []
+    seen, reads, stop, saves, sessions = [], [], None, [], []
     last_saves = 0.0
     current = {}
     paused = None
@@ -982,6 +1083,7 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
                     continue
                 base = symbol_address(image, MANAGER)
                 inp = symbol_address(image, INPUT)
+                sess = symbol_address(image, SESSION_MANAGER)
                 t0 = process_start(game) or time.time()
             now = time.time()
             if saves_root and now - last_saves >= SAVES_EVERY:
@@ -992,10 +1094,18 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
             if base is not None and now - last_screens >= screens_every:
                 state = look()
                 last_screens = now
+                reading = read_session(mem, sess) if sess is not None else None
+                if reading is not None and (not sessions or tuple(sessions[-1][1:]) != reading):
+                    sessions.append((second(),) + reading)
                 if state is not None and guard:
                     hit = sorted(s for s in state[0].values() if s in GUARD_SCREENS)
+                    words = session_start(reading)
                     if hit:
                         stop = {"second": second(), "screen": hit[0], "what": GUARD_SCREENS[hit[0]]}
+                    elif words:
+                        stop = {"second": second(), "screen": top_screen(state[0]), "what": "a game start",
+                                "text": words}
+                    if stop:
                         proc.send_signal(signal.SIGTERM)
                         try:
                             proc.wait(120)
@@ -1051,7 +1161,7 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
         ev.pop("wall", None)
         ev.pop("until", None)
     return {"status": proc.returncode, "guard": stop, "seen": seen, "reads": reads, "saves": saves,
-            "paused": round(sum(ev.get("paused", 0.0) for ev in reads), 1)}
+            "sessions": sessions, "paused": round(sum(ev.get("paused", 0.0) for ev in reads), 1)}
 
 
 # ---------------------------------------------------------------- the runs
@@ -1074,7 +1184,7 @@ def play_command(args, path, name, own, gated=False):
             cmd += ["--watch", spec]
     if args.look:
         cmd.append("--png")
-    for opt in ("--graphics", "--port-opt"):
+    for opt in ("--graphics", "--port-opt", "--online-loopback"):
         if opt in own:
             cmd += [opt, own[opt][-1]]
     for opt in ("--env", "--link-arg"):
@@ -1234,8 +1344,8 @@ def main(argv=None):
         run_dir = os.path.join(play_out, "menus-" + name)
         since, watched = None, {}
         if args.table_only:
-            guard, seen, reads, saves = guard_from_table(os.path.join(args.menus_out, name + ".json"))
-            watched = {"guard": guard, "seen": seen, "reads": reads, "saves": saves}
+            guard, seen, reads, saves, sessions = guard_from_table(os.path.join(args.menus_out, name + ".json"))
+            watched = {"guard": guard, "seen": seen, "reads": reads, "saves": saves, "sessions": sessions}
         else:
             say("menus/run.py: %s: %s" % (name, " ".join(shlex.quote(c) for c in cmd)))
             since = time.time()
@@ -1248,8 +1358,8 @@ def main(argv=None):
                 status = watched["status"]
             guard = watched.get("guard")
             if guard:
-                say("menus/run.py: %s: the guard stopped the run at %.1f s: %s (0x%x) opened" % (
-                    name, guard["second"], guard["what"], guard["screen"]))
+                say("menus/run.py: %s: the guard stopped the run at %.1f s: %s" % (
+                    name, guard["second"], guard_words(guard)))
             elif status:
                 say("menus/run.py: %s: port/play/run.py ended with status %d" % (name, status))
         if not fresh(os.path.join(run_dir, "report.json"), since) and not watched.get("guard"):

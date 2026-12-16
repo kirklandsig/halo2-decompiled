@@ -1,7 +1,7 @@
 # port/menus/scripts/online.txt: a scripted gamepad (port/runtime's format)
 # for the online entry with the port's offline network answers (no network
-# service): lane 3's slow presses to the main menu (campaign-slow.txt's, the
-# first at 20 s, once the title screen is up), then the online entry, which
+# service): lane 3's slow presses to the main menu (campaign-slow.txt's, at
+# 60, 105 and 150 s, once the title screen is up), then the online entry, which
 # must fail politely with the game's own dialog; B declines it (A would leave
 # for the console's network settings, which ends the port). Then the same once
 # more. Times are seconds after the game's input start-up; each step's comment
@@ -11,14 +11,14 @@
 # once; the runner's gate stops the game once the game has read it twice, so
 # it moves the focus exactly once (port/menus/README.md). The next press comes
 # 12 s after it.
-# menus: --seconds 335
-20    press start-button 8    # title screen [0x9]: start
-55    press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
-100   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
-160   press dpad-down 8       # main menu [0x6]: focus to the second entry (online)
-172   press a-button 8        # main menu [0x6]: A on the online entry
-197   press b-button 8        # dialog, network settings [0x7]: B declines
-222   press dpad-down 8       # main menu [0x6]: the menu still answers (focus moves down)
-234   press dpad-up 8         # main menu [0x6]: focus back to the online entry
-246   press a-button 8        # main menu [0x6]: A on the online entry again
-271   press b-button 8        # dialog, network settings [0x7]: B declines again
+# menus: --seconds 385
+60    press start-button 8    # title screen [0x9]: start
+105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
+210   press dpad-down 8       # main menu [0x6]: focus to the second entry (online)
+222   press a-button 8        # main menu [0x6]: A on the online entry
+247   press b-button 8        # dialog, network settings [0x7]: B declines
+272   press dpad-down 8       # main menu [0x6]: the menu still answers (focus moves down)
+284   press dpad-up 8         # main menu [0x6]: focus back to the online entry
+296   press a-button 8        # main menu [0x6]: A on the online entry again
+321   press b-button 8        # dialog, network settings [0x7]: B declines again
