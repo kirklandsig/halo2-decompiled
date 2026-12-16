@@ -848,6 +848,12 @@ int main()
 		TEST_CHECK("draw", "a scalar result paired with a vector operation that writes only an output goes to "
 			"temporary 1 (the test's own program places its quad through it)", shown_holds_expected());
 		printf("stream draws %lu vertices %lu undrawn %lu\n", drawn1, read1, undrawn1);
+		{
+			/* round 357: the stream draws' vertices run four at once */
+			unsigned long four_runs = 0, four_lanes = 0;
+			port_program_four_counts(&four_runs, &four_lanes);
+			printf("vertices four at once %lu %lu\n", four_runs, four_lanes);
+		}
 	}
 
 	/* ---- the totals ---- */

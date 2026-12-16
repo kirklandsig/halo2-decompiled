@@ -160,6 +160,16 @@ HASH_MODE = "vulkan-hash"
 # draws on w, less or equal and equal, among them): some in the runs on
 # Vulkan with it, none without
 EARLY_OFF_MODE = "vulkan-no-early-depth"
+# round 357 (lane 2's request 7 of its round 242): the textures' bytes are
+# compared with their kept copies once in each of the memory's epochs
+# (graphics.h's port_memory_epoch), not at every draw. This run of
+# pixel_test.cpp on Vulkan has the epoch's check
+# (HALO2_PORT_VULKAN_TEXTURE_EPOCH=check): every draw compares, as before,
+# and the compares the epoch would leave out are counted with those that
+# found a change, which must be none. Its frames must be the headless
+# device's byte for byte, and the plain Vulkan run must leave some
+# compares out (the test prints the counts at its end)
+EPOCH_CHECK_MODE = "vulkan-epoch-check"
 # round 356 (lane 8's request of its round 331): the frame file without a
 # number holds whatever frame the once-a-second write last landed on, so
 # under load it can be any frame. It is now checked as the frame its notes
@@ -605,17 +615,19 @@ def run_frame_tests(objs, log, report, require_vulkan):
         depth_words = {}
         window_off = []
         early = {}
+        epochs = {}
+        fours = {}
         # round 356: the frames the headless run knows only by their drawn
         # line (DRAWN_MODE writes the first of them)
         by_drawn = []
         for mode in ("headless", "headless-one-thread", "vulkan", "vulkan-check", "vulkan-host-blend", "headless-newest",
                      DRAWN_MODE, "vulkan-refused", TURNS_MODE) + WINDOW_MODES + EVERY_MODES + VERTEX_MODES + (
-                         NOTES_MODE, HASH_MODE, EARLY_OFF_MODE):
+                         NOTES_MODE, HASH_MODE, EARLY_OFF_MODE, EPOCH_CHECK_MODE):
             if (mode in EVERY_MODES or mode == NOTES_MODE) and stem != "frame_test":
                 continue
             if mode == DRAWN_MODE and not by_drawn:
                 continue
-            if mode in (HASH_MODE, EARLY_OFF_MODE) and stem != "pixel_test":
+            if mode in (HASH_MODE, EARLY_OFF_MODE, EPOCH_CHECK_MODE) and stem != "pixel_test":
                 continue
             if mode in VERTEX_MODES and stem == "frame_test":
                 continue
@@ -637,9 +649,10 @@ def run_frame_tests(objs, log, report, require_vulkan):
                          "HALO2_PORT_FRAME_FILE_SECONDS", "HALO2_PORT_FRAME_FILE_THREAD",
                          "HALO2_PORT_VULKAN_IMAGE_COPIES", "HALO2_PORT_VULKAN_PRESENT_WAIT",
                          "HALO2_PORT_VULKAN_RING_PARTS", "HALO2_PORT_VULKAN_RING_ROOM",
-                         "HALO2_PORT_FRAME_NOTES", "HALO2_PORT_VERTEX_PLAN", "HALO2_PORT_VERTEX_REUSE",
+                         "HALO2_PORT_FRAME_NOTES", "HALO2_PORT_VERTEX_PLAN", "HALO2_PORT_VERTEX_REUSE", "HALO2_PORT_VERTEX_FOUR",
                          "HALO2_PORT_VULKAN_WIDE_INTEGERS", "HALO2_PORT_VULKAN_DEPTH_COLOUR",
-                         "HALO2_PORT_VULKAN_TEXTURE_COMPARE", "HALO2_PORT_VULKAN_DEPTH_READ"):
+                         "HALO2_PORT_VULKAN_TEXTURE_COMPARE", "HALO2_PORT_VULKAN_DEPTH_READ",
+                         "HALO2_PORT_VULKAN_TEXTURE_EPOCH"):
                 env.pop(name, None)
             # round 350: no window in any run but the window's own, whatever
             # the caller's environment holds
@@ -682,6 +695,8 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 env["HALO2_PORT_VULKAN_TEXTURE_COMPARE"] = "0"
             if mode == EARLY_OFF_MODE:
                 env["HALO2_PORT_VULKAN_DEPTH_READ"] = "0"
+            if mode == EPOCH_CHECK_MODE:
+                env["HALO2_PORT_VULKAN_TEXTURE_EPOCH"] = "check"
             if mode == TURNS_MODE:
                 env["HALO2_PORT_VULKAN_RING_PARTS"] = "1"
                 env["HALO2_PORT_VULKAN_RING_ROOM"] = str(TURNS_ROOM)
@@ -1016,6 +1031,7 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 (", a ring's part used up every few triangles" if mode == TURNS_MODE else "") +
                 (", the textures' hash at each draw (as before round 352)" if mode == HASH_MODE else "") +
                 (", without the early depth test (as before round 355)" if mode == EARLY_OFF_MODE else "") +
+                (", the textures compared at every draw with the epoch's check" if mode == EPOCH_CHECK_MODE else "") +
                 (", the vertex stage as before round 352" if mode == "headless-vertex-words" else "") +
                 (", the vertex plan's check" if mode == "headless-vertex-check" else ""),
                 good, sum(1 for state, _ in depth_checks if state == "PASS"),
@@ -1040,6 +1056,45 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 counted = [line.split()[3] for line in result["output"].splitlines()
                            if line.startswith("early depth shapes ")]
                 early[mode] = int(counted[0]) if counted and counted[0].isdigit() else -1
+            if stem == "draw_test" and mode in ("headless",) + VERTEX_MODES:
+                # round 357: the vertices run four at once, as the test
+                # counted them at its end
+                counted = [line.split()[4:] for line in result["output"].splitlines()
+                           if line.startswith("vertices four at once ")]
+                fours[mode] = [int(x) for x in counted[0]] if counted and all(x.isdigit() for x in counted[0]) \
+                    else None
+            if mode in ("vulkan", EPOCH_CHECK_MODE) and stem == "pixel_test" and backend.startswith("vulkan"):
+                # round 357: the textures' compares the memory's epoch left
+                # out (plain run), or would leave out and of them changed
+                # (the check)
+                counted = [line.split()[2:] for line in result["output"].splitlines()
+                           if line.startswith("texture epochs ")]
+                epochs[mode] = [int(x) for x in counted[0]] if counted and all(x.isdigit() for x in counted[0]) \
+                    else None
+        if fours:
+            # round 357: the stream draws' vertices four at once with the
+            # decoded program and its check, none with the words
+            plain, words, checked = fours.get("headless"), fours.get(VERTEX_MODES[0]), fours.get(VERTEX_MODES[1])
+            fine = plain is not None and words == [0, 0] and checked is not None and plain[1] > 0 and \
+                checked[1] == plain[1]
+            report.append("vertices four at once (%s): %s" % (test, (
+                "%d vertices in %d runs (the same with the vertex plan's check, which compared each with the words' "
+                "interpreter); none with the words' interpreter" % (plain[1], plain[0])) if fine else
+                "FAILS (%r)" % fours))
+            if not fine:
+                status = 1
+        if epochs:
+            # round 357: some compares left out on Vulkan; with the check,
+            # none left out, some it would leave out, none of them changed
+            plain, checked = epochs.get("vulkan"), epochs.get(EPOCH_CHECK_MODE)
+            fine = plain is not None and checked is not None and plain[0] > 0 and checked[0] == 0 and \
+                checked[1] > 0 and checked[2] == 0
+            report.append("textures compared once an epoch (%s): %s" % (test, (
+                "%d compares left out on Vulkan; with the check every draw compared, %d of them in an epoch the "
+                "texture was already compared or filled in, none with a change (epochs: %d and %d)" % (
+                    plain[0], checked[1], plain[3], checked[3])) if fine else "FAILS (%r)" % epochs))
+            if not fine:
+                status = 1
         if early:
             # round 355: the early depth test on in the runs on Vulkan, off
             # with its switch at 0 (the frames compared above and below)
@@ -1093,7 +1148,8 @@ def run_frame_tests(objs, log, report, require_vulkan):
         if any(drawn.values()):
             # the frames with no copy of their own: the same in every run
             first = drawn.get("headless", [])
-            others = [mode for mode in drawn if mode in ("vulkan", "vulkan-check", TURNS_MODE, HASH_MODE, EARLY_OFF_MODE) +
+            others = [mode for mode in drawn if mode in ("vulkan", "vulkan-check", TURNS_MODE, HASH_MODE, EARLY_OFF_MODE,
+                                                          EPOCH_CHECK_MODE) +
                       WINDOW_MODES + VERTEX_MODES and mode in files]
             same = bool(first) and all(drawn[mode] == first for mode in others)
             # equal checksums are the whole frame byte for byte; else the run
@@ -1197,7 +1253,8 @@ def run_names(modes):
               "with the window on (the frame the window got)" if mode == "vulkan-window" else
               "with a ring's part used up every few triangles" if mode == TURNS_MODE else
               "with the textures' hash at each draw (as before round 352)" if mode == HASH_MODE else
-              "without the early depth test (as before round 355)" if mode == EARLY_OFF_MODE else "plain"
+              "without the early depth test (as before round 355)" if mode == EARLY_OFF_MODE else
+              "with the textures compared at every draw and the epoch's check" if mode == EPOCH_CHECK_MODE else "plain"
               for mode in modes if mode.startswith("vulkan")]
     names = ["the Vulkan backend's (%s)" % " and ".join(vulkan)] if vulkan else []
     if "headless-one-thread" in modes:

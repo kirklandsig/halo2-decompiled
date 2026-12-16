@@ -1346,9 +1346,17 @@ int main()
 
 	/* ---- round 352: a texture whose bytes are written again between two
 	   draws of a frame, through the pointer its lock gave before the first
-	   (no call of the device's between), as the game may write a texture
-	   it reads: each draw reads the bytes the memory held when it was
-	   drawn. A 64 x 32 linear texture drawn on whole pixels, point read,
+	   (no lock between), as the game may write a texture it reads: each
+	   draw reads the bytes the memory held when it was drawn. Round 357
+	   (lane 2's request 2 of its round 242): before the second write the
+	   test waits until the device is done with the texture, as the game
+	   does before it writes over or frees a texture's memory
+	   (function_1db90 waits while an entry's textures are busy, through
+	   D3DResource_IsBusy, function_1de50 frees an entry only when none
+	   is, and fixup_group_release_resources waits through
+	   BlockUntilNotBusy); a write with no wait would race the console's
+	   own drawing, and the software path's queued draws
+	   (HALO2_PORT_RASTER_QUEUE) are drawn at that wait. A 64 x 32 linear texture drawn on whole pixels, point read,
 	   then a row of it and its last texel written, then drawn again
 	   beside. With the backend on its image is filled at both draws: each
 	   texture's bytes are compared at a draw with the copy the backend
@@ -1384,6 +1392,7 @@ int main()
 			plain_program(1, 8);
 			D3DDevice_SetTexture(0, (D3DBaseTexture *)texture);
 			glyph(200, 100, 64, 32, 0, 0, 0xffffffff);
+			D3DResource_BlockUntilNotBusy((D3DResource *)texture);
 			for (long x = 0; x < 64; x++)
 				((DWORD *)((BYTE *)locked.pBits + 5 * locked.Pitch))[x] = 0xff10c040u + (DWORD)x;
 			((DWORD *)((BYTE *)locked.pBits + 31 * locked.Pitch))[63] = 0xff0000ffu;
@@ -4136,6 +4145,14 @@ int main()
 	/* round 355: the shapes with the early depth test (frame 6's draws
 	   on w, less or equal and equal, among them), for test.py */
 	printf("early depth shapes %lu\n", port_vulkan_depth_reading_shapes());
+	/* round 357: the textures' compares the memory's epoch left out; with
+	   its check, those it would leave out and of them with a change (a
+	   texture the rule would draw from old bytes), for test.py */
+	{
+		unsigned long long epochs[4] = {0, 0, 0, 0};
+		port_vulkan_texture_epoch_counts(epochs);
+		printf("texture epochs %llu %llu %llu %llu\n", epochs[0], epochs[1], epochs[2], epochs[3]);
+	}
 	printf("done %d failures\n", test_failures);
 	return test_failures ? 1 : 0;
 }

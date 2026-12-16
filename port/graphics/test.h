@@ -78,6 +78,8 @@ extern "C" void __cdecl port_stream_counts(unsigned long *drawn, unsigned long *
    check, those that differed */
 extern "C" void __cdecl port_stream_reuse_counts(unsigned long *reused, unsigned long *checked,
 	unsigned long *different);
+/* round 357: runs of four vertices at once, and the vertices they ran */
+extern "C" void __cdecl port_program_four_counts(unsigned long *runs, unsigned long *lanes);
 
 /* the frame's pixels (host C calls of the device's own, graphics.h):
    "headless" or "vulkan: <host device>"; the back buffer's pixels as the
@@ -156,6 +158,10 @@ extern "C" unsigned long __cdecl port_vulkan_depth_carried(void);
 /* round 352: textures compared with their kept copy at a draw, of them
    found changed, textures with no copy (hashed), bytes kept */
 extern "C" void __cdecl port_vulkan_texture_compare_counts(unsigned long counts[4]);
+/* round 357: the textures' compares the memory's epoch left out, with its
+   check (HALO2_PORT_VULKAN_TEXTURE_EPOCH=check) those it would leave out
+   and of them with a change, and the epoch (graphics.h) */
+extern "C" void __cdecl port_vulkan_texture_epoch_counts(unsigned long long counts[4]);
 /* the visibility tests: ended, read, read with the check's two counts
    apart, the largest difference, the backend's queries made, read and
    lost, ended with no clear before (graphics.h; the same count) */

@@ -319,6 +319,15 @@ int port_program_run(float const inputs[PORT_VERTEX_REGISTERS][4], struct port_v
    vertex depends on the vertices run before it, and none is run twice
    nor reused) */
 int port_program_writes_constants(void);
+/* round 357: whether the selected program can run four vertices at once
+   (it writes no constant and knows all its operations; not with
+   HALO2_PORT_VERTEX_FOUR=0 nor the words' interpreter), and n vertices (1
+   to 4) run so: lane l reads inputs[l] and fills outs[l], the lanes past n
+   given lane 0's inputs and a place whose result is not used */
+int port_program_four_ready(void);
+int port_program_run_four(float const (*const inputs[4])[4], struct port_vertex_out *const outs[4], int n);
+/* round 357: the runs of four lanes, and the vertices they ran */
+void port_program_four_counts(unsigned long *runs, unsigned long *lanes);
 /* round 352: with HALO2_PORT_VERTEX_PLAN=check, the vertices run both
    ways and compared, and those that differed */
 void port_program_check_counts(unsigned long *checked, unsigned long *different);
@@ -378,6 +387,20 @@ unsigned long port_raster(struct port_target const *target, struct port_triangle
    graphics_vulkan.c) */
 void port_raster_finish(void);
 void port_raster_wait(void);
+/* round 357 (lane 2's request 7 of its round 242): the memory's epoch, a
+   count port_memory_changes moves on at every point where the game's
+   memory under a texture may change: where the game may write it (a
+   lock or an unlock, a resource's or the device's busy test, a block on
+   a resource, a callback run, a present) and where the device writes it
+   (a software draw or clear, the swizzled copy given back, the
+   backend's images and carried bytes brought to the memory). A game
+   that writes memory a pending draw reads only after one of those
+   waits (as the console needs, the GPU reading it later), changes no
+   texture between two of them, so the Vulkan backend compares a
+   texture's bytes with its kept copy once an epoch, not at every draw
+   (graphics_vulkan.c, HALO2_PORT_VULKAN_TEXTURE_EPOCH) */
+extern unsigned long port_memory_epoch;
+void port_memory_changes(void);
 /* the triangles the cull mode keeps (D3DRS_CULLMODE: 0 none, 0x901 drops
    those whose corners turn anticlockwise on the screen, 0x900 those that
    turn clockwise), packed to the front; how many are left */
@@ -1129,6 +1152,22 @@ unsigned long port_vulkan_depth_carried(void);
    again), textures with no room for a copy (the hash for them), and the
    bytes the copies hold now */
 void port_vulkan_texture_compare_counts(unsigned long counts[4]);
+/* round 357 (lane 2's request 7 of its round 242): the memory compared
+   with the backend's kept copies on the drawing thread: the textures'
+   compares at a draw and the bytes they handed to memcmp; the targets'
+   compares of their memory with the copy kept when the two were last in
+   step (port_vk_upload_changes: at the target's use and at the present),
+   of them the depth buffer's (compared whole), of them with a change
+   found, and their bytes handed to memcmp */
+void port_vulkan_memory_compare_counts(unsigned long long counts[6]);
+/* round 357: the shapes' and the pipelines' lookups at a draw, the
+   entries passed by their key's hash, and the keys compared whole */
+void port_vulkan_lookup_counts(unsigned long long counts[3]);
+/* round 357: the textures' compares the memory's epoch left out
+   (HALO2_PORT_VULKAN_TEXTURE_EPOCH); with its check, the compares it
+   would have left out and of them those that found a change; and the
+   epoch now (the epochs so far) */
+void port_vulkan_texture_epoch_counts(unsigned long long counts[4]);
 /* round 353: a clear of some channels about to be done in the memory
    (counted by kind), and the copies back by kind as the notes' text */
 void port_vulkan_clear_kind(DWORD physical, DWORD mask);

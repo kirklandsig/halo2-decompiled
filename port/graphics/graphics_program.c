@@ -59,12 +59,18 @@
    the words' interpreter alone, "check" both at every vertex, their
    results compared bit for bit (a program that writes a constant runs
    once, decoded: running it twice would write the constant twice), the
-   vertices that differed counted and noted. */
+   vertices that differed counted and noted.
+
+   Round 357: a draw from the vertex streams runs its vertices four at
+   once (port_program_run_four, one vertex a lane of the host's four-wide
+   float registers), each lane the same steps in the same order as one
+   vertex alone; HALO2_PORT_VERTEX_FOUR=0 runs one at a time. */
 
 #define _GNU_SOURCE
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include <xmmintrin.h>
 
 #include "graphics.h"
 
@@ -102,6 +108,12 @@ static unsigned char port_program_decoded[PORT_PROGRAM_SLOTS];
    known for port_program_pure_at's start alone) */
 static int port_program_writes_constant = -1;
 static DWORD port_program_pure_at;
+/* round 357: whether the program at a start runs four vertices at once
+   (-1: not yet known; known for port_program_four_at's start alone), and
+   the input registers it reads */
+static int port_program_four = -1;
+static DWORD port_program_four_at, port_program_four_inputs;
+static unsigned long port_program_four_runs, port_program_four_lanes;
 /* HALO2_PORT_VERTEX_PLAN: 1 decoded (the default), 0 the words, 2 check;
    -1 not read yet */
 static int port_program_mode = -1;
@@ -126,6 +138,7 @@ void port_program_load(DWORD const *program, DWORD address)
 		port_program_decoded[address + i] = 0;
 	}
 	port_program_writes_constant = -1;
+	port_program_four = -1;
 	if (address + count > port_program_loaded)
 		port_program_loaded = address + count;
 	port_program_start = address;
@@ -136,6 +149,8 @@ void port_program_select(DWORD address)
 	port_program_start = address < PORT_PROGRAM_SLOTS ? address : 0;
 	if (port_program_start != port_program_pure_at)
 		port_program_writes_constant = -1;
+	if (port_program_start != port_program_four_at)
+		port_program_four = -1;
 }
 
 int port_program_ready(void)
@@ -659,6 +674,286 @@ static int port_program_mode_asked(void)
 	return port_program_mode;
 }
 
+/* round 357: four vertices at once (lane 2's round 242, request 4). The
+   decoded steps run on four vertices together, one vertex a lane of the
+   host's four-wide float registers, so each step's operand fetch, test
+   and switch are paid once for four vertices. Each lane's arithmetic is
+   the same operations in the same order as port_program_run_steps (the
+   host's floats are single-precision SSE there too), so each vertex comes
+   out the same, bit for bit: the minimum is the instruction's own (a < b ?
+   a : b), the maximum and the compares take a mask (a >= b), the scalar
+   operations run lane by lane through the same code. Only a program that
+   writes no constant and whose operations are all known runs this way (the
+   others one vertex at a time, as before). HALO2_PORT_VERTEX_FOUR=0 keeps
+   every vertex to itself; HALO2_PORT_VERTEX_PLAN=check compares each lane
+   with the words' interpreter, and the vertex reuse's check (which runs a
+   reused vertex again by itself) compares it with the one-vertex run. */
+int port_program_four_ready(void)
+{
+	static int asked = -1;
+	DWORD pc = port_program_start, steps = 0, inputs = 0;
+	int ready = 1;
+	if (asked < 0)
+	{
+		char const *four = getenv("HALO2_PORT_VERTEX_FOUR");
+		asked = !(four && !strcmp(four, "0"));
+	}
+	if (!asked || port_program_mode_asked() == 0)
+		return 0;
+	if (port_program_four >= 0 && port_program_four_at == port_program_start)
+		return port_program_four;
+	if (port_program_writes_constants())
+		ready = 0;
+	while (ready && pc < port_program_loaded && steps++ < PORT_PROGRAM_SLOTS)
+	{
+		struct port_program_step const *step;
+		if (!port_program_decoded[pc])
+			port_program_decode(pc);
+		step = &port_program_steps[pc];
+		if (step->vector_op > 13)
+			ready = 0;
+		if (((step->reads & 1) && step->a.kind == 2) || ((step->reads & 2) && step->b.kind == 2) ||
+			((step->reads & 4) && step->c.kind == 2))
+			inputs |= 1u << step->input;
+		if (step->last)
+			break;
+		pc++;
+	}
+	port_program_four = ready;
+	port_program_four_inputs = inputs;
+	port_program_four_at = port_program_start;
+	return ready;
+}
+
+/* an operand for four lanes: each of its parts the source's part its
+   swizzle names (none reads zeros), negated by the sign bit as the
+   one-vertex fetch negates */
+static inline void port_four_fetch(__m128 out[4], struct port_program_operand const *operand,
+	__m128 const temporaries[16][4], __m128 const input[4], __m128 const constant[4])
+{
+	__m128 const zero = _mm_setzero_ps();
+	int i;
+	for (i = 0; i < 4; i++)
+	{
+		DWORD part = operand->swizzle[i];
+		out[i] = operand->kind == 1 ? temporaries[operand->temporary][part] : operand->kind == 2 ? input[part] :
+			operand->kind == 3 ? constant[part] : zero;
+	}
+	if (operand->negate)
+	{
+		__m128 const sign = _mm_set1_ps(-0.0f);
+		for (i = 0; i < 4; i++)
+			out[i] = _mm_xor_ps(out[i], sign);
+	}
+}
+
+static inline void port_four_write(__m128 destination[4], __m128 const value[4], DWORD mask)
+{
+	int i;
+	for (i = 0; i < 4; i++)
+		if (mask & (8u >> i))
+			destination[i] = value[i];
+}
+
+/* a scalar operation on one lane, as port_program_run_steps has it */
+static void port_four_scalar(DWORD scalar_op, float const c[4], float scalar[4])
+{
+	float s;
+	switch (scalar_op)
+	{
+	case 1: memcpy(scalar, c, 4 * sizeof(float)); break;
+	case 2: s = c[0]; scalar[0] = scalar[1] = scalar[2] = scalar[3] = 1.0f / s; break;
+	case 3: s = c[0]; scalar[0] = scalar[1] = scalar[2] = scalar[3] = port_rcc(s); break;
+	case 4: s = c[0]; scalar[0] = scalar[1] = scalar[2] = scalar[3] = 1.0f / sqrtf(fabsf(s)); break;
+	case 5:
+		s = c[0];
+		scalar[0] = exp2f(port_floorf(s));
+		scalar[1] = s - port_floorf(s);
+		scalar[2] = exp2f(s);
+		scalar[3] = 1.0f;
+		break;
+	case 6:
+		s = c[0];
+		if (s == 0.0f)
+		{
+			scalar[0] = scalar[2] = -INFINITY;
+			scalar[1] = 1.0f;
+		}
+		else
+		{
+			float e = port_floorf(log2f(fabsf(s)));
+			scalar[0] = e;
+			scalar[1] = fabsf(s) / exp2f(e);
+			scalar[2] = log2f(fabsf(s));
+		}
+		scalar[3] = 1.0f;
+		break;
+	case 7:
+	{
+		float power = c[3] < -127.9961f ? -127.9961f : c[3] > 127.9961f ? 127.9961f : c[3];
+		scalar[0] = scalar[3] = 1.0f;
+		scalar[1] = c[0] > 0.0f ? c[0] : 0.0f;
+		scalar[2] = c[0] > 0.0f && c[1] > 0.0f ? powf(c[1], power) : 0.0f;
+		break;
+	}
+	default: scalar[0] = scalar[1] = scalar[2] = scalar[3] = 0.0f; break;
+	}
+}
+
+/* four vertices through the decoded instructions (lane l reads inputs[l]
+   and fills outs[l]); the caller has asked port_program_four_ready */
+static void port_program_run_steps_four(float const (*const inputs[4])[4], struct port_vertex_out *const outs[4],
+	int *fog_out)
+{
+	__m128 temporaries[16][4], outputs[16][4], input[PORT_VERTEX_REGISTERS][4];
+	float address[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+	DWORD pc = port_program_start, steps = 0, read = port_program_four_inputs;
+	int i, l, fog_written = 0, size_written = 0;
+	__m128 const zero = _mm_setzero_ps(), one = _mm_set1_ps(1.0f);
+	for (i = 0; i < 16; i++)
+	{
+		temporaries[i][0] = temporaries[i][1] = temporaries[i][2] = temporaries[i][3] = zero;
+		outputs[i][0] = outputs[i][1] = outputs[i][2] = zero;
+		outputs[i][3] = one;
+	}
+	/* the input registers the program reads, lane by lane into parts */
+	for (i = 0; i < PORT_VERTEX_REGISTERS; i++)
+		if (read & (1u << i))
+		{
+			__m128 x = _mm_loadu_ps(inputs[0][i]), y = _mm_loadu_ps(inputs[1][i]);
+			__m128 z = _mm_loadu_ps(inputs[2][i]), w = _mm_loadu_ps(inputs[3][i]);
+			_MM_TRANSPOSE4_PS(x, y, z, w);
+			input[i][0] = x;
+			input[i][1] = y;
+			input[i][2] = z;
+			input[i][3] = w;
+		}
+	while (pc < port_program_loaded && steps++ < PORT_PROGRAM_SLOTS)
+	{
+		struct port_program_step const *step;
+		__m128 a[4], b[4], c[4], vector[4], scalar[4], constant[4];
+		DWORD vector_op, scalar_op;
+		int reads_constant;
+		if (!port_program_decoded[pc])
+			port_program_decode(pc);
+		step = &port_program_steps[pc];
+		vector_op = step->vector_op;
+		scalar_op = step->scalar_op;
+		if (step->position)
+			memcpy(temporaries[12], outputs[0], sizeof(outputs[0]));
+		reads_constant = ((step->reads & 1) && step->a.kind == 3) || ((step->reads & 2) && step->b.kind == 3) ||
+			((step->reads & 4) && step->c.kind == 3);
+		if (reads_constant)
+		{
+			static float const none[4];
+			float const *lane[4];
+			for (l = 0; l < 4; l++)
+			{
+				long constant_index = step->constant_index;
+				if (step->indexed)
+					constant_index += (long)port_floorf(address[l]);
+				lane[l] = constant_index >= 0 && constant_index < PORT_VERTEX_CONSTANTS ?
+					port_graphics.vertex_constants[constant_index] : none;
+			}
+			for (i = 0; i < 4; i++)
+				constant[i] = _mm_setr_ps(lane[0][i], lane[1][i], lane[2][i], lane[3][i]);
+		}
+		if (step->reads & 1)
+			port_four_fetch(a, &step->a, (__m128 const (*)[4])temporaries, input[step->input], constant);
+		if (step->reads & 2)
+			port_four_fetch(b, &step->b, (__m128 const (*)[4])temporaries, input[step->input], constant);
+		if (step->reads & 4)
+			port_four_fetch(c, &step->c, (__m128 const (*)[4])temporaries, input[step->input], constant);
+		switch (vector_op)
+		{
+		case 1: for (i = 0; i < 4; i++) vector[i] = a[i]; break;
+		case 2: for (i = 0; i < 4; i++) vector[i] = _mm_mul_ps(a[i], b[i]); break;
+		case 3: for (i = 0; i < 4; i++) vector[i] = _mm_add_ps(a[i], c[i]); break;
+		case 4: for (i = 0; i < 4; i++) vector[i] = _mm_add_ps(_mm_mul_ps(a[i], b[i]), c[i]); break;
+		case 5:
+			vector[0] = _mm_add_ps(_mm_add_ps(_mm_mul_ps(a[0], b[0]), _mm_mul_ps(a[1], b[1])), _mm_mul_ps(a[2], b[2]));
+			vector[1] = vector[2] = vector[3] = vector[0];
+			break;
+		case 6:
+			vector[0] = _mm_add_ps(_mm_add_ps(_mm_add_ps(_mm_mul_ps(a[0], b[0]), _mm_mul_ps(a[1], b[1])),
+				_mm_mul_ps(a[2], b[2])), b[3]);
+			vector[1] = vector[2] = vector[3] = vector[0];
+			break;
+		case 7:
+			vector[0] = _mm_add_ps(_mm_add_ps(_mm_add_ps(_mm_mul_ps(a[0], b[0]), _mm_mul_ps(a[1], b[1])),
+				_mm_mul_ps(a[2], b[2])), _mm_mul_ps(a[3], b[3]));
+			vector[1] = vector[2] = vector[3] = vector[0];
+			break;
+		case 8: vector[0] = one; vector[1] = _mm_mul_ps(a[1], b[1]); vector[2] = a[2]; vector[3] = b[3]; break;
+		case 9: for (i = 0; i < 4; i++) vector[i] = _mm_min_ps(a[i], b[i]); break;
+		case 10:
+			for (i = 0; i < 4; i++)
+			{
+				__m128 m = _mm_cmpge_ps(a[i], b[i]);
+				vector[i] = _mm_or_ps(_mm_and_ps(m, a[i]), _mm_andnot_ps(m, b[i]));
+			}
+			break;
+		case 11: for (i = 0; i < 4; i++) vector[i] = _mm_and_ps(_mm_cmplt_ps(a[i], b[i]), one); break;
+		case 12: for (i = 0; i < 4; i++) vector[i] = _mm_and_ps(_mm_cmpge_ps(a[i], b[i]), one); break;
+		case 13:
+			_mm_storeu_ps(address, a[0]);
+			vector[0] = vector[1] = vector[2] = vector[3] = zero;
+			break;
+		default: vector[0] = vector[1] = vector[2] = vector[3] = zero; break;
+		}
+		if (scalar_op)
+		{
+			float parts[4][4], lane[4], result[4][4];
+			for (i = 0; i < 4; i++)
+				_mm_storeu_ps(parts[i], c[i]);
+			for (l = 0; l < 4; l++)
+			{
+				for (i = 0; i < 4; i++)
+					lane[i] = parts[i][l];
+				port_four_scalar(scalar_op, lane, result[l]);
+			}
+			for (i = 0; i < 4; i++)
+				scalar[i] = _mm_setr_ps(result[0][i], result[1][i], result[2][i], result[3][i]);
+		}
+		if (vector_op && vector_op != 13 && step->vector_mask)
+			port_four_write(temporaries[step->result_temporary], vector, step->vector_mask);
+		if (scalar_op && step->scalar_mask)
+			port_four_write(temporaries[vector_op ? 1 : step->result_temporary], scalar, step->scalar_mask);
+		if (step->output_mask && step->output_is_register &&
+			(step->output_from_scalar ? scalar_op != 0 : vector_op != 0))
+		{
+			DWORD output_address = step->output_address & 15;
+			port_four_write(outputs[output_address], step->output_from_scalar ? scalar : vector, step->output_mask);
+			if (output_address == 5)
+				fog_written = 1;
+			if (output_address == 6)
+				size_written = 1;
+		}
+		if ((vector_op && vector_op != 13 && step->vector_mask && step->result_temporary == 12) ||
+			(scalar_op && step->scalar_mask && !(vector_op && step->vector_mask) && step->result_temporary == 12))
+			memcpy(outputs[0], temporaries[12], sizeof(outputs[0]));
+		if (step->last)
+			break;
+		pc++;
+	}
+	/* back to one vertex a lane */
+	{
+		float lanes[4][16][4];
+		for (i = 0; i < 16; i++)
+		{
+			__m128 x = outputs[i][0], y = outputs[i][1], z = outputs[i][2], w = outputs[i][3];
+			_MM_TRANSPOSE4_PS(x, y, z, w);
+			_mm_storeu_ps(lanes[0][i], x);
+			_mm_storeu_ps(lanes[1][i], y);
+			_mm_storeu_ps(lanes[2][i], z);
+			_mm_storeu_ps(lanes[3][i], w);
+		}
+		for (l = 0; l < 4; l++)
+			port_program_outputs((float const (*)[4])lanes[l], fog_written, size_written, outs[l]);
+	}
+	*fog_out = fog_written;
+}
+
 int port_program_run(float const inputs[PORT_VERTEX_REGISTERS][4], struct port_vertex_out *out)
 {
 	int fog_written = 0, mode = port_program_mode_asked();
@@ -688,6 +983,45 @@ int port_program_run(float const inputs[PORT_VERTEX_REGISTERS][4], struct port_v
 	if (!fog_written)
 		port_pixel_counts.fog_unwritten++;
 	return 1;
+}
+
+/* round 357: n vertices (1 to 4) at once; the lanes past n repeat lane 0
+   and their results go nowhere */
+int port_program_run_four(float const (*const inputs[4])[4], struct port_vertex_out *const outs[4], int n)
+{
+	int fog_written = 0, l, mode = port_program_mode_asked();
+	port_program_run_steps_four(inputs, outs, &fog_written);
+	port_program_runs += (unsigned long)n;
+	port_program_four_runs++;
+	port_program_four_lanes += (unsigned long)n;
+	for (l = 0; l < n; l++)
+	{
+		if (mode == 2)
+		{
+			struct port_vertex_out words;
+			int fog_words = 0;
+			unsigned long faults = port_program_faults;
+			memset(&words, 0, sizeof(words));
+			port_program_run_words(inputs[l], &words, &fog_words);
+			port_program_faults = faults;
+			port_program_checked++;
+			if (memcmp(&words, outs[l], sizeof(words)) != 0 || fog_words != fog_written)
+			{
+				port_program_different++;
+				port_graphics_note("graphics: vertex plan check: a vertex the decoded program run four at once "
+					"and the words' interpreter ran differently");
+			}
+		}
+		if (!fog_written)
+			port_pixel_counts.fog_unwritten++;
+	}
+	return 1;
+}
+
+void port_program_four_counts(unsigned long *runs, unsigned long *lanes)
+{
+	*runs = port_program_four_runs;
+	*lanes = port_program_four_lanes;
 }
 
 void port_program_check_counts(unsigned long *checked, unsigned long *different)

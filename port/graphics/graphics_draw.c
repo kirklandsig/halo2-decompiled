@@ -15,7 +15,11 @@
    data words; so is the visibility tests' pixel count (its clear and its
    switch); the rest is counted.
 
-   Each call says above it what its callers rely on: none reads a result. */
+   Each call says above it what its callers rely on: none reads a result.
+
+   Round 357: a draw from the streams gathers the vertices it runs four
+   at a time for the vertex stage (graphics_program.c), and copies its
+   reused vertices once all have run. */
 
 #define _GNU_SOURCE
 #include <stdint.h>
@@ -309,11 +313,12 @@ static BYTE const *port_stream_base(DWORD buffer)
    vertex), in the types the inline array has (floats, a colour word,
    bytes, shorts, three packed parts), and the others keep the values the
    vertex data calls gave them; then the vertex program */
-static int port_stream_vertex(UINT index, struct port_vertex_out *out)
+/* round 357: a vertex's registers from the streams (the vertex registers
+   where the table reads no stream); 0 where a stream cannot be read */
+static int port_stream_registers(UINT index, float registers[PORT_VERTEX_REGISTERS][4])
 {
-	float registers[PORT_VERTEX_REGISTERS][4];
 	unsigned r, k;
-	memcpy(registers, port_graphics.vertex_registers, sizeof(registers));
+	memcpy(registers, port_graphics.vertex_registers, PORT_VERTEX_REGISTERS * sizeof(registers[0]));
 	for (r = 0; r < 16; r++)
 	{
 		DWORD format = (DWORD)port_inline_table[r].format, type = format & 15, count = (format >> 4) & 15;
@@ -366,7 +371,32 @@ static int port_stream_vertex(UINT index, struct port_vertex_out *out)
 		}
 		memcpy(registers[r], value, sizeof(value));
 	}
+	return 1;
+}
+
+static int port_stream_vertex(UINT index, struct port_vertex_out *out)
+{
+	float registers[PORT_VERTEX_REGISTERS][4];
+	if (!port_stream_registers(index, registers))
+		return 0;
 	return port_program_run((float const (*)[4])registers, out);
+}
+
+/* round 357: n (1 to 4) gathered vertices run at once, into the draw's
+   places at[] */
+static float port_stream_lanes[4][PORT_VERTEX_REGISTERS][4];
+static void port_stream_four(UINT const at[4], int n)
+{
+	float const (*inputs[4])[4];
+	struct port_vertex_out *outs[4];
+	static struct port_vertex_out spare;
+	int l;
+	for (l = 0; l < 4; l++)
+	{
+		inputs[l] = (float const (*)[4])port_stream_lanes[l < n ? l : 0];
+		outs[l] = l < n ? &port_draw_vertices[at[l]] : &spare;
+	}
+	port_program_run_four(inputs, outs, n);
 }
 
 static void port_push_method(DWORD method, DWORD value)
@@ -545,9 +575,25 @@ void port_stream_reuse_counts(unsigned long *reused, unsigned long *checked, uns
 	*different = port_stream_reuse_different;
 }
 
+/* round 357: the draw's reused vertices, copied once all are run */
+static UINT *port_stream_later;
+static UINT port_stream_later_room;
+static int port_stream_later_room_for(UINT count)
+{
+	UINT *more;
+	if (count <= port_stream_later_room)
+		return 1;
+	more = realloc(port_stream_later, (size_t)count * sizeof(*more));
+	if (!more)
+		return 0;
+	port_stream_later = more;
+	port_stream_later_room = count;
+	return 1;
+}
+
 static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start, WORD const *indices)
 {
-	UINT i;
+	UINT i, k;
 	int reuse;
 	port_push_run();
 	port_graphics.draws++;
@@ -588,6 +634,75 @@ static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start,
 		/* the stamps came round: every index is unknown again */
 		memset(port_stream_stamps, 0, sizeof(port_stream_stamps));
 		port_stream_stamp = 1;
+	}
+	/* round 357: four vertices at once. The vertices to run are gathered
+	   four at a time in the draw's order; a reused vertex is copied after
+	   all are run (its earlier run may still be gathered), with the
+	   reuse's check run then */
+	if (count >= 4 && port_program_four_ready() && port_stream_later_room_for(count))
+	{
+		UINT at[4], later = 0;
+		int pending = 0;
+		for (i = 0; i < count; i++)
+		{
+			UINT index = indices ? (UINT)indices[i] + port_graphics.index_base : start + i;
+			if (reuse && port_stream_stamps[indices[i]] == port_stream_stamp)
+			{
+				port_stream_later[later++] = i;
+				continue;
+			}
+			if (!port_stream_registers(index, port_stream_lanes[pending]))
+			{
+				if (pending)
+					port_stream_four(at, pending);
+				port_time_leave();
+				port_stream_undrawn++;
+				return;
+			}
+			at[pending++] = i;
+			if (reuse)
+			{
+				port_stream_stamps[indices[i]] = port_stream_stamp;
+				port_stream_places[indices[i]] = i;
+			}
+			if (pending == 4)
+			{
+				port_stream_four(at, 4);
+				pending = 0;
+			}
+		}
+		if (pending)
+			port_stream_four(at, pending);
+		for (k = 0; k < later; k++)
+		{
+			struct port_vertex_out const *earlier;
+			i = port_stream_later[k];
+			earlier = &port_draw_vertices[port_stream_places[indices[i]]];
+			port_stream_reused++;
+			if (port_stream_reuse == 2)
+			{
+				/* the check: run it again by itself, and compare */
+				if (!port_stream_vertex((UINT)indices[i] + port_graphics.index_base, &port_draw_vertices[i]))
+				{
+					port_time_leave();
+					port_stream_undrawn++;
+					return;
+				}
+				port_stream_reuse_checked++;
+				if (memcmp(earlier, &port_draw_vertices[i], sizeof(*earlier)) != 0)
+				{
+					port_stream_reuse_different++;
+					port_graphics_note("graphics: vertex reuse check: a vertex of an index run twice in a draw "
+						"differed");
+				}
+			}
+			memcpy(&port_draw_vertices[i], earlier, sizeof(*earlier));
+		}
+		port_time_leave();
+		port_stream_vertices += count;
+		port_stream_draws++;
+		port_target_draw(primitive, port_draw_vertices, count);
+		return;
 	}
 	for (i = 0; i < count; i++)
 	{
