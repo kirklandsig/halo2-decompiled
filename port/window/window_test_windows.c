@@ -213,6 +213,8 @@ static int (TEST_SYSTEM_CALL *system_iconic)(void *window);
 static uint32_t (TEST_SYSTEM_CALL *system_ticks)(void);
 static int (TEST_SYSTEM_CALL *system_density_aware)(void);
 static uint32_t (TEST_SYSTEM_CALL *system_execution_state)(uint32_t state);
+/* the window's title as the system reads it (the frame rate in the title) */
+static int (TEST_SYSTEM_CALL *system_get_text)(void *window, char *text, int room);
 
 static void *test_window;
 
@@ -236,7 +238,8 @@ static int load_system(void)
 		TEST_FIND(user, system_desktop, "GetDesktopWindow") && TEST_FIND(user, system_show_window, "ShowWindow") &&
 		TEST_FIND(user, system_iconic, "IsIconic") && TEST_FIND(kernel, system_ticks, "GetTickCount") &&
 		TEST_FIND(user, system_density_aware, "IsProcessDPIAware") &&
-		TEST_FIND(kernel, system_execution_state, "SetThreadExecutionState");
+		TEST_FIND(kernel, system_execution_state, "SetThreadExecutionState") &&
+		TEST_FIND(user, system_get_text, "GetWindowTextA");
 #undef TEST_FIND
 }
 
@@ -1888,6 +1891,91 @@ static void mode_filter(void)
 	test_line("NOTE", "filter", text);
 }
 
+/* a title of the form "Halo 2 (native port), R frames a second", R with
+   one decimal: 1, with R in rate; 0 for any other text */
+static int title_rate(const char *title, double *rate)
+{
+	static const char head[] = "Halo 2 (native port), ";
+	const char *at;
+	double value = 0;
+	int digits = 0;
+	if (strncmp(title, head, sizeof(head) - 1) != 0)
+		return 0;
+	for (at = title + sizeof(head) - 1; *at >= '0' && *at <= '9'; at++, digits++)
+		value = value * 10 + (*at - '0');
+	if (!digits || at[0] != '.' || at[1] < '0' || at[1] > '9' || strcmp(at + 2, " frames a second") != 0)
+		return 0;
+	*rate = value + (at[1] - '0') / 10.0;
+	return 1;
+}
+
+/* the game's frame rate in the title (HALO2_PORT_WINDOW_TITLE_RATE=1, which
+   test.py sets for this mode): 160 frames 10 ms apart, the last 50 with the
+   window minimised (not drawn, still the game's frames). Each time the
+   status says the title was given a new rate, the system's own reading of
+   the window's text is held against it, its form ("Halo 2 (native port),
+   R frames a second", R with one decimal the window's frames over its
+   seconds) and the frames handed over since the one before (the first:
+   since the window opened, its first frame too). A NOTE line gives each */
+static void mode_title(void)
+{
+	enum { FRAMES = 160, MINIMISE_AT = 110 };
+	struct port_window_status status;
+	unsigned long seen = 0;
+	int last = -1, updates = 0, minimised_updates = 0, minimised = 0, i;
+	int forms = 1, same = 1, counted = 1;
+	char read[128], text[400];
+	for (i = 0; i < FRAMES; i++)
+	{
+		if (i == MINIMISE_AT && test_window)
+		{
+			system_show_window(test_window, 6);
+			minimised = system_iconic(test_window) != 0;
+		}
+		present_sized(320, 240, 40 + (unsigned)i);
+		if (i == 0)
+			test_window = system_find_window("port window", NULL);
+		port_window_read_status(&status);
+		if (status.title_updates != seen)
+		{
+			double rate = 0, window_rate = status.title_microseconds ?
+				status.title_frames * 1e6 / status.title_microseconds : 0;
+			unsigned long expected = last < 0 ? (unsigned long)i + 1 : (unsigned long)(i - last);
+			int form = title_rate(status.title, &rate) && rate - window_rate < 0.051 && window_rate - rate < 0.051;
+			read[0] = 0;
+			if (test_window)
+				system_get_text(test_window, read, (int)sizeof(read));
+			snprintf(text, sizeof(text), "frame %d%s: \"%s\" (the system reads \"%s\"); the window counted %lu "
+				"frames in %.3f s, the test %lu", i + 1, i >= MINIMISE_AT && minimised ? ", minimised" : "",
+				status.title, read, status.title_frames, status.title_microseconds / 1e6, expected);
+			test_line("NOTE", "title", text);
+			forms = forms && form && status.title_updates == seen + 1;
+			same = same && strcmp(read, status.title) == 0;
+			counted = counted && status.title_frames == expected;
+			updates++;
+			if (i >= MINIMISE_AT && minimised)
+				minimised_updates++;
+			last = i;
+			seen = status.title_updates;
+		}
+		test_sleep(10);
+	}
+	if (minimised)
+		system_show_window(test_window, 9);
+	port_window_read_status(&status);
+	test_check("title", "the window opens, and the status says the title shows the frame rate",
+		test_window != NULL && status.title_rate == 1);
+	test_check("title", "every frame was handed to the window; those while it was minimised were not drawn",
+		status.frames + status.undrawn == FRAMES && (!minimised || status.undrawn == FRAMES - MINIMISE_AT));
+	test_check("title", "the title was given a rate at least once (160 frames 10 ms apart)", updates >= 1);
+	test_check("title", "each title reads \"Halo 2 (native port), R frames a second\", R with one decimal the "
+		"window's frames over its seconds", updates >= 1 && forms);
+	test_check("title", "the system reads the title the window set", updates >= 1 && same);
+	test_check("title", "each rate counts the frames handed over since the one before (the first since the window "
+		"opened), the minimised window's too", updates >= 1 && counted && (!minimised || minimised_updates >= 1 ||
+		FRAMES - MINIMISE_AT < 100));
+}
+
 int main(int argc, char **argv)
 {
 	const char *mode = argc > 1 ? argv[1] : "";
@@ -1928,6 +2016,8 @@ int main(int argc, char **argv)
 		mode_cut();
 	else if (strcmp(mode, "filter") == 0)
 		mode_filter();
+	else if (strcmp(mode, "title") == 0)
+		mode_title();
 	else
 	{
 		test_line("FAIL", "test", "no such mode");

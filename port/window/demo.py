@@ -43,6 +43,10 @@ What it sets for the run, and nothing else of the port's switches:
         HALO2_PORT_WINDOW_VSYNC=1 with --vsync (the renderer's hand-over
         waits for the display's refresh; README.md, "Waiting for the
         display's refresh")
+    HALO2_PORT_WINDOW_TITLE_RATE=1 (the game's frame rate in the window's
+        title, once a second, so it can be read while the game runs;
+        README.md, "The frame rate in the title"; --no-title-rate sets 0,
+        and the environment's own value passes through)
     HALO2_PORT_WINDOW_COUNTS=100 (a line of counts every 100 frames, kept
         in the run's log: the frames a second since the line before and
         the window's own time a frame; the menus present two to three
@@ -71,7 +75,8 @@ What it sets for the run, and nothing else of the port's switches:
     a scripted gamepad and the frame file taken out of the environment:
         nothing presses buttons
 
-and to the link, --stand-in g_484b38 (below; --no-stand-ins leaves it out).
+and to the link, --stand-in g_484b38 (below; --no-stand-ins leaves it out;
+left out too where the game source fills it itself).
 
 A keyboard and mouse map of your own (HALO2_PORT_WINDOW_MAP or
 HALO2_PORT_WINDOW_MAP_FILE, --map-file), the mouse's sensitivity
@@ -95,7 +100,13 @@ The first campaign level needs two things the game source does not give
 yet (port/link/README.md, "Where the run stops"): stop 8, the physics
 solver's scratch block, which nothing in the source sets, is passed with
 the link's stand-in for it (--stand-in g_484b38, added while the tree's
-port/link/stand_ins.cpp offers it; --no-stand-ins leaves it out); and
+port/link/stand_ins.cpp offers it; --no-stand-ins leaves it out). Where
+the tree's game source fills the block itself (a start-up registration
+whose record holds the global's address: the address taken in a game
+file), the stand-in is left out and the dry run names the place: the
+registration makes the block only into an empty global, and the
+stand-in, set before the game's main runs, would take its place; one
+given after -- is passed as given, with a note saying so. And
 stop 9, the physics library's start-up values, which port/library's
 loader reads from your own copy of the game's executable: --xbe FILE
 names it (HALO2_PORT_XBE), or the loader finds it as default.xbe at the
@@ -221,6 +232,17 @@ WINDOW_KEYS = [
 STAND_INS = [("g_484b38", "stop 8, the physics solver's scratch block")]
 STAND_INS_FILE = "port/link/stand_ins.cpp"
 STAND_IN_RE = re.compile(r"^\s*#\s*if(?:def\s+|\s+defined\s*\(?\s*)PORT_LINK_STAND_IN_(\w+)", re.M)
+# the game source's own answer to a stand-in's question: a start-up
+# registration whose record holds the global's address (the kind
+# src/unknown_2d7540.cpp links into the physics library's list of services:
+# a create function, the next record, the global the made object is kept
+# in), found by the global's address taken in a game file (src/*.cpp,
+# include/*.h), comments and strings left out. The registration makes its
+# object only into an empty global, and the link's stand-in fills the
+# global before the game's main runs, so with both the stand-in would take
+# the place of the game's own block: demo.py then leaves the stand-in out.
+GAME_SOURCE = (("src", "*.cpp"), ("include", "*.h"))
+SOURCE_TOKENS_RE = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|//[^\n]*|/\*.*?\*/', re.S)
 # the physics library's start-up values: the loader in port/library reads
 # them from the player's executable, named by HALO2_PORT_XBE or found at
 # the root of the data folder under this name
@@ -671,6 +693,34 @@ def stand_ins(root):
     return [(name, why) for name, why in STAND_INS if name in offered]
 
 
+def code_only(text):
+    """the text with its comments and its string and character literals
+    blanked (each newline kept, so line numbers stay)"""
+    return SOURCE_TOKENS_RE.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
+
+
+def own_answers(root):
+    """the globals of STAND_INS that the tree's game source fills itself,
+    {name: "file:line" of the first place it takes the global's address}:
+    a start-up registration holds the address (&g_name, not &&, nor the
+    address of a field reached through it, &g_name->field)"""
+    names = [name for name, _ in STAND_INS]
+    pattern = re.compile(r"(?<![&\w])&\s*(?:::\s*)?(%s)\b(?!\s*(?:->|\.|\[|\())" % "|".join(map(re.escape, names)))
+    found = {}
+    for folder, glob in GAME_SOURCE:
+        for path in sorted((root / folder).glob(glob)):
+            try:
+                data = path.read_bytes()
+            except OSError:
+                continue
+            if not any(name.encode() in data for name in names):
+                continue
+            text = code_only(data.decode("latin-1"))
+            for m in pattern.finditer(text):
+                found.setdefault(m.group(1), "%s/%s:%d" % (folder, path.name, text.count("\n", 0, m.start()) + 1))
+    return found
+
+
 def loader_in_tree(root):
     """whether the tree's port/library has the loader of the physics
     library's start-up values (it reads XBE_SETTING)"""
@@ -864,6 +914,8 @@ def main():
     ap.add_argument("--vsync", action="store_true", help="each drawn frame waits for the display's refresh as it is "
                     "handed over, against tearing; the library's 2-D renderer only (README.md, \"Waiting for the "
                     "display's refresh\"; default: no wait)")
+    ap.add_argument("--no-title-rate", action="store_true", help="leave the game's frame rate out of the window's "
+                    "title (default: in it, once a second; README.md, \"The frame rate in the title\")")
     ap.add_argument("--sound", nargs="?", const="auto", choices=SOUND_OUTPUTS, metavar="OUTPUT",
                     help="the game's sound through the host (default: off); OUTPUT is auto (the default: the sound "
                          "server, then the kernel's sound library; the system's wave output in the Windows image), "
@@ -931,7 +983,21 @@ def main():
     given = [word.split("=", 1)[1] if word.startswith("--stand-in=") else args.link[i + 1]
              for i, word in enumerate(args.link)
              if word.startswith("--stand-in=") or (word == "--stand-in" and i + 1 < len(args.link))]
-    standing = [] if args.no_stand_ins else [(name, why) for name, why in stand_ins(ROOT) if name not in given]
+    own = own_answers(ROOT)
+    standing = [] if args.no_stand_ins else [(name, why) for name, why in stand_ins(ROOT)
+                                             if name not in given and name not in own]
+    level_said = ["the link's stand-in for %s (%s)" % (why, name) for name, why in standing]
+    level_said += ["no stand-in for %s (%s): the game source fills it itself, through a start-up registration (%s)"
+                   % (why, name, own[name]) for name, why in STAND_INS if name in own and name not in given]
+    if not level_said:
+        level_said = ["no stand-in of demo.py's (%s)" % ("--no-stand-ins" if args.no_stand_ins else
+                                                         "given after --" if given else
+                                                         "the tree's link offers none it adds")]
+    # a stand-in given after -- for a global the game source fills itself:
+    # passed as given, with a word on what it does
+    level_notes = ["the stand-in given after -- fills %s before the game's main runs, so the game's own start-up "
+                   "registration (%s) finds it filled and makes no block of its own" % (name, own[name])
+                   for name in given if name in own]
 
     env = dict(os.environ)
     for name in REMOVED:
@@ -953,6 +1019,10 @@ def main():
         settings["HALO2_PORT_WINDOW_FILTER"] = args.filter
     if args.vsync:
         settings["HALO2_PORT_WINDOW_VSYNC"] = "1"
+    # the frame rate in the title: on, unless --no-title-rate or the
+    # environment says otherwise
+    settings["HALO2_PORT_WINDOW_TITLE_RATE"] = "0" if args.no_title_rate else \
+        env.get("HALO2_PORT_WINDOW_TITLE_RATE", "1")
     if args.map_file:
         settings["HALO2_PORT_WINDOW_MAP_FILE"] = os.path.abspath(args.map_file)
     settings.update(sound)
@@ -996,10 +1066,9 @@ def main():
                              "on, through the host's %s output, with the output's own default queue (%s, measured "
                              "for the whole game)" % (sound["HALO2_PORT_SOUND_OUTPUT"],
                                                       "%d ms" % whole_game if whole_game else "its number unread")))
-    print("  the first level: " + ("; ".join("the link's stand-in for %s (%s)" % (why, name) for name, why in standing)
-                                   or "no stand-in of demo.py's (%s)" % (
-                                       "--no-stand-ins" if args.no_stand_ins else
-                                       "given after --" if given else "the tree's link offers none it adds")))
+    print("  the first level: " + "; ".join(level_said))
+    for note in level_notes:
+        print("  note: " + note)
     print("  the physics library's start-up values: " + values_said)
     print("  command: " + " ".join(command))
     print("the controls (the default map; closing the window or Ctrl+C here ends the run):")

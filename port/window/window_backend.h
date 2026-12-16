@@ -73,7 +73,15 @@ struct port_window_backend
 	void (*describe)(char *text, size_t room);
 	/* the library's number for the window (0 when it has none) */
 	unsigned (*window_id)(void);
+	/* the window's title from now on (plain ASCII text); 1 when the
+	   backend set it, 0 when it cannot (it says why in a note) */
+	int (*title)(const char *text);
 };
+
+/* the window's title as it opens; with HALO2_PORT_WINDOW_TITLE_RATE=1
+   window.c adds the game's frame rate to it once a second (README.md,
+   "The frame rate in the title") */
+#define PORT_WINDOW_TITLE "Halo 2 (native port)"
 
 /* the backends */
 extern const struct port_window_backend port_window_library_backend;

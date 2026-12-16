@@ -237,6 +237,7 @@ static int (*port_library_convert)(int width, int height, uint32_t from_format, 
 static void (*port_library_version)(struct port_library_version *version);
 static void (*port_library_stop_text)(void); /* optional */
 static int (*port_library_usable)(int display, struct port_library_rect *rect); /* optional */
+static void (*port_library_set_title)(void *window, const char *title); /* optional: the frame rate's title */
 
 /* the 2-D renderer's calls: all of them, or no renderer */
 static void *(*port_library_create_renderer)(void *window, int index, uint32_t kinds);
@@ -518,7 +519,7 @@ static int port_library_open(char *why, size_t room)
 		free_height = (unsigned)(usable.height - PORT_LIBRARY_FRAME_HEIGHT);
 	}
 	port_window_first_size(free_width, free_height, &width, &height);
-	port_library_window = port_library_create_window("Halo 2 (native port)", PORT_LIBRARY_CENTRED,
+	port_library_window = port_library_create_window(PORT_WINDOW_TITLE, PORT_LIBRARY_CENTRED,
 		PORT_LIBRARY_CENTRED, (int)width, (int)height, PORT_LIBRARY_SHOWN | PORT_LIBRARY_RESIZABLE);
 	if (!port_library_window)
 	{
@@ -529,6 +530,8 @@ static int port_library_open(char *why, size_t room)
 	}
 	/* the player may make it small, not nothing */
 	port_library_minimum_size(port_library_window, 64, 48);
+	/* the call that sets the window's title, for the frame rate in it */
+	*(void **)&port_library_set_title = dlsym(port_library, "SDL_SetWindowTitle");
 	port_library_choose_drawing();
 	if (port_window_refresh_wanted() && !port_library_renderer)
 		port_window_note("the window's surface cannot wait for the display's refresh (only the window library's "
@@ -865,7 +868,20 @@ static unsigned port_library_window_id(void)
 	return port_library_window ? (unsigned)port_library_window_number(port_library_window) : 0;
 }
 
+static int port_library_title(const char *text)
+{
+	if (!port_library_window)
+		return 0;
+	if (!port_library_set_title)
+	{
+		port_window_note("the window library has no call to set the window's title; the title shows no frame rate");
+		return 0;
+	}
+	port_library_set_title(port_library_window, text);
+	return 1;
+}
+
 const struct port_window_backend port_window_library_backend = {
 	"window library", port_library_open, port_library_resize, port_library_size, port_library_show, port_library_pump,
 	port_library_capture, port_library_has_focus, port_library_fullscreen, port_library_describe,
-	port_library_window_id};
+	port_library_window_id, port_library_title};

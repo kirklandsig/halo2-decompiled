@@ -477,6 +477,16 @@ static struct
 	int binding_count;
 	char map_name[64];
 	char describe[96];
+	/* HALO2_PORT_WINDOW_TITLE_RATE: the game's frame rate in the title,
+	   once a second (port_window_title_rate): asked for; when the title
+	   was last given a rate (before the first, when the window opened) and
+	   the frames handed to the window by then; the times it was given one,
+	   the last rate's frames and seconds, and the title as last set */
+	int title_wanted;
+	double title_at;
+	unsigned long title_frames_at, title_updates, title_frames;
+	double title_seconds;
+	char title[64];
 } port_window;
 
 static double port_window_now(void)
@@ -1429,6 +1439,10 @@ static void port_window_ask(void)
 	port_window.refresh_wanted = value && strcmp(value, "1") == 0;
 	if (value && !port_window.refresh_wanted && strcmp(value, "0") != 0)
 		port_window_note("HALO2_PORT_WINDOW_VSYNC is not 0 or 1; no wait for the display's refresh");
+	value = port_window_setting("HALO2_PORT_WINDOW_TITLE_RATE");
+	port_window.title_wanted = value && strcmp(value, "1") == 0;
+	if (value && !port_window.title_wanted && strcmp(value, "0") != 0)
+		port_window_note("HALO2_PORT_WINDOW_TITLE_RATE is not 0 or 1; the title shows no frame rate");
 	value = port_window_setting("HALO2_PORT_WINDOW_ASPECT");
 	if (value)
 	{
@@ -1583,11 +1597,12 @@ static int port_window_open(unsigned width, unsigned height)
 		snprintf(refresh, sizeof(refresh), ", waiting for the display's refresh (%d Hz)", port_window.refresh_hertz);
 	else if (port_window.refresh_wait)
 		snprintf(refresh, sizeof(refresh), ", waiting for the display's refresh");
-	snprintf(text, sizeof(text), "%u x %u (scale %u%s%s), %s%s%s%s; keyboard and mouse map \"%s\" (%d bindings) %s",
+	snprintf(text, sizeof(text), "%u x %u (scale %u%s%s), %s%s%s%s%s; keyboard and mouse map \"%s\" (%d bindings) %s",
 		window_width, window_height, port_window.scale, room,
 		port_window.fullscreen_at_start ? ", full screen next" : "", port_window.describe,
 		port_window.filter != PORT_WINDOW_NEAREST ? ", filter " : "",
-		port_window.filter != PORT_WINDOW_NEAREST ? port_window_filter_name() : "", refresh, port_window.map_name,
+		port_window.filter != PORT_WINDOW_NEAREST ? port_window_filter_name() : "", refresh,
+		port_window.title_wanted ? ", the game's frame rate in its title" : "", port_window.map_name,
 		port_window.binding_count, port_window.port >= 0 ? "as a gamepad" : "unplugged: the four gamepad ports are taken");
 	if (port_window.port >= 0)
 		snprintf(text + strlen(text), sizeof(text) - strlen(text), " in port %d", port_window.port);
@@ -1690,6 +1705,38 @@ static void port_window_counts(const struct port_window_summary *summary)
 	port_window.counted_wait = port_window.wait_time;
 }
 
+/* the game's frame rate in the window's title (HALO2_PORT_WINDOW_TITLE_RATE=1,
+   README.md "The frame rate in the title"): once at least a second has
+   gone by the window's clock since the title was last given a rate (or
+   since the window opened), the frames handed to the window since then
+   (this one too), drawn or not (a hidden window still counts the game's
+   frames), over that time. On the presenting thread, after the frame's
+   events; a backend that cannot set the title ends it (its note says
+   why) */
+static void port_window_title_rate(void)
+{
+	unsigned long handed = port_window.frames + port_window.undrawn + 1;
+	double now = port_window_now(), since = now - port_window.title_at;
+	char text[sizeof(port_window.title)];
+	if (since < 1.0)
+		return;
+	snprintf(text, sizeof(text), "%s, %.1f frames a second", PORT_WINDOW_TITLE,
+		(handed - port_window.title_frames_at) / since);
+	if (port_window.backend->title(text))
+	{
+		pthread_mutex_lock(&port_window_lock);
+		memcpy(port_window.title, text, sizeof(text));
+		port_window.title_updates++;
+		port_window.title_frames = handed - port_window.title_frames_at;
+		port_window.title_seconds = since;
+		pthread_mutex_unlock(&port_window_lock);
+	}
+	else
+		port_window.title_wanted = 0;
+	port_window.title_at = now;
+	port_window.title_frames_at = handed;
+}
+
 int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, unsigned height, unsigned pitch,
 	unsigned format)
 {
@@ -1725,6 +1772,10 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
 			port_window_switch(1);
 		port_window.open_time = port_window_now() - began;
 		port_window.counted_at = port_window.opened_at = began + port_window.open_time;
+		port_window.title_at = port_window.opened_at;
+		pthread_mutex_lock(&port_window_lock);
+		snprintf(port_window.title, sizeof(port_window.title), "%s", PORT_WINDOW_TITLE);
+		pthread_mutex_unlock(&port_window_lock);
 	}
 	else if (state != PORT_WINDOW_OPEN)
 		return 0;
@@ -1752,6 +1803,8 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
 	shown = port_window.backend->show((const unsigned char *)pixels, width, height, pitch, &picture);
 	after_show = port_window_now();
 	port_window_events(0);
+	if (port_window.title_wanted)
+		port_window_title_rate();
 	after_events = port_window_now();
 	/* the window's size changed in these events (the player, or the
 	   full-screen key), or a part of it was uncovered: the same frame
@@ -1838,6 +1891,12 @@ void PORT_WINDOW_CALL port_window_read_status(struct port_window_status *status)
 	status->refresh_wait = port_window.refresh_wait;
 	status->refresh_hertz = port_window.refresh_hertz;
 	status->wait_microseconds = (unsigned long)(port_window.wait_time * 1e6);
+	status->title_rate = port_window.title_wanted;
+	status->title_updates = port_window.title_updates;
+	status->title_frames = port_window.title_frames;
+	status->title_microseconds = (unsigned long)(port_window.title_seconds * 1e6);
+	memcpy(status->title, port_window.title, sizeof(status->title));
+	status->title[sizeof(status->title) - 1] = 0;
 	pthread_mutex_unlock(&port_window_lock);
 	if (status->state == PORT_WINDOW_OPEN || status->state == PORT_WINDOW_CLOSED)
 		status->window_id = port_window.backend->window_id();

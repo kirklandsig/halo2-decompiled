@@ -244,6 +244,7 @@ static int (PORT_SYSTEM_CALL *port_system_iconic)(void *window);
 static int (PORT_SYSTEM_CALL *port_system_density_aware)(void);
 static uint32_t (PORT_SYSTEM_CALL *port_system_execution_state)(uint32_t state);
 static uint32_t (PORT_SYSTEM_CALL *port_system_ticks)(void);
+static int (PORT_SYSTEM_CALL *port_system_set_text)(void *window, const char *text); /* optional: the title */
 
 /* the calls the display's place and the free room are read with, which a
    test may hand to stand-ins of its own (port_window_system_stand_in), so
@@ -653,6 +654,8 @@ static int port_system_open(char *why, size_t room)
 	   does not count as the user's for the display's idle time) */
 	*(void **)&port_system_density_aware = dlsym(port_system_user, "SetProcessDPIAware");
 	*(void **)&port_system_execution_state = dlsym(port_system_kernel, "SetThreadExecutionState");
+	/* and the call that sets the window's title, for the frame rate in it */
+	*(void **)&port_system_set_text = dlsym(port_system_user, "SetWindowTextA");
 	if (port_system_density_aware)
 		port_system_density_aware();
 	instance = port_system_module(NULL);
@@ -696,7 +699,7 @@ static int port_system_open(char *why, size_t room)
 	}
 	port_system_ask(width, height);
 	port_system_asking = 1;
-	port_system_window = port_system_create(0, "port window", "Halo 2 (native port)",
+	port_system_window = port_system_create(0, "port window", PORT_WINDOW_TITLE,
 		PORT_SYSTEM_STYLE | PORT_SYSTEM_VISIBLE, x, y, rect.right - rect.left, rect.bottom - rect.top, NULL, NULL,
 		instance, NULL);
 	port_system_asking = 0;
@@ -961,8 +964,20 @@ static unsigned port_system_window_id(void)
 	return 0;
 }
 
+static int port_system_title(const char *text)
+{
+	if (!port_system_window)
+		return 0;
+	if (!port_system_set_text)
+	{
+		port_window_note("the system has no call to set the window's title; the title shows no frame rate");
+		return 0;
+	}
+	return port_system_set_text(port_system_window, text) != 0;
+}
+
 const struct port_window_backend port_window_system_backend = {
 	"system", port_system_open, port_system_resize, port_system_size, port_system_show, port_system_pump, port_system_capture,
-	port_system_has_focus, port_system_fullscreen, port_system_describe, port_system_window_id};
+	port_system_has_focus, port_system_fullscreen, port_system_describe, port_system_window_id, port_system_title};
 
 #endif

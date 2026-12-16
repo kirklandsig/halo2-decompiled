@@ -107,6 +107,15 @@ its video part only). The modes:
                counts lines give the waiting hand-overs' time while the
                wait is asked for, a hidden window waits for nothing, and
                the picture is right after it is shown again
+  title        the game's frame rate in the title
+               (HALO2_PORT_WINDOW_TITLE_RATE, README.md "The frame rate in
+               the title"): 260 frames 10 ms apart, the last 110 hidden, on
+               both drivers: each rate's title in its form, the library's
+               own reading of it the same, the frames counted exactly (the
+               hidden ones too), about once a second, each rate within a
+               quarter of the test's own and none above the pauses'
+               limit; unset, 0 and an unknown word (said once) leave the
+               title the window's own; the opening line names it
   scale        HALO2_PORT_WINDOW_SCALE=auto: the largest whole scale whose
                window fits the display's free room (160 x 120 and 320 x 240
                frames on the dummy driver, the game's 640 x 480 on the
@@ -123,8 +132,10 @@ its video part only). The modes:
 Also checked without a build or a run of the game: demo.py's controls
 table against the default map, what its dry run would set (the sound off
 unless --sound, and with it lane 11's host output and a queue within the
-limits the tree's sound takes; the link's stand-in for stop 8 and where
-the physics library's start-up values come from), its refusal in a tree
+limits the tree's sound takes; the link's stand-in for stop 8, left out
+where the game source fills the block itself, read in made-up game
+files; the frame rate in the title on by default; and where the
+physics library's start-up values come from), its refusal in a tree
 whose graphics device does not call the window, the lines it picks out
 of a run's logs,
 and its ways out (an interrupt goes to the running game and the link ends its run as
@@ -171,7 +182,10 @@ player's sizes, each pixel read back from the window and checked against
 the blend worked out again in the test (the system backend hands the
 window's own blended drawing to the window one to one). vsync runs the
 frames mode with HALO2_PORT_WINDOW_VSYNC=1: the system's calls add no
-wait for the display's refresh, and one line says so.
+wait for the display's refresh, and one line says so. title runs with
+HALO2_PORT_WINDOW_TITLE_RATE=1: the system's own reading of the window's
+text gives each rate the window set, the minimised window's frames
+counted too.
 
 On a host without the window library the modes that need it are reported
 as skipped and the rest must pass. Also: the window's C files compile for
@@ -234,7 +248,7 @@ WINDOWS_TEST = "window_test_windows.c"
 WINE_C_LIBRARY = "msvcrt"
 WINE_SYSTEM_LIBRARIES = ("kernel32", "ntdll", "winmm")
 WINE_MODES = ("no-display", "frames", "input", "resize", "scale-auto", "fullscreen-display", "display-fail",
-              "display-none", "cut", "script", "filter-linear", "filter-sharp", "vsync", "close")
+              "display-none", "cut", "script", "filter-linear", "filter-sharp", "vsync", "title", "close")
 WINDOWS_CLOSE_STATUS = 0xC000013A
 
 # the map lines of the map mode: a gamepad's line (left alone), a first
@@ -428,6 +442,13 @@ def demo_checks(log):
                    not any("HALO2_PORT_WINDOW_VSYNC" in line for line in lines) and pv.returncode == 2 else "FAIL",
                    "demo", "demo.py --vsync sets HALO2_PORT_WINDOW_VSYNC=1; without it nothing is set (no wait); it "
                    "takes no value"))
+    p = run(dry + ["--driver", "dummy", "--no-title-rate"], log, env=env)
+    pe = run(dry + ["--driver", "dummy"], log, env=dict(env, HALO2_PORT_WINDOW_TITLE_RATE="0"))
+    checks.append(("PASS" if "  HALO2_PORT_WINDOW_TITLE_RATE=1" in lines and p.returncode == 0 and
+                   "  HALO2_PORT_WINDOW_TITLE_RATE=0" in p.stdout.splitlines() and pe.returncode == 0 and
+                   "  HALO2_PORT_WINDOW_TITLE_RATE=0" in pe.stdout.splitlines() else "FAIL", "demo",
+                   "demo.py's dry run puts the game's frame rate in the title (HALO2_PORT_WINDOW_TITLE_RATE=1); "
+                   "--no-title-rate sets 0, and the environment's own value passes through"))
     checks.append(("PASS" if sum(1 for line in lines if line.startswith("  ") and "  " in line.strip()) >=
                    len(demo.CONTROLS) else "FAIL", "demo", "demo.py prints the controls table"))
     # the tree: demo.py builds in the tree itself, and only where the
@@ -649,6 +670,72 @@ def demo_end(log, demo, env, data, fake):
     return checks
 
 
+def demo_own_answer(log, demo, env, data, fake):
+    """demo.py where the game source fills a stand-in's global itself (made-up
+    game files in a made-up tree whose link offers the stand-in for
+    g_484b38): a start-up registration's record that takes the global's
+    address is found, with its place, in src/*.cpp and include/*.h;
+    comments, strings, a logical and, a field's address through the global
+    and a longer name are not; the dry run then leaves the stand-in out and
+    names the place, and a stand-in given after -- is passed as given with
+    a note"""
+    checks = []
+    src = fake / "src"
+    include = fake / "include"
+    src.mkdir(parents=True, exist_ok=True)
+    include.mkdir(parents=True, exist_ok=True)
+    (src / "made_up_a.cpp").write_text(
+        "// a record { create, 0, &g_484b38 } in a comment\n/* &g_484b38 */\nchar const *text = \"&g_484b38\";\n"
+        "void a()\n{\n\tif (b && g_484b38) c();\n\tif (b&&g_484b38) c();\n\tlong *size = &g_484b38->size;\n"
+        "\tvoid *other = &g_484b38_other;\n}\n")
+    look_alikes = demo.own_answers(fake)
+    record = "lane_a_registration g_made_up = { create, 0, (c_sized_reference_a9ef0 **)&g_484b38 };\n"
+    (src / "made_up_b.cpp").write_text("// a made-up registration\n\n" + record)
+    found = demo.own_answers(fake)
+    (src / "made_up_b.cpp").unlink()
+    (include / "made_up.h").write_text("void *made_up = (void *)& ::g_484b38;\n")
+    in_header = demo.own_answers(fake)
+    (include / "made_up.h").unlink()
+    checks.append(("PASS" if look_alikes == {} and found == {"g_484b38": "src/made_up_b.cpp:3"} and
+                   in_header == {"g_484b38": "include/made_up.h:1"} and demo.own_answers(OUT / "demo-no-such-tree") ==
+                   {} else "FAIL", "demo",
+                   "demo.py finds where the game source fills g_484b38 itself: a start-up registration's record that "
+                   "takes its address (src/*.cpp and include/*.h, with its file and line), and not in a comment, a "
+                   "string, a logical and, a field's address through it or a longer name (look-alikes %r, record "
+                   "%r, header %r)" % (look_alikes, found, in_header)))
+    dry = [sys.executable, "port/window/demo.py", "--dry-run", "--data", str(data), "--driver", "dummy"]
+
+    def dry_run(extra):
+        p = subprocess.run(dry + extra, cwd=fake, capture_output=True, text=True, errors="replace", env=env)
+        log.append("$ (in %s) demo.py --dry-run --data ... --driver dummy %s\n%s%s" % (fake, " ".join(extra),
+                                                                                       p.stdout, p.stderr))
+        out = p.stdout.splitlines()
+        return (p.returncode, next((x for x in out if x.startswith("  command: ")), ""),
+                next((x for x in out if x.startswith("  the first level: ")), ""),
+                [x for x in out if x.startswith("  note: ")])
+
+    without = dry_run([])
+    (src / "made_up_b.cpp").write_text("// a made-up registration\n\n" + record)
+    own = dry_run([])
+    given = dry_run(["--", "--stand-in", "g_484b38"])
+    shutil.rmtree(src)
+    shutil.rmtree(include)
+    checks.append(("PASS" if without[0] == 0 and without[1].count("--stand-in g_484b38") == 1 and
+                   "the link's stand-in for stop 8" in without[2] and not without[3] and
+                   own[0] == 0 and "--stand-in" not in own[1] and
+                   own[2] == "  the first level: no stand-in for stop 8, the physics solver's scratch block "
+                             "(g_484b38): the game source fills it itself, through a start-up registration "
+                             "(src/made_up_b.cpp:3)" and not own[3] and
+                   given[0] == 0 and given[1].count("--stand-in g_484b38") == 1 and given[1].count("--stand-in") == 1
+                   and "given after --" in given[2] and len(given[3]) == 1 and
+                   "src/made_up_b.cpp:3" in given[3][0] and "makes no block of its own" in given[3][0] else "FAIL",
+                   "demo", "demo.py's dry run in a made-up tree whose link offers the stand-in for stop 8: passed "
+                   "with only look-alikes in the game files; left out where a registration fills the global, with "
+                   "the place named (%r); given after -- it is passed once, as given, with one note that the game's "
+                   "own block is then not made (%r)" % (own[2], given[3])))
+    return checks
+
+
 def demo_level(log, demo, env, data, lines, fake):
     """demo.py on the way into the first campaign level: the link's
     stand-in for stop 8 while the tree's link offers it, and where the
@@ -666,16 +753,23 @@ def demo_level(log, demo, env, data, lines, fake):
         offered = None
         log.append("port/link.py could not be read for its stand-ins: %r" % e)
     ours = [name for name, _ in demo.stand_ins(ROOT)]
+    # the globals this tree's game source fills itself (none on main as of
+    # round 337): their stand-ins are left out
+    own_here = demo.own_answers(ROOT)
+    passed = [name for name in ours if name not in own_here]
     command = next((line for line in lines if line.startswith("  command: ")), "")
     level = next((line for line in lines if line.startswith("  the first level: ")), "")
     wanted = [name for name, _ in demo.STAND_INS if offered is not None and name in offered]
     checks.append(("PASS" if offered is not None and ours == wanted and
-                   all(command.count("--stand-in " + name) == 1 for name in ours) and
-                   command.count("--stand-in") == len(ours) and
+                   all(command.count("--stand-in " + name) == 1 for name in passed) and
+                   command.count("--stand-in") == len(passed) and
                    all(name in level for name in ours) and
-                   (ours or "offers none" in level) else "FAIL", "demo",
+                   all(where in level for where in own_here.values()) and
+                   (ours or own_here or "offers none" in level) else "FAIL", "demo",
                    "demo.py passes the link's stand-ins for the first level that the tree's link offers (%s), each "
-                   "once, and its dry run names them" % (", ".join(ours) or "none here")))
+                   "once, except where the game source fills the global itself (%s), and its dry run names them"
+                   % (", ".join(ours) or "none here", ", ".join("%s at %s" % kv for kv in sorted(own_here.items()))
+                      or "none here")))
     p_none = run(dry + ["--no-stand-ins"], log, env=env)
     p_given = run(dry + ["--", "--stand-in", "g_484b38"], log, env=env)
     p_given2 = run(dry + ["--", "--stand-in=g_484b38"], log, env=env)
@@ -698,6 +792,8 @@ def demo_level(log, demo, env, data, lines, fake):
     defined = demo.stand_ins(fake)
     stand.write_text("#ifdef PORT_LINK_STAND_IN_g_other\n#endif\n")
     other = demo.stand_ins(fake)
+    stand.write_text("#ifdef PORT_LINK_STAND_IN_g_484b38\n#endif\n")
+    checks += demo_own_answer(log, demo, env, data, fake)
     stand.unlink()
     checks.append(("PASS" if [n for n, _ in plain] == [n for n, _ in defined] == ["g_484b38"] and other == [] and
                    demo.stand_ins(fake) == [] else "FAIL", "demo",
@@ -1482,6 +1578,8 @@ def wine_checks(probe, win_objs, log):
             mode_env = dict(env, HALO2_PORT_WINDOW_FILTER=mode[len("filter-"):])
         elif mode in ("scale-auto", "display-fail", "display-none"):
             mode_env = dict(env, HALO2_PORT_WINDOW_SCALE="auto")
+        elif mode == "title":
+            mode_env = dict(env, HALO2_PORT_WINDOW_TITLE_RATE="1")
         elif mode == "frames":
             # its 103 frames with a line of counts every 50 (the frame rate
             # by the Windows clock)
@@ -1584,6 +1682,16 @@ def wine_checks(probe, win_objs, log):
                            "vsync: with HALO2_PORT_WINDOW_VSYNC=1 one line says the system's own calls add no wait "
                            "for the display's refresh, the opening line names none, and the two lines of counts "
                            "give no time waiting (%d, %d)" % (len(said), len(counts))))
+        if mode == "title":
+            # the opening line names the rate in the title, and no line says
+            # the system lacks the call that sets it
+            lines = [line for line in error_text.splitlines() if line.startswith("port window: ")]
+            opening = [line for line in lines if "keyboard and mouse map" in line]
+            checks.append(("PASS" if len(opening) == 1 and
+                           "the system's own window calls, the game's frame rate in its title; keyboard and mouse "
+                           "map" in opening[0] and not any("call to set the window's title" in line for line in lines)
+                           else "FAIL", "windows", "title: the opening line names the frame rate in the title, and "
+                                                   "no line says the system lacks the call that sets it"))
         if mode == "script":
             checks.append(("PASS" if "as a gamepad in port 1 (port 0 left to the gamepad script)" in error_text
                            else "FAIL", "windows", "script: the opening line says the window's port and the one "
@@ -1652,6 +1760,39 @@ def default_signals():
     that send it would then measure the shell, not the window."""
     signal.signal(signal.SIGINT, signal.SIG_DFL)
     signal.signal(signal.SIGTERM, signal.SIG_DFL)
+
+
+def title_runs(exe, driver, log):
+    """the title mode's five runs (README.md, "The frame rate in the
+    title"): HALO2_PORT_WINDOW_TITLE_RATE=1 on the dummy and the off-screen
+    drivers, unset, 0, and a word that is neither, with the window's lines
+    of each: (checks, notes). driver(name) gives a run's environment for a
+    driver"""
+    checks, notes = [], []
+    for label, name, value in (("title-dummy", "dummy", "1"), ("title-offscreen", "offscreen", "1"),
+                               ("title-off", "dummy", None), ("title-0", "dummy", "0"), ("title-word", "dummy", "yes")):
+        extra = dict(driver(name))
+        if value is not None:
+            extra["HALO2_PORT_WINDOW_TITLE_RATE"] = value
+        c, out, err = run_mode(exe, label, ["title"], extra, log)
+        checks += [(state, part, "%s: %s" % (label, what)) if part == "title" else (state, part, what)
+                   for state, part, what in c]
+        notes += ["%s: %s" % (label, line[len("NOTE title: "):]) for line in out.splitlines()
+                  if line.startswith("NOTE title: ") and " titles with a rate" in line]
+        lines = window_lines(err)
+        said = [line for line in lines if "HALO2_PORT_WINDOW_TITLE_RATE is not" in line]
+        checks.append(("PASS" if len(said) == (1 if value == "yes" else 0) else "FAIL", "title",
+                       "%s: %s" % (label, "one line says the word is not 0 or 1 (and the title shows no rate)"
+                                   if value == "yes" else "no line of the setting's")))
+        lacking = [line for line in lines if "call to set the window's title" in line]
+        checks.append(("PASS" if not lacking else "FAIL", "title",
+                       "%s: no line says the library lacks the call that sets the title" % label))
+        opening = [line for line in lines if "keyboard and mouse map" in line]
+        named = len(opening) == 1 and ", the game's frame rate in its title; keyboard and mouse map" in opening[0]
+        checks.append(("PASS" if len(opening) == 1 and named == (value == "1") else "FAIL", "title",
+                       "%s: the opening line %s" % (label, "names the frame rate in the title" if value == "1" else
+                                                    "names no frame rate in the title")))
+    return checks, notes
 
 
 def vsync_runs(exe, driver, offscreen_auto, accelerates, log):
@@ -2139,6 +2280,9 @@ def main():
             c, n = vsync_runs(exe, driver, offscreen_auto, accelerates, log)
             checks += c
             notes += n
+            c, n = title_runs(exe, driver, log)
+            checks += c
+            notes += n
             for label, name, size in (("scale-auto-tiny", "dummy", ["160", "120"]),
                                       ("scale-auto-small", "dummy", ["320", "240"]),
                                       ("scale-auto-game", "offscreen", ["640", "480"])):
@@ -2173,7 +2317,8 @@ def main():
             skipped = ["no window library on this host: no-display", "frames", "input", "late-input", "script",
                        "script-first", "script-missing", "map", "map-file",
                        "beside",
-                       "cost", "rate", "summary", "resize", "fullscreen", "renderer", "filter", "vsync", "scale", "close", "quit",
+                       "cost", "rate", "summary", "resize", "fullscreen", "renderer", "filter", "vsync", "title", "scale",
+                       "close", "quit",
                        "interrupt",
                        "terminate"] + \
                 (["frame-file"] if args.frame_file else [])
