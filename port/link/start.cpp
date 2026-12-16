@@ -23,6 +23,17 @@
    first; the game's destructors, registered earlier, never run. Before it
    ends the process, port_link_end writes out the C library's streams.
 
+   The time limit. port/link.py ends a timed run with a signal, which the
+   stand-ins' handler reports; since round 319 the handler then hands the
+   run's end to port/link/time_limit.c, whose thread calls exit, so a timed
+   run ends this way too: the port's exit-time functions run (the sound
+   device's output drains and closes), then port_link_end. main starts that
+   thread (port_link_time_ready) once port_link_end is registered, so a
+   time limit before then ends the run at the handler, as before. A weak
+   name: an image without time_limit.c (a test's) links and starts none.
+   Only in an ELF object: the port's Windows start-up has its own time
+   limit.
+
    The gamepad's motors need no call here. The runtime stops them itself
    from an exit-time function of its own, which the game's first input
    start-up call registers: later than port_link_end, so it has run by
@@ -53,6 +64,11 @@ extern "C" int __cdecl port_link_main(int argc, char **argv) __asm__("_main");
 extern "C" int __cdecl on_exit(void (__cdecl *function)(int status, void *data), void *data);
 extern "C" void __cdecl _exit(int status);
 
+#ifdef __ELF__
+/* port/link/time_limit.c's thread that ends a timed run through exit */
+extern "C" void __cdecl port_link_time_ready(void) __asm__("port_link_time_ready") __attribute__((weak));
+#endif
+
 static void __cdecl port_link_end(int status, void *data)
 {
 	(void)data;
@@ -65,6 +81,10 @@ extern "C" int __cdecl port_link_main(int argc, char **argv)
 	(void)argc;
 	(void)argv;
 	on_exit(port_link_end, 0);
+#ifdef __ELF__
+	if (port_link_time_ready)
+		port_link_time_ready();
+#endif
 	function_12190();
 	return 0;
 }

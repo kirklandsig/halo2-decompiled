@@ -85,8 +85,11 @@ static void port_vertex_end(void)
 		port_draw_vertices = more;
 		port_draw_room = room;
 	}
+	/* round 349: the vertex stage's time */
+	port_time_enter(PORT_TIME_VERTEX);
 	if (port_program_run((float const (*)[4])port_graphics.vertex_registers, &port_draw_vertices[port_draw_count]))
 		port_draw_count++;
+	port_time_leave();
 }
 
 /* a vertex data register: the position is register 0 and -1 is the
@@ -460,6 +463,8 @@ void port_push_run(void)
 		return;
 	}
 	running = 1;
+	/* round 349: the push words' own time (their draws take theirs out) */
+	port_time_enter(PORT_TIME_PUSH);
 	while (word < end)
 	{
 		DWORD header = *word++, method, count, i;
@@ -485,6 +490,7 @@ void port_push_run(void)
 		port_push_words_read += count;
 		word += count;
 	}
+	port_time_leave();
 	running = 0;
 	port_push_read = end;
 }
@@ -543,15 +549,19 @@ static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start,
 		port_draw_vertices = more;
 		port_draw_room = count;
 	}
+	/* round 349: the vertex stage's time */
+	port_time_enter(PORT_TIME_VERTEX);
 	for (i = 0; i < count; i++)
 	{
 		UINT index = indices ? (UINT)indices[i] + port_graphics.index_base : start + i;
 		if (!port_stream_vertex(index, &port_draw_vertices[i]))
 		{
+			port_time_leave();
 			port_stream_undrawn++;
 			return;
 		}
 	}
+	port_time_leave();
 	port_stream_vertices += count;
 	port_stream_draws++;
 	port_target_draw(primitive, port_draw_vertices, count);
