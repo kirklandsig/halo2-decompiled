@@ -4714,6 +4714,14 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // pointer at the loop top 414 (2300 B). The allocator leaves the first mode result uncoloured (+28 at its call and +8
 // at its test against -42 over the blocks it spans unread), so it stays in memory where retail gives it EBX. Body
 // unchanged.
+// M3 lane 1 r257 (fast screen with 0x125b40, 0x220790, 0x11c120, 0x16f3a0 and 0x14ddc0, MATCH each run; control 336 at
+// 2297/2290 B, +0x12). All callees match now. Retail loads the velocity into XMM1 (a copy of i), XMM2 and XMM3 ahead of
+// the scale test and scales it in registers with no write-back, so its velocity local has few references and sits at
+// +0x44 above the 4-byte slots; ours writes the three scaled components back (16 references, density 1333, at +0x18).
+// Forward and up tie at density 1416. The velocity read into three scalar locals, scaled in place and used in the three
+// rows 447 (2300 B); the seat's scale read ahead of the position query 554 (2352 B); the velocity query after the
+// location lookup and its fallback 436 (2291 B); the seat word named once for the test and the seat row 488 (2331 B);
+// the unit definition pointer not named (cast in the seat row) 472 (2283 B). Body unchanged at 336.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {
