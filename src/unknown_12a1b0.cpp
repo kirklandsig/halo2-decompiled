@@ -1059,6 +1059,12 @@ void function_11bed0(s_location *location, point3f const *point);
 // `long index = next_sound_datum(data, NONE); if (index != NONE) for (; index != NONE; inc)` hits a byte match at
 // `217 B` with all 13/13 peers MATCH, whereas the same guard around `while` stays 148 (`271 B`). Still BLOCKED-BY
 // `0x11bed0`'s inline decision without a redundant outer test. Body unchanged at 77.
+// M3 lane 15 r232 (fast screens with 0x11bed0, 0x16bc00, 0x219d90, 0x125920 and 0x219cc0, all MATCH; control 77 at
+// 217 B): the spatial block named once (`s_sound_position *spatial`) for the location and position arguments 72 (217 B,
+// a five-point positional change only: 0x11bed0 still expanded, the walk's registers rotate); the latch through the
+// out-of-line scan 0x16bc00 as well as the head 130 (165 B); the walk as a `for` over the absolute index with the
+// element formed in the body 100 (191 B), the same with both steps through the inline scan 106 (239 B); the pool read
+// from the global at each use 77 (same code). Still BLOCKED-BY 0x11bed0's inline decision (calibration).
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
