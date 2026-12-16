@@ -5721,7 +5721,8 @@ inline vector3f *function_4efb0(vector3f *vector);
 point3f *function_3f220(dword first, dword second, dword third, point3f *out);
 vector3f *function_11d000(vector3f const *vector, vector3f *perpendicular);
 void function_141ce0(real first, real second, real third, transform4x3f *out);
-real g_5259b4;
+extern real const g_43f17c;
+real g_5259b4 = g_43f17c;
 #if !GAME_BUILD
 dword g_4b8430;
 #endif

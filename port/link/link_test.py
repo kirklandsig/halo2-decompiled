@@ -156,6 +156,20 @@ call, and links it with port/link.py's generated stand-ins three times:
            address follows (follows_call) and not a jump, a push or other
            bytes, and a made-up image's bytes read by relative address
            (pe_reader)
+  winwork  the Windows run's own parts (round 326; no Windows program is
+           run): the settings that become Z: paths (HALO2_PORT_XBE among
+           them), the "ended" row's kinds, and with clang's Windows target
+           the game's sound work call counted in a COFF link: a game object
+           that calls it copied with the call pointed at the counting entry,
+           the entry, and a linked image whose map has both; the devices'
+           progress fields as the Windows build lays them out
+           (windows_progress_fields, from a made-up map; a field the map
+           lacks the object of named as not read); a host process
+           that stands in for the run's Wine process (a made-up image file
+           mapped from its first byte, the run's own setting in its
+           environment) found by windows_image_process, and its counter read
+           by WindowsProgressReader while it counts three times; an orphan
+           that comes to link.py while it is the orphans' parent
   bridge   a Linux-named link (GCC, clang's linux target) only: a game
            file calls a standard call, a fast call and a C++ standard call
            by their Linux names, and port code defines them under their
@@ -362,16 +376,27 @@ static void __attribute__((noinline)) port_test_evaluate(void) { port_test_spin_
 static port_test_function port_test_function_3 = {0, 0, port_test_evaluate};
 port_test_function *g_4744e0[4] = {0, 0, 0, &port_test_function_3};
 static unsigned char port_test_threads[2 * 0x418];
-static unsigned char port_test_nodes[6 * 0x14];
+static unsigned char port_test_nodes[14 * 0x14];
 static port_test_pool port_test_thread_pool, port_test_node_pool;
 static port_test_time port_test_clock;
 port_test_pool *g_4f9384 = &port_test_thread_pool;
 port_test_pool *g_4f9394 = &port_test_node_pool;
 port_test_time *g_510c54 = &port_test_clock;
 
+/* --watch's indexes and number kinds: four records of three floats, a
+   pointer to them, an index with a salt in its high half, the game's none
+   as an index, and a double */
+float port_test_places[12] = {1.5f, 2.5f, 3.5f, -4.25f, 5.0f, 6.75f, 0.125f, 8.0f, 9.5f, 10.0f, 11.0f, 12.0f};
+float *port_test_places_at = port_test_places;
+long port_test_place_index = 0x56780001;
+long port_test_none_index = -1;
+double port_test_double = 2.25;
+
 /* one script thread (the second record): script 5, sleeping until tick 100
    at game time 40, its one frame evaluating node 2, a call of function 3
-   whose one argument (node 3) is a call of function 3 with the value 7 */
+   whose one argument is a call of function 3, six calls deep, the last
+   with the value 7 (each call's name node is the node before it, whose
+   next is the argument) */
 static void port_test_node(int index, short function_index, unsigned char flags, long next, long value)
 {
 	unsigned char *n = port_test_nodes + index * 0x14;
@@ -387,7 +412,7 @@ static void port_test_scripts(void)
 	port_test_thread_pool.high_water = 2;
 	port_test_thread_pool.data = port_test_threads;
 	port_test_node_pool.size = 0x14;
-	port_test_node_pool.high_water = 6;
+	port_test_node_pool.high_water = 14;
 	port_test_node_pool.data = port_test_nodes;
 	port_test_clock.game_time = 40;
 	unsigned char *t = port_test_threads + 0x418;
@@ -396,11 +421,12 @@ static void port_test_scripts(void)
 	*(long *)(t + 8) = 100;
 	*(unsigned char **)(t + 0x10) = t + 0x18;
 	*(long *)(t + 0x1c) = 2;
-	port_test_node(2, 3, 0, -1, 1);      /* the call; its name is node 1 */
-	port_test_node(1, 3, 1, 3, 0);       /* the name; the first argument is node 3 */
-	port_test_node(3, 3, 0, -1, 4);      /* a call; its name is node 4 */
-	port_test_node(4, 3, 1, 5, 0);
-	port_test_node(5, 0, 1, -1, 7);      /* a value, the last argument */
+	for (int level = 0; level < 6; level++)
+	{
+		port_test_node(2 + 2 * level, 3, 0, -1, 1 + 2 * level);           /* a call; its name node */
+		port_test_node(1 + 2 * level, 3, 1, level < 5 ? 4 + 2 * level : 13, 0); /* the name; the argument */
+	}
+	port_test_node(13, 0, 1, -1, 7);     /* a value, the last argument */
 }
 
 /* three frames deep, still running at the time limit (--sample) */
@@ -3430,10 +3456,147 @@ def check_progress(link, out):
     mix = [("mixer frame", 0, "<Q")]
     moved = link.progress_summary(mix, [(0.0, [0]), (0.1, [20]), (0.5, [20]), (0.6, [5000])])[1][0][1]
     never = link.progress_summary(mix, [(0.0, [0]), (0.1, [20])])[1][0][1]
-    if not ok or moved != 0.6 or never is not None:
-        print("FAIL progress: exit %s, %s (%s); mixer moved %s, never %s" % (status, line, note, moved, never))
+    # with the game's sound work calls counted, the game's sound update is
+    # their first, and the mixer's first move (here the device's own clock,
+    # before any work call) is only the mixer's
+    work = mix + [(link.WORK_LABEL, 0, "<I")]
+    wline, wfirsts = link.progress_summary(work, [(0.0, [0, 0]), (0.1, [20, 0]), (0.3, [900, 0]),
+                                                  (0.8, [5000, 1]), (1.2, [9000, 3])])
+    wok = wfirsts == [("mixer frame", 0.3, 9000), (link.WORK_LABEL, 0.8, 3)] and \
+        "the game's sound update (its work call) first at 0.80 s, 3 calls by the end" in wline and \
+        "the mixer first moved at 0.30 s, 9000 frames by the end" in wline and \
+        "never called" in link.progress_summary(work, [(0.0, [0, 0]), (0.3, [900, 0])])[0]
+    if not ok or moved != 0.6 or never is not None or not wok:
+        print("FAIL progress: exit %s, %s (%s); mixer moved %s, never %s; with the work calls: %s %s" % (
+            status, line, note, moved, never, wline, wfirsts))
         return 1
-    print("ok   progress: %s (%s); the mixer line: first move at %.1f s, or none" % (line, note, moved))
+    print("ok   progress: %s (%s); the mixer line: first move at %.1f s, or none; with the game's sound work "
+          "calls counted: %s" % (line, note, moved, wline))
+    return 0
+
+
+# check_work_call: a game file that calls the sound work call three times,
+# 0.3 s apart, and then prints what the definition and the counting entry
+# saw; the definition is a port-side file's. WORK is the call's name, read
+# from port/sound as port/link.py reads it (sound_work_call)
+WORK_GAME = r"""
+// generated by port/link/link_test.py: a game file that calls the sound work call
+extern "C" void __stdcall WORK(void);
+extern "C" int __cdecl printf(const char *format, ...);
+extern "C" int __cdecl usleep(unsigned long microseconds);
+extern "C" long port_test_work_done;
+extern "C" unsigned long port_test_work_counted __asm__("port_link_work_calls");
+extern "C" int __cdecl port_test_work_main(int argc, char **argv) __asm__("main");
+extern "C" int __cdecl port_test_work_main(int argc, char **argv)
+{
+	for (int i = 0; i < 3; i++)
+	{
+		usleep(300000);
+		WORK();
+	}
+	usleep(300000);
+	printf("work called 3 done %ld counted %lu\n", port_test_work_done, port_test_work_counted);
+	return 0;
+}
+"""
+WORK_PORT = r"""
+// generated by port/link/link_test.py: the sound work call's definition, as a port file gives it
+extern "C" long port_test_work_done;
+long port_test_work_done = 0;
+extern "C" void __stdcall WORK(void)
+{
+	port_test_work_done++;
+}
+"""
+
+
+def check_work_call(link, compile_cmd, out, drv, asm):
+    """The game's sound work call counted (port/link.py's work_call_plan):
+    a game file (WORK_GAME) calls it and a port-side file (WORK_PORT)
+    defines it, both built as game files. The plan's counting entry,
+    assembled and put in front of the call in the link's copy of the game
+    object (and in no other), must count each call and pass it on to the
+    definition, and the progress reader must read the count while the
+    program runs (the first at about 0.3 s, 3 by the end). A plan with no
+    definition in the link puts no entry anywhere. The number of failures
+    (0 or 1)."""
+    def rel(p):
+        return os.path.relpath(p, ROOT)
+    work = link.sound_work_call()
+    if not work:
+        print("FAIL workcall: no function of %s has %s's call as its whole body" % (
+            link.SOUND_FOLDER, link.SOUND_PUMP))
+        return 1
+    wdir = out / "work-call"
+    if wdir.exists():
+        shutil.rmtree(wdir)
+    wdir.mkdir(parents=True)
+    objs = []
+    for name, text in (("work-game.cpp", WORK_GAME), ("work-port.cpp", WORK_PORT)):
+        src, obj = wdir / name, wdir / (name[:-4] + ".o")
+        src.write_text(text.replace("WORK", work))
+        q = link.run(list(compile_cmd) + ["-c", "-o", rel(obj), rel(src)])
+        if q.returncode != 0:
+            print("FAIL workcall: %s does not compile: %s" % (name, q.stderr[-500:]))
+            return 1
+        objs.append(obj)
+    keys = [rel(o) for o in objs]
+    built = [{"file": keys[0], "status": "built", "object": keys[0]}]
+    tables = dict((k, link.read_symbols(ROOT / k)) for k in keys)
+    names, unlink = link.link_name_map(tables)
+    none_text, none_maps, none_why = link.work_call_plan({keys[0]: tables[keys[0]]}, built, names, work)
+    text, maps, name = link.work_call_plan(tables, built, names, work)
+    if none_text is not None or none_maps or not text or list(maps) != [keys[0]]:
+        print("FAIL workcall: the plan without a definition: %s (%s); with one: %s for %s" % (
+            none_maps, none_why, maps, name))
+        return 1
+    ws, wo = wdir / "work-call.s", wdir / "work-call.o"
+    # each character the link may put in place of '@' (an optimised build's
+    # names hold '.', so its link takes the next): the entry assembles, its
+    # jump naming that link name
+    for ch in link.LINK_NAME_CHARS:
+        other = dict((n, n.replace("@", ch)) for n in names) if names else {name: name + ch + "0"}
+        otext = link.work_call_plan(tables, built, other, work)[0]
+        oo = wdir / "work-call-other.o"
+        ws.write_text(otext or "")
+        q = link.run(asm + ["-c", "-o", rel(oo), rel(ws)])
+        undef = [n for n, t, size in link.read_symbols(oo) if t in link.UNDEF_TYPES] if q.returncode == 0 else []
+        if not otext or undef != [other[name]]:
+            print("FAIL workcall: with '%s' in place of '@' the entry %s (names %s): %s" % (
+                ch, "is not planned" if not otext else "names %s" % undef, other.get(name), q.stderr[-300:]))
+            return 1
+    ws.write_text(text)
+    q = link.run(asm + ["-c", "-o", rel(wo), rel(ws)])
+    if q.returncode != 0:
+        print("FAIL workcall: the counting entry does not assemble: %s" % q.stderr[-500:])
+        return 1
+    keys.append(rel(wo))
+    tables[rel(wo)] = link.read_symbols(wo)
+    linked, note = link.rename_objects(objs + [wo], keys, tables, names, wdir / "link-objects", 1, None, maps)
+    copy = dict((n, t) for n, t, size in link.read_symbols(linked[0]))
+    port_copy = dict((n, t) for n, t, size in link.read_symbols(linked[1]))
+    image = wdir / "work.elf"
+    q = link.run(drv + ["-no-pie", "-o", rel(image)] + [rel(o) for o in linked])
+    if q.returncode != 0 or not image.exists():
+        print("FAIL workcall: the link failed: %s" % q.stderr[-500:])
+        return 1
+    fields, fnote = link.progress_fields(image, wdir)
+    rows = []
+    status, outs, err = link.run_image(image, wdir, 20, progress=(fields, rows))
+    line, firsts = link.progress_summary(fields, rows)
+    got = dict((f[0], (f[1], f[2])) for f in firsts).get(link.WORK_LABEL, (None, 0))
+    ok = status == 0 and "work called 3 done 3 counted 3" in outs and copy.get(link.WORK_ENTRY) in \
+        link.UNDEF_TYPES and not any(link.work_call_name(unlink.get(n, n), work) for n in copy) and \
+        any(link.work_call_name(unlink.get(n, n), work) and t not in link.UNDEF_TYPES
+            for n, t in port_copy.items()) and \
+        got[1] == 3 and got[0] is not None and 0.15 < got[0] < 1.5
+    if not ok:
+        print("FAIL workcall: exit %s, %r; the game copy names %s; read %s (%s)" % (
+            status, outs.strip()[-200:], sorted(copy), got, line))
+        return 1
+    print("ok   workcall: the counting entry in front of %s in the game object's copy only: %s; read while "
+          "it ran: %s; it assembles with each of %s in place of '@'" % (name, outs.strip(), line,
+                                                                        " ".join(link.LINK_NAME_CHARS)))
     return 0
 
 
@@ -3472,6 +3635,23 @@ def check_pad(link, out):
     return 0
 
 
+WATCH_SPECS = ["g_510c54->8:4", "g_4f9384", "port_test_absent:2", "unit=port_test_place_index",
+               "port_test_places_at->4+[unit&0xffff]*12:float2",
+               "port_test_places+[port_test_place_index&0xffff]*12:float3",
+               "port_test_places+[port_test_none_index&0xffff]*12:float", "port_test_double:double",
+               "lost=port_test_absent", "port_test_places+[lost]*4:float"]
+# what each kept watch reads (watch_text), and the watches not read with why
+WATCH_WANT = ["0x28", None, "0x56780001", "5 6.75", "-4.25 5 6.75", "", "2.25"]
+WATCH_BAD = {"port_test_absent:2": "not in the image: port_test_absent",
+             "lost=port_test_absent": "not in the image: port_test_absent",
+             "port_test_places+[lost]*4:float": "the watch its index names was left out"}
+# specs watch_parse refuses (before anything is built), with a word of why
+WATCH_REFUSED = [(["port_test_places+[unit"], "missing"), (["port_test_double:9"], "1 to 8"),
+                 (["d=port_test_double:double", "port_test_places+[d]*4"], "not a whole number"),
+                 (["a=port_test_double", "a=port_test_byte"], "twice"),
+                 (["port_test_places+[" * 5 + "port_test_byte" + "]" * 5], "nest")]
+
+
 def check_sample(link, out, image, unlink):
     """--sample: the test program three calls deep, spinning (its 'deep'
     mode), sampled every 0.2 s for 1.5 s: each sample stops the run and
@@ -3479,9 +3659,17 @@ def check_sample(link, out, image, unlink):
     port_test_calls and main, in that order and with nothing between them;
     the stand-in script runtime gives game time 40 and one thread (script
     5, until tick 100, evaluating function 3, port_test_evaluate, whose
-    expression is a call of function 3 with a call of function 3 with the
-    value 7); and the samples' files and run.txt lines are written."""
-    sampler = link.Sampler(image, 0.2, unlink, {}, watch=["g_510c54->8:4", "g_4f9384", "port_test_absent:2"])
+    expression is a call of function 3 in a call of function 3, six deep,
+    the last with the value 7: all six at the default --script-depth, cut
+    with '...' below the fourth at --script-depth 4, a second sampled run);
+    and the samples' files and run.txt lines are written. --watch
+    (WATCH_SPECS): a pointer's field, a global's value, an index by an
+    earlier watch's label and masked (the salt in the high half) times a
+    record's size, the same index read by an expression of its own, the
+    game's none as an index (no value), floats and a double, a global the
+    image lacks and a watch whose index names it (not read, with why); and
+    the specs watch_parse refuses (WATCH_REFUSED)."""
+    sampler = link.Sampler(image, 0.2, unlink, {}, watch=WATCH_SPECS)
     status, outs, err = link.run_image(image, out, 1.5, ["deep"], sampler=sampler)
     code = sampler.code
     want = ["port_test_deep_a", "port_test_calls", "main"]
@@ -3504,32 +3692,80 @@ def check_sample(link, out, image, unlink):
                 len(threads[0][5]) != 1 or threads[0][5][0][:2] != ("function", 3) or \
                 not code.function(threads[0][5][0][2] or 0) or \
                 "port_test_evaluate" not in code.function(threads[0][5][0][2])[1] or \
-                len(threads[0][5][0]) < 4 or threads[0][5][0][3] != (
-                    "call", 3, threads[0][5][0][2], [("call", 3, threads[0][5][0][2], [("value", 0, 7)])]):
+                len(threads[0][5][0]) < 4 or threads[0][5][0][3] != expression_levels(
+                    threads[0][5][0][2], link.HS_TREE_DEPTH):
             bad.append("%.1f s: script threads %s at game time %s" % (seconds, threads, gt))
     sdir = out / "sample"
     sdir.mkdir(exist_ok=True)
     note, lines = link.write_samples(sdir, sampler, lambda a: "0x%08x" % a, lambda fn: "port_test" in fn[1])
-    # --watch: the game time through the pointer the global holds, the
-    # global's own value (the pool's address), and a name the image lacks
-    if sampler.watch_bad != ["port_test_absent:2"] or not sampler.watched or \
-            any(v[0] != 40 or not v[1] for t, v in sampler.watched) or \
-            "g_510c54->8:4 changed 0 times" not in note or not (sdir / "watch.tsv").exists():
-        bad.append("watched %s, not found %s" % (sampler.watched[:2], sampler.watch_bad))
+    # --watch: each kept watch's value in every sample, as watch.tsv writes it
+    texts = [[link.watch_text(v, w[3]) for v, w in zip(vals, sampler.watches)] for t, vals in sampler.watched]
+    why = dict((b, sampler.watch_why.get(b)) for b in sampler.watch_bad)
+    if why != WATCH_BAD or [w[0] for w in sampler.watches] != [w for w in WATCH_SPECS if w not in WATCH_BAD] or \
+            not texts or any(len(t) != len(WATCH_WANT) or t[1] in ("", "0x0") or
+                             any(w is not None and g != w for g, w in zip(t, WATCH_WANT)) for t in texts) or \
+            "g_510c54->8:4 changed 0 times" not in note or "the watch its index names was left out" not in note or \
+            not (sdir / "watch.tsv").exists() or \
+            "\t-4.25 5 6.75\t" not in (sdir / "watch.tsv").read_text():
+        bad.append("watched %s, not read %s" % (texts[:1], why))
+    refused = []
+    for specs, word in WATCH_REFUSED:
+        labels, why_not = {}, None
+        for i, spec in enumerate(specs):
+            try:
+                label, expr, kind = link.watch_parse(spec, labels)
+                if label:
+                    labels[label] = (i, kind)
+            except link.WatchError as e:
+                why_not = str(e)
+        if why_not is None or word not in why_not:
+            refused.append("%s: %s" % (specs[-1], why_not or "taken"))
+    if refused:
+        bad.append("watch_parse took or refused wrongly: %s" % "; ".join(refused))
+    text = (sdir / "scripts.tsv").read_text()
+    full = "port_test_evaluate (function 3)[" * 6 + "0x7" + "]" * 6
     if len(sampler.samples) < 3 or bad or "port_test_deep_b" not in note or \
-            "until tick 100 (+60)" not in (sdir / "scripts.tsv").read_text() or \
-            "port_test_evaluate (function 3)[port_test_evaluate (function 3)[0x7]]" not in \
-            (sdir / "scripts.tsv").read_text():
+            "until tick 100 (+60)" not in text or full not in text:
         print("FAIL sample: %d samples (exit %s); %s; %s" % (len(sampler.samples), status, bad[:2], note[:300]))
+        return 1
+    # --script-depth 4: the same thread's expression cut below the fourth level
+    depth = link.HS_TREE_DEPTH
+    link.set_script_depth(4)
+    try:
+        shallow = link.Sampler(image, 0.2, unlink, {})
+        link.run_image(image, out, 0.7, ["deep"], sampler=shallow)
+    finally:
+        link.set_script_depth(depth)
+    cut = [sc[1][0][5][0][3] for s_, rows, sc, pic in shallow.samples
+           if sc and sc[1] and len(sc[1][0][5]) == 1 and len(sc[1][0][5][0]) > 3]
+    if not cut or any(c != expression_levels(c[2], 4) for c in cut):
+        print("FAIL sample: at --script-depth 4 the expression read %s" % (cut[:1],))
         return 1
     tid, is_main, nr, sp, pc, chain = [r for r in sampler.samples[0][1] if r[1]][0]
     print("ok   sample: %d samples, each with the run stopped: in %s, called from %s; the script thread: script "
-          "5 until tick 100 at game time 40, evaluating %s, its expression read through two calls to the value 7; "
-          "watched: the game time 40 through its pointer" % (
+          "5 until tick 100 at game time 40, evaluating %s, its expression read through six calls to the value 7 "
+          "(cut below the fourth at --script-depth 4); watched: the game time 40 through its pointer, a record's "
+          "floats by an index another watch holds (%s) and by an index of its own, the game's none as an index "
+          "(no value), a double; %d watches not read, with why; %d specs refused" % (
               len(sampler.samples), code.function(pc)[1], " <- ".join(
                   code.function(a - 1)[1] + " (%s)" % how for a, how in chain[:3]),
-              code.function(sampler.samples[0][2][1][0][5][0][2])[1]))
+              code.function(sampler.samples[0][2][1][0][5][0][2])[1], texts[0][3], len(WATCH_BAD),
+              len(WATCH_REFUSED)))
     return 0
+
+
+def expression_levels(function, depth):
+    """read_scripts' expression for the test program's script thread at
+    --script-depth depth: six calls of function 3, the last with the value
+    7, the calls below depth cut to '...'."""
+    def at(level, left):
+        # level: the call's place in the chain (0 the outermost); left: the
+        # levels of arguments still shown below it
+        if left <= 0:
+            return ("call", 3, function, [("...",)])
+        arg = ("value", 0, 7) if level == 5 else at(level + 1, left - 1)
+        return ("call", 3, function, [arg])
+    return at(0, depth)
 
 
 def check_cleanup(link, out):
@@ -3841,6 +4077,206 @@ def check_windows(link, out):
           "names and leave only %s undefined; port/link/start.cpp defines main in an ELF object, _main in a "
           "COFF one" % (len(names), len(lacking), callers_said, len(functions), len(globals_),
                         ", ".join(sorted(undefined))))
+    return 0
+
+
+# check_windows_work: a host process that stands in for the Windows run's
+# Wine process: it maps a made-up image file from its first byte (as Wine
+# maps the image) with the run's own setting in its environment, and sets
+# the word at WINWORK_OFFSET (the counter's place) to 1, 2 and 3, 0.3 s apart
+WINWORK_OFFSET = 0x1000
+WINWORK_CHILD = r"""
+import mmap, struct, sys, time
+f = open(sys.argv[1], "rb")
+m = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_COPY)
+time.sleep(0.6)
+for i in range(3):
+    struct.pack_into("<I", m, %d, i + 1)
+    time.sleep(0.3)
+time.sleep(0.4)
+""" % WINWORK_OFFSET
+WINWORK_GAME = r"""
+/* generated by port/link/link_test.py: a game file that calls the work call twice */
+void __stdcall port_test_work(void);
+void __cdecl port_test_game(void)
+{
+	port_test_work();
+	port_test_work();
+}
+"""
+WINWORK_PORT = r"""
+/* generated by port/link/link_test.py: the work call's definition, as a port file gives it */
+void __stdcall port_test_work(void)
+{
+}
+"""
+
+
+def check_windows_work(link, out):
+    """The Windows run's own parts (round 326), with no Windows program run:
+    windows_run_env, windows_end_kind, windows_work_call on COFF objects
+    (with clang's Windows target, llvm-nm, llvm-objcopy and lld-link),
+    windows_progress_fields (with the probe's Windows C command),
+    windows_image_process and WindowsProgressReader on a host process, and
+    child_subreaper. The number of failures (0 or 1)."""
+    if not hasattr(link, "windows_work_call"):
+        print("ok   winwork: skipped (port/link.py has no windows_work_call)")
+        return 0
+    # the settings the Windows program gets as Z: paths
+    env = link.windows_run_env({"HALO2_PORT_XBE": "/srv/player/game.xbe", "HALO2_PORT_DRIVE_D": "/data",
+                                "HALO2_PORT_GAMEPAD_SCRIPT": "/s/pad.txt", "HALO2_PORT_FRAME_FILE": "rel/f.bmp",
+                                "HALO2_PORT_ROOT": "Z:/r", "HALO2_PORT_OTHER": "/x", "HOME": "/srv/player"})
+    want = {"HALO2_PORT_XBE": "Z:/srv/player/game.xbe", "HALO2_PORT_DRIVE_D": "Z:/data",
+            "HALO2_PORT_GAMEPAD_SCRIPT": "Z:/s/pad.txt", "HALO2_PORT_FRAME_FILE": "rel/f.bmp",
+            "HALO2_PORT_ROOT": "Z:/r", "HALO2_PORT_OTHER": "/x", "HOME": "/srv/player"}
+    if env != want:
+        print("FAIL winwork: the settings as the Windows program gets them: %s" % env)
+        return 1
+    # the "ended" row's kind, in the order the status row's words are chosen
+    kinds = [(a, link.windows_end_kind(*a[:6]), a[6]) for a in (
+        (True, True, True, True, 5, True, "missing function"), (False, True, True, True, 5, True, "fault"),
+        (False, False, True, True, 5, True, "interrupt"), (False, False, False, True, None, True, "no status"),
+        (False, False, False, False, link.WINDOWS_TIME_STATUS, False, "time limit"),
+        (False, False, False, False, 0, True, "time limit"), (False, False, False, False, 1, False, "exit"))]
+    if any(got != w for a, got, w in kinds):
+        print("FAIL winwork: the ended row's kinds: %s" % [(got, w) for a, got, w in kinds if got != w])
+        return 1
+    said = ["3 host-path settings as Z: paths (HALO2_PORT_XBE among them), a relative one and the others left alone",
+            "%d ended kinds" % len(kinds)]
+    # the counting entry in a COFF link
+    nm, objcopy, lld = link.find_tool("llvm-nm"), link.find_tool("llvm-objcopy"), link.find_tool("lld-link")
+    wdir = out / "winwork"
+    if wdir.exists():
+        shutil.rmtree(wdir)
+    wdir.mkdir(parents=True)
+    game_c, port_c = wdir / "game.c", wdir / "port.c"
+    game_c.write_text(WINWORK_GAME)
+    port_c.write_text(WINWORK_PORT)
+    game_o, port_o = wdir / "game.obj", wdir / "port.obj"
+    qs = [link.run(["clang", "--target=i686-pc-windows-msvc", "-c", str(c), "-o", str(o)])
+          for c, o in ((game_c, game_o), (port_c, port_o))] if nm and objcopy and lld else []
+    if not qs or any(q.returncode != 0 and re.search(r"unknown target|No available targets", q.stderr) for q in qs):
+        said.append("the COFF counting entry skipped (no %s)" % (
+            "llvm-nm, llvm-objcopy or lld-link" if not qs else "Windows target in clang"))
+    else:
+        if any(q.returncode for q in qs):
+            print("FAIL winwork: the made-up files do not compile: %s" % " ".join(q.stderr[-300:] for q in qs))
+            return 1
+
+        def wrun(cmd, **kw):
+            return link.run([str(c) for c in cmd], **kw)
+        swap, entry, note = link.windows_work_call(wdir / "plan", wrun, nm, [game_o], [port_o], work="port_test_work")
+        copy = wdir / "plan" / "work-call" / "game.obj"
+        if swap != {game_o: copy} or entry != [wdir / "plan" / "work-call" / "work-call.obj"] or \
+                "_port_test_work@0" not in note:
+            print("FAIL winwork: the plan: %s, %s, %s" % (swap, entry, note))
+            return 1
+        copy_def, copy_undef = link.coff_symbols(nm, copy)
+        game_def, game_undef = link.coff_symbols(nm, game_o)
+        entry_def, entry_undef = link.coff_symbols(nm, entry[0])
+        names = ("_" + link.WORK_ENTRY, "_" + link.WORK_COUNTER)
+        if copy_undef != {names[0]} or game_undef != {"_port_test_work@0"} or copy_def != game_def or \
+                entry_def != set(names) or entry_undef != {"_port_test_work@0"}:
+            print("FAIL winwork: the names: copy %s / %s, game object %s / %s, entry %s / %s" % (
+                sorted(copy_def), sorted(copy_undef), sorted(game_def), sorted(game_undef), sorted(entry_def),
+                sorted(entry_undef)))
+            return 1
+        image = wdir / "image.exe"
+        q = link.run([lld, "/NOLOGO", "/MACHINE:X86", "/NODEFAULTLIB", "/SUBSYSTEM:CONSOLE", "/ENTRY:port_test_game",
+                      "/MAP:" + str(image.with_suffix(".map")), "/OUT:" + str(image), str(port_o), str(entry[0]),
+                      str(copy)])
+        rows, owner = link.windows_map(image.with_suffix(".map"))
+        if q.returncode or owner.get(names[1]) != "work-call.obj" or owner.get(names[0]) != "work-call.obj":
+            print("FAIL winwork: the image with the entry: exit %s, %s; map %s" % (
+                q.returncode, (q.stdout + q.stderr)[-300:], sorted(owner.items())[:8]))
+            return 1
+        unread = link.windows_work_call(wdir / "plan2", wrun, nm, [game_o], [], work="port_test_work")
+        uncalled = link.windows_work_call(wdir / "plan3", wrun, nm, [game_o], [port_o], work="port_test_other")
+        if unread[:2] != ({}, []) or "none of its names (_port_test_work@0)" not in unread[2] or \
+                uncalled[:2] != ({}, []) or "no game object calls port_test_other" not in uncalled[2] or \
+                (wdir / "plan2" / "work-call").exists():
+            print("FAIL winwork: a plan with no definition %s; with no caller %s" % (unread, uncalled))
+            return 1
+        said.append("the COFF counting entry: the caller's copy names the entry, the entry jumps to the work "
+                    "call, a linked image's map has both names; none with no definition or no caller")
+    # the devices' fields as the Windows build lays them out, from a made-up map
+    probe = link.load_probe()
+    if probe is not None and getattr(probe, "WINDOWS_PORT_CC", None):
+        names = sorted(set("_" + f[5] for f in link.PROGRESS_FIELDS))
+        bases = dict((n, 0x500000 + 0x100000 * i) for i, n in enumerate(names))
+        got, note = link.windows_progress_fields(probe, wdir / "fields", [(a, n) for n, a in bases.items()])
+        part, part_note = link.windows_progress_fields(probe, wdir / "fields2", [(bases[names[0]], names[0])])
+        want = [f[0] for f in link.PROGRESS_FIELDS]
+        bad = [g for g in got if not any(bases[n] <= g[1] < bases[n] + 0x100000 for n in names) or
+               g[2] not in ("<I", "<Q") or (g[2] == "<Q" and g[1] % 8)]
+        if [g[0] for g in got] != want or note or bad or not part_note.startswith("not read: ") or \
+                len(part) + len(part_note[len("not read: "):].split(", ")) != len(want) or \
+                link.coff_section(wdir / "fields" / "progress" / "graphics-offsets.c", ".data") is not None:
+            print("FAIL winwork: the devices' fields for Windows: %s (%s); with one object in the map %s (%s); bad %s" % (
+                got, note, part, part_note, bad))
+            return 1
+        said.append("the devices' %d fields as the Windows build lays them out (%s), the others named as not "
+                    "read when the map lacks their object" % (len(got), ", ".join(
+                        "%s +%#x" % (g[0], g[1] % 0x100000) for g in got)))
+    # the run's process found by its setting and its mapped image, and its counter read
+    image_file, other_file = wdir / "image-run.exe", wdir / "other.exe"
+    image_file.write_bytes(b"MZ" + bytes(2 * WINWORK_OFFSET - 2))
+    other_file.write_bytes(b"MZ" + bytes(2 * WINWORK_OFFSET - 2))
+    marker = "HALO2_PORT_ROOT=Z:" + str(wdir / "run" / "root")
+    t0 = time.time()
+    reader = link.WindowsProgressReader(image_file, marker, [(link.WORK_LABEL, link.WINDOWS_BASE + WINWORK_OFFSET,
+                                                              "<I")], t0)
+    reader.start()
+    child = subprocess.Popen([sys.executable, "-I", "-c", WINWORK_CHILD, str(image_file)],
+                             env=dict(os.environ, HALO2_PORT_ROOT=marker.split("=", 1)[1]))
+    found = None
+    for _ in range(40):
+        found = link.windows_image_process(image_file, marker)
+        if found:
+            break
+        time.sleep(0.05)
+    wrong_marker = link.windows_image_process(image_file, "HALO2_PORT_ROOT=Z:/no/such/run")
+    wrong_image = link.windows_image_process(other_file, marker)
+    child.wait()
+    reader.join(5)
+    reader.stop()
+    values = [v[0] for t, v in reader.rows]
+    summary = link.progress_summary([(link.WORK_LABEL, link.WINDOWS_BASE + WINWORK_OFFSET, "<I")], reader.rows)[0]
+    first = next((t for t, v in reader.rows if v[0]), None)
+    if not found or found[0] != child.pid or wrong_marker or wrong_image or not values or values[-1] != 3 or \
+            values != sorted(values) or first is None or first < 0.5 or "3 calls by the end" not in summary:
+        print("FAIL winwork: the run's process %s (want pid %d), with another setting %s, another image %s; "
+              "read %s (%s); %s" % (found, child.pid, wrong_marker, wrong_image, reader.rows, reader.problem,
+                                    summary))
+        return 1
+    said.append("a stand-in for the run's process found by its setting and its mapped image (not by another "
+                "setting or image), its counter read while it ran: %s" % summary)
+    # an orphan comes to link.py while it is the orphans' parent
+    if link.child_subreaper(True):
+        try:
+            q = subprocess.run(["sh", "-c", "sleep 1 & echo $!"], capture_output=True, text=True)
+            orphan = int(q.stdout.split()[0])
+            with open("/proc/%d/stat" % orphan) as f:
+                st = f.read()
+            parent = int(st[st.rindex(")") + 2:].split()[1])
+        except (OSError, ValueError, IndexError) as e:
+            orphan, parent = None, str(e)
+        finally:
+            link.child_subreaper(False)
+        reaped = False
+        if orphan:
+            try:
+                reaped = os.waitpid(orphan, 0)[0] == orphan
+            except ChildProcessError:
+                pass
+        if parent != os.getpid() or not reaped:
+            print("FAIL winwork: an orphan's parent %s (want %d), reaped here %s" % (parent, os.getpid(), reaped))
+            return 1
+        said.append("an orphan came to this process while it was the orphans' parent")
+    else:
+        said.append("the orphans' parent skipped (the host does not take it)")
+    shutil.rmtree(wdir, ignore_errors=True)
+    print("ok   winwork: " + "; ".join(said))
     return 0
 
 
@@ -4302,12 +4738,15 @@ def main():
     failures += check_files(link, out, asm)
     # progress: what a run reached, read from the devices' counters (--run)
     failures += check_progress(link, out)
+    failures += check_work_call(link, compile_cmd, out, drv, asm)
     # pad: the scripted gamepad (--press)
     failures += check_pad(link, out)
     # portopt: the port's own C files at another optimisation level (--port-opt)
     failures += check_portopt(link, out)
     # windows: the Windows mode's own parts (--windows), with no Windows program run
     failures += check_windows(link, out)
+    # winwork: the Windows run's own parts: Z: settings, the ended row, the work call counted
+    failures += check_windows_work(link, out)
     # reuse: --reuse's comparison of commands and times, and the Windows run's wait at Ctrl+C
     failures += check_reuse(link, out)
     # leftout: the port files a link leaves out, and Ctrl+C as a run ends by itself

@@ -151,7 +151,7 @@ and counts its tests ("C calls for the port's host code").
 | Header | Call | For |
 | --- | --- | --- |
 | `host_paths.h` | `port_host_path(console_path, host_path, size)` | the compiler layer's `fopen`: the game opens `d:\launch.txt` (game_loop.cpp, mode `"r"`), and streams with `"rb"` (unknown_2d7880.cpp) and `"wb"` (unknown_2d7aa0.cpp) through the C library. Mapping the name first puts those files where CreateFileA puts the same console path. 0, or -1 with `errno` set (`EINVAL`, `ENAMETOOLONG`). |
-| `host_input.h` | `port_gamepad_connect`, `_disconnect`, `_claim`, `_set_state`, `_rumble` | an input backend: plug a gamepad into one of the game's four ports, give its state in the game's terms, read the rumble the game asked for. While `HALO2_PORT_GAMEPAD_SCRIPT` is set, `port_gamepad_claim` never hands out the scripted gamepad's port (the first), even before the script starts (round 278, lane 4's round 350: the window claimed port 0 at the game's first frame, before `XInitDevices` started the script there, and its idle state hid the script's presses; the window now gets port 1; "A scripted gamepad", below) |
+| `host_input.h` | `port_gamepad_connect`, `_disconnect`, `_claim`, `_set_state`, `_rumble` | an input backend: plug a gamepad into one of the game's four ports, give its state in the game's terms, read the rumble the game asked for. While `HALO2_PORT_GAMEPAD_SCRIPT` names a file that can be opened (since round 281; before, while it was set at all), `port_gamepad_claim` never hands out the scripted gamepad's port (the first), even before the script starts (round 278, lane 4's round 350: the window claimed port 0 at the game's first frame, before `XInitDevices` started the script there, and its idle state hid the script's presses; the window now gets port 1; "A scripted gamepad", below) |
 | `host_input.h` | `port_gamepad_backend_calls(before_read, send_rumble)` | a backend that polls its devices gives the runtime two calls: one made before each read of a port by the game (so the game reads the device's state of that moment), one that sends the rumble speeds on |
 | `host_input.h` | `port_gamepad_port_calls(port, before_read)` | (round 278, lane 8's request for the window) a call before a read kept for one port, for a source of input that owns that port alone beside a backend that holds the calls above: the game's own gamepad read of that port makes it first (after the handle check), then the backend's. `port_gamepad_disconnect` of the port takes it away, as NULL does; a port out of range is left alone. So the window's keyboard reaches the game fresh at each read beside the Windows gamepad backend, and on Linux beside the event-device backend, with neither taking the other's slot. `input_test.cpp` checks the order, that another port's read does not make it, and both ways it is taken away, on both hosts |
 | `host_input.h` | `port_gamepad_stop_rumble()` | sets all four ports' rumble to zero and has the backend send it: for the program's way out, where a motor would otherwise keep turning. The runtime calls it itself when the program ends through `exit` (registered with `atexit` by the first `XInitDevices`, so it runs before the port's end of a run, which `port/link/start.cpp` registers before the game's main function; since 2026-12-13, tested by `input_test.cpp` on both hosts). After that stop the motors stay stopped: a speed the game asks for later is taken and not sent, since the game's thread may still be running while another thread ends the program (after Ctrl+C on Windows); `input_test.cpp` asks for speeds from an exit-time function that runs after the stop, on both hosts, and the check fails when the stop is not made final |
@@ -159,6 +159,7 @@ and counts its tests ("C calls for the port's host code").
 | `host_input.h` | `port_windows_gamepads_motors_off()` | Windows only: a zero speed at once to each gamepad whose motors the backend set going, with no lock taken; for the start-up's crash report and time limit, which run no exit-time function and may come from a thread that holds a lock (2026-12-14; `windows/start.c` names it weakly, "The motors on the ways out") |
 | `host_input.h` | `port_evdev_attach(fd)` | hands the event-device backend an open stream of the kernel's input events (a device, or a pipe in a test) |
 | `host_input.h` | `port_gamepad_script_check(path)` | reads a gamepad script without running it: its steps, or -1; each line it cannot read reported |
+| `host_input.h` | `port_gamepad_script_port()` | (round 281, lane 8's round 329 request for the window) the port the scripted gamepad takes: 0 while `HALO2_PORT_GAMEPAD_SCRIPT` names a file that can be opened for reading (the test the script's own read makes), -1 when the name is unset or empty or the file cannot be opened (the script then plugs nothing in). Until `XInitDevices` starts the script the file is tested at each call; from then on the answer is what the start gave. `port_gamepad_claim` asks it too, so the window can ask instead of copying the rule. `gamepad_script_test.cpp` checks all four answers and a claim's port with a file that cannot be opened, on both hosts |
 | `host_memory.h` | `port_host_map_twin(first, second, length)` | one block of memory seen at two fixed addresses, for the graphics memory (below, "One block at two addresses"): 0 when both views are in place, `PORT_HOST_TWIN_TAKEN` when something sits in either range (nothing mapped), -1 with `errno` otherwise; `second` NULL for one view |
 | `host_memory.h` | `port_host_unmap_twin(first, second, length)` | takes the views away; on Windows refuses (`EBUSY`) while the game's physical memory is allocated in the block's first 64 KB unit |
 | `host_faults.h` | `port_sse_fixup_install()` | (2026-12-15) puts the fix-up of aligned SSE moves (below, "Aligned SSE moves at addresses that are not aligned") in front of whatever handles faults now, or takes it away when `HALO2_PORT_SSE_FIXUP` is `0` (read at each call): 1 when it is in place, 0 when off. The runtime calls it itself when the program starts; host code that sets a SIGSEGV action of its own later (the online lane's test host) calls it after, so what the fix-up does not make goes on to that action |
@@ -1469,7 +1470,14 @@ in pieces. So a program outside the game can watch the screens and add
 `+0 tap a-button` (or `+0r tap a-button`, before the next read) when it
 sees the one it waits for. A followed script never ends. The log says how
 many steps each new read gave (`... 9.85 s: 1 more steps read (up to line
-27)`).
+27)`). This is also the answer to lane 6's round 331 request (a script
+file the run reads again as it grows, so a harness that watches the
+running game can add the next presses when a level hands over the
+controls, at no fixed second, and answer its view test): with the switch
+the thread never reaches its "the script ended" line, and lines appended
+at any time, long after the last step, become steps. Without the switch
+a script ends after its last step, as before, so a run's log still says
+when it did.
 
 `gamepad_script_test.cpp` (on Linux and under Wine with each C library
 DLL) also checks the reads' times (the test makes every read itself, so
@@ -1482,15 +1490,23 @@ was read, a line without its end not read until the end comes, a time
 that has passed made at once, and `+0r` before the next read; and that
 `plug` in reads, a hold of `0r` and `2.5r` are refused.
 
-**Who owns the first port.** While `HALO2_PORT_GAMEPAD_SCRIPT` is set the
-script owns the first port from the program's start: `port_gamepad_claim`
-never hands it out, so the window's keyboard and mouse, which claims the
-lowest free port at the game's first frame (before `XInitDevices` starts
-the script), gets the second port and can no longer hide the script's
-presses (lane 4's round 350; settled with lane 8's window by this rule,
-which needs no change on the window's side). A script that cannot be read
-leaves the first port empty. A file that cannot be
-read is reported and no gamepad is plugged in.
+**Who owns the first port.** While `HALO2_PORT_GAMEPAD_SCRIPT` names a
+file that can be opened, the script owns the first port from the
+program's start: `port_gamepad_claim` never hands it out, so the window's
+keyboard and mouse, which claims the lowest free port at the game's first
+frame (before `XInitDevices` starts the script), gets the second port and
+can no longer hide the script's presses (lane 4's round 350; settled with
+lane 8's window by this rule). A file that cannot be read is reported and
+no gamepad is plugged in. Since round 281 (lane 8's round 329 request) the
+rule is one call, `port_gamepad_script_port()` (host_input.h): 0 while the
+file can be opened, -1 when it cannot (or no file is named), the answer
+fixed by the start once `XInitDevices` has started the script; the claim
+asks it, so a file that cannot be opened leaves its port to a claim (before,
+the first port stayed empty), as the window's own copy of the rule
+(`port_window_script_port`) already had it, and the window can ask the call
+instead. The script also keeps its own copy of the file's name from its
+start, so a later change of the variable (on Windows, `_putenv` frees the
+old value) leaves a followed file's reads alone.
 `port_gamepad_script_check(path)` (host_input.h) reads a script without
 running it: its number of steps, or -1. The same lines a person would
 press on lane 7's `port/link.py --press` timeline work here, with no extra

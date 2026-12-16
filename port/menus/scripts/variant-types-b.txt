@@ -1,0 +1,78 @@
+# port/menus/scripts/variant-types-b.txt: a scripted gamepad (port/runtime's
+# format) for the variant options of the fifth, sixth and seventh game types of the
+# settings' game types list (0x3c; round 242's variant-options.txt took the
+# first). Lane 3's slow presses to the main menu (campaign-slow.txt's, at 60,
+# 105 and 150 s, once the title screen is up), then the settings and their
+# game variants; for each of the three types: A on it (its variant list,
+# 0xf), a new variant (A saves one with the offered name, start on the name
+# keyboard opens the variant editing screen, 0xb2), and the three entries of
+# the editing screen whose category depends on the game type
+# (c_variant_editing_options_list::handle_item: the first, third and fourth;
+# each opens c_screen_45d140, screen 0xdd, and the runner reads the category)
+# opened and closed with B; B saves the variant back to the list and B
+# returns to the game types, then one down to the next type. The new variants
+# are left saved (variants.txt deletes one; the scratch root goes after the
+# run). Then B back out to the main menu. No level is started. Times are
+# seconds after the game's input start-up; each step's comment names the
+# screen the press is meant for and, in brackets, the screen id the game
+# source gives it (port/menus/README.md). A d-pad press is held 8 s and the
+# runner's gate makes it move the focus exactly once.
+# menus: --seconds 1435
+60    press start-button 8    # title screen [0x9]: start
+105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
+210   press dpad-up 8         # main menu [0x6]: focus up, past the first entry to the last (settings; the list wraps)
+222   press a-button 8        # main menu [0x6]: A on settings
+247   press dpad-down 8       # settings [0x13]: focus to its second entry (the game variants)
+259   press a-button 8        # settings [0x13]: A on the game variants
+284   press dpad-down 8       # game variants, the game types [0x3c]: focus down to the second game type
+309   press dpad-down 8       # game variants, the game types [0x3c]: focus down to the third game type
+334   press dpad-down 8       # game variants, the game types [0x3c]: focus down to the fourth game type
+359   press dpad-down 8       # game variants, the game types [0x3c]: focus down to the fifth game type
+371   press a-button 8        # game variants, the game types [0x3c]: A on the fifth game type
+396   press a-button 8        # the game type's variants [0xf]: A on its first entry (a new variant)
+421   press start-button 8    # variant name keyboard [0xa7]: start (the offered name)
+446   press a-button 8        # variant editing [0xb2]: A on its first entry (the game type's own settings)
+471   press b-button 8        # variant settings, the type's first category [0xdd]: B back to the variant editing
+496   press dpad-down 8       # variant editing [0xb2]: focus to its second entry
+521   press dpad-down 8       # variant editing [0xb2]: focus to its third entry
+533   press a-button 8        # variant editing [0xb2]: A on the third entry (by game type)
+558   press b-button 8        # variant settings, the type's second category [0xdd]: B back to the variant editing
+583   press dpad-down 8       # variant editing [0xb2]: focus to its fourth entry
+595   press a-button 8        # variant editing [0xb2]: A on the fourth entry (by game type)
+620   press b-button 8        # variant settings, the type's third category [0xdd]: B back to the variant editing
+645   press b-button 8        # variant editing [0xb2]: B saves the variant, back to the variant list
+670   press b-button 8        # the game type's variants [0xf]: B back to the game types
+695   press dpad-down 8       # game variants, the game types [0x3c]: focus down to the sixth game type
+707   press a-button 8        # game variants, the game types [0x3c]: A on the sixth game type
+732   press a-button 8        # the game type's variants [0xf]: A on its first entry (a new variant)
+757   press start-button 8    # variant name keyboard [0xa7]: start (the offered name)
+782   press a-button 8        # variant editing [0xb2]: A on its first entry (the game type's own settings)
+807   press b-button 8        # variant settings, the type's first category [0xdd]: B back to the variant editing
+832   press dpad-down 8       # variant editing [0xb2]: focus to its second entry
+857   press dpad-down 8       # variant editing [0xb2]: focus to its third entry
+869   press a-button 8        # variant editing [0xb2]: A on the third entry (by game type)
+894   press b-button 8        # variant settings, the type's second category [0xdd]: B back to the variant editing
+919   press dpad-down 8       # variant editing [0xb2]: focus to its fourth entry
+931   press a-button 8        # variant editing [0xb2]: A on the fourth entry (by game type)
+956   press b-button 8        # variant settings, the type's third category [0xdd]: B back to the variant editing
+981   press b-button 8        # variant editing [0xb2]: B saves the variant, back to the variant list
+1006  press b-button 8        # the game type's variants [0xf]: B back to the game types
+1031  press dpad-down 8       # game variants, the game types [0x3c]: focus down to the seventh game type
+1043  press a-button 8        # game variants, the game types [0x3c]: A on the seventh game type
+1068  press a-button 8        # the game type's variants [0xf]: A on its first entry (a new variant)
+1093  press start-button 8    # variant name keyboard [0xa7]: start (the offered name)
+1118  press a-button 8        # variant editing [0xb2]: A on its first entry (the game type's own settings)
+1143  press b-button 8        # variant settings, the type's first category [0xdd]: B back to the variant editing
+1168  press dpad-down 8       # variant editing [0xb2]: focus to its second entry
+1193  press dpad-down 8       # variant editing [0xb2]: focus to its third entry
+1205  press a-button 8        # variant editing [0xb2]: A on the third entry (by game type)
+1230  press b-button 8        # variant settings, the type's second category [0xdd]: B back to the variant editing
+1255  press dpad-down 8       # variant editing [0xb2]: focus to its fourth entry
+1267  press a-button 8        # variant editing [0xb2]: A on the fourth entry (by game type)
+1292  press b-button 8        # variant settings, the type's third category [0xdd]: B back to the variant editing
+1317  press b-button 8        # variant editing [0xb2]: B saves the variant, back to the variant list
+1342  press b-button 8        # the game type's variants [0xf]: B back to the game types
+1367  press b-button 8        # game variants, the game types [0x3c]: B back to the settings
+1392  press b-button 8        # settings [0x13]: B back to the main menu
+1417  press dpad-up 8         # main menu [0x6]: the menu still answers (focus moves up)
