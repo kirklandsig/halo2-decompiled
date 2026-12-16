@@ -3423,6 +3423,15 @@ struct s_unit_event
 // owner argument's dead home, `mov byte [esp+0x54], dl`), not kept. Reading: the allocator ranks the permutation
 // pointer 66 above the region index 58; the entry block counts 17 referenced values (five of them at no cost), and
 // two fewer there would give the index the tie it wins. Body unchanged at 420.
+// M3 lane 16 r278 (fast screens with 0xdaaa0, 0xdae60, 0xdb760 and 0xd5de0, MATCH each run; control 420 at 1868 B, +0xc).
+// Allocator view as before: the permutation pointer 66 (entry +136 at n17) colours ahead of the region index 58 (+34,
+// +16 in the mode block, +16 at the update); only the mode block raises the index alone (+2 per counted value there,
+// -1 for the pointer), so three more values counted there would flip the pair. Forms: a pool pointer local ahead of the
+// 0x60 test for the three drop blocks' type tests with the weapon lookups through unit_action_pool_hand_weapon_get on
+// that local 420 (same code), on the global 462, and the type tests alone through it 462; unit_get_current_weapon
+// declared `__forceinline` in its header 420 (same code: the weapon lookup still merges with the type test's datum
+// address, and 0x185be0 drops to 2 in the reduced image); the region pointer from the parameter with the 0xa8360
+// argument and the update both through the reference 420 (same code). Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)

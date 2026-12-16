@@ -135,7 +135,8 @@ PRIVATE __forceinline bool clip_points_equal_23a6f0(point2f const *from, point2f
 }
 
 /* two pi, set up at run time */
-real g_55e470;
+extern real const g_43f17c;
+real g_55e470 = g_43f17c;
 
 long function_239d50(long count, point2f const *points, point2f *hull);
 short function_239e50(short count, point2f const *points, short *indices);

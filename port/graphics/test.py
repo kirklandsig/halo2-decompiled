@@ -152,6 +152,14 @@ NOTES_MODE = "headless-notes"
 # are many, and one is written again between two draws of a frame): its
 # frames must be the headless device's byte for byte
 HASH_MODE = "vulkan-hash"
+# round 355: the Vulkan backend without the early depth test
+# (HALO2_PORT_VULKAN_DEPTH_READ=0), in pixel_test.cpp (whose depth draws
+# test less, less or equal and greater): its frames and depth words must
+# be the headless device's byte for byte, as the runs with the test on;
+# the test counts the shapes with the early test at its end (frame 6's
+# draws on w, less or equal and equal, among them): some in the runs on
+# Vulkan with it, none without
+EARLY_OFF_MODE = "vulkan-no-early-depth"
 
 # a game object: the port's clang command, taken from port/probe.py's own
 # command() (the msvc-elf target, gnu++11, the fastcall default, the whole
@@ -530,12 +538,14 @@ def run_frame_tests(objs, log, report, require_vulkan):
         apart = {}
         depth_words = {}
         window_off = []
+        early = {}
         for mode in ("headless", "headless-one-thread", "vulkan", "vulkan-check", "vulkan-host-blend", "headless-newest",
                      "vulkan-refused", TURNS_MODE) + WINDOW_MODES + EVERY_MODES + VERTEX_MODES + (NOTES_MODE,
-                                                                                                    HASH_MODE):
+                                                                                                    HASH_MODE,
+                                                                                                    EARLY_OFF_MODE):
             if (mode in EVERY_MODES or mode == NOTES_MODE) and stem != "frame_test":
                 continue
-            if mode == HASH_MODE and stem != "pixel_test":
+            if mode in (HASH_MODE, EARLY_OFF_MODE) and stem != "pixel_test":
                 continue
             if mode in VERTEX_MODES and stem == "frame_test":
                 continue
@@ -559,7 +569,7 @@ def run_frame_tests(objs, log, report, require_vulkan):
                          "HALO2_PORT_VULKAN_RING_PARTS", "HALO2_PORT_VULKAN_RING_ROOM",
                          "HALO2_PORT_FRAME_NOTES", "HALO2_PORT_VERTEX_PLAN", "HALO2_PORT_VERTEX_REUSE",
                          "HALO2_PORT_VULKAN_WIDE_INTEGERS", "HALO2_PORT_VULKAN_DEPTH_COLOUR",
-                         "HALO2_PORT_VULKAN_TEXTURE_COMPARE"):
+                         "HALO2_PORT_VULKAN_TEXTURE_COMPARE", "HALO2_PORT_VULKAN_DEPTH_READ"):
                 env.pop(name, None)
             # round 350: no window in any run but the window's own, whatever
             # the caller's environment holds
@@ -600,6 +610,8 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 env["HALO2_PORT_VERTEX_PLAN"] = "check"
             if mode == HASH_MODE:
                 env["HALO2_PORT_VULKAN_TEXTURE_COMPARE"] = "0"
+            if mode == EARLY_OFF_MODE:
+                env["HALO2_PORT_VULKAN_DEPTH_READ"] = "0"
             if mode == TURNS_MODE:
                 env["HALO2_PORT_VULKAN_RING_PARTS"] = "1"
                 env["HALO2_PORT_VULKAN_RING_ROOM"] = str(TURNS_ROOM)
@@ -714,6 +726,21 @@ def run_frame_tests(objs, log, report, require_vulkan):
                     test, mode, "%d up to the frame file's frame %d, %d command buffers waited for before recording "
                     "into them again" % (given[0][0], FRAME_FILE_NUMBER, given[0][1]) if fine else
                     "FAILS (%r)" % given))
+                if not fine:
+                    status = 1
+                # round 354 (lane 2's request of its round 239): the device
+                # waits for the software path's queued draws at the top of
+                # every present (one a frame up to the frame file's frame,
+                # whose notes are taken at its present) and before the
+                # frame file and the locks (more in all)
+                waits = next(([int(x) for x in line.split("\t")[1].split(", ")] for line in lines
+                              if line.startswith("waits for the software path's queued draws")), None)
+                number = next((int(line.split("\t")[1]) for line in lines if line.startswith("frame\t")), 0)
+                fine = waits is not None and number == FRAME_FILE_NUMBER and waits[1] == number and waits[0] > waits[1]
+                report.append("software path's waits (%s, %s): %s" % (
+                    test, mode, "%d at the tops of the %d presents up to the frame file's frame %d, %d in all" % (
+                        waits[1], number, FRAME_FILE_NUMBER, waits[0]) if fine else
+                    "FAILS (%r, frame %d)" % (waits, number)))
                 if not fine:
                     status = 1
             if stem == "pixel_test" and mode in ("headless", "vulkan", "vulkan-check") and \
@@ -892,6 +919,7 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 (", the window on (the library's %s driver)" % WINDOW_DRIVER if mode in WINDOW_MODES else "") +
                 (", a ring's part used up every few triangles" if mode == TURNS_MODE else "") +
                 (", the textures' hash at each draw (as before round 352)" if mode == HASH_MODE else "") +
+                (", without the early depth test (as before round 355)" if mode == EARLY_OFF_MODE else "") +
                 (", the vertex stage as before round 352" if mode == "headless-vertex-words" else "") +
                 (", the vertex plan's check" if mode == "headless-vertex-check" else ""),
                 good, sum(1 for state, _ in depth_checks if state == "PASS"),
@@ -909,6 +937,24 @@ def run_frame_tests(objs, log, report, require_vulkan):
                     report.append("%s (%s): stopped early or failed (exit %s)" % (test, mode, result["status"]))
             if frame_file.exists():
                 files[mode] = frame_file
+            if mode in ("vulkan", "vulkan-check", EARLY_OFF_MODE) and stem == "pixel_test" and \
+                    backend.startswith("vulkan"):
+                # round 355: the shapes with the early depth test, as the test
+                # counted them at its end
+                counted = [line.split()[3] for line in result["output"].splitlines()
+                           if line.startswith("early depth shapes ")]
+                early[mode] = int(counted[0]) if counted and counted[0].isdigit() else -1
+        if early:
+            # round 355: the early depth test on in the runs on Vulkan, off
+            # with its switch at 0 (the frames compared above and below)
+            fine = all(count > 0 for mode, count in early.items() if mode != EARLY_OFF_MODE) and \
+                early.get(EARLY_OFF_MODE, 0) == 0 and len(early) == 3
+            report.append("early depth test (%s): %s" % (test, "%d shapes test the depth early on Vulkan, %d with "
+                          "the check, %d with HALO2_PORT_VULKAN_DEPTH_READ=0" % (
+                              early.get("vulkan", -1), early.get("vulkan-check", -1), early.get(EARLY_OFF_MODE, -1))
+                          if fine else "FAILS (%r)" % early))
+            if not fine:
+                status = 1
         # round 350: the window off in every run without the switch
         off_fine = bool(window_off) and all(fine for _, fine in window_off)
         report.append("window (%s): %s" % (test, "off in the %d runs without the switch: no frame shown, nothing "
@@ -951,8 +997,8 @@ def run_frame_tests(objs, log, report, require_vulkan):
         if any(drawn.values()):
             # the frames with no copy of their own: the same in every run
             first = drawn.get("headless", [])
-            others = [mode for mode in drawn if mode in ("vulkan", "vulkan-check", TURNS_MODE, HASH_MODE) + WINDOW_MODES +
-                      VERTEX_MODES and mode in files]
+            others = [mode for mode in drawn if mode in ("vulkan", "vulkan-check", TURNS_MODE, HASH_MODE, EARLY_OFF_MODE) +
+                      WINDOW_MODES + VERTEX_MODES and mode in files]
             same = bool(first) and all(drawn[mode] == first for mode in others)
             # equal checksums are the whole frame byte for byte; else the run
             # with the check has counted the pixels apart (its own checks)
@@ -1054,7 +1100,8 @@ def run_names(modes):
               "with the check and the host device's blend" if mode == "vulkan-host-blend" else
               "with the window on (the frame the window got)" if mode == "vulkan-window" else
               "with a ring's part used up every few triangles" if mode == TURNS_MODE else
-              "with the textures' hash at each draw (as before round 352)" if mode == HASH_MODE else "plain"
+              "with the textures' hash at each draw (as before round 352)" if mode == HASH_MODE else
+              "without the early depth test (as before round 355)" if mode == EARLY_OFF_MODE else "plain"
               for mode in modes if mode.startswith("vulkan")]
     names = ["the Vulkan backend's (%s)" % " and ".join(vulkan)] if vulkan else []
     if "headless-one-thread" in modes:
