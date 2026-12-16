@@ -1618,8 +1618,8 @@ the betrayer's byte at +0xc4 was 0 on every one of their copies for as
 long as they were dead; in the second game it was 1 for 5 of 14, and
 those 5 and no others opened the window. Of all 32 runs, no window opened
 in a first game (0 of 46 kills) and 23 opened in a second (of 52). What
-sets that byte (and why only in the second game) was not traced; it is
-the game's state, which the port copies as it is.
+sets that byte, and why only in the second game, round 279 traced (the
+next section): a console's third team kill.
 
 **The console's boot count is not the reason.** The gate after the window
 (`function_2259f0`) allows a boot while the console's decaying count
@@ -1630,6 +1630,71 @@ preferences, so the count was 0 at the start of each game in every copy;
 the presses raised it to 1, 2 and 3, and from 3 the gate stayed shut (45
 printed states with the window open and the gate shut). So each copy can
 ask for at most three boots, all of them in the second game here.
+
+### Map L: what opens the boot window (2026-12-16, round 279)
+
+Round 278 found that the boot window opens on a victim's copy only when
+the betrayer's player record has its byte at +0xc4 set, and that the
+byte was never set in a first game. The game's source says what sets it:
+it is the betrayer's own console that marks its player after a third
+team kill, and the mark reaches every copy through the session.
+
+1. **A team kill is counted on the betrayer's own console.** On the host,
+   `function_1ea770` (`src/unknown_1e9700.cpp`) calls `function_225880`
+   for a friendly kill whose killer is local there; on a client,
+   `function_1e9ad0` does the same for each betrayal the host's
+   statistics packet adds to a local player (column 5; column 8 calls
+   `function_225910`).
+2. **The console's decaying level** (`src/unknown_225700.cpp`, kept in
+   the console's preferences): `function_225880` adds 1; at 2.9999 or
+   more (the network configuration's threshold, `src/unknown_0662e0.cpp`)
+   it sets the player slot's flag at +0x46c and sends the slot's profile
+   record again (`function_18fe9e`, `src/unknown_190001.cpp`), whose byte
+   +0x80 is that flag. So the third team kill sets it. `function_225910`
+   adds 0.5 and truncates, which leaves a whole level as it was.
+   `function_225730`, from the game loop, takes 1 off every 600,000 ms
+   (10 minutes) and clears the flag below the threshold.
+3. **The session** (`network_session_interface_update_session`,
+   `src/unknown_054fe0.cpp`): the host copies each player's requested
+   byte +0x80 into the properties it holds.
+4. **The game**: the host's simulation watcher (`function_83610`,
+   `src/unknown_083a40.cpp`) sees a player's configuration differ and
+   sends a configuration update; each copy applies it
+   (`function_854c0`, then `function_14be90`, `src/unknown_14b560.cpp`),
+   which writes the configuration at +0x44 of the player record: its
+   byte +0x80 is the record's +0xc4. A game that starts takes the
+   configurations the session holds then.
+5. `function_162c50` opens the window on the victim's copy while that
+   byte is set.
+
+**Why the first game has none: no console reached three team kills in
+it.** Round 278's 32 runs, read again: of the 98 team kills the host
+recorded, the window opened for every one whose betrayer's console had
+made its third team kill (in the run, both games counted) by then, or
+made it while the victim was still dead (5, each at the same game time
+as the third), and for no
+other: 98 of 98 as the rule says. The most any console made in a first
+game was 2 (46 first-game kills, 0 windows); in the second game 23 of 52
+opened. Each copy runs with fresh preferences, so every console's level
+is 0 when a run starts, and a 70 s game seldom has three team kills by one
+player. The port runs this as the game's source has it; nothing here is
+the port's.
+
+**Six more runs with a print at each step** (round 279: map L, four
+consoles, 70 s games, no X while dead; the prints were in a scratch copy
+of the source, not in the tree). The consoles counted 17 team kills
+between them. Three consoles reached level 3, and those three alone set
+the flag. Each time, the host's session copied the byte. Every copy
+changed that player's record byte +0xc4 from 0 to 1 during the game, in
+the code that applies a configuration update (`function_854c0`). Six
+windows opened, every one naming one of those three players. One of the
+three made all three of its team kills in a first game, and the windows
+opened in that game. So the first game has nothing of its own: it
+seldom has three team kills by one player. Once set, the byte stays for
+the run: the next game started with it already set on every copy. One
+run passed; the other five failed only the seat check (a copy's own
+player takes a seat with the X button; six times in five runs), which
+round 278 found fails more often without X while dead.
 
 ## Waits on plain memory
 

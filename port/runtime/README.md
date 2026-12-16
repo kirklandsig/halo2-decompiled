@@ -164,7 +164,7 @@ and counts its tests ("C calls for the port's host code").
 | `host_faults.h` | `port_sse_fixup_install()` | (2026-12-15) puts the fix-up of aligned SSE moves (below, "Aligned SSE moves at addresses that are not aligned") in front of whatever handles faults now, or takes it away when `HALO2_PORT_SSE_FIXUP` is `0` (read at each call): 1 when it is in place, 0 when off. The runtime calls it itself when the program starts; host code that sets a SIGSEGV action of its own later (the online lane's test host) calls it after, so what the fix-up does not make goes on to that action |
 | `host_faults.h` | `port_sse_fixup_moves(places)` | the moves the fix-up has made since the program started, and the places (instructions) it made them for, the first 64 kept |
 | `host_faults.h` | `port_host_interrupt()` | (round 278, lane 8's request for the window's close) ends the run the way the host's Ctrl+C does, with one line on the standard error. On Linux (`sse_fixup.c`) the interrupt signal to the program's own process: with the default action (the port sets no handler) the process ends at once, as at Ctrl+C; an "ignore" action (a run started in the background by a shell without job control) is set back to the default first, and the signal is let in on the calling thread; with a handler the program has set, that handler runs and the call returns. On Windows (`windows/start.c`) the start-up's own way for Ctrl+C: a thread of the program's calls `exit(0xc000013a)`, the call returns at once, a Ctrl+C after it ends the process there and then, and a second interrupt does nothing. `sse_fixup_test.cpp` checks Linux's in four child processes (the default, ignored, a handler, blocked on the calling thread); the start-up's test checks Windows's ("host-interrupt") |
-| `host_wave.h` | `port_host_wave_calls(library)` | (round 278; Windows only, in `host_windows.c`) the system's wave calls (`winmm.dll`'s seven `waveIn` and six `waveOut` calls the sound device's output and the voice headset use), loaded once for the whole program, with the two lanes' forms of a sound and a block; below, "The host layer for the port's other folders" |
+| `host_wave.h` | `port_host_wave_calls(library)` | (round 278; Windows only, in `host_windows.c`) the system's wave calls (`winmm.dll`'s seven `waveIn` and six `waveOut` calls the sound device's output and the voice headset use, and since round 279 `waveOutPause` and `waveOutRestart`), loaded once for the whole program, with the two lanes' forms of a sound and a block; below, "The host layer for the port's other folders" |
 | `host_memory.h` | `port_host_physical_protect_call(call)` | (2026-12-14, for stop 13, lane 7's round 309 request) host code that keeps a copy of the game's memory of its own, such as the graphics backend's images of render targets, gives the runtime a call to hear when part of the game's physical memory has a new user, so it can drop those copies: the memory's new user writes it next, and a copy written back later would overwrite that (stop 13, `port/link/README.md`). The game calls the platform's page-protection call right after it hands memory on (the texture cache's lend and taking back, a render surface made in lent memory, a map's block, the game state's memory, the movie player's; the header lists each caller and its protection), so once the pages' protection has changed the runtime's page-protection call makes the call with the pages (the game's addresses, rounded out to whole pages) and the game's `PAGE_` word as it passed it; not for a change the runtime refused or the host could not make. On the game's thread, with no runtime lock held. One call at a time (each replaces the one before; NULL, the start, is none); the same code on Windows. A registration call rather than a name the runtime would call weakly: a weak name left undefined counts as a platform name to implement in `port/link.py`'s groups. `memory_test.cpp` gives a call and checks what it gets, on both hosts |
 
 
@@ -393,11 +393,17 @@ build gets the port's own:
    and conditions, `clock_gettime`, `nanosleep`) over the C library's
    underscore calls (`_open`, `_read`, `_lseeki64`, `_stat64`,
    `_findfirst64`, `_beginthread`) and Windows calls the game does not use
-   (`SleepEx`, slim locks and condition variables, `GetThreadId`,
+   (`SleepEx`, slim locks and condition variables,
    `NtQueryPerformanceCounter`, `VirtualAllocEx`, `VirtualFreeEx`,
    `GlobalMemoryStatusEx`, `GetDiskFreeSpaceExW`, `TlsAlloc`). Port code
    for Windows outside the runtime (graphics, sound, online backends) must
-   follow the same rule, or call through `GetProcAddress`.
+   follow the same rule, or call through `GetProcAddress`, as the host
+   layer does for the thread id: the system's `GetCurrentThreadId` (a
+   namesake) is looked up once by name in kernel32.dll, since it reads the
+   id in user mode, where `GetThreadId` of the current thread (the
+   fallback) asks the system, under Wine the Wine server (the host layer
+   test's note: 35 to 65 us a call against 2.2 to 2.3 ns; the host layer
+   asks at every mutex lock, unlock and condition wait).
 3. **The platform layer never marks these `dllimport`.** A game object
    would then import the name itself.
 
@@ -735,7 +741,11 @@ and a crash on a thread of its own, whose stack ends just above it (the
 same; the old scan ended that one with the access violation's code);
 `abort` (status 3); the timed run (status 5 after 1 s; since round 278
 its exit-time functions run on another thread, `on_exit` gets 5, and the
-main thread's place is named with at least two callers), a timed run
+main thread's place is named with at least two callers; since round 279
+the time limit's thread calls `exit` only once the fallback's thread
+runs: on a busy host 4 of 120 timed runs had ended with Wine's signal 11,
+the process ending while that thread was still starting, and 0 of 160
+did with the wait), a timed run
 whose exit-time function never finishes (the fallback's line and 5, the
 function's last line never written), a timed run whose `main` returns at
 once (`main`'s status, nothing said about the limit), a crash four calls
@@ -964,7 +974,10 @@ a table of the thirteen calls the two use (`waveInOpen`,
 `waveInUnprepareHeader`, `waveInClose`; `waveOutOpen`,
 `waveOutPrepareHeader`, `waveOutWrite`, `waveOutReset`,
 `waveOutUnprepareHeader`, `waveOutClose`) with the forms of a sound and
-of a block, and says whether the input set and the output set are whole.
+of a block, and says whether the input set and the output set are whole;
+two more, `waveOutPause` and `waveOutRestart` (round 279: lane 11's
+output now holds a new device still until its blocks are in), are in the
+table outside the output's set, NULL in a library without them.
 The library is named by its file name (NULL for `winmm.dll`), so each
 lane's test keeps its own stand-in through its own variable; a name is
 loaded once and kept until the program ends (never unloaded, since a
@@ -976,7 +989,7 @@ block, the standard-call convention, which a cast in each file could
 get wrong) and one load of the library; nothing else changes for either
 lane. Each lane keeps its own loader until it moves to this one. The
 host layer's test loads the system's library under Wine (all thirteen
-found; the same table for its name and NULL), a name that is not there
+found, and the two more; the same table for its name and NULL), a name that is not there
 (NULL), and its own library with a stand-in `waveOutOpen` alone (that
 call found and called, the rest NULL, neither set whole); no device is
 opened.

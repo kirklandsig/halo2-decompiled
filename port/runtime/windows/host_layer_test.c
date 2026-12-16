@@ -84,6 +84,11 @@ __declspec(dllimport) long __stdcall NtWaitForSingleObject(void *handle, unsigne
 	const long long *timeout);
 __declspec(dllimport) long __stdcall NtClose(void *handle);
 unsigned long port_host_thread_id(void);
+int port_host_thread_id_source(void);
+/* the id of the current thread's handle: what port_host_thread_id gave
+   before it took the system's current-thread-id call, the reference here */
+__declspec(dllimport) void *__stdcall GetCurrentThread(void);
+__declspec(dllimport) unsigned long __stdcall GetThreadId(void *thread);
 #include "../host_wave.h"
 #endif
 
@@ -126,6 +131,26 @@ static void *say_its_id(void *argument)
 {
 	*(unsigned long *)argument = port_host_thread_id();
 	return NULL;
+}
+
+/* a thread's two ids: the host layer's and its handle's */
+struct thread_ids
+{
+	unsigned long layer, handle;
+};
+
+static void *say_both_ids(void *argument)
+{
+	struct thread_ids *ids = (struct thread_ids *)argument;
+	ids->layer = port_host_thread_id();
+	ids->handle = GetThreadId(GetCurrentThread());
+	return NULL;
+}
+
+/* seconds between two readings of the steady clock */
+static double seconds_between(const struct timespec *from, const struct timespec *to)
+{
+	return (double)(to->tv_sec - from->tv_sec) + (double)(to->tv_nsec - from->tv_nsec) / 1e9;
 }
 #endif
 
@@ -423,6 +448,64 @@ int main(void)
 		made = pthread_create(&thread, NULL, try_from_another_thread, line) == 0;
 		TEST_CHECK("pthread_mutex_trylock", "and succeeds once it is free", made && pthread_join(thread, NULL) == 0 && g_try_result == 0);
 #ifdef _WIN32
+		/* the thread id the mutexes and conditions use: the system's
+		   current-thread-id call (looked up by name; it reads the id in
+		   user mode), the same id as the current thread's handle gives
+		   (that call asks the system: under Wine a request to the Wine
+		   server), on the main thread and 8 more, each its own */
+		{
+			struct thread_ids ids[9];
+			pthread_t threads[8];
+			struct timespec from, to;
+			double layer_seconds, handle_seconds, lock_seconds;
+			volatile unsigned long sink = 0;
+			int i, j, same = 1, distinct = 1, started = 0;
+			TEST_CHECK("port_host_thread_id", "comes from the system's current-thread-id call, looked up by name",
+				port_host_thread_id_source() == 1);
+			say_both_ids(&ids[0]);
+			for (i = 0; i < 8; i++)
+				if (pthread_create(&threads[i], NULL, say_both_ids, &ids[i + 1]) == 0)
+					started++;
+				else
+					ids[i + 1].layer = ids[i + 1].handle = 0;
+			for (i = 0; i < 8; i++)
+				pthread_join(threads[i], NULL);
+			for (i = 0; i < 9; i++)
+			{
+				same = same && ids[i].layer != 0 && ids[i].layer == ids[i].handle;
+				for (j = 0; j < i; j++)
+					distinct = distinct && ids[i].layer != ids[j].layer;
+			}
+			TEST_CHECK("port_host_thread_id", "is the id of the thread's own handle, on the main thread and 8 more, each its own",
+				started == 8 && same && distinct);
+			/* the time a call takes: the system's call reads memory, the
+			   handle's id is a request; 100,000 of the first and 1,000 of
+			   the second, and 100,000 lock and unlock pairs */
+			clock_gettime(CLOCK_MONOTONIC, &from);
+			for (i = 0; i < 100000; i++)
+				sink += port_host_thread_id();
+			clock_gettime(CLOCK_MONOTONIC, &to);
+			layer_seconds = seconds_between(&from, &to);
+			clock_gettime(CLOCK_MONOTONIC, &from);
+			for (i = 0; i < 1000; i++)
+				sink += GetThreadId(GetCurrentThread());
+			clock_gettime(CLOCK_MONOTONIC, &to);
+			handle_seconds = seconds_between(&from, &to);
+			clock_gettime(CLOCK_MONOTONIC, &from);
+			for (i = 0; i < 100000; i++)
+			{
+				pthread_mutex_lock(&g_guard);
+				pthread_mutex_unlock(&g_guard);
+			}
+			clock_gettime(CLOCK_MONOTONIC, &to);
+			lock_seconds = seconds_between(&from, &to);
+			printf("NOTE port_host_thread_id: %.1f ns a call (100,000 calls); the handle's id %.1f us a call (1,000 calls); "
+				"a mutex lock and unlock %.1f ns (100,000 pairs)\n", layer_seconds * 1e4, handle_seconds * 1e3,
+				lock_seconds * 1e4);
+			TEST_CHECK("port_host_thread_id", "asks the system nothing: 100,000 calls take under half a second",
+				layer_seconds < 0.5);
+		}
+
 		/* pthread_join returns once the thread has ended, not only its
 		   routine (as glibc's join): 200 threads, each looked at at once
 		   after its join. A thread that has ended can no longer be opened
@@ -542,13 +625,15 @@ int main(void)
 		TEST_CHECK("port_host_wave_calls", "loads the system's library and finds its seven input and six output calls",
 			system != NULL && system->input && system->output && system->in_open && system->in_add &&
 			system->out_open && system->out_write && system->out_close);
+		TEST_CHECK("port_host_wave_calls", "and the output's pause and restart",
+			system != NULL && system->out_pause && system->out_restart);
 		TEST_CHECK("port_host_wave_calls", "loads a library once: the same table for the system's name and NULL",
 			system != NULL && named == system && port_host_wave_calls("") == system);
 		TEST_CHECK("port_host_wave_calls", "NULL for a library that is not there",
 			port_host_wave_calls("port_no_such_wave.dll") == NULL);
 		TEST_CHECK("port_host_wave_calls", "a stand-in with one call: that call, the rest NULL, neither set whole",
 			own != NULL && own != system && own->out_open && !own->out_write && !own->in_open && !own->input &&
-			!own->output);
+			!own->output && !own->out_pause && !own->out_restart);
 		TEST_CHECK("port_host_wave_calls", "and the call is the stand-in's",
 			own != NULL && own->out_open && own->out_open(&device, PORT_WAVE_DEFAULT_DEVICE, NULL, 0, 0, 0) == 7 &&
 			device == (void *)0x1234);

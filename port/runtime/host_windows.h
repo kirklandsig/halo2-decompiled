@@ -20,8 +20,9 @@
    "duplicate symbol"). So the runtime reaches the host's services only
    through other names: the C library's _open, _read, _write, _lseeki64,
    _stat64, _findfirst64, _beginthread; SleepEx for Sleep, slim locks and
-   condition variables for the mutexes and semaphores, GetThreadId for
-   GetCurrentThreadId, NtQueryPerformanceCounter for the counter,
+   condition variables for the mutexes and semaphores, the system's
+   GetCurrentThreadId looked up by name (GetProcAddress, so never
+   imported) for the thread id, NtQueryPerformanceCounter for the counter,
    VirtualAllocEx and VirtualFreeEx for VirtualAlloc and VirtualFree,
    GlobalMemoryStatusEx and GetDiskFreeSpaceExW. port/runtime/test.py
    --windows checks the rule on the link map (every one of the 41 defined
@@ -367,8 +368,13 @@ int pthread_join(pthread_t thread, void **result);
 int pthread_detach(pthread_t thread);
 int sched_yield(void);
 
-/* the calling thread's id (GetThreadId of the current thread) */
+/* the calling thread's id: the system's current-thread-id call, looked
+   up by name once (it reads the id in user mode; GetThreadId of the
+   current thread, the fallback, asks the system, under Wine the Wine
+   server). port_host_thread_id_source says which one answers: 1 for the
+   system's call, 0 for the fallback */
 unsigned long port_host_thread_id(void);
+int port_host_thread_id_source(void);
 
 /* one value per thread (TlsAlloc's slots): a slot, or -1 */
 long port_host_thread_slot(void);

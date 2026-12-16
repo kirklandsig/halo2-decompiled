@@ -503,8 +503,8 @@ static int __stdcall port_console_event(unsigned long event)
    limit's report */
 static void *port_main_thread;
 static unsigned long port_main_stack_high;
-/* set by the time limit's thread once it runs */
-static volatile int port_watchdog_running;
+/* set by the time limit's thread once it runs, and by its fallback's */
+static volatile int port_watchdog_running, port_fallback_running;
 
 /* a number in decimal at text */
 static char *port_decimal(char *text, unsigned long value)
@@ -557,6 +557,7 @@ static void __cdecl port_time_fallback(void *unused)
 {
 	char text[160], *at = text;
 	(void)unused;
+	__atomic_store_n(&port_fallback_running, 1, __ATOMIC_SEQ_CST);
 	SleepEx(PORT_TIME_FALLBACK_SECONDS * 1000u, 0);
 	at = port_text(at, "port windows: the exit-time functions did not finish in ");
 	at = port_decimal(at, PORT_TIME_FALLBACK_SECONDS);
@@ -570,6 +571,7 @@ static void __cdecl port_time_fallback(void *unused)
 static void __cdecl port_watchdog(void *seconds)
 {
 	char text[160], *at = text;
+	int waited;
 	__atomic_store_n(&port_watchdog_running, 1, __ATOMIC_SEQ_CST);
 	SleepEx((unsigned long)(size_t)seconds * 1000u, 0);
 	at = port_text(at, "port windows: still running after ");
@@ -586,6 +588,14 @@ static void __cdecl port_watchdog(void *seconds)
 		_flushall();
 		ExitProcess(PORT_TIME_STATUS);
 	}
+	/* exit is not called before the fallback's thread runs (two seconds at
+	   most): under Wine a process that ends while one of its threads is
+	   still starting can end with signal 11 in place of its status, as the
+	   entry point's wait for this thread found before main. The start-up
+	   test's "timed" mode, on a busy host: 4 of 120 runs without the wait,
+	   0 of 160 with it */
+	for (waited = 0; waited < 2000 && !__atomic_load_n(&port_fallback_running, __ATOMIC_SEQ_CST); waited++)
+		SleepEx(1, 0);
 	exit(PORT_TIME_STATUS);
 }
 

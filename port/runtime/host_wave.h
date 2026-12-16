@@ -17,7 +17,9 @@
    The forms below are what the two callers pass (their own files say
    where each field comes from): a sound's form (the plain kind, 1), a
    block of sound as the library takes it (32 bytes), the block's flags
-   and the default device. */
+   and the default device. The output's pause and restart (the sound
+   output holds a new device still until its blocks are in) are two more
+   calls, outside the output's set. */
 #ifndef PORT_HOST_WAVE_H
 #define PORT_HOST_WAVE_H
 
@@ -82,6 +84,12 @@ struct port_wave_calls
 	unsigned int (PORT_WAVE_CALL *out_close)(void *device);
 	/* 1 when every call of the set was found */
 	int input, output;
+	/* two more output calls, outside the output's set (a library without
+	   them still has a whole output): the pause and the restart of a
+	   device, with which a caller holds a new device still until it has
+	   handed it its first blocks */
+	unsigned int (PORT_WAVE_CALL *out_pause)(void *device);
+	unsigned int (PORT_WAVE_CALL *out_restart)(void *device);
 };
 
 /* The library's calls: the table, or NULL when the library cannot be

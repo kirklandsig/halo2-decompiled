@@ -549,9 +549,40 @@ long port_host_local_offset(int64_t seconds)
 
 /* ---- threads ---- */
 
+/* the calling thread's id, asked for at every mutex lock, unlock and
+   condition wait. The system's own current-thread-id call reads it from
+   the thread's information block, with no request to the system; the id
+   of the current thread's handle (GetThreadId) is the same id but asks
+   the system for it, which under Wine is a request to the Wine server
+   (some 30 to 50 microseconds, one at a time for every Wine process), and
+   made a Windows build run at a third of the Linux build's pace. The
+   system's call has a name the game uses, which the runtime defines (see
+   host_windows.h), so it may not be imported: it is looked up once by
+   name in kernel32.dll. Threads that ask before the look-up is done make
+   it too (the same address); should it fail, the handle's id */
+typedef unsigned long (__stdcall *port_thread_id_call)(void);
+static port_thread_id_call port_thread_id_system;
+static int port_thread_id_looked_up;
+
 unsigned long port_host_thread_id(void)
 {
-	return GetThreadId(GetCurrentThread());
+	port_thread_id_call call = __atomic_load_n(&port_thread_id_system, __ATOMIC_ACQUIRE);
+	if (!call && !__atomic_load_n(&port_thread_id_looked_up, __ATOMIC_ACQUIRE))
+	{
+		void *library = LoadLibraryA("kernel32.dll");
+		call = library ? (port_thread_id_call)GetProcAddress(library, "GetCurrentThreadId") : NULL;
+		__atomic_store_n(&port_thread_id_system, call, __ATOMIC_RELEASE);
+		__atomic_store_n(&port_thread_id_looked_up, 1, __ATOMIC_RELEASE);
+	}
+	return call ? call() : GetThreadId(GetCurrentThread());
+}
+
+/* where the calling thread's id comes from: 1 for the system's
+   current-thread-id call, 0 for the thread handle's id (for the test) */
+int port_host_thread_id_source(void)
+{
+	port_host_thread_id();
+	return __atomic_load_n(&port_thread_id_system, __ATOMIC_ACQUIRE) != NULL;
 }
 
 /* milliseconds to a deadline on the real-time clock (0 when it passed);
@@ -1062,8 +1093,11 @@ static const struct
 	{"waveOutReset", offsetof(struct port_wave_calls, out_reset)},
 	{"waveOutUnprepareHeader", offsetof(struct port_wave_calls, out_unprepare)},
 	{"waveOutClose", offsetof(struct port_wave_calls, out_close)},
+	{"waveOutPause", offsetof(struct port_wave_calls, out_pause)},
+	{"waveOutRestart", offsetof(struct port_wave_calls, out_restart)},
 };
-#define PORT_WAVE_INPUT_CALLS 7 /* the first seven are the input's */
+#define PORT_WAVE_INPUT_CALLS 7  /* the first seven are the input's set */
+#define PORT_WAVE_OUTPUT_CALLS 6 /* the next six the output's; the last two are more */
 #define PORT_WAVE_CALLS ((int)(sizeof(port_wave_names) / sizeof(port_wave_names[0])))
 
 const struct port_wave_calls *PORT_HOST_CALL port_host_wave_calls(const char *library)
@@ -1091,11 +1125,11 @@ const struct port_wave_calls *PORT_HOST_CALL port_host_wave_calls(const char *li
 				/* a function's address into its place: bytes, since C has no
 				   conversion between the two kinds of pointer */
 				memcpy((char *)calls + port_wave_names[i].offset, &call, sizeof(call));
-				if (call)
+				if (call && i < PORT_WAVE_INPUT_CALLS + PORT_WAVE_OUTPUT_CALLS)
 					*(i < PORT_WAVE_INPUT_CALLS ? &found_in : &found_out) += 1;
 			}
 			calls->input = found_in == PORT_WAVE_INPUT_CALLS;
-			calls->output = found_out == PORT_WAVE_CALLS - PORT_WAVE_INPUT_CALLS;
+			calls->output = found_out == PORT_WAVE_OUTPUT_CALLS;
 			strcpy(port_wave_loaded[port_wave_count].name, name);
 			result = calls;
 			port_wave_count++;
