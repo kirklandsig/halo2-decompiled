@@ -6397,6 +6397,13 @@ bool __stdcall function_391f0(void *state);
 // expanded update and local tick 288/268. Current portal fields indexed directly 286
 // (recovers the cluster reload at +0x192 but frame 0x6c), optional current record by
 // selection or assignment 294/294, all live record reads with plane_distance_to_point 293.
+// AC785: 242 unchanged. The frame stays 0x74 with zero shared across the clock call.
+// Current portal block 274, with signed camera index 259 (recovers the reload, frame
+// 0x6c), block indexed at both uses 286, by signed index 286, once per remote cluster 287.
+// Saved camera components or plane_distance_to_point with opposite separations
+// 247/247, keeping the positive side 246/246, reducing each side 273/273. Side search
+// yielding the plane 270, bounded range 257, distance on hit 259 (drops the second end test).
+// Skip resolved fog 291, stop on zero distance 299, empty visible list return 294.
 // @retail 0x36b50
 void function_36b50()
 {
