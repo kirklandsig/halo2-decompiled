@@ -57,7 +57,9 @@
 
 #include "online_host.h"
 #include "online_host_system.h"
+#include "voice_codec.h"
 #include "voice_sound.h"
+#include "../sound/voice_source.h"
 
 /* ---- the last failure, per thread ---- */
 
@@ -994,10 +996,66 @@ static void port_voice_hear(unsigned int talker, const unsigned char *frame)
 	ear->frames++;
 }
 
+/* ---- the speakers (online_host.h, round 250) ----
+   Each talker's frames that carry speech are decoded with a decoder of
+   the talker's own and fed to the sound device's voice source, which
+   plays them only while the game has the talker on (port 4's priority; a
+   voice mail talker is on from the start). A frame the engine gave up
+   (NULL) is filled in by the decoder, as the headset fills it, once the
+   talker has spoken. Every frame goes, whether a headset takes it too or
+   not: the game decides by the priorities which of them plays. */
+static struct port_voice_decoder port_voice_speaker_decoders[PORT_VOICE_TALKERS];
+static unsigned char port_voice_speaker_started[PORT_VOICE_TALKERS];
+static unsigned int port_voice_speaker_frames[PORT_VOICE_TALKERS];
+
+/* a frame of the scripted headset: its marker and a good check word */
+static int port_voice_scripted(const unsigned char *frame)
+{
+	unsigned int port = frame[0] & 3, number = port_voice_get(frame + 1);
+	return (frame[0] & ~3) == PORT_VOICE_MARKER && port_voice_get(frame + 5) == port_voice_check(port, number);
+}
+
+static void port_voice_speak(unsigned int talker, const unsigned char *frame)
+{
+	short samples[PORT_VOICE_CODEC_SAMPLES];
+	if (talker >= PORT_VOICE_TALKERS)
+		return;
+	if (frame ? port_voice_scripted(frame) : !port_voice_speaker_started[talker])
+		return;
+	if (!port_voice_speaker_started[talker])
+	{
+		port_voice_speaker_started[talker] = 1;
+		port_voice_decoder_start(&port_voice_speaker_decoders[talker]);
+	}
+	port_voice_decode(&port_voice_speaker_decoders[talker], frame, samples);
+	sound_voice_feed(talker, (const int16_t *)samples, PORT_VOICE_CODEC_SAMPLES);
+	port_voice_speaker_frames[talker]++;
+}
+
+void PORT_NET_CALL port_voice_speakers_route(unsigned int talker, const void *bins)
+{
+	if (talker < PORT_VOICE_MAIL_EAR)
+		sound_voice_route(talker, (const struct port_dsmixbins *)bins);
+}
+
+void PORT_NET_CALL port_voice_speakers_enable(unsigned int talker, int on)
+{
+	if (talker < PORT_VOICE_MAIL_EAR)
+		sound_voice_enable(talker, on);
+}
+
+unsigned int PORT_NET_CALL port_voice_speakers_fed(unsigned int talker)
+{
+	return talker < PORT_VOICE_TALKERS ? port_voice_speaker_frames[talker] : 0;
+}
+
 void PORT_NET_CALL port_voice_play(unsigned int talker, const unsigned char *frame)
 {
 	if (talker < PORT_VOICE_MAIL_EAR)
+	{
 		port_voice_hear(talker, frame);
+		port_voice_speak(talker, frame);
+	}
 }
 
 int PORT_NET_CALL port_voice_left(unsigned int talker)
@@ -1010,7 +1068,10 @@ void PORT_NET_CALL port_voice_play_mail(int port, int speakers, const unsigned c
 	if (port < 0 || port >= PORT_VOICE_PORTS)
 		return;
 	if (speakers)
+	{
 		port_voice_ears[PORT_VOICE_MAIL_EAR + port].speakers++;
+		port_voice_speak((unsigned int)(PORT_VOICE_MAIL_EAR + port), frame);
+	}
 	port_voice_hear((unsigned int)(PORT_VOICE_MAIL_EAR + port), frame);
 }
 

@@ -55,8 +55,7 @@ points at) in each copy when they change (<copy>/watch.txt); --root-from RUN sta
 a run kept with --keep left (its map cache copies done), the copy of the
 same name's, or with RUN/COPY that one copy's for every copy; --root-files
 GLOB copies only the seed's files that match (for example the cache slots,
-z/cache*.map and n/cache*.map, without the profiles). --stand-in-stream-types
-is for a measurement only (StreamTypesStandIn).
+z/cache*.map and n/cache*.map, without the profiles).
 
 The runner also logs each copy's map cache slots (CacheSlots: the map a
 slot's file holds, once its copy has finished) to <copy>/cache.txt and the
@@ -581,62 +580,6 @@ class Planner:
         return self.index >= len(self.steps)
 
 
-# ---------------------------------------------------------------- stand-in
-
-# --stand-in-stream-types, for a measurement only: network_stream_allocate
-# (0x82150, src/link_connection.cpp) stores retail's address of the message
-# types (0x528588, g_528000 + 0x588) in each stream it hands out, and in the
-# port nothing is there: a join's first stream message faults
-# (function_095580). system_link_test.cpp stands in for it in C; here the
-# runner does the same in each copy once it runs, putting the port's
-# g_528000.collection (+0x588: c_lifecycle_link is 0x588 bytes,
-# include/network_lifecycle.h) in place of the one 4-byte operand in the
-# function's code that holds 0x528588 (the parent may write /proc/PID/mem).
-RETAIL_TYPES = 0x528588
-TYPES_OFFSET = 0x588
-
-
-class StreamTypesStandIn:
-    def __init__(self, image):
-        out = subprocess.run(["nm", "-n", "--defined-only", image], capture_output=True, text=True).stdout
-        syms = []
-        self.function = self.size = self.types = None
-        for line in out.splitlines():
-            parts = line.split()
-            if len(parts) != 3:
-                continue
-            syms.append(int(parts[0], 16))
-            plain = Names.plain(parts[2])
-            if plain == "network_stream_allocate" and parts[1] in "tT":
-                self.function = int(parts[0], 16)
-            elif plain == "g_528000" and parts[1] in "bBdD":
-                self.types = int(parts[0], 16) + TYPES_OFFSET
-        if self.function is not None:
-            later = [a for a in syms if a > self.function]
-            self.size = min(min(later) - self.function, 0x400) if later else 0x100
-
-    def apply(self, pid):
-        """A note of what was done, or None when the copy is not mapped yet."""
-        if self.function is None or self.types is None:
-            return "stand-in: network_stream_allocate or g_528000 not in the image; nothing done"
-        try:
-            with open("/proc/%d/mem" % pid, "r+b", buffering=0) as mem:
-                mem.seek(self.function)
-                code = mem.read(self.size)
-                if len(code) != self.size:
-                    return None
-                found = [i for i in range(len(code) - 3) if code[i:i + 4] == struct.pack("<I", RETAIL_TYPES)]
-                if len(found) != 1:
-                    return "stand-in: %d operands of 0x%x in network_stream_allocate; nothing done" % (
-                        len(found), RETAIL_TYPES)
-                mem.seek(self.function + found[0])
-                mem.write(struct.pack("<I", self.types))
-                return ("stand-in: network_stream_allocate+0x%x: 0x%x (retail's message types) -> 0x%08x "
-                        "(g_528000.collection)" % (found[0], RETAIL_TYPES, self.types))
-        except OSError:
-            return None
-
-
 # ---------------------------------------------------------------- watch
 
 class Watch:
@@ -817,7 +760,6 @@ class Copy:
         self.signalled = False
         self.planner = None
         self.screen_log = []      # (seconds, screens) each time they changed
-        self.stand_in = None      # what --stand-in-stream-types did
 
     def reader(self, stream, start):
         with open(os.path.join(self.folder, "stderr.txt"), "w") as out:
@@ -862,8 +804,6 @@ def summarise(copy, names, seconds):
     else:
         ended = "ended at its own exit, status %s" % copy.status
     out.append("copy %s: %s; exit %s; %d frames kept" % (copy.name, ended, copy.status, copy.frames))
-    if copy.stand_in:
-        out.append("  " + copy.stand_in)
     if faults:
         t, line = faults[0]
         m = FAULT_RE.search(line)
@@ -960,9 +900,6 @@ def main():
     ap.add_argument("--watch", action="append", default=[], metavar="NAME[+OFFSET][->OFFSET2]:SIZE",
                     help="log a global's bytes (or, with ->OFFSET2, the bytes it points at) in each copy to "
                          "<copy>/watch.txt when they change")
-    ap.add_argument("--stand-in-stream-types", action="store_true",
-                    help="for a measurement only: give each copy's network_stream_allocate the port's "
-                         "message types in place of retail's address (see StreamTypesStandIn)")
     ap.add_argument("--name", default="run", help="the run's folder under menu-run/")
     ap.add_argument("--out", default=None, help="the run's folder (default build/port/TAG/menu-run/NAME)")
     ap.add_argument("--offline", action="store_true", help="the link down (PORT_ONLINE_ADDRESS=off)")
@@ -1042,7 +979,6 @@ def main():
             c = Copy(name, os.path.join(folder, "gamepad-script.txt"), folder)
         copies.append(c)
     screens = Screens(image)
-    stand_in = StreamTypesStandIn(image) if args.stand_in_stream_types else None
     watch = Watch(image, args.watch) if args.watch else None
     cache = CacheSlots()
     frame_times = FrameTimes(image)
@@ -1110,10 +1046,6 @@ def main():
             for c in copies:
                 if c.proc.poll() is not None:
                     continue
-                if stand_in is not None and c.stand_in is None:
-                    c.stand_in = stand_in.apply(c.proc.pid)
-                    if c.stand_in:
-                        print("  %s: %s" % (c.name, c.stand_in), flush=True)
                 if watch is not None:
                     watch.look(c, t)
                 cache.look(c, t)

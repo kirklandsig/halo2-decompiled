@@ -1776,6 +1776,13 @@ int __stdcall XNetInAddrToXnAddr(IN_ADDR address, XNADDR *result, XNKID *kid)
    - IsTalking (voice_xhv_is_talking 0x551c0, behind the game's talker
      marks, function_53750 0x53750) is true while a talker's last frame
      came no more than port_voice_talking_milliseconds ago.
+   - The speakers are port 4 (round 250): the game turns a talker on them
+     with playback priority 0 and off with -1, and gives the talker's mix
+     bins for them (function_57eb0 0x57eb0, function_58590 0x58590). The
+     engine passes both to the host side (port_voice_speakers_enable,
+     port_voice_speakers_route), which feeds every frame of speech it is
+     handed (port_voice_play) to the sound device's voice source; that
+     plays a talker only while it is on.
    - The processing modes are the game's own table (g_52731c), four
      pointers the engine only gets back. Nothing in the game source gives
      that table values, so in the port all four are null and the engine
@@ -2269,14 +2276,29 @@ HRESULT __stdcall XHVEngine::SetVoiceMask(DWORD port, const XHV_VOICE_MASK *mask
 	return S_OK;
 }
 
-HRESULT __stdcall XHVEngine::SetMixBinMapping(XUID xuid, DWORD port, const void *bins) { (void)xuid; (void)port; (void)bins; return S_OK; }
+/* the speakers are port 4 (PORT_VOICE_SPEAKERS): the game gives a
+   talker's mix bins for them (function_57eb0 0x57eb0, function_58590
+   0x58590, function_583c0), and the host side passes them on to the
+   sound device's voice source; a headset's port has no bins of its own.
+   The talker is the id's low dword, the player's index (voice_xuid) */
+HRESULT __stdcall XHVEngine::SetMixBinMapping(XUID xuid, DWORD port, const void *bins)
+{
+	if (port == PORT_VOICE_SPEAKERS)
+		port_voice_speakers_route((unsigned int)xuid.qwUserID, bins);
+	return S_OK;
+}
 
+/* the game turns a talker on with priority 0 and off with -1, on a
+   headset's port or on the speakers (port 4); the speakers' word goes to
+   the sound device's voice source, which plays the talker only while it
+   is on */
 HRESULT __stdcall XHVEngine::SetPlaybackPriority(XUID xuid, DWORD port, XHV_PLAYBACK_PRIORITY priority)
 {
-	(void)port;
 	port_voice_remote *entry = port_voice_find(&xuid);
 	if (entry)
 		entry->priority = priority;
+	if (port == PORT_VOICE_SPEAKERS)
+		port_voice_speakers_enable((unsigned int)xuid.qwUserID, priority != (XHV_PLAYBACK_PRIORITY)-1);
 	return S_OK;
 }
 

@@ -209,6 +209,16 @@ struct XHVEngine
      SetMaxPlaybackStreamsCount and SetCallbackInterface succeed and keep
      what they are given. Only the callbacks are used: the headset plays
      every talker at once, each as it was spoken.
+   - Port 4 is the speakers (round 250). The game turns a talker on them
+     with SetPlaybackPriority 0 and off with -1 (the only two values it
+     gives), and gives the talker's mix bins for them with
+     SetMixBinMapping: a count and a pointer to pairs of a bin and a
+     volume (function_57eb0 0x57eb0, function_58590 0x58590,
+     function_583c0). The engine passes both on to the sound device's
+     voice source, and every frame of the talker's that carries speech
+     goes there too, decoded; the voice source plays it only while the
+     talker is on. Voice mail the game forces onto the speakers goes the
+     same way.
    - Voice mail (the voice message screen, unknown_2c8f36.cpp, through
      voice_xhv_record_voice_mail 0x55520 and voice_xhv_play_voice_mail
      0x554c0). VoiceMailRecord succeeds on a port with a headset and

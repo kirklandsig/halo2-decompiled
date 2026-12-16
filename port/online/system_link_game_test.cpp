@@ -35,12 +35,15 @@
    menu's load stopped), and the test then makes the memory stage and the
    interface heap itself. Then both take the steps the game's own screens
    would take, by the game's own functions:
-   1. the join's stand-ins, as system_link_test.cpp has them (its head
-      comment says why): the streams' message types, checked again after
-      each map's load (a stage that builds the connections anew drops
-      them); with "direct", also the network's memory stage
+   1. with "direct", the join's stand-ins, as system_link_test.cpp has
+      them (its head comment says why): the network's memory stage
       (function_81780 0x81780; with a map, the stage table runs it) and
-      the user interface heap (function_1a474c 0x1a474c). The connections
+      the user interface heap (function_1a474c 0x1a474c). Each stream
+      the game hands out names the message types g_528000.collection by
+      its address (network_stream_allocate 0x82150, the game source since
+      2026-12-16; the stand-in that put that address in place of retail's
+      0x528588 is gone): every frame looks at them once the stage has run,
+      and each game's frames in the map end with one check. The connections
       keep the game's own clients: since 2026-12-12 the game source gives
       their class (c_base_450d40) the eight slots of retail's table at
       0x450d40, so the eight-slot stand-in of rounds 228 to 230 is gone;
@@ -284,9 +287,10 @@ static void start_up(void)
 static bool leave_out_main_menu;
 static bool direct_way_in;
 
-/* the join's stand-ins, once on, are put back after each map's load */
-static bool stand_ins_on;
-static void stand_ins_after_load(void);
+/* once the memory stage has made the streams, each frame looks at the
+   message types of those handed out, after a map's load */
+static bool streams_made;
+static void streams_after_load(void);
 
 /* the end of a frame, as function_223240 0x223240 ends it: the vertical
    blank the frame asked for (function_12b0e0 0x12b0e0 keeps it, one more
@@ -322,7 +326,7 @@ static void frame(void)
 	if (g_4ed294 != 2 && g_4ed294 != 5 && !g_4ed39d && !leave_out_main_menu)
 		function_18f1c0(0);
 	function_18e810();
-	stand_ins_after_load();
+	streams_after_load();
 	if (main_globals.unknown72)
 		function_12bad0();
 	if (main_globals.unknown6f)
@@ -465,7 +469,7 @@ void __stdcall function_1a474c(long stage);
 static void stand_in_memory_stage(void)
 {
 	/* with the main menu loaded, its stage has run the table (the memory
-	   stage and the interface heap): only the streams are stood in */
+	   stage and the interface heap): nothing is stood in */
 	if (leave_out_main_menu)
 	{
 		function_81780(1);
@@ -473,7 +477,7 @@ static void stand_in_memory_stage(void)
 		   it before the system link list; here the sign-in's dialog needs it) */
 		function_1a474c(1);
 	}
-	stand_ins_on = true;
+	streams_made = true;
 	if (leave_out_main_menu)
 		printf("%sjoin stand-in: the memory stage function_81780(1) and the interface heap function_1a474c(1), %ld connections with the game's own clients\n",
 			who, g_4d87d0);
@@ -495,26 +499,40 @@ static bool main_menu_first(void)
 	return loaded;
 }
 
-static void stand_in_streams(void)
+/* the streams' message types: network_stream_allocate 0x82150 stores the
+   address of g_528000.collection in each stream it hands out (active). A
+   map's load may run the stage table again (function_18ef00 0x18ef00);
+   function_81780 0x81780 then builds the connections and their streams
+   anew. Once the memory stage has run, each frame looks at the active
+   streams right after the load (function_18e810 0x18e810), before the
+   network's update uses them; the most active at once and the frames
+   that found one naming anything else (the first is printed) go to one
+   check at the end of each game's frames in the map */
+static long streams_active_most;
+static long streams_other_frames;
+static void streams_after_load(void)
 {
+	if (!streams_made)
+		return;
+	long active = 0, other = 0;
 	for (long i = 0; i < g_4d87d0; i++)
 	{
 		s_network_stream_header *stream = network_stream_get(i);
-		if (stream->unknown0c == (void *)0x528588)
-			stream->unknown0c = &g_528000.collection;
+		if (!stream->active)
+			continue;
+		active++;
+		if (stream->unknown0c != &g_528000.collection)
+		{
+			if (!other && !streams_other_frames)
+				printf("%sstream %ld names the message types at %p, not g_528000.collection at %p\n",
+					who, i, stream->unknown0c, (void *)&g_528000.collection);
+			other++;
+		}
 	}
-}
-
-/* a map's load may run the stage table again (function_18ef00 0x18ef00);
-   function_81780 0x81780 then builds the connections and their streams
-   anew. Once the stand-ins are on, each frame checks the streams right
-   after the load (function_18e810 0x18e810), before the network's update
-   uses them */
-static void stand_ins_after_load(void)
-{
-	if (!stand_ins_on)
-		return;
-	stand_in_streams();
+	if (active > streams_active_most)
+		streams_active_most = active;
+	if (other)
+		streams_other_frames++;
 }
 
 /* ---- the game's functions the steps call, as their files declare them ---- */
@@ -2409,7 +2427,6 @@ static void voice_wait_in_the_lobby(const char *directory)
 		port_link_test_milliseconds() - waited < 10000)
 	{
 		frame();
-		stand_in_streams();
 		pace();
 	}
 	printf("%svoice: this copy's game has players %04lx, its own %04lx, and members %04lx connected, %u ms after the lobby's wait began\n", who,
@@ -2431,7 +2448,6 @@ static void voice_wait_in_the_lobby(const char *directory)
 			while (!file_there(directory, numbered(name)) && port_link_test_milliseconds() - waited < 30000)
 			{
 				frame();
-				stand_in_streams();
 				pace();
 			}
 		}
@@ -2444,7 +2460,6 @@ static void voice_wait_in_the_lobby(const char *directory)
 		while (!file_there(directory, numbered("voice-lobby")) && port_link_test_milliseconds() - waited < 30000)
 		{
 			frame();
-			stand_in_streams();
 			pace();
 		}
 	}
@@ -2477,7 +2492,6 @@ static void speak_in_the_lobby(const char *directory)
 		if (now - start >= (unsigned int)speak_milliseconds)
 			port_voice_talk(0, 0);
 		frame();
-		stand_in_streams();
 		pace();
 		count++;
 		for (long i = 0; !hosting && i < SAMPLED_PLAYERS; i++)
@@ -2526,7 +2540,6 @@ static void voice_in_the_lobby(const char *directory)
 		if (now - start >= VOICE_LOBBY_TALK)
 			port_voice_talk(0, 0);
 		frame();
-		stand_in_streams();
 		pace();
 		if (now - start < VOICE_LOBBY_TALK)
 		{
@@ -2625,7 +2638,6 @@ static void voice_frames_for(unsigned int milliseconds, bool while_active)
 	while (port_link_test_milliseconds() - start < milliseconds && (!while_active || voice_mail_is_active(0)))
 	{
 		frame();
-		stand_in_streams();
 		pace();
 	}
 }
@@ -2976,6 +2988,49 @@ static void voice_report(long own, bool placed)
 		check(inside > 0 && outside > 0, "voice: the turns hold a talker inside its reach and one outside it");
 }
 
+/* ---- the betrayal boot's requests (round 250, for lane 12's map L
+   games): when a dead player's action has X (action flag 2) inside the
+   boot window (function_162c50 0x162c50), function_14d3a0 0x14d3a0 sets
+   flag 0x200 in that player's flags word (+2) and asks to boot the
+   betrayer (game_engine_boot_player 0x162d00, or function_2259a0's
+   request to the host). The gamepads press X only while their own player
+   is alive, so no copy should see the flag go on: each frame in the map
+   looks at the first four players' flags on every copy (the host also
+   sees each client's player there) and counts the times it does. The
+   same function sets flag 0x400 when the dead player's X is up inside
+   the window (and only an X press there clears it), so that flag's first
+   rise in a game shows the window opened for that player: counted too,
+   to show whether a run tested the gate at all */
+static long boot_requests;
+static long boot_windows;
+static bool boot_flag_on[SAMPLED_PLAYERS];
+static bool boot_window_on[SAMPLED_PLAYERS];
+static void look_for_boot_requests(void)
+{
+	if (!g_4e8c24)
+		return;
+	for (long i = 0; i < SAMPLED_PLAYERS; i++)
+	{
+		byte *player = datum_get_absolute_inlined(g_4e8c24, i);
+		word flags = player ? *(word *)(player + 2) : 0;
+		bool on = (flags & 0x200) != 0, window = (flags & 0x400) != 0;
+		if (on && !boot_flag_on[i])
+		{
+			boot_requests++;
+			printf("%sa betrayal boot's request: player %ld's flag 0x200 went on (function_14d3a0 0x14d3a0), game time %ld\n",
+				who, i, g_510c54 ? g_510c54->game_time : -1L);
+		}
+		if (window && !boot_window_on[i])
+		{
+			boot_windows++;
+			printf("%sa betrayal boot's window opened for player %ld, the X button up (flag 0x400), game time %ld\n",
+				who, i, g_510c54 ? g_510c54->game_time : -1L);
+		}
+		boot_flag_on[i] = on;
+		boot_window_on[i] = window;
+	}
+}
+
 /* this copy's gamepad for a frame that many milliseconds into the map: the
    walk, and after ten seconds the actions when they are asked for (the
    client's half a second behind the host's; the varied ones by the game
@@ -3117,6 +3172,9 @@ static void in_the_map(const char *directory)
 	memset(placed_count, 0, sizeof(placed_count));
 	vehicles_seen = 0;
 	first_count = 0;
+	boot_requests = boot_windows = 0;
+	memset(boot_flag_on, 0, sizeof(boot_flag_on));
+	memset(boot_window_on, 0, sizeof(boot_window_on));
 	seat_tries = seat_waits = seat_dead = seat_lost = 0;
 	seat_try_last = seat_wait_last = seat_dead_last = NONE;
 	seat_try_vehicle = seat_lost_to = NONE;
@@ -3141,6 +3199,7 @@ static void in_the_map(const char *directory)
 			pad_frame(port_link_test_milliseconds() - start, hosting, acting);
 		frame();
 		sample_players();
+		look_for_boot_requests();
 		pace();
 		if (own == NONE)
 			own = own_player();
@@ -3169,6 +3228,14 @@ static void in_the_map(const char *directory)
 	long after = g_510c54 ? g_510c54->game_time : -1;
 	printf("%sin the map: game time %ld ticks, then %ld after %ld s of frames\n", who, before, after, seconds);
 	check(after > before, "the game runs in the map (the game time advances, g_510c54)");
+	printf("%sthe streams: %ld active at most; %ld frame(s) found one naming other message types\n", who,
+		streams_active_most, streams_other_frames);
+	check(streams_active_most > 0 && streams_other_frames == 0,
+		"each stream network_stream_allocate 0x82150 hands out names the message types g_528000.collection by its address");
+	printf("%sthe betrayal boot's requests seen on this copy: %ld (its windows seen opening: %ld)\n", who, boot_requests,
+		boot_windows);
+	check(boot_requests == 0,
+		"no player asks for the game's betrayal boot (function_14d3a0 0x14d3a0, flag 0x200): the gamepads press X only while their own player is alive");
 	none_hangs();
 	printf("%sthis copy's own player is %ld (g_4e8c20)\n", who, own);
 	if (voice_asked && seconds > 10 + 2 * VOICE_TURN / 1000)
@@ -3500,7 +3567,6 @@ static bool to_the_lobby(void)
 	while (g_527330.state != 1 && port_link_test_milliseconds() - start < 30000)
 	{
 		frame();
-		stand_in_streams();
 		pace();
 	}
 	session_status("in the lobby again");
@@ -3539,7 +3605,6 @@ static void end_of_game(const char *directory)
 	while (port_link_test_milliseconds() - start < 90000)
 	{
 		frame();
-		stand_in_streams();
 		pace();
 		c_class_58d20 *s = session();
 		long ticks_left = g_4e6948 && g_4e6948->flag1128 ? g_4e6948->finish_ticks_left : -1;
@@ -3828,7 +3893,6 @@ static bool arrive_late(const char *directory)
 	while (port_link_test_milliseconds() - start < LATE_LIMIT - 30000)
 	{
 		frame();
-		stand_in_streams();
 		pace();
 		unsigned int now = port_link_test_milliseconds();
 		c_class_58d20 *s = session();
@@ -3927,7 +3991,6 @@ static void to_the_map(const char *directory, unsigned int limit)
 	while (port_link_test_milliseconds() - start < limit)
 	{
 		frame();
-		stand_in_streams();
 		pace();
 		c_class_58d20 *s = session();
 		if (s && (s->state != last_state || g_527330.state != last_owner ||
@@ -4005,7 +4068,6 @@ static int host(const char *directory, long map_id)
 	while (hosted->member_count < members_expected && port_link_test_milliseconds() - start < 60000)
 	{
 		frame();
-		stand_in_streams();
 		pace();
 	}
 	printf("%sthe session has %ld members (%ld expected)\n", who, hosted->member_count, members_expected);
@@ -4029,7 +4091,6 @@ static int host(const char *directory, long map_id)
 		while ((voice_get_current_member_value() & everyone) != everyone && port_link_test_milliseconds() - waited < 10000)
 		{
 			frame();
-			stand_in_streams();
 			pace();
 		}
 		printf("%svoice: the host's game counts members %04lx as connected, %u ms after its second of frames\n", who,
@@ -4143,12 +4204,10 @@ static int client(const char *directory)
 	step("client: joins (function_199c47 0x199c47)");
 	s_session_state_joining_view *joining = (s_session_state_joining_view *)&g_527330.state_joining;
 	function_199c47(index);
-	stand_in_streams();
 	start = port_link_test_milliseconds();
 	while (joining->unknown104 == 0 && port_link_test_milliseconds() - start < 10000)
 	{
 		frame();
-		stand_in_streams();
 		pace();
 	}
 	printf("%sthe join ended with %ld\n", who, joining->unknown104);

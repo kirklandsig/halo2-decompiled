@@ -41,6 +41,22 @@ int __attribute__((cdecl)) port_test_speech(const char *name, int rate);
 int __attribute__((cdecl)) port_test_heard(const char *spoken, const char *heard, int skip, int word, int *later, int *alike, int *loud);
 int __attribute__((cdecl)) port_test_sound_size(const char *name, int skip, int *sounding);
 void __attribute__((cdecl)) port_test_remove(const char *name);
+/* the tests' stand-in for the sound device's voice source
+   (voice_speakers_test_stand_in.c, round 250): what the host side asked
+   of the speakers */
+struct port_test_speakers
+{
+	unsigned int routes;
+	unsigned int route_talker;
+	const void *route_bins;
+	unsigned int enables;
+	int on[20];
+	unsigned int fed[20];       /* samples fed to each talker while it was on */
+	unsigned int feeds;
+	unsigned int last_count;
+};
+void PORT_NET_CALL port_test_speakers_reset(void);
+const port_test_speakers *PORT_NET_CALL port_test_speakers_get(void);
 }
 
 static int failures;
@@ -1235,6 +1251,33 @@ static void voice_mail(XHVEngine *engine)
 	engine->DoWork();
 	check(played >= 2 && played < recorded && after.speakers - before.speakers == played && test_ear(PORT_VOICE_MAIL_EAR + 1).frames == after.frames,
 		"voice mail: the part played went to the speakers, and nothing after the stop");
+
+	/* on the speakers, a message's frames go to the speakers' voice as the
+	   talker PORT_VOICE_MAIL_EAR + the port, which starts on (round 250):
+	   the scripted headset's frames carry no speech and are not fed; a
+	   message of speech is, decoded */
+	{
+		static BYTE speech[sizeof(message)];
+		const port_test_speakers *speakers = port_test_speakers_get();
+		unsigned int talker = PORT_VOICE_MAIL_EAR + 1;
+		unsigned int frames = port_voice_speakers_fed(talker), fed = speakers->fed[talker];
+		check(frames == 0, "speakers: the message of the scripted headset's frames fed the speakers nothing");
+		/* the recorded message's header, and speech in place of its frames
+		   (a loop: the compiler layer sends a copy of a size not known
+		   here to the runtime, which this test does not link) */
+		for (DWORD i = 0; i < size; i++)
+			speech[i] = i < 44 ? message[i] : 0x37;
+		check(SUCCEEDED(engine->VoiceMailPlay(1, size, speech, TRUE)), "speakers: a message of speech sent to the speakers plays");
+		for (int i = 0; i < 5; i++)
+		{
+			port_test_sleep(16);
+			engine->DoWork();
+		}
+		engine->VoiceMailStop(1);
+		frames = port_voice_speakers_fed(talker) - frames;
+		check(frames >= 2 && speakers->fed[talker] == fed + frames * 160 && speakers->on[talker],
+			"speakers: its frames are fed, decoded, as the talker 16 plus the port, which is on from the start (sound_voice_feed)");
+	}
 	stopped = test_voice.stopped;
 	check(SUCCEEDED(engine->VoiceMailPlay(0, size, message, FALSE)) && SUCCEEDED(engine->VoiceMailPlay(0, size, message, FALSE)) &&
 		test_voice.stopped == stopped + 1 && SUCCEEDED(engine->VoiceMailStop(0)) && test_voice.stopped == stopped + 2,
@@ -1388,6 +1431,53 @@ static void voice(void)
 	XHV_VOICE_MASK mask = XHV_VOICE_MASK_ANONYMOUS;
 	check(SUCCEEDED(engine->SetVoiceMask(0, &mask)) && SUCCEEDED(engine->SetMixBinMapping(five, 0, NULL)) &&
 		SUCCEEDED(engine->SetPlaybackPriority(five, 0, 0)), "voice: mask, mix bins and priority are taken");
+
+	/* the speakers, port 4 (round 250): the game turns a talker on them
+	   with priority 0 and off with -1, and gives the talker's mix bins for
+	   them (function_57eb0 0x57eb0, function_58590 0x58590); the host side
+	   passes both on to the sound device's voice source and feeds it the
+	   talker's frames of speech, decoded (here the tests' stand-in for the
+	   voice source records the calls) */
+	{
+		XUID twelve = test_talker(12);
+		const port_test_speakers *speakers = port_test_speakers_get();
+		DWORD pairs[6] = {0, 0, 1, 0, 2, 0};
+		struct
+		{
+			DWORD count;
+			const void *pairs;
+		} bins = {3, pairs};
+		unsigned int routes = speakers->routes, enables = speakers->enables;
+		check(SUCCEEDED(engine->SetMixBinMapping(twelve, PORT_VOICE_SPEAKERS, &bins)) && speakers->routes == routes + 1 &&
+			speakers->route_talker == 12 && speakers->route_bins == (const void *)&bins &&
+			SUCCEEDED(engine->SetMixBinMapping(twelve, 0, &bins)) && speakers->routes == routes + 1,
+			"speakers: SetMixBinMapping on port 4 hands the talker's bins to the speakers' voice (sound_voice_route); on a headset's port it does not");
+		check(SUCCEEDED(engine->SetPlaybackPriority(twelve, 0, 0)) && speakers->enables == enables && !speakers->on[12] &&
+			SUCCEEDED(engine->SetPlaybackPriority(twelve, PORT_VOICE_SPEAKERS, 0)) && speakers->enables == enables + 1 &&
+			speakers->on[12],
+			"speakers: priority 0 on port 4 turns the talker on (sound_voice_enable); on a headset's port it leaves the speakers alone");
+		check(SUCCEEDED(engine->RegisterRemoteTalker(twelve)), "speakers: the talker is registered");
+		BYTE speech[10], scripted[10];
+		memset(speech, 0x37, sizeof(speech));
+		speech[0] = 0;
+		memcpy(scripted, test_voice.kept[0][0], sizeof(scripted));
+		scripted[0] = 1;
+		unsigned int fed = speakers->fed[12], frames = port_voice_speakers_fed(12);
+		check(SUCCEEDED(engine->SubmitIncomingVoicePacket(twelve, speech, 10)) && speakers->fed[12] == fed + 160 &&
+			speakers->last_count == 160 && port_voice_speakers_fed(12) == frames + 1,
+			"speakers: a frame of speech from a talker that is on is fed, decoded: 160 samples, 20 ms at 8,000 a second (sound_voice_feed)");
+		check(SUCCEEDED(engine->SubmitIncomingVoicePacket(twelve, scripted, 10)) && speakers->fed[12] == fed + 160 &&
+			port_voice_speakers_fed(12) == frames + 1,
+			"speakers: a frame of the scripted headset carries no speech and is not fed");
+		check(SUCCEEDED(engine->SetPlaybackPriority(twelve, PORT_VOICE_SPEAKERS, (XHV_PLAYBACK_PRIORITY)-1)) &&
+			speakers->enables == enables + 2 && !speakers->on[12],
+			"speakers: priority -1 on port 4 turns the talker off");
+		speech[0] = 2;
+		check(SUCCEEDED(engine->SubmitIncomingVoicePacket(twelve, speech, 10)) && port_voice_speakers_fed(12) == frames + 2 &&
+			speakers->fed[12] == fed + 160,
+			"speakers: the frames still go to the voice source, which takes none while the talker is off");
+		check(SUCCEEDED(engine->UnregisterRemoteTalker(twelve)), "speakers: the talker is unregistered");
+	}
 	check(SUCCEEDED(engine->UnregisterRemoteTalker(five)) && SUCCEEDED(engine->UnregisterRemoteTalker(six)),
 		"voice: UnregisterRemoteTalker succeeds, registered or not");
 	count = 30;
