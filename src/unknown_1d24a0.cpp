@@ -1830,6 +1830,13 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // M3 lane 15 r233 (fast; control 381): the rigid-body lookup ahead of the two record bits 383; record bits 2/1 and
 // 25/26 tested as `(field_0 & mask) != 0` 381 each (same code); the marker record declared ahead of bits 25/26 381;
 // the slot clamp as a copy plus two plain `if`s 910 (4254 B). Body unchanged at 381.
+// M3 lane 5 r333 (fast with 0x1d2280, 0x1d2070 and 0x1d1e40 MATCH; control 381). A forced-ranking search's best single
+// decision is one register pick (EAX for ECX in the first flag pair) at 376. Lead, held (declaration order, match-only):
+// the bit-1 flag declared ahead of the bit-2 flag 367 (the first flag pair's load and copy roles then match retail;
+// first real difference moves to the bit-25/26 pair); the bit-26 flag ahead of bit 25 381 (same code), both swaps 367.
+// Forms: one `dword options` local for the four record bits 422 (4268 B); bits 25/26 declared right after bits 2/1
+// (ahead of the rigid-body lookup) 407 (4261 B), the same with the options local 407, with bit 1 ahead of bit 2 398.
+// Body unchanged at 381.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
