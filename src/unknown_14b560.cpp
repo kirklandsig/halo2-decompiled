@@ -3208,6 +3208,13 @@ static __forceinline long player_round_ticks(real value)
 // through it 649 (the same code each); the no-parent reset as two statements 649 (a repeat of r322's form); the record
 // getter written as a byte offset times 0x21c 649 (its 16 other users MATCH). Body unchanged; still BLOCKED-BY
 // contributor `0xccd20` expanding here and `0xe68c0`'s file flags.
+// M3 lane 15 r239 (fast screens with 0x151c10, 0x151c90, 0x151940, 0x151aa0, 0x151b80 and 0xccd20, MATCH each run;
+// control 649). The target latch at the end: retail joins the player pointer into ESI after the idle block's reset and
+// writes the latch through it (its NONE in ECX/EAX), where ours re-reads the player from its cell at each write. Forms:
+// the age step as its own statement under `else if (target != NONE)`, then the 5-second test, 649; the latch written
+// through the player fields at each use (no references) 649; the outer reset's stores in the order age, node, target
+// 683 (2775 B); the latch references declared ahead of the two weapon lookups 649; the latch test with the input's flag
+// bit first 649. Still BLOCKED-BY contributor `0xccd20` expanding here. Body unchanged at 649.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

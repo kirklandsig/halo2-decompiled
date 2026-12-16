@@ -10118,6 +10118,17 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // == 2` first 54 (`1602 B, +0x478`); `(report->flags & 4)` first with 4-read shake 117 (`1598 B, mk=13`); file-local
 // inline shake helper taking `(unit_index, report, definition)` with 5 direct reads 386 (`1602 B, +0x7`, still folds
 // into `definition` and promotes it to `EBX`). Body unchanged at 62.
+// M3 lane 15 r239 (fast screens with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0 and 0xcaa60, MATCH each run; control 62).
+// The 50 lead rebuilt without `inline` on 0xbc190, step by step on main's body: the owner filled in 0xbc190's own field
+// order (object, player, team) 58 (+0x14b, the owner block retail's); + the type byte stored before the owner copy 56
+// (+0x2e2); + 0xc98a0 as (unit_index, type, value, direction) 50 (+0x2fb); + the unit's +0x13c named for the 0x15cbf0
+// test and call 50 (+0x478: everything ahead of the shake block is retail's, the stun block's movaps/mulss too); + the
+// shake fields read at each use 386 (+0x7). Allocator reading of that last form: the definition is spilled at first,
+// but a later piece of it (15 references over the whole body) ranks 20 and takes EBX while EBX is still free, the shake
+// computation block alone giving it +60; unit_index's pieces rank 7 and 1 and come after it. Retail's `mov eax, edx`
+// is the join of a spilled definition's pieces (EDX for the range test, EAX for the computation), so the direct reads
+// are the source shape; what is missing is why that late piece does not outrank unit_index there. Statement orders
+// and a parameter order whose callee matches either way: leads only. Body unchanged at 62.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {
@@ -11449,6 +11460,12 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // `unit_weapon_in_slot` entry (no `volatile`): asymmetric `vector3f_assign` ray + `position`/`direction`/`origin` 395
 // (`2217 B, +0x6, ps=ARR`); moving `s_unit_melee_hit` setup inside the seat/`!flags` guard 538 (`2211 B, +0x6,
 // ps=ARR`). Still BLOCKED-BY 0xcbd50 (contributor) / shared entry pool rank without `volatile`. Body unchanged at 127.
+// M3 lane 15 r239 (fast screens with 0xcfc90, 0xcf040, 0x24f590, 0xcbd50 and 0xea090, MATCH each run; control 127).
+// Besides the entry, retail interleaves the across and up half-extent products before it stores across, where ours
+// stores across first, and the entry's initialiser stores come in another order. Forms: the start point and normal
+// declared after the NONE locals 127; the material declared after them 127; the seat byte ahead of the hit index 127;
+// the normal ahead of the start point 127 (the same code each); the 0xcbd50 lookup declared ahead of the definition
+// lookup 358 (+0x0, 2232 B). Still BLOCKED-BY 0xcbd50 (contributor) for the entry. Body unchanged at 127.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {

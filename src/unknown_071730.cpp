@@ -1265,6 +1265,12 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // `local_21 == 0x7fffffff || local_21 > local_17` into `if`/`else if` 415 (`1589/1589 B, +0x2, fr=0x3e0`); direct
 // `local_12 = (arg_0->mode == 3)` at `local_28` 441 (`1613 B`). Still BLOCKED-BY 0x5b080's expansion at this site and
 // 0x75890's `/Ob1` boundary. Body unchanged at 317.
+// M3 lane 15 r239 (fast screens with 0x5b080, 0x58d20, 0x706f0, 0x71e00, 0x71ff0, 0x72140 and 0x75890, MATCH each
+// run; control 317). Forms: the transition flag declared ahead of the timeout flag 317; the match-player record ahead of
+// the team map 317; the property value ahead of the team map and record 317; both sessions read through the
+// parameter's owner, the owner local kept for its +0x3c pointer, 317 (the same code each); the data getter called
+// ahead of the surface lookup 423 (1568 B). Still BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1`
+// boundary. Body unchanged at 317.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {
