@@ -11,9 +11,9 @@
    1. sets a crash filter: an exception nothing handles writes its code,
       its address and, for an access violation, the address read or
       written, with the image's callers found on the faulting thread's
-      stack (read only inside that stack's bounds), to the standard error,
-      stops the gamepads' motors (below) and ends the program with status
-      3 (rather than starting a debugger or the system's error window);
+      stack (below), to the standard error, stops the gamepads' motors
+      (below) and ends the program with status 3 (rather than starting a
+      debugger or the system's error window);
    2. asks for the system timer's 1 ms period (winmm.dll's
       timeBeginPeriod): the runtime's sleeps are Windows sleeps, which
       otherwise end only on the timer's default period of about 15.6 ms,
@@ -78,17 +78,45 @@
    game's threads keep running while the exit-time functions run, as they
    do when a thread of the game's calls exit.
 
+   The callers. A report names the image's callers found on a thread's
+   stack, most recent first: the words from the stack pointer to the
+   stack's top (its bounds from the thread information block, so a bad
+   stack pointer makes no second fault in here) that point into the
+   image's code just after a call instruction (a direct call, or an
+   indirect one through a register or memory), up to
+   PORT_REPORT_CALLERS of them. Other words that point into the image
+   (data, function addresses, stale values) are left out. A caller may
+   still be stale: a return address an earlier call left on the stack.
+
    A timed run: with HALO2_PORT_WINDOWS_SECONDS set to a number of
    seconds, the start-up says on the standard error when it calls main,
-   and a thread ends the program with status 5 after that many seconds,
-   saying so. port/probe.py's Wine runs use it: the probe never stops a
-   Wine process, the program ends itself.
+   and a thread (started before the static constructors, and running
+   before main is called: under Wine a program that ended while that
+   thread was still starting was killed with signal 11, 73 and 98 of 1,200
+   short runs) ends the program after that many seconds, saying so, with
+   where the main thread is at that moment (its instruction and its
+   callers). It ends the program through exit with status 5, as the Linux
+   port's time limit does (port/link/time_limit.c), so the exit-time
+   functions run (the sound output is closed, the gamepads' motors
+   stopped); should they not be done in PORT_TIME_FALLBACK_SECONDS, the
+   process ends there and then with the same status. port/probe.py's Wine
+   runs use it: the probe never stops a Wine process, the program ends
+   itself.
+
+   port_host_interrupt (port/runtime/host_faults.h): the port's own code
+   (the window, when its close button is pressed) ends the run as Ctrl+C
+   does: the same line on the standard error, a thread of the program's
+   own calls exit with the status the system's default gives
+   (0xc000013a), and the call returns at once, as the console's handler
+   does. It counts as the first console event: a Ctrl+C after it ends the
+   process there and then. Once a console event or an interrupt is ending
+   the program, another interrupt does nothing.
 
    The gamepads' motors. The runtime stops them at exit (an exit-time
    function, input.c), and a host may leave a gamepad's motors running
-   after the program that started them has ended. The crash report and
-   the time limit end the program with no exit-time function, so each
-   stops them itself first, through the gamepad backend's
+   after the program that started them has ended. The crash report ends
+   the program with no exit-time function, and the time limit's exit-time
+   functions may not finish, so each stops them itself first, through the gamepad backend's
    port_windows_gamepads_motors_off (gamepad_windows.c), which takes no
    lock: the thread that crashed may hold one. The name is a weak one
    here, so an image without the backend (the start-up's own test, the
@@ -127,6 +155,10 @@ PORT_IMPORT void *__stdcall OpenThread(unsigned long access, int inherit, unsign
 PORT_IMPORT long __stdcall NtWaitForSingleObject(void *handle, unsigned char alertable, const long long *timeout);
 PORT_IMPORT long __stdcall NtClose(void *handle);
 PORT_IMPORT unsigned int __stdcall timeBeginPeriod(unsigned int milliseconds);
+/* the main thread held still while the time limit reads its place */
+PORT_IMPORT unsigned long __stdcall SuspendThread(void *thread);
+PORT_IMPORT unsigned long __stdcall ResumeThread(void *thread);
+PORT_IMPORT int __stdcall GetThreadContext(void *thread, void *context);
 
 /* ---- the gamepad backend's motor stop (port/runtime/gamepad_windows.c;
    host_input.h): a weak name, null in an image without the backend ---- */
@@ -195,6 +227,81 @@ static char *port_text(char *at, const char *text)
 	return at;
 }
 
+/* ---- the callers on a stack ---- */
+
+/* the callers a report names at most (the Linux run's report names
+   twelve: port/link) */
+#define PORT_REPORT_CALLERS 12
+
+/* the image's code: the span of its executable sections, from the section
+   table behind the PE header */
+static void port_code_span(unsigned long *start, unsigned long *end)
+{
+	unsigned char *pe = (unsigned char *)__ImageBase + *(unsigned long *)(__ImageBase + 0x3c);
+	unsigned int sections = *(unsigned short *)(pe + 6), i;
+	unsigned char *section = pe + 24 + *(unsigned short *)(pe + 20);
+	*start = *end = 0;
+	for (i = 0; i < sections; i++, section += 40)
+	{
+		/* IMAGE_SCN_MEM_EXECUTE; the section's place and size in memory */
+		unsigned long first = (unsigned long)__ImageBase + *(unsigned long *)(section + 12);
+		unsigned long last = first + *(unsigned long *)(section + 8);
+		if (!(*(unsigned long *)(section + 36) & 0x20000000ul))
+			continue;
+		if (!*start || first < *start)
+			*start = first;
+		if (last > *end)
+			*end = last;
+	}
+}
+
+/* 1 when an address in the image's code follows a call instruction (a
+   return address): e8 and a 32-bit offset, or ff /2 with any register or
+   memory operand (a register; a base register with no, an 8-bit or a
+   32-bit displacement; an index byte; a 32-bit address). The 7 bytes
+   before it are in the code span */
+static int port_follows_call(unsigned long word, unsigned long code_start, unsigned long code_end)
+{
+	const unsigned char *at = (const unsigned char *)word;
+	if (word < code_start + 7 || word > code_end)
+		return 0;
+	if (at[-5] == 0xe8)
+		return 1; /* call rel32 */
+	if (at[-2] == 0xff && ((at[-1] & 0xf8) == 0xd0 || ((at[-1] & 0xf8) == 0x10 && (at[-1] & 7) != 4 &&
+		(at[-1] & 7) != 5)))
+		return 1; /* call reg, call [reg] */
+	if (at[-3] == 0xff && (((at[-2] & 0xf8) == 0x50 && (at[-2] & 7) != 4) || at[-2] == 0x14))
+		return 1; /* call [reg+disp8], call [index] */
+	if (at[-4] == 0xff && at[-3] == 0x54)
+		return 1; /* call [index+disp8] */
+	if (at[-6] == 0xff && (at[-5] == 0x15 || ((at[-5] & 0xf8) == 0x90 && (at[-5] & 7) != 4)))
+		return 1; /* call [disp32], call [reg+disp32] */
+	if (at[-7] == 0xff && at[-6] == 0x94)
+		return 1; /* call [index+disp32] */
+	return 0;
+}
+
+/* "; stack: " and the callers found on a stack from its pointer to its top
+   (the words between are read only when the pointer is inside the bounds
+   given), most recent first; nothing when none is found */
+static char *port_callers(char *at, const unsigned long *stack, unsigned long stack_low, unsigned long stack_high)
+{
+	unsigned long code_start, code_end;
+	int found = 0;
+	port_code_span(&code_start, &code_end);
+	if ((unsigned long)stack < stack_low || (unsigned long)stack >= stack_high)
+		return at;
+	for (; found < PORT_REPORT_CALLERS && (unsigned long)(stack + 1) <= stack_high; stack++)
+	{
+		if (!port_follows_call(*stack, code_start, code_end))
+			continue;
+		at = port_text(at, found ? " " : "; stack: ");
+		at = port_hex(at, *stack);
+		found++;
+	}
+	return at;
+}
+
 /* ---- 1. the crash filter ---- */
 
 static long __stdcall port_crashed(void *information)
@@ -206,17 +313,14 @@ static long __stdcall port_crashed(void *information)
 	unsigned long *record = ((unsigned long **)information)[0];
 	unsigned char *context = ((unsigned char **)information)[1];
 	unsigned long *stack = *(unsigned long **)(context + 0xc4);
-	/* the image's size, from its PE header (SizeOfImage) */
 	unsigned long base = (unsigned long)__ImageBase;
-	unsigned long size = *(unsigned long *)(__ImageBase + *(unsigned long *)(__ImageBase + 0x3c) + 80);
 	/* the faulting thread's stack (the filter runs on that thread): its
 	   top and its lowest committed address, from the thread information
-	   block (NT_TIB: StackBase at 4, StackLimit at 8). The scan below stays
+	   block (NT_TIB: StackBase at 4, StackLimit at 8). The scan stays
 	   inside it, so a crash near the top of a stack, or with the stack
 	   pointer itself bad, does not fault again in here */
 	unsigned long stack_upper, stack_limit;
 	char text[600], *at = text;
-	int found = 0, i;
 	__asm__ volatile("movl %%fs:4, %0" : "=r"(stack_upper));
 	__asm__ volatile("movl %%fs:8, %0" : "=r"(stack_limit));
 	at = port_text(at, "port windows: crash: exception ");
@@ -231,20 +335,8 @@ static long __stdcall port_crashed(void *information)
 		at = port_text(at, record[5] ? "; writing " : "; reading ");
 		at = port_hex(at, record[6]);
 	}
-	/* words on the stack that point into the image: the callers, most
-	   recent first, when the crash is in a system DLL (some may be stale) */
-	if ((unsigned long)stack < stack_limit || (unsigned long)stack >= stack_upper)
-		stack = 0;
-	for (i = 0; stack && i < 4096 && found < 8 && (unsigned long)&stack[i] < stack_upper; i++)
-	{
-		unsigned long word = stack[i];
-		if (word > base + 0x1000 && word < base + size)
-		{
-			at = port_text(at, found ? " " : "; stack: ");
-			at = port_hex(at, word);
-			found++;
-		}
-	}
+	/* the callers (above), most recent first */
+	at = port_callers(at, stack, stack_limit, stack_upper);
 	*at = 0;
 	port_say(text);
 	port_say("\n");
@@ -351,6 +443,19 @@ static void __cdecl port_console_end(void *event_thread)
 	exit((int)PORT_STATUS_CONSOLE_EVENT);
 }
 
+/* The program's own interrupt (host_faults.h): as Ctrl+C, with no event
+   thread to wait for */
+void __cdecl port_host_interrupt(void)
+{
+	if (__atomic_fetch_add(&port_console_events, 1, __ATOMIC_SEQ_CST) != 0)
+		/* the program is already ending through an event or an interrupt */
+		return;
+	port_say("port windows: an interrupt from the program (port_host_interrupt); the program ends through exit, "
+		"as at Ctrl+C\n");
+	if (_beginthread(port_console_end, 0, 0) == (unsigned long)-1)
+		exit((int)PORT_STATUS_CONSOLE_EVENT);
+}
+
 /* The system calls this on a thread it makes for the event, with the list
    of handlers locked: until it returns, the next event's thread waits.
    Events: 0 Ctrl+C, 1 Ctrl+Break, 2 the console window closed, 5 the user
@@ -388,20 +493,100 @@ static int __stdcall port_console_event(unsigned long event)
 
 /* ---- a timed run ---- */
 
-static void __cdecl port_watchdog(void *seconds)
+/* the status a timed run ends with, and how long its exit-time functions
+   may take before the process ends at once */
+#define PORT_TIME_STATUS 5
+#define PORT_TIME_FALLBACK_SECONDS 5
+
+/* the main thread (a handle that may suspend it and read its registers,
+   or null) and its stack's top, kept by the entry point for the time
+   limit's report */
+static void *port_main_thread;
+static unsigned long port_main_stack_high;
+/* set by the time limit's thread once it runs */
+static volatile int port_watchdog_running;
+
+/* a number in decimal at text */
+static char *port_decimal(char *text, unsigned long value)
 {
 	char digits[12], *at = digits + sizeof(digits);
-	unsigned long left = (unsigned long)(size_t)seconds;
-	SleepEx((unsigned long)(size_t)seconds * 1000u, 0);
 	*--at = 0;
 	do
-		*--at = (char)('0' + left % 10);
-	while ((left /= 10) != 0);
-	port_say("port windows: still running after ");
-	port_say(at);
-	port_say(" s; the program ends itself\n");
+		*--at = (char)('0' + value % 10);
+	while ((value /= 10) != 0);
+	return port_text(text, at);
+}
+
+/* where the main thread is: held still for the moment its registers and
+   its callers are read (memory reads only: it may hold any lock), then
+   let go before the line is written */
+static void port_main_thread_place(void)
+{
+	/* CONTEXT for x86: ContextFlags at 0, Ebp at 0xb4, Eip at 0xb8, Esp
+	   at 0xc4; 0x2cc bytes in all. CONTEXT_i386 | CONTEXT_CONTROL */
+	static unsigned char context[0x2cc] __attribute__((aligned(16)));
+	char text[600], *at = text;
+	if (!port_main_thread)
+		return;
+	if (SuspendThread(port_main_thread) == 0xfffffffful)
+		return;
+	*(unsigned long *)context = 0x00010001ul;
+	at = port_text(at, "port windows: the main thread at ");
+	if (GetThreadContext(port_main_thread, context))
+	{
+		unsigned long eip = *(unsigned long *)(context + 0xb8);
+		unsigned long *stack = *(unsigned long **)(context + 0xc4);
+		at = port_hex(at, eip);
+		at = port_text(at, " (image base ");
+		at = port_hex(at, (unsigned long)__ImageBase);
+		at = port_text(at, ")");
+		/* the stack's committed part is from the thread's stack pointer up
+		   to its top */
+		at = port_callers(at, stack, (unsigned long)stack, port_main_stack_high);
+	}
+	else
+		at = port_text(at, "an unknown place (its registers could not be read)");
+	ResumeThread(port_main_thread);
+	at = port_text(at, "\n");
+	*at = 0;
+	port_say(text);
+}
+
+/* the fallback: the exit-time functions have had their time */
+static void __cdecl port_time_fallback(void *unused)
+{
+	char text[160], *at = text;
+	(void)unused;
+	SleepEx(PORT_TIME_FALLBACK_SECONDS * 1000u, 0);
+	at = port_text(at, "port windows: the exit-time functions did not finish in ");
+	at = port_decimal(at, PORT_TIME_FALLBACK_SECONDS);
+	at = port_text(at, " s; the process ends at once\n");
+	*at = 0;
+	port_say(text);
 	port_motors_off();
-	ExitProcess(5);
+	ExitProcess(PORT_TIME_STATUS);
+}
+
+static void __cdecl port_watchdog(void *seconds)
+{
+	char text[160], *at = text;
+	__atomic_store_n(&port_watchdog_running, 1, __ATOMIC_SEQ_CST);
+	SleepEx((unsigned long)(size_t)seconds * 1000u, 0);
+	at = port_text(at, "port windows: still running after ");
+	at = port_decimal(at, (unsigned long)(size_t)seconds);
+	at = port_text(at, " s; the program ends itself through exit\n");
+	*at = 0;
+	port_say(text);
+	port_main_thread_place();
+	/* the motors at once (no lock: a thread of the game's may hold one),
+	   then exit, with the fallback's thread started first */
+	port_motors_off();
+	if (_beginthread(port_time_fallback, 0, 0) == (unsigned long)-1)
+	{
+		_flushall();
+		ExitProcess(PORT_TIME_STATUS);
+	}
+	exit(PORT_TIME_STATUS);
 }
 
 /* ---- the entry point ---- */
@@ -426,7 +611,17 @@ void __cdecl port_windows_start(void)
 	if (limit)
 		seconds = strtol(limit, 0, 10);
 	if (seconds > 0)
-		_beginthread(port_watchdog, 0, (void *)(size_t)seconds);
+	{
+		int waited;
+		/* the main thread, for the report at the limit: 0x2 suspend and
+		   resume, 0x8 read the registers, 0x40 query */
+		port_main_thread = OpenThread(0x0000004aul, 0, port_thread_id());
+		__asm__ volatile("movl %%fs:4, %0" : "=r"(port_main_stack_high));
+		/* main is not called before the thread runs (two seconds at most) */
+		if (_beginthread(port_watchdog, 0, (void *)(size_t)seconds) != (unsigned long)-1)
+			for (waited = 0; waited < 2000 && !__atomic_load_n(&port_watchdog_running, __ATOMIC_SEQ_CST); waited++)
+				SleepEx(1, 0);
+	}
 	for (p = &port_first_initializer + 1; p < &port_last_initializer; p++)
 		if (*p)
 			(*p)();

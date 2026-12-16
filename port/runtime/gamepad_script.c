@@ -13,6 +13,11 @@
        TIME down BUTTON [AMOUNT]    held from TIME; AMOUNT 0 to 1 for an
                                     analog button (default 1, fully down)
        TIME up BUTTON
+       TIME tap BUTTON              down at TIME, up as soon as the game has
+                                    read the gamepad with it down (its next
+                                    XInputGetState of the port), so the
+                                    game sees exactly one press at any
+                                    frame time
        TIME stick left|right X Y    a stick's position, X and Y from -1 to 1,
                                     right and up positive; it stays there
                                     until the next stick step
@@ -24,7 +29,10 @@
    early in its start-up), or +SECONDS after the previous step's time.
    Steps run in the order of their times (a press's release is a step of
    its own, so presses may overlap); steps at one time reach the game
-   together, as one state. BUTTON is one of the game's own button names,
+   together, as one state. Taps come one at a time: the steps at a time
+   that has a tap wait, while an earlier tap's button is still down or its
+   release has not been read yet, so two taps never merge into one press
+   (other steps do not wait; a later step's time stays the file's). BUTTON is one of the game's own button names,
    the text parser's list (user_interface_text_parser.cpp), in the order
    the game numbers them: a-button, b-button, x-button, y-button,
    black-button, white-button, left-trigger, right-trigger (analog),
@@ -38,8 +46,15 @@
    its number and left out; the rest still runs. Each step is written to
    the standard error as it is made ("port runtime: gamepad script: ..."),
    with its time and line, so a run's log shows what the game was given
-   and when. After the last step the gamepad stays plugged in with its last
-   state. A file that cannot be read is reported, and no gamepad is
+   and when (a tap's release as "BUTTON up (read by the game)"). After
+   the last step, and the last tap's release, the gamepad stays plugged in
+   with its last state.
+
+   The script owns the first port from the start of the program: while
+   HALO2_PORT_GAMEPAD_SCRIPT is set, port_gamepad_claim never hands that
+   port to another source (the window's keyboard and mouse, which claims
+   a port at the game's first frame, before XInitDevices), which gets the
+   next free one. A file that cannot be read is reported, and no gamepad is
    plugged in (the event devices are not searched either). */
 
 #ifdef _WIN32
@@ -67,7 +82,8 @@ enum port_script_action
 	PORT_SCRIPT_STICK,
 	PORT_SCRIPT_RELEASE,
 	PORT_SCRIPT_UNPLUG,
-	PORT_SCRIPT_PLUG
+	PORT_SCRIPT_PLUG,
+	PORT_SCRIPT_TAP
 };
 
 /* the game's button names in its own order: analog buttons 0-7, then the
@@ -231,6 +247,25 @@ static int port_script_parse_line(char *text, double *previous, struct port_scri
 		steps[1].at = at + value;
 		return 2;
 	}
+	if (strcmp(words[1], "tap") == 0)
+	{
+		if (extra != 1)
+		{
+			*problem = "tap takes a button";
+			return 0;
+		}
+		step->button = port_script_button(words[2]);
+		if (step->button < 0)
+		{
+			*problem = "not one of the game's button names";
+			*word_at = words[2];
+			return 0;
+		}
+		step->action = PORT_SCRIPT_TAP;
+		step->x = 1.0;
+		*previous = at;
+		return 1;
+	}
 	if (strcmp(words[1], "up") == 0)
 	{
 		if (extra != 1)
@@ -279,7 +314,7 @@ static int port_script_parse_line(char *text, double *previous, struct port_scri
 		*previous = at;
 		return 1;
 	}
-	*problem = "not an action (press, down, up, stick, release, unplug, plug)";
+	*problem = "not an action (press, down, up, tap, stick, release, unplug, plug)";
 	*word_at = words[1];
 	return 0;
 }
@@ -392,13 +427,13 @@ static short port_script_axis(double value)
 
 static void port_script_apply(struct port_script_state *state, const struct port_script_step *step)
 {
-	int analog = step->action == PORT_SCRIPT_DOWN || step->action == PORT_SCRIPT_UP ?
-		port_script_buttons[step->button].analog : -1;
-	unsigned short bit = step->action == PORT_SCRIPT_DOWN || step->action == PORT_SCRIPT_UP ?
-		port_script_buttons[step->button].bit : 0;
+	int button = step->action == PORT_SCRIPT_DOWN || step->action == PORT_SCRIPT_UP || step->action == PORT_SCRIPT_TAP;
+	int analog = button ? port_script_buttons[step->button].analog : -1;
+	unsigned short bit = button ? port_script_buttons[step->button].bit : 0;
 	switch (step->action)
 	{
 	case PORT_SCRIPT_DOWN:
+	case PORT_SCRIPT_TAP:
 		if (analog >= 0)
 			state->analog[analog] = (unsigned char)(step->x * 255.0 + 0.5);
 		else if (step->x > 0)
@@ -447,6 +482,9 @@ static void port_script_describe(const struct port_script_step *step, char *text
 	case PORT_SCRIPT_UP:
 		snprintf(text, size, "%s up", port_script_buttons[step->button].name);
 		break;
+	case PORT_SCRIPT_TAP:
+		snprintf(text, size, "%s tap (down until the game reads it)", port_script_buttons[step->button].name);
+		break;
 	case PORT_SCRIPT_STICK:
 		snprintf(text, size, "%s stick %.2f %.2f", step->stick ? "right" : "left", step->x, step->y);
 		break;
@@ -462,30 +500,105 @@ static void port_script_describe(const struct port_script_step *step, char *text
 	}
 }
 
+static void port_script_send(const struct port_script_state *state)
+{
+	if (state->plugged)
+		port_gamepad_set_state(PORT_SCRIPT_PORT, state->buttons, state->analog, state->sticks[0],
+			state->sticks[1], state->sticks[2], state->sticks[3]);
+}
+
+/* how often a tap's wait looks for the game's read */
+#define PORT_SCRIPT_TAP_POLL 0.002
+
 static void *port_script_thread(void *unused)
 {
 	struct port_script *script = &port_script_running;
 	struct port_script_state state;
-	int i = 0;
+	/* the taps: the steps of the buttons still down until the game's read
+	   (by button), and whether the release of the last ones waits for a
+	   read too (a next tap waits for it) */
+	const struct port_script_step *tapped[PORT_SCRIPT_BUTTONS];
+	int taps_down = 0, release_unread = 0;
+	int i = 0, b;
 	(void)unused;
 	memset(&state, 0, sizeof(state));
+	memset(tapped, 0, sizeof(tapped));
 	state.plugged = 1;
-	while (i < script->count)
+	while (i < script->count || taps_down)
 	{
-		double at = script->steps[i].at;
+		double at;
+		int j, has_tap = 0;
+		/* a tap's button goes up once the game has read the state with it
+		   down; then its release is what the game must read next */
+		if (taps_down && port_gamepad_state_read(PORT_SCRIPT_PORT))
+		{
+			for (b = 0; b < PORT_SCRIPT_BUTTONS; b++)
+			{
+				struct port_script_step up;
+				if (!tapped[b])
+					continue;
+				memset(&up, 0, sizeof(up));
+				up.action = PORT_SCRIPT_UP;
+				up.button = b;
+				port_script_apply(&state, &up);
+				fprintf(stderr, "port runtime: gamepad script: %.2f s (line %d): %s up (read by the game)\n",
+					port_script_now(), tapped[b]->line, port_script_buttons[b].name);
+				tapped[b] = NULL;
+			}
+			taps_down = 0;
+			release_unread = 1;
+			port_script_send(&state);
+			continue;
+		}
+		if (release_unread && port_gamepad_state_read(PORT_SCRIPT_PORT))
+			release_unread = 0;
+		if (i >= script->count)
+		{
+			port_script_sleep_until(port_script_now() + PORT_SCRIPT_TAP_POLL);
+			continue;
+		}
+		at = script->steps[i].at;
+		for (j = i; j < script->count && script->steps[j].at == at; j++)
+			if (script->steps[j].action == PORT_SCRIPT_TAP)
+				has_tap = 1;
+		/* a tap waits for the last one to be pressed, released and read;
+		   other steps wait only for their time */
+		if (has_tap && (taps_down || release_unread))
+		{
+			port_script_sleep_until(port_script_now() + PORT_SCRIPT_TAP_POLL);
+			continue;
+		}
+		if (taps_down && port_script_now() < at)
+		{
+			double step = at - port_script_now();
+			port_script_sleep_until(port_script_now() + (step < PORT_SCRIPT_TAP_POLL ? step : PORT_SCRIPT_TAP_POLL));
+			continue;
+		}
 		port_script_sleep_until(at);
 		/* every step at this time, then one state for the game */
 		for (; i < script->count && script->steps[i].at == at; i++)
 		{
+			const struct port_script_step *step = &script->steps[i];
 			char what[96];
-			port_script_apply(&state, &script->steps[i]);
-			port_script_describe(&script->steps[i], what, sizeof(what));
+			port_script_apply(&state, step);
+			port_script_describe(step, what, sizeof(what));
 			fprintf(stderr, "port runtime: gamepad script: %.2f s (line %d): %s\n", port_script_now(),
-				script->steps[i].line, what);
+				step->line, what);
+			/* an up or a release of a tapped button ends its tap */
+			if (step->action == PORT_SCRIPT_TAP && !tapped[step->button])
+			{
+				tapped[step->button] = step;
+				taps_down++;
+			}
+			else if ((step->action == PORT_SCRIPT_UP && tapped[step->button]) || step->action == PORT_SCRIPT_RELEASE)
+				for (b = 0; b < PORT_SCRIPT_BUTTONS; b++)
+					if (tapped[b] && (step->action == PORT_SCRIPT_RELEASE || b == step->button))
+					{
+						tapped[b] = NULL;
+						taps_down--;
+					}
 		}
-		if (state.plugged)
-			port_gamepad_set_state(PORT_SCRIPT_PORT, state.buttons, state.analog, state.sticks[0],
-				state.sticks[1], state.sticks[2], state.sticks[3]);
+		port_script_send(&state);
 	}
 	fprintf(stderr, "port runtime: gamepad script: %.2f s: the script ended (%d steps); the gamepad stays %s\n",
 		port_script_now(), script->count, state.plugged ? "plugged in" : "out");
@@ -511,6 +624,12 @@ static void port_script_start_once(void)
 	if (pthread_create(&thread, &attributes, port_script_thread, NULL) != 0)
 		fprintf(stderr, "port runtime: gamepad script: no thread for it; the gamepad keeps its first state\n");
 	pthread_attr_destroy(&attributes);
+}
+
+int port_gamepad_script_port(void)
+{
+	const char *path = getenv("HALO2_PORT_GAMEPAD_SCRIPT");
+	return path && *path ? PORT_SCRIPT_PORT : -1;
 }
 
 int port_gamepad_script_start(void)

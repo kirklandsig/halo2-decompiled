@@ -5,8 +5,13 @@
    XInputGetState must then see a gamepad in the first port, each step's
    buttons and sticks at its time (read half a step after it), a removal
    and an insertion where the script unplugs and plugs it, and the lines
-   the script cannot read left out. Steps are 0.4 s apart, so a busy host
-   has 0.2 s either side. */
+   the script cannot read left out. Then its taps: a tap's button stays
+   down until the game's next read and goes up after it, however late
+   that read comes, and a tap waits for the one before it to be pressed,
+   released and read. Before the script starts, a claim of a free port
+   (as the window makes at the game's first frame) is given the second
+   port, not the script's. Steps are 0.4 s apart, so a busy host has 0.2 s
+   either side; after a tap's read the test waits 0.2 s for its release. */
 
 #include "test.h"
 #include "host_input.h"
@@ -98,7 +103,11 @@ static const char g_script[] =
 	"2.8   release\n"
 	"3.2   unplug\n"
 	"3.6   plug\n"
-	"3.6   press b-button 0.8\n";
+	"3.6   press b-button 0.8\n"
+	"5.0   tap x-button           # read at 5.2: up after it\n"
+	"5.6   tap dpad-down          # read only at 6.2: down until then\n"
+	"6.6   tap a-button           # read at 7.2\n"
+	"6.8   tap b-button           # waits for A's read and its release's\n";
 
 /* a script with lines it cannot read: 4 good lines (5 steps) */
 static const char g_bad_script[] =
@@ -124,7 +133,8 @@ int main()
 	TEST_CHECK("port_gamepad_script_check", "the test's scripts are written", written);
 
 	/* reading without running */
-	TEST_CHECK("port_gamepad_script_check", "counts a script's steps (a press is two)", port_gamepad_script_check(path) == 13);
+	TEST_CHECK("port_gamepad_script_check", "counts a script's steps (a press is two, a tap one)",
+		port_gamepad_script_check(path) == 17);
 	TEST_CHECK("port_gamepad_script_check", "leaves out the lines it cannot read (bad button, time, action, stick, words)",
 		port_gamepad_script_check(bad_path) == 5);
 	TEST_CHECK("port_gamepad_script_check", "a file that cannot be read gives -1", port_gamepad_script_check(missing) == -1);
@@ -133,6 +143,13 @@ int main()
 	XDEVICE_PREALLOC_TYPE device_types[] = { { XDEVICE_TYPE_GAMEPAD, 4 } };
 	DWORD insertions = 0, removals = 0;
 	setenv("HALO2_PORT_GAMEPAD_SCRIPT", path, 1);
+	/* the script owns the first port even before it starts: a claim gets
+	   the second */
+	int claimed = port_gamepad_claim();
+	TEST_CHECK("port_gamepad_claim", "with a script set, a claim before XInitDevices gets the second port, not the "
+		"script's", claimed == 1);
+	port_gamepad_disconnect(claimed);
+	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
 	QueryPerformanceFrequency(&g_frequency);
 	QueryPerformanceCounter(&g_start);
 	XInitDevices(1, device_types);
@@ -170,8 +187,30 @@ int main()
 	TEST_CHECK("XInputGetState", "plugged in again with the step at the same time: B down",
 		pad != NULL && read_state(pad) && state_is(0, 1, 255, 0, 0, 0, 0));
 	wait_until(4.6);
-	TEST_CHECK("XInputGetState", "after the last step the gamepad stays, nothing pressed",
+	TEST_CHECK("XInputGetState", "after the press the gamepad stays, nothing pressed",
 		read_state(pad) && state_is(0, -1, 0, 0, 0, 0, 0));
+
+	/* the taps */
+	wait_until(5.2);
+	TEST_CHECK("XInputGetState", "tap x-button: down at the game's read (analog button 2 at 255)",
+		read_state(pad) && state_is(0, 2, 255, 0, 0, 0, 0));
+	wait_until(5.4);
+	TEST_CHECK("XInputGetState", "and up at the next read", read_state(pad) && state_is(0, -1, 0, 0, 0, 0, 0));
+	wait_until(6.2);
+	TEST_CHECK("XInputGetState", "tap dpad-down with no read for 0.6 s: still down at the late read (bit 0x02)",
+		read_state(pad) && state_is(0x02, -1, 0, 0, 0, 0, 0));
+	wait_until(6.4);
+	TEST_CHECK("XInputGetState", "and up at the next", read_state(pad) && state_is(0, -1, 0, 0, 0, 0, 0));
+	wait_until(7.2);
+	TEST_CHECK("XInputGetState", "tap a-button, then b-button before A is read: A alone at the read",
+		read_state(pad) && state_is(0, 0, 255, 0, 0, 0, 0));
+	wait_until(7.4);
+	TEST_CHECK("XInputGetState", "then A up, B not yet (it waits for this read of the release)",
+		read_state(pad) && state_is(0, -1, 0, 0, 0, 0, 0));
+	wait_until(7.6);
+	TEST_CHECK("XInputGetState", "then B down", read_state(pad) && state_is(0, 1, 255, 0, 0, 0, 0));
+	wait_until(7.8);
+	TEST_CHECK("XInputGetState", "and B up: each tap one press", read_state(pad) && state_is(0, -1, 0, 0, 0, 0, 0));
 	TEST_CHECK("XGetDeviceChanges", "no other change after the script's end",
 		!XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals));
 	XInputClose(pad);

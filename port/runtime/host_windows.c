@@ -10,6 +10,7 @@
 #ifdef _WIN32
 
 #include "host_windows.h"
+#include "host_wave.h"
 
 /* ---- the host's calls (kernel32.dll, ntdll.dll; standard calls) ---- */
 
@@ -69,6 +70,9 @@ PORT_IMPORT void *__stdcall MapViewOfFileEx(void *section, unsigned long access,
 	unsigned long offset_low, size_t size, void *address);
 PORT_IMPORT int __stdcall UnmapViewOfFile(const void *address);
 PORT_IMPORT long __stdcall NtClose(void *handle);
+/* a wait on a thread's handle (WaitForSingleObject is one of the runtime's
+   own names) */
+PORT_IMPORT long __stdcall NtWaitForSingleObject(void *handle, unsigned char alertable, const int64_t *timeout);
 PORT_IMPORT unsigned long __stdcall RtlGetLastWin32Error(void);
 PORT_IMPORT int __stdcall MoveFileExA(const char *from, const char *to, unsigned long flags);
 
@@ -125,6 +129,8 @@ int __cdecl _findnext64(intptr_t handle, struct port_finddata64 *data);
 int __cdecl _findclose(intptr_t handle);
 
 uintptr_t __cdecl _beginthread(void(__cdecl *routine)(void *), unsigned int stack_size, void *argument);
+uintptr_t __cdecl _beginthreadex(void *security, unsigned int stack_size, unsigned int(__stdcall *routine)(void *),
+	void *argument, unsigned int flags, unsigned int *id);
 int __cdecl _localtime64_s(struct tm *parts, const int64_t *when);
 int __cdecl _gmtime64_s(struct tm *parts, const int64_t *when);
 int64_t __cdecl _mkgmtime64(struct tm *parts);
@@ -758,12 +764,23 @@ int pthread_attr_setdetachstate(pthread_attr_t *attributes, int state)
 /* a thread's record: freed by the thread itself when it is detached, by
    pthread_join otherwise. One lock and one condition for all records
    (threads start and end rarely), so a record can be freed as soon as its
-   reader is done with it. */
+   reader is done with it.
+
+   A thread that may be joined keeps its handle (_beginthreadex gives it to
+   the caller; _beginthread's is closed by the C library when the thread
+   ends), and pthread_join waits on it after the routine's result is in:
+   the thread has then left this file's code and the C library's, as
+   glibc's join waits for the thread's end. Without that wait, a library
+   (a DLL) built with the host layer could not be unloaded safely after
+   joining its threads: a thread joined a moment before could still be in
+   port_thread_entry, which lives in the library. pthread_detach closes
+   the handle. */
 struct port_thread_record
 {
 	void *(*routine)(void *);
 	void *argument;
 	void *result;
+	void *handle;
 	int finished;
 	int detached;
 };
@@ -771,9 +788,8 @@ struct port_thread_record
 static void *port_threads_lock;    /* SRWLOCK */
 static void *port_threads_changed; /* CONDITION_VARIABLE */
 
-static void __cdecl port_thread_entry(void *start)
+static void port_thread_run(struct port_thread_record *record)
 {
-	struct port_thread_record *record = (struct port_thread_record *)start;
 	void *result = record->routine(record->argument);
 	AcquireSRWLockExclusive(&port_threads_lock);
 	if (record->detached)
@@ -787,12 +803,29 @@ static void __cdecl port_thread_entry(void *start)
 	ReleaseSRWLockExclusive(&port_threads_lock);
 }
 
-/* _beginthread: the C library closes the thread's handle when it ends
-   (CloseHandle is one of the runtime's own names) */
+/* a detached thread: _beginthread's routine */
+static void __cdecl port_thread_entry(void *start)
+{
+	port_thread_run((struct port_thread_record *)start);
+}
+
+/* a thread that may be joined: _beginthreadex's routine */
+static unsigned int __stdcall port_thread_entry_joinable(void *start)
+{
+	port_thread_run((struct port_thread_record *)start);
+	return 0;
+}
+
+/* _beginthread for a detached thread: the C library closes its handle when
+   it ends (CloseHandle is one of the runtime's own names); _beginthreadex
+   for one that may be joined, whose handle is the record's until
+   pthread_join or pthread_detach closes it */
 int pthread_create(pthread_t *thread, const pthread_attr_t *attributes, void *(*routine)(void *), void *argument)
 {
 	struct port_thread_record *record = (struct port_thread_record *)calloc(1, sizeof(*record));
 	int detached = attributes && attributes->detached;
+	unsigned int stack_size = attributes ? (unsigned int)attributes->stack_size : 0;
+	uintptr_t handle;
 	if (!record)
 		return ENOMEM;
 	record->routine = routine;
@@ -800,7 +833,16 @@ int pthread_create(pthread_t *thread, const pthread_attr_t *attributes, void *(*
 	record->detached = detached;
 	/* set before the thread can end: a detached thread frees its record */
 	*thread = detached ? 0 : (pthread_t)(uintptr_t)record;
-	if (_beginthread(port_thread_entry, attributes ? (unsigned int)attributes->stack_size : 0, record) == (uintptr_t)-1)
+	if (detached)
+		handle = _beginthread(port_thread_entry, stack_size, record) == (uintptr_t)-1 ? 0 : 1;
+	else
+	{
+		/* the record holds the handle before anyone may join (the caller
+		   has not had the thread's name yet) */
+		handle = _beginthreadex(NULL, stack_size, port_thread_entry_joinable, record, 0, NULL);
+		record->handle = (void *)handle;
+	}
+	if (!handle)
 	{
 		free(record);
 		*thread = 0;
@@ -812,15 +854,22 @@ int pthread_create(pthread_t *thread, const pthread_attr_t *attributes, void *(*
 int pthread_join(pthread_t thread, void **result)
 {
 	struct port_thread_record *record = (struct port_thread_record *)(uintptr_t)thread;
-	void *value;
+	void *value, *handle;
 	if (!record)
 		return EINVAL;
 	AcquireSRWLockExclusive(&port_threads_lock);
 	while (!record->finished)
 		SleepConditionVariableSRW(&port_threads_changed, &port_threads_lock, PORT_INFINITE, 0);
 	value = record->result;
+	handle = record->handle;
 	free(record);
 	ReleaseSRWLockExclusive(&port_threads_lock);
+	/* the thread itself to its end (above) */
+	if (handle)
+	{
+		NtWaitForSingleObject(handle, 0, NULL);
+		NtClose(handle);
+	}
 	if (result)
 		*result = value;
 	return 0;
@@ -829,14 +878,19 @@ int pthread_join(pthread_t thread, void **result)
 int pthread_detach(pthread_t thread)
 {
 	struct port_thread_record *record = (struct port_thread_record *)(uintptr_t)thread;
+	void *handle;
 	if (!record)
 		return 0; /* detached from its start */
 	AcquireSRWLockExclusive(&port_threads_lock);
+	handle = record->handle;
+	record->handle = NULL;
 	if (record->finished)
 		free(record);
 	else
 		record->detached = 1;
 	ReleaseSRWLockExclusive(&port_threads_lock);
+	if (handle)
+		NtClose(handle);
 	return 0;
 }
 
@@ -975,6 +1029,80 @@ void *port_host_dlsym(void *library, const char *name)
 int port_host_dlclose(void *library)
 {
 	return FreeLibrary(library) ? 0 : -1;
+}
+
+/* ---- the system's wave calls (host_wave.h) ---- */
+
+/* the libraries loaded so far, by name, each with its table; guarded by
+   one slim lock (a load is rare) */
+static struct
+{
+	char name[260];
+	struct port_wave_calls calls;
+} port_wave_loaded[PORT_WAVE_LIBRARIES];
+static int port_wave_count;
+static void *port_wave_lock; /* SRWLOCK */
+
+/* each call's name and its place in the table */
+static const struct
+{
+	const char *name;
+	size_t offset;
+} port_wave_names[] = {
+	{"waveInOpen", offsetof(struct port_wave_calls, in_open)},
+	{"waveInPrepareHeader", offsetof(struct port_wave_calls, in_prepare)},
+	{"waveInAddBuffer", offsetof(struct port_wave_calls, in_add)},
+	{"waveInStart", offsetof(struct port_wave_calls, in_start)},
+	{"waveInReset", offsetof(struct port_wave_calls, in_reset)},
+	{"waveInUnprepareHeader", offsetof(struct port_wave_calls, in_unprepare)},
+	{"waveInClose", offsetof(struct port_wave_calls, in_close)},
+	{"waveOutOpen", offsetof(struct port_wave_calls, out_open)},
+	{"waveOutPrepareHeader", offsetof(struct port_wave_calls, out_prepare)},
+	{"waveOutWrite", offsetof(struct port_wave_calls, out_write)},
+	{"waveOutReset", offsetof(struct port_wave_calls, out_reset)},
+	{"waveOutUnprepareHeader", offsetof(struct port_wave_calls, out_unprepare)},
+	{"waveOutClose", offsetof(struct port_wave_calls, out_close)},
+};
+#define PORT_WAVE_INPUT_CALLS 7 /* the first seven are the input's */
+#define PORT_WAVE_CALLS ((int)(sizeof(port_wave_names) / sizeof(port_wave_names[0])))
+
+const struct port_wave_calls *PORT_HOST_CALL port_host_wave_calls(const char *library)
+{
+	const struct port_wave_calls *result = NULL;
+	const char *name = library && *library ? library : "winmm.dll";
+	int i;
+	if (strlen(name) >= sizeof(port_wave_loaded[0].name))
+		return NULL;
+	AcquireSRWLockExclusive(&port_wave_lock);
+	for (i = 0; i < port_wave_count && !result; i++)
+		if (strcmp(port_wave_loaded[i].name, name) == 0)
+			result = &port_wave_loaded[i].calls;
+	if (!result && port_wave_count < PORT_WAVE_LIBRARIES)
+	{
+		void *loaded = port_host_dlopen(name, 0);
+		if (loaded)
+		{
+			struct port_wave_calls *calls = &port_wave_loaded[port_wave_count].calls;
+			int found_in = 0, found_out = 0;
+			memset(calls, 0, sizeof(*calls));
+			for (i = 0; i < PORT_WAVE_CALLS; i++)
+			{
+				port_library_call call = GetProcAddress(loaded, port_wave_names[i].name);
+				/* a function's address into its place: bytes, since C has no
+				   conversion between the two kinds of pointer */
+				memcpy((char *)calls + port_wave_names[i].offset, &call, sizeof(call));
+				if (call)
+					*(i < PORT_WAVE_INPUT_CALLS ? &found_in : &found_out) += 1;
+			}
+			calls->input = found_in == PORT_WAVE_INPUT_CALLS;
+			calls->output = found_out == PORT_WAVE_CALLS - PORT_WAVE_INPUT_CALLS;
+			strcpy(port_wave_loaded[port_wave_count].name, name);
+			result = calls;
+			port_wave_count++;
+		}
+	}
+	ReleaseSRWLockExclusive(&port_wave_lock);
+	return result;
 }
 
 /* ---- math ---- */

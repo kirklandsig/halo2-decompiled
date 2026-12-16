@@ -33,10 +33,22 @@
    - "crash-thread": the same on a thread of its own, whose stack ends a
      few words above the crash, so the filter's scan of the stack must stop
      at the stack's top (as the main thread's under Windows);
+   - "crash-deep": the write four calls below main, each call with 20 KB
+     of zeroed variables: the report names the five callers (the three
+     functions above the one that crashed, main and the start-up), which
+     lie further up the stack than the first 4096 words;
    - "abort": the C library's abort ends the program with status 3;
-   - "timed" (with HALO2_PORT_WINDOWS_SECONDS=1): main sleeps 30 s; the
-     start-up says it calls main, and ends the program after 1 s with
-     status 5;
+   - "timed" (with HALO2_PORT_WINDOWS_SECONDS=1): main registers its
+     exit-time functions and sleeps 30 s; the start-up says it calls main,
+     and after 1 s says where the main thread is and ends the program
+     through exit: the functions run, on a thread that is not the main
+     one, on_exit gets 5, and the program ends with 5;
+   - "timed-hang": the same, but an exit-time function does not finish (it
+     sleeps 30 s): the start-up's fallback ends the process with 5 a few
+     seconds later, and the function's last line is never written;
+   - "timed-return" (with HALO2_PORT_WINDOWS_SECONDS=30): main returns 3 at
+     once, while the time limit's thread waits: the program ends with 3
+     and nothing about the limit is said;
    - "two-exits": a thread calls exit(11), and one of its exit-time
      functions takes 0.3 s; the main thread calls exit(12) meanwhile. One
      thread ends the program: the slow function finishes, the on_exit
@@ -57,6 +69,10 @@
      thread's own exit(14) is running (1.5 s): the handler's exit waits for
      the first one, so the function finishes, on_exit gets 14 and the
      status is 14;
+   - "host-interrupt": main registers its exit-time functions and calls
+     port_host_interrupt twice: the program ends as after Ctrl+C (the
+     functions on another thread, on_exit gets 0xc000013a, that status),
+     with the interrupt's line once on the standard error;
    - "break" and "close": a thread of the test's calls the system's own
      routine for a console event (kernel32.dll's export, the code the
      system's event thread runs: it calls the program's handlers) with
@@ -86,6 +102,9 @@ __declspec(dllimport) unsigned long __stdcall SleepEx(unsigned long milliseconds
 unsigned long __cdecl _beginthread(void (__cdecl *routine)(void *), unsigned int stack_size, void *argument);
 __declspec(dllimport) void *__stdcall LoadLibraryA(const char *name);
 __declspec(dllimport) void *__stdcall GetProcAddress(void *library, const char *name);
+void *__cdecl memset(void *data, int value, unsigned int size);
+/* the start-up's own (start.c; port/runtime/host_faults.h) */
+void __cdecl port_host_interrupt(void);
 
 static int port_failures;
 
@@ -286,6 +305,22 @@ static void __cdecl port_crash_thread(void *argument)
 	*(volatile int *)16 = argument != 0;
 }
 
+/* ---- a crash deep in calls with large frames ---- */
+
+/* each level keeps 20 KB of zeroed variables below its caller's return
+   address, and uses its callee's result (no tail call) */
+__attribute__((noinline)) static int port_deep(int level)
+{
+	volatile char room[20000];
+	memset((void *)room, 0, sizeof(room));
+	if (level == 0)
+	{
+		*(volatile int *)16 = 1;
+		return room[0];
+	}
+	return port_deep(level - 1) + room[level];
+}
+
 /* ---- main ---- */
 
 #ifdef PORT_TEST_PLAIN_MAIN
@@ -312,14 +347,41 @@ int __cdecl main(int argc, char **argv, char **environment)
 		SleepEx(30000, 0);
 		return 1;
 	}
+	if (strcmp(mode, "crash-deep") == 0)
+	{
+		_flushall();
+		/* the result used here, so main's call is no tail call */
+		return port_deep(3) + 1;
+	}
 	if (strcmp(mode, "abort") == 0)
 		abort();
-	if (strcmp(mode, "timed") == 0)
+	if (strcmp(mode, "timed-return") == 0)
+		return 3;
+	port_main_thread = port_thread();
+	if (strcmp(mode, "timed") == 0 || strcmp(mode, "timed-hang") == 0)
 	{
+		atexit(port_before);
+		port_check(on_exit(port_on_exit, &port_marker) == 0, "on_exit takes a function");
+		atexit(strcmp(mode, "timed-hang") == 0 ? port_hangs : port_after);
+		atexit(port_where);
+		_flushall();
 		SleepEx(30000, 0);
+		printf("the time limit did not come\n");
 		return 1;
 	}
-	port_main_thread = port_thread();
+	if (strcmp(mode, "host-interrupt") == 0)
+	{
+		atexit(port_before);
+		port_check(on_exit(port_on_exit, &port_marker) == 0, "on_exit takes a function");
+		atexit(port_after);
+		atexit(port_where);
+		_flushall();
+		port_host_interrupt();
+		port_host_interrupt();
+		SleepEx(20000, 0);
+		printf("no end came\n");
+		return 1;
+	}
 	if (strcmp(mode, "two-exits") == 0)
 	{
 		port_check(on_exit(port_on_exit, &port_marker) == 0, "on_exit takes a function");

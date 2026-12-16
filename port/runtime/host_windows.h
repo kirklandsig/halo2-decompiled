@@ -359,7 +359,9 @@ int pthread_attr_setstacksize(pthread_attr_t *attributes, size_t size);
 int pthread_attr_setdetachstate(pthread_attr_t *attributes, int state);
 /* a thread made with the detached attribute is on its own (its pthread_t
    is 0); any other must be joined or detached once, as POSIX has it.
-   pthread_join returns when the thread's routine has returned. */
+   pthread_join returns when the thread has ended, not only its routine
+   (it waits on the thread's handle), so a library built with this layer
+   can be unloaded once its threads are joined. */
 int pthread_create(pthread_t *thread, const pthread_attr_t *attributes, void *(*routine)(void *), void *argument);
 int pthread_join(pthread_t thread, void **result);
 int pthread_detach(pthread_t thread);

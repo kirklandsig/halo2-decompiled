@@ -15,8 +15,10 @@
    port_host_layer_library.dll, beside the test program) it holds a
    standard call exported under its plain name, as a Windows library's
    calls usually are, and a word in which its entry point keeps the error
-   mode of the thread that loaded it. The test loads it with dlopen by its
-   file name. */
+   mode of the thread that loaded it, and a stand-in for one of the
+   system's wave calls (waveOutOpen), through which the test checks the
+   host layer's wave loader (host_wave.h) with a library that has only
+   that call. The test loads it with dlopen by its file name. */
 
 #ifndef _WIN32
 #define _GNU_SOURCE
@@ -46,6 +48,19 @@ int __stdcall port_library_sum(int a, int b)
 	return a + b;
 }
 
+/* the stand-in wave call: a device named 0x1234 and the result 7 */
+unsigned int __stdcall port_library_wave_open(void **device, unsigned int which, const void *format,
+	unsigned long notice, unsigned long word, unsigned long flags)
+{
+	(void)which;
+	(void)format;
+	(void)notice;
+	(void)word;
+	(void)flags;
+	*device = (void *)0x1234;
+	return 7;
+}
+
 /* the library's entry point: reason 1 is the load into a program */
 int __stdcall port_library_entry(void *library, unsigned long reason, void *reserved)
 {
@@ -62,6 +77,14 @@ int __stdcall port_library_entry(void *library, unsigned long reason, void *rese
 /* the calling thread's error mode, for the checks of dlopen */
 __declspec(dllimport) unsigned long __stdcall GetThreadErrorMode(void);
 __declspec(dllimport) int __stdcall SetThreadErrorMode(unsigned long mode, unsigned long *before);
+/* a thread by its id, and a look at whether it has ended (a wait of no
+   time), for the check of pthread_join */
+__declspec(dllimport) void *__stdcall OpenThread(unsigned long access, int inherit, unsigned long id);
+__declspec(dllimport) long __stdcall NtWaitForSingleObject(void *handle, unsigned char alertable,
+	const long long *timeout);
+__declspec(dllimport) long __stdcall NtClose(void *handle);
+unsigned long port_host_thread_id(void);
+#include "../host_wave.h"
 #endif
 
 static int test_failures;
@@ -95,6 +118,16 @@ static void *try_from_another_thread(void *argument)
 		pthread_mutex_unlock(&g_again);
 	return (char *)argument + 1;
 }
+
+#ifdef _WIN32
+/* the joined thread's id, for the check that pthread_join waits for its
+   end */
+static void *say_its_id(void *argument)
+{
+	*(unsigned long *)argument = port_host_thread_id();
+	return NULL;
+}
+#endif
 
 static void *wake_the_waiter(void *argument)
 {
@@ -389,6 +422,32 @@ int main(void)
 		pthread_mutex_unlock(&g_again);
 		made = pthread_create(&thread, NULL, try_from_another_thread, line) == 0;
 		TEST_CHECK("pthread_mutex_trylock", "and succeeds once it is free", made && pthread_join(thread, NULL) == 0 && g_try_result == 0);
+#ifdef _WIN32
+		/* pthread_join returns once the thread has ended, not only its
+		   routine (as glibc's join): 200 threads, each looked at at once
+		   after its join. A thread that has ended can no longer be opened
+		   by its id, or its handle is signalled */
+		{
+			int i, joined = 0, running = 0;
+			for (i = 0; i < 200; i++)
+			{
+				unsigned long id = 0;
+				void *handle;
+				long long now = 0;
+				if (pthread_create(&thread, NULL, say_its_id, &id) != 0 || pthread_join(thread, NULL) != 0)
+					continue;
+				joined++;
+				handle = OpenThread(0x00100000ul, 0, id);
+				if (handle && NtWaitForSingleObject(handle, 0, &now) != 0)
+					running++;
+				if (handle)
+					NtClose(handle);
+			}
+			printf("NOTE pthread_join: %d of %d joined threads still running when it returned\n", running, joined);
+			TEST_CHECK("pthread_join", "returns once the thread itself has ended (200 threads)",
+				joined == 200 && running == 0);
+		}
+#endif
 
 		/* a condition from a static initializer, and a thread detached after its start */
 		pthread_mutex_lock(&g_guard);
@@ -470,6 +529,29 @@ int main(void)
 		TEST_CHECK("dlopen", "and the thread's error mode is as before afterwards", after == 0);
 		if (library)
 			dlclose(library);
+	}
+
+	/* ---- the wave loader (host_wave.h): the system's library, one that
+	   is not there, and the test's own with one call (no device is
+	   opened in the system's) ---- */
+	{
+		const struct port_wave_calls *system = port_host_wave_calls(NULL);
+		const struct port_wave_calls *named = port_host_wave_calls("winmm.dll");
+		const struct port_wave_calls *own = port_host_wave_calls("port_host_layer_library.dll");
+		void *device = NULL;
+		TEST_CHECK("port_host_wave_calls", "loads the system's library and finds its seven input and six output calls",
+			system != NULL && system->input && system->output && system->in_open && system->in_add &&
+			system->out_open && system->out_write && system->out_close);
+		TEST_CHECK("port_host_wave_calls", "loads a library once: the same table for the system's name and NULL",
+			system != NULL && named == system && port_host_wave_calls("") == system);
+		TEST_CHECK("port_host_wave_calls", "NULL for a library that is not there",
+			port_host_wave_calls("port_no_such_wave.dll") == NULL);
+		TEST_CHECK("port_host_wave_calls", "a stand-in with one call: that call, the rest NULL, neither set whole",
+			own != NULL && own != system && own->out_open && !own->out_write && !own->in_open && !own->input &&
+			!own->output);
+		TEST_CHECK("port_host_wave_calls", "and the call is the stand-in's",
+			own != NULL && own->out_open && own->out_open(&device, PORT_WAVE_DEFAULT_DEVICE, NULL, 0, 0, 0) == 7 &&
+			device == (void *)0x1234);
 	}
 #endif
 

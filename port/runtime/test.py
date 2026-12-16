@@ -85,18 +85,20 @@ RANKED = [
 # name, the C calling convention on both sides): the console-path mapping
 # the compiler layer's fopen uses (host_paths.h), and from host_input.h
 # the Linux gamepad backend's stream attach, the scripted gamepad's check,
-# the calls of a backend that reads when asked, and the stop of every
+# the calls of a backend that reads when asked, the call before a read kept
+# for one port, and the stop of every
 # motor (the Windows backend's own report, port_windows_gamepad_library,
 # is checked by the Windows run), and from host_memory.h the block seen at
 # two addresses (the graphics memory's), mapped and taken away, and the
 # call host code gives the runtime to hear of memory with a new user (the
 # graphics backend's copies; XPhysicalProtect makes it), and from
 # host_faults.h the fix-up of aligned SSE moves put in front of a fault
-# handler set later, and its count
+# handler set later, its count, and the program's own interrupt (Linux's
+# half here; the Windows start-up's test runs Windows's)
 HOST_CALLS = ["port_host_path", "port_evdev_attach", "port_gamepad_script_check",
-              "port_gamepad_backend_calls", "port_gamepad_stop_rumble",
+              "port_gamepad_backend_calls", "port_gamepad_port_calls", "port_gamepad_stop_rumble",
               "port_host_map_twin", "port_host_unmap_twin", "port_host_physical_protect_call",
-              "port_sse_fixup_install", "port_sse_fixup_moves"]
+              "port_sse_fixup_install", "port_sse_fixup_moves", "port_host_interrupt"]
 
 # the runtime: host code for the host's own 32-bit ABI. -mstackrealign:
 # the game's code keeps the stack 4-byte aligned, as Microsoft's ABI does,
@@ -377,7 +379,21 @@ def fixup_report_checks(output, errors, mode):
     return checks
 
 
-ERROR_CHECKS = {"sse_fixup_test.cpp": fixup_report_checks}
+# the line console.c writes when the game asks for the dashboard, with the
+# launch data console_test.cpp gives (the online menu's reason, 9)
+DASHBOARD_LINE = ("port runtime: the game asked for the dashboard (reason 9, context 1, parameters 2 3); the program "
+                  "ends through exit with status 0")
+
+
+def dashboard_line_checks(output, errors, mode):
+    """the dashboard's end says so on the standard error, once"""
+    lines = errors.replace("\r", "").splitlines()
+    return [("PASS" if lines.count(DASHBOARD_LINE) == 1 else "FAIL", "XLaunchNewImage",
+             "NULL (the dashboard) says so on the standard error, with the launch data's reason, context and "
+             "parameters")]
+
+
+ERROR_CHECKS = {"sse_fixup_test.cpp": fixup_report_checks, "console_test.cpp": dashboard_line_checks}
 
 
 def run_family(name, test, objs, log):
@@ -543,10 +559,12 @@ WINDOWS_TEST_SCRIPT = ("# test.py: one button held from 0.05 s; the next step co
 WINDOWS_HOST_TEST = "windows/host_layer_test.c"
 # the library the host layer's test loads by its file name: the test's own
 # source built again with a define, linked as a DLL with no C library, its
-# entry point and its two exports (export name: the object's name, as
-# WINDOWS_TEST_LIBRARIES gives them)
+# entry point and its three exports (export name: the object's name, as
+# WINDOWS_TEST_LIBRARIES gives them; the third, a stand-in wave call, for
+# the wave loader's check)
 WINDOWS_HOST_TEST_LIBRARY = ("port_host_layer_library.dll", "-DPORT_HOST_LAYER_LIBRARY", "port_library_entry@12",
-                             {"port_library_sum": "_port_library_sum@8", "port_library_mode": "port_library_mode,DATA"})
+                             {"port_library_sum": "_port_library_sum@8", "port_library_mode": "port_library_mode,DATA",
+                              "waveOutOpen": "_port_library_wave_open@24"})
 # the port's Windows start-up: the entry point (start.c) and, for each C
 # library DLL, the part that goes with it. Every Windows program here is
 # linked with start.c and the part for its C library DLL (msvcrt.dll, or
@@ -558,8 +576,9 @@ WINDOWS_ENTRY = "port_windows_start"
 # the start-up's own test (plain C), linked with the start-up for each C
 # library DLL, and once more with main under the plain symbol "main"; its
 # runs: (mode, extra environment, the exit status, the lines its output
-# must have, in this order, the lines it must not have, a line its
-# standard error must have)
+# must have, in this order, the lines it must not have, what its standard
+# error must have: a text, or a list of texts and patterns, each a text it
+# must hold or a compiled pattern one of its lines must match)
 WINDOWS_START_TEST = "windows/start_test.c"
 # the status of a program the start-up's console handler ended, which is
 # the one Windows's default handler gives; a Linux host sees a Wine
@@ -575,11 +594,26 @@ WINDOWS_START_RUNS = [
     ("places", {}, 0,
      ["ok on_exit refuses a fifth function", "exit-time place 3 status 0", "exit-time place 2 status 0",
       "exit-time place 1 status 0", "exit-time place 0 status 0"], [], None),
-    ("crash", {}, 3, [], [], "port windows: crash: exception 0xc0000005 at "),
+    ("crash", {}, 3, [], [], ["port windows: crash: exception 0xc0000005 at ",
+                              re.compile(r"^port windows: crash: .*; stack: 0x[0-9a-f]{8}(?: 0x[0-9a-f]{8})*$")]),
     ("crash-thread", {}, 3, [], [], "port windows: crash: exception 0xc0000005 at "),
+    # the callers past the first 4096 words: the three functions above the
+    # one that crashed, main and the start-up
+    ("crash-deep", {}, 3, [], [], [re.compile(r"^port windows: crash: exception 0xc0000005 at .*; stack: "
+                                              r"0x[0-9a-f]{8}(?: 0x[0-9a-f]{8}){4,}$")]),
     ("abort", {}, 3, [], [], None),
-    ("timed", {"HALO2_PORT_WINDOWS_SECONDS": "1"}, 5, [], [],
-     "port windows: still running after 1 s; the program ends itself"),
+    ("timed", {"HALO2_PORT_WINDOWS_SECONDS": "1"}, 5,
+     ["exit-time thread: another", "exit-time atexit registered after on_exit", "exit-time on_exit status 5 data ok",
+      "exit-time atexit registered before on_exit"], ["the time limit did not come"],
+     ["port windows: still running after 1 s; the program ends itself through exit",
+      re.compile(r"^port windows: the main thread at 0x[0-9a-f]{8} \(image base 0x[0-9a-f]{8}\); stack: "
+                 r"0x[0-9a-f]{8}(?: 0x[0-9a-f]{8})+$")]),
+    ("timed-hang", {"HALO2_PORT_WINDOWS_SECONDS": "1"}, 5,
+     ["exit-time thread: another", "exit-time function begins and does not finish"],
+     ["exit-time function done", "exit-time on_exit status 5 data ok", "the time limit did not come"],
+     ["port windows: still running after 1 s; the program ends itself through exit",
+      "port windows: the exit-time functions did not finish in 5 s; the process ends at once"]),
+    ("timed-return", {"HALO2_PORT_WINDOWS_SECONDS": "30"}, 3, [], [], None),
     ("two-exits", {}, 11,
      ["exit-time slow function begins", "exit-time slow function done", "exit-time on_exit status 11 data ok"],
      [], None),
@@ -592,6 +626,11 @@ WINDOWS_START_RUNS = [
      ["waiting for Ctrl+C", "exit-time thread: another", "exit-time function begins and does not finish"],
      ["exit-time function done", "exit-time on_exit status -1073741510 data ok", "no event came"],
      "port windows: Ctrl+C; the program ends through exit"),
+    ("host-interrupt", {}, WINDOWS_CONSOLE_EVENT_STATUS,
+     ["exit-time thread: another", "exit-time atexit registered after on_exit",
+      "exit-time on_exit status -1073741510 data ok", "exit-time atexit registered before on_exit"],
+     ["no end came"], "port windows: an interrupt from the program (port_host_interrupt); the program ends through "
+                      "exit, as at Ctrl+C"),
     ("interrupt-main", {}, 14,
      ["exit-time function waits for Ctrl+C", "exit-time function done", "exit-time on_exit status 14 data ok"],
      [], "port windows: Ctrl+C; the program ends through exit"),
@@ -1337,8 +1376,16 @@ def run_windows(args):
                 if not mode:
                     problems += ["no line '%s'" % line for line in WINDOWS_START_LIBRARY_LINES[library]
                                  if line not in lines]
-                if want_err and want_err not in errors:
-                    problems.append("no '%s' on the standard error" % want_err)
+                for want in ([want_err] if isinstance(want_err, str) else want_err or []):
+                    if isinstance(want, str) and want not in errors:
+                        problems.append("no '%s' on the standard error" % want)
+                    elif not isinstance(want, str) and not any(want.match(line) for line in errors.splitlines()):
+                        problems.append("no line like '%s' on the standard error" % want.pattern)
+                if mode == "host-interrupt" and errors.count("(port_host_interrupt)") != 1:
+                    problems.append("the interrupt's line %d times on the standard error, not once"
+                                    % errors.count("(port_host_interrupt)"))
+                if mode == "timed-return" and "still running" in errors:
+                    problems.append("the time limit spoke after main had returned")
                 start_runs += 1
                 if problems:
                     report.append("  FAIL the start-up, %s, %s: %s" % (exe.stem, mode or "checks", "; ".join(problems)))

@@ -44,6 +44,9 @@ programs under Wine (see "Linking").
 | `platform/` | The platform layer: the console's libraries, replaced, declared the way the game uses them: system services, Xbox Live, voice, networking, sound and graphics. Written by the platform lanes. |
 | `runtime/`, `graphics/`, `sound/`, `library/`, `online/` | Native code behind the platform layer: system services, the graphics device, the sound device, the other library calls (movies, compression, the network heap), and networking, Xbox Live and voice; each folder's README says what it does. |
 | `link.py`, `link/` | The port's link: every file the probe accepts compiled to an object, linked with the port's own code into one image on the Linux host, and run (`link/README.md`). |
+| `play/` | The run harness and gamepad scripts that play the port from start-up through the menus toward the first campaign level, from outside the image (`play/README.md`). |
+| `window/` | The port's window: each presented frame shown on the host's display, and the keyboard and mouse as a gamepad (`window/README.md`). |
+| `speed/` | The frame-time harness: a whole-game run through `play/` with a sampling profiler loaded into the run's image from outside, and a table of the frames a second at each screen and where the processor time goes, by thread, stage and function (`speed/README.md`). Nothing in it is linked into the port: its sampler sits one folder down (`speed/host/`), where `link.py`, which takes every C file one level under `port/`, does not look. On lane 2's branch (round 236) at the time of writing. |
 | `probe.py` | The probe. |
 
 ## The compiler
@@ -194,6 +197,18 @@ runtime's `operator delete` knows its own blocks:
 - `port_operator_new_owns(address)` answers the same question without
   releasing anything, for the runtime's test and for port code that wants
   to ask first. It is not a game name.
+- GCC's build (round 278). The game's objects name the host's own forms of
+  `new` and `delete` there, which the host's C++ library gives, so the
+  table above is clang's alone. Port code that names the Microsoft forms
+  (`port/library/pages.c` releases the page allocator's object with
+  Microsoft's `operator delete`) still links under GCC: the file gives the
+  four Microsoft names as the host library's nothrow `new` and plain
+  `delete` (and the array pair), each set by a top-level `.set` with the
+  name in quotes, since GCC writes an `__asm__` name on a declaration
+  unquoted and its assembler refuses these. The host's names are weak, so
+  a C program linked without the C++ library gets `malloc` and `free`
+  under them. Measured: a C++ link (100,000 rounds of each pair) and a C
+  link, both exit 0; clang's build is unchanged.
 
 The runtime test checks the table (a block is known from `new` to `delete`
 and no other address is: not one inside a block, not a pool's, not the
@@ -1566,6 +1581,55 @@ player to a vehicle; press X only while its own copy's player is alive
 and beside that vehicle (which also stops the betrayal boot); and count a
 miss only for a try that met all of these. These are lane 14's to take
 or leave (its test).
+
+### Map L: no X while dead, and why the first game has no boot (2026-12-16, round 278)
+
+Lane 14's test does not yet hold back X while its copy's player is dead,
+so this round put that one change in scratch copies of the test (every
+other part of its schedule as it is) and ran it beside the test's own
+schedule: the same build as round 277 (-O2, every type check, round 274's
+four held patches), map L, game type 5, actions 3, 70 s a game, three
+clients, three runs at once, with scratch prints (measurement only, in
+the roots' copies) of the dead player's branch of the input loop
+(`function_14d3a0`), of each betrayer the host records
+(`function_162bf0`) and of each boot.
+
+| Runs (round 278) | Runs | Pass | Seat check only | Host booted | Client booted | Boot presses |
+| --- | --- | --- | --- | --- | --- | --- |
+| the test's own schedule | 10 | 1 | 5 | 3 | 1 | 19 |
+| no X while the copy's player is dead | 22 | 8 | 14 | 0 | 0 | 0 |
+
+**No X while dead ends the drop.** In the 22 runs the boot window opened
+16 times on a dead victim's copy (all in the second game) and no copy
+pressed X in it, so there was no boot and no check failed but the seat
+check. With the test's own schedule 4 of 10 runs lost a machine the way
+round 277 found. The seat check fails more often without X while dead (a
+dead player at a try is not seated), which is the schedule's matter
+(round 277, above).
+
+**Why the first game has no boot: the window never opens there.** Over
+the 32 runs the host recorded 46 team kills in the first game and 52 in
+the second. The boot window (`function_162c50`) opens on the victim's own
+copy only when the victim has no unit and the betrayer's record is
+active (its byte at +0xc4, four bytes after its team), not local there,
+and without flag 2. In the 8 runs with the betrayer's record printed,
+13 victims of the first game had the betrayer recorded and no unit, and
+the betrayer's byte at +0xc4 was 0 on every one of their copies for as
+long as they were dead; in the second game it was 1 for 5 of 14, and
+those 5 and no others opened the window. Of all 32 runs, no window opened
+in a first game (0 of 46 kills) and 23 opened in a second (of 52). What
+sets that byte (and why only in the second game) was not traced; it is
+the game's state, which the port copies as it is.
+
+**The console's boot count is not the reason.** The gate after the window
+(`function_2259f0`) allows a boot while the console's decaying count
+(`global_preferences_globals`, raised by `function_2259a0` at each boot
+press) is at most the network configuration's limit, 2; the count goes
+down by one an hour (3,600,000 ms). Every copy runs with fresh
+preferences, so the count was 0 at the start of each game in every copy;
+the presses raised it to 1, 2 and 3, and from 3 the gate stayed shut (45
+printed states with the window open and the gate shut). So each copy can
+ask for at most three boots, all of them in the second game here.
 
 ## Waits on plain memory
 
