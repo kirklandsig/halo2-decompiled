@@ -34,7 +34,10 @@ What it sets for the run, and nothing else of the port's switches:
     HALO2_PORT_WINDOW=1, HALO2_PORT_WINDOW_SCALE=auto (the largest whole
         scale whose window fits the display's free room; --scale N for
         another),
-        HALO2_PORT_WINDOW_FULLSCREEN=1 with --fullscreen
+        HALO2_PORT_WINDOW_FULLSCREEN=1 with --fullscreen,
+        HALO2_PORT_WINDOW_RENDERER with --renderer (auto, the window's
+        default: the library's accelerated 2-D renderer where it makes
+        one, else the window's surface; README.md, "Two ways to draw")
     HALO2_PORT_WINDOW_COUNTS=100 (a line of counts every 100 frames, kept
         in the run's log: the frames a second since the line before and
         the window's own time a frame; the menus present two to three
@@ -62,7 +65,8 @@ A keyboard and mouse map of your own (HALO2_PORT_WINDOW_MAP or
 HALO2_PORT_WINDOW_MAP_FILE, --map-file), the mouse's sensitivity
 (HALO2_PORT_WINDOW_MOUSE, --mouse) and the picture's settings
 (HALO2_PORT_WINDOW_FIT, HALO2_PORT_WINDOW_ASPECT,
-HALO2_PORT_WINDOW_FULLSCREEN_KEY) pass through; without a map the default
+HALO2_PORT_WINDOW_FULLSCREEN_KEY, HALO2_PORT_WINDOW_RENDERER without
+--renderer) pass through; without a map the default
 one applies, which --controls prints. So do the sound's choice of library
 and device (HALO2_PORT_SOUND_PULSE_LIBRARY, HALO2_PORT_SOUND_ALSA_LIBRARY,
 HALO2_PORT_SOUND_ALSA_DEVICE, HALO2_PORT_SOUND_WINDOWS_LIBRARY), which
@@ -173,6 +177,8 @@ QUEUE_DEFAULT_MOST = 2000
 # The setting at 0 turns the clock off
 SOUND_CLOCK_SETTING = "HALO2_PORT_SOUND_TICK_MS"
 QUEUE_DEFAULT_CLOCK = 1000
+# the window's ways to draw (window_library.c, HALO2_PORT_WINDOW_RENDERER)
+RENDERERS = ("auto", "accelerated", "software", "surface")
 # the window library's video drivers that show nothing anywhere
 SILENT_DRIVERS = ("dummy", "offscreen")
 DISPLAY_NAMES = ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET")
@@ -793,6 +799,9 @@ def main():
                     help="the graphics device's drawing path (default vulkan, the faster one)")
     ap.add_argument("--mouse", type=float, default=None, metavar="S", help="the mouse's sensitivity (default 1)")
     ap.add_argument("--fullscreen", action="store_true", help="start in full screen (F11 or Alt+Enter switches)")
+    ap.add_argument("--renderer", choices=RENDERERS, help="how the window draws: auto (the default: the window "
+                    "library's accelerated 2-D renderer where it makes one, else the window's surface), accelerated, "
+                    "software or surface (README.md, \"Two ways to draw\")")
     ap.add_argument("--sound", nargs="?", const="auto", choices=SOUND_OUTPUTS, metavar="OUTPUT",
                     help="the game's sound through the host (default: off); OUTPUT is auto (the default: the sound "
                          "server, then the kernel's sound library; the system's wave output in the Windows image), "
@@ -872,6 +881,8 @@ def main():
         settings["HALO2_PORT_WINDOW_MOUSE"] = "%g" % args.mouse
     if args.fullscreen:
         settings["HALO2_PORT_WINDOW_FULLSCREEN"] = "1"
+    if args.renderer:
+        settings["HALO2_PORT_WINDOW_RENDERER"] = args.renderer
     if args.map_file:
         settings["HALO2_PORT_WINDOW_MAP_FILE"] = os.path.abspath(args.map_file)
     settings.update(sound)

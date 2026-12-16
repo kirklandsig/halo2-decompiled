@@ -16,7 +16,7 @@ as before (frames only to the frame file, `port/graphics/README.md`).
 | --- | --- |
 | `window.h` | the calls for the graphics device and other host code (below) |
 | `window.c` | the part both hosts share: the settings, the keyboard and mouse map, the gamepad, the close |
-| `window_library.c` | the window through the host's window library, loaded at run time: the open-source SDL library, version 2 (`libSDL2-2.0.so.0` on Linux, `SDL2.dll` on Windows) |
+| `window_library.c` | the window through the host's window library, loaded at run time: the open-source SDL library, version 2 (`libSDL2-2.0.so.0` on Linux, `SDL2.dll` on Windows); the frames drawn by its 2-D renderer on the graphics card or into its surface of the window ("Two ways to draw") |
 | `window_system.c` | Windows only: the window through Windows's own window calls, loaded at run time, when no library DLL is there |
 | `window_backend.h` | what the common part and the two backends share |
 | `window_test.cpp`, `window_test_windows.c`, `test.py` | the test (below): the Linux test program, the Windows one, the script that builds and runs both |
@@ -36,7 +36,11 @@ for another), with the keyboard and mouse plugged in as a gamepad and
 the sound off unless `--sound` asks for it (below). The window can be resized by its
 edges, and F11 or Alt+Enter switch it to full screen and back
 (`--fullscreen` starts it so); the picture keeps its shape, with black
-bars where the window's shape differs ("The picture"). Closing the
+bars where the window's shape differs ("The picture"). The window draws
+with the window library's accelerated 2-D renderer where the library
+makes one, scaling on the graphics card (`--renderer surface` draws each
+pixel on the processor instead, as before round 334: "Two ways to
+draw"). Closing the
 window, or Ctrl+C in the terminal, ends the run. `demo.py --controls` prints the controls,
 `--dry-run` what it would set and start. It draws with the Vulkan backend
 (`--graphics software` for the software path), keeps the console's
@@ -254,6 +258,7 @@ below). For a run of lane 7's link:
 | `HALO2_PORT_WINDOW_FULLSCREEN_KEY=K` | the key that switches full screen, a key's name as in the map (`f10`, `key70`, ...), or `none`; default `f11`. Alt+Enter switches whatever this is |
 | `HALO2_PORT_WINDOW_FIT=whole` | the picture only at whole multiples of the frame (sharp pixels, wider bars); default `any`: as large as the window holds |
 | `HALO2_PORT_WINDOW_ASPECT=W:H` | the shape the picture is shown at, two whole numbers from 1 to 100 (`16:9`, `4:3`); default the frame's own (square pixels). For frames meant for a wide screen ("The picture") |
+| `HALO2_PORT_WINDOW_RENDERER` | how the window library's window draws ("Two ways to draw"): `auto` (default) the library's accelerated 2-D renderer, scaling on the graphics card, when the library makes one, else the window's surface; `accelerated` or `software` that renderer (else the surface, with one line); `surface` the window's surface, each pixel by the window's code (the only way before round 334). Windows's own calls ignore it |
 
 Without the library, or with no display to open a window on, one line
 on the standard error says so (`port window: no window (...); the run
@@ -268,11 +273,15 @@ driver, the map and the gamepad port.
   the frame file is written from) is copied into the window, each pixel
   N x N at the window's first size, fitted into any other ("The
   picture"), and shown. A frame of another size resizes the window
-  while it still has the size the frames gave it. The
-  library's own pixel surface of the window is written (its 32-bit
-  formats directly, any other through the library's conversion), so no
-  graphics device is needed for it; the frame's pace is the device's (the
-  game's own frame interval).
+  while it still has the size the frames gave it. With the window
+  library the frame goes at its own size into a texture of the library's
+  2-D renderer, which the graphics card scales into the window (where
+  the library makes an accelerated renderer; "Two ways to draw"), or
+  each pixel is written into the library's own pixel surface of the
+  window (its 32-bit formats directly, any other through the library's
+  conversion), which needs no graphics device; the frame's pace is the
+  device's (the game's own frame interval): the renderer never waits for
+  the display's refresh.
 - **The keyboard and mouse as a gamepad.** When the window opens it plugs
   one gamepad into the lowest free port (`port_gamepad_claim`,
   `port/runtime/host_input.h`) and fills it from the keyboard and mouse
@@ -553,6 +562,87 @@ its opening or its way back from full screen misses, a note gives the
 window's inside, outer rectangle and the desktop's size, as the
 `frames` mode's does.
 
+## Two ways to draw
+
+With the window library, the frame reaches the window one of two ways,
+chosen when the window opens (`HALO2_PORT_WINDOW_RENDERER`):
+
+- **The library's 2-D renderer** (`auto`, the default, where the library
+  makes an accelerated one; `accelerated`; `software`): the frame goes
+  at its own size (the game's 640 x 480) into a texture of the renderer,
+  in the device's own byte order and with its rows' room skipped, and
+  the renderer clears the window's inside black (the bars) and draws
+  the texture at the picture's place, scaled by the nearest texel. The
+  window's own work a frame is the copy into the texture, whatever the
+  window's size; the scaling is the graphics card's. The renderer is
+  the library's own choice for the display (its OpenGL one on Linux,
+  the system's own graphics interface on Windows; the library's own setting for its render
+  driver names another), made without a wait for the display's
+  refresh, so the game's pace stands.
+- **The window's surface** (`surface`, and `auto` where the library
+  makes no accelerated renderer: no graphics library, or its dummy
+  driver): the window's own code writes each pixel of the inside into
+  the library's pixel surface of the window ("The picture"), which the
+  library hands to the display; the only way before round 334. Its work
+  a frame grows with the window: four bytes for each of the inside's
+  pixels, 8 MB a frame in full screen at 1920 x 1080 and 33 MB at
+  3840 x 2160, all of it written by the processor and handed over.
+
+`auto` says nothing when it takes the surface. `accelerated` and
+`software` say so in one line when the library makes no such renderer
+(`port window: the window library made no accelerated renderer (...);
+the window's surface draws the frames`), and the run goes on with the
+surface; a word that is none of the four says so and counts as `auto`.
+Should the renderer fail during the run (a texture it cannot make, a
+frame it cannot take, a drawing it cannot do), one line says so and the
+surface draws from then on. The renderer's own events are followed: its
+device lost (a graphics card's reset) makes the frame's texture again
+and shows the frame again at once, and its drawing targets lost shows
+the frame again. The opening line names the renderer after the video
+driver (`video driver x11, renderer opengl`), and none while the
+surface draws. Windows's own calls (no library DLL beside the program)
+draw as before: the system scales the frame into the window
+(`window_system.c`).
+
+The picture is the same both ways, by the rule of "The picture" (its
+place, its size, the black bars), with one difference the tests allow:
+where a picture pixel's centre lies on the edge between two frame
+pixels (within a sixteenth of a frame pixel of it), the renderer may take
+the frame pixel on the edge's other side; that is a tie of the rule's
+nearest pixel, rounded the other way. At a whole scale (up to 8) no
+centre lies on an edge, and the two ways give the same picture, pixel
+for pixel (the tests check it).
+
+Measured on this host, which has no graphics card: the off-screen
+driver's accelerated renderer is the library's OpenGL one on Mesa's
+llvmpipe, which draws on the processor (its own threads), so the
+renderer's numbers below include the scaling a card would do; a 640 x
+480 frame shown in insides of four sizes (the player's size), 40 frames
+each, the window's own account a frame and the process's processor
+time a frame (all its threads), in ms, at a load of about 178 (scratch
+bench, round 334):
+
+| The window's inside | Surface, own account | Surface, processor | Renderer, own account | Renderer, processor |
+| --- | --- | --- | --- | --- |
+| 640 x 480 | 9.6 | 5.0 | 13.1 | 4.6 |
+| 1280 x 960 | 21.9 | 8.2 | 10.5 | 4.2 |
+| 1920 x 1080 (a picture of 1440 x 1080) | 28.9 | 10.8 | 9.3 | 3.4 |
+| 3840 x 2160 (2880 x 2160) | 104.6 | 30.6 | 9.3 | 2.5 |
+
+On the dummy driver, whose surface goes nowhere (the window's copy
+alone): 1.3, 1.4, 3.3 and 10.1 ms by the account, 0.3, 0.5, 1.3 and 5.0
+ms of the processor. The surface's cost grows with the inside's pixels;
+the renderer's stays that of the frame. What a display's own hand-over
+adds (the library's surface sent to the display's server, or the
+renderer's swap) is not reached here; the supervised run's counts lines
+show it (item 16 of the checklist).
+
+The tests' off-screen driver keeps its accelerated renderer's drawing
+buffer at the size the window had when the renderer was made (on a
+display the buffer follows the window), so the `renderer` mode keeps
+every later size within its first window's 1280 x 960; the surface has
+no such limit there.
+
 ## The map
 
 A map line has the form of the gamepad map lines of lane 12's backend
@@ -671,8 +761,21 @@ supervised run will show):
 | the whole game, Vulkan path, scale 2 (1,187 frames in 10 minutes) | 1.7 to 2.9 ms | 0.007 to 0.046 ms | (the same) |
 | the whole game for Windows under Wine, the system's calls, scale 2 cut by the system to a 1028 x 746 inside | 2.7 to 5.7 ms | 0.3 to 1.5 ms (5.3 to 5.7 ms in the 10 frames of a full-screen switch) | 2 to 4 ms in those 10 frames (the system's messages of the switch) |
 
-This round's drawing (the picture fitted with bars, each pixel the
-frame's nearest by its centre, a row that repeats copied whole) was timed
+With the renderer ("Two ways to draw") the showing is the frame's copy
+into the renderer's texture and the renderer's own drawing and hand-over
+(on a graphics card the drawing is the card's). `test.py`'s cost mode on
+the off-screen driver at scale 2 (round 334, load about 175), the same
+240 frames both ways: the surface 20.6 ms a frame in the middle (the
+presenting thread's own processor time 4.1 ms a frame), the default
+`auto`, which took the off-screen driver's OpenGL renderer on Mesa's
+llvmpipe, 10.1 ms (1.0 ms of the presenting thread; llvmpipe's own
+threads drew the picture); the renderer's opening, 0.23 s, includes
+starting OpenGL. The scratch bench of "Two ways to draw" gives larger
+insides.
+
+The surface's fitted drawing (the picture fitted with bars, each pixel
+the frame's nearest by its centre, a row that repeats copied whole) was
+timed, when it came,
 against round 323's plain N x N copy in alternating runs of the cost
 mode on the dummy driver: about 0.29 against 0.40 ms a frame at scale 1
 and 0.45 against 0.73 ms at scale 2 (the middle of each run).
@@ -697,6 +800,8 @@ can both include the header.
 | `port_window_wanted()` | 1 while a window is asked for and has not failed: a caller that must read the frame back first (the Vulkan backend's image) can skip that when it is 0 | `frames`, `off`, `no-library`, `no-display` |
 | `port_window_system_stand_in(name, call)` | (`window_backend.h`, Windows only, for tests) one of the system backend's five calls for the display's place and the free room handed to a stand-in from now on (and at a later opening); `NULL` gives the system's own back; 1 when the name is one of the five | `display-fail`, `display-none`, `cut` (`--wine`) |
 | `port_window_system_asked_again()` | (`window_backend.h`, Windows only, for tests) how many times the system backend asked again for a size the system cut while the display read no size | `cut` (`--wine`) |
+| `port_window_library_renderer()` | (`window_backend.h`) the name of the library's 2-D renderer while it draws the frames, `NULL` while the window's surface does ("Two ways to draw") | `renderer` |
+| `port_window_library_keep_drawn(on)`, `port_window_library_drawn(width, height)` | (`window_backend.h`, for tests) from now on each frame the renderer draws is read back before its hand-over to the display; the last one's pixels and size, `NULL` when none was read | `renderer` |
 | `port_window_read_status(status)` | what the window is doing: off, open, failed or closed, its inside's size and the scale, the last frame's size, the picture's place and size, full screen, whether the player gave the window its size, the full-screen switches, the frames shown again and the times full screen was put over its display again ("Full screen and the display's size"), the gamepad port and the port left to a gamepad script ("A gamepad script beside the window"), focus and capture, frames, events and reads counted, the library's number for the window, the library and driver, and the window's own time by part ("The window's own cost") | every mode; `resize`, `fullscreen`, `cost` |
 
 ## Tests
@@ -714,7 +819,9 @@ reaches a display:** each run has the library's off-screen or dummy video
 driver, no `DISPLAY` or `WAYLAND_DISPLAY`, and an empty runtime folder,
 and `test.py` refuses any other driver. The test presents frames as the
 graphics device would and reads them back from the library's surface of
-the window; it puts keyboard, mouse and window events in the library's
+the window (every mode but `renderer` draws there:
+`HALO2_PORT_WINDOW_RENDERER=surface`), or, in the `renderer` mode, from
+the renderer's drawing just before its hand-over to the display; it puts keyboard, mouse and window events in the library's
 own event queue and reads the gamepad through the same four input calls
 the game makes (start the devices, poll for changes, open a port, read
 its state).
@@ -730,15 +837,16 @@ its state).
 | `late-input` | the whole game's order: the window opens at the first frame and the game starts its input after it, so another backend's start takes the runtime's own call before a read; the window's call is kept for its port alone (`port_gamepad_port_calls`), so both reads of that port go through it. A held key reaches the game's read after the frame's events and stays until the next frame's; a key and a button tapped within one frame read as held for that frame and let go after the next; a wheel notch is held for two frames |
 | `map`, `map-file` | the last keyboard line rules over an earlier one and a gamepad line, keys and buttons it does not bind do nothing, `keyN`, `mouse5`, a turned-round axis, two pairs reported; a map file's line; with the library named by a long path (`map-file`'s run loads it through a link to the host's own 32-bit library, found in the system's library list, in a deep folder), the opening line names its file alone and keeps the version and the video driver |
 | `beside` | a gamepad of the event-device backend (a pipe, `port_evdev_attach`) beside the keyboard's port: each reads its own |
-| `cost` | (dummy driver at scale 1 and 2, off-screen at 2) 240 frames of the game's size and 2,000 reads, timed from outside the calls and by the window's own account: the account lies inside the calls' time and is most of it, the opening is counted apart, every frame and read is counted, `HALO2_PORT_WINDOW_COUNTS` prints its line; the numbers are printed and kept in `summary.txt` (the checks are of the account, not of the speed) |
+| `cost` | (dummy driver at scale 1 and 2, off-screen at 2, and off-screen at 2 with the default `auto`, which takes its accelerated renderer where the host has one) 240 frames of the game's size and 2,000 reads, timed from outside the calls and by the window's own account: the account lies inside the calls' time and is most of it, the opening is counted apart, every frame and read is counted, `HALO2_PORT_WINDOW_COUNTS` prints its line; the numbers are printed and kept in `summary.txt` (the checks are of the account, not of the speed) |
 | `rate` | (dummy driver) 90 frames a pause of 10 ms apart with `HALO2_PORT_WINDOW_COUNTS=30`: a line every 30 frames, each with the frames a second over its own 30; no line gives more than the pause allows (the first line's 30 frames have 29 pauses, the others 30, which no busy host can change), and each agrees with the test's own clock for the same frames within a quarter |
 | `summary` | (dummy driver) six frames made by rules with `HALO2_PORT_WINDOW_COUNTS=1`: a black frame, a frame with one colour byte at 1, a pattern of the pixel's place twice (with other fourth bytes, other room after the rows and the other format the second time), the pattern at another size, and a frame with three pixels lit in one colour byte each (the blue, the green, the red). Each frame's line is held against numbers `test.py` works out itself in Python from the rule: the frame's number and size, the pixels not black (0, 1, 3, and its own count of the pattern's), the checksum; the same picture gives the same line whatever its fourth bytes, row room and format, and each other picture a checksum of its own; the seconds since the window opened start at the first frame and grow by at least the test's pause after each frame |
 | `resize` | (dummy and off-screen drivers, scale 2; and on the dummy driver with `HALO2_PORT_WINDOW_FIT=whole` and with `HALO2_PORT_WINDOW_ASPECT=16:9`) the window opens at its natural size and follows a frame of another size; the player's sizes (made through the library's own size call, as the window system's would be): 1000 x 500, 400 x 700, 200 x 150 (smaller than the frame), 1001 x 777, every pixel of the picture and the bars checked against the rule of "The picture", a frame of another shape fitted again, the player's resize just before a frame of another size kept; a change of size or an uncovered part in a frame's events shows the frame again at once (and nothing else does); the frames' size given back by the player: the window follows them again |
 | `fullscreen` | (both drivers, and `fullscreen-start`, `fullscreen-key` on the dummy driver) F11: full screen at the display's size, the picture fitted with bars, every pixel; F11 and its release never reach the game; a frame of another size there fitted again; F11 again: the window's own size back; Alt+Enter both ways with Enter not reaching the game, the right Alt with the keypad's Enter, Enter alone A again; two presses between frames leave it as it was; the focus lost with the key down. `HALO2_PORT_WINDOW_FULLSCREEN=1`: full screen from the first frame (and the opening line says so; with `HALO2_PORT_WINDOW_COUNTS=1` the picture lines give the place, full screen and the switches after each frame); `HALO2_PORT_WINDOW_FULLSCREEN_KEY=f10` and `none` |
+| `renderer` | the two ways to draw ("Two ways to draw"), at scale 4, each picture read back as the window draws it (the renderer's before its hand-over, the surface's from the surface) and checked pixel for pixel against the rule of "The picture", a renderer's ties on the edges between frame pixels allowed (counted, none at a whole scale): first, apart from the window's code, whether the library's off-screen driver makes an accelerated renderer on this host (it does here: OpenGL on Mesa's llvmpipe); then `auto` unset and by name, `accelerated`, `software`, `surface` and an unknown word on the drivers where each means something: the way to draw is the one expected (the off-screen driver's accelerated renderer for `auto` and `accelerated` where the host has one; the surface on the dummy driver, which has none, with one line for `accelerated` and none for `auto`; the library's software renderer for `software` on both drivers; one line for the unknown word, then `auto`), the window's line names the renderer while one draws and none while the surface does; the frame with room after its rows and its fourth byte set, the other format, a frame of half the size (the window follows it, the texture made again) and back, the player's sizes (1000 x 500, bars where the frame before had its picture black again, 400 x 700, 200 x 150, 1001 x 777), a change of size in the events and the renderer's lost device and lost targets (each shows the frame again at once, right), full screen by F11 and a frame of another size there, the way back, 200 frames more and the drawing still right with the renderer still drawing |
 | `scale` | `HALO2_PORT_WINDOW_SCALE=auto` (160 x 120 and 320 x 240 frames on the dummy driver, the game's 640 x 480 on the off-screen one; both drivers give a usable area of 1024 x 768, so 1008 x 704 of free room): the scale is the largest whole one whose window fits the room, worked out again by the test from the library's usable area (5, 2 and 1 here: for 320 x 240, scale 3 at 720 high would fit only without the frame's allowance), the window that size and the picture in it, the opening line says so with the same room; a frame of half the size later: the window follows it at the same scale |
 | `close`, `quit` | the window's close and the library's quit: one line, then the program ends by the interrupt signal |
 | `frame-file` | (`--frame-file`) a frame file of the graphics device shown pixel for pixel |
-| `demo` | (no build, no run) `demo.py`'s controls table holds the default map's pairs, all of them, and names the full-screen keys; its dry run sets the window on at the largest scale that fits the display (`auto`), passes `--scale 3` on as it is and refuses `--scale 0`, adds no compile flag to the link, sets full screen only with `--fullscreen`, takes the sound's switch and a scripted gamepad out, refuses to start with no display, and with `--driver dummy` takes the display's variable out; the tree: it builds in the tree itself when the graphics device calls the window, and where it does not (a made-up tree) a run is refused with one line and nothing built while the dry run says so; the first level: the link's stand-in for stop 8 passed once while the tree's link offers it (read with the link's own reader, and both forms of the file's test), left out with `--no-stand-ins`, not doubled when given after `--`; the physics library's start-up values: `--xbe`'s file set as `HALO2_PORT_XBE`, a file that is not there refused, the environment's passed through, the loader's own find at the data folder's root named, none found said (stop 9), a tree with no loader said (made-up empty files only); the sound: off without `--sound` (its switch, its wave file and its queue taken out), `--sound` sets the auto output with the largest queue the tree's sound takes up to 1000 ms where the tree's sound device has its own clock and 2000 ms where it does not (the limits read from `port/sound/host_output.c` and the clock from `port/sound/mixer.c`, each checked against the test's own reading; in made-up trees: 1000 with the clock, the tree's most below that, 2000 without it or with the clock's setting at 0) and takes the wave file out, an output and a queue named are passed on, the environment's queue kept unless `--sound-queue` is given, a queue outside the limits or not a number, a queue without `--sound` and an unknown output refused; another tree's limits (lane 11's queue up to 10000 ms) taken, its own when the file cannot be read; the window's and the sound's lines and the first level's (the link's stand-in, the loader's word on the start-up values) picked out of a made-up run log, from the run's log and the Windows program's, each only when written since the run began; how a run ended: the link's own note picked out of made-up reports in the link's words (a fault, a signal, Ctrl+C, the time limit in both its forms, an exit, a missing function, the Windows program's status row; none from a report that does not say, from a later row or from a note that only holds the words), and the link's `ended` row read whole before the first line's note (a signal's note with the runtime's refusal after it; an empty row passed over), with the `end` row's words after a time limit's, what `demo.py` adds to it (stop 9 and `--xbe` only after a memory fault in a run whose loader found no start-up values; the close only after the interrupt signal in a run whose window said it was closed; `--seconds` at the time limit), the reports read only when written since the run began, and end to end with a stand-in link in a made-up tree: after a run that stops in a fault `demo.py`'s last three lines are the heading, the link's note and the hint, and after a link that fails before any run nothing is said of an older run's end; its ways out, with stand-ins for the link and the game: an interrupt sent to its process group reaches the game alone and the link goes on to its own end; with a link that starts the game with the interrupt ignored and ends the run itself (lane 7's since its round 322) it reaches the link, which ends the game as at its time limit and goes on to its own end; and with no game yet it stops the link; the frames table: one row for each frame line of the window's counts with the frames a second since the row before (none in the first row), a black frame and the same picture twice told by their columns, a line that only looks like a frame line left out, the frame lines kept out of the window's first and last four lines; a table of 90 rows cut to its first 20 and last 40 with a line that says 30 rows were left out; the run's stretches: rows in a row that are black, the same picture or changing pictures (split where the share lit moves by more than 10 points from the row before, and not by a slow drift of less each row), each with its frames, seconds, rows, frames a second from the row before it (from the window's opening for the first, worked out again by the test) and its least and most share of pixels not black (a few lit pixels said as under a tenth of a percent, not none), 50 stretches cut to their first and last 20 with a line that says 10 were left out; the whole table as tab-separated text, a row for each line of counts with what it shows; `--frames LOG` on made-up logs (the whole table of 90 rows and its stretches; a log with no lines of counts status 1, one that cannot be read status 2, the others still printed); and after a made-up run (a run's log and a Windows program's beside the link's report) the stretches after the table, the whole table written beside each log and named, and the run's end still said last; a made-up long run whose standard error the link cut (its last part in `run.log`, the whole in `run-stderr.txt`, named in the stream's heading): the stream read whole after the run and with `--frames` and said so, the opening line, all 30 frames, the loader's line and the stop-9 hint after a fault there, and a whole file older than the run or not ending with the kept part not read; the same for a made-up long Windows run (its last part in `windows/run.log` under a heading that does not say so, the program's whole stream with its carriage returns in `windows/run/stderr.txt`, with and without Wine's own stream after it in the log): the stream read whole, all 30 frames and the opening line, the standard output that was not cut left as it is, and a whole file older than the run or not ending with the kept part not read |
+| `demo` | (no build, no run) `demo.py`'s controls table holds the default map's pairs, all of them, and names the full-screen keys; its dry run sets the window on at the largest scale that fits the display (`auto`), passes `--scale 3` on as it is and refuses `--scale 0`, adds no compile flag to the link, sets full screen only with `--fullscreen`, `HALO2_PORT_WINDOW_RENDERER` only with `--renderer` (and refuses a word that is not one of its four), takes the sound's switch and a scripted gamepad out, refuses to start with no display, and with `--driver dummy` takes the display's variable out; the tree: it builds in the tree itself when the graphics device calls the window, and where it does not (a made-up tree) a run is refused with one line and nothing built while the dry run says so; the first level: the link's stand-in for stop 8 passed once while the tree's link offers it (read with the link's own reader, and both forms of the file's test), left out with `--no-stand-ins`, not doubled when given after `--`; the physics library's start-up values: `--xbe`'s file set as `HALO2_PORT_XBE`, a file that is not there refused, the environment's passed through, the loader's own find at the data folder's root named, none found said (stop 9), a tree with no loader said (made-up empty files only); the sound: off without `--sound` (its switch, its wave file and its queue taken out), `--sound` sets the auto output with the largest queue the tree's sound takes up to 1000 ms where the tree's sound device has its own clock and 2000 ms where it does not (the limits read from `port/sound/host_output.c` and the clock from `port/sound/mixer.c`, each checked against the test's own reading; in made-up trees: 1000 with the clock, the tree's most below that, 2000 without it or with the clock's setting at 0) and takes the wave file out, an output and a queue named are passed on, the environment's queue kept unless `--sound-queue` is given, a queue outside the limits or not a number, a queue without `--sound` and an unknown output refused; another tree's limits (lane 11's queue up to 10000 ms) taken, its own when the file cannot be read; the window's and the sound's lines and the first level's (the link's stand-in, the loader's word on the start-up values) picked out of a made-up run log, from the run's log and the Windows program's, each only when written since the run began; how a run ended: the link's own note picked out of made-up reports in the link's words (a fault, a signal, Ctrl+C, the time limit in both its forms, an exit, a missing function, the Windows program's status row; none from a report that does not say, from a later row or from a note that only holds the words), and the link's `ended` row read whole before the first line's note (a signal's note with the runtime's refusal after it; an empty row passed over), with the `end` row's words after a time limit's, what `demo.py` adds to it (stop 9 and `--xbe` only after a memory fault in a run whose loader found no start-up values; the close only after the interrupt signal in a run whose window said it was closed; `--seconds` at the time limit), the reports read only when written since the run began, and end to end with a stand-in link in a made-up tree: after a run that stops in a fault `demo.py`'s last three lines are the heading, the link's note and the hint, and after a link that fails before any run nothing is said of an older run's end; its ways out, with stand-ins for the link and the game: an interrupt sent to its process group reaches the game alone and the link goes on to its own end; with a link that starts the game with the interrupt ignored and ends the run itself (lane 7's since its round 322) it reaches the link, which ends the game as at its time limit and goes on to its own end; and with no game yet it stops the link; the frames table: one row for each frame line of the window's counts with the frames a second since the row before (none in the first row), a black frame and the same picture twice told by their columns, a line that only looks like a frame line left out, the frame lines kept out of the window's first and last four lines; a table of 90 rows cut to its first 20 and last 40 with a line that says 30 rows were left out; the run's stretches: rows in a row that are black, the same picture or changing pictures (split where the share lit moves by more than 10 points from the row before, and not by a slow drift of less each row), each with its frames, seconds, rows, frames a second from the row before it (from the window's opening for the first, worked out again by the test) and its least and most share of pixels not black (a few lit pixels said as under a tenth of a percent, not none), 50 stretches cut to their first and last 20 with a line that says 10 were left out; the whole table as tab-separated text, a row for each line of counts with what it shows; `--frames LOG` on made-up logs (the whole table of 90 rows and its stretches; a log with no lines of counts status 1, one that cannot be read status 2, the others still printed); and after a made-up run (a run's log and a Windows program's beside the link's report) the stretches after the table, the whole table written beside each log and named, and the run's end still said last; a made-up long run whose standard error the link cut (its last part in `run.log`, the whole in `run-stderr.txt`, named in the stream's heading): the stream read whole after the run and with `--frames` and said so, the opening line, all 30 frames, the loader's line and the stop-9 hint after a fault there, and a whole file older than the run or not ending with the kept part not read; the same for a made-up long Windows run (its last part in `windows/run.log` under a heading that does not say so, the program's whole stream with its carriage returns in `windows/run/stderr.txt`, with and without Wine's own stream after it in the log): the stream read whole, all 30 frames and the opening line, the standard output that was not cut left as it is, and a whole file older than the run or not ending with the kept part not read |
 | `windows` | (`--wine`) the Windows backend on the system's own calls, under Wine with no display (below) |
 
 Also: the window's C files compile for Windows with the port's Windows
@@ -834,7 +942,11 @@ density and the display kept on are checked as the calls made (the
 process's density mark, the thread's execution state, the library's
 screen-saver state), not as what a real display then does; a real change
 of the display's resolution is not made (the system's message for it
-is posted instead).
+is posted instead). The renderer is tested on the library's off-screen
+driver through OpenGL on the processor (Mesa's llvmpipe) and as the
+library's software renderer, not on a graphics card or on Windows
+(the system's graphics interface, with the library's DLL); nor whether a display's server
+tears or holds the renderer's frames.
 
 ## Checklist for the supervised run (a person at a real display)
 
@@ -1000,6 +1112,21 @@ of the next run will carry each stretch's frame rate themselves.
    passes through `demo.py`'s environment and counts only on the
    software path, and little there ("Measured with the whole game",
    eighth round).
+16. **The two ways to draw** ("Two ways to draw"; round 334). The
+   opening line names the renderer the window draws with (`renderer
+   opengl` on most Linux desktops, the system's own renderer or another on Windows with
+   the library's DLL); with none named the window draws on its surface.
+   Check the picture as in items 1 to 3 (colours, no stripes, bars black,
+   sharp pixels at a whole scale) in a window and in full screen. Then a
+   second run with `--renderer surface`, in full screen both times:
+   record the counts lines' frames a second and the window's own time a
+   frame (showing) in the menus for each. The renderer's showing should
+   stay near its time in a small window, where the surface's grows with
+   the display's pixels; on a large display (2560 x 1440 or more) the
+   difference should show in the frames a second too. Note any tearing
+   (a picture split across, which the renderer's no-wait hand-over may
+   show), a black or frozen window after a resize or full-screen switch,
+   or a line saying the renderer failed.
 
 Windows (on a real Windows machine, not tested yet): the same list with
 the Windows image (`port/link.py --windows`, "Measured with the whole
@@ -1911,6 +2038,58 @@ link; no picture made. Load average 138 to 200.
   missed: reading a file as text already turns the system's line ends
   into plain ones (as the link's own reading does), so that replace did
   nothing, and it is gone.
+
+**Thirteenth round (round 334): the two ways to draw.** The held patch's
+second part still waits ("Requests": the coordinator's next port branch
+is not on main yet), so this round gave the window the library's 2-D
+renderer ("Two ways to draw"). Two runs of the whole game on this tree
+(main's port with this round's window), the same but for the way to
+draw, one after the other: `demo.py --driver offscreen --xbe FILE --
+--press ...` (the Vulkan path, the link's gamepad script pressing into
+the first campaign level in port 0, the window in port 1, no sound),
+600 s each, on the window library's off-screen driver with no display
+variable; the executable named for the port's loader (read in place:
+nothing it holds is printed or kept); the drives emptied by the link
+(0 files left); no picture made. Load average 120 to 175.
+
+| | The renderer (`auto`: OpenGL on Mesa's llvmpipe) | The surface (`--renderer surface`) |
+| --- | --- | --- |
+| The opening line | `video driver offscreen, renderer opengl` | `video driver offscreen` |
+| Frames presented in 600 s | 1,983 | 1,998 |
+| The window's showing, ms a frame (each line of counts) | 6.5 to 11.9 | 9.7 to 16.7 |
+| The window's own time by frame 1,900 | 18.6 s | 24.1 s |
+| The longest single frame of the window's | 55.8 ms | 173.6 ms |
+| How it ended | the time limit, through the exit-time functions; no fault | the same |
+
+Both went through the menus and the load into the level's opening (the
+letterbox from about frame 1,800: 464 s into the renderer's run, 494 s
+into the surface's) at 1.3 to 2.2 frames a second there. The library's OpenGL renderer and the game's Vulkan device (both
+Mesa's, on the processor here) ran side by side in one process with no
+fault and no line of the renderer's. At the game's 640 x 480 in a
+window of the same size, the renderer took about a quarter less of the
+window's own time than the off-screen driver's surface; on a graphics
+card the drawing leaves the processor altogether, and a larger window
+or full screen widens the gap (the scratch bench of "Two ways to draw":
+9 against 105 ms a frame at 3840 x 2160 here). The surface of a real
+display's server hands over differently from the off-screen driver's,
+so a display's own numbers are the supervised run's (item 16).
+
+- **The window's tests:** at the end 624 natively and 738 with
+  `--wine --frame-file FILE --scale 2`, every check (the `renderer`
+  mode's 193 checks, `demo`'s `--renderer` check and the cost mode's run
+  with `auto` new). The first `--wine` run (load about 170, with other
+  lanes' Wine programs in the shared prefix) missed the first frame of
+  `input` and the way back from Alt+Enter's full screen in `resize`;
+  both modes passed 3 of 3 run alone, and their code (the system's
+  backend) is not changed this round.
+- **Faults put into a copy of the renderer's code:** 11 of 11 caught by
+  the `renderer` runs (the texture's red and blue swapped, the bars not
+  cleared, the picture a pixel to the right or stretched over the whole
+  inside, the texture not made again at another frame size, the frame's
+  row room not skipped, the device's loss ignored, `auto` drawing on the
+  surface, `software` making an accelerated renderer, the line for a
+  renderer not made left out, the window's line not naming the
+  renderer).
 
 ## Requests
 

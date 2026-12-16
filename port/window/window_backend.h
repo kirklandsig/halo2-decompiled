@@ -67,6 +67,15 @@ struct port_window_backend
 
 /* the backends */
 extern const struct port_window_backend port_window_library_backend;
+/* the library's backend's 2-D renderer (HALO2_PORT_WINDOW_RENDERER): its
+   name while it draws the frames, NULL while the window's surface does.
+   For tests: from now on (on, 1) each frame the renderer draws is read
+   back before it goes to the display; the last one's pixels (blue, green,
+   red, a fourth byte; rows of width * 4 bytes, top first) and size, or
+   NULL when none was read */
+const char *port_window_library_renderer(void);
+void port_window_library_keep_drawn(int on);
+const unsigned char *port_window_library_drawn(unsigned *width, unsigned *height);
 #ifdef _WIN32
 extern const struct port_window_backend port_window_system_backend;
 /* for tests of the system's backend: one of the five system calls it

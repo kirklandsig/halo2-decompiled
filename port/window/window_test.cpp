@@ -35,6 +35,11 @@ extern "C" int __cdecl host_kill(int pid, int signal) __asm__("kill");
 extern "C" int __cdecl host_getpid(void) __asm__("getpid");
 extern "C" int __cdecl host_clock_gettime(int clock, long *seconds_and_nanoseconds) __asm__("clock_gettime");
 
+/* the library backend's 2-D renderer, for tests (window_backend.h) */
+extern "C" const char *__cdecl port_window_library_renderer(void);
+extern "C" void __cdecl port_window_library_keep_drawn(int on);
+extern "C" const unsigned char *__cdecl port_window_library_drawn(unsigned int *width, unsigned int *height);
+
 enum { HOST_RTLD_NOW = 2 };
 /* the host's clocks: the steady one, and the calling thread's own CPU time */
 enum { HOST_CLOCK_STEADY = 1, HOST_CLOCK_THREAD_CPU = 3 };
@@ -74,7 +79,7 @@ enum
 	LIBRARY_QUIT = 0x100, LIBRARY_WINDOW_EVENT = 0x200, LIBRARY_KEY_DOWN = 0x300, LIBRARY_KEY_UP = 0x301,
 	LIBRARY_MOTION = 0x400, LIBRARY_BUTTON_DOWN = 0x401, LIBRARY_BUTTON_UP = 0x402, LIBRARY_WHEEL = 0x403,
 	LIBRARY_FOCUS_GAINED = 12, LIBRARY_FOCUS_LOST = 13, LIBRARY_CLOSE = 14, LIBRARY_EXPOSED = 3,
-	LIBRARY_SIZE_CHANGED = 6
+	LIBRARY_SIZE_CHANGED = 6, LIBRARY_RENDER_TARGETS_RESET = 0x2000, LIBRARY_RENDER_DEVICE_RESET = 0x2001
 };
 #define LIBRARY_XRGB32 0x16161804u
 #define LIBRARY_ARGB32 0x16362004u
@@ -294,10 +299,73 @@ static void natural_size(unsigned int frame_width, unsigned int frame_height, un
 	*width = nearest((double)*height * across / down);
 }
 
-/* the window's surface against the frame fitted into it: the status's
-   picture must be the rule's, each picture pixel the frame's pixel nearest
-   its centre, each other pixel black. The pixels that differ (a wrong
-   place counts as all of them), or -1 when the surface cannot be read */
+/* an area of pixels (rows area_pitch bytes apart) against the frame
+   fitted into it: the status's picture must be the rule's, each picture
+   pixel the frame's pixel nearest its centre, each other pixel black. The
+   pixels that differ (a wrong place counts as all of them). With near
+   given, a picture pixel whose centre lies on the edge between two frame
+   pixels (within a sixteenth of a frame pixel of it, across or down) and
+   that is the frame's pixel on the edge's other side is counted there and
+   not as wrong: another scaler (the renderer's) rounds such a tie its own
+   way. Any other pixel is wrong, so a picture one pixel out of place
+   still fails */
+static long compare_fitted_area(const unsigned char *area, unsigned int area_width, unsigned int area_height,
+	unsigned int area_pitch, unsigned int width, unsigned int height, unsigned int pitch, long *near)
+{
+	struct port_window_status status;
+	port_window_read_status(&status);
+	fit f = expected_fit(width, height, area_width, area_height);
+	if (status.width != area_width || status.height != area_height || status.picture_x != f.x ||
+		status.picture_y != f.y || status.picture_width != f.width || status.picture_height != f.height)
+		return (long)area_width * area_height;
+	long wrong = 0;
+	if (near)
+		*near = 0;
+	for (unsigned int y = 0; y < area_height; y++)
+		for (unsigned int x = 0; x < area_width; x++)
+		{
+			const unsigned char *s = area + y * area_pitch + x * 4;
+			if (x < f.x || x >= f.x + f.width || y < f.y || y >= f.y + f.height)
+			{
+				if (s[0] || s[1] || s[2])
+					wrong++;
+				continue;
+			}
+			double ux = ((2.0 * (x - f.x) + 1) * width) / (2.0 * f.width);
+			double uy = ((2.0 * (y - f.y) + 1) * height) / (2.0 * f.height);
+			unsigned int fx = (unsigned int)ux, fy = (unsigned int)uy;
+			const unsigned char *p = g_frame + fy * pitch + fx * 4;
+			if (s[0] == p[0] && s[1] == p[1] && s[2] == p[2])
+				continue;
+			bool over = false;
+			if (near)
+			{
+				/* the places allowed across and down: the rule's, and the
+				   one over an edge the centre lies on */
+				const double edge = 1.0 / 16;
+				int across[2] = { 0, 0 }, down[2] = { 0, 0 };
+				across[1] = ux - fx < edge ? -1 : ux - fx > 1 - edge ? 1 : 0;
+				down[1] = uy - fy < edge ? -1 : uy - fy > 1 - edge ? 1 : 0;
+				for (int i = 0; i < 2 && !over; i++)
+					for (int k = 0; k < 2 && !over; k++)
+					{
+						int nx = (int)fx + across[i], ny = (int)fy + down[k];
+						if ((i == 0 && k == 0) || nx < 0 || ny < 0 || nx >= (int)width || ny >= (int)height)
+							continue;
+						const unsigned char *q = g_frame + (unsigned int)ny * pitch + (unsigned int)nx * 4;
+						over = s[0] == q[0] && s[1] == q[1] && s[2] == q[2];
+					}
+			}
+			if (over)
+				(*near)++;
+			else
+				wrong++;
+		}
+	return wrong;
+}
+
+/* the window's surface against the frame fitted into it (above), or -1
+   when the surface cannot be read */
 static long compare_fitted(unsigned int width, unsigned int height, unsigned int pitch)
 {
 	struct port_window_status status;
@@ -307,29 +375,8 @@ static long compare_fitted(unsigned int width, unsigned int height, unsigned int
 	if (!surface || !surface->pixels || !surface->format ||
 		(surface->format->format != LIBRARY_XRGB32 && surface->format->format != LIBRARY_ARGB32))
 		return -1;
-	unsigned int area_width = (unsigned int)surface->width, area_height = (unsigned int)surface->height;
-	fit f = expected_fit(width, height, area_width, area_height);
-	if (status.width != area_width || status.height != area_height || status.picture_x != f.x ||
-		status.picture_y != f.y || status.picture_width != f.width || status.picture_height != f.height)
-		return (long)area_width * area_height;
-	long wrong = 0;
-	for (unsigned int y = 0; y < area_height; y++)
-		for (unsigned int x = 0; x < area_width; x++)
-		{
-			const unsigned char *s = (const unsigned char *)surface->pixels + y * surface->pitch + x * 4;
-			if (x < f.x || x >= f.x + f.width || y < f.y || y >= f.y + f.height)
-			{
-				if (s[0] || s[1] || s[2])
-					wrong++;
-				continue;
-			}
-			unsigned int fx = (unsigned int)(((2.0 * (x - f.x) + 1) * width) / (2.0 * f.width));
-			unsigned int fy = (unsigned int)(((2.0 * (y - f.y) + 1) * height) / (2.0 * f.height));
-			const unsigned char *p = g_frame + fy * pitch + fx * 4;
-			if (s[0] != p[0] || s[1] != p[1] || s[2] != p[2])
-				wrong++;
-		}
-	return wrong;
+	return compare_fitted_area((const unsigned char *)surface->pixels, (unsigned int)surface->width,
+		(unsigned int)surface->height, (unsigned int)surface->pitch, width, height, pitch, 0);
 }
 
 static void *test_window()
@@ -658,6 +705,192 @@ static void mode_fullscreen()
 	TEST_CHECK("fullscreen", "after the focus was lost during Alt+Enter, Enter alone is A again", read_pad(g_pad) &&
 		analog_is(255, 0, 0, 0, 0, 0, 0, 0));
 	push_key(KEY_ENTER, false);
+}
+
+/* the last frame the renderer drew, read back before its hand-over,
+   against the frame fitted into it (compare_fitted_area, near pixels
+   counted apart); -1 when none was read */
+static long compare_drawn(unsigned int width, unsigned int height, unsigned int pitch, long *near)
+{
+	unsigned int area_width = 0, area_height = 0;
+	const unsigned char *drawn = port_window_library_drawn(&area_width, &area_height);
+	if (!drawn)
+		return -1;
+	return compare_fitted_area(drawn, area_width, area_height, area_width * 4, width, height, pitch, near);
+}
+
+/* the picture as the window shows it, by the way it draws: the renderer's
+   read-back, or the window's surface. A renderer's ties on the edges of
+   frame pixels rounded the other way are allowed (none can come at a
+   whole scale up to 8) and added to g_near */
+static long g_near;
+static bool shown_right(unsigned int width, unsigned int height, unsigned int pitch, bool whole)
+{
+	if (!port_window_library_renderer())
+		return compare_fitted(width, height, pitch) == 0;
+	long near = 0;
+	long wrong = compare_drawn(width, height, pitch, &near);
+	struct port_window_status status;
+	port_window_read_status(&status);
+	g_near += near;
+	if (wrong != 0 || (whole && near != 0))
+	{
+		printf("NOTE renderer: %ld pixels wrong, %ld ties the other way, in %u x %u (picture %u x %u at %u, %u)\n", wrong,
+			near, status.width, status.height, status.picture_width, status.picture_height, status.picture_x,
+			status.picture_y);
+		return false;
+	}
+	return true;
+}
+
+static bool text_has(const char *text, const char *part)
+{
+	for (; *text; text++)
+	{
+		unsigned int k = 0;
+		while (part[k] && text[k] == part[k])
+			k++;
+		if (!part[k])
+			return true;
+	}
+	return false;
+}
+
+/* the frames drawn by the library's 2-D renderer or the window's surface,
+   as HALO2_PORT_WINDOW_RENDERER and the driver give (test.py runs it with
+   each setting on both drivers and names what it expects in
+   WINDOW_TEST_RENDERER: a renderer's name, "none" for the window's
+   surface, "accelerated" for any but the software one), at scale 4. Each picture is read back as the window draws
+   it: the renderer's frames before their hand-over to the display, the
+   surface's from the surface. Every later size is within the first
+   window's 1280 x 960: the off-screen driver's drawing buffer for the
+   accelerated renderer keeps the size the window had when the renderer
+   was made (a window on a display has one that follows the window) */
+static void mode_renderer()
+{
+	struct port_window_status status;
+	library_mode mode;
+	const char *expect = host_getenv("WINDOW_TEST_RENDERER");
+	port_window_library_keep_drawn(1);
+	start_input();
+	/* the device's form: rows with room after them, the fourth byte set */
+	unsigned int pitch = 320 * 4 + 64;
+	make_frame(320, 240, pitch, 5);
+	int shown = port_window_present(g_frame, 320, 240, pitch, PORT_WINDOW_FORMAT_LINEAR_A);
+	port_window_read_status(&status);
+	const char *name = port_window_library_renderer();
+	printf("NOTE renderer: %s; the window: %s\n", name ? name : "none (the window's surface draws)", status.backend);
+	TEST_CHECK("renderer", "the first frame opens the window and is shown", shown == 1 &&
+		status.state == PORT_WINDOW_OPEN && status.frames == 1);
+	bool as_expected = expect && (test_same(expect, "none") ? name == 0 :
+		test_same(expect, "accelerated") ? (name != 0 && !test_same(name, "software")) :
+		(name != 0 && test_same(name, expect)));
+	TEST_CHECK("renderer", "the way to draw is the one the setting and the driver give", as_expected);
+	TEST_CHECK("renderer", "the window's line names the renderer while one draws, and none while the surface does",
+		name ? text_has(status.backend, ", renderer ") && text_has(status.backend, name) :
+		!text_has(status.backend, "renderer"));
+	TEST_CHECK("renderer", "the frame at scale 4 (the rows' room and the fourth byte left out)",
+		window_is(1280, 960) && shown_right(320, 240, pitch, true));
+	if (name)
+	{
+		TEST_CHECK("renderer", "the renderer's drawing is read back before its hand-over, the window's size",
+			compare_drawn(320, 240, pitch, 0) >= 0);
+	}
+	make_frame(320, 240, 320 * 4, 6);
+	shown = port_window_present(g_frame, 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_B);
+	TEST_CHECK("renderer", "a frame of the other format, rows end to end, replaces it",
+		shown == 1 && shown_right(320, 240, 320 * 4, true));
+	/* a frame of another size: the window follows it (the texture of the
+	   frame's size made again), and back */
+	present(160, 120, 7);
+	TEST_CHECK("renderer", "a frame of another size (160 x 120): the window follows it (640 x 480)",
+		window_is(640, 480) && shown_right(160, 120, 160 * 4, true));
+	present(320, 240, 8);
+	TEST_CHECK("renderer", "and the first size again (1280 x 960)", window_is(1280, 960) &&
+		shown_right(320, 240, 320 * 4, true));
+	/* the player's sizes: the picture fitted with bars */
+	g_set_size(test_window(), 1000, 500);
+	present(320, 240, 9);
+	TEST_CHECK("renderer", "the player's 1000 x 500: the picture keeps its shape, black bars at the sides",
+		window_is(1000, 500) && shown_right(320, 240, 320 * 4, false));
+	present(400, 200, 10);
+	present(320, 240, 11);
+	TEST_CHECK("renderer", "bars where the frame before had its picture are black again",
+		window_is(1000, 500) && shown_right(320, 240, 320 * 4, false));
+	g_set_size(test_window(), 400, 700);
+	present(320, 240, 12);
+	TEST_CHECK("renderer", "a tall narrow window (400 x 700): the bars above and below",
+		window_is(400, 700) && shown_right(320, 240, 320 * 4, false));
+	g_set_size(test_window(), 200, 150);
+	present(320, 240, 13);
+	TEST_CHECK("renderer", "a window smaller than the frame (200 x 150): the frame made smaller",
+		window_is(200, 150) && shown_right(320, 240, 320 * 4, false));
+	g_set_size(test_window(), 1001, 777);
+	present(320, 240, 14);
+	TEST_CHECK("renderer", "an odd size (1001 x 777)", window_is(1001, 777) && shown_right(320, 240, 320 * 4, false));
+	/* a change of size in a frame's events: the frame again at once */
+	port_window_read_status(&status);
+	unsigned long frames = status.frames, redraws = status.redraws;
+	push_window(LIBRARY_SIZE_CHANGED);
+	present(320, 240, 15);
+	port_window_read_status(&status);
+	TEST_CHECK("renderer", "a change of size in the frame's events: the same frame shown again at once",
+		status.frames == frames + 1 && status.redraws == redraws + 1 && shown_right(320, 240, 320 * 4, false));
+	/* the renderer's device lost (its event, as a graphics card's reset
+	   sends it): the frame's texture is made again and the frame shown
+	   again at once; the targets' event shows it again too */
+	library_event event;
+	test_fill(&event, 0, sizeof(event));
+	event.kind = LIBRARY_RENDER_DEVICE_RESET;
+	push(&event);
+	present(320, 240, 16);
+	port_window_read_status(&status);
+	TEST_CHECK("renderer", "the renderer's device lost: the frame shown again at once, right",
+		status.redraws == redraws + 2 && shown_right(320, 240, 320 * 4, false));
+	test_fill(&event, 0, sizeof(event));
+	event.kind = LIBRARY_RENDER_TARGETS_RESET;
+	push(&event);
+	present(320, 240, 17);
+	port_window_read_status(&status);
+	TEST_CHECK("renderer", "its drawing targets lost: the same", status.redraws == redraws + 3 &&
+		shown_right(320, 240, 320 * 4, false));
+	/* full screen, and back */
+	test_fill(&mode, 0, sizeof(mode));
+	g_desktop_mode(0, &mode);
+	g_set_size(test_window(), 640, 480);
+	present(320, 240, 18);
+	push_key(KEY_F11, true);
+	push_key(KEY_F11, false);
+	present(320, 240, 19);
+	port_window_read_status(&status);
+	printf("NOTE renderer: full screen %u x %u, picture %u x %u at %u, %u\n", status.width, status.height,
+		status.picture_width, status.picture_height, status.picture_x, status.picture_y);
+	TEST_CHECK("renderer", "F11: full screen, the display's size, the picture fitted with bars",
+		status.fullscreen == 1 && window_is((unsigned int)mode.width, (unsigned int)mode.height) &&
+		shown_right(320, 240, 320 * 4, false));
+	present(640, 480, 20);
+	TEST_CHECK("renderer", "a frame of another size in full screen", shown_right(640, 480, 640 * 4, false));
+	push_key(KEY_F11, true);
+	push_key(KEY_F11, false);
+	present(320, 240, 21);
+	port_window_read_status(&status);
+	TEST_CHECK("renderer", "F11 again: the window as before", status.fullscreen == 0 && window_is(640, 480) &&
+		shown_right(320, 240, 320 * 4, true));
+	/* many frames: the window keeps up, the drawing unchanged */
+	port_window_library_keep_drawn(0);
+	port_window_read_status(&status);
+	frames = status.frames;
+	for (int i = 0; i < 200; i++)
+		present_test_frame();
+	port_window_library_keep_drawn(1);
+	present(320, 240, 22);
+	port_window_read_status(&status);
+	TEST_CHECK("renderer", "200 frames more, then the drawing still right", status.frames == frames + 201 &&
+		shown_right(320, 240, 320 * 4, true));
+	TEST_CHECK("renderer", "the renderer, if any, drew to the end (no fall back to the surface on the way)",
+		(port_window_library_renderer() != 0) == (name != 0));
+	printf("NOTE renderer: %ld picture pixels whose centre lies on an edge between two frame pixels came from the "
+		"other side of it\n", g_near);
 }
 
 /* HALO2_PORT_WINDOW_SCALE=auto: the largest whole scale up to 16 whose
@@ -1402,6 +1635,28 @@ int main(int argc, char **argv)
 		printf("LIBRARY %s\n", load_library() ? "yes" : "no");
 		return 0;
 	}
+	if (test_same(mode, "accelerates"))
+	{
+		/* whether the library makes an accelerated 2-D renderer on this
+		   host's driver (SDL_VIDEODRIVER, test.py), for a hidden window of
+		   its own (0x8: hidden), asked here without the window's code */
+		void *(__cdecl *start)(unsigned int) = 0, *(__cdecl *create)(const char *, int, int, int, int, unsigned int) = 0;
+		void *(__cdecl *renderer)(void *, int, unsigned int) = 0;
+		void *made = 0;
+		if (load_library())
+		{
+			*(void **)&start = host_dlsym(g_library, "SDL_Init");
+			*(void **)&create = host_dlsym(g_library, "SDL_CreateWindow");
+			*(void **)&renderer = host_dlsym(g_library, "SDL_CreateRenderer");
+		}
+		if (start && create && renderer && ((int (__cdecl *)(unsigned int))start)(0x20) == 0)
+		{
+			void *window = create("accelerates", 0, 0, 64, 48, 0x8);
+			made = window ? renderer(window, -1, 0x2) : 0;
+		}
+		printf("ACCELERATES %s\n", made ? "yes" : "no");
+		return 0;
+	}
 	if (test_same(mode, "off"))
 		mode_off();
 	else if (test_same(mode, "no-library"))
@@ -1437,6 +1692,8 @@ int main(int argc, char **argv)
 			mode_beside();
 		else if (test_same(mode, "cost"))
 			mode_cost();
+		else if (test_same(mode, "renderer"))
+			mode_renderer();
 		else if (test_same(mode, "rate"))
 			mode_rate();
 		else if (test_same(mode, "summary"))

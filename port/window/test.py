@@ -58,6 +58,23 @@ its video part only). The modes:
                never reach the game), the picture fitted there; also
                HALO2_PORT_WINDOW_FULLSCREEN=1 (fullscreen-start) and
                HALO2_PORT_WINDOW_FULLSCREEN_KEY=f10 and none (fullscreen-key)
+  renderer     the two ways to draw (HALO2_PORT_WINDOW_RENDERER): the
+               library's 2-D renderer (its frames read back before their
+               hand-over to the display) and the window's surface, at
+               scale 4; each setting on both drivers (auto, unset or
+               named, takes the off-screen driver's accelerated renderer
+               where the host has one, which the test asks the library
+               first, apart from the window's code; the surface on the
+               dummy driver, which has none; accelerated there says so
+               once and draws on the surface; software is the library's
+               software renderer on either),
+               the frame at scale 4, another format and size, the
+               player's sizes with bars, a change of size and the
+               renderer's lost device in the events, full screen and
+               back, 200 frames more. The other modes read the picture
+               from the window's surface, so they run with
+               HALO2_PORT_WINDOW_RENDERER=surface; cost runs both ways
+               on the off-screen driver
   scale        HALO2_PORT_WINDOW_SCALE=auto: the largest whole scale whose
                window fits the display's free room (160 x 120 and 320 x 240
                frames on the dummy driver, the game's 640 x 480 on the
@@ -352,6 +369,12 @@ def demo_checks(log):
     p = run(dry + ["--driver", "dummy", "--fullscreen"], log, env=env)
     checks.append(("PASS" if p.returncode == 0 and "  HALO2_PORT_WINDOW_FULLSCREEN=1" in p.stdout.splitlines() else
                    "FAIL", "demo", "demo.py --fullscreen sets HALO2_PORT_WINDOW_FULLSCREEN=1"))
+    p = run(dry + ["--driver", "dummy", "--renderer", "surface"], log, env=env)
+    pr = run(dry + ["--driver", "dummy", "--renderer", "fastest"], log, env=env)
+    checks.append(("PASS" if p.returncode == 0 and "  HALO2_PORT_WINDOW_RENDERER=surface" in p.stdout.splitlines() and
+                   not any("HALO2_PORT_WINDOW_RENDERER" in line for line in lines) and pr.returncode == 2 else "FAIL",
+                   "demo", "demo.py --renderer surface sets HALO2_PORT_WINDOW_RENDERER=surface; without it nothing is "
+                   "set (the window's own auto); another word is refused"))
     checks.append(("PASS" if sum(1 for line in lines if line.startswith("  ") and "  " in line.strip()) >=
                    len(demo.CONTROLS) else "FAIL", "demo", "demo.py prints the controls table"))
     # the tree: demo.py builds in the tree itself, and only where the
@@ -1688,7 +1711,9 @@ def main():
         on = {"HALO2_PORT_WINDOW": "1"}
 
         def driver(name):
-            return dict(on, HALO2_PORT_WINDOW_DRIVER=name, SDL_VIDEODRIVER=name)
+            # every mode but renderer reads the picture from the window's
+            # surface, so it draws there (renderer: each way)
+            return dict(on, HALO2_PORT_WINDOW_DRIVER=name, SDL_VIDEODRIVER=name, HALO2_PORT_WINDOW_RENDERER="surface")
 
         c, out, err = run_mode(exe, "off", ["off"], {}, log)
         checks += c
@@ -1772,16 +1797,18 @@ def main():
             extra["HALO2_PORT_GAMEPADS"] = None  # the event-device backend on (an empty folder to search)
             c, out, err = run_mode(exe, "beside", ["beside"], extra, log)
             checks += c
-            for name, scale in (("dummy", "1"), ("dummy", "2"), ("offscreen", "2")):
-                c, out, err = run_mode(exe, "cost-%s-%s" % (name, scale), ["cost"],
-                                       dict(driver(name), HALO2_PORT_WINDOW_SCALE=scale, HALO2_PORT_WINDOW_COUNTS="120"),
-                                       log)
+            for name, scale, how in (("dummy", "1", "surface"), ("dummy", "2", "surface"),
+                                     ("offscreen", "2", "surface"), ("offscreen", "2", None)):
+                label = "cost-%s-%s%s" % (name, scale, "" if how else "-auto")
+                c, out, err = run_mode(exe, label, ["cost"],
+                                       dict(driver(name), HALO2_PORT_WINDOW_SCALE=scale, HALO2_PORT_WINDOW_COUNTS="120",
+                                            HALO2_PORT_WINDOW_RENDERER=how), log)
                 checks += c
                 notes += [line[5:] for line in out.splitlines() if line.startswith("NOTE cost: ")]
                 counts = [line for line in window_lines(err) if "the window's own time" in line]
                 checks.append(("PASS" if len(counts) == 2 else "FAIL", "cost",
-                               "cost-%s-%s: HALO2_PORT_WINDOW_COUNTS=120 prints the window's own time every 120 "
-                               "frames (%d lines for 241 frames)" % (name, scale, len(counts))))
+                               "%s: HALO2_PORT_WINDOW_COUNTS=120 prints the window's own time every 120 "
+                               "frames (%d lines for 241 frames)" % (label, len(counts))))
             c, out, err = run_mode(exe, "rate", ["rate"], dict(driver("dummy"), HALO2_PORT_WINDOW_COUNTS="30"), log)
             checks += c + rate_checks(out, err)
             notes += [line[5:] for line in out.splitlines() if line.startswith("NOTE rate: ")]
@@ -1817,6 +1844,46 @@ def main():
                                    else "FAIL", "fullscreen",
                                    "fullscreen-start: with HALO2_PORT_WINDOW_COUNTS=1 the counts give the picture's "
                                    "place, full screen and the switches after each frame (%d lines)" % len(pictures)))
+            # the two ways to draw (README.md, "Two ways to draw"): each
+            # setting on both drivers, the renderer it must give there, and
+            # the one line it must say (none: no line of its own). Whether
+            # the off-screen driver makes an accelerated renderer on this
+            # host (a graphics library through it) is asked first, apart
+            # from the window's code; the dummy driver makes none
+            p = run([str(exe), "accelerates"], log, env=environment("accelerates", driver("offscreen")))
+            accelerates = "ACCELERATES yes" in p.stdout
+            print("the window library's off-screen driver %s an accelerated renderer on this host" % (
+                "makes" if accelerates else "does not make"))
+            notes.append("renderer: the off-screen driver %s an accelerated renderer on this host" % (
+                "makes" if accelerates else "does not make"))
+            offscreen_auto = "accelerated" if accelerates else "none"
+            for label, name, setting, expect, said in (
+                    ("renderer-auto-offscreen", "offscreen", None, offscreen_auto, None),
+                    ("renderer-accelerated-offscreen", "offscreen", "accelerated", offscreen_auto,
+                     None if accelerates else "the window library made no accelerated renderer"),
+                    ("renderer-auto-dummy", "dummy", None, "none", None),
+                    ("renderer-named-auto", "dummy", "auto", "none", None),
+                    ("renderer-accelerated-dummy", "dummy", "accelerated", "none",
+                     "the window library made no accelerated renderer"),
+                    ("renderer-software-dummy", "dummy", "software", "software", None),
+                    ("renderer-software-offscreen", "offscreen", "software", "software", None),
+                    ("renderer-surface-offscreen", "offscreen", "surface", "none", None),
+                    ("renderer-unknown", "dummy", "fastest", "none",
+                     "HALO2_PORT_WINDOW_RENDERER is not auto, accelerated, software or surface; auto")):
+                extra = dict(driver(name), HALO2_PORT_WINDOW_SCALE="4", HALO2_PORT_WINDOW_RENDERER=setting,
+                             WINDOW_TEST_RENDERER=expect)
+                c, out, err = run_mode(exe, label, ["renderer"], extra, log)
+                checks += [(state, part, "%s: %s" % (label, what)) if part == "renderer" else (state, part, what)
+                           for state, part, what in c]
+                notes += ["%s: %s" % (label, line[14:]) for line in out.splitlines()
+                          if line.startswith("NOTE renderer: ") and ("; the window: " in line or "came from the other side" in line)]
+                own = [line for line in window_lines(err) if "keyboard and mouse map" not in line]
+                if said:
+                    checks.append(("PASS" if len([line for line in own if said in line]) == 1 else "FAIL", "renderer",
+                                   "%s: one line says so (%s)" % (label, said)))
+                else:
+                    checks.append(("PASS" if not [line for line in own if "render" in line] else "FAIL", "renderer",
+                                   "%s: no line of the renderer's" % label))
             for label, name, size in (("scale-auto-tiny", "dummy", ["160", "120"]),
                                       ("scale-auto-small", "dummy", ["320", "240"]),
                                       ("scale-auto-game", "offscreen", ["640", "480"])):
@@ -1851,7 +1918,8 @@ def main():
             skipped = ["no window library on this host: no-display", "frames", "input", "late-input", "script",
                        "script-first", "script-missing", "map", "map-file",
                        "beside",
-                       "cost", "rate", "summary", "resize", "fullscreen", "scale", "close", "quit", "interrupt",
+                       "cost", "rate", "summary", "resize", "fullscreen", "renderer", "scale", "close", "quit",
+                       "interrupt",
                        "terminate"] + \
                 (["frame-file"] if args.frame_file else [])
     if args.wine and not win_problems:
