@@ -1007,6 +1007,76 @@ static void mode_late_input()
 	TEST_CHECK("late-input", "a wheel notch: Y held for two frames, then let go", first && second && third);
 }
 
+/* a gamepad script beside the window (HALO2_PORT_GAMEPAD_SCRIPT; test.py
+   writes one that holds start from 0.3 s to 0.9 s after the game's input
+   start). In a whole-game run the first frame opens the window before the
+   game's input start plugs the script's gamepad into the first port; the
+   window must leave that port to the script and take the next, so the
+   script's presses reach the game while the window gives its own state
+   after every frame. With input_first the game's input starts before the
+   first frame (the script plugged in first): the same ports. */
+static void mode_script(bool input_first)
+{
+	struct port_window_status status;
+	DWORD insertions = 0, removals = 0;
+	const char *part = input_first ? "script-first" : "script";
+	if (input_first)
+		start_input();
+	TEST_CHECK(part, "the first frame opens the window", present_test_frame() == 1);
+	port_window_read_status(&status);
+	TEST_CHECK(part, "the window takes port 1 and leaves port 0 to the script", status.port == 1 &&
+		status.script_port == 0);
+	if (!input_first)
+		start_input();
+	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
+	TEST_CHECK(part, "the game sees two gamepads come (the script's in port 0, the window's in port 1) and none go",
+		insertions == 3 && removals == 0);
+	HANDLE script_pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, 0);
+	g_pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 1, XDEVICE_NO_SLOT, 0);
+	TEST_CHECK(part, "the game opens both ports", script_pad != 0 && g_pad != 0);
+	if (!script_pad || !g_pad)
+		return;
+	/* frames every 10 ms for 1.5 s, each port read after each frame's
+	   events: the script's start must show in port 0 and go again, the
+	   window's port must stay at rest */
+	int down = 0, up_after = 0, window_quiet = 1;
+	double began = host_seconds(HOST_CLOCK_STEADY);
+	while (host_seconds(HOST_CLOCK_STEADY) - began < 1.5)
+	{
+		present_test_frame();
+		if (read_pad(script_pad) && g_state.Gamepad.wButtons == 0x10)
+			down++;
+		else if (down && read_pad(script_pad) && nothing_held())
+			up_after++;
+		if (!read_pad(g_pad) || !nothing_held())
+			window_quiet = 0;
+		host_usleep(10000);
+	}
+	TEST_CHECK(part, "the script's start press reaches the game in port 0 after the window's frames", down >= 10);
+	TEST_CHECK(part, "and its release after it", up_after >= 10);
+	TEST_CHECK(part, "the window's port stays at rest meanwhile", window_quiet);
+	push_key(KEY_W, true);
+	present_test_frame();
+	TEST_CHECK(part, "a key held reaches the window's port", read_pad(g_pad) && sticks_are(0, 32767, 0, 0));
+	TEST_CHECK(part, "and not the script's", read_pad(script_pad) && nothing_held());
+	push_key(KEY_W, false);
+	present_test_frame();
+}
+
+/* a gamepad script whose file is not there plugs nothing in: the window
+   takes the first port as without one */
+static void mode_script_missing()
+{
+	struct port_window_status status;
+	DWORD insertions = 0, removals = 0;
+	TEST_CHECK("script-missing", "the first frame opens the window", present_test_frame() == 1);
+	port_window_read_status(&status);
+	start_input();
+	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
+	TEST_CHECK("script-missing", "the window takes port 0, no port is left to a script, and only the window's "
+		"gamepad comes", status.port == 0 && status.script_port == -1 && insertions == 1 && removals == 0);
+}
+
 static void mode_map()
 {
 	start_input();
@@ -1266,6 +1336,12 @@ int main(int argc, char **argv)
 			mode_input();
 		else if (test_same(mode, "late-input"))
 			mode_late_input();
+		else if (test_same(mode, "script"))
+			mode_script(false);
+		else if (test_same(mode, "script-first"))
+			mode_script(true);
+		else if (test_same(mode, "script-missing"))
+			mode_script_missing();
 		else if (test_same(mode, "map"))
 			mode_map();
 		else if (test_same(mode, "map-file"))

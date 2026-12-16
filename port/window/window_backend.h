@@ -69,6 +69,13 @@ struct port_window_backend
 extern const struct port_window_backend port_window_library_backend;
 #ifdef _WIN32
 extern const struct port_window_backend port_window_system_backend;
+/* for tests of the system's backend: one of the five system calls it
+   reads the display's place and the free room with (the display named
+   for a window, that display's place, a window's rectangle, the screen's
+   metrics, the system's parameters), by its name in the system's library,
+   handed to a stand-in of the test's from now on and at a later opening;
+   NULL gives the system's own back. 1 when the name is one of the five */
+int port_window_system_stand_in(const char *name, void *call);
 #endif
 
 /* events, from the backend's pump (on the presenting thread) */

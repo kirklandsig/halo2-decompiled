@@ -25,7 +25,9 @@
    game's reads of the port (port_gamepad_backend_calls) and after each
    frame's events. A key or button pressed and let go again between two
    hand-overs still reads as held at the next one, so a tap shorter than
-   a frame reaches the game (port_window_give_state).
+   a frame reaches the game (port_window_give_state). A gamepad script of
+   the runtime's keeps its port: the window takes the next one
+   (port_window_script_port).
 
    The picture. The window can be resized by the player and switched to
    full screen (HALO2_PORT_WINDOW_FULLSCREEN=1 at the start; the key F11,
@@ -408,7 +410,7 @@ static struct
 	unsigned aspect_width, aspect_height, fullscreen_key;
 	struct port_window_picture picture;
 	unsigned long switches, redraws, refits;
-	int port, hook, focused, capture_wanted, captured, capture_on;
+	int port, script_port, hook, focused, capture_wanted, captured, capture_on;
 	unsigned long counts_every;
 	double hook_seen;
 	unsigned long frames, events, reads;
@@ -1115,7 +1117,7 @@ static void port_window_ask(void)
 	if (port_window.asked)
 		return;
 	port_window.asked = 1;
-	port_window.port = -1;
+	port_window.port = port_window.script_port = -1;
 	value = port_window_setting("HALO2_PORT_WINDOW");
 	port_window.wanted = value && strcmp(value, "1") == 0;
 	port_window.scale = 1;
@@ -1237,6 +1239,21 @@ void port_window_first_size(unsigned free_width, unsigned free_height, unsigned 
 	port_window_natural(frame_width, frame_height, width, height);
 }
 
+/* the port the runtime's scripted gamepad takes (HALO2_PORT_GAMEPAD_SCRIPT,
+   port/runtime/gamepad_script.c): its first port, plugged in at the game's
+   input start, which in a whole-game run comes after the first frame;
+   -1 when no script is set or its file cannot be read (the script then
+   plugs nothing in: the same test of the file as the script's own) */
+static int port_window_script_port(void)
+{
+	const char *path = port_window_setting("HALO2_PORT_GAMEPAD_SCRIPT");
+	FILE *file = path ? fopen(path, "r") : NULL;
+	if (!file)
+		return -1;
+	fclose(file);
+	return 0;
+}
+
 static int port_window_open(unsigned width, unsigned height)
 {
 	char why[200], text[400], room[120];
@@ -1279,10 +1296,18 @@ static int port_window_open(unsigned width, unsigned height)
 	port_window.thread = port_window_this_thread();
 	port_window.backend->describe(port_window.describe, sizeof(port_window.describe));
 	port_window_read_map();
-	/* the keyboard and mouse as a gamepad in the lowest free port; the
-	   runtime's call before each read, unless Windows's gamepad backend
-	   holds it (its gamepads would then lose their read at the game's call
-	   and their stop at exit; README.md, "Requests") */
+	/* the keyboard and mouse as a gamepad in the lowest free port; with a
+	   gamepad script, never in the script's: that port is plugged in here
+	   for the script, whose own plug-in at the game's input start then
+	   finds it plugged and keeps it, so the state the window gives after
+	   every frame never covers the script's presses (README.md, "A
+	   gamepad script beside the window"). The runtime's call before each
+	   read, unless Windows's gamepad backend holds it (its gamepads would
+	   then lose their read at the game's call and their stop at exit;
+	   README.md, "Requests") */
+	port_window.script_port = port_window_script_port();
+	if (port_window.script_port >= 0)
+		port_gamepad_connect(port_window.script_port);
 	port_window.port = port_gamepad_claim();
 #ifdef _WIN32
 	port_window.hook = port_windows_gamepad_library() == NULL;
@@ -1304,6 +1329,9 @@ static int port_window_open(unsigned width, unsigned height)
 		port_window.port >= 0 ? "as a gamepad" : "unplugged: the four gamepad ports are taken");
 	if (port_window.port >= 0)
 		snprintf(text + strlen(text), sizeof(text) - strlen(text), " in port %d", port_window.port);
+	if (port_window.script_port >= 0)
+		snprintf(text + strlen(text), sizeof(text) - strlen(text), " (port %d left to the gamepad script)",
+			port_window.script_port);
 	port_window_note(strdup(text));
 	return 1;
 }
@@ -1461,6 +1489,7 @@ void PORT_WINDOW_CALL port_window_read_status(struct port_window_status *status)
 			port_window.picture.area_height != height);
 	}
 	status->port = port_window.port;
+	status->script_port = port_window.script_port;
 	status->focused = port_window.focused;
 	status->capture_wanted = port_window.capture_wanted;
 	status->captured = port_window.captured;

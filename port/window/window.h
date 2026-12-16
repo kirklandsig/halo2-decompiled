@@ -71,6 +71,7 @@ struct port_window_status
 	                             window was left off it (the system's backend, README.md "Full screen and the
 	                             display's size") */
 	int port;                 /* the gamepad port the keyboard and mouse fill; -1 none */
+	int script_port;          /* the port left to a gamepad script (HALO2_PORT_GAMEPAD_SCRIPT); -1 none */
 	int focused;              /* the window has the keyboard focus (by its events) */
 	int capture_wanted;       /* the mouse should be captured (focus, and capture on) */
 	int captured;             /* the library said yes to the capture */

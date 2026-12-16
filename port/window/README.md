@@ -145,7 +145,8 @@ driver, the map and the gamepad port.
   `port_gamepad_backend_calls`; on the presenting thread the waiting
   events are taken first), and after each frame's events. A gamepad of the
   runtime's own backends (Linux event devices, Windows's gamepad library,
-  the scripted gamepad) keeps its own port beside it.
+  the scripted gamepad) keeps its own port beside it; a gamepad script
+  keeps the first port ("A gamepad script beside the window").
 - **Focus and capture.** While the window has the focus the mouse is
   captured (hidden, held in the window, its motion relative); when the
   focus goes it is let go, and every key and button reads as up (a key
@@ -179,6 +180,38 @@ runtime; its text input (on by default on a desktop) is turned off, as
 the map reads keys by position. The window answers its events at each
 frame the device presents, so a stretch with no frame (none is known
 yet: the loading screens present frames too) would leave it unanswered.
+
+## A gamepad script beside the window
+
+The runtime's scripted gamepad (`HALO2_PORT_GAMEPAD_SCRIPT`,
+`port/runtime/gamepad_script.c`; `port/link.py --press` writes such a
+script for a run) plugs into the first port (port 0) at the game's input
+start and replays its presses there. In a whole-game run the game's
+first frame comes before its input start, so the window, which plugs its
+gamepad in at the first frame, took port 0 first; the script's own
+plug-in then found the port plugged and wrote its presses into it, and
+the window's state, given after every frame and before every read,
+covered them at once. A window run with a script never left the title
+menus (found by the graphics lane, round 350).
+
+Now, when a script is set and its file can be read (the script's own
+test: a file that cannot be read plugs nothing in), the window plugs
+port 0 in for the script as it opens and takes the lowest free port
+after it (port 1 with nothing else plugged in). The script's plug-in
+later finds port 0 plugged and keeps it; the game sees both gamepads come
+at its first look at the ports, and none go. The opening line says so
+("... as a gamepad in port 1 (port 0 left to the gamepad script)"), and
+`port_window_read_status` gives the port in `script_port` (-1 with no
+script). With a script whose file cannot be read the window takes port 0
+as before. The ports are the same when the game's input starts before
+the first frame (the script plugged in first). The link's own scripted
+pad (`HALO2_PORT_LINK_PAD`, `port/link/pad.c`) takes the lowest free port
+itself and needs nothing of this.
+
+Tested by `script`, `script-first` and `script-missing` (Linux, the
+runtime's own script running beside the window) and by `script` under
+Wine (the script's file named by its Windows path, as `port/link.py`'s
+Windows runs name it); the whole game in "Measured with the whole game".
 
 ## The picture: resizing and full screen
 
@@ -315,10 +348,39 @@ window is left minimised; then a hold of 6 s in full screen while
 which the window is over the display's own size. The hold reports how
 many readings were not the display's size (one or two in each run
 here) and how many times the window was put back (none: the moments
-were shorter than the quarter second). Step 4 is not made to happen by
-the test (no call can be made to fail on purpose there); in three runs the
-test's own reading, by the same steps 1 to 3, failed at the hold's
-moment.
+were shorter than the quarter second).
+
+**Each reading made to fail** (`display-fail`, `display-none`, also with
+`--wine`). The backend's five calls for the display's place and the free
+room (the display named for the window, that display's place, a
+window's rectangle, the screen's metrics, the system's parameters) can
+be handed to a test's stand-ins (`port_window_system_stand_in`,
+`window_backend.h`, Windows only; it refuses any other name). The
+stand-ins answer as the system does, fail, or give a place of the
+test's, and the test checks every step above in turn on one window
+(opened with `HALO2_PORT_WINDOW_SCALE=auto` and a 320 x 240 frame):
+
+- at the opening the work area and the desktop window's rectangle fail
+  and the metrics give 900 x 700: the free room is the metrics' less the
+  window's frame (scale 2, where the desktop's 1024 x 768 would give 3);
+- a display named for the window (800 x 600 at 40, 20): full screen over
+  it;
+- that display's place failing, or no display named: over the desktop
+  window's rectangle, not the metrics' 900 x 700 (the step round 325's
+  tests could not tell from the metrics, which read the same there);
+- no display named and the desktop window's rectangle failing: over the
+  metrics' 900 x 700;
+- every reading failing: full screen all the same, over the last reading
+  that gave a size, and kept there for three times the settle time (not
+  put anywhere else, nothing counted);
+- the readings back: over the display's own size once it has held for
+  the settle time (310 ms after the first frame that saw it), counted
+  once; full screen off: the window back as before.
+
+`display-none` opens with every reading failing: scale 1 (the free room
+not known), full screen refused with one line ("full screen cannot be
+had here; the window stays as it is"), the window unmoved; once the
+metrics give a size, full screen goes over it.
 
 ## The map
 
@@ -451,7 +513,8 @@ can both include the header.
 | --- | --- | --- |
 | `port_window_present(pixels, width, height, pitch, format)` | shows one presented frame (rows top first, `pitch` bytes apart; format 0x12 or 0x1e), fitted into the window as it is now ("The picture"); the first opens the window and plugs the gamepad in; takes the window's events (and shows the frame again when they changed the window's size). 1 when shown; 0 with no window, or a format it does not show, or a pitch shorter than a row. Call it on the presenting thread, once a frame. | `frames` (both drivers), `frame-file`, `resize`, `fullscreen`, every mode |
 | `port_window_wanted()` | 1 while a window is asked for and has not failed: a caller that must read the frame back first (the Vulkan backend's image) can skip that when it is 0 | `frames`, `off`, `no-library`, `no-display` |
-| `port_window_read_status(status)` | what the window is doing: off, open, failed or closed, its inside's size and the scale, the last frame's size, the picture's place and size, full screen, whether the player gave the window its size, the full-screen switches, the frames shown again and the times full screen was put over its display again ("Full screen and the display's size"), the gamepad port, focus and capture, frames, events and reads counted, the library's number for the window, the library and driver, and the window's own time by part ("The window's own cost") | every mode; `resize`, `fullscreen`, `cost` |
+| `port_window_system_stand_in(name, call)` | (`window_backend.h`, Windows only, for tests) one of the system backend's five calls for the display's place and the free room handed to a stand-in from now on (and at a later opening); `NULL` gives the system's own back; 1 when the name is one of the five | `display-fail`, `display-none` (`--wine`) |
+| `port_window_read_status(status)` | what the window is doing: off, open, failed or closed, its inside's size and the scale, the last frame's size, the picture's place and size, full screen, whether the player gave the window its size, the full-screen switches, the frames shown again and the times full screen was put over its display again ("Full screen and the display's size"), the gamepad port and the port left to a gamepad script ("A gamepad script beside the window"), focus and capture, frames, events and reads counted, the library's number for the window, the library and driver, and the window's own time by part ("The window's own cost") | every mode; `resize`, `fullscreen`, `cost` |
 
 ## Tests
 
@@ -480,6 +543,7 @@ its state).
 | `no-display` | the library's X11 driver with no display: the same, the line says "no display" |
 | `frames` | (off-screen and dummy drivers, scale 2) the window's size, every pixel of three frames read back (a pitch with room after the rows, both formats, a smaller frame resizing the window), a format not shown and a short pitch refused, 300 more frames; the display's screen saver held off while the window is open |
 | `input` | (both drivers) the gamepad's port and insertion, every default key and button, keys reaching the read with no frame between, both halves held, a key and a button tapped between two reads held at the next one and let go at the one after, the mouse's motion past the dead zone, slower motion smaller, a still mouse centred, the wheel's press over two hand-overs, the focus lost letting go of everything (a key that went down just before it too) and the capture, the focus back |
+| `script`, `script-first`, `script-missing` | a gamepad script (the runtime's own, holding start from 0.3 s to 0.9 s) beside the window: the window takes port 1 and leaves port 0 to the script, when it opens before the game's input start (the whole game's order) and after it; the game sees both gamepads come and none go; over 1.5 s of frames every 10 ms the script's start reaches the game in port 0 and is let go again while the window's port stays at rest, and a key reaches the window's port and not the script's; the opening line names both ports. A script whose file is not there: the window takes port 0, only its gamepad comes |
 | `late-input` | the whole game's order: the window opens at the first frame and the game starts its input after it, so another backend's start takes the runtime's call before a read and no read goes through the window's call. A held key reaches the game's read after the frame's events and stays until the next frame's; a key and a button tapped within one frame read as held for that frame and let go after the next; a wheel notch is held for two frames |
 | `map`, `map-file` | the last keyboard line rules over an earlier one and a gamepad line, keys and buttons it does not bind do nothing, `keyN`, `mouse5`, a turned-round axis, two pairs reported; a map file's line |
 | `beside` | a gamepad of the event-device backend (a pipe, `port_evdev_attach`) beside the keyboard's port: each reads its own |
@@ -511,7 +575,7 @@ messages posted to them, and nothing reaches any display. `test.py
 (plain C over the runtime's host layer, the runtime's four gamepad calls
 as stand-ins that keep the state the window hands over) with the
 runtime's `host_windows.c` and the port's Windows start-up, against
-import libraries made from the export lists of Wine's DLLs, and runs seven
+import libraries made from the export lists of Wine's DLLs, and runs ten
 modes: `no-display` on the ordinary desktop (the system refuses the
 window: one line, the run goes on, no gamepad plugged in; the line names
 both backends, the library's DLL first), and on the desktop without a
@@ -537,7 +601,10 @@ in a work area of 1024 x 768 with a frame of 8 x 34, where 3 would fit
 only without the frame; the window lies inside the work area, centred), `fullscreen-display`
 (full screen kept over the display's own size, "Full screen and the
 display's size"; its hold starts a second program, the `display` mode, on
-another desktop) and `close` (one line, then the program's status is the
+another desktop), `display-fail` and `display-none` (each display reading
+made to fail, the same section), `script` (a gamepad script's file by
+its Windows path: port 0 plugged in for it, the window in port 1, no
+state of the window's given to port 0) and `close` (one line, then the program's status is the
 one the system's Ctrl+C gives, 0xC000013A). The checks that expect full
 screen wait for it up to a second (frames every 40 ms), so a switch that
 falls in a moment the display reads as another's still passes once the
@@ -799,6 +866,56 @@ path: the tree built the 1,828 game files with no compile flag of
   shared by the prefix's programs and read as 1920 x 826 while another
   program started; the switch had fallen in such a moment.
 
+**Fifth round (round 326): a gamepad script beside the window, and the
+Windows image in full screen.**
+
+- **A gamepad script beside the window, Linux** (`demo.py --driver
+  dummy --seconds 380 -- --press ...` with the press timeline of
+  `port/runtime/README.md`'s "A scripted gamepad", Vulkan path, on a
+  machine at a load of about 100): this round's window opened "as a
+  gamepad in port 1 (port 0 left to the gamepad script)", and every one
+  of the script's 24 steps was made. Where the presses went shows on the
+  saves drive `u:` (the run's report lists each drive's files before it
+  deletes them): the script's A press makes a new profile there. Two
+  runs with this round's window: `u:` 3 files (4.2 MB nominal) each
+  (283 and 481 frames presented); a run with the window off and the
+  same presses: the same 3 files, 4.2 MB (450 frames); a run beside the
+  first with round 325's window (in port 0, the bug): `u:` empty (296
+  frames). A watcher of the map files each game held open (read from
+  the process's open files once a second, nothing traced) saw the same
+  two maps, the menu's and the shared one, in all of them: no run reached
+  a level in its 380 s here (the menus presented under 1.3 frames a
+  second). A run with `--trace-files` showed the same two maps opened
+  and the menus' fonts, at 182 frames in 420 s (the tracing slows the
+  game).
+- **The whole game's Windows image in full screen under Wine** (a
+  scratch tree: lane 4's round 350 `port/graphics`, whose device calls
+  the window, with a scratch copy of its timing file that has no
+  thread-local variable; lane 7's round 321 `port/link.py` with
+  `--windows-desktop`; this round's `port/window`). `port/link.py
+  --windows --windows-library msvcrt --windows-run 300
+  --windows-desktop` with `HALO2_PORT_WINDOW=1`,
+  `HALO2_PORT_WINDOW_FULLSCREEN=1`, `HALO2_PORT_WINDOW_SCALE=auto`, the
+  software path and a gamepad script (`--press`): 68 of 69 port sources
+  built for Windows, the image linked with 0 names missing and 0
+  stand-ins, and ran on a desktop of Wine's own with no display driver
+  (asked at 1920 x 1080) to its time limit (300 s, the start-up ended
+  it). The window opened at the first frame: "640 x 480 (scale 1, the
+  largest that fits the display's free 1016 x 734, full screen next),
+  the system's own window calls; ... as a gamepad in port 1 (port 0 left
+  to the gamepad script)", then full screen. Every counts line (every
+  20 frames, 180 frames in all) gave the picture 1024 x 768 at 0, 0 in
+  the window's 1024 x 768 (full screen), 1 switch, 0 times put back over
+  the display. Meanwhile ten other programs of Wine's started on desktops
+  of their own (the window test's `display` mode, one every 20 s from
+  20 s after the window opened): each read the display as 1024 x 768,
+  and no moment of another size came in this run, so full screen stayed
+  where it was. The script's presses ran in port 0 (start at 8 s, A at
+  50 s, ...); the window's port 1 was read once in the first 120 frames
+  and 47 times more after the first presses. The window's own time:
+  3.8 to 5.0 ms a frame for the showing, 0.7 to 13.7 ms for the events.
+  The run's drives were deleted by the link.
+
 ## Requests
 
 - **Lane 4 (`port/graphics/graphics_target.c`, `port_target_present`),
@@ -823,31 +940,27 @@ path: the tree built the 1,828 game files with no compile flag of
   the headless path, and on the Vulkan path the image read back as the
   frame file does, only while `port_window_wanted()` is 1.
 - **Lane 4 (`port/graphics/graphics_time.c`), being done in lane 4's
-  round 351 (seen in its work in progress, 2026-12-15):** the measured
+  round 351 (seen in its work in progress, 2026-12-15; round 326 ran the
+  Windows image with a scratch copy that has a plain static in its
+  place):** the measured
   thread kept in a plain static (a host thread id) instead of
   `static __thread int port_time_mine;`, which the port's Windows link
   cannot give (2 stand-ins; the Windows image stopped in its first
   `port_time_enter`). Round 350's committed file still has the
   thread-local variable, so the whole game's Windows image with the
   window waits for round 351.
-- **Lane 7 (`port/link.py`), from round 323, still open:** (a) an option
-  for `--windows-run` to start the image on a desktop of Wine's with no
-  display driver (`explorer /desktop=NAME,SIZE,null`, the image's output
-  to files, since such a start has no readable standard output), in
-  `windows_run` at the line that starts the image under Wine; (b) in
-  `run_image`, around `outs, errs = communicate(seconds)`: on an
-  interrupt, send the run the interrupt, collect its output and go on to
-  the report and the emptying of the run's folder, instead of a
-  traceback (`demo.py` works without either). (a) is being added in
-  lane 7's current round (`--windows-desktop`, its default size
-  1920 x 1080); note for it: on this host's Wine the size a desktop is
-  asked at does not change the display the program sees (1024 x 768
-  whatever the size), and while another Wine program starts in the same
-  prefix the display can read as 1920 x 826 ("Full screen and the
-  display's size"). Also: `demo.py`'s default run is an hour, and a link
-  with `--windows` runs the Linux image for that hour before it builds
-  the Windows one; a note in `--windows`'s help, or the Windows step
-  ahead of the Linux run, would save a wait.
+- **Lane 7 (`port/link.py`):** (a) `--windows-desktop` is in lane 7's
+  round 321 (its branch, not yet on main) and worked here: the whole
+  game's Windows image with the window in full screen ran its 300 s on
+  that desktop ("Measured with the whole game", fifth round); please
+  bring it to main. On this host's Wine the size the desktop is asked at
+  does not change the display the program sees (1024 x 768 whatever the
+  size). (b) Still open: in `run_image`, around `outs, errs =
+  communicate(seconds)`: on an interrupt, send the run the interrupt,
+  collect its output and go on to the report and the emptying of the
+  run's folder, instead of a traceback (`demo.py` works without it).
+  Found: `--windows --windows-run N` without `--run` builds and runs the
+  Windows image alone (no Linux run first).
 - **Lane 12 (`port/runtime/input.c`):** the runtime has one slot for the
   call before a read (`port_gamepad_backend_calls`), and the Windows
   gamepad backend also fills it; whichever backend comes second takes it
@@ -866,6 +979,17 @@ path: the tree built the 1,828 game files with no compile flag of
   `input.c` (cleared by `port_gamepad_disconnect`), and in the port's
   gamepad state read, after `if (port < 0) return result;`, the port's
   call made before the backend's.
+- **Lane 12 (`port/runtime/host_input.h`, after
+  `port_gamepad_script_check`'s declaration; `gamepad_script.c`):** the
+  port the scripted gamepad will take, or -1 when it will plug nothing
+  in: `int PORT_HOST_CALL port_gamepad_script_port(void)` (0 while
+  `HALO2_PORT_GAMEPAD_SCRIPT` names a file that can be read, as
+  `port_script_read` tests it; -1 otherwise). The window now works the
+  rule out itself (`port_window_script_port`: the first port, when the
+  file opens), so a change of the script's port (`PORT_SCRIPT_PORT`) or
+  of its test of the file would have to be followed there too; with the
+  call the window would ask instead ("A gamepad script beside the
+  window").
 - **Lane 12 or 7 (the ways out):** a call that ends the run the way the
   host's Ctrl+C does (on Windows the start-up's handler is static in
   `port/runtime/windows/start.c`), so the window need not copy it:

@@ -38,7 +38,11 @@
    display. The raw mouse motion and a real display are not reached there
    (nor the system's display list: Wine's desktop without a display driver
    names no display for the window, so full screen there takes the main
-   display's place from the desktop window's rectangle). */
+   display's place from the desktop window's rectangle). The calls that
+   read the display's place and the free room can be handed to a test's
+   stand-ins (port_window_system_stand_in), which make one reading fail
+   at a time, or name a display for the window, so each step of the
+   display's rule is reached there too. */
 
 #ifdef _WIN32
 
@@ -217,6 +221,50 @@ static int (PORT_SYSTEM_CALL *port_system_iconic)(void *window);
 static int (PORT_SYSTEM_CALL *port_system_density_aware)(void);
 static uint32_t (PORT_SYSTEM_CALL *port_system_execution_state)(uint32_t state);
 static uint32_t (PORT_SYSTEM_CALL *port_system_ticks)(void);
+
+/* the calls the display's place and the free room are read with, which a
+   test may hand to stand-ins of its own (port_window_system_stand_in), so
+   that one reading fails or gives a size of the test's: their names in
+   the system's library, the pointers they fill, and the stand-ins given
+   (NULL: the system's own) */
+static struct
+{
+	const char *name;
+	void **call;
+	void *stand_in;
+} port_system_display_calls[] = {
+	{"MonitorFromWindow", (void **)&port_system_monitor_of, NULL},
+	{"GetMonitorInfoA", (void **)&port_system_monitor_info, NULL},
+	{"GetWindowRect", (void **)&port_system_window_rect, NULL},
+	{"GetSystemMetrics", (void **)&port_system_metric, NULL},
+	{"SystemParametersInfoA", (void **)&port_system_parameter, NULL},
+};
+#define PORT_SYSTEM_DISPLAY_CALLS (sizeof(port_system_display_calls) / sizeof(port_system_display_calls[0]))
+
+/* the stand-ins in place of the system's calls just loaded */
+static void port_system_take_stand_ins(void)
+{
+	size_t i;
+	for (i = 0; i < PORT_SYSTEM_DISPLAY_CALLS; i++)
+		if (port_system_display_calls[i].stand_in)
+			*port_system_display_calls[i].call = port_system_display_calls[i].stand_in;
+}
+
+int port_window_system_stand_in(const char *name, void *call)
+{
+	size_t i;
+	for (i = 0; i < PORT_SYSTEM_DISPLAY_CALLS; i++)
+		if (name && strcmp(name, port_system_display_calls[i].name) == 0)
+		{
+			port_system_display_calls[i].stand_in = call;
+			if (call)
+				*port_system_display_calls[i].call = call;
+			else if (port_system_user)
+				*port_system_display_calls[i].call = dlsym(port_system_user, name);
+			return 1;
+		}
+	return 0;
+}
 
 /* a key's scan code (set 1, as the key messages give it) to its USB HID
    usage; extended codes (the extended bit set) in the second table */
@@ -489,6 +537,7 @@ static int port_system_open(char *why, size_t room)
 		return 0;
 	}
 #undef PORT_SYSTEM_FIND
+	port_system_take_stand_ins();
 	/* two calls the window does without when the system lacks them: the
 	   process marked aware of the display's density, before any size is
 	   read, so that sizes are the display's own pixels and the system

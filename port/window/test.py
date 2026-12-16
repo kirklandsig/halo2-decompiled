@@ -28,6 +28,12 @@ its video part only). The modes:
   late-input   the whole game's order (the window first, the game's input
                start after it): the state reaches the game after each
                frame's events; a tap shorter than a frame still arrives
+  script, script-first, script-missing  a gamepad script
+               (HALO2_PORT_GAMEPAD_SCRIPT) beside the window: the window
+               leaves the script's port (the first) to it, opened before
+               the game's input start or after it, and the script's presses
+               reach the game through the window's frames; a script that
+               cannot be read leaves the first port to the window
   map, map-file  a map from HALO2_PORT_WINDOW_MAP and from a file
   beside       the keyboard's port beside a gamepad of the event-device backend
   cost         the window's own time a frame and a read, by its own account
@@ -83,6 +89,14 @@ fullscreen-display checks that full screen is kept over the display's own
 size (README.md, "Full screen and the display's size"), and during its
 hold starts a second program of Wine's (the display mode) on another
 desktop, the moment the display can read as another program's.
+display-fail and display-none hand the backend's five calls for the
+display's place and the free room to stand-ins of the test's
+(port_window_system_stand_in) that fail one at a time, all at once, or
+give a place of the test's, and check each step of the display's rule:
+the free room and full screen's place from the step that still gives
+one, the last reading that gave a size when none does, full screen
+refused while none ever has. script sets HALO2_PORT_GAMEPAD_SCRIPT by its
+Windows path: the window leaves the first port to the script.
 
 On a host without the window library the modes that need it are reported
 as skipped and the rest must pass. Also: the window's C files compile for
@@ -140,7 +154,8 @@ CLEARED = ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "SDL_VIDEODRIVER", "S
 WINDOWS_TEST = "window_test_windows.c"
 WINE_C_LIBRARY = "msvcrt"
 WINE_SYSTEM_LIBRARIES = ("kernel32", "ntdll", "winmm")
-WINE_MODES = ("no-display", "frames", "input", "resize", "scale-auto", "fullscreen-display", "close")
+WINE_MODES = ("no-display", "frames", "input", "resize", "scale-auto", "fullscreen-display", "display-fail",
+              "display-none", "script", "close")
 WINDOWS_CLOSE_STATUS = 0xC000013A
 
 # the map lines of the map mode: a gamepad's line (left alone), a first
@@ -152,6 +167,9 @@ MAP_LINES = "\n".join([
     "keyboard,test map,a:k,start:enter,+leftx:right,b:key6,righttrigger:mouse5,righty:mousey~,guide:h,"
     "y:nosuchkey,platform:Linux,",
     "keyboard,for Windows,a:w,platform:Windows,"])
+# the script modes' gamepad script: start held from 0.3 s to 0.9 s after
+# the game's input start
+SCRIPT_LINES = "# the window test's gamepad script\n0.3   press start-button 0.6\n"
 MAP_FILE_LINES = "# a keyboard map: the last keyboard line rules\nkeyboard,early,x:e,\nkeyboard,file map,x:a,\n"
 
 
@@ -520,7 +538,13 @@ def wine_checks(probe, win_objs, log):
         batch.write_text('@echo off\r\n"%s" %s "%s" 2> "%s"\r\necho status %%errorlevel%% > "%s"\r\n' % (
             windows_path(exe), mode, windows_path(result), windows_path(errors), windows_path(status_file)))
         cmd = [wine] + where + ["cmd", "/c", windows_path(batch)]
-        mode_env = dict(env, HALO2_PORT_WINDOW_SCALE="auto") if mode == "scale-auto" else env
+        mode_env = env
+        if mode in ("scale-auto", "display-fail", "display-none"):
+            mode_env = dict(env, HALO2_PORT_WINDOW_SCALE="auto")
+        elif mode == "script":
+            script = out / "gamepad-script.txt"
+            script.write_text(SCRIPT_LINES)
+            mode_env = dict(env, HALO2_PORT_GAMEPAD_SCRIPT=windows_path(script))
         with open(out / (mode + ".wine.out"), "wb") as o, open(out / (mode + ".wine.err"), "wb") as e:
             process = subprocess.Popen(cmd, cwd=ROOT, env=mode_env, stdin=subprocess.DEVNULL, stdout=o, stderr=e)
         return mode, cmd, process, result, errors, status_file
@@ -562,6 +586,15 @@ def wine_checks(probe, win_objs, log):
             lines = [line for line in error_text.splitlines() if line.startswith("port window: ")]
             checks.append(("PASS" if len(lines) == 1 and "no display" in lines[0] else "FAIL", "windows",
                            "no-display: one line on the standard error says so (%d)" % len(lines)))
+        if mode == "display-none":
+            said = sum("full screen cannot be had here" in line for line in error_text.splitlines())
+            checks.append(("PASS" if said == 1 and "as the display's free room is not known" in error_text else "FAIL",
+                           "windows", "display-none: the opening line says the free room is not known, and one "
+                                      "line says full screen cannot be had (%d)" % said))
+        if mode == "script":
+            checks.append(("PASS" if "as a gamepad in port 1 (port 0 left to the gamepad script)" in error_text
+                           else "FAIL", "windows", "script: the opening line says the window's port and the one "
+                                                   "left to the script"))
         return text
 
     for mode in WINE_MODES:
@@ -724,6 +757,29 @@ def main():
                 checks += c
             c, out, err = run_mode(exe, "late-input", ["late-input"], driver("offscreen"), log)
             checks += c
+            # a gamepad script beside the window: the script keeps the first
+            # port (README.md, "A gamepad script beside the window")
+            script = OUT / "gamepad-script.txt"
+            script.write_text(SCRIPT_LINES)
+            for label in ("script", "script-first"):
+                c, out, err = run_mode(exe, label, [label], dict(driver("offscreen"),
+                                                                 HALO2_PORT_GAMEPAD_SCRIPT=str(script)), log)
+                checks += c
+                lines = window_lines(err)
+                checks.append(("PASS" if any("as a gamepad in port 1 (port 0 left to the gamepad script)" in line
+                                             for line in lines) else "FAIL", "script",
+                               "%s: the opening line says the window's port and the one left to the script" % label))
+                checks.append(("PASS" if "port runtime: gamepad script: " in err and "a gamepad in the first port" in err
+                               else "FAIL", "script", "%s: the runtime's script ran in the first port" % label))
+            c, out, err = run_mode(exe, "script-missing", ["script-missing"],
+                                   dict(driver("offscreen"), HALO2_PORT_GAMEPAD_SCRIPT=str(OUT / "no-such-script.txt")),
+                                   log)
+            checks += c
+            lines = window_lines(err)
+            checks.append(("PASS" if any(line.endswith("as a gamepad in port 0") for line in lines) and
+                           "cannot be read" in err else "FAIL", "script",
+                           "script-missing: the script cannot be read, and the window's line names port 0 and no "
+                           "script"))
             c, out, err = run_mode(exe, "map", ["map"], dict(driver("offscreen"), HALO2_PORT_WINDOW_MAP=MAP_LINES), log)
             checks += c
             lines = window_lines(err)
@@ -809,7 +865,8 @@ def main():
                     if line.startswith("NOTE frame file"):
                         print(line[5:])
         else:
-            skipped = ["no window library on this host: no-display", "frames", "input", "late-input", "map", "map-file",
+            skipped = ["no window library on this host: no-display", "frames", "input", "late-input", "script",
+                       "script-first", "script-missing", "map", "map-file",
                        "beside",
                        "cost", "resize", "fullscreen", "scale", "close", "quit", "interrupt", "terminate"] + \
                 (["frame-file"] if args.frame_file else [])
