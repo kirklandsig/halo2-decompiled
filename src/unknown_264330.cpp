@@ -1772,6 +1772,13 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // that with `update` declared and chained first 404; the prior state read after the 0x263670 call 433 (1620 B); case 2's
 // x difference named ahead of the y difference 404; the sampling test written `sample != false` 404 (same code). The
 // actor index is still pushed by 0x1e34e0. Body unchanged.
+// The release still expands 0x25c820 and uses EBX for the prop in 0x25c780. Carry the release index 459, one
+// reset index with notification by state 462, pass the notified index to reset 462, pending reset and notification
+// indices 468, exclusive release and reset indices 487. Cases 1 and 2 share validation 433, the timed view 455
+// or both 435. Fall through from admission to validation with separate or shared views 466/446.
+// Independent timed and target request bits cleared on query failure 455, separate query result 437, bits
+// derived at the query with either result form 476/445, success arm first 455. The 437 has the 0xa0 frame and
+// 1616 bytes but still takes the actor on the stack and calls 0x2641c0. None kept.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
