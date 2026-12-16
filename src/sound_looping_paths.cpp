@@ -2080,6 +2080,19 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // `loop_path_decibels` 846 (`3463 B, +0x2`); inverted `!(flags & 1)` choice arms 859 (`3334 B, +0x27`); inner
 // `loop_path_decibels(s_decibels(raw)).value` in `loop_path_logarithmic` 871 (`3488 B, +0x2`). Still BLOCKED-BY
 // 0x12aff0 and 0x188f90. Body unchanged at 302.
+// M3 lane GA r162 (16 untried compiled single-file fast trials with all 11 matched peers 0x18bb80, 0x188f90, 0x18a5a0,
+// 0x18a5e0, 0x16b840, 0x2195f0, 0x2197b0, 0x2197f0, 0x219650, 0x14b240 and 0x13cb40 MATCH every run, 0 caveats on
+// 0x18ae80; control 302 at 3327/3327 B, +0x2a6, fr=0x4e0; body unchanged): commuted float multiplies in
+// `loop_path_linear`, unnegated `if (raw < g_44a0b4.value)` in `loop_path_logarithmic`, `!(0.0001f >
+// fabs(definition->fade_time))` in `loop_path_fade_time`, `loop_path_fade_time(target->source)` in the build loop,
+// `sound->type != 0 ? NONE : (long)sound->source` in `loop_path_source`, nested `if (index != NONE)` in the repair
+// loop, and nested `if (index != NONE)` in the detail tail all tie 302 (`3327 B, +0x2a6`); `<`-ordered `loop_path_pin`
+// 305 (`3327 B`); early-return `loop_path_fade_time` 305 (`3327 B`); dropping `scale` to read `g_4670fc` at each use
+// 312 (`3327 B, +0x156`); combined constant `(0.05f * 2.3025851f)` in `loop_path_linear` 527 (`3297 B`); default-read
+// `fade_time` local in `loop_path_fade_time` 537 (`3327 B, +0x27`); default-initialized `decibels = g_44a0b4.value` in
+// `loop_path_logarithmic` 578 (`3327 B`); single-result `sound_inside_gain` 742 (`3302 B, +0x27`); single-return
+// `if/else if` `loop_path_pin` 771 (`3302 B, +0x27`); ternary `primary` assignment 956 (`3354 B, +0x7`). Still
+// BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged at 302.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
