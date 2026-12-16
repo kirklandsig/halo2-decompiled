@@ -22,7 +22,10 @@ extern "C" {
 void PORT_HOST_CALL port_gamepad_connect(int port);
 void PORT_HOST_CALL port_gamepad_disconnect(int port);
 /* plugs a gamepad into the lowest free port: the port, or -1 when all
-   four are taken */
+   four are taken. With HALO2_PORT_GAMEPAD_SCRIPT set, the scripted
+   gamepad's port (the first) is never handed out here, even before the
+   script starts (the game's XInitDevices starts it): the script owns that
+   port, and a window or a backend that claims early gets the next one */
 int PORT_HOST_CALL port_gamepad_claim(void);
 /* a gamepad's state, in the game's terms (function_124c00 reads them):
    buttons, the eight digital buttons' bits (dpad up 0x01, down 0x02, left
@@ -45,6 +48,13 @@ void PORT_HOST_CALL port_gamepad_rumble(int port, unsigned short *left, unsigned
    in. */
 void PORT_HOST_CALL port_gamepad_backend_calls(void (PORT_HOST_CALL *before_read)(int port),
 	void (PORT_HOST_CALL *send_rumble)(void));
+/* A call before a read kept for one port (NULL takes it away), for a
+   source of input that owns that port alone (the window's keyboard and
+   mouse) beside a backend that holds the calls above: the game's
+   XInputGetState of that port makes this call first, then the backend's
+   before_read. port_gamepad_disconnect of the port takes the call away,
+   so a source sets it after plugging its gamepad in. */
+void PORT_HOST_CALL port_gamepad_port_calls(int port, void (PORT_HOST_CALL *before_read)(int port));
 /* every motor off: zeroes the speeds the game asked for in all four ports
    and has the backend send them before the call returns. For the way out
    of the program: a host may leave a gamepad's motors running after the
@@ -96,7 +106,8 @@ void PORT_HOST_CALL port_windows_gamepads_motors_off(void);
    is in gamepad_script.c and the README). port_gamepad_script_check reads
    a script without running it and reports each line it cannot read on the
    standard error: the number of steps it would make (a press is two, its
-   down and its up), or -1 when the file cannot be read. */
+   down and its up; a tap one, its release following the game's read), or
+   -1 when the file cannot be read. */
 int PORT_HOST_CALL port_gamepad_script_check(const char *path);
 
 #ifdef __cplusplus

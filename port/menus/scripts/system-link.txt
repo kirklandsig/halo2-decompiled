@@ -1,0 +1,24 @@
+# port/menus/scripts/system-link.txt: a scripted gamepad (port/runtime's
+# format) for the system link path with the port's offline network answers
+# (the link is down): lane 3's slow presses to the main menu
+# (campaign-slow.txt's, at 60, 105 and 150 s, once the title screen is up), then
+# the system link entry, which shows the game's "no network" dialog; A closes
+# it (the dialog swallows B: c_dialog_screen::v10), B on the main menu asks
+# whether to sign out and B again keeps the profile. Times are seconds after
+# the game's input start-up; each step's comment names the screen the press is
+# meant for and, in brackets, the screen id the game source gives it
+# (port/menus/README.md). A d-pad press is held 8 s, longer than the slowest
+# menu frame measured, so the game reads it at least once; the runner's gate
+# stops the game once the game has read it twice, so it moves the focus
+# exactly once (port/menus/README.md). The next press comes 12 s after it.
+# menus: --seconds 413
+60    press start-button 8    # title screen [0x9]: start
+105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
+210   press dpad-up 8         # main menu [0x6]: focus up to the last entry (settings; the list wraps)
+235   press dpad-up 8         # main menu [0x6]: focus up to the fourth entry (system link)
+247   press a-button 8        # main menu [0x6]: A on system link
+272   press a-button 8        # dialog, no network [0x8]: A closes it (an OK dialog takes only A)
+297   press b-button 8        # main menu [0x6]: B asks whether to sign out (a dialog)
+322   press b-button 8        # dialog, sign out [0x7]: B keeps the profile signed in
+347   press dpad-up 8         # main menu [0x6]: the menu still answers (focus moves up)

@@ -19,6 +19,7 @@ CALLERS = {"movie": ("unknown_155ea0", "unknown_01e930", "unknown_03d380"),
            "compression": ("unknown_199560", "unknown_2cb5b0", "unknown_2cc9d0"),
            "pages": ("unknown_081780", "unknown_096e90", "unknown_1a1940")}
 IMPORT_COUNTS = {"movie": 11, "compression": 3, "pages": 3}
+MICROSOFT_SCALAR_DELETE = "??3@YAXPAX@Z"
 
 
 def run(command, log, cwd=ROOT):
@@ -31,8 +32,8 @@ def run(command, log, cwd=ROOT):
     return result.stdout
 
 
-def compile_one(flags, source, log):
-    obj = OUT / (source.stem + ".o")
+def compile_one(flags, source, log, suffix=""):
+    obj = OUT / (source.stem + suffix + ".o")
     run(flags + SECTIONS + ["-c", source, "-o", obj], log)
     return obj
 
@@ -42,12 +43,12 @@ def names(obj, flag, log):
     return {line.split()[0] for line in out.splitlines() if line.split()}
 
 
-def game_flags(base):
+def game_flags(base, target="msvc-elf"):
     sys.dont_write_bytecode = True
     spec = importlib.util.spec_from_file_location("game_probe", base / "probe.py")
     probe = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(probe)
-    settings = argparse.Namespace(compiler="clang", cc="fastcall", std="gnu++11", target="msvc-elf",
+    settings = argparse.Namespace(compiler="clang", cc="fastcall", std="gnu++11", target=target,
                                   compat=str(base / "compat"), platform=str(base / "platform"),
                                   host_dirs=[], game_build=True)
     cmd = probe.command(settings, "-", OUT)
@@ -63,17 +64,38 @@ def link(family, objects, log):
     mapping = OUT / (family + ".map")
     mapping.write_text("".join(f"{n} {n.replace('@', '~')}\n" for n in sorted(decorated)))
     renamed = []
+    page_delete = MICROSOFT_SCALAR_DELETE.replace("@", "~")
     for obj in objects:
         dest = OUT / ("link_" + obj.name)
         flags = ["--redefine-syms=" + str(mapping)]
         if obj.stem == "movie":
             flags += ["--globalize-symbol=allocation_hook", "--globalize-symbol=release_hook"]
+        if obj.stem == "pages_test":
+            flags += ["--redefine-sym", "observe_page_delete=__wrap_" + page_delete,
+                      "--redefine-sym", "real_page_delete=__real_" + page_delete]
         run(["objcopy", *flags, obj, dest], log)
         renamed.append(dest)
     binary = OUT / (family + "_test")
-    run(["clang", "--target=i686-linux-gnu", "-m32", "-no-pie", "-Wl,--gc-sections",
+    wrap = ["-Wl,--wrap=" + page_delete] if family == "pages" else []
+    run(["clang", "--target=i686-linux-gnu", "-m32", "-no-pie", "-Wl,--gc-sections", *wrap,
          "-o", binary, *renamed, "-lm", "-lpthread"], log)
     return binary
+
+
+def page_delete_checks(base, pages, holder, log):
+    # The whole-game link selects the host member convention for Linux-named objects.
+    linux_pages = compile_one(RUNTIME_CC + ["-D__thiscall=__attribute__((cdecl))"],
+                              LIBRARY / "pages.c", log, "-linux")
+    linux_holder = compile_one(game_flags(base, "linux"), ROOT / "src/unknown_081780.cpp", log, "-linux")
+    pairs = ((pages, holder, "??2@YAPAXI@Z", MICROSOFT_SCALAR_DELETE),
+             (linux_pages, linux_holder, "_Znwj", "_ZdlPv"))
+    delete_names = {delete_name for _, _, _, delete_name in pairs}
+    for allocator, caller, new_name, delete_name in pairs:
+        relocations = run(["objdump", "-r", "-j", ".text.dispose", allocator], log)
+        calls = {row.split()[-1] for row in relocations.splitlines() if "R_386_" in row}
+        if new_name not in names(caller, "--undefined-only", log) or (calls & delete_names) != {delete_name}:
+            raise RuntimeError("Page disposal and the game holder use different scalar allocator names")
+    return len(pairs)
 
 
 def measure(family, game, base, log):
@@ -99,7 +121,9 @@ def measure(family, game, base, log):
         support.append(compile_one(host, base / "compat" / "msvc_runtime.c", log))
     fixture = compile_one(game, LIBRARY / (family + "_test.cpp"), log)
     # Construct the private holder in its declaring unit, as the game does.
+    pair_checks = 0
     if family == "pages":
+        pair_checks = page_delete_checks(base, native[0], callers[0], log)
         callers = [o for o in callers if o.stem != "unknown_081780"]
         support.append(compile_one(game, LIBRARY / "pages_test_factory.cpp", log))
     binary = link(family, [fixture, *native, *callers, *support], log)
@@ -109,7 +133,7 @@ def measure(family, game, base, log):
     count = sum(line.startswith("PASS ") for line in lines)
     if not count:
         raise RuntimeError(f"no checks ran for {family}")
-    return count
+    return count + pair_checks
 
 
 def measure_startup(game, base, log):

@@ -48,20 +48,21 @@
    the joining state's update 0x6fd10, the session join function_59e50
    0x59e50, the observer's channel and its link connection, the host's
    acceptance). A join needs what discovery does not, and the port build
-   lacks two of those pieces; join mode stands in for each, says so, and
-   each stand-in goes when its cause is fixed (the round's report names
-   them; a third, for five globals retail keeps inside the network
-   configuration g_4ce040, went when the game source made them the
-   configuration's fields, and a fourth, eight do-nothing slots for each
-   connection's own client, went when the game source gave its class,
-   c_base_450d40, the eight slots of retail's table at 0x450d40):
+   lacks one of those pieces; join mode stands in for it, says so, and the
+   stand-in goes when its cause is fixed (three went that way: one for
+   five globals retail keeps inside the network configuration g_4ce040,
+   when the game source made them the configuration's fields; one for
+   eight do-nothing slots for each connection's own client, when the game
+   source gave its class, c_base_450d40, the eight slots of retail's table
+   at 0x450d40; and one for the streams' message types, when the game
+   source's network_stream_allocate 0x82150 began storing the address of
+   g_528000.collection, where it stored retail's own address of that
+   object, 0x528588; join mode now checks each stream it hands out names
+   the object):
    - the network's memory stage: function_81780 0x81780, the first entry
      of the stage table g_453c00 (function_18ef00 0x18ef00 runs the table
      when a map's stage changes), with stage 1: the link connections and
-     their streams and the network heap;
-   - network_stream_allocate 0x82150 stores retail's address of the message
-     types (0x528588, g_528000 + 0x588) in each stream it hands out; every
-     frame such a stream gets the port's (g_528000.collection).
+     their streams and the network heap.
    The process then ends without the game's exit-time destructors (the
    console never runs them; here they close the joined connection after
    the network is gone).
@@ -214,14 +215,43 @@ static void stand_in_memory_stage(void)
 		who, g_4d87d0);
 }
 
-static void stand_in_streams(void)
+/* the streams' message types: network_stream_allocate 0x82150 stores the
+   address of g_528000.collection in each stream it hands out (active).
+   Each frame of join mode looks at the active streams; the most active at
+   once and the frames that found one naming anything else (the first is
+   printed) go to one check at the end of the join */
+static long streams_active_most;
+static long streams_other_frames;
+
+static void look_at_streams(void)
 {
+	long active = 0, other = 0;
 	for (long i = 0; i < g_4d87d0; i++)
 	{
 		s_network_stream_header *stream = network_stream_get(i);
-		if (stream->unknown0c == (void *)0x528588)
-			stream->unknown0c = &g_528000.collection;
+		if (!stream->active)
+			continue;
+		active++;
+		if (stream->unknown0c != &g_528000.collection)
+		{
+			if (!other && !streams_other_frames)
+				printf("%sstream %ld names the message types at %p, not g_528000.collection at %p\n",
+					who, i, stream->unknown0c, (void *)&g_528000.collection);
+			other++;
+		}
 	}
+	if (active > streams_active_most)
+		streams_active_most = active;
+	if (other)
+		streams_other_frames++;
+}
+
+static void check_streams(void)
+{
+	printf("%sthe join's streams: %ld active at most; %ld frame(s) found one naming other message types\n", who,
+		streams_active_most, streams_other_frames);
+	check(streams_active_most > 0 && streams_other_frames == 0,
+		"each stream network_stream_allocate 0x82150 hands out in the join names the message types g_528000.collection by its address");
 }
 
 static void start_up(void)
@@ -247,7 +277,7 @@ static void start_up(void)
 static void frame(void)
 {
 	if (join_mode)
-		stand_in_streams();
+		look_at_streams();
 	if (g_4d8ba0)
 	{
 		g_510548 = true;
@@ -334,7 +364,10 @@ static int host(const char *directory)
 	check(port_link_test_read(file, done, sizeof(done)) >= 0, "the client finishes within 60 s (and its join's frames)");
 	check(network_session_manager_get_hosted_session(NULL), "the session is still hosted at the end");
 	if (join_mode)
+	{
 		check(most_members == 2, "the client joined: the hosted session had two members");
+		check_streams();
+	}
 	return 0;
 }
 
@@ -380,7 +413,6 @@ static void join(long index, const test_summary *hosted, const char *directory)
 	path(file, directory, "joining");
 	port_link_test_write(file, "join", 4);
 	function_199c47(index);
-	stand_in_streams();
 	check(joining->unknown68, "the join starts (function_199c47 0x199c47, network_session_manager_join_description)");
 	unsigned int start = port_link_test_milliseconds();
 	unsigned int limit = 10000u > 30u * (unsigned)period ? 10000u : 30u * (unsigned)period;
@@ -415,6 +447,7 @@ static void join(long index, const test_summary *hosted, const char *directory)
 	check(session->member_count == 2 && session->current_member == 1, "with two members, the client the second");
 	frames(2000);
 	check(session->state == 3 && session->member_count == 2, "and it stays so for 2 s (the link connection holds)");
+	check_streams();
 }
 
 static int client(const char *directory, bool alone)
