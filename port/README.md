@@ -1146,7 +1146,15 @@ unless set), in up to four bands a thread that the threads take in turn
 (`HALO2_PORT_RASTER_BANDS`, at most 64); the "Switches" table below
 lists them with every other. port/speed measures a run's frames and
 processor time; with `HALO2_PORT_XBE` set it reaches the campaign's
-first level ([speed/README.md](speed/README.md)). The graphics device's
+first level ([speed/README.md](speed/README.md)). `port/speed/run.py
+--analyse NAME --lines` gives a kept run's samples by source line (lane
+2's round 241), and `port/speed/run.py --analyse NAME --lines --thread
+main` the main thread's alone, by owner (the game's code, each port
+lane's files, the host's libraries), by function and by line (round 242,
+on lane 2's branch). `HALO2_PORT_RASTER_QUEUE`
+(lane 2's draw queue, round 242, on lane 2's branch) has the software
+path's draws drawn behind the device's thread while the game goes on;
+it is off unless asked. The graphics device's
 Vulkan backend
 (`HALO2_PORT_GRAPHICS=vulkan`) draws every pixel-stage draw itself: the
 textures as host images with their samplers, the constants in a uniform
@@ -1163,7 +1171,15 @@ the game source never sets; `link/README.md`, "Where the run stops", and
 executable (`HALO2_PORT_XBE`, or the one at the root of the game's drive;
 [library/README.md](library/README.md), "Physics start-up"). With both,
 the level plays, on the software device and on the Vulkan backend: lane
-2's round 240 measured its steady scene on each with port/speed. The
+2's round 240 measured its steady scene on each with port/speed. A
+script's steps can wait for a level's start and count its ticks (`level3
+mark`, then `+525t`; [runtime/README.md](runtime/README.md), "A scripted
+gamepad"); the script counts the main menu as its first level, so the
+campaign's first level is its `level2` and the second its `level3`. In a
+run through port/play (round 284: the player's executable read in place,
+`--stand-in g_484b38`, Vulkan, a load near 180) the campaign's first
+level began at 238 s, the second at 448 s after the first's 5,732 ticks,
+and that level's tick 526 (a step asked for 525) came at 590 s. The
 screens are from the graphics device's frame file
 (`HALO2_PORT_FRAME_FILE`); `link/README.md` has the link's own numbers.
 
@@ -1173,9 +1189,11 @@ Every environment variable the port's code reads, by folder; each
 folder's README says more. None changes the game's source: they choose
 the host's way of doing a thing, turn on a measurement or a check, or
 name a file or a folder. Unset is the default. Every switch here is on
-main (2026-12-16: the port pull request #2163 brought the last ones the
-table had marked as on a lane's branch); the test programs' own
-(`HALO2_PORT_TEST_*`) are left out.
+main (2026-12-16: the port pull requests #2163 and #2166 brought the
+ones lanes had on their branches) but the two marked *lane 2's branch*
+(on that lane's branch, not in a pull request yet) or *round 284* (this
+lane's, on its branch); the test programs' own (`HALO2_PORT_TEST_*`)
+are left out.
 
 | Switch | Folder | What it does |
 | --- | --- | --- |
@@ -1194,6 +1212,7 @@ table had marked as on a lane's branch); the test programs' own
 | `HALO2_PORT_GAMEPAD_SCRIPT` | `runtime/` | a file of timed presses for a gamepad in the first port, and with `pad N` in the other three: times in seconds, in the game's reads or its ticks, or at a level's start; exact taps |
 | `HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW` | `runtime/` | `1`: lines added to that file while the game runs become steps |
 | `HALO2_PORT_WINDOWS_SECONDS` | `runtime/` (Windows start-up) | a time limit: the program ends itself with status 5 |
+| `HALO2_PORT_WINDOWS_STACK_WORDS` | `runtime/` (Windows start-up; *round 284*) | the stack words each thread's line gives at that time limit, from its stack pointer up (default 256, at most 4,096; `0`: the pointers alone) |
 | `HALO2_PORT_GRAPHICS` | `graphics/` | `vulkan`: draw with the host's graphics card (default the software device) |
 | `HALO2_PORT_GRAPHICS_CHECK` | `graphics/` | the Vulkan backend and the software device side by side, every frame compared |
 | `HALO2_PORT_GRAPHICS_TIMES` | `graphics/` | a file with a row of the backend's times per presented frame |
@@ -1203,6 +1222,7 @@ table had marked as on a lane's branch); the test programs' own
 | `HALO2_PORT_RASTER_CENSUS` | `graphics/` (lane 2) | a file the software stage rewrites every two seconds: its draws counted by shape, with their pixels and time (a measurement only) |
 | `HALO2_PORT_RASTER_SHARED` | `graphics/` (lane 2) | the pixels of a draw's triangles' box below which the drawing thread draws it alone (default 16,384; a measurement switch, no pixel changes) |
 | `HALO2_PORT_RASTER_BANDS` | `graphics/` (lane 2) | the bands a shared draw may have, taken by the threads in turn (default four a thread, at most 64; no pixel changes) |
+| `HALO2_PORT_RASTER_QUEUE` | `graphics/` (lane 2; *lane 2's branch*, round 242) | `1`: the software path's draws queued behind the device's thread, drawn in order while the game's main thread goes on, until the device's next wait (no pixel changes); `notes`: the same with a line of counts every 4,096 waits; `check`: the same with each queued draw's texture bytes compared when it is drawn. Off unless set (unset or `0`: every draw drawn at once) |
 | `HALO2_PORT_VERTEX_PLAN` | `graphics/` (lane 4) | unset: each vertex program instruction decoded once; `0`: the words' interpreter; `check`: both, compared bit for bit |
 | `HALO2_PORT_VERTEX_REUSE` | `graphics/` (lane 4) | `0`: every index of an indexed draw runs its vertex again (default: once a draw) |
 | `HALO2_PORT_VULKAN_DEPTH_COLOUR` | `graphics/` (lane 4) | `0`: the depth buffer read as a colour texture goes through memory (default: made on the host device) |
@@ -1211,6 +1231,7 @@ table had marked as on a lane's branch); the test programs' own
 | `HALO2_PORT_VULKAN_CLEAR_SOME` | `graphics/` (lane 4) | `0`: a clear of some of a pixel's channels (the back buffer's alpha alone) goes through the memory, as before (default: drawn on the host device's image) |
 | `HALO2_PORT_VULKAN_SHADOW_RAW` | `graphics/` (lane 4) | `0`: a shadow map's raw depths for the texel reader go through the memory, as before (default: made on the host device) |
 | `HALO2_PORT_VULKAN_DEPTH_CARRY` | `graphics/` (lane 4) | `0`: a depth image under another target is copied back through the memory, as before (default: its words made on the host device and carried) |
+| `HALO2_PORT_VULKAN_DEPTH_READ` | `graphics/` (lane 4, round 355) | `0`: no early depth test on Vulkan (the depth attachment's read in order is not asked of the host device, and no shape takes the early test) |
 | `HALO2_PORT_FRAME_NOTES` | `graphics/` (lane 4) | `1`: the frame file's notes without the picture |
 | `HALO2_PORT_VULKAN_DEVICE` | `graphics/` | the host device to use, by name |
 | `HALO2_PORT_VULKAN_HOST_BLEND`, `HALO2_PORT_VULKAN_HOST_WEIGHING` | `graphics/` | set to anything: the blend, and the weighing of colours and coordinates, left to the host device as before round 342 (default: the pixel stage's shaders do both) |

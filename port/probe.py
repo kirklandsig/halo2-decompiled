@@ -2175,6 +2175,9 @@ def windows_game_run(args, win, run, link, missing_info, linux_names, seconds, l
                 where_in_map(rows, int(w, 16) - base + 0x400000) for w in m.group(6).split()[:6])
     if not stop and "still running after" in output:
         stop = "still running after %d s (it ended itself)" % int(seconds)
+        places = windows_thread_places(output, rows, image)
+        if places:
+            stop += "; " + places
     if not stop and interrupted is not None:
         # the console handler's status is 0xc000013a; the host sees its
         # lowest byte
@@ -2204,6 +2207,35 @@ def windows_game_run(args, win, run, link, missing_info, linux_names, seconds, l
     if frame_path:
         lines.append("  " + frame_file_summary(frame_path))
     return lines
+
+
+# the start-up's lines at its time limit (port/runtime/windows/start.c,
+# port_threads_places): their count, then one line a thread
+WINDOWS_THREADS_HEAD_RE = re.compile(r"port windows: the threads at the time limit: (\d+) ")
+WINDOWS_THREAD_PLACE_RE = re.compile(r"^port windows: thread 0x[0-9a-f]{8}( \(the main thread\))? at 0x([0-9a-f]{8}) "
+                                     r"\(image base 0x([0-9a-f]{8})\)", re.M)
+
+
+def windows_thread_places(output, rows, image):
+    """a few words on the threads' places a timed Windows run wrote at its
+    limit: how many, how many of them in the image's code, and the main
+    thread's function (port/link.py names each one's stack words); None
+    when the run wrote none"""
+    head = WINDOWS_THREADS_HEAD_RE.search(output)
+    if not head:
+        return None
+    size = pe_image_size(image)
+    places = []
+    for main, at, base in WINDOWS_THREAD_PLACE_RE.findall(output):
+        address = int(at, 16) - int(base, 16) + 0x400000
+        places.append((bool(main), address, 0x400000 <= address < 0x400000 + size))
+    text = "the threads' places at the limit: %s listed, %d read, %d in the image's code" % (
+        head.group(1), len(places), sum(1 for p in places if p[2]))
+    for main, address, inside in places:
+        if main:
+            text += ", the main thread %s" % ("in " + where_in_map(rows, address) if inside
+                                              else "outside the image (in a system DLL)")
+    return text
 
 
 def frame_file_summary(path):

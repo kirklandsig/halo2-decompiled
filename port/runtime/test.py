@@ -585,6 +585,21 @@ WINDOWS_START_TEST = "windows/start_test.c"
 # the one Windows's default handler gives; a Linux host sees a Wine
 # program's status through the host's own, which keeps its lowest byte
 WINDOWS_CONSOLE_EVENT_STATUS = 0xC000013A
+# a thread's line at the time limit (start.c, port_thread_place): its id,
+# whether it is the main thread, its instruction and stack pointers, its
+# stack's top and its words from the stack pointer up (group 2); or a
+# thread that ended or could not be read
+WINDOWS_THREAD_LINE = re.compile(
+    r"^port windows: thread 0x[0-9a-f]{8}( \(the main thread\))?(?: at 0x[0-9a-f]{8} \(image base 0x[0-9a-f]{8}\); "
+    r"stack pointer 0x[0-9a-f]{8}, top (?:0x[0-9a-f]{8}|unknown)(?:; stack words:((?: 0x[0-9a-f]{8})+| none \(the "
+    r"stack pointer is outside the thread's stack\)))?| could not be opened \(it may have ended\)| at an unknown "
+    r"place \((?:its registers could not be read|it could not be held still)\))$")
+WINDOWS_THREADS_HEAD = re.compile(r"^port windows: the threads at the time limit: (\d+) \(the time limit's own two left "
+                                  r"out\), each held still in turn; up to (\d+) stack words each, from the stack "
+                                  r"pointer up$")
+WINDOWS_THREADS_END = re.compile(r"^port windows: the threads' places end \(lines written: (\d+)\)$")
+# the word the start-up test's waiting thread keeps on its stack (timed-threads)
+WINDOWS_THREAD_MARK = "0x7e57c0de"
 WINDOWS_START_RUNS = [
     ("", {}, 7,
      ["checks failed: 0", "exit-time atexit registered after on_exit", "exit-time on_exit status 7 data ok",
@@ -609,6 +624,26 @@ WINDOWS_START_RUNS = [
      ["port windows: still running after 1 s; the program ends itself through exit",
       re.compile(r"^port windows: the main thread at 0x[0-9a-f]{8} \(image base 0x[0-9a-f]{8}\); stack: "
                  r"0x[0-9a-f]{8}(?: 0x[0-9a-f]{8})+$")]),
+    # every thread's place at the limit (lane 7's round 327 request): the
+    # main thread's line and the waiting thread's with its word (and the
+    # lines' count and form, below)
+    ("timed-threads", {"HALO2_PORT_WINDOWS_SECONDS": "1"}, 5,
+     ["ok the marked thread waits", "exit-time thread: another", "exit-time atexit registered after on_exit",
+      "exit-time on_exit status 5 data ok", "exit-time atexit registered before on_exit"],
+     ["the time limit did not come"],
+     ["port windows: still running after 1 s; the program ends itself through exit",
+      "port windows: the threads at the time limit: ", "up to 256 stack words each",
+      re.compile(r"^port windows: thread 0x[0-9a-f]{8} \(the main thread\) at 0x[0-9a-f]{8} \(image base "
+                 r"0x[0-9a-f]{8}\); stack pointer 0x[0-9a-f]{8}, top 0x[0-9a-f]{8}; stack words(?:: 0x[0-9a-f]{8})"
+                 r"(?: 0x[0-9a-f]{8})+$"),
+      re.compile(r"^port windows: thread 0x[0-9a-f]{8} at .*; stack words: .*" + WINDOWS_THREAD_MARK),
+      "port windows: the threads' places end ("]),
+    ("timed-words", {"HALO2_PORT_WINDOWS_SECONDS": "1", "HALO2_PORT_WINDOWS_STACK_WORDS": "3"}, 5,
+     ["ok the marked thread waits", "exit-time thread: another", "exit-time on_exit status 5 data ok"],
+     ["the time limit did not come"],
+     ["port windows: still running after 1 s; the program ends itself through exit", "up to 3 stack words each",
+      re.compile(r"^port windows: thread 0x[0-9a-f]{8} \(the main thread\) at .*; stack words: 0x[0-9a-f]{8} "
+                 r"0x[0-9a-f]{8} 0x[0-9a-f]{8}$")]),
     ("timed-hang", {"HALO2_PORT_WINDOWS_SECONDS": "1"}, 5,
      ["exit-time thread: another", "exit-time function begins and does not finish"],
      ["exit-time function done", "exit-time on_exit status 5 data ok", "the time limit did not come"],
@@ -774,6 +809,36 @@ def start_trace_problems(calls, library):
             problems.append("call %d is %s(%s) returning %s, not %s with %s returning %s"
                             % (i + 1, seen[i][0], seen[i][1], seen[i][2], want[i][0], want[i][1] or "nothing",
                                want[i][2] or "anything"))
+    return problems
+
+
+def thread_places_problems(lines):
+    """What is wrong with the threads' places a timed start-up test run
+    wrote on its standard error (start.c, port_threads_places): the count
+    before them, the lines and the count after them must agree, every
+    line must have its form (WINDOWS_THREAD_LINE), the main thread must be
+    listed once, and no line may give more words than the count before
+    them says."""
+    problems = []
+    heads = [m for m in (WINDOWS_THREADS_HEAD.match(l) for l in lines) if m]
+    ends = [m for m in (WINDOWS_THREADS_END.match(l) for l in lines) if m]
+    places = [l for l in lines if l.startswith("port windows: thread ")]
+    if len(heads) != 1 or len(ends) != 1:
+        return ["the threads' places: %d lines before them and %d after, not one each" % (len(heads), len(ends))]
+    count, words = int(heads[0].group(1)), int(heads[0].group(2))
+    if not count or count != len(places) or count != int(ends[0].group(1)):
+        problems.append("the threads' places: %d said before them, %d lines, %s said after them"
+                        % (count, len(places), ends[0].group(1)))
+    bad = [l for l in places if not WINDOWS_THREAD_LINE.match(l)]
+    if bad:
+        problems.append("the threads' places: %d lines not in their form, the first: %s" % (len(bad), bad[0][:200]))
+    main = [l for l in places if " (the main thread) " in l]
+    if len(main) != 1:
+        problems.append("the threads' places: the main thread listed %d times, not once" % len(main))
+    many = [l for l in places if WINDOWS_THREAD_LINE.match(l) and WINDOWS_THREAD_LINE.match(l).group(2)
+            and len(re.findall(r"0x[0-9a-f]{8}", WINDOWS_THREAD_LINE.match(l).group(2))) > words]
+    if many:
+        problems.append("the threads' places: %d lines give more than %d words" % (len(many), words))
     return problems
 
 
@@ -1347,6 +1412,7 @@ def run_windows(args):
                 run_env = dict(env, HALO2_PORT_TEST_VALUE="start", HALO2_PORT_TEST_LIBRARY=library)
                 run_env.pop("HALO2_PORT_TEST_MODE", None)
                 run_env.pop("HALO2_PORT_WINDOWS_SECONDS", None)
+                run_env.pop("HALO2_PORT_WINDOWS_STACK_WORDS", None)
                 run_env.update(extra)
                 if mode:
                     run_env["HALO2_PORT_TEST_MODE"] = mode
@@ -1387,6 +1453,8 @@ def run_windows(args):
                                     % errors.count("(port_host_interrupt)"))
                 if mode == "timed-return" and "still running" in errors:
                     problems.append("the time limit spoke after main had returned")
+                if mode in ("timed-threads", "timed-words"):
+                    problems += thread_places_problems(errors.splitlines())
                 start_runs += 1
                 if problems:
                     report.append("  FAIL the start-up, %s, %s: %s" % (exe.stem, mode or "checks", "; ".join(problems)))

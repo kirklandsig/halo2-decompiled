@@ -481,7 +481,7 @@ part, as every Windows program of the port does (round 276).
 - builds the start-up's own test, `windows/start_test.c`, links it with
   the start-up for `msvcrt.dll` and for `ucrtbase.dll`, and again with
   its `main` under the plain symbol `main`, and runs each of the four
-  programs in its eight modes (`WINDOWS_START_RUNS`).
+  programs in each of its modes (`WINDOWS_START_RUNS`).
 
 Three things the harness does for Wine's sake. Every test runs with
 `HALO2_PORT_GAMEPADS=0` unless it is the gamepad test, so no test loads
@@ -706,6 +706,35 @@ ends itself). Since round 278:
   memory is read then, since it may hold any lock) and found as the crash
   report finds callers (lane 6's round 328 request: a time limit could not
   say where the game was);
+- **where every thread is** (round 284, lane 7's round 327 request: the
+  Linux run reads its threads' places from `/proc` at its limit, and a
+  Wine process is never stopped from outside): after the main thread's
+  line, `port windows: the threads at the time limit: N (the time limit's
+  own two left out), each held still in turn; up to W stack words each,
+  from the stack pointer up`, then a line a thread in the crash report's
+  form, `port windows: thread ID at EIP (image base ...); stack pointer
+  ESP, top TOP; stack words: WORD ...` (` (the main thread)` after the
+  main thread's id), then `port windows: the threads' places end (lines
+  written: N)`. The threads are the system's snapshot of the process's
+  (made before any thread is held, since making it takes the heap's lock),
+  so Wine's own threads in the process are among them. Each is held still
+  (suspended) while its registers and the words from its stack pointer up
+  to its stack's top are read, memory reads only, and let go before its
+  line is made and written; its stack's bounds come from its thread
+  information block, and no word is read unless the stack pointer is
+  inside them. W is `HALO2_PORT_WINDOWS_STACK_WORDS` (256 unless set, at
+  most 4,096; `0` for the pointers alone). A thread that has ended since
+  the snapshot, or whose registers cannot be read, has a line that says
+  so. The time limit's two threads (its own and the fallback's) are left
+  out. The fallback's thread now starts before the places are read, and
+  ends the process at once with 5 should they not be done in 10 s (`port
+  windows: the threads' places were not done in 10 s; the process ends at
+  once`); its 5 s for the exit-time functions count from the end of the
+  places, as before. The words are raw, as the Linux snapshot's bytes are:
+  port/link.py can name each one by the image's map and keep those just
+  after a call (`follows_call`), as its Linux report does;
+  `port/probe.py`'s Windows run says how many were read, how many are in
+  the image's code and where the main thread is;
 - **main waits until the thread runs** (lane 11's round 249 request): the
   thread was started just before the constructors, and a program that
   ended while it was still starting was killed by Wine with signal 11 (73
@@ -753,7 +782,14 @@ once (`main`'s status, nothing said about the limit), a crash four calls
 below `main` with 20 KB of variables in each call (the five callers above
 it named, further up the stack than the old scan reached), and the
 program's own interrupt (`port_host_interrupt` twice: the exit-time
-functions on another thread, 0xc000013a, the interrupt's line once).
+functions on another thread, 0xc000013a, the interrupt's line once), and
+since round 284 two timed runs with a thread of the test's waiting with
+the word 0x7e57c0de on its stack: `timed-threads` (every thread's line
+in its form, the count before them, the lines and the count after them
+the same, the main thread listed once with its words, a line that holds
+the word, none with more than 256 words) and `timed-words`
+(`HALO2_PORT_WINDOWS_STACK_WORDS=3`: the main thread's line gives exactly
+3 words, no line more).
 Seven more modes
 (2026-12-13) are for the one ending thread and the console's events:
 

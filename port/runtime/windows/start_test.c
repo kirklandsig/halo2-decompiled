@@ -46,6 +46,15 @@
    - "timed-hang": the same, but an exit-time function does not finish (it
      sleeps 30 s): the start-up's fallback ends the process with 5 a few
      seconds later, and the function's last line is never written;
+   - "timed-threads": as "timed", with a thread of the test's waiting
+     (it sleeps 30 s) with the word 0x7e57c0de on its stack, a few words
+     above its stack pointer: at the limit the start-up lists every thread
+     but its own, the main thread among them, each with its instruction
+     and stack pointers, its stack's top and its words (256 unless
+     HALO2_PORT_WINDOWS_STACK_WORDS says), and one line holds the word;
+     test.py checks the lines' form and count;
+   - "timed-words": the same with HALO2_PORT_WINDOWS_STACK_WORDS=3: no
+     thread's line gives more than 3 words, the main thread's exactly 3;
    - "timed-return" (with HALO2_PORT_WINDOWS_SECONDS=30): main returns 3 at
      once, while the time limit's thread waits: the program ends with 3
      and nothing about the limit is said;
@@ -305,6 +314,22 @@ static void __cdecl port_crash_thread(void *argument)
 	*(volatile int *)16 = argument != 0;
 }
 
+/* ---- a thread waiting with a known word on its stack (timed-threads) ---- */
+
+static volatile int port_marked_ready;
+
+static void __cdecl port_marked_thread(void *argument)
+{
+	volatile unsigned long marked[4];
+	marked[0] = 0x7e57c0deul;
+	marked[1] = 0x7e57c0deul;
+	marked[2] = (unsigned long)argument;
+	marked[3] = 0;
+	port_marked_ready = 1;
+	SleepEx(30000, 0);
+	marked[3] = marked[0];
+}
+
 /* ---- a crash deep in calls with large frames ---- */
 
 /* each level keeps 20 KB of zeroed variables below its caller's return
@@ -358,6 +383,15 @@ int __cdecl main(int argc, char **argv, char **environment)
 	if (strcmp(mode, "timed-return") == 0)
 		return 3;
 	port_main_thread = port_thread();
+	if (strcmp(mode, "timed-threads") == 0 || strcmp(mode, "timed-words") == 0)
+	{
+		int waited;
+		_beginthread(port_marked_thread, 0, 0);
+		for (waited = 0; waited < 2000 && !port_marked_ready; waited++)
+			SleepEx(1, 0);
+		port_check(port_marked_ready, "the marked thread waits");
+		mode = "timed";
+	}
 	if (strcmp(mode, "timed") == 0 || strcmp(mode, "timed-hang") == 0)
 	{
 		atexit(port_before);
