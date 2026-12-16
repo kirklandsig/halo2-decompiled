@@ -2375,6 +2375,15 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // from a named dot 97 (3048 B, a sign flip where retail subtracts from 0.0f); swapped low-normal dot operands,
 // `-dot3f(...)`, `forward` before `left`, Arm 3 `desired` before `magnitude`, Arm 1 `scaled` before `left` and the
 // low-normal add through point_offset_along_vector all tie 110. Body unchanged at 110.
+// M3 lane 5 r333 (fast screen with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0 and 0xa75d0, all MATCH; control 110, the held
+// 23 lead re-measures 23): the 23 lead's Arm 1 and high-normal product flips come from its two `length` locals, not
+// from the flag order (direct ahead of damping alone 106, entry exact; the two length locals with main's flag order
+// 27). The direct arm's copy as chained stores (`direction.x = delta.x = rotated.x - current->i;`, no separate copy)
+// 539 (3047 B); with direct ahead of damping 535, plus the direct arm's length local 543 (3036 B), plus both length
+// locals 548 (3028 B); the chained direct arm plus Arm 3's copy as chained compound stores (`direction.i = delta.i -=
+// current->i;`) 565 (3040 B). On the 23 lead, natural locals that add symbols: a two-use time-step local in the
+// direct arm 550 (3060 B, +0x2), in Arm 3 356 (3051 B), in both 558 (3064 B), both plus a three-use `speed` local at
+// entry 575 (3063 B), the speed local alone 628 (3040 B). Body unchanged at 110.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
