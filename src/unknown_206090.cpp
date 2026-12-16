@@ -1896,6 +1896,13 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // operands swapped both tie 1291 (same code); the outer impact count read through the element pointer 1311 (6218 B);
 // the dead-zone ternary with the `<= 0` arm first 1316. Retail's duplicate scan jumps straight past the append when it
 // finds the handle (ours breaks and re-tests the index). Body unchanged at 1291.
+// M3 lane 16 r277 (reduced-image screens with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, all MATCH each run;
+// control 1291 at 6238/6238 B, +0x2, frame 0x5cc). Frame reading from the slot packer: only 1- and 4-byte cells share
+// slots; every aggregate keeps its own, so the five inlined magnitude copies take five 12-byte slots and the impact record
+// and the hit list (64 and 128 bytes) never share, the hit list being live across the whole contact pass. Forms: the hit
+// list declared after the query call 1291; the magnitude helper's copy declared const 1291; the result flag declared
+// ahead of the three counters, each counter on its own line 1292; the query buffer declared ahead of the hit list 1291;
+// the impact record declared at the top of the contact pass body 1364 (6249 B). Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
