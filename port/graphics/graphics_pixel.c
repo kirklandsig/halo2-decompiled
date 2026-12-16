@@ -2517,6 +2517,11 @@ struct port_plan_level
 	int read;
 	DWORD swizzle_mask, swizzle_common, swizzle_out, swizzle_extra;
 	port_plan_reader point, bilinear;
+	/* round 246 (speed): the first of the four block slots the level's
+	   compressed blocks take (port_plan_band's palettes and alphas): 4 for
+	   an odd level, 0 for an even one, so the two levels a pixel weighs
+	   keep their blocks apart */
+	unsigned slots;
 };
 
 struct port_plan_texture
@@ -2537,9 +2542,11 @@ struct port_plan_texture
    colours (the fourth part 1, or 0 for a 1-bit format's transparent
    entry), kept with the two end colours' bytes it comes from; and an
    interpolated alpha's eight values with its two end bytes. A drawing
-   thread keeps four of each a stage (by the block's column and row, odd
-   or even), and works one out again whenever a block's end bytes are not
-   the kept ones, so what it gives is always what those bytes give */
+   thread keeps eight of each a stage (round 246: by the level, odd or
+   even, as port_plan_level's slots say; then by the block's column and
+   row, odd or even), and works one out again whenever a block's end bytes
+   are not the kept ones, so what it gives is always what those bytes
+   give */
 struct port_plan_palette
 {
 	port_vec colors[4];
@@ -2564,8 +2571,8 @@ struct port_plan_alphas
 struct __attribute__((aligned(64))) port_plan_band
 {
 	port_vec r[PORT_PLAN_SLOTS];
-	struct port_plan_palette palettes[PORT_TEXTURE_STAGES][4];
-	struct port_plan_alphas alphas[PORT_TEXTURE_STAGES][4];
+	struct port_plan_palette palettes[PORT_TEXTURE_STAGES][8];
+	struct port_plan_alphas alphas[PORT_TEXTURE_STAGES][8];
 	struct port_pixel_state shadow;
 	struct port_pixel_counts shadow_counts;
 	unsigned long compared, colour_different, lod_different, finish_different, bytes_compared, bytes_different;
@@ -2616,6 +2623,9 @@ struct __attribute__((aligned(64))) port_plan_wait
 struct port_pixel_plan
 {
 	int check, nearest, program, fog, looks_up, mux_msb;
+	/* round 246 (speed): every stage port_plan_textures reads is a flat
+	   texture through the plan's reads (mode 1, its sampler's fast form) */
+	int flat;
 	DWORD count;
 	/* round 241: the stages that read a cube map at their own coordinates
 	   (mode 3, the sampler on): port_pixel_plan_lods_at works out their
@@ -2720,6 +2730,22 @@ static int port_pixel_span_lods_mode(void)
 	if (mode < 0)
 	{
 		char const *asked = getenv("HALO2_PORT_PIXEL_SPAN_LODS");
+		mode = asked && strcmp(asked, "0") == 0 ? 0 : 1;
+	}
+	return mode;
+}
+
+/* round 246 (speed): HALO2_PORT_PIXEL_FLAT: unset or 1, a draw whose
+   texture stages are all flat textures through the plan's reads takes
+   the stages' loop's flat form (port_plan_textures_flat); 0, the loop
+   (the plan's check, HALO2_PORT_PIXEL_PLAN=check, compares either with
+   the interpreter) */
+static int port_plan_flat_mode(void)
+{
+	static int mode = -1;
+	if (mode < 0)
+	{
+		char const *asked = getenv("HALO2_PORT_PIXEL_FLAT");
 		mode = asked && strcmp(asked, "0") == 0 ? 0 : 1;
 	}
 	return mode;
@@ -2947,10 +2973,29 @@ static void port_plan_level_finish(struct port_plan_level *l)
 	port_plan_readers_of(l);
 }
 
+/* round 246 (speed): HALO2_PORT_PIXEL_LEVEL_SLOTS: unset or 1, a
+   stage's odd levels keep their compressed blocks' palettes and alpha
+   values in four slots of their own (port_plan_level's slots); 0, every
+   level in the same four, as before. Either way a slot is worked out
+   again whenever its block's end bytes are not the kept ones, so the
+   values read are the same; with the linear mip filter the two levels a
+   pixel weighs no longer put out each other's blocks. */
+static unsigned port_plan_level_slots(DWORD level)
+{
+	static int mode = -1;
+	if (mode < 0)
+	{
+		char const *asked = getenv("HALO2_PORT_PIXEL_LEVEL_SLOTS");
+		mode = asked && strcmp(asked, "0") == 0 ? 0 : 1;
+	}
+	return mode ? (level & 1) * 4 : 0;
+}
+
 static void port_plan_level_of(struct port_plan_level *l, struct port_sampler const *s, DWORD level)
 {
 	port_sampler_level_of(s, level, &l->s);
 	port_plan_level_finish(l);
+	l->slots = port_plan_level_slots(level);
 }
 
 /* round 238: one level of one face of a cube map */
@@ -2959,6 +3004,7 @@ static void port_plan_face_level_of(struct port_plan_level *l, struct port_sampl
 {
 	port_sampler_face_level(s, level, face_offset, &l->s);
 	port_plan_level_finish(l);
+	l->slots = port_plan_level_slots(level);
 }
 
 struct port_pixel_plan *port_pixel_plan_begin(struct port_pixel_state const *state)
@@ -3084,6 +3130,17 @@ struct port_pixel_plan *port_pixel_plan_begin(struct port_pixel_state const *sta
 			plan->span_zero = zero;
 		}
 	}
+	/* round 246 (speed): the stages' loop's flat form (port_plan_textures_flat)
+	   when every stage it reads takes its mode 1 path through the plan's
+	   reads (the fast form: the sampler on, a flat texture of a format the
+	   plan reads, not a depth texture) */
+	{
+		DWORD u;
+		plan->flat = plan->used_count > 0 && port_plan_flat_mode();
+		for (u = 0; u < plan->used_count; u++)
+			if (state->texture_modes[plan->used[u]] != 1 || !plan->textures[plan->used[u]].fast)
+				plan->flat = 0;
+	}
 	plan->spans = state->program && port_pixel_span_mode();
 	plan->span_lods = plan->spans && port_pixel_span_lods_mode();
 	/* round 243 (speed): the combiners as machine code */
@@ -3100,7 +3157,7 @@ void port_pixel_plan_band(struct port_pixel_plan *plan, unsigned band, struct po
 	/* the palettes are worked out again for each draw (a draw's level may
 	   be another format: DXT1's colours depend on its kind) */
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
-		for (k = 0; k < 4; k++)
+		for (k = 0; k < 8; k++)
 		{
 			b->palettes[stage][k].valid = 0;
 			b->alphas[stage][k].valid = 0;
@@ -3217,57 +3274,80 @@ static inline __attribute__((always_inline)) port_vec port_plan_texel_bytes(stru
 }
 
 /* a block's palette from its two end colours (port_block_texel's
-   arithmetic for each of the four indices) */
-static void port_plan_palette_of(struct port_plan_palette *p, int kind, unsigned c0, unsigned c1)
+   arithmetic for each of the four indices). Round 246 (speed): each
+   index's colour in its own lines, where a loop went over the indices
+   and the parts with a test for each (the same whole numbers and the
+   same table's values; port_plan_palette_one, the loop, is the exact
+   test's): the third and fourth colours two thirds and one third of the
+   way, or with DXT1's first end not above its second, halfway and black
+   with alpha 0. Out of line, as before. */
+static __attribute__((noinline)) void port_plan_palette_of(struct port_plan_palette *p, int kind, unsigned c0,
+	unsigned c1)
 {
-	unsigned a[3], b[3], index, i;
+	unsigned a[3], b[3];
 	port_565(c0, a);
 	port_565(c1, b);
-	for (index = 0; index < 4; index++)
+	p->colors[0][0] = port_over_255[a[0] & 255];
+	p->colors[0][1] = port_over_255[a[1] & 255];
+	p->colors[0][2] = port_over_255[a[2] & 255];
+	p->colors[0][3] = port_over_255[255];
+	p->colors[1][0] = port_over_255[b[0] & 255];
+	p->colors[1][1] = port_over_255[b[1] & 255];
+	p->colors[1][2] = port_over_255[b[2] & 255];
+	p->colors[1][3] = port_over_255[255];
+	if (kind != PORT_TEXEL_DXT1 || c0 > c1)
 	{
-		unsigned rgb[3], alpha = 255;
-		for (i = 0; i < 3; i++)
-		{
-			if (index == 0)
-				rgb[i] = a[i];
-			else if (index == 1)
-				rgb[i] = b[i];
-			else if (kind != PORT_TEXEL_DXT1 || c0 > c1)
-				rgb[i] = index == 2 ? (2 * a[i] + b[i]) / 3 : (a[i] + 2 * b[i]) / 3;
-			else
-				rgb[i] = index == 2 ? (a[i] + b[i]) / 2 : 0;
-		}
-		if (kind == PORT_TEXEL_DXT1 && c0 <= c1 && index == 3)
-			alpha = 0;
-		p->colors[index][0] = port_over_255[rgb[0] & 255];
-		p->colors[index][1] = port_over_255[rgb[1] & 255];
-		p->colors[index][2] = port_over_255[rgb[2] & 255];
-		p->colors[index][3] = port_over_255[alpha & 255];
+		p->colors[2][0] = port_over_255[((2 * a[0] + b[0]) / 3) & 255];
+		p->colors[2][1] = port_over_255[((2 * a[1] + b[1]) / 3) & 255];
+		p->colors[2][2] = port_over_255[((2 * a[2] + b[2]) / 3) & 255];
+		p->colors[2][3] = port_over_255[255];
+		p->colors[3][0] = port_over_255[((a[0] + 2 * b[0]) / 3) & 255];
+		p->colors[3][1] = port_over_255[((a[1] + 2 * b[1]) / 3) & 255];
+		p->colors[3][2] = port_over_255[((a[2] + 2 * b[2]) / 3) & 255];
+		p->colors[3][3] = port_over_255[255];
+	}
+	else
+	{
+		p->colors[2][0] = port_over_255[((a[0] + b[0]) / 2) & 255];
+		p->colors[2][1] = port_over_255[((a[1] + b[1]) / 2) & 255];
+		p->colors[2][2] = port_over_255[((a[2] + b[2]) / 2) & 255];
+		p->colors[2][3] = port_over_255[255];
+		p->colors[3][0] = port_over_255[0];
+		p->colors[3][1] = port_over_255[0];
+		p->colors[3][2] = port_over_255[0];
+		p->colors[3][3] = port_over_255[0];
 	}
 	p->ends = c0 | (c1 << 16);
 	p->valid = 1;
 }
 
-/* an interpolated alpha's eight values from its two end bytes */
-static void port_plan_alphas_of(struct port_plan_alphas *p, unsigned a0, unsigned a1)
+/* an interpolated alpha's eight values from its two end bytes. Round 246
+   (speed): each code's value in its own line, where a loop went over the
+   codes with a test for each (the same whole numbers and the same
+   table's values; port_plan_alphas_one, the loop, is the exact test's):
+   six values a seventh apart, or four a fifth apart, then 0 and 255. Out
+   of line, as before. */
+static __attribute__((noinline)) void port_plan_alphas_of(struct port_plan_alphas *p, unsigned a0, unsigned a1)
 {
-	unsigned code;
-	for (code = 0; code < 8; code++)
+	p->values[0] = port_over_255[a0 & 255];
+	p->values[1] = port_over_255[a1 & 255];
+	if (a0 > a1)
 	{
-		unsigned alpha;
-		if (code == 0)
-			alpha = a0;
-		else if (code == 1)
-			alpha = a1;
-		else if (a0 > a1)
-			alpha = ((8 - code) * a0 + (code - 1) * a1) / 7;
-		else if (code == 6)
-			alpha = 0;
-		else if (code == 7)
-			alpha = 255;
-		else
-			alpha = ((6 - code) * a0 + (code - 1) * a1) / 5;
-		p->values[code] = port_over_255[alpha & 255];
+		p->values[2] = port_over_255[((6 * a0 + a1) / 7) & 255];
+		p->values[3] = port_over_255[((5 * a0 + 2 * a1) / 7) & 255];
+		p->values[4] = port_over_255[((4 * a0 + 3 * a1) / 7) & 255];
+		p->values[5] = port_over_255[((3 * a0 + 4 * a1) / 7) & 255];
+		p->values[6] = port_over_255[((2 * a0 + 5 * a1) / 7) & 255];
+		p->values[7] = port_over_255[((a0 + 6 * a1) / 7) & 255];
+	}
+	else
+	{
+		p->values[2] = port_over_255[((4 * a0 + a1) / 5) & 255];
+		p->values[3] = port_over_255[((3 * a0 + 2 * a1) / 5) & 255];
+		p->values[4] = port_over_255[((2 * a0 + 3 * a1) / 5) & 255];
+		p->values[5] = port_over_255[((a0 + 4 * a1) / 5) & 255];
+		p->values[6] = port_over_255[0];
+		p->values[7] = port_over_255[255];
 	}
 	p->ends = a0 | (a1 << 8);
 	p->valid = 1;
@@ -3276,13 +3356,14 @@ static void port_plan_alphas_of(struct port_plan_alphas *p, unsigned a0, unsigne
 /* port_block_texel's values, as a vector, with the block's palette kept
    by the drawing thread (b: the thread's, stage: the stage read) */
 static inline __attribute__((always_inline)) port_vec port_plan_block_texel(struct port_sampler const *s, int kind,
-	DWORD x, DWORD y, struct port_plan_band *b, DWORD stage)
+	DWORD x, DWORD y, struct port_plan_band *b, DWORD stage, unsigned slots)
 {
 	DWORD block_bytes = kind == PORT_TEXEL_DXT1 ? 8 : 16;
 	BYTE const *block = s->bits + (y / 4) * s->pitch + (x / 4) * block_bytes;
 	BYTE const *colors = kind == PORT_TEXEL_DXT1 ? block : block + 8;
 	unsigned c0 = colors[0] | (colors[1] << 8), c1 = colors[2] | (colors[3] << 8);
-	unsigned index = (colors[4 + (y & 3)] >> (2 * (x & 3))) & 3, slot = ((x >> 2) & 1) | (((y >> 2) & 1) << 1);
+	unsigned index = (colors[4 + (y & 3)] >> (2 * (x & 3))) & 3,
+		slot = slots + (((x >> 2) & 1) | (((y >> 2) & 1) << 1));
 	struct port_plan_palette *p = &b->palettes[stage][slot];
 	port_vec out;
 	if (!p->valid || p->ends != (c0 | (c1 << 16)))
@@ -3314,14 +3395,14 @@ static inline __attribute__((always_inline)) port_vec port_plan_block_texel(stru
    palette and its alpha values looked at once, each texel's index and
    alpha read as port_plan_block_texel reads them */
 static inline __attribute__((always_inline)) void port_plan_block_quad(struct port_sampler const *s, int kind,
-	DWORD x, DWORD y, struct port_plan_band *b, DWORD stage, port_vec out[4])
+	DWORD x, DWORD y, struct port_plan_band *b, DWORD stage, unsigned slots, port_vec out[4])
 {
 	DWORD block_bytes = kind == PORT_TEXEL_DXT1 ? 8 : 16;
 	BYTE const *block = s->bits + (y / 4) * s->pitch + (x / 4) * block_bytes;
 	BYTE const *colors = kind == PORT_TEXEL_DXT1 ? block : block + 8;
 	unsigned c0 = colors[0] | (colors[1] << 8), c1 = colors[2] | (colors[3] << 8);
 	unsigned shift = 2 * (x & 3), row0 = colors[4 + (y & 3)], row1 = colors[5 + (y & 3)];
-	unsigned slot = ((x >> 2) & 1) | (((y >> 2) & 1) << 1);
+	unsigned slot = slots + (((x >> 2) & 1) | (((y >> 2) & 1) << 1));
 	struct port_plan_palette *p = &b->palettes[stage][slot];
 	if (!p->valid || p->ends != (c0 | (c1 << 16)))
 		port_plan_palette_of(p, kind, c0, c1);
@@ -3366,14 +3447,14 @@ static inline __attribute__((always_inline)) void port_plan_block_quad(struct po
    ends, palette and alpha values looked at once, each texel's index and
    alpha read as port_plan_block_texel reads them */
 static inline __attribute__((always_inline)) void port_plan_block_four(struct port_sampler const *s, int kind,
-	DWORD x0, DWORD x1, DWORD y0, DWORD y1, struct port_plan_band *b, DWORD stage, port_vec out[4])
+	DWORD x0, DWORD x1, DWORD y0, DWORD y1, struct port_plan_band *b, DWORD stage, unsigned slots, port_vec out[4])
 {
 	DWORD block_bytes = kind == PORT_TEXEL_DXT1 ? 8 : 16;
 	BYTE const *block = s->bits + (y0 / 4) * s->pitch + (x0 / 4) * block_bytes;
 	BYTE const *colors = kind == PORT_TEXEL_DXT1 ? block : block + 8;
 	unsigned c0 = colors[0] | (colors[1] << 8), c1 = colors[2] | (colors[3] << 8);
 	DWORD tx[4], ty[4];
-	unsigned slot = ((x0 >> 2) & 1) | (((y0 >> 2) & 1) << 1), k;
+	unsigned slot = slots + (((x0 >> 2) & 1) | (((y0 >> 2) & 1) << 1)), k;
 	struct port_plan_palette *p = &b->palettes[stage][slot];
 	tx[0] = tx[2] = x0;
 	tx[1] = tx[3] = x1;
@@ -3412,14 +3493,14 @@ static inline __attribute__((always_inline)) void port_plan_block_four(struct po
    values looked at once, each texel's index and alpha read as
    port_plan_block_texel reads them */
 static inline __attribute__((always_inline)) void port_plan_block_pair(struct port_sampler const *s, int kind,
-	DWORD x, DWORD y, int down, struct port_plan_band *b, DWORD stage, port_vec out[2])
+	DWORD x, DWORD y, int down, struct port_plan_band *b, DWORD stage, unsigned slots, port_vec out[2])
 {
 	DWORD block_bytes = kind == PORT_TEXEL_DXT1 ? 8 : 16;
 	BYTE const *block = s->bits + (y / 4) * s->pitch + (x / 4) * block_bytes;
 	BYTE const *colors = kind == PORT_TEXEL_DXT1 ? block : block + 8;
 	unsigned c0 = colors[0] | (colors[1] << 8), c1 = colors[2] | (colors[3] << 8);
 	DWORD tx[2], ty[2];
-	unsigned slot = ((x >> 2) & 1) | (((y >> 2) & 1) << 1), k;
+	unsigned slot = slots + (((x >> 2) & 1) | (((y >> 2) & 1) << 1)), k;
 	struct port_plan_palette *p = &b->palettes[stage][slot];
 	tx[0] = x;
 	ty[0] = y;
@@ -3472,7 +3553,7 @@ static inline __attribute__((always_inline)) port_vec port_plan_fetch(struct por
 		return port_plan_texel_bytes(&l->s, kind < 0 ? l->s.kind : kind, l->s.bits + offset * l->s.bytes);
 	}
 	case PORT_PLAN_READ_BLOCKS:
-		return port_plan_block_texel(&l->s, kind < 0 ? l->s.kind : kind, x, y, b, stage);
+		return port_plan_block_texel(&l->s, kind < 0 ? l->s.kind : kind, x, y, b, stage, l->slots);
 	default:
 	{
 		float out[4];
@@ -3563,7 +3644,7 @@ static inline __attribute__((always_inline)) port_vec port_plan_bilinear_of(stru
 		if (read == PORT_PLAN_READ_BLOCKS && kind >= 0 && (x & 3) != 3 && (y & 3) != 3)
 		{
 			port_vec quad[4];
-			port_plan_block_quad(&l->s, kind, x, y, bb, stage, quad);
+			port_plan_block_quad(&l->s, kind, x, y, bb, stage, l->slots, quad);
 			t00 = quad[0];
 			if (a == 0.0f || b == 0.0f)
 			{
@@ -3589,12 +3670,12 @@ static inline __attribute__((always_inline)) port_vec port_plan_bilinear_of(stru
 			if ((x & 3) != 3)
 			{
 				/* y the last of its four: each row's two texels in one block */
-				port_plan_block_pair(&l->s, kind, x, y, 0, bb, stage, pair);
+				port_plan_block_pair(&l->s, kind, x, y, 0, bb, stage, l->slots, pair);
 				t00 = pair[0];
 				t10 = pair[1];
 				if (b == 0.0f)
 					return a == 0.0f ? t00 : t00 + (t10 - t00) * port_vsplat(a);
-				port_plan_block_pair(&l->s, kind, x, y + 1, 0, bb, stage, pair);
+				port_plan_block_pair(&l->s, kind, x, y + 1, 0, bb, stage, l->slots, pair);
 				t01 = pair[0];
 				t11 = pair[1];
 				if (a == 0.0f)
@@ -3603,12 +3684,12 @@ static inline __attribute__((always_inline)) port_vec port_plan_bilinear_of(stru
 			else
 			{
 				/* x the last of its four: each column's two texels in one block */
-				port_plan_block_pair(&l->s, kind, x, y, 1, bb, stage, pair);
+				port_plan_block_pair(&l->s, kind, x, y, 1, bb, stage, l->slots, pair);
 				t00 = pair[0];
 				t01 = pair[1];
 				if (a == 0.0f)
 					return b == 0.0f ? t00 : t00 + (t01 - t00) * port_vsplat(b);
-				port_plan_block_pair(&l->s, kind, x + 1, y, 1, bb, stage, pair);
+				port_plan_block_pair(&l->s, kind, x + 1, y, 1, bb, stage, l->slots, pair);
 				t10 = pair[0];
 				t11 = pair[1];
 				if (b == 0.0f)
@@ -3695,7 +3776,7 @@ static inline __attribute__((always_inline)) port_vec port_plan_bilinear_of(stru
 			(x0 >> 2) == (x1 >> 2) && (y0 >> 2) == (y1 >> 2))
 		{
 			port_vec four[4];
-			port_plan_block_four(&l->s, kind, x0, x1, y0, y1, bb, stage, four);
+			port_plan_block_four(&l->s, kind, x0, x1, y0, y1, bb, stage, l->slots, four);
 			t00 = four[0];
 			t10 = four[1];
 			t01 = four[2];
@@ -3956,6 +4037,30 @@ static void port_plan_cube(struct port_pixel_state const *state, struct port_pla
 	got = port_plan_sample_levels(state, pt->faces[(DWORD)index], u, v, lod, bb, stage);
 	memcpy(out, &got, 4 * sizeof(float));
 	state->counts->cube_lookups++;
+}
+
+/* round 246 (speed): port_plan_textures for a draw whose stages are all
+   flat textures through the plan's reads (plan->flat): each stage's mode 1
+   path alone, the same steps (the coordinates over q unless q is 1, the
+   read at the stage's level of detail), without the loop's switch, its
+   tests and its frame */
+static void port_plan_textures_flat(struct port_pixel_plan const *plan, struct port_plan_band *bb,
+	struct port_pixel_state const *state, float const texture[4][4], port_vec *r)
+{
+	DWORD u;
+	for (u = 0; u < plan->used_count; u++)
+	{
+		DWORD stage = plan->used[u];
+		float q = texture[stage][3] != 0.0f ? texture[stage][3] : 1.0f;
+		float tu = texture[stage][0], tv = texture[stage][1];
+		if (q != 1.0f)
+		{
+			tu /= q;
+			tv /= q;
+		}
+		r[PORT_REG_T0 + stage] = port_plan_sample_lod(state, &plan->textures[stage], tu, tv, state->lods[stage], bb,
+			stage);
+	}
 }
 
 /* the texture stages (port_pixel_shade's), into the registers */
@@ -4462,7 +4567,10 @@ int port_pixel_plan_shade(struct port_pixel_plan *plan, unsigned band, struct po
 		r[PORT_REG_FOG] = plan->fog_color;
 		if (plan->fog)
 			r[PORT_REG_FOG][3] = port_clamp(fog, 0.0f, 1.0f);
-		port_plan_textures(plan, b, state, texture, r);
+		if (plan->flat)
+			port_plan_textures_flat(plan, b, state, texture, r);
+		else
+			port_plan_textures(plan, b, state, texture, r);
 		/* R0 starts with stage 0's alpha */
 		r[PORT_REG_R0][3] = r[PORT_REG_T0][3];
 		port_plan_combine(plan, r, out);
@@ -4537,7 +4645,10 @@ void port_pixel_plan_span_pixel(struct port_pixel_plan *plan, unsigned band, uns
 	if (plan->fog)
 		fog_register[3] = port_clamp(fog, 0.0f, 1.0f);
 	b->span_in[2][lane] = fog_register;
-	port_plan_textures(plan, b, state, texture, t);
+	if (plan->flat)
+		port_plan_textures_flat(plan, b, state, texture, t);
+	else
+		port_plan_textures(plan, b, state, texture, t);
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 		b->span_in[3 + stage][lane] = t[PORT_REG_T0 + stage];
 	state->counts->shaded++;
@@ -5741,6 +5852,7 @@ void port_pixel_plan_span_wait(struct port_pixel_plan *plan, unsigned band, unsi
 	float const specular[4], float const texture[4][4], float fog)
 {
 	struct port_plan_wait *w = &port_plan_waits[band];
+	(void)plan;
 	memcpy(w->diffuse[lane], diffuse, sizeof(w->diffuse[lane]));
 	memcpy(w->specular[lane], specular, sizeof(w->specular[lane]));
 	memcpy(w->texture[lane], texture, sizeof(w->texture[lane]));

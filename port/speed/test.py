@@ -416,6 +416,36 @@ def test_setup_check():
     shutil.rmtree(base, ignore_errors=True)
 
 
+def test_band_check():
+    """Round 246: the band walk's check read from a made-up run log in
+    the stage's own wording (the last counts printed, a periodic line then
+    the one at the end), none for a run without it."""
+    base = os.path.join(OUT, "band-check")
+    shutil.rmtree(base, ignore_errors=True)
+    os.makedirs(os.path.join(base, "with"))
+    os.makedirs(os.path.join(base, "without"))
+    with open(os.path.join(base, "with", "run.out"), "w") as f:
+        f.write("graphics: raster band check: 10 triangles (0 different), 20 bands' row tests (0 different), 30 "
+                "pixels' depth and stencil tests (0 different), 40 rows trimmed (50 columns left out), 60 columns "
+                "inside trimmed rows (0 not kept by the edges), 70 triangles' part planes (0 different)\n"
+                "other output\n"
+                "graphics: raster band check: at the end, 100 triangles (1 different), 200 bands' row tests (2 "
+                "different), 300 pixels' depth and stencil tests (3 different), 400 rows trimmed (500 columns left "
+                "out), 600 columns inside trimmed rows (4 not kept by the edges), 700 triangles' part planes (5 "
+                "different)\n")
+    with open(os.path.join(base, "without", "run.out"), "w") as f:
+        f.write("graphics: raster setup check: 600 steps (0 different), 100 texture planes (0 different, 1 redone one "
+                "at a time), 90 level-of-detail planes (0 different, 2 redone one at a time)\n")
+    got = run.band_check(os.path.join(base, "with"))
+    check("the band walk's check (round 246): the last counts printed",
+          got == {"triangles": 100, "triangles different": 1, "row tests": 200, "row tests different": 2,
+                  "pixel tests": 300, "pixel tests different": 3, "rows trimmed": 400, "columns trimmed": 500,
+                  "columns inside": 600, "columns inside not kept": 4, "part planes": 700,
+                  "part planes different": 5}, str(got))
+    check("the band walk's check: none in a run without it", run.band_check(os.path.join(base, "without")) is None)
+    shutil.rmtree(base, ignore_errors=True)
+
+
 def test_code_stage():
     """Round 243: samples in the mapping graphics_pixel.c names for its
     machine code are the software pixel stage's (lane 2's), apart from
@@ -591,6 +621,7 @@ def main():
     test_code_check()
     test_span_levels()
     test_setup_check()
+    test_band_check()
     test_code_stage()
     test_compare_span()
     test_census()

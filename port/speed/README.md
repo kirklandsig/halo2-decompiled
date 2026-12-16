@@ -140,6 +140,16 @@ nothing is copied), or the run stops at the level's first game tick.
   to the old one (a value that was not a number); and the triangles'
   levels worked out both ways, how many differed, and how many stages'
   logs were left out because the stage's rule does not read them.
+- **The band walk's check** (round 246): in a run with
+  `HALO2_PORT_RASTER_BAND=check`, the last counts the raster stage
+  printed: the shared draws' triangles whose listed corner steps, area
+  and box were compared with the band's own, the bands' tests of a
+  triangle's rows compared with the walk over the blocks, the pixels'
+  depth and stencil tests worked both ways, the triangles' part planes
+  worked both ways, and the columns inside trimmed rows tested against
+  the edges; and how many of each differed (for the columns: how many
+  the edges did not keep), with the rows trimmed and the columns the
+  trims left out.
 - **Draws by shape** (`--census`): a shape is what decides a draw's cost
   in the software stages: the target's size and write mask, the pixel
   program or the fixed stages, the number of texture stages, fog, the
@@ -916,3 +926,105 @@ processor-seconds with it off (`HALO2_PORT_VULKAN_DEPTH_READ=0`) and
 threads): the raster stage's bands 14%, the DXT5 block reads 13%, the
 texture stages' loop 9%, the span's levels of detail 9%, the DXT1
 block reads 5%, the 32-bit swizzled reads 5%, the span's output 4%.
+
+## What it found (round 246 of lane 2)
+
+The host's load was about 80 to 130 on 32 processors. As before, each
+measure compares runs side by side in one batch, over the first level's
+steady scene (510 to 780 s of a 780 s campaign run, summed with
+`--compare --span 510-780`), where the view draws about 700 draws and
+24,000 triangles a frame.
+
+**The band walk** (`graphics_raster.c`, the part headed "round 246
+(speed): the band walk's triangles and pixels"): at the start it took
+about 107 ms of processor time a frame, and its depth and stencil
+tests, three calls a pixel, about 29 more.
+- A band's test of whether a triangle has any of its rows walked the
+  triangle's blocks of rows with a division for each. It is now one
+  test (the same answer for every top, bottom, band and number of bands
+  checked: 593 million cases).
+- A draw large enough to share had every band (4 a thread) read each
+  triangle, snap its corners and work out its area and box, then leave
+  most of them to the other bands. The drawing thread already worked
+  them out once to find the draw's box; it now keeps them in a list,
+  and a band other than the first leaves a triangle by the list alone.
+- The depth and stencil compares are three bits a function, worked out
+  once a band, and the tests are in line.
+- The narrowed range of a row's columns is trimmed at both ends to the
+  first and last columns the edges keep. The three edges keep a run of
+  columns, so the columns in between need no test.
+- The 21 pixel-stage parts' planes of a triangle are worked out four
+  at a time, each lane with the old steps and operands. The subtracted
+  products are held as they are: without that the compiler turns them
+  into added products of a negated operand, which round differently
+  when the unit rounds up or down. The list of parts the draw reads is
+  made once a band, not once a triangle.
+
+`HALO2_PORT_RASTER_BAND=0` gives the forms before; `check` compares them
+(the run's table "The band walk's check"). The band walk with its tests
+fell from 136 to 142 ms of processor time a frame to 101 to 109 (b2 to
+b6).
+
+**The span's finish**: with neither the alpha test nor the blend on
+(and the plan's check off), the plan's finish keeps the pixel and
+changes nothing, so the raster stage no longer calls it: 10.1 to 10.6
+ms a frame down to 7.5 to 8.2 (b4, b5).
+
+**The block builders** (`graphics_pixel.c`): the palette and alpha
+builders' loops written out a value at a time, with the same whole
+numbers and the same table, both out of line. About even: the DXT5 and
+DXT1 reads fell by 14 ms a frame, because the palette builder was
+inlined into them before and is not now, and the builder rose by 14;
+the alpha builder fell by 1 ms.
+
+**The texture stages' flat form** (`graphics_pixel.c`,
+`port_plan_textures_flat`): a draw whose stages are all flat textures
+through the plan's reads (each stage's mode 1, its sampler's fast form)
+runs each stage's steps alone, the same ones in the same order (the
+coordinates over q unless q is 1, the read at the stage's level of
+detail), without the loop's switch, tests and frame. Which form a draw
+takes is decided once, when its plan is made. `HALO2_PORT_PIXEL_FLAT=0`
+gives the loop alone. The stages' loop and its flat form together fell
+from 70 to 72 ms of processor time a frame to 60 to 61 (b5): about half
+of the loop's time, 34 ms a frame, was in draws that now take the flat
+form, and the flat form takes 23 to 24 for them.
+
+**The blocks' slots by level** (`graphics_pixel.c`, `port_plan_level`'s
+`slots`, `port_plan_level_slots`): a drawing thread keeps a compressed
+block's palette and alpha values in one of four slots a stage, chosen
+by the block's column and row, odd or even, and works one out again
+when the block's end bytes are not the kept ones. With the linear mip
+filter a pixel reads two levels, and both levels' blocks fell in the
+same four slots, so each put out the other's and the builders ran again
+and again. Odd levels now have four slots of their own. What a slot
+holds is always what its end bytes give, so the values read are the
+same. `HALO2_PORT_PIXEL_LEVEL_SLOTS=0` gives the four shared slots. The
+palette and alpha builders fell from 38 to 15 ms of processor time a
+frame and the DXT5 reads from 90 to 81 (b6, against the flat form
+alone).
+
+**The software path's work a frame** fell by 11.4% and 8.8% with the
+final files (b6: 0.783 to 0.694 and 0.770 to 0.702 processor-seconds;
+the flat form's files gave 0.722 in the same batch), and by 3.5% to
+8.4% with the versions before them, in eight pairs of runs over four
+batches (b2: 0.765 to 0.730 and 0.779 to 0.722; b3: 0.770 to 0.743,
+0.778 to 0.747; b4: 0.770 to 0.742, 0.786 to 0.730; b5: 0.766 to 0.714,
+0.774 to 0.709).
+
+**Every frame unchanged.** Whole campaign runs with
+`HALO2_PORT_RASTER_BAND=check` and `HALO2_PORT_PIXEL_PLAN=check` found
+nothing different. For example, b2's run compared 26,214,400 shared
+draws' triangles, 200,544,801 bands' row tests, 728,155,907 pixels'
+depth and stencil tests, 14,532,100 triangles' part planes, and
+2,241,917,701 columns inside trimmed rows, of which every one was kept
+by the edges, beside 1,939,463,841 pixels shaded both ways. The bench
+programs' frames, drawn nine ways with one and four drawing threads,
+were byte-identical, and the graphics tests' checksums were unchanged.
+
+**The Vulkan path** hands no draw to the software pixel stage. Its main
+thread spends about 7.9 ms a frame in lane 2's files, the triangles'
+setup, the same as before. Lane 4's round 358 (the vertex stage's
+scalar steps on all four lanes, the stream reads once a draw) takes
+the main thread from 86.3 to 52.9 ms a frame in this scene, and the
+vertex stage from 27.2 to 13.0 (10.6 of it the four-lane run, 2.2 the
+stream reads).

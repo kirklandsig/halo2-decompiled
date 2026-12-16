@@ -535,6 +535,39 @@ def setup_check(run_dir):
     return out
 
 
+BAND_CHECK = re.compile(r"graphics: raster band check: (?:at the end, )?(\d+) triangles \((\d+) different\), (\d+) bands' "
+                        r"row tests \((\d+) different\), (\d+) pixels' depth and stencil tests \((\d+) different\), "
+                        r"(\d+) rows trimmed \((\d+) columns left out\), (\d+) columns inside trimmed rows \((\d+) not "
+                        r"kept by the edges\), (\d+) triangles' part planes \((\d+) different\)")
+BAND_KEYS = ("triangles", "triangles different", "row tests", "row tests different", "pixel tests",
+             "pixel tests different", "rows trimmed", "columns trimmed", "columns inside", "columns inside not kept",
+             "part planes", "part planes different")
+
+
+def band_check(run_dir):
+    """Round 246: the check of the band walk's forms in a run's log (a run
+    with HALO2_PORT_RASTER_BAND=check: graphics_raster.c compares each
+    shared draw's list of corners with the band's own, every band's test
+    of a triangle's rows with the walk over the blocks, each pixel's depth
+    and stencil tests both ways, each triangle's part planes both ways,
+    and tests every column inside a trimmed row): the last counts the run
+    printed, or None when the run had no such check."""
+    last = None
+    for name in ("run.out", "run.txt"):
+        path = os.path.join(run_dir, name)
+        if not os.path.exists(path):
+            continue
+        with open(path, errors="replace") as f:
+            for line in f:
+                if line.startswith("graphics: raster band check:"):
+                    m = BAND_CHECK.search(line)
+                    if m:
+                        last = m
+    if not last:
+        return None
+    return dict(zip(BAND_KEYS, (int(v) for v in last.groups())))
+
+
 def span_summary(d, span):
     """Round 243: a kept run's frames, seconds and processor-seconds over a
     part of the run (span: START, END in seconds), from its slices (the
@@ -1032,6 +1065,23 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
             lines.append("| triangles' levels (%d stages' logarithms left out) | %d | %d | - |" % (
                 setup["logarithms left out"], setup["levels"], setup["levels different"]))
         lines.append("")
+    band = band_check(run_dir)
+    if band:
+        lines.append("## The band walk's check (HALO2_PORT_RASTER_BAND=check, round 246)")
+        lines.append("")
+        lines.append("The band walk's forms against the forms before them, compared (the last counts the run printed):")
+        lines.append("")
+        lines.append("| Part | Compared | Different |")
+        lines.append("| --- | --- | --- |")
+        lines.append("| shared draws' triangles: the list's corner steps, area and box | %d | %d |" % (
+            band["triangles"], band["triangles different"]))
+        lines.append("| bands' tests of a triangle's rows | %d | %d |" % (band["row tests"], band["row tests different"]))
+        lines.append("| pixels' depth and stencil tests | %d | %d |" % (band["pixel tests"], band["pixel tests different"]))
+        lines.append("| triangles' part planes | %d | %d |" % (band["part planes"], band["part planes different"]))
+        lines.append("| columns inside trimmed rows (different: not kept by the edges; %d rows trimmed, %d columns left "
+                     "out) | %d | %d |" % (band["rows trimmed"], band["columns trimmed"], band["columns inside"],
+                                          band["columns inside not kept"]))
+        lines.append("")
     census = read_census(run_dir)
     if census:
         lines += census_lines(census)
@@ -1047,7 +1097,7 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
             "groups": dict(groups), "stages": [[g, s, n] for (g, s), n in stage_rows.items()],
             "functions": [[g, fn, st, n] for (g, fn, st), n in funcs.most_common(200)],
             "plan check": checked, "code check": coded, "census": census, "census threads": threads_line,
-            "setup check": setup}
+            "setup check": setup, "band check": band}
     with open(os.path.join(run_dir, "speed.json"), "w") as f:
         json.dump(data, f, indent=1, sort_keys=True)
     return text
