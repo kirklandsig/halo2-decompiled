@@ -129,6 +129,17 @@ drives (its cache partitions, saves, preferences and fonts) are under its
 own folder, and are deleted after the run; only each copy's output.txt is
 kept.
 
+The game source as it is stops on the map's first tick at two places
+(README.md, stops 5 and 6). Since round 252 the test runs on it as it is,
+with no scratch patch: the script asks port/link.py for its stand-in for
+the first (--stand-in g_484b38; --no-stand-in leaves it out), and the
+second needs the physics library's start-up values, which the port's
+loader reads in place from the player's executable: name it in
+HALO2_PORT_XBE (a Windows copy gets it as Z: and the path), or put
+default.xbe beside maps/ in the --drive-d folder. The script notes a copy
+that had none, and a copy whose image has no stand-in (an earlier link
+kept by --reuse).
+
 With --windows every copy is a Windows program run under Wine: the test
 is built and linked as system_link_test.py --windows builds its own
 (build_windows_program: link.py's Windows image with the test in place of
@@ -144,6 +155,7 @@ POSIX one; --mixed client is the other way round.
 
 Usage, from any directory:
     python3 port/online/system_link_game_test.py --drive-d DIR            # link, build, run
+    HALO2_PORT_XBE=FILE python3 port/online/system_link_game_test.py --drive-d DIR   # the physics start-up values from FILE
     python3 port/online/system_link_game_test.py --drive-d DIR --windows  # every copy a Windows program, under Wine
     python3 port/online/system_link_game_test.py --drive-d DIR --mixed host   # a Windows host, POSIX clients
     python3 port/online/system_link_game_test.py --drive-d DIR --reuse    # keep an earlier link
@@ -171,6 +183,17 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 RUN_SECONDS = 150
 MAP_SECONDS = 10
+# The game source as it is stops on a map's first tick at two places
+# (README.md, "A system link game, as far as it goes": stops 5 and 6, which
+# port/link/README.md numbers 8 and 9). link.py's own stand-in passes the
+# first: the test asks for it unless --no-stand-in (round 252). The second
+# needs the physics library's start-up values, which the port's loader
+# reads from the player's executable (HALO2_PORT_XBE, or default.xbe
+# beside maps/ on the --drive-d folder); the script only says when a copy
+# had none.
+STAND_INS = ("g_484b38",)
+STAND_IN_LINE = "port link: stand-in: "
+NO_START_UP_VALUES = "Physics library start-up values were not found"
 
 
 def load(name, path):
@@ -484,7 +507,11 @@ def main():
                          "(msvcrt, the default, or ucrtbase)")
     ap.add_argument("--link-arg", action="append", default=[], metavar="ARG",
                     help="an argument passed on to port/link.py (repeatable; write --link-arg=--flag=...)")
+    ap.add_argument("--no-stand-in", action="store_true",
+                    help="link without port/link.py's stand-in for stop 5 (--stand-in g_484b38), which the "
+                    "test asks for otherwise")
     args = ap.parse_args()
+    link_args = ([] if args.no_stand_in else [a for n in STAND_INS for a in ("--stand-in", n)]) + args.link_arg
     if args.map_seconds < 1:
         sys.exit("--map-seconds must be 1 or more")
     spoken = None
@@ -547,15 +574,15 @@ def main():
     if args.windows or args.mixed:
         exe = link_test.build_windows_program(args.tag, args.jobs, args.reuse, "system_link_game_test.cpp",
                                               os.path.join(work, "windows-build") if args.mixed else work, step,
-                                              args.windows_library, args.link_arg)
+                                              args.windows_library, link_args)
     if exe is not None and args.mixed:
         posix_exe = link_test.build_program(args.tag, args.jobs, True, "system_link_game_test.cpp",
-                                            os.path.join(work, "posix-build"), step, args.link_arg)
+                                            os.path.join(work, "posix-build"), step, link_args)
         if posix_exe is None:
             exe = None
     elif not args.windows and not args.mixed:
         exe = link_test.build_program(args.tag, args.jobs, args.reuse, "system_link_game_test.cpp", work, step,
-                                      args.link_arg)
+                                      link_args)
     if exe is None:
         return finish(1)
     wine = no_randomisation = None
@@ -651,6 +678,9 @@ def main():
                         "PORT_ONLINE_HEADSET_EARPIECE", "HALO2_PORT_SOUND_WAV"):
                 if key in run_env:
                     run_env[key] = link_test.windows_path(run_env[key])
+            # the player's executable, when named as this machine names it
+            if run_env.get("HALO2_PORT_XBE", "").startswith("/"):
+                run_env["HALO2_PORT_XBE"] = link_test.windows_path(run_env["HALO2_PORT_XBE"])
             run_env.update(WINEDEBUG="-all", HALO2_PORT_WINDOWS_SECONDS=str(args.seconds))
             extra["preexec_fn"] = no_randomisation
         output = open(os.path.join(folder, "output.txt"), "w")
@@ -661,6 +691,9 @@ def main():
                                                          others or "none"))
     status = 0
     deadline = time.time() + args.seconds
+    # the copies that had no physics start-up values, and those whose
+    # image set link.py's stand-in (each copy prints a line for each)
+    no_values, stood_in = [], []
     for name, base, output, folder, on_windows, proc in procs:
         if on_windows:
             code = link_test.wait_windows(proc, deadline + link_test.WINDOWS_GRACE_SECONDS - time.time())
@@ -681,6 +714,10 @@ def main():
         print("run %s (base %d%s): exit %s" % (name, base, ", Windows" if on_windows and args.mixed else "",
                                                link_test.describe_windows_status(code) if on_windows else code))
         print(text.strip()[-4000:])
+        if NO_START_UP_VALUES in text:
+            no_values.append(name)
+        if STAND_IN_LINE in text:
+            stood_in.append(name)
         own_exe = exe if on_windows or not args.mixed else posix_exe
         faults = symbolize(own_exe, text)
         if faults:
@@ -740,6 +777,15 @@ def main():
         # the copy's caches, saves, preferences and fonts: not kept
         if not args.keep_drives:
             shutil.rmtree(os.path.join(folder, "root"), ignore_errors=True)
+    # why a copy may have stopped on the map's first tick
+    if no_values:
+        print("note: %s had no physics start-up values: name the player's executable in HALO2_PORT_XBE (read in "
+              "place); without them the game source as it is stops on the map's first tick (stop 6)"
+              % ", ".join(no_values))
+    if not args.no_stand_in and len(stood_in) < len(procs):
+        print("note: %s set no stand-in for %s: the image was linked without it (an earlier link, with --reuse?), "
+              "and the game source as it is stops on the map's first tick (stop 5): link again" % (
+                  ", ".join(n for n, *_ in procs if n not in stood_in), ", ".join(STAND_INS)))
     return finish(status)
 
 
