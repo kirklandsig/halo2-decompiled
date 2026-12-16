@@ -138,16 +138,52 @@ DWORD WINAPI port_XGetLaunchInfo(DWORD *type, LAUNCH_DATA *data)
 /* the game launches the demo player or the downloader by path and, if that
    returns, the dashboard (NULL) (unknown_22376b.cpp). The port cannot run
    console programs, so a path returns at once; the dashboard ends the
-   program, the host's way of leaving a game (the port's choice). */
+   program through exit with status 0, the host's way of leaving a game
+   (the port's choice), saying so on the standard error with the launch
+   data's first four words as function_2238f4 fills them for the dashboard
+   (the page's reason, a context, two parameters; zeros after a demo or
+   downloader launch) and the page the reason names, so a run's log tells
+   this end from others, and why the game asked: a "no" to the legal
+   text, changed settings (unknown_213760.cpp), the network problems
+   dialog's troubleshooter or the online menu (dialog_callbacks.cpp), the
+   new account sign up (unknown_24ae45.cpp). */
+static const char *port_dashboard_page(unsigned long reason)
+{
+	/* function_2238f4's table: each page (include/dialog_callbacks.h) and
+	   its reason */
+	switch (reason)
+	{
+	case XLD_LAUNCH_DASHBOARD_MAIN_MENU:
+		return "main menu";
+	case XLD_LAUNCH_DASHBOARD_MEMORY:
+		return "memory";
+	case XLD_LAUNCH_DASHBOARD_NETWORK_CONFIGURATION:
+		return "network configuration";
+	case XLD_LAUNCH_DASHBOARD_NEW_ACCOUNT_SIGNUP:
+		return "new account sign up";
+	case XLD_LAUNCH_DASHBOARD_ACCOUNT_MANAGEMENT:
+		return "account management";
+	case XLD_LAUNCH_DASHBOARD_ONLINE_MENU:
+		return "online menu";
+	}
+	return "a page the game does not name";
+}
+
 PORT_EXPORT(XLaunchNewImage, "_XLaunchNewImage@8");
 void WINAPI port_XLaunchNewImage(const char *path, PLAUNCH_DATA data)
 {
-	(void)data;
+	const LD_LAUNCH_DASHBOARD *dashboard = (const LD_LAUNCH_DASHBOARD *)data;
+	unsigned long reason = dashboard ? (unsigned long)dashboard->dwReason : 0ul;
 	if (path)
 	{
 		port_set_error(ERROR_FILE_NOT_FOUND);
 		return;
 	}
+	fprintf(stderr, "port runtime: the game asked for the dashboard (reason %lu, context %lu, parameters %lu %lu): "
+		"its %s page; the port has no dashboard, so the program ends through exit with status 0\n", reason,
+		dashboard ? (unsigned long)dashboard->dwContext : 0ul,
+		dashboard ? (unsigned long)dashboard->dwParameter1 : 0ul,
+		dashboard ? (unsigned long)dashboard->dwParameter2 : 0ul, port_dashboard_page(reason));
 	fflush(NULL);
 	exit(0);
 }

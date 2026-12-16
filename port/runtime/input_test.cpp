@@ -5,7 +5,9 @@
    insertion, opens, reports its sub-type and state, takes rumble, and
    shows as a removal when taken out. A backend that reads its devices
    when asked is called just before the game reads a port, and is told to
-   send the motor speeds when every motor is stopped; and when the program
+   send the motor speeds when every motor is stopped; a call kept for one
+   port (port_gamepad_port_calls) is made before the backend's, only for
+   its port, until the port's gamepad is taken out; and when the program
    ends through exit, every motor is stopped before the exit-time functions
    registered ahead of XInitDevices run, and stays stopped whatever the
    game asks for after that (the test's last checks, made by one of those
@@ -30,6 +32,17 @@ static void PORT_HOST_CALL backend_before_read(int port)
 		port_gamepad_disconnect(port);
 	else
 		port_gamepad_set_state(port, (unsigned short)g_reads_asked, analog, 0, 0, 0, 0);
+}
+
+/* a call kept for one port: it counts, and notes how many backend calls
+   had been made when it came */
+static int g_port_calls, g_port_call_port = -1, g_port_call_backend_reads = -1;
+
+static void PORT_HOST_CALL port_before_read(int port)
+{
+	g_port_calls++;
+	g_port_call_port = port;
+	g_port_call_backend_reads = g_reads_asked;
 }
 
 static void PORT_HOST_CALL backend_send_rumble(void)
@@ -154,6 +167,34 @@ int main()
 	port_gamepad_rumble(1, &left, &right);
 	TEST_CHECK("port_gamepad_stop_rumble", "zeroes the speeds and has the backend send them before it returns",
 		g_sends_asked == 1 && g_sent_left == 0 && g_sent_right == 0 && left == 0 && right == 0);
+	/* a call kept for one port, beside the backend's */
+	{
+		int reads_before = g_reads_asked;
+		port_gamepad_port_calls(1, port_before_read);
+		port_gamepad_port_calls(4, port_before_read);
+		port_gamepad_port_calls(-1, port_before_read);
+		read = SUCCEEDED(XInputGetState(pad, &state));
+		TEST_CHECK("port_gamepad_port_calls", "the port's call is made once at the game's read of its port, before the "
+			"backend's", read && g_port_calls == 1 && g_port_call_port == 1 && g_port_call_backend_reads == reads_before &&
+			g_reads_asked == reads_before + 1);
+		port_gamepad_connect(2);
+		HANDLE other = XInputOpen(XDEVICE_TYPE_GAMEPAD, 2, XDEVICE_NO_SLOT, NULL);
+		read = other != NULL && SUCCEEDED(XInputGetState(other, &state));
+		TEST_CHECK("port_gamepad_port_calls", "a read of another port does not make it (ports out of range are left "
+			"alone)", read && g_port_calls == 1);
+		port_gamepad_disconnect(2);
+		XInputClose(other);
+		port_gamepad_disconnect(1);
+		port_gamepad_connect(1);
+		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
+		read = SUCCEEDED(XInputGetState(pad, &state));
+		TEST_CHECK("port_gamepad_port_calls", "port_gamepad_disconnect takes the port's call away",
+			read && g_port_calls == 1);
+		port_gamepad_port_calls(1, port_before_read);
+		port_gamepad_port_calls(1, NULL);
+		read = SUCCEEDED(XInputGetState(pad, &state));
+		TEST_CHECK("port_gamepad_port_calls", "and so does NULL", read && g_port_calls == 1);
+	}
 	g_unplug_on_read = 1;
 	TEST_CHECK("XInputGetState", "fails when the backend finds the gamepad gone at the read", !SUCCEEDED(XInputGetState(pad, &state)));
 	TEST_CHECK("XGetDeviceChanges", "and the port shows a removal",
