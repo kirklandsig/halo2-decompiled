@@ -9034,6 +9034,20 @@ void __stdcall function_b8600(long object_index, long unknown);
 // copy_vector 159, real_point3d_set 148, common receiver 2, scoped disconnect and reconnect 2 with either receiver.
 // The 2s swap base and index at 0xe2b5c and 0xe2c14. NOT kept: private helper, branch-set result and
 // declaration order need a match. Held as a patch.
+// andrewnakas lane HK (fast screen with 0x241620 visible, A7 control 2; forced builds with the setter gate opened at
+// the previous function). The 2 is not b87b0's call-tree summary: retail CSEs g_4e0300 across b87b0 too (matched
+// 0xb7430 keeps it in EBP across the call and matches only with 0x241620 visible), so making the tree opaque only
+// trades matched functions. It is the SIB order of the two b7430-shape lookups (+0x66c, +0x724): setting the index
+// temp's reassociation rank 0x1d040 -> 0x10040 gives a byte MATCH (both hits needed; 0x18007 MATCH, 0x18009 2,
+// against the pool deref's 0x18008). The index (arg & 0xffff)*12 and the pool g_4e0300+0x44 are value-table temps
+// born from the first statement (retail spills index*12 at +0x37, so its temp is born at the top too). Value-table
+// temps take a fresh 32-symbol block (x = B+1, pool = B+2, B = the peak symbol count before the pass rounded up to
+// 32) and a kind-3 temp ranks (id<<6)&0xffff, so offset-first needs ((x&0x3ff)<<6) < 8 + 0x4000*(pool&3): setting
+// the id 0x341 -> 0x1c1, 0x1f1 or 0x121 MATCH, 0x201/0x2c1/0x7c1/0xbc1 stay 2. The A7 form's peak is 0x32d; a match
+// needs a peak of 0x2df or less (78 fewer symbols) or 0x3e0 or more (179 more), i.e. the whole function's expression
+// load, not the lookups' spelling: a file-local inline object getter for the five lookups 2, the forceinline b7430
+// copy 65 (peak 0x354), a named `long const index` before `current` 578 or at the top 525 (frame +4). 0x1e55d0's
+// index temp (0x297) is born mid-walk instead, but that function is 231 off for other reasons. Body unchanged.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {

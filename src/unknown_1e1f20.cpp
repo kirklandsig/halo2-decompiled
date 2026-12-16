@@ -1997,6 +1997,21 @@ void swarm_leader_detach(long actor_index);
 // (962 B); the closing view block on the cached actor 276 (984 B); the definition bit tested as `& 8` 59 (same code); a
 // `long` memory index 486 (1166 B: the walk is no longer strength-reduced); a `long` slot index 297 (958 B). The match
 // still needs the held parts listed above. Body unchanged.
+// andrewnakas lanes HL and HM (reduced image; forced builds with the setter gate opened at the previous function).
+// The held 4-form (`actor != other` plus the false-then-set `bool counted` flag, still match-only under the
+// coordinator's ruling) gets +0x316's base/index order right only through its symbol load: the index temp is a
+// value-table temp, and those take a fresh 32-symbol block above the peak symbol count, so the 4-form's block 0x200
+// (main 0x1e0, 15 symbols short) ranks it under the pool deref; blocks 0x220-0x280 give 8 (the walk's four
+// base/index orders at +0xaa..+0xe3 flip). Its last 4 does not depend on the block: the back end hands scratch temps
+// to eax, ecx, edx in turn (one cursor per function, a busy register is skipped); the type load finds eax taken by
+// the slot-address lea and takes ecx, so the handler load starts at edx and gets it, and the lea must then precede
+// `mov edx`. Setting the cursor to ecx at the handler pick alone gives a byte MATCH. Retail needs one more scratch
+// value between the type and handler loads, or a preference pick there. Same code (4): pointer-arithmetic or
+// `(long)` table index, `[0].stop`, `4 > slot_index`, `(*stop)(..)`, `if (!stop) continue;`, a byte-offset stop
+// read, `(*(actor-> slots + i)).type`, type as short/long/int local, handler local, both, const handler; a
+// `t_slot_proc const &stop` 299, the slot pointer named before the stop read 297; h2m legalise with the cursor
+// decision as target (154 mutations) none below 4. Named one-use locals and casts never add a cursor step (copies
+// are propagated before registers are picked). Body unchanged.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
