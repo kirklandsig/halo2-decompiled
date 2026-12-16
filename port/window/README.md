@@ -68,7 +68,29 @@ before, how many of the frame's pixels are not black and a checksum of
 its colours, with "black" beside a black frame and "the same picture as
 the row before" beside a checksum seen again (the first 20 and the last
 40 rows of a longer run), so the log alone shows which screen the game
-was at and when; then the first level's: the link's
+was at and when; then the run's stretches by those rows (rows in a row
+that are black, the same picture as the row before, or changing
+pictures, a stretch of changing pictures also ending where the share of
+pixels not black moves by more than 10 points from the row before, so
+the menus' full picture, the load's screen and the opening's letterbox
+are stretches of their own: each stretch's frames and seconds, its
+rows, its frames a second, and the least and most share of its pixels
+not black, the first 20 and the last 20 stretches of a longer run),
+which tell a long level run's load screen, fades, opening and play
+apart in a few lines (with a row every 100 frames a short fade can fall
+between two rows; `HALO2_PORT_WINDOW_COUNTS=20` gives finer rows); and
+the whole table, every row, in `frames.tsv` beside the run's log
+(`build/port/window-demo/frames.tsv`, the Windows program's in
+`windows/`). `demo.py --frames LOG` prints the whole table and the
+stretches of a kept log again without running anything. The link keeps
+only the last 20,000 characters of each of the run's streams in
+`run.log` and writes a longer one whole beside it (`run-stderr.txt`,
+named in the stream's heading), which a run of more than about 3,000
+frames needs for its window lines; `demo.py` reads such a stream whole,
+when the file is the run's own, and says so, so the opening line, the
+first level's lines and every frame's row come from the whole run (the
+Windows program's log keeps only its last part so far: "Requests", lane
+7). Then the first level's: the link's
 stand-in, and the loader's line when it did not find the start-up
 values. Last of all it says how the run ended, since the window goes
 away without a word: the link's own note of it from its report (a fault
@@ -87,19 +109,26 @@ else silence; in the Windows image the system's wave output), or the
 output named (`--sound pulse`, `alsa`, `windows`), and takes the sound's
 wave-file switch out of the run (a wave file would take the speakers'
 place). The sound's queue (`HALO2_PORT_SOUND_QUEUE_MS`, `--sound-queue
-MS`) is by default the largest the tree's sound takes, at most 2000 ms:
-while the game presents few frames a second it hands its sound over in
-bursts, and lane 11 measured that a 200 ms queue then loses most of it
-(13 of 59 s heard) where 2000 ms loses almost none (58 of 59 s), at the
-cost of up to two seconds between a sound and its moment. `demo.py`
-reads the queue's limits from `port/sound/host_output.c` (10 to 10000 ms
-on main since lane 11's queue lead came with the port's pull request of
-2026-12-16) and refuses other values; the environment's queue is kept
-when `--sound-queue` is not given. With the lead the queue plays half of
-itself behind the game; `--sound-queue 8000` gives whole sound at
-today's frame rates, four seconds late ("Measured with the whole game",
-sixth round), and the default stays at 2000 ms until lane 11's frames
-question is answered ("Requests"). The sound's library and device
+MS`) is by default the largest the tree's sound takes, at most 1000 ms
+where the sound device renders on its own clock, and at most 2000 ms
+where it does not. With the clock (lane 11's round 254, in
+`port/sound/mixer.c`, which `demo.py` reads for the clock's setting
+`HALO2_PORT_SOUND_TICK_MS`) the device renders every 10 ms while a host
+output plays, whatever the game's frame time, so the queue need only
+cover the host's own hold-ups: lane 11 measured the first level on a
+busy host (load 69 to 149) with no gap through 1000 ms in 1,200 s and
+246 short ones through the output's own 200 ms, and asks for 1000 ms in
+level runs on a busy machine. The queue plays half of itself behind the
+game, so 1000 ms puts the sound half a second behind the picture. The
+clock's setting at 0 turns it off, and then the 2000 ms default comes
+back. Without the clock (main before the port's pull request that brings
+lane 11's rounds 254 and 255) the game hands its sound over once a
+frame, in bursts, while it presents few frames a second, and lane 11
+measured that a 200 ms queue then loses most of it (13 of 59 s heard)
+where 2000 ms loses almost none (58 of 59 s). `demo.py` reads the
+queue's limits from `port/sound/host_output.c` (10 to 10000 ms) and
+refuses other values; the environment's queue is kept when
+`--sound-queue` is not given. The sound's library and device
 settings (`HALO2_PORT_SOUND_ALSA_DEVICE` and the library names) pass
 through. After the run `demo.py` prints the sound's lines from the run's
 log: auto's choice (`sound: auto output: pulse`), an output that could
@@ -174,10 +203,14 @@ again and the level started about 320 frames after it was picked; with
 the saves kept too, a later run went from the menus into the next level
 without the first's opening. Delete DIR when done: it holds the game's
 copies of your data. The executable is only read. In the Windows image
-the loader is not built yet (`port/winplay/README.md`: six names the
-Windows build lacks), so there the first level stops at stop 9 whatever
-is named; with them given in a scratch copy it went on into the next
-level under Wine (ninth round).
+on main the loader is not built yet (`port/winplay/README.md`: six names
+the Windows build lacks), so there the first level stops at stop 9
+whatever is named; lane 7's round 324 builds it, and on the coordinator's
+port branch the Windows image went on into the next level under Wine
+with the loader itself (tenth round; ninth round: with a scratch copy).
+The Windows program needs the executable's path as a Wine path
+(`HALO2_PORT_XBE=Z:/path/to/executable` in the environment, without
+`--xbe`) until the link turns it into one ("Requests", lane 7).
 
 The graphics device hands each presented frame to the window itself
 (lane 4's call in `port/graphics/graphics_target.c`, `port_window_frame`:
@@ -661,7 +694,7 @@ its state).
 | `scale` | `HALO2_PORT_WINDOW_SCALE=auto` (160 x 120 and 320 x 240 frames on the dummy driver, the game's 640 x 480 on the off-screen one; both drivers give a usable area of 1024 x 768, so 1008 x 704 of free room): the scale is the largest whole one whose window fits the room, worked out again by the test from the library's usable area (5, 2 and 1 here: for 320 x 240, scale 3 at 720 high would fit only without the frame's allowance), the window that size and the picture in it, the opening line says so with the same room; a frame of half the size later: the window follows it at the same scale |
 | `close`, `quit` | the window's close and the library's quit: one line, then the program ends by the interrupt signal |
 | `frame-file` | (`--frame-file`) a frame file of the graphics device shown pixel for pixel |
-| `demo` | (no build, no run) `demo.py`'s controls table holds the default map's pairs, all of them, and names the full-screen keys; its dry run sets the window on at the largest scale that fits the display (`auto`), passes `--scale 3` on as it is and refuses `--scale 0`, adds no compile flag to the link, sets full screen only with `--fullscreen`, takes the sound's switch and a scripted gamepad out, refuses to start with no display, and with `--driver dummy` takes the display's variable out; the tree: it builds in the tree itself when the graphics device calls the window, and where it does not (a made-up tree) a run is refused with one line and nothing built while the dry run says so; the first level: the link's stand-in for stop 8 passed once while the tree's link offers it (read with the link's own reader, and both forms of the file's test), left out with `--no-stand-ins`, not doubled when given after `--`; the physics library's start-up values: `--xbe`'s file set as `HALO2_PORT_XBE`, a file that is not there refused, the environment's passed through, the loader's own find at the data folder's root named, none found said (stop 9), a tree with no loader said (made-up empty files only); the sound: off without `--sound` (its switch, its wave file and its queue taken out), `--sound` sets the auto output with the largest queue the tree's sound takes up to 2000 ms (the limits read from `port/sound/host_output.c`, checked against the test's own reading) and takes the wave file out, an output and a queue named are passed on, the environment's queue kept unless `--sound-queue` is given, a queue outside the limits or not a number, a queue without `--sound` and an unknown output refused; another tree's limits (lane 11's queue up to 10000 ms) taken, its own when the file cannot be read; the window's and the sound's lines and the first level's (the link's stand-in, the loader's word on the start-up values) picked out of a made-up run log, from the run's log and the Windows program's, each only when written since the run began; how a run ended: the link's own note picked out of made-up reports in the link's words (a fault, a signal, Ctrl+C, the time limit in both its forms, an exit, a missing function, the Windows program's status row; none from a report that does not say, from a later row or from a note that only holds the words), what `demo.py` adds to it (stop 9 and `--xbe` only after a memory fault in a run whose loader found no start-up values; the close only after the interrupt signal in a run whose window said it was closed; `--seconds` at the time limit), the reports read only when written since the run began, and end to end with a stand-in link in a made-up tree: after a run that stops in a fault `demo.py`'s last three lines are the heading, the link's note and the hint, and after a link that fails before any run nothing is said of an older run's end; its ways out, with stand-ins for the link and the game: an interrupt sent to its process group reaches the game alone and the link goes on to its own end; with a link that starts the game with the interrupt ignored and ends the run itself (lane 7's since its round 322) it reaches the link, which ends the game as at its time limit and goes on to its own end; and with no game yet it stops the link; the frames table: one row for each frame line of the window's counts with the frames a second since the row before (none in the first row), a black frame and the same picture twice told by their columns, a line that only looks like a frame line left out, the frame lines kept out of the window's first and last four lines; a table of 90 rows cut to its first 20 and last 40 with a line that says 30 rows were left out |
+| `demo` | (no build, no run) `demo.py`'s controls table holds the default map's pairs, all of them, and names the full-screen keys; its dry run sets the window on at the largest scale that fits the display (`auto`), passes `--scale 3` on as it is and refuses `--scale 0`, adds no compile flag to the link, sets full screen only with `--fullscreen`, takes the sound's switch and a scripted gamepad out, refuses to start with no display, and with `--driver dummy` takes the display's variable out; the tree: it builds in the tree itself when the graphics device calls the window, and where it does not (a made-up tree) a run is refused with one line and nothing built while the dry run says so; the first level: the link's stand-in for stop 8 passed once while the tree's link offers it (read with the link's own reader, and both forms of the file's test), left out with `--no-stand-ins`, not doubled when given after `--`; the physics library's start-up values: `--xbe`'s file set as `HALO2_PORT_XBE`, a file that is not there refused, the environment's passed through, the loader's own find at the data folder's root named, none found said (stop 9), a tree with no loader said (made-up empty files only); the sound: off without `--sound` (its switch, its wave file and its queue taken out), `--sound` sets the auto output with the largest queue the tree's sound takes up to 1000 ms where the tree's sound device has its own clock and 2000 ms where it does not (the limits read from `port/sound/host_output.c` and the clock from `port/sound/mixer.c`, each checked against the test's own reading; in made-up trees: 1000 with the clock, the tree's most below that, 2000 without it or with the clock's setting at 0) and takes the wave file out, an output and a queue named are passed on, the environment's queue kept unless `--sound-queue` is given, a queue outside the limits or not a number, a queue without `--sound` and an unknown output refused; another tree's limits (lane 11's queue up to 10000 ms) taken, its own when the file cannot be read; the window's and the sound's lines and the first level's (the link's stand-in, the loader's word on the start-up values) picked out of a made-up run log, from the run's log and the Windows program's, each only when written since the run began; how a run ended: the link's own note picked out of made-up reports in the link's words (a fault, a signal, Ctrl+C, the time limit in both its forms, an exit, a missing function, the Windows program's status row; none from a report that does not say, from a later row or from a note that only holds the words), what `demo.py` adds to it (stop 9 and `--xbe` only after a memory fault in a run whose loader found no start-up values; the close only after the interrupt signal in a run whose window said it was closed; `--seconds` at the time limit), the reports read only when written since the run began, and end to end with a stand-in link in a made-up tree: after a run that stops in a fault `demo.py`'s last three lines are the heading, the link's note and the hint, and after a link that fails before any run nothing is said of an older run's end; its ways out, with stand-ins for the link and the game: an interrupt sent to its process group reaches the game alone and the link goes on to its own end; with a link that starts the game with the interrupt ignored and ends the run itself (lane 7's since its round 322) it reaches the link, which ends the game as at its time limit and goes on to its own end; and with no game yet it stops the link; the frames table: one row for each frame line of the window's counts with the frames a second since the row before (none in the first row), a black frame and the same picture twice told by their columns, a line that only looks like a frame line left out, the frame lines kept out of the window's first and last four lines; a table of 90 rows cut to its first 20 and last 40 with a line that says 30 rows were left out; the run's stretches: rows in a row that are black, the same picture or changing pictures (split where the share lit moves by more than 10 points from the row before, and not by a slow drift of less each row), each with its frames, seconds, rows, frames a second from the row before it (from the window's opening for the first, worked out again by the test) and its least and most share of pixels not black (a few lit pixels said as under a tenth of a percent, not none), 50 stretches cut to their first and last 20 with a line that says 10 were left out; the whole table as tab-separated text, a row for each line of counts with what it shows; `--frames LOG` on made-up logs (the whole table of 90 rows and its stretches; a log with no lines of counts status 1, one that cannot be read status 2, the others still printed); and after a made-up run (a run's log and a Windows program's beside the link's report) the stretches after the table, the whole table written beside each log and named, and the run's end still said last; a made-up long run whose standard error the link cut (its last part in `run.log`, the whole in `run-stderr.txt`, named in the stream's heading): the stream read whole after the run and with `--frames` and said so, the opening line, all 30 frames, the loader's line and the stop-9 hint after a fault there, and a whole file older than the run or not ending with the kept part not read |
 | `windows` | (`--wine`) the Windows backend on the system's own calls, under Wine with no display (below) |
 
 Also: the window's C files compile for Windows with the port's Windows
@@ -843,15 +876,13 @@ of the next run will carry each stretch's frame rate themselves.
    or gaps once they have started (a gap at the start is the queue
    filling), and the end of the run's output names the output auto chose
    (`sound: auto output: pulse` on most desktops). Note the time from a
-   key press in the menu to its sound (the queue: up to two seconds while
-   the menus present few frames; `--sound-queue 500` shortens it and may
+   key press in the menu to its sound (half the queue: 0.5 s with the
+   sound device's own clock, whose default queue is 1000 ms, 1 s
+   without it, at 2000 ms; `--sound-queue 500` shortens it and may
    break the sound up) and any `sound: ... underruns` line after a close
-   of the window. Without `--sound` nothing must sound. With lane 11's
-   queue lead (on main now: the queue takes up to 10000 ms), a third run
-   with `--sound-queue 8000`: the sound whole but about four seconds
-   late; note whether the game presents fewer frames than with the
-   default (round 327 saw fewer against a stand-in device, cause not
-   known).
+   of the window. Without `--sound` nothing must sound. In the level
+   (item 13) the sound must stay whole at its default queue: lane 11's
+   runs on a busy host had no gap through 1000 ms with the clock.
 13. **The first level** (a run with `--xbe FILE` naming your copy of the
    game's executable, or with it at the root of the data folder as
    `default.xbe`; the dry run must say where the physics library's
@@ -894,8 +925,12 @@ of the next run will carry each stretch's frame rate themselves.
    put over its display again); `demo.py`'s frames table (a row every
    100 frames: when, the frames a second, the pixels not black and the
    checksum, so the screen the game was at can be told without a
-   picture); `demo.py`'s last lines (how the run ended); anything above
-   that did not hold.
+   picture) and the stretches after it (the load's screen, the fades'
+   black, the opening and the level, each with its frames a second);
+   the whole table it wrote, `build/port/window-demo/frames.tsv`
+   (`demo.py --frames build/port/window-demo/run.log` prints it again);
+   `demo.py`'s last lines (how the run ended); anything above that did
+   not hold.
 15. **The drawing path** (a second run with `--graphics software`): the
    frame rate at the same menus against the default path's. On this
    lane's host, whose Vulkan device is itself a software one, the
@@ -1543,93 +1578,201 @@ at.
   for light, the last row left out, the seconds from the wrong start,
   the summary of the wrong frame, the line left out).
 
+**Tenth round (round 331): a long level run on the coordinator's port
+branch, the whole log behind `demo.py`'s tables, and the Windows image
+with lane 4's round 353.** Every run on the library's dummy driver or on
+a desktop of Wine's with no display driver, with no display variable;
+the executable named for the port's loader (read in place: nothing it
+holds is printed or kept); the sound through lane 11's kernel-library
+stand-in with its record of the game's sound sent nowhere; the drives
+emptied by the link; no picture made. Load average 87 to 183.
+
+- **The tree:** a scratch copy of the coordinator's port branch
+  (`port-voice-speakers`: lane 12's rounds 278 to 280, lane 7's 323 and
+  324, lane 4's 353, lane 11's 255) with this round's `port/window` and
+  the held patch made on it (`build/r331/apply_pr.py`, "Requests").
+- **3,000 s with the keys and the mouse alone** (Linux, the Vulkan path,
+  `--sound`, no gamepad script; a stand-in for the window library put
+  escape and enter at the campaign script's times into its own event
+  queue, then from 420 s every 26 s the mouse down and up and W held
+  8 s, and wrote a row of numbers for each update). `demo.py` chose the
+  1000 ms sound queue (the branch's sound has the device's clock). The
+  window: scale 1 (the dummy driver's room), port 0. By the stand-in's
+  rows: the menus to update 521 (181.6 s, 2.9 a second), the load's
+  screen from 522, the fade's black from 733 (210.3 s), the opening in
+  a letterbox from 759 (219.8 to 402.5 s, 1.0 a second), a still screen
+  of 790 updates at 49 a second, a letterbox of 105, then the next
+  level from update 1,839 (454.5 s) to the end: 12,157 updates at 4.8 a
+  second, 2,759 different pictures. No fault; the time limit ended it at
+  frame 13,995.
+- **Every read through the window's call:** with lane 12's per-port
+  call the event-device backend no longer takes the window's call
+  before a read: 12,979 reads of the window's port, and the counts
+  lines' calls before a read add up to the same 12,979 (2.8 to 182 us
+  a call, as lines' means). Round 330's run without it: none through the
+  window's call.
+- **The frames table on a long run:** the link keeps the last 20,000
+  characters of each stream in `run.log` and the whole of a longer one
+  in `run-stderr.txt` (88 KB here). The run's own `demo.py` (this
+  round's first form) read `run.log` alone: its table began at frame
+  11,100 and its window lines after the opening line. `demo.py` now
+  reads the stream whole (`demo.py --frames` on the same log: 139 rows,
+  frames 100 to 13,900, and 39 stretches). The stretches, a few lines
+  for the run: frames 100 to 700 changing at 3.4 a second (the menus,
+  92 to 100 % lit), 800 and 900 at 1.6 a second (63 and 75 %: the
+  opening's letterbox), 1,000, then 1,100 to 1,500 the same picture at
+  50 a second (the still screen), 1,800 (75 %: the letterbox again),
+  and from 1,900 (471 s) the level, stretches of changing pictures at
+  2.9 to 7.5 a second (rows 1.6 to 7.8) with a stretch of the same picture every 4 to 11 rows (each
+  turn of looking down and up brought the view back to where it was,
+  and nothing else in the view moved).
+- **The sound through 1000 ms:** `sound: auto output: alsa` (the
+  stand-in) and at the end `sound: alsa output: 266 underruns, 72324
+  frames dropped`. The stand-in saw the 266 dry spells, 1.56 s in all,
+  each at most 33 ms, none in the menus or the opening (the first at
+  695 s of sound, 188 of them between 1,500 and 1,800 s); before each,
+  the device had held a median 16 ms of its 50 ms over the output's
+  last ten writes (18 of the 266 had 40 ms or more), so the output had
+  too little to hand on, rather than being held up with its reserve in
+  hand ("Requests", lane 11).
+- **The Windows image on the branch** (`demo.py ... -- --press ...
+  --windows --windows-library msvcrt --windows-run 840
+  --windows-desktop`, counts every 20 frames, `HALO2_PORT_XBE` as a `Z:`
+  path in the environment): 72 of 73 port files built for Windows (not
+  the event-device gamepad), the loader among them, 0 stand-ins, 845 s
+  under Wine, ended by its time limit, no fault; the loader found the
+  start-up values (no line that they were not). The gamepad script in
+  port 0, the window in port 1, every read of it through its call (2,483
+  by frame 3,400; 1.2 to 10.8 ms a frame for the window's events and
+  1.0 to 9.3 ms a call before a read under Wine, where the call takes
+  the window's messages too, as lines' means). In the level at frames 2,680 to 3,400
+  (663 to 836 s): 3.6 to 5.2 frames a second, against 1.54 (main's
+  graphics) and 1.60 (lane 4's round 352) in round 330's runs there, at
+  a higher load. Only those frames' lines are known: the Windows log
+  keeps the last 20,000 characters ("Requests", lane 7).
+- **The window's tests on the branch:** 411 passing, 0 failing
+  natively with this round's final files (408 with its first form);
+  under Wine, with the first form, 504 and 509
+  of 514 in two runs, each missing other checks that wait for the
+  system (the `frames` mode's first window; full screen off and the
+  script mode's first window), as the test of HEAD's own untouched
+  copy did at the start (504 of 507: the resize mode's way back from
+  full screen); the window opened in every one (its opening line). The
+  shared Wine display read 0 x 0 for a moment in those runs while other
+  Wine programs ran on the machine (round 325). On this round's own
+  files without the patch, at the end (load 87): 411 passing natively
+  and 517 of 517 with `--wine --frame-file --scale 2`.
+- **Faults put into copies of the new code:** 45 of 45 in `demo.py`
+  caught by the `demo` checks, none by a crash of the test (the
+  stretches' kinds, rates, shares and cut; the split by the share,
+  both ways and from the row before; the whole table's file; `--frames`;
+  the report after a run; the whole stream's reading, its age and its
+  kept part; the queue's default with and without the device's clock).
+
 ## Requests
 
 Open:
 
-- **Lane 12, waiting for main:** its rounds 278 and 279 (on its branch)
-  answer the next three requests (`port_gamepad_port_calls`,
-  `port_host_interrupt`, and the claim that keeps port 0 for a script),
-  and lane 12's window patch for them (`build/lane12-r279-window.diff`)
-  passes the window's tests over them in a scratch tree, with two checks
-  changed ("Measured with the whole game", ninth round). The window
-  takes them in the round after main has them; the event-device
-  backend's slot (below) is then no longer the window's.
-- **Lane 12 (`port/runtime/input.c`):** the runtime has one slot for the
-  call before a read (`port_gamepad_backend_calls`), and the Windows
-  gamepad backend also fills it; whichever backend comes second takes it
-  from the first. The window leaves it to the Windows backend when that
-  one has loaded its library (the window's state then reaches the game
-  after each frame's events only), and on Linux takes it from the
-  event-device backend, which only puts its rumble call there (its
-  thread sends the speeds itself). In the whole game the order is the
-  other way round: the window opens at the first frame, the game starts
-  its input after it, and the event-device backend's start takes the
-  slot from the window (0 reads through the window's call in the Linux
-  runs without a gamepad script; the keyboard is then as fresh as the
-  last frame, and a tap is kept for it). With a gamepad script the
-  event-device backend does not start, and the window's call is made at
-  every read (round 328: 1,369 reads of its port through it in 1,500
-  frames). A per-port call would let both work:
-  `void port_gamepad_port_calls(int port, void (PORT_HOST_CALL
-  *before_read)(int port))` in `host_input.h`, kept per port in
-  `input.c` (cleared by `port_gamepad_disconnect`), and in the port's
-  gamepad state read, after `if (port < 0) return result;`, the port's
-  call made before the backend's.
+- **The coordinator, when its port branch reaches main
+  (`port-voice-speakers`: lane 12's rounds 278 to 280 with the
+  coordinator's `port_gamepad_script_port`, lane 7's rounds 323 and 324,
+  lane 4's round 353, lane 11's round 255):** the window takes lane 12's
+  calls then, in round 331's form of the held patch
+  (`build/r331/apply_pr.py`, a script that makes the change on a tree):
+  the call before each read of the window's port alone
+  (`port_gamepad_port_calls`), so the event-device backend keeps its own
+  and the window's state is fresh at every read without a gamepad
+  script; and the close through `port_host_interrupt`. On a scratch copy
+  of that branch with this round's files the window's tests pass with
+  only the late input's check changed (every read of the window's port
+  now goes through its call) and the Windows stand-in's call for one
+  port; the script-missing check stands as it is, since the
+  coordinator's `port_gamepad_script_port` gives -1 for a script whose
+  file does not open, the window's own rule ("Measured with the whole
+  game", tenth round, for the numbers and the whole game on that
+  branch).
 - **Lane 12 (`port/runtime/host_input.h`, after
-  `port_gamepad_script_check`'s declaration; `gamepad_script.c`):** the
-  port the scripted gamepad will take, or -1 when it will plug nothing
-  in: `int PORT_HOST_CALL port_gamepad_script_port(void)` (0 while
-  `HALO2_PORT_GAMEPAD_SCRIPT` names a file that can be read, as
-  `port_script_read` tests it; -1 otherwise). The window now works the
-  rule out itself (`port_window_script_port`: the first port, when the
-  file opens), so a change of the script's port (`PORT_SCRIPT_PORT`) or
-  of its test of the file would have to be followed there too; with the
-  call the window would ask instead ("A gamepad script beside the
-  window").
-- **Lane 12 or 7 (the ways out):** a call that ends the run the way the
-  host's Ctrl+C does (on Windows the start-up's handler is static in
-  `port/runtime/windows/start.c`), so the window need not copy it:
-  for example `void port_host_interrupt(void)` in `host_faults.h`. Since
-  lane 7's round 322 the link starts the Linux game with the interrupt
-  ignored and ends the run itself at Ctrl+C, as at its time limit, with
-  its full report; the window's close sets the interrupt back to its
-  default before it sends it, so the close still ends the run (the game
-  ends by the interrupt signal and the link reports it, round 328), but
-  the two ends differ: such a call could ask the link's end (the time
-  limit's signal) instead.
+  `port_gamepad_script_check`'s declaration):** the script's port for
+  host code, `int PORT_HOST_CALL port_gamepad_script_port(void)`. On the
+  port branch it is declared in `runtime.h`, the runtime's own header,
+  so the window keeps its copy of the rule (`port_window_script_port`),
+  which the runtime's now follows; with the call in `host_input.h` the
+  window would ask instead of copying.
 - **Lane 7 (`port/link.py`, where the run's note is made: after each of
   `run_note += "; the run stopped at ..."`, `"; the run ended by signal
   ..."`, `"; the run ended with exit ..."` and the time limit's and the
   interrupt's notes):** one row of `run.txt` that says how the run ended
-  whatever the kind, for example `run_lines.append(("ended", kind,
-  note, "", ""))` with the kind one of fault, missing function, signal,
-  time limit, interrupt, exit. `demo.py` now picks the note out of the
-  first line's notes by its first words (`run_end`, round 329), which a
-  rewording of them would break without a word; with the row it would
-  read the row. The Windows program's `run.txt` already has such a row
+  whatever the kind. The `end` row there today is written only after
+  the time limit or Ctrl+C (`run_lines.append(("end", "time limit" ...
+  or "Ctrl+C", ...))`); the same row after a fault, a missing function,
+  a signal and an exit (for example `("end", "fault", note, "", "")`)
+  would let `demo.py` read the row, where it now picks the note out of
+  the first line's notes by its first words (`run_end`, round 329),
+  which a rewording would break without a word. Not on the port branch
+  either. The Windows program's `run.txt` already has such a row
   (`status`).
 - **Lane 7 (`port/link.py`, `windows_run`, the loop after the frame
   file's setting that turns the user's paths into Wine's):** add
   `HALO2_PORT_XBE` to the names given a `Z:` before a path that starts
   with `/` (beside `HALO2_PORT_GAMEPAD_SCRIPT` and
   `HALO2_PORT_FRAME_FILE`), so that `demo.py --xbe FILE` reaches the
-  Windows program's loader too; this round's Windows runs set the `Z:`
-  path by hand.
-- **The loader's Windows build (`port/library/startup.c`):** main's
-  lacks six names there (`O_NONBLOCK`, `O_DIRECTORY`, `openat`, `pread`,
-  `S_ISREG`, `memchr`; `port/winplay/README.md`); lane 7's branch has a
-  Windows form of the file (its round 324, not on main yet). With the
-  six given in a scratch copy the Windows image went past stop 9 under
-  Wine into the next level, with this lane's window on, for 843 s with
-  no fault; the window needs nothing more for it.
-- **Lane 11 (`port/sound/host_output.c`), a question:** in round 327's
-  runs with lane 11's queue lead (on main now), both
-  8000 ms runs presented fewer frames than their 2000 ms partners after
-  about 240 s; whether the long lead or the kernel library stand-in's
-  1 ms waits while it plays without a break (`take` in
-  `outputs_test_library.c`) costs the game that time. `demo.py` keeps
-  2000 ms as its default until that is known.
+  Windows program's loader too. Not on the port branch either (its loop
+  still names the script and the frame file alone); the Windows runs
+  here set the `Z:` path by hand.
+- **Lane 7 (`port/link.py`, `windows_run`, where `windows/run.log` is
+  written from `outs[-RUN_LOG_KEEP:]` and `errs[-RUN_LOG_KEEP:]`):** a
+  Windows program's stream longer than `RUN_LOG_KEEP` written whole
+  beside it, as `write_run_log` does for the Linux run: for example
+  `windows/run-stderr.txt` (and `run-stdout.txt`), and the stream's
+  heading in `windows/run.log` saying so in the same words, `--- standard
+  error (its last 20000 characters; the whole of it in run-stderr.txt)`.
+  A Windows run of 840 s with a line of counts every 20 frames lost its
+  first 2,660 frames' lines this way (round 331), the window's opening
+  line among them; `demo.py` then reads the whole stream with no change.
+- **Lane 11 (`port/sound`), an observation:** round 331's 3,000 s level
+  run through `demo.py` with the 1000 ms queue lane 11 asks for, on
+  the port branch, at a load of 87 to 183 (above lane 11's 69 to 149):
+  the kernel-library output went dry 266 times, 1.56 s in all, each at
+  most 33 ms, all in the level, and reported `266 underruns, 72324
+  frames dropped`; before each spell the device had held a median 16 ms
+  of the output's 50 ms over its last ten writes, so the output had too
+  little to give rather than being held up with its reserve in hand.
+  The question for lane 11: whether the device's clock thread fell
+  behind the host's clock there (which a longer queue would not mend),
+  or the queue's thread was held up ("Measured with the whole game",
+  tenth round). `demo.py` keeps 1000 ms.
+- **Lane 4 (`port/graphics/test.py`, the frame file without a number),
+  an observation:** in both of round 331's runs of the graphics test on
+  this tree (load average 113 and 160) the draw test's frame file held
+  its frame 5 (two files written), whose bytes are the frame the test
+  drew (the checksum of the drawn frames' line) but not the test's own
+  line for frame 5, so the check failed; round 330's runs, and the
+  round's end run at a load of 87, wrote another frame and passed. The
+  window's files take no part in that test's headless runs.
+
+Answered on the coordinator's port branch, not on main yet (the window
+takes them when it is):
+
+- **Lane 12:** the per-port call before a read
+  (`port_gamepad_port_calls`, round 278), which also ends the runtime's
+  one shared slot that the event-device and Windows backends took from
+  the window; the run's end the way Ctrl+C ends it (`port_host_interrupt`
+  in `host_faults.h`, round 278), so the window need not copy the
+  Windows start-up's handler; and the script's port
+  (`port_gamepad_script_port`, the coordinator's form of it: the first
+  port while the script's file opens, -1 otherwise; the runtime's claim
+  leaves that port free).
+- **Lane 7:** the loader's Windows build (`port/library/startup.c`,
+  round 324): the Windows image passes stop 9 with the loader itself, no
+  scratch copy ("Measured with the whole game", tenth round).
+- **Lane 11:** round 327's question (did the 8000 ms queue's lead or the
+  kernel library stand-in's 1 ms waits cost the game frames): the
+  stand-in now sleeps once until its buffer has room, as a real device's
+  write does (about 100 wakes a second, not 750), and the sound device
+  renders on its own 10 ms clock while a host output plays, so the queue
+  need only cover the host's hold-ups; lane 11 asks for 1000 ms in level
+  runs on a busy machine, and `demo.py`'s default is now 1000 ms where
+  the tree's sound has the clock (2000 ms where it does not).
 
 Done, on main since the port's pull request of 2026-12-16 (#2151, which
 brought lanes 4, 7, 11 and B to main; round 328 checked the window
