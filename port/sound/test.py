@@ -517,7 +517,7 @@ def output_checks(env, log):
 # library (outputs_test_library.c) that records what it is given, driven by
 # the mixer's own fixtures on Linux and by outputs_test.c on both hosts. No
 # check needs a sound card or a sound server.
-OUTPUT_FILES = ("output.c", "host_output.c", "pulse.c", "alsa.c", "output_windows.c", "wave_calls.c")
+OUTPUT_FILES = ("output.c", "host_output.c", "pulse.c", "alsa.c", "output_windows.c")
 OUTPUT_VARIABLES = ("HALO2_PORT_SOUND_PULSE_LIBRARY", "HALO2_PORT_SOUND_ALSA_LIBRARY", "HALO2_PORT_SOUND_ALSA_DEVICE",
                     "HALO2_PORT_SOUND_WINDOWS_LIBRARY", "HALO2_PORT_SOUND_QUEUE_MS", "SOUND_STAND_IN_RECORD",
                     "SOUND_STAND_IN_SLOW", "SOUND_STAND_IN_REFUSE", "SOUND_STAND_IN_FAIL_AFTER",
@@ -1128,7 +1128,7 @@ def windows_outputs(host_env, log):
                                                                  "-Wno-unused-parameter",
                                                                  "-I" + probe.WINDOWS_HOST_HEADERS]
     built = {}
-    for name in ("output.c", "host_output.c", "output_windows.c", "wave_calls.c", "outputs_test.c"):
+    for name in ("output.c", "host_output.c", "output_windows.c", "outputs_test.c"):
         built[name] = out / (name[:-2] + ".obj")
         quiet(port_cc + ["-c", "port/sound/" + name, "-o", built[name]])
     built["stand-in"] = out / "stand_in_wave.obj"
@@ -1164,7 +1164,7 @@ def windows_outputs(host_env, log):
                                                    for name in probe.WINDOWS_DECORATED_LIBRARIES]
     exe = out / "outputs_test.exe"
     quiet([tools["lld"]] + probe.WINDOWS_LINK_FLAGS + ["/ENTRY:" + probe.WINDOWS_ENTRY, "/OUT:" + str(exe)] +
-          [built[k] for k in ("outputs_test.c", "output.c", "host_output.c", "output_windows.c", "wave_calls.c",
+          [built[k] for k in ("outputs_test.c", "output.c", "host_output.c", "output_windows.c",
                               "host layer",
                               "start", "start library")] + libraries)
     quiet([tools["lld"], "/NOLOGO", "/MACHINE:X86", "/DLL", "/NOENTRY", "/NODEFAULTLIB", "/SAFESEH:NO",
