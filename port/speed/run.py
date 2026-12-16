@@ -432,6 +432,129 @@ def plan_check(run_dir):
     return out
 
 
+CENSUS_FIELDS = ("processor ms", "share", "draws", "triangles", "rectangle", "shaded", "written", "depth out",
+                 "stencil out", "alpha out", "through 1/w", "level of detail a pixel", "ns a shaded pixel", "wall ms",
+                 "shape")
+
+
+def read_census(run_dir):
+    """The draws' census a run wrote (--census: HALO2_PORT_RASTER_CENSUS,
+    graphics_raster.c: one line for each shape of draw, the costliest
+    first, rewritten every two seconds), as a list of dicts, or None when
+    the run has none."""
+    path = os.path.join(run_dir, "census.tsv")
+    if not os.path.exists(path):
+        return None
+    rows = []
+    with open(path, errors="replace") as f:
+        for line in f:
+            if line.startswith("#") or not line.strip():
+                continue
+            parts = line.rstrip("\n").split("\t")
+            if len(parts) != len(CENSUS_FIELDS):
+                continue
+            row = {}
+            try:
+                for key, value in zip(CENSUS_FIELDS, parts):
+                    if key == "shape":
+                        row[key] = value
+                    elif key == "share":
+                        row[key] = float(value.rstrip("%"))
+                    elif key in ("processor ms", "ns a shaded pixel", "wall ms"):
+                        row[key] = float(value)
+                    else:
+                        row[key] = int(value)
+            except ValueError:
+                continue
+            rows.append(row)
+    return rows
+
+
+CENSUS_THREADS = re.compile(
+    r"^# drawing threads: shared draws (\d+), drawn alone for their triangles' box (\d+), "
+    r"(?:bands|threads) woken (\d+), "
+    r"the drawing thread's wall ms in (?:its own bands|the bands it took) ([0-9.]+) and waiting for the others ([0-9.]+)"
+    r"(?:, its processor ms in the draws drawn alone for their box ([0-9.]+))?")
+
+
+def census_threads(run_dir):
+    """Round 239: the census file's line on the drawing threads as a whole
+    (graphics_raster.c): the draws shared between the threads, the draws
+    drawn by the drawing thread alone because their triangles' box is
+    small, the threads woken for shared draws, the drawing thread's wall
+    time in the bands it took and waiting for the other threads after
+    them, and its processor time in the draws it drew alone (None in a
+    census without it); None when the census has no such line (the
+    round's first images wrote "bands woken" and "its own bands")."""
+    path = os.path.join(run_dir, "census.tsv")
+    if not os.path.exists(path):
+        return None
+    with open(path, errors="replace") as f:
+        for line in f:
+            m = CENSUS_THREADS.match(line)
+            if m:
+                return {"shared": int(m.group(1)), "alone for the box": int(m.group(2)), "woken": int(m.group(3)),
+                        "own bands ms": float(m.group(4)), "waiting ms": float(m.group(5)),
+                        "alone ms": float(m.group(6)) if m.group(6) else None}
+    return None
+
+
+def census_threads_lines(t):
+    """The drawing threads' line as the table's lines."""
+    return ["The drawing threads (the whole run): %d draws shared, %d drawn by the drawing thread alone for their "
+            "triangles' small box, %d threads woken for the shared draws (%.1f a draw); the drawing thread's wall "
+            "time in the bands it took %.1f s, waiting for the other threads after them %.1f s." % (
+                t["shared"], t["alone for the box"], t["woken"], t["woken"] / float(t["shared"]) if t["shared"] else 0.0,
+                t["own bands ms"] / 1000.0, t["waiting ms"] / 1000.0) +
+            (" Its processor time in the draws it drew alone for their box: %.1f s." % (t["alone ms"] / 1000.0)
+             if t.get("alone ms") is not None else ""), ""]
+
+
+def census_groups(rows):
+    """The census by the pixel program's combiner stages and by whether the
+    shape's triangles were weighed through 1/w: processor ms, draws,
+    triangles and pixels shaded, the costliest first."""
+    groups = {}
+    for r in rows:
+        m = re.search(r"\bstages (\d+)", r["shape"])
+        key = ("%s stages" % m.group(1) if m else "no pixel program",
+               "through 1/w" if r["through 1/w"] else "flat")
+        g = groups.setdefault(key, {"processor ms": 0.0, "draws": 0, "triangles": 0, "shaded": 0})
+        for k in ("processor ms", "draws", "triangles", "shaded"):
+            g[k] += r[k]
+    return sorted(groups.items(), key=lambda item: -item[1]["processor ms"])
+
+
+def census_lines(rows, top=12):
+    """The census as the table's section."""
+    total = sum(r["processor ms"] for r in rows)
+    shaded = sum(r["shaded"] for r in rows)
+    lines = ["## Draws by shape (--census)", "",
+             "Every draw the software rasteriser drew, counted under its shape (the target, the write mask, the "
+             "pixel program's stages, each texture stage's mode, texel kind, filters and layout, the blend, the "
+             "tests); processor time of all its drawing threads: %d shapes, %.1f processor-seconds, %d draws, "
+             "%d pixels shaded (%.0f ns a shaded pixel)." % (
+                 len(rows), total / 1000.0, sum(r["draws"] for r in rows), shaded,
+                 total * 1e6 / shaded if shaded else 0.0), "",
+             "| Processor-seconds | Share | Draws | Triangles | Pixels shaded | Written | Kept out by depth, stencil, "
+             "alpha | ns a shaded pixel | Shape |",
+             "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+    for r in rows[:top]:
+        lines.append("| %.2f | %s | %d | %d | %d | %d | %d, %d, %d | %.0f | %s |" % (
+            r["processor ms"] / 1000.0, share(r["processor ms"], total), r["draws"], r["triangles"], r["shaded"],
+            r["written"], r["depth out"], r["stencil out"], r["alpha out"], r["ns a shaded pixel"], r["shape"]))
+    lines += ["", "By the pixel program's combiner stages, and whether the triangles were weighed through 1/w:", "",
+              "| Stages | Weighed | Processor-seconds | Share | Draws | Triangles | Pixels shaded | "
+              "ns a shaded pixel |",
+              "| --- | --- | --- | --- | --- | --- | --- | --- |"]
+    for (stages, kind), g in census_groups(rows):
+        lines.append("| %s | %s | %.2f | %s | %d | %d | %d | %.0f |" % (
+            stages, kind, g["processor ms"] / 1000.0, share(g["processor ms"], total), g["draws"], g["triangles"],
+            g["shaded"], g["processor ms"] * 1e6 / g["shaded"] if g["shaded"] else 0.0))
+    lines.append("")
+    return lines
+
+
 def analyse(run_dir, image=None, top=25, out_name="table"):
     """Read a run's samples, threads, map and progress (in RUN_DIR) and write
     RUN_DIR/table.md and RUN_DIR/speed.json. Returns the table's text."""
@@ -579,13 +702,19 @@ def analyse(run_dir, image=None, top=25, out_name="table"):
             checked["draws"], checked["shaded"], checked["different"], checked["colour"], checked["level of detail"],
             checked["alpha test and blend"], checked["bytes compared"], checked["bytes different"], checked["reported"]))
         lines.append("")
+    census = read_census(run_dir)
+    if census:
+        lines += census_lines(census)
+    threads_line = census_threads(run_dir)
+    if threads_line:
+        lines += census_threads_lines(threads_line)
     text = "\n".join(lines)
     with open(os.path.join(run_dir, out_name + ".md"), "w") as f:
         f.write(text)
     data = {"settings": settings, "header": header, "windows": per_window,
             "groups": dict(groups), "stages": [[g, s, n] for (g, s), n in stage_rows.items()],
             "functions": [[g, fn, st, n] for (g, fn, st), n in funcs.most_common(200)],
-            "plan check": checked}
+            "plan check": checked, "census": census, "census threads": threads_line}
     with open(os.path.join(run_dir, "speed.json"), "w") as f:
         json.dump(data, f, indent=1, sort_keys=True)
     return text
@@ -783,6 +912,9 @@ def main(argv=None):
     ap.add_argument("--top", type=int, default=25, help="functions in the table")
     ap.add_argument("--notes", action="store_true", help="keep the graphics device's frame notes (counts: the "
                     "draws each path drew); the frame's picture is deleted")
+    ap.add_argument("--census", action="store_true", help="count every software draw under its shape "
+                    "(HALO2_PORT_RASTER_CENSUS: the draws, triangles, pixels and processor time of each), into the "
+                    "table")
     ap.add_argument("--image", help="run this kept run image directly (no build; frames from the device's "
                     "notes), for side-by-side comparisons")
     ap.add_argument("--analyse", metavar="NAME", help="write the tables again from build/speed/NAME")
@@ -806,6 +938,8 @@ def main(argv=None):
     run_dir = os.path.join(args.out, args.name)
     samples = os.path.join(run_dir, "samples.bin")
     tag = args.tag or "speed-" + args.name
+    if args.census:
+        args.env.append("HALO2_PORT_RASTER_CENSUS=" + os.path.abspath(os.path.join(run_dir, "census.tsv")))
     if args.dry_run:
         print("command: %s" % " ".join(play_command(args, os.path.join(run_dir, "$LIB", "sampler.so"), samples)))
         return 0
