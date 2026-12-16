@@ -3991,6 +3991,19 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // (`2400 B, +0x9, EDI`); `byte_flags_set` on `field_2`/`field_3` updates `632` (`2416 B, +0x9, EDI`). On the clean
 // retail-shaped base (3): `byte_flags_set` `608` (`2396/2396 B, +0x9, EDI`), `dot3f_kij` `636` (`2372 B, EDI`), and
 // reversed `dot3f_kij` + `s_25a380` + `dot3f` self `641` (`2372 B, EDI`). Body unchanged at 399.
+// M3 lane GB r164 (16 untried compiled fast trials checking 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and
+// 0x259d90 MATCH every run, 0 caveats; control 399 at 2416/2396 B, +0x51; body unchanged): on HEAD (11): `local_3 =
+// false` at the top of `if (local_1->unknown77)`, 2-use case 20 `local_0->position` reference, typed slot-0x4c/0x7e
+// views, typed pointer globals `g_502400`/`g_5023fc` across 0x258a00 and 0x259430, tail reading `arg_2` directly, case
+// 21 `arg_2->flags3`, and a 2-site file-local force-inline aim/look pair helper in case 20 all tie `399` (`2416 B,
+// +0x51`); named `s_actor_view` fields (`unknown007`, `unknown040`, `unknown41c`/`420`/`44d`, `unknown464`/`465`/`466`)
+// tie `399` at `2420 B` (`+0x51`: assigning `bool unknown465` emits retail's 32-bit `mov eax, 1 / xor eax, eax` without
+// a ternary); function-scope shared `point3f` across cases 1/4/20 and a 2-site file-local force-inline `(z,y,x)`
+// distance-squared helper in case 20 both `401` (`2416 B, +0x51`); existing `actor_perception_index(arg_0)` in case 1
+// `612` (`2416 B, +0x3`, loses EBX). On the clean retail-shaped base (5): tail `arg_2` + case 21 `arg_2->flags3` and the
+// 2-site aim/look pair helper `528` (`2376 B, +0x9`, exchanged); `actor_perception_index(arg_0)` `537` (`2376 B, +0x3`);
+// shared `point3f` + `position` reference + early `local_3 = false`, and the `(z,y,x)` helper + `*g_502400` ahead of
+// `arg_2->flags3` in case 21 both `640` (`2372 B, +0x9`, exchanged). Body unchanged at 399.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
