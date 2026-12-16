@@ -716,6 +716,32 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // aggregate zero with the former 490. Initial weight returned inside the scale with nearest
 // distance, without it or with speed bounds alone 61/61/5. Return the scaled direction with or
 // without nearest distance 749/749. NOT kept: one-caller helpers and store order, held as patches.
+// AC786. A distinct centre weight from the remaining budget fixes both
+// reload groups at 161. With the budget named as well 209, an extra byte
+// in the neighbour multiply. NOT kept: three gained, held as a patch.
+// On the opening / positive path / grouped start forms, reading the
+// forward weight before speed 190/95/38. Scale after both neighbour weights
+// but before the speed floor on the path / grouped forms 9/8, after
+// speed before all three clears in the grouped start 11.
+// Initialize each direction with its own weight on the opening / path
+// forms 167/8. Share weighted addition and the total between alignment,
+// steering and the clamp 382/414, leave alignment separate 382.
+// Accumulate positions with real_point3d_set 471/218.
+// Separate centre weight on the path / grouped forms with the budget
+// named 485/485, directly 5/5, named with one neighbour view 5/5.
+// These exchange steering k and avoidance strength after the update.
+// Return the running total from function_294b56 164/5/4. At 4 the walk
+// reloads k,i,j instead of i,k,j and avoidance i precedes steering k
+// after function_b75a0. Also take the individual weight by value
+// 592/518. One strength for path and waypoint in the path / grouped
+// forms 119/118, with a distinct centre weight 104.
+// Horizontal dot_product2d plus the vertical product at both resets
+// 174, also in the cone 694, stepwise 631, cone and resets on the path
+// form 317.
+// Group the resets and flight correction after the position update
+// 387/42/41, include the update with the grouped start 465.
+// NOT kept: one-caller helpers, order of initial and request stores,
+// clamp interface and shared weight. Held as patches.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {

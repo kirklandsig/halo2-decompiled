@@ -2829,6 +2829,17 @@ void function_27dd10(void)
 // reloads. Applying a negative weight to the current error in scale, destination
 // translation or decoded translation 54/166/49, both translations 185, all 194.
 // Giving rotation its own index, flag cursor or both across the count clamp 20/37/41.
+// andrewnakas lane HO (reduced image, control 2 at +0x276; forced builds with the setter gate opened at the previous
+// function). The two swapped stack reloads sit in pass 0's counter block (g_5044b4 load, inc, store; scheduler
+// region 47 here, 48 in 0x281b60): `mov ecx <- [count home]` and `mov ebx <- [flags home]` both have height 2, one
+// successor and the load bonus (priority 35), and the tie goes to code-generation order, which is the allocator's
+// reload insertion order (ascending candidate id: count piece 24, flags piece 52). Setting the flags reload's height
+// 2 -> 3 (node word 0x50002 -> 0x50003) gives a byte MATCH here and in 0x281b60; lowering the count reload's height
+// leaves 2. So the decision is the allocator's numbering, not the scheduler: retail numbers pass 0's flags piece
+// below the count's (matched 0x285750 gets that because a float value in its rotation arm is numbered and dropped
+// before the first integer split). Same code (2): the method-1 rotation fraction in a named real, the counter as `=
+// g_5044b4 + 1`, `local_2 = local_2 >> 1`, `!arg_4`, the method-2 vector `+=`; worse: the bit test as `% 2` 438, the
+// group end as an if 208, the inner bound compare reversed 10, the outer 8. Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3623,6 +3634,9 @@ void function_2818e0(void)
 // destination mask is non-null 62 / 2; the rotation decoder's non-null `__assume` at the top of component_decompress
 // 357 / 355 (1690 B, every walk user regresses). Re-measured: the three frame-state sets fraction first 11 / 11. Body
 // unchanged.
+// andrewnakas lane HO: the same counter-block tie as 0x27dff0 (see the lane HO paragraph above 0x27dff0); here
+// region 48, and the same flags-reload height setting (skip 3) gives a byte MATCH. The method-1 fraction in a named
+// real, `!arg_4` and the method-2 vector `+=` keep 2. Body unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {
