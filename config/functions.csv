@@ -8138,7 +8138,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0022fa7d,80,game,size,ebp packed,,,001a47fd 0022eb18 002afd97 002afdbc,src/unknown_22f6ca.cpp,matched
 0022facd,220,game,size,ebp packed,,,00148350 0022e957 0022f0ff 0022fa30 0022fa5b,src/unknown_22f6ca.cpp,matched
 0022fba9,95,game,size,packed,,,001a4826 0022eb43,src/unknown_22f6ca.cpp,matched
-0022fc08,414,game,size,ebp packed,,,0022e957 0022f0ff 0022f899 0022f9bf 0022fa30 0022fa5b 0022fa7d 002baf38,src/unknown_22f6ca.cpp,todo
+0022fc08,414,game,size,ebp packed,,,0022e957 0022f0ff 0022f899 0022f9bf 0022fa30 0022fa5b 0022fa7d 002baf38,src/unknown_22f6ca.cpp,matched
 0022fda6,429,game,size,ebp packed,,,0008cc20 00148350 0022eb18 0022f871 002300cf 002538a6 00253b1a,src/unknown_22f6ca.cpp,matched
 0022ff53,380,game,size,ebp packed,,,0008cc20 00148350 0022eb18 0022f871 002300cf 002538a6 00253bc9 003207ed,src/unknown_22f6ca.cpp,matched
 002300cf,27,game,size,packed,,,0022f871,src/screen_widget_core.cpp,matched

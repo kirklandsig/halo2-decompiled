@@ -2012,6 +2012,13 @@ void swarm_leader_detach(long actor_index);
 // `t_slot_proc const &stop` 299, the slot pointer named before the stop read 297; h2m legalise with the cursor
 // decision as target (154 mutations) none below 4. Named one-use locals and casts never add a cursor step (copies
 // are propagated before registers are picked). Body unchanged.
+// M3 lane 15 r235 (H2M_FAST with 0x1e22d0, 0x1e2150, 0x1e23c0, 0xf0fd0 and 0x1fb360, all MATCH each run; control 59 at
+// 974/980 B, +0x40). The block under the definition test (live count down, lost count and time when `value` is set,
+// the three entry slots cleared) moved into a new file-local static inline helper taking the actor index and the
+// flag: on main 59 (974 B, same rows); on the listed 4 form 4 (980 B, the slot loop's `lea` still ahead of the handler
+// loads); on the 4 form with the handler named and its stop tested and called through it 297 (996 B, +0x2), also with
+// the helper __forceinline 297; the 4 form with the helper __forceinline 4. The handler-named 4 form without the
+// helper re-measured 297. The helper is expanded in every case and changes no row. Body unchanged.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
