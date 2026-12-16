@@ -34,6 +34,7 @@ import os
 import re
 import shutil
 import signal
+import socket
 import struct
 import subprocess
 import sys
@@ -282,34 +283,112 @@ LETTERS_FILE = os.path.join(PLAY_OUT, "map-letters.tsv")
 CACHE_RE = re.compile(r"^cache\d+\.map$", re.IGNORECASE)
 
 
+def letter_label(n):
+    """The n-th letter label from 0: A to Z, then AA, AB and so on."""
+    label = ""
+    while True:
+        label = chr(ord("A") + n % 26) + label
+        n = n // 26 - 1
+        if n < 0:
+            return label
+
+
+def label_index(label):
+    """letter_label's inverse; -1 for anything that is not a label."""
+    if not label or not all("A" <= c <= "Z" for c in label):
+        return -1
+    n = 0
+    for c in label:
+        n = n * 26 + ord(c) - ord("A") + 1
+    return n - 1
+
+
+# How long a run waits for the key's lock, and the age at which a lock is
+# taken to be left over from a run that was killed while it held it (the
+# lock is held for one read and one short write).
+LETTERS_LOCK_WAIT = 60.0
+LETTERS_LOCK_STALE = 30.0
+
+
+class LettersLock:
+    """The map letters' key is shared by every run of a worktree, and two
+    runs started together (two copies of a system link game) letter the
+    same maps at the same moment. A new letter is given under this lock: a
+    folder beside the key, which os.mkdir makes for one process only on
+    every host. A lock older than LETTERS_LOCK_STALE is removed."""
+
+    def __init__(self, path):
+        self.path = path + ".lock"
+
+    def __enter__(self):
+        os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
+        start = time.time()
+        while True:
+            try:
+                os.mkdir(self.path)
+                return self
+            except FileExistsError:
+                try:
+                    if time.time() - os.stat(self.path).st_mtime > LETTERS_LOCK_STALE:
+                        os.rmdir(self.path)
+                        continue
+                except OSError:
+                    continue      # let go of meanwhile: try again at once
+                if time.time() - start > LETTERS_LOCK_WAIT:
+                    raise SystemExit("run.py: the map letters' key is locked (%s): remove the folder "
+                                     "if no other run is going" % self.path)
+                time.sleep(0.02)
+
+    def __exit__(self, *exc):
+        try:
+            os.rmdir(self.path)
+        except OSError:
+            pass
+        return False
+
+
 class MapLetters:
     """Map files named by letter: map A, map B, ... in the order runs first
-    opened them; the key (name to letter) is kept in build/play only."""
+    opened them; the key (name to letter) is kept in build/play only. Runs
+    side by side share the key: a name not yet in it is looked for again
+    in the file under LettersLock, and given the letter after the last one
+    in use there, so two runs never give one letter to two maps or two
+    letters to one map."""
 
     def __init__(self, path=LETTERS_FILE):
         self.path = path
         self.key = {}
-        if os.path.exists(path):
-            with open(path) as f:
-                for line in f:
-                    parts = line.rstrip("\n").split("\t")
-                    if len(parts) == 2:
-                        self.key[parts[1]] = parts[0]
+        self.last = -1       # the highest letter the file gives (to any line)
+        self.read()
+
+    def read(self):
+        """The key's file as it is now. A name the file gives twice (a key
+        two runs wrote at once before round 391) keeps its first letter,
+        and no later map gets either letter again."""
+        if not os.path.exists(self.path):
+            return
+        with open(self.path) as f:
+            for line in f:
+                parts = line.rstrip("\n").split("\t")
+                if len(parts) == 2 and parts[1] and label_index(parts[0]) >= 0:
+                    self.key.setdefault(parts[1], parts[0])
+                    self.last = max(self.last, label_index(parts[0]))
 
     def letter(self, name):
         base = os.path.basename(name).lower()
         if base not in self.key:
-            n = len(self.key)
-            label = ""
-            while True:
-                label = chr(ord("A") + n % 26) + label
-                n = n // 26 - 1
-                if n < 0:
-                    break
-            self.key[base] = label
-            os.makedirs(os.path.dirname(self.path), exist_ok=True)
-            with open(self.path, "a") as f:
-                f.write("%s\t%s\n" % (label, base))
+            with LettersLock(self.path):
+                self.read()          # another run may have lettered it meanwhile
+                if base not in self.key:
+                    label = letter_label(self.last + 1)
+                    line = ("%s\t%s\n" % (label, base)).encode("utf-8")
+                    fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+                    try:
+                        os.write(fd, line)
+                    finally:
+                        os.close(fd)
+                    self.key[base] = label
+                    self.last += 1
         return "map " + self.key[base]
 
     def path_of(self, path, drive="d"):
@@ -768,6 +847,30 @@ def online_loopback(text):
     return bases
 
 
+# The game's datagram ports, each added to a copy's base (port/online's
+# settings), and the address port/online binds them on.
+GAME_PORTS = range(1000, 1007)
+GAME_PORTS_ADDRESS = "0.0.0.0"
+
+
+def ports_in_use(base, address=GAME_PORTS_ADDRESS):
+    """The ports of a copy's base that another process holds now. A copy
+    whose port is taken does not get it: round 391's first pair had a host
+    that held one of the five ports a lobby holds, and the other copy's
+    search never found its game (the next pair, on bases of its own,
+    did). So a run with --online-loopback checks its own base first."""
+    busy = []
+    for port in GAME_PORTS:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            s.bind((address, base + port))
+        except OSError:
+            busy.append(base + port)
+        finally:
+            s.close()
+    return busy
+
+
 def loopback_env(bases):
     """port/online's settings for a copy on the loopback address
     (port/online/README.md, "Settings"): nothing it sends leaves the
@@ -936,6 +1039,13 @@ def main(argv=None):
             DISPLAY_SETTINGS)))
         print("settings: %s" % json.dumps(settings, sort_keys=True))
         return 0
+
+    if loopback and not args.report_only:
+        busy = ports_in_use(loopback[0])
+        if busy:
+            raise SystemExit("run.py: --online-loopback %d: port %s in use by another process (a copy needs "
+                             "its base plus %d to %d free); give this copy another base" % (
+                                 loopback[0], ", ".join(str(b) for b in busy), GAME_PORTS[0], GAME_PORTS[-1]))
 
     letters = MapLetters(os.path.join(args.out, "map-letters.tsv"))
     keeper = FrameKeeper(os.path.join(tag_dir, "run", "frame.bmp"), os.path.join(run_dir, "frames"),

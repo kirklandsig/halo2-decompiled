@@ -31,6 +31,7 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import time
 import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -129,6 +130,21 @@ def campaign_order(path):
     for a, b in zip(presses, presses[1:]):
         assert b["time"] - a["time"] >= 20, "presses at %g and %g s are too close" % (a["time"], b["time"])
         assert a["time"] + float(a["words"][1] if len(a["words"]) > 1 else 0.5) < b["time"]
+    # round 391 (lanes 2 and 13): every press held long enough for a read of
+    # a slow frame to see it, at least 12 s up between two, and the first
+    # press after the title screen has drawn in every run so far (by 31 s
+    # with no file trace, main's device at a load of 90; by about 50 s
+    # under the trace, the slow script's case)
+    for p in presses:
+        hold = float(p["words"][1] if len(p["words"]) > 1 else 0.5)
+        assert hold >= 6, "line %d: a press held %g s can fall between two reads of a slow frame" % (p["line"], hold)
+    for a, b in zip(presses, presses[1:]):
+        assert b["time"] - a["time"] - float(a["words"][1]) >= 12, "too little time up between lines %d and %d" % (
+            a["line"], b["line"])
+    first = 55 if os.path.basename(path) == "campaign-slow.txt" else 28
+    assert presses[0]["time"] >= first, "%s: the first press at %g s can come before the title screen" % (
+        os.path.basename(path), presses[0]["time"])
+    assert buttons.count("a-button") >= 8, "the five forward A presses and three spares"
 
 
 @check
@@ -254,6 +270,25 @@ def online_loopback():
             raise AssertionError("--online-loopback %r was taken" % bad)
         except SystemExit:
             pass
+    # round 391: a run's own base must have the game's seven ports free; one
+    # held by another process is named and the run refused before anything
+    # is built or started
+    import socket
+    base = next(b for b in range(52000, 60000, 10) if not run.ports_in_use(b))
+    held = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        held.bind((run.GAME_PORTS_ADDRESS, base + 1003))
+        assert run.ports_in_use(base) == [base + 1003]
+        try:
+            run.main(["--name", "busy", "--no-data", "--online-loopback", "%d,%d" % (base, base + 100),
+                      "--out", out, "--port-out", os.path.join(out, "port")])
+            raise AssertionError("a run on a base whose port is held was started")
+        except SystemExit as e:
+            assert str(base + 1003) in str(e), e
+        assert not os.path.exists(os.path.join(out, "busy")), "the refused run made its folder"
+    finally:
+        held.close()
+    assert run.ports_in_use(base) == []
 
 
 @check
@@ -714,6 +749,72 @@ def map_letters_text():
         assert letters.letter("m29.map") == "map AF"
         again = run.MapLetters(os.path.join(work, "k.tsv"))
         assert again.letter("maps/two.map") == "map B"
+        assert [run.letter_label(n) for n in (0, 25, 26, 31, 701, 702)] == ["A", "Z", "AA", "AF", "ZZ", "AAA"]
+        assert all(run.label_index(run.letter_label(n)) == n for n in range(800))
+        assert run.label_index("a") == run.label_index("") == run.label_index("A1") == -1
+    finally:
+        shutil.rmtree(work)
+
+
+LETTERS_CHILD = r"""
+import json, os, random, sys, time
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+import run
+key, go, seed = sys.argv[2], sys.argv[3], int(sys.argv[4])
+names = ["map%02d.map" % i for i in range(int(sys.argv[5]))]
+random.Random(seed).shuffle(names)
+while not os.path.exists(go):
+    time.sleep(0.001)
+letters = run.MapLetters(key)
+print(json.dumps(dict((n, letters.letter("maps/" + n)) for n in names)))
+"""
+
+
+@check
+def map_letters_side_by_side():
+    """Runs side by side share build/play's key (two copies of a system link
+    game start together and letter the same maps at once): eight processes
+    letter the same 40 names in eight orders at the same moment, and the
+    key ends with each name once, each letter once, and every process's
+    letter for a name the key's. A key from before (a name written twice
+    with two letters) keeps the first, the next letter follows the last in
+    use, and a lock left by a killed run is taken over."""
+    work = tempfile.mkdtemp(prefix="letters2-", dir=scratch())
+    try:
+        key = os.path.join(work, "k.tsv")
+        go = os.path.join(work, "go")
+        count = 40
+        procs = [subprocess.Popen([sys.executable, "-c", LETTERS_CHILD, HERE, key, go, str(seed), str(count)],
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+                 for seed in range(8)]
+        open(go, "w").close()
+        views = []
+        for p in procs:
+            out, err = p.communicate(timeout=120)
+            assert p.returncode == 0, err
+            views.append(json.loads(out))
+        rows = [line.rstrip("\n").split("\t") for line in open(key)]
+        assert len(rows) == count, "%d lines in the key for %d maps" % (len(rows), count)
+        assert sorted(r[0] for r in rows) == sorted(run.letter_label(i) for i in range(count)), "a letter given twice"
+        assert len(set(r[1] for r in rows)) == count, "a map lettered twice"
+        file_key = dict((r[1], "map " + r[0]) for r in rows)
+        for view in views:
+            assert view == file_key, "a run's letters differ from the key's"
+        assert not os.path.exists(key + ".lock"), "the lock was left behind"
+
+        old = os.path.join(work, "old.tsv")
+        with open(old, "w") as f:
+            f.write("A\tone.map\nB\ttwo.map\nC\tone.map\n")
+        letters = run.MapLetters(old)
+        assert letters.letter("ONE.MAP") == "map A"
+        assert letters.letter("three.map") == "map D", "the next letter follows the last one in the file"
+
+        os.mkdir(old + ".lock")
+        past = time.time() - run.LETTERS_LOCK_STALE - 5
+        os.utime(old + ".lock", (past, past))
+        assert run.MapLetters(old).letter("four.map") == "map E"
+        assert not os.path.exists(old + ".lock")
     finally:
         shutil.rmtree(work)
 
