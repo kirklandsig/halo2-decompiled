@@ -50,18 +50,6 @@
 #include "voice_codec.h"
 #include "voice_sound.h"
 
-#if defined(_WIN32) && !defined(log10f)
-/* the Windows C library has no float form of this one for a 32-bit
-   program: through the double one, until the runtime's stand-in for
-   math.h gives one (port/runtime/host_windows.h defines log10f from lane
-   12's round 276 on, and then this one is left out) */
-static float port_voice_log10f(float x)
-{
-	return (float)log10((double)x);
-}
-#define log10f port_voice_log10f
-#endif
-
 #if PORT_VOICE_CODEC_BYTES != PORT_VOICE_HEADSET_SIZE
 #error the codec's frame is the headset's
 #endif

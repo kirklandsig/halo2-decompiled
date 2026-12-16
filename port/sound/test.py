@@ -521,7 +521,7 @@ OUTPUT_FILES = ("output.c", "host_output.c", "pulse.c", "alsa.c", "output_window
 OUTPUT_VARIABLES = ("HALO2_PORT_SOUND_PULSE_LIBRARY", "HALO2_PORT_SOUND_ALSA_LIBRARY", "HALO2_PORT_SOUND_ALSA_DEVICE",
                     "HALO2_PORT_SOUND_WINDOWS_LIBRARY", "HALO2_PORT_SOUND_QUEUE_MS", "SOUND_STAND_IN_RECORD",
                     "SOUND_STAND_IN_SLOW", "SOUND_STAND_IN_REFUSE", "SOUND_STAND_IN_FAIL_AFTER",
-                    "SOUND_STAND_IN_HOLD")
+                    "SOUND_STAND_IN_HOLD", "HALO2_PORT_SOUND_TICK_MS")
 STAND_IN_CC = ["clang", "--target=i686-linux-gnu", "-m32", "-std=c99", "-O1", "-shared", "-fPIC", "-Wall", "-Wextra",
                "-Werror", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64"]
 # The Windows stand-in: a DLL whose calls test.py exports under the names
@@ -579,6 +579,24 @@ HELD_HOST_MS = 1000
 HELD_HOST_FRAMES = 124800
 HELD_HOST_ARGUMENTS = ["passes", str(HELD_HOST_FRAMES), "20"]
 HELD_HOST_SETTINGS = {"HALO2_PORT_SOUND_QUEUE_MS": "3000", "SOUND_STAND_IN_HOLD": f"15:{HELD_HOST_MS}"}
+# A pause of the mixer longer than the queue's lead (the game's frames,
+# once a sound update each, took 4 to 7 s on Linux in round 252's menus,
+# longer than an 8,000 ms queue's lead of 4 s): a first pass of 0.5 s,
+# then 3 s through a 4,000 ms queue (a lead of 2 s), then passes of 0.5
+# and 2.5 s, each pass's frames spread over 200 ms, as the game's mixer
+# takes a while to render a long pause. The host runs dry once, for about
+# the second the pause is longer than the lead: the queue ends its hold as
+# soon as a lead's worth of the burst is in, where a queue that took the
+# burst's first block for new frames and held it a whole lead more left
+# the host dry for about 2.5 s. The host is then as far behind as the
+# pause was, so the shorter pauses after it leave no gap (a busy machine's
+# hold-ups apart); every frame arrives in order and none is dropped.
+LONG_PAUSE_FRAMES = 456000
+LONG_PAUSE_ARGUMENTS = ["passes", str(LONG_PAUSE_FRAMES), "500,3000,500,2500,500,2500", "200"]
+LONG_PAUSE_SETTINGS = {"HALO2_PORT_SOUND_QUEUE_MS": "4000"}
+LONG_PAUSE_FIRST_FRAMES = 24000
+LONG_PAUSE_SHORTFALL_US = 1000000
+LONG_PAUSE_MOST_US = 1500000
 # The game capture brings up to 1.03 s at once: a 2 s queue keeps it whole.
 WHOLE_QUEUE_MS = "2000"
 # The game's mixer while its frames come slower than one a second (whole-game
@@ -789,6 +807,35 @@ def held_host_check(run, name, dry_note):
             f"{', ' + hold_up_text(others) if others else ''})", problems)
 
 
+def long_pause_check(run, name, dry_note):
+    """A pause longer than the lead (LONG_PAUSE_ARGUMENTS): every frame in
+    order, none dropped, one dry spell after the first pass, shorter than
+    LONG_PAUSE_MOST_US, and any other only a busy machine's hold-up."""
+    problems = []
+    numbers = frame_numbers(run.record)
+    if numbers != list(range(LONG_PAUSE_FRAMES)):
+        problems.append(f"{len(numbers)} frames taken, not the {LONG_PAUSE_FRAMES} sent in order")
+    spells = run.spells(dry_note)
+    long_ = [s for s in spells if s[0] >= LONGEST_HOLD_UP_US]
+    # the first pass brings its 0.5 s, give or take what its pass came late
+    # or early by (under Wine a sleep may end a little early)
+    if len(long_) != 1 or not LONG_PAUSE_FIRST_FRAMES * 9 // 10 <= long_[0][1] < 2 * LONG_PAUSE_FIRST_FRAMES or \
+            long_[0][0] >= LONG_PAUSE_MOST_US:
+        problems.append(f"dry spells (us, frames, since the write before, in hand): {spells[:5]}")
+    others = [s for s in spells if s not in long_]
+    problems += hold_up_problems(others)
+    underruns, dropped = run.counts(name)
+    if dropped or any(not re.fullmatch(rf"sound: {name} output: \d+ underruns, 0 frames dropped", l)
+                      for l in run.stderr):
+        problems.append("messages " + (" | ".join(run.stderr) or "none"))
+    writes = run.value("WRITES")
+    problems += write_problems(writes)
+    gap = f"{long_[0][0] // 1000} ms" if len(long_) == 1 else "?"
+    return (f"{name} a pause longer than the lead ({LONG_PAUSE_FRAMES} frames in order, dry {gap} where the "
+            f"pause outlasted the lead by {LONG_PAUSE_SHORTFALL_US // 1000} ms"
+            f"{', then ' + hold_up_text(others) if others else ', then no gap'}, {write_text(writes)})", problems)
+
+
 class BackgroundRun:
     """A run of outputs_test that goes on while other checks run (the
     minute-long ones), its output in files."""
@@ -935,10 +982,11 @@ def outputs_linux(host, env, log):
         return BackgroundRun([driver, *arguments], out, settings, out / f"run{counter[0]}", record,
                              f"{output} outputs_test {' '.join(arguments)} {extra}")
 
-    slow = {}
+    slow, paused = {}, {}
     for kind in ("alsa", "pulse"):
         slow[kind] = (begin(["passes", str(MINUTE_FRAMES), SLOW_PASSES_MS], kind, HALO2_PORT_SOUND_QUEUE_MS=SLOW_QUEUE_MS),
                       begin(["passes", str(CONTRAST_FRAMES), SLOW_PASSES_MS], kind))
+        paused[kind] = begin(LONG_PAUSE_ARGUMENTS, kind, **LONG_PAUSE_SETTINGS)
 
     def finish():
         for kind, (minute, contrast) in slow.items():
@@ -948,6 +996,10 @@ def outputs_linux(host, env, log):
                     check(label, problems)
             except (OSError, RuntimeError) as error:
                 failures.append(f"{kind} slow passes: {str(error)[-2000:]}")
+            try:
+                check(*long_pause_check(paused[kind].finish(log), kind, dry_note[kind]))
+            except (OSError, RuntimeError) as error:
+                failures.append(f"{kind} long pause: {str(error)[-2000:]}")
     for kind in ("alsa", "pulse"):
         # the mixer's own spans, as the wave capture has them
         result = attempt(OUT / "mixer_test", [], kind)
@@ -1144,6 +1196,7 @@ def windows_outputs(host_env, log):
 
     slow = (begin(["passes", str(MINUTE_FRAMES), SLOW_PASSES_MS], "windows", HALO2_PORT_SOUND_QUEUE_MS=SLOW_QUEUE_MS),
             begin(["passes", str(CONTRAST_FRAMES), SLOW_PASSES_MS], "windows"))
+    paused = begin(LONG_PAUSE_ARGUMENTS, "windows", **LONG_PAUSE_SETTINGS)
 
     def attempt(arguments, output, **extra):
         counter[0] += 1
@@ -1291,6 +1344,10 @@ def windows_outputs(host_env, log):
                 check(label, problems)
         except (OSError, RuntimeError) as error:
             failures.append(f"slow passes: {str(error)[-2000:]}")
+        try:
+            check(*long_pause_check(paused.finish(log), "windows", "dry"))
+        except (OSError, RuntimeError) as error:
+            failures.append(f"long pause: {str(error)[-2000:]}")
         # after the minute-long runs: the burst's runs at once would hold
         # their threads up
         bad = repeated(["burst", "4800"], "auto", REPEAT_RUNS, REPEAT_AT_ONCE)
@@ -1404,6 +1461,347 @@ def voice_checks(host, nm, objects, device_objects, env, log):
         return [summary] + ["FAIL voice source: " + f for f in failed], passed, not failed and mixer is not None
     except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
         return ["FAIL voice source: " + str(error)[-2000:]], 0, False
+
+
+# ---- The device's own clock (mixer.c): while a host output plays, the
+# device renders every 10 ms on a thread of its own, so a game that calls
+# it only once a slow frame still gives the host a whole stream.
+# clock_test.c plays three known sounds (a 2 s buffer, a stream of four
+# 0.5 s packets, a 1 s buffer) and makes the device's work call only after
+# each of CLOCK_PAUSES_MS, each longer than the default queue's lead, as
+# the game's main loop updates its sound once a frame (4 to 7 s a frame in
+# the menus on a busy host in round 253). Through the default queue each
+# output takes the whole stream with no gap but a busy machine's hold-ups
+# (OUTPUT_RESERVE_US's note), every sound sample for sample, and the
+# completions are delivered at the game's work call only; without the
+# clock (HALO2_PORT_SOUND_TICK_MS=0) the same run leaves the host dry at
+# every pause and cuts the sounds; a wave file has no clock thread (the
+# mixer's pace is the game's) and gets every sound too. The clock thread's
+# own processor time must stay under CLOCK_MOST_CPU of one CPU (it renders
+# what the game's next call would have rendered; it adds only its wakes),
+# and it is set beside the run without the clock through a queue long
+# enough to keep everything (CLOCK_WHOLE_QUEUE_MS).
+CLOCK_PAUSES_MS = "1500,3000,2500,1500,500"
+CLOCK_PAUSES = 5
+CLOCK_MOST_CPU = 0.02
+CLOCK_WHOLE_QUEUE_MS = "8000"
+CLOCK_CALLBACKS = ["0", "4", "1", "2", "3", "4"]
+
+
+def clock_sounds():
+    """The three sounds clock_test.c plays, as stereo frame bytes (its
+    sample formulas, in 32-bit unsigned arithmetic)."""
+    def frames(count, left, right):
+        samples = array.array("h", bytes(4 * count))
+        samples[0::2] = array.array("h", (left(i & 0xffffffff) for i in range(count)))
+        samples[1::2] = array.array("h", (right(i) for i in range(count)))
+        if sys.byteorder != "little":
+            samples.byteswap()
+        return samples.tobytes()
+    m = 0xffffffff
+    return {"the 2 s buffer": frames(96000, lambda i: 1000 + (i * 7919 & m) % 20000,
+                                     lambda i: -(1000 + (i * 104729 & m) % 16000)),
+            "the stream's four packets": frames(96000, lambda i: -(2000 + (i * 3571 & m) % 15000),
+                                                lambda i: 2000 + (i * 65537 & m) % 12000),
+            "the 1 s buffer": frames(48000, lambda i: 3000 + (i * 48611 & m) % 9000,
+                                     lambda i: 3000 + (i * 86243 & m) % 10000)}
+
+
+def clock_sound_problems(data):
+    """Each of the three sounds once, whole and sample for sample, in the
+    order played. data: the stereo frames an output took."""
+    problems, places = [], []
+    for name, sound in clock_sounds().items():
+        at = data.find(sound)
+        while at >= 0 and at % 4:
+            at = data.find(sound, at + 1)
+        if at < 0:
+            start = data.find(sound[:40])
+            whole = 0
+            if start >= 0:
+                while whole < len(sound) // 4 and data[start + 4 * whole:start + 4 * whole + 4] == \
+                        sound[4 * whole:4 * whole + 4]:
+                    whole += 1
+            problems.append(f"{name} not whole ({whole} of {len(sound) // 4} frames from its start)"
+                            if start >= 0 else f"{name} missing")
+        elif data.find(sound, at + 1) >= 0:
+            problems.append(f"{name} twice")
+        places.append(at)
+    if not problems and places != sorted(places):
+        problems.append("the sounds out of order")
+    return problems
+
+
+def clock_checks(host, nm, objects, device_objects, env, log):
+    """Report lines, the number of checks passed, and whether all passed."""
+    out = OUT / "clock"
+    try:
+        if out.exists():
+            shutil.rmtree(out)
+        out.mkdir(parents=True)
+        test = compile_one(host, SOUND / "clock_test.c", "clock_", log)
+        renamed = link_objects([test], nm, log)
+        binary = OUT / "clock_test"
+        run(LINK + ["-Wl,--wrap=sound_now", "-Wl,--wrap=free", "-Wl,--wrap=dlopen", "-o", binary, renamed[test]] +
+            [objects[o] for o in device_objects] + ["-lpthread", "-lm", "-ldl"], log)
+        libraries = {}
+        for kind in ("alsa", "pulse"):
+            libraries[kind] = out / f"stand_in_{kind}.so"
+            run(STAND_IN_CC + [f"-DSTAND_IN_{kind.upper()}", "-o", libraries[kind],
+                               SOUND / "outputs_test_library.c", "-lpthread"], log)
+        base = {k: v for k, v in env.items() if k not in OUTPUT_VARIABLES}
+        base.update(HALO2_PORT_SOUND_ALSA_LIBRARY=str(libraries["alsa"]),
+                    HALO2_PORT_SOUND_PULSE_LIBRARY=str(libraries["pulse"]))
+        runs = {}
+        for label, extra in (("wave", {"HALO2_PORT_SOUND_WAV": str(out / "wave.wav")}),
+                             ("alsa", {"HALO2_PORT_SOUND_OUTPUT": "alsa"}),
+                             ("pulse", {"HALO2_PORT_SOUND_OUTPUT": "pulse"}),
+                             ("alsa without the clock", {"HALO2_PORT_SOUND_OUTPUT": "alsa",
+                                                         "HALO2_PORT_SOUND_TICK_MS": "0"}),
+                             ("alsa without the clock, whole queue", {
+                                 "HALO2_PORT_SOUND_OUTPUT": "alsa", "HALO2_PORT_SOUND_TICK_MS": "0",
+                                 "HALO2_PORT_SOUND_QUEUE_MS": CLOCK_WHOLE_QUEUE_MS})):
+            name = f"run{len(runs) + 1}"
+            record = out / (name + ".pcm")
+            runs[label] = BackgroundRun([binary, "play", CLOCK_PAUSES_MS], out,
+                                        dict(base, SOUND_STAND_IN_RECORD=str(record), **extra), out / name, record,
+                                        f"clock_test play {CLOCK_PAUSES_MS} ({label})")
+        results = {label: r.finish(log) for label, r in runs.items()}
+        passed, failed = [], []
+
+        def check(label, problems):
+            (failed if problems else passed).append(label + (": " + "; ".join(problems) if problems else ""))
+
+        def common(result, moved):
+            problems = []
+            if result.value("MOVED") != [str(moved), str(CLOCK_PAUSES)]:
+                problems.append(f"the device rendered with no call over {result.value('MOVED')} pauses")
+            if result.value("CALLBACKS") != CLOCK_CALLBACKS:
+                problems.append(f"completions delivered (before, after the work call, order) "
+                                f"{result.value('CALLBACKS')}")
+            return problems
+
+        wall = {label: int((r.value("WALL_US") or ["0"])[0]) for label, r in results.items()}
+
+        def work(result):
+            return (result.value("WORK_US") or ["?"])[0]
+
+        cpu = {label: int((r.value("CPU_US") or ["0"])[0]) for label, r in results.items()}
+        # the wave file: no clock thread, every sound
+        result = results["wave"]
+        data = (out / "wave.wav").read_bytes()[44:] if (out / "wave.wav").exists() else b""
+        problems = common(result, 0) + clock_sound_problems(data)
+        if result.value("CLOCK_THREAD") != ["none"] or result.value("LIVE") != ["0"]:
+            problems.append(f"a clock thread with a wave file: {result.value('CLOCK_THREAD')}")
+        check(f"clock: a wave file keeps the game's pace (no clock thread; the three sounds whole, "
+              f"{len(data) // 4} frames)", problems)
+        # each host output through the default queue, with the clock
+        for kind, note in (("alsa", "underrun"), ("pulse", "dry")):
+            result = results[kind]
+            data = result.record.read_bytes() if result.record.exists() else b""
+            problems = common(result, CLOCK_PAUSES) + clock_sound_problems(data)
+            spells = result.spells(note)
+            if len(spells) != len(result.dry(note)):
+                problems.append(f"dry spells without their hold-up fields: {result.dry(note)[:5]}")
+            problems += hold_up_problems(spells)
+            underruns, dropped = result.counts(kind)
+            if dropped or any(not re.fullmatch(rf"sound: {kind} output: \d+ underruns, 0 frames dropped", l)
+                              for l in result.stderr):
+                problems.append("messages " + " | ".join(result.stderr))
+            # everything rendered from the device's start to its release
+            if len(data) // 4 < wall[kind] * 48 // 1000 * 95 // 100:
+                problems.append(f"{len(data) // 4} frames taken in {wall[kind] // 1000} ms")
+            thread = result.value("CLOCK_THREAD") or ["none"]
+            share = int(thread[0]) / wall[kind] if thread[0] != "none" and wall[kind] else None
+            if share is None:
+                problems.append("no clock thread")
+            elif share >= CLOCK_MOST_CPU:
+                problems.append(f"the clock thread took {share:.2%} of one CPU")
+            cost = (f"the clock thread {int(thread[0]) // 1000} ms of CPU in {wall[kind] / 1e6:.1f} s, "
+                    f"{share:.2%} of one CPU, {thread[1]} wakes" if share is not None else "no clock thread")
+            check(f"clock: {kind} through the default queue, the game's calls {CLOCK_PAUSES_MS} ms apart "
+                  f"({len(data) // 4} frames, {hold_up_text(spells)}, the three sounds whole, completions at "
+                  f"the game's work call only, its longest work call {work(result)} us against "
+                  f"{work(results['alsa without the clock, whole queue'])} us without the clock; "
+                  f"{cost}; the whole process {cpu[kind] // 1000} ms against "
+                  f"{cpu['alsa without the clock, whole queue'] // 1000} ms without the clock through a "
+                  f"{CLOCK_WHOLE_QUEUE_MS} ms queue)", problems)
+        # the same through the default queue without the clock: dry at each pause, the sounds cut
+        result = results["alsa without the clock"]
+        data = result.record.read_bytes() if result.record.exists() else b""
+        problems = common(result, 0)
+        spells = [s for s in result.spells("underrun") if s[0] >= LONGEST_HOLD_UP_US]
+        underruns, dropped = result.counts("alsa")
+        cut = clock_sound_problems(data)
+        if len(spells) < CLOCK_PAUSES - 2 or not dropped or len(cut) < 2:
+            problems.append(f"{len(spells)} long dry spells, {dropped} frames dropped, cut: {cut}")
+        check(f"clock: alsa without the clock (HALO2_PORT_SOUND_TICK_MS=0) runs dry at the pauses "
+              f"({len(spells)} dry spells of {LONGEST_HOLD_UP_US // 1000} ms or more, {dropped} frames dropped, "
+              f"{len(cut)} of 3 sounds cut)", problems)
+        result = results["alsa without the clock, whole queue"]
+        data = result.record.read_bytes() if result.record.exists() else b""
+        problems = common(result, 0) + clock_sound_problems(data)
+        check(f"clock: alsa without the clock through a {CLOCK_WHOLE_QUEUE_MS} ms queue keeps the sounds whole",
+              problems)
+        for path in out.glob("*.pcm"):
+            path.unlink()
+        (out / "wave.wav").unlink(missing_ok=True)
+        summary = f"device clock: {len(passed)} of {len(passed) + len(failed)} passed ({'; '.join(passed)})"
+        lines, count, ok = [summary] + ["FAIL device clock: " + f for f in failed], len(passed), not failed
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+        lines, count, ok = ["FAIL device clock: " + str(error)[-2000:]], 0, False
+    try:
+        result, why_not = clock_windows(env, log)
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+        result, why_not = ([], [str(error)[-2000:]]), None
+    if result is None:
+        lines.append("device clock (Windows): " + why_not)
+    else:
+        passed, failed = result
+        lines.append(f"device clock (Windows, under Wine): {len(passed)} of {len(passed) + len(failed)} passed ("
+                     + "; ".join(passed) + ")")
+        lines += ["FAIL device clock (Windows): " + f for f in failed]
+        count += len(passed)
+        ok = ok and not failed
+    return lines, count, ok
+
+
+class TimedRun:
+    """A program run with its own processor time (the host's figures for
+    the child, which under Wine is the Windows program's whole process)."""
+    def __init__(self, cmd, cwd, env, prefix, record, label):
+        self.label, self.record, self.cmd = label, record, [str(c) for c in cmd]
+        self.paths = [Path(str(prefix) + ".out"), Path(str(prefix) + ".err")]
+        with open(self.paths[0], "wb") as stdout, open(self.paths[1], "wb") as stderr:
+            self.process = subprocess.Popen(self.cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+                                            stdout=stdout, stderr=stderr)
+
+    def finish(self, log):
+        _, status, usage = os.wait4(self.process.pid, 0)
+        self.process.returncode = code = os.waitstatus_to_exitcode(status)
+        self.cpu_us = int((usage.ru_utime + usage.ru_stime) * 1e6)
+        texts = [p.read_text(errors="replace") for p in self.paths]
+        log.write(f"$ {self.label}: {' '.join(self.cmd)}: exit {code}, {self.cpu_us} us of CPU\n" + "".join(texts))
+        if code or "DONE" not in texts[0].replace("\r", "").splitlines():
+            raise RuntimeError(f"{self.label} stopped with {code}: " + "".join(texts)[-2000:])
+        return OutputRun(texts[0], texts[1], self.record, parse=False)
+
+
+def clock_windows(env, log):
+    """The device's clock in a Windows build under Wine, through the wave
+    output and its stand-in DLL: the device's files and clock_test.c built
+    with the port's Windows command (warnings as errors), linked with the
+    runtime's host layer, start-up and import libraries as the Windows
+    outputs part built them this run, Wine's sound drivers off. Returns
+    ((passed, failed), None), or (None, why not)."""
+    made = OUT / "outputs-windows"
+    needed = ["host_windows.obj", WINDOWS_STAND_IN]
+    sys.path.insert(0, str(ROOT / "port"))
+    try:
+        import probe
+    except ImportError as error:
+        return None, f"not run: no port/probe.py ({error})"
+    finally:
+        sys.path.pop(0)
+    tools = probe.windows_tools()
+    start = [made / (Path(source).stem + ".obj") for source in (probe.WINDOWS_START,
+                                                               probe.WINDOWS_START_LIBRARY["msvcrt"])]
+    libraries = [made / (name + ".lib") for name in ("msvcrt",) + probe.WINDOWS_DECORATED_LIBRARIES]
+    if not tools or any(not (made / n).exists() for n in needed) or any(not o.exists() for o in start) or \
+            any(not l.exists() for l in libraries):
+        return None, "not run: the Windows outputs part built no program this run"
+    wine, why_not = probe.wine_ready()
+    out = OUT / "clock-windows"
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+    port_cc = [c for c in probe.WINDOWS_PORT_CC if c != "-w"] + ["-Wall", "-Wextra", "-Werror",
+                                                                 "-Wno-unused-parameter",
+                                                                 "-I" + probe.WINDOWS_HOST_HEADERS]
+    objects = []
+    for source in [p for p in sorted(SOUND.glob("*.c")) if "_test" not in p.stem and p.stem not in ("pulse", "alsa")] \
+            + [SOUND / "clock_test.c"]:
+        obj = out / (source.stem + ".obj")
+        p = subprocess.run(port_cc + ["-c", str(source), "-o", str(obj)], cwd=ROOT, capture_output=True, text=True,
+                           errors="replace", timeout=120)
+        log.write(f"$ {' '.join(port_cc)} -c {source}\n{p.stdout}{p.stderr}")
+        if p.returncode or p.stderr.strip():
+            raise RuntimeError(f"{source.name} for Windows: {(p.stdout + p.stderr)[-3000:]}")
+        objects.append(obj)
+    exe = out / "clock_test.exe"
+    p = subprocess.run([tools["lld"]] + probe.WINDOWS_LINK_FLAGS + ["/ENTRY:" + probe.WINDOWS_ENTRY, "/OUT:" + str(exe)] +
+                       [str(o) for o in objects + [made / "host_windows.obj"] + start + libraries], cwd=ROOT, capture_output=True, text=True, errors="replace", timeout=120)
+    log.write(f"$ lld-link clock_test.exe\n{p.stdout}{p.stderr}")
+    if p.returncode or p.stderr.strip():
+        raise RuntimeError("clock_test.exe: " + (p.stdout + p.stderr)[-3000:])
+    shutil.copy(made / WINDOWS_STAND_IN, out / WINDOWS_STAND_IN)
+    if not wine:
+        return None, "built, not run: " + why_not
+    base = {k: v for k, v in env.items() if k not in OUTPUT_VARIABLES and not k.startswith("HALO2_PORT_")
+            and k not in WINE_NO_SOUND and k != "ALSA_CONFIG_PATH"}
+    base.update(WINE_NO_SOUND, WINEDEBUG="-all", LC_ALL="C", HALO2_PORT_GAMEPADS="0",
+                HALO2_PORT_SOUND_WINDOWS_LIBRARY=WINDOWS_STAND_IN, HALO2_PORT_SOUND_OUTPUT="windows")
+    runs = {}
+    for label, extra in (("windows", {}), ("windows without the clock", {"HALO2_PORT_SOUND_TICK_MS": "0"}),
+                         ("windows without the clock, whole queue", {"HALO2_PORT_SOUND_TICK_MS": "0",
+                                                                     "HALO2_PORT_SOUND_QUEUE_MS": CLOCK_WHOLE_QUEUE_MS})):
+        name = f"run{len(runs) + 1}"
+        record = out / (name + ".pcm")
+        runs[label] = TimedRun([wine, exe, "play", CLOCK_PAUSES_MS], out,
+                               dict(base, SOUND_STAND_IN_RECORD="Z:" + str(record), **extra), out / name, record,
+                               f"wine clock_test.exe play {CLOCK_PAUSES_MS} ({label})")
+    results = {label: r.finish(log) for label, r in runs.items()}
+    cpu = {label: r.cpu_us for label, r in runs.items()}
+    passed, failed = [], []
+
+    def check(label, problems):
+        (failed if problems else passed).append(label + (": " + "; ".join(problems) if problems else ""))
+
+    def common(result, moved):
+        problems = []
+        if result.value("MOVED") != [str(moved), str(CLOCK_PAUSES)]:
+            problems.append(f"the device rendered with no call over {result.value('MOVED')} pauses")
+        if result.value("CALLBACKS") != CLOCK_CALLBACKS:
+            problems.append(f"completions delivered (before, after the work call, order) {result.value('CALLBACKS')}")
+        return problems
+
+    result = results["windows"]
+    wall = int((result.value("WALL_US") or ["0"])[0])
+    data = result.record.read_bytes() if result.record.exists() else b""
+    problems = common(result, CLOCK_PAUSES) + clock_sound_problems(data)
+    spells = result.spells("dry")
+    problems += hold_up_problems(spells)
+    underruns, dropped = result.counts("windows")
+    if dropped or any(not re.fullmatch(r"sound: windows output: \d+ underruns, 0 frames dropped", l)
+                      for l in result.stderr):
+        problems.append("messages " + " | ".join(result.stderr))
+    if len(data) // 4 < wall * 48 // 1000 * 95 // 100:
+        problems.append(f"{len(data) // 4} frames taken in {wall // 1000} ms")
+    check(f"clock: windows through the default queue, the game's calls {CLOCK_PAUSES_MS} ms apart "
+          f"({len(data) // 4} frames, {hold_up_text(spells)}, the three sounds whole, completions at the game's "
+          f"work call only, its longest work call {(result.value('WORK_US') or ['?'])[0]} us against "
+          f"{(results['windows without the clock, whole queue'].value('WORK_US') or ['?'])[0]} us without the "
+          f"clock; the whole process {cpu['windows'] // 1000} ms of CPU against "
+          f"{cpu['windows without the clock, whole queue'] // 1000} ms without the clock through a "
+          f"{CLOCK_WHOLE_QUEUE_MS} ms queue)", problems)
+    result = results["windows without the clock"]
+    data = result.record.read_bytes() if result.record.exists() else b""
+    problems = common(result, 0)
+    spells = [s for s in result.spells("dry") if s[0] >= LONGEST_HOLD_UP_US]
+    underruns, dropped = result.counts("windows")
+    cut = clock_sound_problems(data)
+    if len(spells) < CLOCK_PAUSES - 2 or not dropped or len(cut) < 2:
+        problems.append(f"{len(spells)} long dry spells, {dropped} frames dropped, cut: {cut}")
+    check(f"clock: windows without the clock (HALO2_PORT_SOUND_TICK_MS=0) runs dry at the pauses "
+          f"({len(spells)} dry spells of {LONGEST_HOLD_UP_US // 1000} ms or more, {dropped} frames dropped, "
+          f"{len(cut)} of 3 sounds cut)", problems)
+    result = results["windows without the clock, whole queue"]
+    data = result.record.read_bytes() if result.record.exists() else b""
+    check(f"clock: windows without the clock through a {CLOCK_WHOLE_QUEUE_MS} ms queue keeps the sounds whole",
+          common(result, 0) + clock_sound_problems(data))
+    for path in out.glob("*.pcm"):
+        path.unlink()
+    return (passed, failed), None
 
 
 def check_diffusion(name, samples):
@@ -1565,6 +1963,10 @@ def measure(args, log):
         report.extend(lines)
         total += count
         ok = ok and voice_ok
+        lines, count, clock_ok = clock_checks(host, nm, objects, [*native, *runtime, observe], env, log)
+        report.extend(lines)
+        total += count
+        ok = ok and clock_ok
         if "processing" in tests:
             count, frames = processing_checks(env, log)
             report.append(f"processing: {count} of {count} stereo spans match ({frames} frames)")
