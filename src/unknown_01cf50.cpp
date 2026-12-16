@@ -4726,6 +4726,14 @@ void function_48010(real const *color);
 // to one arm with its own call. Expansions on the zero-first form with the head through function_0222d0: thirteen
 // state setters (retail twelve; ours adds the 4/5 arm's blend op) and one program bind (retail five); with
 // function_1ccf0 none; the member form expands all five but merges the tails whole. Body unchanged.
+// M3 lane 1 r251 (fast screens with 0x4fe20 MATCH; control 207). Retail binds the program by the SDK's setter expanded
+// in each of five arms (each arm stores the first device word and jumps to a shared tail), keeps the blend group as a
+// compare chain (default, then 4/5, then 1-3 laid out) and calls 0x222d0 at the default arm, the 4/5 arm's blend op
+// and the alpha test, where ours expands 0x222d0 at all of them. Forms: the final bind through the SDK's C setter 228
+// (1356 B, expanded once at the join), through the device member 228; the non-zero arm first (`if (mode)`, an arm swap,
+// match-only) 190 (1392 B), that with the C setter 228; the blend group as an if/else-if chain with `||` 211 (1392 B;
+// retail's compare chain, 0x222d0 still expanded), with the C setter 240 (1346 B), with the non-zero arm first 201,
+// with both 233. Body unchanged.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -6026,6 +6034,13 @@ dword g_4b8430;
 // 111, size 113), so retail's order needs the product's piece numbered between forward.k's and forward.j's. One
 // forced decision at a time (scheduler heights, ready times, alias ids, colour picks) found nothing below 2 (the
 // picks give 17 to 112; the reload decisions do not compile). Body unchanged.
+// M3 lane 1 r251 (fast screens with 0x4ebd0 MATCH each run; control 127). Rebuilt the reference form as 0x4ebd0
+// writes it (entry pointer bound to a `s_tag_reference const *const &`) 4 (first +0x277), with the part index's sign
+// test split ahead of the geometry load 2 (+0x736: after the second grow call ours reloads forward.j [esp+0x54] before
+// the spilled up.i * size product [esp+0xd8], retail the product first). On that lead: the size computed after the
+// rotation, just ahead of the uploads, 374 (2388 B); the alpha clamp ahead of the position store 187 (2408 B); the
+// cell translation moved to the join 137 (first +0x1c4); the size ahead of the light products 2 (same code); the
+// normal kept as the decoder's returned `vector3f const *` and read at upload 11, 404 (2428 B). Body unchanged.
 // @retail 0x4e260
 void __stdcall function_4e260(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
@@ -7600,6 +7615,11 @@ void function_47ea0(short stage, byte flags);
 // two plain ifs 318 (1595 B); the shift from the reversed difference `(adjusted_depth - depth) * radius` 322 (1584 B);
 // both bounds with the upper limit tested first 317. The per-iteration perspective test still shifts every row after
 // loop 1. Body unchanged at 317.
+// M3 lane 1 r251 (fast screens with 0x480a0, 0x484b0, 0x4fe20, 0x501e0 and 0x4f010, MATCH each run; control 317): the
+// perspective parameter typed `byte` 328, `char` 328 (first +0x1: the conversion to the callee's bool is hoisted to a
+// stack byte, as the explicit forms were); diagnostic, the argument as `perspective && segments` 299 (1603 B: the
+// re-test is emitted, not folded); loop 2 through a `s_501e0 const *` element pointer for every field read 319; the
+// position copy ahead of the delta 317 (same code); the width taken ahead of the bounds 331 (1598 B). Body unchanged.
 // @retail 0x4f7e0
 bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, long bitmap,
     real cosine, real sine, bool segments, bool perspective, bool filtered)

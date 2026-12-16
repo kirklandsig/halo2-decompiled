@@ -453,7 +453,7 @@ bool __stdcall function_1b7650(long actor_index, s_slot *slot)
 }
 
 // @retail 0x1b76d0
-short __stdcall function_1b76d0(long actor_index, short level, bool active)
+short __stdcall function_1b76d0(long actor_index, short level, t_slot_choice_argument active)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
