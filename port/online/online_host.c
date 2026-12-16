@@ -1007,6 +1007,25 @@ static void port_voice_hear(unsigned int talker, const unsigned char *frame)
 static struct port_voice_decoder port_voice_speaker_decoders[PORT_VOICE_TALKERS];
 static unsigned char port_voice_speaker_started[PORT_VOICE_TALKERS];
 static unsigned int port_voice_speaker_frames[PORT_VOICE_TALKERS];
+static unsigned char port_voice_speaker_on[PORT_VOICE_MAIL_EAR];
+/* the game's mix bin list (DSMIXBINS in the platform layer's sound
+   header, 8 bytes on the port's 32-bit build): a count and a pointer to
+   that many pairs of a bin and a volume */
+struct port_voice_bin_pair
+{
+	uint32_t bin;
+	int32_t volume;
+};
+struct port_voice_bin_list
+{
+	uint32_t count;
+	const struct port_voice_bin_pair *pairs;
+};
+static struct
+{
+	unsigned int count;
+	struct port_voice_bin_pair pairs[PORT_VOICE_SPEAKER_BINS];
+} port_voice_speaker_bins[PORT_VOICE_MAIL_EAR];
 
 /* a frame of the scripted headset: its marker and a good check word */
 static int port_voice_scripted(const unsigned char *frame)
@@ -1035,18 +1054,56 @@ static void port_voice_speak(unsigned int talker, const unsigned char *frame)
 void PORT_NET_CALL port_voice_speakers_route(unsigned int talker, const void *bins)
 {
 	if (talker < PORT_VOICE_MAIL_EAR)
+	{
+		const struct port_voice_bin_list *list = (const struct port_voice_bin_list *)bins;
+		unsigned int i;
+		port_voice_speaker_bins[talker].count = list && list->pairs ? list->count : 0;
+		for (i = 0; i < port_voice_speaker_bins[talker].count && i < PORT_VOICE_SPEAKER_BINS; i++)
+			port_voice_speaker_bins[talker].pairs[i] = list->pairs[i];
 		sound_voice_route(talker, (const struct port_dsmixbins *)bins);
+	}
 }
 
 void PORT_NET_CALL port_voice_speakers_enable(unsigned int talker, int on)
 {
 	if (talker < PORT_VOICE_MAIL_EAR)
+	{
+		port_voice_speaker_on[talker] = on != 0;
 		sound_voice_enable(talker, on);
+	}
 }
 
 unsigned int PORT_NET_CALL port_voice_speakers_fed(unsigned int talker)
 {
 	return talker < PORT_VOICE_TALKERS ? port_voice_speaker_frames[talker] : 0;
+}
+
+int PORT_NET_CALL port_voice_speakers_on(unsigned int talker)
+{
+	if (talker < PORT_VOICE_MAIL_EAR)
+		return port_voice_speaker_on[talker];
+	return talker < PORT_VOICE_TALKERS;
+}
+
+unsigned int PORT_NET_CALL port_voice_speakers_held(unsigned int talker)
+{
+	return talker < PORT_VOICE_TALKERS ? sound_voice_held(talker) : 0;
+}
+
+unsigned int PORT_NET_CALL port_voice_speakers_bins(unsigned int talker, unsigned int *bins, int *volumes)
+{
+	unsigned int i, count;
+	if (talker >= PORT_VOICE_MAIL_EAR)
+		return 0;
+	count = port_voice_speaker_bins[talker].count;
+	for (i = 0; i < count && i < PORT_VOICE_SPEAKER_BINS; i++)
+	{
+		if (bins)
+			bins[i] = port_voice_speaker_bins[talker].pairs[i].bin;
+		if (volumes)
+			volumes[i] = port_voice_speaker_bins[talker].pairs[i].volume;
+	}
+	return count;
 }
 
 void PORT_NET_CALL port_voice_play(unsigned int talker, const unsigned char *frame)

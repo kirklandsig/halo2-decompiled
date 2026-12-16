@@ -70,6 +70,26 @@ of the port's start-up. Then:
    parts of ten seconds, each at its own place: the earpiece's queue may
    make a pause a little longer or shorter.
 
+   With --map-seconds of 12 and the file's length and 2 more (and no
+   --actions), the host speaks the file again in the map (round 251):
+   after 10 s of the walk the gamepads rest, the host puts the others just
+   inside its voice's reach where it finds level ground there, and talks
+   from 12 s on. Each copy judges by where its player stood: inside the
+   reach it must hear the talk, outside it nothing of it may reach the
+   speakers.
+
+   With --speakers as well (round 251) the last client has no headset at
+   all, so its game plays the host's talk on the speakers (the engine's
+   port 4): the copy checks that the game turned the talker on there (in
+   the map with the bins the game gives from the talker's place), that
+   the talk was fed to the sound device's voice source and that the voice
+   source played it all (port/sound's mixer takes it). The copy's sound
+   device writes its whole output, the game's sound and the voice, to
+   speakers.wav, which the script compares with the file as it does an
+   earpiece's (a lower mark: the game's own sound is in it too).
+   The sound files are deleted after they are judged, unless
+   --keep-drives.
+
    With --vanish client the last client's program just ends after its
    frames in the map, as when a console is switched off, and with --vanish
    host the host's does: the others must notice (the session's own
@@ -109,6 +129,17 @@ drives (its cache partitions, saves, preferences and fonts) are under its
 own folder, and are deleted after the run; only each copy's output.txt is
 kept.
 
+The game source as it is stops on the map's first tick at two places
+(README.md, stops 5 and 6). Since round 252 the test runs on it as it is,
+with no scratch patch: the script asks port/link.py for its stand-in for
+the first (--stand-in g_484b38; --no-stand-in leaves it out), and the
+second needs the physics library's start-up values, which the port's
+loader reads in place from the player's executable: name it in
+HALO2_PORT_XBE (a Windows copy gets it as Z: and the path), or put
+default.xbe beside maps/ in the --drive-d folder. The script notes a copy
+that had none, and a copy whose image has no stand-in (an earlier link
+kept by --reuse).
+
 With --windows every copy is a Windows program run under Wine: the test
 is built and linked as system_link_test.py --windows builds its own
 (build_windows_program: link.py's Windows image with the test in place of
@@ -124,6 +155,7 @@ POSIX one; --mixed client is the other way round.
 
 Usage, from any directory:
     python3 port/online/system_link_game_test.py --drive-d DIR            # link, build, run
+    HALO2_PORT_XBE=FILE python3 port/online/system_link_game_test.py --drive-d DIR   # the physics start-up values from FILE
     python3 port/online/system_link_game_test.py --drive-d DIR --windows  # every copy a Windows program, under Wine
     python3 port/online/system_link_game_test.py --drive-d DIR --mixed host   # a Windows host, POSIX clients
     python3 port/online/system_link_game_test.py --drive-d DIR --reuse    # keep an earlier link
@@ -137,6 +169,7 @@ check of every copy passes; the copies print each step they reach.
 """
 
 import argparse
+import array
 import bisect
 import importlib.util
 import os
@@ -150,6 +183,17 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 RUN_SECONDS = 150
 MAP_SECONDS = 10
+# The game source as it is stops on a map's first tick at two places
+# (README.md, "A system link game, as far as it goes": stops 5 and 6, which
+# port/link/README.md numbers 8 and 9). link.py's own stand-in passes the
+# first: the test asks for it unless --no-stand-in (round 252). The second
+# needs the physics library's start-up values, which the port's loader
+# reads from the player's executable (HALO2_PORT_XBE, or default.xbe
+# beside maps/ on the --drive-d folder); the script only says when a copy
+# had none.
+STAND_INS = ("g_484b38",)
+STAND_IN_LINE = "port link: stand-in: "
+NO_START_UP_VALUES = "Physics library start-up values were not found"
 
 
 def load(name, path):
@@ -189,6 +233,35 @@ def speech_levels(path, header=44):
     samples = struct.unpack("<%dh" % count, data[:2 * count])
     return [(sum(abs(v) for v in samples[i:i + SPEECH_BLOCK]) / SPEECH_BLOCK) ** (1 / 3)
             for i in range(0, count - SPEECH_BLOCK + 1, SPEECH_BLOCK)]
+
+
+# the speakers' copy's whole sound output has the game's own sound in it
+# too, so its mark is lower than an earpiece's (round 251)
+SPEAKERS_ALIKE = 0.6
+
+
+def output_levels(path):
+    """speech_levels for the sound device's output file (a 44-byte header
+    that gives the rate; 16-bit stereo): each 20 ms, from the mean size of
+    the two channels' mean, on the same scale."""
+    with open(path, "rb") as f:
+        data = f.read()
+    if len(data) < 44 or data[:4] != b"RIFF" or data[22:24] != b"\x02\x00":
+        return []
+    rate = struct.unpack("<I", data[24:28])[0]
+    block = rate // 50
+    count = (len(data) - 44) // 4
+    if not block or count < block:
+        return []
+    samples = array.array("h", data[44:44 + 4 * count])
+    if sys.byteorder != "little":
+        samples.byteswap()
+    levels = []
+    for i in range(0, count - block + 1, block):
+        part = samples[2 * i:2 * (i + block)]
+        left, right = part[0::2], part[1::2]
+        levels.append((sum(abs(a + b) for a, b in zip(left, right)) / (2 * block)) ** (1 / 3))
+    return levels
 
 
 def speech_heard(spoken, heard):
@@ -393,7 +466,12 @@ def main():
                     "or more for a turn each)")
     ap.add_argument("--speak", default=None, metavar="FILE",
                     help="the sound headset: the host speaks this sound file (16-bit samples, one channel, "
-                    "8,000 a second, at most five minutes) in the lobby, and every client must hear it")
+                    "8,000 a second, at most five minutes) in the lobby, and every client must hear it; with "
+                    "--map-seconds of 12 and the file's length and 2 more (no --actions), again in the map")
+    ap.add_argument("--speakers", action="store_true",
+                    help="with --speak: the last client has no headset, so its game plays the host's talk on the "
+                    "speakers (in the lobby, and in the map when it talks there); the sound device's voice source "
+                    "must play it, and the copy's whole sound output (speakers.wav) must follow the file")
     ap.add_argument("--late", action="store_true",
                     help="the last client joins when the others are in the game already (needs --clients 2 or 3)")
     ap.add_argument("--vanish", choices=("client", "host"), default=None,
@@ -429,7 +507,11 @@ def main():
                          "(msvcrt, the default, or ucrtbase)")
     ap.add_argument("--link-arg", action="append", default=[], metavar="ARG",
                     help="an argument passed on to port/link.py (repeatable; write --link-arg=--flag=...)")
+    ap.add_argument("--no-stand-in", action="store_true",
+                    help="link without port/link.py's stand-in for stop 5 (--stand-in g_484b38), which the "
+                    "test asks for otherwise")
     args = ap.parse_args()
+    link_args = ([] if args.no_stand_in else [a for n in STAND_INS for a in ("--stand-in", n)]) + args.link_arg
     if args.map_seconds < 1:
         sys.exit("--map-seconds must be 1 or more")
     spoken = None
@@ -440,6 +522,8 @@ def main():
         if not 10 <= len(spoken) <= SPEECH_BLOCKS_MOST:
             sys.exit("--speak needs a sound file of 0.2 to %d seconds at 8,000 samples a second"
                      % (SPEECH_BLOCKS_MOST // 50))
+    if args.speakers and not args.speak:
+        sys.exit("--speakers needs --speak FILE")
     if args.late:
         if args.clients < 2 or args.voice or args.speak or args.no_end:
             sys.exit("--late needs --clients 2 or 3, and neither --voice, --speak nor --no-end")
@@ -490,15 +574,15 @@ def main():
     if args.windows or args.mixed:
         exe = link_test.build_windows_program(args.tag, args.jobs, args.reuse, "system_link_game_test.cpp",
                                               os.path.join(work, "windows-build") if args.mixed else work, step,
-                                              args.windows_library, args.link_arg)
+                                              args.windows_library, link_args)
     if exe is not None and args.mixed:
         posix_exe = link_test.build_program(args.tag, args.jobs, True, "system_link_game_test.cpp",
-                                            os.path.join(work, "posix-build"), step, args.link_arg)
+                                            os.path.join(work, "posix-build"), step, link_args)
         if posix_exe is None:
             exe = None
     elif not args.windows and not args.mixed:
         exe = link_test.build_program(args.tag, args.jobs, args.reuse, "system_link_game_test.cpp", work, step,
-                                      args.link_arg)
+                                      link_args)
     if exe is None:
         return finish(1)
     wine = no_randomisation = None
@@ -528,6 +612,8 @@ def main():
         for k in range(args.clients):
             name = "client" if k == 0 else "client%d" % (k + 1)
             roles.append((name, ["client", exchange] + direct, game_bases[1 + k], others(game_bases[1 + k])))
+    # --speakers: the last client has no headset
+    speakers_copy = "client" if args.clients == 1 else "client%d" % args.clients
     procs = []
     for name, argv, base, others in roles:
         folder = os.path.join(work, name)
@@ -558,6 +644,8 @@ def main():
             run_env["PORT_ONLINE_HEADSET"] = "0"
         run_env.pop("PORT_ONLINE_HEADSET_MICROPHONE", None)
         run_env.pop("PORT_ONLINE_HEADSET_EARPIECE", None)
+        run_env.pop("HALO2_PORT_SOUND_WAV", None)
+        run_env.pop("PORT_TEST_SPEAKERS", None)
         run_env["PORT_TEST_VANISH"] = {None: "0", "client": "1", "host": "2"}[args.vanish]
         run_env["PORT_TEST_LATE"] = "1" if args.late else "0"
         run_env["PORT_TEST_SPEAK"] = "0"
@@ -565,6 +653,10 @@ def main():
             run_env["PORT_TEST_SPEAK"] = str(20 * len(spoken) + 100)
             if name == "host":
                 run_env["PORT_ONLINE_HEADSET_MICROPHONE"] = os.path.abspath(args.speak)
+            elif args.speakers and name == speakers_copy:
+                # no headset: the speakers, and the sound device's output
+                run_env["PORT_TEST_SPEAKERS"] = "1"
+                run_env["HALO2_PORT_SOUND_WAV"] = os.path.join(folder, "speakers.wav")
             else:
                 run_env["PORT_ONLINE_HEADSET_EARPIECE"] = os.path.join(folder, "heard.wav")
         run_env["PORT_TEST_MEMBERS"] = str(1 + args.clients)
@@ -583,9 +675,12 @@ def main():
             # limit ends the copy (nothing here stops a Wine process)
             command = [wine, exe, argv[0], link_test.windows_path(argv[1])] + argv[2:]
             for key in ("HALO2_PORT_ROOT", "HALO2_PORT_DRIVE_D", "PORT_ONLINE_HEADSET_MICROPHONE",
-                        "PORT_ONLINE_HEADSET_EARPIECE"):
+                        "PORT_ONLINE_HEADSET_EARPIECE", "HALO2_PORT_SOUND_WAV"):
                 if key in run_env:
                     run_env[key] = link_test.windows_path(run_env[key])
+            # the player's executable, when named as this machine names it
+            if run_env.get("HALO2_PORT_XBE", "").startswith("/"):
+                run_env["HALO2_PORT_XBE"] = link_test.windows_path(run_env["HALO2_PORT_XBE"])
             run_env.update(WINEDEBUG="-all", HALO2_PORT_WINDOWS_SECONDS=str(args.seconds))
             extra["preexec_fn"] = no_randomisation
         output = open(os.path.join(folder, "output.txt"), "w")
@@ -596,6 +691,9 @@ def main():
                                                          others or "none"))
     status = 0
     deadline = time.time() + args.seconds
+    # the copies that had no physics start-up values, and those whose
+    # image set link.py's stand-in (each copy prints a line for each)
+    no_values, stood_in = [], []
     for name, base, output, folder, on_windows, proc in procs:
         if on_windows:
             code = link_test.wait_windows(proc, deadline + link_test.WINDOWS_GRACE_SECONDS - time.time())
@@ -616,6 +714,10 @@ def main():
         print("run %s (base %d%s): exit %s" % (name, base, ", Windows" if on_windows and args.mixed else "",
                                                link_test.describe_windows_status(code) if on_windows else code))
         print(text.strip()[-4000:])
+        if NO_START_UP_VALUES in text:
+            no_values.append(name)
+        if STAND_IN_LINE in text:
+            stood_in.append(name)
         own_exe = exe if on_windows or not args.mixed else posix_exe
         faults = symbolize(own_exe, text)
         if faults:
@@ -632,7 +734,29 @@ def main():
         if code != 0:
             status = 1
         heard = os.path.join(folder, "heard.wav")
-        if args.speak and name.startswith("client"):
+        if args.speak and args.speakers and name == speakers_copy:
+            output_wav = os.path.join(folder, "speakers.wav")
+            levels = output_levels(output_wav) if os.path.exists(output_wav) else []
+            alike, place = speech_heard(spoken, levels) if levels else (0.0, 0)
+            parts = speech_heard_in_parts(spoken, levels, place) if levels and len(spoken) >= 2 * SPEECH_PART else []
+            if parts:
+                # a long file: judged in its parts, as an earpiece's is
+                whole, alike = alike, sum(p[0] for p in parts) / len(parts)
+                print("%s: speakers.wav (the copy's whole sound output, %.1f s) follows the spoken file at %.2f of 1 in "
+                      "its %d parts of ten seconds (the worst at %.2f; they sit %+d to %+d ms from the whole's place), "
+                      "and at %.2f as a whole, from %d ms on%s"
+                      % (name, len(levels) / 50.0, alike, len(parts), min(p[0] for p in parts),
+                         min(p[1] for p in parts), max(p[1] for p in parts), whole, place,
+                         "" if alike >= SPEAKERS_ALIKE else ": FAIL"))
+            else:
+                print("%s: speakers.wav (the copy's whole sound output, %.1f s) follows the spoken file at %.2f of 1, "
+                      "from %d ms on%s" % (name, len(levels) / 50.0, alike, place,
+                                           "" if alike >= SPEAKERS_ALIKE else ": FAIL"))
+            if alike < SPEAKERS_ALIKE:
+                status = 1
+            if not args.keep_drives and os.path.exists(output_wav):
+                os.remove(output_wav)
+        elif args.speak and name.startswith("client"):
             levels = speech_levels(heard) if os.path.exists(heard) else []
             alike, place = speech_heard(spoken, levels) if levels else (0.0, 0)
             parts = speech_heard_in_parts(spoken, levels, place) if len(spoken) >= 2 * SPEECH_PART else []
@@ -648,9 +772,20 @@ def main():
                     name, alike, place, "" if alike >= SPEECH_ALIKE else ": FAIL"))
             if alike < SPEECH_ALIKE:
                 status = 1
+            if not args.keep_drives and os.path.exists(heard):
+                os.remove(heard)
         # the copy's caches, saves, preferences and fonts: not kept
         if not args.keep_drives:
             shutil.rmtree(os.path.join(folder, "root"), ignore_errors=True)
+    # why a copy may have stopped on the map's first tick
+    if no_values:
+        print("note: %s had no physics start-up values: name the player's executable in HALO2_PORT_XBE (read in "
+              "place); without them the game source as it is stops on the map's first tick (stop 6)"
+              % ", ".join(no_values))
+    if not args.no_stand_in and len(stood_in) < len(procs):
+        print("note: %s set no stand-in for %s: the image was linked without it (an earlier link, with --reuse?), "
+              "and the game source as it is stops on the map's first tick (stop 5): link again" % (
+                  ", ".join(n for n, *_ in procs if n not in stood_in), ", ".join(STAND_INS)))
     return finish(status)
 
 
