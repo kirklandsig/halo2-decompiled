@@ -1699,12 +1699,12 @@ PRIVATE inline real clamp_2e9e0(real value)
 real game_time_get_seconds();
 void function_0222d0(D3DRENDERSTATETYPE state, dword value);
 
-// MiniMax E (11-20): no new form, no lower score (281): the opacity branch's polarity, the angle and axis_scale order and the delta order each lower the score (275 together), but they are reorderings, kept only with a byte match, so they are not kept; what is left is retail's register-first multiply and its source order for the independent float statements, which the source does not steer.
 // score 281 (was 281): The 0x94 frame and decoder output homes agree. The first difference at +0x76 is the tag-
 // rejection branch displacement. The first differing computation is the camera displacement. Retail starts with
 // position X in XMM1 and takes its Y-axis load before computing the Y and Z deltas. This build loads the
 // forward-axis terms first and puts the deltas in different registers. The trials separate the camera-origin
 // and projected-vector lifetimes, leaving the decoder and graphics calls unchanged.
+// MiniMax E (11-20): no new form, no lower score (281): the opacity branch's polarity, the angle and axis_scale order and the delta order each lower the score (275 together), but they are reorderings, kept only with a byte match, so they are not kept; what is left is retail's register-first multiply and its source order for the independent float statements, which the source does not steer.
 // Earlier at 281 (was 281): The frame and output homes agree. The delta/forward schedule, draw-point X load, and loop XMM assignments still differ.
 // Earlier (417, was 492): frame 0x94 and every stack offset as retail; left: the delta/forward/reflected schedule, the
 // product operand sides, the loop's XMM numbering (lead at the end of this note).
@@ -2596,6 +2596,17 @@ void function_0222d0(D3DRENDERSTATETYPE state, dword value);
 // curve product turned 2, `atan2f` 2 (all same code); sine and cosine as defaults set under one `if` 100 (2272 B);
 // the hash update as one `+=` 18; `real visibility = 1.0f;` declared first or after `tag` (1.0 numbered first) 44
 // each (its store moves to the top). Body unchanged.
+// M3 lane 16 r279 (fast screen with 0x2f2d0, 0x2df00, 0x2e3f0 and 0x222d0 MATCH, 0x20d80 1; control 281 at 2286 B,
+// +0x76; body unchanged). 0x2f2d0 now matches (with its parameters as declared here, and in the (position, direction)
+// order too), so the existing helpers were measured again on this body: delta and forward through
+// vector3d_from_points3d and dot3f 280; every dot through dot3f (the projection and both camera sums too) 282; with the
+// reflection through vector3f_scale and vector3d_from_points3d 503; with the context alpha as the existing 0x20d80
+// call 508; the four range clamps as PIN on named parts (distance, angle, alpha, visibility scale) 514 at 2270 B. Lane
+// 11 r244's own-file form rebuilt: 15 with this file's 0x2f2d0 order, 13 with (position, direction); 0x2f2d0 matches
+// in both, so that order is chosen by score. Left on the 15: the inlined 0x20d80's clamp (its file is held by another
+// lane this round), the 0x2f2d0 argument setup order, the 0.0/1.0 reloads after the vertex call and the saved count's
+// store order (the block shared with 0x2df00). With this body's hand-written context alpha in place of the 0x20d80
+// call, that form gives 318 (316 with the reorder): the dot products' operands turn.
 // @retail 0x2e9e0
 long __stdcall function_2e9e0(byte const *context, s_2e3f0_record const *record)
 {
@@ -3735,13 +3746,13 @@ static void clamp_cached_input(s_cached_input_entry *entry)
 	entry->initial = entry->initial < 0.0f ? 0.0f : entry->initial > *maximum ? *maximum : entry->initial;
 }
 
-// MiniMax G (11-20): no new form, no lower score (317): the body is retail's 1324 bytes and only the register plan differs - retail keeps the state pointer in ebp and the swap counter in edx (homes [esp + 0x10] and [esp + 0x14]) while this build takes ebp for the counter and edx for the state, with the two homes swapped.
-// MiniMax A (11-20): no new form, no lower score (317): the prefix and state registers and the ordinal homes
 // score 245 (was 266): The 0x30 frame and 1324-byte length (420/420 insns) agree, first diff +0x33.
 // Both decay and growth loops now index state->entries[i] uniformly with clamp_cached_input, restoring
 // step in XMM2, retail's growth loop head and clamp reloads, and exact 1324-byte length. Prefix and
 // list still exchange EDX and EBP, the two index slots differ, pass 3 still uses the moving end pointer,
 // decay's unrolled base sits one entry low, and the decay remainder / growth sum still use XMM3.
+// MiniMax G (11-20): no new form, no lower score (317): the body is retail's 1324 bytes and only the register plan differs - retail keeps the state pointer in ebp and the swap counter in edx (homes [esp + 0x10] and [esp + 0x14]) while this build takes ebp for the counter and edx for the state, with the two homes swapped.
+// MiniMax A (11-20): no new form, no lower score (317): the prefix and state registers and the ordinal homes
 // Earlier at 266 (was 317): The 0x30 frame agrees. The exit span first differs at +0x15, with
 // 1326 bytes against 1324. Prefix and list still exchange EDX and EBP and the two index
 // slots differ. The creation scan now keeps the accepted count in EBX across the swaps
@@ -4322,6 +4333,19 @@ static void clamp_cached_input(s_cached_input_entry *entry)
 // source local that leaves one more early-dropped candidate ahead of the state's split, with growth's sum
 // read back from memory under the gate call. The function as a __stdcall member of the list type (both callers
 // through the object) on the 14 base: 14, same code, so `this` does not split ahead of `output` either.
+// M3 lane 16 r279 (fast screen with 0x4b160, MATCH each run; control 245 at 1324 B, +0x33; body unchanged). An inline
+// entry accessor as a member of the list type (`state->entry(i)`, returning the element's address) in passes 2-3 245
+// and in passes 1-3 245 (same code each); at every entry access but pass 1 and growth 332 (1340 B); in passes 2-3 with
+// the gate as the existing 0x13cb40 call 298 (as the call alone); the clamp as a member of the entry type
+// (`state->entries[i].clamp()`) 245 (same code); re-measured, pass 4 through state->entries[i] with no entry pointer
+// 272. A forced-ranking search over 16 single decisions on this body found nothing under 245 (pass 3's end pointer in
+// EBP 365, other picks 262-414). Lane 13 r238's held recipes rebuilt: the hand-gate one 2, the gate-call one 14. On
+// the 2: pass 4 through state->entries[i] 2, `--last` apart from pass 4's swap 2 (pair unchanged). A forced-ranking
+// search on the 2 matches with one scheduler decision (the state's reload after pass 4's swap one height higher): the
+// two reloads are loads of equal height feeding only the block's end, so they run in code-generation order (the split
+// pieces' numbers, `first` 49 below the state's 59). On the 14, growth's sum: elapsed through a `real *` for the store
+// and the sum 65; an `initial` pointer for the sum 46 (declared at the loop top 46); an entry pointer for the elapsed
+// store 65; the sum written `initial = initial + elapsed` 14 (same code).
 // @retail 0x4ac30
 long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output, long limit, real step)
 {
