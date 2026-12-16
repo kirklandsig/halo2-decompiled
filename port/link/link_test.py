@@ -362,16 +362,27 @@ static void __attribute__((noinline)) port_test_evaluate(void) { port_test_spin_
 static port_test_function port_test_function_3 = {0, 0, port_test_evaluate};
 port_test_function *g_4744e0[4] = {0, 0, 0, &port_test_function_3};
 static unsigned char port_test_threads[2 * 0x418];
-static unsigned char port_test_nodes[6 * 0x14];
+static unsigned char port_test_nodes[14 * 0x14];
 static port_test_pool port_test_thread_pool, port_test_node_pool;
 static port_test_time port_test_clock;
 port_test_pool *g_4f9384 = &port_test_thread_pool;
 port_test_pool *g_4f9394 = &port_test_node_pool;
 port_test_time *g_510c54 = &port_test_clock;
 
+/* --watch's indexes and number kinds: four records of three floats, a
+   pointer to them, an index with a salt in its high half, the game's none
+   as an index, and a double */
+float port_test_places[12] = {1.5f, 2.5f, 3.5f, -4.25f, 5.0f, 6.75f, 0.125f, 8.0f, 9.5f, 10.0f, 11.0f, 12.0f};
+float *port_test_places_at = port_test_places;
+long port_test_place_index = 0x56780001;
+long port_test_none_index = -1;
+double port_test_double = 2.25;
+
 /* one script thread (the second record): script 5, sleeping until tick 100
    at game time 40, its one frame evaluating node 2, a call of function 3
-   whose one argument (node 3) is a call of function 3 with the value 7 */
+   whose one argument is a call of function 3, six calls deep, the last
+   with the value 7 (each call's name node is the node before it, whose
+   next is the argument) */
 static void port_test_node(int index, short function_index, unsigned char flags, long next, long value)
 {
 	unsigned char *n = port_test_nodes + index * 0x14;
@@ -387,7 +398,7 @@ static void port_test_scripts(void)
 	port_test_thread_pool.high_water = 2;
 	port_test_thread_pool.data = port_test_threads;
 	port_test_node_pool.size = 0x14;
-	port_test_node_pool.high_water = 6;
+	port_test_node_pool.high_water = 14;
 	port_test_node_pool.data = port_test_nodes;
 	port_test_clock.game_time = 40;
 	unsigned char *t = port_test_threads + 0x418;
@@ -396,11 +407,12 @@ static void port_test_scripts(void)
 	*(long *)(t + 8) = 100;
 	*(unsigned char **)(t + 0x10) = t + 0x18;
 	*(long *)(t + 0x1c) = 2;
-	port_test_node(2, 3, 0, -1, 1);      /* the call; its name is node 1 */
-	port_test_node(1, 3, 1, 3, 0);       /* the name; the first argument is node 3 */
-	port_test_node(3, 3, 0, -1, 4);      /* a call; its name is node 4 */
-	port_test_node(4, 3, 1, 5, 0);
-	port_test_node(5, 0, 1, -1, 7);      /* a value, the last argument */
+	for (int level = 0; level < 6; level++)
+	{
+		port_test_node(2 + 2 * level, 3, 0, -1, 1 + 2 * level);           /* a call; its name node */
+		port_test_node(1 + 2 * level, 3, 1, level < 5 ? 4 + 2 * level : 13, 0); /* the name; the argument */
+	}
+	port_test_node(13, 0, 1, -1, 7);     /* a value, the last argument */
 }
 
 /* three frames deep, still running at the time limit (--sample) */
@@ -3430,10 +3442,147 @@ def check_progress(link, out):
     mix = [("mixer frame", 0, "<Q")]
     moved = link.progress_summary(mix, [(0.0, [0]), (0.1, [20]), (0.5, [20]), (0.6, [5000])])[1][0][1]
     never = link.progress_summary(mix, [(0.0, [0]), (0.1, [20])])[1][0][1]
-    if not ok or moved != 0.6 or never is not None:
-        print("FAIL progress: exit %s, %s (%s); mixer moved %s, never %s" % (status, line, note, moved, never))
+    # with the game's sound work calls counted, the game's sound update is
+    # their first, and the mixer's first move (here the device's own clock,
+    # before any work call) is only the mixer's
+    work = mix + [(link.WORK_LABEL, 0, "<I")]
+    wline, wfirsts = link.progress_summary(work, [(0.0, [0, 0]), (0.1, [20, 0]), (0.3, [900, 0]),
+                                                  (0.8, [5000, 1]), (1.2, [9000, 3])])
+    wok = wfirsts == [("mixer frame", 0.3, 9000), (link.WORK_LABEL, 0.8, 3)] and \
+        "the game's sound update (its work call) first at 0.80 s, 3 calls by the end" in wline and \
+        "the mixer first moved at 0.30 s, 9000 frames by the end" in wline and \
+        "never called" in link.progress_summary(work, [(0.0, [0, 0]), (0.3, [900, 0])])[0]
+    if not ok or moved != 0.6 or never is not None or not wok:
+        print("FAIL progress: exit %s, %s (%s); mixer moved %s, never %s; with the work calls: %s %s" % (
+            status, line, note, moved, never, wline, wfirsts))
         return 1
-    print("ok   progress: %s (%s); the mixer line: first move at %.1f s, or none" % (line, note, moved))
+    print("ok   progress: %s (%s); the mixer line: first move at %.1f s, or none; with the game's sound work "
+          "calls counted: %s" % (line, note, moved, wline))
+    return 0
+
+
+# check_work_call: a game file that calls the sound work call three times,
+# 0.3 s apart, and then prints what the definition and the counting entry
+# saw; the definition is a port-side file's. WORK is the call's name, read
+# from port/sound as port/link.py reads it (sound_work_call)
+WORK_GAME = r"""
+// generated by port/link/link_test.py: a game file that calls the sound work call
+extern "C" void __stdcall WORK(void);
+extern "C" int __cdecl printf(const char *format, ...);
+extern "C" int __cdecl usleep(unsigned long microseconds);
+extern "C" long port_test_work_done;
+extern "C" unsigned long port_test_work_counted __asm__("port_link_work_calls");
+extern "C" int __cdecl port_test_work_main(int argc, char **argv) __asm__("main");
+extern "C" int __cdecl port_test_work_main(int argc, char **argv)
+{
+	for (int i = 0; i < 3; i++)
+	{
+		usleep(300000);
+		WORK();
+	}
+	usleep(300000);
+	printf("work called 3 done %ld counted %lu\n", port_test_work_done, port_test_work_counted);
+	return 0;
+}
+"""
+WORK_PORT = r"""
+// generated by port/link/link_test.py: the sound work call's definition, as a port file gives it
+extern "C" long port_test_work_done;
+long port_test_work_done = 0;
+extern "C" void __stdcall WORK(void)
+{
+	port_test_work_done++;
+}
+"""
+
+
+def check_work_call(link, compile_cmd, out, drv, asm):
+    """The game's sound work call counted (port/link.py's work_call_plan):
+    a game file (WORK_GAME) calls it and a port-side file (WORK_PORT)
+    defines it, both built as game files. The plan's counting entry,
+    assembled and put in front of the call in the link's copy of the game
+    object (and in no other), must count each call and pass it on to the
+    definition, and the progress reader must read the count while the
+    program runs (the first at about 0.3 s, 3 by the end). A plan with no
+    definition in the link puts no entry anywhere. The number of failures
+    (0 or 1)."""
+    def rel(p):
+        return os.path.relpath(p, ROOT)
+    work = link.sound_work_call()
+    if not work:
+        print("FAIL workcall: no function of %s has %s's call as its whole body" % (
+            link.SOUND_FOLDER, link.SOUND_PUMP))
+        return 1
+    wdir = out / "work-call"
+    if wdir.exists():
+        shutil.rmtree(wdir)
+    wdir.mkdir(parents=True)
+    objs = []
+    for name, text in (("work-game.cpp", WORK_GAME), ("work-port.cpp", WORK_PORT)):
+        src, obj = wdir / name, wdir / (name[:-4] + ".o")
+        src.write_text(text.replace("WORK", work))
+        q = link.run(list(compile_cmd) + ["-c", "-o", rel(obj), rel(src)])
+        if q.returncode != 0:
+            print("FAIL workcall: %s does not compile: %s" % (name, q.stderr[-500:]))
+            return 1
+        objs.append(obj)
+    keys = [rel(o) for o in objs]
+    built = [{"file": keys[0], "status": "built", "object": keys[0]}]
+    tables = dict((k, link.read_symbols(ROOT / k)) for k in keys)
+    names, unlink = link.link_name_map(tables)
+    none_text, none_maps, none_why = link.work_call_plan({keys[0]: tables[keys[0]]}, built, names, work)
+    text, maps, name = link.work_call_plan(tables, built, names, work)
+    if none_text is not None or none_maps or not text or list(maps) != [keys[0]]:
+        print("FAIL workcall: the plan without a definition: %s (%s); with one: %s for %s" % (
+            none_maps, none_why, maps, name))
+        return 1
+    ws, wo = wdir / "work-call.s", wdir / "work-call.o"
+    # each character the link may put in place of '@' (an optimised build's
+    # names hold '.', so its link takes the next): the entry assembles, its
+    # jump naming that link name
+    for ch in link.LINK_NAME_CHARS:
+        other = dict((n, n.replace("@", ch)) for n in names) if names else {name: name + ch + "0"}
+        otext = link.work_call_plan(tables, built, other, work)[0]
+        oo = wdir / "work-call-other.o"
+        ws.write_text(otext or "")
+        q = link.run(asm + ["-c", "-o", rel(oo), rel(ws)])
+        undef = [n for n, t, size in link.read_symbols(oo) if t in link.UNDEF_TYPES] if q.returncode == 0 else []
+        if not otext or undef != [other[name]]:
+            print("FAIL workcall: with '%s' in place of '@' the entry %s (names %s): %s" % (
+                ch, "is not planned" if not otext else "names %s" % undef, other.get(name), q.stderr[-300:]))
+            return 1
+    ws.write_text(text)
+    q = link.run(asm + ["-c", "-o", rel(wo), rel(ws)])
+    if q.returncode != 0:
+        print("FAIL workcall: the counting entry does not assemble: %s" % q.stderr[-500:])
+        return 1
+    keys.append(rel(wo))
+    tables[rel(wo)] = link.read_symbols(wo)
+    linked, note = link.rename_objects(objs + [wo], keys, tables, names, wdir / "link-objects", 1, None, maps)
+    copy = dict((n, t) for n, t, size in link.read_symbols(linked[0]))
+    port_copy = dict((n, t) for n, t, size in link.read_symbols(linked[1]))
+    image = wdir / "work.elf"
+    q = link.run(drv + ["-no-pie", "-o", rel(image)] + [rel(o) for o in linked])
+    if q.returncode != 0 or not image.exists():
+        print("FAIL workcall: the link failed: %s" % q.stderr[-500:])
+        return 1
+    fields, fnote = link.progress_fields(image, wdir)
+    rows = []
+    status, outs, err = link.run_image(image, wdir, 20, progress=(fields, rows))
+    line, firsts = link.progress_summary(fields, rows)
+    got = dict((f[0], (f[1], f[2])) for f in firsts).get(link.WORK_LABEL, (None, 0))
+    ok = status == 0 and "work called 3 done 3 counted 3" in outs and copy.get(link.WORK_ENTRY) in \
+        link.UNDEF_TYPES and not any(link.work_call_name(unlink.get(n, n), work) for n in copy) and \
+        any(link.work_call_name(unlink.get(n, n), work) and t not in link.UNDEF_TYPES
+            for n, t in port_copy.items()) and \
+        got[1] == 3 and got[0] is not None and 0.15 < got[0] < 1.5
+    if not ok:
+        print("FAIL workcall: exit %s, %r; the game copy names %s; read %s (%s)" % (
+            status, outs.strip()[-200:], sorted(copy), got, line))
+        return 1
+    print("ok   workcall: the counting entry in front of %s in the game object's copy only: %s; read while "
+          "it ran: %s; it assembles with each of %s in place of '@'" % (name, outs.strip(), line,
+                                                                        " ".join(link.LINK_NAME_CHARS)))
     return 0
 
 
@@ -3472,6 +3621,23 @@ def check_pad(link, out):
     return 0
 
 
+WATCH_SPECS = ["g_510c54->8:4", "g_4f9384", "port_test_absent:2", "unit=port_test_place_index",
+               "port_test_places_at->4+[unit&0xffff]*12:float2",
+               "port_test_places+[port_test_place_index&0xffff]*12:float3",
+               "port_test_places+[port_test_none_index&0xffff]*12:float", "port_test_double:double",
+               "lost=port_test_absent", "port_test_places+[lost]*4:float"]
+# what each kept watch reads (watch_text), and the watches not read with why
+WATCH_WANT = ["0x28", None, "0x56780001", "5 6.75", "-4.25 5 6.75", "", "2.25"]
+WATCH_BAD = {"port_test_absent:2": "not in the image: port_test_absent",
+             "lost=port_test_absent": "not in the image: port_test_absent",
+             "port_test_places+[lost]*4:float": "the watch its index names was left out"}
+# specs watch_parse refuses (before anything is built), with a word of why
+WATCH_REFUSED = [(["port_test_places+[unit"], "missing"), (["port_test_double:9"], "1 to 8"),
+                 (["d=port_test_double:double", "port_test_places+[d]*4"], "not a whole number"),
+                 (["a=port_test_double", "a=port_test_byte"], "twice"),
+                 (["port_test_places+[" * 5 + "port_test_byte" + "]" * 5], "nest")]
+
+
 def check_sample(link, out, image, unlink):
     """--sample: the test program three calls deep, spinning (its 'deep'
     mode), sampled every 0.2 s for 1.5 s: each sample stops the run and
@@ -3479,9 +3645,17 @@ def check_sample(link, out, image, unlink):
     port_test_calls and main, in that order and with nothing between them;
     the stand-in script runtime gives game time 40 and one thread (script
     5, until tick 100, evaluating function 3, port_test_evaluate, whose
-    expression is a call of function 3 with a call of function 3 with the
-    value 7); and the samples' files and run.txt lines are written."""
-    sampler = link.Sampler(image, 0.2, unlink, {}, watch=["g_510c54->8:4", "g_4f9384", "port_test_absent:2"])
+    expression is a call of function 3 in a call of function 3, six deep,
+    the last with the value 7: all six at the default --script-depth, cut
+    with '...' below the fourth at --script-depth 4, a second sampled run);
+    and the samples' files and run.txt lines are written. --watch
+    (WATCH_SPECS): a pointer's field, a global's value, an index by an
+    earlier watch's label and masked (the salt in the high half) times a
+    record's size, the same index read by an expression of its own, the
+    game's none as an index (no value), floats and a double, a global the
+    image lacks and a watch whose index names it (not read, with why); and
+    the specs watch_parse refuses (WATCH_REFUSED)."""
+    sampler = link.Sampler(image, 0.2, unlink, {}, watch=WATCH_SPECS)
     status, outs, err = link.run_image(image, out, 1.5, ["deep"], sampler=sampler)
     code = sampler.code
     want = ["port_test_deep_a", "port_test_calls", "main"]
@@ -3504,32 +3678,80 @@ def check_sample(link, out, image, unlink):
                 len(threads[0][5]) != 1 or threads[0][5][0][:2] != ("function", 3) or \
                 not code.function(threads[0][5][0][2] or 0) or \
                 "port_test_evaluate" not in code.function(threads[0][5][0][2])[1] or \
-                len(threads[0][5][0]) < 4 or threads[0][5][0][3] != (
-                    "call", 3, threads[0][5][0][2], [("call", 3, threads[0][5][0][2], [("value", 0, 7)])]):
+                len(threads[0][5][0]) < 4 or threads[0][5][0][3] != expression_levels(
+                    threads[0][5][0][2], link.HS_TREE_DEPTH):
             bad.append("%.1f s: script threads %s at game time %s" % (seconds, threads, gt))
     sdir = out / "sample"
     sdir.mkdir(exist_ok=True)
     note, lines = link.write_samples(sdir, sampler, lambda a: "0x%08x" % a, lambda fn: "port_test" in fn[1])
-    # --watch: the game time through the pointer the global holds, the
-    # global's own value (the pool's address), and a name the image lacks
-    if sampler.watch_bad != ["port_test_absent:2"] or not sampler.watched or \
-            any(v[0] != 40 or not v[1] for t, v in sampler.watched) or \
-            "g_510c54->8:4 changed 0 times" not in note or not (sdir / "watch.tsv").exists():
-        bad.append("watched %s, not found %s" % (sampler.watched[:2], sampler.watch_bad))
+    # --watch: each kept watch's value in every sample, as watch.tsv writes it
+    texts = [[link.watch_text(v, w[3]) for v, w in zip(vals, sampler.watches)] for t, vals in sampler.watched]
+    why = dict((b, sampler.watch_why.get(b)) for b in sampler.watch_bad)
+    if why != WATCH_BAD or [w[0] for w in sampler.watches] != [w for w in WATCH_SPECS if w not in WATCH_BAD] or \
+            not texts or any(len(t) != len(WATCH_WANT) or t[1] in ("", "0x0") or
+                             any(w is not None and g != w for g, w in zip(t, WATCH_WANT)) for t in texts) or \
+            "g_510c54->8:4 changed 0 times" not in note or "the watch its index names was left out" not in note or \
+            not (sdir / "watch.tsv").exists() or \
+            "\t-4.25 5 6.75\t" not in (sdir / "watch.tsv").read_text():
+        bad.append("watched %s, not read %s" % (texts[:1], why))
+    refused = []
+    for specs, word in WATCH_REFUSED:
+        labels, why_not = {}, None
+        for i, spec in enumerate(specs):
+            try:
+                label, expr, kind = link.watch_parse(spec, labels)
+                if label:
+                    labels[label] = (i, kind)
+            except link.WatchError as e:
+                why_not = str(e)
+        if why_not is None or word not in why_not:
+            refused.append("%s: %s" % (specs[-1], why_not or "taken"))
+    if refused:
+        bad.append("watch_parse took or refused wrongly: %s" % "; ".join(refused))
+    text = (sdir / "scripts.tsv").read_text()
+    full = "port_test_evaluate (function 3)[" * 6 + "0x7" + "]" * 6
     if len(sampler.samples) < 3 or bad or "port_test_deep_b" not in note or \
-            "until tick 100 (+60)" not in (sdir / "scripts.tsv").read_text() or \
-            "port_test_evaluate (function 3)[port_test_evaluate (function 3)[0x7]]" not in \
-            (sdir / "scripts.tsv").read_text():
+            "until tick 100 (+60)" not in text or full not in text:
         print("FAIL sample: %d samples (exit %s); %s; %s" % (len(sampler.samples), status, bad[:2], note[:300]))
+        return 1
+    # --script-depth 4: the same thread's expression cut below the fourth level
+    depth = link.HS_TREE_DEPTH
+    link.set_script_depth(4)
+    try:
+        shallow = link.Sampler(image, 0.2, unlink, {})
+        link.run_image(image, out, 0.7, ["deep"], sampler=shallow)
+    finally:
+        link.set_script_depth(depth)
+    cut = [sc[1][0][5][0][3] for s_, rows, sc, pic in shallow.samples
+           if sc and sc[1] and len(sc[1][0][5]) == 1 and len(sc[1][0][5][0]) > 3]
+    if not cut or any(c != expression_levels(c[2], 4) for c in cut):
+        print("FAIL sample: at --script-depth 4 the expression read %s" % (cut[:1],))
         return 1
     tid, is_main, nr, sp, pc, chain = [r for r in sampler.samples[0][1] if r[1]][0]
     print("ok   sample: %d samples, each with the run stopped: in %s, called from %s; the script thread: script "
-          "5 until tick 100 at game time 40, evaluating %s, its expression read through two calls to the value 7; "
-          "watched: the game time 40 through its pointer" % (
+          "5 until tick 100 at game time 40, evaluating %s, its expression read through six calls to the value 7 "
+          "(cut below the fourth at --script-depth 4); watched: the game time 40 through its pointer, a record's "
+          "floats by an index another watch holds (%s) and by an index of its own, the game's none as an index "
+          "(no value), a double; %d watches not read, with why; %d specs refused" % (
               len(sampler.samples), code.function(pc)[1], " <- ".join(
                   code.function(a - 1)[1] + " (%s)" % how for a, how in chain[:3]),
-              code.function(sampler.samples[0][2][1][0][5][0][2])[1]))
+              code.function(sampler.samples[0][2][1][0][5][0][2])[1], texts[0][3], len(WATCH_BAD),
+              len(WATCH_REFUSED)))
     return 0
+
+
+def expression_levels(function, depth):
+    """read_scripts' expression for the test program's script thread at
+    --script-depth depth: six calls of function 3, the last with the value
+    7, the calls below depth cut to '...'."""
+    def at(level, left):
+        # level: the call's place in the chain (0 the outermost); left: the
+        # levels of arguments still shown below it
+        if left <= 0:
+            return ("call", 3, function, [("...",)])
+        arg = ("value", 0, 7) if level == 5 else at(level + 1, left - 1)
+        return ("call", 3, function, [arg])
+    return at(0, depth)
 
 
 def check_cleanup(link, out):
@@ -4302,6 +4524,7 @@ def main():
     failures += check_files(link, out, asm)
     # progress: what a run reached, read from the devices' counters (--run)
     failures += check_progress(link, out)
+    failures += check_work_call(link, compile_cmd, out, drv, asm)
     # pad: the scripted gamepad (--press)
     failures += check_pad(link, out)
     # portopt: the port's own C files at another optimisation level (--port-opt)

@@ -18,6 +18,5 @@ local	src/unknown_07f720.cpp	function_7f790	team_index.addr	2	4	not a fault: a s
 local	src/unknown_0cafc0.cpp	function_cafc0	collision	76	92	fault: the record is 0x4c bytes here and 0x5c in the other files; function_1697c0 fills it all, over the local offset
 local	src/unknown_211600.cpp	function_211600	arg_1.addr	2	4	not a fault: a short parameter read as a whole word, the reader keeps the low part
 local	src/unknown_218ac0.cpp	function_218f50	previous.addr	2	4	not a fault: a short parameter read as a whole word, the reader keeps the low part
-local	src/unknown_03d380.cpp	function_16eff0	result	6	8	fault: function_11bed0 writes 8 bytes; padding at -O0, the return address with --game-opt 2
 local	src/unknown_136490.cpp	function_136140	result	4	64	not a fault: written past its end only for a null block, which this caller never passes
 parameter	src/unknown_187ec0.cpp	function_188690	index	2	4	not a fault: a short parameter read as a whole word, the reader keeps the low part
