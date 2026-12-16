@@ -643,6 +643,34 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // single decisions found nothing below 294 (the edge base in EDX as retail's: 295). `inline` on 0x120790 with the
 // chained head 403. 0x120790's parameters as (point, plane, axis, side, out) with every call updated: 0x120790 still
 // matches, 296 here, 0x16a8e0 343 -> 520. Body unchanged at 296.
+// M3 lane GA r164 (40 untried compiled fast trials across 4 batches + 6 diagnostics + 36 permuter tries, with all 13
+// matched peers 0x17e490, 0x17d9a0, 0x17d900, 0x17ed70, 0x17ee20, 0x17ef10, 0x17fd20, 0x22bbca, 0x120790, 0x14a300,
+// 0x11cf50, 0x11e5e0 and 0x23a6f0 MATCH every run and 0 caveats; control 296 at 1783/1799 B, +0x12, fr=0x5c, 432/432
+// insns, al=99, mk=48; body unchanged): combining existing dot_product2d + vector2d_from_points2d + cross_product2d +
+// point_offset_along_vector 295 (-1 under bar, not kept; with dot_product2d_stepwise and next-edge-first latch 388 at
+// 433 insns). Ties at 296 (1783 B): function-local static g_55ec10, named right-face union on the edge struct, a
+// file-local 2D normalizer matching 0x239b80's product order, swapped count/other_count declaration, boolean
+// `(iteration & 1) != 0` and `(word)iteration % 2u` buffer indices, `iteration = iteration + 1`, 0x23a2b0-style inline
+// normalization, constant-first angle/distance products, forceinline decal_project_point_17d9a0, null-initialized
+// polygon_points, `point_count > 0` first in `while` (al=102, mk=51), dword edge_index in both walks, `bool side` on
+// 0x120790 (0x120790 still MATCH, 0x16a8e0 regresses 343 -> 655), decal_add_adjacent_17dd80 expanded inline on 296 /
+// taking center pointer / taking const references, quad_plane local pointer, `1024 - output->vertex_count >=
+// point_count` (al=101), non-const quad parameter, reversed 1024 capacity comparisons, `(point_mask & (1 << i)) == 0`,
+// direct subtraction in decal_add_adjacent_17dd80, `angle <=` on both angle bounds, current-first clip.d products, and
+// negating v before inverse_determinant. Other trials on 296: chaining decal_project_point_17d9a0's return pointer
+// direct 297 (recolors clip XMMs) or into a file-local inline 2D plane helper 410 (1813 B, al=81, mk=46, moves adjacent
+// append after output preheader); iteration declared last in preheader 299; edge_index last in preheader 303; u-first
+// cross_product2d UV or output origin/edge pointers 389 each (433 insns); `i < *count && face != NONE` with swapped
+// equality 392 (1803 B); `reverse ^ 1` 398 (435 insns); vector3f_scale + vector3f_add offset 400 (1784 B); 0x23a2b0
+// inline normalization with valid flag 410 (1813 B, al=91, mk=46); negated vector2d_from_points2d clip normal 418
+// (fr=0x64); word other_side 423 (fr=0x58). Diagnostics (restored): on the held `inline` 0x120790 + separate
+// bsp3d_get_plane + 0x239b80 valid-flag + next-edge-first form (372 at 1799 B, al=66, mk=35), reordering 0x120790 to
+// (point, plane, axis, side, out) matches the entire 0x120790 call setup verbatim (`push ecx`, al 66 -> 61, mk=34;
+// 0x16a8e0 regresses without body updates), while vector2d_from_points2d + cross_product2d UV drops the two extra
+// movaps (434 insns, mk=34); adding the ternary buffer spill (407, 1811 B) confirms retail's loop head and latch once
+// iteration leaves EDX, and initializing a shared edge_index after face (435, 1781 B) puts the edge-table load ahead of
+// the scaled index but still leaves iteration in EDX. First permuter run (`--fast --context 0x22bbca --anneal --jobs 1`,
+// 921 s, 36 tries, 1 restart, exact 284-insn baseline agreement): best 284, 0 improvements. Body unchanged at 296.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
