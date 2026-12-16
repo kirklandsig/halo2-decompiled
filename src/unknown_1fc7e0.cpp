@@ -831,6 +831,19 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // and worsens `al`); extracting `next_state == 1` ahead of `switch (next_state)` 1069 (`5108 B, fr=0xac, al=388,
 // mk=450`, NOT kept: replaces retail's single `dec eax` switch dispatch with `cmp si, 1` and worsens `mk`). Still
 // BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 lane GA r165 (16 untried compiled clean single-file fast trials with all 7 matched peers 0x1c8df0, 0x200110,
+// 0x1fe0e0, 0x1e4220, 0x113da0, 0x1fdbf0 and 0x1e2f50 MATCH every run, 1 reduced-image global caveat; control 1101 at
+// 5112/5128 B, +0x2, fr=0xac, ins=1277/1284, al=566, mk=196; body unchanged): reading `actor->unit_index` and
+// `grenade_entry->grenade_type` directly without locals in the grenade block scores 1098 (`5108 B, al=560, mk=195`, -3
+// under keep bar); reloading `blend.field_0 * 2.0f`, `1.0f <=` lead/follow compares, `short cluster`, and reversed
+// `vector3f_add(&actor->aim_offset_step, &actor->aim_offset, ...)` all tie 1101 (`5112 B, fr=0xac`; reversed add
+// `al=564, mk=194`); dropping `old_type`, dropping `state`, dropping both, in-place ternary ramp clamp without `factor`,
+// and a 2-use `gate_unit_index` local all score 1105 (`5108..5112 B`); existing `vector3d_from_points3d` on `aim` 1109
+// (`5104 B`); default-initialized `ramp` switch 1112 (`5108 B`); existing `vector3f_add` on `aim_point` 1117 (`5096 B,
+// al=538, mk=168`, cuts masked diff by 28 via base-register addressing), and combined with the state-2 step-first and
+// compare edits 1117 (`5096 B, al=536, mk=166`); reading `state->location.cluster_index` directly without `cluster` 1120
+// (`5108 B, mk=190`); all clean retail-shape edits combined 1133 (`5088 B, al=531, mk=166`). Still BLOCKED-BY 0x1fe0e0,
+// 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at 1101.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {
