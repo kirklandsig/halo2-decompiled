@@ -62,7 +62,15 @@ call, and links it with port/link.py's generated stand-ins three times:
            game's headers lay out the script runtime: the game time, the
            sleeping thread, its script and the function its frame evaluates;
            and the watched values (--watch): a field through a global's
-           pointer, a global's own value, and a name the image lacks
+           pointer, a global's own value, and a name the image lacks; and
+           the scenario's scripts by index (--script-body 0,1,2,5, round
+           329): three bodies read whole once each, script 5 never (past
+           the scenario's three)
+  bodies   --script-body from a made-up memory (round 329): every script
+           and some by index; a body that reads the same is neither walked
+           nor written again, one with a new constant is written again; a
+           real, a long, a call by its evaluator's name, a script call;
+           a sample before the scenario is set up reads nothing
   alignment every global keeps its object's alignment in the image
            (port/link.py's alignment.tsv), a 16-byte aligned one listed
   files    port/link.py's file trace (--trace-files): a traced run's opens
@@ -131,6 +139,18 @@ call, and links it with port/link.py's generated stand-ins three times:
   portopt  --port-opt: the port's C command with its optimisation level
            replaced (one -O flag, the rest kept in order), and the software
            pixel stage's file compiles with its folder's command at -O3
+  hostfp   --host-fp (round 328): the port's Linux C commands get
+           -msse2 -mfpmath=sse at their end unless they name an -mfpmath of
+           their own (port/graphics') or turn SSE off, and with 'folder'
+           stay as their folder gives them; build_port_sources builds a
+           port C file with the flags by default and without them under
+           'folder'; and a double's arithmetic in a port folder's command
+           compiles to SSE2 instructions with the flags and to x87's
+           without. The Windows build's three port C commands
+           (windows_port_c_commands, round 330) get the flags the same way,
+           and the runtime's Windows command compiles the double's multiply
+           to mulsd by default and, under 'folder', to what its owner's
+           command gives
   progress what a run reached (--run's progress.tsv): a program that
            counts frames and draw calls in the graphics device's own state
            record, built with port/graphics's C command, is read while it
@@ -170,6 +190,29 @@ call, and links it with port/link.py's generated stand-ins three times:
            environment) found by windows_image_process, and its counter read
            by WindowsProgressReader while it counts three times; an orphan
            that comes to link.py while it is the orphans' parent
+  winsample the Windows run's samples and its run.log (rounds 327 and
+           328; no Windows program is run): windows/run.log's text
+           (windows_run_log) keeps each stream's last characters under the
+           plain headings a harness reads the run folder's whole streams
+           by, a desktop start's Wine stream after them, and writes no
+           stream a second time beside it; the names --watch reads from a made-up
+           lld-link map (windows_globals: data names, not code names) and
+           a function found by address (WindowsCode); a host process that
+           stands in for the run's Wine process (its image file mapped
+           where the host puts it, not at the map's base) sampled by
+           WindowsSampler through WindowsProgressReader while it runs: a
+           global that counts three times, a field through a pointer the
+           process holds, the game time through its pointer, a name the
+           map lacks listed as not read; and samples.tsv, watch.tsv and
+           run.txt's samples rows from write_samples
+  winplaces the threads' places the Windows start-up writes at its time
+           limit (round 329; lane 12's round 284 lines), from made-up lines
+           and a made-up map with the image moved: a row a thread (main
+           marked; where; the image's return addresses on its stack, the
+           words that follow no call left out), a count row, places not
+           done, and the main thread's own line when it is the only one;
+           the lines match port/runtime/test.py's WINDOWS_THREAD_LINE once
+           that is in the tree
   bridge   a Linux-named link (GCC, clang's linux target) only: a game
            file calls a standard call, a fast call and a C++ standard call
            by their Linux names, and port code defines them under their
@@ -376,12 +419,18 @@ static void __attribute__((noinline)) port_test_evaluate(void) { port_test_spin_
 static port_test_function port_test_function_3 = {0, 0, port_test_evaluate};
 port_test_function *g_4744e0[4] = {0, 0, 0, &port_test_function_3};
 static unsigned char port_test_threads[2 * 0x418];
-static unsigned char port_test_nodes[14 * 0x14];
+static unsigned char port_test_nodes[22 * 0x14];
 static port_test_pool port_test_thread_pool, port_test_node_pool;
 static port_test_time port_test_clock;
 port_test_pool *g_4f9384 = &port_test_thread_pool;
 port_test_pool *g_4f9394 = &port_test_node_pool;
 port_test_time *g_510c54 = &port_test_clock;
+/* the scenario's script block (include/hs_scheduler.h, s_hs_scenario and
+   s_hs_script): its count at 0x1b8 and records at 0x1bc; a record's type,
+   return type and root node at 0x20 (--script-body) */
+static unsigned char port_test_scenario[0x240];
+static unsigned char port_test_script_block[3 * 0x28];
+void *g_4e0350 = port_test_scenario;
 
 /* --watch's indexes and number kinds: four records of three floats, a
    pointer to them, an index with a salt in its high half, the game's none
@@ -412,7 +461,7 @@ static void port_test_scripts(void)
 	port_test_thread_pool.high_water = 2;
 	port_test_thread_pool.data = port_test_threads;
 	port_test_node_pool.size = 0x14;
-	port_test_node_pool.high_water = 14;
+	port_test_node_pool.high_water = 22;
 	port_test_node_pool.data = port_test_nodes;
 	port_test_clock.game_time = 40;
 	unsigned char *t = port_test_threads + 0x418;
@@ -427,6 +476,28 @@ static void port_test_scripts(void)
 		port_test_node(1 + 2 * level, 3, 1, level < 5 ? 4 + 2 * level : 13, 0); /* the name; the argument */
 	}
 	port_test_node(13, 0, 1, -1, 7);     /* a value, the last argument */
+	/* three scripts: 0, the thread's call chain from node 2; 1, a call of
+	   function 3 (name node 15) with a real 0.5 (type 6), a boolean true
+	   (5), a short -2 (7), a global 0x8003 and a call of script 0 (name
+	   node 21); 2, no root node */
+	port_test_node(14, 3, 0, -1, 15);
+	port_test_node(15, 3, 1, 16, 0);
+	port_test_node(16, 6, 1, 17, 0x3f000000);
+	port_test_node(17, 5, 1, 18, 1);
+	port_test_node(18, 7, 1, 19, 0xfffe);
+	port_test_node(19, 0, 5, 20, 0x8003);
+	port_test_node(20, 0, 2, -1, 21);
+	port_test_node(21, 0, 1, -1, 0);
+	*(long *)(port_test_scenario + 0x1b8) = 3;
+	*(unsigned char **)(port_test_scenario + 0x1bc) = port_test_script_block;
+	static const long roots[3] = {0x00720002, 0x007e000e, -1};
+	for (int i = 0; i < 3; i++)
+	{
+		unsigned char *script = port_test_script_block + i * 0x28;
+		*(short *)(script + 0x20) = (short)i;
+		*(short *)(script + 0x22) = 4;
+		*(long *)(script + 0x24) = roots[i];
+	}
 }
 
 /* three frames deep, still running at the time limit (--sample) */
@@ -3669,7 +3740,8 @@ def check_sample(link, out, image, unlink):
     game's none as an index (no value), floats and a double, a global the
     image lacks and a watch whose index names it (not read, with why); and
     the specs watch_parse refuses (WATCH_REFUSED)."""
-    sampler = link.Sampler(image, 0.2, unlink, {}, watch=WATCH_SPECS)
+    bodies = link.ScriptBodies([0, 1, 2, 5])
+    sampler = link.Sampler(image, 0.2, unlink, {}, watch=WATCH_SPECS, bodies=bodies)
     status, outs, err = link.run_image(image, out, 1.5, ["deep"], sampler=sampler)
     code = sampler.code
     want = ["port_test_deep_a", "port_test_calls", "main"]
@@ -3728,6 +3800,17 @@ def check_sample(link, out, image, unlink):
             "until tick 100 (+60)" not in text or full not in text:
         print("FAIL sample: %d samples (exit %s); %s; %s" % (len(sampler.samples), status, bad[:2], note[:300]))
         return 1
+    # --script-body 0,1,2,5: each body once (they never change), whole;
+    # script 5 is past the scenario's three
+    btext = (sdir / "script-bodies.txt").read_text() if (sdir / "script-bodies.txt").exists() else ""
+    chain = "\n".join("  " * (1 + i) + "port_test_evaluate (function 3)" for i in range(6)) + \
+        "\n" + "  " * 7 + "unparsed 0x7\n"
+    if [r[3] for r in bodies.rows] != [0, 1, 2] or bodies.reads != len(sampler.samples) or \
+            any(not re.search(w, btext) for w in BODY_WANT) or chain not in btext or \
+            "script bodies" not in [r[1] for r in lines]:
+        print("FAIL sample: --script-body read %s in %d of %d samples; script-bodies.txt: %r" % (
+            [r[3] for r in bodies.rows], bodies.reads, len(sampler.samples), btext[-700:]))
+        return 1
     # --script-depth 4: the same thread's expression cut below the fourth level
     depth = link.HS_TREE_DEPTH
     link.set_script_depth(4)
@@ -3751,6 +3834,130 @@ def check_sample(link, out, image, unlink):
                   code.function(a - 1)[1] + " (%s)" % how for a, how in chain[:3]),
               code.function(sampler.samples[0][2][1][0][5][0][2])[1], texts[0][3], len(WATCH_BAD),
               len(WATCH_REFUSED)))
+    print("ok   sample: --script-body 0,1,2,5: scripts 0, 1 and 2 read whole once in %d samples (script 0 six "
+          "calls deep, script 1 a real, a boolean, a short, a global and a script call, script 2 no root), "
+          "script 5 never (the scenario has 3)" % bodies.reads)
+    return 0
+
+
+# script-bodies.txt's lines for the test program's scenario (patterns)
+BODY_WANT = [r"== script 0 of 3, read at [0-9.]+ s \(game time 40\): type 0, returns void, root node 0x00720002, "
+             r"7 nodes\n",
+             r"== script 1 of 3, read at [0-9.]+ s \(game time 40\): type 1, returns void, root node 0x007e000e, "
+             r"6 nodes\n  port_test_evaluate \(function 3\)\n    real 0\.5\n    boolean true\n    short_integer -2\n"
+             r"    global 0x8003\n    script 0\n",
+             r"== script 2 of 3, read at [0-9.]+ s \(game time 40\): type 2, returns void, root node 0xffffffff, "
+             r"0 nodes\n  \.\.\.\n",
+             r"\nNever read: script 5 \(the scenario had 3 scripts\)\n$"]
+
+
+class BodyMemory:
+    """A made-up process memory for check_script_bodies: little-endian
+    words and bytes at addresses, read as read_scripts' read_mem reads
+    (None where nothing was put), with a count of the reads."""
+
+    def __init__(self):
+        self.bytes, self.reads = {}, 0
+
+    def put(self, addr, data):
+        for i, b in enumerate(data):
+            self.bytes[addr + i] = b
+
+    def word(self, addr, value):
+        self.put(addr, struct.pack("<I", value & 0xffffffff))
+
+    def read(self, addr, n):
+        self.reads += 1
+        got = [self.bytes.get(addr + i) for i in range(n)]
+        return bytes(got) if None not in got else None
+
+
+def check_script_bodies(link):
+    """--script-body with no run (round 329, lane 3's request): every
+    script (all) and some by index, read from a made-up memory laid out as
+    include/hs_scheduler.h says: the scenario's count and block, each
+    record's type, return type and root, the nodes' pool; a body that
+    reads the same again is neither walked again nor written again, one
+    that changes (a new constant) is written again, every one is written
+    again when the script block's bytes differ (another map with the same
+    bodies), and an index past the
+    count is never read; script_body_list's refusals; a sample before the
+    scenario is set up reads nothing. The number of failures (0 or 1)."""
+    mem = BodyMemory()
+    addrs = {"g_4f9384": 0x1000, "g_4f9394": 0x1004, "g_510c54": 0x1008, "g_4744e0": 0x1100,
+             link.SCENARIO_GLOBAL: 0x1010}
+    mem.word(0x1010, 0)
+    for name in ("g_4f9384", "g_4f9394", "g_510c54", "g_4744e0"):
+        mem.word(addrs[name], 0)
+    early = link.ScriptBodies(None)
+    early.take(mem.read, addrs, 0.5, None)
+    # the nodes: script 0 a call of function 9 (name node 1) with a real
+    # 2.5 and a long -70000; script 1 a call of script 0 (name node 5)
+    nodes = [(9, 0, -1, 1), (9, 1, 2, 0), (6, 1, 3, 0x40200000), (8, 1, -1, -70000), (0, 2, -1, 5), (0, 1, -1, 0)]
+    mem.word(0x1004, 0x3000)
+    mem.word(0x3000 + link.POOL_SIZE, link.HS_NODE_SIZE)
+    mem.word(0x3000 + link.POOL_HIGH_WATER, len(nodes))
+    mem.word(0x3000 + link.POOL_DATA, 0x4000)
+    for i, (fi, flags, nxt, value) in enumerate(nodes):
+        mem.put(0x4000 + i * link.HS_NODE_SIZE, struct.pack("<hhhBBiii", i, fi, 0, flags, 0, nxt, 0, value))
+    # the function table is the global itself (as read_scripts reads it);
+    # function 9's entry gives its evaluator at +4
+    mem.word(0x1100 + 4 * 9, 0x6000)
+    mem.word(0x6004, 0x7700)
+    mem.word(0x1010, 0x2000)
+    mem.word(0x2000 + link.HS_SCENARIO_SCRIPT_COUNT, 2)
+    mem.word(0x2000 + link.HS_SCENARIO_SCRIPTS, 0x2400)
+    for i, (stype, rtype, root) in enumerate([(1, 6, 0x00010000), (3, 4, 0x00020004)]):
+        mem.put(0x2400 + i * link.HS_SCRIPT_SIZE, bytes(link.HS_SCRIPT_TYPE) + struct.pack("<hhi", stype, rtype, root))
+    every, some = link.ScriptBodies(None), link.ScriptBodies([1, 7])
+    every.take(mem.read, addrs, 1.0, 30)
+    some.take(mem.read, addrs, 1.0, 30)
+    walked = every.cache.get("got")
+    every.take(mem.read, addrs, 2.0, 60)
+    again = every.cache.get("got") is walked
+    mem.put(0x4000 + 2 * link.HS_NODE_SIZE + link.HS_NODE_VALUE, struct.pack("<I", 0x3f800000))
+    every.take(mem.read, addrs, 3.0, 90)
+    some.take(mem.read, addrs, 3.0, 90)
+    # another map whose scripts read as these do: the script block's own
+    # bytes differ (a record's first byte), so every body is written again
+    mem.put(0x2400 + link.HS_SCRIPT_SIZE, b"m")
+    every.take(mem.read, addrs, 4.0, 5)
+    some.take(mem.read, addrs, 4.0, 5)
+
+    class Code:
+        def function(self, addr):
+            return (addr, "void __cdecl port_test_nine(void)", None) if addr == 0x7700 else None
+    out = ROOT / "build" / "port" / "link-test" / "bodies"
+    out.mkdir(parents=True, exist_ok=True)
+    note = link.write_script_bodies(out, every, Code(), addrs)
+    text = (out / "script-bodies.txt").read_text()
+    snote = link.write_script_bodies(out, some, Code(), addrs)
+    stext = (out / "script-bodies.txt").read_text()
+    enote = link.write_script_bodies(out, early, Code(), addrs)
+    first = "== script 0 of 2, read at 1.00 s (game time 30): type 1, returns real, root node 0x00010000, 3 nodes\n" \
+            "  port_test_nine (function 9)\n    real 2.5\n    long_integer -70000\n"
+    changed = "== script 0 of 2, read at 3.00 s (game time 90): type 1, returns real, root node 0x00010000, 3 nodes\n" \
+              "  port_test_nine (function 9)\n    real 1\n    long_integer -70000\n"
+    call = "== script 1 of 2, read at 1.00 s (game time 30): type 3, returns void, root node 0x00020004, 1 nodes\n" \
+           "  script 0\n"
+    refused = [link.script_body_list(t)[1] for t in (["x"], ["3,-1"], ["0x8000"])]
+    if [(r[0], r[3]) for r in every.rows] != [(1.0, 0), (1.0, 1), (3.0, 0), (4.0, 0), (4.0, 1)] or not again or \
+            first not in text or changed not in text or call not in text or "Never read" in text or \
+            [(r[0], r[3]) for r in some.rows] != [(1.0, 1), (4.0, 1)] or call not in stext or \
+            "Never read: script 7 (the scenario had 2 scripts)" not in stext or \
+            "5 bodies written, of 2 scripts, read at 4 samples" not in note or "never read: 7" not in snote or \
+            early.rows or early.reads or "no sample found the scenario" not in enote or \
+            link.script_body_list(["all", "4"]) != (None, None) or \
+            link.script_body_list(["4,2", "4"]) != ([2, 4], None) or None in refused:
+        print("FAIL bodies: rows %s, %s; walked again %s; refused %s; %s; %s; %r" % (
+            every.rows and [(r[0], r[3]) for r in every.rows], [(r[0], r[3]) for r in some.rows], not again,
+            refused, note, snote, text[-600:]))
+        return 1
+    print("ok   bodies: every script and some by index from a made-up memory: a body read the same is not walked "
+          "or written again, one with a new constant is, and every one is again when the script block reads "
+          "otherwise (another map); a real, a long, a function by its evaluator's name, a "
+          "script call; an index past the count is never read; a sample before the scenario reads nothing; %d "
+          "values refused" % len(refused))
     return 0
 
 
@@ -3832,6 +4039,169 @@ def check_portopt(link, out):
     print("ok   portopt: the port's C command at -O3 has one -O flag and keeps the rest in order (%d flags); "
           "the software pixel stage compiles at -O3" % len(rest))
     return 0
+
+
+HOSTFP_SOURCE = """/* link_test hostfp: a double's arithmetic, to read which instructions do it */
+double port_test_hostfp(const double *a, int n)
+{
+    double s = 0;
+    int i;
+    for (i = 0; i < n; ++i)
+        s = s * 0.5 + a[i] * a[i];
+    return s;
+}
+"""
+
+
+def check_hostfp(link, out):
+    """--host-fp (round 328): with_host_fp adds HOST_FP_FLAGS at the end of
+    a port C command that names neither (the sound folder's), only the
+    missing one to a command with -msse2 alone, nothing to a command with
+    an -mfpmath of its own (port/graphics') or an -mno-sse flag, and with
+    'folder' nothing at all; build_port_sources builds a port C file of the
+    runtime's folder with the flags by default (an option set without
+    host_fp, as other callers make it) and without them under 'folder';
+    and a double's arithmetic built with the sound folder's command
+    compiles to SSE2 instructions (mulsd) with the flags and to x87's
+    (fmul) without. The number of failures (0 or 1)."""
+    import argparse as _argparse
+    fails = []
+    flags = list(link.HOST_FP_FLAGS)
+    if flags != ["-msse2", "-mfpmath=sse"]:
+        fails.append("HOST_FP_FLAGS is %s" % flags)
+    sound = link.folder_c_command("port/sound") or ["clang", "--target=i686-linux-gnu"] + link.PORT_C_FLAGS
+    sound = [f for f in sound if f not in flags and not f.startswith("-mfpmath=")]
+    cases = [
+        ("the sound folder's command", sound, "sse", sound + flags),
+        ("the same, 'folder'", sound, "folder", sound),
+        ("a command with -msse2 alone", sound + ["-msse2"], "sse", sound + ["-msse2", "-mfpmath=sse"]),
+        ("a command with an -mfpmath of its own", sound + ["-mfpmath=387"], "sse", sound + ["-mfpmath=387"]),
+        ("a command that turns SSE off", sound + ["-mno-sse"], "sse", sound + ["-mno-sse"]),
+    ]
+    graphics = link.folder_c_command("port/graphics")
+    if graphics and any(f.startswith("-mfpmath=") for f in graphics):
+        cases.append(("port/graphics' command", graphics, "sse", graphics))
+    for what, cmd, mode, want in cases:
+        got = link.with_host_fp(cmd, mode)
+        if got != want:
+            fails.append("%s with %s: %s (expected %s)" % (what, mode, got[len(cmd) - 2:], want[len(cmd) - 2:]))
+    # build_port_sources: one file of the runtime's folder, by default and with 'folder'
+    target = "port/runtime/paths.c"
+    seen = {}
+    for mode in (None, "folder"):
+        ns = _argparse.Namespace(compiler="clang", scratch_sources={}, port_opt=None, define=[],
+                                 online_native=False, target="msvc-elf", no_linux_names=False,
+                                 no_member_tables=False, stand_in=[])
+        if mode:
+            ns.host_fp = mode
+        only = link.port_link_files
+        link.port_link_files = lambda root=None: [target]
+        try:
+            seen[mode] = (link.build_port_sources(ns, [], out / ("hostfp-" + (mode or "default"))) or [{}])[0]
+        finally:
+            link.port_link_files = only
+    runtime = link.folder_c_command("port/runtime") or []
+    own = any(f.startswith(("-mfpmath=", "-mno-sse")) for f in runtime)
+    for mode, want in ((None, not own), ("folder", False)):
+        r = seen[mode]
+        has = all(f in (r.get("command") or []) for f in flags)
+        if r.get("status") != "built":
+            fails.append("%s, %s: not built (%s)" % (target, mode or "default", r.get("error")))
+        elif has != want and not (mode is None and own):
+            fails.append("%s, %s: the command %s the flags" % (target, mode or "default",
+                                                              "has" if has else "lacks"))
+    # the instructions: SSE2's with the flags, x87's without
+    src = out / "hostfp.c"
+    src.write_text(HOSTFP_SOURCE)
+    objdump = link.find_tool("objdump") or "objdump"
+    words = {}
+    for mode in ("sse", "folder"):
+        obj = out / ("hostfp-%s.o" % mode)
+        cmd = link.with_host_fp(sound, mode)
+        q = link.run(cmd + ["-c", "-o", os.path.relpath(obj, ROOT), os.path.relpath(src, ROOT)])
+        if q.returncode != 0:
+            fails.append("the sound folder's command, %s, does not compile: %s" % (mode, q.stderr[-300:]))
+            continue
+        d = subprocess.run([objdump, "-d", str(obj)], capture_output=True, text=True, errors="replace").stdout
+        ops = set(l.split("\t")[2].split()[0] for l in d.splitlines() if l.count("\t") >= 2 and l.split("\t")[2].split())
+        words[mode] = ("mulsd" in ops, any(o.startswith("fmul") for o in ops))
+    if words and words != {"sse": (True, False), "folder": (False, True)}:
+        fails.append("the double's multiply (mulsd, fmul): %s (expected SSE2's with the flags, x87's without)" % words)
+    windows_said = windows_hostfp(link, out, src, fails)
+    if fails:
+        for f in fails:
+            print("FAIL hostfp: " + f)
+        return 1
+    print("ok   hostfp: -msse2 -mfpmath=sse added to a port C command that names neither (%d command cases); "
+          "%s built with them by default and without under 'folder'; a double's multiply is mulsd with them "
+          "and fmul without; %s" % (len(cases), target, windows_said))
+    return 0
+
+
+def windows_hostfp(link, out, src, fails):
+    """--host-fp in the Windows build (round 330): windows_port_c_commands
+    with this tree's probe and runtime test gives the compiler layer's, the
+    runtime's (and the start-up's) and the other port C files' commands
+    with HOST_FP_FLAGS added unless the owner's command names an -mfpmath
+    of its own, and under 'folder' each as its owner wrote it (the
+    runtime's with warnings off); and the double's arithmetic of src built
+    with the runtime's command for clang's Windows target is mulsd with the
+    flags, and under 'folder' what the owner's command gives (x87's fmul
+    when it names no SSE flag, as main's did before lane 12's round 285).
+    Appends to fails; the words for the ok line."""
+    import argparse as _argparse
+    if not hasattr(link, "windows_port_c_commands"):
+        return "the Windows commands not checked (port/link.py has no windows_port_c_commands)"
+    probe = link.load_probe()
+    rt, lacking = link.windows_owners(probe)
+    if rt is None:
+        return "the Windows commands not checked (this tree lacks %s)" % ", ".join(lacking)
+    flags = list(link.HOST_FP_FLAGS)
+    layer_obj = str(out / "hostfp-layer.obj")
+    got = {}
+    for mode in ("sse", "folder"):
+        ns = _argparse.Namespace(compiler="clang", target="msvc", std=None, cc=None, host_headers=False,
+                                 host_fp=mode)
+        got[mode] = link.windows_port_c_commands(ns, probe, rt, layer_obj)
+    owners = {"layer": list(probe.windows_runtime_command(link.probe_namespace(ns, probe), layer_obj)),
+              "runtime": [f for f in rt.WINDOWS_CC if not f.startswith("-W")] + ["-w"],
+              "port": list(probe.WINDOWS_PORT_CC)}
+    for kind, own in owners.items():
+        named = any(f.startswith(("-mfpmath=", "-mno-sse")) for f in own)
+        want = own if named else own + [f for f in flags if f not in own]
+        if got["sse"].get(kind) != want:
+            fails.append("the Windows %s command, default: %s (expected the owner's%s)" % (
+                kind, got["sse"].get(kind), "" if named else " with %s at its end" % " ".join(flags)))
+        if got["folder"].get(kind) != own:
+            fails.append("the Windows %s command, 'folder': %s (expected the owner's %s)" % (
+                kind, got["folder"].get(kind), own))
+    said = "the Windows build's 3 port C commands (the compiler layer, the runtime and start-up, the others) " \
+        "with the flags by default and as their owners wrote them under 'folder'"
+    # the instructions of the runtime's Windows command, both ways
+    objdump = link.find_tool("llvm-objdump")
+    if not objdump:
+        return said + "; their instructions not read (no llvm-objdump)"
+    words = {}
+    for mode in ("sse", "folder"):
+        obj = out / ("hostfp-windows-%s.obj" % mode)
+        q = link.run(got[mode]["runtime"] + ["-c", os.path.relpath(src, ROOT), "-o", os.path.relpath(obj, ROOT)])
+        if q.returncode != 0:
+            if re.search(r"unknown target|No available targets", q.stderr):
+                return said + "; their instructions not read (no Windows target in clang)"
+            fails.append("the Windows runtime command, %s, does not compile: %s" % (mode, q.stderr[-300:]))
+            return said
+        d = subprocess.run([objdump, "-d", "--no-show-raw-insn", str(obj)], capture_output=True, text=True,
+                           errors="replace").stdout
+        ops = set(m.group(1) for m in re.finditer(r"^\s*[0-9a-f]+:\s+([a-z][a-z0-9]*)", d, re.M))
+        words[mode] = ("mulsd" in ops, any(o.startswith("fmul") for o in ops))
+    own_sse = any(f in ("-msse2", "-mfpmath=sse") for f in owners["runtime"])
+    want = {"sse": (True, False), "folder": (True, False) if own_sse else (False, True)}
+    if words != want:
+        fails.append("the double's multiply with the Windows runtime command (mulsd, fmul): %s (expected %s)" % (
+            words, want))
+    return said + "; the double's multiply with the runtime's Windows command is mulsd with them and %s under " \
+        "'folder' (its owner's command names %s)" % (
+            "mulsd" if own_sse else "fmul", "SSE2" if own_sse else "no SSE flag")
 
 
 def path_without(out, names):
@@ -4095,6 +4465,181 @@ for i in range(3):
     time.sleep(0.3)
 time.sleep(0.4)
 """ % WINWORK_OFFSET
+# winsample: the made-up image's places (offsets from its first byte) and
+# its map; the stand-in process writes a pointer to a record and one to a
+# game time record, then counts a global three times and the game time with it
+WINSAMPLE_PLACES = {"value": 0x1000, "pointer": 0x1010, "times": 0x1020, "record": 0x1100, "clock": 0x1200}
+WINSAMPLE_CHILD = r"""
+import ctypes, os, struct, sys, time
+# the image file mapped from its first byte below 4 GB, as a 32-bit
+# process has it (its pointers are 4 bytes): private, at the first free
+# place of a few tried (mmap's MAP_FIXED_NOREPLACE)
+libc = ctypes.CDLL(None, use_errno=True)
+libc.mmap.restype = ctypes.c_void_p
+libc.mmap.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_long]
+fd = os.open(sys.argv[1], os.O_RDONLY)
+size = os.fstat(fd).st_size
+base = None
+for hint in range(0x30000000, 0x70000000, 0x01000000):
+    got = libc.mmap(hint, size, 3, 0x02 | 0x100000, fd, 0)
+    if got == hint:
+        base = got
+        break
+if base is None:
+    sys.exit("no place below 4 GB")
+m = (ctypes.c_char * size).from_address(base)
+struct.pack_into("<I", m, %(record)d + 8, 0xabcd)
+struct.pack_into("<I", m, %(pointer)d, base + %(record)d)
+struct.pack_into("<I", m, %(times)d, base + %(clock)d)
+struct.pack_into("<i", m, %(clock)d + %(offset)d, 40)
+time.sleep(0.6)
+for i in range(3):
+    struct.pack_into("<I", m, %(value)d, i + 1)
+    struct.pack_into("<i", m, %(clock)d + %(offset)d, 41 + i)
+    time.sleep(0.3)
+time.sleep(0.4)
+"""
+
+
+def winsample_map(base):
+    """A made-up lld-link map of the winsample image: a code section with
+    two functions (one a C name), a data section with the globals the
+    stand-in process writes (Microsoft names, and one C name) and the
+    script threads' other globals at zero."""
+    rows = [(1, 0x10, "?port_test_function@@YAXXZ"), (1, 0x80, "_port_test_c_function"),
+            (3, WINSAMPLE_PLACES["value"], "?g_4e0001@@3IA"), (3, WINSAMPLE_PLACES["pointer"], "_port_test_pointer"),
+            (3, WINSAMPLE_PLACES["times"], "?g_510c54@@3PAUs_game_time_globals@@A"),
+            (3, 0x1030, "?g_4f9384@@3PAUs_record_pool@@A"), (3, 0x1034, "?g_4f9394@@3PAUs_record_pool@@A"),
+            (3, 0x1038, "?g_4744e0@@3PAXA")]
+    lines = [" image-run", "", " Preferred load address is %016x" % base, "",
+             " Start         Length     Name                   Class",
+             " 0001:00000000 00000100H .text                   CODE",
+             " 0003:00000000 00002000H .data                   DATA", "",
+             "  Address         Publics by Value              Rva+Base               Lib:Object", ""]
+    for section, offset, name in rows:
+        lines.append(" %04x:%08x       %-40s %016x     made-up.obj" % (section, offset, name, base + offset))
+    return "\n".join(lines) + "\n"
+
+
+# winplaces: the Windows start-up's lines at its time limit (lane 12's round
+# 284 form, port/runtime/test.py's WINDOWS_THREAD_LINE), with the image at
+# 0x10000000: the main thread in port_test_function with two return
+# addresses among its words (one a data address, one Wine's), a thread
+# outside the image whose one word follows no call, one that could not be
+# opened; and the main thread's own line before them
+WINPLACES_BASE = 0x10000000
+WINPLACES_LINES = [
+    "port windows: still running after 60 s; the program ends itself through exit",
+    "port windows: the main thread at 0x10000015 (image base 0x10000000); stack: 0x10000085 0x10000018",
+    "port windows: the threads at the time limit: 3 (the time limit's own two left out), each held still in turn; "
+    "up to 256 stack words each, from the stack pointer up",
+    "port windows: thread 0x00000024 (the main thread) at 0x10000015 (image base 0x10000000); stack pointer "
+    "0x0032fe00, top 0x00340000; stack words: 0x00000001 0x10000085 0x10001010 0x7bc30000 0x10000018",
+    "port windows: thread 0x00000030 at 0x7bc3a0b1 (image base 0x10000000); stack pointer 0x0062fe00, top "
+    "0x00640000; stack words: 0x10000090",
+    "port windows: thread 0x00000031 could not be opened (it may have ended)",
+    "port windows: the threads' places end (lines written: 3)"]
+
+
+def check_windows_places(link, out):
+    """The threads' places the Windows start-up writes at its time limit
+    (round 329, lane 12's round 284 lines), read with no Windows program
+    run, by the made-up map of the winsample image (code at 0x10 and 0x80)
+    and made-up image bytes where only the words at +0x18 and +0x85 follow a
+    call: a row a thread (its id, main marked; where it was, rebased from
+    0x10000000; the image's return addresses on its stack, the data word
+    and the word that follows no call left out; its stack pointer, top and
+    words), the summary's words; a count row when the line after them is
+    missing; a row for places not done in time; and, from a start-up that
+    writes only the main thread's line, its one row. Each made-up line
+    matches port/runtime/test.py's WINDOWS_THREAD_LINE when the tree's
+    runtime test has it. The number of failures (0 or 1)."""
+    if not hasattr(link, "windows_thread_places"):
+        print("ok   winplaces: skipped (port/link.py has no windows_thread_places)")
+        return 0
+    wdir = out / "winplaces"
+    shutil.rmtree(wdir, ignore_errors=True)
+    wdir.mkdir(parents=True)
+    map_file = wdir / "image-run.map"
+    map_file.write_text(winsample_map(link.WINDOWS_BASE))
+    rows = link.windows_map(map_file)[0]
+    keys = [a for a, n in rows]
+
+    def code(rva, n):
+        return b"\0\0\xe8\0\0\0\0" if n == 7 and rva + 7 in (0x18, 0x85) else b"\0" * n
+    text = "\n".join(WINPLACES_LINES) + "\n"
+    dem = {}
+    got, note = link.windows_thread_places(text, rows, keys, dem, code)
+    main_r = [r for r in got if r[1] == "0x00000024 (main)"]
+    other = [r for r in got if r[1] == "0x00000030"]
+    gone = [r for r in got if r[1] == "0x00000031"]
+    bad = []
+    if len(got) != 3 or not main_r or not other or not gone:
+        bad.append("rows %s" % (got,))
+    else:
+        m = main_r[0]
+        if not re.match(r"^at .*port_test_function.*\+0x5$", m[2]) or \
+                not re.match(r"^.*port_test_c_function.*\+0x4 <- .*port_test_function.*\+0x7$", m[3]) or \
+                m[4] != "stack pointer 0x0032fe00, top 0x00340000; 5 stack words, 2 of them the image's return " \
+                        "addresses":
+            bad.append("the main thread's row %s" % (m,))
+        if other[0][2] != "at 0x7bc3a0b1 (outside the image)" or other[0][3] != "" or \
+                "1 stack words, 0 of them" not in other[0][4]:
+            bad.append("the other thread's row %s" % (other[0],))
+        if gone[0][2] != "could not be opened (it may have ended)":
+            bad.append("the thread that ended %s" % (gone[0],))
+    if "3 threads, up to 256 stack words each; the main thread at " not in note or \
+            "port_test_c_function" not in note:
+        bad.append("the note %r" % note)
+    # the line after them missing, or a count before them that is not the
+    # lines': a count row; places not done in time
+    short, snote = link.windows_thread_places("\n".join(WINPLACES_LINES[:-1]) + "\n", rows, keys, dem, code)
+    if [r for r in short if r[1] == "count"] != [("thread", "count", "3 said before them, 3 lines (3 in their form), "
+                                                  "nothing said after them", "", "")]:
+        bad.append("with no line after them %s" % ([r for r in short if r[1] == "count"],))
+    four = "\n".join([WINPLACES_LINES[2].replace("limit: 3 ", "limit: 4 ")] + WINPLACES_LINES[3:]) + "\n"
+    if [r for r in link.windows_thread_places(four, rows, keys, dem, code)[0] if r[1] == "count"] != \
+            [("thread", "count", "4 said before them, 3 lines (3 in their form), 3 said after them", "", "")]:
+        bad.append("with 4 said before 3 lines: no count row")
+    late, lnote = link.windows_thread_places(
+        "\n".join(WINPLACES_LINES[:3]) + "\nport windows: the threads' places were not done in 10 s; the process "
+        "ends at once\n", rows, keys, dem, code)
+    if ("thread", "not read", "the threads' places were not done in 10 s; the process ends at once", "", "") \
+            not in late or "not done in 10 s" not in lnote:
+        bad.append("places not done %s, %r" % (late, lnote))
+    # a start-up that writes the main thread's line only
+    alone, anote = link.windows_thread_places("\n".join(WINPLACES_LINES[:2]) + "\n", rows, keys, dem, code)
+    if len(alone) != 1 or alone[0][1] != "main" or "port_test_function" not in alone[0][2] or \
+            not re.match(r"^.*port_test_c_function.*\+0x4 <- .*port_test_function.*\+0x7$", alone[0][3]) or \
+            "no other thread's place" not in anote:
+        bad.append("the main thread's line alone %s, %r" % (alone, anote))
+    unknown, unote = link.windows_thread_places(
+        "port windows: the main thread at an unknown place (its registers could not be read)\n", rows, keys, dem, code)
+    if unknown != [("thread", "main", "an unknown place (its registers could not be read)", "",
+                    "the main thread's line (no other thread's place)")]:
+        bad.append("an unknown place %s" % (unknown,))
+    nothing = link.windows_thread_places("port windows: still running after 60 s\n", rows, keys, dem, code)
+    if nothing != ([], ""):
+        bad.append("no places %s" % (nothing,))
+    # the start-up's own pattern, when this tree's runtime test has it
+    probe = link.load_probe()
+    rt = probe.load_runtime_test() if probe is not None and hasattr(probe, "load_runtime_test") else None
+    pattern = getattr(rt, "WINDOWS_THREAD_LINE", None)
+    if pattern is not None:
+        unmatched = [l for l in WINPLACES_LINES if l.startswith("port windows: thread ") and not pattern.match(l)]
+        if unmatched:
+            bad.append("lines not in the start-up's form: %s" % unmatched)
+    if bad:
+        print("FAIL winplaces: %s" % "; ".join(bad))
+        return 1
+    print("ok   winplaces: the threads' places at the time limit, by a made-up map with the image moved: the main "
+          "thread with 2 return addresses of 5 words, a thread outside the image, one that ended; a count row, "
+          "places not done, the main thread's line alone and at an unknown place; %s" % (
+              "the made-up lines in port/runtime/test.py's own form" if pattern is not None else
+              "port/runtime/test.py has no WINDOWS_THREAD_LINE yet (lane 12's round 284), its form not checked"))
+    return 0
+
+
 WINWORK_GAME = r"""
 /* generated by port/link/link_test.py: a game file that calls the work call twice */
 void __stdcall port_test_work(void);
@@ -4277,6 +4822,88 @@ def check_windows_work(link, out):
         said.append("the orphans' parent skipped (the host does not take it)")
     shutil.rmtree(wdir, ignore_errors=True)
     print("ok   winwork: " + "; ".join(said))
+    return 0
+
+
+def check_windows_sample(link, out):
+    """The Windows run's samples and run.log (rounds 327 and 328), with no
+    Windows program run: windows_run_log, windows_globals, WindowsCode, and
+    WindowsSampler through WindowsProgressReader on a host process that
+    stands in for the run's Wine process, then write_samples. The number of
+    failures (0 or 1)."""
+    if not hasattr(link, "WindowsSampler"):
+        print("ok   winsample: skipped (port/link.py has no WindowsSampler)")
+        return 0
+    wdir = out / "winsample"
+    if wdir.exists():
+        shutil.rmtree(wdir)
+    wdir.mkdir(parents=True)
+    said = []
+    # windows/run.log: each stream's last characters under plain headings,
+    # the separators a harness reads the run folder's whole streams by, and
+    # nothing written beside it (round 328: the run folder keeps them whole)
+    lines = ["frame %06d \xe9\n" % i for i in range(link.RUN_LOG_KEEP // 10)]
+    long_err = "".join(lines)
+    keep = link.RUN_LOG_KEEP
+    plain = link.windows_run_log("head", "short\n", long_err)
+    desk = link.windows_run_log("head", "short\n", long_err, long_err)
+    want = "head\n--- standard output\nshort\n\n--- standard error\n%s\n" % long_err[-keep:]
+    if plain != want or desk != want + "\n--- Wine's own standard error\n%s\n" % long_err[-keep:] or \
+            lines[0] in plain or "the whole of it" in desk or \
+            any((wdir / n).exists() for n in ("run-stdout.txt", "run-stderr.txt", "run-wine-stderr.txt")):
+        print("FAIL winsample: windows/run.log's text: %r ... %r" % (plain[:80], desk[-80:]))
+        return 1
+    said.append("windows/run.log keeps each stream's last %d characters under plain headings (a desktop start's "
+                "Wine stream after them), nothing written beside it" % keep)
+    # the map's names: data names by their plain names, code names left out
+    image_file, map_file = wdir / "image-run.exe", wdir / "image-run.map"
+    image_file.write_bytes(b"MZ" + bytes(0x2000 - 2))
+    map_file.write_text(winsample_map(link.WINDOWS_BASE))
+    names = link.windows_globals(map_file)
+    want = dict((n, link.WINDOWS_BASE + o) for n, o in (
+        ("g_4e0001", WINSAMPLE_PLACES["value"]), ("port_test_pointer", WINSAMPLE_PLACES["pointer"]),
+        ("g_510c54", WINSAMPLE_PLACES["times"]), ("g_4f9384", 0x1030), ("g_4f9394", 0x1034), ("g_4744e0", 0x1038)))
+    code = link.WindowsCode(link.windows_map(map_file)[0])
+    fn = code.function(link.WINDOWS_BASE + 0x18)
+    if names != want or not fn or fn[0] != link.WINDOWS_BASE + 0x10 or "port_test_function" not in fn[1]:
+        print("FAIL winsample: the map's names %s (want %s); the function at +0x18 %s" % (names, want, fn))
+        return 1
+    said.append("%d data names from a made-up map, its 2 code names left out, a function by address (%s)" % (
+        len(names), fn[1]))
+    # the samples, from a host process standing in for the run's Wine process
+    specs = ["g_4e0001", "deep=port_test_pointer->8", "g_510c54->%d" % link.GAME_TIME_OFFSET, "g_4e0999"]
+    sampler = link.WindowsSampler(map_file, 0.2, None, specs)
+    marker = "HALO2_PORT_ROOT=Z:" + str(wdir / "run" / "root")
+    t0 = time.time()
+    reader = link.WindowsProgressReader(image_file, marker, [], t0, sampler)
+    reader.start()
+    child = subprocess.Popen([sys.executable, "-I", "-c", WINSAMPLE_CHILD % dict(
+        WINSAMPLE_PLACES, offset=link.GAME_TIME_OFFSET), str(image_file)],
+        env=dict(os.environ, HALO2_PORT_ROOT=marker.split("=", 1)[1]))
+    child.wait()
+    reader.join(5)
+    reader.stop()
+    values = [v for s, v in sampler.watched]
+    times = [sc[0] for s, rows, sc, pic in sampler.samples if sc]
+    snote, slines = link.write_samples(wdir, sampler, lambda a: "0x%x" % a, lambda f: True)
+    kinds = [r[1] for r in slines]
+    head = (wdir / "samples.tsv").read_text().splitlines()[0] if (wdir / "samples.tsv").exists() else ""
+    wtsv = (wdir / "watch.tsv").read_text() if (wdir / "watch.tsv").exists() else ""
+    if not values or values[-1] != [3, 0xabcd, 43] or len(sampler.watches) != 3 or \
+            [v[0] for v in values] != sorted(v[0] for v in values) or not sampler.delta or \
+            sampler.watch_bad != ["g_4e0999"] or "not in the image" not in sampler.watch_why.get("g_4e0999", "") or \
+            not times or times[0] != 40 or times[-1] != 43 or head != "seconds\tgame time\tpicture" or \
+            "game time" not in kinds or "watched" not in kinds or "0xabcd" not in wtsv or \
+            "g_4e0001 changed 3 times" not in snote or "no thread's place" not in snote:
+        print("FAIL winsample: watched %s, game times %s, image moved by %#x, not read %s; %s; rows %s; %s" % (
+            values[-3:], times, sampler.delta, sampler.watch_bad, snote, kinds, reader.problem))
+        return 1
+    said.append("a stand-in for the run's process (its image moved by %#x) sampled %d times while it ran: "
+                "a global counted to 3, a field through its pointer, the game time 40 to 43, a missing name "
+                "not read; samples.tsv, watch.tsv and %d samples rows" % (sampler.delta, len(sampler.samples),
+                                                                        len(slines)))
+    shutil.rmtree(wdir, ignore_errors=True)
+    print("ok   winsample: " + "; ".join(said))
     return 0
 
 
@@ -4717,6 +5344,8 @@ def main():
     # sample: a run sampled while it goes (--sample)
     if image is not None:
         failures += check_sample(link, out, image, unlink)
+    # bodies: --script-body's reading and file, from a made-up memory
+    failures += check_script_bodies(link)
     # exit: the end of a run skips the game's exit-time destructors (port/link/start.cpp)
     failures += check_exit(link, compile_cmd, out, drv, ms_names and not args.no_rename)
     # timeend: a run at the time limit ends through exit (port/link/time_limit.c)
@@ -4743,10 +5372,16 @@ def main():
     failures += check_pad(link, out)
     # portopt: the port's own C files at another optimisation level (--port-opt)
     failures += check_portopt(link, out)
+    # hostfp: the port's own C files in SSE2 arithmetic unless their folder names its own (--host-fp)
+    failures += check_hostfp(link, out)
     # windows: the Windows mode's own parts (--windows), with no Windows program run
     failures += check_windows(link, out)
     # winwork: the Windows run's own parts: Z: settings, the ended row, the work call counted
     failures += check_windows_work(link, out)
+    # winsample: the Windows run's samples (--sample, --watch) and its long streams whole
+    failures += check_windows_sample(link, out)
+    # winplaces: the threads' places the Windows start-up writes at its time limit
+    failures += check_windows_places(link, out)
     # reuse: --reuse's comparison of commands and times, and the Windows run's wait at Ctrl+C
     failures += check_reuse(link, out)
     # leftout: the port files a link leaves out, and Ctrl+C as a run ends by itself
