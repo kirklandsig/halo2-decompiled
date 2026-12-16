@@ -72,9 +72,12 @@
    thread of the program's own to call exit and returns at once: a second
    press then reaches the handler again, which leaves it to the system's
    default, and the process ends there and then (the way out when an
-   exit-time function never finishes). For the other events the system
-   ends the process as soon as the handler returns, and after a few
-   seconds whatever it does, so exit runs on the event's own thread. The
+   exit-time function never finishes), with no exit-time function: the
+   handler stops the gamepads' motors first (below). For the other events
+   the system ends the process as soon as the handler returns, and after a
+   few seconds whatever it does, so exit runs on the event's own thread,
+   after the handler has stopped the motors (an exit-time function that
+   takes longer than the system waits would leave them running). The
    game's threads keep running while the exit-time functions run, as they
    do when a thread of the game's calls exit.
 
@@ -125,7 +128,14 @@
    the program with no exit-time function, and the time limit's exit-time
    functions may not finish, so each stops them itself first, through the gamepad backend's
    port_windows_gamepads_motors_off (gamepad_windows.c), which takes no
-   lock: the thread that crashed may hold one. The name is a weak one
+   lock: the thread that crashed may hold one. So does the console's
+   handler on a second event (the system's default then ends the process
+   with no exit-time function: the first event's exit-time functions may
+   hold a lock and never finish) and before exit after the console's
+   closing or the session's end (the system ends the process a few
+   seconds after the event, whatever its exit-time functions are doing).
+   A game thread that sets the motors going again after the stop keeps
+   them so until the process ends, a moment later. The name is a weak one
    here, so an image without the backend (the start-up's own test, the
    compiler layer's runtime test) links and has nothing to stop. Not
    after a stack overflow: the filter then runs on what is left of the
@@ -479,9 +489,13 @@ static int __stdcall port_console_event(unsigned long event)
 {
 	char text[80], *at = text;
 	if (__atomic_fetch_add(&port_console_events, 1, __ATOMIC_SEQ_CST) != 0)
+	{
 		/* a second event while the first is still ending the program: the
-		   system's own handler, which ends the process there and then */
+		   system's own handler, which ends the process there and then,
+		   with no exit-time function, so the motors are stopped here */
+		port_motors_off();
 		return 0;
+	}
 	at = port_text(at, "port windows: ");
 	at = port_text(at, event == 0 ? "Ctrl+C" : event == 1 ? "Ctrl+Break" : event == 2 ? "the console closed" :
 		"the session ends");
@@ -502,7 +516,9 @@ static int __stdcall port_console_event(unsigned long event)
 	}
 	/* the other events: the system ends the process when the handler
 	   returns (and after a few seconds whatever it does), so the
-	   exit-time functions run here, on the event's own thread */
+	   exit-time functions run here, on the event's own thread, once the
+	   motors are stopped: those functions may not be done in time */
+	port_motors_off();
 	exit((int)PORT_STATUS_CONSOLE_EVENT);
 }
 

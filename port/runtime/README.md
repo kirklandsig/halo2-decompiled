@@ -157,7 +157,7 @@ and counts its tests ("C calls for the port's host code").
 | `host_input.h` | `port_gamepad_port_calls(port, before_read)` | (round 278, lane 8's request for the window) a call before a read kept for one port, for a source of input that owns that port alone beside a backend that holds the calls above: the game's own gamepad read of that port makes it first (after the handle check), then the backend's. `port_gamepad_disconnect` of the port takes it away, as NULL does; a port out of range is left alone. So the window's keyboard reaches the game fresh at each read beside the Windows gamepad backend, and on Linux beside the event-device backend, with neither taking the other's slot. `input_test.cpp` checks the order, that another port's read does not make it, and both ways it is taken away, on both hosts |
 | `host_input.h` | `port_gamepad_stop_rumble()` | sets all four ports' rumble to zero and has the backend send it: for the program's way out, where a motor would otherwise keep turning. The runtime calls it itself when the program ends through `exit` (registered with `atexit` by the first `XInitDevices`, so it runs before the port's end of a run, which `port/link/start.cpp` registers before the game's main function; since 2026-12-13, tested by `input_test.cpp` on both hosts). After that stop the motors stay stopped: a speed the game asks for later is taken and not sent, since the game's thread may still be running while another thread ends the program (after Ctrl+C on Windows); `input_test.cpp` asks for speeds from an exit-time function that runs after the stop, on both hosts, and the check fails when the stop is not made final |
 | `host_input.h` | `port_windows_gamepad_library()` | the name of the gamepad library the Windows backend loaded, or NULL (Windows only: the Linux build has no such call) |
-| `host_input.h` | `port_windows_gamepads_motors_off()` | Windows only: a zero speed at once to each gamepad whose motors the backend set going, with no lock taken; for the start-up's crash report and time limit, which run no exit-time function and may come from a thread that holds a lock (2026-12-14; `windows/start.c` names it weakly, "The motors on the ways out") |
+| `host_input.h` | `port_windows_gamepads_motors_off()` | Windows only: a zero speed at once to each gamepad whose motors the backend set going, with no lock taken; for the start-up's crash report and time limit, which run no exit-time function and may come from a thread that holds a lock (2026-12-14), and its console handler on a second event and before its exit after the console's closing (2026-12-16; `windows/start.c` names it weakly, "The motors on the ways out") |
 | `host_input.h` | `port_evdev_attach(fd)` | hands the event-device backend an open stream of the kernel's input events (a device, or a pipe in a test) |
 | `host_input.h` | `port_gamepad_script_check(path)` | reads a gamepad script without running it: its steps, or -1; each line it cannot read reported |
 | `host_input.h` | `port_gamepad_script_port()` | (round 281, lane 8's round 329 request for the window) the port the scripted gamepad takes: 0 while `HALO2_PORT_GAMEPAD_SCRIPT` names a file that can be opened for reading (the test the script's own read makes), -1 when the name is unset or empty or the file cannot be opened (the script then plugs nothing in). Until `XInitDevices` starts the script the file is tested at each call; from then on the answer is what the start gave. `port_gamepad_claim` asks it too, so the window can ask instead of copying the rule. `gamepad_script_test.cpp` checks all four answers and a claim's port with a file that cannot be opened, on both hosts |
@@ -513,7 +513,8 @@ differs (console paths under `HALO2_PORT_ROOT`, a search closed by
 `CloseHandle`, ticks from the runtime's start, the counter at 1 GHz, the
 offline socket start-up): 102 checks, which pass on Linux (where the
 address check reads the ELF image's range) and under Wine (2026-12-12).
-With the ten other families, the gamepad backend's seven runs and the
+With the ten other families, the gamepad backend's runs (seven then;
+nine since 2026-12-16, "The motors on the ways out") and the
 host layer's test, 13 Windows programs make 582 checks in 20 runs (580
 before the game's shape was read through both types, 2026-12-15; 522
 in 18 before the fix-up of aligned SSE moves and its test's two runs,
@@ -633,7 +634,18 @@ two runs for it ("Gamepads on Windows") set a stand-in gamepad's motors
 going and end the program by a crash and by the time limit: the stand-in
 library hears the zero speeds before the program ends; with either stop
 left out of a scratch copy of `start.c`, or the backend's stop sending
-nothing, that run fails (2026-12-14). On Linux the ways
+nothing, that run fails (2026-12-14). Since 2026-12-16 the console's
+handler stops them the same way on a second event (a second Ctrl+C, which
+the system's default then ends with no exit-time function) and before its
+`exit` after the console's closing, a log-off or a shutdown (which the
+system ends a few seconds after the event, whatever the exit-time
+functions are doing). Two more runs of the gamepad test check it, each
+with an exit-time function of the test's own that runs before the
+runtime's stop at exit: Ctrl+C typed twice while that function never
+finishes (the library must hear the zero speeds after it has begun, so
+from the second press), and the console's closing through the system's
+own routine for the event (the zero speeds before it begins). Each fails
+with its stop left out of a scratch copy of `start.c`. On Linux the ways
 out with no exit-time function are `port/link.py`'s (its stand-ins and
 fault report), and the Linux gamepad backend sends no speeds yet.
 
@@ -657,11 +669,15 @@ the next event back until the handler has returned. So:
   own that calls `exit`, and returns at once ("handled"). A second press
   then reaches the handler again, which leaves it to the system's
   default: the process ends there and then. That is the way out when an
-  exit-time function never finishes;
+  exit-time function never finishes; since the process then ends with no
+  exit-time function, the handler first stops the gamepads' motors
+  itself (since 2026-12-16, "The motors on the ways out" above);
 - for the other three events the system ends the process as soon as the
   handler returns, and after a few seconds whatever the handler does, so
   `exit` runs on the event's own thread, and the exit-time functions have
-  those seconds;
+  those seconds; the handler stops the motors before it calls `exit`
+  (since 2026-12-16), so a slow exit-time function cannot leave them
+  running;
 - if `exit` is already running on another thread (the game ended by
   itself a moment before), the handler's `exit` waits for it, as above,
   and the first status stands.
@@ -1418,7 +1434,13 @@ the program with no exit-time function, by a crash (status 3) and by the
 start-up's time limit (status 5): the start-up's stop reaches the
 stand-in library before the program ends, which the library tells the
 test through a hook of its own, and the test's last line comes from
-there. No real gamepad has been read yet.
+there. Two more (2026-12-16) end it by a console event with the motors
+running and an exit-time function of the test's own first in line
+(status 0xC000013A): Ctrl+C typed twice while that function never
+finishes, whose zero speeds must come after it has begun (from the
+second press), and the console's closing through the system's routine
+for the event, whose zero speeds must come before it begins. No real
+gamepad has been read yet.
 
 ### A scripted gamepad
 
@@ -1750,8 +1772,10 @@ by position need the swap.
   the program ends through `exit` (since 2026-12-13), and on Windows
   Ctrl+C and the console's other events end it that way (the start-up's
   handler); on Windows the start-up's crash report and its time limit
-  stop them too (2026-12-14). On Windows a second Ctrl+C, a stack
-  overflow and a process ended from outside leave them as they were. On
+  stop them too (2026-12-14), and so does its console handler on a second
+  Ctrl+C and before the exit-time functions after the console's closing,
+  a log-off or a shutdown (2026-12-16). On Windows a stack overflow and a
+  process ended from outside leave them as they were. On
   Linux every way out stops them: the kernel erases the effects a file
   owns when the file is closed, as it is when the process ends ("Rumble"
   under "Gamepads"; the kernel's documented rule, not measured here).
@@ -1761,7 +1785,15 @@ by position need the swap.
   system's default, without the exit-time functions; the Linux gamepad
   backend's motors stop all the same, since the kernel erases its effects
   when the process's files are closed, so Linux needs no handler for
-  them.
+  them. The port's other exit-time functions are skipped there too (the
+  sound device's close with the frames already rendered, the frame
+  file writer's last frame, the Vulkan backend's stop, the push buffer
+  recorder's file, the voice sound's end), and the window's close button
+  ends a Linux run the same way. A handler for that belongs to the Linux
+  start-up (`port/link/start.cpp` and `port/link/time_limit.c`, whose
+  thread already ends a timed run through `exit` from a signal), asked
+  of lane 7 on 2026-12-16; `port_host_interrupt` already runs a handler
+  the program sets.
 - **Console programs** (the demo player, the downloader) cannot be launched.
 - **Downloading content** needs Xbox Live (lane 14's stubs): the port only
   finds content already on the host.

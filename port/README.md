@@ -1080,11 +1080,18 @@ and the test's 102 checks of them pass under Wine (see "On Windows: the
 runtime's own names" in [runtime/README.md](runtime/README.md)). Thirteen
 test programs run as Windows programs: eleven of the runtime's Linux tests
 (all but the three that feed the Linux event-device backend), the test of
-the Windows gamepad backend (seven runs: against a stand-in for the
+the Windows gamepad backend (nine runs: against a stand-in for the
 system's gamepad library, switched off, with no library, under a script,
-with the system's own library, and two that end the program by a crash
-and by the start-up's time limit with a gamepad's motors running) and
-the host layer's test. Under Wine their 595 checks pass (582 before the
+with the system's own library, two that end the program by a crash
+and by the start-up's time limit with a gamepad's motors running, and,
+since 2026-12-16, two that end it by a console event with the motors
+running, Ctrl+C typed twice and the console's closing, where the
+start-up's console handler must stop the motors itself) and
+the host layer's test. With the start-up's own four programs, 17
+Windows programs make 686 checks in 114 runs on 2026-12-16, every one
+passing with each DLL (672 in 112 before the two console-event runs).
+Earlier counts, of the thirteen alone: under Wine their 595 checks
+passed (582 before the
 host layer's `asinf`, `log10f`, `fputc` and `stdout`, round 276; 580 before the
 game's shape of the fix-up was read through both kinds of type,
 2026-12-15; 522 before the
@@ -1179,7 +1186,9 @@ windows inside that part (round 243, on lane 2's branch).
 `HALO2_PORT_PIXEL_CODE` (round 243, on lane 2's branch) runs the
 software pixel stage's combiners as machine code written once a draw:
 `0` turns it off, `check` runs every span both ways and compares them
-bit for bit. `HALO2_PORT_RASTER_QUEUE`
+bit for bit. `HALO2_PORT_PIXEL_SPAN_LODS` (round 244, on lane 2's
+branch) works out a span's levels of detail four pixels at once
+(`0`: a pixel at a time). `HALO2_PORT_RASTER_QUEUE`
 (lane 2's draw queue, round 242, on lane 2's branch) has the software
 path's draws drawn behind the device's thread while the game goes on;
 it is off unless asked. The graphics device's
@@ -1219,10 +1228,10 @@ the host's way of doing a thing, turn on a measurement or a check, or
 name a file or a folder. Unset is the default. Every switch here is on
 main (2026-12-16: the port pull requests #2163 and #2166 brought the
 ones lanes had on their branches) but those marked *lane 2's branch*
-(on that lane's branch, not in a pull request yet), *lane 4's round
-357* (that lane's round under way when this list was written) or
-*round 284* (this lane's, on its branch); the test programs' own
-(`HALO2_PORT_TEST_*`) are left out.
+or *lane 4's branch* (committed on that lane's branch, not in a pull
+request yet; the round that made each is given) or *round 284* (this
+lane's, on its branch); the test programs' own (`HALO2_PORT_TEST_*`)
+are left out.
 
 | Switch | Folder | What it does |
 | --- | --- | --- |
@@ -1249,16 +1258,19 @@ ones lanes had on their branches) but those marked *lane 2's branch*
 | `HALO2_PORT_PIXEL_PLAN` | `graphics/` (lane 2) | unset or `1`: each draw's pixel program compiled once; `0`: the interpreter alone; `check`: both, compared bit for bit |
 | `HALO2_PORT_PIXEL_SPAN` | `graphics/` (lane 2) | unset or `1`: the compiled program shades four pixels of a row at once; `0`: one at a time |
 | `HALO2_PORT_PIXEL_CODE` | `graphics/` (lane 2; *lane 2's branch*, round 243) | unset or `1`: a draw's combiners run as machine code, written once for the draw; `0`: never (the C combiners for every span); `check`: each span run both ways from the same registers and compared bit for bit, with a count every 500 draws |
+| `HALO2_PORT_PIXEL_SPAN_LODS` | `graphics/` (lane 2; *lane 2's branch*, round 244) | unset or `1`: a span's levels of detail worked out four pixels at once where a triangle needs them at each pixel, its textures read once the span's last pixel has come (a span with a value that is not a number is done again a pixel at a time); `0`: each pixel's level as it comes, a pixel at a time |
 | `HALO2_PORT_RASTER_CENSUS` | `graphics/` (lane 2) | a file the software stage rewrites every two seconds: its draws counted by shape, with their pixels and time (a measurement only) |
 | `HALO2_PORT_RASTER_SHARED` | `graphics/` (lane 2) | the pixels of a draw's triangles' box below which the drawing thread draws it alone (default 16,384; a measurement switch, no pixel changes) |
 | `HALO2_PORT_RASTER_BANDS` | `graphics/` (lane 2) | the bands a shared draw may have, taken by the threads in turn (default four a thread, at most 64; no pixel changes) |
 | `HALO2_PORT_RASTER_QUEUE` | `graphics/` (lane 2; *lane 2's branch*, round 242) | `1`: the software path's draws queued behind the device's thread, drawn in order while the game's main thread goes on, until the device's next wait (no pixel changes); `notes`: the same with a line of counts every 4,096 waits; `check`: the same with each queued draw's texture bytes compared when it is drawn. Off unless set (unset or `0`: every draw drawn at once) |
 | `HALO2_PORT_VERTEX_PLAN` | `graphics/` (lane 4) | unset: each vertex program instruction decoded once; `0`: the words' interpreter; `check`: both, compared bit for bit |
 | `HALO2_PORT_VERTEX_REUSE` | `graphics/` (lane 4) | `0`: every index of an indexed draw runs its vertex again (default: once a draw) |
-| `HALO2_PORT_VERTEX_FOUR` | `graphics/` (lane 4; *lane 4's round 357*) | `0`: one vertex at a time (default: a draw from the vertex streams runs four vertices at once, one a lane of the host's four-wide registers, each the same steps as a vertex alone, when its program writes no constant and every operation is one the four-wide run knows) |
+| `HALO2_PORT_STREAM_PLAN` | `graphics/` (lane 4; *lane 4's branch*, round 358) | unset or `1`: a draw from the vertex streams works out once where each attribute lies in its vertex 0, with its stream's vertex size, type and count, and each vertex then reads only its attributes; `0`: all of it worked out again at every vertex, as before; `check`: both at every vertex, the registers compared bit for bit and the differences counted |
+| `HALO2_PORT_VERTEX_FOUR` | `graphics/` (lane 4; *lane 4's branch*, round 357) | `0`: one vertex at a time (default: a draw from the vertex streams runs four vertices at once, one a lane of the host's four-wide registers, each the same steps as a vertex alone, when its program writes no constant and every operation is one the four-wide run knows) |
+| `HALO2_PORT_VERTEX_WIDE` | `graphics/` (lane 4; *lane 4's branch*, round 358) | `0`: the four-vertex run's scalar operations (the move, the reciprocal, the clamped reciprocal, the reciprocal square root) done lane by lane, as in round 357 (default: on all four lanes at once, with the same bits) |
 | `HALO2_PORT_VULKAN_DEPTH_COLOUR` | `graphics/` (lane 4) | `0`: the depth buffer read as a colour texture goes through memory (default: made on the host device) |
 | `HALO2_PORT_VULKAN_TEXTURE_COMPARE` | `graphics/` (lane 4) | `0`: a texture's bytes hashed at every draw (default: compared with a copy) |
-| `HALO2_PORT_VULKAN_TEXTURE_EPOCH` | `graphics/` (lane 4; *lane 4's round 357*) | unset or `1`: a texture's bytes compared with its kept copy once in each of the memory's epochs (the epoch moves on wherever the game or the device may change the memory; a draw in the epoch of the texture's last compare or filling takes its image as it is); `0`: compared at every draw, as before; `check`: compared at every draw, with the compares the epoch would leave out counted, and those of them that found a change |
+| `HALO2_PORT_VULKAN_TEXTURE_EPOCH` | `graphics/` (lane 4; *lane 4's branch*, round 357) | unset or `1`: a texture's bytes compared with its kept copy once in each of the memory's epochs (the epoch moves on wherever the game or the device may change the memory; a draw in the epoch of the texture's last compare or filling takes its image as it is); `0`: compared at every draw, as before; `check`: compared at every draw, with the compares the epoch would leave out counted, and those of them that found a change |
 | `HALO2_PORT_VULKAN_WIDE_INTEGERS` | `graphics/` (lane 4) | `0`: the host device's 64-bit shader integers left off |
 | `HALO2_PORT_VULKAN_CLEAR_SOME` | `graphics/` (lane 4) | `0`: a clear of some of a pixel's channels (the back buffer's alpha alone) goes through the memory, as before (default: drawn on the host device's image) |
 | `HALO2_PORT_VULKAN_SHADOW_RAW` | `graphics/` (lane 4) | `0`: a shadow map's raw depths for the texel reader go through the memory, as before (default: made on the host device) |
@@ -1278,6 +1290,7 @@ ones lanes had on their branches) but those marked *lane 2's branch*
 | `HALO2_PORT_SOUND_TICK_MS` | `sound/` | how often the device's own thread renders while a host output plays (default 10 ms, 1 to 1,000; `0`: only at the game's calls, as before) |
 | `HALO2_PORT_WINDOW` and the `HALO2_PORT_WINDOW_*` switches | `window/` | the window on the host's display, the keyboard and mouse as a gamepad, and their settings (`window/README.md`) |
 | `HALO2_PORT_LINK_PAD` | `link/` | the link's own scripted pad (`--press`) |
+| `HALO2_PORT_WINPLAY_PREFIX` | `winplay/` (lane 6) | the folder of the Windows run harness's own Wine prefix (default: one in the user's cache folder; the harness refuses a folder inside the checkout) |
 
 ## What each compiler does with Microsoft's rules
 

@@ -546,6 +546,10 @@ WINDOWS_TEST_RUNS = {
                                             "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
         ("the time limit's motor stop", {"HALO2_PORT_TEST_MODE": "timed", "HALO2_PORT_WINDOWS_SECONDS": "5",
                                           "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
+        ("a second Ctrl+C's motor stop", {"HALO2_PORT_TEST_MODE": "interrupt-twice",
+                                           "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
+        ("the console's closing's motor stop", {"HALO2_PORT_TEST_MODE": "close",
+                                                 "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
     ],
     # the fix-up's test, and its way out: a fault the fix-up leaves, with
     # no handler of the test's, ends in the start-up's crash report
@@ -555,8 +559,13 @@ WINDOWS_TEST_RUNS = {
     ],
 }
 # a run that must end with another status than 0, by its mode: the
-# start-up's crash report ends a program with 3, its time limit with 5
-WINDOWS_TEST_STATUS = {"crash": 3, "timed": 5}
+# start-up's crash report ends a program with 3, its time limit with 5, a
+# console event with the system's 0xc000013a (the host sees its lowest
+# byte)
+WINDOWS_TEST_STATUS = {"crash": 3, "timed": 5, "interrupt-twice": 0xC000013A, "close": 0xC000013A}
+# the Windows test runs test.py types Ctrl+C in, by mode, as
+# WINDOWS_START_PRESSES: the line it waits for and how many times
+WINDOWS_TEST_PRESSES = {"interrupt-twice": ("waiting for Ctrl+C", 2)}
 # the script of the gamepad test's script run: one press early, which the
 # test waits for, and a step long after the test has ended, so the
 # script's thread is asleep, neither starting nor ending, when the
@@ -1281,9 +1290,19 @@ def run_windows(args):
                     (test_root / "script.txt").write_text(WINDOWS_TEST_SCRIPT)
                     test_env["HALO2_PORT_GAMEPAD_SCRIPT"] = "Z:" + str(test_root / "script.txt")
             mode = extra.get("HALO2_PORT_TEST_MODE")
-            output, code = run_under_wine([wine, str(exe)], log, out / (stem + (".%s" % mode if mode else "") + ".out"),
-                                          env=test_env, timeout=600,
-                                          preexec_fn=no_randomisation if test in FIXED_LAYOUT else None)
+            typed_problem = []
+            if mode in WINDOWS_TEST_PRESSES:
+                wait_line, presses = WINDOWS_TEST_PRESSES[mode]
+                output, code, typed = run_under_wine_terminal(
+                    [wine, str(exe)], log, out / (stem + ".%s.out" % mode), wait_line, presses, env=test_env,
+                    before_start=no_randomisation if test in FIXED_LAYOUT else None)
+                if typed != presses:
+                    typed_problem = ["Ctrl+C typed %d times, not %d" % (typed, presses)]
+            else:
+                output, code = run_under_wine([wine, str(exe)], log,
+                                              out / (stem + (".%s" % mode if mode else "") + ".out"),
+                                              env=test_env, timeout=600,
+                                              preexec_fn=no_randomisation if test in FIXED_LAYOUT else None)
             results = {}
             for line in output.splitlines():
                 m = re.match(r"^(PASS|FAIL) (\S+) (.*)$", line)
@@ -1309,9 +1328,9 @@ def run_windows(args):
                         report.append("  FAIL %s: %s" % (n, what))
             # a run whose checks all passed can still fail as a whole: the
             # wrong status, or no "done ok" (it ended before its last line)
-            whole = (["exit %s, not %d" % (code, WINDOWS_TEST_STATUS.get(mode, 0))]
-                     if code != WINDOWS_TEST_STATUS.get(mode, 0) else []) + \
-                (["no line 'done ok'"] if "\ndone ok" not in "\n" + output else [])
+            want_status = WINDOWS_TEST_STATUS.get(mode, 0) & 0xff
+            whole = (["exit %s, not %d" % (code, want_status)] if code != want_status else []) + \
+                (["no line 'done ok'"] if "\ndone ok" not in "\n" + output else []) + typed_problem
             if whole and not bad:
                 report.append("  FAIL %s%s: %s" % (family, ", %s" % shows if shows else "", "; ".join(whole)))
             status = status or (1 if bad or not checks or whole else 0)

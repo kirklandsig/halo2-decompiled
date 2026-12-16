@@ -11,7 +11,7 @@
    the test program, with its two calls exported under the system library's
    names); built without, it is the test.
 
-   The test runs in one of seven ways, by HALO2_PORT_TEST_MODE (test.py sets
+   The test runs in one of nine ways, by HALO2_PORT_TEST_MODE (test.py sets
    the variables of each):
    - (unset) the stand-in library: gamepads found at the start and later,
      every button, trigger and stick as the game reads it, the motor
@@ -30,7 +30,20 @@
      and the stand-in library hears the zero speeds: the test's last
      lines, "done ok" among them, are written from the library's call
      (after the time limit a second time, from the runtime's own stop at
-     exit). */
+     exit);
+   - "interrupt-twice" and "close": the same stand-in gamepad's motors
+     running, and an exit-time function of the test's own registered after
+     the runtime's motor stop at exit, so it runs before that stop. Then a
+     console event: test.py types Ctrl+C twice ("interrupt-twice"; the
+     first press's exit stops in the test's function, which never
+     finishes, and the second ends the process by the system's default),
+     or a thread of the test's calls the system's routine for the
+     console's closing ("close"; exit runs on the event's thread). The
+     start-up's handler stops the motors itself: on the second press, so
+     the library hears the zero speeds after the exit-time functions have
+     begun, and after the closing before exit, so it hears them before
+     they begin. Either way the status is the one the system gives a
+     program a console event ended (0xc000013a). */
 
 /* ---- what both sides share: the stand-in's gamepads ---- */
 
@@ -146,6 +159,8 @@ extern "C" __declspec(dllimport) void *__stdcall GetProcAddress(void *library, c
 extern "C" void *__stdcall GetModuleHandleA(const char *name) __asm__("_GetModuleHandleA");
 extern "C" char *__cdecl getenv(const char *name);
 extern "C" int __cdecl _flushall(void);
+extern "C" int __cdecl atexit(void (__cdecl *function)(void));
+extern "C" unsigned long __cdecl _beginthread(void (__cdecl *function)(void *), unsigned stack, void *data);
 
 #define FAKE_LIBRARY "port_fake_gamepads.dll"
 
@@ -368,6 +383,108 @@ static int run_way_out(bool crash, void *library)
 	return 1;
 }
 
+/* ---- the console's events: the start-up's handler stops the motors ---- */
+
+/* "interrupt-twice" (Ctrl+C typed twice) or "close" (the console closed) */
+static bool g_twice;
+/* set by the test's exit-time function, the first to run */
+static volatile long g_exit_begun;
+static volatile long g_heard;
+
+/* the stand-in library calls this after each motor speed it is sent once
+   the motors run. Its first call is the start-up's stop; any later one is
+   the runtime's own stop at exit (after the closing) */
+static void __cdecl event_heard(unsigned long number, unsigned short left, unsigned short right)
+{
+	if (g_heard)
+		return;
+	g_heard = 1;
+	TEST_CHECK("port_windows_gamepads_motors_off", g_twice
+		? "a second Ctrl+C stops the motors before the program ends"
+		: "the console's closing stops the motors before the program ends", number == 2 && left == 0 && right == 0);
+	TEST_CHECK("port_windows_gamepads_motors_off", g_twice
+		? "the stop comes after the first press's exit-time functions have begun (from the second press)"
+		: "the stop comes before the exit-time functions begin", g_twice ? g_exit_begun != 0 : g_exit_begun == 0);
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	_flushall();
+}
+
+/* the test's exit-time function: after the first Ctrl+C it never finishes
+   (the second press ends the process), after the closing it returns */
+static void __cdecl event_exit_function(void)
+{
+	g_exit_begun = 1;
+	printf(g_twice ? "exit-time function begins and does not finish\n" : "exit-time function runs\n");
+	_flushall();
+	if (g_twice)
+	{
+		Sleep(30000);
+		printf("exit-time function finished\n");
+		_flushall();
+	}
+}
+
+/* the system's routine for a console event (kernel32.dll's export, the
+   code the system's event thread runs: it calls the program's handlers),
+   with event 2, the console window closed */
+static void __cdecl event_close(void *unused)
+{
+	static const char *const libraries[2] = {"kernel32.dll", "kernelbase.dll"};
+	unsigned long (__stdcall *routine)(void *event) = 0;
+	(void)unused;
+	for (int i = 0; i < 2 && !routine; i++)
+	{
+		void *library = LoadLibraryA(libraries[i]);
+		if (library)
+			routine = (unsigned long (__stdcall *)(void *))GetProcAddress(library, "CtrlRoutine");
+	}
+	if (!routine)
+	{
+		printf("FAIL CtrlRoutine the system's routine for a console event was not found\n");
+		printf("done with failures\n");
+		_flushall();
+		return;
+	}
+	routine((void *)2);
+}
+
+/* the stand-in's number 2 plugged in, its motors set going through the
+   game's call, the test's exit-time function registered, then the event */
+static int run_console_event(bool twice, void *library)
+{
+	DWORD seen_in, seen_out;
+	static XINPUT_FEEDBACK feedback;
+	fake_motor_hook *hook = (fake_motor_hook *)GetProcAddress(library, "port_fake_motor_hook");
+	g_twice = twice;
+	TEST_CHECK("XInitDevices", "the stand-in library has its motor call's hook", hook != NULL);
+	g_fake[2].plugged_in = 1;
+	/* the runtime registers its motor stop at exit here */
+	XInitDevices(3, g_device_types);
+	wait_for_changes(1, 0, 5000, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "the stand-in's gamepad is in the first port", seen_in == 1 && seen_out == 0);
+	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	TEST_CHECK("XInputOpen", "opens the gamepad's port", pad != NULL);
+	if (pad)
+		rumble(pad, 3000, 6000, &feedback);
+	TEST_CHECK("XInputSetState", "the gamepad's motors run", pad && motors_reach(2, 3000, 6000));
+	if (test_failures || !hook)
+	{
+		printf("done with failures\n");
+		return 1;
+	}
+	TEST_CHECK("atexit", "takes the test's exit-time function", atexit(event_exit_function) == 0);
+	*hook = event_heard;
+	if (twice)
+		printf("waiting for Ctrl+C\n");
+	_flushall();
+	if (!twice)
+		_beginthread(event_close, 0, NULL);
+	Sleep(30000);
+	TEST_CHECK("port_windows_gamepads_motors_off", "the program ends before the test does", false);
+	printf("done with failures\n");
+	return 1;
+}
+
 /* ---- the stand-in library's gamepads ---- */
 
 int main()
@@ -394,6 +511,8 @@ int main()
 	}
 	if (mode && (test_same(mode, "crash") || test_same(mode, "timed")))
 		return run_way_out(test_same(mode, "crash"), library);
+	if (mode && (test_same(mode, "interrupt-twice") || test_same(mode, "close")))
+		return run_console_event(test_same(mode, "interrupt-twice"), library);
 
 	DWORD seen_in, seen_out;
 	static XINPUT_FEEDBACK feedback;
