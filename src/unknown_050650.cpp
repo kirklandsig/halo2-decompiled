@@ -477,12 +477,12 @@ static inline real actor_looking_normalize3d(vector3f *vector)
 
 void rotate_vector_146320(vector3f *v, vector3f const *axis, real sine, real cosine); /* inline in src/unknown_146240.cpp */
 
-/* function_1697c0 fills 0x5c bytes; the shared result type covers the first
-   0x4c (as unknown_1c20f0.cpp's collision buffer) */
+/* function_1697c0 fills 0x5c bytes, all of them in the shared result type
+   (include/unknown_0259a0.h); this file reads them through this
+   wrapper */
 struct s_collision_result_buffer_1697c0
 {
 	s_collision_result_1697c0 result;
-	byte unknown4c[0x5c - 0x4c];
 };
 // MATCH (was 24), M3 lane 3 r353. Five parts, each needed for the match:
 // (1) the shared rotation's dot is spelled i, j, k (0x146320 matches in every spelling), which numbers the
