@@ -284,6 +284,19 @@ vertex alone. A new host test runs random vertex programs through the
 stage, four at once and one at a time, against the words' interpreter
 (step 31). The section on round 358, below.
 
+Since round 359 the Vulkan backend can work out a triangle's level of
+detail only on the stages that stay flat across it
+(`HALO2_PORT_VULKAN_FLAT_LODS=1`). A stage whose level the shader works
+out at each pixel then gets -1, and its logarithm is taken only where
+the count of triangles past level 0 still needs it, so the count stays
+the same. On map C that took more of the main thread than the old way,
+which stays the default. The pixel test checks the new way against the
+old on Vulkan, and a new host test does so on random triangles (step 32).
+The pixel stage's shaders take a float to a whole number in whole-number
+steps on its bits, where the host device made each such conversion a
+pixel at a time; the numbers are the same as the software path's. The
+section on round 359, below.
+
 The software rasteriser shares a large draw (a rectangle of 16,384 pixels
 or more) between threads by rows, since round 337 (`graphics_raster.c`):
 since lane 2's round 239 the draw's rows are fixed bands (four for each
@@ -603,6 +616,29 @@ byte-identical with 8 threads and with 1.
    words' interpreter, bit for bit: none may differ, and the four-lane
    runs must have done scalar steps on all lanes at once and lane by
    lane.
+32. (round 359) the levels of detail on the flat stages alone:
+   `pixel_test.cpp` runs once more on Vulkan with
+   `HALO2_PORT_VULKAN_FLAT_LODS=check`, which works out every triangle
+   both ways (the flat stages alone, and the old way on every stage with
+   -1 then put on the stages worked out at each pixel). It compares the
+   record's levels bit for bit and the answer for the count past level 0.
+   The plain Vulkan run (the default, the old way) must work out none the
+   new way. The check must work out every triangle both ways, with some
+   stages worked out at each pixel among them, and find none different.
+   Its frames, drawn checksums and depth words must be the headless
+   device's, as in every other run. And `host/lod_test.c` (host C, linked with the
+   device's objects) runs 400,000 random triangles through both ways:
+   four random stages each (on or off, every texture mode, sizes,
+   filters, level counts, largest levels and level biases, some of them
+   numbers no rule of the device's makes), a random set of the flat
+   texture stages worked out at each pixel, and random changes of the
+   coordinates across a pixel (NaNs of both signs, infinities, zeros of
+   both signs, tiny and huge values among them). No level may differ in
+   any bit, and no answer may differ. One more run of `pixel_test.cpp`
+   on Vulkan takes the shaders' whole numbers by the host device's
+   conversion (`HALO2_PORT_VULKAN_WHOLE_BITS=0`, as before round 359):
+   its frames, drawn checksums and depth words must be the headless
+   device's, as the plain run's (the new steps) must.
 
 The test follows the game's start-up in lane 7's run order (create, first
 frame, release, push buffer size, create again, palette, start-up states,
@@ -650,9 +686,9 @@ run: no Windows host ran the image this round.)
 | `graphics_program.c` | the vertex stage (no game name of its own): the program memory the game loads its vertex programs into, and a vertex run through the selected program, instruction by instruction, on the host's processor; the fog output and (round 343) the point size output it leaves for the pixel stage; since round 352 each instruction decoded once into a step that fetches only the operands it reads (`HALO2_PORT_VERTEX_PLAN`: 0 the words' interpreter as before, `check` both compared at every vertex); since round 354 the address, exp and log steps take their whole numbers through `port_floorf` (`graphics.h`), not the library's floorf; since round 357 four vertices at once, one a lane of the host's four-wide float registers, each the same steps in the same order as one vertex alone, for a program that writes no constant and knows all its operations (`HALO2_PORT_VERTEX_FOUR=0`: one at a time); since round 358 the four-lane run's scalar operations 1 to 4 (the move, the reciprocal, the clamped reciprocal, the reciprocal square root) on all four lanes at once, with the same bits (`HALO2_PORT_VERTEX_WIDE=0`: lane by lane), a constant read once for all four lanes where it is not indexed, and only the outputs a vertex's result reads turned back to one vertex a lane |
 | `graphics_raster.c` | the triangles (no game name of its own): a primitive's vertices to triangles (lines as parallelograms and points as squares since round 343, with the point sprite's coordinates), the near plane's cut, the cut at the depth range on z (round 345), the cut at the guard lines, the cull mode, and the software rasteriser (colours, texture coordinates and the fog factor weighed through 1/w; through the pixel stage and the depth and stencil tests when the draw needs them; a large draw shared between threads by rows); a triangle's texture coordinate planes, depth plane and planes of u/w and v/w for the level at each pixel, which the backend takes too; the window z's plane with the depth offset (round 346, `port_triangle_z_plane`, both paths' depth on z) and the cut at the eye's plane (`port_clip_eye`) |
 | `graphics_pixel.c` | the pixel stage (no game name of its own): texture formats and their texels (swizzled, linear, palette, compressed blocks), address modes and filters, the mip levels and the level of detail (a triangle's, or a pixel's where it goes into the depth, and always a pixel's for a cube map and the dot-product reads), cube maps, volumes and their swizzled order (round 343), the texture modes (2D, volume, cube, coordinates as colour, the dot-product modes), the pixel program's register combiners and final combiner, the fog register's factor, the alpha test, the depth and stencil tests' state and compares, the depth offset (round 345), the stencil operations, the blend; the texel decoder the backend's texture images are made with |
-| `graphics_vulkan.c` | the Vulkan drawing backend, off unless `HALO2_PORT_GRAPHICS=vulkan` (no game name of its own): the loader, the host device, an image per colour target and one for the depth and stencil buffer, the clears, the drawing pipeline and its SPIR-V shaders, the pixel stage's shaders made per shape and its draws (the textures as host images with their levels, samplers, a uniform buffer slot per draw, the blend, depth and stencil tests as pipeline state, a pass with the depth buffer), the copies to and from the memory, the images dropped when the game hands their memory on (round 343), a pass with the depth buffer's image alone for the draws that write no colour (round 346), an image of a swizzled target in rows, its pixels swizzled at the memory's side alone, and read as its own texture (round 348), the check; since round 349 a vertex ring of 32 MB and 4,096 uniform slots, the textures' hash in four lanes, a draw's render pass kept open for the next draw into the same target, and the counts of `graphics_time.c`; since round 350 two command buffers with a fence each, the present's commands given without a wait (`port_vk_submit`) and every other wait through `port_vk_flush`, which waits for them too; since round 351 an image kept for each shape of target over shared memory with the pixels carried from one to the next on the host device (the carry buffer), a target copied on the host device for a draw into it that reads it, and the rings in a part for each command buffer; since round 352 the depth buffer's words made on the host device for a draw that reads its memory as a colour texture (a compute shader), each texture's bytes compared at a draw with a copy kept from its last filling in place of their hash, the uniform buffer and the corners' buffer given to the vertex shader too, and the device's 64-bit integers in shaders turned on when it has them (`wide_integers` in the shader key); since round 353 a clear of some channels drawn through the drawing pipeline of its colour write mask, a shadow map's raw depths made from the depth image by the compute shader into a float image (`HALO2_PORT_VULKAN_SHADOW_RAW`, and `HALO2_PORT_VULKAN_CLEAR_SOME` for the clears: 0 the way through the memory), a change stamp for each image so that depths made at one draw serve the next while it is unchanged, the copies back counted by kind, and a parked depth image's words carried on the host device (`HALO2_PORT_VULKAN_DEPTH_CARRY`); since round 354 a pixel stage triangle written as three corners of 32 floats and a record of 64 (160 floats, was 288), with one over its area and one over each corner's w worked out once a triangle, its pipelines with no vertex input, and a wait for the software path's queued draws before the backend reads or writes the memory; since round 355 the depth attachment's read in order asked of the host device (`HALO2_PORT_VULKAN_DEPTH_READ=0`: not asked), the depth image's view of its depth part as binding 7, the pass with the colour image and the depth buffer's with the depth image as its second input attachment, and the shapes with the early depth test (`port_vk_depth_read_of`: on z or w, the pass with colour, the function, the stencil left as it was); since round 357 the shapes' and the pipelines' tables searched by each key's hash first (a key compared whole only with an entry of the same hash), the counts of the memory compared with the kept copies, and a texture's bytes compared once in each of the memory's epochs (`HALO2_PORT_VULKAN_TEXTURE_EPOCH`: 0 at every draw as before, `check` at every draw with the misses counted), the epoch moved on where the backend writes the memory |
+| `graphics_vulkan.c` | the Vulkan drawing backend, off unless `HALO2_PORT_GRAPHICS=vulkan` (no game name of its own): the loader, the host device, an image per colour target and one for the depth and stencil buffer, the clears, the drawing pipeline and its SPIR-V shaders, the pixel stage's shaders made per shape and its draws (the textures as host images with their levels, samplers, a uniform buffer slot per draw, the blend, depth and stencil tests as pipeline state, a pass with the depth buffer), the copies to and from the memory, the images dropped when the game hands their memory on (round 343), a pass with the depth buffer's image alone for the draws that write no colour (round 346), an image of a swizzled target in rows, its pixels swizzled at the memory's side alone, and read as its own texture (round 348), the check; since round 349 a vertex ring of 32 MB and 4,096 uniform slots, the textures' hash in four lanes, a draw's render pass kept open for the next draw into the same target, and the counts of `graphics_time.c`; since round 350 two command buffers with a fence each, the present's commands given without a wait (`port_vk_submit`) and every other wait through `port_vk_flush`, which waits for them too; since round 351 an image kept for each shape of target over shared memory with the pixels carried from one to the next on the host device (the carry buffer), a target copied on the host device for a draw into it that reads it, and the rings in a part for each command buffer; since round 352 the depth buffer's words made on the host device for a draw that reads its memory as a colour texture (a compute shader), each texture's bytes compared at a draw with a copy kept from its last filling in place of their hash, the uniform buffer and the corners' buffer given to the vertex shader too, and the device's 64-bit integers in shaders turned on when it has them (`wide_integers` in the shader key); since round 353 a clear of some channels drawn through the drawing pipeline of its colour write mask, a shadow map's raw depths made from the depth image by the compute shader into a float image (`HALO2_PORT_VULKAN_SHADOW_RAW`, and `HALO2_PORT_VULKAN_CLEAR_SOME` for the clears: 0 the way through the memory), a change stamp for each image so that depths made at one draw serve the next while it is unchanged, the copies back counted by kind, and a parked depth image's words carried on the host device (`HALO2_PORT_VULKAN_DEPTH_CARRY`); since round 354 a pixel stage triangle written as three corners of 32 floats and a record of 64 (160 floats, was 288), with one over its area and one over each corner's w worked out once a triangle, its pipelines with no vertex input, and a wait for the software path's queued draws before the backend reads or writes the memory; since round 355 the depth attachment's read in order asked of the host device (`HALO2_PORT_VULKAN_DEPTH_READ=0`: not asked), the depth image's view of its depth part as binding 7, the pass with the colour image and the depth buffer's with the depth image as its second input attachment, and the shapes with the early depth test (`port_vk_depth_read_of`: on z or w, the pass with colour, the function, the stencil left as it was); since round 357 the shapes' and the pipelines' tables searched by each key's hash first (a key compared whole only with an entry of the same hash), the counts of the memory compared with the kept copies, and a texture's bytes compared once in each of the memory's epochs (`HALO2_PORT_VULKAN_TEXTURE_EPOCH`: 0 at every draw as before, `check` at every draw with the misses counted), the epoch moved on where the backend writes the memory; since round 359 a triangle's levels of detail on the flat stages alone behind a switch (`port_vulkan_flat_lods`; `HALO2_PORT_VULKAN_FLAT_LODS`: 1 so, unset or 0 on every stage as before, `check` both ways and compared) |
 | `graphics_lod.h` | a cube map's face and place, and the level of detail of the reads whose place is worked out at the pixel (a cube map at a direction, a flat texture or a cube map at dot products, a cube map at a reflection): written once and compiled twice, as C arithmetic in `graphics_pixel.c` and as SPIR-V instructions in `graphics_shader.c` |
-| `graphics_shader.c` | the backend's pixel stage shaders (no game name of its own): SPIR-V words made from a pixel program's shape, the texture modes, the textures read at an explicit level of detail with the shader's own filter, address modes and border colour (round 342), the pixel's colours and coordinates weighed from the triangle's corners (round 342; since round 343 on any host, the edges in pairs of 32-bit integers) (worked out at the pixel where the corners' w differ, inside a branch, and always for a cube map and the dot-product reads), a cube map as six layers with the face chosen in the shader, a volume as layers with its eight texels weighed in the shader (round 343), a depth texture through the shadow compare at each texel (round 344), the combiners, the final combiner, the fog factor, the alpha test and the depth on w from the triangle's plane (on z too since round 346, from the z plane), step for step as `graphics_pixel.c` works them; since round 354 the vertex shader reads its corner and its triangle's record from the corners' buffer by the vertex's number (no vertex inputs), and the weighing through 1/w takes one over the area and one over each corner's w from the buffer instead of working them out at every pixel; since round 355 the depth word worked out first and the early depth test (`port_depth_whole_ids`, `port_depth_test_ids`), and lane 2's four speed changes of its round 240 (the wide edge to a float in six steps, the texel bytes' conversion behind a branch, the corners read four floats at a time, the short paths for wrap and clamp) |
+| `graphics_shader.c` | the backend's pixel stage shaders (no game name of its own): SPIR-V words made from a pixel program's shape, the texture modes, the textures read at an explicit level of detail with the shader's own filter, address modes and border colour (round 342), the pixel's colours and coordinates weighed from the triangle's corners (round 342; since round 343 on any host, the edges in pairs of 32-bit integers) (worked out at the pixel where the corners' w differ, inside a branch, and always for a cube map and the dot-product reads), a cube map as six layers with the face chosen in the shader, a volume as layers with its eight texels weighed in the shader (round 343), a depth texture through the shadow compare at each texel (round 344), the combiners, the final combiner, the fog factor, the alpha test and the depth on w from the triangle's plane (on z too since round 346, from the z plane), step for step as `graphics_pixel.c` works them; since round 354 the vertex shader reads its corner and its triangle's record from the corners' buffer by the vertex's number (no vertex inputs), and the weighing through 1/w takes one over the area and one over each corner's w from the buffer instead of working them out at every pixel; since round 355 the depth word worked out first and the early depth test (`port_depth_whole_ids`, `port_depth_test_ids`), and lane 2's four speed changes of its round 240 (the wide edge to a float in six steps, the texel bytes' conversion behind a branch, the corners read four floats at a time, the short paths for wrap and clamp); since round 359 a float taken to a whole number in whole-number steps on its bits (`port_whole`; `HALO2_PORT_VULKAN_WHOLE_BITS=0`: the host device's conversion, as before) |
 | `vulkan_api.h` | the part of the Vulkan interface the backend uses, declared from the public specification (the host needs no Vulkan development package); the fence and its four calls since round 350; the image-to-image copy since round 351; the compute pipeline, its dispatch, push constants and the memory barrier since round 352; the 32-bit float format, the red part's swizzle and the buffer-to-buffer copy since round 353; since round 355 the extension's two flags for the depth read in order |
 | `graphics_push.c` | 13 names: the push buffer size and segment size, the space requests, the start and end of a push, fences, the lazy vertex state, the kick, the busy test, the vertex cache flush and callbacks; since round 354 the busy test and a callback wait for the software path's queued draws first; since round 357 the busy test and a callback (after it runs) move the memory's epoch on |
 | `graphics_visibility.c` | 2 calls: ending a visibility test and reading its result; the pixel count the game's own push words clear and turn on, the draws' pixels added to it (the software path's, and the backend's occlusion queries'), the log of a run's tests; since round 354 a draw's count, while a test counts, waits for the software path's queued draws first |
@@ -662,9 +698,10 @@ run: no Windows host ran the image this round.)
 | `graphics_memory.c` | the video memory window (mapped at its two addresses through port/runtime's calls), format sizes, face and level layout, the headers the device creates (no game name of its own) |
 | `graphics_record.c` | the push recorder: off unless `HALO2_PORT_PUSH_RECORD` names a file (no game name of its own) |
 | `graphics_time.c` | where a frame's time goes (round 349; no game name of its own): the drawing thread's time split into the device's parts (the game's own code being the time in none), the waits for the host device by the part that asked, and what the backend recorded (render passes, framebuffer switches, barriers, copies); totals in the frame file's notes, a row per presented frame with `HALO2_PORT_GRAPHICS_TIMES`; since round 351 the measured thread is kept by its id, with no thread-local variable; since round 357 the parts are timed only when the times' file or the frame file asks (no clock read otherwise) |
-| `device_test.cpp`, `test.h`, `test.py` | the test and its build (since round 346 `test.py` also wants `pixel_test.cpp`'s depth words, the checksums of the light passes' map after each of its checks, the same in every way; since round 350 the window's line at the end of each frame test, its runs on the dummy driver and the presents without a wait; since round 351 the frame file written off the frame's path with no interval, and a run of each frame test with the rings' parts used up every few triangles; since round 352 the draw and pixel tests' runs with the vertex stage as before and with its check, the frame test's run with the notes alone, and the pixel test's run on Vulkan with the textures' hash); since round 353 the frame file without a number found among the frames whose checksums the `drawn N` lines give too; since round 354 the waits for the software path's queued draws in each frame test's headless, Vulkan and checked runs (step 25); since round 355 the pixel test's run on Vulkan without the early depth test and the count of the shapes with it (step 26); since round 356 the frame file without a number checked as the frame its notes name, and the draw and pixel tests' runs at the frame each knows only by its drawn line (step 27); since round 357 the pixel test's run on Vulkan with the epoch's check, and the count of the compares the epoch left out (step 28), and the draw test's vertices four at once (step 29); since round 358 the draw test's scalar steps on four lanes at once and its stream reads worked out once a draw, with their checks (step 30) |
+| `device_test.cpp`, `test.h`, `test.py` | the test and its build (since round 346 `test.py` also wants `pixel_test.cpp`'s depth words, the checksums of the light passes' map after each of its checks, the same in every way; since round 350 the window's line at the end of each frame test, its runs on the dummy driver and the presents without a wait; since round 351 the frame file written off the frame's path with no interval, and a run of each frame test with the rings' parts used up every few triangles; since round 352 the draw and pixel tests' runs with the vertex stage as before and with its check, the frame test's run with the notes alone, and the pixel test's run on Vulkan with the textures' hash); since round 353 the frame file without a number found among the frames whose checksums the `drawn N` lines give too; since round 354 the waits for the software path's queued draws in each frame test's headless, Vulkan and checked runs (step 25); since round 355 the pixel test's run on Vulkan without the early depth test and the count of the shapes with it (step 26); since round 356 the frame file without a number checked as the frame its notes name, and the draw and pixel tests' runs at the frame each knows only by its drawn line (step 27); since round 357 the pixel test's run on Vulkan with the epoch's check, and the count of the compares the epoch left out (step 28), and the draw test's vertices four at once (step 29); since round 358 the draw test's scalar steps on four lanes at once and its stream reads worked out once a draw, with their checks (step 30); since round 359 the pixel test's run on Vulkan with the flat stages' levels of detail checked against the old way, and the host tests' lines by kind (step 32) |
 | `record_test.cpp` | the push recorder's test |
 | `host/program_test.c` | the vertex stage on random vertex programs (round 358): host C, built with the device's command and linked with its objects (one folder down, so the game's link never takes it): every operation, NaNs and infinities among the values, four vertices at once and one at a time, each vertex compared with the words' interpreter bit for bit by the vertex plan's check (step 31) |
+| `host/lod_test.c` | the Vulkan backend's levels of detail on the flat stages alone (round 359): host C, built and linked as `host/program_test.c` is: 400,000 random triangles (random stages, settings and coordinate changes, NaNs and infinities among them), each worked out both ways, the levels compared bit for bit and the answer past level 0 compared (step 32) |
 | `frame_test.cpp` | the frame's pixels, run on the headless device and on the Vulkan backend; the backend's image dropped when the game hands its memory on; since round 349 the flip (the test keeps a copy of each buffer and compares the frame presented through a lock of the front buffer; `draw_test.cpp` the same); since round 353 the clears of some channels drawn on the backend's image with no copy back |
 | `draw_test.cpp` | the first geometry: immediate primitives (lines and points among them), push words and draws from vertex streams through the game's built-in vertex program, run as `frame_test.cpp` is; since round 352 the vertices a draw through indices reuses; since round 357 the count of the vertices run four at once at its end; since round 358 the counts of the scalar steps on all four lanes at once and of the stream draws whose reads were worked out once |
 | `pixel_test.cpp` | the pixel stage: the game's font and pixel program, texture formats, filters, blend modes, the alpha test, the cull mode, the depth test, colours and texture coordinates weighed through 1/w, the stencil test and operations, cube maps and the dot-product texture modes, the mip levels (a cube map's and the dot-product reads' too), a cube map on a flat stage, a flat texture on a cube stage, volumes, a volume on a cube stage and a shadow map (round 344), the light passes' depth range and depth offset (round 345), slanted casters, the eye's plane with no depth test and a swizzled render target (round 346), a swizzled target drawn by the backend and read back as a texture (round 348), triangles far outside the window, border colours and fog, a point sprite, the backend's host shaders and its pixel stage draws, run as `frame_test.cpp` is; since round 351 two targets of different shapes over one block of memory, and a target read as a texture by a draw into it; since round 352 the depth buffer's memory read as a 32-bit colour texture, and a texture written again between two draws of a frame; since round 353 a shadow map drawn again and read in two draws with no lock between, and a depth target's image parked for a colour target over its memory; since round 355 the count of the shapes with the early depth test at its end; since round 357 the wait before the texture written again (as the game waits), and the epoch's counts at its end |
@@ -3597,6 +3634,21 @@ queue's, the switch is lane 2's, on its branch until its round 243 is
 on main; the software path is the one that reads it (the Vulkan
 backend's shaders do not).
 
+**Lane 2's span levels of detail and their switch (its round 244).**
+Lane 2's `graphics_pixel.c` of its round 244 works out a span's levels
+of detail for its four pixels at once, where a triangle's stages need a
+level at each pixel (weighed through 1/w) and the draw's pixels go a
+span at a time, when `HALO2_PORT_PIXEL_SPAN_LODS` allows: unset or `1`
+on; `0`, each pixel's levels worked out as it comes, as before. A span
+in which a level's input is not a number is redone pixel by pixel the
+old way, so every pixel is the same either way. With the pixel plan's
+check (`HALO2_PORT_PIXEL_PLAN=check`) the standard error's check lines
+also give the spans worked out at once and those of them redone pixel
+by pixel (with the check's other counts, every 500 draws, at a
+difference and at the end). The switch is lane 2's, on its branch until
+its round 244 is on main; the software path reads it (the Vulkan
+backend's shaders work out each pixel's level themselves).
+
 **The plan's calls (lane 2's request 4 of its round 240).** `graphics.h`
 declares the last four of the plan's thirteen calls beside the others:
 the three span calls (`port_pixel_plan_spans`,
@@ -4025,6 +4077,152 @@ source still does not give (the section on round 348). Every run of
 the round (seven) went through maps A, B and C to its time limit with no
 missing name. The first, round 357's `port/` on main's sources, reached
 map C at 424 s.
+
+### The flat stages' levels of detail, map C's pixel work and whole numbers from a float's bits (round 359)
+
+Round 358 left map C's frame rate to the host device's shading. This
+round measured that work, took lane 2's request 4 of its round 244 (the
+levels of detail on the main thread) and made one change to the pixel
+stage's shaders.
+
+**Map C's pixel work.** The software path counted map C's draws by shape
+(lane 2's census, 13 minutes of map C):
+- 56 shapes; 1.00 billion pixels shaded and 0.86 billion more that
+  failed the depth test, so about 46% of the pixels rasterised were
+  hidden;
+- less-or-equal depth draws took 57.6% of the drawing threads' time and
+  equal ones 32.6%;
+- shapes with eight combiner stages took 39.2% and those with four
+  27.8%. The largest single shape (12.9%) has four stages, a cube map on
+  the second, the equal depth test, an adding blend and fog;
+- no stage read with the point filter.
+
+On Vulkan (llvmpipe, under a load of 110 to 200 from other lanes),
+lane 2's sampler gave on map C:
+- the compiled shaders 83% of all the processor time and the main
+  thread 7.8%, at 1.4 to 3.2 frames a second;
+- 86% of the shaders' samples fell in the compiled code (a scratch
+  preload kept a copy of the host device's code pages, so the samples
+  could be placed);
+- the largest shader took 16.3% of that. Small routines of their own,
+  most of them a four-float image's texel read (one pixel at a time
+  through each lane), took 37.7%;
+- in the largest shader the first part (the corners' reads and the
+  weighing) took 42% of its samples. It reads the corners' buffer with
+  66 gathers for every eight pixels, as the triangle's place in the
+  buffer is a flat input, which the host device takes as different at
+  each pixel;
+- every float-to-whole-number conversion in it was done a pixel at a
+  time: 528 scalar conversions for its 66 conversions of eight pixels,
+  each with two compares (the host compiler's saturating conversion).
+
+**The levels of detail on the flat stages alone (lane 2's request 4 of
+its round 244).** For each triangle the backend called `port_pixel_lods`,
+which works out every stage's level of detail. Then, for a stage whose
+level the shader works out at each pixel (`port_triangle_lod_planes`'
+stages), the record's level was set to -1. The work on those stages was
+wasted, but for one thing: `port_pixel_lods` also answers whether any
+stage reads past level 0, and the notes count those triangles. The new
+`port_vulkan_flat_lods` (`graphics_vulkan.c`, with
+`HALO2_PORT_VULKAN_FLAT_LODS=1`) works out the stages that stay flat as
+before. It puts -1 in the record for the others and works out their
+level only where the count still needs it. It skips that work where:
+- a stage before it already counts;
+- the stage reads no levels (`port_stage_lod` comes above 0.25 only
+  where the stage reads its levels);
+- it holds a largest level of 1 or more (then the level is that or
+  above, so past level 0);
+- it has no level bias and its rho is not above 1 (not minified, so 0).
+
+Only the rest take the logarithm. Unset or `0` works out every stage as
+before (the default, below); `check` does both (the old way's levels
+drawn), compares the record's levels bit for bit and the answer, and
+tells any difference on the standard error. The notes give the
+triangles worked out the new way, the stages worked out at each pixel
+among them, how many of those still took the logarithm, and with the
+check the triangles compared and those different.
+- A new host test (`host/lod_test.c`, step 32) runs 400,000 random
+  triangles both ways. Of the 320,531 stages worked out at each pixel
+  among them, 75,768 still took the logarithm. None of the levels or
+  answers differed. Three faulty copies of the new function (without
+  the largest-level rule, without the bias rule, the wrong number for
+  "reads its levels") failed it (70, 640 and 45,318 answers different).
+- In the game the check found no difference. The final checked run
+  worked out 9.24 million triangles both ways on maps A and B (with the
+  graphics check on, it did not reach map C in its 1,200 s); an earlier
+  run, stopped at 540 s, had done 9.93 million, into map C. Among the
+  final run's triangles, 16.6 million stages were worked out at each
+  pixel, and 2.56 million of those still took the logarithm.
+- It saves nothing on map C. Lane 2's sampler, over map C (runs side by
+  side, 600 to 1,190 s), counted the level-of-detail work and the
+  helpers it calls. The new way took 1,448 and 1,537 samples in two
+  runs, and the maths library 464 and 517. The old way took 919, and the
+  maths library 612.
+  - The new way takes about a quarter fewer logarithms, but the steps
+    it shares with the software path (`port_stage_lod_numbers`,
+    `port_stage_lod`, `port_pixel_mode_looks_up`) are calls from
+    `graphics_vulkan.c`, where `port_pixel_lods` (`graphics_pixel.c`)
+    has them inlined.
+  - Most of the work is on the flat stages, which both ways do.
+  - In all, the new way cost about 0.6 ms a frame more on the main
+    thread (22 to 23 ms a frame), so the old way stays the default.
+  - The logarithms it skips came to about 0.25 ms a frame. To gain that,
+    the shared steps would have to be inlined in this file too, for
+    instance as inline functions in a header from `graphics_pixel.c`'s.
+
+**Whole numbers from a float's bits.** The pixel stage's shaders take a
+float to a whole number in eleven places: the triangle's place in the
+corners' buffer, the corners' and the pixel's places in steps, the
+textures' sizes, each texel's place, the level and the cube map's face.
+llvmpipe on the 32-bit host made each OpConvertFToS a saturating
+conversion, done a pixel at a time. Each is now made by `port_whole`
+(`graphics_shader.c`) in whole-number steps on the float's bits:
+- the exponent and the 24 bits of the number;
+- from 2 to the 23 up, the number shifted up, below it shifted down,
+  below 1 nothing;
+- then the sign;
+- at 2 to the 31 or more either way, an infinity or not a number,
+  0x80000000.
+
+That is the truncation the software path's `(long)` of a float gives on
+the host's processor, out-of-range values included. The host device's
+saturating conversion had given 0x7fffffff for a large positive number
+and 0 for not a number; no check has found a frame with such a place. A scratch
+program compared the steps (worked in C) with the processor's conversion
+for all 2^32 floats, through both its SSE and its x87 units: none
+differed. `HALO2_PORT_VULKAN_WHOLE_BITS=0` uses OpConvertFToS as before.
+The pixel test runs once with the switch at 0 (step 32). Every Vulkan
+run, the one checked against the memory among them, draws the same frames
+byte for byte either way.
+
+In the game, two runs started side by side from one image, one with the
+switch at 0, reached map C at 444 and 445 s. Over map C (600 to 1,190 s):
+- the host device's compiled code took 519 ms of processor time a frame
+  against 564 (-7.9%; lane 2's sampler, the code placed by its kept
+  pages);
+- its threads in all took 422 ms against 458 (-7.8%); on map A -8.8%;
+- both ran 3.3 frames a second: at that load llvmpipe had the
+  processors it asked for;
+- the compiled code was 1.39 million instructions against 1.53 million
+  (-8.9%), with 1,920 scalar conversions left elsewhere in it, against
+  27,704.
+
+**Lane 2's span switch.** `HALO2_PORT_PIXEL_SPAN_LODS` (lane 2's round
+244) is described beside `HALO2_PORT_PIXEL_CODE`, above, as lane 2
+asked.
+
+**What is left on map C's pixel work:**
+- the texel reads: the textures are four-float images, and the host
+  device reads each tap a pixel at a time through a routine of its own
+  (37.7% of the compiled code). Bytes would be one read for four taps,
+  but a texel's value is the software path's division (k/255 and so
+  on), and a byte image's own conversion differs from it for about half
+  the values, so each channel would need an exact step;
+- the corners' gathers: the triangle's place is the same for every pixel
+  the host device shades in one call, but the shader cannot say so
+  without the subgroup operations of Vulkan 1.1;
+- the hidden pixels (46% of those rasterised): the early depth test
+  (round 355) already ends most of them after the first part.
 
 ### Volumes and a flat texture read as a cube map (round 343)
 

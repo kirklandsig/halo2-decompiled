@@ -1279,6 +1279,15 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 				"memory may change), with the epoch's check those it would leave out and of them with a change, the "
 				"epoch\t%llu, %llu, %llu, %llu\n", epochs[0], epochs[1], epochs[2], epochs[3]);
 		}
+		{
+			/* round 359: the levels of detail on the flat stages alone */
+			unsigned long long flat[5] = {0, 0, 0, 0, 0};
+			if (port_vulkan_on())
+				port_vulkan_flat_lod_counts(flat);
+			PORT_NOTE(file, "triangles' levels of detail worked out on the flat stages alone, stages worked out at each "
+				"pixel among them, of those with the logarithm for the count past level 0, with the check triangles "
+				"compared and different\t%llu, %llu, %llu, %llu, %llu\n", flat[0], flat[1], flat[2], flat[3], flat[4]);
+		}
 	}
 	/* round 353 */
 	{

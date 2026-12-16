@@ -4153,6 +4153,15 @@ int main()
 		port_vulkan_texture_epoch_counts(epochs);
 		printf("texture epochs %llu %llu %llu %llu\n", epochs[0], epochs[1], epochs[2], epochs[3]);
 	}
+	/* round 359: the triangles' levels of detail on the flat stages alone,
+	   the stages worked out at each pixel among them, of those with the
+	   logarithm for the count; with the check, compared and different, for
+	   test.py */
+	{
+		unsigned long long flat[5] = {0, 0, 0, 0, 0};
+		port_vulkan_flat_lod_counts(flat);
+		printf("flat lods %llu %llu %llu %llu %llu\n", flat[0], flat[1], flat[2], flat[3], flat[4]);
+	}
 	printf("done %d failures\n", test_failures);
 	return test_failures ? 1 : 0;
 }

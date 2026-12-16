@@ -1176,6 +1176,21 @@ void port_vulkan_lookup_counts(unsigned long long counts[3]);
    would have left out and of them those that found a change; and the
    epoch now (the epochs so far) */
 void port_vulkan_texture_epoch_counts(unsigned long long counts[4]);
+/* round 359 (lane 2's request 4 of its round 244): the triangles whose
+   levels of detail were worked out on the flat stages alone
+   (HALO2_PORT_VULKAN_FLAT_LODS), the stages worked out at each pixel
+   among them, of those the ones that still took the logarithm for the
+   count of triangles past level 0; with its check, the triangles
+   compared with the old way and those different */
+void port_vulkan_flat_lod_counts(unsigned long long counts[5]);
+/* round 359: a triangle's levels of detail as port_pixel_lods gives them,
+   but on the stages worked out at each pixel (per_pixel, a bit each),
+   which take -1 with no logarithm; returns port_pixel_lods' answer (a
+   stage reads past level 0). The backend's triangle loop calls it with
+   HALO2_PORT_VULKAN_FLAT_LODS at 1 or check (the old way is the
+   default); host/lod_test.c checks it against port_pixel_lods. */
+int port_vulkan_flat_lods(struct port_pixel_state const *state, float const dtdx[4][4], float const dtdy[4][4],
+	DWORD per_pixel, float lods[PORT_TEXTURE_STAGES]);
 /* round 353: a clear of some channels about to be done in the memory
    (counted by kind), and the copies back by kind as the notes' text */
 void port_vulkan_clear_kind(DWORD physical, DWORD mask);
