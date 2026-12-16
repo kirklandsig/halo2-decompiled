@@ -382,7 +382,11 @@ Thank you to everyone who has contributed to this project so far:
   through one global at both lookups (#2028); and measured rules of the
   compiler's operand order, register ties and stack frame slots, with the
   open functions each one compiler decision from a match
-  (`docs/C2_ORDER_RULES.md`, #2075).
+  (`docs/C2_ORDER_RULES.md`, #2075); and the matches of 0x508d0, the liquid
+  arc draw (#2124, after notes on its inline decisions in #2122), 0x195ed0,
+  which records through the results object (#2126), and 0x1ea5b0 (#2128);
+  and notes recording the trials on 0xe24f0 (#2135), 0x260670 and 0x21fa80
+  (#2140).
 - [@Roasted-Codes](https://github.com/Roasted-Codes): the first contributor
   matches in Havok, the physics library, and more than 200 of its functions in
   all: its collision-pair dispatch and collision agents, constraint
@@ -435,13 +439,17 @@ Thank you to everyone who has contributed to this project so far:
   in its one array (#2020) and the window manager's nine words as its fields
   (#2024); and retail's store and load order in three matched functions,
   0x40e90 (#2025), 0x33980 (#2026) and 0x1c810 (#2029), so that more of the
-  globals they use sit where retail's do.
+  globals they use sit where retail's do; and tools that list where a shared
+  object's address fields disagree with retail, keeping same-named symbols
+  apart (`tools/address_fields.py`, #2114 and #2115).
 - [DigitalEpidemic](https://github.com/DigitalEpidemic): the matches of
   0xa5a60 (#1995), the last unmatched function in its file, and 0x2bcd0
   (#2063, with 0x25dc0 moved unchanged into its own file built with `/Ob1`,
   as retail's out-of-line calls to it show), macOS
-  support (through Wine) in both Xbox SDK build launchers (#1979), and notes
-  recording the trials on 0x8c5f0 (#1998).
+  support (through Wine) in both Xbox SDK build launchers (#1979), notes
+  recording the trials on 0x8c5f0 (#1998), 0xb7430 built as retail with its
+  file's `/Ob1` flag and entry order (#2109), and `check.py --compare-reports`,
+  which compares two saved full-check reports by retail address (#2145).
 
 [@kirklandsig](https://github.com/kirklandsig) maintains the project: runs the
 build, reviews and merges every pull request, and keeps the

@@ -76,7 +76,7 @@ All 17 are library code, which this project does not decompile (see
 | Count | What |
 | --- | --- |
 | 11 | the Bink video library |
-| 6 | other library code: the page allocator's constructor and destructor, a heap constructor, two decompression functions and one graphics helper |
+| 6 | other library code: the page allocator's constructor and destructor, the network heap's constructor, a compression writer and its checksum, and a block reader |
 
 No game function is unresolved any more. The 8 game functions that were
 missing on 2026-12-04 now have code in the game build (some as drafts, see
