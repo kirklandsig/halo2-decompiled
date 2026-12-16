@@ -1404,6 +1404,13 @@ void function_146de0(void)
 // offset with a gap or span on success 125/125, gap after retry 131, short endpoints
 // on success 123. The 131 recovers size in EBP and block in EDI through the pump test.
 // The update remains a call even on the two 411-byte forms (120 and 123).
+// F647. Signed forward gap on success or at construction 126/127, as a span on success
+// or after retry 120/143. Including the last occupied unit 143/145. Skipping the partial
+// first unit 114/130, splitting by remainder sign 114/135, normalized gap and span 127/135.
+// Both 114 forms at 392 B recover size in EBP and block in EDI through the pump comparison.
+// Both held as patches. NOT kept: gain of six and a one-use limit. Without it, unit length
+// or prefix 123/123, quotient with remainder 122/122 (all 411 B, size spills). Direct signed
+// gap 126, misaligned blocks only 125, normalized residue 119. The update stays a call.
 // @retail 0x146e30
 c_havok_abstract_allocator *function_146e30(void)
 {
