@@ -2217,6 +2217,17 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // with non-blocking arm first scores 726 (`3731 B, al=153`); direct `*(long *)(object + 0x248)` with nested
 // `vehicle_actor` and `approaching` bool scores 852 (`3726 B, 921/921 insns, al=108`). All 12 trials still reload
 // `position` at the sphere deltas and keep `local_a47c5e` in `xmm4`. Body unchanged at 702.
+// M3 lane 16 r285 (fast screens with 0x2c41b0, 0x29a190, 0x29cbb0 and the 12 matched peers, all MATCH each run;
+// control 702 at 3727/3731 B): the declared order (actor_index, ..., direction, previous_direction, unit_index,
+// ignore_index) re-measured on this body, definition, four declarations and three calls together, 738 (3731 B; the
+// entry dot rows then match, 0x2c41b0 625 -> 624); the vehicle index read at both uses with no local 862 (3710 B);
+// the three per-sphere filters as one `||` condition 747 (3720 B); the marker loops writing the object-scope offset
+// (no inner offset declarations) 702 (same code); the vehicle index tested in place and its local declared after the
+// team test 852 (3726 B), which gives retail's registers in the vehicle block (actor EBX, object EDI) and in both
+// marker loops (position EBX, direction EBP; aligned rows 148 -> 115), with the no-actor `else straight = true;`
+// 438 (3726 B, first +0x91; both match-only leads). Allocator reading: in the marker loops position and direction
+// tie at priority 20 and the later parameter (direction) colours first; retail's order needs position ranked above
+// it. Body unchanged at 702.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
