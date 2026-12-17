@@ -30,9 +30,10 @@ graphics device hands it its frames, a call that is lane 4's to add
 to a file (`HALO2_PORT_FRAME_FILE`, below), and the keyboard and mouse,
 which come with the window, do not reach the game. A gamepad the host
 lets the user open is the game's controller one. Past the menus the
-first level's load stops at stop 8 (a build with `--stand-in g_484b38`
-passes it) and then at stop 9, a question for the project's owners
-("Where the run stops", below).
+first level's load passes stop 8 on the game's own record (on main since
+2026-12-16; round 332 retired the link's stand-in for it) and then needs
+the physics library's start-up values from the player's executable at
+stop 9 (step 5 below; "Where the run stops", below).
 
 ### On Linux
 
@@ -95,7 +96,9 @@ passes it) and then at stop 9, a question for the project's owners
 
        HALO2_PORT_DRIVE_D=/path/to/copy build/port/play/image-run.elf
 
-   Ctrl+C ends it. The game's writable drives (its cache partitions,
+   Ctrl+C ends it (since round 331 through `exit`, so the sound device
+   closes, the frame writer writes its last frame and the Vulkan backend
+   stops first; a second Ctrl+C ends it at once). The game's writable drives (its cache partitions,
    saved games and settings: about 1.5 GB nominal, sparse) go to
    `~/.local/share/halo2-port` (`HALO2_PORT_ROOT` names another folder).
    Settings for a run:
@@ -512,7 +515,13 @@ also has the Linux run's `ended` row, `ended<TAB>KIND<TAB>NOTE`. KIND is
 one of missing function, fault (the start-up's crash report), interrupt,
 time limit or exit, or `no status` when a desktop run's status file
 never came. NOTE is the `status` row's words. A reader can take the kind
-from column 2 in both run.txt files.
+from column 2 in both run.txt files. Since round 332 the words of a
+crash name the two exceptions the start-up's crash filter treats on its
+own ("crashed (exception 0xc00000fd, a stack overflow) in ...", and an
+access violation): from lane 12's round 287 a stack overflow ends with the
+crash line and status 3, where Wine used to end the program with status 1
+and no line (`windows_exception_words`; `link_test.py`'s `winsample`
+reads a made-up line of that form).
 
 **The game's sound work call on Windows (round 326).** The Windows link
 puts the ELF links' counting entry ("While the run goes", below) in
@@ -625,6 +634,20 @@ copy out: it doubled each long stream on disk and added nothing the run
 folder lacks. Each byte of the program's output is one character in
 `run.log` (read and written as latin-1, carriage returns taken out), so
 the part it keeps is the end of the run folder's file.
+
+**Where `windows/run.log` cut a stream (round 331, lane 12's request).**
+A long standard error lost its first lines in `windows/run.log` (at 4,096
+stack words a thread, the start-up's line for the main thread at its time
+limit was gone; `run.txt`'s `thread` rows, read from the whole stream,
+kept it). The log's headings stay as they are (a harness reads the run
+folder's whole streams by them, and needs the part the log keeps to be the
+end of the file), so the log's first line now names each stream it cut,
+with its length and the run folder's file that keeps it whole
+(`windows_log_cut`): "...; run.log keeps the last 20000 characters of each
+stream, so only the end of the program's standard error (N characters, M
+lines; the whole of it in windows/run/stderr.txt)". `windows/run.txt` gets
+the same words in a `log` row (`log`, `cut`, the words, `run.log`) and the
+link's summary line has them too. Nothing is said when every stream fits.
 
 **The Windows step comes first (round 322, asked for by the window's
 lane).** The Windows link (and its run under Wine, with `--windows-run`)
@@ -967,7 +990,7 @@ What it writes under `build/port/<tag>/`:
 | `undefined.tsv` | every name the image lacks: symbol, objects that reference it, group, where it is or is not defined |
 | `platform-todo.tsv` | the platform names ranked by how many objects reference them, with the calling convention the game calls each with, and (in a Linux-named link) the Microsoft name under which the port's own code already defines each |
 | `platform-by-header.tsv` | the same names by the port header that declares them |
-| `duplicates.tsv` | names two or more objects define (strongly; weak data of two sizes; weak data a strong definition of another size overrides), with sizes, definition sites and the size the image kept |
+| `duplicates.tsv` | names two or more objects define (strongly; weak data of two sizes; weak data a strong definition of another size overrides), with sizes, definition sites and the size the image kept; a port file's weak fallback function that another port file's strong function replaces is not listed (round 333: `port_raster_finish` in port/graphics, whose C name has no parameter list, was read as data) |
 | `type-clashes.tsv` | globals (and, with Microsoft names, functions) whose objects disagree on the type |
 | `type-clashes-text.tsv` | the same question from the source text of every file, compiled or not |
 | `codegen-fail.txt` | files the probe accepts that do not compile to an object |
@@ -1195,6 +1218,44 @@ first"). `link_test.py`'s `timeend` check sends a run SIGINT 1.5 s in, as
 a terminal sends it to the run and to link.py, and holds it to the time
 limit's end.
 
+**A signal from outside (round 331, lane 12's request).** A run image
+started by anything but link.py (a player's terminal, a harness) ended
+at Ctrl+C, a termination request or the terminal's hang-up by the
+system's default action: at once, with no exit-time function, so the sound
+device's close, the frame writer's last frame, the Vulkan backend's stop
+and the recorder's file were skipped. Now `port/link/time_limit.c` takes
+each of the three whose action is still the default when `main` has
+started its thread (`port_link_time_ready`): its handler sets the three
+back to the default (so a second signal, or one after the time limit has
+asked the end, ends the process at once, as a second Ctrl+C does in the
+port's Windows start-up), then writes the signal's number to the time
+limit's pipe; the thread writes `port link: signal 2 (the interrupt,
+Ctrl+C): the run ends through exit, then by the same signal` and calls
+`exit(128 + 2)`; the port's exit-time functions run, then `start.cpp`'s
+`port_link_end` writes out the C library's streams and calls
+`port_link_signal_end` (weak, as `port_link_time_ready` is), which ends
+the process by the same signal, its action the default, so a shell or a
+harness sees what it saw before (130 after Ctrl+C, a death by the signal
+to a parent that waits). A signal whose action is not the default when
+`main` starts is left as it is: the termination request in a run image
+(the stand-ins' handler takes it: link.py's time limit signal, whose end
+through `exit` gives status 5), and the interrupt in link.py's own runs
+(started with it ignored: link.py ends those itself, above) or a hang-up
+under `nohup`. The window's close (`port_host_interrupt`, which sends the
+interrupt to its own process and runs the program's handler where it has
+one) ends a run that does not ignore the interrupt through `exit` the same
+way. In a link.py run a hang-up takes this way (link.py's report then
+adds "first through exit" to "the run ended by signal 1"). `link_test.py`'s
+`signalend` check runs a main that registers an exit-time function and
+spins, straight from the test with the three signals at their default:
+Ctrl+C and a hang-up (with the stand-ins) and a termination request
+(without them) end it through `exit`, run that function and not the
+static destructor, and end it by the same signal; the stand-ins'
+termination request keeps the time limit's way (5), and so does a run
+started with the interrupt ignored, which goes on at Ctrl+C; a second
+Ctrl+C while the exit-time function waits 30 s ends it at once; and
+without `time_limit.c` Ctrl+C ends it at once, as before.
+
 **Ctrl+C as the run ends by itself (round 323).** From the run's start
 until `run.txt` is written, link.py only notes the terminal's interrupt
 (`InterruptNotes`, the handler `windows_wait` already used, now one class
@@ -1323,6 +1384,40 @@ game found none of its own files, which the port does not supply (below).
   that keeps no frame pointer). `link_test.py`'s chain check faults under
   a 2 KB frame: the 64 stack words end inside that frame and the chain
   names every caller up to `main`.
+- **A stack overflow** (round 333, lane 12's round 290 request). The
+  kernel puts a signal's frame on the stack of the thread that faulted,
+  so a thread whose stack is used up got no report at all (status 139,
+  nothing written) unless it has an alternate signal stack and the action
+  asks for it. Lane 12's round 290 (01fdf50a1, on its branch, not on main
+  in round 333) gives the port runtime's threads one
+  (`port_host_fault_stack`), and its fix-up's handler, which runs first,
+  passes the fault on to this one; but this handler's own action asked
+  for no such stack, and it read its stack words from the stack pointer,
+  which then lies in the page the overflow found missing, so it faulted
+  again after its register line and the kernel ended the run (139). Now
+  the faults' action asks for the thread's alternate stack
+  (`port_link_action`'s flags 0x08000004; a thread with none runs the
+  handler on its own stack, as before), and for a page fault at a page
+  that is not there (trap 14, error bit 0 clear) whose address lies in
+  the stack pointer's page or above it, within 1 MB, the stack words
+  begin at the page past the fault's. link.py names such a fault by the
+  same rule (`stack_overflow_at`): "a stack overflow: a write to address
+  0x..., a missing page at or above the stack pointer 0x... (the thread's
+  stack is used up); the stack's words begin at the page past it, 0x...".
+  `link_test.py`'s `overflow` check runs a function with 1,000-byte frames
+  that calls itself on a 1 MB main stack with an alternate signal stack of
+  its own: status 99, the 64 stack words, 64 frames of that function and
+  those words; with no alternate stack the run still ends by signal 11
+  with no report (the kernel has nowhere to put the handler's frame).
+  Measured with lane 12's round 290 runtime (its `sse_fixup.c` built with
+  its folder's command, the same function on the main thread, outside the
+  tree):
+
+  | The run image's report | The fix-up on (the default) | `HALO2_PORT_SSE_FIXUP=0` |
+  | --- | --- | --- |
+  | before round 333 | status 139: the runtime's line, the report's signal and register lines | status 139, no line |
+  | round 333 | status 99: the runtime's line and the whole report (64 stack words, 64 frames) | status 99, the whole report |
+  | either, with no port runtime (no alternate stack) | status 139, no line | status 139, no line |
 - An address outside the image's code (where a fault or a signal stopped
   the run, a thread's place at the time limit, the frames above the
   image's on a stack) is named by what holds it in the run's memory map,
@@ -1454,16 +1549,89 @@ link.py defines for that file only. So:
   (`port link: stand-in: ...`), and run.txt lists each line (`stand-in`
   rows and the run's summary);
 - link.py reads the names the file offers from the file itself, lists them
-  in `--help`, and refuses a name it does not offer.
+  in `--help`, and refuses a name it does not offer, unless the game source
+  fills that global itself (below);
+- a stand-in whose global the game source fills itself in the link is left
+  out (below): a block goes once the game answers its question.
 
-| Name | Stop | What the stand-in gives |
-| --- | --- | --- |
-| `g_484b38` | 8: the physics solver's scratch block (`src/unknown_31c100.cpp:20`) | a zero-filled record of its own (64 bytes; the game's is 0x14): no buffer and a size of 0, so each physics step lays its workspace out from the allocator's stack area, the step's own fallback |
+No stand-in is offered now (round 332). The last one:
+
+| Name | Stop | What the stand-in gave | Retired |
+| --- | --- | --- | --- |
+| `g_484b38` | 8: the physics solver's scratch block (`src/unknown_31c100.cpp:20`) | a zero-filled record of its own (64 bytes; the game's is 0x14): no buffer and a size of 0, so each physics step laid its workspace out from the allocator's stack area, the step's own fallback | round 332: the game source's own record makes the block (main's 52cf5503f, batch 672; below) |
+
+**Where the game source answers it itself (rounds 331 and 332, lane 8's
+request).** The solver workspace's registration record (retail's
+`0x466dd8`: a create function, the next record, the global the made object
+is kept in) is on main since batch 672 (52cf5503f, 2026-12-16), in
+`src/unknown_2d7540.cpp`'s `GAME_BUILD` block (line 168). Such a
+registration makes its object only into an empty global, and the stand-in
+filled `g_484b38` before the game's main ran, so while it was named the
+game's start-up made no block of its own: the menus ran on the stand-in's
+record, and the game made its own only when it tore its services down and
+made them again (`function_2d7dd0` sets each service's global back to
+zero), at the first level's load (round 333's run with round 331's port
+files: the stand-in's record, size 0, from 5 s; the game's own block, a
+buffer of 0x4000 bytes, from 192 s). link.py finds such a record the way
+`port/window/demo.py` does (its `own_answers`): the global's address taken
+in a game file (`src/*.cpp`, `include/*.h`), not in a comment or a string,
+not a logical and, not a field's or an element's address through it, not
+a longer name; and only in code the link compiles (`#if 0`, and
+`#if GAME_BUILD` or `#if !GAME_BUILD` as the link defines it, are
+followed; a source file the link does not build is left out).
+
+Round 331 kept a stand-in asked for such a global and said so, while the
+record was not on main. Round 332, with it on main, **retired the
+stand-in**: its block left `port/link/stand_ins.cpp`, and link.py sorts
+each `--stand-in` name (`stand_in_choice`):
+
+- the game source fills the global itself in this link: **left out**, and
+  said before anything is built, in the run's notes, in `run.txt` (a
+  `stand-in` row, `left out`) and in the summary ("stand-ins asked but
+  left out", which since round 333 points back to those words, as a GCC
+  link's reason differs):
+  "--stand-in g_484b38: left out: the game source fills g_484b38 itself in
+  this link (GAME_BUILD=1), through a start-up registration that takes its
+  address (src/unknown_2d7540.cpp:168); a stand-in would fill it before
+  the game's main runs, so the game's start-up would make no block of its
+  own (it would make its own only when it makes its services again, at the
+  first level's load) (port/link/stand_ins.cpp has no stand-in for it:
+  retired)";
+- the file offers it and the game does not fill it: kept, as before;
+- the file does not offer it (retired) and the game fills it only in the
+  other build or in a file this link does not build (a GCC link has no
+  `GAME_BUILD`, and its `src/unknown_2d7540.cpp` does not compile): left
+  out too, with words that say nothing fills it in this run;
+- any other name: refused before anything is built, as before.
+
+So the scripts that pass `--stand-in g_484b38` by default (lane 14's
+system-link game test; port/play, port/speed and port/winplay pass the
+user's) link on, and every run gets the game's own block. `link_test.py`'s
+`standown` check covers the rule and the words in a made-up root, and its
+`standin` check covers the stand-ins file's machinery with a made-up file
+of its form, that the tree's file offers no stand-in whose global the game
+source fills itself, and that `--stand-in g_484b38` is not refused.
+
+Round 333 ran it in game: two runs started together on the same optimised
+objects (`--game-opt 2`, `--port-opt 3`, Vulkan, 600 s, lane 3's menu
+script into the campaign, the player's executable for the physics
+library's start-up values, `--stand-in g_484b38` asked in both, samples
+every 5 s watching `g_484b38` and the size word at `+0xc` of what it points
+at), one with round 331's port files (the stand-in kept) and one with this
+round's (left out):
+
+| Port files | `g_484b38` in the menus (5 s) | At the first level's load (192 s) | At the second level's load (384 s) | Game ticks at 600 s |
+| --- | --- | --- | --- | --- |
+| round 331's: the stand-in kept | the stand-in's record in the image's data, size 0 | the game's own block, size 0x4000 | unchanged | 2,253 |
+| round 333's: left out | the game's own block, size 0x4000 | unchanged | unchanged | 2,324 |
+
+Both reached the second level and ended at the time limit through `exit`
+with no fault; the menus and both loads came at the same seconds.
 
 Stop 9's stand-in is not here: how the port's build passes the physics
 solver's validation (data the source leaves out on purpose) is the
 maintainers' decision, so it stays a scratch change for measurement only.
-link_test.py's `standin` check covers the file and the option.
+link_test.py's `standin` check covers the file's machinery and the option.
 
 ### Where the run stops (the port's compiler)
 
@@ -1538,8 +1706,11 @@ since a menu frame takes about 1 s):
    screen, its percentage rising. Round 303's stop 7 (the light shape's
    buffer in `function_32350`) is answered on main, and the run passes
    that point with no fix root.
-7. **Stop 8** (owner: the game source; Codex lane B's game-build work),
-   392.7 s on main: a write at address 0x10 in `function_31c100`
+7. **Stop 8** (answered on main since 2026-12-16: the solver workspace's
+   registration record, 52cf5503f in batch 672, under `GAME_BUILD` in
+   `src/unknown_2d7540.cpp`; round 332 retired the link's stand-in for it,
+   "Stand-ins a run asks for" above; owner: the game source; Codex lane B's
+   game-build work), 392.7 s on main before it: a write at address 0x10 in `function_31c100`
    (`src/unknown_31c100.cpp`, `scratch->active = 1`), from
    `class_3193c0::integrate` (`src/lane_a_motion_leaves.cpp`),
    `class_31ad80::integrate` (`src/unknown_31a8c0.cpp`) and
@@ -1551,7 +1722,7 @@ since a menu frame takes about 1 s):
    the source lacks, under "Declaration questions" below). With it pointing at a
    zero-filled record of its own (no buffer, so each step lays its
    workspace out from the allocator's stack area; the game source is never
-   changed). Since round 309 that is
+   changed). From round 309 to round 331 that was
    `--stand-in g_484b38` (above); rounds 304 to 308 changed a scratch
    copy of the game file instead. The run goes on to:
 8. **Stop 9** (owner: the maintainers' decision), 389.8 s: a read at
@@ -2736,9 +2907,9 @@ faults, all in the game's source, for its owners to answer:
 | --- | --- | --- |
 | `result` in `function_16eff0` (`src/unknown_03d380.cpp:444`), **answered on main** (batch 666: the local is a full `s_location`, and the read names its `cluster_index`; its row left `port/link/reach_known.tsv` in round 325) | 6, 8 | `function_11bed0` writes a location of 8 bytes. Padding at -O0. With `--game-opt 2` the low half of the return address: the run into the first level stopped there |
 | `actor_vector` in `function_cfec0` (`src/unit_object_type.cpp:2264`) | 8, 12 | `function_1e3370` writes a vector of three floats. **In today's build** the third is written over the local `unit`, and the next statement writes through it. Only a unit with an actor gets there; no run has been seen to stop at it |
-| `collision` in `function_cafc0` (`src/unknown_0cafc0.cpp:181`; the record is 0x4c bytes in `include/unknown_0259a0.h:37` and 0x5c in the other files that declare it, `src/damage.cpp` among them) | 76, 92 | `function_1697c0` fills the whole record. **In today's build** that overwrites the local `offset`, the direction of the next cast and of the position the function returns |
-| `g_47d8f4` (`src/unknown_1932c0.cpp:54`) | 12, 44 | used as a pending message request (`include/pending_messages.h:18`). The request code reads and writes `g_46dd5c`, `g_46dd60` and the table `g_475480`, which the image puts there |
-| `g_4771c8` (`src/online_tasks.cpp:16`) | 9600, 9608 | `function_8bf70` takes it and the two words after it as one record. `g_479748`, the first of them, starts with a value and `g_4771c8` does not, so they are in different sections and other variables follow it |
+| `collision` in `function_cafc0` (`src/unknown_0cafc0.cpp:181`; the record is 0x4c bytes in `include/unknown_0259a0.h:37` and 0x5c in the other files that declare it, `src/damage.cpp` among them), **answered on main** (a7e39008e, 2026-12-16: the shared record covers all 0x5c bytes its fill call writes; its row left `port/link/reach_known.tsv` in round 331) | 76, 92 | `function_1697c0` fills the whole record. **In today's build** that overwrites the local `offset`, the direction of the next cast and of the position the function returns |
+| `g_47d8f4` (`src/unknown_1932c0.cpp:54`), **answered on main** (a7e39008e, 2026-12-16: it is the whole 0x2c request in the five files that declare it; its row left `port/link/reach_known.tsv` in round 331) | 12, 44 | used as a pending message request (`include/pending_messages.h:18`). The request code reads and writes `g_46dd5c`, `g_46dd60` and the table `g_475480`, which the image puts there |
+| `g_4771c8` (`src/online_tasks.cpp:16`), **answered on main** (b158c4066, 2026-12-16: the cache is its real 0x2588-byte record, with the filling task's index and entry in it; its row left `port/link/reach_known.tsv` in round 333) | 9600, 9608 | `function_8bf70` takes it and the two words after it as one record. `g_479748`, the first of them, starts with a value and `g_4771c8` does not, so they are in different sections and other variables follow it |
 
 With the first four given their full size in a scratch copy, their rows
 are gone, and the link is otherwise the same. All five are in or used by
@@ -2761,8 +2932,10 @@ below):
 - `result` in `function_136140` is written past its end only for a null
   block, which that caller never passes.
 
-**The known list** (`port/link/reach_known.tsv`, round 317; 14 variables
-since round 324) holds these
+**The known list** (`port/link/reach_known.tsv`, round 317; 11 variables
+since round 331, when main's a7e39008e answered `collision` and `g_47d8f4`
+and `--reach` said both were gone; 10 since round 333, when main's
+b158c4066 answered `g_4771c8` the same way) holds these
 variables, each with its size, the farthest byte reached and why it is or
 is not a fault. `--reach` marks each row of `reach.tsv` against it (its
 last column), and its summary line names the variables the list lacks,
@@ -2777,7 +2950,7 @@ through and explained. `--no-game-reach` leaves the check out, and the
 other compilers and targets skip it (the list is the port compiler's;
 clang's linux target builds four game files fewer).
 
-## Current numbers (2026-12-16, 1,828 game files)
+## Current numbers (2026-12-17, 1,828 game files)
 
 Main has every port lane's layer (lane 12's compiler layer and probe,
 lane 4's system services, graphics device and runtime, lane B's sound
@@ -2786,8 +2959,31 @@ since port PR 2143 (`min` and `max` in `port/compat/msvc.h`) every game
 file compiles with the port's compiler again, with no define: no fix
 root is needed for a run without data; with the data and a scripted
 gamepad the run reaches the first level's first physics step and, with
-stops 8 and 9 answered (stop 8 by `--stand-in g_484b38`, stop 9 in a
-scratch root), the second level (above). Round 330 measured the rows
+stops 8 and 9 answered (stop 8 by `--stand-in g_484b38` until round 331,
+by the game's own record on main since batch 672; stop 9 in a scratch
+root, or with the physics library's start-up values from the player's
+executable), the second level (above). Round 333 measured the rows
+marked (333) at its start and end, on main 5139bea05 with no define,
+with round 331's changes (its session was cut before its report) and
+round 332's (left in scratch copies; round 333 took them over) in place
+from the start: no object and no undefined name moved in any link
+between them (against round 332's start each link has one runtime name
+in, `__prctl_time64`, and one out, `signal`, both named only by the
+port's own code). The weak data a strong definition overrides went from
+2 to 1 in the clang links and from 1 to 0 in GCC's: port/graphics' weak
+fallback function `port_raster_finish` is no longer read as data
+(`duplicates.tsv`, above). The two data runs (240 s, a load near 25)
+presented 1,091 and 1,106 frames at the start and 1,163 and 1,179 at
+the end, frame 200 written in each. The End's plain Windows run of
+150 s (the game's data, no player's executable) presented 664 frames
+and wrote every thread's place at its time limit (lane 12's start-up
+on main: 21 `thread` rows, the main thread's reaching the graphics
+layer's draw path), and its 87,048-character standard error got the
+`log` `cut` row. Ctrl+C to the End's data image, run straight from a
+script, ended it through `exit` at 60 s (the sound device's wave output
+closed) and then by the interrupt itself. The first level and the second
+were reached with this round's files and the stand-in left out ("Where
+the game source answers it itself", above). Round 330 measured the rows
 marked (330) at its start and end, on main 192cb4391 (unmoved since round
 329) with no define: no object and no undefined name moved in any link,
 and the Linux links are the same. Between them the Windows build's port C
@@ -2981,6 +3177,8 @@ library's newer name) and its scripted gamepad file
 
 | Tree, compiler | Objects | Undefined | not compiled | other signature | not emitted | no source | platform | runtime | helper | Duplicates (strong; weak a strong overrides) | The run (`--run`) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| main, clang msvc-elf (the port's compiler), no define (333), Start and End | 1,828 | 174 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 166 | 8 | 0; 2 at the Start, 1 at the End (a weak fallback function no longer read as data) | the frame loop (1,797 and 1,798 frames in 30 s; `ended` time limit); with the game's data the title screen (1,091 and 1,163 frames in 240 s, `--game-opt 2` 1,106 and 1,179, at a load near 25; frame 200 every pixel lit in all four); both Windows images link with no name missing (8,966,656 and 8,967,168 bytes) |
+| clang linux and GCC (333), Start and End | 1,824 and 339 | 213 and 435 | 28 and 247 | 0 | 0 | 0 and 1 | 0 | 176 and 178 | 9 | 0; 2 and 1 at the Start, 1 and 0 at the End | as in round 330 |
 | main, clang msvc-elf (the port's compiler), no define (330), Start and End | 1,828 | 173 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 165 | 8 | 0; 1 | the frame loop (1,796 and 1,793 frames in 30 s; `ended` time limit); with the game's data the title screen (326 and 326 frames in 240 s, `--game-opt 2` 352 and 276, at a load of 35 to 220; frame 200 every pixel lit in all four); both Windows images link with no name missing (8,903,168 bytes each at the Start; at the End, the port's C files in SSE2, 8,902,656 and 8,903,680) |
 | clang linux and GCC (330), Start and End | 1,824 and 339 | 212 and 434 | 28 and 247 | 0 | 0 | 0 and 1 | 0 | 175 and 177 | 9 | 0; 1 and 0; 0 | as in round 329 |
 | main, clang msvc-elf (the port's compiler), no define (329), Start and End | 1,828 | 173 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 165 (`floorf` gone with main's merge) | 8 | 0; 1 | the frame loop (1,782 and 1,772 frames in 30 s; `ended` time limit); with the game's data the title screen (357 and 440 frames in 240 s, `--game-opt 2` 355 and 427, at a load of 100 to 160; frame 200 every pixel lit in all four); both Windows images link with no name missing (8,903,168 bytes each) |
@@ -3153,7 +3351,10 @@ load meets them (above):
   0x4020-byte workspace around a 16 KB buffer, `include/solver_workspace_3724b0.h`),
   but no source calls it or names the record 0x466dd8, and nothing sets
   `g_484b38`: the record and its initialiser are still missing, so runs
-  keep `--stand-in g_484b38`.
+  keep `--stand-in g_484b38`. **Answered on main** (52cf5503f, batch 672,
+  2026-12-16): `src/unknown_2d7540.cpp` links the sixth registration,
+  `g_466dd8 = { function_3724b0, 0, &g_484b38 }`, inside its
+  `GAME_BUILD` block, and the stand-in was retired in round 332.
 - The data the physics solver reads at the level's first physics step
   (stop 9), which the source leaves out on purpose (docs/RECOMPILING.md).
   How the port's build passes that point is the maintainers' decision.
@@ -3313,13 +3514,19 @@ In order of what each brings in (the port's compiler):
 1. Stops 8 and 9 (above), answered in the game source (stop 8: the sixth
    Havok service registration, its create function 0x3724b0, its record
    and its initialiser, "Declaration questions" above) and by the
-   maintainers (stop 9). Until then a run passes stop 8 with
-   `--stand-in g_484b38` (since round 309; no game file changed) and stop
+   maintainers (stop 9). Until round 331 a run passed stop 8 with
+   `--stand-in g_484b38` (from round 309; no game file changed), and stop
    9 with a scratch change for measurement only; with both the run goes
    past the load into the first level and on to the second. They are the
    only stand-ins a run to the second level still needs: the floor change
    (item 11), stop 11 (item 12) and stop 12 (item 14: the four pair
-   agents' tables) are in the game source since 2026-12-13.
+   agents' tables) are in the game source since 2026-12-13. **Stop 8 is
+   answered on main** (52cf5503f, batch 672: the solver workspace's
+   registration record in `src/unknown_2d7540.cpp`'s `GAME_BUILD` block;
+   lane 8's round 337 ran the first level on it with no stand-in), and
+   round 332 retired the stand-in: `port/link/stand_ins.cpp` offers none,
+   and link.py leaves out a `--stand-in g_484b38` that a script still
+   passes, and says so (round 332, "Stand-ins a run asks for" above).
 2. The second level's input (item 13): the level waits for the player's
    look and walk, as the console would; a `--pad-script` that looks and
    walks takes the run through the tutorial's tests, past the place of

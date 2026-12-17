@@ -1994,6 +1994,17 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // angle-taking helper computing `squares` ahead of `sinf`/`cosf` stays out of line as plain `inline` (`770`/`771`,
 // breaking `0x1726d0` and `0x170fd0`) and as `__forceinline` scores 336 (`1443 B`, HEAD body) / 329 (`1464/1464 B`,
 // accumulator body, `+0x2`). Body and header unchanged at 199.
+// M3 lane GB r176 (13 untried compiled fast trials + 1 re-measure checking all 8 matched peers 0x1726d0, 0x170fd0,
+// 0x3ea30, 0x24590, 0x16ebf0, 0x1701f0, 0x170630 and 0x171d00 MATCH every run plus 0x22850=84 fast, 0 caveats on
+// 0x171d90; control 199 at 1468/1464 B, +0x2a, fr=0x50; body and header unchanged): carrying `(1.0f - cosine) * axis->k`
+// directly in a matrix field inside shared `rotation_from_axis_sine_cosine` (no `t`/`tk` locals) regresses `0x171d90`
+// across all carrier fields: in `forward.k` 333 (`1464 B`, `0x22850=116`), in `left.k` 356 (`1485 B`, `0x22850=88`; +
+// `dot3f_kij` 349; with `axis->j * axis->i` 356; with `left.i` first 345, `0x22850=114`; with parenthesized
+// `((1.0f - cosine) * axis->i) * axis->j` 382 at `1426 B`, dropping `0x22850` to `60` at `987/987 B`), and in `up.j`
+// 357 (`1486 B`, `0x22850=92`); carrying `1.0f - cosine` itself in a matrix field scores 351 in `left.k` (+ `dot3f_kij`
+// 345, `0x22850=114`), 336 in `up.j` (`0x22850=115`), and 340 in `forward.k` with early `left.k` (+ `dot3f_kij` 330,
+// `+0x1c`, `0x22850=121`). On HEAD, `dot3f_kij` + `k, j, i` `diff` scores 202 (`1464/1464 B`, `0x22850=84`), and
+// re-measuring `view->ratio` after `vertical_field_of_view` ties 199. Body and header unchanged at 199.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {
