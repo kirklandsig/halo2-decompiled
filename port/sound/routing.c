@@ -95,13 +95,45 @@ static void accumulate(struct sound_pair *dest, const struct sound_pair *in, uns
     }
 }
 
+/* Six speakers: a speaker bin goes to its own channel (struct sound_mix)
+   at the side's level the stereo pair's fold starts from, without the
+   fold's share: the front bins as the stereo pair has them, the rear bins
+   to the rear pair at full level, the centre and the low frequency at the
+   mean of the two sides' levels. Bin 14 and the others fold to the front
+   pair as with two speakers; 0 for them. */
+static int own_speaker(struct sound_mix *mix, DWORD bin, const struct sound_pair *in, unsigned frames,
+                       struct sound_pair gain, enum output_side ch)
+{
+    double middle = (gain.left + gain.right) / 2;
+    switch (bin) {
+    case 0: case 6: accumulate(mix->dry, in, frames, (struct sound_pair){gain.left, 0}, ch); return 1;
+    case 1: case 7: accumulate(mix->dry, in, frames, (struct sound_pair){0, gain.right}, ch); return 1;
+    case 2: accumulate(mix->centre, in, frames, (struct sound_pair){middle, 0}, ch); return 1;
+    case 3: accumulate(mix->centre, in, frames, (struct sound_pair){0, middle}, ch); return 1;
+    case 4: case 8: accumulate(mix->rear, in, frames, (struct sound_pair){gain.left, 0}, ch); return 1;
+    case 5: case 9: accumulate(mix->rear, in, frames, (struct sound_pair){0, gain.right}, ch); return 1;
+    }
+    return 0;
+}
+
+/* An input that brings the same block for both paths (DIRECT == ROOM)
+   adds the same products in the same order to both sums. While every input
+   has, the reflected sum is the direct one, to the bit, so only the direct
+   sum is kept. The first input with two blocks first copies the direct sum
+   into ROOM (all of it: both are zero past this block's frames), and the
+   two sums are kept apart for the rest of the block. */
 static void add_bus(LPDIRECTSOUNDBUFFER b, const struct sound_pair *direct, const struct sound_pair *room,
                     unsigned frames, struct sound_pair gain, enum output_side ch)
 {
     if (b && !b->paused && !b->bus.consumed) {
         b->bus.pending = 1;
+        if (direct != room && !b->bus.room_apart) {
+            memcpy(b->bus.room, b->bus.samples, sizeof(b->bus.room));
+            b->bus.room_apart = 1;
+        }
         accumulate(b->bus.samples, direct, frames, gain, ch);
-        accumulate(b->bus.room, room, frames, gain, ch);
+        if (b->bus.room_apart)
+            accumulate(b->bus.room, room, frames, gain, ch);
     }
 }
 
@@ -109,15 +141,14 @@ static void route_paths(struct sound_mix *mix, const struct voice_settings *v, u
                         LPDIRECTSOUNDBUFFER source, LPDIRECTSOUNDBUFFER output, struct sound_split bands[2][2],
                         const struct sound_pair *direct, const struct sound_pair *room, unsigned frames)
 {
-    double volume = sound_level(v->volume) * headroom(v->headroom);
+    double volume = (v->volume ? v->gain : 1) * headroom(v->headroom);
     double distance = 0;
     struct sound_pair pan = {1, 1};
     if (source && (source->flags & DSBCAPS_CTRL3D))
         pan = spatial_gains(&source->spatial, &distance);
     struct sound_pair shaped[2][sound_block_frames];
     if (source && source->spatial.environment_set) {
-        sound_room_shape(&source->spatial.environment, bands[0], 0, distance, direct, shaped[0], frames);
-        sound_room_shape(&source->spatial.environment, bands[1], 1, distance, room, shaped[1], frames);
+        sound_room_shape(&source->spatial, bands, distance, direct, room, shaped, frames);
         direct = shaped[0];
         room = shaped[1];
     }
@@ -131,7 +162,7 @@ static void route_paths(struct sound_mix *mix, const struct voice_settings *v, u
             continue;
         double send = volume * headroom(sound_device.headroom[bin]);
         if (v->routed)
-            send *= sound_level(v->pairs[i].lVolume);
+            send *= v->levels[i];
         else if (to_voice)
             send /= channels;
         if (!send)
@@ -158,6 +189,8 @@ static void route_paths(struct sound_mix *mix, const struct voice_settings *v, u
                     struct sound_pair wet = {gain.left * scale, gain.right * scale};
                     accumulate(mix->send[group], room, frames, wet, ch);
                 }
+        } else if (mix->centre && own_speaker(mix, bin, direct, frames, gain, ch)) {
+            continue;
         } else {
             struct sound_pair speaker = fold(bin);
             gain.left *= speaker.left;
@@ -219,14 +252,30 @@ static void render_buses(struct sound_mix *mix, unsigned frames,
     for (LPDIRECTSOUNDBUFFER b = first; b != end; b = b->bus.next) {
         b->bus.consumed = 1;
         if (b->bus.pending || b->bus.tail) {
-            sound_filter_apply(&b->bus.direct_filter, &b->voice.filter, 1, 0, b->bus.samples, frames);
-            sound_filter_apply(&b->bus.room_filter, &b->voice.filter, 1, 0, b->bus.room, frames);
-            route_paths(mix, &b->voice, 1, b, NULL, b->bus.bands, b->bus.samples, b->bus.room, frames);
+            /* With one sum for both paths and the two filters in the same
+               state (to the bit), the two filters would give the same
+               block and end in the same state: one runs, its state is
+               copied, and the bus routes the one block as both paths. */
+            const struct sound_pair *room = b->bus.room;
+            if (!b->bus.room_apart &&
+                !memcmp(&b->bus.direct_filter, &b->bus.room_filter, sizeof(b->bus.room_filter))) {
+                sound_filter_apply(&b->bus.direct_filter, &b->voice.filter, 1, 0, b->bus.samples, frames);
+                memcpy(&b->bus.room_filter, &b->bus.direct_filter, sizeof(b->bus.room_filter));
+                room = b->bus.samples;
+            } else {
+                if (!b->bus.room_apart)
+                    memcpy(b->bus.room, b->bus.samples, sizeof(b->bus.room));
+                b->bus.room_apart = 1;
+                sound_filter_apply_two(&b->bus.direct_filter, &b->bus.room_filter, &b->voice.filter, 1, 0,
+                                       b->bus.samples, b->bus.room, frames);
+            }
+            route_paths(mix, &b->voice, 1, b, NULL, b->bus.bands, b->bus.samples, room, frames);
             b->bus.tail = sound_filter_tail(&b->bus.direct_filter) || sound_filter_tail(&b->bus.room_filter) ||
                           sound_environment_tail(b->bus.bands);
             memset(b->bus.samples, 0, frames * sizeof(*b->bus.samples));
-            memset(b->bus.room, 0, frames * sizeof(*b->bus.room));
-            b->bus.pending = 0;
+            if (b->bus.room_apart)
+                memset(b->bus.room, 0, frames * sizeof(*b->bus.room));
+            b->bus.pending = b->bus.room_apart = 0;
         }
     }
 }

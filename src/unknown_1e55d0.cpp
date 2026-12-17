@@ -1334,6 +1334,11 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // `[edx + esi + 8]`, unchanged with `havok_object_get`, `object_header_get`, direct table indexing or byte-pointer
 // addition; `(word)` index 161). Held as a patch (not kept: one-caller helpers and binding order need a plain byte
 // match). Body unchanged at 262.
+// M3 lane 1 r260 (fast screen with 0x1e5b50 and 0x1c4a80; control 262 at 1192/1164 B). The position update through
+// the existing `vector3f_add_scaled` 262 (same code); the object index read again from the state before the position
+// update 267 (1196 B); the speed test through the existing `length_sq3f` 262 (same code); a `shape` local for the
+// requested shape in the two identity tests 269; the output velocity as a `vector3f *` local 262 (same code). Body
+// unchanged at 262.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

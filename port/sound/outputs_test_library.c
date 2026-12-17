@@ -9,7 +9,8 @@
    fast, or slow when N is below 0, as a device whose own clock is off the
    host's), tells how much it holds not played yet (the kernel library's
    delay, the server's latency), writes every frame it takes, as raw stereo
-   16-bit words, to the file SOUND_STAND_IN_RECORD and its calls, one a
+   16-bit words (six words a frame for a six-channel device), to the file
+   SOUND_STAND_IN_RECORD and its calls, one a
    line, to that name with ".calls" added (with SOUND_STAND_IN_APPEND=1
    each device opened adds to both, so in a process that opens it more
    than once each device's frames follow the last one's, and its close
@@ -45,6 +46,9 @@
 #include <time.h>
 
 enum { rate = 48000 };
+/* A frame's bytes, from the device's open: the stereo pair's 4 unless it
+   asks for six channels. */
+static unsigned frame_bytes = 4;
 
 static FILE *frames_file, *calls_file;
 static unsigned slow;
@@ -108,6 +112,7 @@ static void note(const char *text)
 static void setup(void)
 {
     const char *record = getenv("SOUND_STAND_IN_RECORD");
+    frame_bytes = 4;
     const char *factor = getenv("SOUND_STAND_IN_SLOW");
     const char *fail = getenv("SOUND_STAND_IN_FAIL_AFTER");
     const char *hold = getenv("SOUND_STAND_IN_HOLD");
@@ -239,7 +244,7 @@ static void take(const void *data, unsigned frames, unsigned long room)
     in_hand_next = (in_hand_next + 1) % in_hand_writes;
     last_write = paused ? now_us() : now;
     if (frames_file && data)
-        fwrite(data, 4, frames, frames_file);
+        fwrite(data, frame_bytes, frames, frames_file);
 }
 
 #ifndef STAND_IN_WAVE
@@ -289,6 +294,7 @@ int snd_pcm_set_params(struct stand_in_stream *s, int format, int access, unsign
     (void)s;
     snprintf(line, sizeof(line), "shape %d %d %u %u %d %u", format, access, channels, hz, resample, latency);
     note(line);
+    frame_bytes = 2 * (channels ? channels : 2);
     buffer_frames = latency / 1000 * (rate / 1000);
     return 0;
 }
@@ -357,23 +363,33 @@ struct stand_in_connection { int open; };
 static struct stand_in_connection connection;
 static unsigned long buffer_frames;
 
+/* The server's public channel map: a count, then each channel's position. */
+struct stand_in_map { uint8_t channels; int map[32]; };
+
 struct stand_in_connection *pa_simple_new(const char *server, const char *name, int direction, const char *device,
-                                          const char *stream, const struct stand_in_spec *spec, const void *map,
-                                          const struct stand_in_buffer *buffer, int *error)
+                                          const char *stream, const struct stand_in_spec *spec,
+                                          const struct stand_in_map *map, const struct stand_in_buffer *buffer,
+                                          int *error)
 {
-    char line[256];
+    char line[256], positions[96] = "-";
     setup();
+    if (map) {
+        int at = snprintf(positions, sizeof(positions), "map%u", (unsigned)map->channels);
+        for (unsigned i = 0; i < map->channels && i < 8 && at > 0 && at < (int)sizeof(positions); ++i)
+            at += snprintf(positions + at, sizeof(positions) - (size_t)at, "%c%d", i ? ',' : ':', map->map[i]);
+    }
     snprintf(line, sizeof(line), "connect %s|%s|%s|%s %d %d %u %u %s %ld", server ? server : "-", name,
-             device ? device : "-", stream, direction, spec->format, spec->rate, spec->channels, map ? "map" : "-",
+             device ? device : "-", stream, direction, spec->format, spec->rate, spec->channels, positions,
              buffer ? (long)buffer->target : -1L);
     note(line);
+    frame_bytes = 2 * (spec->channels ? spec->channels : 2);
     if (error)
         *error = 0;
     if (refused("pulse")) {
         finish("refused");
         return NULL;
     }
-    buffer_frames = buffer && buffer->target != ~0u ? buffer->target / 4 : 2 * rate;
+    buffer_frames = buffer && buffer->target != ~0u ? buffer->target / frame_bytes : 2 * rate;
     connection.open = 1;
     return &connection;
 }
@@ -386,7 +402,7 @@ int pa_simple_write(struct stand_in_connection *c, const void *data, size_t byte
     if (failing())
         return -1;
     ran_dry("dry");
-    take(data, (unsigned)(bytes / 4), buffer_frames);
+    take(data, (unsigned)(bytes / frame_bytes), buffer_frames);
     return 0;
 }
 
@@ -500,6 +516,18 @@ unsigned __stdcall stand_in_open(void **device, unsigned which, const struct sta
              shape->rate, shape->bytes_per_second, shape->frame_bytes, shape->bits, shape->trailing,
              (unsigned)notice, (unsigned)word, flags);
     note(line);
+    frame_bytes = shape->frame_bytes ? shape->frame_bytes : 4;
+    if (shape->kind == 0xfffe && shape->trailing >= 22) {
+        /* the extended format's 22 bytes, read where the system reads
+           them: after the plain format's 18 */
+        const unsigned char *more = (const unsigned char *)shape + 18;
+        snprintf(line, sizeof(line), "extended %u %lu %02x%02x%02x%02x-%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x",
+                 (unsigned)(more[0] | more[1] << 8),
+                 (unsigned long)more[2] | (unsigned long)more[3] << 8 | (unsigned long)more[4] << 16 |
+                 (unsigned long)more[5] << 24, more[6], more[7], more[8], more[9], more[10], more[11], more[12],
+                 more[13], more[14], more[15], more[16], more[17], more[18], more[19], more[20], more[21]);
+        note(line);
+    }
     if (refused("wave")) {
         finish("refused");
         return 1;
@@ -554,7 +582,7 @@ unsigned __stdcall stand_in_write(void *device, struct stand_in_block *block, un
     pthread_mutex_lock(&lock);
     ran_dry("dry");
     block->state = (block->state & ~(uint32_t)block_done) | block_held;
-    take(NULL, block->size / 4, 0);
+    take(NULL, block->size / frame_bytes, 0);
     held[held_count] = block;
     due[held_count++] = play_end;
     pthread_cond_signal(&queued);
@@ -562,7 +590,7 @@ unsigned __stdcall stand_in_write(void *device, struct stand_in_block *block, un
     /* recorded outside the lock, so the device's thread never waits for
        the file (only the output's one thread writes) */
     if (frames_file)
-        fwrite(block->samples, 4, block->size / 4, frames_file);
+        fwrite(block->samples, frame_bytes, block->size / frame_bytes, frames_file);
     return 0;
 }
 

@@ -1370,6 +1370,13 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // `function_1358c0` + chained stores 253 (`1085 B`); `open_flags` without sound-interface local 256 (`1108 B`); literal
 // 10 in `function_1358c0` alone 260 (`1083 B`); `g_4e9188.permanent_memory_size` inside retry call 297 (`1117 B,
 // fr=0x34`). Still blocked by `/arch:SSE`, frame `0x3c` vs `0x40`, and the two entry `ebx` stores. Body unchanged at 245.
+// M3 lane AO r18 (reduced-image screens with 0x155e50, 0x1565e0, 0x1566c0, 0x156620 and 0x1568d0 MATCH each run;
+// control 245). Retail keeps `flags & 0x100` as a dword in a frame cell, builds the size branchless from it, holds the
+// size in EBP and the block in ESI. Forms: the attempt counter declared at the top with the block 261; that and the
+// texture data zeroed at the top 293 (1107 B); the texture size zeroed at the top 291 (1107 B); the first gate's
+// result compared `== false` 245 (same code); include/unknown_080e10.h's function_80e14 for the retry loop on this
+// body 298 (1084 B); `dword large = flags & 0x100` 275 (1102 B); no `large` local, the mask written at both uses 260;
+// the size set by an `if` over a default 273. Body unchanged.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

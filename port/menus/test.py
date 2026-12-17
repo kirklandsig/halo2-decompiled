@@ -363,8 +363,11 @@ def scripts_never_start_a_lobby_game():
     the lobby, two rights, A with no move, A after B from the squad
     settings, A after a move on the lobby once a game type's variant was
     picked, A on the squad settings' fourth entry, and X on the lobby
-    (its focus does not matter: it sets the countdown). The runner's
-    guard stops a run whose start goes through all the same."""
+    (its focus does not matter: it sets the countdown); a second pad's A
+    on the lobby while it is signed in (also once it signed in again
+    after its own B, round 249), and the first pad's A after its B signed
+    the first player out with the second still in. The runner's guard
+    stops a run whose start goes through all the same."""
     for path in scripts():
         problems = lobby_problems(steps_of(path))
         assert not problems, "%s: %s" % (os.path.basename(path), problems)
@@ -420,6 +423,22 @@ def scripts_never_start_a_lobby_game():
                 "pad 2 press a-button 8 # lobby [0xe]: A, still signed in"])
     bad.append(joined + ["pad 2 press dpad-right 8 # lobby [0xe]: right, signed in", "press a-button 8 # lobby [0xe]: A"])
     bad.append(["pad 3 press x-button 8 # lobby [0xe]: X"])
+    # round 249 (the g_54eae8 fix on main): a second pad signed in from the
+    # lobby signs itself out with its B, so it signs in and out twice; once
+    # signed in again its A there is refused again
+    from_lobby = ["press a-button 8 # sign-in [0x1e]: A", "pad 2 press a-button 8 # lobby [0xe]: pad 2's A",
+                  "pad 2 press a-button 8 # choose profile [0xa]: A signs it in"]
+    twice = from_lobby + ["pad 2 press b-button 8 # lobby [0xe]: B signs it out",
+                          "pad 2 press a-button 8 # lobby [0xe]: A again", "pad 2 press a-button 8 # choose profile [0xa]: A"]
+    good.append(twice + ["pad 2 press b-button 8 # lobby [0xe]: B signs it out again", "press b-button 8 # lobby [0xe]: B"])
+    bad.append(twice + ["pad 2 press a-button 8 # lobby [0xe]: A, signed in again"])
+    # ... and the first pad's B with two signed in signs only the first
+    # player out (lobby-hand-over.txt): the second stays, and the first pad's
+    # A on that lobby is refused (its focus was not read)
+    good.append(from_lobby + ["press b-button 8 # lobby [0xe]: B signs the first player out",
+                              "pad 2 press b-button 8 # lobby [0xe]: B leaves"])
+    bad.append(from_lobby + ["press b-button 8 # lobby [0xe]: B signs the first player out",
+                             "press a-button 8 # lobby [0xe]: the first pad's A"])
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         for i, lines in enumerate(good + bad):
             p = os.path.join(d, "lobby%d.txt" % i)
@@ -554,6 +573,64 @@ def native_network_stays_on_loopback():
             assert other in bases_by_tag.values(), "%s names base %d, which no script runs on" % (name, other)
 
 
+def script_header(path):
+    """A script's opening comment as one line of words."""
+    words = []
+    with open(path) as f:
+        for line in f:
+            if not line.startswith("#"):
+                break
+            words.append(line[1:].strip())
+    return " ".join(words)
+
+
+def guest_leave_time(steps):
+    """When a joining copy leaves its lobby: its A on the leave dialog, or a
+    B on the lobby that leaves it; None when it never does."""
+    times = [s["time"] for s in presses(steps)
+             if (menus.expected_screen(s["note"]) == 0x7 and "leave" in s["note"]
+                 and s["words"][0] == "a-button")
+             or (menus.expected_screen(s["note"]) == 0xe and s["words"][0] == "b-button"
+                 and "leaves" in s["note"])]
+    return max(times) if times else None
+
+
+@check
+def hosts_wait_for_their_guests():
+    """A joining copy (a script whose opening comment says "run with
+    NAME.txt", NAME a hosting script) and its host name each other's base,
+    and when the host's lobby B is written for a lobby the other copy has
+    left (join-host.txt, join-host-waits.txt: the host then leaves with no
+    dialog, round 247), the guest leaves at least 25 s before it (round
+    248's join-guest-four.txt signs three more players in first, so it
+    pairs with join-host-waits.txt, whose B comes at 840 s)."""
+    paths = dict((os.path.basename(p)[:-4], p) for p in scripts())
+    pairs = 0
+    for name, path in sorted(paths.items()):
+        m = re.search(r"\(run with ([\w-]+)\.txt", script_header(path))
+        if not m or not m.group(1).startswith("join-host") or name.startswith("join-host"):
+            continue
+        host = m.group(1)
+        assert host in paths, "%s names %s.txt, which is not a script here" % (name, host)
+        own, _ = menus.script_settings(path)
+        host_own, _ = menus.script_settings(paths[host])
+        bases = PLAY.online_loopback(own["--online-loopback"][-1])
+        host_bases = PLAY.online_loopback(host_own["--online-loopback"][-1])
+        assert host_bases[0] in bases[1:] and bases[0] in host_bases[1:], \
+            "%s and %s do not name each other's base: %s, %s" % (name, host, bases, host_bases)
+        waits = [s["time"] for s in presses(steps_of(paths[host]))
+                 if menus.expected_screen(s["note"]) == 0xe and s["words"][0] == "b-button"
+                 and "has left it" in s["note"]]
+        if not waits:
+            continue
+        leave = guest_leave_time(steps_of(path))
+        assert leave is not None, "%s never leaves %s's lobby" % (name, host)
+        assert leave + 25 <= min(waits), "%s leaves at %s s, %s's B comes at %s s" % (
+            name, leave, host, min(waits))
+        pairs += 1
+    assert pairs >= 4, pairs
+
+
 @check
 def screen_names_from_source():
     names = menus.screen_names()
@@ -664,7 +741,11 @@ def dry_run_commands():
     # whole goes as it is; and a dry run writes no copy (a run in progress
     # may be following one of that name)
     held = dict((os.path.basename(path), bool(menus.split_held(path, PLAY)[1])) for path in scripts())
-    assert any(held.values()), held  # the second-player scripts at least
+    # the second-player scripts at least, while port/play's reader knows no
+    # pad word (main up to round 250); none once it knows both forms (lane
+    # 3's round 397: round 250 ran these checks with both readers)
+    knows_all = menus.reader_knows(PLAY, "pad") and menus.reader_knows(PLAY, "tap")
+    assert any(held.values()) != knows_all, (knows_all, held)
     for line in lines:
         name = re.search(r"--name menus-(\S+)", line).group(1) + ".txt"
         follows = "--env=%s" % menus.FOLLOW_ENV in line
@@ -672,7 +753,8 @@ def dry_run_commands():
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         out = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), "--dry-run", "--menus-out", d],
                              cwd=ROOT, capture_output=True, text=True)
-        assert out.returncode == 0 and os.path.join(d, "run-scripts") in out.stdout, out.stdout + out.stderr
+        assert out.returncode == 0, out.stdout + out.stderr
+        assert (os.path.join(d, "run-scripts") in out.stdout) == any(held.values()), out.stdout
         assert not os.path.exists(os.path.join(d, "run-scripts")), "a dry run wrote the run copies"
     # --no-gate needs --dpad-hold only for a script that holds the d-pad;
     # the scripts here tap it, so their ungated runs read with the sampler
@@ -1314,6 +1396,20 @@ def pad_steps_for_a_second_player():
              {"button": "dpad-up", "gamepad": 0, "second": 103.1}]
     got = menus.claim_reads(ps, reads)
     assert got == [reads[1], reads[0], None], got
+    # port/play's reader with the pad word (lane 3's round 397): the step's
+    # own 'pad' (1 to 4) and its text without the prefix give the same
+    lane3 = {"summary": {"gamepad": [
+        {"line": 4, "run second": 100.0, "what": "a-button down", "pad": 1},
+        {"line": 5, "run second": 101.0, "what": "a-button down", "pad": 2},
+        {"line": 6, "run second": 102.0, "what": "plugged in (its first step)", "pad": 2},
+        {"line": 7, "run second": 103.0, "what": "dpad-up tap (down for one read of the game)", "pad": 2},
+        {"line": 7, "run second": 103.2, "what": "dpad-up up (read by the game)", "pad": 2}]}}
+    assert menus.pad_presses(lane3) == ps, menus.pad_presses(lane3)
+    assert menus.tap_releases(lane3) == {(7, "dpad-up"): [103.2]}, menus.tap_releases(lane3)
+    assert menus.claim_reads(menus.pad_presses(lane3), reads) == got
+    # a pad out of range, or a true/false, is not a pad
+    for bad in (0, 5, True, "2"):
+        assert menus.report_pad({"what": "a-button down", "pad": bad}) == (0, "a-button down"), bad
 
 
 def processes_running(image, fake):

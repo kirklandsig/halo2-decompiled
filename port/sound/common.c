@@ -52,6 +52,12 @@ void sound_copy_format(struct sound_format *out, const WAVEFORMATEX *wave)
         memcpy(&out->samples_per_block, (const BYTE *)wave + sizeof(*wave), sizeof(WORD));
 }
 
+static void set_levels(struct voice_settings *voice)
+{
+    for (unsigned i = 0; i < 8; ++i)
+        voice->levels[i] = sound_level(voice->pairs[i].lVolume);
+}
+
 /* function_2216f0 compares the order and all eight possible pairs. */
 void sound_set_bins(struct voice_settings *voice, const DSMIXBINS *bins)
 {
@@ -63,6 +69,7 @@ void sound_set_bins(struct voice_settings *voice, const DSMIXBINS *bins)
     memset(voice->pairs, 0, sizeof(voice->pairs));
     if (voice->count)
         memcpy(voice->pairs, bins->lpMixBinVolumePairs, voice->count * sizeof(voice->pairs[0]));
+    set_levels(voice);
     sound_unlock();
 }
 
@@ -78,7 +85,18 @@ void sound_set_levels(struct voice_settings *voice, const DSMIXBINS *bins)
                 if (voice->pairs[j].dwMixBin == pair->dwMixBin)
                     voice->pairs[j].lVolume = pair->lVolume;
         }
+        set_levels(voice);
     }
+    sound_unlock();
+}
+
+/* The voice's volume and its gain together (state.h). A voice whose
+   volume was never set has 0, whose gain is 1. */
+void sound_set_volume(struct voice_settings *voice, LONG volume)
+{
+    sound_lock();
+    voice->volume = volume;
+    voice->gain = sound_level(volume);
     sound_unlock();
 }
 

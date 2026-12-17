@@ -34,6 +34,10 @@ extern "C" char *__cdecl host_getenv(const char *name) __asm__("getenv");
 extern "C" int __cdecl host_kill(int pid, int signal) __asm__("kill");
 extern "C" int __cdecl host_getpid(void) __asm__("getpid");
 extern "C" int __cdecl host_clock_gettime(int clock, long *seconds_and_nanoseconds) __asm__("clock_gettime");
+/* a signal's handler (the close-handler modes: the program's own
+   handler of the interrupt signal); the call gives the one before */
+typedef void (__cdecl *host_handler)(int number);
+extern "C" host_handler __cdecl host_signal(int number, host_handler handler) __asm__("signal");
 
 /* the library backend's 2-D renderer, for tests (window_backend.h) */
 extern "C" const char *__cdecl port_window_library_renderer(void);
@@ -1883,6 +1887,13 @@ static void mode_cost()
 		"took, and is most of it", show + events <= wall + 0.001 && show + events >= wall * 0.5);
 	TEST_CHECK("cost", "the longest frame of the account is no shorter than the mean one",
 		after.worst_frame_microseconds + 1 >= (unsigned long)((show + events) / FRAMES * 1e6));
+	/* round 341: the showing's parts (the frame's copy, the drawing, the
+	   hand-over) lie inside the showing, the copy is never nothing */
+	double copy = (after.copy_microseconds - before.copy_microseconds) * 1e-6;
+	double draw = (after.draw_microseconds - before.draw_microseconds) * 1e-6;
+	double handover = (after.handover_microseconds - before.handover_microseconds) * 1e-6;
+	TEST_CHECK("cost", "the showing's parts (the frame's copy, the drawing, the hand-over) lie inside the showing, and "
+		"the copy took time", copy > 0 && copy + draw + handover <= show + 0.001);
 	for (int i = 1; i < FRAMES; i++) /* in order, for the middle one */
 		for (int k = i; k > 0 && took[k] < took[k - 1]; k--)
 		{
@@ -1896,6 +1907,9 @@ static void mode_cost()
 		(unsigned long)(took[0] * 1e6), (unsigned long)(wall / FRAMES * 1e6), (unsigned long)(took[FRAMES - 1] * 1e6),
 		(unsigned long)(cpu / FRAMES * 1e6), (unsigned long)(show / FRAMES * 1e6),
 		(unsigned long)(events / FRAMES * 1e6), before.open_microseconds);
+	printf("NOTE cost: 640 x 480 at scale %u, %s: of the showing, the frame's copy %.1f us, the drawing %.1f us and the "
+		"hand-over %.1f us a frame\n", after.scale, after.backend, copy / FRAMES * 1e6, draw / FRAMES * 1e6,
+		handover / FRAMES * 1e6);
 
 	/* the game's reads of the port, each through the window's call */
 	DWORD insertions = 0, removals = 0;
@@ -1917,6 +1931,117 @@ static void mode_cost()
 	printf("NOTE cost: a read of the keyboard's port takes %lu ns, of which the window's call before it %lu ns "
 		"(%d reads, no event waiting)\n", (unsigned long)(reads_wall / READS * 1e9),
 		(unsigned long)(reads_inside / READS * 1e9), (int)READS);
+}
+
+/* round 341: every presented picture byte for byte (README.md "The
+   window's own cost"). Frames of noise, their fourth bytes noise too,
+   rows with room after them or none, both formats, presented at the
+   window's first size (HALO2_PORT_WINDOW_SCALE, test.py runs 1, 2 and 3),
+   at two of the player's sizes with bars, at the first size again, and a
+   frame of another size the window follows. After each one the whole
+   picture as the window drew it is read: the window's surface (every
+   byte: the picture's pixels the frame's nearest with the fourth byte
+   opaque, the bars black and opaque) or the renderer's read-back
+   (HALO2_PORT_WINDOW_RENDERER; its colours, a tie on an edge between two
+   frame pixels allowed off whole scales, as the renderer mode does). A
+   checksum of all of its bytes goes out as a NOTE line, so two builds of
+   the window can be held against each other on the same frames: round
+   341's word-at-a-time conversion and the renderer's clear left out
+   under a picture that covers the inside must change no byte */
+static void make_identical_frame(unsigned int width, unsigned int height, unsigned int pitch, unsigned int seed)
+{
+	for (unsigned int y = 0; y < height; y++)
+	{
+		unsigned char *row = g_frame + y * pitch;
+		for (unsigned int x = 0; x < pitch; x++)
+		{
+			unsigned int h = (x * 73856093u) ^ (y * 19349663u) ^ (seed * 2654435761u);
+			h ^= h >> 13;
+			h *= 0x5bd1e995u;
+			h ^= h >> 15;
+			row[x] = (unsigned char)h; /* the rows' room as well: never shown */
+		}
+	}
+}
+
+static unsigned long identical_checksum(const unsigned char *area, unsigned int width, unsigned int height,
+	unsigned int area_pitch)
+{
+	unsigned long sum = 2166136261ul;
+	for (unsigned int y = 0; y < height; y++)
+		for (unsigned int x = 0; x < width * 4; x++)
+			sum = ((sum ^ area[y * area_pitch + x]) * 16777619ul) & 0xfffffffful;
+	return sum;
+}
+
+static void identical_step(const char *what, unsigned int width, unsigned int height, unsigned int pitch,
+	unsigned int format, unsigned int seed, bool whole)
+{
+	struct port_window_status status;
+	make_identical_frame(width, height, pitch, seed);
+	int shown = port_window_present(g_frame, width, height, pitch, format);
+	port_window_read_status(&status);
+	const unsigned char *area = 0;
+	unsigned int area_width = 0, area_height = 0, area_pitch = 0;
+	const char *renderer = port_window_library_renderer();
+	if (renderer)
+	{
+		area = port_window_library_drawn(&area_width, &area_height);
+		area_pitch = area_width * 4;
+	}
+	else
+	{
+		library_surface *surface = test_window() ? g_window_surface(test_window()) : 0;
+		if (surface && surface->pixels && surface->format &&
+			(surface->format->format == LIBRARY_XRGB32 || surface->format->format == LIBRARY_ARGB32))
+		{
+			area = (const unsigned char *)surface->pixels;
+			area_width = (unsigned int)surface->width;
+			area_height = (unsigned int)surface->height;
+			area_pitch = (unsigned int)surface->pitch;
+		}
+	}
+	bool read = shown == 1 && area && area_width == status.width && area_height == status.height;
+	long near = 0, wrong = read ? compare_fitted_area(area, area_width, area_height, area_pitch, width, height, pitch,
+		renderer ? &near : 0) : -1;
+	long fourth = 0;
+	if (read && !renderer)
+		for (unsigned int y = 0; y < area_height; y++)
+			for (unsigned int x = 0; x < area_width; x++)
+				fourth += area[y * area_pitch + x * 4 + 3] != 0xff;
+	/* the check's text: the step, then what is checked of it */
+	printf("NOTE identical: %s: every %s\n", what, renderer ? "colour of the renderer's read-back as the rule gives it" :
+		"byte of the window's surface as the rule gives it (the fourth opaque)");
+	TEST_CHECK("identical", what, read && wrong == 0 && fourth == 0 && (!whole || near == 0));
+	printf("NOTE identical: %s: %u x %u, rows %u bytes apart, format %s, in %u x %u, picture %u x %u at %u, %u, by %s: "
+		"checksum %08lx (%ld wrong, %ld fourth bytes not opaque, %ld ties the other way)\n", what, width, height, pitch,
+		format == PORT_WINDOW_FORMAT_LINEAR_A ? "A" : "B", status.width, status.height, status.picture_width,
+		status.picture_height, status.picture_x, status.picture_y, renderer ? renderer : "the surface",
+		read ? identical_checksum(area, area_width, area_height, area_pitch) : 0ul, wrong, fourth, near);
+}
+
+static void mode_identical()
+{
+	struct port_window_status status;
+	port_window_library_keep_drawn(1);
+	start_input();
+	identical_step("the first frame, at the window's first size", 320, 240, 320 * 4 + 64, PORT_WINDOW_FORMAT_LINEAR_A, 1,
+		true);
+	port_window_read_status(&status);
+	unsigned int width = status.width, height = status.height;
+	identical_step("the next, the other format, rows end to end", 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_B, 2, true);
+	g_set_size(test_window(), (int)(width * 7 / 8), (int)height);
+	identical_step("the player's narrower size: bars above and below", 320, 240, 320 * 4 + 64,
+		PORT_WINDOW_FORMAT_LINEAR_A, 3, false);
+	g_set_size(test_window(), (int)width, (int)(height * 3 / 4));
+	identical_step("the player's lower size: bars at the sides", 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_A, 4,
+		false);
+	g_set_size(test_window(), (int)width, (int)height);
+	identical_step("the first size again: no bars, where bars were drawn", 320, 240, 320 * 4 + 64,
+		PORT_WINDOW_FORMAT_LINEAR_B, 5, true);
+	identical_step("a frame of another size: the window follows it", 256, 192, 256 * 4 + 64, PORT_WINDOW_FORMAT_LINEAR_A,
+		6, true);
+	identical_step("the first frame size again", 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_A, 7, true);
 }
 
 /* the frame rate in the line of counts (HALO2_PORT_WINDOW_COUNTS=30):
@@ -2173,6 +2298,103 @@ static void mode_close(bool quit)
 	TEST_CHECK("close", "the program ended at the close", false);
 }
 
+/* the close in a program that has set its own handler of the interrupt
+   signal (as a start-up may: README.md, "What it does", the close): the
+   handler runs once and the close's call comes back, so the program goes
+   on until it ends by that handler's way. The window is done with at the
+   close: hidden at once (the library's own flags), the mouse let go, its
+   gamepad still plugged in with nothing held (a key, a button, a wheel
+   notch and the mouse's motion all down or moving just before), no frame
+   shown and no event taken after it, so a key pressed then never reaches
+   the game, nor does the full-screen key switch anything; the library
+   left the handler in place when it started (its own handlers are off).
+   The program then ends itself */
+static int volatile g_interrupts;
+
+static void __cdecl count_interrupt(int number)
+{
+	(void)number;
+	g_interrupts++;
+}
+
+static void mode_close_handler(bool quit)
+{
+	struct port_window_status status;
+	host_handler before = host_signal(2, count_interrupt);
+	start_input();
+	if (!open_window_and_pad(0))
+		return;
+	push_window(LIBRARY_FOCUS_GAINED);
+	present_test_frame();
+	TEST_CHECK("close", "the window library left the program's own interrupt handler in place",
+		host_signal(2, count_interrupt) == count_interrupt);
+	void *window = test_window();
+	unsigned int flags = window ? g_window_flags(window) : 0;
+	port_window_read_status(&status);
+	TEST_CHECK("close", "before the close: the window open and shown, focused, the mouse's capture asked for",
+		status.state == PORT_WINDOW_OPEN && (flags & 0x4u) && !(flags & 0x8u) && status.focused == 1 &&
+		status.capture_wanted == 1 && status.hidden_at_close == 0);
+	host_usleep(30000);
+	push_key(KEY_W, true);
+	push_button(1, true);
+	push_motion(30, 0);
+	present_test_frame();
+	push_wheel(1);
+	TEST_CHECK("close", "before the close: W, the left button, a wheel notch and the mouse's motion at the game's "
+		"read (the left stick up, the right trigger, Y, the right stick right)", read_pad(g_pad) &&
+		g_state.Gamepad.sThumbLY == 32767 && g_state.Gamepad.bAnalogButtons[7] == 255 &&
+		g_state.Gamepad.bAnalogButtons[3] == 255 && g_state.Gamepad.sThumbRX > 9000);
+	if (quit)
+	{
+		library_event event;
+		test_fill(&event, 0, sizeof(event));
+		event.kind = LIBRARY_QUIT;
+		push(&event);
+	}
+	else
+		push_window(LIBRARY_CLOSE);
+	/* in the same turn of the queue after the close: a key, a button, the
+	   full-screen key and the focus back */
+	unsigned long switches = status.switches;
+	push_key(KEY_D, true);
+	push_button(3, true);
+	push_key(KEY_F11, true);
+	push_window(LIBRARY_FOCUS_GAINED);
+	host_fflush(0);
+	present_test_frame();
+	/* the handler: the signal goes to the process, and any of its threads
+	   may take it */
+	for (int i = 0; i < 200 && g_interrupts == 0; i++)
+		host_usleep(10000);
+	TEST_CHECK("close", "the program's own handler ran once at the close, and the close's call came back to the "
+		"program", g_interrupts == 1);
+	port_window_read_status(&status);
+	flags = window ? g_window_flags(window) : 0;
+	TEST_CHECK("close", "the window closed and hidden at once (the library's flags; the status says so)",
+		status.state == PORT_WINDOW_CLOSED && (flags & 0x8u) && !(flags & 0x4u) && status.hidden_at_close == 1);
+	TEST_CHECK("close", "the mouse let go, and not asked for again by the focus after the close",
+		status.focused == 0 && status.capture_wanted == 0 && status.captured == 0);
+	TEST_CHECK("close", "the full-screen key after the close switches nothing", status.switches == switches &&
+		status.fullscreen == 0 && !(flags & 0x1u));
+	TEST_CHECK("close", "the game's read: nothing held (W and the left button were still down; D and the right "
+		"button, pressed after the close, never reach it)", read_pad(g_pad) && nothing_held());
+	unsigned long frames = status.frames, undrawn = status.undrawn, events = status.events;
+	push_key(KEY_S, true);
+	push_window(LIBRARY_CLOSE);
+	int later = present_test_frame();
+	port_window_read_status(&status);
+	TEST_CHECK("close", "a frame after the close is not shown (0), nor counted as not drawn, and no event is taken",
+		later == 0 && status.frames == frames && status.undrawn == undrawn && status.events == events);
+	TEST_CHECK("close", "port_window_wanted is 0 after the close", port_window_wanted() == 0);
+	host_usleep(50000);
+	TEST_CHECK("close", "nothing held at later reads either, and no second interrupt (a second close is not taken)",
+		read_pad(g_pad) && nothing_held() && read_pad(g_pad) && nothing_held() && g_interrupts == 1);
+	DWORD insertions = 0, removals = 0;
+	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
+	TEST_CHECK("close", "the keyboard gamepad stays plugged in (no removal for the game to see)", removals == 0);
+	host_signal(2, before);
+}
+
 /* Ctrl+C and the termination signal after the library has started: the
    library's own handlers are off, so each keeps its default (the process
    ends by it, with no frame and no event read) */
@@ -2189,6 +2411,125 @@ static void mode_signal(int number)
 	TEST_CHECK("signals", "the signal ended the program", false);
 }
 
+/* the window answered within a long frame (port_window_answer, README.md
+   "Answered within a long frame"): with no frame and no read, an answer
+   on the presenting thread 50 ms after the last events takes the waiting
+   ones (a key and a button), and the game's next read has them; called
+   again at once it takes nothing; on another thread nothing; in a frame
+   of 2.5 s with the answer called every 20 ms the answers keep taking the
+   events at most every 50 ms and
+   the title's rate (HALO2_PORT_WINDOW_TITLE_RATE=1, test.py) is given
+   again within it at no frame a second; the close taken by an answer
+   (the program's own interrupt handler set, as in close-handler) ends
+   the window as at a frame, and later answers do nothing */
+static int volatile g_answered_elsewhere = -1;
+
+static DWORD WINAPI answer_elsewhere(LPVOID unused)
+{
+	(void)unused;
+	g_answered_elsewhere = port_window_answer();
+	return 0;
+}
+
+static void mode_answer()
+{
+	struct port_window_status status;
+	host_handler before = host_signal(2, count_interrupt);
+	start_input();
+	if (!open_window_and_pad(0))
+		return;
+	push_window(LIBRARY_FOCUS_GAINED);
+	present_test_frame();
+	read_pad(g_pad);
+	port_window_read_status(&status);
+	unsigned long events = status.events, reads = status.reads, answers = status.answers;
+	TEST_CHECK("answer", "no answer counted before any call", answers == 0);
+	push_key(KEY_W, true);
+	push_button(1, true);
+	host_usleep(60000);
+	int first = port_window_answer();
+	port_window_read_status(&status);
+	TEST_CHECK("answer", "within a frame, with no read, 50 ms after the last events: the answer takes the waiting "
+		"ones (a key and a button)", first == 1 && status.events == events + 2 && status.reads == reads &&
+		status.answers == 1);
+	TEST_CHECK("answer", "the game's next read: W and the left button held", read_pad(g_pad) &&
+		g_state.Gamepad.sThumbLY == 32767 && g_state.Gamepad.bAnalogButtons[7] == 255);
+	int quick = 0;
+	for (int i = 0; i < 100; i++)
+		quick += port_window_answer();
+	printf("NOTE answer: of 100 calls back to back, %d took the events\n", quick);
+	TEST_CHECK("answer", "called again at once (100 calls back to back): within 50 ms of the last events nothing "
+		"is taken (at most a few of them, a call held up by the host)", quick <= 5);
+	host_usleep(60000);
+	void *thread = CreateThread(NULL, 0, answer_elsewhere, NULL, 0, NULL);
+	if (thread)
+	{
+		WaitForSingleObject(thread, INFINITE);
+		CloseHandle(thread);
+	}
+	TEST_CHECK("answer", "on a thread other than the presenting one: nothing (0)", thread &&
+		g_answered_elsewhere == 0);
+	/* the 50 ms run from the last taking of the events, the frames' and
+	   the reads' own as well as the answers' */
+	host_usleep(60000);
+	present_test_frame();
+	int after_frame = port_window_answer();
+	host_usleep(60000);
+	read_pad(g_pad);
+	int after_read = port_window_answer();
+	TEST_CHECK("answer", "an answer at once after a frame, or after a read, takes nothing: they took the events "
+		"themselves", after_frame == 0 && after_read == 0);
+	/* a frame of 2.5 s: answered every 20 ms, keys let go within it */
+	push_key(KEY_W, false);
+	push_button(1, false);
+	port_window_read_status(&status);
+	unsigned long updates = status.title_updates;
+	/* the frames the first rate within it should count: those handed
+	   since the window opened, or since the one rate given before (at a
+	   frame, when this host was slow); not known after two */
+	unsigned long handed = status.frames + status.undrawn - (updates == 1 ? status.title_frames : 0);
+	long first_rate = -1;
+	answers = status.answers;
+	double began = host_seconds(HOST_CLOCK_STEADY);
+	while (host_seconds(HOST_CLOCK_STEADY) - began < 2.5)
+	{
+		port_window_answer();
+		port_window_read_status(&status);
+		if (first_rate < 0 && status.title_updates > updates)
+			first_rate = (long)status.title_frames;
+		host_usleep(20000);
+	}
+	printf("NOTE answer: the first rate within the frame counted %ld frames, of %lu handed before it%s\n", first_rate,
+		handed, updates > 1 ? " (two rates given before it: not checked)" : "");
+	TEST_CHECK("answer", "the first rate given within it counts the frames handed before it, no more (an answer "
+		"hands no frame)", updates > 1 || first_rate == (long)handed);
+	port_window_read_status(&status);
+	printf("NOTE answer: a frame of 2.5 s: %lu answers, %lu us in them; the title \"%s\"\n", status.answers - answers,
+		status.answer_microseconds, status.title);
+	TEST_CHECK("answer", "a frame of 2.5 s, the answer called every 20 ms: the answers keep taking the events, "
+		"every 50 ms at most (at least 25 of them, at most 50)", status.answers - answers >= 25 &&
+		status.answers - answers <= 50);
+	bool zero = false;
+	for (const char *t = status.title; *t; t++)
+		if (test_same(t, ", 0.0 frames a second"))
+			zero = true;
+	TEST_CHECK("answer", "and the title's rate given again within it, at no frame a second",
+		status.title_updates > updates && status.title_frames == 0 && zero);
+	TEST_CHECK("answer", "the keys let go within it read as let go", read_pad(g_pad) && nothing_held());
+	/* the close, taken by an answer */
+	push_window(LIBRARY_CLOSE);
+	host_usleep(60000);
+	int closing = port_window_answer();
+	for (int i = 0; i < 200 && g_interrupts == 0; i++)
+		host_usleep(10000);
+	port_window_read_status(&status);
+	TEST_CHECK("answer", "the close taken by an answer: the program's handler ran once, the window closed and "
+		"hidden", closing == 1 && g_interrupts == 1 && status.state == PORT_WINDOW_CLOSED && status.hidden_at_close == 1);
+	host_usleep(60000);
+	TEST_CHECK("answer", "after the close an answer does nothing (0)", port_window_answer() == 0);
+	host_signal(2, before);
+}
+
 static void mode_without(const char *why)
 {
 	struct port_window_status status;
@@ -2198,6 +2539,8 @@ static void mode_without(const char *why)
 	port_window_read_status(&status);
 	TEST_CHECK("fallback", why, first == 0 && second == 0 && status.state == PORT_WINDOW_FAILED &&
 		port_window_wanted() == 0);
+	host_usleep(20000);
+	TEST_CHECK("fallback", "with no window port_window_answer does nothing (0)", port_window_answer() == 0);
 	DWORD insertions = 0, removals = 0;
 	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
 	TEST_CHECK("fallback", "no keyboard gamepad is plugged in", insertions == 0 && status.port == -1);
@@ -2212,6 +2555,9 @@ static void mode_off()
 	port_window_read_status(&status);
 	TEST_CHECK("fallback", "without the switch a frame is not shown and the window stays off", shown == 0 &&
 		status.state == PORT_WINDOW_OFF && status.port == -1);
+	host_usleep(20000);
+	TEST_CHECK("fallback", "without the switch port_window_answer does nothing (0), and loads nothing",
+		port_window_answer() == 0 && port_window_wanted() == 0);
 	TEST_CHECK("fallback", "without the switch the window library is not loaded", !library_mapped());
 }
 
@@ -2281,6 +2627,8 @@ int main(int argc, char **argv)
 			mode_beside();
 		else if (test_same(mode, "cost"))
 			mode_cost();
+		else if (test_same(mode, "identical"))
+			mode_identical();
 		else if (test_same(mode, "renderer"))
 			mode_renderer();
 		else if (test_same(mode, "filter"))
@@ -2307,6 +2655,12 @@ int main(int argc, char **argv)
 			mode_close(false);
 		else if (test_same(mode, "quit"))
 			mode_close(true);
+		else if (test_same(mode, "close-handler"))
+			mode_close_handler(false);
+		else if (test_same(mode, "answer"))
+			mode_answer();
+		else if (test_same(mode, "quit-handler"))
+			mode_close_handler(true);
 		else if (test_same(mode, "interrupt"))
 			mode_signal(2);
 		else if (test_same(mode, "terminate"))
