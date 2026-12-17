@@ -1982,6 +1982,18 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // rotation's sine and cosine named ahead of its call (one pair for both) 308 (1481 B); the dot clamp as
 // `if (dot <= limit)` 303 (1466 B); the angle pair declared at the top with the matrix 199 (same score); the closing
 // dot through the existing `dot3f(&view->forward, &original)` 302 (1464 B). Body unchanged at 199.
+// M3 lane GB r171 (16 compiled untried fast trials across 2 batches checking all 8 matched peers 0x1726d0, 0x170fd0,
+// 0x3ea30, 0x24590, 0x16ebf0, 0x1701f0, 0x170630 and 0x171d00 MATCH unless noted plus 0x22850=84 fast on shared-header
+// runs, 0 caveats on 0x171d90; control 199 at 1468/1464 B, +0x2a, fr=0x50; body and header unchanged): adding `real tk
+// = (1.0f - cosine) * axis->k` to the shared `0x39e50`-style matrix-field accumulator form in
+// `rotation_from_axis_sine_cosine` (no `t` local) scores 322 (`1464/1464 B`, `0x22850=88`; + `dot3f_kij` 331; `up.i`/
+// `up.j` accumulators 341, `0x22850=92`; `left.i` accumulator 333, `0x22850=114`; axis-first operands 322; `tk` ahead
+// of `left.j` 323, `0x22850=101`; scalar `squares` 347; scalar `sine_axis` 349; copy-then-square `squares` 326 at
+// `1456 B`, lowering `0x22850` to `80` fast); adding unparenthesized `real t` + `real tk` to the accumulator form 317
+// (`1468 B`, `0x22850=88`; + `dot3f_kij` 318 at `1464 B`; `t` ahead of `forward.i` 340, `0x22850=100`); a file-local
+// angle-taking helper computing `squares` ahead of `sinf`/`cosf` stays out of line as plain `inline` (`770`/`771`,
+// breaking `0x1726d0` and `0x170fd0`) and as `__forceinline` scores 336 (`1443 B`, HEAD body) / 329 (`1464/1464 B`,
+// accumulator body, `+0x2`). Body and header unchanged at 199.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

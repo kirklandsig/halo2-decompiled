@@ -3432,6 +3432,13 @@ struct s_unit_event
 // declared `__forceinline` in its header 420 (same code: the weapon lookup still merges with the type test's datum
 // address, and 0x185be0 drops to 2 in the reduced image); the region pointer from the parameter with the 0xa8360
 // argument and the update both through the reference 420 (same code). Body unchanged.
+// M3 lane 15 r239 (fast screens with 0xdaaa0, 0xdae60 and 0xdb760, MATCH each run; control 420). Ledger as before
+// (the permutation pointer 66 ahead of the region index 58). The seat loop's player lookup: retail forms the record
+// address with a separate add (its data pointer in ESI) where ours folds it into the +0x28 load. Forms: the 0xd9e70
+// source byte passed as its expression (no local) 459; the 0xd9d60 marker flag passed as its expression 420; the player
+// record through a byte pointer ahead of the +0x28 read 420 and through the existing event_player_get(...)->local_index
+// 420 (the same code each: still folded); the mode test held in one bool for the mode block and the 0xd9e70 guard 486
+// (+0x2). Body unchanged at 420.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)

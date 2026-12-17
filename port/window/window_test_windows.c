@@ -6,9 +6,9 @@
    only; plain C over the runtime's host layer (port/runtime/windows). On
    Linux this file is empty.
 
-   The runtime's gamepad slots are stand-ins here: the four calls window.c
-   makes (claim a port, give its state, the call before a read, the
-   Windows gamepad backend's library) are defined below, so the test reads
+   The runtime's gamepad slots are stand-ins here: the five calls window.c
+   makes (the script's port, plug a port in, claim a port, give its state,
+   the call before a read of its port) are defined below, so the test reads
    the very state the window hands the runtime and needs none of the
    runtime's input code. The system's calls the test itself makes (find
    the window, read a pixel, post a message, move the focus) are loaded at
@@ -26,7 +26,10 @@
    it), display-fail and display-none (the backend's display readings
    handed to stand-ins that fail one at a time, or all), cut (the window
    cut to nothing by the system's size call while those readings fail,
-   and asked for its size again once they give one). Each check
+   and asked for its size again once they give one), filter (the
+   picture's filter, HALO2_PORT_WINDOW_FILTER: frames of noise at whole
+   and other sizes, each pixel against the blend worked out here again).
+   Each check
    writes "PASS <part> <what>" or "FAIL <part> <what>" to the file the
    second argument names (a program started on another desktop has no
    standard output the test's script could read). A thread ends the
@@ -92,17 +95,29 @@ static struct
 {
 	int port, claims;
 	unsigned plugged; /* a bit for each port plugged in */
-	unsigned long given, given_elsewhere;
+	unsigned long given, given_elsewhere, calls_elsewhere;
 	unsigned short buttons;
 	unsigned char analog[8];
 	short left_x, left_y, right_x, right_y;
 	void (PORT_HOST_CALL *before_read)(int port);
-} test_pad = {-1, 0, 0, 0, 0, 0, {0, 0, 0, 0, 0, 0, 0, 0}, 0, 0, 0, 0, NULL};
+} test_pad = {-1, 0, 0, 0, 0, 0, 0, {0, 0, 0, 0, 0, 0, 0, 0}, 0, 0, 0, 0, NULL};
 
 void PORT_HOST_CALL port_gamepad_connect(int port)
 {
 	if (port >= 0 && port < 4)
 		test_pad.plugged |= 1u << port;
+}
+
+/* the scripted gamepad's port, as the runtime's call: the first while
+   HALO2_PORT_GAMEPAD_SCRIPT names a file that opens, else -1 */
+int PORT_HOST_CALL port_gamepad_script_port(void)
+{
+	const char *path = getenv("HALO2_PORT_GAMEPAD_SCRIPT");
+	FILE *file = path && *path ? fopen(path, "rb") : NULL;
+	if (!file)
+		return -1;
+	fclose(file);
+	return 0;
 }
 
 /* the lowest free port, as the runtime's claim */
@@ -136,16 +151,13 @@ void PORT_HOST_CALL port_gamepad_set_state(int port, unsigned short buttons, con
 	test_pad.right_y = right_y;
 }
 
-void PORT_HOST_CALL port_gamepad_backend_calls(void (PORT_HOST_CALL *before_read)(int port),
-	void (PORT_HOST_CALL *send_rumble)(void))
+/* the call before a read, kept for one port: the window's own */
+void PORT_HOST_CALL port_gamepad_port_calls(int port, void (PORT_HOST_CALL *before_read)(int port))
 {
-	(void)send_rumble;
-	test_pad.before_read = before_read;
-}
-
-const char *PORT_HOST_CALL port_windows_gamepad_library(void)
-{
-	return NULL; /* no gamepad backend holds the call before a read */
+	if (port == test_pad.port)
+		test_pad.before_read = before_read;
+	else
+		test_pad.calls_elsewhere++;
 }
 
 /* a read as the runtime makes it: the call before the read, then the state */
@@ -201,6 +213,8 @@ static int (TEST_SYSTEM_CALL *system_iconic)(void *window);
 static uint32_t (TEST_SYSTEM_CALL *system_ticks)(void);
 static int (TEST_SYSTEM_CALL *system_density_aware)(void);
 static uint32_t (TEST_SYSTEM_CALL *system_execution_state)(uint32_t state);
+/* the window's title as the system reads it (the frame rate in the title) */
+static int (TEST_SYSTEM_CALL *system_get_text)(void *window, char *text, int room);
 
 static void *test_window;
 
@@ -224,7 +238,8 @@ static int load_system(void)
 		TEST_FIND(user, system_desktop, "GetDesktopWindow") && TEST_FIND(user, system_show_window, "ShowWindow") &&
 		TEST_FIND(user, system_iconic, "IsIconic") && TEST_FIND(kernel, system_ticks, "GetTickCount") &&
 		TEST_FIND(user, system_density_aware, "IsProcessDPIAware") &&
-		TEST_FIND(kernel, system_execution_state, "SetThreadExecutionState");
+		TEST_FIND(kernel, system_execution_state, "SetThreadExecutionState") &&
+		TEST_FIND(user, system_get_text, "GetWindowTextA");
 #undef TEST_FIND
 }
 
@@ -426,12 +441,12 @@ static long compare_fitted(unsigned width, unsigned height, unsigned pitch)
 	return wrong;
 }
 
-/* after a failed check of the frames mode's window: what the system then
-   says of the window (its inside, its outer rectangle, whether it is
-   minimised) and of the desktop, as a note, so that a miss under a busy
-   Wine says what the window was given (README.md, "Measured with the
-   whole game", eleventh round) */
-static void note_window_shape(const char *when)
+/* after a failed check of the frames or display-none mode's window: what
+   the system then says of the window (its inside, its outer rectangle,
+   whether it is minimised) and of the desktop, as a note under the mode's
+   area, so that a miss under a busy Wine says what the window was given
+   (README.md, "Measured with the whole game", eleventh round) */
+static void note_window_shape(const char *area, const char *when)
 {
 	struct test_rect inside = {0, 0, 0, 0}, outer = {0, 0, 0, 0}, desk = {0, 0, 0, 0};
 	char text[320];
@@ -444,7 +459,7 @@ static void note_window_shape(const char *when)
 		(long)outer.left, (long)outer.top, (long)outer.right, (long)outer.bottom,
 		test_window && system_iconic(test_window) ? "yes" : "no", got_desk ? "" : "(not read) ",
 		(long)(desk.right - desk.left), (long)(desk.bottom - desk.top));
-	test_line("NOTE", "frames", text);
+	test_line("NOTE", area, text);
 }
 
 static int present_test_frame(void)
@@ -478,7 +493,7 @@ static void mode_frames(void)
 	fits = status.width == 640 && status.height == 480 && status.scale == 2 && client_is(640, 480);
 	test_check("port_window_present", "the window's inside is the frame's size times HALO2_PORT_WINDOW_SCALE (2)", fits);
 	if (!opened || !fits)
-		note_window_shape("after the first frame");
+		note_window_shape("frames", "after the first frame");
 	/* the process aware of the display's density from the window's opening
 	   (not before it), and the display kept on: the execution state the
 	   window set on this, the presenting thread, given back by setting
@@ -503,7 +518,7 @@ static void mode_frames(void)
 		compare_window(160, 120, 160 * 4, 2) == 0;
 	test_check("port_window_present", "a frame of another size resizes the window (160 x 120 -> 320 x 240)", resized);
 	if (!resized)
-		note_window_shape("after the frame of another size");
+		note_window_shape("frames", "after the frame of another size");
 	test_check("port_window_present", "a format the window does not show is left out (0)",
 		port_window_present(test_frame, 160, 120, 160 * 4, 0x05) == 0);
 	test_check("port_window_present", "a pitch shorter than the row is refused (0)",
@@ -533,8 +548,8 @@ static void mode_input(void)
 	port_window_read_status(&status);
 	test_check("gamepad", "the window plugs the keyboard and mouse into the port the runtime gives it, once",
 		test_window != NULL && status.port == 0 && test_pad.claims == 1);
-	test_check("gamepad", "the window gives the runtime its call before a read", status.before_read == 1 &&
-		test_pad.before_read != NULL);
+	test_check("gamepad", "the window gives the runtime its call before a read, for its own port alone",
+		status.before_read == 1 && test_pad.before_read != NULL && test_pad.calls_elsewhere == 0);
 	if (!test_window || !test_pad.before_read)
 		return;
 	read_pad();
@@ -717,6 +732,38 @@ static int present_until_over(unsigned width, unsigned height, unsigned seed, un
 		present_sized(width, height, seed);
 	}
 	return (int)waited;
+}
+
+/* after full screen went off (its frame already presented): frames every
+   40 ms until the window is back as before (its frame, size and place),
+   at most for the time given. A way back that the system cut while the
+   display read as another's (under Wine, a moment while another program
+   of the prefix starts) is asked for again at a later frame's events
+   (window_system.c), as the switch on waits for the display's own size
+   (present_until_over); a wait past the first frame is said in a note,
+   so a way back that needed it shows */
+static void wait_back(unsigned width, unsigned height, unsigned seed, const struct test_rect *before,
+	unsigned most, const char *what)
+{
+	struct port_window_status status;
+	struct test_rect at;
+	unsigned waited = 0;
+	char text[240];
+	for (;;)
+	{
+		port_window_read_status(&status);
+		system_window_rect(test_window, &at);
+		if ((status.fullscreen == 0 && same_rect(&at, before)) || waited >= most)
+			break;
+		test_sleep(40);
+		waited += 40;
+		present_sized(width, height, seed);
+	}
+	if (!waited)
+		return;
+	snprintf(text, sizeof(text), "%s: full screen off, the window %s after %u ms of frames", what,
+		status.fullscreen == 0 && same_rect(&at, before) ? "back as before" : "still not back", waited);
+	test_line("NOTE", "display", text);
 }
 
 /* the player's resizing, full screen by F11 and Alt+Enter, and Alt alone */
@@ -954,7 +1001,7 @@ static void mode_fullscreen_display(void)
 	struct port_window_status status;
 	struct test_rect display, before, at;
 	int pair, on_ok = 0, off_ok = 0, waited, most_waited = 0, odd_readings = 0, readings = 0, zero_width = 0;
-	unsigned long refits;
+	unsigned long refits, frames, undrawn, presented;
 	unsigned elapsed, w, h;
 	char text[300];
 	if (!present_sized(160, 120, 1))
@@ -1000,6 +1047,7 @@ static void mode_fullscreen_display(void)
 		post_key(SCAN_F11, 1, 0);
 		post_key(SCAN_F11, 0, 0);
 		present_sized(w, h, 3);
+		wait_back(w, h, 3, &before, 1000, "a switch of six");
 		port_window_read_status(&status);
 		system_window_rect(test_window, &at);
 		if (status.fullscreen == 0 && same_rect(&at, &before))
@@ -1069,16 +1117,23 @@ static void mode_fullscreen_display(void)
 	test_check("display", "a change of the display's settings told by the system: over the display at the next frame",
 		over_rect(&display) && status.refits == refits + 2);
 
-	/* minimised: left alone */
+	/* minimised: left alone, and nothing drawn */
+	port_window_read_status(&status);
+	frames = status.frames;
+	undrawn = status.undrawn;
+	presented = 0;
 	system_show_window(test_window, 6);
 	for (elapsed = 0; elapsed < 2 * TEST_SETTLE_MS; elapsed += 40)
 	{
 		present_sized(w, h, 7);
+		presented++;
 		test_sleep(40);
 	}
 	port_window_read_status(&status);
 	test_check("display", "a minimised full-screen window is left minimised (not put back over the display)",
 		system_iconic(test_window) && status.refits == refits + 2);
+	test_check("display", "and draws nothing: each frame counted as not drawn, none as shown",
+		status.undrawn - undrawn == presented && status.frames == frames);
 	system_show_window(test_window, 9);
 	waited = present_until_over(w, h, 8, 1000);
 	test_check("display", "restored: over the display again", waited >= 0);
@@ -1119,6 +1174,7 @@ static void mode_fullscreen_display(void)
 	post_key(SCAN_F11, 1, 0);
 	post_key(SCAN_F11, 0, 0);
 	present_sized(w, h, 10);
+	wait_back(w, h, 10, &before, 1000, "after the hold");
 	system_window_rect(test_window, &at);
 	port_window_read_status(&status);
 	test_check("display", "full screen off: the window's frame, size and place as before", status.fullscreen == 0 &&
@@ -1396,6 +1452,7 @@ static void mode_display_fail(void)
 	if (!ok)
 		note_place("named display");
 	switch_off();
+	wait_back(320, 240, 3, &before, 1000, "a display named");
 	system_window_rect(test_window, &at);
 	test_check("display", "full screen off: the window back as before", same_rect(&at, &before));
 
@@ -1464,6 +1521,7 @@ static void mode_display_fail(void)
 	test_check("display", "the readings back: full screen put over the display's own size after the settle time, "
 		"counted once", over_display() && elapsed + 20 >= TEST_SETTLE_MS && status.refits == refits + 1);
 	switch_off();
+	wait_back(320, 240, 3, &before, 1000, "at the end");
 	system_window_rect(test_window, &at);
 	port_window_read_status(&status);
 	test_check("display", "full screen off at the end: the window back as before", status.fullscreen == 0 &&
@@ -1486,6 +1544,8 @@ static void mode_display_none(void)
 	if (!present_sized(320, 240, 1))
 	{
 		test_check("display", "the window opens", 0);
+		test_window = system_find_window("port window", NULL);
+		note_window_shape("display", "the first frame not shown");
 		return;
 	}
 	test_window = system_find_window("port window", NULL);
@@ -1509,8 +1569,17 @@ static void mode_display_none(void)
 	fake.metrics = READ_GIVE;
 	test_check("display", "the metrics giving 900 x 700: full screen over it", switch_until_over(&metrics, 1000));
 	switch_off();
+	wait_back(320, 240, 3, &before, 1000, "display-none");
 	system_window_rect(test_window, &at);
 	test_check("display", "full screen off: the window back as before", same_rect(&at, &before));
+	if (!same_rect(&at, &before))
+	{
+		char text[200];
+		snprintf(text, sizeof(text), "before full screen the window was at (%ld, %ld) to (%ld, %ld)",
+			(long)before.left, (long)before.top, (long)before.right, (long)before.bottom);
+		test_line("NOTE", "display", text);
+		note_window_shape("display", "after full screen off");
+	}
 }
 
 /* the system's cut while the display reads no size (under Wine, for a
@@ -1607,6 +1676,306 @@ static void mode_close(void)
 	test_check("close", "the program ended at the close", 0);
 }
 
+/* ---- the picture's filter (README.md, "Sharp or smooth pixels"), worked
+   out here again from its rule ---- */
+
+/* a frame of noise: every colour byte of every pixel from a hash of its
+   place, so a blend of the wrong pixels or at the wrong place is far from
+   the rule's */
+static void make_noise_frame(unsigned width, unsigned height, unsigned pitch, unsigned seed)
+{
+	unsigned x, y, c;
+	for (y = 0; y < height; y++)
+		for (x = 0; x < width; x++)
+		{
+			unsigned char *p = test_frame + y * pitch + x * 4;
+			for (c = 0; c < 3; c++)
+			{
+				unsigned h = (x * 73856093u) ^ (y * 19349663u) ^ ((c + 1) * 83492791u) ^ (seed * 2654435761u);
+				h ^= h >> 13;
+				h *= 0x5bd1e995u;
+				h ^= h >> 15;
+				p[c] = (unsigned char)h;
+			}
+			p[3] = 0x5a;
+		}
+}
+
+/* the filter asked for: 1 linear, 2 sharp, 0 nearest (any other word) */
+static int filter_asked(void)
+{
+	const char *how = getenv("HALO2_PORT_WINDOW_FILTER");
+	return how && strcmp(how, "linear") == 0 ? 1 : how && strcmp(how, "sharp") == 0 ? 2 : 0;
+}
+
+/* one colour byte of the frame magnified by whole factors (each pixel
+   factor_x across, factor_y down), the place held to its edges */
+static double magnified_byte(unsigned width, unsigned height, unsigned pitch, unsigned factor_x, unsigned factor_y,
+	int i, int j, int c)
+{
+	int last_i = (int)(width * factor_x) - 1, last_j = (int)(height * factor_y) - 1;
+	i = i < 0 ? 0 : i > last_i ? last_i : i;
+	j = j < 0 ? 0 : j > last_j ? last_j : j;
+	return test_frame[(unsigned)j / factor_y * pitch + (unsigned)i / factor_x * 4 + (unsigned)c];
+}
+
+/* the place of a picture pixel's centre in the magnified frame, less a
+   half (whole numbers are the magnified pixels' centres), rounded to a
+   256th of a magnified pixel, halves up, as the window's own drawing
+   places it (README.md) */
+static double filter_place(unsigned at, unsigned magnified, unsigned count)
+{
+	double place = (at + 0.5) * magnified / count;
+	return (double)(unsigned long long)(place * 256 + 0.5) / 256 - 0.5;
+}
+
+/* the rule's colour byte c of the picture pixel (x, y) of an across x down
+   picture: its centre placed in the frame magnified by the sharp filter's
+   whole factors (1 for linear; the largest whole factor each way, at
+   least 1), whose pixels' centres are at whole numbers plus a half, and
+   the four magnified pixels round it blended by its distance from each */
+static double filtered_byte(unsigned width, unsigned height, unsigned pitch, unsigned across, unsigned down,
+	int filter, unsigned x, unsigned y, int c)
+{
+	unsigned factor_x = 1, factor_y = 1;
+	double u, v, fu, fv, top, bottom;
+	int i, j;
+	if (filter == 2)
+	{
+		factor_x = across / width ? across / width : 1;
+		factor_y = down / height ? down / height : 1;
+	}
+	u = filter_place(x, width * factor_x, across);
+	v = filter_place(y, height * factor_y, down);
+	i = (int)(u + 1.0) - 1;
+	j = (int)(v + 1.0) - 1;
+	fu = u - i;
+	fv = v - j;
+	top = (1 - fu) * magnified_byte(width, height, pitch, factor_x, factor_y, i, j, c) +
+		fu * magnified_byte(width, height, pitch, factor_x, factor_y, i + 1, j, c);
+	bottom = (1 - fu) * magnified_byte(width, height, pitch, factor_x, factor_y, i, j + 1, c) +
+		fu * magnified_byte(width, height, pitch, factor_x, factor_y, i + 1, j + 1, c);
+	return (1 - fv) * top + fv * bottom;
+}
+
+/* the window's pixels against the frame filtered into its picture (the
+   fit worked out as compare_fitted does): each picture pixel's bytes
+   within half a step of the rule's blend (the window's own drawing, whose
+   last rounding to a byte is all that is left, handed to the window one
+   to one), each bar pixel black. The pixels out (a wrong place counts as all of them), or -1; the
+   largest difference in *most */
+static long compare_filtered(unsigned width, unsigned height, unsigned pitch, double *most)
+{
+	struct port_window_status status;
+	struct test_rect rect = {0, 0, 0, 0};
+	unsigned area_width, area_height, fit_width, fit_height, fit_x, fit_y, x, y;
+	int filter = filter_asked(), c;
+	void *dc;
+	long wrong = 0;
+	*most = 0;
+	port_window_read_status(&status);
+	if (!system_client(test_window, &rect))
+		return -1;
+	area_width = (unsigned)(rect.right - rect.left);
+	area_height = (unsigned)(rect.bottom - rect.top);
+	if ((unsigned long long)area_width * height <= (unsigned long long)area_height * width)
+	{
+		fit_width = area_width;
+		fit_height = (unsigned)(((unsigned long long)area_width * height * 2 + width) / (2ull * width));
+	}
+	else
+	{
+		fit_height = area_height;
+		fit_width = (unsigned)(((unsigned long long)area_height * width * 2 + height) / (2ull * height));
+	}
+	fit_x = (area_width - fit_width) / 2;
+	fit_y = (area_height - fit_height) / 2;
+	if (status.width != area_width || status.height != area_height || status.picture_x != fit_x ||
+		status.picture_y != fit_y || status.picture_width != fit_width || status.picture_height != fit_height)
+		return (long)area_width * area_height;
+	dc = system_get_dc(test_window);
+	if (!dc)
+		return -1;
+	for (y = 0; y < area_height && wrong >= 0; y++)
+		for (x = 0; x < area_width; x++)
+		{
+			uint32_t pixel = system_get_pixel(dc, (int)x, (int)y); /* red in the low byte */
+			unsigned char got[3];
+			int out = 0;
+			if (pixel == 0xffffffffu)
+			{
+				wrong = -1;
+				break;
+			}
+			if (x < fit_x || x >= fit_x + fit_width || y < fit_y || y >= fit_y + fit_height)
+			{
+				wrong += (pixel & 0xffffff) != 0;
+				continue;
+			}
+			got[0] = (unsigned char)(pixel >> 16);
+			got[1] = (unsigned char)(pixel >> 8);
+			got[2] = (unsigned char)pixel;
+			for (c = 0; c < 3; c++)
+			{
+				double want = filtered_byte(width, height, pitch, fit_width, fit_height, filter, x - fit_x, y - fit_y, c);
+				double off = got[c] > want ? got[c] - want : want - got[c];
+				if (off > *most)
+					*most = off;
+				if (off > 0.5 + 1e-6)
+					out = 1;
+			}
+			wrong += out;
+		}
+	system_release_dc(test_window, dc);
+	if (wrong)
+	{
+		char text[200];
+		snprintf(text, sizeof(text), "the picture: %ld of the %u x %u inside's pixels out of the rule's blend (the "
+			"largest difference %.2f)", wrong, area_width, area_height, *most);
+		test_line("NOTE", "filter", text);
+	}
+	return wrong;
+}
+
+/* the window's inside made width x height by the system's own size call,
+   as the player's drag ends */
+static void filter_inside(int width, int height)
+{
+	struct test_rect outer;
+	uint32_t style = (uint32_t)system_get_long(test_window, TEST_STYLE_INDEX);
+	outer.left = outer.top = 0;
+	outer.right = width;
+	outer.bottom = height;
+	system_adjust(&outer, style, 0, 0);
+	system_place(test_window, NULL, 0, 0, outer.right - outer.left, outer.bottom - outer.top, 0x0002u | 0x0004u);
+}
+
+/* the filter (test.py runs it with each word): a 160 x 120 frame of noise
+   at scale 2, then in the player's sizes, each read back and checked
+   against the rule (sharp at a whole scale is the nearest pixel; linear
+   blends there too) */
+static void mode_filter(void)
+{
+	static const struct { int width, height; const char *what; } sizes[] = {
+		{ 360, 270, "the player's 360 x 270: 2.25 times the frame (sharp's factor 2)" },
+		{ 500, 360, "500 x 360: a picture of 480 x 360, 3 times (sharp is the nearest pixel)" },
+		{ 333, 250, "333 x 250: 2.08 times across (sharp's factor 2)" },
+		{ 130, 100, "130 x 100: a picture of 130 x 98, smaller than the frame" },
+	};
+	struct port_window_status status;
+	double most = 0, largest = 0;
+	char text[200];
+	unsigned k;
+	make_noise_frame(160, 120, 160 * 4, 1);
+	port_window_present(test_frame, 160, 120, 160 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+	port_window_read_status(&status);
+	test_window = system_find_window("port window", NULL);
+	test_check("filter", "the first frame opens the window on the system's own calls", status.state == PORT_WINDOW_OPEN &&
+		test_window != NULL && strstr(status.backend, "system's own window calls") != NULL);
+	if (!test_window)
+		return;
+	test_check("filter", "the frame at scale 2 (320 x 240): filtered by the rule, the bars none",
+		client_is(320, 240) && compare_filtered(160, 120, 160 * 4, &most) == 0);
+	largest = most;
+	for (k = 0; k < sizeof(sizes) / sizeof(sizes[0]); k++)
+	{
+		filter_inside(sizes[k].width, sizes[k].height);
+		make_noise_frame(160, 120, 160 * 4, 2 + k);
+		port_window_present(test_frame, 160, 120, 160 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+		test_check("filter", sizes[k].what, client_is(sizes[k].width, sizes[k].height) &&
+			compare_filtered(160, 120, 160 * 4, &most) == 0);
+		if (most > largest)
+			largest = most;
+	}
+	snprintf(text, sizeof(text), "the largest difference from the rule's blend: %.2f", largest);
+	test_line("NOTE", "filter", text);
+}
+
+/* a title of the form "Halo 2 (native port), R frames a second", R with
+   one decimal: 1, with R in rate; 0 for any other text */
+static int title_rate(const char *title, double *rate)
+{
+	static const char head[] = "Halo 2 (native port), ";
+	const char *at;
+	double value = 0;
+	int digits = 0;
+	if (strncmp(title, head, sizeof(head) - 1) != 0)
+		return 0;
+	for (at = title + sizeof(head) - 1; *at >= '0' && *at <= '9'; at++, digits++)
+		value = value * 10 + (*at - '0');
+	if (!digits || at[0] != '.' || at[1] < '0' || at[1] > '9' || strcmp(at + 2, " frames a second") != 0)
+		return 0;
+	*rate = value + (at[1] - '0') / 10.0;
+	return 1;
+}
+
+/* the game's frame rate in the title (HALO2_PORT_WINDOW_TITLE_RATE=1, which
+   test.py sets for this mode): 160 frames 10 ms apart, the last 50 with the
+   window minimised (not drawn, still the game's frames). Each time the
+   status says the title was given a new rate, the system's own reading of
+   the window's text is held against it, its form ("Halo 2 (native port),
+   R frames a second", R with one decimal the window's frames over its
+   seconds) and the frames handed over since the one before (the first:
+   since the window opened, its first frame too). A NOTE line gives each */
+static void mode_title(void)
+{
+	enum { FRAMES = 160, MINIMISE_AT = 110 };
+	struct port_window_status status;
+	unsigned long seen = 0;
+	int last = -1, updates = 0, minimised_updates = 0, minimised = 0, i;
+	int forms = 1, same = 1, counted = 1;
+	char read[128], text[400];
+	for (i = 0; i < FRAMES; i++)
+	{
+		if (i == MINIMISE_AT && test_window)
+		{
+			system_show_window(test_window, 6);
+			minimised = system_iconic(test_window) != 0;
+		}
+		present_sized(320, 240, 40 + (unsigned)i);
+		if (i == 0)
+			test_window = system_find_window("port window", NULL);
+		port_window_read_status(&status);
+		if (status.title_updates != seen)
+		{
+			double rate = 0, window_rate = status.title_microseconds ?
+				status.title_frames * 1e6 / status.title_microseconds : 0;
+			unsigned long expected = last < 0 ? (unsigned long)i + 1 : (unsigned long)(i - last);
+			int form = title_rate(status.title, &rate) && rate - window_rate < 0.051 && window_rate - rate < 0.051;
+			read[0] = 0;
+			if (test_window)
+				system_get_text(test_window, read, (int)sizeof(read));
+			snprintf(text, sizeof(text), "frame %d%s: \"%s\" (the system reads \"%s\"); the window counted %lu "
+				"frames in %.3f s, the test %lu", i + 1, i >= MINIMISE_AT && minimised ? ", minimised" : "",
+				status.title, read, status.title_frames, status.title_microseconds / 1e6, expected);
+			test_line("NOTE", "title", text);
+			forms = forms && form && status.title_updates == seen + 1;
+			same = same && strcmp(read, status.title) == 0;
+			counted = counted && status.title_frames == expected;
+			updates++;
+			if (i >= MINIMISE_AT && minimised)
+				minimised_updates++;
+			last = i;
+			seen = status.title_updates;
+		}
+		test_sleep(10);
+	}
+	if (minimised)
+		system_show_window(test_window, 9);
+	port_window_read_status(&status);
+	test_check("title", "the window opens, and the status says the title shows the frame rate",
+		test_window != NULL && status.title_rate == 1);
+	test_check("title", "every frame was handed to the window; those while it was minimised were not drawn",
+		status.frames + status.undrawn == FRAMES && (!minimised || status.undrawn == FRAMES - MINIMISE_AT));
+	test_check("title", "the title was given a rate at least once (160 frames 10 ms apart)", updates >= 1);
+	test_check("title", "each title reads \"Halo 2 (native port), R frames a second\", R with one decimal the "
+		"window's frames over its seconds", updates >= 1 && forms);
+	test_check("title", "the system reads the title the window set", updates >= 1 && same);
+	test_check("title", "each rate counts the frames handed over since the one before (the first since the window "
+		"opened), the minimised window's too", updates >= 1 && counted && (!minimised || minimised_updates >= 1 ||
+		FRAMES - MINIMISE_AT < 100));
+}
+
 int main(int argc, char **argv)
 {
 	const char *mode = argc > 1 ? argv[1] : "";
@@ -1645,6 +2014,10 @@ int main(int argc, char **argv)
 		mode_display_none();
 	else if (strcmp(mode, "cut") == 0)
 		mode_cut();
+	else if (strcmp(mode, "filter") == 0)
+		mode_filter();
+	else if (strcmp(mode, "title") == 0)
+		mode_title();
 	else
 	{
 		test_line("FAIL", "test", "no such mode");
