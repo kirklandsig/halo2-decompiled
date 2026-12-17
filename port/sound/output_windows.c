@@ -1,7 +1,7 @@
-/* Optional stereo playback on a Windows host through the wave calls of the
-   system's multimedia library, loaded at run time by the port's one
-   loader of those calls, the runtime's (port_host_wave_calls,
-   port/runtime/host_wave.h). Windows only. */
+/* Optional playback (stereo, or six speakers) on a Windows host through
+   the wave calls of the system's multimedia library, loaded at run time by
+   the port's one loader of those calls, the runtime's
+   (port_host_wave_calls, port/runtime/host_wave.h). Windows only. */
 #ifdef _WIN32
 #include "host_output.h"
 #include "../runtime/host_wave.h"
@@ -23,7 +23,7 @@ static const struct port_wave_calls *wave;
 static void *device;
 
 static struct port_wave_block blocks[wave_blocks];
-static int16_t samples[wave_blocks][2 * sound_host_period];
+static int16_t samples[wave_blocks][sound_output_most * sound_host_period];
 static int handed[wave_blocks]; /* with the system and not yet taken back */
 static unsigned next;
 static int started;
@@ -55,7 +55,7 @@ static int take_back(unsigned index)
     return 1;
 }
 
-static int wave_play(const int16_t *stereo, unsigned frames)
+static int wave_play(const int16_t *frames_in, unsigned frames)
 {
     struct port_wave_block *block = &blocks[next];
     if (!take_back(next))
@@ -70,10 +70,10 @@ static int wave_play(const int16_t *stereo, unsigned frames)
             paused = !wave->out_pause(device);
         }
     }
-    memcpy(samples[next], stereo, frames * 2 * sizeof(*stereo));
+    memcpy(samples[next], frames_in, frames * sound_output_channels() * sizeof(*frames_in));
     memset(block, 0, sizeof(*block));
     block->data = (char *)samples[next];
-    block->length = frames * 2 * sizeof(*stereo);
+    block->length = frames * sound_output_channels() * sizeof(*frames_in);
     if (wave->out_prepare(device, block, sizeof(*block)))
         return 0;
     if (wave->out_write(device, block, sizeof(*block))) {
@@ -143,19 +143,53 @@ static void wave_finish(int played)
     device = NULL;
 }
 
+/* The format the device is opened with. The stereo pair is the plain
+   format. Six speakers take the system's extended format, as its public
+   description of the wave format gives it: format tag 0xfffe, 22 more
+   bytes after the plain format's 18 (16 valid bits, the speaker mask
+   0x3f of front left, front right, centre, low frequency, rear left and
+   rear right, in that order in each frame, and the plain PCM subformat's
+   identifier). The system reads the format by its bytes, so the extension
+   is written at the 18th whatever the plain record's own size. */
+enum { wave_plain_bytes = 18, wave_extended_bytes = 40 };
+static void shape_format(struct port_wave_format *plain, unsigned char *bytes, unsigned channels)
+{
+    static const unsigned char pcm[16] = {1, 0, 0, 0, 0, 0, 0x10, 0, 0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71};
+    const unsigned short valid = 16;
+    const unsigned long mask = 0x3f;
+    memset(bytes, 0, wave_extended_bytes);
+    plain->kind = channels == 2 ? PORT_WAVE_PLAIN : 0xfffe;
+    plain->channels = (unsigned short)channels;
+    plain->rate = sound_output_rate;
+    plain->bytes_a_second = sound_output_rate * 2 * channels;
+    plain->step = (unsigned short)(2 * channels);
+    plain->bits = 16;
+    plain->more = channels == 2 ? 0 : wave_extended_bytes - wave_plain_bytes;
+    if (channels != 2) {
+        memcpy(bytes + wave_plain_bytes, &valid, 2);
+        memcpy(bytes + wave_plain_bytes + 2, &mask, 4);
+        memcpy(bytes + wave_plain_bytes + 6, pcm, sizeof(pcm));
+    }
+}
+
 /* HALO2_PORT_SOUND_WINDOWS_LIBRARY names another library with the same
    calls to load in its place (the sound test's stand-in). */
 const struct sound_sink *sound_windows_open(void)
 {
     static const struct sound_host host = {"windows", wave_play, wave_finish, 0, wave_blocks * sound_host_period,
                                            wave_holding};
-    const struct port_wave_format shape = {PORT_WAVE_PLAIN, 2, sound_output_rate, sound_output_rate * 4, 4, 16, 0};
+    unsigned channels = sound_output_channels();
+    union {
+        struct port_wave_format plain;
+        unsigned char bytes[wave_extended_bytes];
+    } shape;
+    shape_format(&shape.plain, shape.bytes, channels);
     wave = port_host_wave_calls(getenv("HALO2_PORT_SOUND_WINDOWS_LIBRARY"));
     device = NULL;
     /* the output's whole set, and the pause and restart that hold a new
        device still; no notice (0) at the open */
     if (!wave || !wave->output || !wave->out_pause || !wave->out_restart ||
-        wave->out_open(&device, PORT_WAVE_DEFAULT_DEVICE, &shape, 0, 0, 0) || !device)
+        wave->out_open(&device, PORT_WAVE_DEFAULT_DEVICE, &shape.plain, 0, 0, 0) || !device)
         return NULL;
     memset(handed, 0, sizeof(handed));
     next = 0;

@@ -6,7 +6,8 @@
 #include "output.h"
 
 /* What an output gives the queue. play is called on the queue's own thread
-   with at most sound_host_period frames and may wait for the host; it
+   with at most sound_host_period frames (each of sound_output_channels()
+   samples, in output.h's order) and may wait for the host; it
    returns 1 when the host took every frame, 0 on a failure that ends the
    output. finish is called once at the end: with played set it first lets
    the host play what it holds, then it releases the host. reserve is the
@@ -20,7 +21,7 @@
    host_output.c). */
 struct sound_host {
     const char *name;
-    int (*play)(const int16_t *stereo, unsigned frames);
+    int (*play)(const int16_t *samples, unsigned frames);
     void (*finish)(int played);
     unsigned held;
     unsigned reserve;
