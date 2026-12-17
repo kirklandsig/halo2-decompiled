@@ -750,6 +750,10 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // scaled initialisation at each of the other 16 places among the opening declarations 9 to 54 (the held place is the
 // best); the avoidance arms swapped (`if (!(strength > 0)) { ... } else`) 84 (3720 B); the wander add with the steering
 // vector as the first operand 5 (same code). Body unchanged.
+// M3 lane 15 r241 (reduced-image screens, control 164 at 3716 B, +0x14c): the nearest point declared ahead of the
+// nearest distance 164 (same code); the speed vector's three zero stores chained 166 (3716 B); the speed floor as
+// `if (local_18 >= local_12)` 291 (3712 B); the flying reset chained (`local_6.k = local_19.k = 0.0f`) 166 (3716 B); the
+// hold threshold named where it is computed, then tested 318 (3705 B). Body unchanged.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {

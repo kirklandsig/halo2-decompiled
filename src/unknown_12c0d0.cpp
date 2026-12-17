@@ -2196,6 +2196,18 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // `else if (shared && !(bitmap->flags & 0x80)) wait = false;` 191 (646 B); the wait update as
 // `wait = wait && (...)` 209 (668 B); the priority without its initialiser and ending in `else priority = 2;` 233 (682
 // B); the level as `long level = 0; if (!unscaled) level = ...;` 184. Body unchanged at 153.
+// M3 lane GA r172 (12 compiled untried fast trials on the 153 base with all 9 matched peers 0x12c960, 0x12ccf0,
+// 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and 0x12d5a0 MATCH every run, 0 caveats on 0x12ce00;
+// control 153 at 661/658 B, +0x16; body unchanged): named `bool throttle`, uninitialized `level` `if/else`, texture-pointer
+// init inside `if` with `while (i < 3)`, and explicit `(bool)((flags >> k) & 1)` entry flag extraction all
+// tie 153 (`661 B`, same code); `restricted`/`failed` declared ahead of `scale` 179 (`661 B`); miss-first `if (!loaded)`
+// with `failed = true` switch 174 (`674 B, +0xe`); `else if (result && wait) wait = (bitmap->flags & 0x80) != 0;` 199
+// (`661 B, +0x7`); `else if (result) wait = wait && (bitmap->flags & 0x80) != 0;` 204 (`666 B, +0x7`); split
+// scalable/bias early return 210 (`678 B, +0xe`). Delayed `result = shared` + `failed = true` switch (without modifying
+// `0x12c960` or `0x12c990`, match-only): with `wait &=` 162 (`662 B, +0x97`), with retail `else if (shared && !bit 7)
+// wait = false;` 161 (`658/658 B, +0x97`, matching all 48 opening insns verbatim with `bitmap=EBP`, `result=ESI`), with
+// nested `if (g_4e6470 > 0)` 162 (`658 B, +0x97`). Still blocked by `0x12c960` getter order and `0x12c990` loop
+// `time`/`EBX` hoisting + single `and 0xffff`. Body unchanged at 153.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
