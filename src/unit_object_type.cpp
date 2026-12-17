@@ -461,7 +461,7 @@ void __stdcall function_d6800(long object_index, s_damage_owner const *owner, bo
 void function_d6a70(long object_index);
 void __stdcall function_caa60(long unit_index, long object_index, point3f const *point, bool knocked, bool force);
 void __stdcall function_bd020(long object_index);
-bool __stdcall function_c98a0(point2f const *direction, long unit_index, long type, short value);
+bool __stdcall function_c98a0(long unit_index, long type, short value, point2f const *direction);
 void function_1e9070(long player_index);
 void function_a7a30(long object_index, dword mask);
 void function_a8950(long unit_index, long definition_index);
@@ -637,7 +637,7 @@ void function_15cbf0(long attacker_index, long player_index, bool flags);
 bool function_1147e0(long unit_index, bool a, real b, real c, long definition_index, bool hard);
 void function_c86e0(long unit_index, bool keep_weapon_zoom);
 void function_1c95d0(long unit_index, long attacker_index, short type, real amount);
-void function_1c9e10(long unit_index, vector3f const *direction, real shake);
+void function_1c9e10(long unit_index, real shake, vector3f const *direction);
 void function_c7840(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate, vector3f *velocity,
 	real const *limits, real arg_3097c5_2, real pitch_rate);
 bool __stdcall function_10f430(long unit_index, long mode, long weapon_class, long weapon_type, long set, real blend,
@@ -2744,7 +2744,7 @@ void __stdcall function_c42e0(long unit_index, void const *placement)
 	if (data->flags & 1)
 	{
 		unit->flags_134 |= 0x40;
-		function_c98a0(0, unit_index, 3, NONE);
+		function_c98a0(unit_index, 3, NONE, 0);
 		s_unit_animation *animation = UNIT_ANIMATION(UNIT_GET(unit_index));
 		if (animation->unknown68 != NONE && animation->unknown00 != NONE && animation->unknown06 != NONE &&
 			animation->name == 0xc000043)
@@ -7159,7 +7159,7 @@ done:
 // ORed through UNIT_ANIMATION 23 (a dead `lea` of the field where retail has a dead `add` of the block's base); the
 // animation block in a named pointer for that OR: MATCH.
 // @retail 0xc98a0
-bool __stdcall function_c98a0(point2f const *direction, long unit_index, long type, short value)
+bool __stdcall function_c98a0(long unit_index, long type, short value, point2f const *direction)
 {
 	s_unit *unit = UNIT_GET(unit_index);
 	s_unit_definition *definition = (s_unit_definition *)UNIT_DEFINITION_GET(unit);
@@ -9598,537 +9598,11 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
    delay and stun, the timer +0x2bc, its death direction, the player and
    betrayal bookkeeping, the hit animation, the actor's perception of the
    attacker, its camera shake and, when it was a killing blow, its death */
-// score 62 (was 116): The 0xb8 frame and length agree. Retail loads the owner player index before the grenade tag mask.
-// MiniMax B (11-20): no new form kept, no lower score (62): the three statement-order forms this lane measured - the
-// owner's two fields stored in the other order, the damage record's byte store before the owner store, and the shake
-// call's direction taken through a named pointer - measure 56 together, but they are statement order, kept only with a
-// match, so the file was restored to the body that scores 62; the stun block's add rate written with its operands
-// swapped (report->scale * the definition's +0x34) measures 56 with the same code, so the product's operand order
-// does not move it, and the shake's fields are still named locals where retail re-reads the definition's +0x58.
-// MiniMax A (11-20): no new form kept, no lower score (62): reading the owner fields in retail's load order and putting the damage record's byte store before the owner copy measure 56, but that is a store order picked by score and under the keep bar, so the body is unchanged
-// MiniMax E (11-14): the shake's minimum (the definition's +0x5c) named as a local and read twice: 116 -> 62 (1602 bytes,
-// retail's length); the stun block then follows retail's instructions; left is the shake's own load order (retail reloads
-// the definition's +0x58 for its division), the owner and damage store orders and the 0xc98a0 call's register roles.
-// MiniMax E (11-20): no new form, no lower score (62): the owner fields are read in the other order and the 0xc98a0
-// call materialises its word argument in ECX where retail uses EDX and loads the direction pointer before the pushes.
-// Earlier score 62 (was 116): Retail interleaves owner-field reads and the grenade tag lookup. Earlier scores 129, 383, 399.
-// Retail keeps unit_index in ebx (reloaded after the grenade
-// block), report in ebp and the unit in esi, and spills the definition to [esp+0x10]; ours spills unit_index and the
-// definition and uses ebx and edi as temporaries, so the prologue order, the stack slots (retail: definition 0x10,
-// total 0x18, unit 0x1c, hard 0x20) and the byte re-load of flags for the sign test differ. Retail passes the bit of
-// flags to function_15cbf0 masked with 0xffffff01, as a bool (its parameter and c_engine_peer::p29's are bool, 379 -> 370).
-// Tried: definition written out at every use (605), unit declared after the other locals (353), total as one sum
-// expression (367; it loads +0x44 first, so total is built with += to load +0x48 first), a (bool) cast on the
-// function_15cbf0 argument (343, no change).
-// Round 6 of #1049 (full statement walk against retail: the 19 calls, their order, every field offset, constant,
-// condition direction and the switch table (cases 0-4, 6, 8, 9) agree; the 12 missing bytes are encodings, not a
-// statement: 3 for `and edx, 0xffffff01` vs ours `and edx, 1` on the function_15cbf0 argument, the rest register moves).
-// Two real differences. (1) Fixed (behaviour): retail passes function_ca700's last argument as the raw byte
-// `report->unknown00` (`xor ecx, ecx; mov cl, [ebp]`; ca700 stores that byte at unit+0x330+i unchanged), where the
-// source converted it to a bool (`test cl, cl; setne cl`), storing a nonzero byte other than 1 as 1. ca700's `flag` is
-// a `byte` and `unknown330` a `byte[4]` now (ca700 stays 140, d9640 stays MATCH); this function's score goes 344 -> 379
-// because the call is one instruction shorter and the positional score shifts (without the array change ca700 grows to
-// 517). (2) Retail's function_15cbf0 takes a bool (`and 0xffffff01`): fixed, 379 -> 370 (0x15cbf0 still matches).
-// What decides the rest: retail enregisters unit_index in ebx from entry (`mov ebx, [esp+0xc0]`; the non-grenade path
-// reaches the badc0 call with it, only the grenade path reloads it) and spills the definition (reloaded from [esp+0x10]
-// in five places, edi holds attacker_index); ours loads the argument straight into eax, uses bl for the hard temp,
-// reloads ebx at the join and keeps the definition in edi. Retail also loads the flags byte twice (hard, then the sign
-// test) where ours shares one load. Tried: all 24 orders of the unit/definition/hard/total declarations (with the byte
-// flag: 379-390; 379 for unit first with definition before hard), `hard` as `(flags & 1) != 0` (344) or `== 1` (442).
-// Round 85 (m3 lane 11, fast and plain; header before this round: score 370 (was 413)): the player index through the existing unit_get_player_index for both the test
-// and the controller lookup (retail's NONE-first `or ecx, -1` shape of the inlined helper; matched 0xd03e0's form) 399 ->
-// 438 (1586) alone; the sign test as the mask `report->flags & 0x80` (retail reads the byte again and tests it with
-// `test dl, dl; jns`) 400 alone, both together 383 (1610): kept. Then (no gain, same code unless noted): the owner's
-// object index stored before the player index (projectiles.cpp's order; retail stores +0xc8 first) 383; the switch on
-// `report->unknown00 & 0x3f` with cases 0x1d.. 383, with the owner order 383; the 0x1147e0 block reading report->flags at
-// each use 383; `hard` through TEST_FIELD_BIT 383. Left: retail gives unit_index EBX (reloaded after the grenade
-// block) and keeps the definition in memory; ours gives the definition EBX and unit_index EDI there; slot order.
-// Round 232 (m3 lane 3): 383 -> 129 (1602 bytes, retail's length) with the shake's range as a named local, read once
-// under the other three tests and used for its own test, the subtraction and the division (`real range = ...0x58;
-// if (range > report->distance) {...}`): the definition then stays in memory as in retail (masked aligned 56 -> 15).
-// The same local with the test still reading the field (a mix) 127. Before it: the grenade owner through the existing
-// function_bc190(unit_index, &owner) 478 (1546 bytes: it stays a call, its file is /Ob1); the shield maximum as
-// `if (unit->unknown2cc > shield)` 383 (same code); a diagnostic only (reverted): the definition as a volatile local 268;
-// the type word read once at the top into a short for its three uses 366 (aligned worse, a declaration moved up).
-// On 129: the owner stored in function_bc190's order (object, player, team) 125, not kept (statement order); the
-// shake's minimum named 75 positional only (aligned 47 unchanged, masked 15 -> 18), not kept; the add rate named before
-// its test 129; `add < 0.0f` / `cap < 0.0f` 129; the cap's upper test without else 129; the shake passed straight to
-// 0x1c9e10 129; `minimum > unit->unknown2e8` 129. Left: retail reads the shake's fields through a second copy of the
-// definition pointer (`mov eax, edx`, no shared loads); the late blocks' ECX/EDX roles; the 0xc98a0 call sets its ECX
-// argument before the pushes (a parameter-order lead for 0xc98a0, whose matched caller 0xc42e0 would have to follow);
-// the owner store order; the damage NONE/byte store order. BLOCKED-BY 0xbc190's /Ob1 file for the owner fill.
-// Round 234 (m3 lane 3): 129 -> 116 by the damage's NONE material store before function_b9dd0/function_d6660, where
-// retail stores it (d6660 then clears the record and sets its own default, so retail's damage keeps that default);
-// between the two calls 120. On 116: `inline` on 0xbc190's definition with the owner through function_bc190 141 (1598
-// bytes; the grenade block matches, but 0xfaa60 inlines it too and rises 1220 -> 1275); the owner in 0xbc190's order
-// (re-measure) 112; a named `distance` for the shake 61 positional only (aligned 46 unchanged, masked 14 -> 15, an extra
-// register load); the stun's globals read at each use 93 (1606 bytes, masked 16); the shake test with its sides swapped,
-// `scale * def[0x34]`, `x = x + add`, the minimum first in the shake sum and the grenade globals at each use 116 (same
-// code); a named fraction 125 (1598 bytes, masked 12) and the shake in two steps 125.
-// Combinations: distance + fraction 63 (aligned 45, masked 14, still the extra distance load), with the owner order 59
-// (masked 10); globals at each use + fraction 138, + distance 122 (1610 bytes), all three 93; distance + owner order
-// 57 (masked 11), fraction + owner order 121 (1598 bytes, masked 8), globals + owner order 89 (1606 bytes); the cap's
-// upper test as `cap > 1.0f` 116 (other code, masked 15). The low counts are positional; only the owner order (a
-// statement order, kept only with a match) and the fraction's stun multiply order move masked lines.
-// Interleaved owner and grenade-tag reads 64, early player before both
-// tag reads 64, tag before player and object 62, one owner-unit receiver 141,
-// separate grenade handle 64, library owner copy 64, returned center for both
-// event fields 389, and distinct event/center names 64. The 64 forms reach
-// +0xd8 at retail length and delay the owner object-index load.
-// MiniMax E (11-19): no new form, no lower score (62, baseline): the owner's two fields are still read in the opposite
-// order (ours +0xc8 then +0xc4, retail +0xc4 then +0xc8), the shake's fields are still named locals where retail
-// re-reads them from memory (dropping both names measures 383, re-reading only the divisor measures 116), the 0xc98a0
-// call still sets its pointer argument after the other three pushes where retail sets it first, and a 300 s permuter
-// run over the body found nothing below 62.
-// Earlier score 62 (was 62): only register allocation and the block layout are left - the 0xc98a0 call sets its pointer
-// argument after the three pushes where retail sets it first, and the shake and stun blocks take their pointers in
-// other registers.
-// One tag table 183. Typed grenade block, projectile reference, or both 62/62/62.
-// Explicit selection with both 395, both with one table 183, typed handle before the player read 64,
-// and masked typed handle before all owner reads 121. NOT kept: the 64 form advances the first difference to
-// +0xd8 at retail length but delays the object-index load and raises the score.
-// Owner declared before grenade lookup, early center or damage buffer, and both early 62 each.
-// Split owner copy 62, flag before the trailing owner words 60, library copy 62, and player field plus remaining copy 62.
-// NOT kept: the two-point gain keeps the initial owner load difference.
-// Object-header or object accessor for the grenade owner alone or with the
-// initial lookup, each with or without a named grenade handle, 62 in all
-// eight forms. The owner load order and call setup still differ.
-// Sampled player/object, player/object/team, player alone or object alone
-// before publishing the owner, player first or object first: 62/58 in each pair.
-// NOT kept: the object-first forms fix the first owner block through +0x14b
-// at 1602 bytes, but four points is below the threshold and the one-use
-// samples require a match. The damage flag, later call setup and shake remain.
-// The owner indices still load in the opposite order. Typed damage, effect, or both grenade tag links
-// 62/62/62, and both with a typed input block and projectile link 62. The four corresponding object-first
-// forms score 58 and reach +0x14b. NOT kept: the tag types do not change the emitted loads, and the owner
-// order alone gains four.
-// M3 lane 6 r250 (fast screen with 0xca700 and 0x15cbf0, both MATCH; control 62). Retail's shake block tests the range
-// through the spilled definition in EDX and then reads every field again through a copy in EAX, as an inlined helper
-// taking the definition would. Forms: the shake through a new file-local inline helper taking the definition and the
-// distance (fields read at each use), the range read in the test, 383 (1610 B), the same helper forceinline 383, the
-// whole expression written into the call 383, the helper with the range named for the test 383 (1614 B): without the
-// named shake fields the definition takes a register again; the minimum named ahead of the range test 62 (same code).
-// M3 lane 3 r333 (fast with 0xc98a0, 0xc42e0, 0x10ff40, 0xca700, 0x15cbf0; control 62): retail sets 0xc98a0's ECX
-// pointer before the three pushes, so under LTCG it is declared last: 0xc98a0 as (unit_index, type, value, direction)
-// with the definition, the declaration and both calls (0xc42e0 and this one) changed together 56 (aligned 59 -> 54),
-// 0xc98a0 and 0xc42e0 still MATCH and the call then matches retail; a 6-point lead, under the bar, not kept. On it: the
-// 0x15cbf0 test as nested ifs 56; the owner stored object first 52; plus the type byte stored before the owner copy 50
-// (statement orders, match-only); all three 50. A forced-ranking search (30 candidates) found nothing. Left: retail
-// loads the unit's +0x13c ahead of the player test's branch, the shake block, and the ECX/EDX roles after it.
-// M3 lane 14 r182 (fast with 0xbc190, 0x10b4d0, 0x242660, 0xc98a0, 0xc42e0, 0xca700 and 0x15cbf0, all MATCH in every
-// form; 0xfaa60 1146 -> 1212 with the `inline`; control 62). Lead, match-only, not kept: `inline` on 0xbc190's definition
-// with the owner through function_bc190(unit_index, &owner) 135 (1598 B; the owner block becomes retail's: +0xc4 loaded
-// first, stores object, player, team); 0xc98a0 as (unit_index, type, value, direction) everywhere 56; the unit's +0x13c
-// named once (`long player_index`) for the 0x15cbf0 test and call 62 (same code); the first two 129; all three 52 (1602
-// B, first +0x14b: the +0x13c load moves ahead of the branch as in retail); plus the type byte stored before the owner
-// copy 50 (first +0x478). Left on 50: the shake block, where retail tests the range through the reloaded definition
-// (EDX), copies the pointer (`mov eax, edx`) and re-reads every field through the copy, and the stun block's and the
-// 0xcaa60 call's scratch rotation (likely following it). On 50: the shake fields read at each use 385, through a new
-// inline helper (definition, distance) 385, through a second named pointer 392, through a pointer bound by reference (in
-// the block, for the test too, as a reference parameter) 386 each: the extra references lift the definition (rank 20
-// over B1..B70) above unit_index (7-11) for EBX. Only the minimum named 102 (first +0x478: the test's range value is
-// reused for the subtraction); range named and reused, the others read 111; range for the test only 393; only the
-// maximum 393; range and minimum named with range re-read 132. A forced-ranking search from the 50 form found no single
-// decision. The lead is held as a patch.
-// M3 lane 16 r217 (fast screen with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0, 0xbc190, 0x10b4d0, 0x242660 (all MATCH in every
-// form), 0xfc330 29 and 0xfaa60 1146 (1212 with the `inline`); control 62). Lane 14 r182's lead re-measured: 52, and 50
-// with the type byte stored before the owner copy. On the 50 form the shake block: the range bound by reference
-// (`real const &range = *(real *)(definition + 0x58);`) 102 (the divisor is then read from memory as in retail, the
-// subtraction still reuses the test's load), the same reference declared inside the block for the computation only 102;
-// the minimum bound by reference 111 (`movss` +0x60, `subss` +0x5c, `addss` +0x5c as in retail); both references 386,
-// with the maximum too 386, the range reference and the minimum read at each use 386 (the definition then outranks
-// unit_index for EBX, first difference +0x7); the computation through a second lookup of the definition 363 (1590 B:
-// retail's unshared reloads through EAX, but a real lookup where retail copies EDX), with the range named for the test
-// 377, test and computation both through lookups 381 (the loads are shared again); a second pointer with the same
-// lookup initialiser at the top used for the computation 386 (propagated into the definition). Body unchanged.
-// M3 lane 8 r268 (fast screen with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0 and 0xcaa60, all MATCH; control 62): 0xc98a0 as
-// (unit_index, type, value, direction) at its definition, declaration and both calls re-measured 56 (a 6-point lead
-// under the bar, not kept); on that form the shake fraction named 58, the shake maximum named as well (all three shake
-// fields named) 58, the stun block's report scale read once into a two-use local 98, the fraction and the scale 119
-// (1606 B), the unit's +0x13c named once for the 0x15cbf0 test and call 56 (same code). Body unchanged.
-// M3 lane 3 r344 (h2m fast with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0 and 0xcaa60, all MATCH; control 62). Retail calls
-// 0xbc190 out of line from 0xfaa60, 0xfc330, 0x10b4d0 and 0x242660 but expands it here (the owner block's +0xc4 load
-// first and the +0x13c load ahead of the branch follow from that); our 0xbc190 sits in an /Ob1 file. A `__forceinline`
-// declaration of 0xbc190 in this file with the owner through function_bc190(unit_index, &owner) 474 (1550 B: it stays a
-// call, with or without the 0xc98a0 order; 0xfaa60 1146, 0xfc330 29 and 0x10b4d0/0x242660 MATCH unchanged); the plain
-// declaration the same 474. The shake block read through a `real const *` to the definition's +0x58 (range, minimum,
-// maximum by index) 383 (1614 B), with the 0xc98a0 order 383; the range named and the minimum and maximum through a
-// `real const *` to +0x5c 116 (minimum read twice as in retail; register-masked aligned 21 against 26), with the
-// 0xc98a0 order 110 (masked 19 against 24). 0xc98a0 as (unit_index, type, value, direction) re-measured 56. Body unchanged.
-// M3 lane 7 r264 (h2m fast with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0 and 0xcaa60, all MATCH; control 62). Re-measured: the
-// 0xc98a0 order 56; the shake fields read at each use 383, with that order 383; lane 14 r182's lead (`inline` on
-// 0xbc190's definition, its call for the owner, the 0xc98a0 order, +0x13c named, the type byte first) 50. New: that lead
-// with the shake fields read at each use as retail reads them 386 at retail's 1602 B (first +0x7); the computation through
-// a `real const *` to the definition's +0x58 declared in the in-range block 383 (1610 B), with the range named for the
-// test 383 (1614 B), with the 0xc98a0 order 383. The allocator leaves the definition uncoloured on this body because it
-// ranks below unit_index (12, EBX); reading the shake fields at each use lifts it to 21 and it takes EBX. On the lead the
-// expanded 0xbc190 drops two unit_index references and unit_index is split before it can take EBX; the lead's tail
-// differs only by a one-step scratch rotation that follows retail's `mov eax, edx` in the shake block.
-// A forced-ranking search on the lead with the field reads: best 366 over 40 decisions; over the definition and index candidates alone
-// the search's best 126 (the grenade block's damage index in EDI). Body unchanged.
-// M3 lane 7 r268 (h2m fast with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0, 0xcaa60 and 0xbc190, all MATCH; control 62). The
-// 0xc98a0 order re-measured 56, lane 14 r182's lead 50. Retail's computation reads every field again with no reuse of the
-// test's range load, the divisor and the minimum loaded twice, so something between the steps kills the loads; stores
-// through an out pointer do that here. Forms: on the 56 form the shake built in four steps on a named local, each field
-// read at each use, 383 (1614 B); a new inline helper storing each step through an out pointer (the divisor and the
-// minimum are then re-read as in retail) 383; on the 50 lead that helper 386; the whole shake block (test, scale and
-// call) in a new inline helper taking (unit_index, report, definition) 50 (same code); that helper with every field
-// read at each use 386. Each re-read form lifts the definition into EBX (priority 21 over unit_index's 12). Body
-// unchanged.
-// M3 lane 5 r292 (fast with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0 and 0xcaa60, all MATCH; control 62, aligned 46, masked
-// 18). Reading: with every shake field read at each use our block re-reads the divisor and the minimum as retail does,
-// but reuses the test's range load across the branch and keeps the definition in EBX; retail reloads it in EDX for the
-// test, copies it to EAX and loads the range again, so the test's load and the computation's are not one value there.
-// Forms: the fields read at each use 383 (1610 B, first +0x7); the computation in a function of an /O2 math file of its
-// own (diagnostic: expanded by the link like a local inline, its parameter propagated into the definition), fields at
-// each use with the range named for the test 383 (1614 B), with the test read at each use too 383, with the range and
-// minimum named in it 63 (1602 B, first +0xc6); the same function in this machine's /Ob1 file stays a call (147 at
-// 1578 B, the definition passed in EAX through `mov eax, ecx`). The owner fields read through `unit` in place of the
-// three lookups 409 (1582 B, first +0xf). Body unchanged.
-// M3 lane 11 r213 (fast screen with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0, 0xcaa60, 0xbc190, 0x10b4d0 and 0x242660
-// MATCH; control 62). Re-measured: the 0xc98a0 order 56, with +0x13c named 56, lane 14 r182's lead 50. On that lead with
-// the shake fields read at each use (386) the allocator ranks the definition 20 against unit_index's 11 (the computation
-// block alone adds 60), so the definition takes EBX; with the fields named (50) the definition stays uncoloured and its
-// piece over the shake and stun blocks takes ECX, where retail reloads it into EDX and computes through a copy in EAX
-// (`mov eax, edx`), whose reads do not count for the definition. A forced-ranking search over 21 decisions on the 386
-// form found nothing below it. Diagnostic only, reverted at once: the definition as a volatile local 239 with the fields
-// at each use, 229 without (each read reloads the pointer). On the 56 form: the computation through `((real const
-// *)definition)[0x16]` and its neighbours (a lexically different pointer expression) 385; the reverse (the test through
-// the index form) 385; the range test folded into the block's condition with the fields at each use 385; the test as
-// `report->distance < range` 56 (same code); the index-form computation on the object-first, type-first order 386. Body
-// unchanged.
-// M3 lane 12 r237 (H2M_FAST with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0 and 0xcaa60, all MATCH in every form; control 62).
-// Re-measured: the 0xc98a0 order 56; with the owner stored object first and the type byte first 50 (no 0xbc190 change).
-// Reading: on that 50 form the definition is uncoloured and only a late piece over the shake and stun blocks takes ECX
-// (one reload shared by the test and the computation); with the fields read at each use the computation block alone
-// adds 60 to the definition's priority (21 against unit_index's 12), so it takes EBX. Retail reads the computation
-// through `mov eax, edx`, a second pointer that our build always forwards into the definition, and every block after
-// it is one step of the scratch rotation behind retail (that extra pick). A forced-ranking search over the reload and
-// pick decisions of the 50 form (16 decisions) found nothing below it. On the 50 form: report->distance named for the
-// test and the computation 117 (1606 B); 0x15cbf0's +0x13c argument in a named local for its test and call 50 (the
-// load moves ahead of the branch as in retail, first difference +0x478, aligned 50 -> 45; match-only lead); the shake
-// built in two statements on one local 52; the minimum and maximum through a `real const *` to +0x5c 104; the stun
-// block's globals pointer declared at its first use 67. Body unchanged.
-// M3 lane 4 r317 (H2M_FAST with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0 and 0xcaa60, all MATCH; control 62, aligned 29).
-// Allocator reading with the shake fields read at each use: the definition's whole-body web sums +150 over eleven
-// referenced blocks less 129 over 51 live blocks (21), and the computation block alone gives +60 (five reads, six
-// candidates referenced there); retail's reads go through a copy in EAX whose references the definition never gets.
-// Forms: the 0x1147e0 test on the hard flag local 212 (1606 B); the definition pointer to const 62 (same code); the
-// stun amount assigned in the test's condition and used for the add 62 (same code); the stun amount as a named local
-// under a nested player test, its test and the add reading it 62 (same code: the add still loads the report scale
-// first); all three shake fields named 64 (aligned 27). Body unchanged.
-// M3 lane 2 r209 (fast screen with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0, 0xcaa60 and 0xbc190, all MATCH each run; control
-// 62). Correction to the readings above: retail's `mov eax, edx` needs no second pointer. Matched 0x256150 has the same
-// shape from one pointer parameter that is tested in a block and used again in the arm (`mov ecx, [home]`, the compare
-// through ECX, the branch, `mov edx, ecx`, the store through EDX), and it still matches with that one parameter named
-// at every access (checked this round and restored). There the pointer is uncoloured and cut into pieces; the arm's
-// piece takes the next scratch register and is set from the neighbouring piece by a copy in place of a reload. Retail
-// here reads the same way: the `jbe` goes past the reload at 0xca587, so one piece in EDX runs from the range test
-// into the stun block, the computation block has a piece of its own in EAX (the next scratch after EDX), and EAX is
-// then free for the unit index argument, whose load follows the last field read. Priorities with the shake fields read
-// at each use: the definition 21 against unit_index's 12, the computation block alone +60 (five reads at cost 2 times
-// the six items referenced there: the call's three register arguments, unit_index, the NONE constant and the
-// definition; unit_index's own reference there counts 0), so the definition takes EBX. A forced-ranking search on that
-// form found nothing below it over 14 decisions, and two narrower ones over the definition's and unit_index's
-// decisions did not finish. Forms: the fields read at each use 383 (1610 B); with the expression passed straight to
-// 0x1c9e10 383; with the fraction named 383 (1614 B); with the range test folded into the block's condition 383; with
-// the direction pointer named once for its four calls 377 (1606 B); that named pointer alone 82. Diagnostic: the fields
-// at each use with the damage type word named once at the top 377 (1598 B); the definition is then uncoloured as in
-// retail, but this build keeps one piece in ECX over the test and the computation (no copy), reuses the test's range
-// value after the branch where retail loads it again, and loads the unit index argument into EAX between the float
-// steps, so EAX is not free for a piece there. Lead: a form that leaves the definition uncoloured with the fields read
-// at each use and the argument load after the float steps. Body unchanged.
-// M3 lane GA r106 (13 fast trials with 21 matched peers MATCH, 0 target caveats; control 62 at 1602/1602 B, +0xc6,
-// fr=0xb8, al=141, mk=23): 0xc98a0 reordered `(unit_index, type, value, direction)` 56 (al=136, mk=21, 0xc98a0/0xc42e0
-// MATCH, under bar); typed `s_damage_effect_tag` struct with `real_bounds ai_stun_bounds` keeping range/minimum 62
-// (same code), all shake fields read from struct 383 (1610 B), range only 116 (1602 B, mk=15), range + `real_bounds
-// const *` 116 (mk=15); `real_bounds` value copy in shake 208 (1618 B, fr=0xb4; + 0xc98a0/stun 202); commuted
-// `(hi - minimum) * fraction + minimum` 64 (al=138, mk=21); `distance < *(real *)(definition + 0x58)` without locals
-// 383; minimum-first sum with range only 116 (mk=15); 0xc98a0 + `real_bounds` stun_times 180 (1622 B, fr=0xbc);
-// `TEST_FIELD_BIT` on report->flags bits 75 (1606 B); nested stun local 62 (same code). Reading of 0x1c9e10 setup
-// (0xca56a-0xca574): retail sets `shake` (XMM0), `unit_index` (EAX) after the float math, then `&report->direction`
-// (EDI), pointing to callee parameter order `(direction, unit_index, shake)` (0x1c9e10 is another lane's file, not
-// edited). Body unchanged.
-// M3 lane 3 r370 (fast screen with 0xc98a0, 0xc42e0, 0xca700 and 0x15cbf0, all MATCH each run; control 62). Forms on
-// main's body: the shake's fraction named 64; the shake passed straight to 0x1c9e10 62 (same code); the range test
-// written `report->distance < range` 62 (same code); the range read ahead of the actor and flag guard 129; the report
-// flags word read once at the top for the hard flag and the 0x1147e0 test 454 (1650 B). Body unchanged.
-// M3 lane 8 r299 (H2M_FAST with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0, 0x1c9e10 and 0x1e28b0, all MATCH each run; control
-// 62, aligned 61). 0x1c9e10 is now this machine's, so its parameters were tried in the order retail's setup implies
-// (direction, unit index, shake: retail sets XMM0, then EAX, then EDI): 62 (the same code: the setup order here follows
-// the float steps, not the declaration); with the shake fields read at each use 383 (1610 B); with 0xc98a0's
-// (unit_index, type, value, direction) order as well 56 (that order's own 56), plus the fields at each use 383, plus a
-// distance local for the test and the subtraction 123 (1606 B). Allocator reading of the fields-at-each-use form: the
-// definition ranks 21 against the unit index's 12 (its pieces 11 and 7), and the computation block alone gives it +60
-// (five reads at cost 2 times six candidates referenced there); without that block it would rank -39 and stay
-// uncoloured as in retail. Body unchanged.
-// M3 lane 4 r326 (H2M_FAST with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0 and 0xcaa60, plus 0x1c9e10 when its order
-// changed, all MATCH each run; control 62, aligned 59, masked 26). The lead rebuilt: 0xc98a0 as (unit_index, type,
-// value, direction) 56; with the owner object first and the type byte first 50 (+0x2fb); with the +0x13c two-use local
-// 50 (+0x478, aligned 45, masked 16). On it the definition's piece over the shake block (priority 54, free ECX/EDX/EDI,
-// no scores) takes ECX where retail's takes EDX; with the shake fields read at each use the definition ranks 20 over
-// unit_index's 11 and takes EBX. A forced-ranking search over 10 decisions on the 50 lead found nothing below 50.
-// Forms: 0x1c9e10 as (direction, unit_index, shake) with the shake passed straight to the call, on main 62 and on the
-// lead 50 (the same code each); range, minimum and maximum named ahead of the range test 124 (1598 B); minimum and
-// maximum named inside the in-range block 124 (1598 B); the stun rate (+0x34) named for its test and its product, on
-// main 62 (masked 28), on the lead 48 (masked 20). Body unchanged.
-// M3 lane 16 r262 (fast screen with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0, 0xcaa60 and 0x1c9e10, all MATCH each run;
-// control 62). Forms: the damage record's type byte stored ahead of the owner copy 60 (retail stores it between the
-// owner's second and third dwords; that pair of rows then agrees); the unit's +0x13c named for the 0x15cbf0 test and
-// call 62 (re-measured, same code); the owner in 0xbc190's own order (object, player, team) with the type byte first 56
-// (first difference +0x2e2: the grenade block is then retail's row for row); that with 0xc98a0 as (unit_index, type,
-// value, direction) 50 (+0x2fb). Statement orders and a parameter order picked by score: leads only. The definition
-// pointer to const 62 (same code); the final 0xcaa60 test reading the report's hard bit again 89 (1598 B). Body
-// unchanged.
-// M3 lane 15 r220 (H2M_FAST with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0 and 0xcaa60, all MATCH each run; control 62). In
-// the register assignment on main, from the 0xc98a0 call setup (+0x2e1) on, retail's ECX/EDX are ours EDX/ECX; with 0xc98a0
-// as (unit_index, type, value, direction) (56, re-measured) the swap starts only at the shake test (+0x487), so the
-// shake block alone sets the tail's rotation. Forms: `__assume(range > 0.0f)` at the top of the in-range block (a
-// stripped-check form) 66; the fields read at each use with that assume 383 (1614 B); the stun add
-// spelled `report->scale * rate` 62 (same code: retail multiplies the test's rate load by the scale, ours the scale
-// load by the rate); on the 0xc98a0 order with the damage type word read once at the top for its three uses, the shake
-// fields at each use and the assume 368 (1602 B, frame 0xbc: the definition is uncoloured but the test's range load is
-// still reused after the branch, the assume separates nothing); the computation there in a one-caller inline helper
-// taking the definition 377 (1598 B, the parameter is propagated). Body unchanged.
-// M3 lane 13 r228 (H2M_FAST with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0 and 0xcaa60, all MATCH each run; control 62).
-// Reading: ahead of the shake block both builds read the engine global through ECX for the mode test; retail's
-// definition piece then takes EDX, the next scratch register, where ours reuses ECX. Forms: the damage type word
-// (+0x12) read once into a named short for its three uses 342 (1598 B); the shake guard's mode test through the
-// existing 0x138880 predicate, negated, 64; the player index fetched once into a two-use local for the test and the
-// controller lookup 340 (1582 B: retail expands the getter twice); the hit test on +0x44 / +0x48 held in one named
-// bool for its three uses 322 (1574 B); the entry's unit through the file's masked-index getter 62 and the three owner
-// reads through it 62 (the same code each). Body unchanged.
-// M3 lane GA r125 (14 fast trials with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0, 0xcaa60, 0x1c9e10, 0x1e28b0, 0xd0e60 and
-// 0xc86e0, all MATCH each run; control 62 at 1602/1602 B, +0xc6). Forms on main: both 0x15cbf0 players named ahead of
-// the if 62 (fixes both the hoisted +0x13c load ahead of je and the stun multiply movaps/mulss order, adding 1 nop
-// ahead of the jump table because mov eax is 1 byte shorter than retail's mov ecx; masked 19); existing
-// function_138860() for mode != 4 64 (same stun multiply fix, masked 21); controller ternary on unit_get_player_index,
-// dropping attacker_index, long stun ticks, split shake guard, named shake span, and nested stun if all 62 (same
-// code); direct shake ratio / 3-step / combined with ternary controller and no attacker_index 383 (1614 B, +0x7,
-// definition takes EBX and range is still reused across jbe); stun ticks local 104 (1586 B). On the 50 lead: +
-// function_138860(), ternary controller and long stun ticks 124 (1598 B, +0x247); + named shake span and no
-// attacker_index 50 (+0x478, aligned 50, masked 9: first 331 insns exact and entire stun/death tail zero masked diffs,
-// leaving only the 10-insn shake body and the 1-step ECX/EDX/EAX rotation after it). Body unchanged.
-// M3 lane GD r66 (21 compiled untried fast trials across 2 batches with all 9 matched peers 0xc98a0, 0xc42e0, 0xca700,
-// 0x15cbf0, 0xcaa60, 0x1c9e10, 0x1e28b0, 0xd0e60 and 0xc86e0 MATCH and 0 caveats every run; control 62 at 1602/1602 B,
-// +0xc6, fr=0xb8, al=55, mk=23; body unchanged): on clean main, `unknown44 + unknown48` in the 0x15cbf0 guard, ternary
-// shield max, a seconds-to-ticks inline helper at all 4 sites, and a full shake helper with range/minimum locals all
-// tie 62 (same code; `unknown44 + unknown48` + both 0x15cbf0 players named 62, al=52, mk=19); `cap > 1.0f` and `< 0.0f`
-// clamps 63; single-expression `total` 142 (1598 B); a `real_bounds const *` linear interpolation helper with named
-// `range` 125 (1598 B, al=51, mk=11: drops `minimum` local so `subss`/`addss` read `[+0x5c]` directly); same with
-// direct `range` 383 (1614 B); by-value `real_bounds` interpolation 200 (1614 B, fr=0xb4). On the 50 lead (with both
-// 0x15cbf0 players named, 50 at +0x478, al=45, mk=15): full shake helper with locals 50 (direct fields 386); direct
-// `range` with named `minimum` and fraction 102 (1602 B, +0x478, al=41, mk=13: puts range in xmm0 and `divss [ecx+0x58]`
-// without colouring `definition`); `real_bounds const *` interpolation helper with named `range` 137 (1594 B, mk=6;
-// expression inlined into call 111, 1598 B, +0x417, al=42, mk=5); direct `range` + pointer interpolation 386; by-value
-// `real_bounds` interpolation (reducing `definition` refs inside shake by 1) 190/197/206 (fr=0xb4: keeps `definition`
-// uncoloured at `[esp+0x10]` with `movss xmm0, [ecx+0x58]`, yet MSVC still reuses `xmm0` across `jbe`); re-reading
-// `definition` from `g_4e3b44` at the stun guard 414. Body unchanged.
-// M3 lane GC r68 (20 untried compiled fast trials across 2 batches with all 9 matched peers 0xc98a0, 0xc42e0, 0xca700,
-// 0x15cbf0, 0xcaa60, 0x1c9e10, 0x1e28b0, 0xd0e60 and 0xc86e0 MATCH and 0 caveats every run; control 62 at 1602/1602 B,
-// +0xc6, fr=0xb8; body unchanged): `0xc98a0` reordered `(unit_index, type, value, direction)` (matching both retail
-// callers) with named `unit_player` or both `0x15cbf0` players 56 (-6 under keep bar, 1602 B, fixes both the 0xc98a0
-// setup and the hoisted `+0x13c` load plus stun `movaps/mulss`, leaving 1 extra jump-table `nop`; both players alone
-// 62); adding a two-use `stun_rate` local (`+0x34`) to either gives 54 (-8, 1602 B, NOT kept: `stun_rate` alone ties
-// 62 and only removes the jump-table `nop` by reverting the stun-multiply fix; `stun_rate` + `0xc98a0` alone 56;
-// `stun_rate` + both players on main 60). Testing `definition` priority with direct shake reads: `stun_rate` local +
-// direct shake / pointer lerp helper / two-step out-pointer helper 392 / 392 / 385 (`+0x7`, `definition` still takes
-// EBX); nested 3-level shake guards + direct shake 383 (same on 48 lead 386); naming damage type `+0x12` only for its
-// bottom two uses (`0xca700` + `switch`) 145 alone, and with direct shake drops `definition` back off EBX to `[esp+0x14]`
-// (`222` on main; `188` at `+0x55` on the 48 lead, same with an out-pointer helper that pre-zeroes `*out`, confirming a
-// non-escaped local out-pointer still lets MSVC reuse `xmm0` across `jbe`). On the 48 lead (`50` lead + `stun_rate`):
-// direct shake / direct pointer lerp 386 / 386; pointer lerp with named `range` / direct `range` + named `minimum` +
-// fraction 102 / 102 (`1602 B, +0x478`). Body unchanged.
-// M3 lane GD r74 (21 compiled fast trials, 20 untried + 50-lead control, with all 9 matched peers 0xc98a0, 0xc42e0,
-// 0xca700, 0x15cbf0, 0xcaa60, 0x1c9e10, 0x1e28b0, 0xd0e60 and 0xc86e0 MATCH and 0 caveats every run; control 62 at
-// 1602/1602 B, +0xc6, fr=0xb8, al=141, mk=23; body unchanged): on clean main, `0xc98a0` reordered `(unit_index, type,
-// value, direction)` combined with existing `function_138860()` or `!function_138880()` 58 each (`1602 B, mk=19`, +
-// both `0x15cbf0` players named 130 at `1598 B, mk=17`), with `s_tag_array` grenade/stun-globals reads or a two-site
-// file-local inline tag getter 56 each (`1602 B, mk=21`, -6 under bar; `s_tag_array` alone ties 62); direct shake
-// through an inline const member function (computation only or test+call), commuted direct `(max - min) * fraction`,
-// direct `span` computed first, and a 12-byte shake struct const reference all propagate into `definition`, promote it
-// to `EBX`, and reuse `xmm0` across `jbe` at 383 (`1610`/`1614 B, +0x7`); named `range` with a `real_bounds const &`
-// 116 (`1602 B, mk=15`). On the held 50 lead (`50` at `1602 B, +0x478, mk=15`): inline const member function, commuted
-// direct shake, direct `span` first, direct `range` with `real const &minimum`, and 12-byte shake struct const
-// reference all give 386 (`1602 B, +0x7`); named `range` with `real_bounds const &` 111 (`1598 B, +0x417, mk=5`);
-// `!function_138880()` 124 (`1598 B, +0x247`); direct `range` with named `minimum` 102 (`1602 B, +0x478, mk=10`). Body
-// unchanged at 62.
-// M3 lane 2 r230 (H2M_FAST with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0, 0xcaa60, 0x1c9e10, 0x1e28b0, 0xd0e60 and 0xc86e0
-// MATCH each run; control 62 at 1602/1602 B, +0xc6, al=59, mk=26). Lead rebuilt (match-only: 0xc98a0 as (unit_index,
-// type, value, direction) at its definition, declaration and both calls 56; + the owner stored object first and the
-// type byte first 50 at +0x2fb; + the unit's +0x13c named once for the 0x15cbf0 test and call 50 at +0x478, al=45,
-// mk=16). On that lead: the shake fields read at each use with the damage type word named once at the top 411 (1598 B,
-// fr=0xbc: the type gets a frame cell, the test's range load is reused after the branch); the range named for the test
-// only and re-read in the computation with the minimum named 102 (al=41, mk=13); that with the test written `distance
-// < range` 102 (same code); the range named with the maximum and minimum read at each use 111 (1598 B, +0x417, al=42,
-// mk=9: every row but the shake block's own agrees once registers are masked; ours computes the maximum minus the
-// minimum first and divides by the test's range value held in XMM2, where retail copies the definition to EAX and
-// reads the range again, so its fraction comes first); that expression passed straight to 0x1c9e10 111 (same code).
-// Body unchanged.
-// M3 lane 11 r241 (fast screen; control 62). Reading: retail's stun block reuses the rate it loaded for its test, so
-// loads are shared across blocks there; the shake's computation alone reads through a copy (`mov eax, edx`) that the
-// compiler did not fold into the definition. Forms: the computation through a second block-local pointer copied from
-// the definition 383 (1614 B: the copy is folded, the computation block gives the definition +60 and it ranks 21 for
-// EBX); the three shake fields through a `real const *` to +0x58, indexed, 383 (1610 B, folded as well); 0xc98a0 as
-// (unit_index, type, value, direction) everywhere 56 (re-measured), with a two-use stun rate local 56; that order with
-// both 0x15cbf0 players named ahead of the test 56 (the +0x13c hoist and the stun multiply become retail's, a nop
-// appears ahead of the jump table); that with the shake fields read at each use 385. Body unchanged.
-// M3 lane GD r83 (16 untried compiled clean fast trials with all 9 peers 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0,
-// 0xcaa60, 0x1c9e10, 0x1e28b0, 0xd0e60 and 0xc86e0 MATCH every run; control 62 at 1602/1602 B, +0xc6, fr=0xb8,
-// al=141, mk=23; body unchanged): on main (62), commuted `1.5f * field_2_3` with `0.0f <` damage tests, dropping the
-// `flags` local in the `0x1147e0` block, `switch (report->unknown00 & 0x3f)` (`0x1d..0x26`), minimum-first shake sum,
-// ternary `add`/`cap` stun clamps, and commuted stun `unit_round` multiplies with 3-level nested shake guards all tie
-// 62 (`1602 B`, identical code); chained `damage.origin = damage.position = center` with nested grenade `state == 1`
-// / `g_4f55dc[1]` 68 (`1602 B`); named `range` + `maximum` with `minimum` read directly twice 125 (`1598 B, al=137,
-// mk=11`: keeps `definition` uncoloured and matches retail's `subss`/`addss [reg+0x5c]` and stun multiply, 4 B short
-// from reusing `range`); `hard = (report->flags & 1) != 0` 139 (`1598 B`); `short controller` 321 (`1606 B`). On the
-// retail-backed `0xc98a0` `(unit_index, type, value, direction)` parameter order (56): dropping the `flags` local,
-// ternary stun clamps, and `switch (0x1d..0x26)` all tie 56 (`1602 B, al=136, mk=21`, -6 under bar); re-reading
-// `*(real *)(definition + 0x58)` at the divisor while keeping `range`/`minimum` 110 (`1602 B, al=131, mk=17`); named
-// `range` + `maximum` with direct `minimum` 119 (`1598 B, al=132, mk=9`); `short controller` 323 (`1606 B`). Body
-// unchanged at 62.
-// M3 lane GA r146 (20 untried compiled fast trials across 2 batches checking all 9 matched peers 0xc98a0, 0xc42e0,
-// 0xca700, 0x15cbf0, 0xcaa60, 0x1c9e10, 0x1e28b0, 0xd0e60 and 0xc86e0 MATCH every run, 0 caveats; control 62 at
-// 1602/1602 B, +0xc6, fr=0xb8, al=62, mk=16; body unchanged): on clean main, a local pointer to `g_510c54` in the stun
-// block 62 (same code; 56 with `0xc98a0` reordered `(unit_index, type, value, direction)`, and 56 with `unit->unknown13c`
-// named once for `0x15cbf0` as well, `mk=13`); inlining `unit_get_player_index(unit_index)` directly into `0x153d10`'s
-// lookup 62 (same code); `((unit->flags_10a >> 2) & 1)` 151 (`1598 B`); `MIN`/ternary `unit->unknown2e4`/`unknown2e8`
-// clamps 94 (`1590 B`); top-level `g_4e034c` pointer shared by grenade and stun 425 (`1614 B, fr=0xbc`; 407 on the 50
-// lead with direct shake); casting `definition` to a local offset-0 struct pointer inside the shake arm (with direct
-// range test or named `range`) 383 each (`1614 B, +0x7`; 386 each on the 50 lead, still folded into `definition` and
-// taking `EBX`); named `range` for the test and subtraction with direct divisor/min/max (4 reads in the shake body) 119
-// (`1598 B`) with `0xc98a0` reordered. On the held 50 lead (`50` at `1602 B, +0x478, mk=13` with the stun `g_510c54`
-// pointer): an inner `*(real *)(definition + 0x58) > 0.0f` guard 390 (`1606 B, +0x7`); named `ratio` and `span` with 5
-// direct reads 386 (`1602 B, +0x7`), with 4 reads (`range` in test/sub) 138 (`1594 B`); `1.0f - distance / range` with
-// named locals 115 (`1610 B`) and with 4 direct reads 59 (`1610 B, al=51, mk=12`); and 4-read named `range` in test/sub
-// with direct divisor/min/max 111 (`1598 B, +0x417`), confirming that 4 reads keep `definition` uncoloured at `[esp+0x10]`
-// and match all 8 shake math instructions verbatim while MSVC still keeps one `ECX` piece and reuses `xmm0` across `jbe`
-// (missing only retail's `mov eax, edx` + `movss xmm0, [eax + 0x58]`). Body unchanged at 62.
-// F613. Through s_tag_instance::bytes at each use, direct shake fields 398 (1638 B). Nine rows match
-// from the second range load through the direction setup, but EAX serves both sides of jbe
-// and the tag pointer reloads across calls. With interpolate_real 402, with range and minimum 394.
-// On the original base, interpolate_real with range 62, direct fields 146. Typed response at 0xc9e70's
-// +0x10 base with range and minimum 341, direct fields 378. game_seconds_to_ticks_round 62,
-// function_184443 for the cap 63. Implicit short argument to 0xc98a0 and unsigned category 62 each.
-// Tag-first 0x176780 alone, with s_effect_owner aggregate or field assignments all 62. bit_vector_set
-// for bit 27 and bit_vector_test for call arguments 62 each, also testing the guards 420.
-// Source kind and modifier split as at 0x15ce70 163. Owner load order and shake base still differ.
-// M3 lane GB r152 (33 untried compiled real fast trials across 3 batches + 3 diagnostics with all 9 matched peers
-// 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0, 0xcaa60, 0x1c9e10, 0x1e28b0, 0xd0e60 and 0xc86e0 MATCH and 0 caveats every run;
-// control 62 at 1602/1602 B, +0xc6, fr=0xb8, al=55, mk=23; body unchanged): on clean main, dropping the grenade
-// damage-tag local, existing function_2ac270_get(1), a single byte local for report->unknown00 in the switch, total
-// built with += before hard, c_type_47f957 default-constructed material_index, ternary controller with the bit-3 flag
-// evaluated ahead of the test, a typed stun-globals view with real_bounds, and flipped unit->unknown2e4 < cap all tie
-// 62 (1602 B, identical code); a file-local inline dealt-damage predicate at all three sites 64 (1602 B); a two-use
-// unit->unknown2e4 local 85 (1594 B); a unit->unknown2e8 local 104 (1586 B); total as unknown48 + unknown44 before
-// hard 142 (1598 B, +0x2a); TEST_FIELD_BIT((unit->flags_10a >> 2) & 1) 151 (1598 B); a file-local real_bounds
-// interpolation method with named range 116 (1602 B, mk=15); a file-local inline helper taking distance, direct range
-// by value and real_bounds const * 114 (1602 B, mk=14, definition uncoloured, comiss xmm0 exact); !function_138880() or
-// function_138860() with direct shake fields 383 each (1614 B, +0x7); range declared inside the range-test branch with
-// minimum named 61 (1602 B, al=54, NOT kept: -1 under bar and branch-moved mixed reload; 55 at al=49, mk=21 on the
-// 0xc98a0 retail order, -7 under bar). On the held 50 lead (50 at 1602 B, +0x478, al=45, mk=15; combined with the
-// 62-tying forms 50, with direct shake 386, or 56 on clean 0xc98a0 order + victim player local): range declared inside
-// the range-test branch with minimum named 49 (1602 B, +0x478, al=44, mk=15, matches comiss xmm0, held as a patch);
-// same with direct minimum/maximum (4 body reads) or the range-by-value/bounds-pointer helper 109 each (1598 B, +0x417,
-// al=43, mk=4, uncoloured); same with direct divisor as well (5 body reads) 386; interpolate_real with direct range
-// 102 (1602 B, +0x478, al=39, mk=10); real_bounds method with named range, range in test and divisor with direct
-// numerator/min/max (4 body reads), or named range and span with direct minimum 111 each (1598 B, +0x417, mk=5);
-// by-value real_bounds local with direct range 197 (1618 B, fr=0xb4); a split-argument shake helper 390 (1606 B); a
-// file-local inline range predicate with direct shake 386. Diagnostics (not kept): a 4-byte float wrapper with
-// operator> on +0x58 383 (folded), a conditional pointer inside the shake arm 386 (folded), and #pragma optimize("p",
-// on) with direct shake 341 (1606 B, still colours definition to EBX and reuses xmm0 across jbe). Body unchanged at 62.
-// AC759. The +0xc4/+0xc8 loads and the direction setup at 0xc98a0 still differ. Event code as byte, typed item
-// with both tag links, event_player_get for the controller and planar/point direction members 62 each. Report tag
-// saved for both calls 422, total at the player threshold 259, source player through history 250, hard bit read
-// at each use 346, both hit components saved 430. Source byte through the switch 190, scale through stun 391,
-// owner object from the shield test 284. Signed category from shield through actor 336, with direct shake fields
-// 349 (divisor and both minimum reads from memory, still no range reload after jbe). Whole flag record with
-// bitfields 64, multiplayer_mode_23d970 at the stun guard 62. Body unchanged.
-// M3 lane GC r91 (42 compiled untried real fast trials across 4 batches + 1 compiler-setting diagnostic, with all 9
-// matched peers 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0, 0xcaa60, 0x1c9e10, 0x1e28b0, 0xd0e60 and 0xc86e0 MATCH and 0
-// caveats every run; control 62 at 1602/1602 B, +0xc6, fr=0xb8, al=141, mk=23; body unchanged): on clean main, separate
-// controller initialized to NONE with its own if, file-local inline campaign-flag/globals/tag-block getters, file-local
-// inline max/pin helpers for shield and stun, bitfield views on the four shifted-bit call arguments, void const *
-// definition cast at each use, and an early return when not hard all tie 62 (1602 B, identical code); an actor-block
-// if-chain in place of the switch 186 (1586 B); a 12-byte shake struct passed by value inside the range test 183 (1634
-// B, fr=0xb8, definition uncoloured). With 5-read direct shake on clean main: separate controller-NONE if, file-local
-// inline globals/tag-block getters, named remaining numerator, nested 3-level stun ifs, file-local inline max/pin
-// helpers, and bitfield views on the four shifted-bit call arguments all give 383 (1610 B); a file-local bool/out-float
-// shake helper 383 (1614 B); a bool local for the actor test 383 (1614 B); nested 0x15cbf0 and 0x1147e0 ifs 385 (1602
-// B); distance named ahead of the shake guard 387 (1602 B); actor if-chain 391 (1584 B); grenade if/else without ternary
-// and nested campaign guard 426 (1606 B). On the held 50 lead: damage scale stored ahead of the byte and owner 53 (1602
-// B, +0x14b; with 5-read direct shake 384); 4-read branch-scoped range combined with both 0x15cbf0 players and a local
-// g_510c54 pointer, or with a single 4-condition shake if, tie 109 each (1598 B, +0x417, mk=4), and split into two
-// statements 136 (1594 B, mk=6); 5-read direct shake with UNIT_GET(unit_index) on flags_134 360 (1606 B), with all three
-// tag definitions typed, min-first shake sum, commuted min-first sum, 3-step compound shake, file-local void tag-member
-// shake helpers (with or without the range test), const-reference report helper, void const * definition, or plain
-// inline seconds-to-ticks all 386 (1602 B, +0x7), with distance named inside the guard, bool/out-float helper, or the
-// combined shape bundle 390 each (1606 B), and with a file-local inline stun helper 575 (1330 B, left out of line). Two
-// structural splits isolated: (1) a 12-byte shake struct copied by value (inline helper or local copy) inside the range
-// test gives 172 (1634 B, +0x55, definition uncoloured via lea eax, [edx + 0x58]) and drops definition's late piece
-// below g_510c54 so the entire stun and 0xcaa60 tail rotates into retail's exact EDX/ECX/EAX registers; (2) re-reading
-// definition from g_4e3b44 for the stun block with 5-read direct shake gives 414 (1626 B, mk=12, definition uncoloured)
-// and puts the shake computation in EAX, matching all 9 instructions from subss through call 0x1c9e10 verbatim.
-// Diagnostic (not kept): #pragma optimize("w", on) on the 50 lead with 5-read direct shake 386 (1602 B, still EBX). Body
-// unchanged at 62.
-// AC768. The two owner loads still trade places. Copying the index pair from the unit 139,
-// team first 62 (first difference +0xd7), aggregate owner 380, two event copies 62. Selecting the actor index 62,
-// guarding the response before the category 188, tag as switch default 187, full byte override 181
-// (EDX through stun but 12 bytes short), full byte with tag default 173, high bits first 97.
-// Direct shake reads with the early guard or either tag default 398/177/173. A response record at +0x30
-// for stun, delay and stun, shake and stun or all settings gave 62 each, with direct reads 383 each.
-// Separate high bits 145, byte range 162, conditional category in the case 89. An override flag from the masked
-// or full byte switch 210/173. Direct reads with full byte override 392, with either flag 189/173.
-// M3 lane GD r101 (18 untried compiled real fast trials across 2 batches + 1 compiler-setting diagnostic, with 0xc98a0,
-// 0xc42e0, 0xca700, 0x15cbf0, 0xcaa60, 0x1c9e10, 0x1e28b0, 0xd0e60 and 0xc86e0 all MATCH and 0 caveats every run;
-// control 62 at 1602/1602 B, +0xc6, fr=0xb8, al=59, mk=26; body unchanged): on main, typing `s_type_1e6529::unknown84`
-// as `byte`, naming `owner_player` for `0x15cbf0` alone, and nesting the stun guard (`unit->unknown13c != NONE`) all
-// tie 62 (same code; nested stun guard also ties 50 on the held 50 lead); naming both `ratio` and `span` or naming the
-// `range - report->distance` numerator alone both fix stun's `movaps/mulss` multiply (`al=58, mk=24`) at 64 (1602 B,
-// jump-table padding shift); a 32-bit flag wrapper member on `s_damage_report::flags` 241 (`1594 B, +0x7`). On the
-// retail-backed `0xc98a0` `(unit_index, type, value, direction)` order: file-local inline clamp helpers on stun
-// `add`/`cap` 119 (`1606 B`), and `ratio`/`span` with `victim_player` 130 (`1598 B, mk=20`). On the held 50 lead with
-// 5-read direct shake: negative indexing from `+0x5c` (`bounds[-1]`..`bounds[1]`), a block-local `definition + 0x58`
-// byte pointer, two distinct offset-0 struct views for test vs computation, a `+0x5c`-first accumulated shake with a
-// local direction pointer, and a `report->distance` const reference with a local unit index all fold back into
-// `definition`, promote it to EBX and reuse `xmm0` across `jbe` at 386 (`1602 B, +0x7`); negative indexing from `+0x60`
-// gives 391 (`1606 B, +0x7`, re-associates division ahead of subtraction so `+0x58` reloads only after `xmm0` is
-// overwritten); two separate plain-inline test/eval methods on a `+0x58` sub-struct 393 (`1598 B, +0x7`, still EBX);
-// keeping `range` named with negative `+0x5c` divisor or a `+0x5c` sub-struct interpolation method keeps `definition`
-// uncoloured at 112 (`mk=12`) and 111 (`mk=9`, `1598 B, +0x417`). Diagnostic (not kept): `#pragma optimize("a", on)`
-// on the 50 lead with 5-read direct shake 386 (`1602 B, +0x7`, still EBX and `xmm0` reuse). Body unchanged at 62.
-// AC781. Object before player and event byte before owner, with the planar direction at function_c98a0,
-// named reaction and low word, or both 56 each. One direction for the later calls 57. The 56s first differ at
-// +0x2e2 with ECX taking the word instead of EDX. NOT kept: order and bindings, short of a match.
-// Scalar SSE comparison with range and minimum named, range only or direct fields 444/447/449.
-// Scalar fraction 436, full interpolation 435, comparison and interpolation 436. All align the frame.
-// Stun products through planar_scale 125, compound products 139, real_bounds 138, clamp before cap 114.
-// Fixed-size copies of range and minimum 152, range and bounds 212. Copying the test input only 377
-// reads the radius three times but puts the definition in EBX. Copying range and bounds after the test 230.
-// M3 lane GB r168 (9 compiled untried fast trials with all 9 matched peers 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0,
-// 0xcaa60, 0x1c9e10, 0x1e28b0, 0xd0e60 and 0xc86e0 MATCH every run, 0 caveats; control 62 at 1602/1602 B, +0xc6,
-// fr=0xb8, al=141, mk=23; body unchanged): on main, a single typed damage-effect struct covering all offsets (`+0x12`
-// through `+0x60`, keeping `range`/`minimum`) ties 62 (`1602 B`, identical code); caching `UNIT_GET(unit_index)` once
-// for the grenade owner stores 139 (`1598 B`); re-reading `definition` from `g_4e3b44` inside the shake body 377
-// (`1594 B, +0x7`; 376 on the held 50 lead — keeps `definition` uncoloured in `EDX` across shake and stun and matches
-// all 10 instructions from `movss xmm0, [eax + 0x58]` through `call 0x1c9e10` plus stun's `movaps/mulss` verbatim,
-// proving only the unmerged `mov eax, edx` pointer split separates shake and stun from retail). On retail-backed
-// `0xc98a0` `(unit_index, type, value, direction)`: ternary shield/add/cap clamps tie 56 (`1602 B`, -6 under bar). On
-// the held 50 lead: `*(real *)(definition + 0x34) > 0.0f` first in the stun guard ties 50 (`1602 B, +0x478`), `state
-// == 2` first 54 (`1602 B, +0x478`); `(report->flags & 4)` first with 4-read shake 117 (`1598 B, mk=13`); file-local
-// inline shake helper taking `(unit_index, report, definition)` with 5 direct reads 386 (`1602 B, +0x7`, still folds
-// into `definition` and promotes it to `EBX`). Body unchanged at 62.
-// M3 lane 15 r239 (fast screens with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0 and 0xcaa60, MATCH each run; control 62).
-// The 50 lead rebuilt without `inline` on 0xbc190, step by step on main's body: the owner filled in 0xbc190's own field
-// order (object, player, team) 58 (+0x14b, the owner block retail's); + the type byte stored before the owner copy 56
-// (+0x2e2); + 0xc98a0 as (unit_index, type, value, direction) 50 (+0x2fb); + the unit's +0x13c named for the 0x15cbf0
-// test and call 50 (+0x478: everything ahead of the shake block is retail's, the stun block's movaps/mulss too); + the
-// shake fields read at each use 386 (+0x7). Allocator reading of that last form: the definition is spilled at first,
-// but a later piece of it (15 references over the whole body) ranks 20 and takes EBX while EBX is still free, the shake
-// computation block alone giving it +60; unit_index's pieces rank 7 and 1 and come after it. Retail's `mov eax, edx`
-// is the join of a spilled definition's pieces (EDX for the range test, EAX for the computation), so the direct reads
-// are the source shape; what is missing is why that late piece does not outrank unit_index there. Statement orders
-// and a parameter order whose callee matches either way: leads only. Body unchanged at 62.
+// The owner is filled in object, player, team order and the event byte is stored before the owner copy (both part of
+// the match); 0xc98a0 takes (unit_index, type, value, direction), as its callers pass them; the victim's player index
+// is named for the 0x15cbf0 test and call. The shake reads the definition's fields at each use, and 0x1c9e10 takes
+// (unit_index, shake, direction): the direction argument is set up before the shake math, so that block starts with
+// its own register for the definition (retail's `mov eax, edx`) instead of keeping it in EBX.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {
@@ -10152,8 +9626,8 @@ void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 			s_damage_owner owner;
 
 			/* retail re-reads the unit from the object table here instead of using its register */
-			owner.player_index = UNIT_GET(unit_index)->unknownc4;
 			owner.object_index = UNIT_GET(unit_index)->unknownc8;
+			owner.player_index = UNIT_GET(unit_index)->unknownc4;
 			owner.team = UNIT_GET(unit_index)->unknownc2;
 			if (damage_definition_index != NONE)
 			{
@@ -10164,8 +9638,8 @@ void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 				damage.material_index = NONE;
 				function_b9dd0(unit_index, &center);
 				function_d6660(&damage, damage_definition_index);
-				damage.owner = owner;
 				*(byte *)&damage.unknown84 = 4;
+				damage.owner = owner;
 				damage.unknown54 = 1.0f;
 				object_get_root_location(unit_index, (s_location *)&damage.unknown1c);
 				damage.origin = center;
@@ -10208,12 +9682,13 @@ void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 	}
 	if (report->unknown50 > 0)
 	{
-		function_c98a0((point2f const *)&report->direction, unit_index, report->unknown50, (word)report->unknown3c);
+		function_c98a0(unit_index, report->unknown50, (word)report->unknown3c, (point2f const *)&report->direction);
 	}
-	if (report->owner.player_index != NONE && unit->unknown13c != NONE &&
+	long victim_player_index = unit->unknown13c;
+	if (report->owner.player_index != NONE && victim_player_index != NONE &&
 		report->unknown48 + report->unknown44 > 0.0001f)
 	{
-		function_15cbf0(report->owner.player_index, unit->unknown13c, (report->flags >> 4) & 1);
+		function_15cbf0(report->owner.player_index, victim_player_index, (report->flags >> 4) & 1);
 	}
 	if (report->owner.player_index != NONE || report->owner.object_index != NONE)
 	{
@@ -10262,15 +9737,12 @@ void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 	}
 	if (g_4e6948->mode != 4 && unit->actor_index != NONE && report->flags & 4)
 	{
-		real range = *(real *)(definition + 0x58);
-
-		if (range > report->distance)
+		if (*(real *)(definition + 0x58) > report->distance)
 		{
-			real minimum = *(real *)(definition + 0x5c);
-			real shake = (range - report->distance) / range *
-				(*(real *)(definition + 0x60) - minimum) + minimum;
+			real shake = (*(real *)(definition + 0x58) - report->distance) / *(real *)(definition + 0x58) *
+				(*(real *)(definition + 0x60) - *(real *)(definition + 0x5c)) + *(real *)(definition + 0x5c);
 
-			function_1c9e10(unit_index, &report->direction, shake);
+			function_1c9e10(unit_index, shake, &report->direction);
 		}
 	}
 	if (unit->unknown13c != NONE && *(real *)(definition + 0x34) > 0.0f && g_4e6948->state == 2)
