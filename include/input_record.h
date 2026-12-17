@@ -27,7 +27,10 @@ struct s_input_entry
 	byte active;
 	byte unknown01;
 	short value;
-	byte unknown04[0x14];
+	short unknown04;
+	byte unknown06[2];
+	long unknown08;
+	byte identity[12];
 };
 
 /* eleven bytes: a six byte address, a used flag and four more */

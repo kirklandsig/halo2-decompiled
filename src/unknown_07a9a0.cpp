@@ -2925,6 +2925,10 @@ static inline long ratings_party_spread(s_surface_description *variant)
 // (callers 0x6d4c0 242, 0x73530 8), not kept; the validity chain split three and two 830 (same code); the capacity read
 // ahead of the summary 804 at 2840 B, again `ret 8` with both callers broken; the rating read after the identity and
 // group copies 830; `bool result = true;` after the clear 830 (same code each). Body unchanged at 830.
+// M3 lane AO r18 (reduced-image screens with 0x73530 and 0x63220 MATCH unless given; control 830): the bound tests
+// written bound-first 830, `!variant` ahead of the count test 830 (same code each); the capacity read after the clear
+// 851 (2772 B); the player loop bounded by the summary's count 841 (2808 B; 0x73530 8); the histogram cleared by
+// memset in place of its initialiser 851 (2796 B); the machine scan's exit as `return false` 830. Body unchanged.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
