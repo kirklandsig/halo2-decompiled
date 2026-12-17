@@ -1183,6 +1183,17 @@ void port_vulkan_texture_epoch_counts(unsigned long long counts[4]);
    count of triangles past level 0; with its check, the triangles
    compared with the old way and those different */
 void port_vulkan_flat_lod_counts(unsigned long long counts[5]);
+/* round 360: the textures' images of bytes (HALO2_PORT_VULKAN_TEXTURE_BYTES):
+   the images made of bytes, those made of four floats (not a render
+   target's own), the fillings of bytes, and the textures made again of
+   four floats (a channel not a whole number over its divisor) */
+void port_vulkan_texture_byte_counts(unsigned long long counts[4]);
+/* round 360: 1 where the pixel stage's shaders read the triangle's flat
+   numbers from their subgroup's first lane (HALO2_PORT_VULKAN_FIRST_LANE) */
+int port_vulkan_first_lane(void);
+/* round 361: the lanes of the host device's subgroup where the shaders
+   read the first lane, else 0 (the notes) */
+unsigned long port_vulkan_subgroup_lanes(void);
 /* round 359: a triangle's levels of detail as port_pixel_lods gives them,
    but on the stages worked out at each pixel (per_pixel, a bit each),
    which take -1 with no logarithm; returns port_pixel_lods' answer (a
@@ -1276,6 +1287,13 @@ struct port_shader_key
 	   the depth test as it was (the stencil test off, or keep both when
 	   the stencil test fails and when the depth test does) */
 	DWORD depth_read;
+	/* round 360: 1 where the shader reads the triangle's flat numbers (its
+	   place in the corners' buffer among them) from its subgroup's first
+	   lane, so the host device reads the corners once for all its lanes:
+	   on a host device whose subgroup holds one triangle's pixels alone
+	   (llvmpipe), opened for Vulkan 1.1, unless
+	   HALO2_PORT_VULKAN_FIRST_LANE is 0 (graphics_vulkan.c sets it) */
+	DWORD first_lane;
 };
 /* the steps a stored depth word read back may lie from its own value:
    1 where the host turns it into a fraction by a product with the

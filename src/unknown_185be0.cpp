@@ -214,6 +214,19 @@ static __forceinline void turn_hold_scale_185be0(real *turn, real *hold_time, re
 // code, 2 each): the result record's real at +0x24 as a typed member; the seat's look-blend reals (0x44 to 0x5c) as
 // typed members of the unit seat definition; the input pointer typed as the input state, its trigger and button reads
 // through its fields. None moves the reload pair after pow().
+// M3 lane 16 r284 (plain check, full image, with 0x186ab0 and 0x1c4590, both MATCH each run, and 0x24cf66, 2 in the
+// baseline and each run; control 2). Fields read at each use in place of a named copy: the seat's lower speed bound
+// (no copy; the range local kept) 913 (3768 B, first +0x25); the parent object index 4 (the pair, and a later
+// `addss` operand pair turns); the vehicle object index 4 (the same); the seat index 4 (the same); the two object
+// indices together 2 (the same pair). The unit definition pointer folded into the seat pointer's expression 4 (the
+// same). None moves the reload pair after pow(). Body unchanged.
+// M3 lane 5 r340 (plain check, full image, with 0x186ab0, 0x24cf66 and 0x1c4590; 0x186ab0 and 0x1c4590 MATCH each
+// run, 0x24cf66 2 in the baseline; control 2). Forms: the two look-rate reads through a pointer local to the
+// controller's rate pair 60 (first +0xb1); the rates read through the gamepad preferences record's two named
+// sensitivities 2 (the same code); the action-record copy and the rate pair each through a file-local forceinline
+// helper taking the controller and an output pointer 2 (the same pair; 0x24cf66 MATCH, a layout effect, not kept);
+// the rate pair's helper alone 2 (0x24cf66 MATCH again); the control state through the view globals' typed entry
+// array 2 (the same code). None moves the reload pair after pow(). Body unchanged.
 // @retail 0x185be0
 void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s_186ab4 *arg_4, s_186ab3 *arg_5)
 {

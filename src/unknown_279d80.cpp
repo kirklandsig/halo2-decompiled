@@ -2853,6 +2853,22 @@ void function_27dd10(void)
 // (0x288570 3); node_destination_get's range test with the upper bound first 16 / 16 (0x285750, 0x27f530, 0x2898b0 and
 // 0x28aaa0 12); the saved next frame index typed `dword` like the saved frame index 2 / 2 (same code); the range test as
 // two nested ifs 2 / 2 (same code). Body unchanged.
+// M3 lane 16 r284 (fast screen with 0x281b60 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x27f530 and 0x2898b0, all MATCH unless noted; control 2 / 2; scores here / 0x281b60): function_288573's method-1
+// weight named once by value (`real const weight`) at the method-1 block's top for its three arms 147 / 2 (1726 B, the
+// pair stays and the translation arm keeps the weight in a register); method 2's rotation multiply through one named
+// rotation pointer for its source and result 2 / 352 (1685 B); the wrapper's three passes as a plain loop over the
+// component with the clamp after each pass 963 / 954 (1152 B, not unrolled; every walk user but 0x27f530 and 0x2898b0
+// regresses); re-measured: the walk's flags held as a `short` 341 / 375. Body unchanged.
+// M3 lane 5 r340 (fast screen with 0x281b60 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x27f530 and 0x2898b0, all MATCH unless noted; control 2 / 2; scores here / 0x281b60). Reading: three numbers left
+// over from earlier split passes still come ahead of those the previous pass freed, so the count's piece is numbered
+// below the flags' piece and reloads first. Forms:
+// function_288572's in-place flag written out at each of its uses (no local) 4 / 4 (0x285750 2, 0x288570 120, 0x28aaa0
+// 2); node_flags_test's word index and bit named (`long word`, `long bit`) 2 / 2 (0x289580 78); in function_288572's
+// destination arm the in-place output store ahead of the output pointer's own update 2 / 2; that with the named word and
+// bit 2 / 2 (0x289580 78); that with the three counter resets as one chained assignment 2 / 2 (0x285750, 0x289580 and
+// 0x28aaa0 2, 0x288570 120). Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3664,6 +3680,12 @@ void function_2818e0(void)
 // (0x288570 3); node_destination_get's range test with the upper bound first 16 / 16 (0x285750, 0x27f530, 0x2898b0 and
 // 0x28aaa0 12); the saved next frame index typed `dword` like the saved frame index 2 / 2 (same code); the range test as
 // two nested ifs 2 / 2 (same code). Body unchanged.
+// M3 lane 16 r284 (the same screens; scores in 0x27dff0 / here): see the r284 paragraph above 0x27dff0: the method-1
+// weight named once by value 147 / 2; method 2's rotation multiply through one named rotation pointer 2 / 352 (1685 B);
+// the wrapper's passes as a plain loop 963 / 954; re-measured the walk's flags as a `short` 341 / 375. Body unchanged.
+// M3 lane 5 r340 (the same screens; scores in 0x27dff0 / here): see the r340 paragraph above 0x27dff0: the in-place
+// flag at each use 4 / 4; node_flags_test's word and bit named 2 / 2; the in-place output store ahead of the output
+// pointer's update 2 / 2, with the named word and bit 2 / 2, with chained counter resets 2 / 2. Body unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {
