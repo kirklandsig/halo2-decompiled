@@ -3776,6 +3776,13 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // getter's result bound to a `long const &` 52; the component held by reference (`.` member call) 52; the result
 // assigned inside the NONE test (`(rigid_body = ...) != NONE`) 52; `settled` declared at the function's top 52
 // (same code each). Body unchanged.
+// M3 lane 16 r283 (fast screen with 0x1d5120, 0x1c3770, 0xe0d70 and 0xe0e00, MATCH each run; control 63 at 245 B,
+// +0x1a; lane 4 r290's lead rebuilt at 2, 245 B, +0x66; lane 12 r219's getter form 52, 249 B). On the lead: the char
+// bound as a `char const &` to the field, both tests on it and no long reference, 52 (249 B, the size in a borrowed
+// EBP); the short itself tested against NONE and passed to the call, no long, 47 (245 B, +0x38); the selection read
+// through a const view of the component 2; the short declared at the function's top 2; the char declared at the
+// function's top and set after the lookup 2 (same code each). Re-run by mistake, scores as recorded: the reference
+// bound to the field 2, a `short const &` 50 (247 B), the reference after the short 2. Body unchanged.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {
