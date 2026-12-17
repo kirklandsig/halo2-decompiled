@@ -146,6 +146,7 @@
 #endif
 
 #include "runtime.h"
+#include "host_faults.h" /* port_host_fault_stack */
 
 #define PORT_SCRIPT_PORT 0          /* the first pad's port */
 #define PORT_SCRIPT_PADS 4          /* the game's four ports */
@@ -1168,6 +1169,7 @@ static void *port_script_thread(void *unused)
 	struct port_script *script = &port_script_running;
 	double next_follow = 0;
 	(void)unused;
+	port_host_fault_stack(); /* a stack overflow here is reported too */
 	for (;;)
 	{
 		double now, wake;

@@ -1,5 +1,6 @@
-/* Optional stereo playback through the Linux kernel's sound library (ALSA),
-   loaded at run time, for a host without a sound server. Linux only. */
+/* Optional playback (stereo, or six speakers) through the Linux kernel's
+   sound library (ALSA), loaded at run time, for a host without a sound
+   server. Linux only. */
 #ifndef _WIN32
 #include "host_output.h"
 #include <dlfcn.h>
@@ -41,16 +42,29 @@ static void quiet(const char *file, int line, const char *function, int error, c
     (void)format;
 }
 
+/* Six channels go to the library in its own order for six speakers, as
+   its channel maps document it: front left, front right, rear left, rear
+   right, centre, low frequency. */
+static const unsigned char kernel_order[6] = {speaker_front_left, speaker_front_right, speaker_rear_left,
+                                              speaker_rear_right, speaker_centre, speaker_low};
+
 /* A device that ran dry answers with a broken pipe: that is an underrun.
    The library's own recovery prepares the device again (and resumes it
    after a suspend), then the same frames are written. */
-static int alsa_play(const int16_t *stereo, unsigned frames)
+static int alsa_play(const int16_t *samples, unsigned frames)
 {
-    unsigned retries = 0;
+    unsigned retries = 0, width = sound_output_channels();
+    int16_t ordered[6 * sound_host_period];
+    if (width == 6) {
+        for (unsigned i = 0; i < frames && i < sound_host_period; ++i)
+            for (unsigned c = 0; c < 6; ++c)
+                ordered[6 * i + c] = samples[6 * i + kernel_order[c]];
+        samples = ordered;
+    }
     while (frames) {
-        long written = write_frames(stream, stereo, frames);
+        long written = write_frames(stream, samples, frames);
         if (written > 0) {
-            stereo += 2 * written;
+            samples += width * written;
             frames -= (unsigned)written;
             retries = 0;
             continue;
@@ -118,7 +132,8 @@ const struct sound_sink *sound_alsa_open(void)
         open_stream(&stream, device && *device ? device : "default", kernel_playback, kernel_no_wait) >= 0 &&
         stream) {
         if (set_waiting(stream, 0) >= 0 &&
-            set_shape(stream, kernel_s16le, kernel_interleaved, 2, sound_output_rate, 1, kernel_latency_us) >= 0)
+            set_shape(stream, kernel_s16le, kernel_interleaved, sound_output_channels(), sound_output_rate, 1,
+                      kernel_latency_us) >= 0)
             return sound_host_start(&host);
         close_stream(stream);
         stream = NULL;
