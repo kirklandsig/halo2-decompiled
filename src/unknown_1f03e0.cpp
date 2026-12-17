@@ -2394,6 +2394,18 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // low-normal arm's first cross on its `forward` copy 133 (3049 B); `magnitude` declared after `desired` 110 (same code);
 // the direct arm's `limited` declared ahead of `direction` 110 (same code); the history tick stored ahead of the input
 // copy 121 (3047 B); the flying arm's `forward` declared ahead of `left` 110 (same code). Body unchanged.
+// M3 lane AO r18 (reduced-image screens with 0x1f0450, 0x1f03e0, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x1f2250 MATCH each
+// run). The held 23 lead rebuilt from its recipe (23 at 3047 B, +0x65; left: the first cross's third and fourth
+// products, the high-normal `facing.i * input.j` product and 17 rows of the low-normal projection, where retail
+// preloads normal.j and keeps left.j in a register while ours preloads normal.i and keeps left.i). On it, all
+// match-only: the high-normal products written `input.j * facing.i` or `input.i * facing.i` 23; Arm 1's `scaled`
+// declared ahead of `left` 23, its scale computed ahead of the cross 205 (3058 B), its gravity clear ahead of the last
+// add 23; the low-normal `forward` declared ahead of `left` 23, the forward copy after the cross 226 (3067 B), both
+// dots ahead of both adds 124, the left pair ahead of the forward pair 52; `d1` and `d2` declared without values at
+// the top of the low-normal arm, of the general arm or of the function 23 each (declaration places do not move the
+// numbering; first assignment does); `desired`, the high-normal `facing` pointer or the general arm's `delta` declared
+// earlier 23 each; the high-normal rows in j, i order 36; either or both low-normal dots with their operands swapped
+// 23. Body unchanged at 110.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
