@@ -534,6 +534,12 @@ typedef char assert_22850_samples[(offsetof(s_22850_bsp, samples) == 0x3c) ? 1 :
 // either order 123. Scaled position and interval start before second then first 141/168.
 // The 168 restores the frame and three rotation call positions but loads one twice and
 // shifts the blends two bytes late. The last blue address still uses ECX instead of ESI.
+// M3 lane 1 r258 (fast screen; control 86 in both images, 987 B, first +0x2): the angle local for the test, the two
+// trig calls reading the field 194; the 9-real result declared ahead of the rotation 84 (stack slots only, a
+// declaration move); the rotation and the result declared at the loop body's top 84 (the same); the field at all
+// three uses with sinf/cosf and the result first 187; the shared rotation's six off-diagonal terms each written out
+// as `(1.0f - cosine) * axis->j * axis->i`, the spelling of the matched 0x17fd20's builder, 114 (988 B; 0x171d90
+// 199 -> 356, header restored). Body unchanged.
 // @retail 0x22850
 void function_22850(void)
 {
