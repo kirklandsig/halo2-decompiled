@@ -76,6 +76,11 @@ struct port_window_backend
 	/* the window's title from now on (plain ASCII text); 1 when the
 	   backend set it, 0 when it cannot (it says why in a note) */
 	int (*title)(const char *text);
+	/* the window taken off the display at once, at the player's close
+	   (window.c, port_window_on_close): nothing is drawn in it or asked of
+	   it after that, while the program may still be ending; 1 when the
+	   backend did it */
+	int (*hide)(void);
 };
 
 /* the window's title as it opens; with HALO2_PORT_WINDOW_TITLE_RATE=1
@@ -170,6 +175,23 @@ int port_window_refresh_wanted(void);
 void port_window_on_refresh_wait(int waits, int hertz);
 void port_window_on_waited(double seconds);
 double port_window_clock(void);
+
+/* the showing's parts (README.md "The window's own cost", round 341): a
+   backend's show tells the seconds each part of a frame took, timed with
+   port_window_clock. PORT_WINDOW_PART_COPY: the frame's pixels read into
+   memory of the window's or the library's (the window's surface drawn,
+   the renderer's texture taken, the system's stretch from the frame);
+   PORT_WINDOW_PART_DRAW: the picture made from there (the library's
+   conversion into a surface of another format, the renderer's clear and
+   copy, the bars); PORT_WINDOW_PART_HANDOVER: the hand-over to the
+   display (the surface's update, the renderer's present, the system's
+   device context let go). Together they are most of the showing's time
+   (the picture's fit and the backend's own questions are the rest) */
+#define PORT_WINDOW_PART_COPY 0
+#define PORT_WINDOW_PART_DRAW 1
+#define PORT_WINDOW_PART_HANDOVER 2
+#define PORT_WINDOW_PARTS 3
+void port_window_on_part(int part, double seconds);
 
 /* the settings' text (window.c) */
 const char *port_window_setting(const char *name);
