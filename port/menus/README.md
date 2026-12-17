@@ -273,8 +273,16 @@ take the pad from that prefix (`split_pad`), name the step
 button only (the input counts the runner reads hold four pads,
 `INPUT_STATE_SIZE` apart, `claim_reads`).
 
-No port/play reader knows the pad word yet, so the runner holds pad lines
-back and appends them once the game runs (as the taps above). A tree whose
+No port/play reader on main knows the pad word yet, so the runner holds pad lines
+back and appends them once the game runs (as the taps above). Lane 3's
+round 397 (not on main at round 250) teaches port/play's reader the pad
+word; with that reader the runner hands each script to port/play as it is
+(`reader_knows`: no copy, no follow setting), and port/play's report then
+gives each step its pad as a field of its own, with the `pad N: ` prefix
+taken off the step's text. The runner takes the pad from either form
+(`report_pad`); round 250 found that it took only the prefix, so a run
+through lane 3's reader gave every second pad's press to the first pad's
+reads (the game itself took them all). A tree whose
 runtime has no pad word (main up to 192cb4391) would report each such line
 and leave it out, so the runner refuses to run a script with pad steps
 there (`runtime_knows_pad` looks for the pad word in
@@ -473,6 +481,71 @@ from the script, marked `(script time)`.
   loopback address) with a port base no other lane uses, 51300 (test.py
   checks it against port/play's files; round 243 found lane 3's running
   copies on 48300 and 48400, which no port/play file names).
+
+## What round 250 reached
+
+Round 250 ran, from this tree on main, the seventeen scripts round 249
+had not run there: every single-player path (the variants, their options
+and every game type's, the lobbies' game types and options, the profile
+and multiplayer pages, the signed-in profile's refused delete, an unplug,
+both online choices, system link with and without the native network)
+and the pair where the host leaves. On the user's data, with no fault, no
+crash and no guard stop, **442 of 442 presses came on the screens their
+comments name** and 124 of 124 taps moved the focus once (15 of them
+counted by the runtime's release only); each run was still going at its
+time limit except `online-settings` (below). Every script reached the
+screens, categories and save counts its earlier runs had (rounds 241 to
+245, before main had the second player): the variant categories of the
+seven game types (`variant-types-a`: 0x3, 0x22, 0x10; 0x2, 0x21, 0xf;
+0x6, 0x25, 0x13; `variant-types-b`: 0x0, 0x1f, 0xd; 0x8, 0x27, 0x15;
+0x7, 0x26, 0x14; saves 0 to 4), a lobby's game options (0xde: 0x19 on
+split screen, 0x17 and 0x18 on system link) and their settings (0xdf),
+squad privacy (0x19), the multiplayer pages (the model, four colours and
+both emblem screens), OK dialog 0x57 for the signed-in profile's delete,
+OK dialog 0x1c for the first pad's unplug (on the main menu and on the
+settings), and OK dialog 0x3b for system link with no network. When the
+host leaves (`join-host-leaves.txt` with `join-guest-stays.txt`), the
+member's session goes through state 8 to state 5 with one member and one
+player, as in round 245. The progress screen after a variant's edit
+(0xee) is on top for about a tenth of a second, so a reading can miss it
+(once in `variant-types-a`, whose variants list then came as after its
+other two edits).
+
+`online-settings` ends as before: the online dialog's network settings
+choice asks for the console's network configuration page, and the port's
+runtime ends the program with status 0 there. That is the only end the
+port can give: the game's launch helper (`function_2238f4`,
+src/unknown_22376b.cpp) never returns, as it waits in a loop after the
+launch call, so a launch call that returned would leave the game hung.
+
+**A second player through lane 3's reader.** Lane 3's round 397 (not on
+main) teaches port/play's reader the pad word. Round 250 ran every
+second-player script but the three-copy lobby's through it (a scratch
+tree with lane 3's port/play and this tree's other folders), so each went
+to port/play as it is, with no copy and no follow setting. The game took
+every step of pads 2 to 4, but the first run's table (`lobby-hand-over`)
+gave those presses to the first pad's reads (6 of 16 "not read"):
+port/play's report now gives the pad as a field of its own, and the
+runner read only the prefix. With the runner fixed (`report_pad`), the
+same run's table gave 16 of 16, and the other runs gave what round 249
+gave through the followed copy, press for press and pad for pad
+(`split-screen-two` 17 of 17, `split-screen-pick` 25, `split-screen-four`
+27, `split-screen-unplug-two` 16, `player-two-pages` 36, `lobby-join-in`
+18, `lobby-pick-saved` 22, and with `join-host-waits` (14 of 14 each
+time) `join-guest-join-in` 24, `join-guest-pick-saved` 28 and
+`join-guest-four` 33: 304 of 304 presses, 124 of them the other pads'),
+with the same player slots, sessions and save counts, and the same
+screens but for the leave dialog's one-reading return at a guest's leave
+(round 249, below). The test suite passes with either reader. So once
+lane 3's round 397 is on main, the runner gives port/play each script as
+it is with no change here.
+
+Over rounds 249 and 250, main has reached 46 of the 47 screen ids seen
+since round 239 (all but 0xda, the campaign options, which only a guard
+stop ever met; lane 3's path), with dialogs 0xb, 0x1c, 0x1d, 0x23, 0x30,
+0x3b, 0x57, 0x70 and 0x8b. The other 28 ids need Xbox Live, a game start,
+the campaign, the start-up legal notice, or a menu entry this build does
+not have, as round 246 lists.
 
 ## What rounds 248 and 249 reached
 
@@ -906,8 +979,10 @@ doubled with the frame time.
 `python3 port/menus/test.py` (Python 3, standard library; clang for seven
 checks). It clears every `HALO2_PORT_DRIVE_*` setting first and needs no
 game data. 27 checks, which pass with this tree's port/play reader
-(lane 3's, which knows taps since its round 395) and with the older one
-that knew none (rounds 246 to 248 ran them in both; round 249 on main):
+(lane 3's, which knows taps since its round 395), with the older one
+that knew none (rounds 246 to 248 ran them in both; round 249 on main),
+and with lane 3's round 397 reader, which knows the pad word too (round
+250, from a scratch tree with that port/play):
 
 - every script reads with no problem (the lines port/play's reader cannot
   read with the runner's reader, the rest with lane 3's, the runtime's
@@ -984,7 +1059,11 @@ that knew none (rounds 246 to 248 ran them in both; round 249 on main):
   pad's first press; the runner refuses a pad script when the tree's runtime has
   no pad word (and still makes the dry run, writing nothing); the
   runtime's `pad N: ` prefix gives a logged step its pad, and a pad-2
-  press claims pad 2's read of its button, never the first pad's;
+  press claims pad 2's read of its button, never the first pad's; since
+  round 250 the same report in the form of port/play's reader with the
+  pad word (lane 3's round 397: the step's own `pad`, 1 to 4, and its
+  text without the prefix) gives the same presses, tap releases and
+  claimed reads, and a `pad` of 0, 5, true or text is no pad;
 - a whole runner pass against a stand-in for port/play/run.py: the press
   table's screens, verdicts and frame numbers, the screens in order, the
   stop, the summary, and the frame folder deleted; and the same for two

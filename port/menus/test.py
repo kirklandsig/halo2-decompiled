@@ -741,7 +741,11 @@ def dry_run_commands():
     # whole goes as it is; and a dry run writes no copy (a run in progress
     # may be following one of that name)
     held = dict((os.path.basename(path), bool(menus.split_held(path, PLAY)[1])) for path in scripts())
-    assert any(held.values()), held  # the second-player scripts at least
+    # the second-player scripts at least, while port/play's reader knows no
+    # pad word (main up to round 250); none once it knows both forms (lane
+    # 3's round 397: round 250 ran these checks with both readers)
+    knows_all = menus.reader_knows(PLAY, "pad") and menus.reader_knows(PLAY, "tap")
+    assert any(held.values()) != knows_all, (knows_all, held)
     for line in lines:
         name = re.search(r"--name menus-(\S+)", line).group(1) + ".txt"
         follows = "--env=%s" % menus.FOLLOW_ENV in line
@@ -749,7 +753,8 @@ def dry_run_commands():
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         out = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), "--dry-run", "--menus-out", d],
                              cwd=ROOT, capture_output=True, text=True)
-        assert out.returncode == 0 and os.path.join(d, "run-scripts") in out.stdout, out.stdout + out.stderr
+        assert out.returncode == 0, out.stdout + out.stderr
+        assert (os.path.join(d, "run-scripts") in out.stdout) == any(held.values()), out.stdout
         assert not os.path.exists(os.path.join(d, "run-scripts")), "a dry run wrote the run copies"
     # --no-gate needs --dpad-hold only for a script that holds the d-pad;
     # the scripts here tap it, so their ungated runs read with the sampler
@@ -1391,6 +1396,20 @@ def pad_steps_for_a_second_player():
              {"button": "dpad-up", "gamepad": 0, "second": 103.1}]
     got = menus.claim_reads(ps, reads)
     assert got == [reads[1], reads[0], None], got
+    # port/play's reader with the pad word (lane 3's round 397): the step's
+    # own 'pad' (1 to 4) and its text without the prefix give the same
+    lane3 = {"summary": {"gamepad": [
+        {"line": 4, "run second": 100.0, "what": "a-button down", "pad": 1},
+        {"line": 5, "run second": 101.0, "what": "a-button down", "pad": 2},
+        {"line": 6, "run second": 102.0, "what": "plugged in (its first step)", "pad": 2},
+        {"line": 7, "run second": 103.0, "what": "dpad-up tap (down for one read of the game)", "pad": 2},
+        {"line": 7, "run second": 103.2, "what": "dpad-up up (read by the game)", "pad": 2}]}}
+    assert menus.pad_presses(lane3) == ps, menus.pad_presses(lane3)
+    assert menus.tap_releases(lane3) == {(7, "dpad-up"): [103.2]}, menus.tap_releases(lane3)
+    assert menus.claim_reads(menus.pad_presses(lane3), reads) == got
+    # a pad out of range, or a true/false, is not a pad
+    for bad in (0, 5, True, "2"):
+        assert menus.report_pad({"what": "a-button down", "pad": bad}) == (0, "a-button down"), bad
 
 
 def processes_running(image, fake):
