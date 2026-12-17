@@ -1,0 +1,46 @@
+# port/menus/scripts/lobby-join-in.txt: a scripted gamepad (port/runtime's
+# format) for a second player who signs in from the split screen lobby itself
+# rather than the sign-in: lane 3's slow presses to the main menu
+# (campaign-slow.txt's, at 60, 105 and 150 s, once the title screen is up), a
+# second gamepad plugged into port 2, the split screen entry and A on the sign-in
+# with one player: the lobby. There the A of a controller that is not signed in
+# opens its own profile choice while the session is before its game
+# (c_session_lobby_screen's v10: function_199fd6, function_19a902,
+# function_19a279 is 3). With a session there the choice has no new-profile
+# entry (function_24a190 adds it only while network_session_manager_session_
+# unready is false; round 247's first run found its first entry a saved profile:
+# the second pad's A signed it in at once), so the second pad's A on the first
+# entry signs it in with the first profile no player is using (round 247: a
+# built-in one, which the list puts first). The second player's B is meant to
+# sign it out (function_2511b6, function_251242), but round 247 found it signs
+# the first player out instead: the profile list's handler (function_24a30e)
+# sets up the sign-in profile through g_54eae8, which the game source defines
+# as a global of its own, where retail's 0x54eae8 is the field at +0x208 of
+# g_54e8e0's slots, so the second slot's own profile object never learns its
+# controller (0) and its sign_out signs controller 0 out (the runner's slot
+# reading shows it). The second player is then the only one signed in, so its
+# B again leaves the lobby (function_199e3c), its B on the sign-in goes back to
+# the main menu, its B there opens the sign-out dialog and B again keeps it
+# signed in. A step for the second gamepad has "pad 2"
+# (port/menus/README.md, "A second player"). Times are seconds after the game's
+# input start-up; each step's comment names the screen the press is meant for
+# and, in brackets, the screen id the game source gives it
+# (port/menus/README.md). A d-pad move is a tap: down for exactly one of the
+# game's reads, so it moves the focus once at any frame rate.
+# menus: --seconds 520
+60    press start-button 8    # title screen [0x9]: start
+105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
+190   pad 2 plug              # [any]: the second gamepad goes into port 2 (nothing on the screen answers it)
+210   tap dpad-down           # main menu [0x6]: focus to the second entry
+235   tap dpad-down           # main menu [0x6]: focus to the third entry (split screen)
+247   press a-button 8        # main menu [0x6]: A on split screen
+272   press a-button 8        # sign-in [0x1e]: A goes on (one controller signed in): the lobby
+297   pad 2 press a-button 8  # split screen lobby [0xe]: the second gamepad's A (not signed in): its own profile choice
+322   pad 2 press a-button 8  # choose profile [0xa]: the second player's A on its first entry (a profile no one uses)
+347   pad 2 press b-button 8  # split screen lobby [0xe]: the second player's B (round 247: signs the first player out)
+372   pad 2 press b-button 8  # split screen lobby [0xe]: the second player's B again (the only one signed in: leaves)
+397   pad 2 press b-button 8  # sign-in [0x1e]: the second player's B back to the main menu
+422   pad 2 press b-button 8  # main menu [0x6]: the second player's B asks whether to sign out (a dialog)
+447   pad 2 press b-button 8  # dialog, sign out [0x7]: B keeps the profile signed in
+472   pad 2 tap dpad-up       # main menu [0x6]: the menu answers the second player (focus moves up)

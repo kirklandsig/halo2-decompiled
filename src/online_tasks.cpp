@@ -12,9 +12,11 @@
 #include "online_tasks.h"
 #include "online_message_entries.h"
 #include "unknown_234c64.h"
+#include "online_presence_cache.h"
 
-byte g_4771c8[0x2580];
-long g_479748 = NONE;
+/* the presence-name cache (online_presence_cache.h); its task index starts
+   as NONE */
+s_presence_name_cache g_4771c8 = { { 0 }, NONE, 0 };
 
 /* the two development addresses the local machine's address (g_4cf7cc,
    globals.h) is compared with */
@@ -32,8 +34,8 @@ void online_tasks_initialize(void)
 	g_4cf78c->valid = true;
 	record_pool_release_all(g_4cf78c);
 	online_check_development_address();
-	memset(g_4771c8, 0, sizeof(g_4771c8));
-	g_479748 = NONE;
+	memset(g_4771c8.entries, 0, sizeof(g_4771c8.entries));
+	g_4771c8.task_index = NONE;
 }
 
 // @retail 0x6b5d0
@@ -312,10 +314,10 @@ void online_tasks_dispose(void)
 {
 	online_tasks_dispose_all();
 	data_dispose(g_4cf78c);
-	if (g_479748 != NONE)
+	if (g_4771c8.task_index != NONE)
 	{
-		function_6b640(g_479748);
-		g_479748 = NONE;
+		function_6b640(g_4771c8.task_index);
+		g_4771c8.task_index = NONE;
 	}
 }
 
@@ -1074,7 +1076,6 @@ bool function_6c560(s_type_9df9da *task, long task_index)
 }
 
 
-struct s_presence_name_cache;
 void function_8bf70(s_presence_name_cache *cache);
 
 static __forceinline long online_task_next_absolute_index(s_record_pool *data, long index)
@@ -1136,7 +1137,7 @@ void function_6b4a0(void)
     if (!function_6c560(task, iterator.datum_index))
      break;
    }
-   function_8bf70((s_presence_name_cache *)g_4771c8);
+   function_8bf70(&g_4771c8);
   }
  }
 }

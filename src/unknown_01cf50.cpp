@@ -6620,247 +6620,10 @@ void function_151e0(long index);
 bool function_13d9f0(long type);
 extern dword g_4e6494;
 
-// score 184 (was 199): fast build history below. AC682 starts and ends at 129.
-// 171 before the handle change (my stand-in image: 177 -> 48, aligned rows 24 -> 13, size 877 = retail): the table
-// handle is tested with render_memory_handle_valid (include/render_memory.h, shared with 0x3e380 and 0x4b5d0), which
-// gives retail's NONE test followed by the sign test (0x4c727-0x4c72e), and the part type is read once into a long,
-// so the three type tests compare dwords after one movzx as retail does (0x4c833). Earlier (171, was 187; my stand-in
-// image: 184 -> 177, aligned rows 93 -> 24, size 887 -> 878 of retail 877): 0x3e420 takes the object
-// index before the tag, as retail's call pushes them, and the program's tag goes straight into function_1caa0's
-// argument without a local. Left: the doubled table-handle test, the section pointer's register, jbe for the three
-// word tests and the part type compared as a dword, where retail has them.
-// MiniMax R (11-17): no new form, no lower score (184): the zero constant, the outer counter and the section pointer still sit in ebx, edi and esi where retail has them in edi, esi and ebx, and retail's doubled table handle test is an always-true test that the rules do not let a body keep.
-// MiniMax D (11-17): no new form, no lower score (184): the table handle is still tested once against the zero
-// register where retail tests NONE and then the sign, the zero constant lives in EBX where retail makes it in EDI,
-// the outer counter is in EDI where retail keeps it in ESI, and the section itself is in ESI where retail uses EBX;
-// repeating the NONE comparison inside the available branch reproduces retail's doubled test, but that comparison is
-// always true where it stands, and the other forms tried this round reach 177 and 179, under the keep-bar.
-// MiniMax R (11-16): no new form, no lower score (184): the doubled table-handle test inside the block (`handle != NONE && handle >= 0` with the outer test kept) measures 204 here, because the compiler then pushes EBX in the prologue and the frame changes with it, and the transform index read as an unsigned word gives 185, so the body stands; what is left is retail's register permutation (the zero constant in EDI, the outer counter in ESI and the section pointer in EBX where ours has EBX, EDI and ESI), the frame's homes (retail's table pointer at +0x10 and section pointer at +0x14 against our +0xc and +0x20) and retail's doubled handle test.
-// MiniMax C (11-16): no new form, no lower score (184): the table handle tested as `available && handle != NONE && (handle & 0x80000000) == 0` reaches 177 and the same test with `>= 0` 179, both under the keep-bar, so the body stands; what is left is retail's register permutation (the zero constant in edi, the outer counter in esi, the section pointer in ebx) and retail's doubled handle test.
-// MiniMax D (11-16): no lower score (184): typing the transform as int gives 179, five points under the keep-bar, so
-// the body stays as it is; what is left is retail's register permutation (the zero constant in edi, the outer counter
-// in esi, the section pointer in ebx, ours in ebx, edi and esi) and retail's doubled handle test.
-// MiniMax D (11-16): no lower score (184): retail's table handle is tested twice (a setne'd bool test, then a fresh
-// `cmp eax,-1` and the sign test), and repeating the NONE comparison inside the available branch reproduces that at 179,
-// but that comparison is always true where it stands, so the body stays at 184. What is left is the register
-// permutation: retail keeps the zero constant in edi, the outer counter in esi and the section pointer in ebx, ours has
-// them in ebx, edi and esi, and the handle's own test uses ebx as the zero where retail uses edi. Tried this round: the
-// handle test as `!= NONE` before `>= 0` (179 with the repeated comparison, 204 without the bool), the same test through
-// the context's dword (179), the outer counter, part counter and pass counter as int (179 each), the section index as
-// int (179) or byte (205), the transform as word (196), the handle as int (179), the availability flag as byte (179).
-// MiniMax R (11-16): no new form, no lower score (184): the table handle is still tested once against the zero register where retail tests NONE and then the sign, the zero lives in EBX where retail makes it in EDI, the section loop's counter is in EDI where retail keeps it in ESI, and the section itself is in ESI where retail uses EBX.
-// Fast build (b6L walk, 11-06): retail walked statement by statement. Fixed: (1) the
-// else branch of the transform test passes the section loop index to function_151e0, not NONE: retail's
-// call at 0x4c7ed loads no esi, and esi holds the loop counter there (xor esi,esi 0x4c74e ... inc esi
-// 0x4c9c7), while 0x151e3 compares esi with -1 (behaviour fix; alone 199 -> 221). (2) The part type and the
-// material tag are read from memory at each use, as retail does (movzx eax, word ptr [esi] before every
-// function_13d9f0 call at 0x4c8c0, mov edi,[eax+0xc] at 0x4c940); with a `type` local ours hoisted the
-// call out of the pass loop (retail's evaluation order, not a behaviour fix; 221 -> 193). (3) The volatile
-// on geometry is gone (193 -> 184); the length is retail's 877 and the frame retail's 0xac. (4) The (byte)
-// cast on the word at section + 0x1a is gone: retail pushes the zero-extended word (0x4c929) where ours
-// loaded a byte while function_1cdd0 declared `byte flags`; function_1cdd0 now takes `long flags` and reads only
-// the low byte (0x1cdde), so no behaviour differs. Still differs: ours creates the zero in
-// ebx before the test of function_3e320's result where retail makes it in edi after it (0x4c6fe), the
-// loop counter is in edi (copied to esi before function_151e0) where retail keeps it in esi, the section
-// is in esi where retail uses ebx, and ours tests the table handle once (jl) where retail tests NONE
-// then the sign (0x4c727-0x4c72e). Tried: handle != NONE && handle >= 0 for the table (204), the outer
-// counter declared before the for (184), `long type` local for the part type (188), `<= 0` for the three
-// word tests (193, retail's jbe, same score). Earlier rounds (MiniMax, 11-03 to 11-06), before the frame
-// matched: the handle as (handle & 0x80000000) == 0 gives retail's test/js but scored 224-240, dropping the
-// table local 200, dropping the availability flag 240, the count in a local 237, the outer loop as a while
-// loop 199, the handle tested twice against NONE 240; the material pointer is loaded before the part type is
-// tested and the cull-mode global is no longer zeroed (223 -> 199); the permutations arrive in ecx at 0x3e380
-// as retail, and the handle goes into the context's dword at offset 8.
-// MiniMax S (11-17): no new form, no lower score (184): the zero constant, the outer counter and the section
-// pointer still sit in ebx, edi and esi where retail has them in edi, esi and ebx, and retail's doubled table
-// handle test (a setne'd bool test and then a fresh compare against NONE and the sign) is an always-true test
-// that the rules do not let a body keep; a 300 second permutation run on this body found nothing below the
-// base, and the part type held in a local of its own (188), the transform compared against the word's own
-// sentinel (191) and the three counts tested as not positive (195) all measure worse, so the body stands.
-// AC682 (fast, 129): the section index still goes through EAX into EBX and EDI holds the material instead of the
-// tables. function_151c0 205, function_4daa0 for an unfiltered strip 169, both 248 (not inlined). Typed section,
-// nonpositive or positive counts, material prefix, tag arrays for tables or parts, word pass index, separate record
-// levels and nesting by section, type, material or tag 129 each. Geometry ternary 126, selection pointer 178.
-// s_lookup_16610 with tag in the call / in the record 62/226, s_lookup_4b2d0 132/205. On the 62, local entry 125,
-// local pass 62, outer/inner lookup 164/104, shader only 110, pass contents only 104, direct program read 61,
-// count before vertices 58 (alone 126). Forced inline geometry, part loop or pass loop 166 each, draw 129.
-// Inner lookup, local entry and strip count first 3 (877 B): at +0x266 the header goes into EAX, then the record
-// into EDX before the geometry reload. Retail loads the header into ECX, geometry into EAX, then the record into EDX.
-// NOT kept: grouped lookup and order. Local header or definition, nested record or direct program 62, resolving
-// the program tag early 213-214. Typed block, pass scope, local record, tag in TAG_GET or s_lookup_4b2d0 inside
-// the loop 3 each. Record pointer in the call 48, typed header 62, tag lookup at the records 62. Range with all
-// record fields 19 (frame 0xd4), with local definition or header 75. Original section layout 3/3, word-indexed passes
-// with plain locals 126/126. Forced inline pass lookup returning tag from table or record from entry, with the lookup
-// 214/3 or plain locals 175/126. NOT kept: one-caller helpers.
-// At 129 the section index still takes the extra EAX to EBX move. With the earlier lookup and strip order,
-// two nested s_tag_array blocks, tag reference, typed part, typed geometry or both 3, record in call 48.
-// Two blocks without lookup 126, both dereferences in the call 126, tag there too 160. Shader and pass in
-// one lookup with independent index 126, record or block in call 166, pointer pair as one expression 165.
-// Program block by reference 126, indexed 62, typed program field 48. Entry by reference 3 or 48 at call.
-// Inline setup from entry or tag data 3/62, last read at call 48/126. Word first and count 67/107, separate
-// index buffer 3. Tag instance, positive support branch, positive section counts, failed setup continue or
-// typed stage table 3 each, final read at call 48 each. NOT kept: grouped lookup, order, one-caller helpers.
-// At 129, function_1c8a0 with the grouped program lookup 72, with nested or direct inputs 108/112.
-// At 108 the three loads agree but the draw stays out of line. Separate part list 3 or 48 with the
-// final read in the call. References to the outer array, address field or first header 3 each, final
-// read in the call 48/48/126. Program pointer slot or tag by reference 101/100. s_lookup_4b2d0 for
-// stage and range 177 with program locals, 140 with both lookups, 178 with last read in the call.
-// Geometry shared from header or record to draw 3, from setup 48. The header still takes EAX at +0x266.
-// Group only the pass or the program 126. Pointer references for pass, program, both or entry
-// 126/140/140/144. NOT kept: lookup grouping, reference binding and order.
-// Member transform, indexed draw, states or all three 3 each. Member path with record in the call
-// 48 or plain pass locals 126. General transform upload 215 or 213 with record in call.
-// Geometry grouped with the section, part or both 31/36/39, final record at setup 70/75/77.
-// Selection shared by counts and setup 190/192. Pass-local header and geometry, with or without
-// the part, 62 or 126 at setup. Include the pass definition 3 or 48 at setup. Strip count and
-// indices assigned together, aggregate-initialized or first index named 126 each with plain
-// pointers, 3 each with early record, 48 each at setup.
-// Nine-bit first and seven-bit count on the pass or both ranges, or pass index before the
-// support test, 3 each or 48 at setup. Plain pointers and original strip order 129 for either
-// range form. At 3 the header still takes EAX at +0x266. NOT kept: grouping and order.
-// At 129 the section still goes through EAX. With the earlier pass lookup and strip count first,
-// snapshots of the outer, inner or both arrays 112/111/123, record at setup 150/111/123 (frame 0xb4).
-// Typed chain through the final tag reference 126/126, in a lookup 3/48. For record early / at setup,
-// residency as a bool 183/183, assigned on both branches 34/45, returned by an inline helper or read
-// through either array descriptor 3/48 each. Pass tag with or without the slot, table or instance
-// array in the lookup 37/39 each. Instance pointer with or without tag 90/90 (extra address add).
-// Selection shared with flags from support, header or setup 190, from support with late record 192.
-// Keep it with the lookup alone, geometry or part 190/192 each. Empty bounds first and flags
-// before the address 11/56, default bounds with one upload 91/131.
-// Both arguments from the bounds count 96/136, assigned on both branches 20/65. At 3 the header
-// still takes EAX at +0x266. NOT kept: grouped lookup, order and one-caller helper.
-// At 129, with the program resolved early / at setup, section index reread or held as a byte
-// 204/204 each, material index reread, initial tag retained or stage reread 3/48 each, kind
-// reread 114/154. Whole lookup initialized 3/48, inner pair 62. Both descriptors or first
-// elements by index 3/48, embedded descriptor alone 62/126, address of program list 102/101.
-// Early / plain pointers / at setup, base and offset across the flush 89/170/128, word count
-// 67/152/107, offset first or paired index and count 3/126/48 each.
-// Material and index together with plain/grouped pass 136/13, material and shader 116/64.
-// With plain pass, material plus kind 136, shader and definition 174, shader and kind 117.
-// Addressing the tag reference 156/111 or its index with plain pass 76 gets the three loads
-// right with plain pass but changes the material base to a displaced LEA.
-// Typed material array indexed at each use 199, element reference or pointer 126/126, shader
-// reference or tag index bound at the element 156/76, typed owner with initial tag 126.
-// The best 3 still loads the header into EAX at +0x266. NOT kept: grouping and order.
-// At 129 the section still moves through EAX at +0x62. With the strip count first, the full
-// context, typed mesh and material, or typed pass and header chain each give 3/48/126 for
-// early program, program at setup or separate pointers. Per-material lookup 3/48. At 3,
-// +0x266 still takes the header in EAX and reloads geometry after the program.
-// Material with tables or range 131/131, tables with range 132, all three 137, with pass
-// lookup 16/16/14/24. Material prefix 126 or 3. Shader reference address in the lookup,
-// with the pass pair or separate 100/139/159, value 199/199/197, index address 99/138/159.
-// Array element reference with the pair or separate 62/126. NOT kept: grouped lookup and order.
-// F558 (129). The inner lookup and strip count first still give 3 at 877 B. At +0x266 the header
-// takes EAX instead of ECX and geometry reloads after the record. With geometry and the record
-// together 62, with the header or part 48, program 213, entry 126. Geometry, header or the section
-// and part with the stream inputs 3 each, record with streams 62, last read at setup 48 or 126.
-// Material after the kind tests 56 with plain pointers (correct header sequence), 15 with lookup.
-// Kind before material 202/8, table via tag chain 126/3, table after stage or range 102/47.
-// Pass tag with definition or header 90, last read at setup 76, tag and program 90, tag with both
-// pointers 36. Stage with definition or tables 102/135, tables with definition 114.
-// Late material with section and index 75, geometry too 86, index and transform 56, section and
-// transform 75. Array and offset across all kind tests 56, kind read 202, first test 53 or two
-// tests 55. NOT kept: grouping and order.
-// F559 (129). With the material tests fixed, the first header returned from the entry or tag
-// via lookup or typed fields gives 126 before or at setup. From the header, an inline program
-// read 62, tag reference before / at setup 139/48, tag 213. Index or reference address through
-// the header 138/139, through the record 99/100. Setup and draw from the program 3, header 62.
-// Inline supported pass, entry, part, section, prepared indices or strip 3 each with the record
-// early, 48 at setup. At 3 the +0x266 header still takes EAX, at 48 geometry takes ECX and the
-// section goes through EAX. NOT kept: grouping, order and one-caller helpers.
-// F560 (129). At +0x266 the header still occupies EAX until the record loads. A mesh
-// reference from the part, pass or header through setup and the strip gives 3 each with
-// the program resolved first, 48 each with the tag reference read at setup. Separate
-// stream input before the header, before the record or after it 3 each. Plain / grouped
-// pass, kind predicate before material 201/201, eligibility bool or combined guard 126/3
-// each. First two exclusions together 3. Construct or fill a typed selection through the
-// header / program 48/3 each, return it by value 109/113. NOT kept: grouping and order.
-// F561 (129). At +0x266 the pass header still takes EAX until the record load.
-// Named tag slot, table, entry tag reference, data reference or its address 3 each.
-// Instances, data references, slots or field addresses along all three tag reads 3 each.
-// Separate table, element index and tag at or before support with grouped / plain /
-// block lookup 3/126/126 each, table outside the pass loop 119/162/162. Material
-// base before the part, its index or NONE test, or offset before NONE 3/126 each
-// with grouped / plain lookup. Long material subscript 137/182 (extends before
-// comparing). NOT kept: grouping and order.
-// M3 lane 2 r231 (129, body unchanged). Rebuilt: grouped lookup with the strip count first and `<= 0` counts 3
-// (877 B, first +0x266); without the counts 6, without the count order 7, lookup alone 10; counts alone 129,
-// count order alone 126, both 126.
-// Cause of the 129, read from the colouring priorities: the tables pointer and the material pointer compete for
-// EDI in the same pass, 288 against 296, and both figures scale with the number of register candidates referenced
-// in a block. The pass-loop block (lookup and setup call) references 13, the draw block 21. One more in the
-// pass-loop block or one fewer in the draw block puts the tables first (304/288 or 288/280); the section pointer
-// overtakes the section index (index made in EBX, no extra move at +0x62) only with two more in the pass-loop
-// block. The grouped lookup supplies exactly those two (pass definition and header become candidates), which is
-// why it reaches 3, and they are also its last error: the header, now a candidate, reuses EAX where retail's takes
-// ECX (retail: EAX, ECX, EDX with the geometry reload into EAX between header and record). With plain pointers
-// the three loads and the geometry reload come out in retail's order and registers as soon as the tables hold
-// EDI: strip count read in the draw call 51, first index and buffer in the call 53, both 57 (877 B, first +0xd2;
-// the draw block then reads them after function_1cf50, the section index still goes through EAX and the latch
-// reloads the pass list into EDX). NOT kept: those move reads across a call against retail's order. So retail's
-// pass-loop block references two more candidates than the plain form, and they are not the pass definition and
-// header; which values they are is open (inline helper parameters are propagated and add none).
-// Plain chain forms, each also with the count order and `<= 0`: header and record locals, header local with the
-// record read in the call, header through an s_tag_array at +0x1c, pass tag local, whole chain in the call:
-// 129/126 each (same code). Separate buffer and first index locals 169 (884 B).
-// Two ranking searches on the 3 form (28 single decisions: scheduling heights and ready times, alias sets,
-// twelve colouring picks) found no match.
-// F626 (129). Absolute pass in s_lookup_16610 with nested record, both blocks
-// or record at setup 62/3/48. Index the pass array in the lookup 36/37/39,
-// through the definition alone 77. Keep the range start instead of the sum
-// 49/34/35 (extra LEA). At 3 the header still takes EAX at +0x266. NOT kept:
-// grouping and strip order, held as a patch. Original order, ten-byte rows,
-// packed range, word start, typed shader group or direct row tag 129 each.
-// Word slot 142 (right three loads but MOVZX after ADD), short or byte pass
-// 230/241, stage mask bitfield 154.
-// F627 (129). Absolute pass with the original counts and draw 10. Keep
-// the selected row too 105 (extra LEA), use five-word rows 3. Absolute
-// and masked tag indices alone 126, with data 90, program 36, both blocks
-// 37. Word offset and pass data 44, loads ECX, EAX, EDX at +0x265
-// but still EAX for the section. With program 18, header 4 (EAX and
-// ECX exchanged), both blocks 3, first index 26, table 33, tag slot 52
-// or 44 without data. Direct descriptor and program 18, descriptor only
-// 48, with slot or table 37/34. Unsigned or word section, section rows,
-// mesh counts or count helpers 44 each. Packed range with data or without
-// 168/182, promoted 44/126. Full tag or instance 44, reference copy 119,
-// byte offset 145, stream selection 18. Original order, word offset or
-// array descriptors 129/129. Offset with data only 44.
-// With that pass lookup, section index and table 2, also 2 with the
-// typed mesh or the transform. At +0xe1 and +0xe7 the load and add use
-// EAX for the table instead of ECX. Section byte or word offset 44,
-// resolved section 64, block 44, base and displacement 254. Full row
-// tag with data, slot, both or instance 52. Transform with index 44,
-// geometry with index 72, bounds count or values with flags 44, count
-// set 187. Table before sentinel 45, region and section 44, region loop
-// 68. Both stage indices 87, range table with either index 150.
-// NOT kept: grouping, nonpositive tests and strip order. The closest
-// forms are held as patches.
-// AC776 (129). Five-word row and tag table 44, tag byte offset with or without
-// table or tag word offset 52 each. Section block copy 100, displacement before
-// table 44, grouped displacement before or after table 254 each. Both fields
-// after the ordinal guard 2, also storing the section address 24. At 2 the
-// table still takes EAX at +0xe1 and +0xe7. With s_45ce0_lookup on the original
-// pass or word row 138/61, block descriptors or advancing the section 61 each,
-// first section 145/29. Word row with kind, kind and geometry, section,
-// geometry or stream slots 18 each (header in EAX at +0x265). Leading count
-// or all-positive result 44, indexed counts for tests or also setup 149 each.
-// Leading count or count array with section table 2/149. NOT kept: grouped
-// lookups, pointer binding, nonpositive tests and strip order. Held as patches.
-// M3 lane 15 r230 (129). The colouring ranks the material pointer above the tables pointer for EDI by 8 (296
-// against 288; the tables win a tie) and the section index above the section pointer for EBX (124 against 100).
-// With those two as forced decisions the body is at 7, and those 7 are the `<= 0` word tests and the strip count read
-// first. One more candidate referenced in the pass-loop block turns the first (tables +16, material -8); two more
-// turn the second. Plain forms: `<= 0` tests with the count first 126, the support test or the setup call nested
-// or as a continue 126 each, the section index unsigned 126, no index local (the permutation byte read twice) 204
-// (862 B). Grouped lookup (the 3 form) with the record read in the setup call (retail's order: records, geometry,
-// record) 48, with the lookup's pass member as the counter or a named selection 48 each, pass definition and record
-// only or records and record only 62 each. Matched 0x16610 loads the records into the pass definition's register;
-// retail here does not (records ECX, geometry EAX), so retail's pass block is the plain form's scratch rotation.
-// M3 lane 1 r252 (129). The material pointer takes EDI at 296 mostly from the draw block (its shader tag read for
-// 0x1bbf0 there, +336) and loses 104 where it is live but unread in the pass-loop block; retail makes it in EAX and
-// stores it to its home at once. The shader tag in a named local at its three uses 180; the part type local passed to
-// the support test 207 (888 bytes); the entry index or the pass tag named 129 each (same code); the tag local for the
-// test and lookup only, the call reading the field 129 (same code). Body unchanged.
+// The setup call's result is kept in `prepared`, cleared for each pass and set only when the support test passes;
+// the draw is guarded by it. That keeps `prepared` a register candidate in the pass block, which ranks the section
+// piece (134) above the section index (124), so the index is computed in EBX. The nonpositive count tests and the
+// strip count read before the vertex pointer are part of the match.
 // @retail 0x4c690
 void function_4c690(long tag, transform4x3f const *nodes)
 {
@@ -6888,7 +6651,7 @@ void function_4c690(long tag, transform4x3f const *nodes)
                 long section_index = (byte)permutations.indices[index];
                 if (section_index == 255) continue;
                 byte *section = *(byte **)(definition + 0x28) + section_index * 0x5c;
-                if (!*(word *)(section + 4) || !*(word *)(section + 6) || !*(word *)(section + 8)) continue;
+                if (*(word *)(section + 4) <= 0 || *(word *)(section + 6) <= 0 || *(word *)(section + 8) <= 0) continue;
                 byte *geometry = 0;
                 if (!g_4e6494 || function_12de70((s_geometry_block_info *)(section + 0x38), 0))
                     geometry = *(byte **)(section + 0x34);
@@ -6916,19 +6679,24 @@ void function_4c690(long tag, transform4x3f const *nodes)
                     word *passes = (word *)(*(byte **)(tables + 0xc) + (*(word *)stage & 0x1ff) * 2 + 0x1e);
                     for (long pass = 0; pass < (*passes >> 9); ++pass)
                     {
-                        if (!function_13d9f0(*(word *)part)) continue;
-                        byte *entry = *(byte **)(tables + 0x14) + ((*passes & 0x1ff) + pass) * 10;
-                        byte *pass_definition = g_4e3b44[*(long *)(entry + 4) & 0xffff].bytes;
-                        byte *program = *(byte **)(*(byte **)(pass_definition + 0x20) + 4);
-                        if (function_1caa0(*(long *)(program + 0x100), section + 4, (word const *)part, geometry, 0, 0, 0))
+                        bool prepared = false;
+                        if (function_13d9f0(*(word *)part))
+                        {
+                            byte *entry = *(byte **)(tables + 0x14) + ((*passes & 0x1ff) + pass) * 10;
+                            byte *pass_definition = g_4e3b44[*(long *)(entry + 4) & 0xffff].bytes;
+                            byte *program = *(byte **)(*(byte **)(pass_definition + 0x20) + 4);
+                            prepared = function_1caa0(*(long *)(program + 0x100), section + 4, (word const *)part,
+                                geometry, 0, 0, 0);
+                        }
+                        if (prepared)
                         {
                             if (*(long *)(definition + 0x14) > 0)
                                 function_1cdd0(*(real **)(definition + 0x18), *(word *)(section + 0x1a));
                             else function_1cdd0(0, 0);
                             function_1bbf0(*(long *)(material + 0xc), 0, 15, pass, 0, 1024.0f);
                             D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
-                            word const *vertices = *(word **)(geometry + 0x24) + *(word *)(part + 6);
                             long count = *(word *)(part + 8);
+                            word const *vertices = *(word **)(geometry + 0x24) + *(word *)(part + 6);
                             function_1cf50();
                             D3DDevice_DrawIndexedVertices(D3DPT_TRIANGLESTRIP, count, vertices);
                         }

@@ -20,7 +20,15 @@
    recorded: render passes, passes on another framebuffer than the pass
    before, layout changes and copies, which a host device may have to
    finish one by one). Measuring costs two clock reads per part entered,
-   a few per draw. */
+   a few per draw.
+
+   Round 357 (lane 2's request 6 of its round 242): the parts are timed
+   only when something reads their times, the frame times' file
+   (HALO2_PORT_GRAPHICS_TIMES) or the frame file's notes
+   (HALO2_PORT_FRAME_FILE, whose "time:" lines give the totals). With
+   neither, entering and leaving a part read no clock (they were 4% of
+   the Vulkan path's main thread in the first level), and the notes'
+   other counts (passes, layout changes, copies) are kept as before. */
 
 #define _GNU_SOURCE
 #include <pthread.h>
@@ -82,9 +90,28 @@ static uint64_t port_time_now(void)
 	return (uint64_t)now.tv_sec * 1000000000ull + (uint64_t)now.tv_nsec;
 }
 
-/* whether this thread is the measured one (the first to ask is) */
+/* round 357: whether the times are read at all (the times' file or the
+   frame file's notes), asked once; -1 until then. Two threads asking at
+   once both find the same answer */
+static int volatile port_time_wanted = -1;
+
+static int port_time_asked(void)
+{
+	if (port_time_wanted < 0)
+	{
+		char const *times = getenv("HALO2_PORT_GRAPHICS_TIMES");
+		char const *frames = getenv("HALO2_PORT_FRAME_FILE");
+		port_time_wanted = (times && *times) || (frames && *frames);
+	}
+	return port_time_wanted;
+}
+
+/* whether this thread is the measured one (the first to ask is; none
+   when the times are not asked for) */
 static int port_time_measured(void)
 {
+	if (!port_time_asked())
+		return 0;
 	if (port_time_claimed == 2)
 		return port_time_same_thread(port_time_owner, port_time_this_thread());
 	/* the first thread wins, whichever asks first; one that asks while
@@ -103,6 +130,8 @@ static int port_time_measured(void)
 void port_time_enter(int part)
 {
 	uint64_t now;
+	if (!port_time_wanted)
+		return;
 	if (!port_time_measured())
 	{
 		port_time_other_threads++;
