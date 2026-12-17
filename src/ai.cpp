@@ -199,7 +199,7 @@ struct s_ai_impulse_unit
 void function_1e28b0(long actor_index, vector3f const *direction, real magnitude);
 
 // @retail 0x1c9e10
-void function_1c9e10(long unit_index, vector3f const *direction, real shake)
+void function_1c9e10(long unit_index, real shake, vector3f const *direction)
 {
 	if (g_4f55d0->active)
 	{

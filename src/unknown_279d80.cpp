@@ -2846,6 +2846,20 @@ void function_27dd10(void)
 // and 0x28aaa0 regresses); function_288572 choosing the bit-flags cursor ahead of the output target 2 / 2 (0x288570 3,
 // 0x289580 78); node_flags_test as an expression macro 2 / 2 (0x28aaa0 97); component_decompress as an expression macro
 // 2 / 2 (0x289580 78); root_offset_scale as a statement macro 2 / 2 (same code). Body unchanged.
+// M3 lane 5 r339 (fast screen with 0x281b60 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x27f530 and 0x2898b0, all MATCH unless noted; control 2 / 2; scores here / 0x281b60): node_destination_get's map-flag
+// test through the existing node_flags_test (defined ahead of it) 2 / 2 (0x289580 78); function_288573's node argument
+// as the destination index alone in both arms (the lookup already sets it to the node index for node kind 0) 2 / 2
+// (0x288570 3); node_destination_get's range test with the upper bound first 16 / 16 (0x285750, 0x27f530, 0x2898b0 and
+// 0x28aaa0 12); the saved next frame index typed `dword` like the saved frame index 2 / 2 (same code); the range test as
+// two nested ifs 2 / 2 (same code). Body unchanged.
+// M3 lane 16 r284 (fast screen with 0x281b60 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x27f530 and 0x2898b0, all MATCH unless noted; control 2 / 2; scores here / 0x281b60): function_288573's method-1
+// weight named once by value (`real const weight`) at the method-1 block's top for its three arms 147 / 2 (1726 B, the
+// pair stays and the translation arm keeps the weight in a register); method 2's rotation multiply through one named
+// rotation pointer for its source and result 2 / 352 (1685 B); the wrapper's three passes as a plain loop over the
+// component with the clamp after each pass 963 / 954 (1152 B, not unrolled; every walk user but 0x27f530 and 0x2898b0
+// regresses); re-measured: the walk's flags held as a `short` 341 / 375. Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3650,6 +3664,16 @@ void function_2818e0(void)
 // indices there 377 / 394 (0x285750 402, 0x288570 344); the blend frame's index, next index and fraction read into named
 // locals at the helper's top and stored from them per node 478 / 501 (1749 B; 0x285750 513, 0x288570 463); both together
 // 467 / 476 (1736 B; 0x285750 477, 0x288570 448). Body unchanged.
+// M3 lane 5 r339 (fast screen with 0x27dff0 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x27f530 and 0x2898b0, all MATCH unless noted; control 2 / 2; scores in 0x27dff0 / here): node_destination_get's map-flag
+// test through the existing node_flags_test (defined ahead of it) 2 / 2 (0x289580 78); function_288573's node argument
+// as the destination index alone in both arms (the lookup already sets it to the node index for node kind 0) 2 / 2
+// (0x288570 3); node_destination_get's range test with the upper bound first 16 / 16 (0x285750, 0x27f530, 0x2898b0 and
+// 0x28aaa0 12); the saved next frame index typed `dword` like the saved frame index 2 / 2 (same code); the range test as
+// two nested ifs 2 / 2 (same code). Body unchanged.
+// M3 lane 16 r284 (the same screens; scores in 0x27dff0 / here): see the r284 paragraph above 0x27dff0: the method-1
+// weight named once by value 147 / 2; method 2's rotation multiply through one named rotation pointer 2 / 352 (1685 B);
+// the wrapper's passes as a plain loop 963 / 954; re-measured the walk's flags as a `short` 341 / 375. Body unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {
