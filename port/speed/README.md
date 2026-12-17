@@ -150,6 +150,14 @@ nothing is copied), or the run stops at the level's first game tick.
   the edges; and how many of each differed (for the columns: how many
   the edges did not keep), with the rows trimmed and the columns the
   trims left out.
+- **The draw queue** (round 247): in a run with
+  `HALO2_PORT_RASTER_QUEUE=notes` or `check`, the last counts the raster
+  stage printed: the draws queued behind the device's thread, the
+  device's waits and those that found queued draws, the draws that
+  waited for a free slot, and, under the check, the queued draws'
+  texture stages compared when each was drawn, how many had changed, and
+  how many were passed over because a queued draw draws into them. The
+  queue is on by default since round 247 (`0` turns it off).
 - **Draws by shape** (`--census`): a shape is what decides a draw's cost
   in the software stages: the target's size and write mask, the pixel
   program or the fixed stages, the number of texture stages, fog, the
@@ -1028,3 +1036,85 @@ scalar steps on all four lanes, the stream reads once a draw) takes
 the main thread from 86.3 to 52.9 ms a frame in this scene, and the
 vertex stage from 27.2 to 13.0 (10.6 of it the four-lane run, 2.2 the
 stream reads).
+
+## What it found (round 247 of lane 2)
+
+The host's load was about 30 to 40 on 32 processors, lighter than in
+round 246, so the same files ran faster: the software path's steady
+scene (510 to 780 s of a 780 s campaign run, inside map C) at 3.3 to
+3.9 frames a second, the Vulkan path's at 5.7 to 9.0. As before, each
+measure compares runs side by side in one batch.
+
+**The draw queue on by default** (`graphics_raster.c`, part "round 242";
+`HALO2_PORT_RASTER_QUEUE`, `0` turns it off). Lane 4's round 357 (on
+main) has the graphics tests' pixel program wait, as the game does,
+before it writes a texture again, so nothing reads a target or writes a
+texture under a queued draw without a wait. With the queue, the game's
+main thread no longer draws bands itself: its processor time fell from
+about 220 to 36 ms a frame, and the drawing threads took the rest. The
+work a frame stays the same (b1: 0.669 and 0.661 processor-seconds;
+b5: 0.642 and 0.654 at the start, 0.651 and 0.657 at the end), and the
+frames a second rose: b1 3.55 to 3.79 (+6.8%), b5 3.30 and 3.27 to
+3.45 and 3.43 (+4.5%, +4.9%). The queue's own costs are the copies of
+the queued draws' triangles (about 1.5 ms a frame) and a few more
+waits and wake-ups. A whole run with its check compared 1,140,319
+queued draws' texture stages when each was drawn: 0 had changed.
+
+**Four columns' divisions at once (tried, taken out).** The band walk
+divides twice at a pixel weighed through 1/w: one over the sum of the
+corners' shares, and one over the depth's plane for the depth on w.
+Working out four columns at once (each lane the column's own steps, a
+group with a share that is not a number left to the lines before) gave
+the same bits on 5 million made-up pixels in the SSE unit's 8 modes and
+on 1.13 billion pixels of a whole run, but the band walk took longer:
+96 and 100 ms a frame to 107 and 104 (b2). The shares were worked out
+for columns the depth test then threw away, and the processor already
+overlapped one pixel's divisions with the next pixel's work.
+
+**The DXT5 alpha indices from one word** (`graphics_pixel.c`,
+`port_plan_block_texel` and `port_plan_block_pair`): a texel's three
+bits come from its row's 32-bit word, as the four-texel reader has read
+them since round 245, in place of the two bytes they lie in, for each
+texel. The same bits for every place in a block and both directions of
+a pair (128 million cases checked). The DXT5 reads fell from 76.3 and
+76.5 ms a frame to 73.6 and 74.6 (b3); in b5 the end files' reads were
+78.7 and 78.2 against the start's 77.7 and 78.6.
+
+**The bands' slots cleared only where set** (`port_pixel_plan_band`):
+at the start of each band of a draw, a drawing thread cleared the valid
+flags of all 64 of its compressed blocks' palette and alpha slots, 64
+stores to as many cache lines, often in another processor's cache (a
+band is taken by whichever thread comes). The band now keeps a bit for
+each slot it made valid, and clears those alone: every flag is 0 after
+it, as before. The band starts fell from 6.6 and 7.9 ms a frame to 2.8
+and 2.9 (b5). A first form, a draw number in each slot compared at each
+read, made the starts cheaper still (1.6 to 2.1) but the DXT5 reads
+dearer by about 3.5 ms (b4, b5).
+
+**Every frame unchanged.** Whole campaign runs with
+`HALO2_PORT_RASTER_BAND=check`, `HALO2_PORT_PIXEL_PLAN=check` and
+`HALO2_PORT_RASTER_QUEUE=check` found nothing different: for the end
+files, 2,158,873,849 pixels shaded both ways, 1,019,745,613 pixels'
+depth and stencil tests, 265,536,811 bands' row tests and 32,505,856
+shared draws' triangles, all 0 different. The bench programs' frames,
+drawn eleven ways (the queue off among them) with one and four drawing
+threads, were byte-identical, and the graphics tests' checksums were
+unchanged.
+
+**The Vulkan path** hands no draw to the software pixel stage (every
+pixel-stage shape taken as a shader, 0 left to the software path). With
+lane 4's rounds 356 to 359 on main, its main thread takes about 44 to
+45 ms of processor time a frame in the steady scene (86 in round 246),
+of it 6.7 in lane 2's files (the triangles' setup), 9.6 in the
+four-lane vertex stage and 5.5 in the C library's copies.
+
+**What is left.** The software path's work a frame is about 0.65
+processor-seconds, nearly all on the drawing threads: the band walk
+about 100 ms, the DXT5 reads 78, the span's levels of detail 72, the
+combiners' machine code 47, the texture stages' loop 36 and its flat
+form 23, the swizzled reads 34 + 15 + 15, the DXT1 reads 30, the span's
+output 27, the row reads 21. With the main thread at about 36 ms a frame,
+an idle host with 16 drawing threads could at best reach about 25
+frames a second (0.62 processor-seconds over 16 threads is 39 ms). On
+the Vulkan path with a real device, the main thread's 44 ms is the cap
+(about 22 frames a second).

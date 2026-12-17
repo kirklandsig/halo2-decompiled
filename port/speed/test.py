@@ -446,6 +446,31 @@ def test_band_check():
     shutil.rmtree(base, ignore_errors=True)
 
 
+def test_queue_counts():
+    """Round 247: the draw queue's counts read from a made-up run log in
+    the stage's own wording (the last line printed), none for a run
+    without them."""
+    base = os.path.join(OUT, "queue-counts")
+    shutil.rmtree(base, ignore_errors=True)
+    os.makedirs(os.path.join(base, "with"))
+    os.makedirs(os.path.join(base, "without"))
+    with open(os.path.join(base, "with", "run.out"), "w") as f:
+        f.write("raster queue: 10 draws queued, 4096 waits, 3 of them for queued draws, 2 draws waited for a slot; "
+                "check: 40 stages compared, 0 changed, 5 passed over (fed by a queued draw)\n"
+                "other output\n"
+                "raster queue: 900 draws queued, 8192 waits, 70 of them for queued draws, 60 draws waited for a slot; "
+                "check: 500 stages compared, 1 changed, 9 passed over (fed by a queued draw)\n")
+    with open(os.path.join(base, "without", "run.out"), "w") as f:
+        f.write("graphics: raster band check: 1 triangles (0 different)\n")
+    got = run.queue_counts(os.path.join(base, "with"))
+    check("the draw queue's counts (round 247): the last line printed",
+          got == {"draws queued": 900, "waits": 8192, "waits for queued draws": 70, "waits for a slot": 60,
+                  "stages compared": 500, "stages changed": 1, "stages passed over": 9}, str(got))
+    check("the draw queue's counts: none in a run without them",
+          run.queue_counts(os.path.join(base, "without")) is None)
+    shutil.rmtree(base, ignore_errors=True)
+
+
 def test_code_stage():
     """Round 243: samples in the mapping graphics_pixel.c names for its
     machine code are the software pixel stage's (lane 2's), apart from
@@ -622,6 +647,7 @@ def main():
     test_span_levels()
     test_setup_check()
     test_band_check()
+    test_queue_counts()
     test_code_stage()
     test_compare_span()
     test_census()

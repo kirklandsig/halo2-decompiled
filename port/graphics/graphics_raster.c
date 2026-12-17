@@ -868,33 +868,10 @@ static DWORD port_byte(float value)
 	return (DWORD)lrintf(value * 255.0f);
 }
 
-/* graphics_pixel.c's compiled pixel program (round 237, speed; graphics.h,
-   lane 4's, does not declare it): made once a draw by port_raster, each
-   drawing thread's pixels through it */
-struct port_pixel_plan;
-struct port_pixel_plan *port_pixel_plan_begin(struct port_pixel_state const *state);
-void port_pixel_plan_band(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state);
-void port_pixel_plan_end(struct port_pixel_plan *plan);
-int port_pixel_plan_checking(struct port_pixel_plan const *plan);
-int port_pixel_plan_shade(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state,
-	float const diffuse[4], float const specular[4], float const texture[4][4], float fog, float out[4]);
-void port_pixel_plan_lods_at(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state *state,
-	struct port_lod_planes const *planes, float column, float row, float lods[PORT_TEXTURE_STAGES]);
-void port_pixel_plan_lods_triangle(struct port_pixel_plan *plan, unsigned band, struct port_lod_planes const *planes);
-int port_pixel_plan_finish(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state,
-	float color[4], DWORD destination);
-void port_pixel_plan_bytes(struct port_pixel_plan *plan, unsigned band, int same);
-int port_pixel_rounds_nearest(void);
-/* round 238: the spans (graphics_pixel.c's part headed "round 238"):
-   PORT_RASTER_SPAN pixels of a row given one by one, then shaded
-   together */
-#define PORT_RASTER_SPAN 4
-int port_pixel_plan_spans(struct port_pixel_plan const *plan);
-void port_pixel_plan_span_pixel(struct port_pixel_plan *plan, unsigned band, unsigned lane,
-	struct port_pixel_state const *state, float const diffuse[4], float const specular[4], float const texture[4][4],
-	float fog);
-void port_pixel_plan_span_shade(struct port_pixel_plan *plan, unsigned band, unsigned lanes,
-	struct port_pixel_state const *state, float out[][4]);
+/* graphics_pixel.c's compiled pixel program (round 237, speed; since
+   round 243 graphics.h declares its calls and the spans' width
+   PORT_RASTER_SPAN, lane 4's rounds 354 and 356): made once a draw by
+   port_raster, each drawing thread's pixels through it */
 /* round 244: a span's levels of detail at once (graphics_pixel.c's part
    headed "round 244"): each pixel's inputs kept as it comes, then the
    span's levels worked out together and its textures read */
@@ -3110,12 +3087,13 @@ static unsigned long port_raster_now(struct port_target const *target, struct po
    Every pixel is the same as when the draw is drawn at once: the same
    code works on copies of the same values in the same environment, the
    draws in the same order, and nothing else touches the memory before a
-   wait. The switch HALO2_PORT_RASTER_QUEUE: unset or 0, every draw drawn
-   at once, as before; 1 (or notes, which adds a line of counts on the
-   error output every 4096 waits), draws queued. It is off unless asked
-   because the graphics tests' draw and pixel programs read a target's
-   memory straight after a draw, with no call of the device between (the
-   game reaches the memory only through the calls that wait). A draw is
+   wait. The switch HALO2_PORT_RASTER_QUEUE: 0, every draw drawn at once,
+   as before; unset or 1 (or notes, which adds a line of counts on the
+   error output every 4096 waits), draws queued. Round 247: on unless 0
+   is asked (it was off unless asked until lane 4's round 357, after
+   which the graphics tests' pixel program waits, as the game does,
+   before it writes a texture again; the game reaches the memory only
+   through the calls that wait). A draw is
    drawn at once instead, after every queued draw, when: the queue is
    off; no wait has come yet (before the first, the device may be one
    without waits, as main's was before lane 4's round 354, so until the
@@ -3127,8 +3105,6 @@ static unsigned long port_raster_now(struct port_target const *target, struct po
    pixels (port_target_counts.pixels, which graphics_target.c's
    port_target_drawn adds port_raster's answer to: 0 for a queued draw) at
    the wait that follows it. */
-
-void port_raster_finish(void);   /* lane 4's graphics.h of its round 354 declares it too */
 
 #define PORT_RASTER_QUEUE_DRAWS 256
 
@@ -3331,7 +3307,8 @@ static int port_raster_queue_on(void)
 		char const *asked = getenv("HALO2_PORT_RASTER_QUEUE");
 		port_raster_queue_check = asked && !strcmp(asked, "check");
 		port_raster_queue_notes = asked && (!strcmp(asked, "notes") || port_raster_queue_check);
-		port_raster_queue_mode = asked && (!strcmp(asked, "1") || port_raster_queue_notes) ? 2 : 1;
+		/* round 247: on unless 0 is asked */
+		port_raster_queue_mode = asked && !strcmp(asked, "0") ? 1 : 2;
 	}
 	return port_raster_queue_mode == 3;
 }

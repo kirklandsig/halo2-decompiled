@@ -568,6 +568,33 @@ def band_check(run_dir):
     return dict(zip(BAND_KEYS, (int(v) for v in last.groups())))
 
 
+QUEUE_LINE = re.compile(r"raster queue: (\d+) draws queued, (\d+) waits, (\d+) of them for queued draws, (\d+) draws "
+                        r"waited for a slot; check: (\d+) stages compared, (\d+) changed, (\d+) passed over")
+QUEUE_KEYS = ("draws queued", "waits", "waits for queued draws", "waits for a slot", "stages compared",
+              "stages changed", "stages passed over")
+
+
+def queue_counts(run_dir):
+    """Round 247: the software path's draw queue (graphics_raster.c, on by
+    default since lane 2's round 247; HALO2_PORT_RASTER_QUEUE=notes or
+    check prints a line of counts every 4,096 waits): the last counts the
+    run printed, or None when it printed none."""
+    last = None
+    for name in ("run.out", "run.txt"):
+        path = os.path.join(run_dir, name)
+        if not os.path.exists(path):
+            continue
+        with open(path, errors="replace") as f:
+            for line in f:
+                if line.startswith("raster queue:"):
+                    m = QUEUE_LINE.search(line)
+                    if m:
+                        last = m
+    if not last:
+        return None
+    return dict(zip(QUEUE_KEYS, (int(v) for v in last.groups())))
+
+
 def span_summary(d, span):
     """Round 243: a kept run's frames, seconds and processor-seconds over a
     part of the run (span: START, END in seconds), from its slices (the
@@ -1081,6 +1108,18 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
         lines.append("| columns inside trimmed rows (different: not kept by the edges; %d rows trimmed, %d columns left "
                      "out) | %d | %d |" % (band["rows trimmed"], band["columns trimmed"], band["columns inside"],
                                           band["columns inside not kept"]))
+        lines.append("")
+    queue = queue_counts(run_dir)
+    if queue:
+        lines.append("## The draw queue (HALO2_PORT_RASTER_QUEUE=notes or check, round 247)")
+        lines.append("")
+        lines.append("The software path's draws queued behind the device's thread (the last counts the run printed; "
+                     "under the check, each queued draw's texture stages compared when it is drawn):")
+        lines.append("")
+        lines.append("| Draws queued | Waits | of them for queued draws | Draws that waited for a slot | Stages compared "
+                     "| Changed | Passed over (fed by a queued draw) |")
+        lines.append("| --- | --- | --- | --- | --- | --- | --- |")
+        lines.append("| %s |" % " | ".join(str(queue[k]) for k in QUEUE_KEYS))
         lines.append("")
     census = read_census(run_dir)
     if census:

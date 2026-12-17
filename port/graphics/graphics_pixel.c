@@ -92,22 +92,9 @@ struct port_pixel_unread port_pixel_unread;
 
 /* ---- speed (round 236 of lane 2): the same numbers, fewer steps ---- */
 
-/* the largest whole number not above x, as the C library's floorf gives
-   it, without the call (the host's floorf is a library call on the
-   32-bit host; it took a quarter of the software stage's time): a
-   float of 2^23 or more (or not a number, or infinite) is whole already;
-   below, the truncation is exact, one less when it went up, and x itself
-   when x is whole (so -0 stays -0) */
-static inline float port_floor(float x)
-{
-	float f;
-	if (!(fabsf(x) < 8388608.0f))
-		return x;
-	f = (float)(long)x;
-	if (f == x)
-		return x;
-	return f > x ? f - 1.0f : f;
-}
+/* round 242: the largest whole number not above x is graphics.h's
+   port_floorf (lane 4's round 354, this file's port_floor of round 236
+   moved there: the same steps, the same result for every float) */
 
 /* a channel of n + 1 steps to its value: the division by n, once for
    each step (the same single-precision division, so the same values) */
@@ -549,12 +536,12 @@ static void port_sample(struct port_sampler const *s, float u, float v, int line
 {
 	if (!linear)
 	{
-		port_texel_at(s, (long)port_floor(u), (long)port_floor(v), out);
+		port_texel_at(s, (long)port_floorf(u), (long)port_floorf(v), out);
 		return;
 	}
 	{
 		float fu = u - 0.5f, fv = v - 0.5f;
-		float iu = port_floor(fu), iv = port_floor(fv);
+		float iu = port_floorf(fu), iv = port_floorf(fv);
 		float a = fu - iu, b = fv - iv;
 		float t00[4], t10[4], t01[4], t11[4];
 		long i = (long)iu, j = (long)iv;
@@ -593,12 +580,12 @@ static void port_sample3(struct port_sampler const *s, float u, float v, float w
 {
 	if (!linear)
 	{
-		port_texel3_at(s, (long)port_floor(u), (long)port_floor(v), (long)port_floor(w), out);
+		port_texel3_at(s, (long)port_floorf(u), (long)port_floorf(v), (long)port_floorf(w), out);
 		return;
 	}
 	{
 		float fu = u - 0.5f, fv = v - 0.5f, fw = w - 0.5f;
-		float iu = port_floor(fu), iv = port_floor(fv), iw = port_floor(fw);
+		float iu = port_floorf(fu), iv = port_floorf(fv), iw = port_floorf(fw);
 		float a = fu - iu, b = fv - iv, d = fw - iw;
 		float slices[2][4];
 		long i = (long)iu, j = (long)iv, k = (long)iw;
@@ -1754,7 +1741,7 @@ static float port_lookup_lod(struct port_pixel_state const *state, DWORD stage, 
    1 */
 static float port_signed_byte(float value, DWORD mapping)
 {
-	float byte = port_floor(port_clamp(value, 0.0f, 1.0f) * 255.0f + 0.5f);
+	float byte = port_floorf(port_clamp(value, 0.0f, 1.0f) * 255.0f + 0.5f);
 	switch (mapping)
 	{
 	case 1: return (byte - 128.0f) / 127.0f;
@@ -1779,10 +1766,10 @@ static void port_dot_vector(float const texel[4], DWORD mapping, float out[3])
 		return;
 	}
 	{
-		float high = port_floor(port_clamp(texel[3], 0.0f, 1.0f) * 255.0f + 0.5f) * 256.0f +
-			port_floor(port_clamp(texel[0], 0.0f, 1.0f) * 255.0f + 0.5f);
-		float low = port_floor(port_clamp(texel[1], 0.0f, 1.0f) * 255.0f + 0.5f) * 256.0f +
-			port_floor(port_clamp(texel[2], 0.0f, 1.0f) * 255.0f + 0.5f);
+		float high = port_floorf(port_clamp(texel[3], 0.0f, 1.0f) * 255.0f + 0.5f) * 256.0f +
+			port_floorf(port_clamp(texel[0], 0.0f, 1.0f) * 255.0f + 0.5f);
+		float low = port_floorf(port_clamp(texel[1], 0.0f, 1.0f) * 255.0f + 0.5f) * 256.0f +
+			port_floorf(port_clamp(texel[2], 0.0f, 1.0f) * 255.0f + 0.5f);
 		if (mapping == 4)
 		{
 			out[0] = high / 65535.0f;
@@ -2075,7 +2062,7 @@ float port_stage_lod(float rho, float half_log, float const numbers[8])
 		exact = numbers[4];
 	if (numbers[7] > 0.5f)
 		return exact;
-	nearest = port_floor(exact + 0.5f);
+	nearest = port_floorf(exact + 0.5f);
 	return nearest >= 1.0f ? nearest : 0.25f;
 }
 
@@ -2391,30 +2378,8 @@ DWORD port_pixel_stencil_word(struct port_pixel_state const *state, DWORD operat
    test's and the blend's result, the bytes written), the plan's kept, the
    counts on the error output ("graphics: pixel plan check: ..."). */
 
-/* graphics_raster.c calls these (graphics.h, lane 4's, does not declare
-   them) */
-struct port_pixel_plan;
-int port_pixel_plan_mode(void);
-struct port_pixel_plan *port_pixel_plan_begin(struct port_pixel_state const *state);
-void port_pixel_plan_band(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state);
-void port_pixel_plan_end(struct port_pixel_plan *plan);
-int port_pixel_plan_checking(struct port_pixel_plan const *plan);
-int port_pixel_plan_shade(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state,
-	float const diffuse[4], float const specular[4], float const texture[4][4], float fog, float out[4]);
-void port_pixel_plan_lods_at(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state *state,
-	struct port_lod_planes const *planes, float column, float row, float lods[PORT_TEXTURE_STAGES]);
-int port_pixel_plan_finish(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state,
-	float color[4], DWORD destination);
-void port_pixel_plan_bytes(struct port_pixel_plan *plan, unsigned band, int same);
-int port_pixel_rounds_nearest(void);
-/* round 238: the spans (the part headed "round 238" below) */
-int port_pixel_span_mode(void);
-int port_pixel_plan_spans(struct port_pixel_plan const *plan);
-void port_pixel_plan_span_pixel(struct port_pixel_plan *plan, unsigned band, unsigned lane,
-	struct port_pixel_state const *state, float const diffuse[4], float const specular[4], float const texture[4][4],
-	float fog);
-void port_pixel_plan_span_shade(struct port_pixel_plan *plan, unsigned band, unsigned lanes,
-	struct port_pixel_state const *state, float out[][4]);
+/* round 243: graphics.h (lane 4's rounds 354 and 356) declares the plan's
+   calls and the spans' switch (the part headed "round 238" below) */
 
 #define PORT_PLAN_BANDS 64          /* graphics_raster.c's PORT_RASTER_BANDS (round 239: was its threads, 8) */
 #define PORT_PLAN_C0(stage) (16 + 2 * (stage))
@@ -2603,7 +2568,14 @@ struct __attribute__((aligned(64))) port_plan_band
 	/* round 241: each cube map stage's (mode 3) rho and half its base 2
 	   logarithm at the pixel, as port_pixel_plan_lods_at left them */
 	float cube_rho[PORT_TEXTURE_STAGES], cube_half[PORT_TEXTURE_STAGES];
+	/* round 247: the palette and alpha slots made valid since the band's
+	   last start (bit 8 * stage + slot), the only ones port_pixel_plan_band
+	   has to clear */
+	unsigned palettes_made, alphas_made;
 };
+
+/* round 247: a bit for each stage's eight slots in one 32-bit mask */
+typedef char port_plan_made_fits[PORT_TEXTURE_STAGES * 8 <= 32 ? 1 : -1];
 
 /* round 244: a band's span of pixels waiting for their levels of detail
    (port_pixel_plan_span_wait keeps each pixel's inputs; then
@@ -3153,15 +3125,26 @@ struct port_pixel_plan *port_pixel_plan_begin(struct port_pixel_state const *sta
 void port_pixel_plan_band(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state)
 {
 	struct port_plan_band *b = &plan->bands[band];
-	DWORD stage, k;
+	unsigned made;
 	/* the palettes are worked out again for each draw (a draw's level may
-	   be another format: DXT1's colours depend on its kind) */
-	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
-		for (k = 0; k < 8; k++)
-		{
-			b->palettes[stage][k].valid = 0;
-			b->alphas[stage][k].valid = 0;
-		}
+	   be another format: DXT1's colours depend on its kind). Round 247
+	   (speed): only the slots made valid since the band's last start are
+	   cleared (the others are clear already: the plan is static, so every
+	   flag starts at 0, and a flag is set only where its bit is), where
+	   before all 64 were: as many stores to as many cache lines, often in
+	   another processor's cache (a band is taken by whichever thread
+	   comes, draw by draw). Every flag is 0 after it, as before */
+	for (made = b->palettes_made; made; made &= made - 1)
+	{
+		unsigned k = (unsigned)__builtin_ctz(made);
+		b->palettes[k >> 3][k & 7].valid = 0;
+	}
+	for (made = b->alphas_made; made; made &= made - 1)
+	{
+		unsigned k = (unsigned)__builtin_ctz(made);
+		b->alphas[k >> 3][k & 7].valid = 0;
+	}
+	b->palettes_made = b->alphas_made = 0;
 	/* round 239 (speed): the draw's constants in the band's slots, and
 	   (round 238) in the span's slots, each part in every pixel's lane */
 	if (plan->program)
@@ -3367,7 +3350,10 @@ static inline __attribute__((always_inline)) port_vec port_plan_block_texel(stru
 	struct port_plan_palette *p = &b->palettes[stage][slot];
 	port_vec out;
 	if (!p->valid || p->ends != (c0 | (c1 << 16)))
+	{
 		port_plan_palette_of(p, kind, c0, c1);
+		b->palettes_made |= 1u << (8 * stage + slot);
+	}
 	out = p->colors[index];
 	if (kind == PORT_TEXEL_DXT3)
 	{
@@ -3378,13 +3364,22 @@ static inline __attribute__((always_inline)) port_vec port_plan_block_texel(stru
 	{
 		/* round 240 (speed): the texel's three bits from the two bytes
 		   they lie in (bit 3k of the six index bytes; the byte after the
-		   last is the block's own, read and masked off) */
-		unsigned a0 = block[0], a1 = block[1], bitpos = 3 * ((y & 3) * 4 + (x & 3));
-		unsigned pair = block[2 + (bitpos >> 3)] | ((unsigned)block[3 + (bitpos >> 3)] << 8);
+		   last is the block's own, read and masked off). Round 247
+		   (speed): from the row's 32-bit word, as port_plan_block_quad
+		   reads them (round 245): row r's 12 bits start at bit 12r, byte
+		   3r / 2 less a half byte on an odd row, and the word ends by the
+		   block's tenth byte at most: the same three bits */
+		unsigned a0 = block[0], a1 = block[1], row = y & 3;
+		uint32_t word;
 		struct port_plan_alphas *alphas = &b->alphas[stage][slot];
+		memcpy(&word, block + 2 + ((3 * row) >> 1), sizeof(word));
+		word >>= 4 * (row & 1);
 		if (!alphas->valid || alphas->ends != (a0 | (a1 << 8)))
+		{
 			port_plan_alphas_of(alphas, a0, a1);
-		out[3] = alphas->values[(pair >> (bitpos & 7)) & 7];
+			b->alphas_made |= 1u << (8 * stage + slot);
+		}
+		out[3] = alphas->values[(word >> (3 * (x & 3))) & 7];
 	}
 	return out;
 }
@@ -3405,7 +3400,10 @@ static inline __attribute__((always_inline)) void port_plan_block_quad(struct po
 	unsigned slot = slots + (((x >> 2) & 1) | (((y >> 2) & 1) << 1));
 	struct port_plan_palette *p = &b->palettes[stage][slot];
 	if (!p->valid || p->ends != (c0 | (c1 << 16)))
+	{
 		port_plan_palette_of(p, kind, c0, c1);
+		b->palettes_made |= 1u << (8 * stage + slot);
+	}
 	out[0] = p->colors[(row0 >> shift) & 3];
 	out[1] = p->colors[(row0 >> (shift + 2)) & 3];
 	out[2] = p->colors[(row1 >> shift) & 3];
@@ -3433,7 +3431,10 @@ static inline __attribute__((always_inline)) void port_plan_block_quad(struct po
 		memcpy(&word, block + 2 + ((3 * row) >> 1), sizeof(word));
 		word >>= 4 * (row & 1);
 		if (!alphas->valid || alphas->ends != (a0 | (a1 << 8)))
+		{
 			port_plan_alphas_of(alphas, a0, a1);
+			b->alphas_made |= 1u << (8 * stage + slot);
+		}
 		out[0][3] = alphas->values[(word >> shift) & 7];
 		out[1][3] = alphas->values[(word >> (shift + 3)) & 7];
 		out[2][3] = alphas->values[(word >> (shift + 12)) & 7];
@@ -3461,7 +3462,10 @@ static inline __attribute__((always_inline)) void port_plan_block_four(struct po
 	ty[0] = ty[1] = y0;
 	ty[2] = ty[3] = y1;
 	if (!p->valid || p->ends != (c0 | (c1 << 16)))
+	{
 		port_plan_palette_of(p, kind, c0, c1);
+		b->palettes_made |= 1u << (8 * stage + slot);
+	}
 	for (k = 0; k < 4; k++)
 		out[k] = p->colors[(colors[4 + (ty[k] & 3)] >> (2 * (tx[k] & 3))) & 3];
 	if (kind == PORT_TEXEL_DXT3)
@@ -3477,7 +3481,10 @@ static inline __attribute__((always_inline)) void port_plan_block_four(struct po
 		unsigned a0 = block[0], a1 = block[1];
 		struct port_plan_alphas *alphas = &b->alphas[stage][slot];
 		if (!alphas->valid || alphas->ends != (a0 | (a1 << 8)))
+		{
 			port_plan_alphas_of(alphas, a0, a1);
+			b->alphas_made |= 1u << (8 * stage + slot);
+		}
 		for (k = 0; k < 4; k++)
 		{
 			unsigned bitpos = 3 * ((ty[k] & 3) * 4 + (tx[k] & 3));
@@ -3507,7 +3514,10 @@ static inline __attribute__((always_inline)) void port_plan_block_pair(struct po
 	tx[1] = x + (down ? 0 : 1);
 	ty[1] = y + (down ? 1 : 0);
 	if (!p->valid || p->ends != (c0 | (c1 << 16)))
+	{
 		port_plan_palette_of(p, kind, c0, c1);
+		b->palettes_made |= 1u << (8 * stage + slot);
+	}
 	for (k = 0; k < 2; k++)
 		out[k] = p->colors[(colors[4 + (ty[k] & 3)] >> (2 * (tx[k] & 3))) & 3];
 	if (kind == PORT_TEXEL_DXT3)
@@ -3520,16 +3530,24 @@ static inline __attribute__((always_inline)) void port_plan_block_pair(struct po
 	}
 	else if (kind == PORT_TEXEL_DXT5)
 	{
-		unsigned a0 = block[0], a1 = block[1];
+		/* round 247 (speed): both texels' three bits from the first
+		   one's row's 32-bit word (port_plan_block_texel's): the second
+		   is three bits on across, or twelve on down (the next row, below
+		   the block's last: the word holds bits 0 to 27 of row r's start,
+		   so rows r and r + 1 both): the same bits as from the two bytes
+		   they lie in */
+		unsigned a0 = block[0], a1 = block[1], row = y & 3, shift = 3 * (x & 3);
+		uint32_t word;
 		struct port_plan_alphas *alphas = &b->alphas[stage][slot];
+		memcpy(&word, block + 2 + ((3 * row) >> 1), sizeof(word));
+		word >>= 4 * (row & 1);
 		if (!alphas->valid || alphas->ends != (a0 | (a1 << 8)))
-			port_plan_alphas_of(alphas, a0, a1);
-		for (k = 0; k < 2; k++)
 		{
-			unsigned bitpos = 3 * ((ty[k] & 3) * 4 + (tx[k] & 3));
-			unsigned pair = block[2 + (bitpos >> 3)] | ((unsigned)block[3 + (bitpos >> 3)] << 8);
-			out[k][3] = alphas->values[(pair >> (bitpos & 7)) & 7];
+			port_plan_alphas_of(alphas, a0, a1);
+			b->alphas_made |= 1u << (8 * stage + slot);
 		}
+		out[0][3] = alphas->values[(word >> shift) & 7];
+		out[1][3] = alphas->values[(word >> (shift + (down ? 12 : 3))) & 7];
 	}
 }
 
@@ -3579,8 +3597,8 @@ static inline __attribute__((always_inline)) port_vec port_plan_point_of(struct 
 {
 	/* round 238 (speed): as in port_plan_bilinear_of, above 0 the
 	   truncation is the floor */
-	long i = u > 0.0f && u < 8388608.0f ? (long)u : (long)port_floor(u);
-	long j = v > 0.0f && v < 8388608.0f ? (long)v : (long)port_floor(v);
+	long i = u > 0.0f && u < 8388608.0f ? (long)u : (long)port_floorf(u);
+	long j = v > 0.0f && v < 8388608.0f ? (long)v : (long)port_floorf(v);
 	return port_plan_texel_at(l, read, kind, i, j, b, stage);
 }
 
@@ -3594,9 +3612,9 @@ static inline __attribute__((always_inline)) port_vec port_plan_bilinear_of(stru
 	float fu = u - 0.5f, fv = v - 0.5f, iu, iv, a, b;
 	long i, j;
 	port_vec t00, t10, t01, t11, top, bottom;
-	/* round 238 (speed): above 0 and below 2^23 port_floor gives the
+	/* round 238 (speed): above 0 and below 2^23 port_floorf gives the
 	   truncation, so the whole number comes from the one conversion (the
-	   same number port_floor's float converts back to), and the texel's
+	   same number port_floorf's float converts back to), and the texel's
 	   place need not wait for the float */
 	if (fu > 0.0f && fu < 8388608.0f)
 	{
@@ -3605,7 +3623,7 @@ static inline __attribute__((always_inline)) port_vec port_plan_bilinear_of(stru
 	}
 	else
 	{
-		iu = port_floor(fu);
+		iu = port_floorf(fu);
 		i = (long)iu;
 	}
 	if (fv > 0.0f && fv < 8388608.0f)
@@ -3615,7 +3633,7 @@ static inline __attribute__((always_inline)) port_vec port_plan_bilinear_of(stru
 	}
 	else
 	{
-		iv = port_floor(fv);
+		iv = port_floorf(fv);
 		j = (long)iv;
 	}
 	a = fu - iu;
@@ -5831,7 +5849,7 @@ static inline __attribute__((always_inline)) port_vec port_stage_vlod(port_vec r
 	exact = port_vselect(exact < largest, largest, exact);
 	if (numbers[7] > 0.5f)
 		return port_vselect(minified, exact, zero);
-	/* port_floor's value wherever it can be 1 or more: within 2^23 of 0
+	/* port_floorf's value wherever it can be 1 or more: within 2^23 of 0
 	   the truncation (the same whole number for 1 or more, and below 1
 	   for anything below 1), the number itself elsewhere (whole already,
 	   or not a number, which is not 1 or more either way); the lanes
