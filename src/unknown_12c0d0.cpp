@@ -2214,6 +2214,13 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // renamed `texture` 153 (same code: the names do not move the two homes); `bool waited;` declared with the entry flags
 // or beside `restricted` 153 each (same code); the priority chain under `if (!restricted)` with no empty arm 189 (648
 // B). Body unchanged at 153.
+// M3 lane AO r19 (fast with 0x12c960 and 0x12c990 MATCH each run; control 153 at 661/658 B, +0x16). Retail's standalone
+// 0x12c990 masks the block index once per branch, so the fallback loop's two masks are not that function's inlined
+// branch as written. Forms: the bias scale as one expression (same grouping) 155; the minimum-scale test as a negated
+// less-than 188; the level passed in the call (no local) 213 (651 B); the three request flags as implicit bool
+// conversions 153; the default-texture switch with its default first 153; the pending count read once into a named
+// local for both tests 153; the fallback candidate declared ahead of the loop 153; the restriction mode read once into
+// a named local 154. Body unchanged at 153.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
