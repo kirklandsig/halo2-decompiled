@@ -154,7 +154,7 @@ def campaign_order(path):
 
 @check
 def scripts_tutorial():
-    """Rounds 395 to 398: tutorial.txt has campaign.txt's presses at its
+    """Rounds 395 to 399: tutorial.txt has campaign.txt's presses at its
     times first; nothing in the second level before 600 s (its first look
     test begins at about its game tick 456, 322 to 566 s into round 396's
     runs); four look pushes in seconds (the look turns by the run's
@@ -169,26 +169,29 @@ def scripts_tutorial():
     l8, whose pushes in seconds ran on at a faster pace) and the fourth
     held 3 s or more
     (round 394's t8: a short last push at a slow pace left the view above
-    level); then the walk test's step forward and
-    a route of the move stick (right, forward and back only) whose every
-    stop is counted in the game's reads (closer to the same distance at any
-    pace than seconds, though a leg still spreads with the load: round
-    396), ending with a strafe right and a push forward
+    level); then the walk test's step forward and, from there on, every step
+    timed in the game's ticks (round 399: the player moves by the ticks, and
+    legs counted in reads went half as far at 25 ticks a second as at 10, so
+    round 399's a9 and b9 missed the place and device tests): a route of the
+    move stick (right, forward and back only), ending with a strafe right and a push forward
     into the console (round 396: into trigger volume 5, which the device
-    test's loop wants the player in); a wait of 100 reads or more for the
-    device test; only then the look stick, at half deflection or less, and
-    the action button (X), each press held 4 of the game's reads or more
+    test's loop wants the player in); a wait of 200 ticks or more for the
+    device test; only then the look stick, at half deflection or less and
+    timed in seconds (round 399: at half deflection the view turns by
+    seconds, not by the game's ticks), and
+    the action button (X), each press held 4 of the game's ticks or more
     (round 397: the control takes a hold of several reads, not a tap), with
     X pressed before any step; then steps along the console (across the
     volume wherever the route ended), right and left, both ways, each
     followed by a push forward into the console, every push stopped after
-    two reads or fewer; the look stick centred; then (round 397) a route to
+    8 ticks or fewer; the look stick centred; then (round 397) a route to
     trigger volume 0 (the next script's wait), begun with a step back off the
     console, its moves left, forward and back and a last full push forward
-    and left (left at 0.6 or more), and, 100 s or more later, once the lift
-    is up, a step right of 3 to 8 reads on its top and one back off it of
-    38 reads or more (through volume 3; round 398), every stop counted in
-    reads; both sticks centred at the end, nothing else pressed. Steps are taken in the file's order (the runtime's
+    and left (left at 0.6 or more), and, 2,500 ticks or more later, once the
+    lift is up, a step right of 4 to 12 ticks on its top and one back off it
+    of 45 to 70 ticks (into volume 3, stopping in it: its wait wants the
+    player and the second character in it at once; round 399), every stop
+    counted in ticks; both sticks centred at the end, nothing else pressed. Steps are taken in the file's order (the runtime's
     order for lines chained by +TIME)."""
     menu = run.read_script(os.path.join(run.SCRIPTS, "campaign.txt"))[0]
     path = os.path.join(run.SCRIPTS, "tutorial.txt")
@@ -197,10 +200,10 @@ def scripts_tutorial():
     with open(path) as f:
         lines = f.readlines()
 
-    def delay(s):
-        """The +N of a step timed in reads, as a number of reads."""
+    def delay(s, clock="reads"):
+        """The +N of a step timed in reads (or ticks), as a whole number."""
         text = lines[s["line"] - 1].split()[0]
-        assert s["clock"] == "reads" and text.startswith("+") and text.endswith("r"), (s["line"], text)
+        assert s["clock"] == clock and text.startswith("+") and text.endswith(clock[0]), (s["line"], text)
         return int(text[1:-1])
     key = [(s["time"], s["action"], s["words"]) for s in steps[:len(menu)]]
     assert key == [(s["time"], s["action"], s["words"]) for s in menu], "the menus' presses differ from campaign.txt"
@@ -240,8 +243,8 @@ def scripts_tutorial():
             "begins 6 or more reads after a pass and wants the other way)" % p["line"]
     # the wait: the first centred look stick after the walk test, in reads
     wait = [s for s in level if stick(s, "right") and s["line"] > walk["line"]][0]
-    assert wait["words"] == ["right", "0", "0"] and wait["clock"] == "reads", wait
-    assert delay(wait) >= 100, "the wait for the device test is under 100 reads"
+    assert wait["words"] == ["right", "0", "0"] and wait["clock"] == "ticks", wait
+    assert delay(wait, "ticks") >= 200, "the wait for the device test is under 200 ticks"
     right = [s for s in level if stick(s, "right")]
     assert right[-1]["words"][1:] == ["0", "0"], "the look stick left pushed"
     route = [s for s in left if s["line"] < wait["line"]]
@@ -252,7 +255,7 @@ def scripts_tutorial():
         for a, b in zip(moves, moves[1:]):
             assert pushed(a) != pushed(b), "line %d: a move not stopped before the next" % b["line"]
         assert moves and not pushed(moves[-1]), "the move stick left pushed"
-        assert all(s["clock"] == "reads" for s in moves if not pushed(s)), "a stop not counted in reads"
+        assert all(s["clock"] == "ticks" for s in moves[1:]), "a step after the walk test not timed in ticks (round 399)"
     assert all(s["words"][1:] in (["1", "0"], ["0", "1"], ["0", "-1"]) for s in route if pushed(s)), \
         "a move of the route that is not right, forward or back"
     moved = [s for s in route if pushed(s)]
@@ -268,20 +271,26 @@ def scripts_tutorial():
         assert (a["words"][2] == "0") != (b["words"][2] == "0"), \
             "line %d: a step to the side not followed by a push forward into the console" % b["line"]
     assert stepped[0]["words"][2] == "0", "the steps begin with a push forward"
-    assert all(delay(s) <= 2 for s in steps_after if not pushed(s)), "a step longer than two reads"
+    assert all(delay(s, "ticks") <= 8 for s in steps_after if not pushed(s)), "a step longer than 8 ticks"
     for s in level:
         if s["action"] == "press" or (stick(s, "right") and s["line"] > walk["line"]):
             assert s["line"] >= wait["line"], "line %d: the look or X before the route's end" % s["line"]
         if stick(s, "right") and s["line"] > walk["line"]:
             assert all(abs(float(v)) <= 0.5 for v in s["words"][1:]), "line %d: the look past half" % s["line"]
+        first_x = min(x["line"] for x in level if x["action"] == "press")
+        if stick(s, "right") and wait["line"] < s["line"] < first_x:
+            assert s["clock"] == "seconds", \
+                "line %d: the device test's look not timed in seconds (round 399's e9: at half deflection the " \
+                "view turns by seconds, and 155 ticks at 25 a second left it 40 degrees short)" % s["line"]
     presses = [s for s in level if s["action"] == "press"]
     assert presses, "no action press for the device test"
     if stepped:
         assert presses[0]["line"] < stepped[0]["line"], "no X while still, before the steps"
     for p in presses:
         held = p["words"][1]
-        assert held.endswith("r") and int(held[:-1]) >= 4, \
-            "line %d: X held under 4 of the game's reads (the control wants a hold)" % p["line"]
+        assert held.endswith("t") and int(held[:-1]) >= 4, \
+            "line %d: X held under 4 of the game's ticks (the control wants a hold)" % p["line"]
+        assert p["clock"] == "ticks", "line %d: X not timed in ticks (round 399)" % p["line"]
     # round 397: the route to volume 0 after the steps along the console, then the step off the lift
     lift = [s for s in to_lift if pushed(s)]
     diagonal = [i for i, s in enumerate(lift) if "0" not in s["words"][1:]]
@@ -296,13 +305,13 @@ def scripts_tutorial():
         "the last push is not a full one forward and left, left at 0.6 or more (round 397's f7 stalled beside the guide)"
     assert [s["words"][1:] for s in off_lift] == [["1", "0"], ["0", "-1"]], \
         "not a step right on the lift's top and then one back off it (into volume 3; round 398)"
-    wait_text = lines[off_lift[0]["line"] - 1].split()[0]
-    assert off_lift[0]["clock"] == "seconds" and wait_text.startswith("+") and float(wait_text) >= 100, \
-        "the steps off the lift less than 100 s after the route: the lift is not up yet"
+    assert delay(off_lift[0], "ticks") >= 2500, \
+        "the steps off the lift less than 2,500 ticks after the route: the lift is not up yet"
     stops = [s for s in to_lift if s["line"] > off_lift[0]["line"] and not pushed(s)]
-    assert 3 <= delay(stops[0]) <= 8, "the step right on the lift's top not 3 to 8 reads (round 398: about 0.5)"
-    assert delay(stops[1]) >= 38, \
-        "the step back off the lift under 38 reads (round 398: a read went 0.088 to 0.13; t8's 36 stopped 0.08 short)"
+    assert 4 <= delay(stops[0], "ticks") <= 12, \
+        "the step right on the lift's top not 4 to 12 ticks (round 398: about 0.5)"
+    assert 45 <= delay(stops[1], "ticks") <= 70, \
+        "the step back off the lift not 45 to 70 ticks (round 398's s8: 55 put the player 0.95 into volume 3's 1.74)"
 
 
 @check

@@ -22,7 +22,7 @@ changes no game file.
 | `scripts/system-link-host.txt` | the hosting copy of a two-copy system link run on one machine: a new system-link game's lobby, and its start once the other copy is in it |
 | `scripts/system-link-join.txt` | the joining copy of the same run: the list of games found, and a join of the hosting copy's game |
 | `scripts/system-link-host-slow.txt`, `scripts/system-link-join-slow.txt` | the same two copies paced for main's graphics device (round 392): presses 45 s apart from 60 s, longer d-pad holds, and the join's A right after its move |
-| `scripts/tutorial.txt` | campaign.txt's presses, then the start of the second campaign level, whose tutorial waits for the player to look, to walk, to go to a place and to use a control (rounds 393 to 398, with the player's executable named: `--xbe`): four full look pushes (up, down, up, down) from 640 s, the first three let go after a count of the game's reads, a step forward, a route counted in the game's reads round a table and behind a console into the box in front of the control (trigger volume 5), then the view set, the action button held, and steps along the console with the action button; then a route through a doorway onto the lift (trigger volume 0), and a step right and one back off it on the level above (through trigger volume 3) |
+| `scripts/tutorial.txt` | campaign.txt's presses, then the start of the second campaign level (it begins as the first level's opening ends; the runtime's level count does not see it begin, round 399), whose tutorial waits for the player to look, to walk, to go to a place and to use a control (rounds 393 to 399, with the player's executable named: `--xbe`): four full look pushes (up, down, up, down) from 640 s, the first three let go after a count of the game's reads; then (round 399) every step timed in the game's ticks, each as long as in round 398's s8: a step forward, a route round a table and behind a console into the box in front of the control (trigger volume 5), the view set, the action button held, and steps along the console with the action button; then a route through a doorway onto the lift (trigger volume 0), and a step right and one back off it on the level above into trigger volume 3, after which the level runs a car to the level's end |
 | `test.py` | checks the harness and the scripts with no game data present |
 
 Nothing of the game's data is in this folder or written by it into the
@@ -924,24 +924,25 @@ setting first:
   one d-pad press down of 0.5 to 1.5 s at least 45 s after the host's new
   game, its A 0.5 to 2 s after the move is let go, and the host's start
   at least 90 s after that A;
-- the tutorial script (rounds 394 to 398): campaign.txt's presses at its
+- the tutorial script (rounds 394 to 399): campaign.txt's presses at its
   times first, nothing in the level before 600 s, four full look pushes
   begun at seconds (up, down, up, down since round 397; pitch only; 15 s
   apart or more; the first three let go 4 to 6 of the game's reads after
   they begin, round 398, the fourth held 3 s or more), then the walk
-  test's
-  step forward and a route of the move stick (right, forward and back
-  only) whose every stop is counted in the game's reads, ending with a
-  strafe right and a push forward into the console (volume 5, round 396),
-  a wait of 100 reads or more, and only after it the action button (X)
-  and the look stick at half deflection or less; X pressed before any
-  step, each press held 4 reads or more (round 397), then steps along
-  the console: a push right or left (both ways) and a push forward in
-  turn, starting with a side push, each stopped after two reads or less;
-  then (round 397) a route to volume 0 that begins with a step back, moves
-  left, forward and back, and ends with one full push forward and left
-  (left at 0.6 or more), and 100 s or more later one step back off the
-  lift; each push of the move stick stopped before the next, both sticks
+  test's step forward and, since round 399, every later step timed in
+  the game's ticks: a route of the move stick (right, forward and back
+  only), ending with a strafe right and a push forward into the console
+  (volume 5, round 396), a wait of 200 ticks or more, and only after it
+  the action button (X) and the look stick at half deflection or less;
+  X pressed before any step, each press held 4 ticks or more (round
+  397), then steps along the console: a push right or left (both ways)
+  and a push forward in turn, starting with a side push, each stopped
+  after 8 ticks or less; then (round 397) a route to volume 0 that
+  begins with a step back, moves left, forward and back, and ends with
+  one full push forward and left (left at 0.6 or more), and 2,500 ticks
+  or more later a step right of 4 to 12 ticks on the lift's top and a
+  step back off it of 45 to 70 ticks (into volume 3, stopping in it);
+  each push of the move stick stopped before the next, both sticks
   centred at the end, nothing else pressed;
 - `--online-loopback`: `--online-native` passed once, the loopback
   address, this copy's base and the other bases in the run's
@@ -1880,6 +1881,152 @@ after the player entered volume 3, with an opening scene of about 220 s.
   to 81 s after group 6, so device 6 is likely this door (group 86 was
   not watched here: its value is `g_4e0328->0x44->0x40c`). Script 72
   sets device 6 back to 0 once the players are in volume 0.
+
+## Steps in the game's ticks (round 399)
+
+Round 399 ran `tutorial.txt` as round 398 kept it (the step back off the
+lift 40 reads), twice, with main's `--script-body all` in place of round
+397's scratch wrapper (the bodies come out in `script-bodies.txt`, beside
+the report), `--xbe`, `--stand-in g_484b38`, main's Vulkan device,
+`--port-opt 3`, no file trace and fresh caches. The machine was quieter
+than in round 398 (a load of 1 to 37), and the game ran about 25 ticks a
+second near the route (round 398's s8: about 10), with 17 to 18 of the
+game's reads a second (s8: about 6.5).
+
+| Run | Script, limit | Furthest point |
+| --- | --- | --- |
+| a9 | `tutorial.txt` (steps counted in reads), 2,600 s | the second level from 379.1 s; **all four look tests passed** (global 17 to 4 by 702.5 s); the route's legs went about half as far as s8's: it ended at (-0.49, -2.74), 2.93 from flag 1, and the place test (the players within 2.5 of flag 1) never passed; script 76 waited there from 801 s to the limit; 26,014 frames, game time 32,283 |
+| b9 | the same, beside a9 | from 378.8 s; all four passed by 701.0 s; the route ended at (0.68, -4.67), 0.69 from flag 1: the place test passed (804 s), but 0.76 from where s8's route ended; the device test's loop ran its reminders to the limit and the control was never switched on (group 6 stayed 0); 27,605 frames, game time 32,958 |
+| c9 | `tutorial.txt` with every step after the walk test's in ticks (below), look pushes at 640 s as before; 2,700 s | the second level from 379.7 s; **the first look test began only at about 643 s**, after the first push (640.0 to 640.7 s): its answers came out of step (global 17 to 1 at about 711 s) and the tests took their other branch (script 65); the player was held at the start to the limit (the steps in ticks were all made, at the right ticks, with nothing to move); 33,416 frames, game time 44,302 |
+| e9 | c9's script, beside c9 (in d9's place); 2,500 s | from 379.7 s; all four look tests passed (global 17 to 4 by 724.8 s); the route in ticks ended at (-0.24, -5.46), 0.45 from s8's end and 0.10 outside volume 5 (s8's ended inside it); the steps along the console then took the player into volume 5 (from 860 s), but **the view stood at -51 degrees**, where s8's stood at -11 when the control came on: 155 ticks of the half push up took 7.6 s and turned the view 34 degrees (s8: 16 s, 74 degrees); the control never came on (group 6 stayed 0), and the route to the lift ended where b9's did; 34,864 frames, game time 45,293 |
+| d9 | the steps in ticks (below) with the look pushes keyed to the first campaign level's ticks (`level2 mark`, then `+6450t`, about tick 750 of the second level); 2,700 s | stopped from outside at 740 s: the view was still the start's at 720 s, where c9 (pushes at 640 s) had already looked down: the runtime never made the `level2` line (below) |
+
+**Why the route failed: the player moves by the game's ticks, not its
+reads.** Each leg of the route is a push held for a count of the game's
+reads. In s8 a read was 1.5 to 1.9 of the game's ticks, and between the
+legs (the `+2r` and `+3r` gaps) 4 to 9 ticks passed; in a9 a read was
+about 1.4 ticks and a gap 2 to 3 ticks, so the legs were shorter in
+ticks and, since the player speeds up through a push, shorter still in
+distance: the two legs to the right before the step back (7 and 22
+reads) went 3.8 together in s8 and 2.3 in a9, the next one (9 reads)
+1.3 and 0.45, and the route ended 0.76 (b9) and 2.46 (a9) from s8's
+end. The walk test's step, held 10 ticks in s8 and 8 in a9, went 0.60
+and 0.38 (0.055 and 0.049 a tick): close per tick. The look pushes,
+counted in reads, passed in both paces (a9, b9 and e9 this round, with
+round 398's eight), and stay so.
+
+So `tutorial.txt` now times every step after the walk test's in the
+game's ticks (lane 12's round 283 forms, on main), but for the device
+test's look: each step is the number of ticks s8 took over it, read from
+s8's step times and its game time (`watch.tsv`, interpolated between its
+2 s samples). The legs of the route are 10 to 42 ticks, the gaps 1 to 9;
+the wait for the device test 241 ticks; the action button held 4 to 12
+ticks, 14 to 53 ticks apart; the steps along the console 1 to 7 ticks;
+the wait for the lift 3,061 ticks; the step right on its top 6 and the
+step back 55 ticks (s8 stopped 0.95 into volume 3's 1.74).
+
+**The view turns by seconds at half deflection.** c9 and e9 had the
+device test's look in ticks too (down at half 373 ticks, up 155: s8's
+30 and 16 s). In e9 the 155 ticks took 7.6 s (828.0 to 835.6 s) and
+turned the view from its bottom stop (-85 degrees) to -51; s8's 16 s
+turned it to -11: 4.6 degrees a second in s8 and 4.5 in e9, the same per
+second (per tick 0.48 and 0.22). The control never came on in e9 (its X presses
+looked at the console's foot). So the look at half deflection stays in
+seconds (30 s down, 16 s up), as rounds 396 and 397 found it ("steady in
+seconds"), and `test.py` checks that those steps are in seconds. The
+full look pushes of the look tests are counted in reads, which passed at
+both paces; the moves are in ticks.
+
+**The look tests begin at about 640 s.** In c9 the first test's wait
+began only at about 643 s, after the first push (640.0 to 640.7 s), and
+the tests went out of step (global 17 to 1) and took their other
+branch; the player was held at the start (a9, b9, e9 and round 398's
+runs had begun it before 640 s). The test begins about 260 s after the
+second level does at any pace (its guide's lines come first), so the
+pushes now begin at 670 s (then 690, 710 and 730 s) and the walk test's
+step at 825 s: the tests wait for the player, and a late push is safe.
+`test.py` checks this form.
+
+**The runtime's level count misses level starts.** With a step timed on
+the game, the scripted gamepad counts levels by the game's time globals
+(port/runtime/README.md, round 283). In a9 it logged level 1 at 2.32 s
+(the menus) and level 2 at 186.63 s (the first campaign level); in b9
+only level 1, though the campaign began at the same second. Neither saw
+the second level begin at about 379 s, where the game time went from
+5,697 to 3, the scenario's script count from 165 to 77 and the trigger
+volume count from 0 to 7 (a new scenario: a level by every other sign).
+So d9's `level2 mark` was never made, and its look pushes never came.
+Two short runs checked the tick steps themselves: tt9 (the title screen,
+60 s) made `+10t` and `+40t` at the right ticks (30 a second there), and
+tt9b (campaign.txt's presses, then steps at 420 s and `+10t`, `+50t` and
+`+200t` after it, with the time globals' first two bytes watched every
+second) made them at the second level's ticks 427, 477 and 677, still
+counted as level 2: steps timed in ticks work in the second level. Its
+watch read the time globals' first byte (set while a level runs) as 1 at
+every sample from 3 s to 520 s, across both level starts (190.5 and
+383.2 s): the byte is cleared for less than a second at a level's end, so
+the runtime's 50 ms look sees it only sometimes (tt9b saw level 2 begin,
+at 189.81 s; b9 did not), and a new level whose byte it never sees
+cleared reads as the old one going back. The look pushes stay at seconds
+(640 s on; the tests wait for them).
+
+**Lane 6's questions (round 337).**
+
+- **(a) Volume 3** is the last test that needs the player, and it wants
+  the second character too. Script 73 (its body by main's
+  `--script-body`) first waits for device 11 (the lift) to read 1, sets
+  ai 1 (the character script 72 sent into volume 0) on its command script
+  45, and then waits, every tick, for both every player in volume 3 and
+  any unit of ai 1 in volume 3 (script function 5, and, over 34 and 33).
+  No look or guide test is in it. Then it waits up to 150 ticks for ai
+  1's command script to end, sets device 11's power group to 0 and device
+  0's to 1 (the car), and waits for device 0 at 0.08, 0.175, 0.275,
+  0.415, 0.7, 0.75 and 0.975 with lines between, then up to 150 ticks for
+  not every player in volume 6. The start-up script (76) then prints a
+  line, fades a sound class over 15 ticks (script function 615,
+  `function_2aa2c0` calling `function_221980`), runs script 9 (fades and
+  a 15-tick sleep) and ends the level with script function 566
+  (`function_2a99b0`: `game_finish`). So after volume 3 the level ends by
+  itself: nothing more is asked of the player.
+- **(b) The next level's first wait** (run i9, below): the next level
+  (52 trigger volumes) began at 1,438.2 s, played its opening scripts and
+  began again at 1,653.1 s (the game time back to 2, the volumes the same).
+  From there its own script (337) sets global 37 true and sleeps until any
+  player is in trigger volume 27 (checked every 10 ticks); after it come
+  two devices, volume 28, ai orders and volume 12. Beside it, script 338
+  waits for any player in volume 7 and script 387 for script function 510
+  to read 2. The hints are script 327, a loop the whole level long: while
+  global 22 is above 0 it takes 1 off each tick; at 0 it plays the line
+  global 46 chooses and counts global 46 on, and global 22 starts again
+  (about 860 ticks). In i9 the player never moved there (the script has no
+  steps for it), so global 46 went 1 to 6 by 1,910 s and global 37 was
+  cleared at 1,910.8 s.
+
+## How far a run gets (round 399, 2026-12-17)
+
+On this branch (round 398's with main 5139bea05 merged), with `--xbe`,
+`--stand-in g_484b38`, main's graphics device (Vulkan), `--port-opt 3`,
+no file trace, `--sample 2` and `--script-body all`, at a machine load of
+1 to 37; the game ran about 25 ticks a second in the second level. No run
+stopped at a fault.
+
+| Run | Script, limit | Furthest point |
+| --- | --- | --- |
+| Run | Script, limit | Furthest point |
+| --- | --- | --- |
+| a9, b9 | `tutorial.txt` as round 398 kept it (steps in reads), 2,600 s each | the four look tests (by 702.5 and 701.0 s); a9 missed the place test (2.93 from flag 1), b9 passed it and missed the device test |
+| c9 | every step after the walk test in ticks, look pushes at 640 s, 2,700 s | look test 1 began at 643 s, after the first push: the tests took their other branch and the player was held at the start |
+| d9 | C's script with a `level2 mark`, stopped at 740 s | the mark never fired (the runtime missed the level start) |
+| e9 | C's script with the pushes at 670 s and the device look in ticks, 2,500 s | the four look tests (724.8 s); the route ended 0.10 outside volume 5 and the view only came up to -51: the device test never passed |
+| f9, g9 | e9's file, stopped at about 430 s | stopped when e9 showed the device look in ticks was wrong |
+| h9 | the kept file (the device look in seconds), 2,400 s | the second level began at 189.9 s (the opening was not played: the level count and the game time show one start, not two); the four look tests by 730.8 s; the route ended at (-0.24, -5.53), 0.15 outside volume 5, with the view at -11: the device test never passed; 31,016 frames, game time 38,818 |
+| i9 | the same, beside h9, 2,400 s | **the whole level and into the next**: the four look tests by 732.5 s; inside volume 5 at (0.21, -5.04) from 840 s, the view at -11 and the device test passed at 906.4 s; the lift wait from 1,195.5 s, volume 3 from 1,201.7 to 1,338.5 s, the car to 0.975 by 1,423.6 s, volume 6 and `game_finish`; the next level from 1,438.2 s (52 volumes; begun again at 1,653.1 s), where it waited for volume 27 to the limit; 24,879 frames, game time 12,227 |
+
+i9 and h9 ran the same file at the same pace: the route's end differed by
+0.66 (inside volume 5 against 0.15 outside), so a route in ticks still
+varies from run to run. Next: stop the route's last leg a little shorter
+(or add a short step back toward the control) so it ends in the middle of
+volume 5, and add the next level's first steps (toward volume 27).
 
 ## How far a run gets (round 398, 2026-12-16)
 
