@@ -6,13 +6,12 @@
    re-reads the enable byte after a store into the counters, which MSVC does
    only when the two are one object. g_game_results is that object, and the
    old names of its pieces (g_510ca0, g_510cb0 and the others,
-   docs/unknown_510cb0.md) are macros over its fields. g_510ca4 and g_510ca8
-   keep their own symbols. g_511000 is the one piece of the record that is
-   not a macro in the check build: it keeps its own symbol there, because
-   folding it into the object loses 0x196470 (retail reaches its player
-   records through a symbol that starts between 0x510fa1 and 0x511034). In
-   the game build it is the object's `input` field, so the whole record is
-   cleared and filled in one place. */
+   docs/unknown_510cb0.md) are macros over its fields. g_511000 is the one
+   piece of the record that is not a macro in the check build: it keeps
+   its own symbol there, because folding it into the object loses 0x196470
+   (retail reaches its player records through a symbol that starts between
+   0x510fa1 and 0x511034). In the game build it is the object's `input`
+   field, so the whole record is cleared and filled in one place. */
 
 #ifndef GAME_RESULTS_OBJECT_H
 #define GAME_RESULTS_OBJECT_H
@@ -25,7 +24,10 @@ struct s_game_results
 	byte enabled;                         /* +0       g_510ca0 */
 	byte locked;                          /* +1       g_510ca1 */
 	byte unknown02;                       /* +2       g_510ca2 */
-	byte unknown03[0x10 - 0x3];           /* +3       (g_510ca4 and g_510ca8 keep their own symbols) */
+	byte unknown03;
+	dword sample_index;                   /* +4       g_510ca4, the next slot of samples */
+	dword event_time;                     /* +8       g_510ca8, the last type 2 event (0x1972a0) */
+	byte unknown0c[0x10 - 0xc];
 	byte valid;                           /* +0x10    g_510cb0, set last by 0x195a40 */
 	byte final;                           /* +0x11    g_510cb1 */
 	byte unknown12;                       /* +0x12    g_510cb2 */
@@ -65,6 +67,8 @@ extern s_game_results g_game_results;
 #define g_510ca0 (g_game_results.enabled)
 #define g_510ca1 (g_game_results.locked)
 #define g_510ca2 (g_game_results.unknown02)
+#define g_510ca4 (g_game_results.sample_index)
+#define g_510ca8 (g_game_results.event_time)
 #define g_510cb0 (g_game_results.valid)
 #define g_510cb1 (g_game_results.final)
 #define g_510cb2 (g_game_results.unknown12)

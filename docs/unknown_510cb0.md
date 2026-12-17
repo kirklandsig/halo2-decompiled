@@ -42,9 +42,9 @@ given.
 - **The clear.** `0x195a40` begins `xor eax, eax; mov ecx, 0x3736;
   mov edi, 0x510cb0; rep stosd` (`0x195a44`–`0x195a50`): 0x3736 dwords, 0xdcd8
   bytes, to `0x51e987`.
-- **Before it** lie four separate globals that the same function writes on
-  their own: `0x510ca0` and `0x510ca1` (bytes, `0x195e6f`, `0x195e76`),
-  `0x510ca4` (`0x195a53`; the sample count, `src/unknown_196d20.cpp:20`) and
+- **Before it** lie four fields of the same object (`include/game_results_object.h`)
+  that the same function writes on their own: `0x510ca0` and `0x510ca1` (bytes, `0x195e6f`, `0x195e76`),
+  `0x510ca4` (`0x195a53`; the next sample slot, used by `0x197120`) and
   `0x510ca8` (`0x195a5d`, the result of the `time` call at `0x195a58`). They
   are not cleared, and nothing in `0x510cac`–`0x510caf` is referenced.
 - **After it**, `0x51e98c` is `real g_51e98c` (`src/unknown_1a1c3e.cpp:140`,
