@@ -949,9 +949,12 @@ struct s_results_player_195ed0
 	byte unknown02[0xe];
 	struct
 	{
-		byte unknown00[0x7c];
+		byte unknown00[0x70];
+		byte team_identity[12];
 		char team_index;
-		byte unknown7d[0x13];
+		byte unknown7d[0xd];
+		short unknown8a;
+		long unknown8c;
 	} configuration;
 	char rank;
 	byte unknowna1[3];
@@ -1606,119 +1609,167 @@ void refresh_results_195ed0(s_results_update_storage *results)
 
 #endif
 
-#if GAME_BUILD
-extern dword g_510ca4, g_510ca8;
-struct s_surface_description;
+#include "matchmaking_hopper.h"
+#include "unknown_067e10.h"
+
 s_surface_description *function_192e60(long index);
+bool function_193470(s_surface_description *p);
+bool function_1934b0(s_surface_description *p);
 void utf8_string_to_utf16_string(char const *source, word *destination, long destination_count);
 
-// Retail 0x195a40, for the game build only (not matched): it clears and fills
-// the game results object (include/game_results_object.h, one object in both
-// builds); &g_510cb0 is its base.
-void function_195a40(void)
+static inline s_machine_address results_host_machine(byte const *address)
 {
-    byte *results = (byte *)&g_510cb0;
-    memset(results, 0, 0xdcd8);
-    g_510ca4 = 0;
-    g_510ca8 = (long)time(NULL);
-    if (g_55e4d0[g_4e9ae8->engine_index])
-    {
-        byte *options = (byte *)g_4e6948;
-        *(long *)(results + 0x130) = *(long *)(options + 0x10);
-        *(long *)(results + 0x134) = *(long *)(options + 0x14);
-        *(long *)(results + 4) = *(long *)(options + 0x138);
-        if (*(long *)(options + 0x138) != NONE)
-        {
-            byte *variant = (byte *)function_192e60(*(long *)(options + 0x138));
-            if (variant)
-            {
-                long mode = *(long *)variant;
-                results[0x12a] = mode == 5;
-                results[0x128] = mode == 5 || mode == 2 || mode == 4;
-                results[0x129] = mode == 5 || mode == 3 || mode == 4;
-                for (long i = 0; i < 9; ++i)
-                    utf8_string_to_utf16_string((char const *)(variant + 0xc + i * 0x10),
-                        (word *)(results + 8 + i * 0x20), 0x10);
-            }
-        }
-        *(long *)(results + 0x130) = *(long *)(options + 0x10);
-        *(long *)(results + 0x134) = *(long *)(options + 0x14);
-        memcpy(results + 0x138, options + 0x13c, 0x130);
-        *(long *)(results + 0x268) = *(long *)(options + 0x20);
-        memcpy(results + 0x26c, options + 0x24, 0x104);
-        for (long i = 0; i < 16; ++i)
-        {
-            byte *source = options + 0x2dc + i * 0xe4;
-            byte *record = results + 0x384 + i * 0xa4;
-            record[0] = source[0];
-            if (record[0])
-            {
-                memcpy(record + 2, source + 0xe, 12);
-                memcpy(record + 0x10, source + 0x1c, 0x90);
-                record[1] = function_199250((s_address_table *)results, source + 8);
-                if (record[1] == 0xff) record[1] = function_1991f0((s_address_table *)results, source + 8);
-            }
-        }
-        results[0x12b] = results[0x180] & 1;
-        if (results[0x12b])
-        {
-            for (long i = 0; i < 16; ++i)
-            {
-                byte *record = results + 0x384 + i * 0xa4;
-                long team = *(char *)(record + 0x8c);
-                if (!record[0] || team == NONE) continue;
-                byte *entry = results + 0xdc4 + team * 0x18;
-                if (entry[0]) continue;
-                entry[0] = 1;
-                entry[1] = 0xff;
-                *(short *)(entry + 2) = 0;
-                *(short *)(entry + 4) = NONE;
-                *(long *)(entry + 8) = NONE;
-                memset(entry + 0xc, 0, 12);
-                if (results[0x12a] && memcmp(record + 0x80, g_440070, 12))
-                {
-                    memcpy(entry + 0xc, record + 0x80, 12);
-                    *(long *)(entry + 8) = *(long *)(record + 0x9c);
-                    *(short *)(entry + 4) = *(short *)(record + 0x9a);
-                }
-            }
-        }
-        byte *session = *(byte **)((byte *)g_4cf780 + 0xc);
-        bool local_host = false;
-        if (session && simulation_watcher_find_machine((s_simulation_world_owner *)g_4cf780,
-            (s_machine_address const *)g_4cf7cc) != NONE)
-            local_host = !memcmp(session + 0x62 + *(long *)(session + 0x40) * 0x10c, g_4cf7cc, 6);
-        for (long i = 0; i < 16; ++i)
-        {
-            byte *address = results + 0xdc24 + i * 11;
-            if (!address[6]) continue;
-            session = *(byte **)((byte *)g_4cf780 + 0xc);
-            bool remote_host = session && simulation_watcher_find_machine((s_simulation_world_owner *)g_4cf780,
-                (s_machine_address const *)address) != NONE &&
-                !memcmp(session + 0x62 + *(long *)(session + 0x40) * 0x10c, address, 6);
-            address[8] = remote_host;
-            address[9] = remote_host;
-            if (local_host && remote_host) address[7] = 1;
-            else if (local_host || remote_host)
-            {
-                s_network_observer *observer = *(s_network_observer **)((byte *)g_4cf780 + 8);
-                long channel = NONE;
-                if (observer && simulation_watcher_find_machine((s_simulation_world_owner *)g_4cf780,
-                    (s_machine_address const *)address) != NONE)
-                    channel = network_observer_find_channel_by_machine(observer, 3, (s_session_machine_address const *)address);
-                address[7] = channel != NONE && *(long *)((byte *)observer + channel * 0x528 + 0xa8) == 7;
-            }
-            else address[7] = 0;
-        }
-        results[0] = 1;
-        if (g_4e6948->mode != 4)
-        {
-            g_510ca0 = true;
-            g_510ca1 = false;
-            function_196470();
-            function_196780();
-        }
-    }
+	return *(s_machine_address const *)(address + 0xa);
 }
 
-#endif
+/* whether the machine at this address is the host of the session's game */
+static inline bool results_machine_is_host(byte const *address)
+{
+	bool result = false;
+	byte *session = *(byte **)((byte *)g_4cf780 + 0xc);
+
+	if (session && simulation_watcher_find_machine((s_simulation_world_owner *)g_4cf780, (s_machine_address const *)address) != NONE)
+	{
+		s_machine_address host = results_host_machine(session + 0x58 + *(long *)(session + 0x40) * 0x10c);
+
+		if (memcmp(address, &host, sizeof(host)) == 0)
+			result = true;
+	}
+	return result;
+}
+
+/* whether the machine at this address has a connected channel */
+static inline bool results_machine_is_connected(byte const *address)
+{
+	bool result = false;
+	s_network_observer *observer = *(s_network_observer **)((byte *)g_4cf780 + 8);
+
+	if (observer && simulation_watcher_find_machine((s_simulation_world_owner *)g_4cf780, (s_machine_address const *)address) != NONE)
+	{
+		long channel = network_observer_find_channel_by_machine(observer, 3, (s_session_machine_address const *)address);
+
+		if (channel != NONE && *(long *)((byte *)observer + channel * 0x528 + 0xa8) == 7)
+			result = true;
+	}
+	return result;
+}
+
+/* starts the game results: clears them and fills in the options, the players, the teams and the machines */
+// First body, from the listing (2026-12-17; unmatched, 265 in a build with stand-in SDK headers). The variant tests are 0x193470 and 0x1934b0, inlined. Left: retail
+// computes the two flags they give in ECX and stores CL, ours stores 0 or 1 to each byte; and the team entry's setup, where
+// retail keeps the team times 3 in EBX for the store to unknown04. g_510ca4 and g_510ca8 are fields of the results object: as
+// symbols of their own the entry block's stores come out in another order. The player records are read as
+// s_results_player_195ed0, as 0x195ed0 reads them: s_input_device_view keeps the identity and the configuration in one
+// array that starts elsewhere. The options copy runs from unknown13c over the named fields up to +0x26c.
+// @retail 0x195a40
+void function_195a40(void)
+{
+	memset(&g_510cb0, 0, sizeof(g_game_results) - offsetof(s_game_results, valid));
+	g_510ca4 = 0;
+	g_510ca8 = (dword)time(NULL);
+	if (g_55e4d0[g_4e9ae8->engine_index])
+	{
+		s_game_options_view const *options = g_4e6948;
+
+		g_game_results.id_a = options->id_a;
+		g_game_results.id_b = options->id_b;
+		g_game_results.variant_index = options->variant_index;
+		if (g_game_results.variant_index != NONE)
+		{
+			s_surface_description *variant = function_192e60(options->variant_index);
+
+			if (variant)
+			{
+				g_game_results.flag13a = variant->type == _matchmaking_hopper_type_teams_party_of_team;
+				g_game_results.flag138 = function_193470(variant);
+				g_game_results.flag139 = function_1934b0(variant);
+				for (long i = 0; i < k_matchmaking_hopper_language_count; i++)
+					utf8_string_to_utf16_string(variant->names[i], g_game_results.names[i], 0x10);
+			}
+		}
+		g_game_results.id_a = options->id_a;
+		g_game_results.id_b = options->id_b;
+		memcpy(g_game_results.options, options->unknown13c, sizeof(g_game_results.options));
+		g_game_results.position_b = options->position_b;
+		memcpy(g_game_results.name, options->name, sizeof(g_game_results.name));
+		for (dword i = 0; i < 16; i++)
+		{
+			s_game_options_player const *player = &options->players[i];
+			s_results_player_195ed0 *record = (s_results_player_195ed0 *)&g_game_results.players[i];
+
+			record->active = player->active;
+			if (record->active)
+			{
+				memcpy(record->unknown02, player->identity, sizeof(player->identity));
+				memcpy(&record->configuration, player->configuration, sizeof(record->configuration));
+				record->address_index = (byte)function_199250((s_address_table *)&g_510cb0, player->address);
+				if (record->address_index == 0xff)
+					record->address_index = (byte)function_1991f0((s_address_table *)&g_510cb0, player->address);
+			}
+		}
+		g_510ddb = g_510e30 & 1;
+		if (g_510ddb)
+		{
+			for (dword i = 0; i < 16; i++)
+			{
+				s_results_player_195ed0 *record = (s_results_player_195ed0 *)&g_game_results.players[i];
+
+				if (record->active)
+				{
+					long team = record->configuration.team_index;
+
+					if (team != NONE && !g_511a74[team].active)
+					{
+						s_input_entry *entry = &g_511a74[team];
+
+						entry->active = true;
+						entry->unknown01 = 0xff;
+						entry->value = 0;
+						memset(entry->identity, 0, sizeof(entry->identity));
+						entry->unknown08 = NONE;
+						entry->unknown04 = NONE;
+						if (g_game_results.flag13a && memcmp(record->configuration.team_identity, g_440070, sizeof(g_440070)) != 0)
+						{
+							memcpy(entry->identity, record->configuration.team_identity, sizeof(entry->identity));
+							entry->unknown08 = record->configuration.unknown8c;
+							entry->unknown04 = record->configuration.unknown8a;
+						}
+					}
+				}
+			}
+		}
+		bool local_host = results_machine_is_host(g_4cf7cc);
+		for (dword i = 0; i < 16; i++)
+		{
+			s_input_address *address = &g_51e8d4[i];
+
+			if (address->data[6])
+			{
+				bool host = results_machine_is_host(address->data);
+
+				address->data[8] = host;
+				address->data[9] = host;
+				if (local_host)
+				{
+					if (host)
+						address->data[7] = true;
+					else
+						address->data[7] = results_machine_is_connected(address->data);
+				}
+				else if (host)
+					address->data[7] = results_machine_is_connected(address->data);
+				else
+					address->data[7] = false;
+			}
+		}
+		g_510cb0 = true;
+		if (g_4e6948->mode != 4)
+		{
+			g_510ca0 = true;
+			g_510ca1 = false;
+			function_196470();
+			function_196780();
+		}
+	}
+}
+

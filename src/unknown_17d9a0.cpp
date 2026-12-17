@@ -696,6 +696,13 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // 0x11cf50 and 0x23a6f0, all MATCH each run; control 296 at 1783/1799 B): the clipping block's locals declared in other
 // orders, each moved past constant initialisers only: the corner pointer first 301; the point mask first 299; the
 // counter last 299; the point count first 298; the two gather counts as two declarations 296 (same code). Body unchanged.
+// M3 lane 16 r285 (fast screens with the file's matched functions, 0x22bbca, 0x120790, 0x14a300, 0x11cf50, 0x11e5e0,
+// 0x23a6f0, 0x17a8a0 and 0x23aad0, all MATCH each run; control 296 at 1783/1799 B): `bool clipped = false;` 401
+// (1785 B); the three normal offsets as `/ 256.0f` 296 (same code); the adjacent helper's far vertex passed straight
+// to vector3d_from_points3d (no `end` pointer) 296 (same code); an element pointer for the output point used three
+// times 296 (same code); `byte iteration` 340. Allocator reading: the counter is never given a register (no colour,
+// weighted cost <= 0) in either loop piece; EDX holds it at the head only because the latch's scratch copy survives,
+// as the head's edge-table base takes EAX from the scratch rotation where retail's takes EDX. Body unchanged at 296.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
@@ -1789,6 +1796,13 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // vector3f_scale 245 (1787 B, +0x4e); both point_offset_along_vector + axes vector3f_scale 247 (1787 B, +0x21);
 // random local pointer or file-local inline tag/seed getters with pre-seed defaults both 353 (1787 B, +0x11: -1
 // still takes EBP). Body unchanged at 363.
+// M3 lane 16 r285 (fast screens with the file's matched functions, 0x22bbca, 0x120790, 0x14a300, 0x11cf50, 0x11e5e0,
+// 0x23a6f0, 0x17a8a0 and 0x23aad0, all MATCH each run; control 363). On main's body, each on top of the copy
+// helper as (out, in) returning `out` with the axes ray through vector3f_scale (357 again, -6): the axes loop bounded
+// by `sizeof(axes) / sizeof(axes[0])` 357; the neighbour direction through vector3d_from_points3d 357; both mesh
+// pointers as the 0xc8-byte record with + 0x70 at the two 0x17ee20 calls (no bool parameter) 384 (1769 B); the
+// sixth parameter as `bool deterministic` (both callers' declarations too, callers MATCH) 388 (1771 B). Body
+// unchanged.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)

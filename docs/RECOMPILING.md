@@ -454,8 +454,8 @@ Since #1802, `tools/game_build.py` defines `GAME_BUILD=1` and the checker does
 not. A draft that compiles but does not match yet can go behind
 `#if GAME_BUILD`, with its stub in `src/stubs/` behind `#if !GAME_BUILD`. The
 game image then links the draft's code, and the match count is unchanged.
-Two unmatched drafts are in the image this way: `0xb7430` and `0x195a40`
-(#1871). Five earlier ones have matched since: `0x289e0`, `0xb8540`,
+One unmatched draft is in the image this way: `0xb7430`. `0x195a40` (#1871)
+now has a body in both builds (#2194), still unmatched. Five earlier drafts have matched since they were added: `0x289e0`, `0xb8540`,
 `0x2902b0`, `0x2b5d0` (#2015) and `0x1fbac0` (#2022). So the counts above say which symbols the
 image has, not that all the code behind them matches retail.
 
@@ -509,7 +509,7 @@ Roughly in order of how much of the game each item brings into the image:
    from initialised data are in the image since #1909, and `0x2c55c4` came in
    with @Roasted-Codes' F2 work (#1966). Every function still left out is
    held out by a read-only table or by other functions left out.
-5. **The drafts.** `0xb7430` and `0x195a40` are in the image unmatched
+5. **Unmatched code.** `0xb7430` (a draft) and `0x195a40` are in the image unmatched
    (`0x2b5d0` matched in #2015 and `0x1fbac0` in #2022). Matching them is ordinary decompiling work, and it makes
    the image's code retail's.
 6. **Storage objects without a retail address.** Matched code refers to 85
