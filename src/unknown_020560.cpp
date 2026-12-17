@@ -2540,6 +2540,23 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // ahead of the samples local and the delta 593 (2095 B); the interpolation chain as `<= 0`, then `< 1` with the blend,
 // the second sample's copy last 419 (2102 B); the opposite scan's update storing the index first 418 (same code). Body
 // unchanged.
+// M3 lane GB r176 (16 untried compiled fast trials + 1 repro across 2 batches checking all 5 matched peers/caller
+// 0x22750, 0x22c30, 0x24550, 0x146020 and 0x23690 MATCH every run, 0 caveats; control 418 at 2094/2122 B, +0x2,
+// fr=0x1c; body unchanged): on HEAD (4), union-member `offset.n[0..2]` dot read with `inline 0x22c30`, dropping
+// `__stdcall` (plain fastcall with `0x23690` decl updated), and a file-local force-inline block-element getter for
+// `g_4e0344->bsp + 0x38` with `inline 0x22c30` all tie 418 (`2094 B, fr=0x1c`); `first` ahead of `second = NULL` with
+// nested `if (opposite != NONE)` fraction setup and single `copy_light_sample(first)` (`inline 0x22c30`) gives 440
+// (`2088 B`). On clean `source->entries` + single `offset` + `inline 0x22c30` + `if (second) ... else` (3): reading
+// `offset.n[0..2]` in both dot and squared length 633 (`2051 B, fr=0x20, m00=5`), in squared length only 635, and
+// reading `delta.n[0..2]` in dot with `length_sq3f(&offset)` 635 (union-member reads on one `offset` do not pin
+// `offset.i`). On the rebuilt 393 base (`source->entries` + late `first` + 2nd-diff `length_sq3f` + `if (second) ...
+// else` + `inline 0x22c30` + retail `0x22750` order, repro 393 at `2124 B, +0x9, fr=0x2c, m00=5, ox28=5`; 9): `while`
+// loops in Scan 1 or Scan 2 tie 393 (`2124 B, fr=0x2c`); `nearest` and `closest_distance` ahead of `count == 1` 394
+// (`2124 B, fr=0x2c`); early `first` with `vector3f_negate_ab` `delta` 455 (`2144 B, fr=0x20`); inline `k, i, j`
+// Scan 1 dropping `distance_sq3f` 540 (`2122 B, fr=0x20`, showing Scan 1's `distance_sq3f` is what keeps `fr=0x2c`);
+// nested `if (opposite != NONE)` fraction setup 548 (`2112 B, fr=0x20`); loop-local `sample` pointer inside
+// `if (i != nearest)` 559 (`2109 B, fr=0x20`); `samples` before `delta` used for `second` only 639 (`2196 B,
+// fr=0x1c`); `vector3f_negate_ab` on `offset` 800 (`2328 B, fr=0x20`). Body unchanged at 418.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
