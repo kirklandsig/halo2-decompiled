@@ -1927,6 +1927,18 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // `vector3f_add_scaled` on powered slip 1380 (`6249 B`); `field_8c`-first wheel steering + 3-way sign order 1389
 // (`6249 B`); direct `field_4c` `cross3f_staged` without `contact_velocity` 1409 (`6223 B, fr=0x5c4, mk=732`);
 // `dot3f_kij` on wheel damping dot 1415 (`6265 B`). Body unchanged at 1291.
+// M3 lane GB r175 (13 untried compiled fast trials across 2 batches with all 5 matched peers 0x2056e0, 0x2078f0,
+// 0x2079f0, 0x207ab0 and 0x2277b0 MATCH every run, 0 caveats; control 1291 at 6238/6238 B, +0x2, fr=0x5cc, 1452/1455
+// insns; body unchanged): `goto` straight past append in the duplicate-handle scan 1289 (`6238 B, 1451/1455 insns`, -2
+// under keep bar and match-only); `local_0->field_6c` on the right of `field_88`, sign ternary before
+// `function_206093(&local_61)` in `field_8c`, and rhs-first `arg_1 + arg_0` inside `function_206095` all tie 1291
+// (`6238 B`, same code); `cross3f` at all four cross sites 1305 (`6249 B`); three `field_82` ternaries in `62/64/63`
+// order keeping `use_planar_velocity` after 1328 (`6249 B`); clearing `local_74 = NONE; break;` in the duplicate-handle
+// scan 1347 (`6217 B`); `point_offset_along_vector` directly into `&local_72.position` (dropping `local_100`) 1349
+// (`6217 B, fr=0x5c0`); `function_206093(&local_78)` in closing powered friction 1370 (`6281 B, fr=0x5d8`); reading
+// `local_3->unknown20` directly in the inner `local_87` impact loop 1409 (`6279 B`); existing `vector3f_scale` at the
+// five non-friction scale sites or at only `local_19.field_c`, `field_94` and `local_55` 1414 each (`6217 B, fr=0x5c8`);
+// direct in-place wheel-force add dropping `local_30` 1415 (`6265 B, 1455/1455 insns`). Body unchanged at 1291.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
