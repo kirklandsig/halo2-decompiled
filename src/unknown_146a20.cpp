@@ -1433,6 +1433,12 @@ void function_146de0(void)
 // Both held as patches. NOT kept: gain of six and a one-use limit. Without it, unit length
 // or prefix 123/123, quotient with remainder 122/122 (all 411 B, size spills). Direct signed
 // gap 126, misaligned blocks only 125, normalized residue 119. The update stays a call.
+// M3 lane 1 r258 (fast screen; control 120 at 389 B). Forms: the padding after the loop with the handle stored once
+// after the loop as well 143 (360 B); that with a short padding 140 (363 B); the handle stored once after the loop
+// with the in-loop adjustment 126 (393 B); the adjustment declared at its first assignment 120 (the same code).
+// Re-measured: the post-loop padding with the handle stored in the loop 147 (356 B), through a named aligned pointer
+// 145 (358 B). Retail expands the update at this one site, the only one whose call sits two loops deep (the retry
+// loop around the pump loop); still BLOCKED-BY 0x12c600.
 // @retail 0x146e30
 c_havok_abstract_allocator *function_146e30(void)
 {

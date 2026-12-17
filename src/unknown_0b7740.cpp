@@ -1715,6 +1715,15 @@ bool function_a9940(long index, vector3f *up, vector3f *forward);
 // a matrix lookup returning the mirror flag 333, expanded 48 (a call absent in retail), bit_vector_test on the mirror
 // inputs 20, the typed view for the whole no-model transform 20, the shared s_object_definition fields for the type
 // tests and the model 18 (same code). Body unchanged.
+// M3 lane 1 r258 (fast screen with 0xb8bd0; control 18 at 1394 B). Reading: the no-model arm with both defaults at
+// their declarations and the matrix through the existing 0xb8bd0 call (the render arm's own form) gives retail's
+// instruction order up to the call, the index in ESI and its copy to EAX as the call's argument, 47 (1385 B): retail's
+// block is that call expanded in place (an expanded callee keeps its parameter copy), and the render arm's call to
+// the same function stays a call. Forms: that call through a block-scope `__forceinline` redeclaration 48 (1387 B, still
+// a call: a caller-side declaration does not expand it); with `inline` on 0xb8bd0's definition 394 (1373 B, both
+// arms expand; diagnostic, restored); defaults first with one parent-object local for the matrix and the flag 44
+// (1390 B); defaults first with the two object_get reads 20 (1399 B, re-measured). Still BLOCKED-BY 0xb8bd0 (a
+// per-site expansion); the held forms above stand.
 // @retail 0xbd090
 void __stdcall function_bd090(long object_index)
 {

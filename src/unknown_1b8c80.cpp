@@ -1562,6 +1562,11 @@ extern "C" void _ReadWriteBarrier(void);
 // Forms, each with the barrier: a second definition of the state (`else state = NULL;` on the busy path) 6 (same code: the
 // dead store goes before the copy is propagated); the flags arm's stores ordered 0x420, 0x41c, 0x44d, point 14 and 0x420,
 // point, 0x41c, 0x44d 14; the 0x86 arm's 0x488 store first 9, between the 0x41c and 0x420 stores 8. Body unchanged.
+// M3 lane 1 r259 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH each run; control 6): the 0x50c arm through
+// function_1f8640(actor_index) with no state local (the slot cast at the flags test and the point copy), with the
+// barrier, 48 (209 B); the flags byte and the point read from the slot's own data member at their raw offsets 6 (same
+// code); the flags arm's 0x44d store first 15; a local tail view of the data block plus the 0x50c getter call, with
+// the barrier 44 (207 B, first +0x5), without it 62 (216 B). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -3372,6 +3377,12 @@ void function_1f86a0(long actor_index);
 // the seat assigned to itself in that else 3 (the same code); the default guard with `&& joint_index != NONE` 128 (866
 // B); the default copy as `joint_index != NONE ? ... : NONE` 132 (871 B). Permuter on HEAD (reduced image, annealing,
 // one job, 600 s): 15 tries, best 3. Body unchanged.
+// M3 lane 1 r259 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3, the release-result
+// lead rebuilt at 2; every form below is on the lead). A typed object getter taking an index and a type mask, as a
+// file-local inline with the mask unused, for the seat only 2, for the head's unit and the seat 2 (same code: an unused constant argument adds no
+// rotating temporary); the 0x26c compare through a fresh actor lookup 177 (874 B, first +0xc: the pool is re-read
+// after the calls), the seat's unit through a fresh actor lookup 176 (874 B); the state and selection declared ahead
+// of the actor and unit 18 (first +0xc). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

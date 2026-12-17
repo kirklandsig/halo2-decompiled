@@ -7,6 +7,7 @@
 #include "unknown_1e1f20.h"
 #include "normalize3d.h"
 #include "object_tag_definitions.h"
+#include "units.h"
 #include <math.h>
 #include <string.h>
 // @flags /O2 /Ob1 /arch:SSE /Gr
@@ -33,12 +34,13 @@ struct s_186ab3
     dword field_18;
     dword field_1c;
     word field_20;
-    byte field_22[6];
+    byte field_22[2];
+    real field_24;
     s_186ab2 field_28;
 };
 struct s_186ab4
 {
-    void *field_0;
+    s_input_state *field_0;
     byte *field_4;
 };
 struct s_185be0
@@ -206,6 +208,12 @@ static __forceinline void turn_hold_scale_185be0(real *turn, real *hold_time, re
 // exponent applied in one conditional expression 2 (the same pair); the fraction declared ahead of the distance bounds
 // 8. Kept (the same code, 2): the seat block read through the typed unit definition's seat array. None moves the
 // reload pair after pow().
+// M3 lane 1 r258 (plain check, full image, with 0x186ab0, 0x24cf66 and 0x1c4590; control 2). Forms: the player-type
+// test through the shared header getter in place of the file-local type-test helper (helper dropped) 2, and it costs
+// 0x24cf66 (2); the input curve's count and values named once for both curve calls 2 (the same code). Kept (the same
+// code, 2 each): the result record's real at +0x24 as a typed member; the seat's look-blend reals (0x44 to 0x5c) as
+// typed members of the unit seat definition; the input pointer typed as the input state, its trigger and button reads
+// through its fields. None moves the reload pair after pow().
 // @retail 0x185be0
 void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s_186ab4 *arg_4, s_186ab3 *arg_5)
 {
@@ -238,21 +246,21 @@ void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s
                 {
                     byte *local_11 = function_185be2(local_9);
                     s_unit_definition *local_12 = (s_unit_definition *)g_4e3b44[*(long *)local_11 & 0xffff].data;
-                    byte *local_13 = (byte *)local_12->unit.seats.address + local_10 * 0xb0;
-                    real local_14 = *(real *)(local_13 + 0x54);
-                    real local_15 = *(real *)(local_13 + 0x58) - local_14;
+                    s_unit_seat_definition *local_13 = (s_unit_seat_definition *)local_12->unit.seats.address + local_10;
+                    real local_14 = local_13->blend_speed_lower;
+                    real local_15 = local_13->blend_speed_upper - local_14;
                     real local_16 = 0.0f;
                     if (local_15 > 0.0f)
                     {
                         local_16 = (magnitude3d((vector3f *)(local_11 + 0x88)) - local_14) / local_15;
                         local_16 = PIN(local_16, 0.0f, 1.0f);
                     }
-                    if (*(real *)(local_13 + 0x5c) != 0.0f)
-                        local_16 = (real)pow(local_16, *(real *)(local_13 + 0x5c));
-                    if (*(real *)(local_13 + 0x44) > 0.0f || *(real *)(local_13 + 0x48) > 0.0f)
-                        local_5.field_0[0] = ((*(real *)(local_13 + 0x48) - *(real *)(local_13 + 0x44)) * local_16 + *(real *)(local_13 + 0x44)) * 0.01745329238474369f;
-                    if (*(real *)(local_13 + 0x4c) > 0.0f || *(real *)(local_13 + 0x50) > 0.0f)
-                        local_5.field_0[1] = ((*(real *)(local_13 + 0x50) - *(real *)(local_13 + 0x4c)) * local_16 + *(real *)(local_13 + 0x4c)) * 0.01745329238474369f;
+                    if (local_13->blend_power != 0.0f)
+                        local_16 = (real)pow(local_16, local_13->blend_power);
+                    if (local_13->blend_yaw_lower > 0.0f || local_13->blend_yaw_upper > 0.0f)
+                        local_5.field_0[0] = ((local_13->blend_yaw_upper - local_13->blend_yaw_lower) * local_16 + local_13->blend_yaw_lower) * 0.01745329238474369f;
+                    if (local_13->blend_pitch_lower > 0.0f || local_13->blend_pitch_upper > 0.0f)
+                        local_5.field_0[1] = ((local_13->blend_pitch_upper - local_13->blend_pitch_lower) * local_16 + local_13->blend_pitch_lower) * 0.01745329238474369f;
                 }
             }
         }
@@ -317,7 +325,7 @@ void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s
             }
             arg_5->field_10 = local_16 * arg_2;
             arg_5->field_14 = local_17 * arg_2;
-            *(real *)((byte *)arg_5 + 0x24) = local_2.field_48;
+            arg_5->field_24 = local_2.field_48;
             if (local_1->field_0 != NONE)
             {
                 s_object_header_view *header = object_header_get(local_1->field_0);
@@ -356,7 +364,7 @@ void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s
         {
             arg_5->field_10 = 0.0f;
             arg_5->field_14 = 0.0f;
-            *(real *)((byte *)arg_5 + 0x24) = 0.0f;
+            arg_5->field_24 = 0.0f;
         }
         word local_8 = local_1->field_e & local_1->field_c;
         if (local_8)
@@ -391,7 +399,7 @@ void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s
             long local_11;
             if (local_1->field_0 != NONE) local_11 = unit_get_current_weapon(local_1->field_0);
             else local_11 = NONE;
-            if (((byte *)arg_4->field_0)[6] > 0x7f || ((byte *)arg_4->field_0)[7] > 0x7f) local_10 = false;
+            if (arg_4->field_0->analog_buttons[6] > 0x7f || arg_4->field_0->analog_buttons[7] > 0x7f) local_10 = false;
             if (local_11 != NONE && !function_100f70(local_11) && (local_2.field_44 * local_2.field_44) + local_2.field_40 * local_2.field_40 > 0.64000004529953f) local_10 = false;
         }
         SET_FLAG(arg_5->field_1c, 2, local_10);
@@ -441,7 +449,7 @@ void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s
         SET_FLAG(arg_5->field_20, 8, local_3[14] == 1);
         s_input_state *local_14 = NULL;
         if (g_4e61cc[(short)arg_0]) local_14 = g_4e61b9 ? &g_4e630c : &g_4e61dc[(short)arg_0];
-        if (local_14 && ((byte *)local_14)[0x19]) arg_5->field_1c |= 0x40;
+        if (local_14 && local_14->button_frames_down[1]) arg_5->field_1c |= 0x40;
         long local_15 = real_truncate(*(real *)(*(byte **)((byte *)g_4e034c + 0xf4) + 0x7c) * 1000.0f);
         SET_FLAG(arg_5->field_20, 0, local_3[2] > 0);
         SET_FLAG(arg_5->field_20, 1, local_4[2] >= local_15);

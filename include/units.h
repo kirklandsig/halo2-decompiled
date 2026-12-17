@@ -18,8 +18,20 @@ struct s_unit_seat_definition
 {
 	s_seat_definition_flags flags;
 	long label;
-	byte unknown08[0xb0 - 0x8];
+	byte unknown08[0x44 - 0x8];
+	/* the rider's look limits in degrees, blended from the lower to the upper
+	   value by the speed of the vehicle the seat belongs to */
+	real blend_yaw_lower;
+	real blend_yaw_upper;
+	real blend_pitch_lower;
+	real blend_pitch_upper;
+	/* the speeds the blend runs over, and the power applied to its fraction */
+	real blend_speed_lower;
+	real blend_speed_upper;
+	real blend_power;
+	byte unknown60[0xb0 - 0x60];
 };
+typedef char assert_unit_seat_definition_size[(sizeof(s_unit_seat_definition) == 0xb0) ? 1 : -1];
 
 /* the seats function_c8a40 lists: an object, one of its seats and the
    seat's definition */

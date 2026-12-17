@@ -5025,6 +5025,10 @@ struct s_weapon_projectile_creation
 // declared ahead of it 830. The actor read after the type lookup but before the flag 734 (same code), the type
 // lookup first 734 (same code). The marker selection as a named bool under the count and bit tests 734 (same
 // code), on the 829 form 829. Body unchanged.
+// m3 lane 1 r259 (fast screen with 0x1055b0, 0x101fb0 and 0xfd980 MATCH; control 734 at 5197 B). The unit index's
+// NONE declared first (a constant moved earlier) 734 (same code); the unit index as one conditional definition 744 (5189
+// B); the item flag and the unit index read through a second weapon lookup 1181 (5213 B); the special marker declared just before its random pick 749 (5212 B, first +0x1); the
+// synchronized point zeroed member by member 1169 (5193 B). Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
