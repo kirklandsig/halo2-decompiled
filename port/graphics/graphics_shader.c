@@ -78,6 +78,8 @@ struct port_spirv
 	uint32_t true_id;
 	uint32_t t_int_pair;           /* a structure of two 32-bit integers (a wide product), made when first needed */
 	int input_attachment;          /* the module reads an input attachment (its capability) */
+	int first_lane;                /* round 360: the module reads a value of its subgroup's first lane (SPIR-V
+	                                  1.3 and its two capabilities) */
 };
 
 static void port_put(struct port_spirv *s, struct port_words *w, uint32_t word)
@@ -132,7 +134,8 @@ enum
 	OP_FLESSEQUAL = 188, OP_FGREATEREQUAL = 190, OP_PHI = 245, OP_MERGE = 247, OP_LABEL = 248, OP_BRANCH = 249,
 	OP_BRANCH_IF = 250, OP_KILL = 252, OP_RETURN = 253, OP_IMAGE_READ = 98,
 	OP_IMUL = 132, OP_SDIV = 135, OP_SMUL_EXTENDED = 152, OP_IEQUAL = 170, OP_INOTEQUAL = 171, OP_UGREATER = 172, OP_SGREATER = 173, OP_ULESS = 176,
-	OP_SHIFT_LEFT_LOGICAL = 196
+	OP_SHIFT_LEFT_LOGICAL = 196,
+	OP_BROADCAST_FIRST = 338       /* round 360: OpGroupNonUniformBroadcastFirst */
 };
 /* the GLSL450 extended instructions used */
 enum
@@ -321,7 +324,7 @@ static uint32_t *port_spirv_finish(struct port_spirv *s, size_t *count)
 	if (words)
 	{
 		words[0] = 0x07230203u;   /* the magic number */
-		words[1] = 0x00010000u;   /* version 1.0 */
+		words[1] = s->first_lane ? 0x00010300u : 0x00010000u;   /* version 1.0 (round 360: 1.3 with the first lane) */
 		words[2] = 0;             /* no generator number */
 		words[3] = s->next;       /* the bound: every id is below it */
 		words[4] = 0;
@@ -350,6 +353,11 @@ static void port_spirv_head(struct port_spirv *s, uint32_t model, uint32_t funct
 	PORT_OP(s, &s->head, OP_CAPABILITY, 1);                              /* Shader */
 	if (s->input_attachment)
 		PORT_OP(s, &s->head, OP_CAPABILITY, 40);                         /* InputAttachment */
+	if (s->first_lane)
+	{
+		PORT_OP(s, &s->head, OP_CAPABILITY, 61);                         /* GroupNonUniform */
+		PORT_OP(s, &s->head, OP_CAPABILITY, 64);                         /* GroupNonUniformBallot */
+	}
 	/* "GLSL.std.450", then zero bytes to the word's end */
 	PORT_OP(s, &s->head, OP_EXT_IMPORT, s->glsl, 0x4c534c47u, 0x6474732eu, 0x3035342eu, 0);
 	PORT_OP(s, &s->head, OP_MEMORY_MODEL, 0, 1);                         /* logical, GLSL450 */
@@ -491,7 +499,10 @@ enum
 	                            colour */
 	PORT_U_DEPTH = 48,       /* each stage's volume depth at level 0, a part a stage (round 343; 1 for others) */
 	PORT_U_ADDRESS_W = 49,   /* each stage's third address mode (D3DTSS_ADDRESSW), a part a stage */
-	PORT_U_VECTORS = 50      /* the block's size in vectors */
+	PORT_U_DIVISOR = 50,     /* 4 (round 360): each stage's divisors of an image of bytes' four channels (255
+	                            for a render target's own; a texture's image of bytes its own: graphics_vulkan.c's
+	                            port_vk_texture_divisors) */
+	PORT_U_VECTORS = 54      /* the block's size in vectors */
 };
 typedef char port_check_uniform_room[PORT_U_VECTORS <= PORT_U_VECTORS_ROOM ? 1 : -1];
 
@@ -504,7 +515,7 @@ struct port_fragment
 	uint32_t sampled_types[2];   /* a flat texture's, a cube map's (six flat layers) or a volume's (its
 	                                slices as layers, round 343) */
 	uint32_t image_types[2];     /* the images in them, which the texel reads fetch from */
-	uint32_t t_ivec2, t_ivec3, t_bvec4, half4, byte4;   /* two types and two constants of the texel reads */
+	uint32_t t_ivec2, t_ivec3, t_bvec4, half4;   /* three types and a constant of the texel reads */
 	uint32_t one4, zero4;        /* a texel that passes the shadow compare, and one that fails it (round 344) */
 	/* the read being made through the shadow compare (round 344): its
 	   function (0 none: every other read) and the reference's id */
@@ -537,6 +548,15 @@ static uint32_t port_uniform(struct port_fragment *f, int index, int part)
 	PORT_OP(s, &s->code, OP_ACCESS, s->p_uniform_vec4, pointer, f->uniform, port_i(s, 0), port_i(s, index));
 	vector = port_load(s, s->t_vec4, pointer);
 	return port_extract(s, vector, part);
+}
+
+/* round 360: a uniform vector whole */
+static uint32_t port_uniform_vector(struct port_fragment *f, int index)
+{
+	struct port_spirv *s = &f->s;
+	uint32_t pointer = port_id(s);
+	PORT_OP(s, &s->code, OP_ACCESS, s->p_uniform_vec4, pointer, f->uniform, port_i(s, 0), port_i(s, index));
+	return port_load(s, s->t_vec4, pointer);
 }
 
 /* ---- the level of detail at a pixel (graphics_pixel.c's
@@ -810,10 +830,10 @@ static uint32_t port_address_rest_ids(struct port_fragment *f, uint32_t mode, ui
 }
 
 /* port_texel_at: the texel at x, y of a level (and a layer: a cube map's
-   face). An image of bytes (a render target's own image, read through a
-   view of its format) gives its byte over 255 as the host device works it
-   out: the byte is taken back and divided as the software path divides
-   it. The border colour where a coordinate lands on the border. */
+   face), as the host device reads it (port_tap_ids); an image of bytes'
+   is taken back to its bytes and divided as the software path divides
+   them (port_tap_bytes_ids); the border colour where a coordinate lands
+   on the border (port_level_ids). */
 /* the shadow compare of a fetched texel (round 344, graphics_pixel.c's
    port_shadow_test): its depth (the image holds it whole, PORT_SHADOW_RAW)
    on the left, the reference on the right; 1 in all four parts where the
@@ -842,11 +862,13 @@ static uint32_t port_shadow_tap_ids(struct port_fragment *f, uint32_t texel)
 	return port_vselect(f, passes, f->one4, f->zero4);
 }
 
+/* a texel fetched (round 360: the step for an image of bytes and the
+   border colour are the caller's, port_level_ids) */
 static uint32_t port_tap_ids(struct port_fragment *f, int cube, uint32_t image, uint32_t layer, uint32_t level,
-	uint32_t x, uint32_t y, uint32_t inside_x, uint32_t inside_y, uint32_t bytes, uint32_t border)
+	uint32_t x, uint32_t y)
 {
 	struct port_spirv *s = &f->s;
-	uint32_t place = port_id(s), texel = port_id(s), whole;
+	uint32_t place = port_id(s), texel = port_id(s);
 	if (cube)
 		PORT_OP(s, &s->code, OP_CONSTRUCT, f->t_ivec3, place, x, y, layer);
 	else
@@ -856,24 +878,23 @@ static uint32_t port_tap_ids(struct port_fragment *f, int cube, uint32_t image, 
 	   344): the border colour is not compared (port_sample's order) */
 	if (f->shadow_function)
 		texel = port_shadow_tap_ids(f, texel);
-	if (cube || !bytes)
-		return texel;
-	whole = port_id(s);
-	PORT_OP(s, &s->code, OP_EXT, s->t_vec4, whole, s->glsl, GLSL_FLOOR,
-		port_vbin(s, OP_FADD, port_vscale(s, texel, port_f(s, 255.0f)), f->half4));
-	texel = port_vselect(f, bytes, port_vbin(s, OP_FDIV, whole, f->byte4), texel);
-	return port_vselect(f, port_bool2(s, OP_AND, inside_x, inside_y), texel, border);
+	return texel;
 }
 
-/* round 240 (speed): an image of bytes' texel (port_tap_ids's division
-   of the byte taken back) */
-static uint32_t port_tap_bytes_ids(struct port_fragment *f, uint32_t texel)
+/* round 240 (speed): an image of bytes' texel: the byte the host device
+   read as a fraction of 255 taken back (the nearest whole number to 255
+   times it), then divided as the software path divides it. Round 360:
+   divided by each channel's divisor (the stage's uniform vector: 255 for a
+   render target's own image, a texture's image of bytes its own; the
+   software path's port_over_255, port_over_63, port_over_31 and
+   port_over_15 are those single-precision divisions) */
+static uint32_t port_tap_bytes_ids(struct port_fragment *f, uint32_t texel, uint32_t divisor)
 {
 	struct port_spirv *s = &f->s;
 	uint32_t whole = port_id(s);
 	PORT_OP(s, &s->code, OP_EXT, s->t_vec4, whole, s->glsl, GLSL_FLOOR,
 		port_vbin(s, OP_FADD, port_vscale(s, texel, port_f(s, 255.0f)), f->half4));
-	return port_vbin(s, OP_FDIV, whole, f->byte4);
+	return port_vbin(s, OP_FDIV, whole, divisor);
 }
 
 /* port_sample on one level of the image: u and v in texels for a linear
@@ -898,7 +919,7 @@ static uint32_t port_level_ids(struct port_fragment *f, DWORD stage, int cube, u
 	uint32_t sizes[2], bases[2], places[2][2];
 	uint32_t zero = port_f(s, 0.0f), half = port_f(s, 0.5f), offset = port_select(s, linear, half, zero);
 	uint32_t texels = cube ? 0 : port_cmp(s, OP_FGREATER, port_uniform(f, at + 1, 2), half);
-	uint32_t bytes = 0, border = 0;
+	uint32_t bytes, border = 0, divisor;
 	coord[0] = u;
 	coord[1] = v;
 	for (k = 0; k < 2; k++)
@@ -1048,9 +1069,12 @@ static uint32_t port_level_ids(struct port_fragment *f, DWORD stage, int cube, u
 				inside[k][i] = in;
 			}
 	}
+	/* round 360: the flag and the divisors for a cube map's image too (a
+	   texture's image of bytes may be one) */
+	bytes = port_cmp(s, OP_FGREATER, port_uniform(f, at + 1, 3), half);
+	divisor = port_uniform_vector(f, PORT_U_DIVISOR + (int)stage);
 	if (!cube)
 	{
-		bytes = port_cmp(s, OP_FGREATER, port_uniform(f, at + 1, 3), half);
 		border = port_id(s);
 		PORT_OP(s, &s->code, OP_CONSTRUCT, s->t_vec4, border, port_uniform(f, at + 2, 0), port_uniform(f, at + 2, 1),
 			port_uniform(f, at + 2, 2), port_uniform(f, at + 2, 3));
@@ -1059,23 +1083,23 @@ static uint32_t port_level_ids(struct port_fragment *f, DWORD stage, int cube, u
 	   through the shadow compare) first; then, behind a branch on the
 	   draw's flag for an image of bytes, the bytes taken back for all
 	   four; then the border colour where each lands on the border. The
-	   same steps on the same values as port_tap_ids takes them one texel
-	   at a time, but a draw that reads no image of bytes (every texture
-	   but a render target's own) does none of the four divisions, where
-	   before each was worked out and not chosen */
-	if (!cube)
+	   same steps on the same values as port_tap_ids took them one texel
+	   at a time, but a draw that reads no image of bytes does none of the
+	   four divisions, where before each was worked out and not chosen.
+	   Round 360: a cube map's four the same way (no border colour: its
+	   places are always on its face), and each channel divided by its
+	   divisor */
 	{
 		uint32_t raw[2][2], converted[2][2], convert = port_id(s), converted_done = port_id(s), entered = *block;
 		for (j = 0; j < 2; j++)
 			for (i = 0; i < 2; i++)
-				raw[j][i] = port_tap_ids(f, cube, image, layer, level, x[0][i], x[1][j], inside[0][i], inside[1][j],
-					0, border);
+				raw[j][i] = port_tap_ids(f, cube, image, layer, level, x[0][i], x[1][j]);
 		PORT_OP(s, &s->code, OP_MERGE, converted_done, 0);
 		PORT_OP(s, &s->code, OP_BRANCH_IF, bytes, convert, converted_done);
 		PORT_OP(s, &s->code, OP_LABEL, convert);
 		for (j = 0; j < 2; j++)
 			for (i = 0; i < 2; i++)
-				converted[j][i] = port_tap_bytes_ids(f, raw[j][i]);
+				converted[j][i] = port_tap_bytes_ids(f, raw[j][i], divisor);
 		PORT_OP(s, &s->code, OP_BRANCH, converted_done);
 		PORT_OP(s, &s->code, OP_LABEL, converted_done);
 		*block = converted_done;
@@ -1088,13 +1112,9 @@ static uint32_t port_level_ids(struct port_fragment *f, DWORD stage, int cube, u
 			}
 		for (j = 0; j < 2; j++)
 			for (i = 0; i < 2; i++)
-				texel[j][i] = port_vselect(f, port_bool2(s, OP_AND, inside[0][i], inside[1][j]), raw[j][i], border);
+				texel[j][i] = cube ? raw[j][i] :
+					port_vselect(f, port_bool2(s, OP_AND, inside[0][i], inside[1][j]), raw[j][i], border);
 	}
-	else
-		for (j = 0; j < 2; j++)
-			for (i = 0; i < 2; i++)
-				texel[j][i] = port_tap_ids(f, cube, image, layer, level, x[0][i], x[1][j], inside[0][i], inside[1][j],
-					bytes, border);
 	top = port_vbin(s, OP_FADD, texel[0][0],
 		port_vscale(s, port_vbin(s, OP_FSUB, texel[0][1], texel[0][0]), weight[0]));
 	bottom = port_vbin(s, OP_FADD, texel[1][0],
@@ -2044,11 +2064,9 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 	f->t_bvec4 = port_id(s);
 	PORT_OP(s, &s->globals, OP_VECTOR, f->t_bvec4, s->t_bool, 4);
 	{
-		uint32_t half = port_f(s, 0.5f), byte = port_f(s, 255.0f);
+		uint32_t half = port_f(s, 0.5f);
 		f->half4 = port_id(s);
 		PORT_OP(s, &s->globals, OP_CONSTANT_COMPOSITE, s->t_vec4, f->half4, half, half, half, half);
-		f->byte4 = port_id(s);
-		PORT_OP(s, &s->globals, OP_CONSTANT_COMPOSITE, s->t_vec4, f->byte4, byte, byte, byte, byte);
 	}
 	{
 		uint32_t one = port_f(s, 1.0f), nought = port_f(s, 0.0f);
@@ -2094,6 +2112,7 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 	   the first input attachment; with key->depth_read (round 355), the
 	   depth buffer's depth part: an input attachment of the same type,
 	   set 0, binding 7, the second input attachment */
+	s->first_lane = key->first_lane && key->weigh;   /* round 360: input 8 read from the first lane */
 	if (key->blend || key->depth_read)
 	{
 		uint32_t p_subpass = port_id(s);
@@ -2129,6 +2148,18 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 	for (i = 0; i < PORT_FRAGMENT_INPUTS; i++)
 	{
 		uint32_t vector = port_load(s, s->t_vec4, inputs[i]);
+		/* round 360: with key->first_lane, the triangle's place in the
+		   corners' buffer and its other flat numbers (input 8) as the
+		   subgroup's first lane has them: the host device shades one
+		   triangle's pixels at a time in a subgroup (llvmpipe), so every
+		   lane holds the same, and the host device then reads the corners
+		   once for all the lanes where it gathered them lane by lane */
+		if (i == 8 && s->first_lane)
+		{
+			uint32_t first = port_id(s);
+			PORT_OP(s, &s->code, OP_BROADCAST_FIRST, s->t_vec4, first, port_i(s, 3), vector);   /* Subgroup */
+			vector = first;
+		}
 		for (c = 0; c < 4; c++)
 			loaded[i][c] = port_extract(s, vector, c);
 	}
