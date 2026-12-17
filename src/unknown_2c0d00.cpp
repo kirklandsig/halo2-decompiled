@@ -2205,6 +2205,18 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // manual vehicle `delta` + `basis_dot_xzy` 853 (`3719 B`); manual vehicle `delta` keeping `vehicle_index` with
 // `dot3f_kij` / `basis_dot_xzy` 856 / 857 (`3715 B`); `transform4x3f_apply_point` return pointer in the sphere loop
 // 871 (`3721 B, fr=0x2cb0, +0x1`). Body unchanged at 702.
+// M3 lane GB r174 (12 untried compiled fast trials with all 12 matched peers 0x2c0d00, 0x2c1c00, 0x2c1c70, 0x2c1e70,
+// 0x2c1fb0, 0x2c2060, 0x2c2740, 0x2c2910, 0x2c2a70, 0x2c3030, 0x25d810 and 0x29a190 MATCH every run; control 702 at
+// 3727/3731 B, +0x4a, 921/921 insns, fr=0x2cac, al=143; body unchanged): sphere `difference` via `vector3f_assign`
+// scores 700 (`3727 B, al=141`, fixing the sphere velocity dot `i`-row, -2 under bar); raised point via inline
+// `real_point3d_set`, marker loop `0.2f`/`0.1f` margin locals, and sphere `upper`/`lower` Z-bound locals score 701
+// each (`3727 B, al=147`, -1 under bar); `(long)self_unit[0x3dc] == 1`, `object_get` at the unit location and outer
+// loop lookup only, object `k,j,i` squared distance ahead of `object_radius` keeping `>=`, `fabsf` in both marker
+// loops, and `position->z` on the RHS of both sphere Z-guards all tie 702 (`3727 B, al=143`); `word moving` with
+// `(sphere_flags | obstacle_flags) | moving` scores 707 (`3725 B, al=146`); clean distance/enabled/sphere bundle
+// with non-blocking arm first scores 726 (`3731 B, al=153`); direct `*(long *)(object + 0x248)` with nested
+// `vehicle_actor` and `approaching` bool scores 852 (`3726 B, 921/921 insns, al=108`). All 12 trials still reload
+// `position` at the sphere deltas and keep `local_a47c5e` in `xmm4`. Body unchanged at 702.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

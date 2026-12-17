@@ -2615,6 +2615,12 @@ void function_0222d0(D3DRENDERSTATETYPE state, dword value);
 // the pair unchanged); the two camera dot products named ahead of the arc tangent 64 (2286 B); the sine and cosine
 // defaults under one `angle != 0.0f` test 107 (2272 B); one `bool upright` read by both selections 102; the fade clamp
 // named ahead of the vertex call 9 (same code). Body unchanged at 281.
+// M3 lane 16 r283 (fast screen with 0x2f2d0, 0x2df00 and 0x2e3f0, MATCH each run; control 281). Lane 11 r244's
+// own-file form rebuilt at 15 (2285 B, +0xed; left: the expanded 0x20d80's clamp, whose file is held by another lane
+// this round, the 0x2f2d0 argument setup order, the 0.0/1.0 reloads after the vertex call and the saved count's store).
+// For the 0.0/1.0 pair, on the 15: the vertex value through clamp_2e9e0 22; sine and cosine with the arms the other way
+// round (`angle != 0.0f ? ... : 0.0f`) 27; sine and cosine as one declaration 15; through sinf/cosf 15; sine and cosine
+// declared at the loop's top and assigned in place 15 (the pair unchanged in each). Body unchanged at 281.
 // @retail 0x2e9e0
 long __stdcall function_2e9e0(byte const *context, s_2e3f0_record const *record)
 {
@@ -3843,6 +3849,12 @@ static void clamp_cached_input(s_cached_input_entry *entry)
 // gate as the existing 0x13cb40 call 100 (1327 B, the decay remainder's sum forwarded into XMM3). Re-measured on main's
 // body: pass 3 as a plain index loop 369 (1335 B, its head aligned with a jump over the pad). Nothing above adds the two
 // early-dropped candidates the state needs ahead of its split. Body unchanged at 245.
+// M3 lane 16 r283 (fast screen with 0x4b160, MATCH each run; lane 13 r238's hand-gate recipe rebuilt at 2, 1324 B,
+// +0x205: only the state/first reload pair after pass 4's swap). On the 2: pass 1's swap target as the array itself
+// (`state->entries`) 2; the swap helper taking two references at all four sites 2; the count test and the gate as two
+// nested ifs 2; the output's fourth word copied as a dword from the entry's value 2; the swap helper __forceinline 2
+// (same code each: none adds an early-dropped candidate or takes a piece from the constants split ahead of the state).
+// Body unchanged at 245.
 // @retail 0x4ac30
 long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output, long limit, real step)
 {
@@ -5249,6 +5261,11 @@ bool function_1321f0(long index, s_1321f0 const *data);
 // per view and used for the record and the handle 243 (859 B); the radius computed after the three position
 // adjustments 10; the reference's tag index read into a named local used at the NONE test and the lookup 151; the
 // frustum index written inline as the visibility call's argument 76. Body unchanged at 4.
+// M3 lane 1 r258 (fast screen; the reduced image now gives the full image's 4 at +0x6b): the part's type byte named
+// once for both callback subscripts 61; the distance grade read from the entry at both uses (no local) 4; the
+// decoded point declared at function scope 4; the reference count and address read through the code base's tag
+// array record at +0x378 4 (the same code); the position decoded straight into its own local with the returned
+// pointer ignored 152 (803 B: retail copies the returned point). Body unchanged at 4.
 // @retail 0x41640
 void function_41640(void)
 {
@@ -5644,6 +5661,21 @@ typedef char assert_clip_4a1e0[(offsetof(s_clip_context_4a1e0, view.clip) == 0xa
 // 288, both endpoints throughout 430 (loses 0x31170), one origin in corner order 245.
 // A one-caller corner helper 176, with the screen passed by value 213 (frame 0x20, held as
 // patches). The latter restores four integer spans but neither default moves past the return.
+// M3 lane 1 r258 (fast screens; control 196 at 1415 B). Retail's no-resource default block ends with the store of
+// false to 0x4858d0 and jumps to the enabled store, and the other default block jumps to the store of true: the shape
+// of a later `if (resource)` test, threaded into both default copies. The two nested default arms kept, with the
+// resource tail (the true store and the centre copy, else the false store) moved out into its own `if (resource)`
+// after them, 189 (1421 B; the threaded copies appear, but the enabled store and the call are laid out after the
+// no-resource copy); that test written `if (!resource) ... else ...` gives retail's exact layout of the tail (both
+// defaults after the return, jumping back) 194 (positions still shifted by the short mapping block; an arm swap,
+// match-only); one default arm under `resource && ...` with the later test 306 (1309 B, not threaded). Lead, not kept
+// (7, under the keep bar): the later resource test. On it: all four clamps first into named locals, the mapping from
+// them with the short locals 224 (1387 B), with a by-value rectangle copy 229, the x clamps in place on the bounds
+// 223, the shorts read at each use 233; the rectangle read through a pointer (match-only, diagnostic) with the clamps
+// first 175 at retail's 1438 B (with the swapped tail test as well 175: left are the x0/x1 clamp registers, retail's
+// copy of y0 into XMM5 after the tests, and the mapping block's scheduling), the x clamps in place 178, the clip
+// offsets in the clamp locals 181 (1443 B). A forced-ranking search on the 175 form (16 decisions): best single
+// decision 168, so three or more are still needed.
 // @retail 0x4a1e0
 void function_4a1e0(s_view_source *source, s_view_camera *camera, long resource_index,
     s_view_flags *flags, real unused_scale, bool enabled, real scale)
@@ -7234,6 +7266,12 @@ void function_4a780();
 // five exits it is then retail's code (the constant 1 in EBX, the result byte read back at every failure exit, ESI/EDI
 // pushed after the early exits); with the fifth output declared first and the two depth stores exchanged on top 230 (161
 // differences left: the diamonds' zero register, the dot's k, j, i, both cross arms and the box block). Body unchanged.
+// M3 lane 16 r283 (fast screen with 0x335e0, MATCH each run; control 261 at 1886 B, +0x5d, frame 0xb40 as retail's;
+// the first rows that differ are the two extent outputs' slots, radial at +0x20 where retail has +0x24). `largest` as
+// one ternary 261 (same code); the origin read from the object at both uses (no `origin` pointer) 332 (1896 B, +0x89);
+// the second point read from the frame at each use (no reference) 332 (1896 B: the length is retail's, but the five
+// exits still fold the result to `xor al, al` and the box block moves); the projection buffer and count declared beside
+// the shape 261 (same code); the radius sum written i, j, k 261 (same code). Body unchanged.
 // @retail 0x32350
 bool __stdcall function_32350(long index, real input_alpha)
 {
