@@ -117,6 +117,17 @@ nothing is copied), or the run stops at the level's first game tick.
   for each draw, in a mapping the stage names for the host's maps) is a
   stage of its own, lane 2's, and not the anonymous code.
 - **Threads' processor time**: the host's own count for each thread.
+- **Threads busy** (round 249): over the span (`--span`) or the whole
+  run, each thread's processor time over the seconds its rows cover,
+  grouped as the tables above group the threads: how many of each group
+  were at work (busy above 1%), the processors they took in all, and the
+  least, mean and most busy. The last column is the mean share of those
+  seconds a thread at work was ready to run but had no processor (the
+  host's scheduler counts, which the sampler writes beside each thread's
+  processor time; `-` for a run whose sampler had none). Drawing threads
+  well below a processor each that seldom wait point at work they wait
+  for (a stage none can share); threads that wait a good part of the time
+  point at a host with no processors to spare.
 - **The pixel plan's check**: in a run with
   `HALO2_PORT_PIXEL_PLAN=check` (`--env`), the last counts the software
   pixel stage printed (pixels shaded both by the draw's compiled pixel
@@ -197,7 +208,8 @@ wrapper around the host's thread creation. A tick records the thread, the
 time and the interrupted address into a 1 MB ring, which a thread of the
 sampler writes to the file every 20 ms, with the code lines of the
 process's map of loaded files and every thread's processor time every
-2 s. Three things the first runs taught:
+2 s (since round 249 with the time the thread has waited, ready to run,
+for a processor). Three things the first runs taught:
 
 - this host's `perf` needs root, so the sampler is the port's own;
 - a process-wide profiling timer is the wrong tool here: the host Vulkan
@@ -1244,3 +1256,78 @@ frame give about 24 frames a second at best; 30 needs the work a frame
 cut to about 0.5 processor-seconds, or more threads on an idle host.
 The light menu screens (a few large draws a frame) are now about as
 fast as at the start, but no faster.
+
+## What it found (round 249 of lane 2)
+
+The stage files end the round as they began it: the two measures tried
+below gave no gain and were taken back. What the round adds is the
+harness's view of the threads, and with it where the time between frames
+goes.
+
+**Threads busy, and their wait for a processor** (the table's new
+section, and a sixth column in the sampler's thread rows). In the final
+batch (load about 30 to 35 on 32 processors; the steady scene, 510 to
+780 s of a 780 s campaign run inside map C):
+
+| Run | Frames a second | Processor-seconds a frame | Drawing threads at work | Busy (mean) | Waiting | Main thread busy | Waiting |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| software, 16 drawing threads | 12.59 | 0.736 | 17 | 53% | 12% | 64% | 8% |
+| software, 8 drawing threads | 11.35 | 0.648 | 9 | 76% | 5% | 82% | 3% |
+| Vulkan | 8.16 | 0.502 | 32 (the host device's) | 11% | 14% | 37% | 7% |
+
+The drawing threads wait for a processor only about an eighth of the
+time and are idle about a third: they have nothing to draw. Eight
+threads do less work a frame (0.648 against 0.736 processor-seconds:
+fewer threads looking for draws) but give fewer frames. The main thread
+takes about 49 ms of processor time a frame, about half of it drawing
+bands while it waits for queued draws; its own part is about 24 ms, the
+vertex stage about 10 ms of it.
+
+**Where the threads go idle.** Round 248's whole check run (1,786
+frames) counted 573,440 waits for the queued draws, of them 2,847 that
+found draws still queued (about 1.6 a frame besides the present's) and
+one at the top of every present: each frame ends with every queued draw
+drawn before the game's next frame begins, so the drawing threads wait
+for the main thread's next draws, and the main thread for their last
+bands. 10,420 draws (5.8%) waited for a place in the queue, and 4,581
+(2.5%) for an earlier draw whose memory they met.
+
+**Tried and taken back.**
+
+- Up to 32 drawing threads (16 before): in two runs side by side (load
+  55 to 60) 6.77 frames a second against 7.16, the same work a frame
+  (0.703 and 0.706); the 33 threads at work took 4.66 processors, the 17
+  of the start 4.89.
+- Kept texels (its trial switch went with it): each band kept
+  every texture stage's last four texels read inside a level, and a read
+  that needed the same four (the next pixel inside the same texel square)
+  weighed the kept ones. Exact (a whole check run: 2,117,324,303 pixels
+  shaded both ways, 0 different, and the band walk's check 0 different;
+  the bench programs' frames, drawn 42 ways with 1, 4 and 16 threads,
+  byte-identical), and about a third of the reads (31% to 43%) found
+  their four kept. But in runs side by side the work a frame was 0.704
+  processor-seconds with it and 0.700 without, the pixel stage's samples
+  a frame 211.7 and 213.2: the reads it saves are the cheap ones (the
+  block reads already share a block's colours between the four).
+
+**The graphics test's eleventh frame** (lane 4's random texels in each
+of the game's texture formats) differs from run to run since round
+247's queue: the test lets a texture go and makes the next one at once,
+the device's memory gives the same block again filled with zeros, and
+draws still queued read the zeros. A wait for the queued draws in the
+device memory's release of a texture (lane 4's file) gives the frame
+its round 246 checksum in every run, and the whole graphics test passes.
+
+**The Vulkan path** still hands no draw to the software pixel stage
+(129 shapes as shaders, 0 refused). Its main thread takes about 44 ms a
+frame, about 7 ms of it in lane 2's files (the triangles' setup and
+levels of detail).
+
+**What is left.** 30 frames a second at 0.736 processor-seconds a frame
+need about 22 processors busy, and the threads are idle about a third
+of the time now. The next gains are in that idle time: the present's
+full wait (the next frame's game work overlapping the last frame's
+bands: the present taken in the queue's order rather than waited for),
+then the waits for a queue place and for earlier draws' memory. The
+work a frame (the band walk, the DXT5 reads, the span's levels of
+detail, the combiners' machine code) has no one large part left.

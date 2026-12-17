@@ -147,8 +147,10 @@ def read_maps(path):
 
 
 def read_threads(path):
-    """The sampler's thread rows: {thread: {"name", "first", "last"}} with
-    the processor ticks (user + system) at the first and last row."""
+    """The sampler's thread rows: {thread: {"name", "rows"}}, each row
+    (milliseconds, processor ticks (user + system), milliseconds waited for
+    a processor or None: round 249's sixth column, missing in older runs
+    and -1 where the host keeps no count)."""
     out = {}
     if not os.path.exists(path):
         return out
@@ -162,9 +164,17 @@ def read_threads(path):
                 ms, tid, user, system = int(parts[0]), int(parts[1]), int(parts[2]), int(parts[3])
             except ValueError:
                 continue
+            waited = None
+            if len(parts) > 5:
+                try:
+                    waited = int(parts[5])
+                except ValueError:
+                    waited = None
+                if waited is not None and waited < 0:
+                    waited = None
             t = out.setdefault(tid, {"name": parts[4], "rows": []})
             t["name"] = parts[4]
-            t["rows"].append((ms, user + system))
+            t["rows"].append((ms, user + system, waited))
     return out
 
 
@@ -636,6 +646,55 @@ def pipe_counts(run_dir):
     return got
 
 
+def threads_busy(threads, a, b, hz=100):
+    """Round 249: each thread's processor time from A to B seconds over the
+    seconds it covers (the sampler's thread rows, every two seconds: from
+    the thread's first row in that part to its last), the busiest first:
+    [(thread, name, busy share, waiting share)], the waiting share the time
+    the thread waited, ready to run, for a processor over the same seconds
+    (None where the rows have no such count). A thread with fewer than two
+    rows in the part is left out."""
+    out = []
+    for tid, t in threads.items():
+        rows = [r for r in t["rows"] if a * 1000 <= r[0] <= b * 1000]
+        if len(rows) < 2 or rows[-1][0] <= rows[0][0]:
+            continue
+        secs = (rows[-1][0] - rows[0][0]) / 1000.0
+        first, last = (rows[0][2] if len(rows[0]) > 2 else None), (rows[-1][2] if len(rows[-1]) > 2 else None)
+        waiting = (last - first) / 1000.0 / secs if first is not None and last is not None else None
+        out.append((tid, t["name"], (rows[-1][1] - rows[0][1]) / float(hz) / secs, waiting))
+    out.sort(key=lambda r: (-r[2], r[0]))
+    return out
+
+
+def busy_rows(busy, main_tid, working=0.01):
+    """Round 249: the busy shares grouped as the processor time tables group
+    the threads (the main thread, the port's other threads by name, the
+    host device's threads): [(group, threads at work, threads, processors
+    in all, least, mean, most, mean waiting share)], each share of the
+    threads at work (busy above WORKING) alone (the waiting share None
+    where one of them has no count), the groups by processors."""
+    groups = collections.OrderedDict()
+    for tid, name, b, waiting in busy:
+        if tid == main_tid:
+            g = "main thread"
+        elif name.startswith("llvmpipe") or name.startswith("lp:") or "lvp" in name:
+            g = "host device threads (llvmpipe)"
+        else:
+            g = "thread %s" % name
+        groups.setdefault(g, []).append((b, waiting))
+    out = []
+    for g, pairs in groups.items():
+        at_work = [x for x, _ in pairs if x > working]
+        waits = [w for x, w in pairs if x > working]
+        total = sum(at_work)
+        waiting = sum(waits) / len(waits) if waits and None not in waits else None
+        out.append((g, len(at_work), len(pairs), total, min(at_work) if at_work else 0.0,
+                    total / len(at_work) if at_work else 0.0, max(at_work) if at_work else 0.0, waiting))
+    out.sort(key=lambda r: (-r[3], r[0]))
+    return out
+
+
 def span_summary(d, span):
     """Round 243: a kept run's frames, seconds and processor-seconds over a
     part of the run (span: START, END in seconds), from its slices (the
@@ -977,9 +1036,9 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
             rows = t["rows"]
             def at(sec):
                 v = 0
-                for ms, ticks in rows:
-                    if ms / 1000.0 <= sec:
-                        v = ticks
+                for row in rows:
+                    if row[0] / 1000.0 <= sec:
+                        v = row[1]
                 return v
             total += (at(b) - at(a)) / float(hz)
         return total / (b - a) if b > a else 0.0
@@ -1067,6 +1126,27 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
         for secs, tid, name in rows[:12]:
             lines.append("| %s | %s | %.1f |" % ("main" if tid == main_tid else tid, name, secs))
         lines.append("")
+        # round 249: how busy each thread was (over the span, or the whole
+        # run): drawing threads all well below a processor each, with
+        # nothing left to wait for, point at a host with no processors to
+        # spare; one at a full processor, at a stage none can share
+        a, b = span if span else (0.0, end)
+        grouped = busy_rows(threads_busy(threads, a, b, hz), main_tid)
+        if grouped:
+            lines.append("## Threads busy, %g to %g s (round 249)" % (a, b))
+            lines.append("")
+            lines.append("Each thread's processor time over the time it covers (the host's counts); the threads at "
+                         "work are those busy above 1%. Waiting: the mean share of that time a thread at work was "
+                         "ready to run but had no processor (the host's scheduler counts; - where the run has "
+                         "none).")
+            lines.append("")
+            lines.append("| Threads | At work (of all) | Processors in all | Least busy | Mean | Most busy | Waiting |")
+            lines.append("| --- | --- | --- | --- | --- | --- | --- |")
+            for g, n, of, total, least, mean, most, waiting in grouped:
+                lines.append("| %s | %d (%d) | %.2f | %.0f%% | %.0f%% | %.0f%% | %s |" % (
+                    g, n, of, total, 100 * least, 100 * mean, 100 * most,
+                    "-" if waiting is None else "%.0f%%" % (100 * waiting)))
+            lines.append("")
     notes = os.path.join(run_dir, "frame.bmp.txt")
     if os.path.exists(notes):
         lines.append("## The graphics device's notes at the last frame written (counts)")

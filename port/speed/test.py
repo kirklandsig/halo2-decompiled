@@ -129,6 +129,10 @@ def test_sampler():
           "%d code lines" % len(maps))
     threads = run.read_threads(samples + ".threads")
     check("the threads file has the program's threads", len(threads) >= 2, "%d threads" % len(threads))
+    if os.path.exists("/proc/self/schedstat"):
+        waits = [r[2] for t in threads.values() for r in t["rows"]]
+        check("the threads file has each thread's wait for a processor (round 249), where the host keeps it",
+              waits and all(w is not None and w >= 0 for w in waits), str(waits[:6]))
     namer = run.Namer(maps, exe)
     names = namer.name_all(a for _, _, a in rows)
     count = {}
@@ -212,6 +216,11 @@ def test_analysis():
     check("the table has its sections", all(h in text for h in (
         "## Frames a second at each screen", "## Processor time by thread", "## Processor time by stage",
         "## Functions")))
+    check("the threads busy table (round 249): the whole run, each group's processors and shares",
+          "## Threads busy, 0 to 30 s (round 249)" in text and
+          "| main thread | 1 (1) | 0.10 | 10% | 10% | 10% | - |" in text and
+          "| host device threads (llvmpipe) | 1 (1) | 0.50 | 50% | 50% | 50% | - |" in text,
+          text.split("## Threads busy")[-1][:400] if "## Threads busy" in text else "no section")
     # the stages by source file and library
     check("stages by source file", run.stage_of_file("/x/port/graphics/graphics_pixel.c").startswith(
         "software pixel stage") and run.stage_of_file("src/foo.cpp") == "game code (src)" and
@@ -666,6 +675,52 @@ def test_lines():
           run.owner_of("something new").startswith("other"))
 
 
+def test_threads_busy():
+    """Round 249: each thread's busy share from the sampler's thread rows (a
+    thread's processor ticks every two seconds), over a part of the run,
+    and the shares grouped as the processor time tables group the threads,
+    the threads at work (busy above 1%) apart from the idle ones."""
+    threads = {
+        1000: {"name": "image-run.elf", "rows": [(0, 0), (2000, 100), (4000, 200)]},     # the main thread, 50%
+        1001: {"name": "image-run.elf", "rows": [(0, 0), (2000, 40), (4000, 80)]},       # 20%, no wait count
+        1002: {"name": "image-run.elf", "rows": [(0, 0), (2000, 60), (4000, 140)]},      # 30%, 40% in 2-4 s
+        1003: {"name": "image-run.elf", "rows": [(0, 0), (4000, 0)]},                    # idle
+        1004: {"name": "llvmpipe-0", "rows": [(0, 0), (2000, 200), (4000, 400)]},        # a full processor
+        1005: {"name": "image-run.elf", "rows": [(4000, 0)]},                            # one row: left out
+    }
+    busy = run.threads_busy(threads, 0, 4, 100)
+    got = [(t, round(b, 3)) for t, _, b, _ in busy]
+    check("threads busy (round 249): each thread's share, the busiest first, one-row threads left out",
+          got == [(1004, 1.0), (1000, 0.5), (1002, 0.35), (1001, 0.2), (1003, 0.0)], str(got))
+    late = dict((t, round(b, 3)) for t, _, b, _ in run.threads_busy(threads, 2, 4, 100))
+    check("threads busy: a part of the run alone", late.get(1002) == 0.4 and late.get(1000) == 0.5, str(late))
+    rows = run.busy_rows(busy, 1000)
+    want = [("host device threads (llvmpipe)", 1, 1, 1.0, 1.0, 1.0, 1.0),
+            ("thread image-run.elf", 2, 3, 0.55, 0.2, 0.275, 0.35),
+            ("main thread", 1, 1, 0.5, 0.5, 0.5, 0.5)]
+    ok = len(rows) == 3 and all(r[0] == w[0] and r[1:3] == w[1:3] and
+                                all(abs(x - y) < 1e-9 for x, y in zip(r[3:7], w[3:])) for r, w in zip(rows, want))
+    check("threads busy: grouped (main, the port's threads by name, the host device's), idle ones apart", ok, str(rows))
+    # round 249: the wait for a processor (the sampler's sixth column, in
+    # milliseconds): its share of the seconds covered, each group's mean
+    # over its threads at work, none where one of them has no count
+    waited = {
+        2000: {"name": "image-run.elf", "rows": [(0, 0, 0), (2000, 100, 1000), (4000, 200, 2000)]},  # main: 50% waits
+        2001: {"name": "image-run.elf", "rows": [(0, 0, 100), (2000, 60, 600), (4000, 120, 1300)]},  # 30% waits
+        2002: {"name": "image-run.elf", "rows": [(0, 0, 0), (2000, 20, 200), (4000, 40, 300)]},      # 7.5% waits
+        2003: {"name": "image-run.elf", "rows": [(0, 0, 0), (4000, 0, 0)]},                          # idle: left out
+    }
+    w = dict((t, None if x is None else round(x, 4)) for t, _, _, x in run.threads_busy(waited, 0, 4, 100))
+    check("threads busy: each thread's wait for a processor over the seconds covered",
+          w == {2000: 0.5, 2001: 0.3, 2002: 0.075, 2003: 0.0}, str(w))
+    g = dict((r[0], r[7]) for r in run.busy_rows(run.threads_busy(waited, 0, 4, 100), 2000))
+    check("threads busy: each group's mean wait over its threads at work",
+          abs(g.get("main thread", 0) - 0.5) < 1e-9 and abs(g.get("thread image-run.elf", 0) - 0.1875) < 1e-9, str(g))
+    g = dict((r[0], r[7]) for r in rows)
+    check("threads busy: no wait where a thread at work has no count (older runs)",
+          g.get("thread image-run.elf", 0) is None and g.get("main thread", 0) is None, str(g))
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     for name in ("HALO2_PORT_DRIVE_D",):
@@ -690,6 +745,7 @@ def main():
     test_compare_span()
     test_census()
     test_lines()
+    test_threads_busy()
     failed = [n for n, ok in results if not ok]
     print("speed test: %d checks, %d pass, %d fail" % (len(results), len(results) - len(failed), len(failed)))
     return 1 if failed else 0
