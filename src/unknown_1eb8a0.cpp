@@ -1395,6 +1395,16 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // (2 trials, NOT kept: one-caller helpers and match-only forms): passing `(s_ease_state const *, real)` to the step
 // helper 721 (`2809 B, al=252, mk=99`), and grouped ramp sum-subtraction 766 (`2810 B, al=269, mk=113`). Body
 // unchanged at 567.
+// M3 lane GB r174 (12 untried compiled fast trials with 0x1eb6f0, 0x1eb640, 0x1ed4a0, 0x30bf0 and 0x1ecf50 all MATCH
+// every run except `copy_vector` moving `0x1eb6f0` to 8, 0 caveats; control 567 at 2877/2881 B, +0x9; body unchanged):
+// compound `*=`/`+=` assignments on `delta`, `s->target` weight and `qr`, `0.f > rem`/`rem2`/`lo`, exact float
+// fractions (`3.f / 8.f`, `1.f / 3.f`, `1.f / 4.f`, `2.f / 5.f`, `1.f / 5.f`), and dropping the explicit `double`
+// cast in settle `step` with a named `remain = len - step` ternary all tie 567 (`2877 B`, same code); existing
+// `bit_vector_set(&out->flags, 2, ...)` 570 (`2877 B`); ternary limit clamps for `step` and `len3` 571 (`2877 B`);
+// ternary `out->flags = ...` 582 (`2885 B`); existing `vector3f_negate_ab` in both settle arms 666 (`2917 B`);
+// existing `real_point3d_set` on all three `s->target` writes 683 (`2880 B, +0x5`); existing `vector3f_assign` on
+// explicit vector writes 695 (`2881/2881 B`); existing `copy_vector` on all six vector copies 733 (`2870 B, +0x2`,
+// `0x1eb6f0` 8); existing `real_truncate` on all four integer truncations 740 (`2932 B, +0x5`). Body unchanged at 567.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,

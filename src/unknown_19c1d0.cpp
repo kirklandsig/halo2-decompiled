@@ -1247,6 +1247,16 @@ struct s_flagged_keys
 // local iterator copy both tie 51 (`400 B`); a force-inline guard setting `iterator->data` directly without a local
 // copy scores 50 (`398 B`, folding `add edi, [ebx+0x44]`); an outer `iterator.index + 1 < data->high_water_index`
 // `while` guard scores 82 (`419 B, +0x114`). Body unchanged at 65.
+// M3 lane GB r174 (12 untried compiled fast trials with all 18 matched peers in this file MATCH every run, 0 caveats;
+// control 65 at 400/393 B, +0x91; body unchanged): on clean 65 base (8 trials), plain-inline slot-add + `operator[]`,
+// plain-inline slot-add + slot-pointer dereference, plain-inline reference-returning slot allocator, plain-inline
+// count-clearing member, `TEST_FIELD_BIT` on a 1-bit `s_entry_c` flag bitfield, `const` `table`/`entry` pointers, a
+// shared 2-caller plain-inline `bool`-dispatched sort-and-refill helper with `0x19c6d0`, and aggregate-initialized
+// `s_record_pool_iterator` (`{ data, NONE, NONE }`) all tie 65 (`400 B`, same code). On the match-only key-before-
+// count 51 base (+0x11d, 4 trials, all still hoisting `data->high_water_index` into EDI): aggregate-initialized
+// `s_record_pool_iterator`, a scoped iterator wrapper with an inline destructor, and Loop-2 pointer arithmetic
+// `(s_level_datum *)data->data + slot` all tie 51 (`400 B, +0x11d`); walking via `data_next_absolute_index_inlined`
+// plus `data_datum_index` scores 122 (`449 B, +0x114`). Body unchanged at 65.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {
