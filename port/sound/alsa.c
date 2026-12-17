@@ -28,6 +28,7 @@ static int (*recover)(struct kernel_stream *, int, int);
 static int (*drain)(struct kernel_stream *);
 static int (*close_stream)(struct kernel_stream *);
 static int (*set_messages)(kernel_message);
+static int (*delay)(struct kernel_stream *, long *);
 
 /* The library prints its own reasons for a failure; the output gives one
    line of its own instead. */
@@ -62,6 +63,15 @@ static int alsa_play(const int16_t *stereo, unsigned frames)
     return 1;
 }
 
+/* The frames written and not played yet, by the library's delay (the
+   queue follows the device's clock with it); unknown without the call, or
+   when the device is not running. */
+static unsigned alsa_holding(void)
+{
+    long frames;
+    return delay && delay(stream, &frames) >= 0 && frames >= 0 ? (unsigned)frames : sound_host_unknown;
+}
+
 static void release(void)
 {
     if (set_messages)
@@ -84,7 +94,7 @@ static void alsa_finish(int played)
    same calls to load in its place (the sound test's stand-in). */
 const struct sound_sink *sound_alsa_open(void)
 {
-    static const struct sound_host host = {"alsa", alsa_play, alsa_finish, 0, sound_host_reserve};
+    static const struct sound_host host = {"alsa", alsa_play, alsa_finish, 0, sound_host_reserve, alsa_holding};
     const char *path = getenv("HALO2_PORT_SOUND_ALSA_LIBRARY");
     const char *device = getenv("HALO2_PORT_SOUND_ALSA_DEVICE");
     library = dlopen(path && *path ? path : "libasound.so.2", RTLD_NOW | RTLD_LOCAL);
@@ -98,6 +108,7 @@ const struct sound_sink *sound_alsa_open(void)
     drain = dlsym(library, "snd_pcm_drain");
     close_stream = dlsym(library, "snd_pcm_close");
     set_messages = dlsym(library, "snd_lib_error_set_handler");
+    delay = dlsym(library, "snd_pcm_delay");
     if (set_messages)
         set_messages(quiet);
     stream = NULL;

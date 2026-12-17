@@ -76,7 +76,9 @@ of the port's start-up. Then:
    inside its voice's reach where it finds level ground there, and talks
    from 12 s on. Each copy judges by where its player stood: inside the
    reach it must hear the talk, outside it nothing of it may reach the
-   speakers.
+   speakers. In such a run the host's walk keeps off drops (round 255):
+   a walk that took the host's player off a ledge left it with no unit
+   when the talk began, and then nobody was moved.
 
    With --speakers as well (round 251) the last client has no headset at
    all, so its game plays the host's talk on the speakers (the engine's
@@ -89,6 +91,41 @@ of the port's start-up. Then:
    earpiece's (a lower mark: the game's own sound is in it too).
    The sound files are deleted after they are judged, unless
    --keep-drives.
+
+   With --host-sound as well (round 255 of this folder; --wave-devices
+   is the same option) the game copies play through the host's own sound
+   calls, as a player's copy would, with one library in their place for
+   all of them: the sound headset test's stand-in
+   (online_native_test_server.c), named in both the sound output's
+   setting and the headset's. On Windows that is the wave calls
+   (port_test_wave.dll, which build_test.py --windows builds), and the
+   runtime's one loader of them (port/runtime/host_wave.h) gives the two
+   users of each program the same table; on a POSIX host it is the sound
+   server's simple client library, which the sound output (port/sound's
+   pulse.c) and the headset each load by the same name. Each copy's sound
+   device plays its whole output through it (HALO2_PORT_SOUND_OUTPUT
+   windows, or pulse), and each copy with a headset has its earpiece on
+   the library's device too; a client with a headset records from it as
+   well (silence), while the host still speaks the file. The stand-in
+   writes what each device takes to the copy's folder, and lists every
+   device it opens in the process in one count (wave-devices.txt). The
+   script judges what the earpiece and the speakers' sound device played
+   as it judges heard.wav and speakers.wav, and checks the list: in each
+   copy, the sound output's device and the headset's devices numbered by
+   one count, so one copy of the library served them all.
+
+   --host-sound system (Windows only) does the same with no library
+   named in either setting, so the runtime's loader gives both users the
+   system's own (Wine's): every Wine sound driver but the kernel sound
+   library's is switched off for the copies, the sound server is out of
+   reach, and that library's configuration (in the run's folder) has one
+   device, its null device, which takes samples, plays nothing and
+   records silence. Nothing can be heard, so no sound is judged. The
+   sound output is asked for by auto, which names its choice: it must be
+   windows. No copy may say that a device could not open or stopped, and
+   Wine's trace of the libraries it loads (WINEDEBUG +loaddll, for these
+   copies) must show the system's wave library and the kernel sound
+   library's driver each loaded once in every copy.
 
    With --vanish client the last client's program just ends after its
    frames in the map, as when a console is switched off, and with --vanish
@@ -157,6 +194,8 @@ Usage, from any directory:
     python3 port/online/system_link_game_test.py --drive-d DIR            # link, build, run
     HALO2_PORT_XBE=FILE python3 port/online/system_link_game_test.py --drive-d DIR   # the physics start-up values from FILE
     python3 port/online/system_link_game_test.py --drive-d DIR --windows  # every copy a Windows program, under Wine
+    python3 port/online/system_link_game_test.py --drive-d DIR --windows --speak FILE --speakers --clients 2 --host-sound
+    python3 port/online/system_link_game_test.py --drive-d DIR --speak FILE --speakers --clients 2 --host-sound
     python3 port/online/system_link_game_test.py --drive-d DIR --mixed host   # a Windows host, POSIX clients
     python3 port/online/system_link_game_test.py --drive-d DIR --reuse    # keep an earlier link
     python3 port/online/system_link_game_test.py --drive-d DIR --mode game     # the pair only
@@ -173,6 +212,7 @@ import array
 import bisect
 import importlib.util
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -262,6 +302,71 @@ def output_levels(path):
         left, right = part[0::2], part[1::2]
         levels.append((sum(abs(a + b) for a, b in zip(left, right)) / (2 * block)) ** (1 / 3))
     return levels
+
+
+def raw_output_levels(path, rate, channels):
+    """output_levels for a file of 16-bit samples with no header, at the
+    rate and with the channels the stand-in's log gives for it (each
+    20 ms, from the mean size of the channels' mean)."""
+    with open(path, "rb") as f:
+        data = f.read()
+    block = rate // 50
+    count = len(data) // (2 * channels)
+    if not block or count < block:
+        return []
+    samples = array.array("h", data[:2 * channels * count])
+    if sys.byteorder != "little":
+        samples.byteswap()
+    levels = []
+    for i in range(0, count - block + 1, block):
+        part = samples[channels * i:channels * (i + block)]
+        if channels == 1:
+            levels.append((sum(abs(v) for v in part) / block) ** (1 / 3))
+        else:
+            levels.append((sum(abs(a + b) for a, b in zip(part[0::2], part[1::2])) / (2 * block)) ** (1 / 3))
+    return levels
+
+
+# --host-sound system: Wine with only the kernel sound library's driver,
+# no sound server, and that library's one device its null device (as
+# port/sound/test.py runs Wine's own wave calls); the lines a copy prints
+# when a device could not open or stopped; Wine's line for each library it
+# loads (WINEDEBUG +loaddll), and the two counted
+WINE_NULL_DEVICE = {"WINEDLLOVERRIDES": "winepulse.drv,wineoss.drv,winecoreaudio.drv=d",
+                    "PULSE_SERVER": "unix:/nonexistent/port-online-test"}
+NULL_DEVICE_CONFIG = "pcm.!default {\n    type null\n}\n"
+SYSTEM_WAVE_FAILURES = ("unavailable", "using silence", "nothing to play on", "nothing to record from",
+                        "output stopped", "cannot be written")
+WINE_LOADED = re.compile(r"loaddll.*Loaded L?\"([^\"]+)\"", re.I)
+SYSTEM_WAVE_LIBRARIES = ("winmm.dll", "winealsa.drv")
+
+# --host-sound: the stand-in's list of the devices it opened in a copy
+# (online_native_test_server.c's stand_in_log)
+WAVE_DEVICE_LINE = re.compile(r"^device (\d+) (opened|closed): (recording|playing), (\d+) a second, "
+                              r"(\d+) channels?, (\d+) bytes, (\d+) pauses$")
+
+
+def wave_devices(path):
+    """The stand-in's list: for each device number, its kind (recording or
+    playing), rate, channels, and at its close (when it was closed) the
+    bytes it took and its pauses; with the lines it could not read."""
+    devices, unread = {}, []
+    if not os.path.exists(path):
+        return devices, unread
+    with open(path, errors="replace") as f:
+        for line in f:
+            m = WAVE_DEVICE_LINE.match(line.strip())
+            if not m:
+                unread.append(line.strip())
+                continue
+            number = int(m.group(1))
+            entry = devices.setdefault(number, {"kind": m.group(3), "rate": int(m.group(4)),
+                                                "channels": int(m.group(5)), "opened": 0, "closed": None})
+            if m.group(2) == "opened":
+                entry["opened"] += 1
+            else:
+                entry["closed"] = (int(m.group(6)), int(m.group(7)))
+    return devices, unread
 
 
 def speech_heard(spoken, heard):
@@ -472,6 +577,14 @@ def main():
                     help="with --speak: the last client has no headset, so its game plays the host's talk on the "
                     "speakers (in the lobby, and in the map when it talks there); the sound device's voice source "
                     "must play it, and the copy's whole sound output (speakers.wav) must follow the file")
+    ap.add_argument("--host-sound", "--wave-devices", dest="host_sound", nargs="?", const="stand-in",
+                    choices=("stand-in", "system"), default=None,
+                    help="with --speak: every game copy plays its whole sound output, and its headset plays and "
+                    "records, through the host's own sound calls (the wave calls on Windows, the sound server's "
+                    "simple client library on a POSIX host), all of them from one library: the headset test's "
+                    "stand-in (stand-in, the default; named in both settings), whose files judge the earpiece's "
+                    "and the speakers' sound, or, with --windows, the system's own (system: Wine's, on the "
+                    "kernel sound library's null device; nothing judged but the devices' lines)")
     ap.add_argument("--late", action="store_true",
                     help="the last client joins when the others are in the game already (needs --clients 2 or 3)")
     ap.add_argument("--vanish", choices=("client", "host"), default=None,
@@ -524,6 +637,11 @@ def main():
                      % (SPEECH_BLOCKS_MOST // 50))
     if args.speakers and not args.speak:
         sys.exit("--speakers needs --speak FILE")
+    if args.host_sound and (not args.speak or args.mixed):
+        sys.exit("--host-sound needs --speak FILE, and every copy on one host (not --mixed)")
+    if args.host_sound == "system" and not args.windows:
+        sys.exit("--host-sound system needs --windows (Wine's wave calls on a null device; this machine's sound "
+                 "server is never used)")
     if args.late:
         if args.clients < 2 or args.voice or args.speak or args.no_end:
             sys.exit("--late needs --clients 2 or 3, and neither --voice, --speak nor --no-end")
@@ -585,6 +703,31 @@ def main():
                                       link_args)
     if exe is None:
         return finish(1)
+    # --host-sound: the headset test's stand-in for the host's sound calls:
+    # on Windows the wave calls' DLL, built by build_test.py for the same C
+    # library as the program; on a POSIX host the sound server's simple
+    # client library, built with the command build_test.py builds it with
+    wave_library = None
+    system_wave = args.host_sound == "system"
+    if args.host_sound == "stand-in" and args.windows:
+        p = step("build the wave stand-in (build_test.py --windows)",
+                 [sys.executable, os.path.join(HERE, "build_test.py"), "--windows", "--windows-library",
+                  args.windows_library, "--tag", args.tag + "-wave"])
+        wave_library = os.path.join(ROOT, "build", "port", args.tag + "-wave", "windows", "port_test_wave.dll")
+        if p.returncode or not os.path.exists(wave_library):
+            print(p.stdout[-2000:] + p.stderr[-2000:])
+            return finish(1)
+    elif args.host_sound == "stand-in":
+        build_test = load("online_build_test", os.path.join(HERE, "build_test.py"))
+        folder = os.path.join(ROOT, "build", "port", args.tag + "-sound")
+        os.makedirs(folder, exist_ok=True)
+        wave_library = os.path.join(folder, "port_test_sound.so")
+        p = step("build the sound server stand-in", build_test.RUNTIME_CC + [
+            build_test.NATIVE_FLAG, "-fPIC", "-shared", os.path.join(HERE, build_test.SERVER_SOURCE),
+            "-o", wave_library])
+        if p.returncode or not os.path.exists(wave_library):
+            print(p.stdout[-2000:] + p.stderr[-2000:])
+            return finish(1)
     wine = no_randomisation = None
     if args.windows or args.mixed:
         wine, no_randomisation, why_not = link_test.wine_command()
@@ -646,6 +789,11 @@ def main():
         run_env.pop("PORT_ONLINE_HEADSET_EARPIECE", None)
         run_env.pop("HALO2_PORT_SOUND_WAV", None)
         run_env.pop("PORT_TEST_SPEAKERS", None)
+        for key in ("HALO2_PORT_SOUND_OUTPUT", "HALO2_PORT_SOUND_WINDOWS_LIBRARY", "HALO2_PORT_SOUND_PULSE_LIBRARY",
+                    "PORT_ONLINE_HEADSET_LIBRARY",
+                    "PORT_TEST_SERVER_SPOKEN", "PORT_TEST_SERVER_HEARD", "PORT_TEST_SERVER_PLAYED",
+                    "PORT_TEST_SERVER_LOG", "ALSA_CONFIG_PATH", "WINEDLLOVERRIDES", "PULSE_SERVER"):
+            run_env.pop(key, None)
         run_env["PORT_TEST_VANISH"] = {None: "0", "client": "1", "host": "2"}[args.vanish]
         run_env["PORT_TEST_LATE"] = "1" if args.late else "0"
         run_env["PORT_TEST_SPEAK"] = "0"
@@ -659,6 +807,40 @@ def main():
                 run_env["HALO2_PORT_SOUND_WAV"] = os.path.join(folder, "speakers.wav")
             else:
                 run_env["PORT_ONLINE_HEADSET_EARPIECE"] = os.path.join(folder, "heard.wav")
+        if system_wave and name != "menu":
+            # the system's wave calls (Wine's) for both, on the kernel sound
+            # library's null device: no other driver, no sound server, one
+            # device that plays nothing; the library is named in neither
+            # setting
+            null_config = os.path.join(work, "null-device.conf")
+            if not os.path.exists(null_config):
+                with open(null_config, "w") as f:
+                    f.write(NULL_DEVICE_CONFIG)
+            run_env.update(HALO2_PORT_SOUND_OUTPUT="auto", ALSA_CONFIG_PATH=null_config, **WINE_NULL_DEVICE)
+            run_env.pop("HALO2_PORT_SOUND_WAV", None)
+            if name == "host" or not (args.speakers and name == speakers_copy):
+                run_env["PORT_ONLINE_HEADSET_EARPIECE"] = "host"
+            if name != "host" and not (args.speakers and name == speakers_copy):
+                run_env["PORT_ONLINE_HEADSET_MICROPHONE"] = "host"
+        if wave_library and name != "menu":
+            # one library for the sound output and the headset (the same
+            # name in both settings): the output plays to played.raw; an
+            # earpiece to heard.raw; a client's microphone records an empty
+            # file (silence); the host keeps the spoken file
+            run_env.update(HALO2_PORT_SOUND_OUTPUT="windows" if args.windows else "pulse",
+                           PORT_ONLINE_HEADSET_LIBRARY=wave_library,
+                           PORT_TEST_SERVER_PLAYED=os.path.join(folder, "played.raw"),
+                           PORT_TEST_SERVER_LOG=os.path.join(folder, "wave-devices.txt"))
+            run_env["HALO2_PORT_SOUND_WINDOWS_LIBRARY" if args.windows else
+                    "HALO2_PORT_SOUND_PULSE_LIBRARY"] = wave_library
+            run_env.pop("HALO2_PORT_SOUND_WAV", None)
+            if name == "host" or not (args.speakers and name == speakers_copy):
+                run_env["PORT_ONLINE_HEADSET_EARPIECE"] = "host"
+                run_env["PORT_TEST_SERVER_HEARD"] = os.path.join(folder, "heard.raw")
+            if name != "host" and not (args.speakers and name == speakers_copy):
+                open(os.path.join(folder, "quiet.raw"), "wb").close()
+                run_env["PORT_ONLINE_HEADSET_MICROPHONE"] = "host"
+                run_env["PORT_TEST_SERVER_SPOKEN"] = os.path.join(folder, "quiet.raw")
         run_env["PORT_TEST_MEMBERS"] = str(1 + args.clients)
         run_env["PORT_TEST_CLIENT"] = name[6:] or "1" if name.startswith("client") else "0"
         if others:
@@ -675,13 +857,18 @@ def main():
             # limit ends the copy (nothing here stops a Wine process)
             command = [wine, exe, argv[0], link_test.windows_path(argv[1])] + argv[2:]
             for key in ("HALO2_PORT_ROOT", "HALO2_PORT_DRIVE_D", "PORT_ONLINE_HEADSET_MICROPHONE",
-                        "PORT_ONLINE_HEADSET_EARPIECE", "HALO2_PORT_SOUND_WAV"):
-                if key in run_env:
+                        "PORT_ONLINE_HEADSET_EARPIECE", "HALO2_PORT_SOUND_WAV", "HALO2_PORT_SOUND_WINDOWS_LIBRARY",
+                        "PORT_ONLINE_HEADSET_LIBRARY", "PORT_TEST_SERVER_SPOKEN", "PORT_TEST_SERVER_HEARD",
+                        "PORT_TEST_SERVER_PLAYED", "PORT_TEST_SERVER_LOG"):
+                if key in run_env and run_env[key] != "host":
                     run_env[key] = link_test.windows_path(run_env[key])
             # the player's executable, when named as this machine names it
             if run_env.get("HALO2_PORT_XBE", "").startswith("/"):
                 run_env["HALO2_PORT_XBE"] = link_test.windows_path(run_env["HALO2_PORT_XBE"])
             run_env.update(WINEDEBUG="-all", HALO2_PORT_WINDOWS_SECONDS=str(args.seconds))
+            if system_wave and name != "menu":
+                # Wine's line for each library it loads
+                run_env["WINEDEBUG"] = "-all,+loaddll"
             extra["preexec_fn"] = no_randomisation
         output = open(os.path.join(folder, "output.txt"), "w")
         procs.append((name, base, output, folder, on_windows, subprocess.Popen(
@@ -733,47 +920,123 @@ def main():
                 name, len(places), "".join("\n  " + l[:160] for l in places[:8])))
         if code != 0:
             status = 1
-        heard = os.path.join(folder, "heard.wav")
-        if args.speak and args.speakers and name == speakers_copy:
-            output_wav = os.path.join(folder, "speakers.wav")
-            levels = output_levels(output_wav) if os.path.exists(output_wav) else []
+        heard = os.path.join(folder, "heard.raw" if wave_library else "heard.wav")
+        played = os.path.join(folder, "played.raw")
+        output_rate = output_channels = None
+        if wave_library and name != "menu":
+            # the stand-in's list: the sound output's device and the
+            # headset's, numbered in the process by the one copy's count
+            devices, unread = wave_devices(os.path.join(folder, "wave-devices.txt"))
+            numbers = sorted(devices)
+            outputs = [n for n in numbers if devices[n]["kind"] == "playing" and devices[n]["channels"] == 2]
+            earpieces = [n for n in numbers if devices[n]["kind"] == "playing" and devices[n]["rate"] == 8000 and
+                         devices[n]["channels"] == 1]
+            microphones = [n for n in numbers if devices[n]["kind"] == "recording"]
+            headset = not (args.speakers and name == speakers_copy)
+            problems = []
+            if unread:
+                problems.append("unread lines: " + " | ".join(unread[:3]))
+            if numbers != list(range(1, len(numbers) + 1)) or any(devices[n]["opened"] != 1 for n in numbers):
+                problems.append("the devices are not numbered once each from 1 in one count: %s" % numbers)
+            if not outputs:
+                problems.append("no sound output device")
+            if headset and not earpieces:
+                problems.append("no earpiece device")
+            if headset and name != "host" and not microphones:
+                problems.append("no microphone device")
+            if not headset and (earpieces or microphones):
+                problems.append("a headset device in the copy with no headset")
+            if outputs:
+                output_rate, output_channels = devices[outputs[0]]["rate"], devices[outputs[0]]["channels"]
+
+            def told(n):
+                d = devices[n]
+                closed = ("closed, %.1f s taken, %d pauses" % (d["closed"][0] / (2.0 * d["channels"] * d["rate"]),
+                                                               d["closed"][1])) if d["closed"] else "open at the end"
+                return "%d %s %d/%d (%s)" % (n, d["kind"], d["rate"], d["channels"], closed)
+            played_seconds = (os.path.getsize(played) / (4.0 * output_rate)) if output_rate and \
+                os.path.exists(played) else 0.0
+            print("%s: the host's sound devices from one library: %s; the sound output's file %.1f s%s" % (
+                name, ", ".join(told(n) for n in numbers) or "none", played_seconds,
+                (": FAIL (" + "; ".join(problems) + ")") if problems else ""))
+            if problems:
+                status = 1
+        if system_wave and name != "menu":
+            # nothing to hear: the copy's own lines on its devices, and
+            # Wine's line for each library it loaded
+            lines = [l.strip() for l in text.splitlines() if l.startswith(("sound:", "voice:"))]
+            bad = [l for l in lines if any(w in l for w in SYSTEM_WAVE_FAILURES)]
+            dropped = [l for l in lines if re.match(r"sound: windows output: \d+ underruns, \d+ frames dropped$", l)
+                       and not l.endswith(" 0 frames dropped")]
+            chose = "sound: auto output: windows" in lines
+            loads = dict((n, 0) for n in SYSTEM_WAVE_LIBRARIES)
+            for line in text.splitlines():
+                m = WINE_LOADED.search(line)
+                # the path as Wine writes it, its backslashes doubled
+                library = m.group(1).replace("\\", "/").split("/")[-1].lower() if m else None
+                if library in loads:
+                    loads[library] += 1
+            problems = (["a device that could not open or stopped"] if bad else []) + \
+                (["frames dropped"] if dropped else []) + \
+                ([] if chose else ["auto did not choose windows"]) + \
+                ["%s loaded %d times" % (n, c) for n, c in sorted(loads.items()) if c != 1]
+            print("%s: the system's wave calls: %s; loaded once each: %s%s" % (
+                name, " | ".join(lines) or "no line from the sound output or the headset",
+                ", ".join("%s %d" % (n, loads[n]) for n in SYSTEM_WAVE_LIBRARIES),
+                (": FAIL (" + "; ".join(problems) + ")") if problems else ""))
+            if problems:
+                status = 1
+        if system_wave and args.speak and name.startswith("client"):
+            print("%s: the earpiece and the speakers play on the null device: not judged" % name)
+        elif args.speak and args.speakers and name == speakers_copy:
+            output_wav = played if wave_library else os.path.join(folder, "speakers.wav")
+            if wave_library:
+                levels = raw_output_levels(output_wav, output_rate, output_channels) if output_rate and \
+                    os.path.exists(output_wav) else []
+            else:
+                levels = output_levels(output_wav) if os.path.exists(output_wav) else []
             alike, place = speech_heard(spoken, levels) if levels else (0.0, 0)
             parts = speech_heard_in_parts(spoken, levels, place) if levels and len(spoken) >= 2 * SPEECH_PART else []
             if parts:
                 # a long file: judged in its parts, as an earpiece's is
                 whole, alike = alike, sum(p[0] for p in parts) / len(parts)
-                print("%s: speakers.wav (the copy's whole sound output, %.1f s) follows the spoken file at %.2f of 1 in "
+                print("%s: %s (the copy's whole sound output, %.1f s) follows the spoken file at %.2f of 1 in "
                       "its %d parts of ten seconds (the worst at %.2f; they sit %+d to %+d ms from the whole's place), "
                       "and at %.2f as a whole, from %d ms on%s"
-                      % (name, len(levels) / 50.0, alike, len(parts), min(p[0] for p in parts),
+                      % (name, os.path.basename(output_wav), len(levels) / 50.0, alike, len(parts), min(p[0] for p in parts),
                          min(p[1] for p in parts), max(p[1] for p in parts), whole, place,
                          "" if alike >= SPEAKERS_ALIKE else ": FAIL"))
             else:
-                print("%s: speakers.wav (the copy's whole sound output, %.1f s) follows the spoken file at %.2f of 1, "
-                      "from %d ms on%s" % (name, len(levels) / 50.0, alike, place,
+                print("%s: %s (the copy's whole sound output, %.1f s) follows the spoken file at %.2f of 1, "
+                      "from %d ms on%s" % (name, os.path.basename(output_wav), len(levels) / 50.0, alike, place,
                                            "" if alike >= SPEAKERS_ALIKE else ": FAIL"))
             if alike < SPEAKERS_ALIKE:
                 status = 1
             if not args.keep_drives and os.path.exists(output_wav):
                 os.remove(output_wav)
         elif args.speak and name.startswith("client"):
-            levels = speech_levels(heard) if os.path.exists(heard) else []
+            levels = speech_levels(heard, 0 if wave_library else 44) if os.path.exists(heard) else []
             alike, place = speech_heard(spoken, levels) if levels else (0.0, 0)
             parts = speech_heard_in_parts(spoken, levels, place) if len(spoken) >= 2 * SPEECH_PART else []
             if parts:
                 # a long file: the parts decide, and the whole is printed beside them
                 whole, alike = alike, sum(p[0] for p in parts) / len(parts)
-                print("%s: heard.wav follows the spoken file at %.2f of 1 in its %d parts of ten seconds (the worst "
+                print("%s: %s follows the spoken file at %.2f of 1 in its %d parts of ten seconds (the worst "
                       "at %.2f; they sit %+d to %+d ms from the whole's place), and at %.2f as a whole, from %d ms on%s"
-                      % (name, alike, len(parts), min(p[0] for p in parts), min(p[1] for p in parts),
+                      % (name, os.path.basename(heard), alike, len(parts), min(p[0] for p in parts), min(p[1] for p in parts),
                          max(p[1] for p in parts), whole, place, "" if alike >= SPEECH_ALIKE else ": FAIL"))
             else:
-                print("%s: heard.wav follows the spoken file at %.2f of 1, from %d ms on%s" % (
-                    name, alike, place, "" if alike >= SPEECH_ALIKE else ": FAIL"))
+                print("%s: %s follows the spoken file at %.2f of 1, from %d ms on%s" % (
+                    name, os.path.basename(heard), alike, place, "" if alike >= SPEECH_ALIKE else ": FAIL"))
             if alike < SPEECH_ALIKE:
                 status = 1
             if not args.keep_drives and os.path.exists(heard):
                 os.remove(heard)
+        # the stand-in's sound files and its empty microphone file
+        if wave_library and not args.keep_drives:
+            for leftover in ("played.raw", "heard.raw", "quiet.raw"):
+                if os.path.exists(os.path.join(folder, leftover)):
+                    os.remove(os.path.join(folder, leftover))
         # the copy's caches, saves, preferences and fonts: not kept
         if not args.keep_drives:
             shutil.rmtree(os.path.join(folder, "root"), ignore_errors=True)

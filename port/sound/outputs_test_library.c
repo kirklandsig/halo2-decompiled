@@ -5,9 +5,16 @@
    Linux shared libraries), STAND_IN_WAVE the wave calls output_windows.c
    makes (a Windows DLL; test.py exports them under the system's names).
    Each plays at the pace of a real device on the host's clock (slower with
-   SOUND_STAND_IN_SLOW=N), writes every frame it takes, as raw stereo
+   SOUND_STAND_IN_SLOW=N; SOUND_STAND_IN_PPM=N plays N parts in a million
+   fast, or slow when N is below 0, as a device whose own clock is off the
+   host's), tells how much it holds not played yet (the kernel library's
+   delay, the server's latency), writes every frame it takes, as raw stereo
    16-bit words, to the file SOUND_STAND_IN_RECORD and its calls, one a
-   line, to that name with ".calls" added; a write that comes after the
+   line, to that name with ".calls" added (with SOUND_STAND_IN_APPEND=1
+   each device opened adds to both, so in a process that opens it more
+   than once each device's frames follow the last one's, and its close
+   line gives how many it took: a library unloaded at each close keeps
+   nothing of its own between devices); a write that comes after the
    device has played everything it took is listed too ("underrun" from the
    kernel library's, "dry" from the others, with how long the device had
    been dry in microseconds, the frames it took before, how long since the
@@ -41,6 +48,19 @@ enum { rate = 48000 };
 
 static FILE *frames_file, *calls_file;
 static unsigned slow;
+/* SOUND_STAND_IN_PPM, and the part of a microsecond carried from one
+   write's time to the next. (Each write's time once dropped its part of a
+   microsecond when no drift was asked for, which made the device fast by
+   up to a microsecond a write: through the wave output's short blocks
+   15 to 20 parts in a million, so that a long run's following repeated
+   frames for a drift the device did not have.) */
+static long ppm;
+static double carry_us;
+/* The frames given a time to play and those times added up, listed at the
+   close ("pace", frames and microseconds) so a test can see the pace kept
+   to the microsecond. */
+static unsigned long paced_frames;
+static double paced_us;
 static unsigned long fail_after, writes, taken;
 static uint64_t play_end; /* when everything taken will have played, in microseconds */
 static int started;
@@ -70,7 +90,8 @@ static uint64_t now_us(void)
    (under Wine a run of short sleeps lasts far longer than their sum). */
 static void sleep_frames(unsigned long frames)
 {
-    unsigned long us = frames * 1000 / (rate / 1000) * slow;
+    unsigned long us = ppm ? (unsigned long)(frames * 1e6 * slow / (rate * (1 + ppm * 1e-6)))
+                           : frames * 1000 / (rate / 1000) * slow;
     const struct timespec pause = {(time_t)(us / 1000000), (long)(us % 1000000) * 1000 + 1000};
     nanosleep(&pause, NULL);
 }
@@ -90,13 +111,22 @@ static void setup(void)
     const char *factor = getenv("SOUND_STAND_IN_SLOW");
     const char *fail = getenv("SOUND_STAND_IN_FAIL_AFTER");
     const char *hold = getenv("SOUND_STAND_IN_HOLD");
+    const char *pace = getenv("SOUND_STAND_IN_PPM");
+    const char *append = getenv("SOUND_STAND_IN_APPEND");
     if (record && *record && !frames_file) {
         char name[1024];
-        frames_file = fopen(record, "wb");
+        int adding = append && !strcmp(append, "1");
+        frames_file = fopen(record, adding ? "ab" : "wb");
         snprintf(name, sizeof(name), "%s.calls", record);
-        calls_file = fopen(name, "w");
+        calls_file = fopen(name, adding ? "a" : "w");
     }
     slow = factor && atoi(factor) > 0 ? (unsigned)atoi(factor) : 1;
+    ppm = pace ? strtol(pace, NULL, 10) : 0;
+    if (ppm <= -100000 || ppm >= 100000)
+        ppm = 0;
+    carry_us = 0;
+    paced_frames = 0;
+    paced_us = 0;
     fail_after = fail ? strtoul(fail, NULL, 10) : 0;
     writes = taken = 0;
     play_end = 0;
@@ -139,6 +169,10 @@ static int failing(void)
 static void finish(const char *what)
 {
     char line[96];
+    if (paced_frames) {
+        snprintf(line, sizeof(line), "pace %lu %.0f", paced_frames, paced_us);
+        note(line);
+    }
     snprintf(line, sizeof(line), "%s %lu", what, taken);
     note(line);
     if (frames_file)
@@ -153,7 +187,20 @@ static unsigned long ahead(void)
 {
     uint64_t now = now_us();
     unsigned long left = play_end > now + 60000000u ? 60000000u : play_end > now ? (unsigned long)(play_end - now) : 0;
+    if (ppm)
+        return (unsigned long)(left * (rate * (1 + ppm * 1e-6)) / 1e6 / slow);
     return left / slow * (rate / 1000) / 1000;
+}
+
+/* How long a number of frames plays, in microseconds. */
+static unsigned long play_us(unsigned long frames)
+{
+    double us = frames * 1e6 * slow / (rate * (1 + ppm * 1e-6)) + carry_us;
+    unsigned long whole = (unsigned long)us;
+    carry_us = us - whole;
+    paced_frames += frames;
+    paced_us += whole;
+    return whole;
 }
 
 /* A device that was given frames and has played them all has run dry:
@@ -183,7 +230,7 @@ static void take(const void *data, unsigned frames, unsigned long room)
     while (room && (unplayed = ahead()) != 0 && unplayed + frames > room)
         sleep_frames(unplayed + frames - room);
     uint64_t now = paused ? paused_at : now_us();
-    play_end = (play_end > now ? play_end : now) + (unsigned long)frames * slow * 1000 / (rate / 1000);
+    play_end = (play_end > now ? play_end : now) + play_us(frames);
     started = 1;
     taken += frames;
     /* a paused device holds all it took; a playing one what is still to play */
@@ -261,6 +308,14 @@ long snd_pcm_writei(struct stand_in_stream *s, const void *data, unsigned long f
     return (long)frames;
 }
 
+/* What it holds not played yet (not listed: it is asked at every write). */
+int snd_pcm_delay(struct stand_in_stream *s, long *frames)
+{
+    (void)s;
+    *frames = (long)ahead();
+    return 0;
+}
+
 int snd_pcm_recover(struct stand_in_stream *s, int error, int silent)
 {
     char line[48];
@@ -333,6 +388,17 @@ int pa_simple_write(struct stand_in_connection *c, const void *data, size_t byte
     ran_dry("dry");
     take(data, (unsigned)(bytes / 4), buffer_frames);
     return 0;
+}
+
+/* The time until the last frame taken plays, in microseconds (not listed:
+   it is asked at every write). */
+uint64_t pa_simple_get_latency(struct stand_in_connection *c, int *error)
+{
+    uint64_t now = now_us();
+    (void)c;
+    if (error)
+        *error = 0;
+    return play_end > now ? play_end - now : 0;
 }
 
 int pa_simple_drain(struct stand_in_connection *c, int *error)

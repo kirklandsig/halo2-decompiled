@@ -37,6 +37,11 @@
      of zeroed variables: the report names the five callers (the three
      functions above the one that crashed, main and the start-up), which
      lie further up the stack than the first 4096 words;
+   - "overflow": main calls a function that calls itself, each call with
+     1,000 bytes of variables, until the main thread's stack is gone: the
+     crash filter's line for the exception 0xc00000fd, with its twelve
+     callers, written once (by the filter's own thread, in the room the
+     start-up keeps at the stack's bottom), and status 3;
    - "abort": the C library's abort ends the program with status 3;
    - "timed" (with HALO2_PORT_WINDOWS_SECONDS=1): main registers its
      exit-time functions and sleeps 30 s; the start-up says it calls main,
@@ -46,6 +51,15 @@
    - "timed-hang": the same, but an exit-time function does not finish (it
      sleeps 30 s): the start-up's fallback ends the process with 5 a few
      seconds later, and the function's last line is never written;
+   - "timed-threads": as "timed", with a thread of the test's waiting
+     (it sleeps 30 s) with the word 0x7e57c0de on its stack, a few words
+     above its stack pointer: at the limit the start-up lists every thread
+     but its own, the main thread among them, each with its instruction
+     and stack pointers, its stack's top and its words (256 unless
+     HALO2_PORT_WINDOWS_STACK_WORDS says), and one line holds the word;
+     test.py checks the lines' form and count;
+   - "timed-words": the same with HALO2_PORT_WINDOWS_STACK_WORDS=3: no
+     thread's line gives more than 3 words, the main thread's exactly 3;
    - "timed-return" (with HALO2_PORT_WINDOWS_SECONDS=30): main returns 3 at
      once, while the time limit's thread waits: the program ends with 3
      and nothing about the limit is said;
@@ -305,6 +319,22 @@ static void __cdecl port_crash_thread(void *argument)
 	*(volatile int *)16 = argument != 0;
 }
 
+/* ---- a thread waiting with a known word on its stack (timed-threads) ---- */
+
+static volatile int port_marked_ready;
+
+static void __cdecl port_marked_thread(void *argument)
+{
+	volatile unsigned long marked[4];
+	marked[0] = 0x7e57c0deul;
+	marked[1] = 0x7e57c0deul;
+	marked[2] = (unsigned long)argument;
+	marked[3] = 0;
+	port_marked_ready = 1;
+	SleepEx(30000, 0);
+	marked[3] = marked[0];
+}
+
 /* ---- a crash deep in calls with large frames ---- */
 
 /* each level keeps 20 KB of zeroed variables below its caller's return
@@ -319,6 +349,22 @@ __attribute__((noinline)) static int port_deep(int level)
 		return room[0];
 	}
 	return port_deep(level - 1) + room[level];
+}
+
+/* ---- a stack overflow ---- */
+
+static volatile int port_overflow_never;
+
+/* each call keeps 1,000 bytes of variables and uses its callee's result
+   (no tail call), until the stack is gone */
+__attribute__((noinline)) static int port_overflow(int level)
+{
+	volatile char room[1000];
+	room[0] = (char)level;
+	room[999] = (char)level;
+	if (port_overflow_never)
+		return room[0];
+	return port_overflow(level + 1) + room[999];
 }
 
 /* ---- main ---- */
@@ -353,11 +399,25 @@ int __cdecl main(int argc, char **argv, char **environment)
 		/* the result used here, so main's call is no tail call */
 		return port_deep(3) + 1;
 	}
+	if (strcmp(mode, "overflow") == 0)
+	{
+		_flushall();
+		return port_overflow(0);
+	}
 	if (strcmp(mode, "abort") == 0)
 		abort();
 	if (strcmp(mode, "timed-return") == 0)
 		return 3;
 	port_main_thread = port_thread();
+	if (strcmp(mode, "timed-threads") == 0 || strcmp(mode, "timed-words") == 0)
+	{
+		int waited;
+		_beginthread(port_marked_thread, 0, 0);
+		for (waited = 0; waited < 2000 && !port_marked_ready; waited++)
+			SleepEx(1, 0);
+		port_check(port_marked_ready, "the marked thread waits");
+		mode = "timed";
+	}
 	if (strcmp(mode, "timed") == 0 || strcmp(mode, "timed-hang") == 0)
 	{
 		atexit(port_before);

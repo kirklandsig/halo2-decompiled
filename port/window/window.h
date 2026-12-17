@@ -90,6 +90,19 @@ struct port_window_status
 	unsigned long read_microseconds;        /* the calls before the game's reads of the port */
 	unsigned long worst_frame_microseconds; /* the longest single frame (its showing and events) */
 	char backend[96];         /* which window calls, and the library's video driver */
+	unsigned long undrawn;    /* frames handed to the open window but not drawn: it was hidden or minimised
+	                             (or the drawing failed); not counted in frames */
+	int refresh_wait;         /* 1 while each drawn frame's hand-over waits for the display's refresh
+	                             (HALO2_PORT_WINDOW_VSYNC=1, and the way of drawing has the wait) */
+	int refresh_hertz;        /* the display's refresh rate the backend told then, 0 when not known */
+	unsigned long wait_microseconds; /* the hand-overs' whole time while that wait was on: the wait,
+	                                    and the drawing a renderer leaves to its hand-over (a part of
+	                                    show_microseconds) */
+	int title_rate;           /* 1 when the title shows the game's frame rate (HALO2_PORT_WINDOW_TITLE_RATE=1) */
+	unsigned long title_updates;    /* the times the title was given a new rate (once a second at most) */
+	unsigned long title_frames;     /* the frames the last rate counted: handed to the window, drawn or not */
+	unsigned long title_microseconds; /* and the time they took by the window's clock */
+	char title[64];           /* the title as the window last set it (empty before the window opens) */
 };
 void PORT_WINDOW_CALL port_window_read_status(struct port_window_status *status);
 
