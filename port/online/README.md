@@ -28,7 +28,7 @@ source.
 | `online_service_test.cpp`, `online_service_test.py` | The online service past start-up, through the game's own code: one copy of the whole game with the switch on starts up with its link up, makes every sign-in, presence and service call it makes after start-up, the way its screens and frame make them, and checks that each answer leaves it offline cleanly (66 checks). The script builds it with `system_link_test.py`'s steps and runs it. |
 | `online_native_test.cpp`, `online_native_test_host.c`, `online_native_test_server.c` | The native test: 286 checks on the loopback interface, making the calls the way the game's callers do, including the accounts and sign-in (17, round 247), the online service's probe (4, round 249), a session's host and a client in two processes (with a port another socket holds: 2, round 249), the speakers (13, rounds 250 and 251), the system link broadcasts, and the voice engine driven as the game's voice code drives it (90 checks: the frames, their order when they come shuffled, voice mail as the voice message screen records and plays it, and the sound headset with sound files and with a sound server) and the worse link (10). The host file plays the far end of a TCP connection, which the game never does itself, sets the port's settings, makes and reads the sound files and starts the second process (a fork on a POSIX host; on Windows the program is started again, with what the client needs in its environment). The server file is a stand-in for the host's sound library, built as a library the test names: the sound server's client library on a POSIX host, the wave devices' on Windows. So the test never opens a real microphone. Since round 255 it also takes the sound device's output (any rate, one or two channels, and on Windows the output's pause and restart), so one copy of it can serve a whole game's sound output and headset at once (`system_link_game_test.py --host-sound`), and it numbers every stream it opens in one count for the process. |
 | `system_link_test.cpp`, `system_link_test_host.c`, `system_link_test.py` | The system link test: copies of the whole game (`port/link.py --online-native`) find each other on the loopback network through the game's own code, a host's session answering a client's system link search. In join mode the client then joins the session as the network squad browser does, with a stand-in for the one piece the port build lacks (the network's memory stage, named in the test and below), and checks that each stream names the message types by the object's address (round 250). The script links the game, builds the test in place of the port's start-up (its `build_program`, which the online service and game tests use too), and runs five copies. With `PORT_ONLINE_TEST_JOIN_FRAME_MS` the join runs at a slower frame (round 247, "Why a join fails" below). With `--windows` the copies are Windows programs under Wine (its `build_windows_program`, which the other two tests use too), and with `--mixed` some are and some are not (see "The whole game as a Windows program"). `system_link_test_host.c` is the whole-game tests' host side (sleeping, the clock, files, and a fault report that names every code address on the stack, which the game test uses, with a fix-up of aligned SSE moves at addresses not on a 16-byte boundary: stop 10). It has a Windows part, where the fix-up is the runtime's own. |
-| `system_link_game_test.cpp`, `system_link_game_test.py` | A system link game played through the game's own code, with the game's maps on each copy's `d:` drive (the user's own copy, read only): a host and one to three clients, each a copy of the whole game that runs the game's whole start-up and its main loop's pass without the drawing; one more copy loads the main menu as the game does first. In the map every copy walks its own player with a scripted gamepad; the host checks that every player walks on the ground, and each client that it has the players where the host has them and that the host has its own player's walk. The host then ends the game, takes the session back to the lobby and starts a second game. Each copy prints the steps it reaches and a `stop:` line where it stops (below), and counts the game's betrayal boot requests it sees in the map (round 250: none may come). With `--speak FILE --speakers` the last client has no headset, and its game must play the host's talk on its speakers, through the sound device (round 251). With `--host-sound` every copy's sound output and headset play through the host's own sound calls, one library serving both (round 255). With `--voice` every copy's walk keeps off drops, and the host's places for the voice turns keep 2 from the other players and out of the map's kill volumes (round 256). With `--actions 3` and `--actions 4` the host's places beside a vehicle and in front of one keep the same two rules, and a seat try gives each vehicle to one player for the whole try (round 257). The host also reports where the map's kill volumes stand against the vehicles; with `--kill-edge` it moves the fire's first vehicle to a kill volume's edge, so that the place rules must refuse places in the volume; a vehicle on its side or back is not used for the seat tries; and a copy's seat tries at a vehicle that no player got into in that seat window are set apart (rounds 258 and 260). The script asks `port/link.py` for its stand-in for stop 5, so with the player's executable in `HALO2_PORT_XBE` the test runs on the game source as it is (round 252). |
+| `system_link_game_test.cpp`, `system_link_game_test.py` | A system link game played through the game's own code, with the game's maps on each copy's `d:` drive (the user's own copy, read only): a host and one to three clients, each a copy of the whole game that runs the game's whole start-up and its main loop's pass without the drawing; one more copy loads the main menu as the game does first. In the map every copy walks its own player with a scripted gamepad; the host checks that every player walks on the ground, and each client that it has the players where the host has them and that the host has its own player's walk. The host then ends the game, takes the session back to the lobby and starts a second game. Each copy prints the steps it reaches and a `stop:` line where it stops (below), and counts the game's betrayal boot requests it sees in the map (round 250: none may come). With `--speak FILE --speakers` the last client has no headset, and its game must play the host's talk on its speakers, through the sound device (round 251). With `--host-sound` every copy's sound output and headset play through the host's own sound calls, one library serving both (round 255). With `--voice` every copy's walk keeps off drops, and the host's places for the voice turns keep 2 from the other players and out of the map's kill volumes (round 256). With `--actions 3` and `--actions 4` the host's places beside a vehicle and in front of one keep the same two rules, and a seat try gives each vehicle to one player for the whole try (round 257). The host also reports where the map's kill volumes stand against the vehicles; with `--kill-edge` it moves the fire's first vehicle to a kill volume's edge, so that the place rules must refuse places in the volume; a vehicle on its side or back is not used for the seat tries; and a copy's seat tries at a vehicle that no player got into in that seat window are set apart (rounds 258 and 260). The host puts a player for a seat try only at a place where the game's own seat-entry test would offer it a seat of that vehicle, and each copy prints what the game's own calls said of each try that got no seat (round 261). The script asks `port/link.py` for its stand-in for stop 5, so with the player's executable in `HALO2_PORT_XBE` the test runs on the game source as it is (round 252). |
 | `menu_run.py` | Copies of the whole game with the port's own start-up (`port/link.py`'s run image), driven through the game's menus on the loopback network (round 245; "The online service from the menus" below). Each copy follows a plan of presses made when it shows the screen a press is for: the runner reads the screens from the copy's memory (the window manager's screen objects, named by their classes' tables in the image) and tells `menu_pad.c` what to press. It keeps each copy's output with times, its frames as pictures, and a summary: the screens, the presses, the online service calls in order with the game functions that made them, the maps each copy's cache holds (round 246), and where the copy stopped. A run can start each copy with another run's map cache (`--root-from RUN/COPY --root-files GLOB`) and end once given cache slots hold finished copies (`--until-cached`). `--join-failures 1` stops a plan at its first failed join, and the plan `xbox-live-sign-in` signs a profile in with one of the port's accounts (round 247); `xbox-live-sign-in-cancel`, `-troubleshooter` and `-continue` answer what the game shows after it (round 248). The summary gives each copy's frame times, also over each join, and `--end-after-join` ends a run soon after its join (round 248). |
 | `menu_pad.c` | The gamepad for `menu_run.py`: with `PORT_ONLINE_MENU_PAD` naming a file, a thread plugs one gamepad in and makes each press a line added to the file asks for, through the runtime's backend calls: a hold of some seconds, or a tap that is down for exactly one of the game's reads of the gamepad (the menus repeat a dpad direction held 250 ms); a tap of up to four buttons in turn, each going down at the read the one before is let go (round 248: a move and a choice together). Host code; without the variable it does nothing. |
 | `build_test.py` | Builds the code and the tests: game files with `port/probe.py`'s command, host files with `RUNTIME_CC` (with SSE2 floating point since round 256, as the port's link builds them). It links them with the host's C library, runs the tests, and lists the names defined. With `--windows` it builds both tests as Windows programs instead, the way the port's Windows build builds this folder, and with `--wine` it runs them under Wine. |
@@ -1768,6 +1768,163 @@ exit, status 0, at 105.2 s. In all three the cache's task index stays
 NONE with its pointer 0, and `g_51e9c0` keeps its value. Frames took
 0.21 to 0.24 s each on a quiet machine. The link has one 0x2588-byte
 data object `g_4771c8` of that type, and no `g_479748`.
+
+## The seat tries judged by the game's own seat-entry test (round 261)
+
+Round 260 left misses on map E that no rule about places explained. The
+host put player 3 in the 2.5 gap between the end vehicle and the middle
+one; the copy turned to the nearer vehicle, held X and got no seat. A
+rule keeping places away from other vehicles would have contradicted
+map B, whose middle vehicle is entered from a place 1.75 from its
+neighbour. So round 261 reads the game's own seat-entry test and judges
+the table's places by it. With that, every seat run passed: 6 of 6 on
+map E, and every run on maps A, B, C, K and M.
+
+### What the game asks of a player who presses X
+
+The player's control asks the game every tick for the best thing the
+player could act on (`function_151110` 0x151110: the objects within the
+unit's radius and 3.4 of it), and the press acts on that
+(`function_151c90` 0x151c90). For a vehicle that is the best seat
+`function_c8bb0` 0xc8bb0 finds (through `function_c8ef0` 0xc8ef0). A
+seat is a candidate only when:
+
+1. **the unit may have it at all**: a player's unit (its +0x13c set)
+   none of a vehicle whose +0x134 has bit 12, and no seat whose flags
+   have bit 16; a seat with bit 9 only once the vehicle has a driver;
+2. **one of the seat's entry markers is in reach** (`function_c6fb0`
+   0xc6fb0, which tries `function_c9040` 0xc9040 on at most four):
+   - the marker is nearer the unit's eye point (`function_cafc0`
+     0xcafc0) than the seat's reach (+0x98);
+   - the angle between the unit's facing (+0x168) and the way to the
+     marker is no more than the seat's facing limit (+0xa0);
+   - the marker faces the unit: pi less the angle between the marker's
+     forward and that way is no more than the seat's cone (+0x9c);
+   - the unit's and the vehicle's speeds are no further apart than the
+     seat's +0xa4;
+3. the unit has an entry animation for the seat; and
+4. **`function_c92c0` 0xc92c0 lets it in**: the seat is free; the
+   weapons in the unit's two hands are right for it (flags bits 2 and
+   3); the riders are right for it: a grouped seat (bit 11) with a
+   partner seat (its +0x3e) needs a rider of another team in that seat
+   (these are the seats a player boards by), a grouped seat with no
+   partner and bit 14 needs such a rider aboard, and any other seat
+   needs no such rider aboard; and for a player, the line from its point
+   (`function_b9ef0` 0xb9ef0) to the vehicle's must be clear for the
+   game's ray with the flags 0x80080d.
+
+### What the first runs showed
+
+Each copy now prints one line for each try that got no seat (and its
+first three that got one), from the game's own calls made in every
+frame with X down. The line says in how many frames the game's search
+offered a seat, in how many the game's marker test held for a seat of
+the vehicle, and in how many `function_c92c0` then refused it. It also
+gives the nearest marker against its limits. The host prints, once a
+game, each low vehicle's seats as the test reads them: the flags, the
+reach and limits, and where the markers are in the vehicle's frame. The
+test's own copy of the marker test's place part agreed with the game's
+call in every frame of every run.
+
+In the first two runs on map E (SE1 and SE2, places judged by the
+markers alone), the game's search offered nothing in any of the 72 tries
+that got no seat. In 66 of them the game's marker test held in every
+frame with X down, but only for grouped seats, and `function_c92c0`
+refused those; in 3 it held in some frames, the same way; in 3 the
+player stood out of every marker's reach. The low vehicles of maps E
+and B have one seat open while nobody rides them, the driver's (seat
+0). The others are boarding seats, grouped with a partner. Seat 0's
+reach is 1.25:
+
+- On map E's middle vehicle and the end vehicle 1.9 from it (and on
+  map B's two end vehicles, of the same kind), seat 0's marker is near
+  the middle, faces back and has a cone of 1.92. It is reached from the
+  sides and from behind within about 1.25 of it, so the table's places
+  at 1.3 and 1.8 are out of reach.
+- On map E's other end vehicle, the one beside the gap, the marker is
+  0.34 behind the origin and 0.64 up, with a cone of 1.40, so it is
+  reached only from behind. The place in the gap, 0.9 on its left, is
+  outside that cone.
+
+The boarding seats' markers (reach 1.5 to 3) passed from almost
+anywhere, which is why judging by the markers alone refused nothing.
+
+### What the host does now
+
+For a seat try the host judges each place of the table by the game's
+test, after the place rules of rounds 256 and 257, and passes over a
+place it refuses, as it does a place in a kill volume:
+
+- **the seats**: those the unit may have (1) and that are open while
+  nobody rides the vehicle (4 without the line: no grouped seat with a
+  partner, none with bit 14, and the weapon bits by the game's own
+  weapon tests). A seat try only uses vehicles nobody rides;
+- **the marker** (2): the eye at the place, at the height a standing
+  player's eye point is above the ground (the host measures it on the
+  players: 0.63 to 0.64), facing the way its copy will turn it there
+  (towards the nearest vehicle a try may use, level), both at rest;
+- **the line** (4): from the unit's point at the place (0.37 to 0.38
+  above the ground) to the vehicle's, by the game's ray with the game's
+  flags.
+
+The host prints how many places the test refused in each try, and why
+it refused the first. The place rules' totals at the end of each game
+count them apart. A place from which its copy would turn to another
+vehicle is refused for the facing or the cone. On map B this happened
+in three of four games (its copy would turn to the middle vehicle, 1.19
+away). On map E the gap place is refused for the cone, and the player
+goes behind the end vehicle (1.3 back and to the side) and gets in at
+its first try.
+
+The fire's places (`--actions 4`) are not judged: its shooter takes a
+gunner's seat, and its runs passed before.
+
+### The runs (round 261)
+
+Four copies (`--clients 3`), each reading the player's executable in
+place (`HALO2_PORT_XBE`), on one POSIX link of the game source as it
+is. Seat runs: two games of 70 s; fire run: one game of 100 s. "Refused"
+counts the places the seat-entry test refused, game by game. "No seat"
+counts the copies' tries that got no seat. "Set apart" counts round
+260's tries at a vehicle no player got into in that window.
+
+| Run | Map | The test | Checks (host, clients) | Refused | No seat | Set apart | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| SE1 | E | markers alone | 49, 54, 52 of 54, 53 of 54 | 0, 0 | 46 | 21 | fail: two copies (boarding seats only in reach) |
+| SE2 | E | markers alone | 49, 54, 54, 52 of 54 | 0, 0 | 26 | 22 | fail: one copy (the same) |
+| SB1 | B, variant 5 | markers alone | 49, 54, 54, 54 | 1, 0 | 0 | 0 | pass |
+| SE3 | E | the whole test | 49, 54, 54, 54 | 2, 4 | 0 | 0 | pass |
+| SE4 | E | the whole test | 49, 54, 54, 54 | 2, 2 | 0 | 0 | pass |
+| SB2 | B, variant 5 | the whole test | 49, 54, 54, 54 | 1, 1 | 0 | 0 | pass |
+| SE5 | E | the whole test | 49, 54, 54, 54 | 2, 2 | 0 | 0 | pass |
+| SE6 | E | the whole test | 49, 54, 54, 54 | 2, 2 | 0 | 0 | pass |
+| SM1 | M | the whole test | 49, 54, 54, 54 | 0, 17 | 1 | 0 | pass (two players not put in one try, below) |
+| SE7 | E | the whole test | 49, 54, 54, 54 | 2, 2 | 1 | 0 | pass (the left-over player's lost try, below) |
+| SB3 | B, variant 5 | the whole test | 49, 54, 54, 54 | 0, 1 | 0 | 0 | pass |
+| KE1 | E | `--kill-edge` fire | 32, 30, 30, 30 | | | | pass: 3 of 3 cycles fired, 2 hurt; kill volume refusals 2 and 1, as in round 260 |
+| SC1 | C | the whole test | 49, 54, 54, 54 | 0, 0 | 0 | 0 | pass |
+| SK1 | K | the whole test | 49, 54, 54, 54 | 2, 2 | 0 | 0 | pass |
+| SA1 | A | the whole test | 49, 54, 54, 54 | 1, 1 | 0 | 0 | pass |
+| SE8 | E | the whole test | 49, 54, 54, 54 | 2, 2 | 1 | 0 | pass (as SE7) |
+
+With the whole test, every player that was put got in at its first try
+in every run. The three tries with no seat were at places the host had
+not given:
+
+- In SE7 and SE8 it was the host's own player, the one left over (four
+  players, three low vehicles). It stood 2.26 from the marker and held
+  X while the vehicle beside it went to another player, so round 257's
+  rule counted it as a lost try.
+- In SM1's second game the host found no place for two players in one
+  try (of the 24 places, 16 were within 2 of a player that stays and 8
+  failed the seat-entry test). One of them, standing 2.67 from the
+  marker, held X, and sat in its next try.
+
+No distance rule was added, and no try was set apart for the game's
+test, because the gap misses did not come back once the places were
+judged. Round 260's rules stay: tries at a vehicle no player got into
+in a seat window are set apart, and a vehicle on its side or back is
+not used.
 
 ## A system link game, as far as it goes
 
