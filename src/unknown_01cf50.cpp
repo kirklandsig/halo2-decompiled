@@ -7394,6 +7394,12 @@ void function_47ea0(short stage, byte flags);
 // stack byte, as the explicit forms were); diagnostic, the argument as `perspective && segments` 299 (1603 B: the
 // re-test is emitted, not folded); loop 2 through a `s_501e0 const *` element pointer for every field read 319; the
 // position copy ahead of the delta 317 (same code); the width taken ahead of the bounds 331 (1598 B). Body unchanged.
+// 2026-12-17 (317 to 237, fast screens and a full check): loop 2 through the shared helpers
+// together: the delta by vector3d_from_points3d, both depth bounds by PIN once both are formed,
+// the shifted position by point_offset_along_vector. One at a time each is 317. On that the
+// width with field_10 tested first 235 in one draw, 233 in both (not kept).
+// Still open: the per-iteration perspective test in loop 1 and loop 2's induction base
+// (ours points + 0xc, retail points + 0x10).
 // @retail 0x4f7e0
 bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, long bitmap,
     real cosine, real sine, bool segments, bool perspective, bool filtered)
@@ -7454,17 +7460,13 @@ bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, long 
             if (filtered)
             {
                 vector3f delta;
-                delta.i = g_4b9da0.x - points[i].field_0.x;
-                delta.j = g_4b9da0.y - points[i].field_0.y;
-                delta.k = g_4b9da0.z - points[i].field_0.z;
+                vector3d_from_points3d(&points[i].field_0, &g_4b9da0, &delta);
                 real depth = 0.0f - (g_4b9dac.i * delta.i + g_4b9dac.k * delta.k + g_4b9dac.j * delta.j);
                 point3f position = points[i].field_0;
                 real low = depth - points[i].field_10;
-                if (low < g_4b9de0) low = g_4b9de0;
-                else if (low > g_4b9de4) low = g_4b9de4;
                 real high = depth + points[i].field_10;
-                if (high < g_4b9de0) high = g_4b9de0;
-                else if (high > g_4b9de4) high = g_4b9de4;
+                low = PIN(low, g_4b9de0, g_4b9de4);
+                high = PIN(high, g_4b9de0, g_4b9de4);
                 if (high > low && depth != 0.0f)
                 {
                     real adjusted_depth;
@@ -7472,9 +7474,7 @@ bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, long 
                     {
                         real scale = (adjusted_depth / depth) * 0.0f + 1.0f;
                         real shift = 0.0f - (depth - adjusted_depth) * points[i].field_10;
-                        position.x = delta.i * shift + points[i].field_0.x;
-                        position.y = delta.j * shift + points[i].field_0.y;
-                        position.z = delta.k * shift + points[i].field_0.z;
+                        point_offset_along_vector(&points[i].field_0, &delta, shift, &position);
                         function_1c590((s_shader_cache *)g_51f0f0, *(long *)(*(byte **)(g_485a80 + 0x5c) + 0x84), 0);
                         function_1c710(g_51f0f0);
                         function_1cf50();
