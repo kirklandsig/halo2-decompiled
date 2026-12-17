@@ -168,6 +168,11 @@ extern "C" void __cdecl port_vulkan_texture_compare_counts(unsigned long counts[
    check (HALO2_PORT_VULKAN_TEXTURE_EPOCH=check) those it would leave out
    and of them with a change, and the epoch (graphics.h) */
 extern "C" void __cdecl port_vulkan_texture_epoch_counts(unsigned long long counts[4]);
+/* round 362: the busy tests of a texture or a surface that marked its own
+   memory, the kept textures all marks marked, the busy tests of a header
+   of type 0 and of any other kind that moved the whole epoch, and those
+   of a header of type 0 that marked its first page alone (graphics.h) */
+extern "C" void __cdecl port_busy_counts(unsigned long long counts[5]);
 /* round 359: the triangles' levels of detail on the flat stages alone
    (HALO2_PORT_VULKAN_FLAT_LODS) and with its check, compared */
 extern "C" void __cdecl port_vulkan_flat_lod_counts(unsigned long long counts[5]);

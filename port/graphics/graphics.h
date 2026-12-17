@@ -409,6 +409,25 @@ void port_raster_wait(void);
    (graphics_vulkan.c, HALO2_PORT_VULKAN_TEXTURE_EPOCH) */
 extern unsigned long port_memory_epoch;
 void port_memory_changes(void);
+/* round 362: the epoch moves for the memory from bits for bytes alone:
+   the kept textures over it (their bytes or their palette's) are
+   compared again at their next draw, whatever the epoch, and the others
+   keep theirs; how many it marked. A resource's busy test calls it for
+   the tested texture's or surface's own memory (graphics_resources.c's
+   port_busy_memory; HALO2_PORT_VULKAN_BUSY_OWN=0 moves the whole epoch
+   there, as before round 362). It holds where the game writes, after the
+   test, only the tested resource's memory until the next of the other
+   waits; a mark stays on a texture until its next compare, so a write
+   made any time after the test and before the texture's next draw is
+   seen at that draw */
+unsigned port_memory_changes_of(void const *bits, size_t bytes);
+/* round 362: the busy tests (graphics_resources.c's port_busy_memory):
+   those of a texture or a surface that marked its own memory, the kept
+   textures all marks marked, those of a header of type 0 (the geometry
+   cache's vertex words) that moved the whole epoch, those of any other
+   kind that did, and those of a header of type 0 that marked its first
+   page alone (HALO2_PORT_VULKAN_BUSY_OWN=2) */
+void port_busy_counts(unsigned long long counts[5]);
 /* the triangles the cull mode keeps (D3DRS_CULLMODE: 0 none, 0x901 drops
    those whose corners turn anticlockwise on the screen, 0x900 those that
    turn clockwise), packed to the front; how many are left */
@@ -1176,6 +1195,11 @@ void port_vulkan_lookup_counts(unsigned long long counts[3]);
    would have left out and of them those that found a change; and the
    epoch now (the epochs so far) */
 void port_vulkan_texture_epoch_counts(unsigned long long counts[4]);
+/* round 362: the kept textures whose kept copy's memory (from the first
+   byte of level 0 to past the last level of the last face) or palette
+   lies over the memory from bits for bytes: each compared again at its
+   next draw (port_memory_changes_of); how many */
+unsigned port_vulkan_memory_marked(void const *bits, size_t bytes);
 /* round 359 (lane 2's request 4 of its round 244): the triangles whose
    levels of detail were worked out on the flat stages alone
    (HALO2_PORT_VULKAN_FLAT_LODS), the stages worked out at each pixel

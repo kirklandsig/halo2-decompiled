@@ -3360,6 +3360,9 @@ struct port_vulkan_texture
 	size_t kept_size;                    /* and their count */
 	unsigned long compared_epoch;        /* round 357: the memory's epoch at which the kept copy was last found the
 	                                        memory's bytes (compared, or filled); 0 none */
+	BYTE const *kept_low, *kept_high;    /* round 362: the memory the kept copy was taken from, from the first byte
+	                                        of level 0 to past the last level of the last face (palette apart):
+	                                        port_vulkan_memory_marked */
 	VkImage image;
 	VkDeviceMemory memory;
 	VkImageView view;
@@ -4821,6 +4824,18 @@ static void port_vk_texture_keep(struct port_vulkan_texture *texture, struct por
 	DWORD hashed)
 {
 	size_t total = port_vk_texture_spans(s, levels, hashed, NULL, 0);
+	/* round 362: the memory port_vk_texture_spans takes them from (level 0
+	   of each face, then each later level of each face) */
+	size_t end = s->size + (size_t)(hashed ? hashed - 1 : 0) * s->face_bytes;
+	DWORD level;
+	for (level = 1; level < levels; level++)
+	{
+		size_t last = (size_t)(hashed ? hashed - 1 : 0) * s->face_bytes + s->mips[level].offset + s->mips[level].size;
+		if (last > end)
+			end = last;
+	}
+	texture->kept_low = s->bits;
+	texture->kept_high = s->bits + end;
 	if (!texture->kept || texture->kept_size != total)
 	{
 		free(texture->kept);
@@ -6747,6 +6762,33 @@ void port_vulkan_texture_epoch_counts(unsigned long long counts[4])
 		counts[i] = port_vk_epoch_counts[i];
 	counts[3] = port_memory_epoch;
 	pthread_mutex_unlock(&port_vulkan_lock);
+}
+
+/* round 362 (graphics.h): a mark sets the texture's epoch to none, so its
+   next draw compares its bytes with the kept copy (and with the epoch's
+   check that compare is not one the epoch would have left out) */
+unsigned port_vulkan_memory_marked(void const *bits, size_t bytes)
+{
+	BYTE const *low = (BYTE const *)bits, *high = low + bytes;
+	unsigned marked = 0;
+	int i;
+	pthread_mutex_lock(&port_vulkan_lock);
+	if (port_vulkan_state > 0)
+		for (i = 0; i < PORT_VULKAN_TEXTURES; i++)
+		{
+			struct port_vulkan_texture *texture = &port_vk_textures[i];
+			BYTE const *palette = (BYTE const *)texture->palette;
+			if (!texture->used || !texture->compared_epoch)
+				continue;
+			if ((texture->kept_low < high && low < texture->kept_high) ||
+				(palette && palette < high && low < palette + 256 * sizeof(DWORD)))
+			{
+				texture->compared_epoch = 0;
+				marked++;
+			}
+		}
+	pthread_mutex_unlock(&port_vulkan_lock);
+	return marked;
 }
 
 /* round 360: the textures' images of bytes (port_vk_texture_divisors): images made of bytes, of four floats

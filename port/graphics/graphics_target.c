@@ -216,6 +216,13 @@ void port_memory_changes(void)
 	port_memory_epoch++;
 }
 
+/* round 362: the epoch moved for some memory alone (graphics.h): only the
+   Vulkan backend keeps copies the epoch stands for */
+unsigned port_memory_changes_of(void const *bits, size_t bytes)
+{
+	return port_vulkan_on() ? port_vulkan_memory_marked(bits, bytes) : 0;
+}
+
 static int port_swizzled_open(struct port_target const *swizzled, struct port_target *rows)
 {
 	size_t bytes = (size_t)swizzled->width * swizzled->height * 4;
@@ -1274,6 +1281,15 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 				"epoch\t%llu, %llu, %llu, %llu\n", epochs[0], epochs[1], epochs[2], epochs[3]);
 		}
 		{
+			/* round 362: the busy tests (graphics_resources.c's port_busy_memory) */
+			unsigned long long busy[5];
+			port_busy_counts(busy);
+			PORT_NOTE(file, "resources' busy tests of a texture or a surface that marked its own memory alone, the kept "
+				"textures the marks marked, busy tests of the geometry's vertex words (type 0) and of any other kind that "
+				"moved the whole memory's epoch, and of the vertex words that marked their first page alone\t%llu, %llu, "
+				"%llu, %llu, %llu\n", busy[0], busy[1], busy[2], busy[3], busy[4]);
+		}
+		{
 			/* round 359: the levels of detail on the flat stages alone */
 			unsigned long long flat[5] = {0, 0, 0, 0, 0};
 			if (port_vulkan_on())
@@ -1897,6 +1913,18 @@ void port_target_present(void)
 	port_time_leave();
 }
 
+/* round 362: HALO2_PORT_VULKAN_PRESENT_EPOCH: unset or 1, a present moves
+   the memory's epoch (round 357); 0, it leaves it where it is, so a
+   texture drawn in several frames is compared again only after one of
+   the other waits. Off by default: it is exact only where the game
+   writes no texture's memory between two frames without one of those
+   waits (a lock, an unlock, a busy test of that memory, a block, a
+   callback, the device's busy test), which the game's code has not been
+   read for yet. A scratch copy that left the present's move out, with
+   the epoch's check, found no texture changed that it would have left
+   out over maps A to C (README.md, round 362). -1 not read yet */
+static int port_present_epoch = -1;
+
 static void port_target_present_timed(void)
 {
 	struct port_target target;
@@ -1904,8 +1932,15 @@ static void port_target_present_timed(void)
 	/* round 354: the frame holds every draw queued before the present */
 	port_target_counts.raster_waits_presenting++;
 	port_raster_wait();
-	/* round 357: a present ends the frame's epoch (graphics.h) */
-	port_memory_changes();
+	/* round 357: a present ends the frame's epoch (graphics.h); round
+	   362: unless HALO2_PORT_VULKAN_PRESENT_EPOCH is 0 (above) */
+	if (port_present_epoch < 0)
+	{
+		char const *v = getenv("HALO2_PORT_VULKAN_PRESENT_EPOCH");
+		port_present_epoch = !(v && v[0] == '0' && !v[1]);
+	}
+	if (port_present_epoch)
+		port_memory_changes();
 	if (!port_back_buffer_target(&target))
 		return;
 	port_window_copied = 0;
