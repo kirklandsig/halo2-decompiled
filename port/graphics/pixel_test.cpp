@@ -4080,6 +4080,122 @@ int main()
 			(unsigned long)checksum((unsigned char const *)g_expected, g_width * g_height * 4));
 	}
 
+	/* ---- frame 11 (round 360): every texture format the game's bitmaps
+	   are made in (g_450768's device formats, swizzled and linear: the
+	   alpha alone, the greys, the grey that is the alpha too, alpha above
+	   grey, 5-6-5, 1-5-5-5, 4-4-4-4, the words with and without alpha, the
+	   three block formats and the palette), each a 16 x 16 texture of
+	   random bytes (a random palette), drawn twice: through the point
+	   filter four pixels a texel, and through the linear filter off its
+	   texel grid, wrapped, so each channel is read alone and weighed. On
+	   Vulkan with HALO2_PORT_VULKAN_TEXTURE_BYTES=1 these are the
+	   backend's images of bytes, each channel divided by its own divisor
+	   (255, 63, 31 or 15) in the shaders. No copy: the
+	   frame the backend drew must be the software path's, pixel for
+	   pixel ---- */
+	{
+		static DWORD const formats[22] = { 0x19, 0x00, 0x01, 0x1a, 0x05, 0x02, 0x04, 0x07, 0x06, 0x0c, 0x0e, 0x0f, 0x0b,
+			0x1f, 0x13, 0x1b, 0x20, 0x11, 0x10, 0x1d, 0x1e, 0x12 };
+		clear(0xff000000);
+		D3DDevice_LoadVertexShaderProgram(game_program, 0);
+		D3DDevice_SelectVertexShaderDirect(NULL, 0);
+		D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+		D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+		D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
+		D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
+		D3DDevice_SetRenderState(D3DRS_FOGENABLE, 0);
+		D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+		stencil_mode(0);
+		DWORD seed = 20261216u;
+		D3DPalette *palette = D3DDevice_CreatePalette2((D3DPALETTESIZE)3);
+		{
+			D3DCOLOR *colors = D3DPalette_Lock2(palette, 0);
+			for (DWORD i = 0; i < 256; i++)
+			{
+				seed = seed * 1664525u + 1013904223u;
+				colors[i] = seed;
+			}
+			D3DPalette_Unlock(palette);
+		}
+		plain_program(1, 8);
+		for (int n = 0; n < 22; n++)
+		{
+			DWORD format = formats[n];
+			bool linear = format >= 0x10, block = format == 0x0c || format == 0x0e || format == 0x0f;
+			D3DTexture *texture = D3DDevice_CreateTexture2(16, 16, 1, 1, 0, (D3DFORMAT)format, D3DRTYPE_TEXTURE);
+			D3DLOCKED_RECT locked;
+			D3DTexture_LockRect(texture, 0, &locked, NULL, 0);
+			for (DWORD at = 0; at < (DWORD)locked.Pitch * (block ? 4u : 16u); at++)
+			{
+				seed = seed * 1664525u + 1013904223u;
+				((BYTE *)locked.pBits)[at] = (BYTE)(seed >> 24);
+			}
+			D3DTexture_UnlockRect(texture, 0);
+			D3DDevice_SetTexture(0, (D3DBaseTexture *)texture);
+			D3DDevice_SetPalette(0, format == 0x0b ? palette : NULL);
+			/* a linear texture's coordinates in texels, a swizzled one's
+			   in fractions of its size */
+			float scale = linear ? 1.0f : 1.0f / 16.0f;
+			float x = 8.0f + 78.0f * (float)((2 * n) % 8), y = 8.0f + 78.0f * (float)((2 * n) / 8);
+			sampler_states(0, 1, 1);
+			set_text_registers(0.25f * scale, 0.25f * scale);
+			glyph(x, y, 64.0f, 64.0f, 0.0f, 0.0f, 0xffffffff);
+			x = 8.0f + 78.0f * (float)((2 * n + 1) % 8);
+			y = 8.0f + 78.0f * (float)((2 * n + 1) / 8);
+			sampler_states(0, 2, 1);
+			set_text_registers(37.0f / 64.0f * scale, 29.0f / 64.0f * scale);
+			glyph(x, y, 64.0f, 64.0f, (float)(5 * n), (float)(3 * n), 0xffffffff);
+			D3DDevice_SetTexture(0, NULL);
+			D3DDevice_SetPalette(0, NULL);
+			D3DResource_Release(texture);
+		}
+		sampler_states(0, 1);
+		unsigned bytes = g_width * g_height * 4;
+		port_backend_read_back_buffer(g_read, bytes);
+		printf("drawn %d %08lx\n", g_frames + 1, (unsigned long)checksum(g_read, bytes));
+		{
+			unsigned long apart = 0, lit = 0;
+			int most = 0;
+			D3DLOCKED_RECT locked;
+			D3DSurface_LockRect(g_back, &locked, NULL, 0);
+			for (DWORD y = 0; y < g_height; y++)
+				for (DWORD x = 0; x < g_width; x++)
+				{
+					DWORD a = ((DWORD *)((BYTE *)locked.pBits + y * locked.Pitch))[x], b = ((DWORD *)g_read)[y * g_width + x];
+					if ((b & 0xffffffu) != 0)
+						lit++;
+					if (a == b)
+						continue;
+					/* the first few where the two paths differ */
+					if (apart < 8)
+						printf("differs at %lu %lu: the memory %08lx, the backend %08lx\n", (unsigned long)x,
+							(unsigned long)y, (unsigned long)a, (unsigned long)b);
+					apart++;
+					for (int shift = 0; shift < 32; shift += 8)
+					{
+						int d = (int)((a >> shift) & 0xff) - (int)((b >> shift) & 0xff);
+						if (d < 0)
+							d = -d;
+						if (d > most)
+							most = d;
+					}
+				}
+			D3DSurface_UnlockRect(g_back);
+			printf("apart %d %lu pixels, by at most %d\n", g_frames + 1, apart, most);
+			TEST_CHECK("pixel", "random texels in each of the game's texture formats (swizzled and linear, the blocks and "
+				"the palette among them) through the point and the linear filter: the quads are drawn, and the frame the "
+				"backend drew is the software path's pixel for pixel (at most a step apart where the host device "
+				"weighs, HALO2_PORT_VULKAN_HOST_WEIGHING)",
+				(checking && !port_vulkan_weighs() ? most <= 1 : apart == 0) && lit > 44u * 64u * 60u);
+		}
+		memcpy(g_expected, g_read, bytes);
+		D3DResource_Release(palette);
+		D3DDevice_Swap(0);
+		g_frames++;
+		printf("frame %d %lu %lu %08lx\n", g_frames, (unsigned long)g_width, (unsigned long)g_height,
+			(unsigned long)checksum((unsigned char const *)g_expected, g_width * g_height * 4));
+	}
+
 	/* ---- the totals ---- */
 	{
 		unsigned long counts[8];
@@ -4162,6 +4278,17 @@ int main()
 		port_vulkan_flat_lod_counts(flat);
 		printf("flat lods %llu %llu %llu %llu %llu\n", flat[0], flat[1], flat[2], flat[3], flat[4]);
 	}
+	/* round 360: the textures' images of bytes: made of bytes, of four
+	   floats, fillings of bytes, made again of floats, for test.py */
+	{
+		unsigned long long counts[4] = {0, 0, 0, 0};
+		port_vulkan_texture_byte_counts(counts);
+		printf("texture bytes %llu %llu %llu %llu\n", counts[0], counts[1], counts[2], counts[3]);
+	}
+	/* round 360: the shaders read the triangle's flat numbers from their
+	   subgroup's first lane (1) or each lane's own (0), for test.py; round
+	   361: and the subgroup's lanes then (0 where they do not) */
+	printf("first lane %d %lu\n", port_vulkan_first_lane(), port_vulkan_subgroup_lanes());
 	printf("done %d failures\n", test_failures);
 	return test_failures ? 1 : 0;
 }

@@ -455,7 +455,28 @@ static void port_stream_read_vertex(UINT index, float registers[PORT_VERTEX_REGI
 		switch (read->type)
 		{
 		case 2:
-			memcpy(value, p, read->count * sizeof(float));
+			/* round 361: each float's four bytes copied on their own, in
+			   line, the last first (count is 1 to 4), where one copy of
+			   count floats was a call of the C library's for every
+			   attribute of every vertex (on map A the main thread's third
+			   largest share of its copies); the same bytes. Written out,
+			   not as a loop, which the compiler would make that call
+			   again */
+			switch (read->count)
+			{
+			case 4:
+				memcpy(&value[3], p + 12, sizeof(float));
+				/* fall through */
+			case 3:
+				memcpy(&value[2], p + 8, sizeof(float));
+				/* fall through */
+			case 2:
+				memcpy(&value[1], p + 4, sizeof(float));
+				/* fall through */
+			default:
+				memcpy(&value[0], p, sizeof(float));
+				break;
+			}
 			break;
 		case 0:
 			value[0] = (float)p[2] / 255.0f;

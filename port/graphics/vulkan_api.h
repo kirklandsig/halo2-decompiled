@@ -57,6 +57,7 @@ typedef uint32_t VkBool32;
 #define VK_QUEUE_FAMILY_IGNORED (~0u)
 /* version 1.0.0: major << 22 | minor << 12 | patch */
 #define VK_API_VERSION_1_0 ((uint32_t)1 << 22)
+#define VK_API_VERSION_1_1 ((uint32_t)1 << 22 | (uint32_t)1 << 12)   /* round 360: the subgroup reads */
 
 /* ---- constants (the specification's values) ---- */
 
@@ -152,6 +153,7 @@ typedef uint32_t VkBool32;
 #define VK_SHADER_STAGE_FRAGMENT_BIT 0x10
 #define VK_FORMAT_R32G32B32A32_SFLOAT 109
 #define VK_FORMAT_R32_SFLOAT 100        /* round 353: a shadow map's raw depths */
+#define VK_FORMAT_R8G8B8A8_UNORM 37     /* round 360: a texture's image of bytes, red first */
 #define VK_VERTEX_INPUT_RATE_VERTEX 0
 #define VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST 3
 #define VK_POLYGON_MODE_FILL 0
@@ -294,6 +296,30 @@ typedef struct port_vk_physical_device_properties
 		uint8_t limits_and_sparse_properties[2048];
 	} rest;
 } port_vk_physical_device_properties;
+
+/* round 361: Vulkan 1.1's second call for the properties, with the
+   subgroups' properties chained to it: the size of a subgroup, the stages
+   and the operations the device's subgroups have (the first lane's
+   broadcast is a ballot operation) */
+#define VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2 1000059001
+#define VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES 1000094000
+#define VK_SUBGROUP_FEATURE_BASIC_BIT 0x1
+#define VK_SUBGROUP_FEATURE_BALLOT_BIT 0x8
+typedef struct VkPhysicalDeviceSubgroupProperties
+{
+	uint32_t sType;
+	void *pNext;
+	uint32_t subgroupSize;
+	VkFlags supportedStages;
+	VkFlags supportedOperations;
+	VkBool32 quadOperationsInFragmentShader;
+} VkPhysicalDeviceSubgroupProperties;
+typedef struct port_vk_physical_device_properties2
+{
+	uint32_t sType;
+	void *pNext;
+	port_vk_physical_device_properties properties;
+} port_vk_physical_device_properties2;
 
 typedef struct VkQueueFamilyProperties
 {

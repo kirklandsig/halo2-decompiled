@@ -130,10 +130,38 @@ PORT_VULKAN_CALLS(PORT_VULKAN_POINTER)
 static pthread_mutex_t port_vulkan_lock = PTHREAD_MUTEX_INITIALIZER;
 static int port_vulkan_state;            /* 0 not tried yet, 1 on, -1 off */
 static int port_vulkan_check;            /* HALO2_PORT_GRAPHICS_CHECK: the memory kept alongside and compared */
+/* round 361: a copy of a size fixed when compiled, made in line where
+   the compiler can promise it (a copy the triangle loop makes for every
+   triangle, which the compiler would otherwise leave to the C library's
+   call above 128 bytes); the same bytes as memcpy's */
+#if defined(__has_builtin)
+#if __has_builtin(__builtin_memcpy_inline)
+#define PORT_VK_COPY_INLINE(to, from, size) __builtin_memcpy_inline((to), (from), (size))
+#endif
+#endif
+#ifndef PORT_VK_COPY_INLINE
+#define PORT_VK_COPY_INLINE(to, from, size) memcpy((to), (from), (size))
+#endif
+
 static void *port_vulkan_library;
 static char port_vulkan_name[256];
 
 static VkInstance port_vk_instance;
+/* round 360: HALO2_PORT_VULKAN_FIRST_LANE: unset or 1, the pixel stage's
+   shaders read the triangle's flat numbers (its place in the corners'
+   buffer among them) from their subgroup's first lane (port_shader_key's
+   first_lane), on a host device that shades one triangle's pixels alone
+   in a subgroup: llvmpipe, which calls its fragment shader for one
+   triangle's block of pixels at a time (on another device a subgroup may
+   hold pixels of several triangles, so none there); the instance asks for
+   Vulkan 1.1 where the loader has it, and the device must give 1.1 too
+   (SPIR-V 1.3's subgroup reads). 0: never, and the instance at 1.0 as
+   before. port_vk_first_lane: set when the shaders do (round 361: and
+   where the device's subgroup properties have the reads in the fragment
+   stage); port_vk_subgroup_size: the subgroup's lanes the device gives
+   then (for the notes) */
+static int port_vk_first_lane, port_vk_instance_11;
+static uint32_t port_vk_subgroup_size;
 static VkPhysicalDevice port_vk_physical;
 /* the visibility tests' queries: the pool (made when a test first counts),
    the queries recorded since the host device last finished its commands,
@@ -446,6 +474,35 @@ static int port_vulkan_pick(void)
 			properties.rest.limits.maxFragmentInputComponents < 4 * (PORT_VULKAN_CORNER_VECTORS - 1))
 			return port_vulkan_fail("the Vulkan device passes fewer parts from the vertex shader to the fragment shader "
 				"than the pixel stage's corner has (92)");
+		/* round 360: the subgroup reads on llvmpipe at Vulkan 1.1 */
+		properties.deviceName[sizeof(properties.deviceName) - 1] = 0;
+		port_vk_first_lane = port_vk_instance_11 && properties.apiVersion >= VK_API_VERSION_1_1 &&
+			strstr(properties.deviceName, "llvmpipe") != NULL;
+		/* round 361: and only where the device's subgroups have the reads
+		   the shaders use in the fragment stage (the basic operations, and
+		   the ballot operations, the first lane's broadcast among them), as
+		   Vulkan 1.1 asks before a shader uses them: the subgroups'
+		   properties, through the properties' second call, looked up by
+		   name (a loader without it: no first lane) */
+		if (port_vk_first_lane)
+		{
+			void (PORT_VKAPI *properties2_of)(VkPhysicalDevice, port_vk_physical_device_properties2 *) =
+				(void (PORT_VKAPI *)(VkPhysicalDevice, port_vk_physical_device_properties2 *))dlsym(port_vulkan_library,
+					"vkGetPhysicalDeviceProperties2");
+			static port_vk_physical_device_properties2 properties2;
+			VkPhysicalDeviceSubgroupProperties subgroups;
+			VkFlags wanted_operations = VK_SUBGROUP_FEATURE_BASIC_BIT | VK_SUBGROUP_FEATURE_BALLOT_BIT;
+			memset(&properties2, 0, sizeof(properties2));
+			memset(&subgroups, 0, sizeof(subgroups));
+			properties2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+			properties2.pNext = &subgroups;
+			subgroups.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES;
+			if (properties2_of)
+				properties2_of(port_vk_physical, &properties2);
+			port_vk_first_lane = properties2_of && (subgroups.supportedStages & VK_SHADER_STAGE_FRAGMENT_BIT) &&
+				(subgroups.supportedOperations & wanted_operations) == wanted_operations;
+			port_vk_subgroup_size = subgroups.subgroupSize;
+		}
 	}
 	family_count = 0;
 	vkGetPhysicalDeviceQueueFamilyProperties(port_vk_physical, &family_count, NULL);
@@ -540,6 +597,19 @@ static int port_vulkan_start(void)
 	application.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
 	application.pApplicationName = "halo2-port";
 	application.apiVersion = VK_API_VERSION_1_0;
+	/* round 360: Vulkan 1.1 where the loader has it, for the subgroup reads
+	   (port_vk_first_lane) */
+	{
+		char const *asked = getenv("HALO2_PORT_VULKAN_FIRST_LANE");
+		VkResult (PORT_VKAPI *enumerate)(uint32_t *) =
+			(VkResult (PORT_VKAPI *)(uint32_t *))dlsym(port_vulkan_library, "vkEnumerateInstanceVersion");
+		uint32_t version = 0;
+		port_vk_first_lane = 0;
+		port_vk_instance_11 = !(asked && !strcmp(asked, "0")) && enumerate && enumerate(&version) == VK_SUCCESS &&
+			version >= VK_API_VERSION_1_1;
+		if (port_vk_instance_11)
+			application.apiVersion = VK_API_VERSION_1_1;
+	}
 	memset(&instance_info, 0, sizeof(instance_info));
 	instance_info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
 	instance_info.pApplicationInfo = &application;
@@ -781,6 +851,20 @@ int port_vulkan_on(void)
 int port_vulkan_weighs(void)
 {
 	return port_vulkan_on() && port_vk_weigh;
+}
+
+/* round 360: 1 where the pixel stage's shaders read the triangle's flat
+   numbers from their subgroup's first lane (port_vk_first_lane) */
+int port_vulkan_first_lane(void)
+{
+	return port_vulkan_on() && port_vk_first_lane;
+}
+
+/* round 361: the lanes of the device's subgroup where the shaders read
+   the first lane (port_vk_subgroup_size), else 0 */
+unsigned long port_vulkan_subgroup_lanes(void)
+{
+	return port_vulkan_on() && port_vk_first_lane ? (unsigned long)port_vk_subgroup_size : 0;
 }
 
 int port_vulkan_checking(void)
@@ -2890,6 +2974,7 @@ static int port_vk_shader_of(struct port_pixel_state const *state, int depth_pas
 	port_shader_key_of(state, &key);
 	key.weigh = port_vk_weigh;
 	key.wide_integers = port_vk_wide_integers;
+	key.first_lane = (DWORD)port_vk_first_lane;
 	key.depth_read = port_vk_depth_read_of(state, depth_pass);
 	if (port_vk_blend_reads && state->blend)
 	{
@@ -3240,7 +3325,7 @@ int port_vulkan_clear_some(struct port_target const *target, DWORD x, DWORD y, D
 #define PORT_VULKAN_SAMPLERS 64
 #define PORT_VULKAN_UNIFORM_SLOTS 4096           /* draws between two waits for the host device (round 349:
                                                     4096, was 1024, with the corners' room) */
-#define PORT_VULKAN_UNIFORM_SLOT 1024            /* 50 vectors of four floats (graphics_shader.c), rounded up to
+#define PORT_VULKAN_UNIFORM_SLOT 1024            /* 54 vectors of four floats (graphics_shader.c), rounded up to
                                                     256 bytes, the largest alignment a host may ask of a slot */
 #define PORT_VULKAN_PIPELINES 2048
 /* round 354: a pixel stage triangle in the corners' buffer: its three
@@ -3292,6 +3377,9 @@ struct port_vulkan_texture
 	unsigned long snapshot_changes;      /* round 353: and the target's change stamp then */
 	int raw_depths;                      /* round 353: a shadow map's raw depths (a float a texel, read in all
 	                                        four parts: port_vk_depth_colour) */
+	DWORD texel_bytes;                   /* round 360: a texture's image: 4 bytes a texel (each channel a whole
+	                                        number the shaders divide by its divisor), 16 four floats */
+	float divisors[4];                   /* round 360: each channel's divisor, red first (an image of bytes) */
 };
 static struct port_vulkan_texture port_vk_textures[PORT_VULKAN_TEXTURES];
 static size_t port_vk_texture_total;
@@ -3309,6 +3397,9 @@ static int port_vk_texture_compares = -1;
    that found a change (each a texture the rule would have drawn from old bytes). -1 not read yet */
 static int port_vk_texture_epochs = -1;
 static unsigned long long port_vk_epoch_counts[3];   /* left out; with the check: would be left out, of them changed */
+/* round 360: HALO2_PORT_VULKAN_TEXTURE_BYTES (port_vk_texture_bytes_on, below): 1 textures as images of bytes
+   where they are whole numbers, 0 four floats; -1 not read yet */
+static int port_vk_texture_bytes_mode = -1;
 static unsigned long port_vk_compare_count[3];
 
 struct port_vulkan_sampler
@@ -3425,6 +3516,12 @@ static int port_vk_pixel_draw_ready(void)
 			"stays in the software path");
 		return 0;
 	}
+	/* round 360: the images of bytes (port_vk_texture_divisors), where
+	   the host device reads them; else four floats for every texture */
+	memset(&properties, 0, sizeof(properties));
+	vkGetPhysicalDeviceFormatProperties(port_vk_physical, VK_FORMAT_R8G8B8A8_UNORM, &properties);
+	if ((properties.optimalTilingFeatures & wanted) != wanted)
+		port_vk_texture_bytes_mode = 0;
 	port_vk_pipeline_table = calloc(PORT_VULKAN_PIPELINES, sizeof(*port_vk_pipeline_table));
 	if (!port_vk_pipeline_table ||
 		!port_vk_host_buffer((VkDeviceSize)PORT_VULKAN_UNIFORM_SLOTS * PORT_VULKAN_UNIFORM_SLOT * PORT_VULKAN_SUBMITS,
@@ -4390,6 +4487,138 @@ static struct port_vulkan_texture *port_vk_target_texture(struct port_sampler co
 	return texture;
 }
 
+/* round 360: textures as images of bytes. The software path's texel reads
+   (graphics_pixel.c's port_texel_bytes and port_block_texel, which
+   port_sampler_decode runs over a level) give each channel of the formats
+   below as a whole number k over that channel's divisor d, k from 0 to d:
+   its tables port_over_255, port_over_63, port_over_31 and port_over_15
+   hold the single-precision divisions (1.0 is 255 over 255, 0.0 is 0 over
+   255). Such a texture's image is one of bytes (VK_FORMAT_R8G8B8A8_UNORM,
+   red first) holding each k; the fragment shaders take each k back from
+   the byte read and divide it by its channel's divisor (graphics_shader.c's
+   port_tap_bytes_ids, as for a render target's own image, with each
+   stage's divisors in the uniforms: port_vk_pixel_uniforms), the same
+   single-precision division, so the same value as the software path's. A
+   texel is a quarter of the bytes. llvmpipe reads a byte texel for eight
+   pixels with one gather instruction and a four-float texel a pixel at a
+   time with plain loads; on the host measured (README, round 360) the
+   gather is the slower, and with the division the byte images cost 2 to
+   7% more of the host device's time on map C, so they are off by default.
+   Every channel of every texel is checked as it is written (k over
+   d must be the decoded value, bit for bit); a texture with one that is
+   not is made again of four floats, and its format is not made of bytes
+   again. Four floats stay for a volume (port_level3_ids reads its own
+   texels), a depth texture's raw depths and any other format.
+   HALO2_PORT_VULKAN_TEXTURE_BYTES: 1, images of bytes; unset or 0, four
+   floats for every texture, as before (port_vk_texture_bytes_mode,
+   above) */
+static unsigned char port_vk_bytes_refused[256];     /* formats found not whole numbers (made of floats since) */
+/* the counts (port_vulkan_texture_byte_counts): images made of bytes, of
+   four floats (not a render target's own), fillings of bytes, textures
+   made again of floats (a channel not a whole number over its divisor) */
+static unsigned long long port_vk_byte_counts[4];
+static float port_vk_over[4][256];                   /* k / 255, 63, 31 and 15: port_over_255 and the rest */
+static int port_vk_over_made;
+static float *port_vk_decoded;                       /* a level's decoded texels, before their bytes */
+static size_t port_vk_decoded_room;
+
+static int port_vk_texture_bytes_on(void)
+{
+	if (port_vk_texture_bytes_mode < 0)
+	{
+		char const *v = getenv("HALO2_PORT_VULKAN_TEXTURE_BYTES");
+		port_vk_texture_bytes_mode = v && v[0] == '1' && !v[1];
+	}
+	return port_vk_texture_bytes_mode;
+}
+
+/* the divisors of a sampler's texture's four channels (red, green, blue,
+   alpha) when its image is one of bytes: 4 (the bytes a texel), else 16
+   (four floats; divisors untouched). The formats as graphics_pixel.c's
+   port_texel_kind lists them */
+static DWORD port_vk_texture_divisors(struct port_sampler const *s, float divisors[4])
+{
+	float d[4] = {255.0f, 255.0f, 255.0f, 255.0f};
+	if (!port_vk_texture_bytes_on() || s->volume || s->format >= 256 || port_vk_bytes_refused[s->format])
+		return 16;
+	switch (s->format)
+	{
+	case 0x04: case 0x1d:                         /* 4-4-4-4: port_over_15 */
+		d[0] = d[1] = d[2] = d[3] = 15.0f;
+		break;
+	case 0x02: case 0x10: case 0x03: case 0x1c:   /* 1-5-5-5: port_over_31, the alpha 1 or 0 */
+		d[0] = d[1] = d[2] = 31.0f;
+		break;
+	case 0x05: case 0x11:                         /* 5-6-5: port_over_31 and port_over_63, the alpha 1 */
+		d[0] = d[2] = 31.0f;
+		d[1] = 63.0f;
+		break;
+	case 0x06: case 0x12: case 0x07: case 0x1e:   /* 8-8-8-8 words, the greys, alpha alone, the palette and */
+	case 0x00: case 0x13: case 0x01: case 0x1b:   /* the blocks: port_over_255 */
+	case 0x19: case 0x1f: case 0x1a: case 0x20:
+	case 0x0b: case 0x0c: case 0x0e: case 0x0f:
+		break;
+	default:                                      /* the shadow compare's raw depths, a format not read */
+		return 16;
+	}
+	memcpy(divisors, d, sizeof(d));
+	return 4;
+}
+
+/* one level's face (a volume's slice) of a texture, decoded as the
+   software path reads it (port_sampler_decode), written as bytes at out:
+   each channel's k with its value k over the channel's divisor. 0 where a
+   value is not such a k over its divisor, bit for bit (nothing else to
+   be trusted then) */
+static int port_vk_texels_to_bytes(struct port_sampler const *s, DWORD level, DWORD face, size_t texels,
+	float const divisors[4], unsigned char *out)
+{
+	size_t i, values = texels * 4;
+	int c, table[4];
+	if (!port_vk_over_made)
+	{
+		static float const by[4] = {255.0f, 63.0f, 31.0f, 15.0f};
+		int t, k;
+		for (t = 0; t < 4; t++)
+			for (k = 0; k < 256; k++)
+				port_vk_over[t][k] = k <= (int)by[t] ? (float)k / by[t] : -1.0f;
+		port_vk_over_made = 1;
+	}
+	for (c = 0; c < 4; c++)
+	{
+		table[c] = divisors[c] == 255.0f ? 0 : divisors[c] == 63.0f ? 1 : divisors[c] == 31.0f ? 2 :
+			divisors[c] == 15.0f ? 3 : -1;
+		if (table[c] < 0)
+			return 0;
+	}
+	if (values > port_vk_decoded_room)
+	{
+		float *more = realloc(port_vk_decoded, values * sizeof(float));
+		if (!more)
+			return 0;
+		port_vk_decoded = more;
+		port_vk_decoded_room = values;
+	}
+	port_sampler_decode(s, level, face, port_vk_decoded);
+	for (i = 0; i < values; i++)
+	{
+		float value = port_vk_decoded[i], d = divisors[i & 3], scaled = value * d + 0.5f;
+		uint32_t got, wanted;
+		int k;
+		/* the k nearest value * d (a value that is k over d is within far
+		   less than a half of it), then its division compared bit for bit */
+		if (!(scaled >= 0.0f && scaled < d + 1.0f))
+			return 0;
+		k = (int)scaled;
+		memcpy(&got, &value, 4);
+		memcpy(&wanted, &port_vk_over[table[i & 3]][k], 4);
+		if (got != wanted)
+			return 0;
+		out[i] = (unsigned char)k;
+	}
+	return 1;
+}
+
 /* the image of a sampler's texture: four floats a texel, six layers for a
    cube map (the faces in the order the software path reads them, +x, -x,
    +y, -y, +z, -z; the view is of six flat layers, and the fragment shader
@@ -4406,14 +4635,21 @@ static uint32_t port_vk_texture_layers(struct port_sampler const *s)
 	return s->volume ? (s->depth ? s->depth : 1) : s->cube ? 6 : 1;
 }
 
-static int port_vk_texture_create(struct port_vulkan_texture *texture, struct port_sampler const *s)
+/* round 360: texel_bytes 4 an image of bytes, with its channels'
+   divisors (port_vk_texture_divisors), 16 one of four floats */
+static int port_vk_texture_create(struct port_vulkan_texture *texture, struct port_sampler const *s,
+	DWORD texel_bytes, float const divisors[4])
 {
 	VkImageCreateInfo image_info;
 	VkImageViewCreateInfo view_info;
 	VkMemoryRequirements requirements;
 	uint32_t faces = port_vk_texture_layers(s);
+	uint32_t format = texel_bytes == 4 ? VK_FORMAT_R8G8B8A8_UNORM : VK_FORMAT_R32G32B32A32_SFLOAT;
 	memset(texture, 0, sizeof(*texture));
 	texture->used = 1;
+	texture->texel_bytes = texel_bytes == 4 ? 4 : 16;
+	if (texture->texel_bytes == 4)
+		memcpy(texture->divisors, divisors, sizeof(texture->divisors));
 	texture->bits = s->bits;
 	texture->palette = s->palette;
 	texture->format = s->format;
@@ -4432,7 +4668,7 @@ static int port_vk_texture_create(struct port_vulkan_texture *texture, struct po
 	memset(&image_info, 0, sizeof(image_info));
 	image_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
 	image_info.imageType = VK_IMAGE_TYPE_2D;
-	image_info.format = VK_FORMAT_R32G32B32A32_SFLOAT;
+	image_info.format = format;
 	image_info.extent.width = s->width;
 	image_info.extent.height = s->height;
 	image_info.extent.depth = 1;
@@ -4455,7 +4691,7 @@ static int port_vk_texture_create(struct port_vulkan_texture *texture, struct po
 	view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
 	view_info.image = texture->image;
 	view_info.viewType = s->cube || s->volume ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D;
-	view_info.format = VK_FORMAT_R32G32B32A32_SFLOAT;
+	view_info.format = format;
 	view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 	view_info.subresourceRange.levelCount = texture->levels;
 	view_info.subresourceRange.layerCount = faces;
@@ -4712,7 +4948,7 @@ static void port_vk_back_kind_add(struct port_vk_back_kind *added)
    change), else hash is their hash */
 static struct port_vulkan_texture *port_vk_texture_filled(struct port_sampler const *s,
 	struct port_vulkan_texture *texture, size_t need, unsigned long draw, uint64_t hash, int compare, int same,
-	DWORD hashed, DWORD faces, DWORD levels, size_t face_texels);
+	DWORD hashed, DWORD faces, DWORD levels, size_t face_texels, DWORD texel_bytes, float const divisors[4]);
 
 static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const *s, unsigned long draw,
 	DWORD drawing)
@@ -4720,8 +4956,9 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 	/* a volume's layers: its slices, as many at each level as it is deep;
 	   its bytes are hashed whole (one face of every slice) */
 	DWORD faces = port_vk_texture_layers(s), levels = s->mip_levels ? s->mip_levels : 1, level;
-	DWORD hashed = s->volume ? 1 : faces;
-	size_t face_texels = (size_t)s->width * s->height * 16, need = face_texels * faces;
+	DWORD hashed = s->volume ? 1 : faces, texel_bytes;
+	size_t face_texels, need;
+	float divisors[4] = {255.0f, 255.0f, 255.0f, 255.0f};
 	uint64_t hash = 0;
 	struct port_vulkan_texture *texture = NULL;
 	struct port_vulkan_image *held;
@@ -4746,9 +4983,13 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 	texture = port_vk_target_texture(s, draw, drawing);
 	if (texture)
 		return texture;
+	/* round 360: the bytes of a texel: 4 an image of bytes, else 16 */
+	texel_bytes = port_vk_texture_divisors(s, divisors);
+	face_texels = (size_t)s->width * s->height * texel_bytes;
+	need = face_texels * faces;
 	/* the levels after level 0 (of each face) */
 	for (level = 1; level < levels; level++)
-		need += (size_t)s->mips[level].width * s->mips[level].height * 16 *
+		need += (size_t)s->mips[level].width * s->mips[level].height * texel_bytes *
 			(s->volume ? (s->mips[level].depth ? s->mips[level].depth : 1) : faces);
 	if (need > PORT_VULKAN_STAGING_BYTES)
 		return NULL;
@@ -4783,7 +5024,7 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 			entry->width == s->width && entry->height == s->height && entry->pitch == s->pitch &&
 			entry->size == s->size && entry->cube == s->cube && entry->face_bytes == s->face_bytes &&
 			entry->swizzled == s->swizzled && entry->levels == levels && entry->volume == s->volume &&
-			entry->depth == s->depth)
+			entry->depth == s->depth && entry->texel_bytes == texel_bytes)
 		{
 			texture = entry;
 			break;
@@ -4827,70 +5068,101 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 	/* round 349: a texture's making and filling: the textures' time
 	   (graphics_time.c; a wait for room is the wait's) */
 	port_time_enter(PORT_TIME_TEXTURE);
-	texture = port_vk_texture_filled(s, texture, need, draw, hash, compare, same, hashed, faces, levels, face_texels);
+	texture = port_vk_texture_filled(s, texture, need, draw, hash, compare, same, hashed, faces, levels, face_texels,
+		texel_bytes, divisors);
 	port_time_leave();
 	return texture;
 }
 
 static struct port_vulkan_texture *port_vk_texture_filled(struct port_sampler const *s,
 	struct port_vulkan_texture *texture, size_t need, unsigned long draw, uint64_t hash, int compare, int same,
-	DWORD hashed, DWORD faces, DWORD levels, size_t face_texels)
+	DWORD hashed, DWORD faces, DWORD levels, size_t face_texels, DWORD texel_bytes, float const divisors[4])
 {
 	struct port_vulkan_texture *slot;
 	DWORD face, level;
+	(void)face_texels;
 	if (!texture)
 	{
 		/* room: the textures unread for longest go first */
 		slot = port_vk_texture_room(need, draw);
 		if (!slot)
 			return NULL;
-		if (!port_vk_texture_create(slot, s))
+		if (!port_vk_texture_create(slot, s, texel_bytes, divisors))
 		{
 			port_vk_texture_destroy(slot);
 			return NULL;
 		}
 		texture = slot;
 		port_vk_pixel_count[PORT_VKP_TEXTURES_MADE]++;
+		port_vk_byte_counts[texel_bytes == 4 ? 0 : 1]++;
 	}
 	texture->used_at = draw;
 	if (!texture->filled || (compare ? !same : texture->hash != hash))
 	{
 		VkBufferImageCopy regions[PORT_SAMPLER_LEVELS];
 		size_t offset, at;
+		int whole;
+	again:
+		whole = 1;
 		/* round 351: the staging's part is used up: the other part */
 		if (port_vk_texture_staging_used + need + 16 > PORT_VULKAN_STAGING_BYTES && !port_vk_ring_turn())
 			return NULL;
 		if (!port_vk_begin())
 			return NULL;
 		offset = PORT_VK_PART * PORT_VULKAN_STAGING_BYTES + ((port_vk_texture_staging_used + 15) & ~(size_t)15);
-		for (face = 0; face < faces; face++)
-			port_sampler_decode(s, 0, face, (float *)(port_vk_texture_staging_bytes + offset + face * face_texels));
-		port_vk_texture_layout(texture, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 		memset(regions, 0, sizeof(regions));
-		regions[0].bufferOffset = offset;
-		regions[0].imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-		regions[0].imageSubresource.layerCount = faces;
-		regions[0].imageExtent.width = s->width;
-		regions[0].imageExtent.height = s->height;
-		regions[0].imageExtent.depth = 1;
-		/* each later level after the one before, in the ring and in the
-		   image, its faces one after the other */
-		at = offset + face_texels * faces;
-		for (level = 1; level < levels && level < PORT_SAMPLER_LEVELS; level++)
+		/* each level after the one before, in the ring and in the image,
+		   its faces one after the other (level 0's: a volume's slices);
+		   round 360: as bytes for an image of bytes, each channel checked
+		   (port_vk_texels_to_bytes), else as four floats */
+		at = offset;
+		for (level = 0; level < levels && level < PORT_SAMPLER_LEVELS && whole; level++)
 		{
-			size_t level_texels = (size_t)s->mips[level].width * s->mips[level].height * 16;
-			DWORD layers = s->volume ? (s->mips[level].depth ? s->mips[level].depth : 1) : faces;
-			for (face = 0; face < layers; face++)
-				port_sampler_decode(s, level, face, (float *)(port_vk_texture_staging_bytes + at + face * level_texels));
+			DWORD width = level ? s->mips[level].width : s->width, height = level ? s->mips[level].height : s->height;
+			size_t level_texels = (size_t)width * height;
+			DWORD layers = level && s->volume ? (s->mips[level].depth ? s->mips[level].depth : 1) : faces;
+			for (face = 0; face < layers && whole; face++)
+			{
+				unsigned char *out = port_vk_texture_staging_bytes + at + face * level_texels * texture->texel_bytes;
+				if (texture->texel_bytes == 4)
+					whole = port_vk_texels_to_bytes(s, level, face, level_texels, texture->divisors, out);
+				else
+					port_sampler_decode(s, level, face, (float *)out);
+			}
 			regions[level].bufferOffset = at;
 			regions[level].imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 			regions[level].imageSubresource.mipLevel = level;
 			regions[level].imageSubresource.layerCount = layers;
-			regions[level].imageExtent.width = s->mips[level].width;
-			regions[level].imageExtent.height = s->mips[level].height;
+			regions[level].imageExtent.width = width;
+			regions[level].imageExtent.height = height;
 			regions[level].imageExtent.depth = 1;
-			at += level_texels * layers;
+			at += level_texels * texture->texel_bytes * layers;
 		}
+		if (!whole)
+		{
+			/* round 360: a channel that is not a whole number over its
+			   divisor: the texture made again of four floats in its
+			   place, and its format never of bytes again (nothing was
+			   recorded for it yet; the ring's bytes written are unused) */
+			port_vk_byte_counts[3]++;
+			if (s->format < 256)
+				port_vk_bytes_refused[s->format] = 1;
+			port_graphics_note("graphics: a texture's channel is not a whole number over its divisor: its image made "
+				"of four floats, and its format's since (counted)");
+			port_vk_texture_destroy(texture);
+			need *= 4;
+			if (need > PORT_VULKAN_STAGING_BYTES || !port_vk_texture_create(texture, s, 16, NULL))
+			{
+				port_vk_texture_destroy(texture);
+				return NULL;
+			}
+			texture->used_at = draw;
+			port_vk_byte_counts[1]++;
+			goto again;
+		}
+		port_vk_texture_layout(texture, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+		if (texture->texel_bytes == 4)
+			port_vk_byte_counts[2]++;
 		port_time_count(PORT_COUNT_COPIES);
 	port_vk_close_pass();
 	vkCmdCopyBufferToImage(port_vk_commands, port_vk_texture_staging, texture->image,
@@ -5131,7 +5403,8 @@ static void port_vk_word_color(DWORD word, float out[4])
    1; port_pixel_shade's fog register), the alpha reference and the depth
    clip planes, each stage's numbers for its level of detail and for its
    texel reads (textures: the images the draw reads, a render target's own
-   image being one of bytes) */
+   image being one of bytes, and since round 360 a texture's image of
+   bytes, with each stage's divisors) */
 static void port_vk_pixel_uniforms(struct port_pixel_state const *pixel, struct port_vulkan_texture *const textures[],
 	float *u)
 {
@@ -5169,8 +5442,16 @@ static void port_vk_pixel_uniforms(struct port_pixel_state const *pixel, struct 
 		v[4] = s->mag_filter == D3DTEXF_LINEAR ? 1.0f : 0.0f;
 		v[5] = s->min_filter == D3DTEXF_LINEAR ? 1.0f : 0.0f;
 		v[6] = s->linear ? 1.0f : 0.0f;
-		v[7] = textures && textures[k] && (textures[k]->target || textures[k]->snapshot) ? 1.0f : 0.0f;
+		v[7] = textures && textures[k] && (textures[k]->target || textures[k]->snapshot ||
+			textures[k]->texel_bytes == 4) ? 1.0f : 0.0f;
 		port_vk_word_color(s->border, v + 8);
+		/* round 360: the divisors of an image of bytes' channels, 50 to
+		   53, a vector a stage: a texture's of bytes its own
+		   (port_vk_texture_divisors), a render target's own image's 255 */
+		if (textures && textures[k] && textures[k]->texel_bytes == 4)
+			memcpy(u + 4 * (50 + k), textures[k]->divisors, 4 * sizeof(float));
+		else
+			u[4 * (50 + k)] = u[4 * (50 + k) + 1] = u[4 * (50 + k) + 2] = u[4 * (50 + k) + 3] = 255.0f;
 		/* a volume's level 0 depth and its third address mode (round
 		   343): 48 and 49, a part a stage */
 		u[4 * 48 + k] = s->volume ? (float)(s->depth ? s->depth : 1) : 1.0f;
@@ -5762,7 +6043,9 @@ static int port_vulkan_pixel_draw_timed(struct port_target const *target, struct
 					float over = 1.0f / (float)(area < 0 ? -area : area);
 					record[PORT_PIXEL_RECORD_OVER_AREA] = area < 0 ? -over : over;
 				}
-				memcpy(record + PORT_PIXEL_RECORD_LOD_PLANES, lod_planes.p, sizeof(lod_planes.p));
+				/* round 361: copied in line (PORT_VK_COPY_INLINE), where
+				   it was a call of the C library's for every triangle */
+				PORT_VK_COPY_INLINE(record + PORT_PIXEL_RECORD_LOD_PLANES, lod_planes.p, sizeof(lod_planes.p));
 				record[PORT_PIXEL_RECORD_Z_PLANE] = z_plane[0];
 				record[PORT_PIXEL_RECORD_Z_PLANE + 1] = z_plane[1];
 				record[PORT_PIXEL_RECORD_Z_PLANE + 2] = z_plane[2];
@@ -6463,6 +6746,17 @@ void port_vulkan_texture_epoch_counts(unsigned long long counts[4])
 	for (i = 0; i < 3; i++)
 		counts[i] = port_vk_epoch_counts[i];
 	counts[3] = port_memory_epoch;
+	pthread_mutex_unlock(&port_vulkan_lock);
+}
+
+/* round 360: the textures' images of bytes (port_vk_texture_divisors): images made of bytes, of four floats
+   (not a render target's own), fillings of bytes, textures made again of floats */
+void port_vulkan_texture_byte_counts(unsigned long long counts[4])
+{
+	int i;
+	pthread_mutex_lock(&port_vulkan_lock);
+	for (i = 0; i < 4; i++)
+		counts[i] = port_vk_byte_counts[i];
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 

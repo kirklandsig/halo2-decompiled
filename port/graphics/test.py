@@ -221,6 +221,23 @@ FLAT_LODS_CHECK_MODE = "vulkan-flat-lods-check"
 # and depth words must be the headless device's, as the plain run's (the
 # new steps) must
 WHOLE_OFF_MODE = "vulkan-whole-convert"
+# round 360: the backend makes a texture's image of bytes where each of its
+# channels is a whole number over its divisor (255, 63, 31 or 15), and the
+# shaders divide each channel as the software path does
+# (HALO2_PORT_VULKAN_TEXTURE_BYTES=1; off by default, as on llvmpipe they
+# cost more than four floats). This run of pixel_test.cpp on Vulkan makes
+# them (the switch at 1); its frames, drawn checksums and depth words must
+# be the headless device's, as the plain run's must; it must make images
+# of bytes, none made again of floats, and the plain run none of bytes
+BYTES_MODE = "vulkan-texture-bytes"
+# round 360: on llvmpipe the pixel stage's shaders read the triangle's flat
+# numbers (its place in the corners' buffer among them) from their
+# subgroup's first lane (HALO2_PORT_VULKAN_FIRST_LANE). This run of
+# pixel_test.cpp on Vulkan reads each lane's own, as before (the switch at
+# 0); its frames, drawn checksums and depth words must be the headless
+# device's, as the plain run's must, and the plain run on llvmpipe must
+# read the first lane's
+LANES_MODE = "vulkan-own-lanes"
 # round 356 (lane 8's request of its round 331): the frame file without a
 # number holds whatever frame the once-a-second write last landed on, so
 # under load it can be any frame. It is now checked as the frame its notes
@@ -584,7 +601,8 @@ def run_host_test(test, objs, log):
         return None
     env = dict(os.environ)
     for name in ("HALO2_PORT_VERTEX_PLAN", "HALO2_PORT_VERTEX_FOUR", "HALO2_PORT_VERTEX_WIDE", "HALO2_PORT_GRAPHICS",
-                 "HALO2_PORT_VULKAN_FLAT_LODS", "HALO2_PORT_VULKAN_WHOLE_BITS"):
+                 "HALO2_PORT_VULKAN_FLAT_LODS", "HALO2_PORT_VULKAN_WHOLE_BITS",
+                 "HALO2_PORT_VULKAN_TEXTURE_BYTES", "HALO2_PORT_VULKAN_FIRST_LANE"):
         env.pop(name, None)
     try:
         p = run([str(exe)], log, timeout=300, env=env)
@@ -702,6 +720,8 @@ def run_frame_tests(objs, log, report, require_vulkan):
         early = {}
         epochs = {}
         flat_lods = {}
+        texture_bytes = {}
+        first_lanes = {}
         fours = {}
         wides = {}
         plans = {}
@@ -711,12 +731,13 @@ def run_frame_tests(objs, log, report, require_vulkan):
         for mode in ("headless", "headless-one-thread", "vulkan", "vulkan-check", "vulkan-host-blend", "headless-newest",
                      DRAWN_MODE, "vulkan-refused", TURNS_MODE) + WINDOW_MODES + EVERY_MODES + VERTEX_MODES + (
                          NOTES_MODE, HASH_MODE, EARLY_OFF_MODE, EPOCH_CHECK_MODE, FLAT_LODS_CHECK_MODE,
-                         WHOLE_OFF_MODE):
+                         WHOLE_OFF_MODE, BYTES_MODE, LANES_MODE):
             if (mode in EVERY_MODES or mode == NOTES_MODE) and stem != "frame_test":
                 continue
             if mode == DRAWN_MODE and not by_drawn:
                 continue
-            if mode in (HASH_MODE, EARLY_OFF_MODE, EPOCH_CHECK_MODE, FLAT_LODS_CHECK_MODE, WHOLE_OFF_MODE) and \
+            if mode in (HASH_MODE, EARLY_OFF_MODE, EPOCH_CHECK_MODE, FLAT_LODS_CHECK_MODE, WHOLE_OFF_MODE,
+                        BYTES_MODE, LANES_MODE) and \
                     stem != "pixel_test":
                 continue
             if mode in VERTEX_MODES and stem == "frame_test":
@@ -743,7 +764,8 @@ def run_frame_tests(objs, log, report, require_vulkan):
                          "HALO2_PORT_VULKAN_WIDE_INTEGERS", "HALO2_PORT_VULKAN_DEPTH_COLOUR",
                          "HALO2_PORT_VULKAN_TEXTURE_COMPARE", "HALO2_PORT_VULKAN_DEPTH_READ",
                          "HALO2_PORT_VULKAN_TEXTURE_EPOCH", "HALO2_PORT_STREAM_PLAN", "HALO2_PORT_VERTEX_WIDE",
-                         "HALO2_PORT_VULKAN_FLAT_LODS", "HALO2_PORT_VULKAN_WHOLE_BITS"):
+                         "HALO2_PORT_VULKAN_FLAT_LODS", "HALO2_PORT_VULKAN_WHOLE_BITS",
+                 "HALO2_PORT_VULKAN_TEXTURE_BYTES", "HALO2_PORT_VULKAN_FIRST_LANE"):
                 env.pop(name, None)
             # round 350: no window in any run but the window's own, whatever
             # the caller's environment holds
@@ -795,6 +817,10 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 env["HALO2_PORT_VULKAN_FLAT_LODS"] = "check"
             if mode == WHOLE_OFF_MODE:
                 env["HALO2_PORT_VULKAN_WHOLE_BITS"] = "0"
+            if mode == BYTES_MODE:
+                env["HALO2_PORT_VULKAN_TEXTURE_BYTES"] = "1"
+            if mode == LANES_MODE:
+                env["HALO2_PORT_VULKAN_FIRST_LANE"] = "0"
             if mode == TURNS_MODE:
                 env["HALO2_PORT_VULKAN_RING_PARTS"] = "1"
                 env["HALO2_PORT_VULKAN_RING_ROOM"] = str(TURNS_ROOM)
@@ -1133,6 +1159,8 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 (", the levels of detail worked out both ways and compared" if mode == FLAT_LODS_CHECK_MODE else "") +
                 (", the shaders' whole numbers by the host device's conversion (as before round 359)"
                  if mode == WHOLE_OFF_MODE else "") +
+                (", the textures' images of bytes" if mode == BYTES_MODE else "") +
+                (", the triangle's flat numbers from each lane (as before round 360)" if mode == LANES_MODE else "") +
                 (", the vertex stage as before round 352" if mode == "headless-vertex-words" else "") +
                 (", the vertex plan's check" if mode == "headless-vertex-check" else ""),
                 good, sum(1 for state, _ in depth_checks if state == "PASS"),
@@ -1179,6 +1207,23 @@ def run_frame_tests(objs, log, report, require_vulkan):
                            if line.startswith("texture epochs ")]
                 epochs[mode] = [int(x) for x in counted[0]] if counted and all(x.isdigit() for x in counted[0]) \
                     else None
+            if mode in ("vulkan", LANES_MODE) and stem == "pixel_test" and backend.startswith("vulkan"):
+                # round 360: the first lane's flat numbers (plain run on
+                # llvmpipe) and each lane's own (the switch at 0)
+                counted = [line.split()[2:] for line in result["output"].splitlines()
+                           if line.startswith("first lane ")]
+                first_lanes[mode] = (int(counted[0][0]) if counted and counted[0] and counted[0][0].isdigit() else None,
+                                     backend,
+                                     # round 361: the subgroup's lanes where the first lane is read (0 where not)
+                                     int(counted[0][1]) if counted and len(counted[0]) > 1 and counted[0][1].isdigit()
+                                     else None)
+            if mode in ("vulkan", BYTES_MODE) and stem == "pixel_test" and backend.startswith("vulkan"):
+                # round 360: the textures' images of four floats (plain run)
+                # and of bytes (the switch at 1)
+                counted = [line.split()[2:] for line in result["output"].splitlines()
+                           if line.startswith("texture bytes ")]
+                texture_bytes[mode] = [int(x) for x in counted[0]] if counted and len(counted[0]) == 4 and \
+                    all(x.isdigit() for x in counted[0]) else None
             if mode in ("vulkan", FLAT_LODS_CHECK_MODE) and stem == "pixel_test" and backend.startswith("vulkan"):
                 # round 359: the triangles' levels of detail on the flat
                 # stages alone (plain run), and compared with the old way
@@ -1249,6 +1294,36 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 "none different" % (checked[0], checked[1], checked[2])) if fine else "FAILS (%r)" % flat_lods))
             if not fine:
                 status = 1
+        if texture_bytes:
+            # round 360: with the switch at 1 the run makes images of bytes
+            # and fills them, none made again of four floats; the plain run
+            # none of bytes
+            floats, made = texture_bytes.get("vulkan"), texture_bytes.get(BYTES_MODE)
+            fine = made is not None and floats is not None and made[0] > 0 and made[2] >= made[0] and \
+                made[3] == 0 and floats[0] == 0 and floats[2] == 0 and floats[3] == 0 and floats[1] > 0
+            report.append("textures' images of bytes (%s): %s" % (test, (
+                "with HALO2_PORT_VULKAN_TEXTURE_BYTES=1 %d images of bytes on Vulkan (%d of four floats: volumes and "
+                "depth textures), filled %d times, none made again of four floats; plain none of bytes, %d of four "
+                "floats" % (made[0], made[1], made[2], floats[1])) if fine else "FAILS (%r)" % texture_bytes))
+            if not fine:
+                status = 1
+        if first_lanes:
+            # round 360: on llvmpipe the plain run reads the first lane's
+            # flat numbers; with the switch at 0 none does
+            (plain, named, lanes) = first_lanes.get("vulkan", (None, "", None))
+            (own, _, own_lanes) = first_lanes.get(LANES_MODE, (None, "", None))
+            # round 361: the subgroup's lanes told where the first lane is
+            # read (more than one: else the read would gain nothing), 0
+            # where it is not
+            fine = own == 0 and own_lanes == 0 and plain is not None and \
+                (plain == 1 or SOFTWARE_VULKAN_DEVICE not in named) and \
+                (lanes is not None and lanes > 1 if plain == 1 else lanes == 0)
+            report.append("the triangle's flat numbers from the first lane (%s): %s" % (test, (
+                "%s on Vulkan (%s); with HALO2_PORT_VULKAN_FIRST_LANE=0 from each lane" % (
+                    "read from the subgroup's first lane (%d lanes)" % lanes if plain else "from each lane", named))
+                if fine else "FAILS (%r)" % first_lanes))
+            if not fine:
+                status = 1
         if early:
             # round 355: the early depth test on in the runs on Vulkan, off
             # with its switch at 0 (the frames compared above and below)
@@ -1303,7 +1378,8 @@ def run_frame_tests(objs, log, report, require_vulkan):
             # the frames with no copy of their own: the same in every run
             first = drawn.get("headless", [])
             others = [mode for mode in drawn if mode in ("vulkan", "vulkan-check", TURNS_MODE, HASH_MODE, EARLY_OFF_MODE,
-                                                          EPOCH_CHECK_MODE, FLAT_LODS_CHECK_MODE, WHOLE_OFF_MODE) +
+                                                          EPOCH_CHECK_MODE, FLAT_LODS_CHECK_MODE, WHOLE_OFF_MODE,
+                                                          BYTES_MODE, LANES_MODE) +
                       WINDOW_MODES + VERTEX_MODES and mode in files]
             same = bool(first) and all(drawn[mode] == first for mode in others)
             # equal checksums are the whole frame byte for byte; else the run
@@ -1316,6 +1392,21 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 "" if same else " (pixels apart, with the check: %s)" % "; ".join(
                     line[6:] for line in apart.get("vulkan-check", [])) or "?"))
             if not first:
+                status = 1
+            # round 361: a run whose switch changes only how a path works
+            # its pixels (each claimed the same, bit for bit) must draw its
+            # own path's plain frames exactly: each Vulkan run but the
+            # check's the plain Vulkan run's, each headless run the headless
+            # device's. Before, a difference was told and passed, so a
+            # fault seen only by such a run (the textures' images of bytes
+            # with a wrong divisor, unchecked) went through
+            plain = drawn.get("vulkan")
+            strays = [mode for mode in others if mode != "vulkan-check" and
+                      drawn[mode] != (plain if mode.startswith("vulkan") and plain is not None else first)]
+            if strays:
+                report.append("drawn frames (%s): FAIL, not the plain run of their own path: %s" % (
+                    test, "; ".join("%s: %s" % (mode, ", ".join(line[6:] for line in drawn[mode]) or "none printed")
+                                    for mode in strays)))
                 status = 1
             if "vulkan-host-blend" in files and drawn.get("vulkan-host-blend"):
                 # the host device's blend: what its checks allowed, in pixels
@@ -1411,7 +1502,9 @@ def run_names(modes):
               "with the textures compared at every draw and the epoch's check" if mode == EPOCH_CHECK_MODE else
               "with the levels of detail worked out both ways and compared" if mode == FLAT_LODS_CHECK_MODE else
               "with the shaders' whole numbers by the host device's conversion (as before round 359)"
-              if mode == WHOLE_OFF_MODE else "plain"
+              if mode == WHOLE_OFF_MODE else
+              "with the textures' images of bytes" if mode == BYTES_MODE else
+              "with the triangle's flat numbers from each lane (as before round 360)" if mode == LANES_MODE else "plain"
               for mode in modes if mode.startswith("vulkan")]
     names = ["the Vulkan backend's (%s)" % " and ".join(vulkan)] if vulkan else []
     if "headless-one-thread" in modes:

@@ -171,6 +171,9 @@ extern "C" void __cdecl port_vulkan_texture_epoch_counts(unsigned long long coun
 /* round 359: the triangles' levels of detail on the flat stages alone
    (HALO2_PORT_VULKAN_FLAT_LODS) and with its check, compared */
 extern "C" void __cdecl port_vulkan_flat_lod_counts(unsigned long long counts[5]);
+extern "C" void __cdecl port_vulkan_texture_byte_counts(unsigned long long counts[4]);
+extern "C" int __cdecl port_vulkan_first_lane(void);
+extern "C" unsigned long __cdecl port_vulkan_subgroup_lanes(void);
 /* the visibility tests: ended, read, read with the check's two counts
    apart, the largest difference, the backend's queries made, read and
    lost, ended with no clear before (graphics.h; the same count) */
