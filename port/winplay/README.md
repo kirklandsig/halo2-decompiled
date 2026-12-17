@@ -229,8 +229,9 @@ image's base, among the processes of the run's session) and reads
 nothing is stopped. A spec is the global's name in the game's source,
 then steps (`+OFFSET` adds to the address, `->OFFSET` reads the pointer
 there and adds OFFSET), then `:KIND` (`u8`, `u16`, `u32`, `i32`, `u64`,
-`f32`, or `f32x3` for three floats; default `u32`). `camera` is two
-specs: the render camera's point and first vector
+`f32`, `f32x3` for three floats, or `unit`: an object's handle, read
+as that object's centre; default `u32`). `player` is one spec, the first
+player's unit's centre (round 338). `camera` is two specs: the render camera's point and first vector
 (`g_render_view_storage`, `include/camera_storage.h`), which in a level
 are where the player's view is and which way it points. Every read goes
 to `watch.tsv`; the report counts each spec's reads, changes and distinct
@@ -598,6 +599,60 @@ how long, and the global's values as they changed. Its table lists every
 push with the distance to the way point and to the centre. `volume.tsv`
 has the same rows; the test's stand-in is `volume_answer`.
 
+**The level's script threads (`--scripts [SECONDS]`, round 338).** A
+level's waits are its scripts' threads, each testing something every
+tick until it holds. `--scripts` reads them from the run's Wine process
+every SECONDS (default 2), from outside and without stopping it, with
+port/link.py's own reader (lane 7's `WindowsSampler`, loaded as a module;
+nothing of it is copied here): the game time, and for each thread its
+script, its sleep and what each frame evaluates, with the innermost
+frame's expression, which is what a waiting thread tests (each call by
+its evaluator's name in the image's map and its function index, its
+arguments in brackets, globals by index and constants by value).
+`--script-bodies` reads every script's body too, once a level. The rows
+go to the run's folder as link.py writes them (`scripts.tsv`,
+`samples.tsv`, `script-bodies.txt`), and while the run goes to
+`scripts-live.tsv` (a row when a thread first shows, changes or goes);
+the report gives each script thread's span, every thread at the last
+read, and each read whose game time fell 50 ticks or more below the one
+before (a level's start, the end of a scene that sets the time again, or
+a revert to a checkpoint after the player's death). The reader needs the image's map to have the script runtime's
+globals (main's images do); a fault of its own ends the reading, not the
+run.
+
+**The next level's waits (`--answer-level`, round 338).** With
+`--answer-volume` and `--scripts`, once the volume answer has seen
+another level (its volume count changed), the level answer reads that
+level's waits from its script threads at each read: a thread with the
+scripts' sleep until (script function 21, src/unknown_209520.cpp) among
+its frames whose innermost frame's expression calls a volume test
+(`--level-tests`, by default script functions 32, 33 and 34, which test
+one object, any object of a list and every object of a list against a
+trigger volume given first, src/unknown_29f5b0.cpp; port/play read 34 in
+the second level's waits) on a constant volume index. A thread in a plain
+sleep stops in its block, whose expression holds the block's later tests
+too, so it is no wait. The answer waits
+for the player's own view (the camera within 1.0, flat, of the first
+player's unit; an opening scene's camera is elsewhere), takes the waited
+volume whose box's middle is nearest the unit (flat; the next level's
+first waits are two at once, one a way on), reads that
+volume's box once through the run's memory, walks straight to its middle
+(two blocked walks make a step aside; the turn and walk sizes are the
+volume answer's, as learnt), and stands inside until no thread has
+tested that volume for three reads in a row: the wait passed. Then the
+next such wait. A volume placed on an object, or one the level lacks, is
+left alone. The report lists every distinct wait read (the script, the
+innermost function and its expression), answered or not, and each
+volume's wait with when it was read, when the player's view came, when
+the player was inside (or, never inside, the nearest the unit came to the
+box's middle) and when the wait passed; `level.tsv` has the
+pushes. The level's player is another object in each level (object 166
+is the player in the second level, not the next), so the answer follows
+the watch `player`: the first player's unit (the players' data,
+`g_4e8c24`, its unit's handle at +0x2c, include/player_queries.h), read
+through the object headers by the watch kind `unit` (an object's handle
+at the address; the watch gives that object's centre, +0x30).
+
 `--watch sound-work` reads `port_link_work_calls`, the count of the game's
 sound work calls that lane 7's link (round 326) puts in its Windows
 images. An image without it shows the name as missing.
@@ -746,7 +801,9 @@ scratch folder, write what a build and a run write:
   links point at is untouched, and the executable is not named in the
   report, the dry run or a traced run's file table;
 - `--watch`: its specs (the `camera` name for two, `sound-work` for
-  one, a bad kind or form refused before anything runs), a global's address in the map by its
+  one, `player` for one, a bad kind or form refused before anything
+  runs), a unit's centre read from its handle through the object headers
+  (none for no unit or an object not there), a global's address in the map by its
   C++ or C name and never a longer name's, an image's header read from
   its file, the second script's steps found in a run's script copy
   (numbered in each round; of steps at the same second only the last has
@@ -843,6 +900,28 @@ scratch folder, write what a build and a run write:
   settings and the refusals (without `--answer-device`, with
   `--answer-follow`, a global under -1, a negative wait, `--volume-next`
   without `--answer-volume`);
+- `--scripts` (`script_reader`, skipped when port/link.py lacks its
+  Windows run's reader): a made-up image map and process memory laid
+  out as the script runtime's headers and link.py's reader say; the
+  globals moved to where the image is; a waiting thread's script, sleep
+  and innermost call read by its evaluator's name and index with its
+  arguments; the reads paced; a thread's change and its span;
+  `scripts-live.tsv`'s rows (an earlier attempt's dropped), `scripts.tsv`,
+  `samples.tsv` and both scripts' bodies written; the report's lines,
+  with a step back of the game time; a map without the globals named; the reader's own faults counted and its
+  reading stopped; the option's refusals;
+- `--answer-level` against a stand-in level (`level_answer`): an
+  opening scene (the camera 30 from the player) and a script that waits
+  on two volumes in turn (function 34 on each volume's index, inside
+  another call), each passed 2 s after the unit is inside, beside another
+  script's sleeping thread and a far wait of a third script. No push
+  comes before the player's view; the nearest waited box is taken first;
+  the player walks into each box and the waits pass in turn, the nearest
+  reach to each box's middle kept (and given for one never entered); a box on an
+  object and a volume the level lacks are left alone; no wait, no push; a
+  fault of the answer's own ends it, not the run; the watch `player` and
+  the settings; the refusals (without `--answer-volume` or `--scripts`,
+  without `--answer-view`, a bad `--level-tests`);
 - the runtime's step notes in each form the harness reads
   (`pad_step_forms`): timed in seconds, in reads, and the two forms of a
   step timed in the level's ticks (lane 12's relay, round 336);
@@ -873,9 +952,11 @@ scratch folder, write what a build and a run write:
 - the file trace's reader (drive links, an open and its answer with
   another thread's lines between, failed opens, opens for writing) and a
   traced run's table, with the channel's lines out of the kept output;
-- the comparison of two runs' frames, a port/play report among them.
+- the comparison of two runs' frames, a port/play report among them,
+  and a run's stop line at the time limit (its own end, or a signal's
+  after the runtime's lines).
 
-## How far a run gets (rounds 328 to 337, 2026-12-15 and 16)
+## How far a run gets (rounds 328 to 338, 2026-12-15 to 17)
 
 Wine 10.0 with no display, the Vulkan backend (through Wine to the host's
 software Vulkan driver), the image of `port/link.py --port-opt 3
@@ -1595,6 +1676,133 @@ drew 4,244 frames. It shares only the black start with each Windows run
 draws 11 or 12 screens with the same count of lit pixels, none alike by
 checksum.
 
+**Round 338: the next level's first waits answered.** Main's source
+changed (main b8c5da81a), so the four images were linked again from
+round 335's objects: 9,003,520 and 9,004,032 bytes (unoptimised,
+`msvcrt` and `ucrtbase`), 5,200,896 and 5,201,920 (optimised), 0 names
+missing. The machine's load was 40 to 120. Each run had `--pad follow
+--answer-view --answer-device --answer-volume --volume-next`,
+`campaign.txt` held 8 s, the executable named, a frame every 10 s,
+`--scripts 2 --script-bodies` (the script threads read every 2 s), and
+watched groups 0 to 15 and 80 to 95, the guide's place, volume 5's box
+and the script globals 0 to 127.
+
+Batches A and A2 (2,400 s, two images each, the script threads read, no
+level answer):
+
+| Run | Group 6 set | Inside volume 0 | Volume 3 | The next level | Frames at the end |
+| --- | --- | --- | --- | --- | --- |
+| unoptimised `msvcrt` | 518 s | 668 s | 2.24 away: inside at 740 s | from 891 s | 14,329 at 2,400 s |
+| optimised `ucrtbase` | 509 s | 628 s | 2.36 away: inside at 712 s | from 857 s | 14,082 at 2,400 s |
+| unoptimised `ucrtbase` | 516 s | 655 s | 2.10 away: inside at 724 s | from 843 s | 12,921 at 2,400 s |
+| optimised `msvcrt` | 518 s | 635 s | 2.51 away: inside at 698 s | from 809 s | 12,974 at 2,400 s |
+
+- *The next level's waits, read from its threads.* The next level has
+  418 scripts and 52 volumes. Its opening scene runs about 215 s; as it
+  ends the game time starts again from about 0, and four threads wait
+  at once: scripts 337 and 338 each on any player (script function 33
+  on function 28, the players' units) in a volume, 27 and 7; script 387
+  on a comparison (function 13) of function 510's value; script 327 on
+  global 24. A thread in a plain sleep holds its block's later tests in
+  its expression, so a wait is read only under the scripts' sleep until
+  (function 21).
+- The threads' game time went back three times in each run: at 379 to
+  382 s (the first level's opening, 5,650 to 5,730 ticks, ends and the
+  second level begins), at 809 to 892 s (the next level) and 214 to 215
+  s after that (the next level's scene, 6,260 to 6,340 ticks, ends).
+- No run faulted; each went to its time limit.
+
+Batch B (3,000 s, the four images, the same settings with
+`--answer-level`):
+
+| Run | Group 6 set | Inside volume 0 | Volume 3 | The next level | Volume 27 (script 337) | Volume 28 (script 337) | Volume 7 (script 338) | Frames at the end |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| unoptimised `msvcrt` | - (the level went back to its start at 640 s, below) | - | - | - | - | - | - | 12,455 at 3,000 s |
+| unoptimised `ucrtbase` | 701 s | 966 s | 2.22 away: inside at 1,054 s | from 1,236 s | 9.43 away at 1,455 s; inside 1,493 s; passed 1,498 s | 9.07 away; inside 1,549 s; passed 1,553 s | 7.48 away at 1,554 s; never inside | 16,636 at 3,000 s |
+| optimised `msvcrt` | 726 s | 918 s | 2.04 away: inside at 1,015 s | from 1,226 s | 9.43 away at 1,447 s; inside 1,465 s; passed 1,471 s | 9.10 away; inside 1,500 s; passed 1,506 s | 7.87 away at 1,506 s; never inside | 16,972 at 3,000 s |
+| optimised `ucrtbase` | 668 s | 900 s | 2.78 away: inside at 975 s | from 1,175 s | 9.43 away at 1,395 s; inside 1,433 s; passed 1,438 s | 9.15 away; inside 1,496 s; passed 1,501 s | 7.43 away at 1,502 s; never inside | 16,609 at 3,000 s |
+
+- *Volume 27* (a box 9.05 by 4.21 by 4.28, placed in the world, 9.43
+  from the player as the view came): the answer took it first (volume 7's
+  middle was 17.58 away), the player was inside 18 to 38 s after the
+  view came, and 5 s later no thread tested it: **the next level's first
+  wait passed** in 3 runs of 3 that reached the level. Script 337 then
+  set two devices and waited for any player in volume 28 (8.47 by 5.62
+  by 1.56, 9.1 away): inside 28 to 58 s later, passed 5 s after.
+- *What script 337 waits for next* (read from its body and its thread):
+  it calls script 334, which makes a device (object name 467), sets its
+  power to 1, and after its lines waits until that device's power is 0.1
+  or under (script function 18, at most, on function 257, a device's
+  power). Nothing in the runs lowered it: no thread changed from 1,530 s
+  to the limit. After it script 337 waits for any player in volume 12.
+- *Volume 7* (script 338; 2.02 by 3.18 by 1.42): the walk stopped 4.21
+  from its middle in all three runs (the frames show the player against
+  a dark wall) and stalled to the limit (22 or 23 stalls, 46 to 79 steps
+  aside). It is not the next step: script 337's device is.
+- *The unoptimised `msvcrt` run* lost its player at 622 s, on the
+  spiral's walk toward the device test: the players' unit went to none
+  and the camera sank 0.5 (the unit's centre fell 0.25, no fall). At
+  640 s the game time went from 1,092 to 7 and the level began again
+  (the revert to its first checkpoint), with its look tests (one frame
+  looked at). The harness does not know a revert: its device answer
+  turned toward its stand point with no turn seen (the look test holds
+  the view) and gave up every 90 s, to the limit. What killed the player
+  was not found.
+- No run faulted; each went to its time limit.
+
+Batch C (2,400 s, the four images again, batch B's settings with the
+nearest reach kept):
+
+| Run | Group 6 set | Inside volume 0 | Volume 3 | The next level | Volume 27 (script 337) | Volume 28 (script 337) | Volume 7 (script 338) | Frames at the end |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| unoptimised `msvcrt` | 570 s | 870 s | 2.20 away: inside at 961 s | from 1,140 s | 9.43 away at 1,361 s; inside 1,386 s; passed 1,392 s | 8.72 away at 1,392 s; inside 1,430 s; passed 1,435 s | 7.00 away at 1,435 s; never inside (4.21 at the nearest) | 13,580 at 2,400 s |
+| unoptimised `ucrtbase` | 632 s | 788 s | 2.29 away: inside at 866 s | from 1,038 s | 9.43 away at 1,258 s; inside 1,281 s; passed 1,285 s | 9.33 away at 1,286 s; inside 1,308 s; passed 1,314 s | 7.29 away at 1,314 s; never inside (4.22 at the nearest) | 14,025 at 2,399 s |
+| optimised `msvcrt` | 586 s | 756 s | 2.53 away: inside at 817 s | from 997 s | 9.43 away at 1,216 s; inside 1,232 s; passed 1,238 s | 9.49 away at 1,239 s; inside 1,257 s; passed 1,263 s | 7.64 away at 1,263 s; never inside (4.22 at the nearest) | 18,679 at 2,400 s |
+| optimised `ucrtbase` | 571 s | 746 s | 2.36 away: inside at 808 s | from 966 s | 9.43 away at 1,184 s; inside 1,215 s; passed 1,220 s | 9.15 away at 1,220 s; inside 1,284 s; passed 1,289 s | 7.45 away at 1,290 s; never inside (4.17 at the nearest) | 13,965 at 2,400 s |
+
+- **All four images, both C libraries, optimised and not, passed the
+  next level's first two waits** (with batch B, 7 runs of 7 that reached
+  the level): the player was inside volume 27 16 to 38 s after the view
+  came and the wait passed 4 to 6 s later; inside volume 28 18 to 64 s
+  after that, passed 5 or 6 s later. 10 to 28 s after volume 28 script
+  337 was in script 334's device wait, and no thread changed from then
+  to the limit.
+- Volume 7: the nearest the player came was 4.17 to 4.22 from its
+  middle (a wall), and the walk stalled to the limit.
+- The unoptimised `msvcrt` run's process was ended by signal 9 at the
+  limit, after the runtime's time-limit lines (the same lines as the
+  other three's): the first such end in the kept records of rounds
+  328 to 338 (66 others ended themselves). Not
+  looked into; the report now words such an end so.
+- No run faulted.
+
+Batch D (1,700 s, the optimised `ucrtbase` image, batch C's settings
+with three more watches: the objects of object names 464, 465 and 467,
+each read through the object-name table `g_4de2d0`, src/
+unknown_0bb760.cpp's `function_bb760`, with the watch kind `unit`):
+
+| Run | Group 6 set | Inside volume 0 | Volume 3 | The next level | Volume 27 (script 337) | Volume 28 (script 337) | Volume 7 (script 338) | Frames at the end |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| optimised `ucrtbase` | 657 s | 910 s | 2.14 away: inside at 991 s | from 1,130 s | 9.43 away at 1,348 s; inside 1,377 s; passed 1,383 s | 9.11 away at 1,383 s; inside 1,430 s; passed 1,436 s | 7.37 away at 1,436 s; never inside (4.22 at the nearest) | 11,289 at 1,699 s |
+
+- The next level's first two waits passed again (8 runs of 8 that
+  reached the level with `--answer-level`).
+- *Script 334's device* (object name 467) came at 1,438 s, 316 from the
+  player (flat), moved 85 nearer in 4 s and then stood 231 away to the
+  limit, while script 337 waited for its power from 1,450 s. Script 334
+  sets its power to 1 at once (script function 258) and its power
+  group's value to 0 (function 256: src/devices.cpp's `function_107140`
+  sets the group's value), so the level's own device update should bring
+  the power down; it did not reach 0.1 in 250 s. Whether that update
+  runs for a device so far from the player, or fails in the port, is the
+  next question: its power (`s_device` +0x140) and its power group are
+  the watches to read.
+- Devices 464 and 465 (set by script 337 after volume 27) stand 1.7 and
+  2.5 from the player at volume 28.
+- The report's new line gave the game time's steps back: at 223, 416,
+  1,131 (the next level) and 1,346 s (its scene's end).
+- No fault; the run went to its time limit.
+
 **What does not work yet, and whose it is:**
 
 - *The scripts' fixed press times* (port/play's scripts; the scripted
@@ -1661,9 +1869,25 @@ checksum.
   away and the next level loads (6 runs of 6, all four images). Whether
   volume 3 is the test the level's script asks (and not a place that
   happens to end the level) is for port/play's reading.
-- *The next level's first wait* (the harness): a hint count (global 46)
-  from the end of its opening scene. Not looked into: the answer stops
-  when the level changes.
+- *The next level's first waits* are answered (`--answer-level`, round
+  338): read from the level's own script threads, script 337's players
+  in volume 27, then in volume 28 (8 runs of 8 that reached the level,
+  all four images). The hint count (global 46) is the level's reminder,
+  not its wait.
+- *The next level's next wait* (the harness, with port/play's reading):
+  script 337 calls script 334, which waits for a device it makes (object
+  name 467) to have its power at 0.1 or under. The script sets the power
+  to 1 and the device's power group to 0, so the level's own device
+  update should lower it; in the runs it did not reach 0.1 in up to
+  1,470 s, the device standing 231 from the player. Whether that update
+  runs for a device so far away (or fails in the port) is not known yet. Script 338's volume 7 lies behind
+  a wall from where the player stands (the walk stops 4.21 from its
+  middle) and is not the next step.
+- *A death and the revert* (the harness; the death's cause not found):
+  in 1 run of 13 this round the player's unit died on the spiral's walk
+  in the second level and the level went back to its start; the harness
+  does not start its look tests again, so the run stood to its limit.
+  The report now lists each step back of the game time.
 - *`--skip-scenes`* (the harness) is untuned: presses of one read did not
   end the first level's opening.
 
@@ -1677,8 +1901,12 @@ its four look tests (by the level's counts), walk in it, pass the
 tutorial's place test, set its device group, walk into volume 0 and are
 lifted to the next floor (round 337: 12 runs of 12, both C libraries,
 optimised and not). With `--volume-next` they walk into volume 3 there,
-ride on, and the next level loads (6 runs of 6, all four images, its
-opening scene and the player's view reached). Left: the next level's own tests (a hint count
-from the end of its opening scene), and the look tests' other branch
-should it come. Nothing of the Windows start-up, the Windows runtime or
-Wine stands in the way.
+ride on, and the next level loads (round 338: 12 runs of 13 more, all
+four images, its opening scene and the player's view reached). With
+`--scripts --answer-level` they then answer the next level's first two
+waits, the players in volumes 27 and 28 (round 338: 8 runs of 8 that
+reached the level with it, all four images). Left: the next level's device wait
+(script 334's device power, above), then its volume 12; a death's revert
+in the harness; and the look tests' other branch should it come.
+Nothing of the Windows start-up, the Windows runtime or Wine stands in
+the way.
