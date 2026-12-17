@@ -11,17 +11,24 @@ struct listener_settings {
     float distance, doppler, rolloff;
 };
 
+/* ROOM_LEVELS holds the room shaping's three level conversions for each
+   path, the direct one first (sound_room_levels), set with ENVIRONMENT,
+   so the routing converts none of them a block. They start on an 8-byte
+   boundary, so C and the C++ tests agree on every field. */
 struct source_settings {
     struct sound_vector position;
     float minimum, maximum, rolloff, doppler;
     int own_rolloff, environment_set;
     LONG cone_volume;
+    double room_levels[2][3];
     DSI3DL2BUFFER environment;
 };
 
 /* LEVELS holds each pair's volume as a gain (sound_level), set with the
-   pairs, so the routing converts no bin's volume a block. It is last and
-   starts on an 8-byte boundary, so C and the C++ tests agree on it. */
+   pairs, and GAIN the voice's own volume (sound_set_volume, the only
+   writer of a VOLUME that is not 0), so the routing converts no volume a
+   block. They are last and start on an 8-byte boundary, so C and the C++
+   tests agree on them. */
 struct voice_settings {
     LONG volume;
     DWORD headroom;
@@ -30,6 +37,7 @@ struct voice_settings {
     DSMIXBINVOLUMEPAIR pairs[8];
     DSFILTERDESC filter;
     double levels[8];
+    double gain;
 };
 
 #ifndef __cplusplus
@@ -75,9 +83,14 @@ struct sound_player {
 };
 struct sound_pair { double left, right; };
 enum { sound_block_frames = 256, sound_rooms = 2 };
+/* With six speakers (HALO2_PORT_SOUND_CHANNELS=6) CENTRE and REAR point
+   at sums the mixer keeps: the centre (left) and low frequency (right),
+   and the rear pair. Each speaker bin then goes to its own channel and DRY
+   is the front pair. With the stereo pair both are NULL. */
 struct sound_mix {
     struct sound_pair dry[sound_block_frames];
     struct sound_pair send[sound_rooms][sound_block_frames];
+    struct sound_pair *centre, *rear;
 };
 struct sound_split { double previous, low; };
 double sound_crossover(double hz);
@@ -182,6 +195,7 @@ uint64_t sound_now(void);
 void sound_copy_format(struct sound_format *out, const WAVEFORMATEX *wave);
 void sound_set_bins(struct voice_settings *voice, const DSMIXBINS *bins);
 void sound_set_levels(struct voice_settings *voice, const DSMIXBINS *bins);
+void sound_set_volume(struct voice_settings *voice, LONG volume);
 void sound_voice_properties(const struct voice_settings *voice, DSVOICEPROPS *properties);
 
 void sound_mix_start(void);
@@ -196,7 +210,8 @@ unsigned sound_mix_span(const struct sound_format *format, struct sound_player *
 void sound_route(struct sound_mix *mix, const struct voice_settings *voice, unsigned channels,
                  LPDIRECTSOUNDBUFFER source, LPDIRECTSOUNDBUFFER output,
                  const struct sound_pair *samples, unsigned frames);
-void sound_room_shape(const DSI3DL2BUFFER *environment, struct sound_split bands[2][2], double distance,
+void sound_room_levels(struct source_settings *source);
+void sound_room_shape(const struct source_settings *source, struct sound_split bands[2][2], double distance,
                       const struct sound_pair *direct, const struct sound_pair *room,
                       struct sound_pair output[2][sound_block_frames], unsigned frames);
 int sound_environment_tail(const struct sound_split bands[2][2]);

@@ -233,6 +233,11 @@ static int16_t quantize(double value)
     return (int16_t)lrint(value);
 }
 
+/* The six speakers' own sums and samples (struct sound_mix). The mixer
+   renders one block at a time under the device's lock. */
+static struct sound_pair centre_low[sound_block_frames], rear[sound_block_frames];
+static int16_t speakers[sound_output_most * sound_block_frames];
+
 static void render(unsigned count)
 {
     struct sound_mix sums;
@@ -241,6 +246,13 @@ static void render(unsigned count)
         memset(mix->dry, 0, count * sizeof(*mix->dry));
         for (unsigned i = 0; i < sound_rooms; ++i)
             memset(mix->send[i], 0, count * sizeof(*mix->send[i]));
+        mix->centre = mix->rear = NULL;
+        if (sound_output_channels() == 6) {
+            mix->centre = centre_low;
+            mix->rear = rear;
+            memset(centre_low, 0, count * sizeof(*centre_low));
+            memset(rear, 0, count * sizeof(*rear));
+        }
     }
     for (LPDIRECTSOUNDBUFFER b = sound_device.buffers; b; b = b->next)
         sound_buffer_mix(b, mix, count);
@@ -249,12 +261,25 @@ static void render(unsigned count)
     sound_voice_mix(mix, count);
     if (mix) {
         sound_bus_mix(mix, count);
-        int16_t stereo[2 * sound_block_frames];
-        for (unsigned i = 0; i < count; ++i) {
-            stereo[2 * i] = quantize(mix->dry[i].left);
-            stereo[2 * i + 1] = quantize(mix->dry[i].right);
+        if (mix->centre) {
+            for (unsigned i = 0; i < count; ++i) {
+                int16_t *frame = speakers + sound_output_most * i;
+                frame[speaker_front_left] = quantize(mix->dry[i].left);
+                frame[speaker_front_right] = quantize(mix->dry[i].right);
+                frame[speaker_centre] = quantize(mix->centre[i].left);
+                frame[speaker_low] = quantize(mix->centre[i].right);
+                frame[speaker_rear_left] = quantize(mix->rear[i].left);
+                frame[speaker_rear_right] = quantize(mix->rear[i].right);
+            }
+            sound_output_write(speakers, count);
+        } else {
+            int16_t stereo[2 * sound_block_frames];
+            for (unsigned i = 0; i < count; ++i) {
+                stereo[2 * i] = quantize(mix->dry[i].left);
+                stereo[2 * i + 1] = quantize(mix->dry[i].right);
+            }
+            sound_output_write(stereo, count);
         }
-        sound_output_write(stereo, count);
     }
     sound_device.frame += count;
 }

@@ -90,6 +90,16 @@ void sound_set_levels(struct voice_settings *voice, const DSMIXBINS *bins)
     sound_unlock();
 }
 
+/* The voice's volume and its gain together (state.h). A voice whose
+   volume was never set has 0, whose gain is 1. */
+void sound_set_volume(struct voice_settings *voice, LONG volume)
+{
+    sound_lock();
+    voice->volume = volume;
+    voice->gain = sound_level(volume);
+    sound_unlock();
+}
+
 /* function_21fa80 reads an inline count and pairs in a 0x5c byte record. */
 void sound_voice_properties(const struct voice_settings *voice, DSVOICEPROPS *properties)
 {

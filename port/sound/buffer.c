@@ -212,7 +212,7 @@ void WINAPI IDirectSoundBuffer_GetVoiceProperties(LPDIRECTSOUNDBUFFER b, DSVOICE
 ENTRY(IDirectSoundBuffer_SetVolume, 8);
 void WINAPI IDirectSoundBuffer_SetVolume(LPDIRECTSOUNDBUFFER b, LONG volume)
 {
-    STORE(b->voice.volume, volume);
+    sound_set_volume(&b->voice, volume);
 }
 
 /* function_221490 sets headroom independently of the impulse volume. */
@@ -257,9 +257,11 @@ void WINAPI IDirectSoundBuffer_SetI3DL2Source(LPDIRECTSOUNDBUFFER b, const DSI3D
     sound_lock();
     b->staged.environment = *source;
     b->staged.environment_set = 1;
+    sound_room_levels(&b->staged);
     if (apply == DS3D_IMMEDIATE) {
         b->spatial.environment = *source;
         b->spatial.environment_set = 1;
+        sound_room_levels(&b->spatial);
     }
     sound_unlock();
 }

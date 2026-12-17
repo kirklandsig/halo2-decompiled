@@ -95,6 +95,27 @@ static void accumulate(struct sound_pair *dest, const struct sound_pair *in, uns
     }
 }
 
+/* Six speakers: a speaker bin goes to its own channel (struct sound_mix)
+   at the side's level the stereo pair's fold starts from, without the
+   fold's share: the front bins as the stereo pair has them, the rear bins
+   to the rear pair at full level, the centre and the low frequency at the
+   mean of the two sides' levels. Bin 14 and the others fold to the front
+   pair as with two speakers; 0 for them. */
+static int own_speaker(struct sound_mix *mix, DWORD bin, const struct sound_pair *in, unsigned frames,
+                       struct sound_pair gain, enum output_side ch)
+{
+    double middle = (gain.left + gain.right) / 2;
+    switch (bin) {
+    case 0: case 6: accumulate(mix->dry, in, frames, (struct sound_pair){gain.left, 0}, ch); return 1;
+    case 1: case 7: accumulate(mix->dry, in, frames, (struct sound_pair){0, gain.right}, ch); return 1;
+    case 2: accumulate(mix->centre, in, frames, (struct sound_pair){middle, 0}, ch); return 1;
+    case 3: accumulate(mix->centre, in, frames, (struct sound_pair){0, middle}, ch); return 1;
+    case 4: case 8: accumulate(mix->rear, in, frames, (struct sound_pair){gain.left, 0}, ch); return 1;
+    case 5: case 9: accumulate(mix->rear, in, frames, (struct sound_pair){0, gain.right}, ch); return 1;
+    }
+    return 0;
+}
+
 /* An input that brings the same block for both paths (DIRECT == ROOM)
    adds the same products in the same order to both sums. While every input
    has, the reflected sum is the direct one, to the bit, so only the direct
@@ -120,14 +141,14 @@ static void route_paths(struct sound_mix *mix, const struct voice_settings *v, u
                         LPDIRECTSOUNDBUFFER source, LPDIRECTSOUNDBUFFER output, struct sound_split bands[2][2],
                         const struct sound_pair *direct, const struct sound_pair *room, unsigned frames)
 {
-    double volume = sound_level(v->volume) * headroom(v->headroom);
+    double volume = (v->volume ? v->gain : 1) * headroom(v->headroom);
     double distance = 0;
     struct sound_pair pan = {1, 1};
     if (source && (source->flags & DSBCAPS_CTRL3D))
         pan = spatial_gains(&source->spatial, &distance);
     struct sound_pair shaped[2][sound_block_frames];
     if (source && source->spatial.environment_set) {
-        sound_room_shape(&source->spatial.environment, bands, distance, direct, room, shaped, frames);
+        sound_room_shape(&source->spatial, bands, distance, direct, room, shaped, frames);
         direct = shaped[0];
         room = shaped[1];
     }
@@ -168,6 +189,8 @@ static void route_paths(struct sound_mix *mix, const struct voice_settings *v, u
                     struct sound_pair wet = {gain.left * scale, gain.right * scale};
                     accumulate(mix->send[group], room, frames, wet, ch);
                 }
+        } else if (mix->centre && own_speaker(mix, bin, direct, frames, gain, ch)) {
+            continue;
         } else {
             struct sound_pair speaker = fold(bin);
             gain.left *= speaker.left;
