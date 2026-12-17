@@ -902,12 +902,35 @@ def read_progress(run_dir):
 # the harness reads its memory the way port/link.py's --watch reads a Linux
 # run's (/proc/<pid>/mem), at the addresses the image's map gives. Nothing
 # is written and nothing is stopped. A spec is NAME, then steps (+OFFSET adds
-# to the address, ->OFFSET reads the pointer there and adds OFFSET to it),
-# then :KIND (WATCH_KINDS; default u32). NAME is the global's name in the
-# game's source.
+# to the address, ->OFFSET reads the pointer there and adds OFFSET to it,
+# and the record steps below), then :KIND (WATCH_KINDS; default u32). NAME
+# is the global's name in the game's source.
+#
+# A record step reads the 32-bit value at the address as a record's handle
+# or index (its low 16 bits the record; -1 none, and the watch reads
+# nothing) and goes to that record, then adds OFFSET (round 339: a device's
+# fields through the object-name table):
+#   @OFFSET  an object: its data (the object headers, g_4e0300's data: 12
+#            bytes an object, the object's address at +8);
+#   #OFFSET  an object's header itself (its flags at +2, its type at +3;
+#            include/object_dispatch.h's s_object_header_datum);
+#   %OFFSET  a device group (g_4e0328's data, 12 bytes a group: flags at +2,
+#            the value at +4, the desired value at +8; src/devices.cpp);
+#   !OFFSET  a tag's data, from a tag index such as an object's definition
+#            at its +0 (g_4e3b44: 16 bytes a tag, the data's address at +8;
+#            include/globals.h).
+# So g_4de2d0->0x74c@0x140:f32 is object name 467's object's float at
+# +0x140, and g_4de2d0->0x74c@0x13c%4:f32 the value of the device group
+# whose index that object holds at +0x13c.
 
-WATCH_SPEC_RE = re.compile(r"^(\w+)((?:(?:->|\+)(?:0x[0-9a-fA-F]+|\d+))*)(?::(\w+))?$")
-WATCH_STEP_RE = re.compile(r"(->|\+)(0x[0-9a-fA-F]+|\d+)")
+WATCH_SPEC_RE = re.compile(r"^(\w+)((?:(?:->|[+@#%!])(?:0x[0-9a-fA-F]+|\d+))*)(?::(\w+))?$")
+WATCH_STEP_RE = re.compile(r"(->|[+@#%!])(0x[0-9a-fA-F]+|\d+)")
+# the record steps: (the pool's global, read through a pointer to a pool
+# whose data is at +0x44, or the global's own value as the table's address;
+# the record's size; where in the record the address the step goes to is
+# held, or None for the record itself)
+WATCH_RECORDS = {"@": ("g_4e0300", True, 12, 8), "#": ("g_4e0300", True, 12, None),
+                 "%": ("g_4e0328", True, 12, None), "!": ("g_4e3b44", False, 16, 8)}
 WATCH_KINDS = {"u8": ("<B", 1), "u16": ("<H", 2), "u32": ("<I", 4), "i32": ("<i", 4), "u64": ("<Q", 8),
                "f32": ("<f", 4), "f32x3": ("<3f", 12), "unit": ("<i", 4)}
 # the kind "unit": the value at the address is an object's handle (its low
@@ -943,8 +966,9 @@ WATCH_IDLE = ([0.0, 0.0, 0.0], [1.0, 0.0, 0.0])
 
 
 def watch_specs(specs):
-    """--watch's specs, aliases expanded: [(spec, name, [(through, offset)],
-    kind)], and the specs not understood."""
+    """--watch's specs, aliases expanded: [(spec, name, [(step, offset)],
+    kind)], each step '->', '+' or a record step (WATCH_RECORDS), and the
+    specs not understood."""
     got, bad = [], []
     for raw in specs:
         for spec in WATCH_ALIASES.get(raw.strip(), (raw.strip(),)):
@@ -952,7 +976,7 @@ def watch_specs(specs):
             if not m or (m.group(3) or "u32") not in WATCH_KINDS:
                 bad.append(raw)
                 continue
-            steps = [(k == "->", int(v, 0)) for k, v in WATCH_STEP_RE.findall(m.group(2) or "")]
+            steps = [(k, int(v, 0)) for k, v in WATCH_STEP_RE.findall(m.group(2) or "")]
             got.append((spec, m.group(1), steps, m.group(3) or "u32"))
     return got, bad
 
@@ -1030,6 +1054,9 @@ class Watcher:
         self.addresses = dict((name, symbol_address(rows, name)) for _, name, _, _ in self.specs)
         if any(kind == "unit" for _, _, _, kind in self.specs):
             self.addresses[UNIT_HEADERS] = symbol_address(rows, UNIT_HEADERS)
+        for step in sorted(set(k for _, _, steps, _ in self.specs for k, _ in steps if k in WATCH_RECORDS)):
+            pool = WATCH_RECORDS[step][0]
+            self.addresses[pool] = symbol_address(rows, pool)
         self.header_at, self.header = image_header(image)
         self.pid, self.base, self.mem, self.last = None, None, None, None
         self.samples = []       # (run second, [value or None])
@@ -1072,10 +1099,15 @@ class Watcher:
         if address is None:
             return None
         address += self.base - IMAGE_BASE
-        for through, offset in steps:
-            if through:
+        for step, offset in steps:
+            if step == "->":
                 raw = self._read(self.mem, address, 4)
                 address = struct.unpack("<I", raw)[0] if raw else 0
+                if not address:
+                    return None
+            elif step in WATCH_RECORDS:
+                raw = self._read(self.mem, address, 4)
+                address = self.record(step, struct.unpack("<i", raw)[0]) if raw else None
                 if not address:
                     return None
             address += offset
@@ -1087,6 +1119,28 @@ class Watcher:
         if kind == "unit":
             return self.unit_centre(got[0])
         return got[0] if len(got) == 1 else list(got)
+
+    def record(self, step, handle):
+        """Where a record step goes (WATCH_RECORDS) from the handle or index
+        HANDLE (its low 16 bits): the record, or the address it holds;
+        None for -1 or what cannot be read."""
+        pool, through, size, held = WATCH_RECORDS[step]
+        address = self.addresses.get(pool)
+        if address is None or handle == -1:
+            return None
+        address += self.base - IMAGE_BASE
+        raw = self._read(self.mem, address, 4)
+        address = struct.unpack("<I", raw)[0] if raw else 0
+        if address and through:
+            raw = self._read(self.mem, address + 0x44, 4)
+            address = struct.unpack("<I", raw)[0] if raw else 0
+        if not address:
+            return None
+        address += size * (handle & 0xffff)
+        if held is not None:
+            raw = self._read(self.mem, address + held, 4)
+            address = struct.unpack("<I", raw)[0] if raw else 0
+        return address or None
 
     def unit_centre(self, handle):
         """The centre of the object whose handle this is, through the
@@ -2309,6 +2363,24 @@ VIEW_CONFIRM = 4                # unless this many far reads in a row agree on o
 VIEW_AGREE = 1.0                # (within this of each other)
 
 
+# --answer-revert (round 339): the level's look tests begin again after a
+# revert. A player's death in the second level sets the level back to its
+# start (round 338: the game time from tick 1,092 to 7, then the look tests
+# again), and the answers, which had gone on to the device test, waited
+# there to the limit. With --answer-revert the view answer reads the game
+# time (s_game_time_globals' game_time, include/globals.h) and the level's
+# trigger volume count: once a look test has passed in a level, a read of
+# the game time this many ticks below the highest since, with the same
+# volume count, is a revert in that level; the sticks are let go, the look
+# tests are answered again from the first, and the device, follow and
+# volume answers begin again (their rows kept). A step back before any test
+# passed (a level's start, a scene's end), with another count (another
+# level), or once the volume answer has seen another level is not one.
+REVERT_SPECS = ("g_510c54->0x8:i32", "g_4e0350->0x108:i32")    # the game time, the level's volume count
+REVERT_BACK = 50                # ticks below the highest read since the tests began: the level set back
+REVERT_MOST = 8                 # reverts answered at most in a run (then the answers stand)
+
+
 def short16(value):
     """A script global's value as the watch reads it (32 bits): its low 16
     bits, signed; None for no read."""
@@ -2404,6 +2476,12 @@ class ViewAnswer:
         self.leg = 0
         self.walked_at = None
         self.notes = {}             # the noted line: what its step was for
+        self.revert_cols = None     # --answer-revert: where the game time and the volume count are in a read
+        self.reverts = []           # [{run second, game time from, to, volume count, phase, ...}] answered
+        self.time_high = None       # the highest game time read since the tests began (or the last revert)
+        self.level_count = None     # the volume count when a look test first passed: the tests' level
+        self.revert_off = None      # why reverts are no longer looked for (another level), or None
+        self.revert_pending = None  # [run second, game time before, lowest since] of a step back not yet judged
 
     def _step(self, pad, now, steps, note):
         """STEPS [(action, words[, time])] played now (a time such as
@@ -2519,8 +2597,84 @@ class ViewAnswer:
             self._step(pad, now, [("stick", ["left", "0", "1"])], "walk %d of the spiral" % (self.leg + 1))
             self.push = ["walk", 1, second, second + legs * self.pace, False, 0.0]
 
+    def note_revert(self, pad, now, second, samples):
+        """--answer-revert: whether the newest read shows a revert in the
+        level of the look tests (REVERT_SPECS); if so the answers begin
+        again from the first look test, and True."""
+        if self.revert_cols is None or self.revert_off or not samples:
+            return False
+        if self.volume is not None and self.volume.state == "another level":
+            self.revert_off = "the volume answer saw another level at run second %.0f" % second
+            return False
+        tc, cc = self.revert_cols
+        s, v = samples[-1]
+        t, count = v[tc], v[cc]
+        if t is None:
+            return False
+        if self.answers > 0 and self.level_count is None and count is not None:
+            self.level_count = count
+        pending = self.revert_pending
+        if pending is None:
+            if self.time_high is None or t >= self.time_high:
+                self.time_high = t
+            elif t <= self.time_high - REVERT_BACK:
+                if self.answers == 0 or self.level_count is None:
+                    # before any test passed here: a level's start or a
+                    # scene's end
+                    self.time_high = t
+                else:
+                    self.revert_pending = [s, self.time_high, t]
+            return False
+        # judged once the game time runs on from its low (a level's load
+        # holds it), by the volume count then
+        if t < pending[2]:
+            pending[2] = t
+            return False
+        if t == pending[2] or count is None:
+            return False
+        self.revert_pending = None
+        if t >= pending[1]:
+            self.time_high = t
+            return False            # a read out of turn: no step back after all
+        s, high, low = pending
+        self.time_high = t
+        if count != self.level_count:
+            self.revert_off = "the game time went back at run second %.0f with %d trigger volumes (the tests' " \
+                              "level has %d): another level" % (s, count, self.level_count)
+            return False
+        if len(self.reverts) >= REVERT_MOST:
+            self.revert_off = "%d reverts answered" % REVERT_MOST
+            return False
+        entry = {"run second": round(s, 1), "game time from": high, "game time to": low, "judged at": round(second, 1),
+                 "volume count": count, "phase": self.phase, "look answers": self.answers,
+                 "device": self.device.state if self.device else None,
+                 "volume": self.volume.state if self.volume else None}
+        self.reverts.append(entry)
+        self._step(pad, now, [("stick", ["left", "0", "0"]), ("stick", ["right", "0", "0"])],
+                   "a revert: the sticks let go, the look tests again")
+        self.rows.append({"run second": round(s, 1), "phase": "revert", "answered": None,
+                          "what": "the game time went back from tick %d to %d in the tests' level (%d trigger "
+                                  "volumes), in the %s phase: a revert; the look tests again" % (
+                                      high, low, count, self.phase)})
+        # the level's state at its start: the answers' own state too (the
+        # game's look and turn rates, learnt, are kept)
+        self.seen_counts, self.answers, self.target, self.branch = None, 0, LOOK_ORDER[0], None
+        self.tap, self.push, self.unmoved, self.extra, self.leg = None, None, 0, 0, 0
+        self.tries_in_place, self.walked_at, self.inverted, self.evidence, self.view_seen = 0, None, False, False, \
+            False
+        for name in ("need_turn", "holding", "unmoved_taps", "against", "way_known"):
+            setattr(self, name, getattr(ViewAnswer, name))
+        self.skip_next, self.control_seen = second, False
+        self.phase, self.next_at, self.time_high, self.level_count = "look", second, t, None
+        for after in (self.device, self.follow, self.volume):
+            if after is not None:
+                after.restart(second)
+        return True
+
     def poll(self, pad, now, second, samples):
         if not pad.ready:
+            return
+        if self.note_revert(pad, now, second, samples):
             return
         if self.device and self.phase == "walk" and self.device.near(samples, second):
             # near the flag: the spiral stops, and the device answer goes
@@ -2839,6 +2993,8 @@ class ViewAnswer:
                 "walks from run second": self.walked_at,
                 "spiral walks": sum(1 for r in self.rows if r["phase"] == "walk"),
                 "inverted at the end": self.inverted, "rows": self.rows,
+                "reverts": self.reverts if self.revert_cols is not None else None,
+                "reverts off": self.revert_off,
                 "device": dict(self.device.summary(), rows=self.device.rows) if self.device else None,
                 "follow": dict(self.follow.summary(), rows=self.follow.rows) if self.follow else None,
                 "volume": dict(self.volume.summary(), rows=self.volume.rows) if self.volume else None,
@@ -2979,6 +3135,7 @@ class DeviceAnswer:
     and 'direction')."""
 
     def __init__(self, cols, obj=DEVICE_OBJECT, group=DEVICE_GROUP, near_flag=DEVICE_NEAR):
+        self.init_args = (cols, obj, group, near_flag)     # restart() makes the answer anew from these
         self.cols, self.obj, self.group = cols, obj, group
         self.near_flag = near_flag  # the spiral hands over this near the flag (--device-near)
         self.state = "waiting"      # waiting, go, face, use, done, gave up, not a control
@@ -3025,6 +3182,19 @@ class DeviceAnswer:
             r["second"] = s
             return r
         return None
+
+    def restart(self, second):
+        """--answer-revert: the answer begins again as it was made (the
+        level was set back), its rows, its run's watcher and view keeper
+        kept, with a row that says so."""
+        kept = dict((k, getattr(self, k)) for k in ("rows", "watcher", "keeper") if hasattr(self, k))
+        restarts = getattr(self, "restarts", 0) + 1
+        state = self.state
+        type(self).__init__(self, *self.init_args)
+        for k, v in kept.items():
+            setattr(self, k, v)
+        self.restarts = restarts
+        self.rows.append({"run second": round(second, 1), "what": "a revert (the answer was %s): begun again" % state})
 
     def near(self, samples, second):
         """Whether the spiral should stop: the newest read has the camera
@@ -3368,6 +3538,7 @@ class FollowAnswer(DeviceAnswer):
     def __init__(self, cols, obj=FOLLOW_OBJECT, near=FOLLOW_NEAR, press=False, buttons=("x-button",),
                  every=FOLLOW_PRESS_EVERY):
         DeviceAnswer.__init__(self, cols)
+        self.init_args = (cols, obj, near, press, buttons, every)
         self.obj, self.near_at = obj, near
         self.press, self.pressed_at = press, None  # --follow-press: a button while near and facing it,
         self.buttons, self.every = tuple(buttons), every    # the buttons of --follow-buttons in turn, every EVERY s
@@ -3668,6 +3839,7 @@ class VolumeAnswer(DeviceAnswer):
     def __init__(self, cols, index=VOLUME_INDEX, global_index=VOLUME_GLOBAL, wait_most=VOLUME_WAIT_MOST,
                  others=None):
         DeviceAnswer.__init__(self, cols)
+        self.init_args = (cols, index, global_index, wait_most, others)
         self.index, self.global_index, self.wait_most = index, global_index, wait_most
         self.others = others        # --volume-next: {volume index: {role: column}} of every watched volume
         self.state = "waiting"      # waiting, walk, inside, lifted, carried, on an object, no such volume,
@@ -4067,6 +4239,17 @@ LEVEL_SLEEP_UNTIL = 21
 LEVEL_VIEW_NEAR = 1.0           # the camera this near the player's unit (flat): the player's own view
 LEVEL_WAIT_GONE = 3             # reads of the threads in a row without the volume's test: the wait passed
 LEVEL_WAITS_KEPT = 60           # the waits the report keeps
+# round 339: once a wait passes, the player stands while the same script
+# goes on with anything but a wait on a volume, and that script's next
+# volume wait comes before any other script's. The next level's script
+# 337, past volume 28, calls script 334, which makes a machine far off and
+# waits for its position (+0x140) to come down to 0.1; the game updates a
+# machine only while its cluster is among the active ones (the clusters the
+# players see: game_loop.cpp's game_clusters_update, src/unknown_0b68c0.cpp's
+# function_b6d60), and in round 339's first batch the machine stopped
+# within a second of the answer's first walk toward another script's
+# volume (4 runs of 4), its position at 0.82 to 0.95 to the limit
+LEVEL_STAND_MOST = 600.0        # seconds stood for one script at most; then the other scripts' waits
 
 
 def volume_tests(expr, tests=LEVEL_VOLUME_TESTS):
@@ -4106,6 +4289,7 @@ class LevelAnswer(VolumeAnswer):
 
     def __init__(self, cols, scripts, watcher=None, tests=LEVEL_VOLUME_TESTS):
         VolumeAnswer.__init__(self, cols, -1, -1, 0.0, None)
+        self.init_args = (cols, scripts, watcher, tests)
         self.scripts, self.watcher, self.tests = scripts, watcher, tuple(tests)
         self.state = "reading"      # reading (no volume's wait), scene (the player's view not yet given),
                                     # walk, inside, carried
@@ -4116,6 +4300,8 @@ class LevelAnswer(VolumeAnswer):
         self.hop = None
         self.taken = False          # the volume answer's learnt turn and walk taken over
         self.distances = {}         # (script, volume): the box's middle from the unit (flat) when first read
+        self.stand_for = None       # [script, run second] whose wait passed last: stand while it goes on
+        self.stands = []            # [{script, from, to, why, waits}] each stand, for the report
 
     def read(self, samples, after=None):
         """The newest read with the camera (not idle) and the unit's centre,
@@ -4178,6 +4364,46 @@ class LevelAnswer(VolumeAnswer):
                                    "volumes": vols, "expression": text[:600]})
         return got
 
+    def stand_by(self, threads, tests, second, newest):
+        """While the script whose wait passed last goes on: None (stand),
+        or the waits to choose from: that script's own volume waits, or
+        every script's once it ends or has been stood for LEVEL_STAND_MOST
+        seconds."""
+        script, since = self.stand_for
+        mine = [t for t in threads if t[1] == script]
+        own = [(sc, v) for sc, v in tests or [] if sc == script and (sc, v) not in self.passed and
+               (sc, v) not in self.left]
+        stand = self.stands[-1] if self.stands and self.stands[-1]["to"] is None and \
+            self.stands[-1]["script"] == script else None
+        why = None
+        if own:
+            why = "script %d waits for volume %s" % (script, ", ".join(str(v) for _, v in own))
+        elif not mine:
+            why = "script %d's thread ended" % script
+        elif second - since >= LEVEL_STAND_MOST:
+            why = "stood %.0f s" % (second - since)
+        if why is None:
+            # what the thread does now: the innermost function of a wait,
+            # or a sleep or a run of its statements
+            doing = []
+            for idx, sc, fi, expr, sleep, chain in mine:
+                doing.append("waits on function %s" % fi if LEVEL_SLEEP_UNTIL in chain and fi is not None
+                             else "sleeps or runs")
+            if stand is None:
+                stand = {"script": script, "from": round(second, 1), "to": None, "why": None, "doing": []}
+                self.stands.append(stand)
+                self._row(second, "script %d goes on (%s): standing where its wait passed" % (
+                    script, "; ".join(doing)), newest)
+            for d in doing:
+                if d not in stand["doing"] and len(stand["doing"]) < 8:
+                    stand["doing"].append(d)
+            return None
+        self.stand_for = None
+        if stand is not None:
+            stand["to"], stand["why"] = round(second, 1), why
+            self._row(second, "the stand ends: %s" % why, newest)
+        return own or tests or []
+
     def poll(self, view, pad, now, second, samples):
         self.last_second = second
         if self.done_at is None:
@@ -4223,6 +4449,7 @@ class LevelAnswer(VolumeAnswer):
                 self.gone += 1
                 if self.gone >= LEVEL_WAIT_GONE:
                     self.passed.append(self.target)
+                    self.stand_for = [self.target[0], second]
                     self.hop["passed at"] = round(second, 1)
                     self._row(second, "script %d no longer tests volume %d: the wait passed" % self.target, newest)
                     self.target, self.box, self.centre, self.state, self.gone = None, None, None, "reading", 0
@@ -4231,11 +4458,17 @@ class LevelAnswer(VolumeAnswer):
         if self.target is None:
             if not view_given:
                 return
+            own = None
+            if self.stand_for is not None and at is not None:
+                own = self.stand_by(threads, tests, second, newest)
+                if own is None:
+                    return
             # the waits' volumes by the flat distance from the player's unit
             # to each box's middle, the nearest first (the level's first waits
-            # are often several, one a way on)
+            # are often several, one a way on); the script that passed last
+            # first
             order = []
-            for script, vol in tests or []:
+            for script, vol in own or tests or []:
                 if (script, vol) in self.passed or (script, vol) in self.left:
                     continue
                 box = self.read_box(vol)
@@ -4344,7 +4577,7 @@ class LevelAnswer(VolumeAnswer):
                 "distances": [[k[0], k[1], d] for k, d in sorted(self.distances.items())],
                 "walks": self.walks, "turns": self.turns,
                 "steps aside": self.steps_aside, "stalls": self.stalls, "seconds inside": round(inside, 1),
-                "pushes": len(self.rows), "problem": self.problem}
+                "pushes": len(self.rows), "problem": self.problem, "stands": self.stands}
 
 
 def level_text(v):
@@ -4370,6 +4603,10 @@ def level_text(v):
             "script %d's volume %d %.2f" % tuple(t) for t in v["distances"]))
     if v.get("left alone"):
         lines.append("Left alone: %s." % ", ".join("script %d's volume %d" % tuple(t) for t in v["left alone"]))
+    for st in v.get("stands") or []:
+        lines.append("Stood for script %d from %.0f s (it %s): %s." % (
+            st["script"], st["from"], ", then ".join(st["doing"]) or "went on",
+            "to %.0f s, %s" % (st["to"], st["why"]) if st.get("to") is not None else "to the end"))
     if v.get("problem"):
         lines.append(v["problem"] + ".")
     if v.get("waits"):
@@ -4461,6 +4698,14 @@ def answer_text(a):
             {"normal": "the normal path", "inverted": "the look set inverted",
              "other": "the other branch (neither count at %d)" % LOOK_NORMAL_AT}.get(a.get("branch"),
                                                                              "the four not passed"))]
+    if a.get("reverts") is not None:
+        lines[-1:-1] = ["--answer-revert: %s%s." % (
+            "; ".join("a revert at %.0f s (the game time from tick %d to %d, %d trigger volumes; the answers were at "
+                      "%s: %d look answers, the device answer %s, the volume answer %s): the look tests again" % (
+                          r["run second"], r["game time from"], r["game time to"], r["volume count"], r["phase"],
+                          r["look answers"], r["device"] or "-", r["volume"] or "-") for r in a["reverts"])
+            or "no revert in the tests' level", "; no more looked for: %s" % a["reverts off"]
+            if a.get("reverts off") else "")]
     if a.get("skip presses") is not None:
         lines[-1:-1] = ["--skip-scenes: %d presses of the A button (a read each) before the player's view answered "
                         "a tap." % a["skip presses"]]
@@ -5466,7 +5711,9 @@ def one_run(args, play, library, name, tag, script, steps):
                 if getattr(args, "answer_volume", None) is not None else None,
                 "scripts": {"every": args.scripts, "bodies": bool(args.script_bodies)}
                 if getattr(args, "scripts", 0) else None,
-                "answer_level": {"tests": list(args.level_tests)} if getattr(args, "answer_level", False) else None}
+                "answer_level": {"tests": list(args.level_tests)} if getattr(args, "answer_level", False) else None,
+                "answer_revert": {"back": REVERT_BACK, "most": REVERT_MOST} if getattr(args, "answer_revert", False)
+                else None}
     if args.dry_run:
         if not ready:
             print("build (%s): %s" % (why, " ".join(link_command(args, tag))))
@@ -5510,7 +5757,9 @@ def one_run(args, play, library, name, tag, script, steps):
                           "; after a lift, the nearest volume on the new floor" if args.volume_next else "") + (
                           "; then, in another level, the level answer's (its waits on a trigger volume, read "
                           "from its script threads)" if getattr(args, "answer_level", False) else "")
-                      if getattr(args, "answer_volume", None) is not None else ""))
+                      if getattr(args, "answer_volume", None) is not None else "") + (
+                      "; after a revert in the tests' level, the look tests again" if
+                      getattr(args, "answer_revert", False) else ""))
                                        if args.answer_view else
                                        "the second script a round at a time" if then else "nothing"))
         print("settings: %s" % json.dumps(settings, sort_keys=True))
@@ -5643,6 +5892,8 @@ def one_run(args, play, library, name, tag, script, steps):
                 answer = ViewAnswer((script_end(copy_steps) + THEN_GAP * args.answer_pace) if copy_steps else 0.0,
                                     args.answer_pace, camera, device, counts)
                 answer.skip = bool(args.skip_scenes) and counts is not None
+                if args.answer_revert:
+                    answer.revert_cols = tuple(names.index(n) for n in REVERT_SPECS)
                 answer.follow = follower
                 answer.volume = walker
                 answer.level = leveller
@@ -6052,6 +6303,12 @@ def main(argv=None):
                          "a trigger volume, the volume their first argument (default %s: one object, any of a list, "
                          "every one of a list)" %
                          ",".join(str(t) for t in LEVEL_VOLUME_TESTS))
+    ap.add_argument("--answer-revert", action="store_true",
+                    help="with --answer-view and --look-by counts: after a revert in the level of the look tests "
+                         "(the game time back %d ticks or more, the level's trigger volume count the same, once a "
+                         "look test has passed there), let the sticks go and answer the look tests again from the "
+                         "first, the device, follow and volume answers begun again; the game time and the volume "
+                         "count are watched" % REVERT_BACK)
     ap.add_argument("--skip-scenes", action="store_true",
                     help="with --answer-view and --look-by counts: press the A button for one of the game's reads "
                          "every %g s until a look tap has moved the player's own view or a test has passed (a "
@@ -6299,6 +6556,13 @@ def main(argv=None):
             for spec in list(volume_specs(args.answer_volume, args.volume_player, args.volume_global).values()) + more:
                 if spec not in args.watch:
                     args.watch = list(args.watch) + [spec]
+        if args.answer_revert:
+            if args.look_by != "counts":
+                raise SystemExit("run.py: --answer-revert needs --look-by counts (the look tests are known passed by "
+                                 "the level's counts)")
+            for spec in REVERT_SPECS:
+                if spec not in args.watch:
+                    args.watch = list(args.watch) + [spec]
         if args.answer_level:
             if args.answer_volume is None or not args.scripts:
                 raise SystemExit("run.py: --answer-level needs --answer-volume (it takes over once that answer has "
@@ -6320,6 +6584,8 @@ def main(argv=None):
         raise SystemExit("run.py: --level-tests is a comma list of script function indexes (0 to 4095)")
     if args.answer_level and not args.answer_view:
         raise SystemExit("run.py: --answer-level needs --answer-view, --answer-device and --answer-volume")
+    if args.answer_revert and not args.answer_view:
+        raise SystemExit("run.py: --answer-revert needs --answer-view (it begins the view answer's look tests again)")
     if args.script_bodies and not args.scripts:
         raise SystemExit("run.py: --script-bodies needs --scripts")
     if args.scripts and not 0.2 <= args.scripts < 1e6:
@@ -6329,7 +6595,8 @@ def main(argv=None):
     if args.watch:
         _, bad = watch_specs(args.watch)
         if bad:
-            raise SystemExit("run.py: --watch %s: a spec is NAME[+OFFSET|->OFFSET...][:KIND] (KIND: %s) or one of: %s"
+            raise SystemExit("run.py: --watch %s: a spec is NAME[+OFFSET|->OFFSET|@OFFSET|#OFFSET|%%OFFSET|!OFFSET...]"
+                             "[:KIND] (KIND: %s) or one of: %s"
                              % (", ".join(bad), ", ".join(sorted(WATCH_KINDS)), ", ".join(sorted(WATCH_ALIASES))))
         if not 0.1 <= args.watch_every < 1e6:
             raise SystemExit("run.py: --watch-every is 0.1 seconds or more")

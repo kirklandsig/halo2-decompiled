@@ -1102,7 +1102,7 @@ def watch_pieces():
     got, bad = run.watch_specs(["camera", "g_x->0x44+8:u16", "g_x:f64", "g x"])
     assert [g[0] for g in got] == ["g_render_view_storage:f32x3", "g_render_view_storage+0xc:f32x3",
                                    "g_x->0x44+8:u16"] and bad == ["g_x:f64", "g x"], (got, bad)
-    assert got[2][2] == [(True, 0x44), (False, 8)] and got[2][3] == "u16", got[2]
+    assert got[2][2] == [("->", 0x44), ("+", 8)] and got[2][3] == "u16", got[2]
     rows = [(0x401000, "?g_xy@@3HA"), (0x402000, "?g_x@@3Us_x@@A"), (0x403000, "_g_c"), (0x404000, "?g_x2@@3HA")]
     assert run.symbol_address(rows, "g_x") == 0x402000 and run.symbol_address(rows, "g_c") == 0x403000
     assert run.symbol_address(rows, "g_y") is None
@@ -1126,6 +1126,43 @@ def watch_pieces():
         if want:
             mem.word(0x630000 + 12 * 0xcd + 8, 0x640000)
         assert w.value(spec) == want, (hex(handle & 0xffffffff), w.value(spec))
+    # the record steps (round 339): an object's data and header, a device
+    # group and a tag's data, each from a handle or index read at the
+    # address; -1 or an unread record reads nothing
+    got, bad = run.watch_specs(["g_n->0x74c@0x140:f32", "g_n->0x74c@0x13c%4:f32", "g_n->0x74c#2:u8",
+                                "g_n->0x74c@0!0xc8:f32", "g_n->0x74c@0x13c%2:u16", "g_n->0x74c$4", "g_n@:f32"])
+    assert bad == ["g_n->0x74c$4", "g_n@:f32"] and len(got) == 5, (got, bad)
+    assert got[1][2] == [("->", 0x74c), ("@", 0x13c), ("%", 4)], got[1]
+    w = run.Watcher.__new__(run.Watcher)
+    mem = ScriptMemory()
+    w.mem, w.base = mem, 0x10000000
+    d = w.base - run.IMAGE_BASE
+    w.addresses = {"g_n": 0x410000, "g_4e0300": 0x410010, "g_4e0328": 0x410020, "g_4e3b44": 0x410030}
+    mem.word(0x410000 + d, 0x500000)            # the object-name table
+    mem.word(0x500000 + 0x74c, 0x00120007)      # name 467: object 7
+    mem.word(0x410010 + d, 0x620000)            # the object headers' pool
+    mem.word(0x620000 + 0x44, 0x630000)
+    mem.put(0x630000 + 12 * 7, struct.pack("<hBBI", 0x12, 0x03, 7, 0))
+    mem.word(0x630000 + 12 * 7 + 8, 0x640000)   # object 7's data
+    mem.word(0x640000, 0x00340002)              # its definition: tag 2
+    mem.word(0x640000 + 0x13c, 0x00560003)      # its group: 3
+    mem.put(0x640000 + 0x140, struct.pack("<f", 0.75))
+    mem.word(0x410020 + d, 0x650000)            # the device groups' pool
+    mem.word(0x650000 + 0x44, 0x660000)
+    mem.put(0x660000 + 12 * 3, struct.pack("<hHff", 0x56, 2, 0.0, 0.5))
+    mem.word(0x410030 + d, 0x670000)            # the tag table (no pool)
+    mem.word(0x670000 + 16 * 2 + 8, 0x680000)   # tag 2's data
+    mem.put(0x680000 + 0xc8, struct.pack("<f", 1.25))
+    assert [w.value(g) for g in got] == [0.75, 0.0, 3, 1.25, 2], [w.value(g) for g in got]
+    mem.word(0x640000 + 0x13c, 0xffffffff)      # no group
+    assert w.value(got[1]) is None and w.value(got[0]) == 0.75
+    mem.word(0x500000 + 0x74c, 0xffffffff)      # no object of that name
+    assert [w.value(g) for g in got] == [None] * 5
+    mem.word(0x500000 + 0x74c, 0x00120009)      # an object whose header holds nothing
+    assert w.value(got[0]) is None and w.value(got[2]) is None
+    mem.word(0x500000 + 0x74c, 0x00120007)
+    w.addresses["g_4e3b44"] = None              # a map without the tag table
+    assert w.value(got[3]) is None and w.value(got[0]) == 0.75
     # lane 7's count of the game's sound work calls: a C name in the map
     got, bad = run.watch_specs(["sound-work"])
     assert [g[0] for g in got] == ["port_link_work_calls:u32"] and not bad, got
@@ -2583,6 +2620,117 @@ def level_world_run(limit=500.0, boxes=None, waits=(9, 12), scene_end=20.0, scri
     return w, a
 
 
+class StandWorld(LevelWorld):
+    """LevelWorld whose script 40 may wait on a far machine between its
+    volume waits (a step "machine" in WAITS): a thread under a sleep until
+    whose condition is function 18 on function 257 of object name 467,
+    the machine's position at 0.1 or under (round 338's script 334). The
+    machine moves only while the player stays within STAY of where that
+    wait began (the game updates it only while its cluster is active: round
+    339); it gets there after SECONDS of that. MOVES counts the reads the
+    player spent away during the wait."""
+
+    def __init__(self, start, boxes, waits, seconds=6.0, stay=1.0, **world):
+        LevelWorld.__init__(self, start, boxes, waits, **world)
+        self.seconds, self.stay = seconds, stay
+        self.left_s, self.at, self.moves = None, None, 0
+
+    def read(self):
+        if not self.waits or self.waits[0] != "machine":
+            LevelWorld.read(self)
+            return
+        VolumeWorld.read(self)
+        u = self.unit()
+        if self.at is None:
+            self.at, self.left_s = list(u), self.seconds
+        if run.flat(u, self.at) <= self.stay:
+            self.left_s -= self.FRAME
+        else:
+            self.moves += 1
+        if self.left_s <= 0:
+            self.passed.append((self.waits.pop(0), round(self.t, 1)))
+            self.at = None
+
+    def threads(self):
+        if not self.waits or self.waits[0] != "machine":
+            return LevelWorld.threads(self)
+        got = []
+        if self.also:
+            got.append((0x002a0002, self.also[0], 33, ("call", 33, None, [
+                ("value", 5, self.also[1]), ("call", 28, None, [])]), 0, [33, 21, 0]))
+        got.insert(0, (0x00280000, 40, 18, ("call", 18, None, [
+            ("call", 257, None, [("value", 6, 0xffff01d3)]), ("value", 7, 0x3dcccccd)]), 0, [18, 21, 0, 0]))
+        return got
+
+
+def stand_world_run(limit=400.0, waits=(9, "machine", 15), also=(42, 12), **world):
+    """level_world_run's view, device, volume and level answers against a
+    StandWorld: (world, answer)."""
+    boxes = {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff),
+             12: ((1.0, 4.5, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff),
+             15: ((7.0, 3.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)}
+    w = StandWorld([0.0, 0.0, 1.6], boxes, waits, also=also, **world)
+    w.yaw = 0.0
+    d = run.DeviceAnswer(dict(DEVICE_COLS))
+    d.state, d.set_at = "done", 0.0
+    v = run.VolumeAnswer(dict(VOLUME_COLS))
+    v.state = "another level"
+    lv = run.LevelAnswer({"point": 0, "direction": 1, "unit centre": 22}, LevelScripts(w, 2.0), LevelWatcher(w))
+    a = run.ViewAnswer(0.0, camera=(0, 1), device=d)
+    a.volume, a.level = v, lv
+    a.phase, a.next_at = "device", 1e9
+    a.frame_time = DeviceWorld.FRAME
+    samples, next_read = [], 0.0
+    while w.t < limit:
+        w.read()
+        if w.t >= next_read:
+            samples.append((w.t, w.values()))
+            next_read = round(w.t + 0.5, 3)
+        a.poll(w, w.t, w.t, samples)
+    return w, a
+
+
+@check
+def level_stand():
+    """--answer-level's stand (round 339): once script 40's volume 9 has
+    passed, the player stands while that script waits on a far machine
+    (which moves only while the player stays put), though script 42's
+    volume 12 is waited for nearer; then script 40's next volume (15)
+    comes before script 42's; the stand in the report. Without the stand
+    (LEVEL_STAND_MOST at 0) the answer walks to volume 12 and the machine
+    stops."""
+    w, a = stand_world_run(seconds=20.0)
+    lv = a.level
+    s = lv.summary()
+    assert [p[0] for p in w.passed] == [9, "machine", 15], w.passed
+    assert w.moves == 0, w.moves
+    assert [(h["script"], h["index"]) for h in lv.hops][:3] == [(40, 9), (40, 15), (42, 12)], lv.hops
+    st = s["stands"]
+    assert st and st[0]["script"] == 40 and st[0]["to"] is not None and \
+        st[0]["why"] == "script 40 waits for volume 15" and "waits on function 18" in st[0]["doing"], st
+    assert st[0]["from"] <= w.passed[0][1] + 8.0 and st[0]["to"] >= w.passed[1][1], (st, w.passed)
+    text = "\n".join(run.level_text(dict(s, rows=lv.rows)))
+    assert "Stood for script 40 from" in text and "waits on function 18" in text, text
+    # the script's thread ends with its wait: no stand, the other script's
+    # volume next
+    w, a = stand_world_run(waits=(9,), limit=200.0)
+    st = a.level.summary()["stands"]
+    assert not st and a.level.stand_for is None and \
+        [(h["script"], h["index"]) for h in a.level.hops][:2] == [(40, 9), (42, 12)], (st, a.level.hops)
+    # without the stand: the walk to the other script's volume stops the
+    # machine (the stand-in shows what round 339's first batch saw)
+    keep = run.LEVEL_STAND_MOST
+    run.LEVEL_STAND_MOST = 0.0
+    try:
+        w, a = stand_world_run(limit=150.0, seconds=20.0)
+    finally:
+        run.LEVEL_STAND_MOST = keep
+    assert w.moves > 0 and [p[0] for p in w.passed][:1] == [9] and "machine" not in [p[0] for p in w.passed], \
+        (w.moves, w.passed)
+    return "the machine passed with the player stood; volume 15 before 12; a thread's end; without the stand %d " \
+        "reads away" % w.moves
+
+
 @check
 def level_answer():
     """--answer-level (round 338): once the volume answer has seen another
@@ -2876,6 +3024,128 @@ def look_counts():
     finally:
         stage.close()
     return "; ".join(notes)
+
+
+class RevertWorld(LookWorld):
+    """LookWorld with the game time (6 ticks a read) and the level's
+    trigger volume count (7) read after the counts. At LEVEL_START the
+    game time goes back to 0 (a level's start, before any test). At
+    REVERT_AT the level is set back (round 338's death): the game time to
+    7, held there HOLD reads (a load), the player back at the start, the
+    four look tests again from 5 s later; with OTHER the count becomes 52
+    then (another level, not a revert)."""
+
+    def __init__(self, start, revert_at=None, level_start=None, hold=0, other=False, **world):
+        LookWorld.__init__(self, start, **world)
+        self.start_eye = list(start)
+        self.revert_at, self.level_start, self.hold, self.other = revert_at, level_start, hold, other
+        self.ticks, self.count, self.held_reads, self.reverted_at = 500, 7, 0, None
+
+    def read(self):
+        LookWorld.read(self)
+        if self.level_start is not None and self.t >= self.level_start:
+            self.level_start, self.ticks = None, 0
+        if self.revert_at is not None and self.t >= self.revert_at:
+            self.revert_at, self.reverted_at, self.ticks, self.held_reads = None, self.t, 7, self.hold
+            self.eye, self.pitch, self.yaw = list(self.start_eye), 0.0, 0.0
+            if self.other:
+                self.count = 52
+            else:
+                self.test, self.g17, self.g18, self.wait_reads = 0, 0, 0, 0
+                self.tests_from = self.t + 5.0
+            return
+        if self.held_reads:
+            self.held_reads -= 1
+        else:
+            self.ticks += 6
+
+    def values(self):
+        return LookWorld.values(self) + [self.ticks, self.count]
+
+
+def revert_world_run(limit=200.0, **world):
+    """The view answer by the counts with --answer-revert against a
+    RevertWorld, from its look phase, to LIMIT: (world, answer)."""
+    w = RevertWorld([0.0, 0.0, 1.6], **world)
+    a = run.ViewAnswer(0.0, camera=(0, 1), counts=(14, 15))
+    a.revert_cols = (16, 17)
+    a.frame_time = DeviceWorld.FRAME
+    a.phase, a.next_at = "look", 0.0
+    samples, t, next_read = [], 0.0, 0.0
+    while t < limit:
+        w.read()
+        t = w.t
+        if t >= next_read:
+            samples.append((t, w.values()))
+            next_read = round(t + 0.5, 3)
+        a.poll(w, t, t, samples)
+    return w, a
+
+
+@check
+def revert_answer():
+    """--answer-revert (round 339): a revert in the level of the look tests
+    (the game time back, the volume count the same, after a test passed)
+    lets the sticks go and answers the four tests again, then walks again;
+    judged only once the game time runs on (a load's hold); a step back
+    before any test (a level's start) or with another count (another
+    level) is none; the device and volume answers begin again, rows kept;
+    the watches added, and the refusals."""
+    w, a = revert_world_run(revert_at=120.0, level_start=4.0)
+    s = a.summary()
+    assert [p[1] for p in w.passes] == ["normal"] * 8, w.passes
+    assert all(p[0] > 120.0 for p in w.passes[4:]), w.passes
+    assert len(s["reverts"]) == 1 and 7 <= s["reverts"][0]["game time to"] <= 13 and \
+        s["reverts"][0]["phase"] in ("try", "walk") and s["reverts"][0]["look answers"] == 4, s["reverts"]
+    assert s["look answers"] == 4 and a.phase == "walk" and a.walked_at > 120.0, (s["look answers"], a.phase)
+    rows = [r for r in a.rows if r["phase"] == "revert"]
+    assert len(rows) == 1 and "tick" in rows[0]["what"], rows
+    text = "\n".join(run.answer_text(s))
+    assert "--answer-revert: a revert at 120 s (the game time from tick" in text, text[:600]
+    # a load's hold: judged once the game time runs on again
+    w, a = revert_world_run(revert_at=120.0, hold=20)
+    assert len(a.reverts) == 1 and a.reverts[0]["judged at"] >= 120.0 + 20 * DeviceWorld.FRAME - 0.6, a.reverts
+    assert len(w.passes) == 8, w.passes
+    # another level: no revert, and none looked for after
+    w, a = revert_world_run(revert_at=120.0, other=True)
+    assert not a.reverts and a.revert_off and "another level" in a.revert_off and a.phase == "walk", \
+        (a.reverts, a.revert_off, a.phase)
+    assert "no more looked for" in "\n".join(run.answer_text(a.summary()))
+    # no revert: the answers as without the setting
+    w, a = revert_world_run(limit=100.0)
+    assert not a.reverts and a.phase == "walk" and len(w.passes) == 4, (a.reverts, a.phase)
+    assert "no revert in the tests' level" in "\n".join(run.answer_text(a.summary()))
+    # the device and volume answers begin again, as made, rows kept
+    d = run.DeviceAnswer(dict(DEVICE_COLS), 79, 6, 6.0)
+    d.watcher, d.keeper = "the watcher", "the keeper"
+    d.state, d.presses, d.rows = "done", 5, [{"run second": 1.0, "what": "a press"}]
+    d.restart(50.0)
+    assert d.state == "waiting" and d.presses == 0 and d.near_flag == 6.0 and d.restarts == 1, vars(d)
+    assert d.watcher == "the watcher" and d.keeper == "the keeper" and len(d.rows) == 2 and \
+        "begun again" in d.rows[-1]["what"], d.rows
+    v = run.VolumeAnswer({"point": 0}, 3, -1, 120.0, {"x": 1})
+    v.state, v.visited, v.rows = "carried", [3, 4], []
+    v.restart(60.0)
+    assert v.state == "waiting" and v.visited == [3] and v.index == 3 and v.wait_most == 120.0 and \
+        v.others == {"x": 1} and len(v.rows) == 1, vars(v)
+    # the watches with --answer-revert; refused without the view answer or
+    # with the camera's look
+    stage = Stage()
+    try:
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--answer-revert"), stage.env())
+        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        assert status == 0 and all(spec in settings["watch"] for spec in run.REVERT_SPECS) and \
+            settings["answer_revert"] == {"back": run.REVERT_BACK, "most": run.REVERT_MOST}, settings
+        assert "after a revert in the tests' level, the look tests again" in out, out
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--answer-revert"), stage.env())
+        assert status != 0 and "--answer-revert needs --answer-view" in err, err
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--look-by", "camera", "--answer-revert"), stage.env())
+        assert status != 0 and "--answer-revert needs --look-by counts" in err, err
+    finally:
+        stage.close()
+    return "1 revert answered (8 passes), a load's hold, another level, none; restarts; the watches"
 
 
 @check
