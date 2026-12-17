@@ -585,6 +585,37 @@ static void port_target_draw_timed(D3DPRIMITIVETYPE primitive, struct port_verte
 	port_target_counts.undrawn++;
 }
 
+/* round 361: 1 where some triangle has a corner whose w is not at or past
+   near (graphics_raster.c's port_clip_w's own test, so a w of no number
+   among them). Only then does the near plane's cut change the list: where
+   none has, port_clip_near gives every triangle as it is, in the same
+   order, and counts no cut, so the draw goes on with its own list (before,
+   each was copied into the cut's room and back) */
+static int port_near_cut_needed(struct port_triangle const *triangles, unsigned count, float near)
+{
+	unsigned t;
+	for (t = 0; t < count; t++)
+		if (!(triangles[t].w[0] >= near && triangles[t].w[1] >= near && triangles[t].w[2] >= near))
+			return 1;
+	return 0;
+}
+
+/* round 361: a cut's triangles become the draw's: its list and the cut's
+   room trade places (both the draw's own, made by realloc and kept from
+   draw to draw), where before the cut's triangles were copied back into
+   the list (on map A about 27 KB a draw, the largest of the main thread's
+   copies). The cut's room holds every triangle the cut made */
+static void port_target_swap(struct port_triangle **triangles, unsigned *room, struct port_triangle **cut,
+	unsigned *cut_room)
+{
+	struct port_triangle *list = *triangles;
+	unsigned list_room = *room;
+	*triangles = *cut;
+	*room = *cut_room;
+	*cut = list;
+	*cut_room = list_room;
+}
+
 static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count,
 	struct port_target target)
 {
@@ -628,7 +659,10 @@ static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_vertex_o
 	/* the pixel stage's state; with the depth test on w the triangles are
 	   cut at the near plane first (graphics_raster.c), then culled */
 	pixel_on = port_pixel_begin(&pixel);
-	if (pixel.depth == 2)
+	/* round 361: the cut only where a triangle has a corner short of the
+	   near plane (port_near_cut_needed) */
+	if (pixel.depth == 2 &&
+		port_near_cut_needed(triangles, made, pixel.depth_near > 0.0f ? pixel.depth_near : 1.0f))
 	{
 		static struct port_triangle *cut;
 		static unsigned cut_room;
@@ -644,18 +678,7 @@ static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_vertex_o
 			cut_room = 2 * made;
 		}
 		made = port_clip_near(triangles, made, cut, pixel.depth_near > 0.0f ? pixel.depth_near : 1.0f);
-		if (room < made)
-		{
-			struct port_triangle *more = realloc(triangles, (size_t)made * sizeof(*more));
-			if (!more)
-			{
-				port_target_counts.undrawn++;
-				return;
-			}
-			triangles = more;
-			room = made;
-		}
-		memcpy(triangles, cut, (size_t)made * sizeof(*triangles));
+		port_target_swap(&triangles, &room, &cut, &cut_room);
 	}
 	/* round 345: with the depth test on z and D3DRS_DEPTHCLIPCONTROL's
 	   bit 0 set (the light passes that draw the casters into the shadow
@@ -670,7 +693,7 @@ static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_vertex_o
 	else if (pixel.depth == 1 && (D3D__RenderState[D3DRS_DEPTHCLIPCONTROL] & 1))
 	{
 		static struct port_triangle *cut, *between;
-		static unsigned cut_room;
+		static unsigned cut_room, between_room;   /* round 361: each its own (the cut's trades with the list's) */
 		if (cut_room < 4 * made)
 		{
 			struct port_triangle *more = realloc(cut, (size_t)4 * made * sizeof(*more));
@@ -680,28 +703,21 @@ static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_vertex_o
 				return;
 			}
 			cut = more;
-			more = realloc(between, (size_t)2 * made * sizeof(*more));
+			cut_room = 4 * made;
+		}
+		if (between_room < 2 * made)
+		{
+			struct port_triangle *more = realloc(between, (size_t)2 * made * sizeof(*more));
 			if (!more)
 			{
 				port_target_counts.undrawn++;
 				return;
 			}
 			between = more;
-			cut_room = 4 * made;
+			between_room = 2 * made;
 		}
 		made = port_clip_depth_range(triangles, made, cut, between, (float)PORT_DEPTH_MAX);
-		if (room < made)
-		{
-			struct port_triangle *more = realloc(triangles, (size_t)made * sizeof(*more));
-			if (!more)
-			{
-				port_target_counts.undrawn++;
-				return;
-			}
-			triangles = more;
-			room = made;
-		}
-		memcpy(triangles, cut, (size_t)made * sizeof(*triangles));
+		port_target_swap(&triangles, &room, &cut, &cut_room);
 	}
 	/* round 346: with no depth test, the triangles with a corner of no
 	   finite place are left out and the rest cut at the eye's plane (w at
@@ -724,18 +740,7 @@ static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_vertex_o
 			cut_room = 2 * made;
 		}
 		made = port_clip_eye(triangles, made, cut);
-		if (room < made)
-		{
-			struct port_triangle *more = realloc(triangles, (size_t)made * sizeof(*more));
-			if (!more)
-			{
-				port_target_counts.undrawn++;
-				return;
-			}
-			triangles = more;
-			room = made;
-		}
-		memcpy(triangles, cut, (size_t)made * sizeof(*triangles));
+		port_target_swap(&triangles, &room, &cut, &cut_room);
 	}
 	/* round 346: on z without the cut at the depth range, the triangles
 	   with a corner at or behind the eye, which no cut leaves out, counted
@@ -777,18 +782,7 @@ static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_vertex_o
 			made = port_clip_guard(triangles, made, guarded, PORT_GUARD);
 			if (!made)
 				return;
-			if (room < made)
-			{
-				struct port_triangle *more = realloc(triangles, (size_t)made * sizeof(*more));
-				if (!more)
-				{
-					port_target_counts.undrawn++;
-					return;
-				}
-				triangles = more;
-				room = made;
-			}
-			memcpy(triangles, guarded, (size_t)made * sizeof(*triangles));
+			port_target_swap(&triangles, &room, &guarded, &guarded_room);
 		}
 	}
 	/* the draw stays within the viewport, as the clear does */
@@ -1288,6 +1282,21 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 				"pixel among them, of those with the logarithm for the count past level 0, with the check triangles "
 				"compared and different\t%llu, %llu, %llu, %llu, %llu\n", flat[0], flat[1], flat[2], flat[3], flat[4]);
 		}
+		{
+			/* round 360: the textures' images of bytes */
+			unsigned long long bytes[4] = {0, 0, 0, 0};
+			if (port_vulkan_on())
+				port_vulkan_texture_byte_counts(bytes);
+			PORT_NOTE(file, "textures' images made of bytes, of four floats, fillings of bytes, made again of four floats "
+				"(a channel not a whole number over its divisor)\t%llu, %llu, %llu, %llu\n", bytes[0], bytes[1], bytes[2],
+				bytes[3]);
+		}
+		/* round 361: whether the pixel stage's shaders read the
+		   triangle's flat numbers from the subgroup's first lane, and the
+		   subgroup's lanes then */
+		PORT_NOTE(file, "pixel stage's shaders reading the triangle's flat numbers from the subgroup's first lane, "
+			"the subgroup's lanes\t%d, %lu\n", port_vulkan_on() ? port_vulkan_first_lane() : 0,
+			port_vulkan_on() ? port_vulkan_subgroup_lanes() : 0ul);
 	}
 	/* round 353 */
 	{

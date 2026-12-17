@@ -2741,6 +2741,13 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // as `!(index == 0 || index == 1)` 7; the cleanup as `if (valid) continue;` ahead of the memset and switch 7; the
 // close's handle store through `file` 7; the checksum through a file-local bool inline returning the compare (its
 // result coalesces into `valid`, the load stays EDX) 7 (the five the same code). Body unchanged.
+// M3 lane 15 r242 (reduced-image screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7
+// at 930 B). Allocator reading on main: the scratch picks run resize handle ECX, header address EDX, write handle EAX,
+// close copy ECX, checksum EDX, and the write's flags zero is coloured ahead of them (EAX, nothing else live there), so
+// the handle load cannot be hoisted. Forms: the handle pointer declared right after `file`, ahead of the path buffer 7;
+// the completion flag declared at the loop body's top ahead of the path buffer 7; `written` given no initialiser and
+// assigned in both arms of `if (resized)` 7; the close's argument through the cache file's own handle member 7; `valid`
+// declared bare and cleared on the next line 7 (the five the same code). Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {

@@ -1,0 +1,42 @@
+# port/menus/scripts/lobby-hand-over.txt: a scripted gamepad (port/runtime's
+# format) for a split screen lobby the first player leaves while the second
+# stays: lane 3's slow presses to the main menu (campaign-slow.txt's, at 60,
+# 105 and 150 s, once the title screen is up), a second gamepad plugged into
+# port 2, the split screen entry and A on the sign-in with one player: the
+# lobby. There the second gamepad's A (a controller not signed in) opens its
+# own profile choice and its A signs it in with the profile the list opens on
+# (as lobby-join-in.txt). With two signed in, the first player's B signs only
+# that player out (function_2511b6: no guest, more than one signed in, no other
+# controller with the same online user, function_1900ff, so function_251242),
+# and the second player stays in the lobby alone. Its B there leaves
+# (function_251242: one signed in, function_199e3c), its B on the sign-in goes
+# back to the main menu, and its B there asks whether to sign out: the dialog
+# for its own controller (s_player_slot_profile's show_dialog takes the
+# controller of the slot's profile object, which named controller 0 for a
+# player signed in from a lobby until main read g_54eae8 through the player
+# slots, 7645fd664; round 247's lobby-join-in.txt met that dialog and could
+# not answer it). Its B keeps the profile signed in, and the main menu answers
+# the second gamepad (focus up, then down). A step for the second gamepad has
+# "pad 2" (port/menus/README.md, "A second player"). Times are seconds after
+# the game's input start-up; each step's comment names the screen the press is
+# meant for and, in brackets, the screen id the game source gives it
+# (port/menus/README.md). A d-pad move is a tap: down for exactly one of the
+# game's reads, so it moves the focus once at any frame rate.
+# menus: --seconds 540
+60    press start-button 8    # title screen [0x9]: start
+105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
+190   pad 2 plug              # [any]: the second gamepad goes into port 2 (nothing on the screen answers it)
+210   tap dpad-down           # main menu [0x6]: focus to the second entry
+235   tap dpad-down           # main menu [0x6]: focus to the third entry (split screen)
+247   press a-button 8        # main menu [0x6]: A on split screen
+272   press a-button 8        # sign-in [0x1e]: A goes on (one controller signed in): the lobby
+297   pad 2 press a-button 8  # split screen lobby [0xe]: the second gamepad's A (not signed in): its own profile choice
+322   pad 2 press a-button 8  # choose profile [0xa]: the second player's A on the entry the list opens on (a profile no one uses)
+347   press b-button 8        # split screen lobby [0xe]: the first player's B signs that player out (two signed in); the second stays
+372   pad 2 press b-button 8  # split screen lobby [0xe]: the second player's B leaves (the only one signed in)
+397   pad 2 press b-button 8  # sign-in [0x1e]: the second player's B back to the main menu
+422   pad 2 press b-button 8  # main menu [0x6]: the second player's B asks whether to sign out (a dialog for its controller)
+447   pad 2 press b-button 8  # dialog, sign out [0x7]: the second player's B keeps the profile signed in
+472   pad 2 tap dpad-up       # main menu [0x6]: the menu answers the second player (focus moves up)
+497   pad 2 tap dpad-down     # main menu [0x6]: and down again

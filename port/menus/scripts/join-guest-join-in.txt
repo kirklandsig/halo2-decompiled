@@ -1,31 +1,33 @@
 # port/menus/scripts/join-guest-join-in.txt: a scripted gamepad in
 # port/runtime's format for the joining copy of a two-copy system link game on
-# one machine whose second player signs in from the member's lobby (run with
-# join-host.txt, which hosts, at the same time: python3 port/menus/run.py
-# join-host join-guest-join-in --parallel; this copy is on base 51600 and names
-# the host's, 51500; never with the other join scripts, which take the same
-# bases). Lane 3's slow presses to the main menu (campaign-slow.txt's, at 60,
-# 105 and 150 s, once the title screen is up), the online account choice,
-# system link, the sign-in with one player and the games list, where one down
-# and A join the host's game (as join-guest.txt): its lobby as a member. There
-# the second gamepad's A (a controller not signed in) opens its own profile
-# choice (c_session_lobby_screen's v10, while the session manager is before its
-# game), whose first entry is the first saved profile no player is using (no
-# new-profile entry with a session there: function_24a190), so its A signs the
-# second player in on the member's copy (the host's session: two members, three
-# players). Its B on the lobby then signs the first player out instead of
-# itself (round 247; lobby-join-in.txt says why: g_54eae8), so the second
-# player is the only one signed in on this copy, and its B again, with the
-# host's copy still in, asks whether to leave (function_2511b6,
-# function_2512f8: two members, choice dialog 0x8b); up and A leave, and its B
-# goes back out of the games list and the sign-in. The host's B comes at 630 s,
-# after this copy has left. A step for the second gamepad has "pad 2"
+# one machine whose second player signs in from the member's lobby, and out and
+# in again (run with join-host-waits.txt, which hosts, at the same time:
+# python3 port/menus/run.py join-host-waits join-guest-join-in --parallel; this
+# copy is on base 51600 and names the host's, 51500; never with the other join
+# scripts, which take the same bases). Lane 3's slow presses to the main menu
+# (campaign-slow.txt's, at 60, 105 and 150 s, once the title screen is up), the
+# online account choice, system link, the sign-in with one player and the games
+# list, where one down and A join the host's game (as join-guest.txt): its
+# lobby as a member. There the second gamepad's A (a controller not signed in)
+# opens its own profile choice (c_session_lobby_screen's v10, while the session
+# manager is before its game), which has no new-profile entry with a session
+# there (function_24a190), so its A signs the second player in on the member's
+# copy with a profile no player is using (the host's session: two members,
+# three players). Its B on the lobby signs it out (round 247 saw it sign the
+# guest's first player out instead; lobby-join-in.txt says why, and main has
+# the fix since 7645fd664), so the second gamepad's A opens its profile choice
+# again, its A signs it in again and its B out again. Then the first player's
+# B, with the host's copy still in, asks whether to leave (function_2511b6,
+# function_2512f8: two members, choice dialog 0x8b); up and A leave, and B goes
+# back out of the games list and the sign-in, B on the main menu opens the
+# sign-out dialog and B keeps the profile signed in. The host's B comes at 840
+# s, after this copy has left. A step for the second gamepad has "pad 2"
 # (port/menus/README.md, "A second player"). Times are seconds after the game's
 # input start-up; each step's comment names the screen the press is meant for
 # and, in brackets, the screen id the game source gives it
 # (port/menus/README.md). A d-pad move is a tap: down for exactly one of the
 # game's reads, so it moves the focus once at any frame rate.
-# menus: --seconds 700 --tag menus-d --online-loopback 51600,51500
+# menus: --seconds 790 --tag menus-d --online-loopback 51600,51500
 60    press start-button 8    # title screen [0x9]: start
 105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
 150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
@@ -38,12 +40,16 @@
 420   tap dpad-down           # system link games [0xd]: focus down to the second entry (the hosting copy's game)
 421   tap a-button            # system link games [0xd]: A joins it (made after the move's release is read)
 450   pad 2 press a-button 8  # system link lobby [0xe]: the second gamepad's A (not signed in): its own profile choice
-475   pad 2 press a-button 8  # choose profile [0xa]: the second player's A on its first entry (a profile no one uses)
-500   pad 2 press b-button 8  # system link lobby [0xe]: the second player's B (round 247: signs the first player out)
-525   pad 2 press b-button 8  # system link lobby [0xe]: the second player's B again (the only one signed in): the leave choice
-550   pad 2 tap dpad-up       # dialog, leave [0x7]: focus up to the first choice (leave)
-562   pad 2 press a-button 8  # dialog, leave [0x7]: the second player's A leaves the lobby
-587   pad 2 press b-button 8  # system link games [0xd]: the second player's B back to the sign-in
-612   pad 2 press b-button 8  # sign-in [0x1e]: the second player's B back to the main menu
-637   pad 2 press b-button 8  # main menu [0x6]: the second player's B asks whether to sign out (a dialog)
-662   pad 2 press b-button 8  # dialog, sign out [0x7]: B keeps the profile signed in
+475   pad 2 press a-button 8  # choose profile [0xa]: the second player's A on the entry the list opens on (a profile no one uses)
+500   pad 2 press b-button 8  # system link lobby [0xe]: the second player's B signs it out (two signed in)
+525   pad 2 press a-button 8  # system link lobby [0xe]: the second gamepad's A again (signed out): its own profile choice
+550   pad 2 press a-button 8  # choose profile [0xa]: the second player's A on the entry the list opens on
+575   pad 2 press b-button 8  # system link lobby [0xe]: the second player's B signs it out again
+600   press b-button 8        # system link lobby [0xe]: B with the host's copy still in: the leave choice
+625   tap dpad-up             # dialog, leave [0x7]: focus up to the first choice (leave)
+637   press a-button 8        # dialog, leave [0x7]: A leaves the lobby
+662   press b-button 8        # system link games [0xd]: B back to the sign-in
+687   press b-button 8        # sign-in [0x1e]: B back to the main menu
+712   press b-button 8        # main menu [0x6]: B asks whether to sign out (a dialog)
+737   press b-button 8        # dialog, sign out [0x7]: B keeps the profile signed in
+762   tap dpad-up             # main menu [0x6]: the menu still answers (focus moves up)
