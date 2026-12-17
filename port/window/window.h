@@ -29,14 +29,16 @@ extern "C" {
    with HALO2_PORT_WINDOW=1 opens the window (the frame's size times
    HALO2_PORT_WINDOW_SCALE) and plugs the keyboard and mouse in as a
    gamepad; each call shows the frame and handles the window's events
-   (keys, mouse, focus, a close, which ends the run the way Ctrl+C does,
-   the player's resizing, the full-screen key). The frame keeps its shape
+   (keys, mouse, focus, a close, which hides the window, lets the mouse
+   and every key go and ends the run the way Ctrl+C does, the player's
+   resizing, the full-screen key). The frame keeps its shape
    in a window of any size: the largest picture of that shape that fits,
    centred, with black bars round it. A frame of another size resizes the
    window while it still has the size the frames gave it (not after the
    player resized it, nor in full screen). Call it on the thread that
    presents, once per presented frame. 1 when the frame is in the window;
-   0 when there is no window (off, no window library, no display) or the
+   0 when there is no window (off, no window library, no display, or
+   closed by the player, while the program is still ending) or the
    frame's format is not one of the two above. Never fails the caller. */
 int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, unsigned height, unsigned pitch,
 	unsigned format);
@@ -46,13 +48,30 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
    backend's image) can skip that work when this is 0. Cheap. */
 int PORT_WINDOW_CALL port_window_wanted(void);
 
+/* The window answered within a long frame. The window takes its events
+   (the keys, the mouse, the focus, the full-screen key, the player's
+   resizing and the close) at each presented frame and at the game's reads
+   of its gamepad; a frame that takes seconds (the graphics card's work
+   waited for, on a slow device) leaves it unanswered that long, and a
+   desktop then calls it not responding. A caller on the presenting thread
+   that waits within a frame calls this every few milliseconds of the
+   wait: the waiting events are taken as a frame's are, and the title's
+   frame rate (HALO2_PORT_WINDOW_TITLE_RATE) is given again once a second.
+   Nothing is drawn (a window resized meanwhile gets the next frame at its
+   new size). Returns at once, doing nothing, on any other thread, when
+   the window is not open (off, failed, closed), or within 50 ms of the
+   last time the events were taken (a desktop calls a window not
+   responding after some seconds; under Wine one taking of the events
+   costs a few milliseconds); 1 when they were taken now. Cheap. */
+int PORT_WINDOW_CALL port_window_answer(void);
+
 /* what the window is doing, for tests and reports */
 enum
 {
 	PORT_WINDOW_OFF = 0,     /* HALO2_PORT_WINDOW is not 1, or no frame came yet */
 	PORT_WINDOW_OPEN = 1,    /* on screen, or on the library's off-screen driver */
 	PORT_WINDOW_FAILED = 2,  /* asked for, but no library or no display: the run goes on without */
-	PORT_WINDOW_CLOSED = 3   /* closed by the player: the run is ending */
+	PORT_WINDOW_CLOSED = 3   /* closed by the player: hidden, its gamepad nothing held; the run is ending */
 };
 
 struct port_window_status
@@ -103,6 +122,10 @@ struct port_window_status
 	unsigned long title_frames;     /* the frames the last rate counted: handed to the window, drawn or not */
 	unsigned long title_microseconds; /* and the time they took by the window's clock */
 	char title[64];           /* the title as the window last set it (empty before the window opens) */
+	int hidden_at_close;      /* 1 once the player's close has hidden the window (state PORT_WINDOW_CLOSED;
+	                             README.md "What it does", the close) */
+	unsigned long answers;    /* the times port_window_answer took the events (within frames) */
+	unsigned long answer_microseconds; /* and the time it took for them (wall clock) */
 };
 void PORT_WINDOW_CALL port_window_read_status(struct port_window_status *status);
 

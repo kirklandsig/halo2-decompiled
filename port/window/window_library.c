@@ -32,7 +32,8 @@
    library's event queue is read for the
    keys (by position), the mouse's buttons, wheel and relative motion, the
    focus, the window's changes of size and uncovered parts, and the
-   close. The library's own
+   close, at which the window is hidden at once (window.c: the program
+   may still be ending for a while after it). The library's own
    handlers for the interrupt and termination signals are turned off
    before it starts (its "no signal handlers" setting), so Ctrl+C and the
    port's own signals keep their meaning. Only the video part of the
@@ -238,6 +239,7 @@ static void (*port_library_version)(struct port_library_version *version);
 static void (*port_library_stop_text)(void); /* optional */
 static int (*port_library_usable)(int display, struct port_library_rect *rect); /* optional */
 static void (*port_library_set_title)(void *window, const char *title); /* optional: the frame rate's title */
+static void (*port_library_hide_window)(void *window); /* optional: the window off the display at the close */
 
 /* the 2-D renderer's calls: all of them, or no renderer */
 static void *(*port_library_create_renderer)(void *window, int index, uint32_t kinds);
@@ -532,6 +534,8 @@ static int port_library_open(char *why, size_t room)
 	port_library_minimum_size(port_library_window, 64, 48);
 	/* the call that sets the window's title, for the frame rate in it */
 	*(void **)&port_library_set_title = dlsym(port_library, "SDL_SetWindowTitle");
+	/* the call that hides the window, for the player's close */
+	*(void **)&port_library_hide_window = dlsym(port_library, "SDL_HideWindow");
 	port_library_choose_drawing();
 	if (port_window_refresh_wanted() && !port_library_renderer)
 		port_window_note("the window's surface cannot wait for the display's refresh (only the window library's "
@@ -881,7 +885,18 @@ static int port_library_title(const char *text)
 	return 1;
 }
 
+/* the player's close: the window hidden, so it leaves the display at once
+   (on a desktop the window system takes it off the screen; the library's
+   window and its renderer are kept until the process ends) */
+static int port_library_hide(void)
+{
+	if (!port_library_window || !port_library_hide_window)
+		return 0;
+	port_library_hide_window(port_library_window);
+	return (port_library_window_flags(port_library_window) & PORT_LIBRARY_HIDDEN) != 0;
+}
+
 const struct port_window_backend port_window_library_backend = {
 	"window library", port_library_open, port_library_resize, port_library_size, port_library_show, port_library_pump,
 	port_library_capture, port_library_has_focus, port_library_fullscreen, port_library_describe,
-	port_library_window_id, port_library_title};
+	port_library_window_id, port_library_title, port_library_hide};

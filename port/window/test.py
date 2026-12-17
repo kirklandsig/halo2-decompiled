@@ -123,6 +123,23 @@ its video part only). The modes:
                that scale
   close, quit  the window closed: the program ends as at Ctrl+C (the
                interrupt signal's default)
+  close-handler, quit-handler  the same in a program with its own
+               interrupt handler (on both drivers): the library left it
+               in place, it runs once and the program goes on; the window
+               hidden at once, the mouse let go, the gamepad plugged in
+               with nothing held (what was held before, and what came in
+               after the close in the same turn of the queue), no frame
+               shown and no event taken after it
+  answer       port_window_answer, the window answered within a long frame
+               (README.md "Answered within a long frame"), on both drivers:
+               with no frame and no read, 50 ms after the last events, an
+               answer takes the waiting ones and the game's read has them;
+               called again at once nothing; on another thread nothing; a
+               frame of 2.5 s with the answer called every 20 ms keeps
+               taking the events at most every 50 ms and gives the title's
+               rate again at no frame a second; the
+               close taken by an answer ends the window as at a frame; with
+               no window (off, no library, no display) it does nothing
   interrupt, terminate  Ctrl+C's signal and the termination signal sent
                after the library started: each still ends the program
                (the library's own handlers stay off)
@@ -154,7 +171,10 @@ window opens, takes drawing and gives its pixels back. The program ends
 itself (a 90 s watchdog of its own); nothing of Wine is ever stopped, and
 it runs only in a prefix that needs no update (port/probe.py's
 wine_ready). Its modes: frames, input, close on that desktop, and
-no-display on Wine's ordinary desktop, which has no display here.
+no-display on Wine's ordinary desktop, which has no display here. Its
+close also checks, in an exit-time function of the test's that the
+close's exit runs, that the window was hidden, the mouse let go and the
+gamepad's state nothing held.
 
 With --wine the Windows test also resizes the window (the system's own
 size call, as the player's drag), switches full screen with F11 and
@@ -250,7 +270,7 @@ WINDOWS_TEST = "window_test_windows.c"
 WINE_C_LIBRARY = "msvcrt"
 WINE_SYSTEM_LIBRARIES = ("kernel32", "ntdll", "winmm")
 WINE_MODES = ("no-display", "frames", "input", "resize", "scale-auto", "fullscreen-display", "display-fail",
-              "display-none", "cut", "script", "filter-linear", "filter-sharp", "vsync", "title", "close")
+              "display-none", "cut", "script", "filter-linear", "filter-sharp", "vsync", "title", "close", "answer")
 WINDOWS_CLOSE_STATUS = 0xC000013A
 
 # the map lines of the map mode: a gamepad's line (left alone), a first
@@ -1594,7 +1614,7 @@ def wine_checks(probe, win_objs, log):
             mode_env = dict(env, HALO2_PORT_WINDOW_FILTER=mode[len("filter-"):])
         elif mode in ("scale-auto", "display-fail", "display-none"):
             mode_env = dict(env, HALO2_PORT_WINDOW_SCALE="auto")
-        elif mode == "title":
+        elif mode in ("title", "answer"):
             mode_env = dict(env, HALO2_PORT_WINDOW_TITLE_RATE="1")
         elif mode == "frames":
             # its 103 frames with a line of counts every 50 (the frame rate
@@ -1640,6 +1660,13 @@ def wine_checks(probe, win_objs, log):
                            % (WINDOWS_CLOSE_STATUS, "0x%X" % status if status is not None else "none")))
             said = sum("the window was closed" in line for line in error_text.splitlines())
             checks.append(("PASS" if said == 1 else "FAIL", "windows", "close: one line says the window was closed"))
+            # the test's exit-time checks (the window hidden, the mouse let
+            # go, nothing held): made at the exit the close started, so they
+            # must all be there
+            at_exit = sum(bool(re.match(r"^(PASS|FAIL) close at the exit after the close: ", line))
+                          for line in text.splitlines())
+            checks.append(("PASS" if at_exit == 3 else "FAIL", "windows",
+                           "close: the test's three checks at the exit the close started were made (%d)" % at_exit))
         else:
             checks.append(("PASS" if status == 0 and "\ndone 0" in "\n" + text else "FAIL", "windows",
                            "%s: the program ends by itself, every check passed (status %s)" % (mode, status)))
@@ -2317,6 +2344,25 @@ def main():
                 checks += c
                 checks.append(("PASS" if any("the window was closed" in line for line in window_lines(err)) else "FAIL",
                                "close", "%s: one line says the window was closed" % label))
+            # the close in a program with its own interrupt handler: the
+            # program ends itself after its checks; one line of the window's
+            # and one of the runtime's
+            for label, name in (("close-handler", "offscreen"), ("close-handler-dummy", "dummy"),
+                                ("quit-handler", "offscreen")):
+                c, out, err = run_mode(exe, label, [label.replace("-dummy", "")], driver(name), log)
+                checks += [(state, part, "%s: %s" % (label, what)) if part == "close" else (state, part, what)
+                           for state, part, what in c]
+                said = sum("the window was closed" in line for line in window_lines(err))
+                interrupts = sum(line.startswith("port runtime: an interrupt from the program") for line in err.splitlines())
+                checks.append(("PASS" if said == 1 and interrupts == 1 else "FAIL", "close",
+                               "%s: one line says the window was closed, and one the runtime's interrupt (%d, %d)"
+                               % (label, said, interrupts)))
+            # the window answered within a long frame (port_window_answer)
+            for label, name in (("answer", "offscreen"), ("answer-dummy", "dummy")):
+                c, out, err = run_mode(exe, label, ["answer"], dict(driver(name), HALO2_PORT_WINDOW_TITLE_RATE="1"), log)
+                checks += [(state, part, "%s: %s" % (label, what)) if part == "answer" else (state, part, what)
+                           for state, part, what in c]
+                notes += ["%s: %s" % (label, line[12:]) for line in out.splitlines() if line.startswith("NOTE answer: ")]
             for label, number in (("interrupt", 2), ("terminate", 15)):
                 c, out, err = run_mode(exe, label, [label], driver("offscreen"), log, expect_signal=number)
                 checks += [(state, "signals" if part == "close" else part, what.replace(
@@ -2334,7 +2380,7 @@ def main():
                        "script-first", "script-missing", "map", "map-file",
                        "beside",
                        "cost", "rate", "summary", "resize", "fullscreen", "renderer", "filter", "vsync", "title", "scale",
-                       "close", "quit",
+                       "close", "quit", "close-handler", "quit-handler", "answer",
                        "interrupt",
                        "terminate"] + \
                 (["frame-file"] if args.frame_file else [])

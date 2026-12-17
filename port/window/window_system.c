@@ -19,7 +19,8 @@
    USB HID usages the map uses), the mouse's buttons and wheel, its
    motion from the system's raw input (relative, unaffected by the
    pointer's speed settings), the focus, changes of size and parts to
-   paint again, and the close. Full screen is the window without its frame
+   paint again, and the close (the window then hidden at once, window.c).
+   Full screen is the window without its frame
    over the whole of the display it is on (the display's mode unchanged),
    kept there: a display size that differs from the window's and holds
    for a quarter of a second, or a change of the display's settings the
@@ -150,6 +151,7 @@ struct port_system_raw_input
 #define PORT_SYSTEM_KEY_MENU 0xf100u            /* the system command that opens the menu from the keyboard */
 #define PORT_SYSTEM_DEFAULT_PLACE ((int)0x80000000u)
 #define PORT_SYSTEM_SHOW 5
+#define PORT_SYSTEM_HIDE 0                     /* the show call's word for hidden (the player's close) */
 #define PORT_SYSTEM_WORK_AREA 0x30u             /* the system parameter: the main display's work area */
 #define PORT_SYSTEM_NO_ACTIVATE 0x0010u
 #define PORT_SYSTEM_SETTLE_MS 250u               /* a display size held this long is the display's (README.md) */
@@ -976,8 +978,20 @@ static int port_system_title(const char *text)
 	return port_system_set_text(port_system_window, text) != 0;
 }
 
+/* the player's close: the window hidden, so it leaves the display at once
+   while the start-up's exit runs the exit-time functions on a thread of
+   its own (the window itself goes with the process) */
+static int port_system_hide(void)
+{
+	if (!port_system_window)
+		return 0;
+	port_system_show_window(port_system_window, PORT_SYSTEM_HIDE);
+	return 1;
+}
+
 const struct port_window_backend port_window_system_backend = {
 	"system", port_system_open, port_system_resize, port_system_size, port_system_show, port_system_pump, port_system_capture,
-	port_system_has_focus, port_system_fullscreen, port_system_describe, port_system_window_id, port_system_title};
+	port_system_has_focus, port_system_fullscreen, port_system_describe, port_system_window_id, port_system_title,
+	port_system_hide};
 
 #endif

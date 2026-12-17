@@ -76,6 +76,11 @@ struct port_window_backend
 	/* the window's title from now on (plain ASCII text); 1 when the
 	   backend set it, 0 when it cannot (it says why in a note) */
 	int (*title)(const char *text);
+	/* the window taken off the display at once, at the player's close
+	   (window.c, port_window_on_close): nothing is drawn in it or asked of
+	   it after that, while the program may still be ending; 1 when the
+	   backend did it */
+	int (*hide)(void);
 };
 
 /* the window's title as it opens; with HALO2_PORT_WINDOW_TITLE_RATE=1
