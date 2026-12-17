@@ -4034,6 +4034,11 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // (`2416 B, +0x9`). On the clean retail-shaped base (2): conditional clears + `!unknown76` + case-2 `return 1` 669
 // (`2344 B, +0x8, act=edi`), and `local_2` + `!unknown76` + case-2 `return 1` + typed jump bools 677 (`2332 B, +0x3,
 // act=edi`). Body unchanged at 399.
+// M3 lane 15 r241 (reduced-image screens with 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and 0x110ab0 MATCH; control 399
+// at 2416/2396 B, +0x51): case 9 as one assignment (`local_3 = arg_1 != unknown018 || !recorded_animation_playing(...)`)
+// 479 (2420 B); case 5's else arm as a nested `if` 399 (same code); case 10 as `if (unknown8c) local_3 = false;` 399
+// (same code); case 11 as `if (... == 14) local_3 = false;` 400 (2416 B); case 20's found target named for its two
+// stores and its test 399 (same code). Body unchanged.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

@@ -574,6 +574,10 @@ void function_24ce9d(long left, long top, short_rectangle2d *bounds, short_recta
 // (1886 B); the height as the text height clamped at zero (`if (height < 0) height = 0;`) 450 (1887 B); the text height
 // added to `top` inside the message block with no `height` local 485 (1883 B); `player` looked up ahead of the split-screen
 // test 508 (1895 B). No lead.
+// M3 lane 15 r241 (plain checks on the whole image, control 2; 0x24ce9d and 0x24cedf MATCH each time): `player` declared
+// at the top of the function and assigned where it is now 2 (same code); declared at the top of the drawing block 2
+// (same code); the status block in its own braces 2 (same code); `height` declared at the top of the drawing block 500
+// (1885 B); the status block assigning its lookup to `player` again (no second local) 120 (1889 B). No lead.
 // @retail 0x24cf66
 void function_24cf66(long local_player_index)
 {

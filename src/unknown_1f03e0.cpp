@@ -2390,6 +2390,10 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // 615 / 611 (3054 / 3049 B), the output velocity pointer for its eleven uses 591 / 563 (3053 / 3057 B), flags and
 // settings 626 / 567, flags and velocity 579 / 444, settings and velocity 527 / 631, all three 570 / 482: each
 // stays live from entry and moves the entry block's registers, so none is a symbol-only shift. Body unchanged at 110.
+// M3 lane 15 r241 (reduced-image screens with 0x1f0450 and 0x1f03e0 MATCH; control 110 at 3047 B, +0xd): the
+// low-normal arm's first cross on its `forward` copy 133 (3049 B); `magnitude` declared after `desired` 110 (same code);
+// the direct arm's `limited` declared ahead of `direction` 110 (same code); the history tick stored ahead of the input
+// copy 121 (3047 B); the flying arm's `forward` declared ahead of `left` 110 (same code). Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
