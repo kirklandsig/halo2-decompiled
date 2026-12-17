@@ -7394,10 +7394,10 @@ void function_47ea0(short stage, byte flags);
 // stack byte, as the explicit forms were); diagnostic, the argument as `perspective && segments` 299 (1603 B: the
 // re-test is emitted, not folded); loop 2 through a `s_501e0 const *` element pointer for every field read 319; the
 // position copy ahead of the delta 317 (same code); the width taken ahead of the bounds 331 (1598 B). Body unchanged.
-// 2026-12-17 (317 to 237, fast screens and a full check): loop 2 through the shared helpers
-// together: the delta by vector3d_from_points3d, both depth bounds by PIN once both are formed,
-// the shifted position by point_offset_along_vector. One at a time each is 317. On that the
-// width with field_10 tested first 235 in one draw, 233 in both (not kept).
+// 2026-12-17 (317, no score change on the reference build's full check): loop 2 through the
+// shared helpers: the delta by vector3d_from_points3d, both depth bounds by PIN, the shifted
+// position by point_offset_along_vector. Both bounds formed before the first is pinned 317 too.
+// A build with stand-in SDK headers shows 239 and 237 for these two forms: not a real gain.
 // Still open: the per-iteration perspective test in loop 1 and loop 2's induction base
 // (ours points + 0xc, retail points + 0x10).
 // @retail 0x4f7e0
@@ -7464,8 +7464,8 @@ bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, long 
                 real depth = 0.0f - (g_4b9dac.i * delta.i + g_4b9dac.k * delta.k + g_4b9dac.j * delta.j);
                 point3f position = points[i].field_0;
                 real low = depth - points[i].field_10;
-                real high = depth + points[i].field_10;
                 low = PIN(low, g_4b9de0, g_4b9de4);
+                real high = depth + points[i].field_10;
                 high = PIN(high, g_4b9de0, g_4b9de4);
                 if (high > low && depth != 0.0f)
                 {
