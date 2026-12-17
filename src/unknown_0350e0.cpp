@@ -3855,6 +3855,10 @@ static void clamp_cached_input(s_cached_input_entry *entry)
 // nested ifs 2; the output's fourth word copied as a dword from the entry's value 2; the swap helper __forceinline 2
 // (same code each: none adds an early-dropped candidate or takes a piece from the constants split ahead of the state).
 // Body unchanged at 245.
+// M3 lane 1 r260 (fast screen with 0x4b160, MATCH each run; control 245 at 1324 B, +0x33). One function-wide `long
+// i;` with the output loop reusing it 297; `first` renamed `next` 245 (same code: on a full build too, the names do not
+// move the counter and state registers or the two homes); `long requested = limit;` declared first in the block 247; an
+// entry pointer for the output loop's two reads 301; pass 2's test written `last >= i` 300. Body unchanged at 245.
 // @retail 0x4ac30
 long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output, long limit, real step)
 {

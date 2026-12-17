@@ -1812,6 +1812,9 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // inline_depth(0)` around both 0x25c820 calls 450 (1580 B); around case 1's call only 404 (same code); both plus the walk
 // through 0x26be00/0x26be30 497 (1556 B); both plus `sample` and `update` declared at function scope and cleared per
 // node 450; all three 497. The actor index stays a stack argument in each (0x1e34e0 25). Body unchanged.
+// M3 lane 15 r242 (reduced-image screen with 0x1e34e0 (25 each run), 0x263210, 0x265680 and 0x264330, MATCH each run;
+// control 404): the walk's head read through a named second actor lookup 404; `sampled_one` declared ahead of `maximum`
+// 404 (both the same code). Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
