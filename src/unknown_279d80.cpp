@@ -2869,6 +2869,13 @@ void function_27dd10(void)
 // destination arm the in-place output store ahead of the output pointer's own update 2 / 2; that with the named word and
 // bit 2 / 2 (0x289580 78); that with the three counter resets as one chained assignment 2 / 2 (0x285750, 0x289580 and
 // 0x28aaa0 2, 0x288570 120). Body unchanged.
+// M3 lane 15 r243 (fast screen with 0x281b60 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x27f530 and 0x2898b0, all MATCH unless noted; control 2 / 2; scores here / 0x281b60): the walk's root-scale test
+// written `!(interpolate || in_place)` 2 / 2 (same code); function_288572's group loop driven by its own bit counter
+// (`bits = end - index`, counted down beside the index step) 267 / 260 (1731 B, every walk user but 0x27f530 and
+// 0x2898b0 regresses); the flags word held as a plain `char` 286 / 280; node_destination_get's range test as one
+// `(dword)index < (dword)count` compare 367 / 333 (1707 B; 0x27f530 and 0x2898b0 lost); the flags shift as
+// `local_2 /= 2` 442 / 429 (signed-divide fix-up). Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
