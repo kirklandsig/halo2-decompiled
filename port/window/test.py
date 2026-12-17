@@ -40,8 +40,20 @@ its video part only). The modes:
                cannot be read leaves the first port to the window
   map, map-file  a map from HALO2_PORT_WINDOW_MAP and from a file
   beside       the keyboard's port beside a gamepad of the event-device backend
-  cost         the window's own time a frame and a read, by its own account
-               (the numbers are printed and kept in summary.txt)
+  cost         the window's own time a frame and a read, by its own account,
+               and its showing's parts (the frame's copy, the drawing, the
+               hand-over; the numbers are printed and kept in summary.txt)
+  identical    every presented picture byte for byte (round 341): frames
+               of noise with noise in their fourth bytes and their rows'
+               room, both formats, at the window's first size, two of the
+               player's sizes with bars, the first size again and a frame
+               of another size; the whole picture as drawn read back after
+               each (the surface's every byte, the fourth opaque; the
+               renderer's read-back by its colours), on both drivers, the
+               surface at scales 1 to 4 (dummy) and 1 and 2 (off-screen),
+               the default renderer at 1 to 3 and the software renderer at
+               1 and 2; a checksum of each picture goes to summary.txt, so
+               two builds of the window can be held against each other
   rate         the frames a second in the window's lines of counts
                (HALO2_PORT_WINDOW_COUNTS), against the test's own clock and
                against the pause the test leaves between its frames
@@ -1885,7 +1897,7 @@ def vsync_runs(exe, driver, offscreen_auto, accelerates, log):
         checks.append(("PASS" if (len(own) == 1 and said in own[0] if said else not own) else "FAIL", "vsync",
                        "%s: %s" % (label, "one line says so (%s)" % said if said else "no line of the wait's")))
         counts = [line for line in lines if " frames shown (" in line]
-        waiting = [re.search(r"showing ([\d.]+) ms a frame, .*; of the showing, the hand-over that waits for the "
+        waiting = [re.search(r"showing ([\d.]+) ms a frame[ ,].*; of the showing, the hand-over that waits for the "
                              r"display's refresh ([\d.]+) ms a frame$", line) for line in counts]
         waiting = [(float(m.group(1)), float(m.group(2))) for m in waiting if m]
         checks.append(("PASS" if len(counts) == 3 and len(waiting) == (3 if value == "1" else 0) and
@@ -1933,6 +1945,14 @@ def window_lines(err):
 # second over the last K)") and the rate mode's own account of the same
 # frames (window_test.cpp, mode_rate)
 RATE_RE = re.compile(r"^port window: (\d+) frames shown \(([\d.]+) a second over the last (\d+)\)")
+# round 341, the identical mode: (driver, scale, HALO2_PORT_WINDOW_RENDERER;
+# None the default, which takes the off-screen driver's accelerated
+# renderer where the host has one)
+IDENTICAL_RUNS = (("dummy", "1", "surface"), ("dummy", "2", "surface"), ("dummy", "3", "surface"),
+                  ("dummy", "4", "surface"),
+                  ("offscreen", "1", "surface"), ("offscreen", "2", "surface"),
+                  ("offscreen", "1", None), ("offscreen", "2", None), ("offscreen", "3", None),
+                  ("dummy", "1", "software"), ("dummy", "2", "software"))
 RATE_NOTE_RE = re.compile(r"^NOTE rate: frames (\d+) to (\d+) took (\d+) us by the test's clock \(a pause of (\d+) us")
 RATE_SLACK = 0.25
 
@@ -2207,6 +2227,21 @@ def main():
                 checks.append(("PASS" if len(counts) == 2 else "FAIL", "cost",
                                "%s: HALO2_PORT_WINDOW_COUNTS=120 prints the window's own time every 120 "
                                "frames (%d lines for 241 frames)" % (label, len(counts))))
+            # round 341: every presented picture byte for byte, each way of
+            # drawing on each driver, the surface at scales 1 to 4 (the
+            # window's rows written at scale 1, 2, 3 and 4), the renderers at
+            # 1 to 3 (the software renderer's clear left out under a
+            # covered picture)
+            for name, scale, how in IDENTICAL_RUNS:
+                label = "identical-%s-%s-%s" % (name, scale, how or "auto")
+                c, out, err = run_mode(exe, label, ["identical"],
+                                       dict(driver(name), HALO2_PORT_WINDOW_SCALE=scale, HALO2_PORT_WINDOW_RENDERER=how),
+                                       log)
+                checks += c
+                sums = [line for line in out.splitlines() if line.startswith("NOTE identical: ") and " checksum " in line]
+                notes += ["%s: %s" % (label, line[16:]) for line in sums]
+                checks.append(("PASS" if len(sums) == 7 else "FAIL", "identical",
+                               "%s: a checksum of each of the 7 pictures as drawn (%d)" % (label, len(sums))))
             c, out, err = run_mode(exe, "rate", ["rate"], dict(driver("dummy"), HALO2_PORT_WINDOW_COUNTS="30"), log)
             checks += c + rate_checks(out, err)
             notes += [line[5:] for line in out.splitlines() if line.startswith("NOTE rate: ")]
@@ -2379,8 +2414,8 @@ def main():
             skipped = ["no window library on this host: no-display", "frames", "input", "late-input", "script",
                        "script-first", "script-missing", "map", "map-file",
                        "beside",
-                       "cost", "rate", "summary", "resize", "fullscreen", "renderer", "filter", "vsync", "title", "scale",
-                       "close", "quit", "close-handler", "quit-handler", "answer",
+                       "cost", "identical", "rate", "summary", "resize", "fullscreen", "renderer", "filter", "vsync",
+                       "title", "scale", "close", "quit", "close-handler", "quit-handler", "answer",
                        "interrupt",
                        "terminate"] + \
                 (["frame-file"] if args.frame_file else [])

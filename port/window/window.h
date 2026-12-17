@@ -126,6 +126,15 @@ struct port_window_status
 	                             README.md "What it does", the close) */
 	unsigned long answers;    /* the times port_window_answer took the events (within frames) */
 	unsigned long answer_microseconds; /* and the time it took for them (wall clock) */
+	/* the showing's time by its parts (round 341; parts of show_microseconds,
+	   the picture's fit and the backend's own questions the rest): */
+	unsigned long copy_microseconds;     /* the frame's pixels read into the window's or the library's memory
+	                                        (the window's surface drawn, the renderer's texture taken, the
+	                                        system's stretch from the frame) */
+	unsigned long draw_microseconds;     /* the picture made from there (the library's conversion into a
+	                                        surface of another format, the renderer's clear and copy, the bars) */
+	unsigned long handover_microseconds; /* the hand-over to the display (the surface's update, the renderer's
+	                                        present, the system's device context let go) */
 };
 void PORT_WINDOW_CALL port_window_read_status(struct port_window_status *status);
 

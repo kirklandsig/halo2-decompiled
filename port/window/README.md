@@ -649,7 +649,10 @@ chosen when the window opens (`HALO2_PORT_WINDOW_RENDERER`):
   at its own size (the game's 640 x 480) into a texture of the renderer,
   in the device's own byte order and with its rows' room skipped, and
   the renderer clears the window's inside black (the bars) and draws
-  the texture at the picture's place, scaled by the nearest texel. The
+  the texture at the picture's place, scaled by the nearest texel (the
+  library's software renderer leaves the clear out when the picture
+  covers the whole inside: round 341, "A frame's hand-off to the
+  window"). The
   window's own work a frame is the copy into the texture, whatever the
   window's size; the scaling is the graphics card's. The renderer is
   the library's own choice for the display (its OpenGL one on Linux,
@@ -1001,6 +1004,20 @@ and the sum of it all in seconds. The first two parts are inside
 `port_window_present`, so they are inside the frame; the reads' part is
 inside the game's own read of the port.
 
+Since round 341 the showing is also split into its parts, in the status
+(`copy_microseconds`, `draw_microseconds`, `handover_microseconds`) and
+in the line (`showing S ms a frame (the frame's copy C, drawing D,
+hand-over H)`): the frame's copy is its pixels read into memory of the
+window's or the library's (the window's surface drawn, the renderer's
+texture taken, the system's stretch from the frame), the drawing is the
+picture made from there (the library's conversion into a surface of
+another format, the renderer's clear and copy, the bars), the hand-over
+is the picture given to the display (the surface's update, the
+renderer's present, the system's device context let go). The parts are
+most of the showing; the picture's fit and the backend's own questions
+are the rest. "A frame's hand-off to the window" has them measured in
+the first level.
+
 The same line gives the frame rate itself: `N frames shown (R a second
 over the last K)`, the K frames since the line before over the wall
 clock between the two lines (for the first line, since the window
@@ -1060,6 +1077,185 @@ cache, and the drawing threads are busy). The library's off-screen
 driver costs several times the dummy driver's time for the same frames
 (its own hand-over); it is the tests' second driver and not a measure
 of a display.
+
+## A frame's hand-off to the window
+
+Round 341 followed a finished frame from the graphics device's picture
+to the window's present in the first level, on both of the library's
+drivers here and on both of the device's paths, and cut the copies and
+conversions of the window's own that a direct write could skip. Every
+presented picture stayed byte for byte what it was.
+
+The way a frame goes:
+
+- **The software path:** the frame the window gets is the device's back
+  buffer itself (the game's 640 x 480, four bytes a pixel, the fourth
+  not a colour, room after each row); the device copies nothing for the
+  window.
+- **The Vulkan path:** the present's own commands copy the finished
+  image into memory the host can read (lane 4's code, recorded only
+  while a window is wanted), and the window takes that copy a frame
+  later, waiting for the device only when the copy is not done yet. On
+  this host's software Vulkan driver the copy took 4.8 to 5.9 ms a
+  frame of the device's time (the device's own clock: timestamps
+  written round the copy's command), on the device's threads, not the
+  game's.
+- **The window, the same for both paths.** With the window's surface
+  (the dummy driver's choice under `auto`): one pass writes each of the
+  frame's pixels N x N into the library's surface with the fourth byte
+  made opaque (the frame's copy), and the library hands the surface on
+  (nothing on the dummy driver; the off-screen driver copies the
+  surface into a texture of its own and draws it, 3.4 to 4.9 ms a frame
+  in the cost mode, its own hand-over). With the renderer (the
+  off-screen driver's choice under `auto`, its OpenGL one on Mesa's
+  llvmpipe here): the library copies the frame's rows into its texture
+  as they are (the frame's copy: on OpenGL the upload), the window
+  clears and draws the texture at the picture's place (the drawing),
+  and the library presents (the hand-over). Under Windows the system's
+  stretch reads the frame itself into the window (one call, the frame's
+  copy).
+
+Measured in the first level: the whole game at `--port-opt 3` through
+`demo.py` (the window at scale 2, the gamepad script pressing into the
+level, no sound, no display variable, the executable read in place;
+the drives emptied by the link, nothing left; no picture kept), with
+scratch timers in copies of the port (never in it): the device's
+timestamps round its copy, the wall clock round the window's fetch of
+the Vulkan copy and round its present, the window's own counts every
+100 frames. The level's stretch (from about 440 s of a 780 s run:
+1,000 frames on the software path, 1,100 to 1,200 on the Vulkan path),
+UTC 09:10 to 09:46 on 2026-12-17, loads of 36 to 89 with four runs
+side by side; the window's code as it was before the cuts below, with
+the parts timed (the cuts change the dummy driver's surface rows):
+
+| Path, driver, the window's way | Frames a second | The device's copy (its own clock) | The window's fetch of it (its waits) | The window's showing: the frame's copy, drawing, hand-over |
+| --- | --- | --- | --- | --- |
+| software, dummy, surface | 2.69 | none | none | 0.97 ms: 0.955, 0.005, 0.005 |
+| software, off-screen, OpenGL renderer | 2.74 | none | none | 5.53 ms: 5.40, 0.006, 0.12 |
+| Vulkan, dummy, surface | 3.62 | 4.75 ms | 44.0 ms a frame (598 waits in 1,100 frames) | 1.30 ms: 1.29, 0.001, 0.010 |
+| Vulkan, off-screen, OpenGL renderer | 3.63 | 5.87 ms | 42.1 ms a frame (653 waits in 1,200 frames) | 8.82 ms: 8.42, 0.011, 0.57 |
+
+What it says. The window's own work is small beside a frame of 130 to
+370 ms: about 1 ms a frame on the dummy driver, the frame's copy nearly
+all of it (the frame read from memory the device's threads have just
+written, so not in this processor's cache: the same copy takes 0.2 to
+0.4 ms in the cost mode). The OpenGL renderer's upload, 5 to 9 ms, is
+mostly the upload waiting for llvmpipe to finish drawing the frame
+before (the off-screen driver's buffer swap does not make it start;
+the library's software renderer on the same driver copies the same
+frame in 0.2 ms); a graphics card does the drawing itself. On the
+Vulkan path the window's fetch waits for the device's copy of the frame
+before in about half the frames, 26 to 80 ms each time with the load:
+the software driver's queue is the slowest part of the frame here (the
+device's own frame times in those runs: 285 to 300 ms a frame, of which
+186 to 190 ms its waits for the driver), so whatever waits first waits
+for it, and the device would wait for the same frame a little later.
+
+Two pairs of runs side by side (UTC 09:56 to 10:12, loads of 24 to 68,
+the same presses; the level's stretch from 460 s to 775 s of each)
+give what the hand-off costs the frame rate as a whole: the Vulkan path
+with the window and with none (the link's run with no window asked
+for), and the software path with this round's window and with the one
+before the cuts:
+
+| | Frames in the level (a second) | The device's frame | Of it, the device's waits | The window's present |
+| --- | --- | --- | --- | --- |
+| Vulkan path, the window on (dummy driver, scale 2) | 2,387 (7.58) | 132.0 ms | 76.1 ms | 1.03 ms |
+| the same, no window | 2,475 (7.86) | 127.2 ms | 73.0 ms | none |
+| software path, this round's window | 954 (3.03) | 330.4 ms | none | 0.83 ms |
+| the same, the window before the cuts | 945 (3.00) | 333.5 ms | none | 0.96 ms |
+
+So on the Vulkan path the whole hand-off (the device's copy, the
+window's fetch and its showing) cost 3.6% of the level's frames here,
+4.8 ms a frame: the window's own present 1.0 ms, and the device's waits
+3 ms longer (in that run the device's copy took 1.7 ms of its time, and
+the window's fetch waited in 1,309 of 2,400 frames, 14.2 ms a frame).
+On the software path the cuts took the window's showing in the level
+from 0.95 to 0.82 ms a frame (the frame's copy from 0.94 to 0.81); the
+frame rate is the same within what two runs differ by. Under Wine the
+Windows image's showing at scale 1 (the system's stretch) took 0.71 ms
+a frame in the level (the stretch 0.68), its events 5.6 ms (Wine's
+server; 900 s from UTC 09:40, load about 70).
+
+The cuts (each a few lines of `window.c` or `window_library.c`):
+
+- **The pixel as one word:** the window read each pixel's blue, green
+  and red as three bytes and put them together with shifts; it now
+  reads the four bytes as one 32-bit word and sets the fourth byte
+  opaque with one bit-or, the same bytes on a little-endian host (a
+  big-endian build keeps the byte way). A row at scale 1 is then a
+  plain copy with one or a pixel, which the compiler does several
+  pixels at a time. The cost mode on the dummy driver, the window built
+  at `-O3`, the old and the new built side by side and run in turn
+  three times each (UTC 09:15 to 09:25, loads 45 to 55): the frame's
+  copy 188 to 197 us against 115 to 142 us at scale 1, 380 to 444 us
+  against 263 to 385 us at scale 2, and 248 to 301 us against 119 to
+  188 us on the off-screen driver at scale 1.
+- **Scales 3 and 4 written out:** as scale 2 already was (each pixel's
+  word stored N times, a repeated row copied whole), not by the general
+  loop: 1,528 to 1,916 us against 911 to 1,268 us at scale 3 and 2,796
+  to 3,648 us against 2,101 to 2,466 us at scale 4 (the same bench).
+  These are a 1440p and a 4K display's whole scales for the game's
+  frame.
+- **The software renderer's clear:** where the library's renderer draws
+  on the processor and the picture covers the whole inside (no bars),
+  the window no longer clears the inside black before the copy that
+  writes every pixel of it anyway. The same bench on the dummy driver's
+  software renderer: the showing 489 to 654 us against 323 to 435 us a
+  frame (the present 362 to 555 us against 173 to 243 us). An
+  accelerated renderer keeps the clear: on a graphics card it is next
+  to free, and a card that draws in tiles reloads the old picture
+  without it.
+
+Not cut, and why:
+
+- The surface's one write is the direct one: the library's surface is
+  the library's memory, so the frame has to be written into it once,
+  and at scale N that write is the scaling itself. A twin-row write
+  (each pixel's word stored into both rows of a scale-2 pair in one
+  pass, in place of a row written and then copied) was tried and was
+  slower: 658 to 1,124 us against 337 to 467 us at scale 2.
+- The renderer's texture copy is the direct one: the library takes the
+  frame's rows as they are (its texture's format leaves the fourth byte
+  out, the rows' room is skipped by their length), so there is nothing
+  to convert. Writing into the texture's own memory in place of handing
+  the rows over saves nothing on the software renderer (one copy either
+  way) and adds one on OpenGL (the library keeps its own copy to upload
+  from).
+- The off-screen driver's copy of the window's surface into a texture
+  of its own is the library's hand-over, not the window's; the renderer
+  is the direct way on that driver, and `auto` takes it.
+- The Vulkan copy into host memory is lane 4's, and the window reads
+  that memory itself, with no copy between ("Requests": where the
+  memory could be quicker to read on a graphics card).
+
+Held byte for byte:
+
+- `test.py`'s new `identical` mode reads every presented picture whole
+  (the surface's every byte, the renderer's picture by its colours)
+  after frames of noise in both formats, at the player's sizes with
+  bars, back at the first size and at another frame size; on the
+  dummy driver's surface at scales 1 to 4, the off-screen driver's at 1
+  and 2, the default renderer at 1 to 3 and the software renderer at 1
+  and 2 (77 pictures). The window's files of the round before and of
+  this round, each built at `-O1` and at `-O3` from the same test
+  program: all 77 checksums the same in all four builds.
+- In the game, a scratch check in copies of the port drew every frame
+  the old way beside the new and compared the two: the surface's whole
+  picture against the old drawing's (software path at scale 2, 3,200
+  frames; Vulkan path at scale 3, 3,700 frames), and the software
+  renderer without the clear against the old way's clear and copy over
+  a picture filled with another colour first (Vulkan path at scale 2,
+  3,800 frames): none differed, the first level in each. With a fault
+  planted the same check found every frame different (200 of 200).
+- Faults planted in scratch copies of the window, each run through
+  `test.py`'s modes: the opaque byte left out (the `identical` mode, 8
+  of its 8 checks failing at scale 1 and at 2), a pixel off at scale 3
+  or at scale 4 (6 of 8 each), the clear left out where there are bars
+  (the `renderer` mode on both drivers, 2 of 24: bars where the frame
+  before had its picture are black again; `identical` does not see
+  that one), the frame's copy's part not told (the `cost` mode, 2 of
+  9: the parts); with no fault, every check passed.
 
 ## Answered within a long frame
 
@@ -1143,7 +1339,7 @@ can both include the header.
 | `port_window_library_keep_drawn(on)`, `port_window_library_drawn(width, height)` | (`window_backend.h`, for tests) from now on each frame the renderer draws is read back before its hand-over to the display; the last one's pixels and size, `NULL` when none was read | `renderer` |
 | `port_window_smoothing(frame_width, frame_height, picture_width, picture_height, factor_x, factor_y)`, `port_window_filter_name()` | (`window_backend.h`) what a picture of a given size needs by the filter: the nearest pixel (the nearest filter, linear at the frame's own size, sharp at a whole multiple both ways), linear from the frame, or sharp with the whole factors of its first step; and the filter's name for the opening line ("Sharp or smooth pixels") | `filter`, and `filter-linear`, `filter-sharp` (`--wine`) |
 | `port_window_refresh_wanted()`, `port_window_on_refresh_wait(waits, hertz)`, `port_window_on_waited(seconds)`, `port_window_clock()` | (`window_backend.h`) the wait for the display's refresh between `window.c` and a backend: asked for (`HALO2_PORT_WINDOW_VSYNC=1`); the backend's drawing waits from now on, at the rate it knows (0: not known), or no longer; a waiting hand-over's seconds, timed by the window's steady clock ("Waiting for the display's refresh") | `vsync` (six runs), `vsync` (`--wine`) |
-| `port_window_read_status(status)` | what the window is doing: off, open, failed or closed, its inside's size and the scale, the last frame's size, the picture's place and size, full screen, whether the player gave the window its size, the full-screen switches, the frames shown again and the times full screen was put over its display again ("Full screen and the display's size"), the gamepad port and the port left to a gamepad script ("A gamepad script beside the window"), focus and capture, frames, events and reads counted, the library's number for the window, the library and driver, the window's own time by part ("The window's own cost"), the frames not drawn (`undrawn`: the window hidden or minimised), and the wait for the display's refresh (`refresh_wait`, `refresh_hertz`, and `wait_microseconds`, the hand-overs' time while the wait is on: "Waiting for the display's refresh"), and the frame rate in the title (`title_rate`, `title_updates`, the last rate's `title_frames` and `title_microseconds`, and the `title` as the window last set it: "The frame rate in the title"), whether the player's close hid the window (`hidden_at_close`), and the answers within frames and their time (`answers`, `answer_microseconds`: "Answered within a long frame") | every mode; `resize`, `fullscreen`, `cost`, `vsync`, `title`, `close-handler`, `answer` |
+| `port_window_read_status(status)` | what the window is doing: off, open, failed or closed, its inside's size and the scale, the last frame's size, the picture's place and size, full screen, whether the player gave the window its size, the full-screen switches, the frames shown again and the times full screen was put over its display again ("Full screen and the display's size"), the gamepad port and the port left to a gamepad script ("A gamepad script beside the window"), focus and capture, frames, events and reads counted, the library's number for the window, the library and driver, the window's own time by part ("The window's own cost"), the showing's parts (`copy_microseconds`, `draw_microseconds`, `handover_microseconds`: "The window's own cost"), the frames not drawn (`undrawn`: the window hidden or minimised), and the wait for the display's refresh (`refresh_wait`, `refresh_hertz`, and `wait_microseconds`, the hand-overs' time while the wait is on: "Waiting for the display's refresh"), and the frame rate in the title (`title_rate`, `title_updates`, the last rate's `title_frames` and `title_microseconds`, and the `title` as the window last set it: "The frame rate in the title"), whether the player's close hid the window (`hidden_at_close`), and the answers within frames and their time (`answers`, `answer_microseconds`: "Answered within a long frame") | every mode; `resize`, `fullscreen`, `cost`, `vsync`, `title`, `close-handler`, `answer` |
 
 ## Tests
 
@@ -1179,7 +1375,8 @@ its state).
 | `late-input` | the whole game's order: the window opens at the first frame and the game starts its input after it, so another backend's start takes the runtime's own call before a read; the window's call is kept for its port alone (`port_gamepad_port_calls`), so both reads of that port go through it. A held key reaches the game's read after the frame's events and stays until the next frame's; a key and a button tapped within one frame read as held for that frame and let go after the next; a wheel notch is held for two frames |
 | `map`, `map-file` | the last keyboard line rules over an earlier one and a gamepad line, keys and buttons it does not bind do nothing, `keyN`, `mouse5`, a turned-round axis, two pairs reported; a map file's line; with the library named by a long path (`map-file`'s run loads it through a link to the host's own 32-bit library, found in the system's library list, in a deep folder), the opening line names its file alone and keeps the version and the video driver |
 | `beside` | a gamepad of the event-device backend (a pipe, `port_evdev_attach`) beside the keyboard's port: each reads its own |
-| `cost` | (dummy driver at scale 1 and 2, off-screen at 2, and off-screen at 2 with the default `auto`, which takes its accelerated renderer where the host has one) 240 frames of the game's size and 2,000 reads, timed from outside the calls and by the window's own account: the account lies inside the calls' time and is most of it, the opening is counted apart, every frame and read is counted, `HALO2_PORT_WINDOW_COUNTS` prints its line; the numbers are printed and kept in `summary.txt` (the checks are of the account, not of the speed) |
+| `cost` | (dummy driver at scale 1 and 2, off-screen at 2, and off-screen at 2 with the default `auto`, which takes its accelerated renderer where the host has one) 240 frames of the game's size and 2,000 reads, timed from outside the calls and by the window's own account: the account lies inside the calls' time and is most of it, the opening is counted apart, every frame and read is counted, `HALO2_PORT_WINDOW_COUNTS` prints its line; the numbers are printed and kept in `summary.txt` (the checks are of the account, not of the speed); since round 341 also the showing's parts: they lie inside the showing and the frame's copy is never nothing, and a line gives each part a frame |
+| `identical` | (round 341; the dummy driver's surface at scales 1 to 4, the off-screen driver's at 1 and 2, the default renderer at 1 to 3, which is the off-screen driver's accelerated one here, and the library's software renderer at 1 and 2) every presented picture byte for byte: frames of noise, their fourth bytes and their rows' room noise too, both formats, at the window's first size, at two of the player's sizes with bars (above and below, at the sides), at the first size again (no bars where bars were drawn) and a frame of another size the window follows; after each one the whole picture as drawn is read: the surface's every byte (the picture's pixels the frame's nearest with the fourth byte opaque, the bars black and opaque) or the renderer's read-back by its colours (a tie on an edge between two frame pixels allowed off whole scales). A checksum of each picture's bytes goes to `summary.txt`, so two builds of the window can be held against each other on the same frames ("A frame's hand-off to the window") |
 | `rate` | (dummy driver) 90 frames a pause of 10 ms apart with `HALO2_PORT_WINDOW_COUNTS=30`: a line every 30 frames, each with the frames a second over its own 30; no line gives more than the pause allows (the first line's 30 frames have 29 pauses, the others 30, which no busy host can change), and each agrees with the test's own clock for the same frames within a quarter |
 | `summary` | (dummy driver) six frames made by rules with `HALO2_PORT_WINDOW_COUNTS=1`: a black frame, a frame with one colour byte at 1, a pattern of the pixel's place twice (with other fourth bytes, other room after the rows and the other format the second time), the pattern at another size, and a frame with three pixels lit in one colour byte each (the blue, the green, the red). Each frame's line is held against numbers `test.py` works out itself in Python from the rule: the frame's number and size, the pixels not black (0, 1, 3, and its own count of the pattern's), the checksum; the same picture gives the same line whatever its fourth bytes, row room and format, and each other picture a checksum of its own; the seconds since the window opened start at the first frame and grow by at least the test's pause after each frame |
 | `resize` | (dummy and off-screen drivers, scale 2; and on the dummy driver with `HALO2_PORT_WINDOW_FIT=whole` and with `HALO2_PORT_WINDOW_ASPECT=16:9`) the window opens at its natural size and follows a frame of another size; the player's sizes (made through the library's own size call, as the window system's would be): 1000 x 500, 400 x 700, 200 x 150 (smaller than the frame), 1001 x 777, every pixel of the picture and the bars checked against the rule of "The picture", a frame of another shape fitted again, the player's resize just before a frame of another size kept; a change of size or an uncovered part in a frame's events shows the frame again at once (and nothing else does); the frames' size given back by the player: the window follows them again |
@@ -2898,6 +3095,30 @@ frames' own events halved), so the window's time in all was 17.3 s with
 them against 19.4 s without; the run with them presented 1.7% fewer
 frames, within what two runs side by side differ by.
 
+**Twentieth round (round 341): a frame's hand-off to the window, timed in
+the level.** Nineteen runs of 780 s and one of the Windows image (900
+s) into the first level on this tree's base (main with this lane's
+rounds 339 and 340), UTC 09:10 to 10:12 on 2026-12-17, up to six side
+by side at loads of 24 to 89: `demo.py --driver dummy` or `--driver
+offscreen`, `--graphics software` or `--graphics vulkan`, `--scale 2`
+(and 3), `--xbe FILE`, `-- --press ...` (round 340's presses), with
+`HALO2_PORT_WINDOW_COUNTS=100` and the device's frame times; one run
+through the link alone with no window. Scratch copies of the port only:
+timers round the device's copy for the window (its own timestamps), the
+window's fetch and its present; and a check that drew each frame the
+old way beside the new and compared them. The first timer of the
+device's copy read the timestamps back with a wait for the whole
+device, which this host's software Vulkan driver makes on every read:
+two Vulkan runs with it went to the end and two were ended early by an
+interrupt (`demo.py` hands it to the link, which ends the run as at its
+time limit); none of the four is used, and the timestamps were then
+copied into host memory by the device itself, with no wait. Every
+other run ended at its time limit through the exit-time functions, no
+fault; the drives emptied by the link in all (0 files left, no `z/` or
+`n/`); no picture kept. What they measured, and the cuts they held
+byte for byte, are in "A frame's hand-off to the window". The first
+level came at about 440 to 460 s in each.
+
 ## Requests
 
 Open:
@@ -2940,6 +3161,25 @@ Open:
   window (`port_window_answer`), so it goes in after this lane's round
   339 and 340 commit is on main. Until then the window is answered at
   frames and reads only, as before; nothing else changes.
+- **Lane 4 (`port/graphics/graphics_vulkan.c`), for "A frame's hand-off
+  to the window" (round 341):** the buffers the present's commands copy
+  the window's frame into are read by the processor once a frame (the
+  window's pass over the whole frame), but they are made with the plain
+  host-visible kind of memory, which on a graphics card is usually
+  memory the processor does not cache, where such reads are several
+  times slower. In `port_vk_window_record`, at its call of
+  `port_vk_host_buffer` (inside `if (copy->size < size)`, after the old
+  buffer's release), ask first for memory that is host-visible,
+  coherent and cached, and fall back to today's kind when the host has
+  none: for example a `port_vk_host_buffer` that takes the wanted
+  memory kinds, or a second `port_vk_allocate` try in it for this
+  buffer only. The device's other host buffers (the carry state, the
+  uniforms, the staging ring) are written by the processor and read by
+  the device, so they stay as they are. This host's software Vulkan
+  driver keeps all its memory in the processor's (cached either way),
+  so it cannot show the difference: a supervised run on a graphics card
+  can, by the window's counts line (the frame's copy part) before and
+  after. Nothing in the window changes.
 - **Lane 7 (`port/link/stand_ins.cpp`, `port/link.py`): the stand-in for
   stop 8, now that the game's own record is on main** (since 15:20 UTC
   on 2026-12-16, commit 52cf5503f, "Game build: link the solver

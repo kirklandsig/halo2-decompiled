@@ -1887,6 +1887,13 @@ static void mode_cost()
 		"took, and is most of it", show + events <= wall + 0.001 && show + events >= wall * 0.5);
 	TEST_CHECK("cost", "the longest frame of the account is no shorter than the mean one",
 		after.worst_frame_microseconds + 1 >= (unsigned long)((show + events) / FRAMES * 1e6));
+	/* round 341: the showing's parts (the frame's copy, the drawing, the
+	   hand-over) lie inside the showing, the copy is never nothing */
+	double copy = (after.copy_microseconds - before.copy_microseconds) * 1e-6;
+	double draw = (after.draw_microseconds - before.draw_microseconds) * 1e-6;
+	double handover = (after.handover_microseconds - before.handover_microseconds) * 1e-6;
+	TEST_CHECK("cost", "the showing's parts (the frame's copy, the drawing, the hand-over) lie inside the showing, and "
+		"the copy took time", copy > 0 && copy + draw + handover <= show + 0.001);
 	for (int i = 1; i < FRAMES; i++) /* in order, for the middle one */
 		for (int k = i; k > 0 && took[k] < took[k - 1]; k--)
 		{
@@ -1900,6 +1907,9 @@ static void mode_cost()
 		(unsigned long)(took[0] * 1e6), (unsigned long)(wall / FRAMES * 1e6), (unsigned long)(took[FRAMES - 1] * 1e6),
 		(unsigned long)(cpu / FRAMES * 1e6), (unsigned long)(show / FRAMES * 1e6),
 		(unsigned long)(events / FRAMES * 1e6), before.open_microseconds);
+	printf("NOTE cost: 640 x 480 at scale %u, %s: of the showing, the frame's copy %.1f us, the drawing %.1f us and the "
+		"hand-over %.1f us a frame\n", after.scale, after.backend, copy / FRAMES * 1e6, draw / FRAMES * 1e6,
+		handover / FRAMES * 1e6);
 
 	/* the game's reads of the port, each through the window's call */
 	DWORD insertions = 0, removals = 0;
@@ -1921,6 +1931,117 @@ static void mode_cost()
 	printf("NOTE cost: a read of the keyboard's port takes %lu ns, of which the window's call before it %lu ns "
 		"(%d reads, no event waiting)\n", (unsigned long)(reads_wall / READS * 1e9),
 		(unsigned long)(reads_inside / READS * 1e9), (int)READS);
+}
+
+/* round 341: every presented picture byte for byte (README.md "The
+   window's own cost"). Frames of noise, their fourth bytes noise too,
+   rows with room after them or none, both formats, presented at the
+   window's first size (HALO2_PORT_WINDOW_SCALE, test.py runs 1, 2 and 3),
+   at two of the player's sizes with bars, at the first size again, and a
+   frame of another size the window follows. After each one the whole
+   picture as the window drew it is read: the window's surface (every
+   byte: the picture's pixels the frame's nearest with the fourth byte
+   opaque, the bars black and opaque) or the renderer's read-back
+   (HALO2_PORT_WINDOW_RENDERER; its colours, a tie on an edge between two
+   frame pixels allowed off whole scales, as the renderer mode does). A
+   checksum of all of its bytes goes out as a NOTE line, so two builds of
+   the window can be held against each other on the same frames: round
+   341's word-at-a-time conversion and the renderer's clear left out
+   under a picture that covers the inside must change no byte */
+static void make_identical_frame(unsigned int width, unsigned int height, unsigned int pitch, unsigned int seed)
+{
+	for (unsigned int y = 0; y < height; y++)
+	{
+		unsigned char *row = g_frame + y * pitch;
+		for (unsigned int x = 0; x < pitch; x++)
+		{
+			unsigned int h = (x * 73856093u) ^ (y * 19349663u) ^ (seed * 2654435761u);
+			h ^= h >> 13;
+			h *= 0x5bd1e995u;
+			h ^= h >> 15;
+			row[x] = (unsigned char)h; /* the rows' room as well: never shown */
+		}
+	}
+}
+
+static unsigned long identical_checksum(const unsigned char *area, unsigned int width, unsigned int height,
+	unsigned int area_pitch)
+{
+	unsigned long sum = 2166136261ul;
+	for (unsigned int y = 0; y < height; y++)
+		for (unsigned int x = 0; x < width * 4; x++)
+			sum = ((sum ^ area[y * area_pitch + x]) * 16777619ul) & 0xfffffffful;
+	return sum;
+}
+
+static void identical_step(const char *what, unsigned int width, unsigned int height, unsigned int pitch,
+	unsigned int format, unsigned int seed, bool whole)
+{
+	struct port_window_status status;
+	make_identical_frame(width, height, pitch, seed);
+	int shown = port_window_present(g_frame, width, height, pitch, format);
+	port_window_read_status(&status);
+	const unsigned char *area = 0;
+	unsigned int area_width = 0, area_height = 0, area_pitch = 0;
+	const char *renderer = port_window_library_renderer();
+	if (renderer)
+	{
+		area = port_window_library_drawn(&area_width, &area_height);
+		area_pitch = area_width * 4;
+	}
+	else
+	{
+		library_surface *surface = test_window() ? g_window_surface(test_window()) : 0;
+		if (surface && surface->pixels && surface->format &&
+			(surface->format->format == LIBRARY_XRGB32 || surface->format->format == LIBRARY_ARGB32))
+		{
+			area = (const unsigned char *)surface->pixels;
+			area_width = (unsigned int)surface->width;
+			area_height = (unsigned int)surface->height;
+			area_pitch = (unsigned int)surface->pitch;
+		}
+	}
+	bool read = shown == 1 && area && area_width == status.width && area_height == status.height;
+	long near = 0, wrong = read ? compare_fitted_area(area, area_width, area_height, area_pitch, width, height, pitch,
+		renderer ? &near : 0) : -1;
+	long fourth = 0;
+	if (read && !renderer)
+		for (unsigned int y = 0; y < area_height; y++)
+			for (unsigned int x = 0; x < area_width; x++)
+				fourth += area[y * area_pitch + x * 4 + 3] != 0xff;
+	/* the check's text: the step, then what is checked of it */
+	printf("NOTE identical: %s: every %s\n", what, renderer ? "colour of the renderer's read-back as the rule gives it" :
+		"byte of the window's surface as the rule gives it (the fourth opaque)");
+	TEST_CHECK("identical", what, read && wrong == 0 && fourth == 0 && (!whole || near == 0));
+	printf("NOTE identical: %s: %u x %u, rows %u bytes apart, format %s, in %u x %u, picture %u x %u at %u, %u, by %s: "
+		"checksum %08lx (%ld wrong, %ld fourth bytes not opaque, %ld ties the other way)\n", what, width, height, pitch,
+		format == PORT_WINDOW_FORMAT_LINEAR_A ? "A" : "B", status.width, status.height, status.picture_width,
+		status.picture_height, status.picture_x, status.picture_y, renderer ? renderer : "the surface",
+		read ? identical_checksum(area, area_width, area_height, area_pitch) : 0ul, wrong, fourth, near);
+}
+
+static void mode_identical()
+{
+	struct port_window_status status;
+	port_window_library_keep_drawn(1);
+	start_input();
+	identical_step("the first frame, at the window's first size", 320, 240, 320 * 4 + 64, PORT_WINDOW_FORMAT_LINEAR_A, 1,
+		true);
+	port_window_read_status(&status);
+	unsigned int width = status.width, height = status.height;
+	identical_step("the next, the other format, rows end to end", 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_B, 2, true);
+	g_set_size(test_window(), (int)(width * 7 / 8), (int)height);
+	identical_step("the player's narrower size: bars above and below", 320, 240, 320 * 4 + 64,
+		PORT_WINDOW_FORMAT_LINEAR_A, 3, false);
+	g_set_size(test_window(), (int)width, (int)(height * 3 / 4));
+	identical_step("the player's lower size: bars at the sides", 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_A, 4,
+		false);
+	g_set_size(test_window(), (int)width, (int)height);
+	identical_step("the first size again: no bars, where bars were drawn", 320, 240, 320 * 4 + 64,
+		PORT_WINDOW_FORMAT_LINEAR_B, 5, true);
+	identical_step("a frame of another size: the window follows it", 256, 192, 256 * 4 + 64, PORT_WINDOW_FORMAT_LINEAR_A,
+		6, true);
+	identical_step("the first frame size again", 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_A, 7, true);
 }
 
 /* the frame rate in the line of counts (HALO2_PORT_WINDOW_COUNTS=30):
@@ -2506,6 +2627,8 @@ int main(int argc, char **argv)
 			mode_beside();
 		else if (test_same(mode, "cost"))
 			mode_cost();
+		else if (test_same(mode, "identical"))
+			mode_identical();
 		else if (test_same(mode, "renderer"))
 			mode_renderer();
 		else if (test_same(mode, "filter"))

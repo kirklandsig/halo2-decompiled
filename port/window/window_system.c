@@ -776,6 +776,7 @@ static int port_system_show(const unsigned char *pixels, unsigned width, unsigne
 	unsigned factor_x, factor_y;
 	void *dc;
 	int drawn;
+	double began = port_window_clock(), copied, filled;
 	if (pitch % 4 || !port_system_client(port_system_window, &inside) || inside.right <= inside.left ||
 		inside.bottom <= inside.top)
 		return 0; /* minimised: nothing to draw */
@@ -819,6 +820,12 @@ static int port_system_show(const unsigned char *pixels, unsigned width, unsigne
 	port_system_stretch_mode(dc, PORT_SYSTEM_COLOUR_ON_COLOUR);
 	drawn = port_system_stretch(dc, (int)picture->x, (int)picture->y, (int)picture->width, (int)picture->height, 0, 0,
 		(int)width, (int)height, pixels, &header, 0, PORT_SYSTEM_COPY) != 0;
+	/* round 341: the showing's parts (window_backend.h): the filter's
+	   blend, the device context and the system's stretch from the frame
+	   the copy, the bars the drawing, the device context let go the
+	   hand-over */
+	copied = port_window_clock();
+	port_window_on_part(PORT_WINDOW_PART_COPY, copied - began);
 	/* the bars: above and below, then left and right of the picture */
 	if (picture->y)
 		port_system_fill(dc, 0, 0, (int)picture->area_width, (int)picture->y, PORT_SYSTEM_BLACKNESS);
@@ -830,7 +837,10 @@ static int port_system_show(const unsigned char *pixels, unsigned width, unsigne
 	if (picture->x + picture->width < picture->area_width)
 		port_system_fill(dc, (int)(picture->x + picture->width), (int)picture->y,
 			(int)(picture->area_width - picture->x - picture->width), (int)picture->height, PORT_SYSTEM_BLACKNESS);
+	filled = port_window_clock();
+	port_window_on_part(PORT_WINDOW_PART_DRAW, filled - copied);
 	port_system_release_dc(port_system_window, dc);
+	port_window_on_part(PORT_WINDOW_PART_HANDOVER, port_window_clock() - filled);
 	return drawn;
 }
 

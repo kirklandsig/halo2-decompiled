@@ -289,6 +289,10 @@ static int port_library_targets;
    (HALO2_PORT_WINDOW_VSYNC) */
 static int port_library_waits;
 static char port_library_renderer_name[24];
+/* round 341: the renderer draws on the processor (the library's software
+   renderer): its clear is a fill of the whole inside, which a picture
+   covering the inside makes needless (port_library_render) */
+static int port_library_renderer_software;
 /* for tests (port_window_library_keep_drawn): each frame the renderer
    draws read back before it goes to the display */
 static int port_library_keep;
@@ -400,6 +404,7 @@ static void port_library_choose_drawing(void)
 	memset(&info, 0, sizeof(info));
 	snprintf(port_library_renderer_name, sizeof(port_library_renderer_name), "%s",
 		port_library_renderer_info(port_library_renderer, &info) == 0 && info.name ? info.name : "(unnamed)");
+	port_library_renderer_software = (info.flags & PORT_LIBRARY_RENDER_SOFTWARE) != 0;
 	/* the sharp filter's pass: the renderer's drawing into a texture */
 	*(void **)&port_library_render_target = dlsym(port_library, "SDL_SetRenderTarget");
 	port_library_targets = port_library_render_target && (info.flags & PORT_LIBRARY_RENDER_TARGETS);
@@ -566,7 +571,8 @@ static int port_library_show_surface(const unsigned char *pixels, unsigned width
 	uint32_t format;
 	unsigned char *target;
 	size_t target_pitch;
-	int direct;
+	int direct, updated;
+	double began, copied, drawn;
 	if (!surface || !surface->pixels || !surface->format || surface->width <= 0 || surface->height <= 0)
 		return 0;
 	out_width = (unsigned)surface->width;
@@ -595,11 +601,18 @@ static int port_library_show_surface(const unsigned char *pixels, unsigned width
 		target = port_library_scratch;
 		target_pitch = (size_t)out_width * 4;
 	}
+	began = port_window_clock();
 	port_window_draw(target, target_pitch, pixels, width, height, pitch, picture);
+	copied = port_window_clock();
+	port_window_on_part(PORT_WINDOW_PART_COPY, copied - began);
 	if (!direct && port_library_convert((int)out_width, (int)out_height, PORT_LIBRARY_XRGB32, target,
 			(int)target_pitch, format, surface->pixels, surface->pitch) != 0)
 		return 0;
-	return port_library_update_surface(port_library_window) == 0;
+	drawn = port_window_clock();
+	port_window_on_part(PORT_WINDOW_PART_DRAW, drawn - copied);
+	updated = port_library_update_surface(port_library_window) == 0;
+	port_window_on_part(PORT_WINDOW_PART_HANDOVER, port_window_clock() - drawn);
+	return updated;
 }
 
 /* by the renderer: the frame at its own size into the texture (made again
@@ -616,6 +629,8 @@ static int port_library_render(const unsigned char *pixels, unsigned width, unsi
 	int out_width = 0, out_height = 0, smooth, linear;
 	unsigned factor_x = 1, factor_y = 1;
 	struct port_library_rect to;
+	double began, copied, presented;
+	int covered;
 	if (port_library_output_size(port_library_renderer, &out_width, &out_height) != 0 || out_width <= 0 ||
 		out_height <= 0)
 		return 0;
@@ -683,11 +698,14 @@ static int port_library_render(const unsigned char *pixels, unsigned width, unsi
 		port_library_texture_linear = linear;
 	}
 	port_library_texture_lost = 0;
+	began = port_window_clock();
 	if (port_library_update_texture(port_library_texture, NULL, pixels, (int)pitch) != 0)
 	{
 		port_library_renderer_failed("take the frame");
 		return -1;
 	}
+	copied = port_window_clock();
+	port_window_on_part(PORT_WINDOW_PART_COPY, copied - began);
 	if (smooth == PORT_WINDOW_SHARP &&
 		(port_library_render_target(port_library_renderer, port_library_target) != 0 ||
 			port_library_copy(port_library_renderer, port_library_texture, NULL, NULL) != 0 ||
@@ -701,14 +719,28 @@ static int port_library_render(const unsigned char *pixels, unsigned width, unsi
 	to.width = (int)picture->width;
 	to.height = (int)picture->height;
 	port_library_viewport(port_library_renderer, NULL);
-	port_library_draw_colour(port_library_renderer, 0, 0, 0, 255);
-	if (port_library_clear(port_library_renderer) != 0 ||
+	/* the bars: the inside cleared black first. Round 341: not by the
+	   library's software renderer when the picture covers the whole
+	   inside (the window at the frames' size or a whole scale of it, with
+	   no bars): its clear is a fill of every pixel on the processor, and
+	   the copy then writes every pixel again, with no blend, so nothing of
+	   the clear would be seen and every pixel is the same without it. A
+	   renderer on a graphics card keeps it: there a clear costs next to
+	   nothing, and a card that draws in tiles reads the old picture back
+	   in when a frame starts with none (README.md "The window's own
+	   cost") */
+	covered = port_library_renderer_software && to.x == 0 && to.y == 0 && to.width == out_width &&
+		to.height == out_height;
+	if (!covered)
+		port_library_draw_colour(port_library_renderer, 0, 0, 0, 255);
+	if ((!covered && port_library_clear(port_library_renderer) != 0) ||
 		(to.width > 0 && to.height > 0 && port_library_copy(port_library_renderer,
 			smooth == PORT_WINDOW_SHARP ? port_library_target : port_library_texture, NULL, &to) != 0))
 	{
 		port_library_renderer_failed("draw the picture");
 		return -1;
 	}
+	port_window_on_part(PORT_WINDOW_PART_DRAW, port_window_clock() - copied);
 	if (port_library_keep)
 	{
 		/* a test's read-back, before the hand-over (after it the drawing's
@@ -728,15 +760,14 @@ static int port_library_render(const unsigned char *pixels, unsigned width, unsi
 			port_library_drawn_height = (unsigned)out_height;
 		}
 	}
+	/* the hand-over (with the wait for the display's refresh, its time
+	   apart as well) */
+	began = port_window_clock();
+	port_library_render_present(port_library_renderer);
+	presented = port_window_clock() - began;
 	if (port_library_waits)
-	{
-		/* the hand-over waits for the display's refresh: its time apart */
-		double began = port_window_clock();
-		port_library_render_present(port_library_renderer);
-		port_window_on_waited(port_window_clock() - began);
-	}
-	else
-		port_library_render_present(port_library_renderer);
+		port_window_on_waited(presented);
+	port_window_on_part(PORT_WINDOW_PART_HANDOVER, presented);
 	return 1;
 }
 

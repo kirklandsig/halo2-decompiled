@@ -447,6 +447,9 @@ static struct
 	   display's refresh (port_window_on_waited: the wait, and the drawing
 	   a renderer leaves to its hand-over), and at the last line */
 	double wait_time, counted_wait;
+	/* round 341: seconds of the showing by its part (port_window_on_part:
+	   the frame's copy, the drawing, the hand-over), and at the last line */
+	double part_time[PORT_WINDOW_PARTS], counted_part[PORT_WINDOW_PARTS];
 	unsigned long counted_frames, counted_reads;
 	/* when the last line of counts was written (before the first one,
 	   when the window opened): the line's frame rate is counted from it;
@@ -1009,7 +1012,24 @@ static const unsigned *port_window_columns(unsigned frame_width, unsigned pictur
 }
 
 #define PORT_WINDOW_BLACK 0xff000000u
+/* a frame pixel as the window's: blue, green and red as they are, the
+   fourth byte opaque. Round 341: read as one 32-bit word with its top
+   byte set, the same bytes as putting the three together one by one
+   (README.md "A frame's hand-off to the window"): the hosts are little-endian (the
+   lowest byte in memory is the word's lowest), so a row of the frame at
+   its own size is a plain copy with one bit-or a pixel, which the
+   compiler does several pixels at a time where it optimises loops */
+#if defined(__BYTE_ORDER__) && defined(__ORDER_LITTLE_ENDIAN__) && __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
 #define PORT_WINDOW_PIXEL(p) ((unsigned)(p)[0] | (unsigned)(p)[1] << 8 | (unsigned)(p)[2] << 16 | PORT_WINDOW_BLACK)
+#else
+static inline unsigned port_window_pixel(const unsigned char *p)
+{
+	unsigned word;
+	memcpy(&word, p, 4);
+	return word | PORT_WINDOW_BLACK;
+}
+#define PORT_WINDOW_PIXEL(p) port_window_pixel(p)
+#endif
 
 /* ---- the wait for the display's refresh (HALO2_PORT_WINDOW_VSYNC) ---- */
 
@@ -1030,6 +1050,17 @@ void port_window_on_waited(double seconds)
 {
 	pthread_mutex_lock(&port_window_lock);
 	port_window.wait_time += seconds;
+	pthread_mutex_unlock(&port_window_lock);
+}
+
+/* round 341: a part of a frame's showing (window_backend.h); the backend
+   tells it on the presenting thread, inside the showing's time */
+void port_window_on_part(int part, double seconds)
+{
+	if (part < 0 || part >= PORT_WINDOW_PARTS || !(seconds > 0))
+		return;
+	pthread_mutex_lock(&port_window_lock);
+	port_window.part_time[part] += seconds;
 	pthread_mutex_unlock(&port_window_lock);
 }
 
@@ -1313,6 +1344,15 @@ void port_window_draw(unsigned char *area, size_t area_pitch, const unsigned cha
 		else if (factor == 2)
 			for (x = 0; x < width; x++)
 				to[2 * x] = to[2 * x + 1] = PORT_WINDOW_PIXEL(from + 4 * x);
+		/* round 341: scales 3 and 4 written out as 2 is (a 1440p and a 4K
+		   display's whole scale for the game's frame), not by the general
+		   loop below: the same pixels, in about two thirds of its time */
+		else if (factor == 3)
+			for (x = 0; x < width; x++)
+				to[3 * x] = to[3 * x + 1] = to[3 * x + 2] = PORT_WINDOW_PIXEL(from + 4 * x);
+		else if (factor == 4)
+			for (x = 0; x < width; x++)
+				to[4 * x] = to[4 * x + 1] = to[4 * x + 2] = to[4 * x + 3] = PORT_WINDOW_PIXEL(from + 4 * x);
 		else if (factor)
 			for (x = 0; x < width; x++)
 			{
@@ -1732,11 +1772,17 @@ static void port_window_counts(const struct port_window_summary *summary)
 			frames ? (port_window.wait_time - port_window.counted_wait) * 1e3 / frames : 0.0);
 	fprintf(stderr, "port window: %lu frames shown (%.2f a second over the last %lu), %lu events, %lu reads of "
 		"port %d; the window's own time: "
-		"showing %.3f ms a frame, events %.3f ms a frame, before reads %.1f us a read (%lu reads), "
-		"longest frame %.3f ms; %.3f s in all%s\n",
+		"showing %.3f ms a frame (the frame's copy %.3f, drawing %.3f, hand-over %.3f), events %.3f ms a frame, "
+		"before reads %.1f us a read (%lu reads), longest frame %.3f ms; %.3f s in all%s\n",
 		port_window.frames, since > 0 ? frames / since : 0.0, frames, port_window.events, port_window.reads,
 		port_window.port,
 		frames ? (port_window.show_time - port_window.counted_show) * 1e3 / frames : 0.0,
+		frames ? (port_window.part_time[PORT_WINDOW_PART_COPY] - port_window.counted_part[PORT_WINDOW_PART_COPY]) *
+			1e3 / frames : 0.0,
+		frames ? (port_window.part_time[PORT_WINDOW_PART_DRAW] - port_window.counted_part[PORT_WINDOW_PART_DRAW]) *
+			1e3 / frames : 0.0,
+		frames ? (port_window.part_time[PORT_WINDOW_PART_HANDOVER] -
+			port_window.counted_part[PORT_WINDOW_PART_HANDOVER]) * 1e3 / frames : 0.0,
 		frames ? (port_window.events_time - port_window.counted_events) * 1e3 / frames : 0.0,
 		reads ? (port_window.read_time - port_window.counted_read) * 1e6 / reads : 0.0, reads,
 		port_window.worst_frame * 1e3,
@@ -1756,6 +1802,7 @@ static void port_window_counts(const struct port_window_summary *summary)
 	port_window.counted_events = port_window.events_time;
 	port_window.counted_read = port_window.read_time;
 	port_window.counted_wait = port_window.wait_time;
+	memcpy(port_window.counted_part, port_window.part_time, sizeof(port_window.counted_part));
 }
 
 /* the game's frame rate in the window's title (HALO2_PORT_WINDOW_TITLE_RATE=1,
@@ -1982,6 +2029,9 @@ void PORT_WINDOW_CALL port_window_read_status(struct port_window_status *status)
 	status->refresh_wait = port_window.refresh_wait;
 	status->refresh_hertz = port_window.refresh_hertz;
 	status->wait_microseconds = (unsigned long)(port_window.wait_time * 1e6);
+	status->copy_microseconds = (unsigned long)(port_window.part_time[PORT_WINDOW_PART_COPY] * 1e6);
+	status->draw_microseconds = (unsigned long)(port_window.part_time[PORT_WINDOW_PART_DRAW] * 1e6);
+	status->handover_microseconds = (unsigned long)(port_window.part_time[PORT_WINDOW_PART_HANDOVER] * 1e6);
 	status->title_rate = port_window.title_wanted;
 	status->title_updates = port_window.title_updates;
 	status->title_frames = port_window.title_frames;
